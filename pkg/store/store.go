@@ -192,6 +192,9 @@ type Store interface {
 	SetUserStrengthLevelPush(ctx context.Context, userID int64, on bool) error
 	// UpdateUserHiddenColumns stores which daily table columns the user has hidden.
 	UpdateUserHiddenColumns(ctx context.Context, userID int64, keys []string) error
+	// UpdateUserChartFields stores which graphs the user shows on the estimates chart. An empty list
+	// is remembered as "none", which differs from never having chosen.
+	UpdateUserChartFields(ctx context.Context, userID int64, keys []string) error
 
 	// GetIntegration returns the provider data (e.g. OAuth tokens) stored for a user, or ErrNotFound.
 	GetIntegration(ctx context.Context, userID int64, provider string) ([]byte, error)

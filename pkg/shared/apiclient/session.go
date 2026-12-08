@@ -16,6 +16,7 @@ const SessionCookie = "dexafix_session"
 type SessionUser struct {
 	models.User
 	HiddenColumns     []string `json:"hidden_columns"`
+	ChartFields       []string `json:"chart_fields"`
 	StrengthLevelAuto bool     `json:"strength_level_auto"`
 	StrengthLevelBulk bool     `json:"strength_level_bulk"`
 	DataVersion       int64    `json:"data_version"`
@@ -23,15 +24,15 @@ type SessionUser struct {
 
 // NewSessionUser copies a user for the wire.
 func NewSessionUser(u models.User) SessionUser {
-	return SessionUser{User: u, HiddenColumns: u.HiddenColumns, StrengthLevelAuto: u.StrengthLevelAuto,
+	return SessionUser{User: u, HiddenColumns: u.HiddenColumns, ChartFields: u.ChartFields, StrengthLevelAuto: u.StrengthLevelAuto,
 		StrengthLevelBulk: u.StrengthLevelBulk, DataVersion: u.DataVersion}
 }
 
 // Model returns the user with every field filled in again.
 func (s SessionUser) Model() models.User {
 	u := s.User
-	u.HiddenColumns, u.StrengthLevelAuto, u.StrengthLevelBulk, u.DataVersion =
-		s.HiddenColumns, s.StrengthLevelAuto, s.StrengthLevelBulk, s.DataVersion
+	u.HiddenColumns, u.ChartFields, u.StrengthLevelAuto, u.StrengthLevelBulk, u.DataVersion =
+		s.HiddenColumns, s.ChartFields, s.StrengthLevelAuto, s.StrengthLevelBulk, s.DataVersion
 	return u
 }
 

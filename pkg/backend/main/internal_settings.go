@@ -15,6 +15,7 @@ func (s *Backend) internalSettingsRoutes(mux *http.ServeMux) {
 	p := apiclient.Prefix + "/users/{id}"
 	mux.HandleFunc("GET "+p+"/pages/estimates", s.internalUser(s.internalEstimatesPage))
 	mux.HandleFunc("POST "+p+"/estimates/columns", s.internalUser(s.internalColumnsSave))
+	mux.HandleFunc("POST "+p+"/estimates/charts", s.internalUser(s.internalChartsSave))
 	mux.HandleFunc("GET "+p+"/pages/settings", s.internalUser(s.internalSettingsPage))
 	mux.HandleFunc("POST "+p+"/settings", s.internalUser(s.internalSettingsSave))
 	mux.HandleFunc("GET "+p+"/export/profile", s.internalUser(s.internalExportProfile))
@@ -63,6 +64,32 @@ func (s *Backend) internalColumnsSave(w http.ResponseWriter, r *http.Request, u 
 		}
 	}
 	if err := s.store.UpdateUserHiddenColumns(r.Context(), u.ID, hidden); err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusNoContent, nil)
+}
+
+// internalChartsSave remembers which graphs the estimates chart shows. Unknown keys are dropped
+// and the rest kept once each, in the order of estimate.Fields. An empty list means show none.
+func (s *Backend) internalChartsSave(w http.ResponseWriter, r *http.Request, u models.User) {
+	var in struct {
+		Fields []string `json:"fields"`
+	}
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	asked := make(map[string]bool, len(in.Fields))
+	for _, k := range in.Fields {
+		asked[k] = true
+	}
+	fields := []string{}
+	for _, f := range estimate.Fields {
+		if asked[f.Key] {
+			fields = append(fields, f.Key)
+		}
+	}
+	if err := s.store.UpdateUserChartFields(r.Context(), u.ID, fields); err != nil {
 		internalError(w, err)
 		return
 	}

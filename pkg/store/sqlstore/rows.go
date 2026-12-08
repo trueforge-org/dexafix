@@ -29,6 +29,7 @@ type userRow struct {
 	AthleteDefault           bool      `bun:"athlete_default"`
 	MethodRanking            string    `bun:"method_ranking"`
 	HiddenColumns            string    `bun:"hidden_columns"`
+	ChartFields              string    `bun:"chart_fields"`
 	StrengthLevelAuto        bool      `bun:"strengthlevel_auto"`
 	StrengthLevelBulk        bool      `bun:"strengthlevel_bulk"`
 	WithingsAutoAllowed      bool      `bun:"withings_auto_allowed"`
@@ -48,6 +49,14 @@ func (r *userRow) toModel() models.User {
 	if r.HiddenColumns != "" {
 		hidden = strings.Split(r.HiddenColumns, ",")
 	}
+	var charts []string
+	switch r.ChartFields {
+	case "":
+	case chartFieldsNone:
+		charts = []string{}
+	default:
+		charts = strings.Split(r.ChartFields, ",")
+	}
 	tz := r.Timezone
 	if tz == "" {
 		tz = "UTC"
@@ -65,6 +74,7 @@ func (r *userRow) toModel() models.User {
 		AthleteDefault:           r.AthleteDefault,
 		MethodRanking:            models.NormalizeRanking(keys),
 		HiddenColumns:            hidden,
+		ChartFields:              charts,
 		StrengthLevelAuto:        r.StrengthLevelAuto,
 		StrengthLevelBulk:        r.StrengthLevelBulk,
 		WithingsAutoAllowed:      r.WithingsAutoAllowed,

@@ -422,6 +422,27 @@ func (s *Store) UpdateUserSettings(ctx context.Context, userID int64, athleteDef
 	return nil
 }
 
+// chartFieldsNone is what users.chart_fields holds when the user chose to show no graph.
+const chartFieldsNone = "none"
+
+// UpdateUserChartFields stores which graphs the user shows on the estimates chart.
+func (s *Store) UpdateUserChartFields(ctx context.Context, userID int64, keys []string) error {
+	v := strings.Join(keys, ",")
+	if len(keys) == 0 {
+		v = chartFieldsNone
+	}
+	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("chart_fields = ?", v).
+		Where("id = ?", userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // UpdateUserHiddenColumns stores which daily table columns the user has hidden.
 func (s *Store) UpdateUserHiddenColumns(ctx context.Context, userID int64, keys []string) error {
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).

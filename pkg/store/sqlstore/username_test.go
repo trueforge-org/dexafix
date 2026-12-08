@@ -221,3 +221,38 @@ func TestMigrationClearsHeightsThatAreNotHeights(t *testing.T) {
 }
 
 func ptr(v float64) *float64 { return &v }
+
+// A database from before the chart choice keeps its users, who have never chosen, and the choice
+// survives going down and up again only as far as the column exists.
+func TestMigrationToChartFieldsKeepsUsersWhoNeverChose(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	if _, err := s.MigrateTo(ctx, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, "INSERT INTO users (id, username, created_at, hidden_columns) VALUES (31, 'old', ?, 'bmi')", time.Now().UTC()); err != nil {
+		t.Fatalf("insert at version 6: %v", err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	u, err := s.GetUser(ctx, 31)
+	if err != nil || u.ChartFields != nil || len(u.HiddenColumns) != 1 {
+		t.Fatalf("after the upgrade: %+v, %v", u, err)
+	}
+	if err := s.UpdateUserChartFields(ctx, 31, []string{"weight_kg", "bmi"}); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ = s.GetUser(ctx, 31); len(u.ChartFields) != 2 || u.ChartFields[1] != "bmi" {
+		t.Fatalf("round trip: %v", u.ChartFields)
+	}
+	if _, err := s.MigrateTo(ctx, 6); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if u, _ = s.GetUser(ctx, 31); u.ChartFields != nil {
+		t.Fatalf("the choice must be gone after down and up: %v", u.ChartFields)
+	}
+}

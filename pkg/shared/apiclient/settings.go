@@ -157,6 +157,13 @@ func (c *Client) EstimatesPage(ctx context.Context, userID int64, days int) (Est
 	return p, err
 }
 
+// SaveChartFields stores which graphs of the estimates chart the user shows; an empty list shows none.
+func (c *Client) SaveChartFields(ctx context.Context, userID int64, fields []string) error {
+	return c.Post(ctx, userPath(userID, "/estimates/charts"), struct {
+		Fields []string `json:"fields"`
+	}{fields}, nil)
+}
+
 // SaveHiddenColumns stores which columns of the daily table are hidden.
 func (c *Client) SaveHiddenColumns(ctx context.Context, userID int64, hidden []string) error {
 	return c.Post(ctx, userPath(userID, "/estimates/columns"), struct {

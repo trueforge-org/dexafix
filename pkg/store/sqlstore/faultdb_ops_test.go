@@ -139,6 +139,9 @@ func faultOps() []faultOp {
 		{"UpdateUserHiddenColumns", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserHiddenColumns(c, f.user, []string{"a"})
 		}},
+		{"UpdateUserChartFields", func(c context.Context, s *Store, f faultData) error {
+			return s.UpdateUserChartFields(c, f.user, []string{"a"})
+		}},
 		{"GetIntegration", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.GetIntegration(c, f.user, "withings"))
 		}},

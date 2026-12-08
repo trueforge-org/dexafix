@@ -33,6 +33,7 @@ type profileExport struct {
 		AthleteDefault bool     `json:"athlete_default"`
 		MethodRanking  []string `json:"method_ranking"`
 		HiddenColumns  []string `json:"hidden_columns"`
+		ChartFields    []string `json:"chart_fields"`
 	} `json:"settings"`
 	// Permissions are granted by an administrator.
 	Permissions struct {
@@ -101,6 +102,7 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 	e.Account.HeightCm, e.Account.CreatedAt = u.HeightCm, u.CreatedAt
 	e.Settings.AthleteDefault, e.Settings.MethodRanking = u.AthleteDefault, orEmpty(u.MethodRanking)
 	e.Settings.HiddenColumns = orEmpty(u.HiddenColumns)
+	e.Settings.ChartFields = orEmpty(u.ChartFields)
 	e.Permissions.StrengthLevelSync, e.Permissions.StrengthLevelBulkSync = u.StrengthLevelAuto, u.StrengthLevelBulk
 
 	ids, err := s.store.ListUserIdentities(ctx, u.ID)
