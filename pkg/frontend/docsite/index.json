@@ -773,6 +773,11 @@
               "level": 2
             },
             {
+              "id": "api-measurements",
+              "title": "Measurements",
+              "level": 2
+            },
+            {
               "id": "import-endpoint",
               "title": "Import endpoint",
               "level": 2
@@ -920,6 +925,7 @@
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",

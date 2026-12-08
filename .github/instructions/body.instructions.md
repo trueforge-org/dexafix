@@ -7,7 +7,7 @@ description: "Rules for the body service: scale readings, DEXA scans, estimates 
 
 # Body service instructions
 
-`pkg/backend/body` (package `bodybackend`) holds a user's scale readings and DEXA scans, computes their estimates and decides what an import from a source such as Withings stores. The main backend ([`backend.instructions.md`](backend.instructions.md)) is its only caller. The contract is `pkg/shared/bodyapi` ([`shared.instructions.md`](shared.instructions.md)).
+`pkg/backend/body` (package `bodybackend`) holds a user's scale readings, DEXA scans and the other measurements an import returns (`measurements`: blood pressure, temperature, ...), computes their estimates and decides what an import from a source such as Withings stores. The main backend ([`backend.instructions.md`](backend.instructions.md)) is its only caller. The contract is `pkg/shared/bodyapi` ([`shared.instructions.md`](shared.instructions.md)).
 
 ## Hard rules
 

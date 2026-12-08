@@ -55,9 +55,11 @@ answer as for a kind that does not exist. The api process records an audit entry
 user's credentials, with the kind and the worker's name.
 
 The api process does not trust what a worker returns. A Withings import result
-may hold readings from the job's window only (since its start, or of its day in
-your time zone, give or take a day) and none from before 1900 or after tomorrow;
-the connection keeps the token fields only. Anything else fails the job.
+may hold readings and measurements from the job's window only (since its start,
+or of its day in your time zone, give or take a day) and none from before 1900
+or after tomorrow; the connection keeps the token fields only. Anything else
+fails the job. A worker's answer may be up to 64 MiB, enough for the readings
+and the raw measure groups of many years.
 
 **Upgrading from a single worker secret:** `--worker-secret-file` of `serve api`
 now takes `PROVIDERS=FILE` entries, and `DEXAFIX_WORKER_SECRET_FILES` (entries

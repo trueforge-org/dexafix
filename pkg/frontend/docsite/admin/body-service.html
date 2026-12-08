@@ -111,7 +111,11 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 <p>The body service's connection string then selects the schema, for example
 <code>postgres://dexafix_body:&lt;password&gt;@db:5432/dexafix?search_path=body&amp;sslmode=disable</code>.
 The service migrates its own tables into that schema on start, and keeps its
-migration count in its own table (<code>goose_body_version</code>).</p>
+migration count in its own table (<code>goose_body_version</code>). The tables are
+<code>scale_readings</code>, <code>dexa_scans</code>, <code>measurements</code> (every measure group an import
+returned, with its raw form; added by body migration 2), <code>body_user_state</code> and
+<code>body_meta</code>. The values and raw documents of readings, scans and measurements
+are encrypted with the body key.</p>
 <p>With SQLite, give the body service a file of its own, for example
 <code>--dsn file:/config/body.db</code>.</p>
 <h2 id="keys">Keys</h2>

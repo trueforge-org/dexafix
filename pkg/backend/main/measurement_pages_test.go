@@ -221,3 +221,20 @@ func TestThePublicAPIListsMeasurementsByKindAndExportsThem(t *testing.T) {
 		t.Errorf("without the body service: %d, want 503", status)
 	}
 }
+
+func TestTheImportMessageCountsMeasurementsToo(t *testing.T) {
+	cases := []struct {
+		name string
+		res  importResult
+		want string
+	}{
+		{"only measurements", importResult{MeasurementsImported: 2}, "withings: 2 measurements imported"},
+		{"all of it", importResult{Imported: 1, MeasurementsImported: 2, MeasurementsUpdated: 3, MeasurementsRemoved: 4}, "withings: 1 imported, 2 measurements imported, 3 measurements updated, 4 measurements removed"},
+		{"nothing", importResult{}, "withings: nothing found"},
+	}
+	for _, c := range cases {
+		if got := summary("withings", c.res, ""); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

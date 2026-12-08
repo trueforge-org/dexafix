@@ -71,8 +71,10 @@ the mailer or a sign-in library.
 - `pkg/strengthlevel/`: the Strength Level entries built from the estimates
   (`strengthlevel.go`) and the sync client (`client/`).
 - `pkg/importer/`: the importer interfaces and the registry.
-- `pkg/importer/withings/`: OAuth and API client (`client.go`), the rules for
-  what to write (`plan.go`), and the importer (`withings.go`).
+- `pkg/workers/withings/`: the worker for Withings: the API client (`client.go`)
+  and the mapping of measure groups to scale readings and measurements
+  (`map.go`). The backend's half is `pkg/backend/main/workerprovider_withings.go`;
+  the rules for what to write are in `pkg/backend/body/reconcile.go`.
 - `pkg/models/`: domain types.
 - `pkg/store/`: the `Store` interface. `sqlstore/` implements it with bun for
   SQLite and Postgres. Its goose migrations live under `migrations/`.

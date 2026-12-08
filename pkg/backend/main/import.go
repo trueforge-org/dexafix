@@ -66,6 +66,9 @@ func summary(provider string, res importResult, day string) string {
 	add(res.Updated, "updated")
 	add(res.Removed, "removed")
 	add(res.Unchanged, "unchanged")
+	add(res.MeasurementsImported, "measurements imported")
+	add(res.MeasurementsUpdated, "measurements updated")
+	add(res.MeasurementsRemoved, "measurements removed")
 	if res.Skipped > 0 {
 		parts = append(parts, fmt.Sprintf("%d day(s) skipped because they have manual readings (%s)", res.Skipped, strings.Join(res.SkippedDays, ", ")))
 	}

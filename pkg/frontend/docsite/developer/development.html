@@ -60,8 +60,10 @@ the mailer or a sign-in library.</p>
 <li><code>pkg/strengthlevel/</code>: the Strength Level entries built from the estimates
 (<code>strengthlevel.go</code>) and the sync client (<code>client/</code>).</li>
 <li><code>pkg/importer/</code>: the importer interfaces and the registry.</li>
-<li><code>pkg/importer/withings/</code>: OAuth and API client (<code>client.go</code>), the rules for
-what to write (<code>plan.go</code>), and the importer (<code>withings.go</code>).</li>
+<li><code>pkg/workers/withings/</code>: the worker for Withings: the API client (<code>client.go</code>)
+and the mapping of measure groups to scale readings and measurements
+(<code>map.go</code>). The backend's half is <code>pkg/backend/main/workerprovider_withings.go</code>;
+the rules for what to write are in <code>pkg/backend/body/reconcile.go</code>.</li>
 <li><code>pkg/models/</code>: domain types.</li>
 <li><code>pkg/store/</code>: the <code>Store</code> interface. <code>sqlstore/</code> implements it with bun for
 SQLite and Postgres. Its goose migrations live under <code>migrations/</code>.</li>

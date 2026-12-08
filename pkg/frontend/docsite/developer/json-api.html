@@ -54,6 +54,11 @@ the API. Such an administrator uses an access token (403 otherwise).</p>
 </tr>
 <tr>
 <td>GET</td>
+<td><code>/users/{id}/measurements</code></td>
+<td>List measurements: every value an integration returned. Optional <code>kind</code>. See <a href="#api-measurements">Measurements</a>.</td>
+</tr>
+<tr>
+<td>GET</td>
 <td><code>/users/{id}/settings</code></td>
 <td>Athlete-mode default and method ranking.</td>
 </tr>
@@ -70,7 +75,7 @@ the API. Such an administrator uses an access token (403 otherwise).</p>
 <tr>
 <td>GET</td>
 <td><code>/users/{id}/export/data</code></td>
-<td>Download all scans and readings (JSON file).</td>
+<td>Download all scans, readings and measurements (JSON file).</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -105,7 +110,7 @@ password revokes all of the user's access tokens, and so does an administrator
 setting it or a password reset, so create new tokens afterwards if you use the API.
 The administrator's two-step code for the Admin pages does not apply here: API
 calls use access tokens.</p>
-<p>The two list endpoints (<code>dexa-scans</code> and <code>scale-readings</code>) return the newest
+<p>The list endpoints (<code>dexa-scans</code>, <code>scale-readings</code> and <code>measurements</code>) return the newest
 first and are paged. Query parameters: <code>limit</code> (default 1000, at most 10000),
 <code>before</code> (the cursor from the previous page), <code>since</code> and <code>until</code> (RFC 3339 or
 <code>YYYY-MM-DD</code>, inclusive; a plain date as <code>until</code> covers that whole day). When
@@ -182,6 +187,32 @@ administrator's token like their password: create it only where you need it, giv
 it an expiry and delete it when it is no longer used.</p>
 <p>A user can reach only their own <code>/users/{id}/...</code> routes. Other ids answer 404.
 <code>GET /users</code> and <code>POST /users</code> are for administrators only.</p>
+<h2 id="api-measurements">Measurements</h2>
+<p><code>GET /users/{id}/measurements</code> lists what an integration (today Withings) returned for each
+measure group: blood pressure, temperature, pulse wave velocity, ECG intervals and every other
+value, including the body composition values of a weigh-in. Measurements are read-only in the API:
+they cannot be added or deleted here, and they never change the estimates. The list is paged like
+the other lists. The optional <code>kind</code> parameter is one of <code>scale</code>, <code>blood_pressure</code>, <code>temperature</code>
+and <code>other</code>; another value is a 400.</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: 12, &quot;user_id&quot;: 2, &quot;measured_at&quot;: &quot;2026-03-01T08:30:00Z&quot;,
+  &quot;source&quot;: &quot;withings&quot;, &quot;method&quot;: &quot;device&quot;, &quot;kind&quot;: &quot;blood_pressure&quot;, &quot;external_id&quot;: &quot;1234567&quot;,
+  &quot;values&quot;: {&quot;systolic_bp_mmhg&quot;: 123, &quot;diastolic_bp_mmhg&quot;: 81, &quot;heart_pulse_bpm&quot;: 64},
+  &quot;raw&quot;: {&quot;grpid&quot;: 1234567, &quot;attrib&quot;: 0, &quot;date&quot;: 1772353800, &quot;category&quot;: 1, &quot;measures&quot;: []},
+  &quot;created_at&quot;: &quot;2026-03-02T06:00:00Z&quot;
+}
+</code></pre>
+<ul>
+<li><code>kind</code> is decided by the server from the values, never by the source: <code>blood_pressure</code> when there
+is a systolic or diastolic value, otherwise <code>temperature</code> when there is a temperature, otherwise
+<code>scale</code> when there is a body composition value, otherwise <code>other</code>.</li>
+<li><code>method</code> is <code>device</code>, or <code>manual-entry</code> for a value typed into the Withings app.</li>
+<li><code>values</code> uses the keys in <a href="/docs/user/scans-and-readings#measurements">Measurements</a>, in real
+units. <code>raw</code> is the group as the source sent it, without the values of types that are not fetched
+(SpO2, glucose and urine values), and is left out when it is larger than 16 KiB.</li>
+<li><code>(source, external_id)</code> is unique per user, so a repeated import replaces a measurement instead
+of adding one.</li>
+</ul>
 <h2 id="import-endpoint">Import endpoint</h2>
 <pre><code class="language-bash">curl -s -X POST -H &quot;Authorization: Bearer $DEXAFIX_TOKEN&quot; \
   'localhost:8080/api/v1/users/$DEXAFIX_USER/import/withings?since=2026-01-01T00:00:00Z'
@@ -198,7 +229,8 @@ set, <code>since</code> is ignored.</li>
 <pre><code class="language-json">{&quot;provider&quot;:&quot;withings&quot;,&quot;imported&quot;:3,&quot;updated&quot;:0,&quot;unchanged&quot;:12,&quot;removed&quot;:0,&quot;skipped&quot;:0}
 </code></pre>
 <p><code>skipped_days</code> (a list of <code>YYYY-MM-DD</code>) appears only when <code>skipped</code> is above
-zero.</p>
+zero. <code>measurements_imported</code>, <code>measurements_updated</code> and <code>measurements_removed</code> count the
+<a href="#api-measurements">measurements</a> the same way and appear only when they are above zero.</p>
 <div class="scroll"><table>
 <thead>
 <tr>

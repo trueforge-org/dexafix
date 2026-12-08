@@ -26,10 +26,11 @@ the API. Such an administrator uses an access token (403 otherwise).
 | POST   | `/users/{id}/dexa-scans`        | Add a scan. `measured_at` is required (RFC 3339).                                                                                                       |
 | GET    | `/users/{id}/scale-readings`    | List scale readings.                                                                                                                                    |
 | POST   | `/users/{id}/scale-readings`    | Add a batch: a JSON array of up to 5000 readings.                                                                                                       |
+| GET    | `/users/{id}/measurements`      | List measurements: every value an integration returned. Optional `kind`. See [Measurements](#api-measurements).                                             |
 | GET    | `/users/{id}/settings`          | Athlete-mode default and method ranking.                                                                                                                |
 | PUT    | `/users/{id}/settings`          | Replace them. Body: `{"athlete_default": true, "method_ranking": [...]}`.                                                                               |
 | GET    | `/users/{id}/export/profile`    | Download settings and personal details (JSON file). See [Your data](../user/02-accounts-and-sign-in.md#data-export).                                                                        |
-| GET    | `/users/{id}/export/data`       | Download all scans and readings (JSON file).                                                                                                            |
+| GET    | `/users/{id}/export/data`       | Download all scans, readings and measurements (JSON file).                                                                                                            |
 | GET    | `/users/{id}/audit`             | Events about your account, newest first.                                                                                                                |
 | GET    | `/audit`                        | The whole audit log. Administrators only.                                                                                                               |
 | GET    | `/users/{id}/estimates`         | Daily estimates and calibrations.                                                                                                                       |
@@ -48,7 +49,7 @@ setting it or a password reset, so create new tokens afterwards if you use the A
 The administrator's two-step code for the Admin pages does not apply here: API
 calls use access tokens.
 
-The two list endpoints (`dexa-scans` and `scale-readings`) return the newest
+The list endpoints (`dexa-scans`, `scale-readings` and `measurements`) return the newest
 first and are paged. Query parameters: `limit` (default 1000, at most 10000),
 `before` (the cursor from the previous page), `since` and `until` (RFC 3339 or
 `YYYY-MM-DD`, inclusive; a plain date as `until` covers that whole day). When
@@ -129,6 +130,35 @@ it an expiry and delete it when it is no longer used.
 A user can reach only their own `/users/{id}/...` routes. Other ids answer 404.
 `GET /users` and `POST /users` are for administrators only.
 
+## Measurements {#api-measurements}
+
+`GET /users/{id}/measurements` lists what an integration (today Withings) returned for each
+measure group: blood pressure, temperature, pulse wave velocity, ECG intervals and every other
+value, including the body composition values of a weigh-in. Measurements are read-only in the API:
+they cannot be added or deleted here, and they never change the estimates. The list is paged like
+the other lists. The optional `kind` parameter is one of `scale`, `blood_pressure`, `temperature`
+and `other`; another value is a 400.
+
+```json
+{
+  "id": 12, "user_id": 2, "measured_at": "2026-03-01T08:30:00Z",
+  "source": "withings", "method": "device", "kind": "blood_pressure", "external_id": "1234567",
+  "values": {"systolic_bp_mmhg": 123, "diastolic_bp_mmhg": 81, "heart_pulse_bpm": 64},
+  "raw": {"grpid": 1234567, "attrib": 0, "date": 1772353800, "category": 1, "measures": []},
+  "created_at": "2026-03-02T06:00:00Z"
+}
+```
+
+- `kind` is decided by the server from the values, never by the source: `blood_pressure` when there
+  is a systolic or diastolic value, otherwise `temperature` when there is a temperature, otherwise
+  `scale` when there is a body composition value, otherwise `other`.
+- `method` is `device`, or `manual-entry` for a value typed into the Withings app.
+- `values` uses the keys in [Measurements](../user/06-scans-and-readings.md#measurements), in real
+  units. `raw` is the group as the source sent it, without the values of types that are not fetched
+  (SpO2, glucose and urine values), and is left out when it is larger than 16 KiB.
+- `(source, external_id)` is unique per user, so a repeated import replaces a measurement instead
+  of adding one.
+
 ## Import endpoint
 
 ```bash
@@ -150,7 +180,8 @@ A successful import returns counts:
 ```
 
 `skipped_days` (a list of `YYYY-MM-DD`) appears only when `skipped` is above
-zero.
+zero. `measurements_imported`, `measurements_updated` and `measurements_removed` count the
+[measurements](#api-measurements) the same way and appear only when they are above zero.
 
 | Status | Meaning                                         |
 | ------ | ----------------------------------------------- |
