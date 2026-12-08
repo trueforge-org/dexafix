@@ -33,7 +33,7 @@ import (
 // error text is clipped, and nothing a worker sends picks the user, the kind or the credentials.
 
 const (
-	workerMaxBody         = 16 << 20 // an import result can hold years of readings
+	workerMaxBody         = 64 << 20 // an import result can hold years of readings and the raw groups they come from
 	workerMaxProgress     = 16 << 10
 	workerMaxCredential   = 64 << 10
 	workerMaxErrorText    = 500

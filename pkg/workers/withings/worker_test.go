@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 	"github.com/trueforge-org/dexafix/pkg/workers/runner"
 )
@@ -179,7 +180,7 @@ func TestBulkImportPagesAndMaps(t *testing.T) {
 	if len(res.Readings) != 3 || len(res.Seen) != 3 || len(f.meas) != 2 {
 		t.Fatalf("result %+v after %d getmeas calls (want 3 readings over 2 pages)", res, len(f.meas))
 	}
-	if f.bearers[0] != "Bearer fresh-at" || f.meas[0].Get("meastypes") != measTypes || f.meas[0].Get("category") != "1" {
+	if f.bearers[0] != "Bearer fresh-at" || f.meas[0].Get("meastypes") != models.FetchedMeasureTypes() || f.meas[0].Get("category") != "1" {
 		t.Fatalf("getmeas request: %v %v", f.bearers, f.meas[0])
 	}
 	if len(f.tokens) != 0 || len(rec.saved) != 0 {

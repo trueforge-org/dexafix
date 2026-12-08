@@ -13,15 +13,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 )
 
 const (
 	defaultAPIBase  = "https://wbsapi.withings.net"
 	defaultAuthBase = "https://account.withings.com"
-	// measTypes: 1 weight, 5 fat-free mass, 6 fat ratio, 8 fat mass, 76 muscle mass,
-	// 77 hydration, 88 bone mass, 170 visceral fat.
-	measTypes = "1,5,6,8,76,77,88,170"
 )
 
 // Config holds what only a test changes; the application's credentials come with every job.
@@ -56,6 +54,8 @@ type measure struct {
 	Value int64 `json:"value"`
 	Type  int   `json:"type"`
 	Unit  int   `json:"unit"`
+	// Position is the body segment of a segmental value (types 173-175).
+	Position *int `json:"position,omitempty"`
 }
 
 type measureGroup struct {
@@ -64,6 +64,45 @@ type measureGroup struct {
 	Date     int64     `json:"date"`
 	Category int       `json:"category"`
 	Measures []measure `json:"measures"`
+	// Raw is the group as Withings sent it, without the values of types that are not fetched. It is
+	// left out when it is larger than models.MaxMeasurementRaw. Set by UnmarshalJSON.
+	Raw json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON reads a group and keeps its raw form for the measurement that is stored with it.
+func (g *measureGroup) UnmarshalJSON(b []byte) error {
+	type plain measureGroup // no methods, so no recursion
+	if err := json.Unmarshal(b, (*plain)(g)); err != nil {
+		return err
+	}
+	g.Raw = rawFetched(b)
+	return nil
+}
+
+// rawFetched returns the group without the measures of types that are not fetched (SpO2, glucose
+// and urine values are not kept even if Withings sends them), or nil when the result is too large.
+// b is a JSON document that has been read into a measureGroup before, so none of the decodes fail.
+func rawFetched(b []byte) json.RawMessage {
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(b, &fields)
+	var all []json.RawMessage
+	_ = json.Unmarshal(fields["measures"], &all)
+	kept := make([]json.RawMessage, 0, len(all))
+	for _, m := range all {
+		var t struct {
+			Type int `json:"type"`
+		}
+		_ = json.Unmarshal(m, &t)
+		if _, ok := models.MeasureTypeByCode(t.Type); ok {
+			kept = append(kept, m)
+		}
+	}
+	fields["measures"], _ = json.Marshal(kept)
+	out, _ := json.Marshal(fields)
+	if len(out) > models.MaxMeasurementRaw {
+		return nil
+	}
+	return out
 }
 
 type measBody struct {
@@ -187,7 +226,7 @@ func (w *Worker) getMeas(ctx context.Context, accessToken string, start, end tim
 	var all []measureGroup
 	offset := 0
 	for page := 0; page < 1000; page++ {
-		form := url.Values{"action": {"getmeas"}, "meastypes": {measTypes}, "category": {"1"}}
+		form := url.Values{"action": {"getmeas"}, "meastypes": {models.FetchedMeasureTypes()}, "category": {"1"}}
 		if !start.IsZero() {
 			form.Set("startdate", strconv.FormatInt(start.Unix(), 10))
 		}

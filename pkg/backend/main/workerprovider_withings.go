@@ -220,7 +220,7 @@ func applyWithingsConnect(ctx context.Context, s *Backend, j models.Job, _ json.
 
 func applyWithingsImport(ctx context.Context, s *Backend, j models.Job, result json.RawMessage) (string, error) {
 	var res workerapi.ImportResult
-	if err := json.Unmarshal(result, &res); err != nil || len(res.Readings) > maxImportReadings {
+	if err := json.Unmarshal(result, &res); err != nil || len(res.Readings) > maxImportReadings || len(res.Measurements) > maxImportReadings {
 		return "", errBadResult
 	}
 	var in importPayload
@@ -259,8 +259,18 @@ func applyWithingsImport(ctx context.Context, s *Backend, j models.Job, result j
 		}
 		r.ID, r.UserID = 0, j.UserID // a worker never chooses whose readings these are
 	}
+	for i := range res.Measurements {
+		m := &res.Measurements[i]
+		if m.Source != providerWithings || m.ExternalID == "" || m.MeasuredAt.IsZero() ||
+			m.MeasuredAt.Before(from) || m.MeasuredAt.After(to) || !plausibleMeasurementTime(m.MeasuredAt, now) {
+			return "", errBadResult
+		}
+		// A worker never chooses whose measurements these are, nor what kind they are: the body
+		// service decides that from the values.
+		m.ID, m.UserID, m.Kind = 0, j.UserID, ""
+	}
 	out, err := s.body.Reconcile(ctx, u, bodyapi.ReconcileRequest{
-		Source: providerWithings, Fetched: res.Readings, Seen: res.Seen, DayMode: in.Day != "", Day: in.Day,
+		Source: providerWithings, Fetched: res.Readings, Measurements: res.Measurements, Seen: res.Seen, DayMode: in.Day != "", Day: in.Day,
 	})
 	if err != nil {
 		return "", err

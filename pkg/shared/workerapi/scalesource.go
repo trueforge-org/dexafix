@@ -60,6 +60,10 @@ type ImportResult struct {
 	// Readings are the measurements, with Source set to the provider's name and ExternalID to the
 	// provider's id of the measurement, which makes repeated imports idempotent.
 	Readings []models.ScaleReading `json:"readings"`
+	// Measurements are every value of the same groups (blood pressure, temperature, pulse wave
+	// velocity, ...) under stable keys, with the group as the provider sent it. The backend passes
+	// them on to the body service, which decides their kind and what to store.
+	Measurements []models.Measurement `json:"measurements,omitempty"`
 	// Seen are the ids of every measurement the provider returned, including the ones left out of
 	// Readings (a guest on the scale), so a day import never deletes a reading only because it is
 	// filtered out now.

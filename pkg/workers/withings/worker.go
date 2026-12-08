@@ -175,7 +175,7 @@ func (w *Worker) importReadings(ctx context.Context, p workerapi.ImportPayload, 
 		return none, classify(err)
 	}
 	readings, seen := mapGroups(groups)
-	res := workerapi.ImportResult{Readings: readings}
+	res := workerapi.ImportResult{Readings: readings, Measurements: mapMeasurements(groups)}
 	for id := range seen {
 		res.Seen = append(res.Seen, id)
 	}

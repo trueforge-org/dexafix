@@ -20,6 +20,17 @@ const (
 	attribManualUserCreated = 4
 )
 
+// typedIn reports whether somebody typed the values into the app.
+func typedIn(g measureGroup) bool {
+	return g.Attrib == attribManual || g.Attrib == attribManualUserCreated
+}
+
+// usable reports whether a group is a real measurement of the user: not a goal, not a guest's and
+// with a time.
+func usable(g measureGroup) bool {
+	return g.Category == 1 && g.Attrib != attribUnsure && g.Date > 0
+}
+
 // mapGroups converts Withings groups to scale readings. seen holds the id of every group the API
 // returned, including the ones that were dropped (guest measurements, groups without mapped
 // types), so a day re-import never deletes a stored reading just because it is now filtered out.
@@ -28,11 +39,11 @@ func mapGroups(groups []measureGroup) (rs []models.ScaleReading, seen map[string
 	for _, g := range groups {
 		id := strconv.FormatInt(g.GrpID, 10)
 		seen[id] = true
-		if g.Category != 1 || g.Attrib == attribUnsure || g.Date <= 0 {
+		if !usable(g) {
 			continue
 		}
 		method := models.MethodScale
-		if g.Attrib == attribManual || g.Attrib == attribManualUserCreated {
+		if typedIn(g) {
 			method = models.MethodManualEntry
 		}
 		r := models.ScaleReading{Source: Provider, Method: method, ExternalID: &id, MeasuredAt: time.Unix(g.Date, 0).UTC()}
@@ -68,4 +79,34 @@ func mapGroups(groups []measureGroup) (rs []models.ScaleReading, seen map[string
 		}
 	}
 	return rs, seen
+}
+
+// mapMeasurements converts Withings groups to measurements: every value of a fetched type, under its
+// key and in real units, with the group as Withings sent it. A group without any such value gives
+// none. The scale readings of mapGroups come from the same groups.
+func mapMeasurements(groups []measureGroup) []models.Measurement {
+	var out []models.Measurement
+	for _, g := range groups {
+		if !usable(g) {
+			continue
+		}
+		vals := map[string]float64{}
+		for _, m := range g.Measures {
+			if key, ok := models.MeasureKey(m.Type, m.Position); ok {
+				vals[key] = math.Round(float64(m.Value)*math.Pow10(m.Unit)*1e6) / 1e6
+			}
+		}
+		if len(vals) == 0 {
+			continue
+		}
+		method := models.MethodDevice
+		if typedIn(g) {
+			method = models.MethodManualEntry
+		}
+		out = append(out, models.Measurement{
+			MeasuredAt: time.Unix(g.Date, 0).UTC(), Source: Provider, Method: method,
+			ExternalID: strconv.FormatInt(g.GrpID, 10), Values: vals, Raw: g.Raw,
+		})
+	}
+	return out
 }
