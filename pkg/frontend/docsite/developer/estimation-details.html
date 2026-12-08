@@ -85,6 +85,14 @@ gynoid fat %, from DEXA scans that have both values (origin <code>dexa</code> on
 scan day). After a scan, the latest ratio is repeated (origin <code>held</code>)
 until the next scan with a ratio. There is no value before the first such
 scan.</li>
+<li>PWV (<code>pulse_wave_velocity_m_s</code>, m/s) comes from stored measurements, not
+from scale readings: <code>Options.Measurements</code> carries those that hold a value
+of an estimated measurement field (<code>estimate.HasMeasurementField</code>). The
+measurement's method is its group (an empty one is <code>device</code>), so the method
+ranking, the same-day average, the interpolation and the holding up to
+today work as for every other field. It is never corrected, because DEXA
+scans have no PWV. The body version also changes when a measurement is
+stored or deleted, so the estimate cache follows it.</li>
 </ul>
 </li>
 </ol>

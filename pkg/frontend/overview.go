@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,17 +23,24 @@ const (
 
 	chartWidth      = 960.0
 	chartHeight     = 300.0
-	chartLeft       = 56.0
-	chartRight      = chartWidth - 12
-	chartTop        = 14.0
+	chartPad        = 12.0 // free space at the outer edge of the chart
+	axisWidth       = 48.0 // room of one y-axis beside the plot
+	chartTop        = 24.0
 	chartBottom     = chartHeight - 30
 	chartYTickCount = 5
 	chartXTickCount = 4
 
-	tipWidth  = 176.0
-	tipHeight = 66.0
-	tipGap    = 12.0
+	// maxChartFields is how many graphs one chart draws: one categorical colour each.
+	maxChartFields = estimate.MaxChartFields
+
+	tipMinWidth   = 150.0
+	tipLineHeight = 20.0
+	tipGap        = 12.0
+	tipCharWidth  = 7.4 // average width of a tooltip character
 )
+
+// defaultChartFields is what the chart shows until the user chooses.
+var defaultChartFields = []string{"weight_kg"}
 
 // tileFields are the measurements summarised at the top of the estimates page.
 var tileFields = []string{"weight_kg", "fat_ratio_pct", "fat_mass_kg", "fat_free_mass_kg"}
@@ -53,11 +61,18 @@ var chartRanges = []chartRange{
 
 // overviewView is the summary shown above the estimates table.
 type overviewView struct {
-	Tiles   []tileView
-	Metrics []chartOption
-	Ranges  []chartOption
-	Chart   *chartView
-	Note    string // shown instead of the chart when there is too little data
+	Tiles  []tileView
+	Graphs []graphOption
+	Ranges []chartOption
+	Chart  *chartView
+	Note   string // shown instead of the chart when there is too little data
+	// Skipped names the selected graphs that have too little data in the range to be drawn.
+	Skipped string
+	// Warning is shown when the chart mixes more kinds of values than two axes can carry.
+	Warning      string
+	ChartsAction string // where the graph picker posts
+	RangeKey     string // the range the picker returns to
+	MaxGraphs    int
 }
 
 type tileView struct {
@@ -69,30 +84,59 @@ type tileView struct {
 	Delta  string
 }
 
-// chartOption is a metric or range link above the chart.
+// chartOption is a range link above the chart.
 type chartOption struct {
 	Label  string
 	Href   string
 	Active bool
 }
 
+// graphOption is one checkbox of the graph picker.
+type graphOption struct {
+	Key, Label, Unit string
+	Checked          bool
+	Disabled         bool // the chart is full and this one is not on it
+}
+
 // chartView holds a chart's geometry, ready to be written out as SVG.
 type chartView struct {
 	Summary string // text alternative of the chart
 
-	Width, Height         float64
-	PlotLeft, PlotRight   float64
-	PlotTop, PlotBottom   float64
-	PlotHeight            float64
-	TipWidth, TipHeight   float64
-	YLabelX, XLabelY      float64
-	YTicks                []yTick
-	XTicks                []xTick
-	Solid, Dashed         string // SVG path data
-	Markers               []chartMark
-	Hits                  []hitColumn
-	HasDashed, HasMarkers bool
+	Width, Height       float64
+	PlotLeft, PlotRight float64
+	PlotTop, PlotBottom float64
+	PlotHeight          float64
+	TipWidth            float64
+	XLabelY             float64
+	Axes                []axisView
+	XTicks              []xTick
+	Series              []seriesView
+	Legend              []legendEntry // empty for a single series
+	Hits                []hitColumn
+	HasDashed           bool
+	HasMarkers          bool
 }
+
+// axisView is one y-axis. The first one carries the grid.
+type axisView struct {
+	X, LabelX     float64
+	Anchor        string
+	Class         string // the colour of its only series, empty when it is shared
+	Primary       bool
+	Ticks         []yTick
+	Caption       string
+	CaptionX      float64
+	CaptionY      float64
+	CaptionAnchor string
+}
+
+type seriesView struct {
+	Class         string // s0, s1, ...: the colour slot
+	Solid, Dashed string // SVG path data
+	Markers       []chartMark
+}
+
+type legendEntry struct{ Class, Text string }
 
 type yTick struct {
 	Y, LabelY float64
@@ -107,14 +151,28 @@ type xTick struct {
 
 type chartMark struct{ X, Y float64 }
 
-// hitColumn is the hover target of one day, with the crosshair and tooltip it reveals.
+// hitColumn is the hover target of one day, with the crosshair, dots and tooltip it reveals.
 type hitColumn struct {
-	Left, Width            float64
-	X, Y                   float64
-	TipX, TipY             float64
-	TextX                  float64
-	DateY, ValueY, OriginY float64
-	Date, Value, Origin    string
+	Left, Width      float64
+	X                float64
+	TipX, TipY       float64
+	TipHeight, TextX float64
+	DateY            float64
+	Date             string
+	Dots             []hitDot
+	Lines            []tipLine
+}
+
+type hitDot struct {
+	Y     float64
+	Class string
+}
+
+// tipLine is one series in a tooltip: a colour key, the value in bold and what it is.
+type tipLine struct {
+	Y, KeyX, KeyY, TextX float64
+	Class                string
+	Value, Rest          string
 }
 
 type chartPoint struct {
@@ -148,34 +206,75 @@ func daysInRange(days []estimate.DayEstimate, rangeDays int) []estimate.DayEstim
 	return estimate.WithinDays(days, rangeDays)
 }
 
-// buildOverview summarises a result for the given chart selection. Unknown selections fall back
-// to the defaults, and nil is returned when there is nothing to summarise.
-func buildOverview(res estimate.Result, userID int64, metric, rng string) *overviewView {
+// chartSelection returns the fields to draw for a saved choice: the known ones, once each, in the
+// order of estimate.Fields and at most maxChartFields. A user who never chose (nil) gets the
+// default; one who chose none (empty) gets none.
+func chartSelection(saved []string) []estimate.Field {
+	if saved == nil {
+		saved = defaultChartFields
+	}
+	chosen := make(map[string]bool, len(saved))
+	for _, k := range saved {
+		chosen[k] = true
+	}
+	var fields []estimate.Field
+	for _, f := range estimate.Fields {
+		if chosen[f.Key] && len(fields) < maxChartFields {
+			fields = append(fields, f)
+		}
+	}
+	return fields
+}
+
+// buildOverview summarises a result for the saved graph choice and the given range. An unknown
+// range falls back to the default, and nil is returned when there is nothing to summarise.
+func buildOverview(res estimate.Result, userID int64, saved []string, rng string) *overviewView {
 	if len(res.Days) == 0 {
 		return nil
 	}
-	field := fieldOrDefault(metric)
 	window := selectedRange(rng)
+	fields := chartSelection(saved)
 
-	ov := &overviewView{}
+	ov := &overviewView{ChartsAction: userPath(userID, "estimates/charts"), RangeKey: window.Key, MaxGraphs: maxChartFields}
 	for _, key := range tileFields {
 		if t, ok := buildTile(res.Days, fieldOrDefault(key)); ok {
 			ov.Tiles = append(ov.Tiles, t)
 		}
 	}
+	checked := make(map[string]bool, len(fields))
+	for _, f := range fields {
+		checked[f.Key] = true
+	}
 	for _, f := range estimate.Fields {
-		ov.Metrics = append(ov.Metrics, chartOption{Label: f.Label, Href: overviewHref(userID, f.Key, window.Key), Active: f.Key == field.Key})
+		ov.Graphs = append(ov.Graphs, graphOption{Key: f.Key, Label: f.Label, Unit: f.Unit,
+			Checked: checked[f.Key], Disabled: !checked[f.Key] && len(fields) >= maxChartFields})
 	}
 	for _, r := range chartRanges {
-		ov.Ranges = append(ov.Ranges, chartOption{Label: r.Label, Href: overviewHref(userID, field.Key, r.Key), Active: r.Key == window.Key})
+		ov.Ranges = append(ov.Ranges, chartOption{Label: r.Label, Href: overviewHref(userID, r.Key), Active: r.Key == window.Key})
 	}
-
-	points := fieldSeries(res.Days, field.Key, window.Days)
-	if len(points) < 2 {
-		ov.Note = fmt.Sprintf("Not enough %s data in this range to draw a trend.", strings.ToLower(field.Label))
+	if len(fields) == 0 {
+		ov.Note = "No graph is selected. Pick one under Graphs."
 		return ov
 	}
-	ov.Chart = buildChart(points, field, window.Desc)
+
+	var plots []plot
+	var thin []string
+	for i, f := range fields {
+		pts := fieldSeries(res.Days, f.Key, window.Days)
+		if len(pts) < 2 {
+			thin = append(thin, strings.ToLower(f.Label))
+			continue
+		}
+		plots = append(plots, plot{field: f, points: pts, class: fmt.Sprintf("s%d", i)})
+	}
+	if len(plots) == 0 {
+		ov.Note = fmt.Sprintf("Not enough %s data in this range to draw a trend.", strings.Join(thin, ", "))
+		return ov
+	}
+	if len(thin) > 0 {
+		ov.Skipped = fmt.Sprintf("Not enough data in this range to draw: %s.", strings.Join(thin, ", "))
+	}
+	ov.Chart, ov.Warning = buildChart(plots, window.Desc)
 	return ov
 }
 
@@ -189,8 +288,8 @@ func fieldOrDefault(key string) estimate.Field {
 	return estimate.Fields[0]
 }
 
-func overviewHref(userID int64, metric, rng string) string {
-	return userPath(userID, "estimates") + "?" + url.Values{"metric": {metric}, "range": {rng}}.Encode()
+func overviewHref(userID int64, rng string) string {
+	return userPath(userID, "estimates") + "?" + url.Values{"range": {rng}}.Encode()
 }
 
 // buildTile summarises the newest value of a field; days are newest first.
@@ -280,48 +379,171 @@ func fieldSeries(days []estimate.DayEstimate, key string, rangeDays int) []chart
 	return pts[slices.IndexFunc(pts, func(p chartPoint) bool { return !p.date.Before(cutoff) }):]
 }
 
-func buildChart(pts []chartPoint, f estimate.Field, rangeDesc string) *chartView {
-	first, last := pts[0].date, pts[len(pts)-1].date
+// plot is one series of the chart: a field, its points oldest first and its colour slot.
+type plot struct {
+	field  estimate.Field
+	points []chartPoint
+	class  string
+}
+
+// axisGroup is the series that share one y-axis: those with the same unit. A field without a unit
+// (an index or a ratio) has a scale of its own, so it is a group of its own too.
+type axisGroup struct {
+	caption  string
+	unitless bool
+	members  []int // indexes into the plots
+	side     string
+	slot     int // 0 is next to the plot, 1 is the next one out
+	ticks    []float64
+	decimals int
+}
+
+// groupAxes puts the series on axes. Series of one unit share an axis. The axes are ordered with
+// the ones that carry most series first and those without a unit last, because the first ones sit
+// next to the plot; they alternate left, right, left, right ... and stack outwards beyond two.
+func groupAxes(plots []plot) []*axisGroup {
+	byKey := map[string]*axisGroup{}
+	var groups []*axisGroup
+	for i, p := range plots {
+		key, caption := p.field.Unit, p.field.Unit
+		if key == "" {
+			key, caption = p.field.Key, p.field.Label
+		}
+		g := byKey[key]
+		if g == nil {
+			g = &axisGroup{caption: caption, unitless: p.field.Unit == ""}
+			byKey[key] = g
+			groups = append(groups, g)
+		}
+		g.members = append(g.members, i)
+	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		a, b := groups[i], groups[j]
+		if a.unitless != b.unitless {
+			return !a.unitless
+		}
+		return len(a.members) > len(b.members)
+	})
+	for i, g := range groups {
+		g.side, g.slot = "left", i/2
+		if i%2 == 1 {
+			g.side = "right"
+		}
+	}
+	return groups
+}
+
+func ordinal(n int) string {
+	return []string{"", "2nd ", "3rd ", "4th "}[n]
+}
+
+// buildChart draws the series over one shared x-axis and one y-axis per unit. The second result
+// is the warning shown when more than two kinds of values are mixed.
+func buildChart(plots []plot, rangeDesc string) (*chartView, string) {
+	groups := groupAxes(plots)
+	var nLeft, nRight int
+	for _, g := range groups {
+		if g.side == "left" {
+			nLeft++
+		} else {
+			nRight++
+		}
+	}
+	plotLeft := chartPad + axisWidth*float64(nLeft)
+	plotRight := chartWidth - chartPad - axisWidth*float64(nRight)
+
+	first, last := plots[0].points[0].date, plots[0].points[len(plots[0].points)-1].date
+	for _, p := range plots {
+		if d := p.points[0].date; d.Before(first) {
+			first = d
+		}
+		if d := p.points[len(p.points)-1].date; d.After(last) {
+			last = d
+		}
+	}
 	span := max(1, daysBetween(first, last))
-
-	lo, hi := pts[0].value.V, pts[0].value.V
-	for _, p := range pts {
-		lo, hi = math.Min(lo, p.value.V), math.Max(hi, p.value.V)
-	}
-	ticks, decimals := niceTicks(lo, hi, chartYTickCount)
-	yMin, yMax := ticks[0], ticks[len(ticks)-1]
-
 	xOf := func(d time.Time) float64 {
-		return round1(chartLeft + float64(daysBetween(first, d))/float64(span)*(chartRight-chartLeft))
-	}
-	yOf := func(v float64) float64 {
-		return round1(chartBottom - (v-yMin)/(yMax-yMin)*(chartBottom-chartTop))
+		return round1(plotLeft + float64(daysBetween(first, d))/float64(span)*(plotRight-plotLeft))
 	}
 
 	c := &chartView{
-		Summary:  chartSummary(pts, f, rangeDesc, lo, hi),
-		Width:    chartWidth,
-		Height:   chartHeight,
-		PlotLeft: chartLeft, PlotRight: chartRight,
+		Width: chartWidth, Height: chartHeight,
+		PlotLeft: plotLeft, PlotRight: plotRight,
 		PlotTop: chartTop, PlotBottom: chartBottom, PlotHeight: chartBottom - chartTop,
-		TipWidth: tipWidth, TipHeight: tipHeight,
-		YLabelX: chartLeft - 8, XLabelY: chartBottom + 20,
+		XLabelY: chartBottom + 20,
+		Series:  make([]seriesView, len(plots)),
 	}
-	for _, t := range ticks {
-		y := yOf(t)
-		c.YTicks = append(c.YTicks, yTick{Y: y, LabelY: y + 4, Label: fmt.Sprintf("%.*f", decimals, t)})
+	yOfs := make([]func(float64) float64, len(plots))
+	where := make([]string, len(plots))
+	var captions []string
+	for gi, g := range groups {
+		lo, hi := plots[g.members[0]].points[0].value.V, plots[g.members[0]].points[0].value.V
+		for _, i := range g.members {
+			for _, p := range plots[i].points {
+				lo, hi = math.Min(lo, p.value.V), math.Max(hi, p.value.V)
+			}
+		}
+		ticks, decimals := niceTicks(lo, hi, chartYTickCount)
+		yMin, yMax := ticks[0], ticks[len(ticks)-1]
+		yOf := func(v float64) float64 {
+			return round1(chartBottom - (v-yMin)/(yMax-yMin)*(chartBottom-chartTop))
+		}
+		ax := axisView{Primary: gi == 0, Caption: g.caption}
+		if g.side == "left" {
+			ax.X = plotLeft - axisWidth*float64(g.slot)
+			ax.LabelX, ax.Anchor = ax.X-8, "end"
+		} else {
+			ax.X = plotRight + axisWidth*float64(g.slot)
+			ax.LabelX, ax.Anchor = ax.X+8, "start"
+		}
+		ax.CaptionX, ax.CaptionY, ax.CaptionAnchor = ax.X, chartTop-10, ax.Anchor
+		if len(g.members) == 1 {
+			ax.Class = plots[g.members[0]].class
+		}
+		for _, t := range ticks {
+			y := yOf(t)
+			ax.Ticks = append(ax.Ticks, yTick{Y: y, LabelY: y + 4, Label: fmt.Sprintf("%.*f", decimals, t)})
+		}
+		c.Axes = append(c.Axes, ax)
+		for _, i := range g.members {
+			yOfs[i] = yOf
+			where[i] = ordinal(g.slot) + g.side + " axis"
+		}
+		captions = append(captions, g.caption)
 	}
-	c.XTicks = buildXTicks(first, span, xOf)
-	c.Solid, c.Dashed = linePaths(pts, xOf, yOf)
-	c.HasDashed = c.Dashed != ""
-	for _, p := range pts {
-		if p.value.Origin == estimate.OriginDexa {
-			c.Markers = append(c.Markers, chartMark{xOf(p.date), yOf(p.value.V)})
+
+	var summaries []string
+	for i, p := range plots {
+		sv := &c.Series[i]
+		sv.Class = p.class
+		sv.Solid, sv.Dashed = linePaths(p.points, xOf, yOfs[i])
+		c.HasDashed = c.HasDashed || sv.Dashed != ""
+		lo, hi := p.points[0].value.V, p.points[0].value.V
+		for _, pt := range p.points {
+			lo, hi = math.Min(lo, pt.value.V), math.Max(hi, pt.value.V)
+			if pt.value.Origin == estimate.OriginDexa {
+				sv.Markers = append(sv.Markers, chartMark{xOf(pt.date), yOfs[i](pt.value.V)})
+			}
+		}
+		c.HasMarkers = c.HasMarkers || len(sv.Markers) > 0
+		summaries = append(summaries, chartSummary(p.points, p.field, rangeDesc, lo, hi))
+		if len(plots) > 1 {
+			text := p.field.Label
+			if p.field.Unit != "" {
+				text += " (" + p.field.Unit + ")"
+			}
+			c.Legend = append(c.Legend, legendEntry{Class: p.class, Text: text + " · " + where[i]})
 		}
 	}
-	c.HasMarkers = len(c.Markers) > 0
-	c.Hits = buildHits(pts, f, xOf, yOf)
-	return c
+	c.Summary = strings.Join(summaries, " ")
+	c.XTicks = buildXTicks(first, span, xOf)
+	c.Hits, c.TipWidth = buildHits(plots, c, xOf, yOfs)
+
+	var warning string
+	if len(groups) > 2 {
+		warning = fmt.Sprintf("This chart mixes %d kinds of values (%s), so some scales are stacked beside it. Read exact values from the tooltip.", len(groups), strings.Join(captions, ", "))
+	}
+	return c, warning
 }
 
 func chartSummary(pts []chartPoint, f estimate.Field, rangeDesc string, lo, hi float64) string {
@@ -379,58 +601,106 @@ func isFilled(v estimate.Value) bool {
 	return v.Origin == estimate.OriginInterpolated || v.Origin == estimate.OriginHeld
 }
 
-func buildHits(pts []chartPoint, f estimate.Field, xOf func(time.Time) float64, yOf func(float64) float64) []hitColumn {
-	stride := max(1, (len(pts)+maxHitColumns-1)/maxHitColumns)
+// buildHits makes the hover targets over the days any series has a value on, at most
+// maxHitColumns of them, and the width the tooltips need.
+func buildHits(plots []plot, c *chartView, xOf func(time.Time) float64, yOfs []func(float64) float64) ([]hitColumn, float64) {
+	byDay := make([]map[int64]estimate.Value, len(plots))
+	dates := map[int64]time.Time{}
+	for i, p := range plots {
+		byDay[i] = make(map[int64]estimate.Value, len(p.points))
+		for _, pt := range p.points {
+			byDay[i][pt.date.Unix()] = pt.value
+			dates[pt.date.Unix()] = pt.date
+		}
+	}
+	days := make([]time.Time, 0, len(dates))
+	for _, d := range dates {
+		days = append(days, d)
+	}
+	sort.Slice(days, func(i, j int) bool { return days[i].Before(days[j]) })
+
+	stride := max(1, (len(days)+maxHitColumns-1)/maxHitColumns)
 	var idx []int
-	for i := len(pts) - 1; i >= 0; i -= stride {
+	for i := len(days) - 1; i >= 0; i -= stride {
 		idx = append([]int{i}, idx...)
 	}
-	mid := (chartLeft + chartRight) / 2
+	mid := (c.PlotLeft + c.PlotRight) / 2
+	tipWidth := tipMinWidth
 	hits := make([]hitColumn, 0, len(idx))
 	for k, i := range idx {
-		p := pts[i]
-		x, y := xOf(p.date), yOf(p.value.V)
-		left, right := chartLeft, chartRight
+		x := xOf(days[i])
+		left, right := c.PlotLeft, c.PlotRight
 		if k > 0 {
-			left = round1((xOf(pts[idx[k-1]].date) + x) / 2)
+			left = round1((xOf(days[idx[k-1]]) + x) / 2)
 		}
 		if k < len(idx)-1 {
-			right = round1((xOf(pts[idx[k+1]].date) + x) / 2)
+			right = round1((xOf(days[idx[k+1]]) + x) / 2)
 		}
-		tipX := x + tipGap
-		if x > mid {
-			tipX = x - tipGap - tipWidth
+		h := hitColumn{Left: left, Width: round1(right - left), X: x, Date: days[i].Format(dateLayout)}
+		var sumY float64
+		var values, rests []string
+		var classes []string
+		for s, p := range plots {
+			v, ok := byDay[s][days[i].Unix()]
+			if !ok {
+				continue
+			}
+			y := yOfs[s](v.V)
+			sumY += y
+			h.Dots = append(h.Dots, hitDot{Y: y, Class: p.class})
+			values = append(values, strings.TrimSpace(fmt.Sprintf("%.2f %s", v.V, p.field.Unit)))
+			rests = append(rests, tipRest(p.field.Label, v))
+			classes = append(classes, p.class)
 		}
-		tipY := round1(math.Max(chartTop, math.Min(y-tipHeight/2, chartBottom-tipHeight)))
-		hits = append(hits, hitColumn{
-			Left: left, Width: round1(right - left),
-			X: x, Y: y,
-			TipX: tipX, TipY: tipY, TextX: tipX + 12,
-			DateY: tipY + 20, ValueY: tipY + 39, OriginY: tipY + 56,
-			Date:   p.date.Format(dateLayout),
-			Value:  strings.TrimSpace(fmt.Sprintf("%.2f %s", p.value.V, f.Unit)),
-			Origin: pointOrigin(p.value),
-		})
+		for l := range values {
+			tipWidth = math.Max(tipWidth, tipCharWidth*float64(len(values[l])+len(rests[l])+2)+44)
+		}
+		h.TipHeight = tipLineHeight + float64(len(values))*tipLineHeight + 12
+		h.TipX = x + tipGap // moved left of the day below, once the tooltip width is known
+		h.TipY = round1(math.Max(chartTop, math.Min(sumY/float64(len(values))-h.TipHeight/2, chartBottom-h.TipHeight)))
+		h.DateY = h.TipY + 20
+		for l := range values {
+			y := h.DateY + float64(l+1)*tipLineHeight
+			h.Lines = append(h.Lines, tipLine{Y: y, KeyY: y - 4, Class: classes[l], Value: values[l], Rest: rests[l]})
+		}
+		hits = append(hits, h)
 	}
-	return hits
+	// The tooltip sits right of the day, or left of it in the right half of the plot.
+	for k := range hits {
+		h := &hits[k]
+		if h.X > mid {
+			h.TipX = h.X - tipGap - tipWidth
+		}
+		h.TextX = h.TipX + 12
+		for l := range h.Lines {
+			h.Lines[l].KeyX = h.TextX + 4
+			h.Lines[l].TextX = h.TextX + 16
+		}
+	}
+	return hits, tipWidth
 }
 
-func pointOrigin(v estimate.Value) string {
+// tipRest words what a tooltip line says after its value: the field and where the value is from.
+func tipRest(label string, v estimate.Value) string {
 	var s string
 	switch v.Origin {
 	case estimate.OriginDexa:
-		s = "DEXA scan"
+		s = "DEXA"
 	case estimate.OriginHeld:
-		s = "Held"
+		s = "held"
 	case estimate.OriginInterpolated:
-		s = "Interpolated"
-	default:
-		s = "Measured"
+		s = "interpolated"
 	}
 	if v.Corrected {
-		s += ", corrected"
+		if s != "" {
+			s += ", "
+		}
+		s += "corrected"
 	}
-	return s
+	if s == "" {
+		return label
+	}
+	return label + " · " + s
 }
 
 // niceTicks returns round tick values covering lo..hi and the decimals needed to print them.

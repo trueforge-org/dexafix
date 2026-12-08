@@ -53,7 +53,7 @@ weight on every day with a weight, whether or not a calibration applies. The
 scale's own values are used only when they cannot be calculated.</p>
 <p>The full rules are in <a href="/docs/developer/estimation-details">Estimation details</a>.</p>
 <h2 id="how-estimates-work">The daily estimates step by step</h2>
-<p>Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score and the A/G ratio.</p>
+<p>Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score, the A/G ratio and the pulse wave velocity (PWV).</p>
 <ol>
 <li><strong>Daily average.</strong> Readings are averaged per day, per field and per group (method plus athlete mode). Missing values are ignored.</li>
 <li><strong>Most accurate reading.</strong> Each day uses the group whose method ranks highest for that field (<a href="#method-accuracy">Method accuracy</a>). A method without a value for the field is skipped, so a caliper reading with only body fat does not hide the scale weight.</li>
@@ -62,8 +62,8 @@ scale's own values are used only when they cannot be calculated.</p>
 <li><strong>Calibration.</strong> On each DEXA day, the offset (DEXA minus the scale's reading that day) is recorded. See <a href="#calibration">Calibration</a>.</li>
 <li><strong>Estimate.</strong> A DEXA value is used as it is (origin <code>dexa</code>). Other days are corrected by the offset: before the first calibration with its offset, between two calibrations blended with a smooth curve, after the last calibration with the last offset.</li>
 </ol>
-<p>Fat mass is calculated as weight x body fat % / 100 on every day with a weight, and fat-free mass as weight minus fat mass, so the two always add up to the weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared. FFMI is the height-adjusted fat-free mass index, as in the research papers: fat-free mass divided by height squared, plus 6.1 × (1.8 − H), where H is your height in metres. The Physique Score is that day's height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where BF is your body fat as a fraction (12% is 0.12). Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one.</p>
-<p>Only body fat % and bone mass are corrected with an offset. Weight is never corrected, nor are hydration and visceral fat index.</p>
+<p>Fat mass is calculated as weight x body fat % / 100 on every day with a weight, and fat-free mass as weight minus fat mass, so the two always add up to the weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared. FFMI is the height-adjusted fat-free mass index, as in the research papers: fat-free mass divided by height squared, plus 6.1 × (1.8 − H), where H is your height in metres. The Physique Score is that day's height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where BF is your body fat as a fraction (12% is 0.12). Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one. PWV (in m/s) comes from the stored <a href="/docs/user/scans-and-readings#measurements">measurements</a> of an import such as Withings: it is averaged per day, filled in between measurements and held after the last one, like the other fields.</p>
+<p>Only body fat % and bone mass are corrected with an offset. Weight is never corrected, nor are hydration, visceral fat index and PWV.</p>
 <h2 id="height-adjusted-ffmi">Height-adjusted FFMI</h2>
 <p>Fat-free mass index (FFMI) is fat-free mass in kilograms divided by height in metres squared. Taller people carry more fat-free mass in general, so plain FFMI rises with height even at the same muscularity. The height-adjusted FFMI, also called normalized FFMI, removes most of that effect by adding 6.1 × (1.8 − H), where H is your height in metres. The adjustment is to a height of 1.80 m: shorter than that raises the value, taller lowers it.</p>
 <p>Example: 80 kg of fat-free mass at 1.90 m. FFMI is 80 / 1.90² = 22.16 kg/m². The adjustment is 6.1 × (1.8 − 1.90) = −0.61, so the height-adjusted FFMI is 21.55 kg/m².</p>
@@ -108,7 +108,16 @@ scale's own values are used only when they cannot be calculated.</p>
 <h2 id="estimate-range">Range and columns</h2>
 <ul>
 <li><strong>Range:</strong> 30 days, 90 days (default), 1 year or all time. It applies to both the chart and the daily table. Query parameter <code>range</code> with the values <code>30</code>, <code>90</code>, <code>365</code> or <code>all</code>.</li>
-<li><strong>Columns:</strong> see below.</li>
+<li><strong>Graphs and columns:</strong> see below. They are remembered separately.</li>
+</ul>
+<h3 id="estimate-graphs">Graphs</h3>
+<p>The <em>Graphs</em> menu above the chart picks which estimated fields are drawn, up to 8 at once. The first time, only weight is drawn. The choice is remembered per account, separately from the columns of the table, and unchecking every graph hides the chart.</p>
+<ul>
+<li><strong>One axis per unit.</strong> Graphs with the same unit (for example weight, fat mass and fat-free mass, all in kg) share one axis. A field without a unit (the visceral fat index, the Physique Score and the A/G ratio) has a scale of its own, so it gets an axis of its own.</li>
+<li><strong>Left and right.</strong> The unit with the most graphs goes on the left axis, the next one on the right axis. More units are stacked beside those, alternating left and right, and the chart then says it mixes several kinds of values. Read exact values from the tooltip.</li>
+<li><strong>Colours.</strong> Each graph has a fixed colour slot, given in the order of the fields in the table, and an axis that carries one graph has a line in that colour. With two or more graphs a legend names each graph, its unit and its axis.</li>
+<li><strong>Hover.</strong> The tooltip of a day lists every graph that has a value that day, with how it was found (DEXA, interpolated, held or corrected).</li>
+<li><strong>Not enough data.</strong> A graph with fewer than two days of data in the range is left out, and a note says which.</li>
 </ul>
 <h3 id="estimate-columns">Columns</h3>
 <p>The <em>Columns</em> menu above the table shows and hides columns. The choice is remembered per account. Columns added later start out visible.</p>

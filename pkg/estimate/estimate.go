@@ -79,6 +79,10 @@ var Fields = []Field{
 	{"pulse_wave_velocity_m_s", "PWV", "m/s", false},
 }
 
+// MaxChartFields is how many graphs the estimates chart draws at once: one categorical colour
+// each.
+const MaxChartFields = 8
+
 // measurementFields are the estimated fields that come from stored measurements (a source's
 // measure groups) instead of scale readings. They are never corrected with a DEXA offset.
 var measurementFields = []string{"pulse_wave_velocity_m_s"}

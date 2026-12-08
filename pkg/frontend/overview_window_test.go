@@ -46,10 +46,17 @@ func TestPageDaysChangeNothingOnThePage(t *testing.T) {
 			t.Errorf("range %s: the table rows differ (%d and %d days)", rng.Key, len(got), len(want))
 		}
 		for _, f := range estimate.Fields {
-			got, want := buildOverview(trimmed, 7, f.Key, rng.Key), buildOverview(full, 7, f.Key, rng.Key)
+			got, want := buildOverview(trimmed, 7, []string{f.Key}, rng.Key), buildOverview(full, 7, []string{f.Key}, rng.Key)
 			if !reflect.DeepEqual(got, want) {
-				t.Errorf("range %s, metric %s: the overview differs\n got %+v\nwant %+v", rng.Key, f.Key, got, want)
+				t.Errorf("range %s, graph %s: the overview differs\n got %+v\nwant %+v", rng.Key, f.Key, got, want)
 			}
+		}
+		every := make([]string, 0, len(estimate.Fields))
+		for _, f := range estimate.Fields {
+			every = append(every, f.Key)
+		}
+		if got, want := buildOverview(trimmed, 7, every, rng.Key), buildOverview(full, 7, every, rng.Key); !reflect.DeepEqual(got, want) {
+			t.Errorf("range %s, every graph: the overview differs", rng.Key)
 		}
 	}
 }

@@ -197,6 +197,11 @@
               "level": 2
             },
             {
+              "id": "estimate-graphs",
+              "title": "Graphs",
+              "level": 3
+            },
+            {
               "id": "estimate-columns",
               "title": "Columns",
               "level": 3
@@ -935,6 +940,7 @@
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",
     "estimate-columns": "user/estimates",
+    "estimate-graphs": "user/estimates",
     "estimate-range": "user/estimates",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",

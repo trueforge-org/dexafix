@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -236,5 +237,51 @@ func TestTheImportMessageCountsMeasurementsToo(t *testing.T) {
 		if got := summary("withings", c.res, ""); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestTheChartRemembersItsGraphsApartFromTheColumnsAndDrawsPWV(t *testing.T) {
+	ts, c, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, c, "alice")
+	at := time.Date(2026, 3, 1, 7, 30, 0, 0, time.UTC)
+	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-01T07:30"}, "weight_kg": {"82"}, "fat_ratio_pct": {"20"}})
+	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-02T07:30"}, "weight_kg": {"81"}, "fat_ratio_pct": {"19"}})
+	seedMeasurements(t, st, 1,
+		mAt("p1", at, models.KindOther, map[string]float64{"pulse_wave_velocity_m_s": 7.5}),
+		mAt("p2", at.AddDate(0, 0, 1), models.KindOther, map[string]float64{"pulse_wave_velocity_m_s": 7.7}))
+
+	_, page := body(t, c, ts.URL+"/u/1/estimates?range=all")
+	if !strings.Contains(page, `name="chart" value="weight_kg" checked`) || strings.Contains(page, `name="chart" value="pulse_wave_velocity_m_s" checked`) || !strings.Contains(page, `name="chart" value="pulse_wave_velocity_m_s"`) {
+		t.Error("only weight is drawn until the user chooses, and PWV can be picked")
+	}
+	if !strings.Contains(page, "<th>PWV <small>m/s</small>") || !strings.Contains(page, "7.70") {
+		t.Error("PWV is a column of the daily table")
+	}
+	if strings.Contains(page, `class="chart-warning"`) {
+		t.Error("one graph needs no warning")
+	}
+
+	r := post(t, c, ts.URL+"/u/1/estimates/charts", url.Values{"chart": {"pulse_wave_velocity_m_s", "weight_kg", "fat_ratio_pct", "bogus"}, "range": {"30"}})
+	if loc := r.Header.Get("Location"); r.StatusCode != 303 || loc != "/u/1/estimates?range=30" {
+		t.Fatalf("save: %d %q", r.StatusCode, loc)
+	}
+	post(t, c, ts.URL+"/u/1/estimates/columns", url.Values{"column": {"weight_kg"}})
+	_, page = body(t, c, ts.URL+"/u/1/estimates?range=all")
+	for _, want := range []string{`name="chart" value="pulse_wave_velocity_m_s" checked`, `name="chart" value="fat_ratio_pct" checked`, `name="chart" value="weight_kg" checked`, `class="axis-caption"`, "PWV (m/s) ·", "3 kinds of values", `class="chart-warning"`, `class="series s2"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the chart lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "<th>Body fat") || !strings.Contains(page, "<th>Weight") {
+		t.Error("the columns keep their own choice")
+	}
+
+	post(t, c, ts.URL+"/u/1/estimates/charts", url.Values{"range": {"all"}})
+	_, page = body(t, c, ts.URL+"/u/1/estimates?range=all")
+	if strings.Contains(page, `name="chart" value="weight_kg" checked`) || strings.Contains(page, `<div class="chart">`) || !strings.Contains(page, "No graph is selected") {
+		t.Error("unchecking every graph hides the chart")
+	}
+	if strings.Contains(page, "<th>Body fat") || !strings.Contains(page, "<th>Weight") {
+		t.Error("the chart choice leaves the columns alone")
 	}
 }

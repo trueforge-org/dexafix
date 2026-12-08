@@ -71,7 +71,8 @@ func (s *Backend) internalColumnsSave(w http.ResponseWriter, r *http.Request, u 
 }
 
 // internalChartsSave remembers which graphs the estimates chart shows. Unknown keys are dropped
-// and the rest kept once each, in the order of estimate.Fields. An empty list means show none.
+// and the rest kept once each, in the order of estimate.Fields, up to estimate.MaxChartFields. An
+// empty list means show none.
 func (s *Backend) internalChartsSave(w http.ResponseWriter, r *http.Request, u models.User) {
 	var in struct {
 		Fields []string `json:"fields"`
@@ -85,7 +86,7 @@ func (s *Backend) internalChartsSave(w http.ResponseWriter, r *http.Request, u m
 	}
 	fields := []string{}
 	for _, f := range estimate.Fields {
-		if asked[f.Key] {
+		if asked[f.Key] && len(fields) < estimate.MaxChartFields {
 			fields = append(fields, f.Key)
 		}
 	}

@@ -60,6 +60,7 @@ func (s *Frontend) Handler() http.Handler {
 	s.measurementsRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
+	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
 	mux.HandleFunc("GET /u/{id}/settings", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
 		s.settingsPage(w, r, u, "", flashParam(r), http.StatusOK)
 	}))

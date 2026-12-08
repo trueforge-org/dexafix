@@ -72,7 +72,7 @@ Tick **Athlete mode** when the scale was set to its athlete setting (which chang
 
 ## Measurements {#measurements}
 
-A measurement is everything one device measured at one moment, as an integration such as Withings returns it. It is kept next to the scale readings and never changes the estimates. Each measurement has a kind: `blood_pressure` when it holds a systolic or diastolic value, `temperature` when it holds a temperature, `scale` when it holds body composition values (a weigh-in also holds values such as pulse wave velocity), and `other` for the rest, for example a standalone ECG interval. Measurements come from imports only: you cannot add one by hand, but you can delete one.
+A measurement is everything one device measured at one moment, as an integration such as Withings returns it. It is kept next to the scale readings. It does not change the estimates, except that a pulse wave velocity becomes the estimated field PWV (see [Estimates](03-estimates.md)). Each measurement has a kind: `blood_pressure` when it holds a systolic or diastolic value, `temperature` when it holds a temperature, `scale` when it holds body composition values (a weigh-in also holds values such as pulse wave velocity), and `other` for the rest, for example a standalone ECG interval. Measurements come from imports only: you cannot add one by hand, but you can delete one.
 
 The values are in real units under fixed keys:
 

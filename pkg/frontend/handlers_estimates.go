@@ -63,6 +63,24 @@ func (s *Frontend) columnsSave(w http.ResponseWriter, r *http.Request, u models.
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
+// chartsSave remembers which graphs the estimates chart shows. The form posts the checked ones, so
+// unchecking every graph shows none. The backend keeps the known ones and caps their number.
+func (s *Frontend) chartsSave(w http.ResponseWriter, r *http.Request, u models.User) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	if err := s.api.SaveChartFields(r.Context(), u.ID, r.PostForm["chart"]); err != nil {
+		s.fail(w, err)
+		return
+	}
+	target := userPath(u.ID, "estimates")
+	if rng := r.PostFormValue("range"); rng != "" {
+		target += "?" + url.Values{"range": {rng}}.Encode()
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
 func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u models.User) {
 	window := selectedRange(r.URL.Query().Get("range"))
 	pg, err := s.api.EstimatesPage(r.Context(), u.ID, pageDays(window))
@@ -131,7 +149,7 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 	data := pageData{
 		Title: u.DisplayName() + " · estimates", Tab: "estimates", User: &u,
 		EstFields: shown, EstColumns: columns, EstRows: rows, EstRange: window.Desc, EstRangeKey: window.Key, Cals: cals, Msg: msg,
-		Overview: buildOverview(res, u.ID, r.URL.Query().Get("metric"), r.URL.Query().Get("range")),
+		Overview: buildOverview(res, u.ID, u.ChartFields, r.URL.Query().Get("range")),
 	}
 	data.SLSend = pg.SLReady
 	data.Withings = pg.Withings

@@ -11,6 +11,14 @@
   --on-accent: #fff;
   --accent-soft: #e0f3f0;
   --chart: #0d9488;
+  --s0: #257de0;
+  --s1: #f47230;
+  --s2: #00b894;
+  --s3: #f2a600;
+  --s4: #ee7fac;
+  --s5: #008a17;
+  --s6: #6a4ce2;
+  --s7: #ec4647;
   --err: #b42318;
   --err-soft: #fdecea;
   --ok-soft: #e0f3f0;
@@ -34,6 +42,14 @@
     --on-accent: #042f2e;
     --accent-soft: #123532;
     --chart: #12a595;
+    --s0: #338ced;
+    --s1: #e76624;
+    --s2: #00a888;
+    --s3: #d28e05;
+    --s4: #e24d8b;
+    --s5: #0aac23;
+    --s6: #9887ef;
+    --s7: #eb6263;
     --err: #ff9a8f;
     --err-soft: #3a1e1c;
     --ok-soft: #123532;
@@ -384,6 +400,27 @@ form.measure.card > * + * { margin-top: 0; }
 .series { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .series.dashed { stroke-dasharray: 2 5; }
 .marker { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
+.axis-line { stroke: var(--line); stroke-width: 1; }
+.axis-line.s0, .axis-line.s1, .axis-line.s2, .axis-line.s3, .axis-line.s4, .axis-line.s5, .axis-line.s6, .axis-line.s7 { stroke-width: 2; }
+.chart text.axis-caption { font-size: 11px; font-weight: 600; }
+
+/* One colour slot per graph, in a fixed order (see the data visualisation palette). */
+.series.s0, .axis-line.s0 { stroke: var(--s0); }
+.series.s1, .axis-line.s1 { stroke: var(--s1); }
+.series.s2, .axis-line.s2 { stroke: var(--s2); }
+.series.s3, .axis-line.s3 { stroke: var(--s3); }
+.series.s4, .axis-line.s4 { stroke: var(--s4); }
+.series.s5, .axis-line.s5 { stroke: var(--s5); }
+.series.s6, .axis-line.s6 { stroke: var(--s6); }
+.series.s7, .axis-line.s7 { stroke: var(--s7); }
+.marker.s0, .dot.s0, .key-pt.s0, .key-series.s0 { fill: var(--s0); background: var(--s0); }
+.marker.s1, .dot.s1, .key-pt.s1, .key-series.s1 { fill: var(--s1); background: var(--s1); }
+.marker.s2, .dot.s2, .key-pt.s2, .key-series.s2 { fill: var(--s2); background: var(--s2); }
+.marker.s3, .dot.s3, .key-pt.s3, .key-series.s3 { fill: var(--s3); background: var(--s3); }
+.marker.s4, .dot.s4, .key-pt.s4, .key-series.s4 { fill: var(--s4); background: var(--s4); }
+.marker.s5, .dot.s5, .key-pt.s5, .key-series.s5 { fill: var(--s5); background: var(--s5); }
+.marker.s6, .dot.s6, .key-pt.s6, .key-series.s6 { fill: var(--s6); background: var(--s6); }
+.marker.s7, .dot.s7, .key-pt.s7, .key-series.s7 { fill: var(--s7); background: var(--s7); }
 
 .hit-area { fill: transparent; }
 .hit .crosshair, .hit .dot, .hit .tip { visibility: hidden; pointer-events: none; }
@@ -391,6 +428,7 @@ form.measure.card > * + * { margin-top: 0; }
 .crosshair { stroke: var(--muted); stroke-width: 1; }
 .dot { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
 .tip rect { fill: var(--surface); stroke: var(--line); }
+.key-pt { stroke: none; }
 .chart .tip text { font-size: 13px; }
 .chart .tip .tip-value { fill: var(--fg); font-size: 15px; font-weight: 700; }
 
@@ -398,6 +436,9 @@ form.measure.card > * + * { margin-top: 0; }
 .legend span { display: inline-flex; align-items: center; gap: .4rem; }
 .key-dot { width: .625rem; height: .625rem; border-radius: 50%; background: var(--chart); }
 .key-dash { width: 1.25rem; border-top: 2px dotted var(--chart); }
+.key-series { width: .625rem; height: .625rem; border-radius: 2px; }
+.chart-warning { margin: .5rem 0 0; padding: .4rem .75rem; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: .825rem; }
+.graphs label.check:has(input:disabled) { opacity: .55; }
 
 /* Tables */
 .scroll { overflow: auto; max-height: 70vh; }

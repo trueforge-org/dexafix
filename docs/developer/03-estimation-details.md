@@ -86,6 +86,14 @@ field is handled on its own.
      scan day). After a scan, the latest ratio is repeated (origin `held`)
      until the next scan with a ratio. There is no value before the first such
      scan.
+   - PWV (`pulse_wave_velocity_m_s`, m/s) comes from stored measurements, not
+     from scale readings: `Options.Measurements` carries those that hold a value
+     of an estimated measurement field (`estimate.HasMeasurementField`). The
+     measurement's method is its group (an empty one is `device`), so the method
+     ranking, the same-day average, the interpolation and the holding up to
+     today work as for every other field. It is never corrected, because DEXA
+     scans have no PWV. The body version also changes when a measurement is
+     stored or deleted, so the estimate cache follows it.
 
 ## Estimate cache
 
