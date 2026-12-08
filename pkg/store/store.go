@@ -121,6 +121,20 @@ type BodyStore interface {
 	// body version grows once, and only when something was deleted.
 	DeleteScaleReadings(ctx context.Context, userID int64, ids []int64) (int, error)
 
+	// UpsertMeasurements inserts measurements (every measure group of a source); one whose
+	// (user, source, external_id) exists is replaced. Source, external id, kind and method are required.
+	UpsertMeasurements(ctx context.Context, userID int64, ms []models.Measurement) (int, error)
+	ListMeasurements(ctx context.Context, userID int64) ([]models.Measurement, error)
+	// ListMeasurementsPage lists one page of a kind ("" for all kinds), newest first. The cursor is
+	// non-nil when there are older ones.
+	ListMeasurementsPage(ctx context.Context, userID int64, kind string, f ListFilter) ([]models.Measurement, *Cursor, error)
+	// MeasurementsForReconcile is ScaleReadingsForReconcile for measurements of one source.
+	MeasurementsForReconcile(ctx context.Context, userID int64, f ListFilter, source string, externalIDs []string) ([]models.Measurement, error)
+	DeleteMeasurement(ctx context.Context, userID, id int64) error
+	// DeleteMeasurements deletes the user's measurements with these ids in one transaction and
+	// returns how many there were.
+	DeleteMeasurements(ctx context.Context, userID int64, ids []int64) (int, error)
+
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old
 	// version, whichever process made the change.

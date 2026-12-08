@@ -64,7 +64,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil)}
 	if withBody {
-		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*bodyStateRow)(nil))
+		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*bodyStateRow)(nil))
 	}
 	for _, m := range tables {
 		q := dst.db.NewSelect().Model(m)
@@ -113,6 +113,9 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 			if stats.ScaleReads, err = copyTable[scaleRow](ctx, srcTx, tx, "id", nil, false); err != nil {
 				return fmt.Errorf("scale_readings: %w", err)
 			}
+			if _, err = copyTable[measurementRow](ctx, srcTx, tx, "id", nil, false); err != nil {
+				return fmt.Errorf("measurements: %w", err)
+			}
 			if _, err = copyTable[bodyStateRow](ctx, srcTx, tx, "user_id", nil, false); err != nil {
 				return fmt.Errorf("body_user_state: %w", err)
 			}
@@ -156,7 +159,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 			// Explicit ids do not advance the serial sequences; align them so new inserts do not collide.
 			seqTables := []string{"access_tokens", "audit_log"} // users have random ids, no sequence
 			if withBody {
-				seqTables = append(seqTables, "dexa_scans", "scale_readings")
+				seqTables = append(seqTables, "dexa_scans", "scale_readings", "measurements")
 			}
 			for _, table := range seqTables {
 				q := fmt.Sprintf(`SELECT setval(pg_get_serial_sequence('%[1]s', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM %[1]s`, table)

@@ -282,7 +282,7 @@ func TestCopyNamesTheTableThatFailed(t *testing.T) {
 		{"users", "users"}, {"user_integrations", "user_integrations"}, {"user_identities", "user_identities"},
 		{"passkeys", "passkeys"}, {"user_totp", "user_totp"}, {"user_recovery_codes", "user_recovery_codes"},
 		{"access_tokens", "access_tokens"}, {"app_settings", "app_settings"}, {"auth_providers", "auth_providers"},
-		{"audit_log", "audit_log"}, {"dexa_scans", "dexa_scans"}, {"scale_readings", "scale_readings"},
+		{"audit_log", "audit_log"}, {"dexa_scans", "dexa_scans"}, {"scale_readings", "scale_readings"}, {"measurements", "measurements"},
 		{"body_user_state", "body_user_state"}, {"body_meta", "body_meta"},
 	}
 	for _, tc := range tables {
@@ -328,7 +328,7 @@ func TestCopyNamesTheTableThatFailed(t *testing.T) {
 		{"user_integrations", "user_integrations"}, {"user_identities", "user_identities"}, {"passkeys", "passkeys"},
 		{"user_totp", "user_totp"}, {"user_recovery_codes", "user_recovery_codes"}, {"access_tokens", "access_tokens"},
 		{"auth_providers", "auth_providers"}, {"audit_log", "audit_log"}, {"dexa_scans", "dexa_scans"},
-		{"scale_readings", "scale_readings"}, {"body_user_state", "body_user_state"}, {"body_meta", "body_meta"},
+		{"scale_readings", "scale_readings"}, {"measurements", "measurements"}, {"body_user_state", "body_user_state"}, {"body_meta", "body_meta"},
 	} {
 		t.Run("the target refuses the rows of "+c.name, func(t *testing.T) {
 			src, _ := newFaultyStore(t, nil)

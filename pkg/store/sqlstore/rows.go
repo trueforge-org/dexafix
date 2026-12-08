@@ -1,6 +1,7 @@
 package sqlstore
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -122,6 +123,30 @@ type scaleValues struct {
 	BoneMassKg       *float64 `json:"bone_mass_kg,omitempty"`
 	VisceralFatIndex *float64 `json:"visceral_fat_index,omitempty"`
 	Notes            string   `json:"notes,omitempty"`
+}
+
+// measurementRow is one measure group of a source, laid out like scaleRow.
+type measurementRow struct {
+	bun.BaseModel `bun:"table:measurements"`
+
+	ID         int64     `bun:"id,pk,autoincrement"`
+	UserID     int64     `bun:"user_id"`
+	MeasuredAt time.Time `bun:"measured_at"`
+	Source     string    `bun:"source"`
+	Method     string    `bun:"method"`
+	Kind       string    `bun:"kind"`
+	ExternalID string    `bun:"external_id"`
+	CreatedAt  time.Time `bun:"created_at"`
+	RowUID     string    `bun:"row_uid"`
+	Data       string    `bun:"data"`
+
+	Vals measurementValues `bun:"-"` // what Data holds, while a row is being written
+}
+
+// measurementValues is the document in measurementRow.Data.
+type measurementValues struct {
+	Values map[string]float64 `json:"values"`
+	Raw    json.RawMessage    `json:"raw,omitempty"`
 }
 
 // dexaRow is one DEXA scan, laid out like scaleRow.

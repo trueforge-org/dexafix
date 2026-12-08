@@ -293,6 +293,9 @@ func settingContext(name string) string { return "setting:" + name }
 func scaleContext(userID int64, rowUID string) string {
 	return fmt.Sprintf("scale:%d:%s", userID, rowUID)
 }
+func measurementContext(userID int64, rowUID string) string {
+	return fmt.Sprintf("measurement:%d:%s", userID, rowUID)
+}
 func dexaContext(userID int64, rowUID string) string {
 	return fmt.Sprintf("dexa:%d:%s", userID, rowUID)
 }

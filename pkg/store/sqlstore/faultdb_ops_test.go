@@ -46,6 +46,9 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	must(s.CreateDexaScan(ctx, &models.DexaScan{UserID: user.ID, MeasuredAt: at}))
 	_, err = s.UpsertScaleReadings(ctx, user.ID, []models.ScaleReading{{UserID: user.ID, MeasuredAt: at, ExternalID: sp("e1"), Source: "csv"}})
 	must(err)
+	_, err = s.UpsertMeasurements(ctx, user.ID, []models.Measurement{{MeasuredAt: at, Source: "csv", ExternalID: "m1", Method: models.MethodDevice, Kind: models.KindBloodPressure,
+		Values: map[string]float64{"systolic_bp_mmhg": 120}, Raw: []byte(`{"grpid":1}`)}})
+	must(err)
 	must(s.PutJobSchedule(ctx, models.JobSchedule{UserID: user.ID, Kind: testKind}))
 	must(s.TouchWorker(ctx, "w", []string{testKind}, "1", at))
 	must(s.RecordFailure(ctx, "k", at))
@@ -329,6 +332,25 @@ func faultOps() []faultOp {
 		{"DeleteScaleReading", func(c context.Context, s *Store, f faultData) error { return s.DeleteScaleReading(c, f.user, 1) }},
 		{"DeleteScaleReadings", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.DeleteScaleReadings(c, f.user, []int64{1}))
+		}},
+		{"UpsertMeasurements", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.UpsertMeasurements(c, f.user, []models.Measurement{
+				{MeasuredAt: f.at, Source: "csv", ExternalID: "m1", Method: models.MethodDevice, Kind: models.KindBloodPressure},
+				{MeasuredAt: f.at.Add(time.Hour), Source: "csv", ExternalID: "m2", Method: models.MethodDevice, Kind: models.KindTemperature}}))
+		}},
+		{"ListMeasurements", func(c context.Context, s *Store, f faultData) error { return e1(s.ListMeasurements(c, f.user)) }},
+		{"ListMeasurementsPage", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListMeasurementsPage(c, f.user, models.KindBloodPressure, store.ListFilter{Since: f.at.Add(-time.Hour), Limit: 1}))
+		}},
+		{"MeasurementsForReconcile in a window", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.MeasurementsForReconcile(c, f.user, store.ListFilter{Since: f.at.Add(-time.Hour)}, "csv", nil))
+		}},
+		{"MeasurementsForReconcile by external id", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.MeasurementsForReconcile(c, f.user, store.ListFilter{}, "csv", []string{"m1"}))
+		}},
+		{"DeleteMeasurement", func(c context.Context, s *Store, f faultData) error { return s.DeleteMeasurement(c, f.user, 1) }},
+		{"DeleteMeasurements", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.DeleteMeasurements(c, f.user, []int64{1}))
 		}},
 		{"BodyVersion", func(c context.Context, s *Store, f faultData) error { return e1(s.BodyVersion(c, f.user)) }},
 		{"DeleteUserBodyData", func(c context.Context, s *Store, f faultData) error { return s.DeleteUserBodyData(c, f.user) }},

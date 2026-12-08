@@ -147,6 +147,7 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 	var (
 		scale []scaleRow
 		dexa  []dexaRow
+		meas  []measurementRow
 	)
 	if err = db.NewSelect().Model(&scale).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
 		return
@@ -159,6 +160,12 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 	}
 	if len(dexa) > 0 {
 		return dexa[0].Data, dexaContext(dexa[0].UserID, dexa[0].RowUID), true, nil
+	}
+	if err = db.NewSelect().Model(&meas).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
+		return
+	}
+	if len(meas) > 0 {
+		return meas[0].Data, measurementContext(meas[0].UserID, meas[0].RowUID), true, nil
 	}
 	return "", "", false, nil
 }
@@ -256,6 +263,19 @@ func (b *BodyStore) encryptExisting(ctx context.Context) error {
 				return err
 			}
 		}
+		var meas []measurementRow
+		if err := tx.NewSelect().Model(&meas).Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range meas {
+			if !needs(r.Data) {
+				continue
+			}
+			enc := b.cipher.seal(r.Data, measurementContext(r.UserID, r.RowUID))
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*measurementRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Where("data = ?", r.Data), fmt.Sprintf("measurement %d", r.ID)); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -277,7 +297,7 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 	err := b.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		stats = BodyRekeyStats{}
 		if !dryRun { // writers wait on PostgreSQL; every update below also checks what it read
-			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans"); err != nil {
+			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements"); err != nil {
 				return err
 			}
 		}
@@ -336,6 +356,26 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 				continue
 			}
 			if _, err := tx.NewUpdate().Model((*dexaRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var meas []measurementRow
+		if err := tx.NewSelect().Model(&meas).OrderExpr("id").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range meas {
+			enc, err := reseal(fmt.Sprintf("measurement %d", r.ID), r.Data, measurementContext(r.UserID, r.RowUID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Changed++
+			if dryRun {
+				continue
+			}
+			if _, err := tx.NewUpdate().Model((*measurementRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

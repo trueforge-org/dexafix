@@ -179,7 +179,7 @@ func (s *BodyStore) BodyVersion(ctx context.Context, userID int64) (int64, error
 // DeleteUserBodyData removes the user's scans, readings and counter.
 func (s *BodyStore) DeleteUserBodyData(ctx context.Context, userID int64) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		for _, m := range []any{(*dexaRow)(nil), (*scaleRow)(nil), (*bodyStateRow)(nil)} {
+		for _, m := range []any{(*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*bodyStateRow)(nil)} {
 			if _, err := tx.NewDelete().Model(m).Where("user_id = ?", userID).Exec(ctx); err != nil {
 				return err
 			}
@@ -192,7 +192,7 @@ func (s *BodyStore) DeleteUserBodyData(ctx context.Context, userID int64) error 
 func (s *BodyStore) BodyUserIDs(ctx context.Context) ([]int64, error) {
 	var ids []int64
 	err := s.db.NewRaw(`SELECT user_id FROM dexa_scans UNION SELECT user_id FROM scale_readings
-		UNION SELECT user_id FROM body_user_state ORDER BY user_id`).Scan(ctx, &ids)
+		UNION SELECT user_id FROM measurements UNION SELECT user_id FROM body_user_state ORDER BY user_id`).Scan(ctx, &ids)
 	return ids, err
 }
 

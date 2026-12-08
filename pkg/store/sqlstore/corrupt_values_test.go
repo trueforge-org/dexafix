@@ -46,6 +46,8 @@ func TestAValueNoKeyOpensIsReportedByTheReaderAndByRekey(t *testing.T) {
 			func(s *Store, f faultData) error { return e1(s.ListScaleReadings(ctx, f.user)) }, "scale reading"},
 		{"a dexa scan", `UPDATE dexa_scans SET data = '` + unknownKeyValue + `'`,
 			func(s *Store, f faultData) error { return e1(s.ListDexaScans(ctx, f.user)) }, "dexa scan"},
+		{"a measurement", `UPDATE measurements SET data = '` + unknownKeyValue + `'`,
+			func(s *Store, f faultData) error { return e1(s.ListMeasurements(ctx, f.user)) }, "measurement"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -131,6 +133,13 @@ func TestAReadingOrScanThatIsNotValidJSONIsReported(t *testing.T) {
 		{"a scale reading on a page", "scale_readings", func(s *Store, u int64) error {
 			return e1(s.ListScaleReadingsPage(ctx, u, storeFilter()))
 		}},
+		{"a measurement", "measurements", func(s *Store, u int64) error { return e1(s.ListMeasurements(ctx, u)) }},
+		{"a measurement on a page", "measurements", func(s *Store, u int64) error {
+			return e1(s.ListMeasurementsPage(ctx, u, "", storeFilter()))
+		}},
+		{"a measurement for an import", "measurements", func(s *Store, u int64) error {
+			return e1(s.MeasurementsForReconcile(ctx, u, store.ListFilter{Since: time.Now().Add(-time.Hour)}, "csv", nil))
+		}},
 	} {
 		t.Run(table.name, func(t *testing.T) {
 			s, _ := newFaultyStore(t, nil)
@@ -150,7 +159,7 @@ func TestSealedReadingsNeedTheKeyToBeRead(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newFaultyStore(t, nil)
 	fx := seedFaultData(t, s)
-	for _, table := range []string{"scale_readings", "dexa_scans"} {
+	for _, table := range []string{"scale_readings", "dexa_scans", "measurements"} {
 		if err := s.ExecForTests(ctx, `UPDATE `+table+` SET data = '`+unknownKeyValue+`'`); err != nil {
 			t.Fatal(err)
 		}
@@ -158,6 +167,7 @@ func TestSealedReadingsNeedTheKeyToBeRead(t *testing.T) {
 	for name, read := range map[string]func() error{
 		"scale readings": func() error { return e1(s.ListScaleReadings(ctx, fx.user)) },
 		"dexa scans":     func() error { return e1(s.ListDexaScans(ctx, fx.user)) },
+		"measurements":   func() error { return e1(s.ListMeasurements(ctx, fx.user)) },
 	} {
 		if err := read(); err == nil || !strings.Contains(err.Error(), "no encryption key is configured") {
 			t.Errorf("%s: %v", name, err)
@@ -204,6 +214,14 @@ func TestAReadingOrScanThatCannotBeEncodedIsRefused(t *testing.T) {
 	}
 	if err := s.BodyStore.sealDexa(&dexaRow{Vals: dexaValues{WeightKg: &nan}}); err == nil {
 		t.Error("sealDexa accepted NaN")
+	}
+	if err := s.BodyStore.sealMeasurement(&measurementRow{Vals: measurementValues{Values: map[string]float64{"weight_kg": nan}}}); err == nil {
+		t.Error("sealMeasurement accepted NaN")
+	}
+	_, err = s.UpsertMeasurements(ctx, u.ID, []models.Measurement{{MeasuredAt: time.Now(), Source: "csv", ExternalID: "x", Method: models.MethodDevice, Kind: models.KindScale,
+		Values: map[string]float64{"weight_kg": nan}}})
+	if err == nil {
+		t.Error("a measurement with a weight of NaN was stored")
 	}
 }
 
