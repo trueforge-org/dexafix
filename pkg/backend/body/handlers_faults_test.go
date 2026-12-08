@@ -326,6 +326,7 @@ func TestAFailingStoreIsAnsweredAsAnInternalErrorWithoutLeakingIt(t *testing.T) 
 		{"estimates reading the data version", "BodyVersion", "GET", "/estimates", bodyapi.ScopeRead, ""},
 		{"estimates reading the scans", "ListDexaScans", "GET", "/estimates", bodyapi.ScopeRead, ""},
 		{"estimates reading the readings", "ListScaleReadings", "GET", "/estimates", bodyapi.ScopeRead, ""},
+		{"estimates reading the measurements", "ListMeasurements", "GET", "/estimates", bodyapi.ScopeRead, ""},
 		{"an export reading the scans", "ListDexaScans", "GET", "/export", bodyapi.ScopeRead, ""},
 		{"an export reading the readings", "ListScaleReadings", "GET", "/export", bodyapi.ScopeRead, ""},
 		{"deleting a user's data", "DeleteUserBodyData", "DELETE", "", bodyapi.ScopeAdmin, ""},

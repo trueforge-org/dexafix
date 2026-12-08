@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 )
 
@@ -65,10 +66,21 @@ func (s *Service) estimates(r *http.Request, userID int64, p bodyapi.EstimatePar
 		if err != nil {
 			return estimate.Result{}, err
 		}
+		all, err := s.store.ListMeasurements(r.Context(), userID)
+		if err != nil {
+			return estimate.Result{}, err
+		}
+		var measurements []models.Measurement
+		for i := range all {
+			if estimate.HasMeasurementField(&all[i]) {
+				measurements = append(measurements, all[i])
+			}
+		}
 		now := s.now()
 		return estimate.Compute(scans, readings, estimate.Options{
 			Today:          now,
 			Location:       p.Location(),
+			Measurements:   measurements,
 			Ranking:        p.Ranking,
 			AthleteDefault: p.AthleteDefault,
 			HeightCm:       p.HeightCm,

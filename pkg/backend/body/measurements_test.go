@@ -179,3 +179,46 @@ func TestNormRawIsTheFormARawDocumentIsStoredIn(t *testing.T) {
 		t.Errorf("normRaw = %s", got)
 	}
 }
+
+func TestPulseWaveVelocityReachesTheEstimatesAndFollowsDeletes(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	req := bodyapi.ReconcileRequest{
+		Source:       "demo",
+		Measurements: []models.Measurement{meas("o", 0, map[string]float64{"pulse_wave_velocity_m_s": 7.1}), meas("bp", 1, map[string]float64{"systolic_bp_mmhg": 120})},
+		Seen:         []string{"o", "bp"},
+	}
+	if _, err := r.client.Reconcile(ctx, alice, req); err != nil {
+		t.Fatal(err)
+	}
+	est, err := r.client.Estimates(ctx, alice, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var days int
+	for _, d := range est.Result.Days {
+		if v, ok := d.Values["pulse_wave_velocity_m_s"]; ok && v.V == 7.1 {
+			days++
+		}
+	}
+	if days == 0 {
+		t.Fatalf("PWV is missing from the estimates: %+v", est.Result.Days)
+	}
+	ms, _, err := r.client.Measurements(ctx, alice, bodyapi.Page{Kind: models.KindOther})
+	if err != nil || len(ms) != 1 {
+		t.Fatalf("measurements: %v, %v", ms, err)
+	}
+	if err := r.client.DeleteMeasurement(ctx, alice, ms[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	est, err = r.client.Estimates(ctx, alice, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range est.Result.Days {
+		if _, ok := d.Values["pulse_wave_velocity_m_s"]; ok {
+			t.Fatalf("a deleted measurement is still estimated: %+v", d)
+		}
+	}
+}

@@ -815,3 +815,51 @@ func TestASeriesWithoutTodayIsCapped(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func pwv(t time.Time, v float64, method string) models.Measurement {
+	return models.Measurement{MeasuredAt: t.Add(8 * time.Hour), Method: method, Values: map[string]float64{"pulse_wave_velocity_m_s": v}}
+}
+
+func TestPulseWaveVelocityIsMeasuredInterpolatedHeldAndNeverCorrected(t *testing.T) {
+	ms := []models.Measurement{
+		pwv(d(1, 1), 6, models.MethodDevice),
+		pwv(d(1, 3), 8, models.MethodDevice),
+		{MeasuredAt: d(1, 2), Values: map[string]float64{"systolic_bp_mmhg": 120}}, // no PWV: ignored
+	}
+	scans := []models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), WeightKg: f(80)}}
+	r := Compute(scans, nil, Options{Measurements: ms, Today: d(1, 4)})
+	if got := find(t, r, d(1, 1)).Values["pulse_wave_velocity_m_s"]; got.Origin != OriginMeasured || !near(got.V, 6) || got.Corrected {
+		t.Errorf("first day: %+v", got)
+	}
+	if got := find(t, r, d(1, 2)).Values["pulse_wave_velocity_m_s"]; got.Origin != OriginInterpolated || !near(got.V, 7) {
+		t.Errorf("gap: %+v", got)
+	}
+	if got := find(t, r, d(1, 4)).Values["pulse_wave_velocity_m_s"]; got.Origin != OriginHeld || !near(got.V, 8) {
+		t.Errorf("held: %+v", got)
+	}
+	if len(r.Calibrations) != 0 {
+		t.Errorf("calibrations: %+v", r.Calibrations)
+	}
+}
+
+func TestPulseWaveVelocityFollowsTheMethodRankingAndDefaultsTheMethod(t *testing.T) {
+	ms := []models.Measurement{pwv(d(1, 1), 6, ""), pwv(d(1, 1), 9, models.MethodScale)}
+	r := Compute(nil, nil, Options{Measurements: ms, Ranking: []string{models.MethodScale, models.MethodDevice}})
+	got := find(t, r, d(1, 1)).Values["pulse_wave_velocity_m_s"]
+	if !near(got.V, 9) || got.Method != models.MethodScale {
+		t.Errorf("ranked: %+v", got)
+	}
+	r = Compute(nil, nil, Options{Measurements: ms[:1]})
+	if got := find(t, r, d(1, 1)).Values["pulse_wave_velocity_m_s"]; got.Method != models.MethodDevice {
+		t.Errorf("default method: %+v", got)
+	}
+}
+
+func TestHasMeasurementField(t *testing.T) {
+	if !HasMeasurementField(&models.Measurement{Values: map[string]float64{"pulse_wave_velocity_m_s": 7}}) {
+		t.Error("PWV is an estimated field")
+	}
+	if HasMeasurementField(&models.Measurement{Values: map[string]float64{"systolic_bp_mmhg": 120}}) {
+		t.Error("blood pressure is not")
+	}
+}

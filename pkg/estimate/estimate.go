@@ -76,6 +76,21 @@ var Fields = []Field{
 	{"ffmi", "Height-adjusted FFMI", "kg/m²", false},
 	{"physique_score", "Physique Score", "", false},
 	{"ag_ratio", "A/G ratio", "", false},
+	{"pulse_wave_velocity_m_s", "PWV", "m/s", false},
+}
+
+// measurementFields are the estimated fields that come from stored measurements (a source's
+// measure groups) instead of scale readings. They are never corrected with a DEXA offset.
+var measurementFields = []string{"pulse_wave_velocity_m_s"}
+
+// HasMeasurementField reports whether a measurement holds a value of a field that is estimated.
+func HasMeasurementField(m *models.Measurement) bool {
+	for _, k := range measurementFields {
+		if _, ok := m.Values[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // Options configure Compute.
@@ -90,6 +105,8 @@ type Options struct {
 	Ranking []string
 	// AthleteDefault breaks ties between the normal and athlete group of the same method.
 	AthleteDefault bool
+	// Measurements are the user's stored measurements; only the values of measurementFields are used.
+	Measurements []models.Measurement
 	// HeightCm is needed for BMI, FMI, LMI, FFMI and the Physique Score. Without it they are left out.
 	HeightCm *float64
 }
@@ -249,7 +266,7 @@ func (r ranker) better(a, b group) bool {
 
 // daily averages each field over all readings of the same day and group, ignoring missing values.
 // Result: field key → day → group → mean.
-func daily(readings []models.ScaleReading, loc *time.Location) map[string]map[time.Time]map[group]float64 {
+func daily(readings []models.ScaleReading, measurements []models.Measurement, loc *time.Location) map[string]map[time.Time]map[group]float64 {
 	type acc struct {
 		sum float64
 		n   int
@@ -279,6 +296,33 @@ func daily(readings []models.ScaleReading, loc *time.Location) map[string]map[ti
 				sums[f.Key][d][g] = a
 			}
 			a.sum += *v
+			a.n++
+		}
+	}
+	for i := range measurements {
+		m := &measurements[i]
+		d := localDay(m.MeasuredAt, loc)
+		g := group{method: m.Method}
+		if g.method == "" {
+			g.method = models.MethodDevice
+		}
+		for _, key := range measurementFields {
+			v, ok := m.Values[key]
+			if !ok {
+				continue
+			}
+			if sums[key] == nil {
+				sums[key] = map[time.Time]map[group]*acc{}
+			}
+			if sums[key][d] == nil {
+				sums[key][d] = map[group]*acc{}
+			}
+			a := sums[key][d][g]
+			if a == nil {
+				a = &acc{}
+				sums[key][d][g] = a
+			}
+			a.sum += v
 			a.n++
 		}
 	}
@@ -574,7 +618,7 @@ func calculatedValue(source Value, value float64) Value {
 // Compute returns the per-day estimates and the calibrations used. The inputs are not modified.
 func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options) Result {
 	rk := newRanker(o)
-	byField := daily(readings, o.Location)
+	byField := daily(readings, o.Measurements, o.Location)
 	var today time.Time
 	if !o.Today.IsZero() {
 		today = localDay(o.Today, o.Location)
