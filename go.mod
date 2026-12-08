@@ -14,7 +14,7 @@ require (
 	github.com/quic-go/quic-go v0.66.0
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/cobra v1.10.2
-	github.com/trueforge-org/forgetool/v4 v4.1.1
+	github.com/trueforge-org/forgetool/v4 v4.3.0
 	github.com/uptrace/bun v1.3.0
 	github.com/uptrace/bun/dialect/pgdialect v1.3.0
 	github.com/uptrace/bun/dialect/sqlitedialect v1.3.0
