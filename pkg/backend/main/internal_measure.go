@@ -20,6 +20,8 @@ func (s *Backend) internalMeasureRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/pages/scale", s.internalUser(s.internalScaleList))
 	mux.HandleFunc("POST "+p+"/scale", s.internalUser(s.internalScaleCreate))
 	mux.HandleFunc("DELETE "+p+"/scale/{item}", s.internalUser(s.internalScaleDelete))
+	mux.HandleFunc("GET "+p+"/pages/measurements/{kind}", s.internalUser(s.internalMeasurementList))
+	mux.HandleFunc("DELETE "+p+"/measurements/{item}", s.internalUser(s.internalMeasurementDelete))
 }
 
 func internalItemID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -116,5 +118,42 @@ func (s *Backend) internalScaleDelete(w http.ResponseWriter, r *http.Request, u 
 	}
 	s.audit(r, u.ID, auditReadingDeleted, "")
 	s.pushStrengthLevelAfterScale(r.Context(), u)
+	internalJSON(w, http.StatusNoContent, nil)
+}
+
+// The pages of the measurements that a scale does not make have a kind each; the others
+// (scale, other) are shown on no page.
+func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request, u models.User) {
+	kind := r.PathValue("kind")
+	if kind != models.KindBloodPressure && kind != models.KindTemperature {
+		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+		return
+	}
+	p := bodyapi.Page{Limit: scalePageSize, Kind: kind}
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		if _, err := store.ParseCursor(raw); err != nil {
+			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid page")
+			return
+		}
+		p.Before = raw
+	}
+	ms, next, err := s.body.Measurements(r.Context(), u, p)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusOK, apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next})
+}
+
+func (s *Backend) internalMeasurementDelete(w http.ResponseWriter, r *http.Request, u models.User) {
+	id, ok := internalItemID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.body.DeleteMeasurement(r.Context(), u, id); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, u.ID, auditMeasurementDeleted, "")
 	internalJSON(w, http.StatusNoContent, nil)
 }

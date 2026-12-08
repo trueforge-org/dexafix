@@ -1,0 +1,223 @@
+package mainbackend
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/store"
+	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
+)
+
+func seedMeasurements(t *testing.T, st store.BodyStore, uid int64, ms ...models.Measurement) {
+	t.Helper()
+	if _, err := st.UpsertMeasurements(context.Background(), uid, ms); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mAt(id string, at time.Time, kind string, vals map[string]float64) models.Measurement {
+	return models.Measurement{MeasuredAt: at, Source: "withings", ExternalID: id, Method: models.MethodDevice, Kind: kind, Values: vals}
+}
+
+func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	bob := noRedirectClient()
+	signup(t, ts, bob, "bob")
+	at := time.Date(2026, 3, 1, 8, 30, 0, 0, time.UTC)
+	seedMeasurements(t, st, 1,
+		mAt("bp", at, models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 123, "diastolic_bp_mmhg": 81, "heart_pulse_bpm": 64}),
+		mAt("t", at.Add(time.Hour), models.KindTemperature, map[string]float64{"body_temperature_c": 36.6, "skin_temperature_c": 33.25}),
+		mAt("w", at.Add(2*time.Hour), models.KindScale, map[string]float64{"weight_kg": 71.5, "pulse_wave_velocity_m_s": 7.7}))
+	typed := mAt("typed", at.Add(3*time.Hour), models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 118})
+	typed.Method = models.MethodManualEntry
+	seedMeasurements(t, st, 1, typed)
+
+	_, bp := body(t, alice, ts.URL+"/u/1/blood-pressure")
+	for _, want := range []string{"Blood pressure", "Systolic", "123", "81", "64", "2026-03-01 08:30", "withings", "Device", "Typed into an app", "–", `href="/u/1/temperature"`, `aria-current="page"`} {
+		if !strings.Contains(bp, want) {
+			t.Errorf("the blood pressure page lacks %q", want)
+		}
+	}
+	if strings.Contains(bp, "36.6") || strings.Contains(bp, "71.5") {
+		t.Error("the blood pressure page shows another kind of measurement")
+	}
+	_, temp := body(t, alice, ts.URL+"/u/1/temperature")
+	for _, want := range []string{"Temperature", "36.6", "33.25", `href="/u/1/blood-pressure"`} {
+		if !strings.Contains(temp, want) {
+			t.Errorf("the temperature page lacks %q", want)
+		}
+	}
+	if strings.Contains(temp, "123") {
+		t.Error("the temperature page shows blood pressure")
+	}
+
+	// Somebody else sees neither page, and cannot delete.
+	all, _, _ := st.ListMeasurementsPage(context.Background(), 1, models.KindBloodPressure, store.ListFilter{})
+	if len(all) != 2 {
+		t.Fatalf("seeded %d blood pressure rows", len(all))
+	}
+	id := strconv.FormatInt(all[1].ID, 10)
+	for _, path := range []string{"/u/1/blood-pressure", "/u/1/temperature"} {
+		if code, _ := body(t, bob, ts.URL+path); code != http.StatusNotFound {
+			t.Errorf("another user reading %s: %d, want 404", path, code)
+		}
+	}
+	for name, tc := range map[string]struct {
+		c    *http.Client
+		path string
+	}{
+		"another user":      {bob, "/u/1/blood-pressure/" + id + "/delete"},
+		"an id that is not": {alice, "/u/1/blood-pressure/abc/delete"},
+		"an id of nothing":  {alice, "/u/1/blood-pressure/9999/delete"},
+	} {
+		if r := post(t, tc.c, ts.URL+tc.path, nil); r.StatusCode != http.StatusNotFound {
+			t.Errorf("deleting by %s: %d, want 404", name, r.StatusCode)
+		}
+	}
+	if left, _, _ := st.ListMeasurementsPage(context.Background(), 1, models.KindBloodPressure, store.ListFilter{}); len(left) != 2 {
+		t.Fatal("a refused delete removed a measurement")
+	}
+
+	r := post(t, alice, ts.URL+"/u/1/blood-pressure/"+id+"/delete", nil)
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/u/1/blood-pressure" {
+		t.Fatalf("deleting: %d %q", r.StatusCode, r.Header.Get("Location"))
+	}
+	if left, _, _ := st.ListMeasurementsPage(context.Background(), 1, models.KindBloodPressure, store.ListFilter{}); len(left) != 1 {
+		t.Fatalf("%d left after a delete", len(left))
+	}
+	events, _ := st.ListAuditEvents(context.Background(), store.AuditFilter{UserID: 1})
+	var audited bool
+	for _, e := range events {
+		audited = audited || e.Action == auditMeasurementDeleted
+	}
+	if !audited {
+		t.Error("the delete is not in the audit log")
+	}
+}
+
+func TestTheMeasurementPagesPageThroughOlderMeasurementsAndSayWhenThereAreNone(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	if _, page := body(t, alice, ts.URL+"/u/1/temperature"); !strings.Contains(page, "arrive with an import from Withings") || strings.Contains(page, "Older measurements") {
+		t.Errorf("the empty page:\n%s", page)
+	}
+	if _, page := body(t, alice, ts.URL+"/u/1/blood-pressure"); !strings.Contains(page, "arrive with an import from Withings") {
+		t.Errorf("the empty blood pressure page:\n%s", page)
+	}
+	base := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	ms := make([]models.Measurement, 0, scalePageSize+1)
+	for i := 0; i <= scalePageSize; i++ {
+		ms = append(ms, mAt(fmt.Sprintf("m%03d", i), base.Add(time.Duration(i)*time.Hour), models.KindTemperature, map[string]float64{"body_temperature_c": 36 + float64(i)/100}))
+	}
+	seedMeasurements(t, st, 1, ms...)
+	_, first := body(t, alice, ts.URL+"/u/1/temperature")
+	if !strings.Contains(first, "Older measurements") || strings.Contains(first, "Newest measurements") || !strings.Contains(first, "37") || strings.Contains(first, ">36<") {
+		t.Fatalf("the first page:\n%s", first)
+	}
+	i := strings.Index(first, `href="?before=`)
+	cursor := first[i+len(`href="?before=`) : i+strings.Index(first[i:], `">`)]
+	_, second := body(t, alice, ts.URL+"/u/1/temperature?before="+cursor)
+	if !strings.Contains(second, "Newest measurements") || strings.Contains(second, "Older measurements") || !strings.Contains(second, "2026-01-01 08:00") {
+		t.Fatalf("the second page:\n%s", second)
+	}
+	if code, _ := body(t, alice, ts.URL+"/u/1/temperature?before=nonsense"); code != http.StatusBadRequest {
+		t.Errorf("a cursor that is not one: %d, want 400", code)
+	}
+}
+
+// The internal endpoints over a real connection, the way the web process calls them.
+func TestTheInternalMeasurementEndpointsOverARealConnection(t *testing.T) {
+	r := newJobRig(t)
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	seedMeasurements(t, r.st, 2,
+		mAt("bp", at, models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 120}),
+		mAt("t", at, models.KindTemperature, map[string]float64{"body_temperature_c": 36.6}))
+	page, err := r.api.MeasurementPage(r.alice, 2, models.KindBloodPressure, "")
+	if err != nil || len(page.Measurements) != 1 || page.Measurements[0].ExternalID != "bp" || page.Next != "" {
+		t.Fatalf("page %+v, %v", page, err)
+	}
+	for _, kind := range []string{models.KindScale, models.KindOther, "sleep"} {
+		if _, err := r.api.MeasurementPage(r.alice, 2, kind, ""); !apiclient.IsCode(err, apiclient.CodeNotFound) {
+			t.Errorf("kind %q: %v, want not found", kind, err)
+		}
+	}
+	if _, err := r.api.MeasurementPage(r.alice, 2, models.KindBloodPressure, "nonsense"); !apiclient.IsCode(err, apiclient.CodeInvalid) {
+		t.Errorf("a cursor that is not one: %v", err)
+	}
+	// another user's id is refused, whatever the session says
+	if _, err := r.api.MeasurementPage(r.alice, 1, models.KindBloodPressure, ""); err == nil {
+		t.Error("alice read the administrator's measurements")
+	}
+	if err := r.api.DeleteMeasurement(r.alice, 1, page.Measurements[0].ID); err == nil {
+		t.Error("alice deleted through the administrator's id")
+	}
+	if err := r.api.DeleteMeasurement(r.alice, 2, page.Measurements[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if page, _ = r.api.MeasurementPage(r.alice, 2, models.KindBloodPressure, ""); len(page.Measurements) != 0 {
+		t.Errorf("still there: %+v", page)
+	}
+}
+
+func TestTheMeasurementEndpointsRefuseAndFailCleanly(t *testing.T) {
+	for _, c := range []struct {
+		name, method, path string
+		bodyDown           bool
+		want               int
+	}{
+		{"the blood pressure page without the body service", "GET", "/users/2/pages/measurements/blood_pressure", true, http.StatusServiceUnavailable},
+		{"a measurement id that is not a number", "DELETE", "/users/2/measurements/abc", false, http.StatusNotFound},
+		{"a measurement delete without the body service", "DELETE", "/users/2/measurements/1", true, http.StatusServiceUnavailable},
+		{"a measurement that does not exist", "DELETE", "/users/2/measurements/1", false, http.StatusNotFound},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newJobRig(t)
+			if c.bodyDown {
+				r.b.body = bodyService{c: bodyDown(t)}
+			}
+			if got := r.raw(c.method, c.path, ""); got != c.want {
+				t.Fatalf("%s %s: status %d, want %d", c.method, c.path, got, c.want)
+			}
+		})
+	}
+}
+
+func TestThePublicAPIListsMeasurementsByKindAndExportsThem(t *testing.T) {
+	r := newJobRig(t)
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	seedMeasurements(t, r.st, 2,
+		mAt("bp", at, models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 120, "diastolic_bp_mmhg": 80}),
+		mAt("t", at.Add(-time.Hour), models.KindTemperature, map[string]float64{"body_temperature_c": 36.6}))
+	status, out, _ := r.call("GET", "/measurements", "")
+	if status != 200 || !strings.Contains(out, `"external_id":"bp"`) || !strings.Contains(out, `"external_id":"t"`) || !strings.Contains(out, `"systolic_bp_mmhg":120`) {
+		t.Fatalf("all: %d %s", status, out)
+	}
+	status, out, _ = r.call("GET", "/measurements?kind=temperature", "")
+	if status != 200 || strings.Contains(out, `"external_id":"bp"`) || !strings.Contains(out, `"kind":"temperature"`) {
+		t.Fatalf("temperature: %d %s", status, out)
+	}
+	status, out, hdr := r.call("GET", "/measurements?limit=1", "")
+	if status != 200 || hdr.Get("X-Next-Cursor") == "" || !strings.Contains(out, `"external_id":"bp"`) {
+		t.Fatalf("a page of one: %d %s %v", status, out, hdr)
+	}
+	for _, path := range []string{"/measurements?kind=sleep", "/measurements?limit=many", "/measurements?before=nonsense"} {
+		if status, _, _ := r.call("GET", path, ""); status != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", path, status)
+		}
+	}
+	if status, out, _ := r.call("GET", "/export/data", ""); status != 200 || !strings.Contains(out, `"measurements"`) || !strings.Contains(out, `"external_id": "bp"`) {
+		t.Errorf("export: %d %s", status, out)
+	}
+	r.b.body = bodyService{c: bodyDown(t)}
+	if status, _, _ := r.call("GET", "/measurements", ""); status != http.StatusServiceUnavailable {
+		t.Errorf("without the body service: %d, want 503", status)
+	}
+}

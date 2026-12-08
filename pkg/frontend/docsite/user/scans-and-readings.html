@@ -250,3 +250,53 @@
 <p>Readings of different methods are never mixed: each method (and athlete mode) is calibrated against DEXA on its own. See <a href="/docs/user/estimates#method-accuracy">Method accuracy</a>. A re-import never changes the method or athlete mode of a stored reading. A Withings import marks values that were typed into the Withings app (instead of measured by the scale) as <code>manual-entry</code>, so they do not distort the scale's own calibration; rank or ignore that method as you see fit.</p>
 <h3 id="scale-athlete">Athlete mode on a reading</h3>
 <p>Tick <strong>Athlete mode</strong> when the scale was set to its athlete setting (which changes how it estimates fat). The box starts out as your default from Settings. See <a href="/docs/user/estimates#athlete-mode">Athlete mode</a> for the effect.</p>
+<h2 id="measurements">Measurements</h2>
+<p>A measurement is everything one device measured at one moment, as an integration such as Withings returns it. It is kept next to the scale readings and never changes the estimates. Each measurement has a kind: <code>blood_pressure</code> when it holds a systolic or diastolic value, <code>temperature</code> when it holds a temperature, <code>scale</code> when it holds body composition values (a weigh-in also holds values such as pulse wave velocity), and <code>other</code> for the rest, for example a standalone ECG interval. Measurements come from imports only: you cannot add one by hand, but you can delete one.</p>
+<p>The values are in real units under fixed keys:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>systolic_bp_mmhg</code>, <code>diastolic_bp_mmhg</code></td>
+<td>mmHg</td>
+</tr>
+<tr>
+<td><code>heart_pulse_bpm</code></td>
+<td>bpm</td>
+</tr>
+<tr>
+<td><code>temperature_c</code>, <code>body_temperature_c</code>, <code>skin_temperature_c</code></td>
+<td>°C</td>
+</tr>
+<tr>
+<td><code>pulse_wave_velocity_m_s</code></td>
+<td>m/s</td>
+</tr>
+<tr>
+<td><code>vo2_max_ml_min_kg</code></td>
+<td>ml/min/kg</td>
+</tr>
+<tr>
+<td><code>extracellular_water_kg</code>, <code>intracellular_water_kg</code></td>
+<td>kg</td>
+</tr>
+<tr>
+<td><code>fat_free_mass_segment</code>, <code>fat_mass_segment</code>, <code>muscle_mass_segment</code></td>
+<td>kg, with <code>_p&lt;n&gt;</code> for body segment n</td>
+</tr>
+<tr>
+<td><code>vascular_age</code>, <code>metabolic_age</code>, <code>afib_result</code>, <code>afib_ppg_result</code>, <code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code>, <code>nerve_health_score_feet</code>, <code>nerve_response_score</code>, <code>electrochemical_skin_conductance</code>, <code>basal_metabolic_rate</code></td>
+<td>as Withings reports them, without a unit</td>
+</tr>
+</tbody>
+</table></div>
+<p>The body composition keys of the scale readings (<code>weight_kg</code>, <code>fat_ratio_pct</code>, ...) are kept too. The <code>raw</code> field holds the group as Withings sent it.</p>
+<h3 id="blood-pressure-page">Blood pressure</h3>
+<p>Page: <code>/u/{id}/blood-pressure</code>. Lists the measurements of kind <code>blood_pressure</code>, newest first, 100 per page with <strong>Older</strong> and <strong>Newer</strong> links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. <strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back.</p>
+<h3 id="temperature-page">Temperature</h3>
+<p>Page: <code>/u/{id}/temperature</code>. Lists the measurements of kind <code>temperature</code>: body temperature, skin temperature and the other temperature Withings reports, in °C. It works like the blood pressure page.</p>

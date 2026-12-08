@@ -271,6 +271,21 @@
               "id": "scale-athlete",
               "title": "Athlete mode on a reading",
               "level": 3
+            },
+            {
+              "id": "measurements",
+              "title": "Measurements",
+              "level": 2
+            },
+            {
+              "id": "blood-pressure-page",
+              "title": "Blood pressure",
+              "level": 3
+            },
+            {
+              "id": "temperature-page",
+              "title": "Temperature",
+              "level": 3
             }
           ]
         }
@@ -908,6 +923,7 @@
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",
+    "blood-pressure-page": "user/scans-and-readings",
     "calibration": "user/estimates",
     "data-export": "user/accounts-and-sign-in",
     "dexa-page": "user/scans-and-readings",
@@ -918,6 +934,7 @@
     "how-estimates-work": "user/estimates",
     "linked-accounts": "user/accounts-and-sign-in",
     "measurement-method": "user/scans-and-readings",
+    "measurements": "user/scans-and-readings",
     "method-accuracy": "user/estimates",
     "passkeys-doc": "user/accounts-and-sign-in",
     "password": "user/using-the-app",
@@ -943,6 +960,7 @@
     "scale-page": "user/scans-and-readings",
     "strengthlevel": "user/withings-and-strength-level",
     "strengthlevel-permissions": "admin/the-admin-page",
+    "temperature-page": "user/scans-and-readings",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
     "withings": "user/withings-and-strength-level",

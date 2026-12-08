@@ -37,6 +37,29 @@ func (c *Client) DeleteScaleReading(ctx context.Context, userID, id int64) error
 	return c.Delete(ctx, userPath(userID, "/scale/"+strconv.FormatInt(id, 10)))
 }
 
+// MeasurementPage is one page of a user's measurements of one kind, newest first.
+type MeasurementPage struct {
+	Measurements []models.Measurement `json:"measurements"`
+	// Next is the cursor of the next (older) page; empty on the last page.
+	Next string `json:"next,omitempty"`
+}
+
+// MeasurementPage returns the page of measurements of a kind (models.KindBloodPressure or
+// models.KindTemperature) before the cursor (empty: the newest).
+func (c *Client) MeasurementPage(ctx context.Context, userID int64, kind, before string) (MeasurementPage, error) {
+	var p MeasurementPage
+	path := userPath(userID, "/pages/measurements/"+url.PathEscape(kind))
+	if before != "" {
+		path += "?before=" + url.QueryEscape(before)
+	}
+	err := c.Get(ctx, path, &p)
+	return p, err
+}
+
+func (c *Client) DeleteMeasurement(ctx context.Context, userID, id int64) error {
+	return c.Delete(ctx, userPath(userID, "/measurements/"+strconv.FormatInt(id, 10)))
+}
+
 // DexaScans returns all of a user's scans.
 func (c *Client) DexaScans(ctx context.Context, userID int64) ([]models.DexaScan, error) {
 	var scans []models.DexaScan

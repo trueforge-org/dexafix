@@ -69,3 +69,30 @@ Readings of different methods are never mixed: each method (and athlete mode) is
 ### Athlete mode on a reading {#scale-athlete}
 
 Tick **Athlete mode** when the scale was set to its athlete setting (which changes how it estimates fat). The box starts out as your default from Settings. See [Athlete mode](03-estimates.md#athlete-mode) for the effect.
+
+## Measurements {#measurements}
+
+A measurement is everything one device measured at one moment, as an integration such as Withings returns it. It is kept next to the scale readings and never changes the estimates. Each measurement has a kind: `blood_pressure` when it holds a systolic or diastolic value, `temperature` when it holds a temperature, `scale` when it holds body composition values (a weigh-in also holds values such as pulse wave velocity), and `other` for the rest, for example a standalone ECG interval. Measurements come from imports only: you cannot add one by hand, but you can delete one.
+
+The values are in real units under fixed keys:
+
+| Key | Unit |
+| --- | --- |
+| `systolic_bp_mmhg`, `diastolic_bp_mmhg` | mmHg |
+| `heart_pulse_bpm` | bpm |
+| `temperature_c`, `body_temperature_c`, `skin_temperature_c` | °C |
+| `pulse_wave_velocity_m_s` | m/s |
+| `vo2_max_ml_min_kg` | ml/min/kg |
+| `extracellular_water_kg`, `intracellular_water_kg` | kg |
+| `fat_free_mass_segment`, `fat_mass_segment`, `muscle_mass_segment` | kg, with `_p<n>` for body segment n |
+| `vascular_age`, `metabolic_age`, `afib_result`, `afib_ppg_result`, `qrs_interval`, `pr_interval`, `qt_interval`, `qtc_interval`, `nerve_health_score_feet`, `nerve_response_score`, `electrochemical_skin_conductance`, `basal_metabolic_rate` | as Withings reports them, without a unit |
+
+The body composition keys of the scale readings (`weight_kg`, `fat_ratio_pct`, ...) are kept too. The `raw` field holds the group as Withings sent it.
+
+### Blood pressure {#blood-pressure-page}
+
+Page: `/u/{id}/blood-pressure`. Lists the measurements of kind `blood_pressure`, newest first, 100 per page with **Older** and **Newer** links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your [time zone](01-using-the-app.md#time-zone). **Delete** removes one entry and cannot be undone; a later import of the same day brings it back.
+
+### Temperature {#temperature-page}
+
+Page: `/u/{id}/temperature`. Lists the measurements of kind `temperature`: body temperature, skin temperature and the other temperature Withings reports, in °C. It works like the blood pressure page.

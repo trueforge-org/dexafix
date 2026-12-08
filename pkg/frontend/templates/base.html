@@ -25,6 +25,8 @@
       <a href="/u/{{.User.ID}}/estimates"{{if eq .Tab "estimates"}} class="active" aria-current="page"{{end}}>Estimates</a>
       <a href="/u/{{.User.ID}}/dexa"{{if eq .Tab "dexa"}} class="active" aria-current="page"{{end}}>DEXA scans</a>
       <a href="/u/{{.User.ID}}/scale"{{if eq .Tab "scale"}} class="active" aria-current="page"{{end}}>Scale</a>
+      <a href="/u/{{.User.ID}}/blood-pressure"{{if eq .Tab "blood-pressure"}} class="active" aria-current="page"{{end}}>Blood pressure</a>
+      <a href="/u/{{.User.ID}}/temperature"{{if eq .Tab "temperature"}} class="active" aria-current="page"{{end}}>Temperature</a>
     </nav>
     <details class="user-menu">
       <summary><span class="avatar" aria-hidden="true">{{initial .User.DisplayName}}</span><span class="user-name">{{.User.DisplayName}}</span><span class="caret" aria-hidden="true"></span></summary>

@@ -88,6 +88,15 @@ func (b bodyService) DeleteReading(ctx context.Context, u models.User, id int64)
 	return bodyErr(b.c.DeleteReading(ctx, b.subject(u), id))
 }
 
+func (b bodyService) Measurements(ctx context.Context, u models.User, p bodyapi.Page) ([]models.Measurement, string, error) {
+	m, next, err := b.c.Measurements(ctx, b.subject(u), p)
+	return m, next, bodyErr(err)
+}
+
+func (b bodyService) DeleteMeasurement(ctx context.Context, u models.User, id int64) error {
+	return bodyErr(b.c.DeleteMeasurement(ctx, b.subject(u), id))
+}
+
 func (b bodyService) Reconcile(ctx context.Context, u models.User, req bodyapi.ReconcileRequest) (bodyapi.ImportResult, error) {
 	r, err := b.c.Reconcile(ctx, b.subject(u), req)
 	return r, bodyErr(err)

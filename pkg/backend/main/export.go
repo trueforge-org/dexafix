@@ -89,6 +89,7 @@ type dataExport struct {
 	UserID        int64                 `json:"user_id"`
 	DexaScans     []models.DexaScan     `json:"dexa_scans"`
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
+	Measurements  []models.Measurement  `json:"measurements"`
 }
 
 func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExport, error) {
@@ -150,6 +151,7 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 		return e, err
 	}
 	e.DexaScans, e.ScaleReadings = orEmpty(body.DexaScans), orEmpty(body.ScaleReadings)
+	e.Measurements = orEmpty(body.Measurements)
 	return e, nil
 }
 

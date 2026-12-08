@@ -273,6 +273,30 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 		setNextCursor(w, next)
 		writeJSON(w, http.StatusOK, orEmpty(rs))
 	}))
+	// Every measure group an integration returned (blood pressure, temperature, pulse wave velocity,
+	// ...), with the raw group. ?kind= selects scale, blood_pressure, temperature or other.
+	mux.HandleFunc("GET /api/v1/users/{id}/measurements", s.apiUser(func(w http.ResponseWriter, r *http.Request, u models.User) {
+		f, ok := listFilter(w, r)
+		if !ok {
+			return
+		}
+		kind := r.URL.Query().Get("kind")
+		switch kind {
+		case "", models.KindScale, models.KindBloodPressure, models.KindTemperature, models.KindOther:
+		default:
+			badRequest(w, "kind must be scale, blood_pressure, temperature or other")
+			return
+		}
+		p := pageOf(f)
+		p.Kind = kind
+		ms, next, err := s.body.Measurements(r.Context(), u, p)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		setNextCursor(w, next)
+		writeJSON(w, http.StatusOK, orEmpty(ms))
+	}))
 	// POST takes a batch. Readings with an external_id are upserted on (source, external_id),
 	// which makes repeated imports (e.g. from Withings) idempotent.
 	mux.HandleFunc("POST /api/v1/users/{id}/scale-readings", s.apiUser(func(w http.ResponseWriter, r *http.Request, u models.User) {

@@ -2,9 +2,10 @@
 
 ## Withings {#withings}
 
-Each user links their own Withings account. Imported measurements are stored
+Each user links their own Withings account. Body composition values are stored
 as scale readings with the source `withings` and the athlete-mode default from
-Settings. An administrator sets Withings up first: see
+Settings. Every other value Withings measures is stored as a
+[measurement](06-scans-and-readings.md#measurements). An administrator sets Withings up first: see
 [Withings application](../admin/09-the-admin-page.md#withings-app) and
 [Withings workers and automatic imports](../admin/09-the-admin-page.md#withings-workers).
 
@@ -22,10 +23,20 @@ of failed runs in a row that the administrator set, your automatic imports
 pause, until you disconnect and connect Withings again or an administrator
 resumes them.
 
-Imported: weight, fat ratio, fat mass, fat-free mass, muscle mass, hydration,
-bone mass and visceral fat. Measurements Withings marks as possibly belonging
+Imported as scale readings: weight, fat ratio, fat mass, fat-free mass, muscle
+mass, hydration, bone mass and visceral fat. Every value of every weigh-in or
+measurement is also kept as a [measurement](06-scans-and-readings.md#measurements),
+with the group as Withings sent it: pulse wave velocity, heart pulse, vascular
+age, ECG intervals, nerve health, extra- and intracellular water, segmental
+values, basal metabolic rate and metabolic age, plus blood pressure and
+temperature. SpO2, glucose and urine values, ECG waveforms and activity and
+sleep data are not imported. The Withings permission stays `user.metrics`, so
+nobody has to connect again. Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your [time zone](01-using-the-app.md#time-zone).
+
+To get measurements for the time before this was added, run **Import from
+Withings** once more: it fetches the whole history again.
 
 **Disconnect Withings** forgets your tokens. Imported readings are kept.
 
@@ -48,10 +59,11 @@ the same weigh-in would distort the day, so bulk import leaves such days alone.
 Use **↻** on a row of the estimates page, or `?day=` on the API, to re-import
 one day. It replaces that day's Withings data:
 
-- Adds the day's Withings readings, even when manual readings exist.
+- Adds the day's Withings readings, even when manual readings exist, and the
+  day's other Withings measurements.
 - Updates changed readings.
-- Removes stored Withings readings that Withings no longer returns, for
-  example after a weigh-in was deleted in the Withings app.
+- Removes stored Withings readings and measurements that Withings no longer
+  returns, for example after a weigh-in was deleted in the Withings app.
 - Never touches manual readings.
 
 ## Strength Level {#strengthlevel}

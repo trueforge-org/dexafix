@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="page-head"><h1>Blood pressure {{help "blood-pressure-page"}}</h1></div>
+<section class="card flush">
+  <div class="card-head"><h2>All measurements ({{.Timezone}})</h2></div>
+  {{if .Rows}}{{template "table" .}}{{else}}<div class="empty"><p>No blood pressure measurements yet. They arrive with an import from Withings.</p></div>{{end}}
+  {{with .Pager}}{{if or .Next .Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Paged}}<a href="?">Newest measurements</a>{{end}}
+    {{if .Next}}<a href="?before={{.Next}}">Older measurements</a>{{end}}
+  </nav>{{end}}{{end}}
+</section>
+{{end}}

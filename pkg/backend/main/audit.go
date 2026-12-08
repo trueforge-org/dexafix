@@ -17,29 +17,30 @@ import (
 // tokens, e-mail addresses or login names), because the log is kept for a long time and read by
 // administrators.
 const (
-	auditLogin            = "login"
-	auditLoginFailed      = "login_failed"
-	auditLoginThrottled   = "login_throttled"
-	auditLogout           = "logout"
-	auditSignup           = "signup"
-	auditProfile          = "profile_updated"
-	auditPasswordChanged  = "password_changed"
-	auditPasswordWrong    = "password_confirm_failed"
-	auditAPIAuthFailed    = "api_auth_failed"
-	auditSLLoginSaved     = "strengthlevel_login_saved"
-	auditSLLoginRemoved   = "strengthlevel_login_removed"
-	auditSLSync           = "strengthlevel_sync_started"
-	auditTokenCreated     = "token_created"
-	auditTokenRevoked     = "token_revoked"
-	auditIdentityLinked   = "sign_in_linked"
-	auditIdentityUnlinked = "sign_in_unlinked"
-	auditExportProfile    = "export_profile"
-	auditExportData       = "export_data"
-	auditScanDeleted      = "dexa_scan_deleted"
-	auditReadingDeleted   = "scale_reading_deleted"
-	auditImport           = "import"
-	auditConnect          = "integration_connected"
-	auditDisconnect       = "integration_disconnected"
+	auditLogin              = "login"
+	auditLoginFailed        = "login_failed"
+	auditLoginThrottled     = "login_throttled"
+	auditLogout             = "logout"
+	auditSignup             = "signup"
+	auditProfile            = "profile_updated"
+	auditPasswordChanged    = "password_changed"
+	auditPasswordWrong      = "password_confirm_failed"
+	auditAPIAuthFailed      = "api_auth_failed"
+	auditSLLoginSaved       = "strengthlevel_login_saved"
+	auditSLLoginRemoved     = "strengthlevel_login_removed"
+	auditSLSync             = "strengthlevel_sync_started"
+	auditTokenCreated       = "token_created"
+	auditTokenRevoked       = "token_revoked"
+	auditIdentityLinked     = "sign_in_linked"
+	auditIdentityUnlinked   = "sign_in_unlinked"
+	auditExportProfile      = "export_profile"
+	auditExportData         = "export_data"
+	auditScanDeleted        = "dexa_scan_deleted"
+	auditReadingDeleted     = "scale_reading_deleted"
+	auditMeasurementDeleted = "measurement_deleted"
+	auditImport             = "import"
+	auditConnect            = "integration_connected"
+	auditDisconnect         = "integration_disconnected"
 
 	auditUserAdded           = "user_added"
 	auditUserDeleted         = "user_deleted"
@@ -86,7 +87,7 @@ var auditLabels = map[string]string{
 	auditProfile: "Profile changed", auditPasswordChanged: "Password changed", auditTokenCreated: "Access token created",
 	auditTokenRevoked: "Access token revoked", auditIdentityLinked: "Sign-in method linked", auditIdentityUnlinked: "Sign-in method unlinked",
 	auditExportProfile: "Settings and personal details exported", auditExportData: "Measurements exported",
-	auditScanDeleted: "DEXA scan deleted", auditReadingDeleted: "Scale reading deleted", auditImport: "Import ran",
+	auditScanDeleted: "DEXA scan deleted", auditReadingDeleted: "Scale reading deleted", auditMeasurementDeleted: "Measurement deleted", auditImport: "Import ran",
 	auditConnect: "Integration connected", auditDisconnect: "Integration disconnected",
 	auditUserAdded: "User added", auditUserDeleted: "User deleted", auditRoleChanged: "Role changed",
 	auditPasswordSet: "Password set by an administrator", auditStrengthLevel: "Strength Level permission changed",
