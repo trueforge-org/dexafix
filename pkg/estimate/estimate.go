@@ -73,7 +73,7 @@ var Fields = []Field{
 	{"bmi", "BMI", "kg/m²", false},
 	{"fmi", "FMI", "kg/m²", false},
 	{"lmi", "LMI", "kg/m²", false},
-	{"ffmi", "FFMI", "kg/m²", false},
+	{"ffmi", "Height-adjusted FFMI", "kg/m²", false},
 	{"physique_score", "Physique Score", "", false},
 	{"ag_ratio", "A/G ratio", "", false},
 }
@@ -517,7 +517,8 @@ func deriveLeanMass(vals map[string]Value) {
 }
 
 // deriveBodyIndices sets BMI, FMI, LMI and FFMI: weight, fat mass, lean mass and fat-free mass
-// divided by height squared.
+// divided by height squared. FFMI is height-adjusted as in the research papers (Kouri et al.,
+// 1995): FFMI + 6.1 × (1.8 − H), with H the height in metres.
 func deriveBodyIndices(vals map[string]Value, heightCm *float64) {
 	if heightCm == nil || *heightCm <= 0 {
 		return
@@ -525,29 +526,32 @@ func deriveBodyIndices(vals map[string]Value, heightCm *float64) {
 	metres := *heightCm / 100
 	for _, index := range []struct{ key, from string }{
 		{"bmi", "weight_kg"}, {"fmi", "fat_mass_kg"}, {"lmi", "lean_mass_kg"},
-		{"ffmi", "fat_free_mass_kg"},
 	} {
 		if source, ok := vals[index.from]; ok {
 			vals[index.key] = calculatedValue(source, source.V/(metres*metres))
 		}
 	}
+	if source, ok := vals["fat_free_mass_kg"]; ok {
+		ffmi := source.V/(metres*metres) + 6.1*(1.8-metres)
+		vals["ffmi"] = calculatedValue(source, ffmi)
+	}
 }
 
 // derivePhysiqueScore sets the Physique Score:
 //
-//	[FFMI + 6.1 × (1.8 − H)] × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)])
+//	FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)])
 //
-// with H the height in metres, BF the body fat as a fraction (12% is 0.12) and FFMI the day's FFMI,
-// so it needs the height, FFMI and body fat %. It is left out at 100% body fat, where
-// BF / (1 − BF) is undefined.
+// with FFMI the day's height-adjusted FFMI, that is FFMI + 6.1 × (1.8 − H) (H the height in metres),
+// and BF the body fat as a fraction (12% is 0.12). So it needs the height, FFMI and body fat %. It
+// is left out at 100% body fat, where BF / (1 − BF) is undefined.
 func derivePhysiqueScore(vals map[string]Value, heightCm *float64) {
 	ffmi, haveFFMI := vals["ffmi"]
 	fat, haveFat := vals["fat_ratio_pct"]
 	if heightCm == nil || *heightCm <= 0 || !haveFFMI || !haveFat || fat.V >= 100 {
 		return
 	}
-	h, bf := *heightCm/100, fat.V/100
-	score := (ffmi.V + 6.1*(1.8-h)) * math.Exp(-1.5*((bf/(1-bf))-(0.12/0.88)))
+	bf := fat.V / 100
+	score := ffmi.V * math.Exp(-1.5*((bf/(1-bf))-(0.12/0.88)))
 	v := calculatedValue(ffmi, score)
 	v.Corrected = v.Corrected || fat.Corrected || fat.Origin == OriginDexa
 	vals["physique_score"] = v

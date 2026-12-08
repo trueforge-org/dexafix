@@ -542,7 +542,8 @@ func TestBodyIndicesUseHeight(t *testing.T) {
 	r.BoneMassKg = f(3)
 	rs := []models.ScaleReading{r}
 	v := find(t, Compute(nil, rs, Options{HeightCm: f(200)}), d(1, 1)).Values
-	for key, want := range map[string]float64{"bmi": 25, "fmi": 5, "lmi": 19.25, "ffmi": 20} {
+	// Height-adjusted FFMI: 20 + 6.1 × (1.8 − 2) = 18.78.
+	for key, want := range map[string]float64{"bmi": 25, "fmi": 5, "lmi": 19.25, "ffmi": 18.78} {
 		if got := v[key]; !near(got.V, want) || got.Corrected {
 			t.Errorf("%s: %+v", key, got)
 		}
@@ -556,8 +557,9 @@ func TestBodyIndicesUseHeight(t *testing.T) {
 }
 
 func TestPhysiqueScoreFollowsTheFormula(t *testing.T) {
+	// score takes the height-adjusted FFMI, FFMI + 6.1 × (1.8 − h), as the formula does.
 	score := func(ffmi, h, bf float64) float64 {
-		return (ffmi + 6.1*(1.8-h)) * math.Exp(-1.5*((bf/(1-bf))-(0.12/0.88)))
+		return ffmi * math.Exp(-1.5*((bf/(1-bf))-(0.12/0.88)))
 	}
 	for _, tc := range []struct {
 		name         string
@@ -566,8 +568,8 @@ func TestPhysiqueScoreFollowsTheFormula(t *testing.T) {
 		want         float64
 		withoutScore bool
 	}{
-		{name: "180 cm and 12.5% body fat", height: 180, weight: 80, fat: 12.5, want: score(70/3.24, 1.8, 0.125)},
-		{name: "200 cm and 20% body fat", height: 200, weight: 100, fat: 20, want: score(20, 2, 0.2)},
+		{name: "180 cm and 12.5% body fat", height: 180, weight: 80, fat: 12.5, want: score(70/3.24+6.1*(1.8-1.8), 1.8, 0.125)},
+		{name: "200 cm and 20% body fat", height: 200, weight: 100, fat: 20, want: score(20+6.1*(1.8-2), 2, 0.2)},
 		{name: "12% body fat adds nothing to the bracket", height: 180, weight: 80, fat: 12, want: 70.4 / 3.24},
 		{name: "100% body fat has no answer", height: 180, weight: 80, fat: 100, withoutScore: true},
 	} {

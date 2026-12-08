@@ -157,6 +157,21 @@
               "level": 2
             },
             {
+              "id": "height-adjusted-ffmi",
+              "title": "Height-adjusted FFMI",
+              "level": 2
+            },
+            {
+              "id": "reference-values-and-sources",
+              "title": "Reference values and sources",
+              "level": 3
+            },
+            {
+              "id": "references",
+              "title": "References",
+              "level": 3
+            },
+            {
               "id": "estimate-badges",
               "title": "Reading the table",
               "level": 2
@@ -899,6 +914,7 @@
     "estimate-badges": "user/estimates",
     "estimate-columns": "user/estimates",
     "estimate-range": "user/estimates",
+    "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",
     "linked-accounts": "user/accounts-and-sign-in",
     "measurement-method": "user/scans-and-readings",

@@ -44,9 +44,28 @@ Each field is handled on its own. The estimated fields are weight, body fat, fat
 5. **Calibration.** On each DEXA day, the offset (DEXA minus the scale's reading that day) is recorded. See [Calibration](#calibration).
 6. **Estimate.** A DEXA value is used as it is (origin `dexa`). Other days are corrected by the offset: before the first calibration with its offset, between two calibrations blended with a smooth curve, after the last calibration with the last offset.
 
-Fat mass is calculated as weight x body fat % / 100 on every day with a weight, and fat-free mass as weight minus fat mass, so the two always add up to the weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI, LMI and FFMI are weight, fat mass, lean mass and fat-free mass divided by height squared. The Physique Score is [FFMI + 6.1 × (1.8 − H)] × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where H is your height in metres, BF is your body fat as a fraction (12% is 0.12) and FFMI is that day's FFMI. Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one.
+Fat mass is calculated as weight x body fat % / 100 on every day with a weight, and fat-free mass as weight minus fat mass, so the two always add up to the weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared. FFMI is the height-adjusted fat-free mass index, as in the research papers: fat-free mass divided by height squared, plus 6.1 × (1.8 − H), where H is your height in metres. The Physique Score is that day's height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where BF is your body fat as a fraction (12% is 0.12). Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one.
 
 Only body fat % and bone mass are corrected with an offset. Weight is never corrected, nor are hydration and visceral fat index.
+
+## Height-adjusted FFMI {#height-adjusted-ffmi}
+
+Fat-free mass index (FFMI) is fat-free mass in kilograms divided by height in metres squared. Taller people carry more fat-free mass in general, so plain FFMI rises with height even at the same muscularity. The height-adjusted FFMI, also called normalized FFMI, removes most of that effect by adding 6.1 × (1.8 − H), where H is your height in metres. The adjustment is to a height of 1.80 m: shorter than that raises the value, taller lowers it.
+
+Example: 80 kg of fat-free mass at 1.90 m. FFMI is 80 / 1.90² = 22.16 kg/m². The adjustment is 6.1 × (1.8 − 1.90) = −0.61, so the height-adjusted FFMI is 21.55 kg/m².
+
+This app shows the height-adjusted value as **FFMI** wherever FFMI appears, including the Physique Score, which uses it. The plain value is not shown.
+
+### Reference values and sources
+
+- **Natural limit (Kouri et al., 1995).** Kouri and colleagues measured body composition in male athletes, some of whom used anabolic-androgenic steroids, and reported normalized FFMI values. The non-users in their sample stayed up to about 25 kg/m², and many users were above that. The authors called the results preliminary and a possible screening aid, not a diagnosis. The figure of about 25 kg/m² is therefore a rule of thumb for natural muscle. It is not a test for steroid use, and a value above it does not prove anything about a person.
+- **Population percentiles (Schutz et al., 2002).** Schutz and colleagues measured FFMI and fat mass index (FMI) in 5,635 healthy Swiss adults aged 24 to 98, using bioelectrical impedance checked against DEXA, and gave percentiles by age and sex. Their FFMI is normalized to height squared only, not adjusted to 1.80 m. Use it to see where a value stands among people of the same age and sex, not as a limit.
+- **The coefficient.** Most sources quote 6.1. At least one summary of the 1995 paper gives 6.3. I did not confirm which the paper uses. The difference is 0.2 × (1.8 − H), which is 0.1 kg/m² at 1.30 m or 2.30 m, so the choice matters little within normal heights.
+
+### References
+
+- Kouri EM, Pope HG Jr, Katz DL, Oliva P. Fat-free mass index in users and nonusers of anabolic-androgenic steroids. *Clinical Journal of Sport Medicine*. 1995. [Abstract](https://journals.lww.com/cjsportsmed/abstract/1995/10000/fat_free_mass_index_in_users_and_nonusers_of.3.aspx)
+- Schutz Y, Kyle UUG, Pichard C. Fat-free mass index and fat mass index percentiles in Caucasians aged 18–98 y. *International Journal of Obesity*. 2002;26:953–960. [PubMed](https://pubmed.ncbi.nlm.nih.gov/12080449/)
 
 ## Reading the table {#estimate-badges}
 
