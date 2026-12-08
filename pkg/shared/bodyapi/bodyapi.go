@@ -83,6 +83,7 @@ type Page struct {
 	Limit        int       // at most this many; 0 means all
 	Before       string    // continue after the cursor an earlier page returned
 	Since, Until time.Time // inclusive bounds on the measurement time; zero means no bound
+	Kind         string    // measurements only: the kind to list (models.Kind*); empty means every kind
 }
 
 // ReconcileRequest is what a source (Withings, ...) returned for a user. The body service decides
@@ -90,9 +91,12 @@ type Page struct {
 type ReconcileRequest struct {
 	Source  string                `json:"source"`
 	Fetched []models.ScaleReading `json:"fetched"`
-	Seen    []string              `json:"seen"`
-	DayMode bool                  `json:"day_mode"`
-	Day     string                `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
+	// Measurements are the other values of the same groups (blood pressure, temperature, pulse
+	// wave velocity, ...) and the raw groups. The service sets their kind itself.
+	Measurements []models.Measurement `json:"measurements,omitempty"`
+	Seen         []string             `json:"seen"`
+	DayMode      bool                 `json:"day_mode"`
+	Day          string               `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
 }
 
 // ImportResult reports what an import did.
@@ -103,12 +107,17 @@ type ImportResult struct {
 	Removed     int      `json:"removed"`                // stored readings the source no longer returns (day re-import only)
 	Skipped     int      `json:"skipped"`                // days left alone because they hold manual readings
 	SkippedDays []string `json:"skipped_days,omitempty"` // those days as YYYY-MM-DD
+
+	MeasurementsImported int `json:"measurements_imported,omitempty"` // new measurements stored
+	MeasurementsUpdated  int `json:"measurements_updated,omitempty"`  // stored measurements that changed
+	MeasurementsRemoved  int `json:"measurements_removed,omitempty"`  // stored measurements the source no longer returns (day re-import only)
 }
 
-// Export is all of a user's scans and readings.
+// Export is all of a user's scans, readings and measurements.
 type Export struct {
 	DexaScans     []models.DexaScan     `json:"dexa_scans"`
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
+	Measurements  []models.Measurement  `json:"measurements"`
 }
 
 // Stats counts what the body service holds.

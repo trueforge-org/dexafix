@@ -1,6 +1,7 @@
 package bodybackend
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -83,4 +84,40 @@ func validDexaScan(s *models.DexaScan) error {
 		valueRange{"android_fat_pct", s.AndroidFatPct, 0, 100},
 		valueRange{"gynoid_fat_pct", s.GynoidFatPct, 0, 100},
 	)
+}
+
+// maxMeasurementValues is the most values one measurement may hold: the catalogue has fewer types,
+// but segmental ones come once per body segment.
+const maxMeasurementValues = 100
+
+// validMeasurement checks a measurement a source sent: a known method, keys that are in the
+// catalogue, values inside their ranges and a raw document that is JSON and not too large.
+func validMeasurement(m *models.Measurement) error {
+	if err := checkMeasuredAt(m.MeasuredAt); err != nil {
+		return err
+	}
+	switch m.Method {
+	case models.MethodScale, models.MethodManualEntry, models.MethodDevice:
+	default:
+		return fmt.Errorf("unknown method %q", m.Method)
+	}
+	if len(m.Values) > maxMeasurementValues {
+		return fmt.Errorf("a measurement holds at most %d values", maxMeasurementValues)
+	}
+	for key, v := range m.Values {
+		lo, hi, ok := models.MeasureRange(key)
+		if !ok {
+			return fmt.Errorf("unknown value %q", key)
+		}
+		if !models.ValidMeasureValue(key, v) {
+			return fmt.Errorf("%s must be between %g and %g", key, lo, hi)
+		}
+	}
+	if len(m.Raw) > models.MaxMeasurementRaw {
+		return fmt.Errorf("raw is limited to %d bytes", models.MaxMeasurementRaw)
+	}
+	if len(m.Raw) > 0 && !json.Valid(m.Raw) {
+		return errors.New("raw must be valid JSON")
+	}
+	return nil
 }

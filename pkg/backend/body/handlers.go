@@ -219,7 +219,7 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 	if !decode(w, r, maxBulkBody, &req) {
 		return
 	}
-	if req.Source == "" || len(req.Fetched) > maxBatch {
+	if req.Source == "" || len(req.Fetched) > maxBatch || len(req.Measurements) > maxBatch {
 		fail(w, bodyapi.CodeInvalid, "invalid import")
 		return
 	}
@@ -232,6 +232,18 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 		f.ID, f.UserID = 0, c.Subject
 		if err := validScaleReading(f); err != nil {
 			fail(w, bodyapi.CodeInvalid, fmt.Sprintf("item %d: %s", i, err))
+			return
+		}
+	}
+	for i := range req.Measurements {
+		m := &req.Measurements[i]
+		if m.Source != req.Source || m.ExternalID == "" || m.MeasuredAt.IsZero() {
+			fail(w, bodyapi.CodeInvalid, "invalid import")
+			return
+		}
+		m.ID, m.UserID = 0, c.Subject
+		if err := validMeasurement(m); err != nil {
+			fail(w, bodyapi.CodeInvalid, fmt.Sprintf("measurement %d: %s", i, err))
 			return
 		}
 	}
@@ -324,7 +336,11 @@ func (s *Service) exportHandler(w http.ResponseWriter, r *http.Request, c bodyap
 		storeError(w, err)
 		return
 	}
-	e.DexaScans, e.ScaleReadings = orEmpty(e.DexaScans), orEmpty(e.ScaleReadings)
+	if e.Measurements, err = s.store.ListMeasurements(r.Context(), c.Subject); err != nil {
+		storeError(w, err)
+		return
+	}
+	e.DexaScans, e.ScaleReadings, e.Measurements = orEmpty(e.DexaScans), orEmpty(e.ScaleReadings), orEmpty(e.Measurements)
 	writeJSON(w, http.StatusOK, e)
 }
 

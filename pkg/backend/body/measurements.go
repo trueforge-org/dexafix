@@ -1,0 +1,160 @@
+package bodybackend
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"net/http"
+	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/store"
+)
+
+// normRaw is the form a raw document is stored in (compact, with the characters encoding/json
+// escapes), so that a document that came back from the database compares equal to the same one
+// that a source sends again.
+func normRaw(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(raw) // valid JSON was checked by validMeasurement
+	return b
+}
+
+func sameMeasurement(a, b models.Measurement) bool {
+	if !a.MeasuredAt.Equal(b.MeasuredAt) || a.Method != b.Method || a.Kind != b.Kind || len(a.Values) != len(b.Values) {
+		return false
+	}
+	for k, v := range a.Values {
+		if w, ok := b.Values[k]; !ok || math.Abs(v-w) >= 1e-9 {
+			return false
+		}
+	}
+	return string(normRaw(a.Raw)) == string(normRaw(b.Raw))
+}
+
+// measurementWindow is the time window that holds every measurement an import touches and the day
+// of a re-import, with the same margin as the readings', and the external ids of the fetched ones.
+// It is only asked for when there is at least one measurement or a day.
+func measurementWindow(ms []models.Measurement, dayMode bool, day time.Time) (since, until time.Time, ids []string) {
+	var lo, hi time.Time
+	widen := func(t time.Time) {
+		if lo.IsZero() || t.Before(lo) {
+			lo = t
+		}
+		if hi.IsZero() || t.After(hi) {
+			hi = t
+		}
+	}
+	for _, m := range ms {
+		widen(m.MeasuredAt)
+		ids = append(ids, m.ExternalID)
+	}
+	if dayMode {
+		widen(day)
+	}
+	return lo.Add(-reconcileMargin), hi.Add(reconcileMargin), ids
+}
+
+type measurementCounts struct{ imported, updated, removed int }
+
+// reconcileMeasurements stores the measurements a source returned: new ones are added, changed ones
+// replaced and unchanged ones left alone. A day re-import also removes the stored measurements of
+// that day that the source no longer returns (seen holds the ids of every group it returned).
+// Applying the same request twice changes nothing.
+func (s *Service) reconcileMeasurements(ctx context.Context, userID int64, p bodyapi.EstimateParams, req bodyapi.ReconcileRequest, day time.Time) (measurementCounts, error) {
+	var c measurementCounts
+	if len(req.Measurements) == 0 && !req.DayMode {
+		return c, nil
+	}
+	since, until, ids := measurementWindow(req.Measurements, req.DayMode, day)
+	existing, err := s.store.MeasurementsForReconcile(ctx, userID, store.ListFilter{Since: since, Until: until}, req.Source, ids)
+	if err != nil {
+		return c, err
+	}
+	byExt := make(map[string]models.Measurement, len(existing))
+	for _, m := range existing {
+		byExt[m.ExternalID] = m
+	}
+	var write []models.Measurement
+	for _, f := range req.Measurements {
+		f.Kind = models.MeasurementKind(f.Values)
+		old, ok := byExt[f.ExternalID]
+		switch {
+		case !ok:
+			c.imported++
+		case sameMeasurement(old, f):
+			continue
+		default:
+			c.updated++
+		}
+		write = append(write, f)
+	}
+	if len(write) > 0 {
+		if _, err := s.store.UpsertMeasurements(ctx, userID, write); err != nil {
+			return c, err
+		}
+	}
+	if req.DayMode {
+		seen := make(map[string]bool, len(req.Seen))
+		for _, id := range req.Seen {
+			seen[id] = true
+		}
+		var gone []int64
+		for _, m := range existing {
+			if dayKey(m.MeasuredAt, p.Location()) == day.Format("2006-01-02") && !seen[m.ExternalID] {
+				gone = append(gone, m.ID)
+			}
+		}
+		if len(gone) > 0 {
+			n, err := s.store.DeleteMeasurements(ctx, userID, gone)
+			if err != nil {
+				return c, err
+			}
+			c.removed = n
+		}
+	}
+	return c, nil
+}
+
+// ---- handlers ----
+
+func validKind(kind string) bool {
+	switch kind {
+	case "", models.KindScale, models.KindBloodPressure, models.KindTemperature, models.KindOther:
+		return true
+	}
+	return false
+}
+
+func (s *Service) listMeasurements(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
+	f, ok := listFilter(w, r)
+	if !ok {
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	if !validKind(kind) {
+		fail(w, bodyapi.CodeInvalid, "invalid kind")
+		return
+	}
+	ms, next, err := s.store.ListMeasurementsPage(r.Context(), c.Subject, kind, f)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": orEmpty(ms), "next": nextString(next)})
+}
+
+func (s *Service) deleteMeasurement(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
+	id, ok := itemID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.DeleteMeasurement(r.Context(), c.Subject, id); err != nil {
+		storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

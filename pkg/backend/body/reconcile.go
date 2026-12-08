@@ -169,6 +169,11 @@ func (s *Service) reconcile(ctx context.Context, userID int64, p bodyapi.Estimat
 			return importResult{}, err
 		}
 	}
+	m, err := s.reconcileMeasurements(ctx, userID, p, req, day)
+	if err != nil {
+		return importResult{}, err
+	}
+	c.MeasurementsImported, c.MeasurementsUpdated, c.MeasurementsRemoved = m.imported, m.updated, m.removed
 	return c.importResult, nil
 }
 

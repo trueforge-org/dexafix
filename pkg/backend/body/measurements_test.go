@@ -1,0 +1,181 @@
+package bodybackend
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+)
+
+func meas(id string, d int, vals map[string]float64) models.Measurement {
+	return models.Measurement{MeasuredAt: day(d), Source: "demo", ExternalID: id, Method: models.MethodDevice, Values: vals,
+		Raw: []byte(`{"grpid": "` + id + `"}`)}
+}
+
+func TestMeasurementsThroughTheClientAreKindedStoredAndRemoved(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	req := bodyapi.ReconcileRequest{
+		Source: "demo",
+		Measurements: []models.Measurement{
+			meas("bp", 0, map[string]float64{"systolic_bp_mmhg": 120, "diastolic_bp_mmhg": 80, "heart_pulse_bpm": 60}),
+			meas("t", 1, map[string]float64{"body_temperature_c": 36.6}),
+			meas("w", 2, map[string]float64{"weight_kg": 70, "pulse_wave_velocity_m_s": 7.5}),
+			meas("o", 3, map[string]float64{"pulse_wave_velocity_m_s": 7.1}),
+		},
+		Seen: []string{"bp", "t", "w", "o"},
+	}
+	// whatever kind the source claims is ignored
+	req.Measurements[1].Kind = models.KindBloodPressure
+	res, err := r.client.Reconcile(ctx, alice, req)
+	if err != nil || res.MeasurementsImported != 4 || res.MeasurementsUpdated != 0 || res.MeasurementsRemoved != 0 {
+		t.Fatalf("first import: %+v, %v", res, err)
+	}
+	for kind, want := range map[string]string{models.KindBloodPressure: "bp", models.KindTemperature: "t", models.KindScale: "w", models.KindOther: "o"} {
+		got, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Kind: kind})
+		if err != nil || next != "" || len(got) != 1 || got[0].ExternalID != want || got[0].Kind != kind {
+			t.Fatalf("kind %s: %+v, %q, %v", kind, got, next, err)
+		}
+	}
+	if all, _, _ := r.client.Measurements(ctx, alice, bodyapi.Page{Limit: 3}); len(all) != 3 {
+		t.Fatalf("a page of 3 holds %d", len(all))
+	}
+	if other, _, _ := r.client.Measurements(ctx, r.sub(1), bodyapi.Page{}); len(other) != 0 {
+		t.Fatalf("another user sees %+v", other)
+	}
+
+	// the same request again changes nothing (also with a raw document that is spaced differently)
+	req.Measurements[0].Raw = []byte(`{"grpid":"bp"}`)
+	res, err = r.client.Reconcile(ctx, alice, req)
+	if err != nil || res.MeasurementsImported != 0 || res.MeasurementsUpdated != 0 {
+		t.Fatalf("repeated import: %+v, %v", res, err)
+	}
+	// a changed value, time, method and raw document each count as an update
+	for name, change := range map[string]func(*models.Measurement){
+		"a value":  func(m *models.Measurement) { m.Values["systolic_bp_mmhg"] = 125 },
+		"a key":    func(m *models.Measurement) { delete(m.Values, "heart_pulse_bpm"); m.Values["heart_pulse_bpm"] = 61 },
+		"an added": func(m *models.Measurement) { m.Values["pulse_wave_velocity_m_s"] = 8 },
+		"a time":   func(m *models.Measurement) { m.MeasuredAt = m.MeasuredAt.Add(time.Minute) },
+		"a method": func(m *models.Measurement) { m.Method = models.MethodManualEntry },
+		"raw":      func(m *models.Measurement) { m.Raw = []byte(`{"grpid":"bp","x":1}`) },
+	} {
+		again := req
+		again.Measurements = []models.Measurement{meas("bp", 0, map[string]float64{"systolic_bp_mmhg": 120, "diastolic_bp_mmhg": 80, "heart_pulse_bpm": 60})}
+		again.Measurements[0].Raw = []byte(`{"grpid":"bp"}`)
+		change(&again.Measurements[0])
+		res, err := r.client.Reconcile(ctx, alice, again)
+		if err != nil || res.MeasurementsUpdated != 1 || res.MeasurementsImported != 0 {
+			t.Fatalf("changing %s: %+v, %v", name, res, err)
+		}
+		// restore it for the next change
+		if _, err := r.client.Reconcile(ctx, alice, bodyapi.ReconcileRequest{Source: "demo", Measurements: []models.Measurement{
+			meas("bp", 0, map[string]float64{"systolic_bp_mmhg": 120, "diastolic_bp_mmhg": 80, "heart_pulse_bpm": 60})}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A day re-import removes the source's measurements of that day that it no longer returns, and
+	// only those: other days and other sources stay.
+	other := meas("other-source", 0, map[string]float64{"systolic_bp_mmhg": 110})
+	other.Source = "other"
+	if _, err := r.client.Reconcile(ctx, alice, bodyapi.ReconcileRequest{Source: "other", Measurements: []models.Measurement{other}}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = r.client.Reconcile(ctx, alice, bodyapi.ReconcileRequest{Source: "demo", DayMode: true, Day: day(0).Format("2006-01-02"), Seen: []string{"bp-new"},
+		Measurements: []models.Measurement{meas("bp-new", 0, map[string]float64{"systolic_bp_mmhg": 119})}})
+	if err != nil || res.MeasurementsRemoved != 1 || res.MeasurementsImported != 1 {
+		t.Fatalf("day re-import: %+v, %v", res, err)
+	}
+	bps, _, _ := r.client.Measurements(ctx, alice, bodyapi.Page{Kind: models.KindBloodPressure})
+	if len(bps) != 2 {
+		t.Fatalf("blood pressure left: %+v", bps)
+	}
+	// a day with nothing to remove removes nothing; a group seen but dropped is kept
+	res, err = r.client.Reconcile(ctx, alice, bodyapi.ReconcileRequest{Source: "demo", DayMode: true, Day: day(1).Format("2006-01-02"), Seen: []string{"t"}})
+	if err != nil || res.MeasurementsRemoved != 0 {
+		t.Fatalf("day re-import with a seen group: %+v, %v", res, err)
+	}
+
+	// delete one, and not another user's
+	id := bps[0].ID
+	if err := r.client.DeleteMeasurement(ctx, r.sub(1), id); !errors.Is(err, bodyapi.ErrNotFound) {
+		t.Fatalf("another user deleted it: %v", err)
+	}
+	if err := r.client.DeleteMeasurement(ctx, alice, id); err != nil {
+		t.Fatal(err)
+	}
+	if exp, err := r.client.Export(ctx, alice); err != nil || len(exp.Measurements) != 4 {
+		t.Fatalf("export: %d measurements, %v", len(exp.Measurements), err)
+	}
+}
+
+func TestMeasurementsAreValidatedAgain(t *testing.T) {
+	good := func() models.Measurement {
+		return models.Measurement{MeasuredAt: day(0), Source: "demo", ExternalID: "m", Method: models.MethodDevice,
+			Values: map[string]float64{"systolic_bp_mmhg": 120, "fat_mass_segment_p3": 3}, Raw: []byte(`{"a":1}`)}
+	}
+	if m := good(); validMeasurement(&m) != nil {
+		t.Fatalf("a good measurement was refused: %v", validMeasurement(&m))
+	}
+	many := map[string]float64{}
+	for i := 0; i <= maxMeasurementValues; i++ {
+		many["fat_mass_segment_p"+strings.Repeat("1", i%5+1)+strings.Repeat("0", i/5)] = 1
+	}
+	for name, tc := range map[string]struct {
+		mutate func(*models.Measurement)
+		want   string
+	}{
+		"a time in the far future": {func(m *models.Measurement) { m.MeasuredAt = time.Now().AddDate(5, 0, 0) }, "measured_at must be between"},
+		"a method that is unknown": {func(m *models.Measurement) { m.Method = "magic" }, `unknown method "magic"`},
+		"a key that is unknown":    {func(m *models.Measurement) { m.Values["spo2_pct"] = 98 }, `unknown value "spo2_pct"`},
+		"a value out of range":     {func(m *models.Measurement) { m.Values["systolic_bp_mmhg"] = 900 }, "systolic_bp_mmhg must be between 0 and 400"},
+		"too many values":          {func(m *models.Measurement) { m.Values = many }, "at most"},
+		"a raw document too large": {func(m *models.Measurement) { m.Raw = []byte(`"` + strings.Repeat("x", models.MaxMeasurementRaw) + `"`) }, "raw is limited to"},
+		"raw that is not JSON":     {func(m *models.Measurement) { m.Raw = []byte(`{nope`) }, "raw must be valid JSON"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := good()
+			tc.mutate(&m)
+			if err := validMeasurement(&m); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestMeasurementCallsFollowTheTokensUserAndScope(t *testing.T) {
+	r := newRig(t)
+	a, b := r.users[0].ID, r.users[1].ID
+	hdr := func(subject int64, scope bodyapi.Scope) map[string]string {
+		return map[string]string{bodyapi.HeaderSecret: testSecret, bodyapi.HeaderToken: r.token(subject, scope)}
+	}
+	for name, tc := range map[string]struct {
+		method, path string
+		header       map[string]string
+		want         int
+	}{
+		"another user's measurements":      {"GET", "/users/" + itoa(b) + "/measurements", hdr(a, bodyapi.ScopeAdmin), 403},
+		"delete with a read token":         {"DELETE", "/users/" + itoa(a) + "/measurements/1", hdr(a, bodyapi.ScopeRead), 403},
+		"delete another user's":            {"DELETE", "/users/" + itoa(b) + "/measurements/1", hdr(a, bodyapi.ScopeWrite), 403},
+		"no secret":                        {"GET", "/users/" + itoa(a) + "/measurements", map[string]string{bodyapi.HeaderToken: r.token(a, bodyapi.ScopeRead)}, 401},
+		"own measurements with a read one": {"GET", "/users/" + itoa(a) + "/measurements", hdr(a, bodyapi.ScopeRead), 200},
+	} {
+		if resp := r.do(t, tc.method, tc.path, tc.header, ""); resp.StatusCode != tc.want {
+			t.Errorf("%s: status %d, want %d", name, resp.StatusCode, tc.want)
+		}
+	}
+}
+
+func TestNormRawIsTheFormARawDocumentIsStoredIn(t *testing.T) {
+	if normRaw(nil) != nil || normRaw([]byte{}) != nil {
+		t.Error("an absent raw document must stay absent")
+	}
+	if got := string(normRaw([]byte("{ \"a\" : \"<b>\" }"))); got != `{"a":"\u003cb\u003e"}` {
+		t.Errorf("normRaw = %s", got)
+	}
+}

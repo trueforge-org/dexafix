@@ -153,6 +153,9 @@ func (p Page) values() url.Values {
 	if !p.Until.IsZero() {
 		q.Set("until", p.Until.UTC().Format(time.RFC3339Nano))
 	}
+	if p.Kind != "" {
+		q.Set("kind", p.Kind)
+	}
 	return q
 }
 
@@ -205,6 +208,20 @@ func (c *Client) UpsertReadings(ctx context.Context, u Subject, rs []models.Scal
 // DeleteReading removes one of the user's readings.
 func (c *Client) DeleteReading(ctx context.Context, u Subject, id int64) error {
 	_, err := c.call(ctx, http.MethodDelete, userPath(u.ID, "/readings/"+strconv.FormatInt(id, 10)), nil, u.ID, ScopeWrite, nil, nil, nil, nil)
+	return err
+}
+
+// Measurements lists a user's measurements of one kind (p.Kind; empty for every kind), newest first.
+// next is empty on the last page.
+func (c *Client) Measurements(ctx context.Context, u Subject, p Page) (ms []models.Measurement, next string, err error) {
+	var a pageAnswer[models.Measurement]
+	_, err = c.call(ctx, http.MethodGet, userPath(u.ID, "/measurements"), p.values(), u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, a.Next, err
+}
+
+// DeleteMeasurement removes one of the user's measurements.
+func (c *Client) DeleteMeasurement(ctx context.Context, u Subject, id int64) error {
+	_, err := c.call(ctx, http.MethodDelete, userPath(u.ID, "/measurements/"+strconv.FormatInt(id, 10)), nil, u.ID, ScopeWrite, nil, nil, nil, nil)
 	return err
 }
 

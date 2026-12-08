@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -108,6 +109,48 @@ func (f *faultyStore) DeleteScaleReadings(ctx context.Context, userID int64, ids
 		return 0, err
 	}
 	return f.BodyStore.DeleteScaleReadings(ctx, userID, ids)
+}
+
+func (f *faultyStore) UpsertMeasurements(ctx context.Context, userID int64, ms []models.Measurement) (int, error) {
+	if err := f.err("UpsertMeasurements"); err != nil {
+		return 0, err
+	}
+	return f.BodyStore.UpsertMeasurements(ctx, userID, ms)
+}
+
+func (f *faultyStore) ListMeasurements(ctx context.Context, userID int64) ([]models.Measurement, error) {
+	if err := f.err("ListMeasurements"); err != nil {
+		return nil, err
+	}
+	return f.BodyStore.ListMeasurements(ctx, userID)
+}
+
+func (f *faultyStore) ListMeasurementsPage(ctx context.Context, userID int64, kind string, fl store.ListFilter) ([]models.Measurement, *store.Cursor, error) {
+	if err := f.err("ListMeasurementsPage"); err != nil {
+		return nil, nil, err
+	}
+	return f.BodyStore.ListMeasurementsPage(ctx, userID, kind, fl)
+}
+
+func (f *faultyStore) MeasurementsForReconcile(ctx context.Context, userID int64, fl store.ListFilter, source string, ids []string) ([]models.Measurement, error) {
+	if err := f.err("MeasurementsForReconcile"); err != nil {
+		return nil, err
+	}
+	return f.BodyStore.MeasurementsForReconcile(ctx, userID, fl, source, ids)
+}
+
+func (f *faultyStore) DeleteMeasurement(ctx context.Context, userID, id int64) error {
+	if err := f.err("DeleteMeasurement"); err != nil {
+		return err
+	}
+	return f.BodyStore.DeleteMeasurement(ctx, userID, id)
+}
+
+func (f *faultyStore) DeleteMeasurements(ctx context.Context, userID int64, ids []int64) (int, error) {
+	if err := f.err("DeleteMeasurements"); err != nil {
+		return 0, err
+	}
+	return f.BodyStore.DeleteMeasurements(ctx, userID, ids)
 }
 
 func (f *faultyStore) BodyVersion(ctx context.Context, userID int64) (int64, error) {
@@ -235,6 +278,17 @@ func TestMalformedCallsAreRefusedWithAMessageThatSaysWhy(t *testing.T) {
 		{"estimates for a window of no days", "GET", "/estimates?days=0", bodyapi.ScopeRead, false, "", 400, "days must be"},
 		{"an import without a source", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false, `{"fetched":[]}`, 400, "invalid import"},
 		{"a day import with an impossible day", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false, `{"source":"demo","day_mode":true,"day":"2026-13-45"}`, 400, "invalid import"},
+		{"a measurement to delete that is not a number", "DELETE", "/measurements/abc", bodyapi.ScopeWrite, false, "", 404, "not found"},
+		{"a list of measurements of a kind that does not exist", "GET", "/measurements?kind=sleep", bodyapi.ScopeRead, false, "", 400, "invalid kind"},
+		{"a list of measurements with a bad limit", "GET", "/measurements?limit=many", bodyapi.ScopeRead, false, "", 400, "invalid limit"},
+		{"an import with a measurement of another source", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false,
+			`{"source":"demo","measurements":[{"source":"other","external_id":"m1","measured_at":"2026-01-01T08:00:00Z","method":"device"}]}`, 400, "invalid import"},
+		{"an import with a measurement without an id", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false,
+			`{"source":"demo","measurements":[{"source":"demo","measured_at":"2026-01-01T08:00:00Z","method":"device"}]}`, 400, "invalid import"},
+		{"an import with a measurement without a time", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false,
+			`{"source":"demo","measurements":[{"source":"demo","external_id":"m1","method":"device"}]}`, 400, "invalid import"},
+		{"an import with an impossible measurement", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false,
+			`{"source":"demo","measurements":[{"source":"demo","external_id":"m1","measured_at":"2026-01-01T08:00:00Z","method":"device","values":{"systolic_bp_mmhg":900}}]}`, 400, "measurement 0: systolic_bp_mmhg must be between"},
 		{"an import with an out of range reading", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false,
 			`{"source":"demo","fetched":[{"source":"demo","external_id":"g1","measured_at":"2026-01-01T08:00:00Z","weight_kg":5000}]}`, 400, "item 0: weight_kg must be between"},
 	} {
@@ -264,6 +318,11 @@ func TestAFailingStoreIsAnsweredAsAnInternalErrorWithoutLeakingIt(t *testing.T) 
 		{"storing readings", "UpsertScaleReadings", "POST", "/readings", bodyapi.ScopeWrite, "[]"},
 		{"deleting a reading", "DeleteScaleReading", "DELETE", "/readings/1", bodyapi.ScopeWrite, ""},
 		{"an import reading what is stored", "ScaleReadingsForReconcile", "POST", "/readings/reconcile", bodyapi.ScopeWrite, `{"source":"demo"}`},
+		{"listing measurements", "ListMeasurementsPage", "GET", "/measurements", bodyapi.ScopeRead, ""},
+		{"deleting a measurement", "DeleteMeasurement", "DELETE", "/measurements/1", bodyapi.ScopeWrite, ""},
+		{"an import reading the stored measurements", "MeasurementsForReconcile", "POST", "/readings/reconcile", bodyapi.ScopeWrite, bpImport("m1", 120)},
+		{"an import storing measurements", "UpsertMeasurements", "POST", "/readings/reconcile", bodyapi.ScopeWrite, bpImport("m1", 120)},
+		{"an export reading the measurements", "ListMeasurements", "GET", "/export", bodyapi.ScopeRead, ""},
 		{"estimates reading the data version", "BodyVersion", "GET", "/estimates", bodyapi.ScopeRead, ""},
 		{"estimates reading the scans", "ListDexaScans", "GET", "/estimates", bodyapi.ScopeRead, ""},
 		{"estimates reading the readings", "ListScaleReadings", "GET", "/estimates", bodyapi.ScopeRead, ""},
@@ -365,6 +424,25 @@ func TestAnImportThatCannotStoreOrDeleteFailsAndSaysSo(t *testing.T) {
 			t.Fatalf("got %+v", a)
 		}
 	})
+}
+
+// bpImport is a day-less import with one blood pressure measurement.
+func bpImport(id string, sys int) string {
+	return `{"source":"demo","seen":["` + id + `"],"measurements":[{"source":"demo","external_id":"` + id + `","measured_at":"2026-01-01T08:00:00Z","method":"device","values":{"systolic_bp_mmhg":` + strconv.Itoa(sys) + `}}]}`
+}
+
+func TestAMeasurementImportThatCannotDeleteFailsAndSaysSo(t *testing.T) {
+	r, fs := newFaultRig(t)
+	stored := models.Measurement{MeasuredAt: day(0), Source: "demo", ExternalID: "gone", Method: models.MethodDevice, Kind: models.KindBloodPressure,
+		Values: map[string]float64{"systolic_bp_mmhg": 120}}
+	if _, err := fs.BodyStore.UpsertMeasurements(context.Background(), r.users[0].ID, []models.Measurement{stored}); err != nil {
+		t.Fatal(err)
+	}
+	fs.failWith("DeleteMeasurements", errors.New("disk on fire"))
+	a := r.send(t, "POST", "/readings/reconcile", bodyapi.ScopeWrite, true, `{"source":"demo","day_mode":true,"day":"2026-01-01"}`)
+	if a.status != 500 || strings.Contains(a.raw, "disk") {
+		t.Fatalf("got %+v", a)
+	}
 }
 
 func TestACallThatGivesUpWaitingForASlotSaysTheServiceIsBusy(t *testing.T) {
