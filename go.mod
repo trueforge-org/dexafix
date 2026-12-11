@@ -21,7 +21,7 @@ require (
 	github.com/valkey-io/valkey-go v1.0.80
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/crypto v0.61.0
-	golang.org/x/crypto/x509roots/fallback v0.0.0-20261209163907-f33c338f61b1
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261211175646-6ecee1051c3c
 	golang.org/x/oauth2 v0.38.0
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0
