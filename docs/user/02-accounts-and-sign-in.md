@@ -27,7 +27,7 @@ accounts by accident.
 Under **Settings → Your data** every user can download two JSON files, which
 serve a person's right of access and data portability (GDPR articles 15 and 20):
 
-- **Settings and personal details**: username, first and last name, e-mail address, role, height,
+- **Settings and personal details**: username, first and last name, e-mail address, role, height, birth date,
   settings, permissions, sign-in methods (provider and account id), passkey
   names and dates (never the keys), access token names and prefixes, whether
   two-step verification is on (`two_factor.enabled`; never the secret or

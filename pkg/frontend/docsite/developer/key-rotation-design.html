@@ -5,7 +5,7 @@ implementing it. User-facing instructions are in <a href="/docs/user/privacy-and
 <p>Secrets in the database are encrypted with AES-256-GCM (see <code>pkg/store/sqlstore/crypto.go</code>). The key
 comes from <code>DEXAFIX_ENCRYPTION_KEY</code>, or from a file (<code>--encryption-key-file</code>, default <code>dexafix.key</code>
 in the working directory) that <code>serve</code> creates with mode 0600 when it is missing.</p>
-<p>Encrypted: user e-mail addresses, integration data (provider tokens, the Strength Level login),
+<p>Encrypted: user e-mail addresses and birth dates (context <code>birth_date:&lt;user id&gt;</code>, added later by migration 00008), integration data (provider tokens, the Strength Level login),
 server settings (the cookie key and other secrets), the client secrets of sign-in providers and the
 two-step verification secrets (context <code>totp:&lt;user id&gt;</code>) and, since the body data was split off, the
 values and notes of scale readings and DEXA scans (context <code>scale:&lt;user id&gt;:&lt;row_uid&gt;</code> or

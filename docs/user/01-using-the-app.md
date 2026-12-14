@@ -93,6 +93,11 @@ Username (unique), first and last name (both optional), e-mail (required, it is
 how you sign in; changing it asks for your current password) and height in cm
 (50 to 280, optional). Height is needed for BMI, FMI, LMI, FFMI and the Physique Score.
 
+Birth date is optional. Pick a day that gives an age of 5 to 120 years; clear the
+field to remove it. Nothing uses it yet: it is stored (encrypted, see
+[Encryption and privacy](05-privacy-and-encryption.md)) so that your age at the
+time of each reading can be used when the estimates learn to take it into account.
+
 ### Time zone {#time-zone}
 
 Your IANA time zone, such as `Europe/Amsterdam` (default `UTC`). It decides

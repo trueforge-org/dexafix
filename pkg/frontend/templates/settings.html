@@ -12,6 +12,7 @@
     <label>Time zone {{help "time-zone"}} <input type="text" name="timezone" value="{{.User.Timezone}}" list="timezones" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false"></label>
     <datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
     <label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"{{with .User.HeightCm}} value="{{.}}"{{end}}></label>
+    <label>Birth date <input type="date" name="birth_date"{{with .User.BirthDate}} value="{{.Format "2006-01-02"}}"{{end}}></label>
   </div>
   <div class="form-actions"><button type="submit">Save profile</button></div>
 </form>

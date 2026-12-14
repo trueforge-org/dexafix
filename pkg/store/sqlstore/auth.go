@@ -168,6 +168,30 @@ func (s *Store) UpdateUserTimezone(ctx context.Context, userID int64, timezone s
 	return nil
 }
 
+// UpdateUserBirthDate stores the user's birth date, sealed with the encryption key; nil clears it.
+// Only the date counts. A date in the future is ErrInvalid.
+func (s *Store) UpdateUserBirthDate(ctx context.Context, userID int64, birth *time.Time) error {
+	value := ""
+	if birth != nil {
+		y, m, d := birth.Date()
+		day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+		if day.After(time.Now().UTC()) {
+			return fmt.Errorf("%w: the birth date is in the future", store.ErrInvalid)
+		}
+		value = s.encrypt(day.Format(birthDateLayout), birthDateContext(userID))
+	}
+	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("birth_date = ?", value).Set("data_version = data_version + 1").
+		Where("id = ?", userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // adminLockKey is the advisory lock that keeps changes to the set of administrators apart on
 // PostgreSQL. (Provisioning uses 7274707.)
 const adminLockKey = 7274708

@@ -59,7 +59,7 @@ the key:
    fails if any value cannot be opened by one of the keys.
 5. Run `dexafix db rekey`. In a single transaction it seals every value that was written before a key
    was set (they stay readable until then) and re-encrypts the e-mail
-   addresses, integrations, server settings (including the cookie key),
+   addresses, birth dates, integrations, server settings (including the cookie key),
    sign-in provider secrets, two-step verification secrets, and the scale
    readings and DEXA scans with the current key, recomputes the e-mail lookup hashes (they derive from the key) and
    stores the new check value. It prints a count for each kind, such as

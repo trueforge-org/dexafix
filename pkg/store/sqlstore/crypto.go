@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"github.com/uptrace/bun"
@@ -302,12 +303,27 @@ func dexaContext(userID int64, rowUID string) string {
 func providerContext(slug string) string { return "provider:" + slug }
 func emailContext(userID int64) string   { return fmt.Sprintf("email:%d", userID) }
 
+// birthDateContext is the context of a user's sealed birth date.
+func birthDateContext(userID int64) string { return fmt.Sprintf("birth_date:%d", userID) }
+
+// birthDateLayout is how a birth date is kept before sealing.
+const birthDateLayout = "2006-01-02"
+
 // userModel converts a row and decrypts its e-mail address.
 func (s *Store) userModel(r *userRow) (models.User, error) {
 	u := r.toModel()
 	var err error
-	u.Email, err = s.decrypt(r.Email, emailContext(r.ID))
-	return u, err
+	if u.Email, err = s.decrypt(r.Email, emailContext(r.ID)); err != nil {
+		return u, err
+	}
+	raw, err := s.decrypt(r.BirthDate, birthDateContext(r.ID))
+	if err != nil {
+		return u, err
+	}
+	if t, perr := time.Parse(birthDateLayout, raw); perr == nil { // an unreadable value counts as not entered
+		u.BirthDate = &t
+	}
+	return u, nil
 }
 
 // errWrongKey explains a key that does not match the database.
@@ -535,6 +551,20 @@ func (s *Store) encryptExisting(ctx context.Context) error {
 			}
 			enc := s.cipher.seal(r.Secret, totpContext(r.UserID))
 			if _, err := tx.NewUpdate().Model((*totpRow)(nil)).Set("secret = ?", enc).Where("user_id = ?", r.UserID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+
+		var dated []userRow
+		if err := tx.NewSelect().Model(&dated).Where("birth_date <> ''").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range dated {
+			if !needs(r.BirthDate) {
+				continue
+			}
+			enc := s.cipher.seal(r.BirthDate, birthDateContext(r.ID))
+			if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("birth_date = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

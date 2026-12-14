@@ -16,6 +16,7 @@ type Profile struct {
 	Email     string `json:"email"`
 	Timezone  string `json:"timezone"`
 	HeightCm  string `json:"height_cm"`
+	BirthDate string `json:"birth_date"` // YYYY-MM-DD; empty clears it
 	Current   string `json:"current"`
 }
 

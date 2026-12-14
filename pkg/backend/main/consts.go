@@ -46,6 +46,8 @@ const (
 	maxEmailLen     = 254
 	minHeightCm     = 50
 	maxHeightCm     = 280
+	minAgeYears     = 5   // the youngest age a birth date may give
+	maxAgeYears     = 120 // and the oldest
 
 	// reauthWindow is how recent the sign-in of a user without a password must be for a sensitive
 	// change, where recent sign-in is required.

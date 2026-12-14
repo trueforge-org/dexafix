@@ -60,6 +60,34 @@ func profileInvalid(err error) string {
 	return "First and last name can have at most 64 characters, without control characters."
 }
 
+const birthDateInvalid = "Birth date must be a real date (YYYY-MM-DD), not in the future and at most 120 years ago."
+
+// parseBirthDate reads a birth date as typed. Empty means none (nil). It reports false for anything
+// that is not a date, is in the future or gives an age outside minAgeYears to maxAgeYears.
+func parseBirthDate(raw string, now time.Time) (*time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	now = now.Truncate(24 * time.Hour) // whole days, so the day of the 120th birthday still counts
+	t, err := time.Parse("2006-01-02", raw)
+	if err != nil || t.After(now) {
+		return nil, false
+	}
+	if t.AddDate(minAgeYears, 0, 0).After(now) || t.AddDate(maxAgeYears, 0, 0).Before(now) {
+		return nil, false
+	}
+	return &t, true
+}
+
+// sameBirthDate compares two optional birth dates by day.
+func sameBirthDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
 func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u models.User) {
 	var in apiclient.Profile
 	if !internalDecode(w, r, &in) {
@@ -91,6 +119,11 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 		}
 		height = &v
 	}
+	birth, ok := parseBirthDate(in.BirthDate, time.Now().UTC())
+	if !ok {
+		invalid(birthDateInvalid)
+		return
+	}
 	switch err := s.store.UpdateUserProfile(r.Context(), u.ID, in.Username, in.FirstName, in.LastName, email, height); {
 	case errors.Is(err, store.ErrUsernameTaken):
 		invalid(usernameTaken)
@@ -103,6 +136,12 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 	default:
 		if email != u.Email {
 			s.forgetResets(r.Context(), u.ID) // links made for the old address must not work
+		}
+		if !sameBirthDate(birth, u.BirthDate) {
+			if err := s.store.UpdateUserBirthDate(r.Context(), u.ID, birth); err != nil {
+				internalError(w, err)
+				return
+			}
 		}
 		if timezone != u.Timezone {
 			if err := s.store.UpdateUserTimezone(r.Context(), u.ID, timezone); err != nil {

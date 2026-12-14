@@ -168,6 +168,9 @@ type Store interface {
 	UpdateUserProfile(ctx context.Context, userID int64, username, firstName, lastName, email string, heightCm *float64) error
 	// UpdateUserTimezone sets the user's IANA time zone. An unknown name is ErrInvalid.
 	UpdateUserTimezone(ctx context.Context, userID int64, timezone string) error
+	// UpdateUserBirthDate stores the user's birth date (nil clears it), encrypted when there is a key.
+	// A date in the future is ErrInvalid.
+	UpdateUserBirthDate(ctx context.Context, userID int64, birth *time.Time) error
 	// SetUserRole changes a role; demoting the last administrator returns ErrLastAdmin.
 	SetUserRole(ctx context.Context, userID int64, role string) error
 	// DeleteUser removes a user and all their data; removing the last administrator returns ErrLastAdmin.

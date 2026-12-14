@@ -15,6 +15,7 @@ import (
 // that were already sealed with the current key and are left alone.
 type RekeyStats struct {
 	Emails       int // user e-mail addresses re-encrypted
+	BirthDates   int // user birth dates re-encrypted
 	Integrations int
 	Settings     int
 	Providers    int
@@ -27,7 +28,7 @@ type RekeyStats struct {
 
 // Changed is the number of values that were or would be rewritten.
 func (r RekeyStats) Changed() int {
-	return r.Emails + r.Integrations + r.Settings + r.Providers + r.TOTP + r.Jobs + r.Body + r.Lookups
+	return r.Emails + r.BirthDates + r.Integrations + r.Settings + r.Providers + r.TOTP + r.Jobs + r.Body + r.Lookups
 }
 
 // Rekey re-encrypts every encrypted value with the current key, recomputes the e-mail lookup
@@ -236,6 +237,24 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 			if lookupChanged {
 				q = q.Set("email_lookup = ?", lookup)
 			}
+			if err := exactlyOne(ctx, q, fmt.Sprintf("user %d", r.ID)); err != nil {
+				return err
+			}
+		}
+
+		for _, r := range users {
+			enc, err := reseal(fmt.Sprintf("birth date of user %d", r.ID), r.BirthDate, birthDateContext(r.ID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.BirthDates++
+			if dryRun {
+				continue
+			}
+			q := tx.NewUpdate().Model((*userRow)(nil)).Set("birth_date = ?", enc).Where("id = ?", r.ID).Where("birth_date = ?", r.BirthDate)
 			if err := exactlyOne(ctx, q, fmt.Sprintf("user %d", r.ID)); err != nil {
 				return err
 			}

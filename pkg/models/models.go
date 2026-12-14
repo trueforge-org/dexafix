@@ -199,6 +199,9 @@ type User struct {
 	// match accounts by it.
 	Email    string   `json:"email"`
 	HeightCm *float64 `json:"height_cm,omitempty"`
+	// BirthDate is the day the user was born (midnight UTC), nil when not entered. The age at a
+	// reading follows from it. It is personal data and is encrypted in the database.
+	BirthDate *time.Time `json:"birth_date,omitempty"`
 	// Timezone is an IANA time zone name such as "Europe/Amsterdam". It decides which calendar
 	// day a reading belongs to and how manual date-times are read and shown. Empty means UTC.
 	Timezone string `json:"timezone"`

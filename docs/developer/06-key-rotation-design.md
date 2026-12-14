@@ -9,7 +9,7 @@ Secrets in the database are encrypted with AES-256-GCM (see `pkg/store/sqlstore/
 comes from `DEXAFIX_ENCRYPTION_KEY`, or from a file (`--encryption-key-file`, default `dexafix.key`
 in the working directory) that `serve` creates with mode 0600 when it is missing.
 
-Encrypted: user e-mail addresses, integration data (provider tokens, the Strength Level login),
+Encrypted: user e-mail addresses and birth dates (context `birth_date:<user id>`, added later by migration 00008), integration data (provider tokens, the Strength Level login),
 server settings (the cookie key and other secrets), the client secrets of sign-in providers and the
 two-step verification secrets (context `totp:<user id>`) and, since the body data was split off, the
 values and notes of scale readings and DEXA scans (context `scale:<user id>:<row_uid>` or
