@@ -38,6 +38,8 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	must(s.PutSetting(ctx, "k", "v"))
 	must(s.PutAuthProvider(ctx, models.AuthProvider{Slug: "github", Label: "GitHub", Kind: "oauth2", ClientID: "id", ClientSecret: "secret"}))
 	must(s.PutIntegration(ctx, user.ID, "withings", []byte(`{"a":1}`)))
+	born := time.Date(1985, 3, 9, 0, 0, 0, 0, time.UTC)
+	must(s.UpdateUserBirthDate(ctx, user.ID, &born))
 	must(s.PutPendingTOTP(ctx, user.ID, "SECRET"))
 	must(s.ReplaceRecoveryCodes(ctx, user.ID, []string{"c1", "c2"}))
 	must(s.AddPasskey(ctx, models.Passkey{CredentialID: "cred", UserID: user.ID, Name: "key", Credential: "{}"}))
@@ -113,6 +115,10 @@ func faultOps() []faultOp {
 		}},
 		{"UpdateUserProfile", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserProfile(c, f.user, "nn", "", "", "n@example.com", nil)
+		}},
+		{"UpdateUserBirthDate", func(c context.Context, s *Store, f faultData) error {
+			born := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
+			return s.UpdateUserBirthDate(c, f.user, &born)
 		}},
 		{"UpdateUserTimezone", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserTimezone(c, f.user, "Europe/Berlin")

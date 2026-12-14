@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/store"
@@ -251,4 +252,11 @@ func TestAdminPageStillWorksWhenTheReadingsTableIsGone(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(out, "Unavailable") {
 		t.Fatalf("page: %d, want 200 with the counts shown as Unavailable", code)
 	}
+}
+
+func (f *flakyStore) UpdateUserBirthDate(ctx context.Context, userID int64, birth *time.Time) error {
+	if f.fails("UpdateUserBirthDate") {
+		return errFlaky
+	}
+	return f.Store.UpdateUserBirthDate(ctx, userID, birth)
 }

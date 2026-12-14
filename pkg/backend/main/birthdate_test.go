@@ -88,3 +88,16 @@ func TestTheProfileSavesShowsExportsAndClearsABirthDate(t *testing.T) {
 		t.Fatalf("not cleared: %v", u.BirthDate)
 	}
 }
+
+// The profile is saved in steps; a birth date that cannot be stored is an error, not a quiet success.
+func TestAProfileSaveFailsWhenTheBirthDateCannotBeStored(t *testing.T) {
+	env := newAdminEnv(t)
+	env.flaky.failOn("UpdateUserBirthDate")
+	code, _ := env.do(t, "POST", "/u/1/profile", url.Values{"username": {"root"}, "email": {"root@example.com"}, "birth_date": {"1985-03-09"}})
+	if code < 500 {
+		t.Fatalf("a failed birth date write answered %d", code)
+	}
+	if u, _ := env.st.GetUser(context.Background(), 1); u.BirthDate != nil {
+		t.Fatalf("stored anyway: %v", u.BirthDate)
+	}
+}
