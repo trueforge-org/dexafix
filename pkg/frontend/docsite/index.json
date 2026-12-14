@@ -1008,6 +1008,122 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "calibration-ideas",
+          "title": "Calibration ideas",
+          "toc": [
+            {
+              "id": "where-we-are",
+              "title": "Where we are",
+              "level": 2
+            },
+            {
+              "id": "what-the-research-says",
+              "title": "What the research says",
+              "level": 2
+            },
+            {
+              "id": "smart-scales-against-dexa",
+              "title": "Smart scales against DEXA",
+              "level": 3
+            },
+            {
+              "id": "calibration-methods",
+              "title": "Calibration methods",
+              "level": 3
+            },
+            {
+              "id": "tracking-change",
+              "title": "Tracking change",
+              "level": 3
+            },
+            {
+              "id": "dexa-is-not-the-truth",
+              "title": "DEXA is not the truth",
+              "level": 3
+            },
+            {
+              "id": "factors-that-move-a-single-reading",
+              "title": "Factors that move a single reading",
+              "level": 3
+            },
+            {
+              "id": "ideas",
+              "title": "Ideas",
+              "level": 2
+            },
+            {
+              "id": "calibration-idea-pairing",
+              "title": "1. Pair the scan with the nearest reading",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-standardise",
+              "title": "2. Standardise the readings: morning first",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-slope",
+              "title": "3. A proportional correction: offset and slope",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-hydration",
+              "title": "4. Correct the water assumption, not the fat",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-bone",
+              "title": "5. Hold bone mass from DEXA, not from the scale",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-scan-error",
+              "title": "6. The scan is a measurement, not the truth",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-kalman",
+              "title": "7. A state-space model with a Kalman smoother",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-forbes",
+              "title": "8. A prior on how weight change splits",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-covariates",
+              "title": "9. Covariates of the scale's error",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-population",
+              "title": "10. Population priors for few scans",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-scan-context",
+              "title": "11. Record how and where the scan was done",
+              "level": 3
+            },
+            {
+              "id": "calibration-idea-evaluation",
+              "title": "12. Measure change, not only level",
+              "level": 3
+            },
+            {
+              "id": "calibration-ideas-summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
         }
       ]
     }
@@ -1032,6 +1148,19 @@
     "auto-fill": "user/scans-and-readings",
     "blood-pressure-page": "user/scans-and-readings",
     "calibration": "user/estimates",
+    "calibration-idea-bone": "developer/calibration-ideas",
+    "calibration-idea-covariates": "developer/calibration-ideas",
+    "calibration-idea-evaluation": "developer/calibration-ideas",
+    "calibration-idea-forbes": "developer/calibration-ideas",
+    "calibration-idea-hydration": "developer/calibration-ideas",
+    "calibration-idea-kalman": "developer/calibration-ideas",
+    "calibration-idea-pairing": "developer/calibration-ideas",
+    "calibration-idea-population": "developer/calibration-ideas",
+    "calibration-idea-scan-context": "developer/calibration-ideas",
+    "calibration-idea-scan-error": "developer/calibration-ideas",
+    "calibration-idea-slope": "developer/calibration-ideas",
+    "calibration-idea-standardise": "developer/calibration-ideas",
+    "calibration-ideas-summary": "developer/calibration-ideas",
     "data-export": "user/accounts-and-sign-in",
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",

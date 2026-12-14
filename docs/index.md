@@ -40,3 +40,4 @@ For people who change the code or write scripts against the API.
 5. [CI and releases](developer/05-ci-and-releases.md): what CI checks, the secrets to configure and how to cut a release.
 6. [Key rotation design](developer/06-key-rotation-design.md): the key check and why rotation stays manual.
 7. [Withings model design](developer/07-withings-model-design.md): a proposal for reverse-engineering the scale's body-composition formulas, across algorithm changes.
+8. [Calibration ideas](developer/08-calibration-ideas.md): research and proposals for better calibration of scale readings against DEXA scans.

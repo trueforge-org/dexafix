@@ -1,0 +1,493 @@
+<h1 id="calibration-ideas">Calibration ideas</h1>
+<p>Status: ideas, not implemented. This page collects ways the calibration of scale
+readings against DEXA scans could be improved, with the research behind them.
+Nothing here describes how the app behaves today; for that, see <a href="/docs/developer/estimation-details">Estimation
+details</a>. One idea, correcting the Withings formulas
+at the root, already has a design of its own: <a href="/docs/developer/withings-model-design">Withings model
+design</a>.</p>
+<h2 id="where-we-are">Where we are</h2>
+<p>Today a DEXA day records an offset (DEXA minus the scale) per field and per
+group, blends it between scans with a smoothstep curve and keeps the last one
+after the last scan. The scale series itself is a 7-day rolling average with
+straight-line filling. That is simple and easy to explain, but it assumes four
+things that the literature says are not true:</p>
+<ol>
+<li><strong>The scale's error is a constant.</strong> It is not. Consumer scales show a
+<em>proportional</em> bias: the error grows with weight, BMI or fat mass, and its
+direction can differ per device.</li>
+<li><strong>The DEXA scan is the truth.</strong> It is not exact either. A scan has a
+precision error of about 1 to 3 %, and its lean mass moves with hydration and
+glycogen.</li>
+<li><strong>Time alone decides how far an offset still holds.</strong> The error follows the
+body (lean mass, water), not the calendar. A scan from last month is worth
+little after a fast cut, and a scan from last year is still good when nothing
+changed.</li>
+<li><strong>Every reading is worth the same.</strong> It is not. Food, drink, exercise and
+skin temperature move bioimpedance, and the time of day is a proxy for most
+of them.</li>
+</ol>
+<p>The ideas below each attack one of these. They are roughly ordered from cheap to
+ambitious. The <a href="#calibration-ideas-summary">summary table</a> at the end compares
+them.</p>
+<h2 id="what-the-research-says">What the research says</h2>
+<h3 id="smart-scales-against-dexa">Smart scales against DEXA</h3>
+<ul>
+<li><strong>Frija-Masson et al. (2021)</strong> compared three smart scales, one of them a
+Withings Body Cardio, with a Lunar iDXA in 153 hospital patients. Weight was
+accurate (median error 0 to 0.3 kg). All three scales <em>underestimated</em> fat
+mass: the Withings by a median of −3.7 kg (IQR −8.0 to 0.3). The error
+depended on body weight, with opposite signs for two of the scales: −0.065 and
++0.18 kg of fat-mass error per kg of body weight. Their conclusion: smart
+scales do not replace DEXA for body composition. This is the study closest to
+DexaFix's own case, and the sign matches what the backtest assumes from a real
+export (the scale reads lower than DEXA).</li>
+<li><strong>Samouda and Langlet (2022)</strong> found a Tanita BC-532 read 9 to 10 points of
+body fat % below a Hologic DEXA in 197 young people with overweight, with
+individual errors up to 24 points and a correlation of only 0.62 to 0.65.</li>
+<li>A Clinical Nutrition ESPEN study from 2026 (PubMed 41662990, abstract only)
+found the <em>precision</em> of BIA close to DEXA (CV for body fat % 1.25 against
+1.17 %), but wide limits of agreement with proportional bias (BIA minus DEXA
+body fat % from −2.7 to +9.6 points). So the scale is <em>repeatable</em> but
+<em>biased</em>: exactly the situation a personal calibration is meant for.</li>
+</ul>
+<h3 id="calibration-methods">Calibration methods</h3>
+<ul>
+<li><strong>de Góes Pacheco et al. (2026)</strong>, &quot;Error reduction as a calibration strategy
+for body composition measurements&quot; (Clinical Nutrition ESPEN 71:102843, 61
+adults, abstract only): BIA had systematic errors against DEXA, worst for
+trunk and limb fat. A calibration by <em>percentile alignment</em> followed by
+ordinary least squares lowered the error in most BMI and sex subgroups. It did
+not help trunk and leg fat-free mass. The coefficients are not in the
+abstract.</li>
+<li><strong>Prado, Heymsfield et al. (2026)</strong>, &quot;Methodological standards for body
+composition assessment&quot; (Am J Clin Nutr 123(5):101283, an expert guide, open
+access): BIA rests on the assumption that fat-free mass is 73.2 % water. When
+the real fraction is higher (about 76 % in some groups), BIA overestimates fat
+mass and underestimates fat-free mass. A skin temperature 6.5 °C higher gave a
+13 % lower fat mass on a multi-frequency device. DEXA's own precision (CV) is
+0.9 to 3 % for body fat % and 0.4 to 2.2 % for lean soft tissue, and it
+reports fat mass within about 0.4 to 0.6 kg (RMSE) of reference methods. The
+guide recommends cross-calibrating devices in vivo but gives no equations.</li>
+</ul>
+<h3 id="tracking-change">Tracking change</h3>
+<ul>
+<li><strong>Boykin et al. (2021)</strong>, 29 American-football players over 7 weeks, InBody
+770 against a Hologic DEXA. DEXA saw fat mass fall by 0.45 kg; BIA saw it rise
+by 0.24 kg. The agreement on the <em>change</em> was poor (concordance 0.50 for fat
+mass, 0.49 for fat-free mass, against 0.96 for body mass), with a proportional
+bias in the fat-mass change.</li>
+<li>A study of postpartum women over 6 months (PMC11836777, abstract only) found
+BIA valid for change as long as the body's water distribution stayed the same;
+a change of hydration, not of BMI, caused the proportional bias.</li>
+<li>A 2024 study in children with obesity (abstract only) found no bias in the
+<em>change</em> of fat mass over a lifestyle programme, but wide limits of agreement:
+fine for groups, uncertain for one person.</li>
+</ul>
+<p>The lesson for DexaFix: a scale tracks the <em>direction</em> of change better than the
+level, but not well enough for one person over a few weeks. A personal
+calibration that follows the body is the gap. We found no peer-reviewed study
+that calibrates one person's consumer scale against their own series of DEXA
+scans. The closest precedents are patents that anchor an impedance series to
+calibration days with a Kalman filter.</p>
+<h3 id="dexa-is-not-the-truth">DEXA is not the truth</h3>
+<ul>
+<li>The ISCD's 2013 positions on body composition set the least significant change
+(LSC) of a scan at 2.77 × its precision error. With the minimum acceptable
+precision (fat mass 3 %, lean mass 2 %, body fat % 2 %) that is about 8 % of
+fat mass between two scans before a change is real. A good scanner does better
+(iDXA fat mass precision about 0.8 %).</li>
+<li>DEXA assumes a fixed hydration of lean tissue. Extra extracellular water
+lowers DEXA's body fat % by about 2 points (St-Onge et al.). Glycogen loading
+raised DEXA lean mass by 2 to 3 %, and dehydration and rehydration moved it by
+about 2 kg within 48 hours (abstracts only).</li>
+<li>Scanners disagree. Two Hologic models differed by 5 % in fat mass and 1.5 % in
+lean mass in one cross-calibration, and Hologic and GE Lunar systems use
+different software (search summaries only, not checked in the primary papers).</li>
+</ul>
+<h3 id="factors-that-move-a-single-reading">Factors that move a single reading</h3>
+<ul>
+<li>The NIH technology assessment on BIA (1994) lists body position, hydration,
+food and drink, skin temperature and recent exercise. It concludes that BIA
+needs standardised conditions.</li>
+<li>Impedance fell 13 to 17 ohms 2 to 4 hours after a meal (Dixon et al.). A drink
+or meal raised body fat % by about 1 point (abstract only).</li>
+<li>The menstrual cycle had no significant effect on four BIA analysers (Dixon et
+al.), and passive dehydration only a small one (PMC11279509, abstract only).
+These are cheaper to ignore than meals and exercise.</li>
+</ul>
+<h2 id="ideas">Ideas</h2>
+<h3 id="calibration-idea-pairing">1. Pair the scan with the nearest reading</h3>
+<p>Today the offset is DEXA minus the <em>day's average</em> of the group. If the person
+weighed in at 07:00 fasted and again at 19:00 after dinner, the evening reading
+pulls the pair away from the conditions of the scan. A scan is usually done in
+the morning, fasted.</p>
+<ul>
+<li>Use the reading nearest to the scan's time (<code>MeasuredAt</code> of both carries the
+time), within a window of a few hours, before falling back to the day's
+average.</li>
+<li>Better still, ask the user to weigh in just before the scan. The page for a
+new scan can show this as a tip.</li>
+</ul>
+<p>Cost: small, inside <code>pkg/estimate</code>. Risk: almost none.</p>
+<h3 id="calibration-idea-standardise">2. Standardise the readings: morning first</h3>
+<p>Food, drink and exercise move bioimpedance by about a point of body fat %, and
+they happen during the day. The day's average mixes conditions; a series of
+morning readings does not.</p>
+<ul>
+<li>Prefer the first reading of the day (or readings before a set hour) for the
+composition fields, and use the others only on days without one. Weight is not
+affected and can keep using all readings.</li>
+<li>Or fit a per-user time-of-day effect (the residual of a reading against its
+day's average, by hour) and remove it before averaging. Two daily weigh-ins
+give enough data within weeks.</li>
+</ul>
+<p>This lowers the day-to-day noise (0.45 points of body fat % on a real export,
+per the backtest) and makes the calibration pair (idea 1) and the daily series
+speak about the same conditions.</p>
+<h3 id="calibration-idea-slope">3. A proportional correction: offset and slope</h3>
+<p>The literature's most consistent finding is proportional bias. With two or more
+scans that differ enough in body composition, fit</p>
+<pre><code class="language-text">DEXA = a + b × scale
+</code></pre>
+<p>per user, field and group, instead of <code>DEXA = scale + offset</code>.</p>
+<ul>
+<li>Both sides are noisy, so ordinary least squares underestimates the slope. Use
+<strong>Deming regression</strong>, with the ratio of the two error variances taken from
+the scale's day-to-day noise and DEXA's precision.</li>
+<li>Two scans determine a line exactly, and with little spread in body fat the
+slope is mostly noise. So <strong>shrink the slope toward 1</strong>: a Bayesian prior on
+<code>b</code> around 1 whose weight drops as the spread of the scans grows. With one
+scan this is today's offset.</li>
+<li>Fit it in the space where the error lives. Frija-Masson found the error
+proportional to body <em>weight</em> in kg, so fat <em>mass</em> (kg) is a better space than
+body fat %. The backtest's <code>errorLaw</code> assumes it follows lean mass. The
+backtest can decide between them.</li>
+</ul>
+<p>This is the &quot;state-aware method&quot; the backtest was written for (<code>methods</code> in
+<code>pkg/estimate/backtest_test.go</code>, and the test that shows the time method losing
+accuracy when the error follows lean mass).</p>
+<h3 id="calibration-idea-hydration">4. Correct the water assumption, not the fat</h3>
+<p>A scale measures water and assumes fat-free mass is a fixed share of it (73.2 %,
+or about 70 % on the Withings export). Most of its error is a wrong share for
+this person. So instead of an offset on body fat %, calibrate the person's
+<strong>hydration fraction of fat-free mass</strong>:</p>
+<pre><code class="language-text">h = TBW / FFM_DEXA        (on a scan day, with TBW from the scale)
+FFM = TBW / h             (on every other day)
+FM  = weight − FFM
+</code></pre>
+<p>One parameter then corrects fat-free mass, fat mass and body fat % together and
+keeps them consistent. The correction scales with the body by construction: a
+gain of 2 kg of fat-free mass carries its share of the correction with it, where
+an offset in body fat % does not.</p>
+<p>The water split (<code>extracellular_water_kg</code>, <code>intracellular_water_kg</code>) can make
+<code>h</code> itself a function (<code>h = h0 + k × ECW / TBW</code>), which matches the finding that
+a change in water <em>distribution</em> causes the proportional bias in change studies.
+This is form 1 and step 5 of the <a href="/docs/developer/withings-model-design">Withings model
+design</a>, so it can start before the rest of that
+design exists.</p>
+<h3 id="calibration-idea-bone">5. Hold bone mass from DEXA, not from the scale</h3>
+<p>The Withings bone mass is 5.0 % of fat-free mass (see <a href="/docs/developer/withings-model-design#what-the-data-already-shows">the Withings model
+design</a>). It is not a
+measurement of bone. DEXA measures bone mineral content well (precision 0.6 to
+1.6 %), and an adult's bone changes by a few percent per year at most.</p>
+<p>So carry the DEXA bone mass forward between scans (interpolated between scans,
+held after the last), instead of correcting the scale's bone value with an
+offset. The scale's bone value is then used only before the first scan. Lean
+mass (fat-free mass − bone) gets more stable as a result.</p>
+<h3 id="calibration-idea-scan-error">6. The scan is a measurement, not the truth</h3>
+<p>Today a DEXA value is used as it is on its own day, and the offset of each scan
+is taken at full weight. A scan has a precision error of 1 to 3 % and a
+hydration and glycogen effect on lean mass of about 2 %.</p>
+<ul>
+<li>Give each scan a weight from its precision. Two scans on one day, or within a
+few days of each other, are averaged rather than the later one winning.</li>
+<li>Do not snap the series to the scan on the scan day. Blend the scan and the
+corrected scale value by their variances, so a scan done after a
+carbohydrate-loaded weekend does not put a spike in the chart.</li>
+<li>Use the LSC to tell the user whether a change between two scans is real: &quot;fat
+mass −1.1 kg, within the scan's least significant change of 1.4 kg&quot;.</li>
+</ul>
+<h3 id="calibration-idea-kalman">7. A state-space model with a Kalman smoother</h3>
+<p>Ideas 3, 4 and 6 fit together in one model, which also replaces the rolling
+average, the interpolation and the smoothstep with a single principled step:</p>
+<pre><code class="language-text">state per day:    FM, FFM, scale bias β (one per group)
+process:          FM and FFM move slowly (random walk, or idea 8)
+                  β drifts slowly (random walk with a small variance)
+scale reading:    scale_FM = FM + β + noise (noise by time of day, idea 2)
+weight reading:   W = FM + FFM + small noise
+DEXA scan:        dexa_FM = FM + noise_dexa (small), dexa_FFM likewise
+</code></pre>
+<p>A Rauch–Tung–Striebel smoother (a Kalman filter run forward and backward) gives
+the best estimate of each day from <em>all</em> readings and scans, before and after
+it.</p>
+<p>What this brings:</p>
+<ul>
+<li><strong>Calibration ages by information, not by the calendar.</strong> The variance of the
+bias drift says how fast an offset loses its value. After a scan the estimate
+follows DEXA; far from any scan it follows the scale plus its last known bias,
+with a growing uncertainty.</li>
+<li><strong>Uncertainty bands.</strong> Every estimate has a standard deviation, which the
+chart can draw. It grows between scans and shrinks at each one.</li>
+<li><strong>Missing days need no special case.</strong> A day without a reading just gets no
+observation.</li>
+<li><strong>Weight constrains composition.</strong> Weight is precise, so a change of fat mass
+must be matched by a change of fat-free mass of the opposite sign or by a
+change of weight.</li>
+</ul>
+<p>The few parameters (noise of each source, drift of the bias and of the body) can
+be estimated per user from their own data by maximum likelihood (the EM
+algorithm), with defaults from the numbers above for users with little data.</p>
+<p>It is pure maths without I/O, so it fits in <code>pkg/estimate</code> next to <code>Compute</code>,
+and the backtest can compare it with the time method on the same worlds. It
+costs one pass over the history forward and one backward, which is no more than
+today.</p>
+<h3 id="calibration-idea-forbes">8. A prior on how weight change splits</h3>
+<p>When a person gains or loses weight, how much of it is fat is not arbitrary.
+<strong>Forbes' rule</strong>, in the form used in the body weight models of Chow and Hall
+(2008), says that a small change of weight splits as</p>
+<pre><code class="language-text">ΔFFM / ΔW = C / (C + FM),   C ≈ 10.4 kg
+</code></pre>
+<p>so a lean person loses relatively more lean mass, and a person with much fat
+loses mostly fat.</p>
+<p>Weight is the one thing the scale measures well. Used as the process model of
+idea 7, this rule gives the filter an estimate of the fat change from weight
+alone, independent of impedance. The impedance-based reading then only has to
+pull the estimate away from the rule when there is a reason (training, a
+strength programme). Its weight should be modest: the rule is about averages,
+and resistance training changes the split (Boykin's athletes gained fat-free
+mass while losing fat). The Strength Level data DexaFix already imports could
+indicate when a user is training and loosen the prior then.</p>
+<h3 id="calibration-idea-covariates">9. Covariates of the scale's error</h3>
+<p>With enough readings, the residual of each reading against the smoothed estimate
+can be explained by what is known about the moment it was taken:</p>
+<ul>
+<li>hour of day and day of week (a proxy for meals, drinks and exercise);</li>
+<li>the water split, <code>ECW / TBW</code> from the Withings import;</li>
+<li>the hydration fraction <code>hydration_kg / weight_kg</code> against the person's own
+normal;</li>
+<li>days since the person changed athlete mode, or since a detected Withings era
+started.</li>
+</ul>
+<p>A small per-user regression on these (with strong shrinkage) removes part of the
+day-to-day noise and flags readings taken under odd conditions. A reading far
+outside its prediction (a guest on the scale, a wrong user assignment) is
+down-weighted with a robust loss instead of being averaged in.</p>
+<h3 id="calibration-idea-population">10. Population priors for few scans</h3>
+<p>Most users will have zero, one or two scans. A slope (idea 3) or a hydration
+fraction (idea 4) cannot be fitted from that. But on a server with several
+users, the pairs of all of them can be pooled:</p>
+<ul>
+<li>A <strong>hierarchical model</strong>: each user's calibration parameters are drawn from a
+population distribution that depends on BMI, age, sex and athlete mode. A user
+with many scans gets their own values; a user with one scan gets the
+population slope with their own offset; a user with no scan gets the
+population's correction as a first guess, clearly marked as such.</li>
+<li>The <strong>percentile alignment</strong> of de Góes Pacheco et al. fits here: map the
+distribution of the scale's values to the distribution of DEXA values across
+users. It needs many pairs, so it is a population tool, not a personal one.</li>
+</ul>
+<p>This touches privacy: the fit uses other users' health data. It should follow
+the rules of the <a href="/docs/developer/withings-model-design#withings-model-admin-view">Withings model admin
+view</a>: aggregates only, a
+minimum number of users, a way to opt out, and computed in the body service.
+DexaFix does not store sex yet, which a population model would need.</p>
+<h3 id="calibration-idea-scan-context">11. Record how and where the scan was done</h3>
+<p>Scanners disagree by up to several percent, and so do software versions. A
+change of clinic can look like a change of body. A <code>DexaScan</code> today records no
+scanner, software or conditions.</p>
+<p>Optional fields on the scan form would help:</p>
+<ul>
+<li><strong>facility and scanner</strong> (for example &quot;Hologic Horizon W&quot;, &quot;GE Lunar iDXA&quot;): a
+change of scanner becomes a known break, and the model of idea 7 can give each
+scanner a bias of its own, estimated where the user has scans on both, or
+taken from published cross-calibrations;</li>
+<li><strong>fasted and time of scan</strong>, and <strong>exercise or carbohydrate loading in the
+last day</strong>: these move DEXA lean mass by about 2 %, so they set the scan's
+weight in idea 6.</li>
+</ul>
+<p>This is a schema change (a new migration) and a form change, so it is worth it
+only together with a method that uses the fields.</p>
+<h3 id="calibration-idea-evaluation">12. Measure change, not only level</h3>
+<p>The backtest measures the error of the estimated body fat % on days it was not
+told about. Users mostly care about the <em>trend</em>: am I losing fat, am I keeping
+muscle. The studies above show that methods which agree on the level can still
+disagree on the change. So the backtest should also report:</p>
+<ul>
+<li>the error of the <strong>change between two scans</strong> (leave the middle scan out,
+compare the change the method predicts with the change DEXA saw), and the
+concordance of those changes;</li>
+<li>for methods with uncertainty (ideas 6 and 7), the <strong>coverage</strong>: how often the
+true value falls inside the 68 % and 95 % bands. A band that is too narrow is
+worse than none;</li>
+<li>a <strong>Bland–Altman</strong> summary of corrected value against DEXA (mean bias, limits
+of agreement, slope of the difference against the mean), which shows
+proportional bias that a mean error hides.</li>
+</ul>
+<p>This should come first, because it decides whether any of the other ideas is
+better than today.</p>
+<h2 id="calibration-ideas-summary">Summary</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Fixes</th>
+<th>Effort</th>
+<th>Needs</th>
+<th>Expected gain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#calibration-idea-pairing">1. Pair the scan with the nearest reading</a></td>
+<td>wrong pair</td>
+<td>small</td>
+<td>nothing new</td>
+<td>small, every user</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-standardise">2. Morning readings first</a></td>
+<td>noisy readings</td>
+<td>small</td>
+<td>nothing new</td>
+<td>small to medium</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-slope">3. Offset and slope</a></td>
+<td>proportional bias</td>
+<td>medium</td>
+<td>2+ spread-out scans</td>
+<td>large during big changes</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-hydration">4. Hydration fraction</a></td>
+<td>wrong water assumption</td>
+<td>medium</td>
+<td>water from the scale</td>
+<td>medium to large, consistent fields</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-bone">5. Bone from DEXA</a></td>
+<td>made-up bone value</td>
+<td>small</td>
+<td>1 scan</td>
+<td>small, steadier lean mass</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-scan-error">6. Scan as a measurement</a></td>
+<td>DEXA noise</td>
+<td>small to medium</td>
+<td>nothing new</td>
+<td>fewer spikes, honest changes</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-kalman">7. Kalman smoother</a></td>
+<td>most of the above</td>
+<td>large</td>
+<td>nothing new</td>
+<td>large, plus uncertainty bands</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-forbes">8. Forbes prior</a></td>
+<td>impedance noise</td>
+<td>medium, with 7</td>
+<td>weight series</td>
+<td>medium between scans</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-covariates">9. Error covariates</a></td>
+<td>odd readings</td>
+<td>medium</td>
+<td>many readings</td>
+<td>small to medium</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-population">10. Population priors</a></td>
+<td>too few scans</td>
+<td>large</td>
+<td>several users, sex</td>
+<td>large for new users</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-scan-context">11. Scan context</a></td>
+<td>scanner changes</td>
+<td>small, plus migration</td>
+<td>user input</td>
+<td>medium when a clinic changes</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-evaluation">12. Measure change</a></td>
+<td>blind spots of the backtest</td>
+<td>small</td>
+<td>nothing new</td>
+<td>decides the rest</td>
+</tr>
+</tbody>
+</table></div>
+<p>A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
+2 and 5, which are cheap and need nothing new. Then 3 or 4 as the first
+state-aware method in the backtest. Then 7, with 6 and 8 as parts of it. 9, 10
+and 11 when there is enough data, and enough users, to support them.</p>
+<p>Every idea keeps the rules of today's calibration: stored readings are never
+changed, fields that DEXA does not measure are not corrected, and a method
+replaces the offsets only when the backtest shows it does better.</p>
+<h2 id="sources">Sources</h2>
+<p>Where only the abstract or a search summary could be read, the entry says so.
+Numbers from those should be checked against the full text before they are
+relied on in code.</p>
+<ol>
+<li>de Góes Pacheco AL et al. Error reduction as a calibration strategy for body
+composition measurements: a comparison between bioelectrical impedance
+analysis and dual-energy X-ray absorptiometry. <em>Clin Nutr ESPEN</em>.
+2026;71:102843. doi:10.1016/j.clnesp.2025.11.163, <a href="https://pubmed.ncbi.nlm.nih.gov/41354406/">PubMed
+41354406</a>. Abstract only.</li>
+<li>Prado CM, Heymsfield SB et al. Methodological standards for body composition
+assessment: an expert-endorsed guide for research and clinical applications.
+<em>Am J Clin Nutr</em>. 2026;123(5):101283. doi:10.1016/j.ajcnut.2026.101283,
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC13197919/">PMC13197919</a>.</li>
+<li>Frija-Masson J et al. Accuracy of smart scales on weight and body
+composition: observational study. <em>JMIR mHealth uHealth</em>. 2021.
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8122302/">PMC8122302</a>.</li>
+<li>Samouda H, Langlet J. Body fat assessment in youth with overweight or obesity
+by an automated bioelectrical impedance analysis device, in comparison with
+the dual-energy x-ray absorptiometry. <em>BMC Endocr Disord</em>. 2022.
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9347159/">PMC9347159</a>.</li>
+<li>Precision, least significant change and validity of BIA, 3D optical imaging
+and DXA in women aged 40 to 65. <em>Clin Nutr ESPEN</em>. 2026. <a href="https://pubmed.ncbi.nlm.nih.gov/41662990/">PubMed
+41662990</a>. Abstract only.</li>
+<li>Boykin JR et al. Offseason body composition changes detected by dual-energy
+X-ray absorptiometry versus multifrequency bioelectrical impedance analysis
+in collegiate American football athletes. <em>Sports</em>. 2021.
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8402408/">PMC8402408</a>.</li>
+<li>Seca mBCA 515 against Lunar iDXA for change in postpartum women with
+overweight or obesity. <em>Food Nutr Res</em>.
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11836777/">PMC11836777</a>. Abstract
+only.</li>
+<li>BIA against DXA for longitudinal change in children and adolescents with
+obesity during a lifestyle intervention. <em>Nutrition Research</em>. 2024.
+<a href="https://www.sciencedirect.com/science/article/pii/S0271531724001489">S0271531724001489</a>.
+Abstract only.</li>
+<li>International Society for Clinical Densitometry. 2013 Official Positions:
+body composition. <em>J Clin Densitom</em>. 2013. Search summaries only; check the
+primary text.</li>
+<li>St-Onge MP et al. Dual-energy X-ray absorptiometry lean soft tissue
+hydration: independent contributions of intra- and extracellular water. <em>Am
+J Physiol Endocrinol Metab</em>. 2004.
+<a href="https://journals.physiology.org/doi/full/10.1152/ajpendo.00361.2003">doi:10.1152/ajpendo.00361.2003</a>.
+Abstract only.</li>
+<li>NIH Technology Assessment Conference. Bioelectrical impedance analysis in
+body composition measurement. 1994.
+<a href="https://consensus.nih.gov/1994/1994BioelectricImpedanceBodyta015html.htm">consensus.nih.gov</a>.</li>
+<li>Dixon CB et al. The effect of the menstrual cycle on body composition
+determined by contact-electrode bioelectrical impedance analyzers. <em>Int J
+Exerc Sci</em>. <a href="https://digitalcommons.wku.edu/cgi/viewcontent.cgi?article=2215&amp;context=ijes">Digital Commons
+WKU</a>.</li>
+<li>The effect of passive dehydration on phase angle and body composition: a
+bioelectrical impedance analysis. 2024.
+<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11279509/">PMC11279509</a>.
+Abstract only.</li>
+<li>Chow CC, Hall KD. The dynamics of human body weight change. <em>PLoS Comput
+Biol</em>. 2008.
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2266991/">PMC2266991</a>. Also the
+basis of the NIDDK Body Weight Planner and of Hall's revision of Forbes'
+rule (<em>Br J Nutr</em>).</li>
+</ol>
