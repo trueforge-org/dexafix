@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="page-head"><h1>Withings details {{help "withings-details"}}</h1></div>
+<section class="card flush">
+  <div class="card-head"><h2>Every measurement as Withings sent it ({{.Timezone}})</h2></div>
+  {{if .Details}}
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">When</th><th scope="col">Kind</th><th scope="col">Method</th><th scope="col">Values</th></tr></thead>
+    <tbody>
+    {{range .Details}}<tr>
+      <td>{{.When}}</td>
+      <td>{{.Kind}}</td>
+      <td>{{.Method}}</td>
+      <td>{{range .Values}}<code>{{.Key}}</code> {{.Value}}<br>{{end}}
+        {{if .Raw}}<details class="raw-group"><summary>Raw group</summary><pre>{{.Raw}}</pre></details>{{else}}<small>The raw group was too large to keep.</small>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No Withings measurements on this page. They arrive with an import from Withings.</p></div>{{end}}
+  {{with .Pager}}{{if or .Next .Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Paged}}<a href="?">Newest measurements</a>{{end}}
+    {{if .Next}}<a href="?before={{.Next}}">Older measurements</a>{{end}}
+  </nav>{{end}}{{end}}
+</section>
+{{end}}

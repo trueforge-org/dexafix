@@ -584,6 +584,14 @@ func (s *Store) SetUserWithingsAuto(ctx context.Context, userID int64, on bool) 
 	return s.setUserAuto(ctx, userID, "withings_auto_allowed", "withings_auto", on, false)
 }
 
+func (s *Store) SetUserWithingsVerboseAllowed(ctx context.Context, userID int64, allowed bool) error {
+	return s.setUserAuto(ctx, userID, "withings_verbose_allowed", "withings_verbose", allowed, true)
+}
+
+func (s *Store) SetUserWithingsVerbose(ctx context.Context, userID int64, on bool) error {
+	return s.setUserAuto(ctx, userID, "withings_verbose_allowed", "withings_verbose", on, false)
+}
+
 func (s *Store) SetUserStrengthLevelPushAllowed(ctx context.Context, userID int64, allowed bool) error {
 	return s.setUserAuto(ctx, userID, "strengthlevel_push_allowed", "strengthlevel_push", allowed, true)
 }

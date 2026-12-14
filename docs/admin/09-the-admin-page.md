@@ -157,6 +157,11 @@ worker for the `withings` provider (in a split deployment, `serve worker
 administrator sets limits, retries and time limits per kind of job on the
 Workers page of the Admin section.
 
+**Allow Withings details** in the Users table lets one user switch on the
+[Withings details](../user/04-withings-and-strength-level.md#withings-details)
+page: every value and the raw data of each Withings measurement. It stays off
+until the user switches it on in Settings. **Disallow** also switches it off.
+
 Automatic imports are off by default. An administrator turns them on by giving
 *Withings import* an interval in hours on that page. Each run then fetches the
 last 14 days for every user with a linked account. After the number of failed

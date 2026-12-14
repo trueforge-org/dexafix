@@ -21,7 +21,10 @@ type IntegrationView struct {
 	// AutoAllowed is whether an administrator allowed the daily sync for the user, and AutoOn
 	// whether the user switched it on.
 	AutoAllowed, AutoOn bool
-	Msg                 string // the flash message, shown on the settings page
+	// VerboseAllowed is whether an administrator allowed the verbose details (Withings), and
+	// VerboseOn whether the user switched them on.
+	VerboseAllowed, VerboseOn bool
+	Msg                       string // the flash message, shown on the settings page
 }
 
 // AuditLine is one event as shown on a page.

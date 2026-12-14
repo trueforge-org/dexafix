@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
@@ -34,6 +36,8 @@ func (s *Backend) internalIntegrationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/integrations/{provider}/callback", s.internalCallback)
 
 	mux.HandleFunc("POST "+u+"/withings/auto", s.internalUser(s.internalWithingsAuto))
+	mux.HandleFunc("POST "+u+"/withings/verbose", s.internalUser(s.internalWithingsVerbose))
+	mux.HandleFunc("GET "+u+"/pages/withings-details", s.internalUser(s.internalWithingsDetails))
 	mux.HandleFunc("POST "+u+"/strengthlevel/push", s.internalUser(s.internalSLPush))
 	mux.HandleFunc("POST "+u+"/strengthlevel/login", s.internalUser(s.internalSLSaveLogin))
 	mux.HandleFunc("DELETE "+u+"/strengthlevel/login", s.internalUser(s.internalSLDeleteLogin))
@@ -486,4 +490,54 @@ func (s *Backend) internalSLDay(w http.ResponseWriter, r *http.Request, u models
 	default:
 		flashed(w, job.Error)
 	}
+}
+
+// internalWithingsVerbose switches the user's own verbose Withings details on or off, once an
+// administrator allowed them.
+func (s *Backend) internalWithingsVerbose(w http.ResponseWriter, r *http.Request, u models.User) {
+	var in struct{ Enabled bool }
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	if !u.WithingsVerboseAllowed {
+		flashed(w, withingsDetailsNotAllowed)
+		return
+	}
+	if err := s.store.SetUserWithingsVerbose(r.Context(), u.ID, in.Enabled); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, u.ID, auditWithingsVerboseOwn, onOff(in.Enabled))
+	if in.Enabled {
+		flashed(w, "The Withings details are on.")
+		return
+	}
+	flashed(w, "The Withings details are off.")
+}
+
+const withingsDetailsNotAllowed = "The Withings details are not enabled for your account. Ask an administrator."
+
+// internalWithingsDetails returns one page of what Withings sent: the user's Withings measurements,
+// newest first, with every value and the raw group. It needs the permission and the user's switch.
+// A page holds at most scalePageSize measurements of any source, so it can hold fewer from Withings.
+func (s *Backend) internalWithingsDetails(w http.ResponseWriter, r *http.Request, u models.User) {
+	if !u.WithingsVerboseAllowed || !u.WithingsVerbose {
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "The Withings details are not switched on.")
+		return
+	}
+	p := bodyapi.Page{Limit: scalePageSize}
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		if _, err := store.ParseCursor(raw); err != nil {
+			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid page")
+			return
+		}
+		p.Before = raw
+	}
+	ms, next, err := s.body.Measurements(r.Context(), u, p)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	ms = slices.DeleteFunc(ms, func(m models.Measurement) bool { return m.Source != providerWithings })
+	internalJSON(w, http.StatusOK, apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next})
 }

@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "blood_pressure.html", "temperature.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "blood_pressure.html", "temperature.html", "withings_details.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -66,6 +66,8 @@ func (s *Frontend) Handler() http.Handler {
 	}))
 	mux.HandleFunc("POST /u/{id}/settings", s.user(s.settingsSave))
 	mux.HandleFunc("POST /u/{id}/withings/auto", s.user(s.withingsAuto))
+	mux.HandleFunc("POST /u/{id}/withings/verbose", s.user(s.withingsVerbose))
+	mux.HandleFunc("GET /u/{id}/withings-details", s.user(s.withingsDetailsPage))
 	mux.HandleFunc("POST /u/{id}/strengthlevel/push", s.user(s.strengthLevelPush))
 	mux.HandleFunc("POST /u/{id}/strengthlevel/login", s.user(s.strengthLevelSaveLogin))
 	mux.HandleFunc("POST /u/{id}/strengthlevel/sync", s.user(s.strengthLevelSync))
@@ -101,8 +103,10 @@ type pageData struct {
 	Error  string
 	Fields []field
 	Rows   []row
-	Today  string
-	Now    string
+	// Details are the rows of the Withings details page.
+	Details []detailRow
+	Today   string
+	Now     string
 	// Timezone names the time zone of the date-times on the page (the user's).
 	Timezone string
 

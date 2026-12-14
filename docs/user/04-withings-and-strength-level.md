@@ -69,6 +69,18 @@ one day. It replaces that day's Withings data:
   returns, for example after a weigh-in was deleted in the Withings app.
 - Never touches manual readings.
 
+### Withings details {#withings-details}
+
+The Withings details page shows each measurement Withings sent, newest first: when it was taken,
+its kind and method, every value under its key, and the raw group as Withings sent it. The raw
+group includes the fields Withings does not document, such as `algo`, `fm` and `fw` on each value
+and the device model. It is meant for looking into how Withings calculates its numbers.
+
+An administrator first allows the details for your account. Then **Switch on Withings details**
+under Withings in Settings turns them on, and **Open Withings details** opens the page. Switching
+them off hides the page again; nothing is deleted. A page lists the latest 100 measurements of any
+source, of which it shows only the Withings ones, so a page can be shorter than 100.
+
 ## Strength Level {#strengthlevel}
 
 Sends your estimated weight and body fat to your

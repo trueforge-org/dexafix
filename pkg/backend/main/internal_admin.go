@@ -36,6 +36,7 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/users/{id}/strengthlevel", s.internalAdmin(s.internalAdminSetStrengthLevel))
 	mux.HandleFunc("POST "+p+"/users/{id}/strengthlevel-bulk", s.internalAdmin(s.internalAdminSetStrengthLevelBulk))
 	mux.HandleFunc("POST "+p+"/users/{id}/withings-auto", s.internalAdmin(s.internalAdminSetWithingsAuto))
+	mux.HandleFunc("POST "+p+"/users/{id}/withings-verbose", s.internalAdmin(s.internalAdminSetWithingsVerbose))
 	mux.HandleFunc("POST "+p+"/users/{id}/strengthlevel-push", s.internalAdmin(s.internalAdminSetStrengthLevelPush))
 	mux.HandleFunc("POST "+p+"/users/{id}/password", s.internalAdmin(s.internalAdminSetPassword))
 	mux.HandleFunc("POST "+p+"/analytics", s.internalAdmin(s.internalAdminSaveAnalytics))
@@ -170,7 +171,7 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		}
 		view.Users = append(view.Users, apiclient.AdminUser{ID: x.ID, Username: x.Username, FirstName: x.FirstName, LastName: x.LastName, Email: x.Email, Admin: x.IsAdmin(), Self: x.ID == u.ID,
 			Created: x.CreatedAt.UTC().Format(dateLayout), SignIn: signIn, StrengthLevel: x.StrengthLevelAuto,
-			StrengthLevelBulk: x.StrengthLevelBulk, WithingsAuto: x.WithingsAutoAllowed, StrengthLevelPush: x.StrengthLevelPushAllowed, TwoFactor: twoFactor[x.ID], JobPriority: x.JobPriority})
+			StrengthLevelBulk: x.StrengthLevelBulk, WithingsAuto: x.WithingsAutoAllowed, WithingsVerbose: x.WithingsVerboseAllowed, StrengthLevelPush: x.StrengthLevelPushAllowed, TwoFactor: twoFactor[x.ID], JobPriority: x.JobPriority})
 	}
 	events, err := s.store.ListAuditEvents(ctx, store.AuditFilter{Limit: auditPageSize})
 	if err != nil {
@@ -352,6 +353,29 @@ func (s *Backend) internalAdminSetWithingsAuto(w http.ResponseWriter, r *http.Re
 		return
 	}
 	adminMsg(w, "The daily Withings sync is off for "+t.Username+".")
+}
+
+// internalAdminSetWithingsVerbose allows or forbids the verbose Withings details for a user. The user
+// still has to switch them on themselves.
+func (s *Backend) internalAdminSetWithingsVerbose(w http.ResponseWriter, r *http.Request, _ models.User) {
+	t, ok := s.internalTarget(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Enabled bool }
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	if err := s.store.SetUserWithingsVerboseAllowed(r.Context(), t.ID, in.Enabled); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, t.ID, auditWithingsVerbose, onOff(in.Enabled))
+	if in.Enabled {
+		adminMsg(w, t.Username+" may now switch on the Withings details in Settings.")
+		return
+	}
+	adminMsg(w, "The Withings details are off for "+t.Username+".")
 }
 
 // internalAdminSetStrengthLevelPush allows or forbids sending the last days to Strength Level after

@@ -76,6 +76,8 @@ type AdminUser struct {
 	StrengthLevelBulk bool
 	// WithingsAuto is whether the user may switch on the daily Withings sync.
 	WithingsAuto bool
+	// WithingsVerbose is whether the user may switch on the verbose Withings details.
+	WithingsVerbose bool
 	// StrengthLevelPush is whether the user may switch on the automatic send to Strength Level
 	// after new scale data. It needs StrengthLevel.
 	StrengthLevelPush bool
@@ -192,6 +194,10 @@ func (c *Client) AdminSetStrengthLevelBulk(ctx context.Context, id int64, on boo
 
 func (c *Client) AdminSetWithingsAuto(ctx context.Context, id int64, on bool) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, adminUserPath(id, "/withings-auto"), map[string]bool{"enabled": on})
+}
+
+func (c *Client) AdminSetWithingsVerbose(ctx context.Context, id int64, on bool) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, adminUserPath(id, "/withings-verbose"), map[string]bool{"enabled": on})
 }
 
 func (c *Client) AdminSetStrengthLevelPush(ctx context.Context, id int64, on bool) (AdminResult, error) {

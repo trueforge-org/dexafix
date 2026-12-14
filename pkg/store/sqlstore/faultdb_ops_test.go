@@ -120,6 +120,12 @@ func faultOps() []faultOp {
 			born := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
 			return s.UpdateUserBirthDate(c, f.user, &born)
 		}},
+		{"SetUserWithingsVerboseAllowed", func(c context.Context, s *Store, f faultData) error {
+			return s.SetUserWithingsVerboseAllowed(c, f.user, true)
+		}},
+		{"SetUserWithingsVerbose", func(c context.Context, s *Store, f faultData) error {
+			return s.SetUserWithingsVerbose(c, f.user, true)
+		}},
 		{"UpdateUserTimezone", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserTimezone(c, f.user, "Europe/Berlin")
 		}},

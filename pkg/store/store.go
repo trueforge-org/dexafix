@@ -188,6 +188,12 @@ type Store interface {
 	SetUserWithingsAutoAllowed(ctx context.Context, userID int64, allowed bool) error
 	// SetUserWithingsAuto sets the user's own switch. It only has an effect when it is allowed.
 	SetUserWithingsAuto(ctx context.Context, userID int64, on bool) error
+	// SetUserWithingsVerboseAllowed lets an administrator allow or forbid the verbose Withings details
+	// for a user. Forbidding them also clears the user's own switch.
+	SetUserWithingsVerboseAllowed(ctx context.Context, userID int64, allowed bool) error
+	// SetUserWithingsVerbose sets the user's own switch for the verbose Withings details. When they
+	// are not allowed, nothing changes and it returns ErrNotFound.
+	SetUserWithingsVerbose(ctx context.Context, userID int64, on bool) error
 	// SetUserStrengthLevelPushAllowed lets an administrator allow or forbid the automatic push to
 	// Strength Level after new scale data. Forbidding it also clears the user's own switch.
 	SetUserStrengthLevelPushAllowed(ctx context.Context, userID int64, allowed bool) error

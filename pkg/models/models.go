@@ -224,6 +224,11 @@ type User struct {
 	// daily sync of the last two days from Withings. It only counts while both are set.
 	WithingsAutoAllowed bool `json:"-"`
 	WithingsAuto        bool `json:"-"`
+	// WithingsVerboseAllowed is set by an administrator; WithingsVerbose is the user's own switch for
+	// the verbose Withings details (every value and the raw group of each import). Taking the
+	// permission away clears the switch.
+	WithingsVerboseAllowed bool `json:"-"`
+	WithingsVerbose        bool `json:"-"`
 	// StrengthLevelPushAllowed is set by an administrator; StrengthLevelPush is the user's own switch
 	// for sending the last days to Strength Level whenever new scale data arrives. Both need
 	// StrengthLevelAuto.

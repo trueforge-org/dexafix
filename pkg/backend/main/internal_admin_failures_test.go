@@ -260,3 +260,17 @@ func (f *flakyStore) UpdateUserBirthDate(ctx context.Context, userID int64, birt
 	}
 	return f.Store.UpdateUserBirthDate(ctx, userID, birth)
 }
+
+func (f *flakyStore) SetUserWithingsVerboseAllowed(ctx context.Context, userID int64, allowed bool) error {
+	if f.fails("SetUserWithingsVerboseAllowed") {
+		return errFlaky
+	}
+	return f.Store.SetUserWithingsVerboseAllowed(ctx, userID, allowed)
+}
+
+func (f *flakyStore) SetUserWithingsVerbose(ctx context.Context, userID int64, on bool) error {
+	if f.fails("SetUserWithingsVerbose") {
+		return errFlaky
+	}
+	return f.Store.SetUserWithingsVerbose(ctx, userID, on)
+}

@@ -238,6 +238,11 @@
               "level": 3
             },
             {
+              "id": "withings-details",
+              "title": "Withings details",
+              "level": 3
+            },
+            {
               "id": "strengthlevel",
               "title": "Strength Level",
               "level": 2
@@ -1068,6 +1073,7 @@
     "two-step": "user/accounts-and-sign-in",
     "withings": "user/withings-and-strength-level",
     "withings-app": "admin/the-admin-page",
+    "withings-details": "user/withings-and-strength-level",
     "withings-import": "user/withings-and-strength-level",
     "withings-model-admin-view": "developer/withings-model-design",
     "withings-workers": "admin/the-admin-page"

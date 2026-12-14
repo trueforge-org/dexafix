@@ -82,6 +82,27 @@ func (c *Client) SetWithingsAuto(ctx context.Context, userID int64, on bool) (Fl
 	return f, err
 }
 
+// SetWithingsVerbose switches the user's own verbose Withings details on or off. It only works once
+// an administrator allowed them.
+func (c *Client) SetWithingsVerbose(ctx context.Context, userID int64, on bool) (Flash, error) {
+	var f Flash
+	err := c.Post(ctx, userPath(userID, "/withings/verbose"), map[string]bool{"enabled": on}, &f)
+	return f, err
+}
+
+// WithingsDetails returns a page of the user's Withings measurements with every value and the raw
+// group, newest first, before the cursor (empty: the newest). It answers CodeForbidden unless the
+// details are allowed and switched on.
+func (c *Client) WithingsDetails(ctx context.Context, userID int64, before string) (MeasurementPage, error) {
+	var p MeasurementPage
+	path := userPath(userID, "/pages/withings-details")
+	if before != "" {
+		path += "?before=" + url.QueryEscape(before)
+	}
+	err := c.Get(ctx, path, &p)
+	return p, err
+}
+
 // SetStrengthLevelPush switches the user's own automatic send to Strength Level on or off. It only
 // works once an administrator allowed it.
 func (c *Client) SetStrengthLevelPush(ctx context.Context, userID int64, on bool) (Flash, error) {

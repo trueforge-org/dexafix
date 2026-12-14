@@ -753,3 +753,6 @@ main { flex: 1 0 auto; width: 100%; }
 .docs-body th, .docs-body td { text-align: left; vertical-align: top; }
 .docs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-top: 1rem; }
 .docs-cards ol { margin: .5rem 0 0; padding-left: 1.1rem; }
+
+/* Withings details: the raw group of a measurement */
+.raw-group pre { margin: .4rem 0 0; padding: .5rem .75rem; max-width: 60ch; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); font-size: .8rem; }

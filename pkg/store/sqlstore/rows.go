@@ -35,6 +35,8 @@ type userRow struct {
 	StrengthLevelBulk        bool      `bun:"strengthlevel_bulk"`
 	WithingsAutoAllowed      bool      `bun:"withings_auto_allowed"`
 	WithingsAuto             bool      `bun:"withings_auto"`
+	WithingsVerboseAllowed   bool      `bun:"withings_verbose_allowed"`
+	WithingsVerbose          bool      `bun:"withings_verbose"`
 	StrengthLevelPushAllowed bool      `bun:"strengthlevel_push_allowed"`
 	StrengthLevelPush        bool      `bun:"strengthlevel_push"`
 	DataVersion              int64     `bun:"data_version"`
@@ -80,6 +82,8 @@ func (r *userRow) toModel() models.User {
 		StrengthLevelBulk:        r.StrengthLevelBulk,
 		WithingsAutoAllowed:      r.WithingsAutoAllowed,
 		WithingsAuto:             r.WithingsAuto,
+		WithingsVerboseAllowed:   r.WithingsVerboseAllowed,
+		WithingsVerbose:          r.WithingsVerbose,
 		StrengthLevelPushAllowed: r.StrengthLevelPushAllowed,
 		StrengthLevelPush:        r.StrengthLevelPush,
 		DataVersion:              r.DataVersion,
