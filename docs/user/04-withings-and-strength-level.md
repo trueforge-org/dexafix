@@ -28,9 +28,12 @@ mass, hydration, bone mass and visceral fat. Every value of every weigh-in or
 measurement is also kept as a [measurement](06-scans-and-readings.md#measurements),
 with the group as Withings sent it: pulse wave velocity, heart pulse, vascular
 age, ECG intervals, nerve health, extra- and intracellular water, segmental
-values, basal metabolic rate and metabolic age, plus blood pressure and
-temperature. SpO2, glucose and urine values, ECG waveforms and activity and
-sleep data are not imported. The Withings permission stays `user.metrics`, so
+values, basal metabolic rate and metabolic age, blood pressure, temperature,
+SpO2, blood glucose and urine values. Every type Withings returns is kept,
+including ones it adds later and does not document; those appear under a
+generic key (see [Measurements](06-scans-and-readings.md#measurements)). ECG
+waveforms and activity and sleep data are not imported: they are not single
+measurements and come from other parts of the Withings API. The Withings permission stays `user.metrics`, so
 nobody has to connect again. Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your [time zone](01-using-the-app.md#time-zone).

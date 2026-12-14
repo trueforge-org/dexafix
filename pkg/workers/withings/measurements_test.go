@@ -1,6 +1,7 @@
 package withings
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"reflect"
@@ -13,36 +14,23 @@ import (
 
 func pos(n int) *int { return &n }
 
-func TestTheFetchedTypesAreTheCatalogueAndNoSpO2GlucoseOrUrine(t *testing.T) {
-	list := "," + models.FetchedMeasureTypes() + ","
-	for _, banned := range []string{",54,", ",182,", ",302,", ",147,", ",204,"} {
-		if strings.Contains(list, banned) {
-			t.Errorf("%s is fetched", banned)
-		}
-	}
-	for _, want := range []string{",9,", ",10,", ",12,", ",71,", ",91,", ",155,", ",173,"} {
-		if !strings.Contains(list, want) {
-			t.Errorf("%s is not fetched", want)
-		}
-	}
-}
-
 func TestMapMeasurementsKeepsEveryFetchedValueUnderItsKey(t *testing.T) {
 	at := ts("2026-03-01T07:00").Unix()
 	groups := []measureGroup{
 		{GrpID: 1, Category: 1, Date: at, Raw: json.RawMessage(`{"grpid":1}`), Measures: []measure{
 			{Value: 12050, Type: 10, Unit: -2}, {Value: 80, Type: 9, Unit: 0}, {Value: 61, Type: 11, Unit: 0},
-			{Value: 99, Type: 54, Unit: 0}}}, // SpO2 is not fetched
+			{Value: 99, Type: 54, Unit: 0}}}, // SpO2 is kept too
 		{GrpID: 2, Category: 1, Date: at + 60, Measures: []measure{
 			{Value: 4125, Type: 174, Unit: -3, Position: pos(3)}, {Value: 8, Type: 91, Unit: 0}}},
 		{GrpID: 3, Category: 1, Attrib: 2, Date: at + 120, Measures: []measure{{Value: 3660, Type: 71, Unit: -2}}}, // typed in
 		{GrpID: 4, Category: 1, Attrib: 1, Date: at + 180, Measures: []measure{{Value: 8, Type: 91, Unit: 0}}},     // guest
 		{GrpID: 5, Category: 2, Date: at + 240, Measures: []measure{{Value: 8, Type: 91, Unit: 0}}},                // goal
-		{GrpID: 6, Category: 1, Date: at + 300, Measures: []measure{{Value: 99, Type: 54, Unit: 0}}},               // nothing fetched
-		{GrpID: 7, Category: 1, Date: 0, Measures: []measure{{Value: 8, Type: 91, Unit: 0}}},                       // no time
+		{GrpID: 6, Category: 1, Date: at + 300, Measures: []measure{{Value: 4321, Type: 999, Unit: -1}}},           // a type without a name
+		{GrpID: 8, Category: 1, Date: at + 360},                                              // no values at all
+		{GrpID: 7, Category: 1, Date: 0, Measures: []measure{{Value: 8, Type: 91, Unit: 0}}}, // no time
 	}
 	got := mapMeasurements(groups)
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("got %d measurements: %+v", len(got), got)
 	}
 	want := []struct {
@@ -50,9 +38,10 @@ func TestMapMeasurementsKeepsEveryFetchedValueUnderItsKey(t *testing.T) {
 		method string
 		values map[string]float64
 	}{
-		{"1", models.MethodDevice, map[string]float64{"systolic_bp_mmhg": 120.5, "diastolic_bp_mmhg": 80, "heart_pulse_bpm": 61}},
+		{"1", models.MethodDevice, map[string]float64{"systolic_bp_mmhg": 120.5, "diastolic_bp_mmhg": 80, "heart_pulse_bpm": 61, "spo2_pct": 99}},
 		{"2", models.MethodDevice, map[string]float64{"fat_mass_segment_p3": 4.125, "pulse_wave_velocity_m_s": 8}},
 		{"3", models.MethodManualEntry, map[string]float64{"body_temperature_c": 36.6}},
+		{"6", models.MethodDevice, map[string]float64{"withings_type_999": 432.1}},
 	}
 	for i, w := range want {
 		m := got[i]
@@ -65,9 +54,11 @@ func TestMapMeasurementsKeepsEveryFetchedValueUnderItsKey(t *testing.T) {
 	}
 }
 
-func TestAGroupKeepsItsRawFormWithoutTheTypesThatAreNotFetched(t *testing.T) {
-	const in = `{"grpid": 5, "attrib": 0, "date": 1772348400, "category": 1, "timezone": "Europe/Amsterdam", "measures": [
-		{"value": 12000, "type": 10, "unit": -2}, {"value": 98, "type": 54, "unit": 0}, {"value": 80, "type": 9, "unit": 0}]}`
+func TestAGroupKeepsItsRawFormWithEveryFieldAndMeasure(t *testing.T) {
+	const in = `{"grpid": 5, "attrib": 0, "date": 1772348400, "category": 1, "timezone": "Europe/Amsterdam",
+		"deviceid": "d1", "model": "Body Scan", "modelid": 21, "modified": 1772348460, "brand_new": {"x": [1, 2]},
+		"measures": [{"value": 12000, "type": 10, "unit": -2, "algo": 3, "fm": 131, "fw": 7},
+		{"value": 98, "type": 54, "unit": 0}, {"value": 7, "type": 999, "unit": 0}]}`
 	var g measureGroup
 	if err := json.Unmarshal([]byte(in), &g); err != nil {
 		t.Fatal(err)
@@ -75,23 +66,15 @@ func TestAGroupKeepsItsRawFormWithoutTheTypesThatAreNotFetched(t *testing.T) {
 	if g.GrpID != 5 || len(g.Measures) != 3 {
 		t.Fatalf("group: %+v", g)
 	}
-	var raw struct {
-		Grpid    int64            `json:"grpid"`
-		Timezone string           `json:"timezone"`
-		Measures []map[string]int `json:"measures"`
+	var want bytes.Buffer
+	if err := json.Compact(&want, []byte(in)); err != nil {
+		t.Fatal(err)
 	}
-	if err := json.Unmarshal(g.Raw, &raw); err != nil {
-		t.Fatalf("raw %s: %v", g.Raw, err)
+	if string(g.Raw) != want.String() {
+		t.Errorf("raw is not the group as sent:\n got %s\nwant %s", g.Raw, want.String())
 	}
-	if raw.Grpid != 5 || raw.Timezone != "Europe/Amsterdam" || len(raw.Measures) != 2 || raw.Measures[0]["type"] != 10 || raw.Measures[1]["type"] != 9 {
-		t.Errorf("raw = %s", g.Raw)
-	}
-	if strings.Contains(string(g.Raw), `"type":54`) {
-		t.Errorf("the SpO2 value is in raw: %s", g.Raw)
-	}
-	// without measures at all the raw form has an empty list
 	var bare measureGroup
-	if err := json.Unmarshal([]byte(`{"grpid":1}`), &bare); err != nil || string(bare.Raw) != `{"grpid":1,"measures":[]}` {
+	if err := json.Unmarshal([]byte(`{ "grpid": 1 }`), &bare); err != nil || string(bare.Raw) != `{"grpid":1}` {
 		t.Errorf("bare group: %s, %v", bare.Raw, err)
 	}
 	// a group that is not a group is refused
@@ -127,10 +110,10 @@ func TestAnImportReturnsTheMeasurementsOfEveryGroupBesideTheReadings(t *testing.
 		t.Fatalf("result: %d readings, %d seen, %d measurements", len(res.Readings), len(res.Seen), len(res.Measurements))
 	}
 	bp := res.Measurements[1]
-	if bp.ExternalID != "2" || bp.Values["systolic_bp_mmhg"] != 121 || bp.Values["diastolic_bp_mmhg"] != 79 || len(bp.Values) != 2 {
+	if bp.ExternalID != "2" || bp.Values["systolic_bp_mmhg"] != 121 || bp.Values["diastolic_bp_mmhg"] != 79 || bp.Values["spo2_pct"] != 97 || len(bp.Values) != 3 {
 		t.Errorf("blood pressure: %+v", bp)
 	}
-	if strings.Contains(string(bp.Raw), `"type":54`) || !strings.Contains(string(bp.Raw), `"type":10`) {
+	if !strings.Contains(string(bp.Raw), `"type":54`) || !strings.Contains(string(bp.Raw), `"type":10`) {
 		t.Errorf("raw: %s", bp.Raw)
 	}
 	if res.Measurements[0].Values["weight_kg"] != 80.5 {

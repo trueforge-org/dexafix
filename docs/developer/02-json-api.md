@@ -154,8 +154,10 @@ and `other`; another value is a 400.
   `scale` when there is a body composition value, otherwise `other`.
 - `method` is `device`, or `manual-entry` for a value typed into the Withings app.
 - `values` uses the keys in [Measurements](../user/06-scans-and-readings.md#measurements), in real
-  units. `raw` is the group as the source sent it, without the values of types that are not fetched
-  (SpO2, glucose and urine values), and is left out when it is larger than 16 KiB.
+  units. A type without a name there is kept under `withings_type_<code>` (with `_p<n>` for a body
+  position), as Withings sent it. `raw` is the group as the source sent it, with every field and
+  every measure, including undocumented ones such as `algo`, `fm` and `fw`, and is left out when it
+  is larger than 16 KiB.
 - `(source, external_id)` is unique per user, so a repeated import replaces a measurement instead
   of adding one.
 

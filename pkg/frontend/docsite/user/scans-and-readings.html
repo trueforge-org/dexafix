@@ -290,12 +290,40 @@
 <td>kg, with <code>_p&lt;n&gt;</code> for body segment n</td>
 </tr>
 <tr>
+<td><code>spo2_pct</code>, <code>spo2_meter_pct</code> (pulse oximeter)</td>
+<td>%</td>
+</tr>
+<tr>
+<td><code>heart_pulse_meter_bpm</code> (pulse oximeter)</td>
+<td>bpm</td>
+</tr>
+<tr>
+<td><code>blood_glucose_mg_dl</code></td>
+<td>mg/dL</td>
+</tr>
+<tr>
+<td><code>urine_ph</code>, <code>urine_specific_gravity</code>, <code>urine_calcium_creatinine_ratio</code></td>
+<td>without a unit</td>
+</tr>
+<tr>
+<td><code>urine_nitrites_umol_l</code></td>
+<td>µmol/L</td>
+</tr>
+<tr>
+<td><code>urine_ketones_mmol_l</code>, <code>urine_vitamin_c_mmol_l</code>, <code>urine_calcium_mmol_l</code>, <code>urine_creatinine_mmol_l</code></td>
+<td>mmol/L</td>
+</tr>
+<tr>
+<td><code>withings_type_&lt;code&gt;</code></td>
+<td>a type Withings returned that has no name here, as Withings sent it</td>
+</tr>
+<tr>
 <td><code>vascular_age</code>, <code>metabolic_age</code>, <code>afib_result</code>, <code>afib_ppg_result</code>, <code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code>, <code>nerve_health_score_feet</code>, <code>nerve_response_score</code>, <code>electrochemical_skin_conductance</code>, <code>basal_metabolic_rate</code></td>
 <td>as Withings reports them, without a unit</td>
 </tr>
 </tbody>
 </table></div>
-<p>The body composition keys of the scale readings (<code>weight_kg</code>, <code>fat_ratio_pct</code>, ...) are kept too. The <code>raw</code> field holds the group as Withings sent it.</p>
+<p>The body composition keys of the scale readings (<code>weight_kg</code>, <code>fat_ratio_pct</code>, ...) are kept too. The <code>raw</code> field holds the group as Withings sent it, with every field, including the ones Withings does not document.</p>
 <h3 id="blood-pressure-page">Blood pressure</h3>
 <p>Page: <code>/u/{id}/blood-pressure</code>. Lists the measurements of kind <code>blood_pressure</code>, newest first, 100 per page with <strong>Older</strong> and <strong>Newer</strong> links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. <strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back.</p>
 <h3 id="temperature-page">Temperature</h3>

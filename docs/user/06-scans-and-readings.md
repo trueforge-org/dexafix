@@ -85,9 +85,16 @@ The values are in real units under fixed keys:
 | `vo2_max_ml_min_kg` | ml/min/kg |
 | `extracellular_water_kg`, `intracellular_water_kg` | kg |
 | `fat_free_mass_segment`, `fat_mass_segment`, `muscle_mass_segment` | kg, with `_p<n>` for body segment n |
+| `spo2_pct`, `spo2_meter_pct` (pulse oximeter) | % |
+| `heart_pulse_meter_bpm` (pulse oximeter) | bpm |
+| `blood_glucose_mg_dl` | mg/dL |
+| `urine_ph`, `urine_specific_gravity`, `urine_calcium_creatinine_ratio` | without a unit |
+| `urine_nitrites_umol_l` | µmol/L |
+| `urine_ketones_mmol_l`, `urine_vitamin_c_mmol_l`, `urine_calcium_mmol_l`, `urine_creatinine_mmol_l` | mmol/L |
+| `withings_type_<code>` | a type Withings returned that has no name here, as Withings sent it |
 | `vascular_age`, `metabolic_age`, `afib_result`, `afib_ppg_result`, `qrs_interval`, `pr_interval`, `qt_interval`, `qtc_interval`, `nerve_health_score_feet`, `nerve_response_score`, `electrochemical_skin_conductance`, `basal_metabolic_rate` | as Withings reports them, without a unit |
 
-The body composition keys of the scale readings (`weight_kg`, `fat_ratio_pct`, ...) are kept too. The `raw` field holds the group as Withings sent it.
+The body composition keys of the scale readings (`weight_kg`, `fat_ratio_pct`, ...) are kept too. The `raw` field holds the group as Withings sent it, with every field, including the ones Withings does not document.
 
 ### Blood pressure {#blood-pressure-page}
 

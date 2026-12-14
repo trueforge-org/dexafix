@@ -40,9 +40,10 @@ type Measurement struct {
 	CreatedAt  time.Time          `json:"created_at"`
 }
 
-// MeasureType is one Withings getmeas type that is fetched: its code, the key its values are kept
-// under, the unit and the range a plausible value lies in. Segmental types (173-175) get the
-// position of the body segment appended to the key.
+// MeasureType is one Withings getmeas type with a name: its code, the key its values are kept under,
+// the unit and the range a plausible value lies in. Segmental types (173-175) get the position of the
+// body segment appended to the key. Every type Withings returns is kept; one without a name here is
+// kept under UnknownTypeKey.
 type MeasureType struct {
 	Code      int
 	Key       string
@@ -51,7 +52,9 @@ type MeasureType struct {
 	Segmental bool
 }
 
-// measureTypes lists what is fetched. SpO2, glucose and urine types are left out on purpose.
+// measureTypes lists the types with a name: every code the Withings API reference documents for
+// getmeas. All of them are single values; waveforms such as ECG recordings come from other calls,
+// which are not made.
 var measureTypes = []MeasureType{
 	{1, "weight_kg", "kg", 0.1, 1000, false},
 	{4, "height_m", "m", 0, 3, false},
@@ -62,6 +65,7 @@ var measureTypes = []MeasureType{
 	{10, "systolic_bp_mmhg", "mmHg", 0, 400, false},
 	{11, "heart_pulse_bpm", "bpm", 0, 400, false},
 	{12, "temperature_c", "°C", -50, 100, false},
+	{54, "spo2_pct", "%", 0, 100, false},
 	{71, "body_temperature_c", "°C", -50, 100, false},
 	{73, "skin_temperature_c", "°C", -50, 100, false},
 	{76, "muscle_mass_kg", "kg", 0, 1000, false},
@@ -75,6 +79,9 @@ var measureTypes = []MeasureType{
 	{137, "qt_interval", "", -1e9, 1e9, false},
 	{138, "qtc_interval", "", -1e9, 1e9, false},
 	{139, "afib_ppg_result", "", -1e9, 1e9, false},
+	{147, "urine_ph", "", 0, 14, false},
+	{148, "urine_specific_gravity", "", 0, 10, false},
+	{151, "urine_nitrites_umol_l", "µmol/L", 0, 1e6, false},
 	{155, "vascular_age", "", 0, 200, false},
 	{167, "nerve_health_score_feet", "", -1e9, 1e9, false},
 	{168, "extracellular_water_kg", "kg", 0, 1000, false},
@@ -83,11 +90,35 @@ var measureTypes = []MeasureType{
 	{173, "fat_free_mass_segment", "kg", 0, 1000, true},
 	{174, "fat_mass_segment", "kg", 0, 1000, true},
 	{175, "muscle_mass_segment", "kg", 0, 1000, true},
+	{182, "blood_glucose_mg_dl", "mg/dL", 0, 1e4, false},
 	{196, "nerve_response_score", "", -1e9, 1e9, false},
+	{204, "urine_ketones_mmol_l", "mmol/L", 0, 1e6, false},
+	{205, "urine_vitamin_c_mmol_l", "mmol/L", 0, 1e6, false},
 	{226, "basal_metabolic_rate", "", 0, 1e6, false},
 	{227, "metabolic_age", "", 0, 200, false},
 	{229, "electrochemical_skin_conductance", "", -1e9, 1e9, false},
+	{248, "urine_calcium_mmol_l", "mmol/L", 0, 1e6, false},
+	{249, "urine_creatinine_mmol_l", "mmol/L", 0, 1e6, false},
+	{251, "urine_calcium_creatinine_ratio", "", 0, 1e6, false},
+	{302, "spo2_meter_pct", "%", 0, 100, false},
+	{303, "heart_pulse_meter_bpm", "bpm", 0, 400, false},
 }
+
+// UnknownTypeKey is the key of a type without a name in measureTypes, so that a type Withings adds
+// later is kept too: "withings_type_<code>", with "_p<n>" for a value that has a body position.
+// Its value is kept as Withings sent it, without a unit or a range check beyond a sane bound.
+func UnknownTypeKey(code int, position *int) string {
+	key := unknownTypePrefix + strconv.Itoa(code)
+	if position != nil {
+		key += "_p" + strconv.Itoa(*position)
+	}
+	return key
+}
+
+const (
+	unknownTypePrefix = "withings_type_"
+	unknownTypeBound  = 1e12
+)
 
 var (
 	typeByCode = map[int]MeasureType{}
@@ -107,23 +138,17 @@ func MeasureTypeByCode(code int) (MeasureType, bool) {
 	return t, ok
 }
 
-// FetchedMeasureTypes is the comma-separated list of codes to ask a source for.
-func FetchedMeasureTypes() string {
-	codes := make([]string, len(measureTypes))
-	for i, t := range measureTypes {
-		codes[i] = strconv.Itoa(t.Code)
-	}
-	return strings.Join(codes, ",")
-}
-
 // MeasureKey is the key a value of the type is kept under. position is the body segment of a
-// segmental type and ignored for the others. It reports false for a code that is not fetched.
+// segmental type and ignored for the others. A code without a name gets UnknownTypeKey. A negative
+// code is no type and reports false.
 func MeasureKey(code int, position *int) (string, bool) {
 	t, ok := typeByCode[code]
-	if !ok {
+	switch {
+	case code < 0:
 		return "", false
-	}
-	if t.Segmental && position != nil {
+	case !ok:
+		return UnknownTypeKey(code, position), true
+	case t.Segmental && position != nil:
 		return t.Key + "_p" + strconv.Itoa(*position), true
 	}
 	return t.Key, true
@@ -133,6 +158,18 @@ func MeasureKey(code int, position *int) (string, bool) {
 func MeasureRange(key string) (lo, hi float64, ok bool) {
 	if t, found := typeByKey[key]; found {
 		return t.Min, t.Max, true
+	}
+	if code, ok := strings.CutPrefix(key, unknownTypePrefix); ok {
+		if i := strings.Index(code, "_p"); i > 0 {
+			if !digits(code[i+2:]) {
+				return 0, 0, false
+			}
+			code = code[:i]
+		}
+		if digits(code) {
+			return -unknownTypeBound, unknownTypeBound, true
+		}
+		return 0, 0, false
 	}
 	if i := strings.LastIndex(key, "_p"); i > 0 {
 		pos := key[i+2:]
@@ -174,4 +211,10 @@ func MeasurementKind(values map[string]float64) string {
 		return KindScale
 	}
 	return KindOther
+}
+
+// digits reports whether s is a number without a sign, leading zeros or anything else.
+func digits(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 0 && strconv.Itoa(n) == s
 }

@@ -6,16 +6,45 @@ import (
 	"testing"
 )
 
-func TestFetchedMeasureTypesLeavesOutSpO2GlucoseAndUrine(t *testing.T) {
-	got := "," + FetchedMeasureTypes() + ","
-	for _, want := range []string{",1,", ",9,", ",10,", ",91,", ",173,", ",229,"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("%q is not fetched", want)
+func TestEveryDocumentedSingleValueTypeHasAName(t *testing.T) {
+	for _, code := range []int{1, 9, 10, 54, 91, 147, 148, 151, 173, 182, 204, 205, 229, 248, 249, 251, 302, 303} {
+		if _, ok := MeasureTypeByCode(code); !ok {
+			t.Errorf("type %d has no name", code)
 		}
 	}
-	for _, banned := range []string{",54,", ",147,", ",148,", ",151,", ",182,", ",204,", ",205,", ",248,", ",249,", ",251,", ",302,", ",303,"} {
-		if strings.Contains(got, banned) {
-			t.Errorf("%q must not be fetched", banned)
+	seen := map[string]bool{}
+	for _, mt := range measureTypes {
+		if seen[mt.Key] || strings.HasPrefix(mt.Key, unknownTypePrefix) {
+			t.Errorf("key %q is used twice or looks unknown", mt.Key)
+		}
+		seen[mt.Key] = true
+	}
+}
+
+func TestATypeWithoutANameIsKeptUnderAGenericKey(t *testing.T) {
+	two := 2
+	for _, c := range []struct {
+		code int
+		pos  *int
+		key  string
+	}{{999, nil, "withings_type_999"}, {999, &two, "withings_type_999_p2"}, {0, nil, "withings_type_0"}} {
+		key, ok := MeasureKey(c.code, c.pos)
+		if !ok || key != c.key {
+			t.Errorf("MeasureKey(%d) = %q %v, want %q", c.code, key, ok, c.key)
+		}
+		if lo, hi, ok := MeasureRange(key); !ok || lo != -unknownTypeBound || hi != unknownTypeBound {
+			t.Errorf("range of %q: %v %v %v", key, lo, hi, ok)
+		}
+		if !ValidMeasureValue(key, -12345.678) || ValidMeasureValue(key, 2*unknownTypeBound) {
+			t.Errorf("value check of %q", key)
+		}
+	}
+	if _, ok := MeasureKey(-1, nil); ok {
+		t.Error("a negative code is a type")
+	}
+	for _, bad := range []string{"withings_type_", "withings_type_x", "withings_type_01", "withings_type_-1", "withings_type_9_p", "withings_type_9_px", "withings_type_9_p01", "withings_type__p1"} {
+		if _, _, ok := MeasureRange(bad); ok {
+			t.Errorf("%q has a range", bad)
 		}
 	}
 }
@@ -33,7 +62,7 @@ func TestMeasureKeyAddsThePositionOfSegmentalTypesOnly(t *testing.T) {
 		{"position of a plain type is ignored", 1, &three, "weight_kg", true},
 		{"segmental with position", 174, &three, "fat_mass_segment_p3", true},
 		{"segmental without position", 175, nil, "muscle_mass_segment", true},
-		{"unknown code", 54, nil, "", false},
+		{"unknown code", 9999, nil, "withings_type_9999", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,8 +75,8 @@ func TestMeasureKeyAddsThePositionOfSegmentalTypesOnly(t *testing.T) {
 	if mt, ok := MeasureTypeByCode(10); !ok || mt.Key != "systolic_bp_mmhg" {
 		t.Fatalf("MeasureTypeByCode(10) = %+v, %v", mt, ok)
 	}
-	if _, ok := MeasureTypeByCode(302); ok {
-		t.Fatal("type 302 must not be known")
+	if _, ok := MeasureTypeByCode(9999); ok {
+		t.Fatal("type 9999 must not be known")
 	}
 }
 
@@ -62,7 +91,7 @@ func TestValidMeasureValueChecksKeyAndRange(t *testing.T) {
 		{"too high", "systolic_bp_mmhg", 401, false},
 		{"not a number", "systolic_bp_mmhg", math.NaN(), false},
 		{"infinite", "systolic_bp_mmhg", math.Inf(1), false},
-		{"unknown key", "spo2_pct", 98, false},
+		{"unknown key", "mood_score", 98, false},
 		{"segmental with position", "fat_mass_segment_p2", 3, true},
 		{"segmental with a bad position", "fat_mass_segment_px", 3, false},
 		{"segmental with a padded position", "fat_mass_segment_p02", 3, false},

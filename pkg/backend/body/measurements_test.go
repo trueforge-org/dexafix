@@ -132,7 +132,7 @@ func TestMeasurementsAreValidatedAgain(t *testing.T) {
 	}{
 		"a time in the far future": {func(m *models.Measurement) { m.MeasuredAt = time.Now().AddDate(5, 0, 0) }, "measured_at must be between"},
 		"a method that is unknown": {func(m *models.Measurement) { m.Method = "magic" }, `unknown method "magic"`},
-		"a key that is unknown":    {func(m *models.Measurement) { m.Values["spo2_pct"] = 98 }, `unknown value "spo2_pct"`},
+		"a key that is unknown":    {func(m *models.Measurement) { m.Values["mood_score"] = 98 }, `unknown value "mood_score"`},
 		"a value out of range":     {func(m *models.Measurement) { m.Values["systolic_bp_mmhg"] = 900 }, "systolic_bp_mmhg must be between 0 and 400"},
 		"too many values":          {func(m *models.Measurement) { m.Values = many }, "at most"},
 		"a raw document too large": {func(m *models.Measurement) { m.Raw = []byte(`"` + strings.Repeat("x", models.MaxMeasurementRaw) + `"`) }, "raw is limited to"},

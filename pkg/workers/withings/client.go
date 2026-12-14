@@ -1,6 +1,7 @@
 package withings
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,8 +65,8 @@ type measureGroup struct {
 	Date     int64     `json:"date"`
 	Category int       `json:"category"`
 	Measures []measure `json:"measures"`
-	// Raw is the group as Withings sent it, without the values of types that are not fetched. It is
-	// left out when it is larger than models.MaxMeasurementRaw. Set by UnmarshalJSON.
+	// Raw is the group as Withings sent it, every field included. It is left out when it is larger
+	// than models.MaxMeasurementRaw. Set by UnmarshalJSON.
 	Raw json.RawMessage `json:"-"`
 }
 
@@ -75,34 +76,20 @@ func (g *measureGroup) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, (*plain)(g)); err != nil {
 		return err
 	}
-	g.Raw = rawFetched(b)
+	g.Raw = rawGroup(b)
 	return nil
 }
 
-// rawFetched returns the group without the measures of types that are not fetched (SpO2, glucose
-// and urine values are not kept even if Withings sends them), or nil when the result is too large.
-// b is a JSON document that has been read into a measureGroup before, so none of the decodes fail.
-func rawFetched(b []byte) json.RawMessage {
-	var fields map[string]json.RawMessage
-	_ = json.Unmarshal(b, &fields)
-	var all []json.RawMessage
-	_ = json.Unmarshal(fields["measures"], &all)
-	kept := make([]json.RawMessage, 0, len(all))
-	for _, m := range all {
-		var t struct {
-			Type int `json:"type"`
-		}
-		_ = json.Unmarshal(m, &t)
-		if _, ok := models.MeasureTypeByCode(t.Type); ok {
-			kept = append(kept, m)
-		}
-	}
-	fields["measures"], _ = json.Marshal(kept)
-	out, _ := json.Marshal(fields)
-	if len(out) > models.MaxMeasurementRaw {
+// rawGroup returns the group exactly as Withings sent it, every field and every measure included
+// (the undocumented ones too, such as algo, fm and fw), compacted; nil when it is larger than
+// models.MaxMeasurementRaw. b has been read into a measureGroup before, so it is valid JSON.
+func rawGroup(b []byte) json.RawMessage {
+	var out bytes.Buffer
+	_ = json.Compact(&out, b)
+	if out.Len() > models.MaxMeasurementRaw {
 		return nil
 	}
-	return out
+	return out.Bytes()
 }
 
 type measBody struct {
@@ -222,11 +209,13 @@ func (w *Worker) requestToken(ctx context.Context, app workerapi.OAuthApp, form 
 const maxMeasureGroups = 200000
 
 // getMeas fetches all real measurement groups (category 1) in [start, end]; zero times are open ends.
+// It asks for no particular types, so Withings returns every single-value measure it has, including
+// types this code has no name for (see models.UnknownTypeKey).
 func (w *Worker) getMeas(ctx context.Context, accessToken string, start, end time.Time) ([]measureGroup, error) {
 	var all []measureGroup
 	offset := 0
 	for page := 0; page < 1000; page++ {
-		form := url.Values{"action": {"getmeas"}, "meastypes": {models.FetchedMeasureTypes()}, "category": {"1"}}
+		form := url.Values{"action": {"getmeas"}, "category": {"1"}}
 		if !start.IsZero() {
 			form.Set("startdate", strconv.FormatInt(start.Unix(), 10))
 		}

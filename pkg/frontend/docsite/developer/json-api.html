@@ -208,8 +208,10 @@ is a systolic or diastolic value, otherwise <code>temperature</code> when there 
 <code>scale</code> when there is a body composition value, otherwise <code>other</code>.</li>
 <li><code>method</code> is <code>device</code>, or <code>manual-entry</code> for a value typed into the Withings app.</li>
 <li><code>values</code> uses the keys in <a href="/docs/user/scans-and-readings#measurements">Measurements</a>, in real
-units. <code>raw</code> is the group as the source sent it, without the values of types that are not fetched
-(SpO2, glucose and urine values), and is left out when it is larger than 16 KiB.</li>
+units. A type without a name there is kept under <code>withings_type_&lt;code&gt;</code> (with <code>_p&lt;n&gt;</code> for a body
+position), as Withings sent it. <code>raw</code> is the group as the source sent it, with every field and
+every measure, including undocumented ones such as <code>algo</code>, <code>fm</code> and <code>fw</code>, and is left out when it
+is larger than 16 KiB.</li>
 <li><code>(source, external_id)</code> is unique per user, so a repeated import replaces a measurement instead
 of adding one.</li>
 </ul>
