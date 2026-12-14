@@ -912,6 +912,97 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "withings-model-design",
+          "title": "Withings model design",
+          "toc": [
+            {
+              "id": "why",
+              "title": "Why",
+              "level": 2
+            },
+            {
+              "id": "what-withings-gives-us",
+              "title": "What Withings gives us",
+              "level": 2
+            },
+            {
+              "id": "what-the-data-already-shows",
+              "title": "What the data already shows",
+              "level": 2
+            },
+            {
+              "id": "candidate-forms",
+              "title": "Candidate forms",
+              "level": 2
+            },
+            {
+              "id": "method",
+              "title": "Method",
+              "level": 2
+            },
+            {
+              "id": "step-1-identities",
+              "title": "Step 1: identities",
+              "level": 3
+            },
+            {
+              "id": "step-2-fit-the-model-on-the-scales-own-readings",
+              "title": "Step 2: fit the model on the scale's own readings",
+              "level": 3
+            },
+            {
+              "id": "step-3-algorithm-changes-over-time",
+              "title": "Step 3: algorithm changes over time",
+              "level": 3
+            },
+            {
+              "id": "step-4-constants-and-personal-inputs",
+              "title": "Step 4: constants and personal inputs",
+              "level": 3
+            },
+            {
+              "id": "step-5-calibrate-to-dexa",
+              "title": "Step 5: calibrate to DEXA",
+              "level": 3
+            },
+            {
+              "id": "step-6-backtest-and-decide",
+              "title": "Step 6: backtest and decide",
+              "level": 3
+            },
+            {
+              "id": "athlete-mode",
+              "title": "Athlete mode",
+              "level": 2
+            },
+            {
+              "id": "withings-model-admin-view",
+              "title": "Admin view",
+              "level": 2
+            },
+            {
+              "id": "tools-for-the-investigation",
+              "title": "Tools for the investigation",
+              "level": 2
+            },
+            {
+              "id": "risks-and-limits",
+              "title": "Risks and limits",
+              "level": 2
+            },
+            {
+              "id": "milestones",
+              "title": "Milestones",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
         }
       ]
     }
@@ -978,6 +1069,7 @@
     "withings": "user/withings-and-strength-level",
     "withings-app": "admin/the-admin-page",
     "withings-import": "user/withings-and-strength-level",
+    "withings-model-admin-view": "developer/withings-model-design",
     "withings-workers": "admin/the-admin-page"
   }
 }

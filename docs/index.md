@@ -39,3 +39,4 @@ For people who change the code or write scripts against the API.
 4. [Body service internals](developer/04-body-service-internals.md): the limits of the split.
 5. [CI and releases](developer/05-ci-and-releases.md): what CI checks, the secrets to configure and how to cut a release.
 6. [Key rotation design](developer/06-key-rotation-design.md): the key check and why rotation stays manual.
+7. [Withings model design](developer/07-withings-model-design.md): a proposal for reverse-engineering the scale's body-composition formulas, across algorithm changes.
