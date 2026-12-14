@@ -92,6 +92,18 @@ const ProviderLocal = "local"
 // as the short name of an external provider.
 const ProviderPasskey = "passkey"
 
+// The values of User.Sex.
+const (
+	SexMale     = "male"
+	SexFemale   = "female"
+	SexIntersex = "intersex"
+)
+
+// ValidSex reports whether s is a value of User.Sex or empty (not entered).
+func ValidSex(s string) bool {
+	return s == "" || s == SexMale || s == SexFemale || s == SexIntersex
+}
+
 // Kinds of external sign-in provider.
 const (
 	ProviderKindOIDC   = "oidc"   // OpenID Connect with discovery, e.g. Google
@@ -202,6 +214,9 @@ type User struct {
 	// BirthDate is the day the user was born (midnight UTC), nil when not entered. The age at a
 	// reading follows from it. It is personal data and is encrypted in the database.
 	BirthDate *time.Time `json:"birth_date,omitempty"`
+	// Sex is "male", "female" or "intersex"; empty when not entered. It is personal data and is
+	// encrypted in the database.
+	Sex string `json:"sex,omitempty"`
 	// Timezone is an IANA time zone name such as "Europe/Amsterdam". It decides which calendar
 	// day a reading belongs to and how manual date-times are read and shown. Empty means UTC.
 	Timezone string `json:"timezone"`

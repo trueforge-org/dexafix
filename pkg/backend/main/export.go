@@ -28,6 +28,7 @@ type profileExport struct {
 		Role      string    `json:"role"`
 		HeightCm  *float64  `json:"height_cm"`
 		BirthDate *string   `json:"birth_date"`
+		Sex       *string   `json:"sex"`
 		CreatedAt time.Time `json:"created_at"`
 	} `json:"account"`
 	Settings struct {
@@ -104,6 +105,9 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 	if u.BirthDate != nil {
 		day := u.BirthDate.Format("2006-01-02")
 		e.Account.BirthDate = &day
+	}
+	if u.Sex != "" {
+		e.Account.Sex = &u.Sex
 	}
 	e.Settings.AthleteDefault, e.Settings.MethodRanking = u.AthleteDefault, orEmpty(u.MethodRanking)
 	e.Settings.HiddenColumns = orEmpty(u.HiddenColumns)

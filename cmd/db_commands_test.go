@@ -68,25 +68,25 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 
 	// Rolling back drops tables, so it wants --yes and says what it would drop.
 	_, errText, err := migrate("down")
-	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00009_withings_verbose.sql") {
+	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00010_sex.sql") {
 		t.Fatalf("down without --yes: %v %q", err, errText)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "9" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "10" {
 		t.Fatalf("a refused rollback changed the schema: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("down --yes: %q %v", out, err)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "8" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "9" {
 		t.Fatalf("version after the rollback: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("second down --yes: %q %v", out, err)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "7" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "8" {
 		t.Fatalf("version after the second rollback: %q %v", out, err)
 	}
-	if out, _, err = migrate("up"); err != nil || !strings.Contains(out, "applied") || !strings.Contains(out, "00008_birth_date.sql") {
+	if out, _, err = migrate("up"); err != nil || !strings.Contains(out, "applied") || !strings.Contains(out, "00009_withings_verbose.sql") {
 		t.Fatalf("up after the rollback: %q %v", out, err)
 	}
 	if out, _, err = migrate("to", "0"); err == nil || !strings.Contains(err.Error(), "--yes") {
@@ -138,7 +138,7 @@ func TestDBMigrateRefusesADatabaseFromANewerRelease(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dsn := newDSN(t)
 			st := openForTests(t, dsn)
-			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (10, 1)"); err != nil {
+			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (11, 1)"); err != nil {
 				t.Fatal(err)
 			}
 			st.Close()

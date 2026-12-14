@@ -13,6 +13,7 @@
     <datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
     <label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"{{with .User.HeightCm}} value="{{.}}"{{end}}></label>
     <label>Birth date <input type="date" name="birth_date"{{with .User.BirthDate}} value="{{.Format "2006-01-02"}}"{{end}}></label>
+    <label>Sex <select name="sex"><option value=""{{if eq .User.Sex ""}} selected{{end}}>Not entered</option><option value="male"{{if eq .User.Sex "male"}} selected{{end}}>Male</option><option value="female"{{if eq .User.Sex "female"}} selected{{end}}>Female</option><option value="intersex"{{if eq .User.Sex "intersex"}} selected{{end}}>Intersex</option></select></label>
   </div>
   <div class="form-actions"><button type="submit">Save profile</button></div>
 </form>

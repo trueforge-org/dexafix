@@ -9,6 +9,7 @@ These values are encrypted with AES-256-GCM before they are stored:
   certificate
 - e-mail addresses
 - your birth date
+- your sex
 - each user's two-step verification secret, the key of their authenticator app
 - each user's scale readings and DEXA scans: the measured values and the notes.
   The time of a measurement, its source, its method and the user it belongs to

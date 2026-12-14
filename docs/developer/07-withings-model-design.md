@@ -44,8 +44,8 @@ from `pkg/models/measuretypes.go`):
 
 The water values are the closest we get to the impedance, so they are the inputs of the model.
 Withings also knows the height, sex, age and athlete mode of the person. DexaFix stores the height,
-the birth date (from it, the age on the day of each reading) and an athlete-mode flag per reading.
-It does not store sex.
+the birth date (from it, the age on the day of each reading), the sex (male, female or intersex) and
+an athlete-mode flag per reading.
 
 ## What the data already shows
 

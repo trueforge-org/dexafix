@@ -98,6 +98,9 @@ field to remove it. Nothing uses it yet: it is stored (encrypted, see
 [Encryption and privacy](05-privacy-and-encryption.md)) so that your age at the
 time of each reading can be used when the estimates learn to take it into account.
 
+Sex is optional too: male, female or intersex, or "Not entered" to remove it. It is
+stored (encrypted) for the same reason as the birth date, and nothing uses it yet.
+
 ### Time zone {#time-zone}
 
 Your IANA time zone, such as `Europe/Amsterdam` (default `UTC`). It decides

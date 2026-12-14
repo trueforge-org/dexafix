@@ -40,6 +40,7 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	must(s.PutIntegration(ctx, user.ID, "withings", []byte(`{"a":1}`)))
 	born := time.Date(1985, 3, 9, 0, 0, 0, 0, time.UTC)
 	must(s.UpdateUserBirthDate(ctx, user.ID, &born))
+	must(s.UpdateUserSex(ctx, user.ID, "female"))
 	must(s.PutPendingTOTP(ctx, user.ID, "SECRET"))
 	must(s.ReplaceRecoveryCodes(ctx, user.ID, []string{"c1", "c2"}))
 	must(s.AddPasskey(ctx, models.Passkey{CredentialID: "cred", UserID: user.ID, Name: "key", Credential: "{}"}))
@@ -125,6 +126,9 @@ func faultOps() []faultOp {
 		}},
 		{"SetUserWithingsVerbose", func(c context.Context, s *Store, f faultData) error {
 			return s.SetUserWithingsVerbose(c, f.user, true)
+		}},
+		{"UpdateUserSex", func(c context.Context, s *Store, f faultData) error {
+			return s.UpdateUserSex(c, f.user, "male")
 		}},
 		{"UpdateUserTimezone", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserTimezone(c, f.user, "Europe/Berlin")

@@ -17,6 +17,7 @@ type Profile struct {
 	Timezone  string `json:"timezone"`
 	HeightCm  string `json:"height_cm"`
 	BirthDate string `json:"birth_date"` // YYYY-MM-DD; empty clears it
+	Sex       string `json:"sex"`        // male, female or intersex; empty clears it
 	Current   string `json:"current"`
 }
 

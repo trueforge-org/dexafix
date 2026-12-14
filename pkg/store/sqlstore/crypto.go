@@ -306,6 +306,9 @@ func emailContext(userID int64) string   { return fmt.Sprintf("email:%d", userID
 // birthDateContext is the context of a user's sealed birth date.
 func birthDateContext(userID int64) string { return fmt.Sprintf("birth_date:%d", userID) }
 
+// sexContext is the context of a user's sealed sex.
+func sexContext(userID int64) string { return fmt.Sprintf("sex:%d", userID) }
+
 // birthDateLayout is how a birth date is kept before sealing.
 const birthDateLayout = "2006-01-02"
 
@@ -322,6 +325,13 @@ func (s *Store) userModel(r *userRow) (models.User, error) {
 	}
 	if t, perr := time.Parse(birthDateLayout, raw); perr == nil { // an unreadable value counts as not entered
 		u.BirthDate = &t
+	}
+	sex, err := s.decrypt(r.Sex, sexContext(r.ID))
+	if err != nil {
+		return u, err
+	}
+	if models.ValidSex(sex) { // an unreadable value counts as not entered
+		u.Sex = sex
 	}
 	return u, nil
 }
@@ -565,6 +575,20 @@ func (s *Store) encryptExisting(ctx context.Context) error {
 			}
 			enc := s.cipher.seal(r.BirthDate, birthDateContext(r.ID))
 			if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("birth_date = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+
+		var sexed []userRow
+		if err := tx.NewSelect().Model(&sexed).Where("sex <> ''").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range sexed {
+			if !needs(r.Sex) {
+				continue
+			}
+			enc := s.cipher.seal(r.Sex, sexContext(r.ID))
+			if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("sex = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

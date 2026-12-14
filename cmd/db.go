@@ -305,6 +305,7 @@ DEXAFIX_ENCRYPTION_KEY=<new> DEXAFIX_ENCRYPTION_KEY_PREVIOUS=<old> dexafix db re
 		}
 		fmt.Fprintf(out, "e-mail addresses %s: %d\n", verb, stats.Emails)
 		fmt.Fprintf(out, "birth dates %s:       %d\n", verb, stats.BirthDates)
+		fmt.Fprintf(out, "sexes %s:             %d\n", verb, stats.Sexes)
 		fmt.Fprintf(out, "integrations %s:     %d\n", verb, stats.Integrations)
 		fmt.Fprintf(out, "settings %s:         %d\n", verb, stats.Settings)
 		fmt.Fprintf(out, "auth providers %s:   %d\n", verb, stats.Providers)

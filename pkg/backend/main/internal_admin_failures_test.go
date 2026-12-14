@@ -274,3 +274,10 @@ func (f *flakyStore) SetUserWithingsVerbose(ctx context.Context, userID int64, o
 	}
 	return f.Store.SetUserWithingsVerbose(ctx, userID, on)
 }
+
+func (f *flakyStore) UpdateUserSex(ctx context.Context, userID int64, sex string) error {
+	if f.fails("UpdateUserSex") {
+		return errFlaky
+	}
+	return f.Store.UpdateUserSex(ctx, userID, sex)
+}

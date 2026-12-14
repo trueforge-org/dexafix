@@ -35,3 +35,11 @@ func TestAUsersLocationFallsBackToUTC(t *testing.T) {
 		}
 	}
 }
+
+func TestValidSexAcceptsTheThreeValuesAndNothing(t *testing.T) {
+	for s, want := range map[string]bool{"": true, "male": true, "female": true, "intersex": true, "Male": false, "other": false, " male": false} {
+		if got := ValidSex(s); got != want {
+			t.Errorf("ValidSex(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

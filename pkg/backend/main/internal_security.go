@@ -88,6 +88,8 @@ func sameBirthDate(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
+const sexInvalid = "Sex must be male, female or intersex."
+
 func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u models.User) {
 	var in apiclient.Profile
 	if !internalDecode(w, r, &in) {
@@ -124,6 +126,10 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 		invalid(birthDateInvalid)
 		return
 	}
+	if !models.ValidSex(in.Sex) {
+		invalid(sexInvalid)
+		return
+	}
 	switch err := s.store.UpdateUserProfile(r.Context(), u.ID, in.Username, in.FirstName, in.LastName, email, height); {
 	case errors.Is(err, store.ErrUsernameTaken):
 		invalid(usernameTaken)
@@ -139,6 +145,12 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 		}
 		if !sameBirthDate(birth, u.BirthDate) {
 			if err := s.store.UpdateUserBirthDate(r.Context(), u.ID, birth); err != nil {
+				internalError(w, err)
+				return
+			}
+		}
+		if in.Sex != u.Sex {
+			if err := s.store.UpdateUserSex(r.Context(), u.ID, in.Sex); err != nil {
 				internalError(w, err)
 				return
 			}

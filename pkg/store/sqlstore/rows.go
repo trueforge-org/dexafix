@@ -25,6 +25,7 @@ type userRow struct {
 	EmailLookup              *string   `bun:"email_lookup"`
 	HeightCm                 *float64  `bun:"height_cm"`
 	BirthDate                string    `bun:"birth_date"` // sealed YYYY-MM-DD, or empty
+	Sex                      string    `bun:"sex"`        // sealed male, female or intersex, or empty
 	Timezone                 string    `bun:"timezone"`
 	CreatedAt                time.Time `bun:"created_at"`
 	AthleteDefault           bool      `bun:"athlete_default"`

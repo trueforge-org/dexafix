@@ -192,6 +192,28 @@ func (s *Store) UpdateUserBirthDate(ctx context.Context, userID int64, birth *ti
 	return nil
 }
 
+// UpdateUserSex stores the user's sex, sealed with the encryption key; empty clears it. A value
+// other than male, female or intersex is ErrInvalid.
+func (s *Store) UpdateUserSex(ctx context.Context, userID int64, sex string) error {
+	if !models.ValidSex(sex) {
+		return fmt.Errorf("%w: the sex is not male, female or intersex", store.ErrInvalid)
+	}
+	value := ""
+	if sex != "" {
+		value = s.encrypt(sex, sexContext(userID))
+	}
+	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("sex = ?", value).Set("data_version = data_version + 1").
+		Where("id = ?", userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // adminLockKey is the advisory lock that keeps changes to the set of administrators apart on
 // PostgreSQL. (Provisioning uses 7274707.)
 const adminLockKey = 7274708
