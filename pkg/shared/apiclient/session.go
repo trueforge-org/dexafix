@@ -20,12 +20,16 @@ type SessionUser struct {
 	StrengthLevelAuto bool     `json:"strength_level_auto"`
 	StrengthLevelBulk bool     `json:"strength_level_bulk"`
 	DataVersion       int64    `json:"data_version"`
+	// WithingsDetails is whether the verbose Withings details are allowed and switched on; the web
+	// uses it to show the pages behind them.
+	WithingsDetails bool `json:"withings_details"`
 }
 
 // NewSessionUser copies a user for the wire.
 func NewSessionUser(u models.User) SessionUser {
 	return SessionUser{User: u, HiddenColumns: u.HiddenColumns, ChartFields: u.ChartFields, StrengthLevelAuto: u.StrengthLevelAuto,
-		StrengthLevelBulk: u.StrengthLevelBulk, DataVersion: u.DataVersion}
+		StrengthLevelBulk: u.StrengthLevelBulk, DataVersion: u.DataVersion,
+		WithingsDetails: u.WithingsVerboseAllowed && u.WithingsVerbose}
 }
 
 // Model returns the user with every field filled in again.
@@ -33,6 +37,7 @@ func (s SessionUser) Model() models.User {
 	u := s.User
 	u.HiddenColumns, u.ChartFields, u.StrengthLevelAuto, u.StrengthLevelBulk, u.DataVersion =
 		s.HiddenColumns, s.ChartFields, s.StrengthLevelAuto, s.StrengthLevelBulk, s.DataVersion
+	u.WithingsVerboseAllowed, u.WithingsVerbose = s.WithingsDetails, s.WithingsDetails
 	return u
 }
 

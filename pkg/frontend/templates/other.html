@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="page-head"><h1>Other measurements {{help "withings-details"}}</h1></div>
+<section class="card flush">
+  <div class="card-head"><h2>Everything else Withings sent ({{.Timezone}})</h2></div>
+  {{if .Details}}
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">When</th><th scope="col">Values</th><th scope="col"></th></tr></thead>
+    <tbody>
+    {{range $r := .Details}}<tr>
+      <td>{{$r.When}}{{if $r.Source}} <small>{{$r.Source}}</small>{{end}}{{if $r.Method}} <small>{{$r.Method}}</small>{{end}}</td>
+      <td>{{range $r.Values}}<code>{{.Key}}</code> {{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}<br>{{end}}</td>
+      <td><form method="post" action="/u/{{$.User.ID}}/other/{{$r.ID}}/delete"
+            hx-post="/u/{{$.User.ID}}/other/{{$r.ID}}/delete" hx-confirm="Delete this entry?"
+            hx-target="#content" hx-select="#content" hx-swap="outerHTML"><button class="link" type="submit">Delete</button></form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No other measurements yet. They arrive with an import from Withings.</p></div>{{end}}
+  {{with .Pager}}{{if or .Next .Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Paged}}<a href="?">Newest measurements</a>{{end}}
+    {{if .Next}}<a href="?before={{.Next}}">Older measurements</a>{{end}}
+  </nav>{{end}}{{end}}
+</section>
+{{end}}

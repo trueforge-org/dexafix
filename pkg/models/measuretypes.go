@@ -182,6 +182,20 @@ func MeasureRange(key string) (lo, hi float64, ok bool) {
 	return 0, 0, false
 }
 
+// MeasureUnit is the unit of the values kept under key ("" when it has none or the key is not
+// known). The segment suffix of a segmental key is accepted, as in MeasureRange.
+func MeasureUnit(key string) string {
+	if t, ok := typeByKey[key]; ok {
+		return t.Unit
+	}
+	if i := strings.LastIndex(key, "_p"); i > 0 {
+		if _, _, ok := MeasureRange(key); ok {
+			return typeByKey[key[:i]].Unit
+		}
+	}
+	return ""
+}
+
 // ValidMeasureValue reports whether v is a finite number inside the range of key.
 func ValidMeasureValue(key string, v float64) bool {
 	lo, hi, ok := MeasureRange(key)

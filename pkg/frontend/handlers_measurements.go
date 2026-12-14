@@ -26,11 +26,39 @@ var measurementPages = []measurementsPage{
 	}},
 }
 
+// otherPage is the page of everything else Withings sent (SpO2, glucose, urine, ECG intervals, ...).
+// It exists only for a user who has the Withings details allowed and switched on.
+var otherPage = measurementsPage{tab: "other", kind: models.KindOther, title: "other measurements", template: "other.html"}
+
 func (s *Frontend) measurementsRoutes(mux *http.ServeMux) {
 	for _, p := range measurementPages {
 		mux.HandleFunc("GET /u/{id}/"+p.tab, s.user(s.measurementsList(p)))
 		mux.HandleFunc("POST /u/{id}/"+p.tab+"/{item}/delete", s.user(s.measurementsDelete(p)))
 	}
+	mux.HandleFunc("GET /u/{id}/"+otherPage.tab, s.user(s.otherList))
+	mux.HandleFunc("POST /u/{id}/"+otherPage.tab+"/{item}/delete", s.user(s.measurementsDelete(otherPage)))
+}
+
+func (s *Frontend) otherList(w http.ResponseWriter, r *http.Request, u models.User) {
+	if !u.WithingsVerboseAllowed || !u.WithingsVerbose {
+		http.NotFound(w, r)
+		return
+	}
+	before := r.URL.Query().Get("before")
+	page, err := s.api.MeasurementPage(r.Context(), u.ID, otherPage.kind, before)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	rows := make([]detailRow, 0, len(page.Measurements))
+	for _, m := range page.Measurements {
+		rows = append(rows, detailRow{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Source: m.Source,
+			Method: measurementMethod(m.Method), Values: sortedValues(m.Values)})
+	}
+	s.render(w, otherPage.template, http.StatusOK, pageData{
+		Title: u.DisplayName() + " · " + otherPage.title, Tab: otherPage.tab, User: &u, Details: rows,
+		Timezone: u.Location().String(), Pager: &pager{Paged: before != "", Next: page.Next},
+	})
 }
 
 func (s *Frontend) measurementsList(p measurementsPage) func(http.ResponseWriter, *http.Request, models.User) {

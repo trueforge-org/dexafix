@@ -121,11 +121,13 @@ func (s *Backend) internalScaleDelete(w http.ResponseWriter, r *http.Request, u 
 	internalJSON(w, http.StatusNoContent, nil)
 }
 
-// The pages of the measurements that a scale does not make have a kind each; the others
-// (scale, other) are shown on no page.
+// The pages of the measurements that a scale does not make have a kind each; scale readings have
+// their own page. The kind "other" (everything else Withings sent) is only listed for a user who
+// has the Withings details allowed and switched on, and is not found for anyone else.
 func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request, u models.User) {
 	kind := r.PathValue("kind")
-	if kind != models.KindBloodPressure && kind != models.KindTemperature {
+	details := u.WithingsVerboseAllowed && u.WithingsVerbose
+	if kind != models.KindBloodPressure && kind != models.KindTemperature && (kind != models.KindOther || !details) {
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 		return
 	}

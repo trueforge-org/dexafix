@@ -16,12 +16,28 @@ import (
 
 // detailRow is one Withings measurement on the details page.
 type detailRow struct {
+	ID                 int64
 	When, Kind, Method string
+	Source             string
 	Values             []detailValue
 	Raw                string // the group as Withings sent it, indented; empty when it was not kept
 }
 
-type detailValue struct{ Key, Value string }
+type detailValue struct{ Key, Value, Unit string }
+
+// sortedValues lists the values of a measurement by key, with the unit of each key when it has one.
+func sortedValues(values map[string]float64) []detailValue {
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]detailValue, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, detailValue{Key: k, Value: strconv.FormatFloat(values[k], 'f', -1, 64), Unit: models.MeasureUnit(k)})
+	}
+	return out
+}
 
 func (s *Frontend) withingsVerbose(w http.ResponseWriter, r *http.Request, u models.User) {
 	f, err := s.api.SetWithingsVerbose(r.Context(), u.ID, r.PostFormValue("enabled") == "1")
@@ -42,14 +58,7 @@ func (s *Frontend) withingsDetailsPage(w http.ResponseWriter, r *http.Request, u
 	rows := make([]detailRow, 0, len(page.Measurements))
 	for _, m := range page.Measurements {
 		d := detailRow{When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04:05"), Kind: m.Kind, Method: measurementMethod(m.Method)}
-		keys := make([]string, 0, len(m.Values))
-		for k := range m.Values {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			d.Values = append(d.Values, detailValue{Key: k, Value: strconv.FormatFloat(m.Values[k], 'f', -1, 64)})
-		}
+		d.Values = sortedValues(m.Values)
 		var buf bytes.Buffer
 		if json.Indent(&buf, m.Raw, "", "  ") == nil {
 			d.Raw = buf.String()

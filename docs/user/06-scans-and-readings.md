@@ -103,3 +103,11 @@ Page: `/u/{id}/blood-pressure`. Lists the measurements of kind `blood_pressure`,
 ### Temperature {#temperature-page}
 
 Page: `/u/{id}/temperature`. Lists the measurements of kind `temperature`: body temperature, skin temperature and the other temperature Withings reports, in °C. It works like the blood pressure page.
+
+### Other measurements
+
+Page: `/u/{id}/other`. Lists the measurements of kind `other`: everything Withings sent that is not a
+scale reading, blood pressure or temperature. Each row shows every value under its key with its
+unit. The page exists only while the [Withings details](04-withings-and-strength-level.md#withings-details)
+are allowed for you and switched on; otherwise the page and its tab are not found. It works like the
+blood pressure page, with **Delete** for each row.

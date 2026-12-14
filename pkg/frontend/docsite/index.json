@@ -296,6 +296,11 @@
               "id": "temperature-page",
               "title": "Temperature",
               "level": 3
+            },
+            {
+              "id": "other-measurements",
+              "title": "Other measurements",
+              "level": 3
             }
           ]
         }

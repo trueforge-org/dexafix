@@ -10,7 +10,7 @@
       <td>{{.When}}</td>
       <td>{{.Kind}}</td>
       <td>{{.Method}}</td>
-      <td>{{range .Values}}<code>{{.Key}}</code> {{.Value}}<br>{{end}}
+      <td>{{range .Values}}<code>{{.Key}}</code> {{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}<br>{{end}}
         {{if .Raw}}<details class="raw-group"><summary>Raw group</summary><pre>{{.Raw}}</pre></details>{{else}}<small>The raw group was too large to keep.</small>{{end}}</td>
     </tr>{{end}}
     </tbody>

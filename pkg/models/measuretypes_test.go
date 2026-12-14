@@ -130,3 +130,14 @@ func TestMeasurementKindPrefersBloodPressureThenTemperatureThenScale(t *testing.
 		})
 	}
 }
+
+func TestMeasureUnitFollowsTheKeyOfTheValue(t *testing.T) {
+	for key, want := range map[string]string{
+		"weight_kg": "kg", "spo2_pct": "%", "fat_mass_segment_p2": "kg", "afib_result": "",
+		"withings_type_999": "", "withings_type_999_p1": "", "nothing": "", "nothing_p1": "", "weight_kg_p1": "",
+	} {
+		if got := MeasureUnit(key); got != want {
+			t.Errorf("MeasureUnit(%q) = %q, want %q", key, got, want)
+		}
+	}
+}

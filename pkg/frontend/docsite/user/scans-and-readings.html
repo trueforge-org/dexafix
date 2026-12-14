@@ -328,3 +328,9 @@
 <p>Page: <code>/u/{id}/blood-pressure</code>. Lists the measurements of kind <code>blood_pressure</code>, newest first, 100 per page with <strong>Older</strong> and <strong>Newer</strong> links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. <strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back.</p>
 <h3 id="temperature-page">Temperature</h3>
 <p>Page: <code>/u/{id}/temperature</code>. Lists the measurements of kind <code>temperature</code>: body temperature, skin temperature and the other temperature Withings reports, in °C. It works like the blood pressure page.</p>
+<h3 id="other-measurements">Other measurements</h3>
+<p>Page: <code>/u/{id}/other</code>. Lists the measurements of kind <code>other</code>: everything Withings sent that is not a
+scale reading, blood pressure or temperature. Each row shows every value under its key with its
+unit. The page exists only while the <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a>
+are allowed for you and switched on; otherwise the page and its tab are not found. It works like the
+blood pressure page, with <strong>Delete</strong> for each row.</p>

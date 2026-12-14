@@ -81,6 +81,11 @@ under Withings in Settings turns them on, and **Open Withings details** opens th
 them off hides the page again; nothing is deleted. A page lists the latest 100 measurements of any
 source, of which it shows only the Withings ones, so a page can be shorter than 100.
 
+With the details on, an **Other** tab also appears next to Temperature. It lists the measurements
+that have no page of their own (for example SpO2, blood glucose, urine values and ECG intervals),
+with every value, its unit and a **Delete** button. Switching the details off, or an administrator
+forbidding them, removes the tab.
+
 ## Strength Level {#strengthlevel}
 
 Sends your estimated weight and body fat to your
