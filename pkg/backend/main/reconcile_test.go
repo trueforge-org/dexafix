@@ -121,7 +121,7 @@ func TestWithingsAuthURLCarriesTheStateAndTheAdminsCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if u.Host != "account.withings.com" || q.Get("client_id") != "id" || q.Get("state") != "st" || q.Get("redirect_uri") != "http://app/integrations/withings/callback" || q.Get("scope") != "user.metrics" || q.Get("response_type") != "code" {
+	if u.Host != "account.withings.com" || q.Get("client_id") != "id" || q.Get("state") != "st" || q.Get("redirect_uri") != "http://app/integrations/withings/callback" || q.Get("scope") != "user.metrics,user.info" || q.Get("response_type") != "code" {
 		t.Fatalf("auth url: %s", u)
 	}
 	if strings.Contains(raw, "secret") || strings.Contains(raw, "client_secret") {

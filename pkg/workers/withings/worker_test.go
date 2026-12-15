@@ -25,7 +25,10 @@ type fakeWithings struct {
 	status   int // non-zero makes every call fail with this API status
 	flaky    int // the next n /measure calls fail: with 503, or with API status 601 when flaky601
 	flaky601 bool
-	events   []string // "token", "measure" in the order they arrived
+	events   []string         // "token", "measure", "conductance", "devices" in the order they arrived
+	extra    []measureGroup   // what the skin conductance request (meastypes=229) returns
+	devices  []map[string]any // what getdevice returns
+	noDevice bool             // getdevice is refused, as for a connection made before user.info was asked for
 	tokens   []url.Values
 	meas     []url.Values
 	bearers  []string
@@ -45,7 +48,19 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.tokens = append(f.tokens, r.PostForm)
 		n := strconv.Itoa(len(f.tokens))
 		reply(map[string]any{"userid": 123, "access_token": "at-" + n, "refresh_token": "rt-" + n, "expires_in": 10800})
+	case "/v2/user":
+		f.events = append(f.events, "devices")
+		if f.noDevice {
+			w.Write([]byte(`{"status":403,"error":"scope missing"}`))
+			return
+		}
+		reply(map[string]any{"devices": f.devices})
 	case "/measure":
+		if r.PostForm.Get("meastypes") == strconv.Itoa(skinConductanceType) {
+			f.events = append(f.events, "conductance")
+			reply(map[string]any{"measuregrps": f.extra, "more": 0, "offset": 0})
+			return
+		}
 		f.events = append(f.events, "measure")
 		f.meas = append(f.meas, r.PostForm)
 		if f.flaky > 0 {
@@ -201,7 +216,7 @@ func TestRefreshedTokensAreHandedOverBeforeTheyAreUsed(t *testing.T) {
 	if got := f.tokens[0]; got.Get("grant_type") != "refresh_token" || got.Get("refresh_token") != "old-rt" {
 		t.Fatalf("refresh request: %v", got)
 	}
-	if strings.Join(f.events, ",") != "token,saved,measure" {
+	if strings.Join(f.events, ",") != "token,saved,measure,conductance,devices" {
 		t.Fatalf("order of events: %v", f.events)
 	}
 	if f.bearers[0] != "Bearer at-1" || len(rec.saved) != 1 || rec.saved[0].RefreshToken != "rt-1" {

@@ -29,10 +29,10 @@ func TestBodyStoreHasOnlyItsOwnTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(tables, ",")
-	if want := "body_meta,body_user_state,dexa_scans,goose_body_version,measurements,scale_readings"; got != want {
+	if want := "body_meta,body_user_state,devices,dexa_scans,goose_body_version,measurements,scale_readings"; got != want {
 		t.Fatalf("tables = %s, want %s", got, want)
 	}
-	if v, err := b.SchemaVersion(ctx); err != nil || v != 2 {
+	if v, err := b.SchemaVersion(ctx); err != nil || v != 3 {
 		t.Fatalf("schema version %d, %v", v, err)
 	}
 	// It works as a BodyStore: no user needs to exist.
@@ -53,7 +53,7 @@ func TestMainStoreWithoutBodyAndCombined(t *testing.T) {
 	if only.BodyStore != nil {
 		t.Fatal("a store opened WithoutBody has a body store")
 	}
-	for _, name := range []string{"scale_readings", "dexa_scans", "measurements", "body_user_state", "body_meta", "goose_body_version"} {
+	for _, name := range []string{"scale_readings", "dexa_scans", "measurements", "devices", "body_user_state", "body_meta", "goose_body_version"} {
 		if n := rawColumn(t, only, `SELECT COUNT(*) FROM sqlite_master WHERE name = '`+name+`'`); n != "0" {
 			t.Errorf("a main database without the body domain has %s", name)
 		}
@@ -63,7 +63,7 @@ func TestMainStoreWithoutBodyAndCombined(t *testing.T) {
 	}
 
 	both := openFile(t, filepath.Join(t.TempDir(), "both.db"))
-	for _, name := range []string{"scale_readings", "dexa_scans", "body_user_state", "body_meta", "goose_body_version", "goose_db_version", "users"} {
+	for _, name := range []string{"scale_readings", "dexa_scans", "devices", "body_user_state", "body_meta", "goose_body_version", "goose_db_version", "users"} {
 		if n := rawColumn(t, both, `SELECT COUNT(*) FROM sqlite_master WHERE name = '`+name+`'`); n != "1" {
 			t.Errorf("a combined database lacks %s", name)
 		}
@@ -71,7 +71,7 @@ func TestMainStoreWithoutBodyAndCombined(t *testing.T) {
 	if v, _ := both.SchemaVersion(ctx); v != 10 {
 		t.Errorf("main schema version %d", v)
 	}
-	if v, _ := both.BodyStore.SchemaVersion(ctx); v != 2 {
+	if v, _ := both.BodyStore.SchemaVersion(ctx); v != 3 {
 		t.Errorf("body schema version %d", v)
 	}
 	if pending, err := both.HasPending(ctx); err != nil || pending {
