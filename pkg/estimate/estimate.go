@@ -3,7 +3,11 @@
 //
 // Per field, the estimate is built in these steps:
 //
-//  1. Readings are averaged per day and per group (measurement method + athlete mode).
+//  1. Per day and per group (measurement method + athlete mode) the first reading at or after
+//     MorningHour (04:00) is used, not the average of the day: food, drink and exercise move the
+//     impedance, so the morning's readings speak about the same conditions as each other and as a
+//     scan. Weight follows the same rule, so weight and fat-free mass belong together. A day with
+//     no reading after MorningHour averages what it has.
 //  2. For every day the most accurate group wins, using the user's method ranking.
 //  3. DEXA scans calibrate the fat-free mass, the one value a bioimpedance scale really estimates
 //     (from the body's water). The scale's weight is the basis and is not corrected, so the factor
@@ -307,41 +311,76 @@ func (r ranker) better(a, b group) bool {
 	return false
 }
 
-// meanWeights is the mean weight of every local day that has a reading with a weight.
-func meanWeights(readings []models.ScaleReading, loc *time.Location) map[time.Time]*float64 {
-	type acc struct {
-		sum float64
-		n   int
+// MorningHour is the hour (local time) from which a reading counts as the morning's. Food, drink
+// and exercise move bioimpedance during the day, so of the readings of one day the first one at or
+// after this hour is used, not their average. Readings before it (a night-time weigh-in) only count
+// on a day without a later one.
+const MorningHour = 4
+
+// obs is one reading's value of a field.
+type obs struct {
+	at time.Time
+	v  float64
+}
+
+// pickMorning reduces the values of one field, group and day to the one the estimates use: the
+// earliest at or after MorningHour (several at the same moment are averaged), and on a day with none
+// of those the average of all of them.
+func pickMorning(list []obs, loc *time.Location) float64 {
+	if loc == nil {
+		loc = time.UTC
 	}
-	sums := map[time.Time]*acc{}
+	var first time.Time
+	found := false
+	for _, o := range list {
+		if o.at.In(loc).Hour() >= MorningHour && (!found || o.at.Before(first)) {
+			first, found = o.at, true
+		}
+	}
+	sum, n := 0.0, 0
+	for _, o := range list {
+		if !found || o.at.Equal(first) {
+			sum += o.v
+			n++
+		}
+	}
+	return sum / float64(n)
+}
+
+// dayWeights is the weight of every local day that has a reading with a weight: the morning's
+// (see pickMorning).
+func dayWeights(readings []models.ScaleReading, loc *time.Location) map[time.Time]*float64 {
+	lists := map[time.Time][]obs{}
 	for i := range readings {
 		if readings[i].WeightKg == nil {
 			continue
 		}
 		d := localDay(readings[i].MeasuredAt, loc)
-		if sums[d] == nil {
-			sums[d] = &acc{}
-		}
-		sums[d].sum += *readings[i].WeightKg
-		sums[d].n++
+		lists[d] = append(lists[d], obs{readings[i].MeasuredAt, *readings[i].WeightKg})
 	}
-	out := make(map[time.Time]*float64, len(sums))
-	for d, a := range sums {
-		mean := a.sum / float64(a.n)
-		out[d] = &mean
+	out := make(map[time.Time]*float64, len(lists))
+	for d, l := range lists {
+		w := pickMorning(l, loc)
+		out[d] = &w
 	}
 	return out
 }
 
-// daily averages each field over all readings of the same day and group, ignoring missing values.
-// Result: field key → day → group → mean.
+// daily picks one value of each field per day and group: the morning reading's (see pickMorning),
+// ignoring missing values. Stored measurements (not scale readings) are averaged.
+// Result: field key → day → group → value.
 func daily(readings []models.ScaleReading, measurements []models.Measurement, loc *time.Location) map[string]map[time.Time]map[group]float64 {
-	type acc struct {
-		sum float64
-		n   int
+	lists := map[string]map[time.Time]map[group][]obs{}
+	add := func(key string, d time.Time, g group, o obs) {
+		if lists[key] == nil {
+			lists[key] = map[time.Time]map[group][]obs{}
+		}
+		if lists[key][d] == nil {
+			lists[key][d] = map[group][]obs{}
+		}
+		lists[key][d][g] = append(lists[key][d][g], o)
 	}
-	sums := map[string]map[time.Time]map[group]*acc{}
-	dayWeight := meanWeights(readings, loc)
+	dayWeight := dayWeights(readings, loc)
 	for i := range readings {
 		r := &readings[i]
 		d := localDay(r.MeasuredAt, loc)
@@ -350,24 +389,14 @@ func daily(readings []models.ScaleReading, measurements []models.Measurement, lo
 			g.method = models.MethodScale
 		}
 		for _, f := range Fields {
-			v := scaleGet(r, f.Key, dayWeight[d])
-			if v == nil {
-				continue
+			if v := scaleGet(r, f.Key, dayWeight[d]); v != nil {
+				add(f.Key, d, g, obs{r.MeasuredAt, *v})
 			}
-			if sums[f.Key] == nil {
-				sums[f.Key] = map[time.Time]map[group]*acc{}
-			}
-			if sums[f.Key][d] == nil {
-				sums[f.Key][d] = map[group]*acc{}
-			}
-			a := sums[f.Key][d][g]
-			if a == nil {
-				a = &acc{}
-				sums[f.Key][d][g] = a
-			}
-			a.sum += *v
-			a.n++
 		}
+	}
+	measured := map[string]bool{}
+	for _, k := range measurementFields {
+		measured[k] = true
 	}
 	for i := range measurements {
 		m := &measurements[i]
@@ -377,32 +406,26 @@ func daily(readings []models.ScaleReading, measurements []models.Measurement, lo
 			g.method = models.MethodDevice
 		}
 		for _, key := range measurementFields {
-			v, ok := m.Values[key]
-			if !ok {
-				continue
+			if v, ok := m.Values[key]; ok {
+				add(key, d, g, obs{m.MeasuredAt, v})
 			}
-			if sums[key] == nil {
-				sums[key] = map[time.Time]map[group]*acc{}
-			}
-			if sums[key][d] == nil {
-				sums[key][d] = map[group]*acc{}
-			}
-			a := sums[key][d][g]
-			if a == nil {
-				a = &acc{}
-				sums[key][d][g] = a
-			}
-			a.sum += v
-			a.n++
 		}
 	}
-	out := make(map[string]map[time.Time]map[group]float64, len(sums))
-	for k, byDay := range sums {
+	out := make(map[string]map[time.Time]map[group]float64, len(lists))
+	for k, byDay := range lists {
 		out[k] = map[time.Time]map[group]float64{}
 		for d, byGroup := range byDay {
 			out[k][d] = map[group]float64{}
-			for g, a := range byGroup {
-				out[k][d][g] = a.sum / float64(a.n)
+			for g, l := range byGroup {
+				if measured[k] {
+					sum := 0.0
+					for _, o := range l {
+						sum += o.v
+					}
+					out[k][d][g] = sum / float64(len(l))
+				} else {
+					out[k][d][g] = pickMorning(l, loc)
+				}
 			}
 		}
 	}
@@ -793,7 +816,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		dexaDays = append(dexaDays, d)
 	}
 	sort.Slice(dexaDays, func(i, j int) bool { return dexaDays[i].Before(dexaDays[j]) })
-	dayWeight := meanWeights(readings, o.Location)
+	dayWeight := dayWeights(readings, o.Location)
 	for _, d := range dexaDays {
 		target, ok := dexaFFM(dexaDay[d])
 		if !ok {

@@ -54,25 +54,25 @@ func find(t *testing.T, r Result, date time.Time) DayEstimate {
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-func TestAveragesSameDayAndIgnoresNil(t *testing.T) {
+func TestTheMorningReadingOfADayIsUsedNotTheAverage(t *testing.T) {
 	rs := []models.ScaleReading{
-		{MeasuredAt: d(1, 5).Add(7 * time.Hour), WeightKg: f(80), FatRatioPct: f(20)},
 		{MeasuredAt: d(1, 5).Add(20 * time.Hour), WeightKg: f(82)},
+		{MeasuredAt: d(1, 5).Add(7 * time.Hour), WeightKg: f(80), FatRatioPct: f(20)},
+		{MeasuredAt: d(1, 5).Add(2 * time.Hour), WeightKg: f(79.5)}, // before 04:00: not the morning's
 	}
 	r := Compute(nil, rs, Options{})
 	if len(r.Days) != 1 {
 		t.Fatalf("days: %d", len(r.Days))
 	}
 	v := r.Days[0].Values
-	if !near(v["weight_kg"].V, 81) || v["weight_kg"].Origin != OriginMeasured {
+	if !near(v["weight_kg"].V, 80) || v["weight_kg"].Origin != OriginMeasured {
 		t.Fatalf("%+v", v)
 	}
-	// only the first reading has a fat-free mass (80 kg at 20 %); fat mass and body fat % follow
-	// from it and the day's mean weight
-	if !near(v["fat_free_mass_kg"].V, 64) || !near(v["fat_mass_kg"].V, 17) || !near(v["fat_ratio_pct"].V, 17.0/81*100) {
+	// the morning reading has a fat-free mass (80 kg at 20 %); fat mass and body fat % follow from it
+	if !near(v["fat_free_mass_kg"].V, 64) || !near(v["fat_mass_kg"].V, 16) || !near(v["fat_ratio_pct"].V, 20) {
 		t.Fatalf("%+v", v)
 	}
-	if v["weight_kg"].Method != models.MethodScale || v["weight_kg"].Raw == nil || !near(*v["weight_kg"].Raw, 81) {
+	if v["weight_kg"].Method != models.MethodScale || v["weight_kg"].Raw == nil || !near(*v["weight_kg"].Raw, 80) {
 		t.Fatalf("%+v", v["weight_kg"])
 	}
 	if _, ok := v["hydration_kg"]; ok {
