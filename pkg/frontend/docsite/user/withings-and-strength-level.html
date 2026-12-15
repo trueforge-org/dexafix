@@ -29,8 +29,10 @@ SpO2, blood glucose and urine values. Every type Withings returns is kept,
 including ones it adds later and does not document; those appear under a
 generic key (see <a href="/docs/user/scans-and-readings#measurements">Measurements</a>). ECG
 waveforms and activity and sleep data are not imported: they are not single
-measurements and come from other parts of the Withings API. The Withings permission stays <code>user.metrics</code>, so
-nobody has to connect again. Measurements Withings marks as possibly belonging
+measurements and come from other parts of the Withings API. The list of your
+devices needs the permission <code>user.info</code> besides <code>user.metrics</code>. An account linked
+before that works as it did and gets no device list until it is linked again.
+Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your <a href="/docs/user/using-the-app#time-zone">time zone</a>.</p>
 <p>To get measurements for the time before this was added, run <strong>Import from
