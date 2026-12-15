@@ -3,6 +3,7 @@ package bodybackend
 import (
 	"context"
 	"math"
+	"reflect"
 	"sort"
 	"time"
 
@@ -39,7 +40,8 @@ func sameReading(a, b models.ScaleReading) bool {
 		sameFloat(a.WeightKg, b.WeightKg) && sameFloat(a.FatRatioPct, b.FatRatioPct) &&
 		sameFloat(a.FatMassKg, b.FatMassKg) && sameFloat(a.FatFreeMassKg, b.FatFreeMassKg) &&
 		sameFloat(a.MuscleMassKg, b.MuscleMassKg) && sameFloat(a.HydrationKg, b.HydrationKg) &&
-		sameFloat(a.BoneMassKg, b.BoneMassKg) && sameFloat(a.VisceralFatIndex, b.VisceralFatIndex)
+		sameFloat(a.BoneMassKg, b.BoneMassKg) && sameFloat(a.VisceralFatIndex, b.VisceralFatIndex) &&
+		reflect.DeepEqual(a.Device, b.Device) && reflect.DeepEqual(a.Meta, b.Meta)
 }
 
 // changes is the outcome of comparing fetched readings with what is stored.

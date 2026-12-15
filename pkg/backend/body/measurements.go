@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -32,7 +33,10 @@ func sameMeasurement(a, b models.Measurement) bool {
 			return false
 		}
 	}
-	return string(normRaw(a.Raw)) == string(normRaw(b.Raw))
+	// A change of the metadata is a change: an import after an upgrade fills it in for the groups it
+	// returns again.
+	return a.Timezone == b.Timezone && a.Attrib == b.Attrib && reflect.DeepEqual(a.Device, b.Device) &&
+		reflect.DeepEqual(a.Meta, b.Meta) && string(normRaw(a.Raw)) == string(normRaw(b.Raw))
 }
 
 // measurementWindow is the time window that holds every measurement an import touches and the day

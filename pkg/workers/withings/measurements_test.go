@@ -120,3 +120,66 @@ func TestAnImportReturnsTheMeasurementsOfEveryGroupBesideTheReadings(t *testing.
 		t.Errorf("the weigh-in is also a measurement: %+v", res.Measurements[0])
 	}
 }
+
+func TestAGroupKeepsTheDeviceAndTheMetadataOfEachValueBesideTheValue(t *testing.T) {
+	in := `{"grpid":7,"attrib":8,"date":1772348400,"category":1,"timezone":"Europe/Amsterdam","hash_deviceid":"h1",
+		"model":"Body Scan","modelid":22,"measures":[
+		{"value":75617,"type":1,"unit":-3,"algo":218300672,"fm":131},
+		{"value":3680,"type":173,"unit":-3,"position":12,"algo":218300672,"fm":131},
+		{"value":7000,"type":170,"unit":-3}]}`
+	var g measureGroup
+	if err := json.Unmarshal([]byte(in), &g); err != nil {
+		t.Fatal(err)
+	}
+	ms := mapMeasurements([]measureGroup{g})
+	if len(ms) != 1 {
+		t.Fatalf("measurements: %+v", ms)
+	}
+	m := ms[0]
+	if m.Device == nil || m.Device.ID != "h1" || m.Device.Model != "Body Scan" || *m.Device.ModelID != 22 || m.Timezone != "Europe/Amsterdam" || m.Attrib != 8 {
+		t.Errorf("device, time zone and attribution: %+v", m)
+	}
+	if v := m.Meta["weight_kg"]; v.AlgoVersion() != "13.3.1.0" || *v.FM != 131 {
+		t.Errorf("weight meta: %+v", v)
+	}
+	if v := m.Meta["fat_free_mass_trunk_kg"]; v.AlgoVersion() != "13.3.1.0" || *v.Position != 12 {
+		t.Errorf("segment meta: %+v", v)
+	}
+	if _, ok := m.Meta["visceral_fat_index"]; ok {
+		t.Errorf("a value without metadata has an entry: %+v", m.Meta)
+	}
+	// the readings carry the device and the version of the algorithm that calculated them
+	rs, _ := mapGroups([]measureGroup{g})
+	if len(rs) != 1 || rs[0].Device == nil || rs[0].Device.Model != "Body Scan" || rs[0].Meta == nil || rs[0].Meta.AlgoVersion() != "13.3.1.0" {
+		t.Errorf("readings: %+v", rs)
+	}
+}
+
+func TestAGroupWithMetadataWeDoNotUnderstandStillGivesItsValues(t *testing.T) {
+	// the model is a number here: the metadata cannot be read, the values still can
+	in := `{"grpid":7,"date":1772348400,"category":1,"model":5,"measures":[{"value":75617,"type":1,"unit":-3,"fm":3}]}`
+	var g measureGroup
+	if err := json.Unmarshal([]byte(in), &g); err != nil {
+		t.Fatal(err)
+	}
+	ms := mapMeasurements([]measureGroup{g})
+	if len(ms) != 1 || ms[0].Values["weight_kg"] != 75.617 || ms[0].Device != nil || ms[0].Meta != nil {
+		t.Errorf("measurements: %+v", ms)
+	}
+	if rs, _ := mapGroups([]measureGroup{g}); len(rs) != 1 || rs[0].Device != nil || rs[0].Meta != nil {
+		t.Errorf("readings: %+v", rs)
+	}
+}
+
+func TestAGroupTooLargeToKeepRawStillKeepsItsMetadata(t *testing.T) {
+	big := strings.Repeat("x", models.MaxMeasurementRaw)
+	in := `{"grpid":1,"date":1772348400,"category":1,"note":"` + big + `","hash_deviceid":"h","measures":[{"value":8,"type":91,"unit":0,"algo":3}]}`
+	var g measureGroup
+	if err := json.Unmarshal([]byte(in), &g); err != nil {
+		t.Fatal(err)
+	}
+	ms := mapMeasurements([]measureGroup{g})
+	if len(ms) != 1 || ms[0].Raw != nil || ms[0].Device == nil || ms[0].Meta["pulse_wave_velocity_m_s"].AlgoVersion() != "0.0.0.3" {
+		t.Errorf("measurements: %+v", ms)
+	}
+}

@@ -37,7 +37,8 @@ func (s *BodyStore) measurementModel(r *measurementRow) (models.Measurement, err
 	}
 	return models.Measurement{
 		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(), Source: r.Source, Method: r.Method,
-		Kind: r.Kind, ExternalID: r.ExternalID, Values: v.Values, Raw: v.Raw, CreatedAt: r.CreatedAt,
+		Kind: r.Kind, ExternalID: r.ExternalID, Values: v.Values, Meta: v.Meta, Device: v.Device,
+		Timezone: v.Timezone, Attrib: v.Attrib, Raw: v.Raw, CreatedAt: r.CreatedAt,
 	}, nil
 }
 
@@ -70,7 +71,7 @@ func (s *BodyStore) UpsertMeasurements(ctx context.Context, userID int64, ms []m
 		}
 		row := measurementRow{
 			UserID: userID, MeasuredAt: m.MeasuredAt.UTC(), Source: m.Source, Method: m.Method, Kind: m.Kind,
-			ExternalID: m.ExternalID, CreatedAt: now(), Vals: measurementValues{Values: m.Values, Raw: m.Raw},
+			ExternalID: m.ExternalID, CreatedAt: now(), Vals: measurementValues{Values: m.Values, Meta: m.Meta, Device: m.Device, Timezone: m.Timezone, Attrib: m.Attrib, Raw: m.Raw},
 		}
 		k := [2]string{m.Source, m.ExternalID}
 		if at, ok := last[k]; ok {

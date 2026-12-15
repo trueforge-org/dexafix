@@ -68,6 +68,9 @@ type measureGroup struct {
 	// Raw is the group as Withings sent it, every field included. It is left out when it is larger
 	// than models.MaxMeasurementRaw. Set by UnmarshalJSON.
 	Raw json.RawMessage `json:"-"`
+	// Info is the device, time zone and the per-value metadata of the group, read from all of it
+	// (also when Raw was left out). Set by UnmarshalJSON; empty when the group cannot be read so.
+	Info models.WithingsGroupInfo `json:"-"`
 }
 
 // UnmarshalJSON reads a group and keeps its raw form for the measurement that is stored with it.
@@ -77,11 +80,14 @@ func (g *measureGroup) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	g.Raw = rawGroup(b)
+	// The metadata is only extra: a group whose device or settings are of a shape we do not know
+	// still gives its values.
+	g.Info, _ = models.ParseWithingsGroup(b)
 	return nil
 }
 
 // rawGroup returns the group exactly as Withings sent it, every field and every measure included
-// (the undocumented ones too, such as algo, fm and fw), compacted; nil when it is larger than
+// (the undocumented ones too, such as algo, fm and appliver), compacted; nil when it is larger than
 // models.MaxMeasurementRaw. b has been read into a measureGroup before, so it is valid JSON.
 func rawGroup(b []byte) json.RawMessage {
 	var out bytes.Buffer

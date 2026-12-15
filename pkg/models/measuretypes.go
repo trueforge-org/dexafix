@@ -36,8 +36,15 @@ type Measurement struct {
 	Kind       string             `json:"kind"`
 	ExternalID string             `json:"external_id"`
 	Values     map[string]float64 `json:"values"`
-	Raw        json.RawMessage    `json:"raw,omitempty"`
-	CreatedAt  time.Time          `json:"created_at"`
+	// Meta is what the source says about each value (by the same keys as Values), Device the device
+	// that measured, Timezone the time zone the source recorded and Attrib its attribution code.
+	// They are read from the group the source sent, which Raw keeps as it was.
+	Meta      map[string]ValueMeta `json:"meta,omitempty"`
+	Device    *DeviceRef           `json:"device,omitempty"`
+	Timezone  string               `json:"timezone,omitempty"`
+	Attrib    int                  `json:"attrib,omitempty"`
+	Raw       json.RawMessage      `json:"raw,omitempty"`
+	CreatedAt time.Time            `json:"created_at"`
 }
 
 // MeasureType is one Withings getmeas type with a name: its code, the key its values are kept under,

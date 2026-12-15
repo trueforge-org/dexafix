@@ -138,7 +138,10 @@ type scaleValues struct {
 	HydrationKg      *float64 `json:"hydration_kg,omitempty"`
 	BoneMassKg       *float64 `json:"bone_mass_kg,omitempty"`
 	VisceralFatIndex *float64 `json:"visceral_fat_index,omitempty"`
-	Notes            string   `json:"notes,omitempty"`
+	// Device and Meta are what an import knows about the scale and the algorithm of the reading.
+	Device *models.DeviceRef `json:"device,omitempty"`
+	Meta   *models.ValueMeta `json:"meta,omitempty"`
+	Notes  string            `json:"notes,omitempty"`
 }
 
 // measurementRow is one measure group of a source, laid out like scaleRow.
@@ -161,8 +164,12 @@ type measurementRow struct {
 
 // measurementValues is the document in measurementRow.Data.
 type measurementValues struct {
-	Values map[string]float64 `json:"values"`
-	Raw    json.RawMessage    `json:"raw,omitempty"`
+	Values   map[string]float64          `json:"values"`
+	Meta     map[string]models.ValueMeta `json:"meta,omitempty"`
+	Device   *models.DeviceRef           `json:"device,omitempty"`
+	Timezone string                      `json:"timezone,omitempty"`
+	Attrib   int                         `json:"attrib,omitempty"`
+	Raw      json.RawMessage             `json:"raw,omitempty"`
 }
 
 // dexaRow is one DEXA scan, laid out like scaleRow.

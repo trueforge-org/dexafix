@@ -222,3 +222,82 @@ func TestPulseWaveVelocityReachesTheEstimatesAndFollowsDeletes(t *testing.T) {
 		}
 	}
 }
+
+func TestTheMetadataOfAMeasurementIsCheckedAgain(t *testing.T) {
+	i := func(n int) *int { return &n }
+	l := func(n int64) *int64 { return &n }
+	good := func() models.Measurement {
+		return models.Measurement{MeasuredAt: day(0), Source: "demo", ExternalID: "m", Method: models.MethodDevice,
+			Values: map[string]float64{"weight_kg": 75}, Timezone: "Europe/Amsterdam", Attrib: 8,
+			Device: &models.DeviceRef{ID: "h1", Model: "Body Scan", ModelID: i(22)},
+			Meta:   map[string]models.ValueMeta{"weight_kg": {Algo: l(218300672), FM: i(131), Position: i(7), AlgoParams: []byte(`{"1":0}`), AppPlatform: i(9), AppVersion: i(3201)}}}
+	}
+	if m := good(); validMeasurement(&m) != nil {
+		t.Fatalf("a good measurement was refused: %v", validMeasurement(&m))
+	}
+	for name, tc := range map[string]struct {
+		mutate func(*models.Measurement)
+		want   string
+	}{
+		"a long time zone":         {func(m *models.Measurement) { m.Timezone = strings.Repeat("x", 65) }, "timezone is limited"},
+		"an attribution too large": {func(m *models.Measurement) { m.Attrib = 1001 }, "attrib is out of range"},
+		"a negative attribution":   {func(m *models.Measurement) { m.Attrib = -1 }, "attrib is out of range"},
+		"a long device id":         {func(m *models.Measurement) { m.Device.ID = strings.Repeat("x", 129) }, "a device id and model are limited"},
+		"a long device model":      {func(m *models.Measurement) { m.Device.Model = strings.Repeat("x", 129) }, "a device id and model are limited"},
+		"a model id out of range":  {func(m *models.Measurement) { m.Device.ModelID = i(-1) }, "model_id is out of range"},
+		"meta of a missing value":  {func(m *models.Measurement) { m.Meta["height_m"] = models.ValueMeta{FM: i(1)} }, `meta for "height_m", which has no value`},
+		"a negative fm":            {func(m *models.Measurement) { m.Meta["weight_kg"] = models.ValueMeta{FM: i(-1)} }, "meta weight_kg fm is out of range"},
+		"an app version too large": {func(m *models.Measurement) { m.Meta["weight_kg"] = models.ValueMeta{AppVersion: i(1 << 40)} }, "app_version is out of range"},
+		"an algo out of range":     {func(m *models.Measurement) { m.Meta["weight_kg"] = models.ValueMeta{Algo: l(-1)} }, "meta weight_kg algo is out of range"},
+		"settings too long": {func(m *models.Measurement) {
+			m.Meta["weight_kg"] = models.ValueMeta{AlgoParams: []byte(`"` + strings.Repeat("x", 300) + `"`)}
+		}, "algo_params must be JSON"},
+		"settings that are no JSON": {func(m *models.Measurement) { m.Meta["weight_kg"] = models.ValueMeta{AlgoParams: []byte(`{nope`)} }, "algo_params must be JSON"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := good()
+			tc.mutate(&m)
+			if err := validMeasurement(&m); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestTheDeviceAndMetaOfAReadingAreCheckedAndCountAsAChange(t *testing.T) {
+	w, n := 75.0, 3
+	r := models.ScaleReading{MeasuredAt: day(0), WeightKg: &w, Device: &models.DeviceRef{ID: "h"}, Meta: &models.ValueMeta{FM: &n}}
+	if err := validScaleReading(&r); err != nil {
+		t.Fatalf("a good reading was refused: %v", err)
+	}
+	long := r
+	long.Device = &models.DeviceRef{Model: strings.Repeat("x", 129)}
+	bad := r
+	bad.Meta = &models.ValueMeta{FM: new(int)}
+	*bad.Meta.FM = -4
+	if validScaleReading(&long) == nil || validScaleReading(&bad) == nil {
+		t.Error("a reading with a bad device or meta was accepted")
+	}
+	same, other := r, r
+	other.Meta = &models.ValueMeta{FM: new(int)}
+	if !sameReading(r, same) || sameReading(r, other) {
+		t.Error("a change of the algorithm metadata is a change of the reading")
+	}
+	m := models.Measurement{MeasuredAt: day(0), Method: models.MethodDevice, Kind: models.KindScale, Values: map[string]float64{"weight_kg": 75},
+		Device: &models.DeviceRef{ID: "h"}, Timezone: "UTC", Attrib: 1, Meta: map[string]models.ValueMeta{"weight_kg": {FM: &n}}}
+	for name, mutate := range map[string]func(*models.Measurement){
+		"time zone": func(m *models.Measurement) { m.Timezone = "Europe/Paris" },
+		"attrib":    func(m *models.Measurement) { m.Attrib = 2 },
+		"device":    func(m *models.Measurement) { m.Device = nil },
+		"meta":      func(m *models.Measurement) { m.Meta = nil },
+	} {
+		c := m
+		mutate(&c)
+		if sameMeasurement(m, c) {
+			t.Errorf("a change of the %s is not a change", name)
+		}
+	}
+	if !sameMeasurement(m, m) {
+		t.Error("the same measurement differs from itself")
+	}
+}

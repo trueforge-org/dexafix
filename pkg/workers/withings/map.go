@@ -46,7 +46,10 @@ func mapGroups(groups []measureGroup) (rs []models.ScaleReading, seen map[string
 		if typedIn(g) {
 			method = models.MethodManualEntry
 		}
-		r := models.ScaleReading{Source: Provider, Method: method, ExternalID: &id, MeasuredAt: time.Unix(g.Date, 0).UTC()}
+		r := models.ScaleReading{Source: Provider, Method: method, ExternalID: &id, MeasuredAt: time.Unix(g.Date, 0).UTC(), Device: g.Info.Device}
+		if m, ok := g.Info.Meta["weight_kg"]; ok {
+			r.Meta = &m
+		}
 		mapped := 0
 		for _, m := range g.Measures {
 			v := math.Round(float64(m.Value)*math.Pow10(m.Unit)*1e6) / 1e6
@@ -106,6 +109,7 @@ func mapMeasurements(groups []measureGroup) []models.Measurement {
 		out = append(out, models.Measurement{
 			MeasuredAt: time.Unix(g.Date, 0).UTC(), Source: Provider, Method: method,
 			ExternalID: strconv.FormatInt(g.GrpID, 10), Values: vals, Raw: g.Raw,
+			Meta: g.Info.Meta, Device: g.Info.Device, Timezone: g.Info.Timezone, Attrib: g.Attrib,
 		})
 	}
 	return out

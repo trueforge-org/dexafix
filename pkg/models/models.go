@@ -275,8 +275,12 @@ type ScaleReading struct {
 	Method           string    `json:"method"`
 	AthleteMode      bool      `json:"athlete_mode"`
 	ExternalID       *string   `json:"external_id,omitempty"`
-	Notes            string    `json:"notes,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
+	// Device and Meta say which device produced an imported reading and with which version of its
+	// algorithm (the metadata of its weight value); both are empty for a reading typed in.
+	Device    *DeviceRef `json:"device,omitempty"`
+	Meta      *ValueMeta `json:"meta,omitempty"`
+	Notes     string     `json:"notes,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 // DexaScan is a single DEXA scan result.

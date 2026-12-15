@@ -84,6 +84,7 @@ func (s *BodyStore) scaleModel(r *scaleRow) (models.ScaleReading, error) {
 		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(),
 		WeightKg: v.WeightKg, FatRatioPct: v.FatRatioPct, FatMassKg: v.FatMassKg, FatFreeMassKg: v.FatFreeMassKg,
 		MuscleMassKg: v.MuscleMassKg, HydrationKg: v.HydrationKg, BoneMassKg: v.BoneMassKg, VisceralFatIndex: v.VisceralFatIndex,
+		Device: v.Device, Meta: v.Meta,
 		Source: r.Source, Method: r.Method, AthleteMode: r.AthleteMode, ExternalID: r.ExternalID,
 		Notes: v.Notes, CreatedAt: r.CreatedAt,
 	}, nil
@@ -254,7 +255,7 @@ func (s *BodyStore) UpsertScaleReadings(ctx context.Context, userID int64, rs []
 			Vals: scaleValues{
 				WeightKg: r.WeightKg, FatRatioPct: r.FatRatioPct, FatMassKg: r.FatMassKg, FatFreeMassKg: r.FatFreeMassKg,
 				MuscleMassKg: r.MuscleMassKg, HydrationKg: r.HydrationKg, BoneMassKg: r.BoneMassKg, VisceralFatIndex: r.VisceralFatIndex,
-				Notes: r.Notes,
+				Device: r.Device, Meta: r.Meta, Notes: r.Notes,
 			},
 		})
 	}

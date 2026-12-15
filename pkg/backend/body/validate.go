@@ -54,6 +54,14 @@ func validScaleReading(r *models.ScaleReading) error {
 	if err := checkMeasuredAt(r.MeasuredAt); err != nil {
 		return err
 	}
+	if err := checkDevice(r.Device); err != nil {
+		return err
+	}
+	if r.Meta != nil {
+		if err := checkValueMeta("meta", *r.Meta); err != nil {
+			return err
+		}
+	}
 	return checkRanges(r.Notes,
 		valueRange{"weight_kg", r.WeightKg, 0.1, 1000},
 		valueRange{"fat_ratio_pct", r.FatRatioPct, 0, 100},
@@ -113,11 +121,72 @@ func validMeasurement(m *models.Measurement) error {
 			return fmt.Errorf("%s must be between %g and %g", key, lo, hi)
 		}
 	}
+	if err := checkMeasurementMeta(m); err != nil {
+		return err
+	}
 	if len(m.Raw) > models.MaxMeasurementRaw {
 		return fmt.Errorf("raw is limited to %d bytes", models.MaxMeasurementRaw)
 	}
 	if len(m.Raw) > 0 && !json.Valid(m.Raw) {
 		return errors.New("raw must be valid JSON")
+	}
+	return nil
+}
+
+// Limits of the metadata a source sends with a value: text is short and numbers are of the size the
+// source's own fields have. Nothing here is used to decide anything but what is shown.
+const (
+	maxDeviceText  = 128
+	maxTimezone    = 64
+	maxMetaNumber  = 1 << 32
+	maxAlgoSetting = 256
+)
+
+func checkDevice(d *models.DeviceRef) error {
+	switch {
+	case d == nil:
+		return nil
+	case len(d.ID) > maxDeviceText || len(d.Model) > maxDeviceText:
+		return fmt.Errorf("a device id and model are limited to %d characters", maxDeviceText)
+	case d.ModelID != nil && (*d.ModelID < 0 || *d.ModelID > maxMetaNumber):
+		return errors.New("model_id is out of range")
+	}
+	return nil
+}
+
+func checkValueMeta(what string, v models.ValueMeta) error {
+	for name, n := range map[string]*int{"fm": v.FM, "position": v.Position, "app_platform": v.AppPlatform, "app_version": v.AppVersion} {
+		if n != nil && (*n < 0 || *n > maxMetaNumber) {
+			return fmt.Errorf("%s %s is out of range", what, name)
+		}
+	}
+	if v.Algo != nil && (*v.Algo < 0 || *v.Algo > maxMetaNumber) {
+		return fmt.Errorf("%s algo is out of range", what)
+	}
+	if len(v.AlgoParams) > maxAlgoSetting || (len(v.AlgoParams) > 0 && !json.Valid(v.AlgoParams)) {
+		return fmt.Errorf("%s algo_params must be JSON of at most %d bytes", what, maxAlgoSetting)
+	}
+	return nil
+}
+
+// checkMeasurementMeta checks the metadata of a measurement: it describes values the measurement has.
+func checkMeasurementMeta(m *models.Measurement) error {
+	if len(m.Timezone) > maxTimezone {
+		return fmt.Errorf("timezone is limited to %d characters", maxTimezone)
+	}
+	if m.Attrib < 0 || m.Attrib > 1000 {
+		return errors.New("attrib is out of range")
+	}
+	if err := checkDevice(m.Device); err != nil {
+		return err
+	}
+	for key, v := range m.Meta {
+		if _, ok := m.Values[key]; !ok {
+			return fmt.Errorf("meta for %q, which has no value", key)
+		}
+		if err := checkValueMeta("meta "+key, v); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -90,6 +90,12 @@ func OpenBody(ctx context.Context, driver, dsn string, opts ...Option) (*BodySto
 			return nil, fmt.Errorf("encrypt existing data: %w", err)
 		}
 	}
+	if cfg.migrate != migrateSkip {
+		if err := b.upgradeMeasurements(ctx); err != nil {
+			b.Close()
+			return nil, fmt.Errorf("upgrade measurements: %w", err)
+		}
+	}
 	return b, nil
 }
 

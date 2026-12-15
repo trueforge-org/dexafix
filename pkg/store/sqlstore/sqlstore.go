@@ -199,6 +199,12 @@ func Open(ctx context.Context, driver, dsn string, opts ...Option) (*Store, erro
 			}
 		}
 	}
+	if cfg.migrate != migrateSkip && s.BodyStore != nil {
+		if err := s.BodyStore.upgradeMeasurements(ctx); err != nil {
+			s.Close()
+			return nil, fmt.Errorf("upgrade measurements: %w", err)
+		}
+	}
 	return s, nil
 }
 
