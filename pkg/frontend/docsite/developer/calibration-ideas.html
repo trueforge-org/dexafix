@@ -412,7 +412,7 @@ the factor corrects follows the body (a wrong water share of the lean tissue gro
 with the fat-free mass), not the calendar. This is assumption 3 of <a href="#where-we-are">Where we
 are</a>.</p>
 <h4 id="calibration-idea-ffm-fit-method">The method</h4>
-<p>Per reading group and per Withings era:</p>
+<p>Per reading group:</p>
 <ol>
 <li><strong>One point per scan</strong>: the scale's fat-free mass on the scan day and the factor
 found there, as today (DEXA's fat-free share of the weight over the scale's).</li>
@@ -427,11 +427,9 @@ give almost a constant.</li>
 7-day average, as today: <code>FFM_corrected = FFM × f(FFM)</code>. Fat mass and body fat %
 follow from it and the weight.</li>
 <li><strong>Cap it</strong> outside the range of the scans' fat-free mass (the range plus a
-margin), so that the line is not extended far.</li>
-<li><strong>A new era starts a new fit.</strong> An era is a change of the Withings algorithm or
-scale version (from <a href="/docs/developer/withings-model-design">the Withings model</a>), of athlete
-mode or of device group. An era without a scan takes the previous era's fit,
-marked as less certain, as in <a href="#calibration-idea-hydration">idea 4</a>.</li>
+margin), so that the line is not extended far.
+There is no reset at a change of the Withings algorithm, scale or athlete mode: one
+line covers all scans, and the age weights of step 2 let old scans fade.</li>
 </ol>
 <p>There is no feedback in step 4: the value on the axis is the scale's own reading,
 before any factor. Its noise moves the factor a little (0.5 to 1.5 kg of noise
@@ -441,8 +439,7 @@ and the shrinkage of step 3 takes care of the case where it would matter. This i
 only when the backtest shows it does better.</p>
 <p>No rule is needed for scans that disagree. Two scans with almost the same
 fat-free mass but different factors are simply averaged by the line, by age. A scan
-far off the line, with no change of era to explain it, is probably the outlier and
-is given less weight in the way of <a href="#calibration-idea-scan-error">idea 6</a>. The
+far off the line is probably the outlier and is given less weight in the way of <a href="#calibration-idea-scan-error">idea 6</a>. The
 user is not warned: there is nothing they could do about it.</p>
 <h4 id="why-this-axis">Why this axis</h4>
 <div class="scroll"><table>
