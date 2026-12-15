@@ -1124,6 +1124,11 @@
               "level": 3
             },
             {
+              "id": "calibration-idea-ffm-fit",
+              "title": "14. The factor as a function of fat-free mass",
+              "level": 3
+            },
+            {
               "id": "calibration-ideas-summary",
               "title": "Summary",
               "level": 2
@@ -1322,6 +1327,8 @@
     "calibration-idea-bone": "developer/calibration-ideas",
     "calibration-idea-covariates": "developer/calibration-ideas",
     "calibration-idea-evaluation": "developer/calibration-ideas",
+    "calibration-idea-ffm-fit": "developer/calibration-ideas",
+    "calibration-idea-ffm-fit-method": "developer/calibration-ideas",
     "calibration-idea-forbes": "developer/calibration-ideas",
     "calibration-idea-hydration": "developer/calibration-ideas",
     "calibration-idea-kalman": "developer/calibration-ideas",
@@ -1370,10 +1377,12 @@
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",
+    "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",
     "strengthlevel-permissions": "admin/the-admin-page",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
+    "where-we-are": "developer/calibration-ideas",
     "withings": "user/withings-and-strength-level",
     "withings-algorithm-grades": "developer/withings-algorithm",
     "withings-app": "admin/the-admin-page",

@@ -9,7 +9,7 @@ is a different subject with its own page: [Withings model
 design](07-withings-model-design.md). Some ideas below use what that page finds,
 but the two are built and shown separately.
 
-## Where we are
+## Where we are {#where-we-are}
 
 Today a DEXA day records one factor for the fat-free mass per group: DEXA's
 fat-free share of the weight over the scale's own. It is blended between scans
@@ -42,17 +42,23 @@ them.
 
 ## What the research says
 
-### Smart scales against DEXA
+### Smart scales against DEXA {#smart-scales-against-dexa}
 
-- **Frija-Masson et al. (2021)** compared three smart scales, one of them a
-  Withings Body Cardio, with a Lunar iDXA in 153 hospital patients. Weight was
-  accurate (median error 0 to 0.3 kg). All three scales *underestimated* fat
-  mass: the Withings by a median of −3.7 kg (IQR −8.0 to 0.3). The error
-  depended on body weight, with opposite signs for two of the scales: −0.065 and
-  +0.18 kg of fat-mass error per kg of body weight. Their conclusion: smart
-  scales do not replace DEXA for body composition. This is the study closest to
-  DexaFix's own case, and the sign matches what the backtest assumes from a real
-  export (the scale reads lower than DEXA).
+- **Frija-Masson et al. (2021)** compared three smart scales (Téfal Body
+  Partner, Terraillon DietPack and Withings Body Cardio) with a Lunar iDXA in 153
+  outpatients of a Paris hospital, referred for a DEXA scan (mostly because of
+  long-term steroids). Each person stood on one scale, once, so it compares
+  people, not one person over time. Weight was accurate (median error 0 to 0.3
+  kg). All three scales *underestimated* fat mass: the Withings by a median of
+  −3.7 kg (IQR −8.0 to 0.3). The error depended on body weight for two of the
+  scales, with opposite signs: −0.065 kg of fat-mass error per kg of body weight
+  (Téfal, p = .03) and +0.18 (Terraillon, p < .001). **For the Withings it did
+  not** (+0.079, p = .16), and no variable they tried (BMI, body fat, sex, age,
+  height) explained its error. They did not test fat-free mass or hydration.
+  Their conclusion: smart scales do not replace DEXA for body composition. The
+  sign matches what the backtest assumes from a real export (the scale reads
+  lower than DEXA), but the weight slopes say nothing about the scale DexaFix
+  uses.
 - **Samouda and Langlet (2022)** found a Tanita BC-532 read 9 to 10 points of
   body fat % below a Hologic DEXA in 197 young people with overweight, with
   individual errors up to 24 points and a correlation of only 0.62 to 0.65.
@@ -180,10 +186,12 @@ per user, field and group, instead of `DEXA = scale + offset`.
   slope is mostly noise. So **shrink the slope toward 1**: a Bayesian prior on
   `b` around 1 whose weight drops as the spread of the scans grows. With one
   scan this is today's offset.
-- Fit it in the space where the error lives. Frija-Masson found the error
-  proportional to body *weight* in kg, so fat *mass* (kg) is a better space than
-  body fat %. The backtest's `errorLaw` assumes it follows lean mass. The
-  backtest can decide between them.
+- Fit it in the space where the error lives. Frija-Masson found the error of
+  two of three scales proportional to body *weight* in kg (not that of the
+  Withings), which would favour fat *mass* (kg) over body fat %. The backtest's
+  `errorLaw` assumes it follows lean mass. The backtest can decide between them.
+- The form that fits the factor of today's calibration is a line in fat-free
+  mass, [idea 14](#calibration-idea-ffm-fit).
 
 This is the "state-aware method" the backtest was written for (`methods` in
 `pkg/estimate/backtest_test.go`, and the test that shows the time method losing
@@ -451,6 +459,97 @@ result would look more certain than it is. It becomes worth building when
 there are several scans with both VAT and android mass from the same scanner to
 fit on (as in idea 10, per user), or an adult validation of an equation turns up.
 
+### 14. The factor as a function of fat-free mass {#calibration-idea-ffm-fit}
+
+Today each scan gives one factor, and a day gets a blend of the two scans around it
+by a smoothstep over *time*. That has two weak points. After the last scan, which is
+where every recent day lies, the factor is held as it was, whatever the body does.
+And a day uses at most two scans, so a third scan changes nothing for it. The error
+the factor corrects follows the body (a wrong water share of the lean tissue grows
+with the fat-free mass), not the calendar. This is assumption 3 of [Where we
+are](#where-we-are).
+
+#### The method {#calibration-idea-ffm-fit-method}
+
+Per reading group and per Withings era:
+
+1. **One point per scan**: the scale's fat-free mass on the scan day and the factor
+   found there, as today (DEXA's fat-free share of the weight over the scale's).
+2. **Fit a line through all the points**: `f(FFM) = a + b × FFM`, with each scan
+   weighted by its age (a half-life of about a year; the backtest sets it), so that
+   recent scans count more.
+3. **Shrink the slope `b` toward 0** when the scans' fat-free masses lie close
+   together compared with the scale's day-to-day noise on it (about 0.5 to 1.5 kg).
+   One scan gives exactly today's constant factor, and scans that barely differ
+   give almost a constant.
+4. **Apply it** to each daily reading with that day's own scale value, before the
+   7-day average, as today: `FFM_corrected = FFM × f(FFM)`. Fat mass and body fat %
+   follow from it and the weight.
+5. **Cap it** outside the range of the scans' fat-free mass (the range plus a
+   margin), so that the line is not extended far.
+6. **A new era starts a new fit.** An era is a change of the Withings algorithm or
+   scale version (from [the Withings model](07-withings-model-design.md)), of athlete
+   mode or of device group. An era without a scan takes the previous era's fit,
+   marked as less certain, as in [idea 4](#calibration-idea-hydration).
+
+There is no feedback in step 4: the value on the axis is the scale's own reading,
+before any factor. Its noise moves the factor a little (0.5 to 1.5 kg of noise
+across a 5 kg spread of the scans moves a factor of about 1.05 by less than 0.01),
+and the shrinkage of step 3 takes care of the case where it would matter. This is
+[idea 3](#calibration-idea-slope) written as a factor, and it replaces the time blend
+only when the backtest shows it does better.
+
+No rule is needed for scans that disagree. Two scans with almost the same
+fat-free mass but different factors are simply averaged by the line, by age. A scan
+far off the line, with no change of era to explain it, is probably the outlier and
+is given less weight in the way of [idea 6](#calibration-idea-scan-error). The
+user is not warned: there is nothing they could do about it.
+
+#### Why this axis
+
+| Axis | For | Against |
+| --- | --- | --- |
+| Time (today) | Always defined | Ignores the body; holds the last factor after the last scan |
+| Weight | The scale's most precise value | Blind to recomposition at a flat weight; undefined when two scans weigh the same |
+| **Fat-free mass** | It is the value the factor corrects, and the error of the water share follows it; the backtest's `errorLaw` assumes it | Its noise reaches the factor (step 3); undefined when two scans have the same value (the line shrinks to a constant) |
+
+Fat mass is left out (it is weight minus fat-free mass, so it carries the same
+noise at a larger relative size), and so are the water values (derived by Withings
+from the impedance, and noisy; the water split belongs to
+[idea 4](#calibration-idea-hydration)). The literature does not decide it: the
+Frija-Masson weight slope is of two other scales, and nobody tested fat-free mass
+(see [Smart scales against DEXA](#smart-scales-against-dexa)). The backtest has to.
+
+#### An example
+
+Five scans, with the scale's fat-free mass in kg and the factor: 60 / 1.02,
+64 / 1.05, 64.3 / 1.10, 61 / 1.04 and 66 / 1.07. Without weights by age, the line is
+`f = 1.056 + 0.0095 × (FFM − 63.1)`. At 60 kg the factor is 1.027, at 64 kg 1.065
+and at 66 kg 1.084. The two scans at 64.0 and 64.3 kg, whose factors are 1.05 and
+1.10, are averaged to about 1.067 for both. After the last scan, a person who keeps
+gaining lean mass gets a rising factor (up to the cap of step 5), where the time
+blend would hold 1.07.
+
+#### Against bracketing by time
+
+| | Line in fat-free mass | Time blend |
+| --- | --- | --- |
+| After the last scan | Follows the body | Holds the last factor |
+| Scans used for a day | All, weighted by age | The two around it |
+| Scans that disagree | Averaged | The factor jumps from one to the other between them |
+| One scan | Today's constant | Today's constant |
+| Passes through each scan | No (with 3 or more) | Yes |
+| Error that drifts with the calendar | Only through the age weights | Yes |
+
+A line that does not touch each scan is the honest one (a scan has its own error,
+idea 6), but the chart shows it. And the line loses when the error drifts with time
+and not with the body, so the backtest needs a world of that kind as well as the one
+of `errorLaw`.
+
+Evaluation: add the line (`ffm-fit`) next to today's method in `methods`
+(`pkg/estimate/backtest_test.go`) and judge both with the change between scans of
+[idea 12](#calibration-idea-evaluation).
+
 ## Summary {#calibration-ideas-summary}
 
 | Idea | Fixes | Effort | Needs | Expected gain |
@@ -468,10 +567,11 @@ fit on (as in idea 10, per user), or an adult validation of an equation turns up
 | [11. Scan context](#calibration-idea-scan-context) | scanner changes | small, plus migration | user input | medium when a clinic changes |
 | [12. Measure change](#calibration-idea-evaluation) | blind spots of the backtest | small | nothing new | decides the rest |
 | [13. VAT from android fat](#calibration-idea-vat) | scans without VAT | medium | android mass, scans with VAT | small, weak evidence |
+| [14. Factor as a line in fat-free mass](#calibration-idea-ffm-fit) | calendar-only ageing, last factor held | medium | 2+ scans with different fat-free mass | large during and after big changes |
 
 A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
-2 and 5, which are cheap and need nothing new. Then 3 or 4 as the first
-state-aware method in the backtest. Then 7, with 6 and 8 as parts of it. 9, 10
+2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
+form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8 as parts of it. 9, 10
 and 11 when there is enough data, and enough users, to support them.
 
 Every idea keeps the rules of today's calibration: stored readings are never
