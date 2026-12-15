@@ -25,14 +25,14 @@ type fakeWithings struct {
 	status        int // non-zero makes every call fail with this API status
 	flaky         int // the next n /measure calls fail: with 503, or with API status 601 when flaky601
 	flaky601      bool
-	events        []string         // "token", "measure", "conductance", "devices" in the order they arrived
-	extra         []measureGroup   // what the skin conductance request (meastypes=229) returns
-	devices       []map[string]any // what getdevice returns
-	noDevice      bool             // getdevice is refused, as for a connection made before user.info was asked for
-	extraPageSize int              // when set, the skin conductance request pages by this many groups
-	extraFail     bool             // the skin conductance request fails with an API status
-	gate          chan struct{}    // when set, a request that ran onCall waits for it to be closed
-	onCall        func(string)     // called with the event name of each conductance or devices request
+	events        []string          // "token", "measure", "conductance", "devices" in the order they arrived
+	extra         []measureGroup    // what the skin conductance request (meastypes=229) returns
+	devices       []map[string]any  // what getdevice returns
+	noDevice      bool              // getdevice is refused, as for a connection made before user.info was asked for
+	extraPageSize int               // when set, the skin conductance request pages by this many groups
+	extraFail     bool              // the skin conductance request fails with an API status
+	gate          chan struct{}     // when set, a request that ran onCall waits for it to be closed
+	onCall        func(string) bool // called with the event name of each conductance or devices request
 	tokens        []url.Values
 	meas          []url.Values
 	bearers       []string
@@ -112,15 +112,14 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// hook runs onCall and then, when gate is set, holds the answer back until the test closes it, so
+// hook runs onCall and then, when it returns true and gate is set, holds the answer back until the test closes it, so
 // that a test which cancels the job's context inside the hook sees the cancellation and never a
 // finished answer.
 func (f *fakeWithings) hook(r *http.Request, event string) {
 	if f.onCall == nil {
 		return
 	}
-	f.onCall(event)
-	if f.gate != nil {
+	if f.onCall(event) && f.gate != nil {
 		select {
 		case <-f.gate:
 		case <-r.Context().Done():

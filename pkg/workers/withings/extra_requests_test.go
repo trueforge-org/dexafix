@@ -186,10 +186,11 @@ func TestACanceledJobStopsDuringAnExtraRequest(t *testing.T) {
 			// the fake answers only after the import has returned, so the cancel is what ends the call
 			f.gate = make(chan struct{})
 			defer close(f.gate)
-			f.onCall = func(ev string) {
+			f.onCall = func(ev string) bool {
 				if ev == during {
 					cancel()
 				}
+				return ev == during
 			}
 			_, err := w.importReadings(ctx, workerapi.ImportPayload{App: app, Credentials: creds(t, fresh())}, rec.save)
 			if err == nil || !errors.Is(err, context.Canceled) {
