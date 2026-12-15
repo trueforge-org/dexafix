@@ -140,6 +140,12 @@ type Options struct {
 	// KeepOutliers keeps readings that are far from the other readings of their group (see
 	// dropOutliers). By default they are left out. It exists for the backtest.
 	KeepOutliers bool
+	// Covariates moves readings to the conditions of a morning reading with a small per-group
+	// regression on the hour, the weekday and the water (see adjustForCovariates). Off by default.
+	Covariates bool
+	// Water holds the stored measurements that carry extracellular water, for Covariates. They are
+	// not estimated fields.
+	Water []models.Measurement
 }
 
 // Value is an estimated value with its origin.
@@ -823,6 +829,9 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	rk := newRanker(o)
 	if !o.KeepOutliers {
 		readings = dropOutliers(readings)
+	}
+	if o.Covariates {
+		readings = adjustForCovariates(readings, waterByTime(o.Water), o.Location)
 	}
 	byField := daily(readings, o.Measurements, o.Location)
 	var today time.Time

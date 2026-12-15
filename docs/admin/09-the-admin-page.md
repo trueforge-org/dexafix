@@ -223,8 +223,13 @@ administrator resumes them.
 - **Accept the PROXY protocol from the trusted proxies:** off by default; needs trusted proxies. See [PROXY protocol](05-reverse-proxy.md#proxy-protocol).
 - **Allow sign-in providers on private network addresses:** off by default. The server then refuses to connect to a sign-in provider on a `10.x`, `172.16.x`–`172.31.x`, `192.168.x`, `100.64.x` or `fc00::/7` address, so that a provider setting cannot be used to reach other machines on your network. Turn it on when your provider (Authentik, Keycloak, ...) runs on your own network. Cloud metadata and other link-local addresses are always refused, and a provider on this machine (`localhost`) is always allowed.
 - **Allow the mail server on a private network address:** off by default, for the same reason, for the SMTP server of the [E-mail](#admin-email) settings. It is separate from the setting for providers: turning one on does not open the other. After an upgrade, a provider or mail server on a private address stops working until you turn on the setting for it; password sign-in keeps working.
+- **Correct readings for the time of day, the weekday and the water:** off by default, see [below](#admin-covariates).
 - **Keep the audit log for (days):** 365 by default; `0` keeps it forever.
 - **Remind me to rotate the encryption key after (days):** empty by default, which never reminds. See [Rotating the key](10-encryption-key.md#rotating-the-key).
+
+### Correcting readings for the time of day and the water {#admin-covariates}
+
+Experimental, and off by default. When it is on, the estimates look at each scale (a method with an athlete mode) that has at least 60 readings with a weight and a fat-free mass. They learn from those readings how the scale's fat-free share of the weight moves with the hour of the day, with weekends, with the hydration fraction (hydration over weight) and, when an import stored it, with the share of the water outside the cells. Every reading is then moved to the conditions of a morning reading. Scales with fewer readings are left as they are. It makes the estimates slower to compute and it changes them for every user, so check the Estimates page after turning it on. Readings far from the others around them (a guest on the scale) are left out of the estimates whatever this setting says.
 
 ## Analytics and ads {#admin-analytics}
 

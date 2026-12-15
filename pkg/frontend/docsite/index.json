@@ -719,6 +719,11 @@
               "level": 2
             },
             {
+              "id": "admin-covariates",
+              "title": "Correcting readings for the time of day and the water",
+              "level": 3
+            },
+            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -1309,6 +1314,7 @@
     "access-tokens": "user/accounts-and-sign-in",
     "accounts": "user/accounts-and-sign-in",
     "admin-analytics": "admin/the-admin-page",
+    "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",

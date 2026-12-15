@@ -19,11 +19,20 @@ import (
 // service only trusts the token. Nothing here reads the scans or readings from the store.
 
 // WithBody gives the backend the body service to call. A backend cannot be built without one.
-func WithBody(c *bodyapi.Client) Option { return func(s *Backend) { s.body = bodyService{c: c} } }
+func WithBody(c *bodyapi.Client) Option {
+	return func(s *Backend) {
+		s.body = bodyService{c: c, covariates: func() bool { return s.cfg().errorCovariates }}
+	}
+}
 
 // bodyService wraps the client: it builds the subject of each call from the user's row and turns
 // the service's errors into the ones the handlers already understand.
-type bodyService struct{ c *bodyapi.Client }
+type bodyService struct {
+	c *bodyapi.Client
+	// covariates tells whether the administrator turned on the correction of readings for the hour,
+	// the weekday and the water. Nil means off.
+	covariates func() bool
+}
 
 // health asks the service whether it is up.
 func (b bodyService) health(ctx context.Context) error { return b.c.Health(ctx) }
@@ -31,6 +40,7 @@ func (b bodyService) health(ctx context.Context) error { return b.c.Health(ctx) 
 func (b bodyService) subject(u models.User) bodyapi.Subject {
 	return bodyapi.Subject{ID: u.ID, Params: bodyapi.EstimateParams{
 		Timezone: u.Timezone, Ranking: u.MethodRanking, AthleteDefault: u.AthleteDefault, HeightCm: u.HeightCm,
+		Covariates: b.covariates != nil && b.covariates(),
 	}}
 }
 

@@ -110,6 +110,7 @@ type ServerSettingsView struct {
 	ProxyProtocol         bool
 	AllowPrivateProviders bool // sign-in providers may be on private network addresses
 	AllowPrivateMail      bool // the mail server may be on a private network address
+	ErrorCovariates       bool // estimates correct readings for the hour, weekday and water
 	AuditDays             string
 	KeyReminderDays       string
 }
@@ -265,6 +266,7 @@ type ServerForm struct {
 	BaseURL, TrustedProxies, AuditDays, KeyReminderDays string
 	ProxyProtocol                                       bool
 	AllowPrivateProviders, AllowPrivateMail             bool
+	ErrorCovariates                                     bool
 }
 
 func (c *Client) AdminSaveServer(ctx context.Context, f ServerForm) (AdminResult, error) {

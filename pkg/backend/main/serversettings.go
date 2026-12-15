@@ -29,6 +29,7 @@ const (
 	settingProxyProtocol         = "server.proxy_protocol"
 	settingAllowPrivateProviders = "server.allow_private_providers"
 	settingAllowPrivateMail      = "server.allow_private_mail"
+	settingErrorCovariates       = "estimates.error_covariates"
 	settingAuditRetention        = "audit.retention_days"
 	settingKeyReminder           = "crypto.key_reminder_days"
 	settingScarfPixel            = "analytics.scarf_pixel_id"
@@ -54,6 +55,7 @@ type liveSettings struct {
 	proxyProtocol         bool
 	allowPrivateProviders bool          // sign-in providers may be on private network addresses
 	allowPrivateMail      bool          // the mail server may be on a private network address
+	errorCovariates       bool          // estimates correct readings for the hour, weekday and water
 	auditRetention        time.Duration // zero keeps the audit log for good
 	keyReminder           time.Duration // zero never reminds
 	mailer                mailer.Sender // nil without an SMTP server; in production a jobMailer
@@ -178,6 +180,11 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 		return err
 	} else {
 		l.allowPrivateMail = v == valueEnabled
+	}
+	if v, err := s.settingValue(ctx, settingErrorCovariates); err != nil {
+		return err
+	} else {
+		l.errorCovariates = v == valueEnabled
 	}
 	days, err := s.settingDays(ctx, settingAuditRetention, defaultAuditDays)
 	if err != nil {
