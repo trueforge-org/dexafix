@@ -471,7 +471,7 @@ are](#where-we-are).
 
 #### The method {#calibration-idea-ffm-fit-method}
 
-Per reading group and per Withings era:
+Per reading group:
 
 1. **One point per scan**: the scale's fat-free mass on the scan day and the factor
    found there, as today (DEXA's fat-free share of the weight over the scale's).
@@ -487,10 +487,8 @@ Per reading group and per Withings era:
    follow from it and the weight.
 5. **Cap it** outside the range of the scans' fat-free mass (the range plus a
    margin), so that the line is not extended far.
-6. **A new era starts a new fit.** An era is a change of the Withings algorithm or
-   scale version (from [the Withings model](07-withings-model-design.md)), of athlete
-   mode or of device group. An era without a scan takes the previous era's fit,
-   marked as less certain, as in [idea 4](#calibration-idea-hydration).
+There is no reset at a change of the Withings algorithm, scale or athlete mode: one
+line covers all scans, and the age weights of step 2 let old scans fade.
 
 There is no feedback in step 4: the value on the axis is the scale's own reading,
 before any factor. Its noise moves the factor a little (0.5 to 1.5 kg of noise
@@ -501,8 +499,7 @@ only when the backtest shows it does better.
 
 No rule is needed for scans that disagree. Two scans with almost the same
 fat-free mass but different factors are simply averaged by the line, by age. A scan
-far off the line, with no change of era to explain it, is probably the outlier and
-is given less weight in the way of [idea 6](#calibration-idea-scan-error). The
+far off the line is probably the outlier and is given less weight in the way of [idea 6](#calibration-idea-scan-error). The
 user is not warned: there is nothing they could do about it.
 
 #### Why this axis
