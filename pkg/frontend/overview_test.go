@@ -458,3 +458,36 @@ func TestDaysInRange(t *testing.T) {
 		t.Errorf("no days: %d", len(got))
 	}
 }
+
+func TestAFieldThatIsNotKnownFallsBackToTheFirstOne(t *testing.T) {
+	if got := fieldOrDefault("no_such_field"); got.Key != estimate.Fields[0].Key {
+		t.Fatalf("got %q, want %q", got.Key, estimate.Fields[0].Key)
+	}
+	if got := fieldOrDefault(estimate.Fields[1].Key); got.Key != estimate.Fields[1].Key {
+		t.Fatalf("a known field: %q", got.Key)
+	}
+}
+
+func TestTheChartSpansTheEarliestAndLatestPointOfAnySeries(t *testing.T) {
+	day := func(n int) chartPoint {
+		return chartPoint{date: overviewStart.AddDate(0, 0, n), value: measured(float64(80 + n))}
+	}
+	// The first series covers the middle; the second starts before it and ends after it.
+	plots := []plot{
+		{field: estimate.Fields[0], class: "s0", points: []chartPoint{day(10), day(20)}},
+		{field: estimate.Fields[1], class: "s1", points: []chartPoint{day(0), day(30)}},
+	}
+	c, _ := buildChart(plots, "30 days")
+	if c == nil || len(c.Series) != 2 {
+		t.Fatalf("the chart: %+v", c)
+	}
+	// The x-axis runs over all 30 days: the second series' first point is at the left edge of the
+	// plot and its last at the right edge.
+	if len(c.XTicks) < 2 {
+		t.Fatalf("ticks: %+v", c.XTicks)
+	}
+	firstTick, lastTick := c.XTicks[0], c.XTicks[len(c.XTicks)-1]
+	if firstTick.Label != "1 Jan" || lastTick.Label != "31 Jan" || firstTick.X >= lastTick.X {
+		t.Errorf("the axis does not span the earliest to the latest point: %+v", c.XTicks)
+	}
+}

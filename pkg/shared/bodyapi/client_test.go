@@ -181,3 +181,35 @@ func TestACallWithParametersThatCannotBeSignedFails(t *testing.T) {
 		t.Errorf("the call was made (%v) or went well: %v", called, err)
 	}
 }
+
+func TestEstimatesAsksForTheWholeHistoryAndKeepsTheValidator(t *testing.T) {
+	var path, query, match string
+	c := newClientFor(t, func(w http.ResponseWriter, r *http.Request) {
+		path, query, match = r.URL.Path, r.URL.RawQuery, r.Header.Get("If-None-Match")
+		w.Header().Set("ETag", `"v1"`)
+		w.Write([]byte(`{}`))
+	})
+	got, err := c.Estimates(context.Background(), Subject{ID: 7}, `"old"`)
+	if err != nil || got.ETag != `"v1"` || got.NotModified {
+		t.Fatalf("estimates: %+v %v", got, err)
+	}
+	if !strings.HasSuffix(path, "/7/estimates") || query != "" || match != `"old"` {
+		t.Fatalf("the request: %q ? %q, If-None-Match %q", path, query, match)
+	}
+}
+
+func TestEveryErrorCodeHasItsOwnStatus(t *testing.T) {
+	for code, want := range map[string]int{
+		CodeNotFound:     http.StatusNotFound,
+		CodeInvalid:      http.StatusBadRequest,
+		CodeUnauthorized: http.StatusUnauthorized,
+		CodeForbidden:    http.StatusForbidden,
+		CodeUnavailable:  http.StatusServiceUnavailable,
+		CodeInternal:     http.StatusInternalServerError,
+		"anything else":  http.StatusInternalServerError,
+	} {
+		if got := StatusFor(code); got != want {
+			t.Errorf("%s: %d, want %d", code, got, want)
+		}
+	}
+}
