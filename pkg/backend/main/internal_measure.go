@@ -21,6 +21,7 @@ func (s *Backend) internalMeasureRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/scale", s.internalUser(s.internalScaleCreate))
 	mux.HandleFunc("DELETE "+p+"/scale/{item}", s.internalUser(s.internalScaleDelete))
 	mux.HandleFunc("GET "+p+"/pages/measurements/{kind}", s.internalUser(s.internalMeasurementList))
+	mux.HandleFunc("GET "+p+"/pages/sections/{section}", s.internalUser(s.internalSectionList))
 	mux.HandleFunc("DELETE "+p+"/measurements/{item}", s.internalUser(s.internalMeasurementDelete))
 }
 
@@ -132,6 +133,31 @@ func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p := bodyapi.Page{Limit: scalePageSize, Kind: kind}
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		if _, err := store.ParseCursor(raw); err != nil {
+			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid page")
+			return
+		}
+		p.Before = raw
+	}
+	ms, next, err := s.body.Measurements(r.Context(), u, p)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusOK, apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next})
+}
+
+// internalSectionList lists the measurements of one section of the Heart and General pages: those
+// that have one of the section's values, whatever their kind. It is open to the user, like the
+// pages of blood pressure and temperature before it.
+func (s *Backend) internalSectionList(w http.ResponseWriter, r *http.Request, u models.User) {
+	keys, ok := models.MeasurementSections[r.PathValue("section")]
+	if !ok {
+		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+		return
+	}
+	p := bodyapi.Page{Limit: scalePageSize, Keys: keys}
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		if _, err := store.ParseCursor(raw); err != nil {
 			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid page")

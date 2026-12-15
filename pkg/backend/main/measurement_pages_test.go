@@ -168,6 +168,33 @@ func TestTheInternalMeasurementEndpointsOverARealConnection(t *testing.T) {
 	}
 }
 
+// A section lists by the values a measurement has, so a weigh-in with pulse wave velocity and an
+// "other" measurement with a vascular age are both in the pulse wave section.
+func TestTheSectionEndpointListsByValueWhateverTheKind(t *testing.T) {
+	r := newJobRig(t)
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	seedMeasurements(t, r.st, 2,
+		mAt("w", at, models.KindScale, map[string]float64{"weight_kg": 70, "pulse_wave_velocity_m_s": 7.5}),
+		mAt("o", at.Add(time.Minute), models.KindOther, map[string]float64{"vascular_age": 41}),
+		mAt("bp", at.Add(2*time.Minute), models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 120}))
+	page, err := r.api.SectionPage(r.alice, 2, "pulse-wave", "")
+	if err != nil || len(page.Measurements) != 2 || page.Measurements[0].ExternalID != "o" || page.Measurements[1].ExternalID != "w" {
+		t.Fatalf("pulse wave section: %+v, %v", page, err)
+	}
+	if page, err = r.api.SectionPage(r.alice, 2, "nerve-health", ""); err != nil || len(page.Measurements) != 0 {
+		t.Fatalf("nerve health section: %+v, %v", page, err)
+	}
+	if _, err = r.api.SectionPage(r.alice, 2, "sleep", ""); !apiclient.IsCode(err, apiclient.CodeNotFound) {
+		t.Errorf("a section that does not exist: %v", err)
+	}
+	if _, err = r.api.SectionPage(r.alice, 2, "pulse-wave", "nonsense"); !apiclient.IsCode(err, apiclient.CodeInvalid) {
+		t.Errorf("a cursor that is not one: %v", err)
+	}
+	if _, err = r.api.SectionPage(r.alice, 1, "pulse-wave", ""); err == nil {
+		t.Error("alice read the administrator's measurements")
+	}
+}
+
 func TestTheMeasurementEndpointsRefuseAndFailCleanly(t *testing.T) {
 	for _, c := range []struct {
 		name, method, path string
@@ -175,6 +202,9 @@ func TestTheMeasurementEndpointsRefuseAndFailCleanly(t *testing.T) {
 		want               int
 	}{
 		{"the blood pressure page without the body service", "GET", "/users/2/pages/measurements/blood_pressure", true, http.StatusServiceUnavailable},
+		{"a section page without the body service", "GET", "/users/2/pages/sections/pulse-wave", true, http.StatusServiceUnavailable},
+		{"a section that does not exist", "GET", "/users/2/pages/sections/sleep", false, http.StatusNotFound},
+		{"a section page with a cursor that is not one", "GET", "/users/2/pages/sections/pulse-wave?before=nonsense", false, http.StatusBadRequest},
 		{"a measurement id that is not a number", "DELETE", "/users/2/measurements/abc", false, http.StatusNotFound},
 		{"a measurement delete without the body service", "DELETE", "/users/2/measurements/1", true, http.StatusServiceUnavailable},
 		{"a measurement that does not exist", "DELETE", "/users/2/measurements/1", false, http.StatusNotFound},

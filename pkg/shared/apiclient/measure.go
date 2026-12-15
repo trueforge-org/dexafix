@@ -60,6 +60,18 @@ func (c *Client) MeasurementPage(ctx context.Context, userID int64, kind, before
 	return p, err
 }
 
+// SectionPage returns the page of measurements that have a value of a section (a key of
+// models.MeasurementSections), of any kind, before the cursor (empty: the newest).
+func (c *Client) SectionPage(ctx context.Context, userID int64, section, before string) (MeasurementPage, error) {
+	var p MeasurementPage
+	path := userPath(userID, "/pages/sections/"+url.PathEscape(section))
+	if before != "" {
+		path += "?before=" + url.QueryEscape(before)
+	}
+	err := c.Get(ctx, path, &p)
+	return p, err
+}
+
 func (c *Client) DeleteMeasurement(ctx context.Context, userID, id int64) error {
 	return c.Delete(ctx, userPath(userID, "/measurements/"+strconv.FormatInt(id, 10)))
 }
