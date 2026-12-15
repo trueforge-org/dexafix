@@ -94,3 +94,50 @@ func TestAScanAfterTheLastReadingCalibratesNothing(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestAScanWithATimeIsComparedWithTheReadingNearestToIt(t *testing.T) {
+	// 80 kg, 20 % fat at 07:00 (fat-free 64); 80 kg, 25 % fat at 09:40 (fat-free 60). DEXA says 62.
+	rs := []models.ScaleReading{
+		{MeasuredAt: d(3, 1).Add(7 * time.Hour), WeightKg: f(80), FatRatioPct: f(20)},
+		{MeasuredAt: d(3, 1).Add(9*time.Hour + 40*time.Minute), WeightKg: f(80), FatRatioPct: f(25)},
+	}
+	scan := models.DexaScan{ID: 1, MeasuredAt: d(3, 1), WeightKg: f(80), FatFreeMassKg: f(62)}
+	factor := func(s models.DexaScan) float64 {
+		r := Compute([]models.DexaScan{s}, rs, Options{})
+		if len(r.Calibrations) != 1 {
+			t.Fatalf("calibrations: %+v", r.Calibrations)
+		}
+		return r.Calibrations[0].Factors[ffmKey]
+	}
+	if got := factor(scan); !near(got, 62.0/64) { // no time: the morning reading
+		t.Errorf("without a time: factor %v, want %v", got, 62.0/64)
+	}
+	at := d(3, 1).Add(9 * time.Hour)
+	scan.TakenAt = &at
+	if got := factor(scan); !near(got, 62.0/60) { // 09:00 is 40 minutes from 09:40 and 2 h from 07:00
+		t.Errorf("with a time: factor %v, want %v", got, 62.0/60)
+	}
+	late := d(3, 1).Add(20 * time.Hour)
+	scan.TakenAt = &late
+	if got := factor(scan); !near(got, 62.0/64) { // nothing within 3 h: the morning reading
+		t.Errorf("a time far from every reading: factor %v, want %v", got, 62.0/64)
+	}
+}
+
+func TestPairingSkipsOtherGroupsAndReadingsWithoutFatFreeMass(t *testing.T) {
+	at := d(3, 1).Add(9 * time.Hour)
+	rs := []models.ScaleReading{
+		{MeasuredAt: d(3, 1).Add(7 * time.Hour), WeightKg: f(80), FatRatioPct: f(20)},
+		{MeasuredAt: at, WeightKg: f(80)},                                                                  // no fat-free mass
+		{MeasuredAt: at, WeightKg: f(80), FatRatioPct: f(40), AthleteMode: true},                           // another group
+		{MeasuredAt: at.Add(time.Minute), WeightKg: f(80), FatRatioPct: f(25), Method: models.MethodScale}, // the pair
+		{MeasuredAt: at.Add(2 * time.Minute), WeightKg: f(80), FatRatioPct: f(30)},                         // farther
+	}
+	scan := models.DexaScan{ID: 1, MeasuredAt: d(3, 1), TakenAt: &at, WeightKg: f(80), FatFreeMassKg: f(62)}
+	r := Compute([]models.DexaScan{scan}, rs, Options{})
+	for _, c := range r.Calibrations {
+		if !c.AthleteMode && !near(c.Factors[ffmKey], 62.0/60) {
+			t.Errorf("factor %v, want %v", c.Factors[ffmKey], 62.0/60)
+		}
+	}
+}

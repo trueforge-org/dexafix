@@ -6,7 +6,8 @@
 //  1. Per day and per group (measurement method + athlete mode) the first reading at or after
 //     MorningHour (04:00) is used, not the average of the day: food, drink and exercise move the
 //     impedance, so the morning's readings speak about the same conditions as each other and as a
-//     scan. Weight follows the same rule, so weight and fat-free mass belong together. A day with
+//     scan (a scan with a time is compared with the reading nearest to it instead, within PairWindow,
+//     see nearestReading). Weight follows the same rule, so weight and fat-free mass belong together. A day with
 //     no reading after MorningHour averages what it has.
 //  2. For every day the most accurate group wins, using the user's method ranking.
 //  3. DEXA scans calibrate the fat-free mass, the one value a bioimpedance scale really estimates
@@ -609,6 +610,48 @@ func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Ti
 	return s
 }
 
+// PairWindow is how far from a scan's time a reading may be to be compared with it.
+const PairWindow = 3 * time.Hour
+
+// pairing is the reading a scan is compared with.
+type pairing struct {
+	ffm, weight float64
+	haveWeight  bool
+}
+
+// nearestReading is the reading of group g nearest to at, within PairWindow, that has a fat-free
+// mass (see scaleGet). Of two equally near readings the earlier one wins.
+func nearestReading(readings []models.ScaleReading, g group, at time.Time, dayWeight map[time.Time]*float64, loc *time.Location) (pairing, bool) {
+	var best pairing
+	var bestDist time.Duration
+	var bestAt time.Time
+	found := false
+	for i := range readings {
+		r := &readings[i]
+		rg := group{r.Method, r.AthleteMode}
+		if rg.method == "" {
+			rg.method = models.MethodScale
+		}
+		dist := r.MeasuredAt.Sub(at)
+		if dist < 0 {
+			dist = -dist
+		}
+		if rg != g || dist > PairWindow {
+			continue
+		}
+		v := scaleGet(r, ffmKey, dayWeight[localDay(r.MeasuredAt, loc)])
+		if v == nil || (found && (dist > bestDist || (dist == bestDist && !r.MeasuredAt.Before(bestAt)))) {
+			continue
+		}
+		best = pairing{ffm: *v}
+		if r.WeightKg != nil {
+			best.weight, best.haveWeight = *r.WeightKg, true
+		}
+		bestDist, bestAt, found = dist, r.MeasuredAt, true
+	}
+	return best, found
+}
+
 // point is the calibration factor found at a scan.
 type point struct {
 	date  time.Time
@@ -790,9 +833,13 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 
 	// DEXA values per day; a later scan on the same day overrides per field.
 	dexaDay := map[time.Time]map[string]float64{}
+	takenAt := map[time.Time]time.Time{} // the moment of a scan day's latest scan that has one
 	for i := range sorted {
 		s := &sorted[i]
 		d := day(s.MeasuredAt)
+		if s.TakenAt != nil {
+			takenAt[d] = *s.TakenAt
+		}
 		if dexaDay[d] == nil {
 			dexaDay[d] = map[string]float64{}
 		}
@@ -824,13 +871,20 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		}
 		dexaW, haveDexaW := dexaWeight(dexaDay[d], target)
 		for g, measured := range byField[ffmKey][d] {
+			// The reading the scan is compared with: the one nearest to its time, when the scan has
+			// one and there is a reading within PairWindow; else the day's morning reading.
+			scaleW, haveScaleW := byField["weight_kg"][d][g]
+			if at, ok := takenAt[d]; ok {
+				if p, ok := nearestReading(readings, g, at, dayWeight, o.Location); ok {
+					measured, scaleW, haveScaleW = p.ffm, p.weight, p.haveWeight
+				}
+			}
 			if measured <= 0 {
 				continue
 			}
 			factor := target / measured
 			// Compare shares of the weight when both devices have one: factor = (F_dexa / W_dexa) /
 			// (F_scale / W_scale), so that scale weight × scale share × factor is DEXA's share.
-			scaleW, haveScaleW := byField["weight_kg"][d][g]
 			if m := dayWeight[d]; !haveScaleW && m != nil {
 				scaleW, haveScaleW = *m, true
 			}
