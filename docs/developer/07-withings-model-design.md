@@ -1,25 +1,22 @@
 # Withings model design
 
-Status: proposed, not implemented. This note is a plan for reverse-engineering the formulas a
-Withings scale uses for body composition, so that DexaFix can correct the scale at the root instead
-of field by field. Nothing here describes how the app behaves today; for that, see
+Status: the admin page and its monthly fit are implemented (see [Admin view](#withings-model-admin-view)).
+The rest, such as reading the athlete mode and comparing users, is proposed. This note is about one
+thing: **how a Withings scale turns what it measures into the body-composition numbers it reports,
+and when that changes**. It uses the scale's own readings and nothing else. It has nothing to do with
+DEXA scans or with correcting the scale; that is a separate topic, see
+[Calibration ideas](08-calibration-ideas.md). How the estimates work today is in
 [Estimation details](03-estimation-details.md).
 
 ## Why
 
-Today each field is corrected on its own: on a DEXA day the offset (DEXA minus scale) is recorded
-for body fat % and bone mass, and blended between scans with a smoothstep curve. That has limits:
+If we know how Withings gets from its measurement to the numbers it reports, we can see:
 
-- The fields are corrected separately, so they can drift apart from what the scale's own formulas
-  would give for the same body.
-- The offset is fixed between scans, but the scale's error depends on the body: the backtest in
-  `pkg/estimate/backtest_test.go` already assumes an error that follows lean mass (`errorLaw`).
-- When Withings changes its formulas, an old offset is applied to new numbers that no longer match
-  it.
-
-If we know how Withings gets from its measurement to the numbers it reports, a scan only has to
-correct one personal parameter of that model. Every other field then follows from the model, stays
-consistent with the others and scales with the body.
+- which of the reported values are measured and which are calculated from others (and so carry no
+  new information);
+- that Withings changed its formulas, and when. An old and a new number then do not mean the same
+  thing, and a long history is really several histories;
+- whether a setting of the person, such as athlete mode, changed what the scale reports.
 
 ## What Withings gives us
 
@@ -44,8 +41,9 @@ from `pkg/models/measuretypes.go`):
 
 The water values are the closest we get to the impedance, so they are the inputs of the model.
 Withings also knows the height, sex, age and athlete mode of the person. DexaFix stores the height,
-the birth date (from it, the age on the day of each reading), the sex (male, female or intersex) and
-an athlete-mode flag per reading.
+the sex and the birth date of a user (from it, the age on the day of each reading) and an
+athlete-mode flag per reading. That flag is the user's default, not what the scale used: the API does
+not say (see [Athlete mode](#athlete-mode)).
 
 ## What the data already shows
 
@@ -75,6 +73,18 @@ Split by year, the same export hints that the formulas changed. Bone / FFM goes 
 0.707, 0.701, 0.693, and its spread nearly triples in 2026 (SD 0.005 to 0.014). A ratio that was
 fixed and starts to vary looks like a change of formula, not a change of body.
 
+## Why every user is fitted on their own
+
+The formulas depend on settings of the person that the API does not show, athlete mode above all. If
+readings of several users were fitted together, a user in athlete mode would pull the coefficients of
+everyone else, and the result would be a formula that nobody's scale uses. So **every user is fitted
+on their own readings and users are never pooled**. This also gives a way to see a change of mode: it
+shows up in that user's own history as a change of formula, in the month the mode took effect.
+
+What can still be compared between users is the result: whether the constants (such as bone being a
+share of FFM) come out the same for everybody. That compares fitted values; it does not pool
+readings.
+
 ## Candidate forms
 
 From simplest to richest, for the step from water to FFM:
@@ -87,64 +97,68 @@ From simplest to richest, for the step from water to FFM:
 4. Withings calculates FFM and TBW each straight from impedance, as linear functions of `H² / Z`.
    Then the pair of them gives a hidden `H² / Z` for every reading, and that becomes the input.
 
-A form is accepted when its residuals are at the level of the API's rounding.
+A form is accepted when its residuals are at the level of the API's rounding. What is implemented is
+form 2, with the ECW as one more column.
 
 ## Method
 
-### Step 1: identities
+All steps work on one user's Withings readings: those taken by a device (manual entries are left out,
+nothing calculated them) that have a weight and a water value. The maths is pure code in
+`pkg/estimate/withingsmodel.go`.
 
-Check each exact relation above per reading, with the rounding of the API units as the tolerance.
-Record which ones hold, per device model where the stored raw group (`Raw` of a measurement) names
-one.
+### Step 1: identities (implemented)
 
-### Step 2: fit the model on the scale's own readings
+Per calendar month (UTC) the ratios that should hold still if the formulas do are computed, each as a
+mean and a standard deviation over the readings that have both of its values:
 
-We reproduce Withings, not the truth, so no DEXA scan is needed: every reading is a data point. Fit
-the candidate forms with robust least squares (Huber loss, so a guest's or an odd reading does not
-pull the fit). Compare them by residual SD and BIC.
+- bone / FFM,
+- total water / FFM,
+- ECW / total water,
+- total water / weight (the input side),
+- fat mass + FFM − weight, in kg,
+- muscle + bone − FFM, in kg.
 
-### Step 3: algorithm changes over time
+### Step 2: fit the model on the scale's own readings (implemented)
 
-Withings changes its formulas with firmware and app updates. The history is treated as several
-**eras**, each with its own model, not as one.
+An ordinary least-squares fit of FFM on the total water, the weight and, when every reading has them,
+the ECW, the height, the age and the sex, with a standard error for each coefficient and the residual
+standard deviation. A column that does not vary (the height of one person) or that the columns before
+it already explain (R² above 1 − 10⁻⁸) is left out. It is fitted per month and over all months.
+Robust fitting (Huber loss) and the comparison of the forms by BIC are not done yet.
 
-- **Find the boundaries.** Fit the model in rolling windows (for example 30 readings) and run
-  change-point detection (PELT or binary segmentation, BIC penalty) on the residuals and on the
-  ratios that should be constant. A step in bone / FFM, hydration / FFM or a coefficient marks a
-  boundary. A change of `model` or `deviceid` in the raw group confirms one.
-- **Tell a formula change from a body change.** A body change moves the inputs (water, weight) and
-  the outputs together, along the same model. A formula change moves the outputs while the inputs
-  stay. So: apply the previous era's model to the new readings. A step in the residuals without a
-  step in the inputs is a formula change.
-- **One model per era.** Each era gets an id, a start and end date, a form and coefficients. Eras
-  whose coefficients agree within the rounding noise are merged, so a change that is undone later is
-  recognised.
-- **Rewritten history.** Withings sometimes recalculates old values. A re-import that changes stored
-  readings (counted as updates by `pkg/backend/body/reconcile.go`) is itself a signal, logged per era.
-- **Test it.** The backtest gets a made-up history with a formula switch half-way, to show that the
-  switch is found and the estimate does not jump.
+### Step 3: algorithm changes over time (implemented)
 
-### Step 4: constants and personal inputs
+Withings changes its formulas with firmware and app updates, and a person changes their mode. The
+history is treated as several **eras**, each with its own fit.
 
-Coefficients that are the same for every user are Withings' constants. Those that differ are
-personal inputs (age, sex, athlete mode). This needs the data of several users (see
-[Admin view](#withings-model-admin-view)).
+- **Steps.** A value of a month is marked when it differs from the month before by more than 4
+  combined standard errors. Both months need at least 5 readings. The standard deviation of a ratio
+  is never taken below what the API's rounding allows, so a perfectly regular ratio does not make
+  every wobble a step.
+- **Boundaries.** A binary segmentation with a BIC-style penalty (9 + 2 ln m, over m months) runs on
+  the monthly series of bone / FFM, total water / FFM and the mean residual of the all-months fit. Each
+  month is weighted by its standard error. A segment is at least 2 months. Cuts of different series
+  within a month of each other are one boundary.
+- **Formula change or body change.** A body change moves the inputs and the outputs together, along
+  the same model. A formula change moves the outputs while the inputs stay. So at each boundary the
+  total water / weight ratio before and after is compared: if it stepped too, the boundary is a change
+  of body and starts no era; if not, it is a change of formula.
+- **Eras.** The formula boundaries cut the months into eras. Each has a start, an end, the reason it
+  starts (the series that stepped, from what to what, and whether the inputs held) and a fit of its
+  own.
 
-### Step 5: calibrate to DEXA
+Not done: merging eras whose coefficients agree again (a change that was undone), and using
+`model` or `deviceid` of the raw group as extra evidence for a boundary. A re-import that changes
+stored readings (counted as updates by `pkg/backend/body/reconcile.go`) is also a signal that is not
+used yet.
 
-With the model of an era known, ask which single personal parameter (the hydration fraction `h`, or
-the FFM intercept) makes the scale agree with a DEXA scan. Blend *that* parameter between scans, the
-way the offsets are blended today, and calculate every field through the model.
+### Step 4: validate the model (proposed)
 
-Calibration is per era. A scan calibrates the parameter in the era it falls in. Across an era
-boundary the parameter is carried over through the model (same body, new formula), not the old
-offset. A new era without a scan uses the carried-over parameter and is marked as less certain.
-
-### Step 6: backtest and decide
-
-Add the model as a new `method` in `pkg/estimate/backtest_test.go`, next to `time`, and run it on the
-three tiers there (made up, real, real with made-up scans). It replaces the offsets only if it does
-better. If a fit is poor (residuals well above the rounding), the offsets stay in use.
+A model is trusted when it reproduces the scale: the residual is at the level of the API's rounding
+(1 g in kg units gives 0.01 kg of FFM), months held out of the fit are predicted at that level, and
+a made-up history with a formula switch half-way is found (the unit tests do this). A poor fit is
+reported as such. Measuring the residual per era against the rounding, and holding out months, is not
+built yet.
 
 ## Athlete mode
 
@@ -155,7 +169,9 @@ the user's default athlete mode in DexaFix, not the mode the scale used.
 The public API does not say which mode a reading was taken in: no field of a getmeas group or measure
 is documented for it, and no user or device call returns the setting. Each measure does carry the
 undocumented fields `algo`, `fm` and `fw`, which client libraries mark as deprecated. They might
-encode the formula. DexaFix already keeps them, in the raw group of each measurement.
+encode the formula. DexaFix already keeps them, in the raw group of each measurement, and a user can
+read them on their [Withings details](../user/04-withings-and-strength-level.md#withings-details)
+page.
 
 So, in this order:
 
@@ -163,68 +179,61 @@ So, in this order:
    aggregate check of `algo`, `fm` and `fw` per day shows whether any of them follows the mode.
 2. **If one does,** the Withings worker reads it and sets the athlete mode of each imported reading.
    The user's default is then used only when the field is missing.
-3. **If none does,** the mode is inferred: athlete readings fit a second set of coefficients (form 3
-   above), so each reading can be assigned to the model it fits.
+3. **If none does,** the mode is inferred from the user's own history: the eras of the admin page
+   already separate the stretches with different formulas, and a second set of coefficients (form 3)
+   would say which era is which mode.
 
 ## Admin view {#withings-model-admin-view}
 
-The model is fitted on **all users' Withings readings**, so it gets better with every user and a
-formula change is seen across the whole server. A "Withings model" section on the
-[Admin page](../admin/09-the-admin-page.md) shows:
+The **Withings model** page of the [Admin page](../admin/09-the-admin-page.md#withings-model-page)
+shows the result, one user at a time.
 
-- **The current model:** the form, the coefficients with confidence intervals, the identities (bone
-  / FFM, muscle + bone = FFM), the residual SD against the rounding, how many readings and users it
-  is fitted on, and when it was last fitted.
-- **A table of deviation over time:** one row per month and one per era, with readings, users, each
-  coefficient and ratio, the residual SD, and the deviation from the previous row and from the
-  overall model. A deviation beyond the noise is highlighted. Era boundaries are marked with the
-  evidence, for example "bone / FFM step +0.0003, inputs unchanged".
-- **Agreement with DEXA** where scans exist: the mean error after model calibration against the mean
-  error of the offsets, so the administrator can see whether the model is worth switching on.
-- **The share of readings per athlete mode,** when it can be read or inferred.
+Who is on it: a user who has the Withings details allowed by an administrator and switched on. Both
+are needed, because the page shows that user's health data to the administrator; taking either away
+removes the user at once.
 
-Privacy: the view shows aggregates only, never one user's values. A row with fewer than a minimum
-number of users (for example 3) is not broken out, because one user's row would be their health
-data. A user's personal parameters are shown only on their own estimates page.
+What it shows for the chosen user:
 
-How it fits the architecture:
+- **The fit over all months:** `FFM = c0 + c1 × term + ...`, the residual standard deviation and the
+  number of readings.
+- **A table of months:** the readings, the six ratios (mean ± SD) and the residual standard deviation
+  and every coefficient (± standard error) of that month's fit. A value that moved beyond its noise
+  since the month before is highlighted.
+- **A table of eras,** with the reason each starts.
+- **A list of the boundaries** with their evidence, for example "bone / FFM 0.05 → 0.054; inputs
+  unchanged", marked as a change of formula or of body.
 
-- The body service computes the fit, because it holds the readings. The main backend calls it with
-  an admin token for subject 0, the existing way to read totals across users (`ScopeAdmin` in
-  `pkg/shared/bodyapi`). The backend checks the admin role, as for every admin page.
-- Fitting every user is expensive, so it runs as a scheduled job in the existing job queue, and the
-  latest result is stored in a new table (a new migration). The page only reads it; a "Refit now"
-  button queues the job.
-- The model itself lives in `pkg/estimate` as pure maths without I/O, next to `Compute`.
+How it is built:
 
-## Tools for the investigation
-
-An offline analysis, as a Go test behind `-export` like the backtest, reads a DexaFix export and logs
-aggregates only, so no personal data is committed. It needs an export that includes the measurements
-(the water split, ECW and ICW), which older exports do not have.
+- The fit for one user is `estimate.FitWithingsModel`. The body service computes it, because it
+  holds the readings: `POST /body/v1/withings-model` (admin scope, subject 0, `pkg/shared/bodyapi`)
+  takes a list of users with their id, height, sex and birth date, and returns a model for each. It
+  uses them for that call and stores none of them. The age is the age on the day of each reading.
+- The main backend runs it from its maintenance loop once a day (`refitWithingsModelIfStale`) and on
+  **Fit now**, for the users who are on the page. It is a plain maintenance task, not a worker job,
+  because no outside service is involved. The latest result is one value among the sealed settings
+  (`withings_model_fit`), so it needs no table of its own and can be made again at any time.
+- The page only reads the stored value, and hides a user who is no longer on the page without a new
+  fit.
 
 ## Risks and limits
 
-- An era that is too short has too few readings for a model of its own until more data arrives.
-- Different scale models may use different formulas.
+- An era that is too short has too few readings for a model of its own until more data arrives. A
+  month needs at least 4 readings for a fit and 5 for a step to be believed.
+- Different scale models may use different formulas, and one user can have several scales. The raw
+  group names the device model; the page does not separate them yet.
 - The API rounds its values, which limits how precisely coefficients can be recovered.
-- A fitted model reproduces the outputs; it is not necessarily the formula Withings uses.
+- A fitted model reproduces the outputs; it is not necessarily the formula Withings uses. The water
+  columns are close to collinear (ECW is about 38 % of the total water), so their coefficients carry
+  wide standard errors.
+- One user's weight and water move together, so a single person's fit is less sharply determined
+  than a pooled one would be. That is the price of not pooling.
 - We only fit values we legitimately receive. No app or firmware is decompiled.
 
-## Milestones
+## Next steps
 
-1. Identity checks and a first change-point scan on a real export.
-2. Fit per era: FFM from the water values, weight, height and age, per user.
-3. Constants across users.
-4. Calibration to DEXA through the model parameter.
-5. The admin view on all users' data.
-6. Backtest, and if the model does better, an option on the settings page.
-
-## Open questions
-
-- The minimum number of users per row in the admin view, and whether a user can opt out of the
-  shared fit.
-- Store the detected eras in a table, or recompute them on every fit.
-- Store the sex of a user as well.
-- Separate models per scale model.
-- The threshold below which a fit is too poor and the offsets stay.
+1. Merge eras whose coefficients agree again, and use the device model of the raw group as evidence.
+2. Validate: the residual per era against the rounding, and months held out.
+3. The athlete-mode experiment, then reading or inferring the mode.
+4. Compare the fitted constants between users, without pooling their readings.
+5. Separate models per scale model of one user.

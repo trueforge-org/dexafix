@@ -27,6 +27,13 @@
   or a reset link shown on the Admin page, can set a new password. Use STARTTLS
   or TLS for the SMTP server; the `none` option is only for a server on
   localhost. See [Password reset](../user/02-accounts-and-sign-in.md#password-reset).
+- **The Withings model fit sends the body service a user's birth date, sex and
+  height** (and the user's id), for each user who switched on the Withings
+  details, so that it can work out the age on the day of each reading. The body
+  service uses them for that call and stores none of them. Keep the link to a
+  body service in another process private, as for the other body calls. The
+  fit is one sealed value among the settings. See
+  [The Withings model](09-the-admin-page.md#withings-model-page).
 - **Estimates are cached in memory** by the body service, per user, for the 32
   most recently used users, and recomputed when the data, the settings that
   matter or the date change. See [Estimate cache](../developer/03-estimation-details.md#estimate-cache).

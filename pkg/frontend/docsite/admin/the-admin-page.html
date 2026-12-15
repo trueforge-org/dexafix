@@ -110,6 +110,32 @@ Workers page of the Admin section.</p>
 <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a>
 page: every value and the raw data of each Withings measurement. It stays off
 until the user switches it on in Settings. <strong>Disallow</strong> also switches it off.</p>
+<h3 id="withings-model-page">The Withings model</h3>
+<p>The <strong>Withings model</strong> page (an administrator's entry in the user menu, below Admin) guesses how a Withings scale turns what
+it measures into body composition, month by month, from the values the scale reported. It is about
+the scale's own numbers: DEXA scans play no part in it. See
+<a href="/docs/developer/withings-model-design">Withings model design</a> for the method.</p>
+<p>The page fits <strong>each user on their own readings and never together with others</strong>. The formulas of the
+scale depend on settings that the Withings API does not show, athlete mode above all, so another
+user's readings would blur the picture. A switch of mode then shows up in that user's own history as
+a change of formula.</p>
+<p>A user is listed only while an administrator allowed the
+<a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a> for them <strong>and</strong> they
+switched them on. Forbidding them, or the user switching them off, takes the user off the page at
+once, without a new fit.</p>
+<p>For the chosen user the page shows, per month: the number of readings; ratios that stay put if the
+formulas do (bone mass to fat-free mass, total water to fat-free mass, extracellular water to total
+water, total water to weight, and the two sums that should be zero); and a fit of fat-free mass on
+the water, the weight, the height, the age and the sex, with the residual and a standard error for
+each coefficient. A value that moved beyond its noise since the month before is marked. Below it, the
+<strong>eras</strong> are the stretches in which these hold still. A new era starts where they step while the
+inputs (water and weight) did not: a change of Withings' formulas, or of the user's mode. A step that
+comes with a step in the inputs is a change of body and starts no era.</p>
+<p>The fit runs once a day in the api process that runs the maintenance loop, and <strong>Fit now</strong> runs it
+at once (it reads every Withings reading of those users, so it can take a while). The result is one
+value among the sealed settings, so it is encrypted like them and can be made again at any time. The
+api sends the body service each listed user's id, height, sex and birth date for the fit; the body
+service uses them to work out the age on the day of each reading and stores none of them.</p>
 <p>Automatic imports are off by default. An administrator turns them on by giving
 <em>Withings import</em> an interval in hours on that page. Each run then fetches the
 last 14 days for every user with a linked account. After the number of failed

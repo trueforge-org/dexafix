@@ -2,9 +2,11 @@
 <p>Status: ideas, not implemented. This page collects ways the calibration of scale
 readings against DEXA scans could be improved, with the research behind them.
 Nothing here describes how the app behaves today; for that, see <a href="/docs/developer/estimation-details">Estimation
-details</a>. One idea, correcting the Withings formulas
-at the root, already has a design of its own: <a href="/docs/developer/withings-model-design">Withings model
-design</a>.</p>
+details</a>. This page is only about correcting readings
+with scans. How a Withings scale calculates its numbers, and when that changes,
+is a different subject with its own page: <a href="/docs/developer/withings-model-design">Withings model
+design</a>. Some ideas below use what that page finds,
+but the two are built and shown separately.</p>
 <h2 id="where-we-are">Where we are</h2>
 <p>Today a DEXA day records an offset (DEXA minus the scale) per field and per
 group, blends it between scans with a smoothstep curve and keeps the last one
@@ -182,9 +184,20 @@ an offset in body fat % does not.</p>
 <p>The water split (<code>extracellular_water_kg</code>, <code>intracellular_water_kg</code>) can make
 <code>h</code> itself a function (<code>h = h0 + k × ECW / TBW</code>), which matches the finding that
 a change in water <em>distribution</em> causes the proportional bias in change studies.
-This is form 1 and step 5 of the <a href="/docs/developer/withings-model-design">Withings model
-design</a>, so it can start before the rest of that
-design exists.</p>
+This is form 1 of the <a href="/docs/developer/withings-model-design">Withings model design</a>, so it
+can start before the rest of that design exists.</p>
+<p>If the Withings model finds that the scale's formulas changed (an <strong>era</strong> of its
+own), the calibration is kept per era:</p>
+<ul>
+<li>A scan calibrates the parameter (<code>h</code>, or the intercept of the fat-free mass fit)
+in the era it falls in.</li>
+<li>Across an era boundary the parameter is carried over through the model (same
+body, new formula), not as the old offset.</li>
+<li>A new era without a scan uses the carried-over parameter and is marked as less
+certain.</li>
+</ul>
+<p>It replaces the offsets only when the backtest shows it does better; with a poor
+fit the offsets stay.</p>
 <h3 id="calibration-idea-bone">5. Hold bone mass from DEXA, not from the scale</h3>
 <p>The Withings bone mass is 5.0 % of fat-free mass (see <a href="/docs/developer/withings-model-design#what-the-data-already-shows">the Withings model
 design</a>). It is not a
@@ -286,11 +299,13 @@ population's correction as a first guess, clearly marked as such.</li>
 distribution of the scale's values to the distribution of DEXA values across
 users. It needs many pairs, so it is a population tool, not a personal one.</li>
 </ul>
-<p>This touches privacy: the fit uses other users' health data. It should follow
-the rules of the <a href="/docs/developer/withings-model-design#withings-model-admin-view">Withings model admin
-view</a>: aggregates only, a
-minimum number of users, a way to opt out, and computed in the body service.
-DexaFix does not store sex yet, which a population model would need.</p>
+<p>This touches privacy: the fit uses other users' health data. It needs its own
+rules, which are not those of the Withings model page (that page fits every user
+on their own readings and never pools them): only aggregates leave the fit, never
+one user's values; a minimum number of users per group, so that a group is never
+one person; a way to opt out; and the computation in the body service, which
+holds the data. The sex of a user is stored now (it is in the profile), which a
+population model needs.</p>
 <h3 id="calibration-idea-scan-context">11. Record how and where the scan was done</h3>
 <p>Scanners disagree by up to several percent, and so do software versions. A
 change of clinic can look like a change of body. A <code>DexaScan</code> today records no

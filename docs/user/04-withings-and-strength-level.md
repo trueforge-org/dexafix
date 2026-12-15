@@ -86,6 +86,11 @@ that have no page of their own (for example SpO2, blood glucose, urine values an
 with every value, its unit and a **Delete** button. Switching the details off, or an administrator
 forbidding them, removes the tab.
 
+With the details on, you also appear on the administrator's **Withings model** page. It guesses how
+Withings calculates its numbers from your own weigh-ins (never mixed with other people's), month by
+month, and it shows your height, age and sex only as inputs of that guess. Switching the details off
+removes you from the page at once.
+
 ## Strength Level {#strengthlevel}
 
 Sends your estimated weight and body fat to your

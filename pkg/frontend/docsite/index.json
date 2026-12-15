@@ -699,6 +699,11 @@
               "level": 2
             },
             {
+              "id": "withings-model-page",
+              "title": "The Withings model",
+              "level": 3
+            },
+            {
               "id": "admin-network",
               "title": "Network and retention",
               "level": 2
@@ -943,6 +948,11 @@
               "level": 2
             },
             {
+              "id": "why-every-user-is-fitted-on-their-own",
+              "title": "Why every user is fitted on their own",
+              "level": 2
+            },
+            {
               "id": "candidate-forms",
               "title": "Candidate forms",
               "level": 2
@@ -953,33 +963,23 @@
               "level": 2
             },
             {
-              "id": "step-1-identities",
-              "title": "Step 1: identities",
+              "id": "step-1-identities-implemented",
+              "title": "Step 1: identities (implemented)",
               "level": 3
             },
             {
-              "id": "step-2-fit-the-model-on-the-scales-own-readings",
-              "title": "Step 2: fit the model on the scale's own readings",
+              "id": "step-2-fit-the-model-on-the-scales-own-readings-implemented",
+              "title": "Step 2: fit the model on the scale's own readings (implemented)",
               "level": 3
             },
             {
-              "id": "step-3-algorithm-changes-over-time",
-              "title": "Step 3: algorithm changes over time",
+              "id": "step-3-algorithm-changes-over-time-implemented",
+              "title": "Step 3: algorithm changes over time (implemented)",
               "level": 3
             },
             {
-              "id": "step-4-constants-and-personal-inputs",
-              "title": "Step 4: constants and personal inputs",
-              "level": 3
-            },
-            {
-              "id": "step-5-calibrate-to-dexa",
-              "title": "Step 5: calibrate to DEXA",
-              "level": 3
-            },
-            {
-              "id": "step-6-backtest-and-decide",
-              "title": "Step 6: backtest and decide",
+              "id": "step-4-validate-the-model-proposed",
+              "title": "Step 4: validate the model (proposed)",
               "level": 3
             },
             {
@@ -993,23 +993,13 @@
               "level": 2
             },
             {
-              "id": "tools-for-the-investigation",
-              "title": "Tools for the investigation",
-              "level": 2
-            },
-            {
               "id": "risks-and-limits",
               "title": "Risks and limits",
               "level": 2
             },
             {
-              "id": "milestones",
-              "title": "Milestones",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "next-steps",
+              "title": "Next steps",
               "level": 2
             }
           ]
@@ -1210,6 +1200,7 @@
     "withings-details": "user/withings-and-strength-level",
     "withings-import": "user/withings-and-strength-level",
     "withings-model-admin-view": "developer/withings-model-design",
+    "withings-model-page": "admin/the-admin-page",
     "withings-workers": "admin/the-admin-page"
   }
 }
