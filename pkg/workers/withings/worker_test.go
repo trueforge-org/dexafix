@@ -19,19 +19,22 @@ import (
 
 // fakeWithings is a minimal Withings API: token endpoint and a paginated, date-filtered getmeas.
 type fakeWithings struct {
-	mu       sync.Mutex
-	groups   []measureGroup
-	pageSize int
-	status   int // non-zero makes every call fail with this API status
-	flaky    int // the next n /measure calls fail: with 503, or with API status 601 when flaky601
-	flaky601 bool
-	events   []string         // "token", "measure", "conductance", "devices" in the order they arrived
-	extra    []measureGroup   // what the skin conductance request (meastypes=229) returns
-	devices  []map[string]any // what getdevice returns
-	noDevice bool             // getdevice is refused, as for a connection made before user.info was asked for
-	tokens   []url.Values
-	meas     []url.Values
-	bearers  []string
+	mu            sync.Mutex
+	groups        []measureGroup
+	pageSize      int
+	status        int // non-zero makes every call fail with this API status
+	flaky         int // the next n /measure calls fail: with 503, or with API status 601 when flaky601
+	flaky601      bool
+	events        []string         // "token", "measure", "conductance", "devices" in the order they arrived
+	extra         []measureGroup   // what the skin conductance request (meastypes=229) returns
+	devices       []map[string]any // what getdevice returns
+	noDevice      bool             // getdevice is refused, as for a connection made before user.info was asked for
+	extraPageSize int              // when set, the skin conductance request pages by this many groups
+	extraFail     bool             // the skin conductance request fails with an API status
+	onCall        func(string)     // called with the event name of each conductance or devices request
+	tokens        []url.Values
+	meas          []url.Values
+	bearers       []string
 }
 
 func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +53,9 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"userid": 123, "access_token": "at-" + n, "refresh_token": "rt-" + n, "expires_in": 10800})
 	case "/v2/user":
 		f.events = append(f.events, "devices")
+		if f.onCall != nil {
+			f.onCall("devices")
+		}
 		if f.noDevice {
 			w.Write([]byte(`{"status":403,"error":"scope missing"}`))
 			return
@@ -58,7 +64,19 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/measure":
 		if r.PostForm.Get("meastypes") == strconv.Itoa(skinConductanceType) {
 			f.events = append(f.events, "conductance")
-			reply(map[string]any{"measuregrps": f.extra, "more": 0, "offset": 0})
+			if f.onCall != nil {
+				f.onCall("conductance")
+			}
+			if f.extraFail {
+				w.Write([]byte(`{"status":503,"error":"refused"}`))
+				return
+			}
+			off, _ := strconv.Atoi(r.PostForm.Get("offset"))
+			end, more := len(f.extra), 0
+			if f.extraPageSize > 0 && off+f.extraPageSize < len(f.extra) {
+				end, more = off+f.extraPageSize, 1
+			}
+			reply(map[string]any{"measuregrps": f.extra[off:end], "more": more, "offset": end})
 			return
 		}
 		f.events = append(f.events, "measure")
