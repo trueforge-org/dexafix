@@ -1,6 +1,7 @@
 package bodybackend
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -120,7 +121,36 @@ func (s *Service) listScans(w http.ResponseWriter, r *http.Request, c bodyapi.Cl
 		storeError(w, err)
 		return
 	}
+	if err := s.fillRegionFat(r.Context(), c.Subject, scans, nil); err != nil {
+		storeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": orEmpty(scans), "next": nextString(next)})
+}
+
+// fillRegionFat gives the scans that lack the android or gynoid fat mass an estimate from the percentage
+// (see estimate.FillRegionFatMass). The share of the region comes from the user's own scans that have
+// both, so when all is nil and a scan needs it, they are read first. Nothing is stored.
+func (s *Service) fillRegionFat(ctx context.Context, userID int64, scans, all []models.DexaScan) error {
+	need := false
+	for i := range scans {
+		d := &scans[i]
+		if d.WeightKg != nil && ((d.AndroidFatPct != nil && d.AndroidFatMassKg == nil) || (d.GynoidFatPct != nil && d.GynoidFatMassKg == nil)) {
+			need = true
+			break
+		}
+	}
+	if !need {
+		return nil
+	}
+	if all == nil {
+		var err error
+		if all, err = s.store.ListDexaScans(ctx, userID); err != nil {
+			return err
+		}
+	}
+	estimate.FillRegionFatMass(scans, estimate.UserRegionShares(all, estimate.DefaultRegionShares))
+	return nil
 }
 
 func (s *Service) createScan(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
@@ -341,6 +371,10 @@ func (s *Service) exportHandler(w http.ResponseWriter, r *http.Request, c bodyap
 	var e bodyapi.Export
 	var err error
 	if e.DexaScans, err = s.store.ListDexaScans(r.Context(), c.Subject); err != nil {
+		storeError(w, err)
+		return
+	}
+	if err := s.fillRegionFat(r.Context(), c.Subject, e.DexaScans, e.DexaScans); err != nil {
 		storeError(w, err)
 		return
 	}

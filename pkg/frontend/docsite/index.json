@@ -1119,6 +1119,11 @@
               "level": 3
             },
             {
+              "id": "calibration-idea-vat",
+              "title": "13. Visceral fat from android fat",
+              "level": 3
+            },
+            {
               "id": "calibration-ideas-summary",
               "title": "Summary",
               "level": 2
@@ -1326,6 +1331,7 @@
     "calibration-idea-scan-error": "developer/calibration-ideas",
     "calibration-idea-slope": "developer/calibration-ideas",
     "calibration-idea-standardise": "developer/calibration-ideas",
+    "calibration-idea-vat": "developer/calibration-ideas",
     "calibration-ideas-summary": "developer/calibration-ideas",
     "data-export": "user/accounts-and-sign-in",
     "dexa-page": "user/scans-and-readings",

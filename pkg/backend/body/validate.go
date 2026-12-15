@@ -91,6 +91,8 @@ func validDexaScan(s *models.DexaScan) error {
 		valueRange{"z_score", s.ZScore, -20, 20},
 		valueRange{"android_fat_pct", s.AndroidFatPct, 0, 100},
 		valueRange{"gynoid_fat_pct", s.GynoidFatPct, 0, 100},
+		valueRange{"android_fat_mass_kg", s.AndroidFatMassKg, 0, 50},
+		valueRange{"gynoid_fat_mass_kg", s.GynoidFatMassKg, 0, 50},
 	)
 }
 

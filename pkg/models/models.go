@@ -300,8 +300,14 @@ type DexaScan struct {
 	ZScore            *float64  `json:"z_score,omitempty"`
 	AndroidFatPct     *float64  `json:"android_fat_pct,omitempty"`
 	GynoidFatPct      *float64  `json:"gynoid_fat_pct,omitempty"`
-	Notes             string    `json:"notes,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
+	// Fat mass of the android and gynoid regions, from the DEXA report.
+	AndroidFatMassKg *float64 `json:"android_fat_mass_kg,omitempty"`
+	GynoidFatMassKg  *float64 `json:"gynoid_fat_mass_kg,omitempty"`
+	// Set when the matching kg value was not entered but worked out from the percentage (never stored).
+	AndroidFatMassEstimated bool      `json:"android_fat_mass_estimated,omitempty"`
+	GynoidFatMassEstimated  bool      `json:"gynoid_fat_mass_estimated,omitempty"`
+	Notes                   string    `json:"notes,omitempty"`
+	CreatedAt               time.Time `json:"created_at"`
 }
 
 // AuditEvent records something security-relevant that happened: a sign-in, a change to an account,

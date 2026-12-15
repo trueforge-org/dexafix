@@ -65,6 +65,8 @@ var dexaFields = []field{
 	{"z_score", "Z-score", ""},
 	{"android_fat_pct", "Android fat", "%"},
 	{"gynoid_fat_pct", "Gynoid fat", "%"},
+	{"android_fat_mass_kg", "Android fat mass", "kg"},
+	{"gynoid_fat_mass_kg", "Gynoid fat mass", "kg"},
 }
 
 func scaleTargets(r *models.ScaleReading) []**float64 {
@@ -72,7 +74,7 @@ func scaleTargets(r *models.ScaleReading) []**float64 {
 }
 
 func dexaTargets(d *models.DexaScan) []**float64 {
-	return []**float64{&d.WeightKg, &d.FatRatioPct, &d.FatMassKg, &d.FatFreeMassKg, &d.LeanMassKg, &d.BoneMassKg, &d.VisceralFatMassKg, &d.BMDGCm2, &d.TScore, &d.ZScore, &d.AndroidFatPct, &d.GynoidFatPct}
+	return []**float64{&d.WeightKg, &d.FatRatioPct, &d.FatMassKg, &d.FatFreeMassKg, &d.LeanMassKg, &d.BoneMassKg, &d.VisceralFatMassKg, &d.BMDGCm2, &d.TScore, &d.ZScore, &d.AndroidFatPct, &d.GynoidFatPct, &d.AndroidFatMassKg, &d.GynoidFatMassKg}
 }
 
 func cells(targets []**float64) []string {

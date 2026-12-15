@@ -395,6 +395,52 @@ disagree on the change. So the backtest should also report:
 This should come first, because it decides whether any of the other ideas is
 better than today.
 
+### 13. Visceral fat from android fat {#calibration-idea-vat}
+
+Some DEXA machines report visceral fat (VAT) and some do not. A scan without it
+could get an estimate from the android region, which the scan always reports.
+The question is how good such an estimate can be.
+
+What the scan gives. Android fat is all the fat in the abdominal region, under
+the skin and around the organs. DEXA is a flat picture, so it cannot tell the two
+apart. GE (CoreScan) and Hologic (InnerCore) compute VAT by subtracting an
+estimate of the subcutaneous layer, which they read from the image (its
+thickness at the sides of the abdomen). Their formulas are not published. The
+totals alone do not hold that information.
+
+What the literature has. Two studies publish an equation that predicts MRI
+visceral fat from DEXA values:
+
+- Laddu et al. (source 15): VAT area (cm², one MRI slice at L4–L5) = 0.016 x
+  android fat mass (g) + 11.815. R² 0.57, standard error 10.7 cm², 70 people aged
+  11 to 25, GE Lunar Prodigy. Adding sex and weight raises R² to 0.63. The
+  coefficients were taken from a text extraction of the paper and must be checked
+  against the PDF before they are used.
+- Lee et al. (source 16): MRI visceral fat mass (g) = 0.136 x android fat % +
+  0.308 x waist (cm) - 0.428 x age (years) - 10.00. R² 0.72, 32 girls aged 9 to
+  13. The authors say the equation should not be used.
+
+No equation we found uses only android %, gynoid % and total fat, and none is
+validated in adults. The android/gynoid fat ratio is a proxy for central fat, not
+an amount. Android fat explains about 60 to 70 % of the variation in VAT at best.
+
+What the app does about it. The scan form takes android and gynoid fat mass in kg
+(`android_fat_mass_kg`, `gynoid_fat_mass_kg`), which is what such equations need.
+For a scan that has only the percentage, the body service works out an estimate
+when the scans are read (`estimate.FillRegionFatMass`, never stored, flagged with
+`android_fat_mass_estimated` and `gynoid_fat_mass_estimated`): weight x region
+share x percentage. The region share (how much the region weighs as a fraction of
+body weight) is the median over the user's own scans that have both the mass and
+the percentage. There is no default: we found no published source for it, and the
+GE and Hologic regions are drawn differently. Until one scan has the masses,
+nothing is estimated.
+
+What is not done. A VAT estimate itself is not implemented. With a share that
+is itself an estimate, an equation fitted on young people and an R² near 0.6, the
+result would look more certain than it is. It becomes worth building when
+there are several scans with both VAT and android mass from the same scanner to
+fit on (as in idea 10, per user), or an adult validation of an equation turns up.
+
 ## Summary {#calibration-ideas-summary}
 
 | Idea | Fixes | Effort | Needs | Expected gain |
@@ -411,6 +457,7 @@ better than today.
 | [10. Population priors](#calibration-idea-population) | too few scans | large | several users, sex | large for new users |
 | [11. Scan context](#calibration-idea-scan-context) | scanner changes | small, plus migration | user input | medium when a clinic changes |
 | [12. Measure change](#calibration-idea-evaluation) | blind spots of the backtest | small | nothing new | decides the rest |
+| [13. VAT from android fat](#calibration-idea-vat) | scans without VAT | medium | android mass, scans with VAT | small, weak evidence |
 
 A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
 2 and 5, which are cheap and need nothing new. Then 3 or 4 as the first
@@ -482,3 +529,11 @@ relied on in code.
     [PMC2266991](https://pmc.ncbi.nlm.nih.gov/articles/PMC2266991/). Also the
     basis of the NIDDK Body Weight Planner and of Hall's revision of Forbes'
     rule (*Br J Nutr*).
+15. Laddu DR et al. Predicting visceral adipose tissue by MRI using DXA and
+    anthropometry in adolescents and young adults. *Int J Body Compos Res*.
+    2012;10(4):93-100. [PMC4474487](https://pmc.ncbi.nlm.nih.gov/articles/PMC4474487/).
+    The coefficients above come from a text extraction; check them against the
+    PDF.
+16. Lee V et al. Estimation of visceral fat in 9- to 13-year-old girls using DXA
+    and anthropometry. *Obes Sci Pract*. 2018;4(5):437-447.
+    doi:10.1002/osp4.297, [PMC6180717](https://pmc.ncbi.nlm.nih.gov/articles/PMC6180717/).

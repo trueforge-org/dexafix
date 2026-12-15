@@ -19,7 +19,11 @@ Page: `/u/{id}/dexa`. A DEXA scan is your reference. A scan needs a date and at 
 | Z-score | `z_score` | standard deviations | Bone density compared with people of your age and sex. |
 | Android fat | `android_fat_pct` | % | Fat percentage of the android (abdominal) region. |
 | Gynoid fat | `gynoid_fat_pct` | % | Fat percentage of the gynoid (hip) region. With android fat it gives the A/G ratio. |
+| Android fat mass | `android_fat_mass_kg` | kg | Fat mass of the android region, as the DEXA report lists it. Stored and exported; not used in estimates. |
+| Gynoid fat mass | `gynoid_fat_mass_kg` | kg | Fat mass of the gynoid region, as the DEXA report lists it. Stored and exported; not used in estimates. |
 | Notes | `notes` | text | Up to 500 characters. |
+
+If a scan has the android or gynoid fat % and a weight but no fat mass for that region, the scan list and the export show an estimate of it, marked `android_fat_mass_estimated` or `gynoid_fat_mass_estimated` in the API. It is weight x region share x fat %, where the share is how much the region weighs compared with your body weight, taken from your own scans that have both the mass and the %. Until one of your scans has the masses, nothing is estimated. The estimate is never saved; enter the real value from your report to replace it.
 
 A scan only calibrates the scale when the scale has a reading of the same kind on the same day. Add your scale readings for the scan day (see [Calibration](03-estimates.md#calibration)). Deleting a scan removes its calibration.
 

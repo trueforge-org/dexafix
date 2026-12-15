@@ -229,6 +229,8 @@ type dexaValues struct {
 	ZScore            *float64 `json:"z_score,omitempty"`
 	AndroidFatPct     *float64 `json:"android_fat_pct,omitempty"`
 	GynoidFatPct      *float64 `json:"gynoid_fat_pct,omitempty"`
+	AndroidFatMassKg  *float64 `json:"android_fat_mass_kg,omitempty"`
+	GynoidFatMassKg   *float64 `json:"gynoid_fat_mass_kg,omitempty"`
 	Notes             string   `json:"notes,omitempty"`
 }
 

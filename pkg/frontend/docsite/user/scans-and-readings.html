@@ -90,6 +90,18 @@
 <td>Fat percentage of the gynoid (hip) region. With android fat it gives the A/G ratio.</td>
 </tr>
 <tr>
+<td>Android fat mass</td>
+<td><code>android_fat_mass_kg</code></td>
+<td>kg</td>
+<td>Fat mass of the android region, as the DEXA report lists it. Stored and exported; not used in estimates.</td>
+</tr>
+<tr>
+<td>Gynoid fat mass</td>
+<td><code>gynoid_fat_mass_kg</code></td>
+<td>kg</td>
+<td>Fat mass of the gynoid region, as the DEXA report lists it. Stored and exported; not used in estimates.</td>
+</tr>
+<tr>
 <td>Notes</td>
 <td><code>notes</code></td>
 <td>text</td>
@@ -97,6 +109,7 @@
 </tr>
 </tbody>
 </table></div>
+<p>If a scan has the android or gynoid fat % and a weight but no fat mass for that region, the scan list and the export show an estimate of it, marked <code>android_fat_mass_estimated</code> or <code>gynoid_fat_mass_estimated</code> in the API. It is weight x region share x fat %, where the share is how much the region weighs compared with your body weight, taken from your own scans that have both the mass and the %. Until one of your scans has the masses, nothing is estimated. The estimate is never saved; enter the real value from your report to replace it.</p>
 <p>A scan only calibrates the scale when the scale has a reading of the same kind on the same day. Add your scale readings for the scan day (see <a href="/docs/user/estimates#calibration">Calibration</a>). Deleting a scan removes its calibration.</p>
 <h3 id="auto-fill">Gray values (calculated while typing)</h3>
 <p>While you fill in a form, an empty field shows a gray value when it can be calculated from what you typed. Weight, body fat %, fat mass and fat-free mass calculate from each other: any two give the rest. On the DEXA form, lean mass + bone mass gives fat-free mass. A typed value is never replaced. Gray values are saved with the form unless you type something else. This needs JavaScript; without it the fields stay empty.</p>
