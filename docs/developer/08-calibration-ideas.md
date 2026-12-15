@@ -476,8 +476,9 @@ Per reading group:
 1. **One point per scan**: the scale's fat-free mass on the scan day and the factor
    found there, as today (DEXA's fat-free share of the weight over the scale's).
 2. **Fit a line through all the points**: `f(FFM) = a + b × FFM`, with each scan
-   weighted by its age (a half-life of about a year; the backtest sets it), so that
-   recent scans count more.
+   weighted by its age, with a half-life of twice the person's own average time
+   between scans (see [how much time matters](#calibration-idea-ffm-fit-time); the
+   backtest sets the factor 2), so that recent scans count more.
 3. **Shrink the slope `b` toward 0** when the scans' fat-free masses lie close
    together compared with the scale's day-to-day noise on it (about 0.5 to 1.5 kg).
    One scan gives exactly today's constant factor, and scans that barely differ
@@ -501,6 +502,144 @@ No rule is needed for scans that disagree. Two scans with almost the same
 fat-free mass but different factors are simply averaged by the line, by age. A scan
 far off the line is probably the outlier and is given less weight in the way of [idea 6](#calibration-idea-scan-error). The
 user is not warned: there is nothing they could do about it.
+
+#### How much time matters {#calibration-idea-ffm-fit-time}
+
+The weight of a scan is `0.5^(age / half-life)`. Scans come rarely, and not at the
+same pace for everyone: expect **between 0.5 and 3 scans a year**, so 4 months to 2
+years between points. (These are expectations, not measurements; the real
+distribution of the scans per user would replace them.) A fixed half-life then
+cannot suit all: one year is too short for a person scanned every two years (the
+previous scan would weigh 0.25, the fit hold hardly more than one scan, and the
+slope fall back to a constant), and two years is too long for a person scanned every
+four months (the fit would hold nine scans, nearly three years of them).
+
+So the half-life follows the person:
+
+```text
+mean gap  = (date of the last scan − date of the first scan) / (number of scans − 1)
+half-life = 2 × mean gap, but not less than 6 months and not more than 4 years
+```
+
+Because the half-life is a multiple of the gap, the weights come out the same at every
+rate (for evenly spaced scans, and between the floor and the ceiling). The previous
+scan weighs `0.5^(1/2) = 0.71` of the newest, the one before
+it 0.50, and the fit holds about 3.4 scans, whatever the pace. The factor of 2 is a
+choice, and the backtest sets it:
+
+| Half-life as a multiple of the mean gap | Previous scan weighs | Effective number of scans |
+| --- | --- | --- |
+| 1 × | 0.50 | 2.0 |
+| **2 ×** | **0.71** | **3.4** |
+| 3 × | 0.79 | 4.8 |
+
+In time, that is for the expected rates:
+
+| Scans a year | Mean gap | Half-life (2 ×) |
+| --- | --- | --- |
+| 0.5 | 24 months | 48 months (the ceiling) |
+| 1 | 12 months | 24 months |
+| 3 | 4 months | 8 months |
+
+What follows from it:
+
+- **Only the shape of the history counts, not the calendar.** The weights compare
+  scans with each other, so the age of the last scan changes nothing. A person who
+  has not been scanned for a year gets the same fit as one who was scanned
+  yesterday.
+- **With one scan there is no gap** and no weight: the factor is today's constant.
+- **With two scans the weights do not change the line** (two points fix it). They
+  only enter through the shrinkage of step 3 and from the third scan on.
+- **The floor of 6 months protects against a clinic that repeats a scan** a few
+  weeks apart. Without it, two such scans would make the mean gap, and the half-life
+  with it, very short, and the older scans would count for nothing. Scans that close
+  weigh about the same and average each other's error, as intended.
+- **The ceiling of 4 years** is for the person who was scanned twice, long ago. Their
+  scans keep weighing 0.5 or more.
+- **A mean is pulled by a cluster or by a long pause.** Five scans over two years
+  with two of them a week apart have a mean gap of 6 months, where the usual gap is
+  longer. A median of the gaps would not be pulled. It is a small thing to try in the
+  backtest.
+- **The time between scans is long compared with the weekly and monthly changes of
+  the body.** A line in fat-free mass does what time cannot: between two scans a year
+  apart it follows the body day by day, where the time blend can only follow the
+  calendar.
+
+#### Two scenarios {#calibration-idea-ffm-fit-scenarios}
+
+Both are made up to show how the method behaves, and the numbers are computed with
+the steps above (half-life twice the mean gap between scans, noise of the scale's
+fat-free mass 1 kg, a margin of 1 kg for the cap). They are not results of the backtest.
+
+**Scenario 1: three scans in 24 months, then a new bulk.** The person is scanned at
+month 0 (scale fat-free mass 60.0 kg, factor 1.02), month 12 (64.0 kg, 1.05) and
+month 24 (62.0 kg, 1.04), and "today" is month 30, after 6 months of gaining again.
+The mean gap is 12 months, so the half-life is 24 months and the weights, against the
+newest scan, are 0.50, 0.71 and 1. The line is `f = 1.0387 + 0.0050 × (FFM − 62.2)`,
+and its slope is 68 % of the unshrunk one. The factor each method gives for the day's
+scale value:
+
+| Month | Scale fat-free mass | Time blend (today) | Line in fat-free mass |
+| --- | --- | --- | --- |
+| 0 (scan) | 60.0 kg | 1.020 | 1.028 |
+| 3 | 61.8 kg | 1.025 | 1.037 |
+| 6 | 63.3 kg | 1.035 | 1.044 |
+| 12 (scan) | 64.0 kg | 1.050 | 1.048 |
+| 18 | 62.6 kg | 1.045 | 1.041 |
+| 24 (scan) | 62.0 kg | 1.040 | 1.038 |
+| 27 | 64.0 kg | 1.040 | 1.048 |
+| 30 (today) | 66.0 kg | 1.040 | 1.053 |
+
+```text
+factor
+1.055 |                                        L
+1.050 |            L   *   T               L
+1.045 |        L   T       L   T
+1.040 |                        L   *   *   T   T
+1.035 |    L   T
+1.030 |L
+1.025 |    T
+1.020 |T
+      +--------------------------------------------
+       0   3   6   9   12  15  18  21  24  27  30   month
+       T = time blend, L = line in fat-free mass, * = the same
+```
+
+What it shows:
+
+- **Between the scans, the line follows the body and the time blend follows the
+  calendar.** In the first 9 months the person gains 4 kg. The time blend climbs
+  slowly toward the second scan, the line climbs with the fat-free mass.
+- **The line does not touch each scan** (1.028 against 1.02 at month 0, 1.048
+  against 1.05 at month 12). Its error is 0.002 to 0.008 in factor, that is 0.1 to
+  0.5 kg of fat-free mass, which is the size of the 1 to 3 % precision error of a scan
+  itself.
+- **After the last scan the two part.** The time blend holds 1.040 while the person
+  goes from 62 to 66 kg. The line goes to 1.053 (held at its cap from 65 kg), which
+  makes 69.5 kg of corrected fat-free mass today against 68.6 kg with the held
+  factor, almost a kilo, and in the direction that the earlier scans point to (a
+  bigger body had a bigger factor).
+
+**Scenario 2: two scans in 24 months (the low end of the scan rate).** Scans at month 0
+(60.0 kg, 1.02) and month 24 (64.0 kg, 1.05), "today" at month 30. The mean gap is 24
+months, so the half-life is 48 months and the earlier scan weighs 0.71.
+
+| Month | Scale fat-free mass | Time blend (today) | Line in fat-free mass |
+| --- | --- | --- | --- |
+| 0 (scan) | 60.0 kg | 1.020 | 1.024 |
+| 6 | 62.0 kg | 1.025 | 1.036 |
+| 12 | 63.5 kg | 1.035 | 1.044 |
+| 18 | 63.0 kg | 1.045 | 1.041 |
+| 24 (scan) | 64.0 kg | 1.050 | 1.047 |
+| 30 (today) | 66.0 kg | 1.050 | 1.053 |
+
+With two scans the unshrunk line goes through both points whatever the weights, and
+the slope is then shrunk to 80 % because the scans are only 4 kg apart. The
+two methods differ by up to 0.011 in the middle (1 % of a fat-free mass of about
+63 kg, 0.7 kg) and hardly at all after the last scan (69.3 against 69.5 kg), since
+the cap holds the line at 65 kg and the slope is shallow. So with few
+scans, most of what the line brings is in the months between the scans, and the
+benefit after the last scan grows with the number of scans and the size of the change.
 
 #### Why this axis
 
