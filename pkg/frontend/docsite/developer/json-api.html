@@ -209,9 +209,19 @@ is a systolic or diastolic value, otherwise <code>temperature</code> when there 
 <li><code>method</code> is <code>device</code>, or <code>manual-entry</code> for a value typed into the Withings app.</li>
 <li><code>values</code> uses the keys in <a href="/docs/user/scans-and-readings#measurements">Measurements</a>, in real
 units. A type without a name there is kept under <code>withings_type_&lt;code&gt;</code> (with <code>_p&lt;n&gt;</code> for a body
-position), as Withings sent it. <code>raw</code> is the group as the source sent it, with every field and
-every measure, including undocumented ones such as <code>algo</code>, <code>fm</code> and <code>fw</code>, and is left out when it
-is larger than 16 KiB.</li>
+position), as Withings sent it. A value of a body segment is kept under a key that names the
+segment (<code>fat_mass_trunk_kg</code>, <code>muscle_mass_left_leg_kg</code>); measurements stored by an earlier
+version are renamed to these keys when the database is opened.</li>
+<li><code>meta</code> holds what the source says about each value, under the same keys as <code>values</code>: <code>algo</code> (the
+version of the algorithm that calculated it, four bytes in one number: 218300672 is 13.3.1.0),
+<code>fm</code> (an undocumented flag), <code>position</code>, <code>algo_params</code>, <code>app_platform</code> and <code>app_version</code>. A value
+without any of them has no entry. <code>device</code> is the device that made the measurement (<code>id</code>,
+<code>model</code>, <code>model_id</code>), <code>timezone</code> the one the source recorded and <code>attrib</code> its attribution code.
+The fields are described in <a href="/docs/developer/withings-api-notes">Withings API notes</a>. A scale reading
+carries <code>device</code> and the <code>meta</code> of its weight too.</li>
+<li><code>raw</code> is the group as the source sent it, with every field and every measure, including the
+undocumented ones, and is left out when it is larger than 16 KiB. <code>meta</code>, <code>device</code>, <code>timezone</code>
+and <code>attrib</code> are read from the whole group, so they are there when <code>raw</code> is not.</li>
 <li><code>(source, external_id)</code> is unique per user, so a repeated import replaces a measurement instead
 of adding one.</li>
 </ul>

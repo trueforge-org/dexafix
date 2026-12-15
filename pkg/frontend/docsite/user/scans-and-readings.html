@@ -286,8 +286,12 @@
 <td>kg</td>
 </tr>
 <tr>
-<td><code>fat_free_mass_segment</code>, <code>fat_mass_segment</code>, <code>muscle_mass_segment</code></td>
-<td>kg, with <code>_p&lt;n&gt;</code> for body segment n</td>
+<td><code>fat_free_mass_&lt;part&gt;_kg</code>, <code>fat_mass_&lt;part&gt;_kg</code>, <code>muscle_mass_&lt;part&gt;_kg</code></td>
+<td>kg, for the body part <code>right_arm</code>, <code>left_arm</code>, <code>left_leg</code>, <code>right_leg</code> or <code>trunk</code> (and <code>right_wrist</code>, <code>left_wrist</code>, <code>right_foot</code>, <code>left_foot</code>, <code>between_legs</code>, <code>left_side</code>, <code>right_side</code>, <code>left_hand</code>, <code>right_hand</code>); a position Withings gives no name is <code>&lt;type&gt;_segment_p&lt;n&gt;</code></td>
+</tr>
+<tr>
+<td><code>nerve_health_score_left_foot</code>, <code>nerve_health_score_right_foot</code>, <code>nerve_health_score_feet</code></td>
+<td>without a unit</td>
 </tr>
 <tr>
 <td><code>spo2_pct</code>, <code>spo2_meter_pct</code> (pulse oximeter)</td>
@@ -318,12 +322,12 @@
 <td>a type Withings returned that has no name here, as Withings sent it</td>
 </tr>
 <tr>
-<td><code>vascular_age</code>, <code>metabolic_age</code>, <code>afib_result</code>, <code>afib_ppg_result</code>, <code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code>, <code>nerve_health_score_feet</code>, <code>nerve_response_score</code>, <code>electrochemical_skin_conductance</code>, <code>basal_metabolic_rate</code></td>
+<td><code>vascular_age</code>, <code>metabolic_age</code>, <code>afib_result</code>, <code>afib_ppg_result</code>, <code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code>, <code>nerve_response_score</code>, <code>electrochemical_skin_conductance</code>, <code>basal_metabolic_rate</code></td>
 <td>as Withings reports them, without a unit</td>
 </tr>
 </tbody>
 </table></div>
-<p>The body composition keys of the scale readings (<code>weight_kg</code>, <code>fat_ratio_pct</code>, ...) are kept too. The <code>raw</code> field holds the group as Withings sent it, with every field, including the ones Withings does not document.</p>
+<p>The body composition keys of the scale readings (<code>weight_kg</code>, <code>fat_ratio_pct</code>, ...) are kept too. The <code>raw</code> field holds the group as Withings sent it, with every field, including the ones Withings does not document. Next to each value DexaFix keeps what Withings says about it (<code>meta</code>: the version of the algorithm that calculated it, the <code>fm</code> flag, the body position) and the <code>device</code> that made it. All of this is described in <a href="/docs/developer/withings-api-notes">Withings API notes</a>.</p>
 <h3 id="blood-pressure-page">Blood pressure</h3>
 <p>Page: <code>/u/{id}/blood-pressure</code>. Lists the measurements of kind <code>blood_pressure</code>, newest first, 100 per page with <strong>Older</strong> and <strong>Newer</strong> links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. <strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back.</p>
 <h3 id="temperature-page">Temperature</h3>

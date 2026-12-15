@@ -147,10 +147,16 @@ history is treated as several **eras**, each with its own fit.
   starts (the series that stepped, from what to what, and whether the inputs held) and a fit of its
   own.
 
-Not done: merging eras whose coefficients agree again (a change that was undone), and using
-`model` or `deviceid` of the raw group as extra evidence for a boundary. A re-import that changes
-stored readings (counted as updates by `pkg/backend/body/reconcile.go`) is also a signal that is not
-used yet.
+- **Known changes.** Each reading carries its scale model and the version of the algorithm that
+  calculated its composition (see [Withings API notes](09-withings-api-notes.md#algo-a-version-number-in-four-bytes)).
+  The month in which the scale or the version with most readings differs from the month before
+  starts an era whatever the numbers say, and the month rows show the scales, versions and `fm`
+  values. Readings of two scales in one month are still fitted together: models per scale are not
+  built.
+
+Not done: merging eras whose coefficients agree again (a change that was undone). A re-import that
+changes stored readings (counted as updates by `pkg/backend/body/reconcile.go`) is also a signal
+that is not used yet.
 
 ### Step 4: validate the model (proposed)
 
@@ -168,15 +174,15 @@ the user's default athlete mode in DexaFix, not the mode the scale used.
 
 The public API does not say which mode a reading was taken in: no field of a getmeas group or measure
 is documented for it, and no user or device call returns the setting. Each measure does carry the
-undocumented fields `algo`, `fm` and `fw`, which client libraries mark as deprecated. They might
-encode the formula. DexaFix already keeps them, in the raw group of each measurement, and a user can
-read them on their [Withings details](../user/04-withings-and-strength-level.md#withings-details)
-page.
+undocumented fields `algo` and `fm`. `algo` is the version of the algorithm (see
+[Withings API notes](09-withings-api-notes.md)), which says nothing about the mode; `fm` takes the
+values 3, 131, 4 and 0 and might encode it. DexaFix keeps both with each value, and a user can read
+them on their [Withings details](../user/04-withings-and-strength-level.md#withings-details) page.
 
 So, in this order:
 
 1. **Experiment.** A user switches athlete mode on for a few days, then off, and imports again. An
-   aggregate check of `algo`, `fm` and `fw` per day shows whether any of them follows the mode.
+   aggregate check of `fm` per day (the admin page shows it per month) shows whether it follows the mode.
 2. **If one does,** the Withings worker reads it and sets the athlete mode of each imported reading.
    The user's default is then used only when the field is missing.
 3. **If none does,** the mode is inferred from the user's own history: the eras of the admin page
@@ -232,7 +238,7 @@ How it is built:
 
 ## Next steps
 
-1. Merge eras whose coefficients agree again, and use the device model of the raw group as evidence.
+1. Merge eras whose coefficients agree again.
 2. Validate: the residual per era against the rounding, and months held out.
 3. The athlete-mode experiment, then reading or inferring the mode.
 4. Compare the fitted constants between users, without pooling their readings.

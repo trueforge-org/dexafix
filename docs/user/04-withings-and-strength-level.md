@@ -72,9 +72,16 @@ one day. It replaces that day's Withings data:
 ### Withings details {#withings-details}
 
 The Withings details page shows each measurement Withings sent, newest first: when it was taken,
-its kind and method, every value under its key, and the raw group as Withings sent it. The raw
-group includes the fields Withings does not document, such as `algo`, `fm` and `fw` on each value
-and the device model. It is meant for looking into how Withings calculates its numbers.
+its kind, method and device, every value with its name, its key and what Withings says about it
+(the version of the algorithm that calculated it, the `fm` flag and the body position), and the raw
+group as Withings sent it. The raw group includes the fields Withings does not document, such as
+`algo` and `fm` on each value and the device model. Above the list are the devices Withings says are
+linked to your account, with their battery and the dates they last connected. A device that was
+unlinked stays in the list with the date it was last listed. It is meant for looking into how
+Withings calculates its numbers.
+
+To list the devices DexaFix asks Withings for one more permission when you link your account. If you
+linked it before, the list stays empty until you link it again; nothing else changes.
 
 An administrator first allows the details for your account. Then **Switch on Withings details**
 under Withings in Settings turns them on, and **Open Withings details** opens the page. Switching

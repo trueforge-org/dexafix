@@ -1119,6 +1119,77 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "withings-api-notes",
+          "title": "Withings API notes",
+          "toc": [
+            {
+              "id": "sources-and-how-far-to-trust-them",
+              "title": "Sources and how far to trust them",
+              "level": 2
+            },
+            {
+              "id": "what-dexafix-asks-for",
+              "title": "What DexaFix asks for",
+              "level": 2
+            },
+            {
+              "id": "a-measure-group",
+              "title": "A measure group",
+              "level": 2
+            },
+            {
+              "id": "attrib",
+              "title": "attrib",
+              "level": 3
+            },
+            {
+              "id": "a-measure",
+              "title": "A measure",
+              "level": 2
+            },
+            {
+              "id": "algo-a-version-number-in-four-bytes",
+              "title": "algo: a version number in four bytes",
+              "level": 3
+            },
+            {
+              "id": "fm",
+              "title": "fm",
+              "level": 3
+            },
+            {
+              "id": "algo-params",
+              "title": "algo_params",
+              "level": 3
+            },
+            {
+              "id": "apppfmid-and-appliver",
+              "title": "apppfmid and appliver",
+              "level": 3
+            },
+            {
+              "id": "positions",
+              "title": "Positions",
+              "level": 2
+            },
+            {
+              "id": "measure-types",
+              "title": "Measure types",
+              "level": 2
+            },
+            {
+              "id": "devices",
+              "title": "Devices",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
         }
       ]
     }

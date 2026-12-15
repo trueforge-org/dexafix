@@ -155,9 +155,19 @@ and `other`; another value is a 400.
 - `method` is `device`, or `manual-entry` for a value typed into the Withings app.
 - `values` uses the keys in [Measurements](../user/06-scans-and-readings.md#measurements), in real
   units. A type without a name there is kept under `withings_type_<code>` (with `_p<n>` for a body
-  position), as Withings sent it. `raw` is the group as the source sent it, with every field and
-  every measure, including undocumented ones such as `algo`, `fm` and `fw`, and is left out when it
-  is larger than 16 KiB.
+  position), as Withings sent it. A value of a body segment is kept under a key that names the
+  segment (`fat_mass_trunk_kg`, `muscle_mass_left_leg_kg`); measurements stored by an earlier
+  version are renamed to these keys when the database is opened.
+- `meta` holds what the source says about each value, under the same keys as `values`: `algo` (the
+  version of the algorithm that calculated it, four bytes in one number: 218300672 is 13.3.1.0),
+  `fm` (an undocumented flag), `position`, `algo_params`, `app_platform` and `app_version`. A value
+  without any of them has no entry. `device` is the device that made the measurement (`id`,
+  `model`, `model_id`), `timezone` the one the source recorded and `attrib` its attribution code.
+  The fields are described in [Withings API notes](09-withings-api-notes.md). A scale reading
+  carries `device` and the `meta` of its weight too.
+- `raw` is the group as the source sent it, with every field and every measure, including the
+  undocumented ones, and is left out when it is larger than 16 KiB. `meta`, `device`, `timezone`
+  and `attrib` are read from the whole group, so they are there when `raw` is not.
 - `(source, external_id)` is unique per user, so a repeated import replaces a measurement instead
   of adding one.
 

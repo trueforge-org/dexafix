@@ -72,9 +72,12 @@ closest thing to an input. Fat-free mass (5), fat mass (8), fat % (6), muscle (7
 formulas, and the API does not say which mode a reading was taken in.
 
 **Where the values live.** A reading's scale fields are a `models.ScaleReading`; every value a
-Withings group returns, plus the raw group with its undocumented fields (`algo`, `fm`, `fw`), is a
-`models.Measurement` (`Values` by key, `Raw`). Both are in the body service, encrypted with the body
-key. The height, the sex and the birth date are on the user in the main store (sealed except the
+Withings group returns is a `models.Measurement`: `Values` by key, the metadata of each value in
+`Meta` (the version of the algorithm that calculated it, the undocumented `fm` flag, the body
+position, the relaying app), the `Device` and `Raw`, the group as sent. A reading carries its `Device`
+and the `Meta` of its weight. The devices Withings lists are `models.Device`. All of it is in the body
+service, encrypted with the body key. What each Withings field means, and what is only observed, is in
+`docs/developer/09-withings-api-notes.md`. The height, the sex and the birth date are on the user in the main store (sealed except the
 height). DEXA scans are `models.DexaScan`, also in the body service.
 
 | Topic | What it is | Code | Document | Status |

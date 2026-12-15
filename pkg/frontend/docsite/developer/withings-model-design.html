@@ -197,26 +197,41 @@ Robust fitting (Huber loss) and the comparison of the forms by BIC are not done 
 <p>Withings changes its formulas with firmware and app updates, and a person changes their mode. The
 history is treated as several <strong>eras</strong>, each with its own fit.</p>
 <ul>
-<li><strong>Steps.</strong> A value of a month is marked when it differs from the month before by more than 4
+<li>
+<p><strong>Steps.</strong> A value of a month is marked when it differs from the month before by more than 4
 combined standard errors. Both months need at least 5 readings. The standard deviation of a ratio
 is never taken below what the API's rounding allows, so a perfectly regular ratio does not make
-every wobble a step.</li>
-<li><strong>Boundaries.</strong> A binary segmentation with a BIC-style penalty (9 + 2 ln m, over m months) runs on
+every wobble a step.</p>
+</li>
+<li>
+<p><strong>Boundaries.</strong> A binary segmentation with a BIC-style penalty (9 + 2 ln m, over m months) runs on
 the monthly series of bone / FFM, total water / FFM and the mean residual of the all-months fit. Each
 month is weighted by its standard error. A segment is at least 2 months. Cuts of different series
-within a month of each other are one boundary.</li>
-<li><strong>Formula change or body change.</strong> A body change moves the inputs and the outputs together, along
+within a month of each other are one boundary.</p>
+</li>
+<li>
+<p><strong>Formula change or body change.</strong> A body change moves the inputs and the outputs together, along
 the same model. A formula change moves the outputs while the inputs stay. So at each boundary the
 total water / weight ratio before and after is compared: if it stepped too, the boundary is a change
-of body and starts no era; if not, it is a change of formula.</li>
-<li><strong>Eras.</strong> The formula boundaries cut the months into eras. Each has a start, an end, the reason it
+of body and starts no era; if not, it is a change of formula.</p>
+</li>
+<li>
+<p><strong>Eras.</strong> The formula boundaries cut the months into eras. Each has a start, an end, the reason it
 starts (the series that stepped, from what to what, and whether the inputs held) and a fit of its
-own.</li>
+own.</p>
+</li>
+<li>
+<p><strong>Known changes.</strong> Each reading carries its scale model and the version of the algorithm that
+calculated its composition (see <a href="/docs/developer/withings-api-notes#algo-a-version-number-in-four-bytes">Withings API notes</a>).
+The month in which the scale or the version with most readings differs from the month before
+starts an era whatever the numbers say, and the month rows show the scales, versions and <code>fm</code>
+values. Readings of two scales in one month are still fitted together: models per scale are not
+built.</p>
+</li>
 </ul>
-<p>Not done: merging eras whose coefficients agree again (a change that was undone), and using
-<code>model</code> or <code>deviceid</code> of the raw group as extra evidence for a boundary. A re-import that changes
-stored readings (counted as updates by <code>pkg/backend/body/reconcile.go</code>) is also a signal that is not
-used yet.</p>
+<p>Not done: merging eras whose coefficients agree again (a change that was undone). A re-import that
+changes stored readings (counted as updates by <code>pkg/backend/body/reconcile.go</code>) is also a signal
+that is not used yet.</p>
 <h3 id="step-4-validate-the-model-proposed">Step 4: validate the model (proposed)</h3>
 <p>A model is trusted when it reproduces the scale: the residual is at the level of the API's rounding
 (1 g in kg units gives 0.01 kg of FFM), months held out of the fit are predicted at that level, and
@@ -229,14 +244,14 @@ formulas. It takes effect after two or three weigh-ins or 24 hours. Today every 
 the user's default athlete mode in DexaFix, not the mode the scale used.</p>
 <p>The public API does not say which mode a reading was taken in: no field of a getmeas group or measure
 is documented for it, and no user or device call returns the setting. Each measure does carry the
-undocumented fields <code>algo</code>, <code>fm</code> and <code>fw</code>, which client libraries mark as deprecated. They might
-encode the formula. DexaFix already keeps them, in the raw group of each measurement, and a user can
-read them on their <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a>
-page.</p>
+undocumented fields <code>algo</code> and <code>fm</code>. <code>algo</code> is the version of the algorithm (see
+<a href="/docs/developer/withings-api-notes">Withings API notes</a>), which says nothing about the mode; <code>fm</code> takes the
+values 3, 131, 4 and 0 and might encode it. DexaFix keeps both with each value, and a user can read
+them on their <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a> page.</p>
 <p>So, in this order:</p>
 <ol>
 <li><strong>Experiment.</strong> A user switches athlete mode on for a few days, then off, and imports again. An
-aggregate check of <code>algo</code>, <code>fm</code> and <code>fw</code> per day shows whether any of them follows the mode.</li>
+aggregate check of <code>fm</code> per day (the admin page shows it per month) shows whether it follows the mode.</li>
 <li><strong>If one does,</strong> the Withings worker reads it and sets the athlete mode of each imported reading.
 The user's default is then used only when the field is missing.</li>
 <li><strong>If none does,</strong> the mode is inferred from the user's own history: the eras of the admin page
@@ -289,7 +304,7 @@ than a pooled one would be. That is the price of not pooling.</li>
 </ul>
 <h2 id="next-steps">Next steps</h2>
 <ol>
-<li>Merge eras whose coefficients agree again, and use the device model of the raw group as evidence.</li>
+<li>Merge eras whose coefficients agree again.</li>
 <li>Validate: the residual per era against the rounding, and months held out.</li>
 <li>The athlete-mode experiment, then reading or inferring the mode.</li>
 <li>Compare the fitted constants between users, without pooling their readings.</li>

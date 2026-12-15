@@ -22,6 +22,8 @@ model](07-withings-model-design.md) (which algorithm calculated a value, and on 
 | --- | --- | --- |
 | `POST /v2/oauth2` `action=requesttoken` | linking the account and renewing the tokens | a refresh token works once; the worker hands the new pair to the backend before using it |
 | `POST /measure` `action=getmeas` `category=1` | every real measurement | no `meastype` filter, so every single-value type Withings has is returned; paged with `offset` while `more` is set; `category=2` (goals) is never asked for |
+| `POST /measure` `action=getmeas` `category=1` `meastypes=229` | the raw skin conductance of the Body Scan | a second request in the same period, merged into the groups of the first by `grpid`. It is extra: when it fails the import goes on without it |
+| `POST /v2/user` `action=getdevice` | the devices linked to the account | extra as well; see [Devices](#devices) |
 
 Not fetched, on purpose: ECG recordings and other waveforms (Heart v2), activity and sleep. They are
 not scale data, and the ECG signal is large.
@@ -47,7 +49,9 @@ their own a moment after the weigh-in.
 
 The device models seen, with their `modelid`: Body Scan 10, Body+ 13, ScanWatch 2 94, Withings Blood
 Pressure Monitor V2 42, iOS step tracker 1051, HealthKit step iPhone tracker 1057. Each model came
-from one hashed device id.
+from one hashed device id. The OpenAPI model list agrees with all of these except one: it gives
+Body+ the number 5 and does not list 13. Withings sent 13 with the name Body+ in 681 groups, so a
+number is not a safe way to tell the scales apart; DexaFix uses the model name.
 
 ### `attrib`
 
@@ -165,13 +169,32 @@ Types the export contained: 1, 4, 5, 6, 8, 9, 10, 11, 54, 76, 77, 88, 91, 123, 1
 | --- | --- | --- | --- |
 | 158, 159 | `nerve_health_score_left_foot`, `nerve_health_score_right_foot` | documented on the Body Scan page, absent from the OpenAPI list | the nerve health score of one foot. 290 groups. Range 18 to 99 |
 | 167 | `nerve_health_score_feet` | documented | the OpenAPI list says "Nerve Health Score Conductance 2 electrodes Feet", the Body Scan page says the highest score of the two feet. **In the export it is neither the larger of 158 and 159 nor their mean exactly**: it is on average 0.29 above the mean, with a spread of 1.5, and below the larger of the two by 2.2 on average. Treat it as its own value |
-| 229 | `electrochemical_skin_conductance` | documented | the raw conductance behind the nerve health scores. **Not returned by `getmeas` in the export** (none of 2,132 groups) |
+| 229 | `electrochemical_skin_conductance` | documented | the raw conductance behind the nerve health scores. **Not returned by `getmeas` without a type filter in the export** (none of 2,132 groups). DexaFix therefore asks for it by type in a second request (`meastypes=229`). Whether Withings returns anything for it to this application is not known yet: the request is harmless when it returns nothing |
 | 130 | `afib_result` | documented | the documented result is 0 negative, 1 positive, 2 inconclusive. **The export shows other codes**: 9 (165 times), 10 (124), 0 (14), 2 (4), 7 (2), 5 (1) and -2 (2), on the Body Scan (289 groups), the ScanWatch 2 (21) and two groups without a model. So the list is not complete; keep the number |
 | 135 to 138 | `qrs_interval`, `pr_interval`, `qt_interval`, `qtc_interval` | documented | ECG intervals; Withings does not give the unit (milliseconds is the convention). 16 groups |
 | 91, 155 | `pulse_wave_velocity_m_s`, `vascular_age` | documented | arrive as their own group beside the weigh-in on the Body Scan (`attrib` 8) |
 | 226, 227 | `basal_metabolic_rate`, `metabolic_age` | documented | calculated; the BMR has no unit in the API |
 | 168, 169 | `extracellular_water_kg`, `intracellular_water_kg` | documented | with the total (77) they are the nearest thing to the impedance the API gives |
 | 123 | `vo2_max_ml_min_kg` | documented | from the ScanWatch and the phone trackers; 16 groups |
+
+## Devices
+
+`getdevice` (documented) returns the devices linked to the account now: `type` (Scale, Activity
+Tracker, Blood Pressure Monitor, ...), `model` and `model_id`, `battery` (high above 75 %, medium above
+30 %, else low), `deviceid` and `hash_deviceid`, `timezone`, and `first_session_date` and
+`last_session_date` (when the device first and last connected). `fw` (firmware) is documented for
+advanced partners only, so an ordinary application probably gets none; DexaFix keeps it when it comes.
+
+`getdevice` needs the OAuth scope `user.info`. The Withings reference does not name the scope for
+this call; third-party descriptions say `user.info`, so DexaFix asks for `user.metrics,user.info`
+when an account is linked. An account linked before that has only `user.metrics`: the request fails,
+the import goes on, and the devices appear after the account is linked again. This has not been
+tried against a live account yet.
+
+DexaFix keeps the devices in the body service (`models.Device`, table `devices`). A measurement
+points to its device by `hash_deviceid`, which is `device.id` of the measurement and `external_id` of
+the device, so the two can be joined. Withings lists only linked devices: a device that was unlinked
+stays, with the date of the last import that listed it.
 
 ## Open questions
 
@@ -181,8 +204,8 @@ Types the export contained: 1, 4, 5, 6, 8, 9, 10, 11, 54, 76, 77, 88, 91, 123, 1
 - Why `getmeas` does not return type 229 for this account, and whether it appears when asked for by
   type (`meastypes=229`).
 - Whether `algo_params` ever holds anything else.
-- Whether the `afib_result` codes 9 and 10 mean "normal sinus rhythm" and "not enough signal", or
-  something else.
+- What the `afib_result` codes 9 and 10 mean, and whether `getdevice` answers for an ordinary
+  application (and whether it reports firmware).
 
 Each of these is answered by more data, not by more code: when you have an answer, change this page
 and the label that depends on it.

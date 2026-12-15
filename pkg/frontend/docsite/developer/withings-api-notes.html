@@ -1,0 +1,431 @@
+<h1 id="withings-api-notes">Withings API notes</h1>
+<p>Status: reference. This page records what DexaFix knows about the data the Withings API returns, what
+is <strong>documented</strong> by Withings and what we only <strong>observed</strong>, and where DexaFix keeps each piece. It
+exists because Withings leaves several fields undocumented that matter for <a href="/docs/developer/withings-model-design">the Withings
+model</a> (which algorithm calculated a value, and on which device).</p>
+<h2 id="sources-and-how-far-to-trust-them">Sources and how far to trust them</h2>
+<ul>
+<li><strong>Documented</strong> means it is in Withings' public reference: the OpenAPI description
+(<code>developer.withings.com/openapi.yaml</code>) or the page <em>All available health data</em> for the Body Scan
+(<code>developer.withings.com/developer-guide/v3/integration-guide/onsite-mode/data-api/all-available-health-data-body-scan/</code>).</li>
+<li><strong>Observed</strong> means we saw it in a real export of one account: 2,132 measure groups from February 2023
+to December 2026, made by a Body+, a Body Scan, a ScanWatch 2, a blood pressure monitor and two phone
+step trackers. One account is not every account: an observation says what happened there, not what
+Withings promises. Counts below are from that export.</li>
+<li>Nothing on this page was confirmed by Withings. Where two readings are possible, both are named.</li>
+</ul>
+<h2 id="what-dexafix-asks-for">What DexaFix asks for</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Used for</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /v2/oauth2</code> <code>action=requesttoken</code></td>
+<td>linking the account and renewing the tokens</td>
+<td>a refresh token works once; the worker hands the new pair to the backend before using it</td>
+</tr>
+<tr>
+<td><code>POST /measure</code> <code>action=getmeas</code> <code>category=1</code></td>
+<td>every real measurement</td>
+<td>no <code>meastype</code> filter, so every single-value type Withings has is returned; paged with <code>offset</code> while <code>more</code> is set; <code>category=2</code> (goals) is never asked for</td>
+</tr>
+<tr>
+<td><code>POST /measure</code> <code>action=getmeas</code> <code>category=1</code> <code>meastypes=229</code></td>
+<td>the raw skin conductance of the Body Scan</td>
+<td>a second request in the same period, merged into the groups of the first by <code>grpid</code>. It is extra: when it fails the import goes on without it</td>
+</tr>
+<tr>
+<td><code>POST /v2/user</code> <code>action=getdevice</code></td>
+<td>the devices linked to the account</td>
+<td>extra as well; see <a href="#devices">Devices</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Not fetched, on purpose: ECG recordings and other waveforms (Heart v2), activity and sleep. They are
+not scale data, and the ECG signal is large.</p>
+<h2 id="a-measure-group">A measure group</h2>
+<p><code>getmeas</code> returns groups (<code>measuregrps</code>). One weigh-in is one group; a blood pressure reading is one
+group; the Body Scan sends its vascular values (pulse wave velocity, vascular age) as a group of
+their own a moment after the weigh-in.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Status</th>
+<th>Meaning</th>
+<th>Kept by DexaFix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>grpid</code></td>
+<td>documented</td>
+<td>id of the group</td>
+<td><code>external_id</code> of the measurement and the scale reading</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td>documented</td>
+<td>when it was measured (Unix time)</td>
+<td><code>measured_at</code></td>
+</tr>
+<tr>
+<td><code>created</code>, <code>modified</code></td>
+<td>documented</td>
+<td>when Withings received and last changed it (Unix time)</td>
+<td><code>raw</code> only</td>
+</tr>
+<tr>
+<td><code>category</code></td>
+<td>documented</td>
+<td>1 real measurement, 2 goal</td>
+<td>goals are skipped</td>
+</tr>
+<tr>
+<td><code>attrib</code></td>
+<td>documented</td>
+<td>how the group was captured and attributed</td>
+<td><code>attrib</code> of the measurement; see below</td>
+</tr>
+<tr>
+<td><code>deviceid</code>, <code>hash_deviceid</code></td>
+<td>documented</td>
+<td>hashed id of the device. Always equal in the export</td>
+<td><code>device.id</code></td>
+</tr>
+<tr>
+<td><code>model</code>, <code>modelid</code></td>
+<td>documented</td>
+<td>device model name and numeric id; both <code>null</code> for 46 groups</td>
+<td><code>device.model</code>, <code>device.model_id</code></td>
+</tr>
+<tr>
+<td><code>timezone</code></td>
+<td>documented</td>
+<td>the time zone of the device; <code>null</code> in 928 groups</td>
+<td><code>timezone</code></td>
+</tr>
+<tr>
+<td><code>comment</code></td>
+<td>documented</td>
+<td>free text; <code>null</code> in every group</td>
+<td><code>raw</code> only</td>
+</tr>
+<tr>
+<td><code>is_inconclusive</code></td>
+<td>observed</td>
+<td>only on 23 groups that hold ECG-derived values (13 true, 10 false)</td>
+<td><code>raw</code> only</td>
+</tr>
+</tbody>
+</table></div>
+<p>The device models seen, with their <code>modelid</code>: Body Scan 10, Body+ 13, ScanWatch 2 94, Withings Blood
+Pressure Monitor V2 42, iOS step tracker 1051, HealthKit step iPhone tracker 1057. Each model came
+from one hashed device id. The OpenAPI model list agrees with all of these except one: it gives
+Body+ the number 5 and does not list 13. Withings sent 13 with the name Body+ in 681 groups, so a
+number is not a safe way to tell the scales apart; DexaFix uses the model name.</p>
+<h3 id="attrib"><code>attrib</code></h3>
+<p>Documented values are not repeated here. In the export: 0 on 1,842 groups (a device measured it), 2 on
+7 (typed into the app), 5 on 6 (blood pressure monitor and one without a model), and <strong>8 on 277 Body
+Scan groups, which are exactly the groups with pulse wave velocity and vascular age</strong>. 8 is not in the
+list Withings documents; our guess is that it marks the vascular sub-measurement of a weigh-in. DexaFix
+treats 0 and 8 alike. It skips group attribution 1 (the measurement may belong to another person) and
+counts 2 and 4 as typed in.</p>
+<h2 id="a-measure">A measure</h2>
+<p>Each group holds <code>measures</code>; each measure is one value.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>value</code>, <code>unit</code></td>
+<td>documented</td>
+<td>the real value is <code>value × 10^unit</code> (<code>unit</code> is an exponent, not a unit of measure)</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td>documented</td>
+<td>what was measured, the <em>meastype</em>; see <a href="#measure-types">the types</a></td>
+</tr>
+<tr>
+<td><code>position</code></td>
+<td>documented</td>
+<td>the body position the value belongs to; see <a href="#positions">the positions</a></td>
+</tr>
+<tr>
+<td><code>algo</code></td>
+<td>observed</td>
+<td>the version of the algorithm that calculated the value; see below</td>
+</tr>
+<tr>
+<td><code>fm</code></td>
+<td>observed</td>
+<td>a flag field; <strong>meaning unknown</strong>; see below</td>
+</tr>
+<tr>
+<td><code>algo_params</code></td>
+<td>observed</td>
+<td>settings of the algorithm</td>
+</tr>
+<tr>
+<td><code>apppfmid</code>, <code>appliver</code></td>
+<td>observed</td>
+<td>the app that relayed a Bluetooth measurement</td>
+</tr>
+</tbody>
+</table></div>
+<p>The undocumented fields (<code>algo</code>, <code>fm</code>, <code>algo_params</code>, <code>apppfmid</code>, <code>appliver</code>) are what DexaFix keeps next
+to each value as <code>meta</code>. A value that has none of them has no entry in <code>meta</code>.</p>
+<h3 id="algo-a-version-number-in-four-bytes"><code>algo</code>: a version number in four bytes</h3>
+<p><code>algo</code> is a 32-bit number. Read as four bytes, highest first, it is a dotted version:
+<code>218300672 = 0x0D030100 = 13.3.1.0</code>. <code>models.AlgoVersion</code> does this. It is <code>0</code> (or absent) for what a
+person typed in and for values the server derives (the Body+ sends fat-free mass and fat ratio with no
+<code>algo</code>). Seen in the export, with the first and last day each was in use:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Values</th>
+<th>Version</th>
+<th>First day</th>
+<th>Last day</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body+</td>
+<td>weight, composition</td>
+<td><code>0.0.0.3</code></td>
+<td>2023-02-28</td>
+<td>2025-07-20</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>weight, composition, segments, water, BMR</td>
+<td><code>13.3.0.0</code></td>
+<td>2025-07-20</td>
+<td>2026-01-23</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>the same</td>
+<td><code>13.3.1.0</code></td>
+<td>2026-01-25</td>
+<td>(still in use)</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>heart rate, AFib result</td>
+<td><code>1.6.1.2</code></td>
+<td>2025-07-20</td>
+<td>2026-01-23</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>heart rate, AFib result</td>
+<td><code>1.6.3.0</code></td>
+<td>2026-01-25</td>
+<td>(still in use)</td>
+</tr>
+<tr>
+<td>ScanWatch 2</td>
+<td>heart rate</td>
+<td><code>1.2.4.1</code>, <code>1.6.3.0</code></td>
+<td>2023-10-21</td>
+<td>2026-07-25</td>
+</tr>
+<tr>
+<td>ScanWatch 2</td>
+<td>heart rate (earlier)</td>
+<td><code>17.1.0.1</code> to <code>17.1.0.5</code></td>
+<td>2023-10-21</td>
+<td>2025-02-28</td>
+</tr>
+<tr>
+<td>ScanWatch 2, step trackers</td>
+<td>VO2 max</td>
+<td><code>0.0.235.42</code></td>
+<td>2023-10-25</td>
+<td>2026-05-26</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two things follow. The Body Scan's body-composition algorithm changed once, between 2026-01-23 and
+2026-01-25, and its heart-rate algorithm changed on the same days, so a firmware update is the likely
+cause. The Body+ never changed its algorithm in the two and a half years it was used. A formula change
+that the statistics of <a href="/docs/developer/withings-model-design">the Withings model</a> find can therefore be
+checked against the version, and a version change can be taken as a boundary without any statistics.
+Whether a version change changes the <em>numbers</em> is a question for that model.</p>
+<h3 id="fm"><code>fm</code></h3>
+<p>Values seen on weight and composition values: 3, 131, 4 and 0. 131 is 3 with the top bit (128) set. By
+device and year:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>2023</th>
+<th>2024</th>
+<th>2025</th>
+<th>2026</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body+</td>
+<td>3 (240), 4 (8)</td>
+<td>0 (3), 3 (144), 131 (151)</td>
+<td>0 (7), 131 (128)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>none</td>
+<td>none</td>
+<td>131 (82)</td>
+<td>0 (4), 3 (30), 131 (190)</td>
+</tr>
+</tbody>
+</table></div>
+<p>What we ruled out: it does not follow how the measurement reached Withings. The delay between measuring
+and Withings receiving it (<code>created − date</code>) is the same for 3 and for 131 (median 31 s and 29 s on the
+Body+; 77 s for both on the Body Scan). The owner does not recall a setting that changed at the times it
+changed. It may be the athlete mode, a profile setting or an internal state; no one has tested it. The
+experiment in <a href="/docs/developer/withings-model-design#athlete-mode">the Withings model design</a> would settle it.
+Until then <code>fm</code> is kept and shown as a number, and nothing uses it.</p>
+<h3 id="algo-params"><code>algo_params</code></h3>
+<p>Only seen as <code>{&quot;1&quot;: 0}</code>, on heart rate (type 11) and AFib result (type 130) values of the Body Scan and
+the ScanWatch, together with an <code>algo</code> of <code>1.x.x.x</code>. The meaning of the key is unknown.</p>
+<h3 id="apppfmid-and-appliver"><code>apppfmid</code> and <code>appliver</code></h3>
+<p>On values that reached Withings through the phone app: <code>apppfmid</code> is 9 in every case (the iOS app),
+and <code>appliver</code> is the build of the app. The builds rise with time: 1701 in October 2023, 1831 in
+October 2023, 2091 in March 2024, 2281 in February 2025, 2651 in April 2025, 2871 in September 2025,
+3201 in November 2026 and 3411 in January 2026 (and again from May to July 2026 on a different device),
+so the builds come from different phones at different times, not one app history. The iOS step tracker
+reports <code>appliver</code> 6040100. Wi-Fi uploads carry neither field. They are kept, because a Bluetooth
+measurement may come with other processing than a Wi-Fi one.</p>
+<h2 id="positions">Positions</h2>
+<p>Documented values of <code>position</code>: 0 right wrist, 1 left wrist, 2 right arm, 3 left arm, 4 right foot, 5
+left foot, 6 between the legs, 8 left part of the body, 9 right part of the body, 10 left leg, 11 right
+leg, 12 torso, 13 left hand, 14 right hand, 15 and 16 cardiovascular areas. DexaFix names positions 0
+to 14 (except 7).</p>
+<p><strong>Position 7 is not documented.</strong> It is on every whole-body value of the Body Scan (types 5, 8, 76, 77,
+88, 168, 169, 170, 226, 227: 3,000 of 3,000 values) and never on a segment. The Body+ sends the same
+types without any position. Its meaning is unknown. DexaFix does not put it in the key, because the value is the whole body anyway; it keeps it
+as <code>position</code> of the value's <code>meta</code>.</p>
+<p>The segmental types (173 fat-free mass, 174 fat mass, 175 muscle mass) come once per segment. The
+Body Scan sends positions 2, 3, 10, 11 and 12 (both arms, both legs, the trunk). Averages over the
+export for fat-free mass: right arm 3.36 kg, left arm 3.33 kg, left leg 9.88 kg, right leg 10.2 kg,
+trunk 32.32 kg, which are plausible for those parts. The five add up to the whole-body value within
+rounding (62.16 kg against 62.16 kg in the first weigh-in checked). So 2 is the right arm, 3 the left
+arm, 10 the left leg, 11 the right leg and 12 the trunk, as documented, and DexaFix keeps them under
+<code>fat_free_mass_right_arm_kg</code>, <code>fat_mass_trunk_kg</code> and so on. A position without a name keeps
+<code>_segment_p&lt;n&gt;</code>.</p>
+<h2 id="measure-types">Measure types</h2>
+<p>The key and label of each type are in <code>pkg/models/measuretypes.go</code>. A type that Withings returns and
+that has no name there is kept under <code>withings_type_&lt;code&gt;</code> with its value as sent, so nothing is lost.</p>
+<p>Types the export contained: 1, 4, 5, 6, 8, 9, 10, 11, 54, 76, 77, 88, 91, 123, 130, 135, 136, 137,
+138, 155, 158, 159, 167, 168, 169, 170, 173, 174, 175, 226 and 227. Notes on the ones that need them:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Key</th>
+<th>Status</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>158, 159</td>
+<td><code>nerve_health_score_left_foot</code>, <code>nerve_health_score_right_foot</code></td>
+<td>documented on the Body Scan page, absent from the OpenAPI list</td>
+<td>the nerve health score of one foot. 290 groups. Range 18 to 99</td>
+</tr>
+<tr>
+<td>167</td>
+<td><code>nerve_health_score_feet</code></td>
+<td>documented</td>
+<td>the OpenAPI list says &quot;Nerve Health Score Conductance 2 electrodes Feet&quot;, the Body Scan page says the highest score of the two feet. <strong>In the export it is neither the larger of 158 and 159 nor their mean exactly</strong>: it is on average 0.29 above the mean, with a spread of 1.5, and below the larger of the two by 2.2 on average. Treat it as its own value</td>
+</tr>
+<tr>
+<td>229</td>
+<td><code>electrochemical_skin_conductance</code></td>
+<td>documented</td>
+<td>the raw conductance behind the nerve health scores. <strong>Not returned by <code>getmeas</code> without a type filter in the export</strong> (none of 2,132 groups). DexaFix therefore asks for it by type in a second request (<code>meastypes=229</code>). Whether Withings returns anything for it to this application is not known yet: the request is harmless when it returns nothing</td>
+</tr>
+<tr>
+<td>130</td>
+<td><code>afib_result</code></td>
+<td>documented</td>
+<td>the documented result is 0 negative, 1 positive, 2 inconclusive. <strong>The export shows other codes</strong>: 9 (165 times), 10 (124), 0 (14), 2 (4), 7 (2), 5 (1) and -2 (2), on the Body Scan (289 groups), the ScanWatch 2 (21) and two groups without a model. So the list is not complete; keep the number</td>
+</tr>
+<tr>
+<td>135 to 138</td>
+<td><code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code></td>
+<td>documented</td>
+<td>ECG intervals; Withings does not give the unit (milliseconds is the convention). 16 groups</td>
+</tr>
+<tr>
+<td>91, 155</td>
+<td><code>pulse_wave_velocity_m_s</code>, <code>vascular_age</code></td>
+<td>documented</td>
+<td>arrive as their own group beside the weigh-in on the Body Scan (<code>attrib</code> 8)</td>
+</tr>
+<tr>
+<td>226, 227</td>
+<td><code>basal_metabolic_rate</code>, <code>metabolic_age</code></td>
+<td>documented</td>
+<td>calculated; the BMR has no unit in the API</td>
+</tr>
+<tr>
+<td>168, 169</td>
+<td><code>extracellular_water_kg</code>, <code>intracellular_water_kg</code></td>
+<td>documented</td>
+<td>with the total (77) they are the nearest thing to the impedance the API gives</td>
+</tr>
+<tr>
+<td>123</td>
+<td><code>vo2_max_ml_min_kg</code></td>
+<td>documented</td>
+<td>from the ScanWatch and the phone trackers; 16 groups</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="devices">Devices</h2>
+<p><code>getdevice</code> (documented) returns the devices linked to the account now: <code>type</code> (Scale, Activity
+Tracker, Blood Pressure Monitor, ...), <code>model</code> and <code>model_id</code>, <code>battery</code> (high above 75 %, medium above
+30 %, else low), <code>deviceid</code> and <code>hash_deviceid</code>, <code>timezone</code>, and <code>first_session_date</code> and
+<code>last_session_date</code> (when the device first and last connected). <code>fw</code> (firmware) is documented for
+advanced partners only, so an ordinary application probably gets none; DexaFix keeps it when it comes.</p>
+<p><code>getdevice</code> needs the OAuth scope <code>user.info</code>. The Withings reference does not name the scope for
+this call; third-party descriptions say <code>user.info</code>, so DexaFix asks for <code>user.metrics,user.info</code>
+when an account is linked. An account linked before that has only <code>user.metrics</code>: the request fails,
+the import goes on, and the devices appear after the account is linked again. This has not been
+tried against a live account yet.</p>
+<p>DexaFix keeps the devices in the body service (<code>models.Device</code>, table <code>devices</code>). A measurement
+points to its device by <code>hash_deviceid</code>, which is <code>device.id</code> of the measurement and <code>external_id</code> of
+the device, so the two can be joined. Withings lists only linked devices: a device that was unlinked
+stays, with the date of the last import that listed it.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>What <code>fm</code> encodes, and whether it follows the athlete mode.</li>
+<li>Whether <code>attrib</code> 8 means &quot;vascular sub-measurement&quot; or something else.</li>
+<li>What position 7 means on whole-body values.</li>
+<li>Why <code>getmeas</code> does not return type 229 for this account, and whether it appears when asked for by
+type (<code>meastypes=229</code>).</li>
+<li>Whether <code>algo_params</code> ever holds anything else.</li>
+<li>What the <code>afib_result</code> codes 9 and 10 mean, and whether <code>getdevice</code> answers for an ordinary
+application (and whether it reports firmware).</li>
+</ul>
+<p>Each of these is answered by more data, not by more code: when you have an answer, change this page
+and the label that depends on it.</p>
