@@ -39,7 +39,7 @@ func TestMapMeasurementsKeepsEveryFetchedValueUnderItsKey(t *testing.T) {
 		values map[string]float64
 	}{
 		{"1", models.MethodDevice, map[string]float64{"systolic_bp_mmhg": 120.5, "diastolic_bp_mmhg": 80, "heart_pulse_bpm": 61, "spo2_pct": 99}},
-		{"2", models.MethodDevice, map[string]float64{"fat_mass_segment_p3": 4.125, "pulse_wave_velocity_m_s": 8}},
+		{"2", models.MethodDevice, map[string]float64{"fat_mass_left_arm_kg": 4.125, "pulse_wave_velocity_m_s": 8}},
 		{"3", models.MethodManualEntry, map[string]float64{"body_temperature_c": 36.6}},
 		{"6", models.MethodDevice, map[string]float64{"withings_type_999": 432.1}},
 	}

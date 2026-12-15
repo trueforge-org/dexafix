@@ -117,7 +117,7 @@ func TestMeasurementsThroughTheClientAreKindedStoredAndRemoved(t *testing.T) {
 func TestMeasurementsAreValidatedAgain(t *testing.T) {
 	good := func() models.Measurement {
 		return models.Measurement{MeasuredAt: day(0), Source: "demo", ExternalID: "m", Method: models.MethodDevice,
-			Values: map[string]float64{"systolic_bp_mmhg": 120, "fat_mass_segment_p3": 3}, Raw: []byte(`{"a":1}`)}
+			Values: map[string]float64{"systolic_bp_mmhg": 120, "fat_mass_left_arm_kg": 3}, Raw: []byte(`{"a":1}`)}
 	}
 	if m := good(); validMeasurement(&m) != nil {
 		t.Fatalf("a good measurement was refused: %v", validMeasurement(&m))

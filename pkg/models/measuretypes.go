@@ -41,67 +41,98 @@ type Measurement struct {
 }
 
 // MeasureType is one Withings getmeas type with a name: its code, the key its values are kept under,
-// the unit and the range a plausible value lies in. Segmental types (173-175) get the position of the
-// body segment appended to the key. Every type Withings returns is kept; one without a name here is
-// kept under UnknownTypeKey.
+// a label for people, the unit and the range a plausible value lies in. Segmental types (173-175)
+// are kept per body segment: under a key that names the segment when Withings' position has a name
+// (fat_mass_trunk_kg), else with the position appended to Key (fat_mass_segment_p7). Every type
+// Withings returns is kept; one without a name here is kept under UnknownTypeKey.
 type MeasureType struct {
 	Code      int
 	Key       string
+	Label     string
 	Unit      string
 	Min, Max  float64
 	Segmental bool
 }
 
 // measureTypes lists the types with a name: every code the Withings API reference documents for
-// getmeas. All of them are single values; waveforms such as ECG recordings come from other calls,
-// which are not made.
+// getmeas, and the ones a Body Scan sends that it leaves out (158, 159). All of them are single
+// values; waveforms such as ECG recordings come from other calls, which are not made.
 var measureTypes = []MeasureType{
-	{1, "weight_kg", "kg", 0.1, 1000, false},
-	{4, "height_m", "m", 0, 3, false},
-	{5, "fat_free_mass_kg", "kg", 0, 1000, false},
-	{6, "fat_ratio_pct", "%", 0, 100, false},
-	{8, "fat_mass_kg", "kg", 0, 1000, false},
-	{9, "diastolic_bp_mmhg", "mmHg", 0, 400, false},
-	{10, "systolic_bp_mmhg", "mmHg", 0, 400, false},
-	{11, "heart_pulse_bpm", "bpm", 0, 400, false},
-	{12, "temperature_c", "°C", -50, 100, false},
-	{54, "spo2_pct", "%", 0, 100, false},
-	{71, "body_temperature_c", "°C", -50, 100, false},
-	{73, "skin_temperature_c", "°C", -50, 100, false},
-	{76, "muscle_mass_kg", "kg", 0, 1000, false},
-	{77, "hydration_kg", "kg", 0, 1000, false},
-	{88, "bone_mass_kg", "kg", 0, 100, false},
-	{91, "pulse_wave_velocity_m_s", "m/s", 0, 100, false},
-	{123, "vo2_max_ml_min_kg", "ml/min/kg", 0, 200, false},
-	{130, "afib_result", "", -1e9, 1e9, false},
-	{135, "qrs_interval", "", -1e9, 1e9, false},
-	{136, "pr_interval", "", -1e9, 1e9, false},
-	{137, "qt_interval", "", -1e9, 1e9, false},
-	{138, "qtc_interval", "", -1e9, 1e9, false},
-	{139, "afib_ppg_result", "", -1e9, 1e9, false},
-	{147, "urine_ph", "", 0, 14, false},
-	{148, "urine_specific_gravity", "", 0, 10, false},
-	{151, "urine_nitrites_umol_l", "µmol/L", 0, 1e6, false},
-	{155, "vascular_age", "", 0, 200, false},
-	{167, "nerve_health_score_feet", "", -1e9, 1e9, false},
-	{168, "extracellular_water_kg", "kg", 0, 1000, false},
-	{169, "intracellular_water_kg", "kg", 0, 1000, false},
-	{170, "visceral_fat_index", "", 0, 1000, false},
-	{173, "fat_free_mass_segment", "kg", 0, 1000, true},
-	{174, "fat_mass_segment", "kg", 0, 1000, true},
-	{175, "muscle_mass_segment", "kg", 0, 1000, true},
-	{182, "blood_glucose_mg_dl", "mg/dL", 0, 1e4, false},
-	{196, "nerve_response_score", "", -1e9, 1e9, false},
-	{204, "urine_ketones_mmol_l", "mmol/L", 0, 1e6, false},
-	{205, "urine_vitamin_c_mmol_l", "mmol/L", 0, 1e6, false},
-	{226, "basal_metabolic_rate", "", 0, 1e6, false},
-	{227, "metabolic_age", "", 0, 200, false},
-	{229, "electrochemical_skin_conductance", "", -1e9, 1e9, false},
-	{248, "urine_calcium_mmol_l", "mmol/L", 0, 1e6, false},
-	{249, "urine_creatinine_mmol_l", "mmol/L", 0, 1e6, false},
-	{251, "urine_calcium_creatinine_ratio", "", 0, 1e6, false},
-	{302, "spo2_meter_pct", "%", 0, 100, false},
-	{303, "heart_pulse_meter_bpm", "bpm", 0, 400, false},
+	{1, "weight_kg", "Weight", "kg", 0.1, 1000, false},
+	{4, "height_m", "Height", "m", 0, 3, false},
+	{5, "fat_free_mass_kg", "Fat-free mass", "kg", 0, 1000, false},
+	{6, "fat_ratio_pct", "Fat ratio", "%", 0, 100, false},
+	{8, "fat_mass_kg", "Fat mass", "kg", 0, 1000, false},
+	{9, "diastolic_bp_mmhg", "Diastolic blood pressure", "mmHg", 0, 400, false},
+	{10, "systolic_bp_mmhg", "Systolic blood pressure", "mmHg", 0, 400, false},
+	{11, "heart_pulse_bpm", "Heart pulse", "bpm", 0, 400, false},
+	{12, "temperature_c", "Temperature", "°C", -50, 100, false},
+	{54, "spo2_pct", "Blood oxygen (SpO2)", "%", 0, 100, false},
+	{71, "body_temperature_c", "Body temperature", "°C", -50, 100, false},
+	{73, "skin_temperature_c", "Skin temperature", "°C", -50, 100, false},
+	{76, "muscle_mass_kg", "Muscle mass", "kg", 0, 1000, false},
+	{77, "hydration_kg", "Total body water (hydration)", "kg", 0, 1000, false},
+	{88, "bone_mass_kg", "Bone mass", "kg", 0, 100, false},
+	{91, "pulse_wave_velocity_m_s", "Pulse wave velocity", "m/s", 0, 100, false},
+	{123, "vo2_max_ml_min_kg", "VO2 max", "ml/min/kg", 0, 200, false},
+	{130, "afib_result", "Atrial fibrillation (0 negative, 1 positive, 2 inconclusive)", "", -1e9, 1e9, false},
+	{135, "qrs_interval", "QRS interval", "", -1e9, 1e9, false},
+	{136, "pr_interval", "PR interval", "", -1e9, 1e9, false},
+	{137, "qt_interval", "QT interval", "", -1e9, 1e9, false},
+	{138, "qtc_interval", "Corrected QT interval", "", -1e9, 1e9, false},
+	{139, "afib_ppg_result", "Atrial fibrillation from PPG", "", -1e9, 1e9, false},
+	{147, "urine_ph", "Urine pH", "", 0, 14, false},
+	{148, "urine_specific_gravity", "Urine specific gravity", "", 0, 10, false},
+	{151, "urine_nitrites_umol_l", "Urine nitrites", "µmol/L", 0, 1e6, false},
+	{155, "vascular_age", "Vascular age", "", 0, 200, false},
+	{158, "nerve_health_score_left_foot", "Nerve health score, left foot", "", -1e9, 1e9, false},
+	{159, "nerve_health_score_right_foot", "Nerve health score, right foot", "", -1e9, 1e9, false},
+	{167, "nerve_health_score_feet", "Nerve health score, feet", "", -1e9, 1e9, false},
+	{168, "extracellular_water_kg", "Extracellular water", "kg", 0, 1000, false},
+	{169, "intracellular_water_kg", "Intracellular water", "kg", 0, 1000, false},
+	{170, "visceral_fat_index", "Visceral fat index", "", 0, 1000, false},
+	{173, "fat_free_mass_segment", "Fat-free mass", "kg", 0, 1000, true},
+	{174, "fat_mass_segment", "Fat mass", "kg", 0, 1000, true},
+	{175, "muscle_mass_segment", "Muscle mass", "kg", 0, 1000, true},
+	{182, "blood_glucose_mg_dl", "Blood glucose", "mg/dL", 0, 1e4, false},
+	{196, "nerve_response_score", "Nerve response score", "", -1e9, 1e9, false},
+	{204, "urine_ketones_mmol_l", "Urine ketones", "mmol/L", 0, 1e6, false},
+	{205, "urine_vitamin_c_mmol_l", "Urine vitamin C", "mmol/L", 0, 1e6, false},
+	{226, "basal_metabolic_rate", "Basal metabolic rate", "", 0, 1e6, false},
+	{227, "metabolic_age", "Metabolic age", "", 0, 200, false},
+	{229, "electrochemical_skin_conductance", "Electrochemical skin conductance", "", -1e9, 1e9, false},
+	{248, "urine_calcium_mmol_l", "Urine calcium", "mmol/L", 0, 1e6, false},
+	{249, "urine_creatinine_mmol_l", "Urine creatinine", "mmol/L", 0, 1e6, false},
+	{251, "urine_calcium_creatinine_ratio", "Urine calcium to creatinine ratio", "", 0, 1e6, false},
+	{302, "spo2_meter_pct", "Blood oxygen (SpO2, pulse oximeter)", "%", 0, 100, false},
+	{303, "heart_pulse_meter_bpm", "Heart pulse (pulse oximeter)", "bpm", 0, 400, false},
+}
+
+// SegmentPosition is a body position of Withings' "position" field, with the name it is kept under.
+type SegmentPosition struct {
+	Code  int
+	Key   string
+	Label string
+}
+
+// segmentPositions are the positions the Withings API reference names. Position 7 is not among them
+// (Withings sends it on whole-body values, not on segments); a position without a name is kept under
+// its number.
+var segmentPositions = []SegmentPosition{
+	{0, "right_wrist", "right wrist"},
+	{1, "left_wrist", "left wrist"},
+	{2, "right_arm", "right arm"},
+	{3, "left_arm", "left arm"},
+	{4, "right_foot", "right foot"},
+	{5, "left_foot", "left foot"},
+	{6, "between_legs", "between the legs"},
+	{8, "left_side", "left side"},
+	{9, "right_side", "right side"},
+	{10, "left_leg", "left leg"},
+	{11, "right_leg", "right leg"},
+	{12, "trunk", "trunk"},
+	{13, "left_hand", "left hand"},
+	{14, "right_hand", "right hand"},
 }
 
 // UnknownTypeKey is the key of a type without a name in measureTypes, so that a type Withings adds
@@ -123,13 +154,35 @@ const (
 var (
 	typeByCode = map[int]MeasureType{}
 	typeByKey  = map[string]MeasureType{}
+	// segmentByKey and positionByCode serve the keys that name a body segment (fat_mass_trunk_kg).
+	segmentByKey   = map[string]segmentKey{}
+	positionByCode = map[int]SegmentPosition{}
 )
 
+// segmentKey is the type and the position behind a key that names a body segment.
+type segmentKey struct {
+	Type     MeasureType
+	Position SegmentPosition
+}
+
 func init() {
+	for _, p := range segmentPositions {
+		positionByCode[p.Code] = p
+	}
 	for _, t := range measureTypes {
 		typeByCode[t.Code] = t
 		typeByKey[t.Key] = t
+		if t.Segmental {
+			for _, p := range segmentPositions {
+				segmentByKey[segmentName(t, p)] = segmentKey{t, p}
+			}
+		}
 	}
+}
+
+// segmentName is the key of a segmental type at a named position: fat_mass_trunk_kg.
+func segmentName(t MeasureType, p SegmentPosition) string {
+	return strings.TrimSuffix(t.Key, "_segment") + "_" + p.Key + "_kg"
 }
 
 // MeasureTypeByCode finds a fetched type by its Withings code.
@@ -149,15 +202,33 @@ func MeasureKey(code int, position *int) (string, bool) {
 	case !ok:
 		return UnknownTypeKey(code, position), true
 	case t.Segmental && position != nil:
+		if p, named := positionByCode[*position]; named {
+			return segmentName(t, p), true
+		}
 		return t.Key + "_p" + strconv.Itoa(*position), true
 	}
 	return t.Key, true
 }
 
-// MeasureRange is the allowed range of a key, with the segment suffix of a segmental key accepted.
+// positionSuffix splits "<base>_p<n>" into the base and n; n is a number without a sign or leading
+// zeros, and the base is not empty.
+func positionSuffix(key string) (base string, n int, ok bool) {
+	i := strings.LastIndex(key, "_p")
+	if i <= 0 || !digits(key[i+2:]) {
+		return "", 0, false
+	}
+	n, _ = strconv.Atoi(key[i+2:])
+	return key[:i], n, true
+}
+
+// MeasureRange is the allowed range of a key. A segmental key is accepted with a named position
+// (fat_mass_trunk_kg) or, for a position without a name, with the number appended (fat_mass_segment_p7).
 func MeasureRange(key string) (lo, hi float64, ok bool) {
 	if t, found := typeByKey[key]; found {
 		return t.Min, t.Max, true
+	}
+	if s, found := segmentByKey[key]; found {
+		return s.Type.Min, s.Type.Max, true
 	}
 	if code, ok := strings.CutPrefix(key, unknownTypePrefix); ok {
 		if i := strings.Index(code, "_p"); i > 0 {
@@ -171,10 +242,9 @@ func MeasureRange(key string) (lo, hi float64, ok bool) {
 		}
 		return 0, 0, false
 	}
-	if i := strings.LastIndex(key, "_p"); i > 0 {
-		pos := key[i+2:]
-		if n, err := strconv.Atoi(pos); err == nil && n >= 0 && strconv.Itoa(n) == pos {
-			if t, found := typeByKey[key[:i]]; found && t.Segmental {
+	if base, n, found := positionSuffix(key); found {
+		if t, known := typeByKey[base]; known && t.Segmental {
+			if _, named := positionByCode[n]; !named {
 				return t.Min, t.Max, true
 			}
 		}
@@ -183,17 +253,86 @@ func MeasureRange(key string) (lo, hi float64, ok bool) {
 }
 
 // MeasureUnit is the unit of the values kept under key ("" when it has none or the key is not
-// known). The segment suffix of a segmental key is accepted, as in MeasureRange.
+// known). Segmental keys are accepted as in MeasureRange.
 func MeasureUnit(key string) string {
 	if t, ok := typeByKey[key]; ok {
 		return t.Unit
 	}
-	if i := strings.LastIndex(key, "_p"); i > 0 {
-		if _, _, ok := MeasureRange(key); ok {
-			return typeByKey[key[:i]].Unit
+	if s, ok := segmentByKey[key]; ok {
+		return s.Type.Unit
+	}
+	if base, _, ok := positionSuffix(key); ok {
+		if _, _, valid := MeasureRange(key); valid {
+			return typeByKey[base].Unit
 		}
 	}
 	return ""
+}
+
+// MeasureLabel is the name of a key for people: "Fat mass · trunk", "Weight". A key without a name
+// (a type Withings added later) is described by its code, and any other text is returned as it is.
+func MeasureLabel(key string) string {
+	if t, ok := typeByKey[key]; ok {
+		if t.Segmental {
+			return t.Label + " · segment"
+		}
+		return t.Label
+	}
+	if s, ok := segmentByKey[key]; ok {
+		return s.Type.Label + " · " + s.Position.Label
+	}
+	if code, ok := strings.CutPrefix(key, unknownTypePrefix); ok {
+		if _, _, valid := MeasureRange(key); valid {
+			if i := strings.Index(code, "_p"); i > 0 {
+				return "Withings type " + code[:i] + " · position " + code[i+2:]
+			}
+			return "Withings type " + code
+		}
+		return key
+	}
+	if base, n, ok := positionSuffix(key); ok {
+		if _, _, valid := MeasureRange(key); valid {
+			return typeByKey[base].Label + " · position " + strconv.Itoa(n)
+		}
+	}
+	return key
+}
+
+// CanonicalMeasureKey is the current key of a value that an earlier version stored under another:
+// a type that had no name then (withings_type_158) and a segment kept by its position number
+// (fat_mass_segment_p12). It reports false when the key is current or not one of those.
+func CanonicalMeasureKey(key string) (string, bool) {
+	var code int
+	var pos *int
+	if rest, ok := strings.CutPrefix(key, unknownTypePrefix); ok {
+		if i := strings.Index(rest, "_p"); i > 0 {
+			if !digits(rest[i+2:]) {
+				return "", false
+			}
+			n, _ := strconv.Atoi(rest[i+2:])
+			pos, rest = &n, rest[:i]
+		}
+		if !digits(rest) {
+			return "", false
+		}
+		code, _ = strconv.Atoi(rest)
+		if _, known := typeByCode[code]; !known {
+			return "", false
+		}
+	} else if base, n, ok := positionSuffix(key); ok {
+		t, known := typeByKey[base]
+		if !known || !t.Segmental {
+			return "", false
+		}
+		code, pos = t.Code, &n
+	} else {
+		return "", false
+	}
+	now, _ := MeasureKey(code, pos)
+	if now == key {
+		return "", false
+	}
+	return now, true
 }
 
 // ValidMeasureValue reports whether v is a finite number inside the range of key.

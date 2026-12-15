@@ -50,7 +50,7 @@ func TestATypeWithoutANameIsKeptUnderAGenericKey(t *testing.T) {
 }
 
 func TestMeasureKeyAddsThePositionOfSegmentalTypesOnly(t *testing.T) {
-	three := 3
+	three, seven := 3, 7
 	tests := []struct {
 		name string
 		code int
@@ -60,8 +60,10 @@ func TestMeasureKeyAddsThePositionOfSegmentalTypesOnly(t *testing.T) {
 	}{
 		{"plain", 1, nil, "weight_kg", true},
 		{"position of a plain type is ignored", 1, &three, "weight_kg", true},
-		{"segmental with position", 174, &three, "fat_mass_segment_p3", true},
+		{"segmental with a named position", 174, &three, "fat_mass_left_arm_kg", true},
+		{"segmental with an unnamed position", 174, &seven, "fat_mass_segment_p7", true},
 		{"segmental without position", 175, nil, "muscle_mass_segment", true},
+		{"nerve health of the left foot", 158, nil, "nerve_health_score_left_foot", true},
 		{"unknown code", 9999, nil, "withings_type_9999", true},
 	}
 	for _, tc := range tests {
@@ -92,7 +94,10 @@ func TestValidMeasureValueChecksKeyAndRange(t *testing.T) {
 		{"not a number", "systolic_bp_mmhg", math.NaN(), false},
 		{"infinite", "systolic_bp_mmhg", math.Inf(1), false},
 		{"unknown key", "mood_score", 98, false},
-		{"segmental with position", "fat_mass_segment_p2", 3, true},
+		{"segmental with a named position", "fat_mass_trunk_kg", 3, true},
+		{"segmental with an unnamed position", "fat_mass_segment_p7", 3, true},
+		{"segmental by the number of a named position", "fat_mass_segment_p2", 3, false},
+		{"unnamed type 158 is now named", "withings_type_158", 3, true},
 		{"segmental with a bad position", "fat_mass_segment_px", 3, false},
 		{"segmental with a padded position", "fat_mass_segment_p02", 3, false},
 		{"plain type with a position", "weight_kg_p1", 70, false},
@@ -133,11 +138,80 @@ func TestMeasurementKindPrefersBloodPressureThenTemperatureThenScale(t *testing.
 
 func TestMeasureUnitFollowsTheKeyOfTheValue(t *testing.T) {
 	for key, want := range map[string]string{
-		"weight_kg": "kg", "spo2_pct": "%", "fat_mass_segment_p2": "kg", "afib_result": "",
+		"weight_kg": "kg", "spo2_pct": "%", "fat_mass_segment_p7": "kg", "fat_mass_trunk_kg": "kg", "fat_mass_segment_p2": "", "afib_result": "",
 		"withings_type_999": "", "withings_type_999_p1": "", "nothing": "", "nothing_p1": "", "weight_kg_p1": "",
 	} {
 		if got := MeasureUnit(key); got != want {
 			t.Errorf("MeasureUnit(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestMeasureLabelNamesEveryKeyForPeople(t *testing.T) {
+	for key, want := range map[string]string{
+		"weight_kg":                     "Weight",
+		"fat_mass_trunk_kg":             "Fat mass · trunk",
+		"muscle_mass_left_leg_kg":       "Muscle mass · left leg",
+		"fat_mass_segment":              "Fat mass · segment",
+		"fat_mass_segment_p7":           "Fat mass · position 7",
+		"nerve_health_score_right_foot": "Nerve health score, right foot",
+		"withings_type_999":             "Withings type 999",
+		"withings_type_999_p4":          "Withings type 999 · position 4",
+		"withings_type_x":               "withings_type_x",
+		"something_else":                "something_else",
+		"fat_mass_segment_p2":           "fat_mass_segment_p2",
+		"weight_kg_p1":                  "weight_kg_p1",
+	} {
+		if got := MeasureLabel(key); got != want {
+			t.Errorf("MeasureLabel(%q) = %q, want %q", key, got, want)
+		}
+	}
+	for _, mt := range measureTypes {
+		if mt.Label == "" {
+			t.Errorf("type %d has no label", mt.Code)
+		}
+	}
+}
+
+func TestCanonicalMeasureKeyMapsWhatEarlierVersionsStored(t *testing.T) {
+	for _, c := range []struct {
+		old, now string
+		ok       bool
+	}{
+		{"withings_type_158", "nerve_health_score_left_foot", true},
+		{"withings_type_159", "nerve_health_score_right_foot", true},
+		{"withings_type_173_p12", "fat_free_mass_trunk_kg", true},
+		{"fat_free_mass_segment_p2", "fat_free_mass_right_arm_kg", true},
+		{"fat_mass_segment_p3", "fat_mass_left_arm_kg", true},
+		{"muscle_mass_segment_p10", "muscle_mass_left_leg_kg", true},
+		{"muscle_mass_segment_p11", "muscle_mass_right_leg_kg", true},
+		{"fat_mass_segment_p12", "fat_mass_trunk_kg", true},
+		{"fat_mass_segment_p7", "", false}, // no name for position 7: already current
+		{"withings_type_999", "", false},   // still without a name
+		{"withings_type_x", "", false},     // not a type
+		{"withings_type_9_px", "", false},  // not a position
+		{"weight_kg_p1", "", false},        // not segmental
+		{"nothing_p1", "", false},          // not a type
+		{"weight_kg", "", false},           // current
+		{"fat_mass_trunk_kg", "", false},   // current
+	} {
+		now, ok := CanonicalMeasureKey(c.old)
+		if now != c.now || ok != c.ok {
+			t.Errorf("CanonicalMeasureKey(%q) = %q, %v; want %q, %v", c.old, now, ok, c.now, c.ok)
+		}
+	}
+}
+
+func TestEveryNamedPositionGivesOneKey(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range segmentPositions {
+		code := p.Code
+		for _, typ := range []int{173, 174, 175} {
+			key, ok := MeasureKey(typ, &code)
+			if !ok || seen[key] || !ValidMeasureValue(key, 1) {
+				t.Errorf("key %q for type %d position %d: ok=%v seen=%v", key, typ, code, ok, seen[key])
+			}
+			seen[key] = true
 		}
 	}
 }
