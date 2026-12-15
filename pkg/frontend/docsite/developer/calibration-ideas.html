@@ -813,8 +813,8 @@ factor. The factor each method gives for the day's scale value:</p>
 <p>What it shows:</p>
 <ul>
 <li><strong>Between the scans, the line follows the body and the time blend follows the
-calendar.</strong> In the first 9 months the person gains 4 kg. The time blend
-climbs slowly toward the second scan, the line climbs with the fat-free mass.</li>
+calendar.</strong> In the first 9 months the person gains 4 kg. The time blend climbs
+slowly toward the second scan, the line climbs with the fat-free mass.</li>
 <li><strong>The line does not touch each scan</strong> (1.027 against 1.02 at month 0, 1.046
 against 1.05 at month 12). The slope is shrunk, and a scan has an error of its
 own: the gap is 0.002 to 0.007 in factor, 0.1 to 0.4 kg of fat-free mass,
@@ -826,8 +826,8 @@ kilo, in the direction that the earlier scans point to (a bigger body had a
 bigger factor).</li>
 <li><strong>When the body moves steadily, the two agree.</strong> With five scans of a person
 who gains from 55 to 70 kg in four years at an even pace, the line and the
-time blend differ by at most 0.005 in factor on any day. The line brings something
-when the body does not follow the calendar.</li>
+time blend differ by at most 0.005 in factor on any day. The line brings
+something when the body does not follow the calendar.</li>
 </ul>
 <p><strong>Scenario 2: two scans in 24 months (the low end of the scan rate).</strong> Scans at
 month 0 (60.0 kg, 1.02) and month 24 (64.0 kg, 1.05), &quot;today&quot; at month 30. The
@@ -915,11 +915,11 @@ day, the mean of the two, because the position between them is noise.</p>
 </table></div>
 <p>Fat mass is left out (it is weight minus fat-free mass, so it carries the same
 noise at a larger relative size), and so are the water values (derived by
-Withings from the impedance, and noisy; the water split belongs to <a href="#calibration-idea-hydration">idea
-4</a>). The literature does not decide it: the
+Withings from the impedance, and noisy; the water split belongs to
+<a href="#calibration-idea-hydration">idea 4</a>). The literature does not decide it: the
 Frija-Masson weight slope is of two other scales, and nobody tested fat-free
-mass (see <a href="#smart-scales-against-dexa">Smart scales against DEXA</a>). The backtest has
-to.</p>
+mass (see <a href="#smart-scales-against-dexa">Smart scales against DEXA</a>). The backtest
+has to.</p>
 <h4 id="against-bracketing-by-time">Against bracketing by time</h4>
 <div class="scroll"><table>
 <thead>
@@ -968,9 +968,9 @@ to.</p>
 </tbody>
 </table></div>
 <p>A line that does not touch each scan is the honest one (a scan has its own
-error, idea 6), but the chart shows it. And the line loses when the error drifts with
-time and not with the body, so the backtest needs a world of that kind as well
-as the ones of the simulation and of <code>errorLaw</code>.</p>
+error, idea 6), but the chart shows it. And the line loses when the error drifts
+with time and not with the body, so the backtest needs a world of that kind as
+well as the ones of the simulation and of <code>errorLaw</code>.</p>
 <p>Evaluation: add the fat-free-mass method (<code>ffm-fit</code>, with its rules for one, two
 and three scans or more) next to today's method in <code>methods</code>
 (<code>pkg/estimate/backtest_test.go</code>) and judge both with the change between scans

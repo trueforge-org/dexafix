@@ -705,8 +705,8 @@ factor
 What it shows:
 
 - **Between the scans, the line follows the body and the time blend follows the
-  calendar.** In the first 9 months the person gains 4 kg. The time blend
-  climbs slowly toward the second scan, the line climbs with the fat-free mass.
+  calendar.** In the first 9 months the person gains 4 kg. The time blend climbs
+  slowly toward the second scan, the line climbs with the fat-free mass.
 - **The line does not touch each scan** (1.027 against 1.02 at month 0, 1.046
   against 1.05 at month 12). The slope is shrunk, and a scan has an error of its
   own: the gap is 0.002 to 0.007 in factor, 0.1 to 0.4 kg of fat-free mass,
@@ -718,8 +718,8 @@ What it shows:
   bigger factor).
 - **When the body moves steadily, the two agree.** With five scans of a person
   who gains from 55 to 70 kg in four years at an even pace, the line and the
-  time blend differ by at most 0.005 in factor on any day. The line brings something
-  when the body does not follow the calendar.
+  time blend differ by at most 0.005 in factor on any day. The line brings
+  something when the body does not follow the calendar.
 
 **Scenario 2: two scans in 24 months (the low end of the scan rate).** Scans at
 month 0 (60.0 kg, 1.02) and month 24 (64.0 kg, 1.05), "today" at month 30. The
@@ -751,11 +751,11 @@ day, the mean of the two, because the position between them is noise.
 
 Fat mass is left out (it is weight minus fat-free mass, so it carries the same
 noise at a larger relative size), and so are the water values (derived by
-Withings from the impedance, and noisy; the water split belongs to [idea
-4](#calibration-idea-hydration)). The literature does not decide it: the
+Withings from the impedance, and noisy; the water split belongs to
+[idea 4](#calibration-idea-hydration)). The literature does not decide it: the
 Frija-Masson weight slope is of two other scales, and nobody tested fat-free
-mass (see [Smart scales against DEXA](#smart-scales-against-dexa)). The backtest has
-to.
+mass (see [Smart scales against DEXA](#smart-scales-against-dexa)). The backtest
+has to.
 
 #### Against bracketing by time
 
@@ -770,9 +770,9 @@ to.
 | Error that drifts with the calendar | Only through the weights | Yes |
 
 A line that does not touch each scan is the honest one (a scan has its own
-error, idea 6), but the chart shows it. And the line loses when the error drifts with
-time and not with the body, so the backtest needs a world of that kind as well
-as the ones of the simulation and of `errorLaw`.
+error, idea 6), but the chart shows it. And the line loses when the error drifts
+with time and not with the body, so the backtest needs a world of that kind as
+well as the ones of the simulation and of `errorLaw`.
 
 Evaluation: add the fat-free-mass method (`ffm-fit`, with its rules for one, two
 and three scans or more) next to today's method in `methods`
