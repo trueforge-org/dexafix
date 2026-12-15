@@ -57,6 +57,7 @@ const (
 	auditSettingChanged      = "server_setting_changed"
 	auditProviderSaved       = "provider_saved"
 	auditProviderRemoved     = "provider_removed"
+	auditWithingsModelRefit  = "withings_model_refit"
 	auditJobPriority         = "job_priority_changed"
 	auditJobCanceled         = "job_canceled"
 	auditWorkerLease         = "worker_lease"
@@ -96,7 +97,7 @@ var auditLabels = map[string]string{
 	auditStrengthLevelBlk: "Strength Level multi-day permission changed",
 	auditWithingsAuto:     "Daily Withings sync permission changed", auditStrengthLevelPsh: "Automatic Strength Level send permission changed",
 	auditWithingsAutoOwn: "Daily Withings sync switched", auditWithingsVerbose: "Withings details permission changed", auditWithingsVerboseOwn: "Withings details switched", auditStrengthLevelPshOwn: "Automatic Strength Level send switched", auditSettingChanged: "Server setting changed",
-	auditProviderSaved: "Sign-in provider saved", auditProviderRemoved: "Sign-in provider removed",
+	auditProviderSaved: "Sign-in provider saved", auditProviderRemoved: "Sign-in provider removed", auditWithingsModelRefit: "Withings model fitted again",
 	auditJobPriority: "Job priority changed", auditJobCanceled: "Job canceled by an administrator", auditWorkerLease: "Job handed to a worker",
 	auditTOTPEnabled: "Two-step verification turned on", auditTOTPDisabled: "Two-step verification turned off",
 	auditTOTPRemovedByAdmin: "Two-step verification removed by an administrator", auditRecoveryRegenerated: "Recovery codes replaced",

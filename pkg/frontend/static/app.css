@@ -756,3 +756,6 @@ main { flex: 1 0 auto; width: 100%; }
 
 /* Withings details: the raw group of a measurement */
 .raw-group pre { margin: .4rem 0 0; padding: .5rem .75rem; max-width: 60ch; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); font-size: .8rem; }
+
+/* Withings model: a value that moved beyond its noise since the month before */
+td.moved { background: var(--warn-soft); color: var(--warn); font-weight: 600; }

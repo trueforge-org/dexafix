@@ -210,6 +210,7 @@ func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalAdminRoutes(mux)
 	s.internalIntegrationRoutes(mux)
 	s.internalAdminWorkerRoutes(mux)
+	s.internalAdminWithingsModelRoutes(mux)
 	s.internalStatusRoutes(mux)
 }
 

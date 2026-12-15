@@ -1,0 +1,36 @@
+{{define "content"}}
+<div class="page-head"><h1>Withings model {{help "withings-model-admin-view"}}</h1></div>
+<p><a href="/admin">&larr; Admin settings</a></p>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .WithingsModel}}
+<section class="card" id="model">
+  <h2>How Withings calculates its numbers</h2>
+  <p class="help">A Withings scale measures weight and electrical impedance. From them Withings calculates the water in the body, the fat-free mass (FFM), the fat and the bone. This page guesses how, month by month, from the values the scale reported: ratios that should stay put if the formulas do, and a fit of FFM on the water, the weight, the height, the age and the sex. A value that moves beyond its noise is marked. A lasting move while the water and the weight, the inputs, stay put is a change of Withings' formulas. DEXA scans play no part in it.</p>
+  <p class="help">Every user is fitted on their own readings and never together with others: the formulas depend on settings the API does not show, athlete mode above all, so another user's readings would blur them. A switch of mode shows up in a user's own history as a change of formula. A user is listed here when you allowed the Withings details for them (<a href="/admin#users">users table</a>) and they switched them on in their settings.</p>
+  {{if .Page.Fitted}}<p>Fitted {{.Page.ComputedAt}}. It runs once a day, or press the button.</p>{{else}}<p class="notice" role="status">Not fitted yet. It runs once a day, or press the button.</p>{{end}}
+  <form method="post" action="/admin/withings-model/refit"><div class="form-actions"><button type="submit">Fit now</button></div></form>
+</section>
+{{if .Tabs}}
+<nav class="pills" aria-label="User">{{range .Tabs}}<a href="/admin/withings-model?user={{.Name}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
+{{with .Table}}
+<section class="card flush" id="user">
+  <div class="card-head"><h2>{{$.WithingsModel.Name}}</h2></div>
+  <p>{{.Overall}}</p>
+  <h3>Months</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Month</th><th>Readings</th>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Months}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td>{{range .Cells}}<td{{if .Step}} class="moved" title="Moved beyond its noise since the month before"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+  <h3>Eras</h3>
+  <p class="help">A stretch of months in which the ratios and the fit hold still. A new era starts where they step while the inputs did not.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Months</th><th>Readings</th>{{range .Columns}}<th>{{.}}</th>{{end}}<th>Why it starts</th></tr></thead>
+    <tbody>{{range .Eras}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td>{{range .Cells}}<td>{{.Text}}</td>{{end}}<td>{{.Why}}</td></tr>{{else}}<tr><td colspan="{{len .Columns}}">No readings.</td></tr>{{end}}</tbody>
+  </table></div>
+  {{if .Bounds}}<h3>Steps</h3>
+  <ul>{{range .Bounds}}<li><strong>{{.Month}}</strong>, a change of {{.Kind}}: {{range $i, $e := .Evidence}}{{if $i}}; {{end}}{{$e}}{{end}}</li>{{end}}</ul>{{end}}
+</section>
+{{end}}
+{{else if .Page.Fitted}}<p class="notice" role="status">No user has the Withings details on, so there is nothing to show.</p>{{end}}
+{{end}}
+{{end}}

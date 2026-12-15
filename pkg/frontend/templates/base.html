@@ -33,7 +33,8 @@
       <summary><span class="avatar" aria-hidden="true">{{initial .User.DisplayName}}</span><span class="user-name">{{.User.DisplayName}}</span><span class="caret" aria-hidden="true"></span></summary>
       <div class="menu">
         <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="page"{{end}}>Settings</a>
-        {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="page"{{end}}>Admin</a>{{end}}
+        {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="page"{{end}}>Admin</a>
+        <a href="/admin/withings-model"{{if eq .Tab "withings-model"}} class="active" aria-current="page"{{end}}>Withings model</a>{{end}}
         <form method="post" action="/logout"><button type="submit">Sign out</button></form>
       </div>
     </details>

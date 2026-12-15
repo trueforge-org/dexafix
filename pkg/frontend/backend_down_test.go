@@ -73,6 +73,8 @@ var callsThatNeedTheBackend = []pageCall{
 	{"the workers page", "GET", "/admin/workers", nil},
 	{"saving a kind of job", "POST", "/admin/workers/kinds/withings", workerKindForm()},
 	{"resuming a kind of job", "POST", "/admin/workers/kinds/withings/resume", nil},
+	{"the Withings model page", "GET", "/admin/withings-model", nil},
+	{"fitting the Withings model again", "POST", "/admin/withings-model/refit", nil},
 	{"the admin status page", "GET", "/admin/status", nil},
 	{"the two-step setup", "POST", "/u/1/2fa/begin", v("current", testPassword)},
 	{"confirming the two-step setup", "POST", "/u/1/2fa/confirm", v("code", "123456")},

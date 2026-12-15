@@ -1,0 +1,186 @@
+package frontend
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/trueforge-org/dexafix/pkg/estimate"
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+)
+
+// The Withings model page of the Admin section: how Withings turns what its scale measures into body
+// composition, month by month. It is about the scale's own numbers; DEXA scans play no part in it.
+// The frontend only lays out what the backend fitted (pkg/backend/main/withings_model.go).
+
+func (s *Frontend) withingsModelRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /admin/withings-model", s.admin(s.withingsModelPage))
+	mux.HandleFunc("POST /admin/withings-model/refit", s.admin(s.withingsModelRefit))
+}
+
+// wmCell is one value of the table; Step marks one that moved beyond its noise since the month before.
+type wmCell struct {
+	Text string
+	Step bool
+}
+
+type wmRow struct {
+	Label    string // a month, or the span of an era
+	Readings int
+	Cells    []wmCell
+	Why      string // for an era: why it starts
+}
+
+// wmTable is the columns and rows of one model: the ratios, the residual and the fitted coefficients.
+type wmTable struct {
+	Overall string // one line about the fit over all months
+	Columns []string
+	Months  []wmRow
+	Eras    []wmRow
+	Bounds  []estimate.WithingsBoundary
+}
+
+// wmTab is one user in the row of tabs.
+type wmTab struct {
+	Name   string
+	Active bool
+}
+
+type wmView struct {
+	Page  *apiclient.WithingsModelPage
+	Tabs  []wmTab
+	Name  string   // the user shown; empty when there is none
+	Table *wmTable // that user's model
+}
+
+// wmRatioColumns are the names of the ratios; the model puts the same names in a month's Steps.
+var wmRatioColumns = []string{"bone / FFM", "total water / FFM", "ECW / total water", "total water / weight", "FM + FFM − weight", "muscle + bone − FFM"}
+
+// wmCoefTerms are the terms a fit can have, in the order of the columns.
+var wmCoefTerms = []string{"const", "tbw", "weight", "ecw", "height", "age", "sex"}
+
+func wmRatioStats(r estimate.WithingsRatios) []estimate.Stat {
+	return []estimate.Stat{r.BoneFFM, r.HydrationFFM, r.ECWTBW, r.HydrationWeight, r.FatBalance, r.MuscleBalance}
+}
+
+func wmNum(v float64, digits int) string { return strconv.FormatFloat(v, 'f', digits, 64) }
+
+func wmRatioText(i int, s estimate.Stat) string {
+	if s.N == 0 {
+		return "–"
+	}
+	digits := 4
+	if i >= 4 { // the two balances are in kg
+		digits = 3
+	}
+	return wmNum(s.Mean, digits) + " ± " + wmNum(s.SD, digits)
+}
+
+func wmFitCells(f *estimate.WithingsFit, steps map[string]bool) []wmCell {
+	cells := make([]wmCell, 0, 1+len(wmCoefTerms))
+	if f == nil {
+		for range 1 + len(wmCoefTerms) {
+			cells = append(cells, wmCell{Text: "–"})
+		}
+		return cells
+	}
+	cells = append(cells, wmCell{Text: wmNum(f.ResidualSD, 3)})
+	for _, term := range wmCoefTerms {
+		cell := wmCell{Text: "–"}
+		for i, t := range f.Terms {
+			if t == term {
+				cell = wmCell{Text: wmNum(f.Coef[i], 4) + " ± " + wmNum(f.SE[i], 4), Step: steps["coefficient "+term]}
+			}
+		}
+		cells = append(cells, cell)
+	}
+	return cells
+}
+
+func wmColumns() []string {
+	cols := append([]string{}, wmRatioColumns...)
+	cols = append(cols, "residual SD (kg)")
+	for _, t := range wmCoefTerms {
+		cols = append(cols, "FFM: "+t)
+	}
+	return cols
+}
+
+func wmMonthRow(m estimate.WithingsMonth) wmRow {
+	row := wmRow{Label: m.Month, Readings: m.Readings}
+	steps := map[string]bool{}
+	for _, st := range m.Steps {
+		steps[st] = true
+	}
+	for i, st := range wmRatioStats(m.Ratios) {
+		row.Cells = append(row.Cells, wmCell{Text: wmRatioText(i, st), Step: steps[wmRatioColumns[i]]})
+	}
+	row.Cells = append(row.Cells, wmFitCells(m.Fit, steps)...)
+	return row
+}
+
+func wmEraRow(e estimate.WithingsEra) wmRow {
+	row := wmRow{Label: e.Start + " to " + e.End, Readings: e.Readings, Why: strings.Join(e.Evidence, "; ")}
+	for range wmRatioColumns {
+		row.Cells = append(row.Cells, wmCell{Text: "–"})
+	}
+	row.Cells = append(row.Cells, wmFitCells(e.Fit, nil)...)
+	return row
+}
+
+func wmOverallText(m estimate.WithingsModel) string {
+	if m.Overall == nil {
+		return "Too few readings to fit."
+	}
+	parts := []string{"FFM = " + wmNum(m.Overall.Coef[0], 3)}
+	for i := 1; i < len(m.Overall.Terms); i++ {
+		parts = append(parts, wmNum(m.Overall.Coef[i], 4)+" × "+m.Overall.Terms[i])
+	}
+	return strings.Join(parts, " + ") + " (residual SD " + wmNum(m.Overall.ResidualSD, 3) + " kg, " + strconv.Itoa(m.Overall.N) + " readings)"
+}
+
+func wmModelTable(m estimate.WithingsModel) wmTable {
+	t := wmTable{Overall: wmOverallText(m), Columns: wmColumns(), Bounds: m.Boundaries}
+	for _, mo := range m.Months {
+		t.Months = append(t.Months, wmMonthRow(mo))
+	}
+	for _, e := range m.Eras {
+		t.Eras = append(t.Eras, wmEraRow(e))
+	}
+	return t
+}
+
+func (s *Frontend) withingsModelPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	page, err := s.api.AdminWithingsModel(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	v := &wmView{Page: page}
+	// The user in the query, or the first one.
+	chosen := r.URL.Query().Get("user")
+	pick := -1
+	for i, pu := range page.Users {
+		if pu.Username == chosen || (pick < 0 && i == 0) {
+			pick = i
+		}
+	}
+	for i, pu := range page.Users {
+		v.Tabs = append(v.Tabs, wmTab{Name: pu.Username, Active: i == pick})
+	}
+	if pick >= 0 {
+		t := wmModelTable(page.Users[pick].Model)
+		v.Name, v.Table = page.Users[pick].Username, &t
+	}
+	s.render(w, "adminwithingsmodel.html", http.StatusOK, pageData{Title: "Withings model · DexaFix", Tab: "withings-model", User: &u, Msg: flashParam(r), WithingsModel: v})
+}
+
+func (s *Frontend) withingsModelRefit(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminRefitWithingsModel(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/withings-model?"+apiclient.FlashQuery(res.Message), http.StatusSeeOther)
+}

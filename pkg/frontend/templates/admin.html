@@ -24,6 +24,7 @@
     <div><dt>Access tokens</dt><dd>{{.Status.AccessTokens}}</dd></div>
     <div><dt>Withings</dt><dd>{{if .Withings.Configured}}Configured{{else}}Not set up{{end}}</dd></div>
     <div><dt>Workers</dt><dd><a href="/admin/workers">Settings, queue and priorities</a></dd></div>
+    <div><dt>Withings model</dt><dd><a href="/admin/withings-model">How Withings calculates its numbers, per user</a></dd></div>
     <div><dt>Health</dt><dd><a href="/admin/status">Status of every part</a></dd></div>
   </dl>
   {{if .Key.Rekey}}<p class="notice" role="status">The database is still encrypted with a previous key. Stop the server and run <code>dexafix db rekey</code>; see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>

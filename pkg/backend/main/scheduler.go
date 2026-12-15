@@ -43,6 +43,7 @@ func (s *Backend) startWorkerMaintenance() {
 			if time.Since(lastHousekeeping) >= housekeepEvery {
 				lastHousekeeping = time.Now()
 				s.purgeJobs(s.bg.Ctx)
+				s.refitWithingsModelIfStale(s.bg.Ctx)
 			}
 			select {
 			case <-s.bg.Ctx.Done():
