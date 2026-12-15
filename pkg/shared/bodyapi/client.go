@@ -295,6 +295,14 @@ func (c *Client) UserIDs(ctx context.Context) ([]int64, error) {
 	return ids, err
 }
 
+// WithingsModel fits the Withings model on the Withings readings of the users in req. It reads every
+// one of their readings, so it can take a while.
+func (c *Client) WithingsModel(ctx context.Context, req WithingsModelRequest) (WithingsModelResult, error) {
+	var out WithingsModelResult
+	_, err := c.call(ctx, http.MethodPost, "/withings-model", nil, 0, ScopeAdmin, nil, nil, req, &out)
+	return out, err
+}
+
 // HTTPClient is the client for a body service in another process, with a TLS configuration such as
 // the mutual TLS configuration of package mtls (nil means plain HTTP). An import of a long history
 // takes a while to answer, so the wait for a response is generous; connecting is not.

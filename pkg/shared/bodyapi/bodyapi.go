@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
 
@@ -124,6 +125,36 @@ type Export struct {
 type Stats struct {
 	DexaScans     int `json:"dexa_scans"`
 	ScaleReadings int `json:"scale_readings"`
+}
+
+// WithingsModelUser is one user the Withings model is fitted for. The body service knows nothing
+// about people: it gets the id and what the formula needs (the height, and the birth date to work out
+// the age on the day of each reading), and keeps neither.
+type WithingsModelUser struct {
+	ID        int64      `json:"id"`
+	HeightCm  *float64   `json:"height_cm,omitempty"`
+	BirthDate *time.Time `json:"birth_date,omitempty"`
+	// OwnRows asks for this user's own monthly table as well, not only a place in the aggregate.
+	OwnRows bool `json:"own_rows,omitempty"`
+}
+
+// WithingsModelRequest asks for the Withings model of these users' Withings readings (subject 0,
+// admin scope). A month with fewer than MinUsers users is left out of the aggregate.
+type WithingsModelRequest struct {
+	Users    []WithingsModelUser `json:"users"`
+	MinUsers int                 `json:"min_users"`
+}
+
+// WithingsModelOwn is one user's own model, for a user with OwnRows.
+type WithingsModelOwn struct {
+	User  int64                  `json:"user"`
+	Model estimate.WithingsModel `json:"model"`
+}
+
+// WithingsModelResult is the answer to WithingsModel.
+type WithingsModelResult struct {
+	Aggregate estimate.WithingsModel `json:"aggregate"`
+	Own       []WithingsModelOwn     `json:"own"`
 }
 
 // Error codes in an error answer.

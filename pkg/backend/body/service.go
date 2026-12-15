@@ -120,6 +120,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("DELETE "+p+"/users/{id}", user(bodyapi.ScopeAdmin, s.deleteUserHandler))
 	mux.HandleFunc("GET "+p+"/stats", global(s.statsHandler))
 	mux.HandleFunc("GET "+p+"/users", global(s.userIDsHandler))
+	mux.HandleFunc("POST "+p+"/withings-model", global(s.withingsModelHandler))
 	return mux
 }
 
