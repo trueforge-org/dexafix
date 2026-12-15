@@ -61,10 +61,55 @@ func deviceName(d *models.DeviceRef) string {
 	if d == nil {
 		return ""
 	}
-	if d.Model != "" {
-		return d.Model
+	return d.Name()
+}
+
+// guessView is one stretch of a device's life in which every algorithm kept its version.
+type guessView struct {
+	From, To string
+	Versions string
+	Readings int
+	Users    int
+}
+
+// versionView is the versions of one device (or model of device), on the details page and on the
+// hidden administrator's page. Versions are only ever shown per device: the same number on two
+// types of device means nothing.
+type versionView struct {
+	Name        string
+	Users       int
+	Spans       []spanView
+	Generations []guessView
+}
+
+type spanView struct {
+	Family, Version, First, Last string
+	Readings, Users              int
+}
+
+func versionViews(ds []models.DeviceVersions, loc *time.Location) []versionView {
+	day := func(t time.Time) string { return t.In(loc).Format("2006-01-02") }
+	out := make([]versionView, 0, len(ds))
+	for _, d := range ds {
+		v := versionView{Name: d.Name(), Users: d.Users}
+		for _, s := range d.Spans {
+			v.Spans = append(v.Spans, spanView{Family: s.Family, Version: s.Version, First: day(s.First), Last: day(s.Last), Readings: s.Readings, Users: s.Users})
+		}
+		for _, g := range d.Generations {
+			fams := make([]string, 0, len(g.Versions))
+			for f := range g.Versions {
+				fams = append(fams, f)
+			}
+			sort.Strings(fams)
+			parts := make([]string, 0, len(fams))
+			for _, f := range fams {
+				parts = append(parts, f+" "+g.Versions[f])
+			}
+			v.Generations = append(v.Generations, guessView{From: day(g.From), To: day(g.To), Versions: strings.Join(parts, ", "), Readings: g.Readings, Users: g.Users})
+		}
+		out = append(out, v)
 	}
-	return "unknown device"
+	return out
 }
 
 // sortedValues lists the values of a measurement by key, with the unit of each key when it has one.
@@ -116,12 +161,12 @@ func (s *Frontend) withingsDetailsPage(w http.ResponseWriter, r *http.Request, u
 		return t.In(u.Location()).Format("2006-01-02")
 	}
 	for _, d := range page.Devices {
-		devices = append(devices, deviceView{Model: d.Model, Type: d.Type, Battery: d.Battery, Firmware: d.Firmware,
+		devices = append(devices, deviceView{Model: models.DeviceName(d.Model, d.ModelID), Type: d.Type, Battery: d.Battery, Firmware: d.Firmware,
 			FirstSeen: day(d.FirstSession), LastSeen: day(d.LastSession), Listed: day(&d.LastSeen)})
 	}
 	s.render(w, "withings_details.html", http.StatusOK, pageData{
 		Title: u.DisplayName() + " · Withings details", Tab: "withings-details", User: &u,
-		Devices: devices, Details: rows, Timezone: u.Location().String(), Pager: &pager{Paged: before != "", Next: page.Next},
+		Devices: devices, Versions: versionViews(page.Versions, u.Location()), Details: rows, Timezone: u.Location().String(), Pager: &pager{Paged: before != "", Next: page.Next},
 	})
 }
 

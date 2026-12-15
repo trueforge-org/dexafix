@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -17,6 +18,7 @@ import (
 
 func (s *Frontend) withingsModelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/withings-model", s.admin(s.withingsModelPage))
+	mux.HandleFunc("GET /admin/withings-versions", s.admin(s.withingsVersionsPage)) // hidden: not linked
 	mux.HandleFunc("POST /admin/withings-model/refit", s.admin(s.withingsModelRefit))
 }
 
@@ -220,4 +222,15 @@ func (s *Frontend) withingsModelRefit(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	http.Redirect(w, r, "/admin/withings-model?"+apiclient.FlashQuery(res.Message), http.StatusSeeOther)
+}
+
+// withingsVersionsPage is the hidden research page: the algorithm versions and the firmware guess of
+// each model of device over all users. Nothing links to it.
+func (s *Frontend) withingsVersionsPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	page, err := s.api.AdminWithingsVersions(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, "adminwithingsversions.html", http.StatusOK, pageData{Title: "Withings versions · DexaFix", Tab: "withings-versions", User: &u, Versions: versionViews(page.Devices, time.UTC)})
 }

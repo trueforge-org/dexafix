@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="page-head"><h1>Withings versions</h1></div>
+<p><a href="/admin">&larr; Admin settings</a></p>
+<section class="card">
+  <h2>Algorithm versions and firmware guesses</h2>
+  <p class="help">For research. The versions of the algorithms found in every user's Withings measurements, per model of device; no user is named. Versions belong to a device: the same number on two types of device (the Body Scan and the ScanWatch both report a heart rate algorithm 1.6.3.0) says nothing, so nothing here is compared across models. A firmware guess is a stretch in which all versions of a device held still. It is slow on a large database.</p>
+</section>
+{{range .Versions}}
+<section class="card flush">
+  <div class="card-head"><h2>{{.Name}}</h2></div>
+  <p>{{.Users}} user{{if ne .Users 1}}s{{end}}.</p>
+  <h3>Firmware guesses</h3>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Algorithm versions</th><th scope="col">Measurements</th><th scope="col">Users</th></tr></thead>
+    <tbody>{{range .Generations}}<tr><td>{{.From}}</td><td>{{.To}}</td><td>{{.Versions}}</td><td>{{.Readings}}</td><td>{{.Users}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <h3>Each version</h3>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Algorithm</th><th scope="col">Version</th><th scope="col">First seen</th><th scope="col">Last seen</th><th scope="col">Measurements</th><th scope="col">Users</th></tr></thead>
+    <tbody>{{range .Spans}}<tr><td>{{.Family}}</td><td>{{.Version}}</td><td>{{.First}}</td><td>{{.Last}}</td><td>{{.Readings}}</td><td>{{.Users}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{else}}<section class="card"><p>No Withings versions found.</p></section>{{end}}
+{{end}}

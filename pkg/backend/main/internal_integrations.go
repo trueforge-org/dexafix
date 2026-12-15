@@ -547,6 +547,10 @@ func (s *Backend) internalWithingsDetails(w http.ResponseWriter, r *http.Request
 			return
 		}
 		page.Devices = slices.DeleteFunc(ds, func(d models.Device) bool { return d.Source != providerWithings })
+		if page.Versions, err = s.body.DeviceVersions(r.Context(), u); err != nil {
+			internalError(w, err)
+			return
+		}
 	}
 	internalJSON(w, http.StatusOK, page)
 }

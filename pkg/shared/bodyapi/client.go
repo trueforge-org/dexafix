@@ -226,6 +226,22 @@ func (c *Client) Devices(ctx context.Context, u Subject) ([]models.Device, error
 	return a.Items, err
 }
 
+// DeviceVersions lists the versions of the algorithms in the user's Withings measurements, with the
+// firmware they hint at, per device.
+func (c *Client) DeviceVersions(ctx context.Context, u Subject) ([]models.DeviceVersions, error) {
+	var a pageAnswer[models.DeviceVersions]
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/device-versions"), nil, u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, err
+}
+
+// WithingsVersions sums the versions of every user's Withings devices by model of device (admin
+// scope, subject 0). It reads all users' measurements, so it is slow on a large database.
+func (c *Client) WithingsVersions(ctx context.Context) ([]models.DeviceVersions, error) {
+	var a pageAnswer[models.DeviceVersions]
+	_, err := c.call(ctx, http.MethodGet, "/withings-versions", nil, 0, ScopeAdmin, nil, nil, nil, &a)
+	return a.Items, err
+}
+
 // DeleteMeasurement removes one of the user's measurements.
 func (c *Client) DeleteMeasurement(ctx context.Context, u Subject, id int64) error {
 	_, err := c.call(ctx, http.MethodDelete, userPath(u.ID, "/measurements/"+strconv.FormatInt(id, 10)), nil, u.ID, ScopeWrite, nil, nil, nil, nil)

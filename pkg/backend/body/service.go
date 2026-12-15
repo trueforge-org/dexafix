@@ -115,6 +115,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET "+p+"/users/{id}/measurements", user(bodyapi.ScopeRead, s.listMeasurements))
 	mux.HandleFunc("DELETE "+p+"/users/{id}/measurements/{item}", user(bodyapi.ScopeWrite, s.deleteMeasurement))
 	mux.HandleFunc("GET "+p+"/users/{id}/devices", user(bodyapi.ScopeRead, s.listDevices))
+	mux.HandleFunc("GET "+p+"/users/{id}/device-versions", user(bodyapi.ScopeRead, s.deviceVersionsHandler))
 	mux.HandleFunc("POST "+p+"/users/{id}/readings/reconcile", user(bodyapi.ScopeWrite, s.reconcileHandler))
 	mux.HandleFunc("GET "+p+"/users/{id}/estimates", user(bodyapi.ScopeRead, s.estimatesHandler))
 	mux.HandleFunc("GET "+p+"/users/{id}/export", user(bodyapi.ScopeRead, s.exportHandler))
@@ -122,6 +123,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET "+p+"/stats", global(s.statsHandler))
 	mux.HandleFunc("GET "+p+"/users", global(s.userIDsHandler))
 	mux.HandleFunc("POST "+p+"/withings-model", global(s.withingsModelHandler))
+	mux.HandleFunc("GET "+p+"/withings-versions", global(s.withingsVersionsHandler))
 	return mux
 }
 

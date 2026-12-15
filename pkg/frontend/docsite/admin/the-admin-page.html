@@ -110,6 +110,13 @@ Workers page of the Admin section.</p>
 <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a>
 page: every value and the raw data of each Withings measurement. It stays off
 until the user switches it on in Settings. <strong>Disallow</strong> also switches it off.</p>
+<h3 id="withings-versions-hidden-page">Withings versions (hidden page)</h3>
+<p>For research there is a page that no menu links to: <code>/admin/withings-versions</code>. It lists, per model
+of device, the versions of the algorithms found in the Withings measurements of all users, with the
+first and last day each was seen, and the stretches in which all versions held still, which hint at
+one firmware each. It names no user. It reads every user's measurements, so it is slow on a large
+database. Versions are never compared across models of device. See
+<a href="/docs/developer/withings-api-notes#a-guess-at-the-firmware">A guess at the firmware</a>.</p>
 <h3 id="withings-model-page">The Withings model</h3>
 <p>The <strong>Withings model</strong> page (an administrator's entry in the user menu, below Admin) guesses how a Withings scale turns what
 it measures into body composition, month by month, from the values the scale reported. It is about

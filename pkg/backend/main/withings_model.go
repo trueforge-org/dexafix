@@ -95,6 +95,17 @@ func (s *Backend) internalAdminWithingsModelRoutes(mux *http.ServeMux) {
 	p := apiclient.Prefix + "/admin/withings-model"
 	mux.HandleFunc("GET "+p, s.internalAdmin(s.internalAdminWithingsModel))
 	mux.HandleFunc("POST "+p+"/refit", s.internalAdmin(s.internalAdminRefitWithingsModel))
+	// A hidden research page: not linked from the Admin page.
+	mux.HandleFunc("GET "+apiclient.Prefix+"/admin/withings-versions", s.internalAdmin(s.internalAdminWithingsVersions))
+}
+
+func (s *Backend) internalAdminWithingsVersions(w http.ResponseWriter, r *http.Request, _ models.User) {
+	v, err := s.body.WithingsVersions(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusOK, apiclient.WithingsVersionsPage{Devices: orEmpty(v)})
 }
 
 func (s *Backend) internalAdminWithingsModel(w http.ResponseWriter, r *http.Request, _ models.User) {

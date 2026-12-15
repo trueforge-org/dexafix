@@ -699,6 +699,11 @@
               "level": 2
             },
             {
+              "id": "withings-versions-hidden-page",
+              "title": "Withings versions (hidden page)",
+              "level": 3
+            },
+            {
               "id": "withings-model-page",
               "title": "The Withings model",
               "level": 3
@@ -1183,6 +1188,11 @@
               "id": "devices",
               "title": "Devices",
               "level": 2
+            },
+            {
+              "id": "a-guess-at-the-firmware",
+              "title": "A guess at the firmware",
+              "level": 3
             },
             {
               "id": "open-questions",

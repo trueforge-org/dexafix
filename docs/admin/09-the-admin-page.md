@@ -162,6 +162,15 @@ Workers page of the Admin section.
 page: every value and the raw data of each Withings measurement. It stays off
 until the user switches it on in Settings. **Disallow** also switches it off.
 
+### Withings versions (hidden page)
+
+For research there is a page that no menu links to: `/admin/withings-versions`. It lists, per model
+of device, the versions of the algorithms found in the Withings measurements of all users, with the
+first and last day each was seen, and the stretches in which all versions held still, which hint at
+one firmware each. It names no user. It reads every user's measurements, so it is slow on a large
+database. Versions are never compared across models of device. See
+[A guess at the firmware](../developer/09-withings-api-notes.md#a-guess-at-the-firmware).
+
 ### The Withings model {#withings-model-page}
 
 The **Withings model** page (an administrator's entry in the user menu, below Admin) guesses how a Withings scale turns what

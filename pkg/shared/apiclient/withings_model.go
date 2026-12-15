@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
+	"github.com/trueforge-org/dexafix/pkg/models"
 )
 
 // WithingsModelUser is the Withings model of one user: the monthly table, the eras and the fit of
@@ -36,4 +37,19 @@ func (c *Client) AdminWithingsModel(ctx context.Context) (*WithingsModelPage, er
 // AdminRefitWithingsModel fits the model again now.
 func (c *Client) AdminRefitWithingsModel(ctx context.Context) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, "/admin/withings-model/refit", nil)
+}
+
+// WithingsVersionsPage is the hidden research page: the algorithm versions seen in the Withings
+// measurements of all users, summed per model of device.
+type WithingsVersionsPage struct {
+	Devices []models.DeviceVersions `json:"devices"`
+}
+
+// AdminWithingsVersions returns the versions per model of device.
+func (c *Client) AdminWithingsVersions(ctx context.Context) (*WithingsVersionsPage, error) {
+	var p WithingsVersionsPage
+	if err := c.Get(ctx, "/admin/withings-versions", &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
 }

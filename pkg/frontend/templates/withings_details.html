@@ -12,6 +12,15 @@
   </table></div>
   <p class="help">Withings lists only the devices that are linked now. A device that was unlinked stays here with the date it was last listed.</p>
 </section>{{end}}
+{{if .Versions}}<section class="card flush">
+  <div class="card-head"><h2>Firmware guess</h2></div>
+  <p class="help">Withings does not tell its firmware to an ordinary application. Each value carries the version of the algorithm that calculated it, and a firmware update changes several at once, so a stretch in which all versions held still is probably one firmware. This is a guess. Versions are per device: the same number on two types of device means nothing.</p>
+  {{range .Versions}}<h3>{{.Name}}</h3>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Algorithm versions</th><th scope="col">Measurements</th></tr></thead>
+    <tbody>{{range .Generations}}<tr><td>{{.From}}</td><td>{{.To}}</td><td>{{.Versions}}</td><td>{{.Readings}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+</section>{{end}}
 <section class="card flush">
   <div class="card-head"><h2>Every measurement as Withings sent it ({{.Timezone}})</h2></div>
   {{if .Details}}

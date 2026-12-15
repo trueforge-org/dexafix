@@ -196,6 +196,25 @@ points to its device by `hash_deviceid`, which is `device.id` of the measurement
 the device, so the two can be joined. Withings lists only linked devices: a device that was unlinked
 stays, with the date of the last import that listed it.
 
+### A guess at the firmware
+
+Without `fw`, the versions in the values are the best hint at the firmware. A firmware update changes
+several algorithms at once (the Body Scan's body composition went from 13.3.0.0 to 13.3.1.0 and its
+heart rate from 1.6.1.2 to 1.6.3.0 within days), so DexaFix calls a stretch in which every algorithm
+of a device kept its version a firmware guess (`models.FirmwareGuess`, `pkg/backend/body/versions.go`).
+A change of a version starts a new stretch, unless the stretch began less than 72 hours before (the
+groups of one update arrive in their own order); an algorithm seen for the first time joins the
+current stretch.
+
+**Versions are per device type.** The same number on two types of device is a coincidence: the Body
+Scan and the ScanWatch 2 both report a heart rate algorithm 1.6.3.0. DexaFix therefore follows the
+versions per device (a user's page) and per model of device (the administrator's page), and never
+compares them across models. A device is named by its model and its number, "Body+ (13)".
+
+The guess is shown on the Withings details page of a user who has it switched on. Administrators
+have a hidden research page, `/admin/withings-versions`, that sums the versions of all users per
+model of device. Nothing links to it, and it names no user.
+
 ## Open questions
 
 - What `fm` encodes, and whether it follows the athlete mode.

@@ -98,6 +98,16 @@ func (b bodyService) Devices(ctx context.Context, u models.User) ([]models.Devic
 	return d, bodyErr(err)
 }
 
+func (b bodyService) DeviceVersions(ctx context.Context, u models.User) ([]models.DeviceVersions, error) {
+	v, err := b.c.DeviceVersions(ctx, b.subject(u))
+	return v, bodyErr(err)
+}
+
+func (b bodyService) WithingsVersions(ctx context.Context) ([]models.DeviceVersions, error) {
+	v, err := b.c.WithingsVersions(ctx)
+	return v, bodyErr(err)
+}
+
 func (b bodyService) DeleteMeasurement(ctx context.Context, u models.User, id int64) error {
 	return bodyErr(b.c.DeleteMeasurement(ctx, b.subject(u), id))
 }

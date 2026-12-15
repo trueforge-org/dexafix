@@ -42,6 +42,8 @@ type MeasurementPage struct {
 	Measurements []models.Measurement `json:"measurements"`
 	// Devices are the devices a source reported, on the first page of the Withings details only.
 	Devices []models.Device `json:"devices,omitempty"`
+	// Versions are the algorithm versions and the firmware guess of each device, on the first page.
+	Versions []models.DeviceVersions `json:"versions,omitempty"`
 	// Next is the cursor of the next (older) page; empty on the last page.
 	Next string `json:"next,omitempty"`
 }

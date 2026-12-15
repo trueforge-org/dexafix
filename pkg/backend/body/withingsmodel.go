@@ -103,7 +103,7 @@ func ageOn(birth *time.Time, day time.Time) float64 {
 // so only the weight carries a version). All are empty when the metadata is not there.
 func scaleVariant(m models.Measurement) (device, algo string, fm *int) {
 	if m.Device != nil {
-		device = m.Device.Model
+		device = m.Device.Name()
 	}
 	meta, ok := m.Meta["fat_free_mass_kg"]
 	if !ok || (meta.Algo == nil && meta.FM == nil) {

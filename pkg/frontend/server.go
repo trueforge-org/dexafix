@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "blood_pressure.html", "temperature.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminwithingsmodel.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "blood_pressure.html", "temperature.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -107,8 +107,11 @@ type pageData struct {
 	Details []detailRow
 	// Devices are the devices Withings lists, on the first page of the Withings details.
 	Devices []deviceView
-	Today   string
-	Now     string
+	// Versions are the algorithm versions and the firmware guess of each device (details page), or
+	// of each model of device over all users (the hidden research page).
+	Versions []versionView
+	Today    string
+	Now      string
 	// Timezone names the time zone of the date-times on the page (the user's).
 	Timezone string
 
