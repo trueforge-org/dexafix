@@ -81,8 +81,8 @@ in front of the date marks a day where every value is estimated, with no
 reading or scan at all; see [Gray values and the est
 tag](03-estimates.md#estimate-gray-est). Hovering a value shows its
 origin, the method and mode it is based on, and the raw reading. The
-calibrations section lists each scan's offsets (DEXA minus the reading on the
-scan day) per method and mode. Days with only a DEXA scan appear too. The
+calibrations section lists each scan's factor for the fat-free mass (DEXA's
+share of the weight over the reading's) per method and mode. Days with only a DEXA scan appear too. The
 daily table shows the same period as the chart (30 days, 90 days, 1 year or
 all time, 90 days by default). The Columns menu above the daily table shows
 and hides columns, and the choice is remembered per account.

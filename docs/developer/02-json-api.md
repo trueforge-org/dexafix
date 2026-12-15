@@ -33,7 +33,7 @@ the API. Such an administrator uses an access token (403 otherwise).
 | GET    | `/users/{id}/export/data`       | Download all scans, readings and measurements (JSON file).                                                                                                            |
 | GET    | `/users/{id}/audit`             | Events about your account, newest first.                                                                                                                |
 | GET    | `/audit`                        | The whole audit log. Administrators only.                                                                                                               |
-| GET    | `/users/{id}/estimates`         | Daily estimates and calibrations.                                                                                                                       |
+| GET    | `/users/{id}/estimates`         | Daily estimates and calibrations (`factors`: the fat-free mass factor per scan and group; `offsets` is deprecated and always empty).                   |
 | POST   | `/users/{id}/import/{provider}` | Import from a provider. Optional `since` and `day` query parameters.                                                                                    |
 
 Requests with a body must say `Content-Type: application/json`; another type is a

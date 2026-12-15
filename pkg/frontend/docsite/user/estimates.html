@@ -1,8 +1,8 @@
 <h1 id="estimates">Estimates</h1>
 <h2 id="how-it-works">How it works</h2>
 <p>A smart scale is convenient but biased. A DEXA scan is accurate but rare. The
-app uses the difference between the two (the offset) to correct the scale
-between scans.</p>
+app compares the two on the day of a scan and uses the result (a factor on the
+fat-free mass) to correct the scale between scans.</p>
 <ul>
 <li>Stored readings are never changed. Everything below is calculated from them
 and kept in a memory cache until the data or the date changes (see
@@ -10,19 +10,29 @@ and kept in a memory cache until the data or the date changes (see
 <li>First the app builds its own per-day series: the most accurate reading of
 each day, averaged over a centred 7-day window of real readings, with the
 gaps filled in by straight lines.</li>
-<li>The offset is <code>DEXA - the actual reading</code> on the day of each DEXA scan. The
-reading is the scale's own value that day, not the smoothed series.</li>
+<li>A scale measures water and calculates the fat-free mass from it; fat mass and
+body fat % come from that. So the app corrects the <strong>fat-free mass</strong> and
+calculates the rest, the same way.</li>
+<li>On the day of each DEXA scan the app records a factor: the fat-free share of
+the weight on the scan, divided by the fat-free share of the scale's own
+reading that day (not the smoothed series). Your scale's weight stays the
+basis, so a difference in weight between the two devices does not end up in
+the fat mass.</li>
 <li>On a day with a DEXA value, that value is used.</li>
-<li>On every other day, the series is corrected by the nearby offset.</li>
+<li>On every other day, each reading's fat-free mass is multiplied by the nearby
+factor, and only then averaged over the 7 days.</li>
+<li>Fat mass is the weight minus that fat-free mass, and body fat % is the fat
+mass divided by the weight.</li>
 </ul>
-<p>Example: one DEXA scan on 2026-03-01 with body fat 18.0 %, while the scale says
-20.0 % every day. The reading on the scan day is 20.0 %, so the offset is
--2.0 percentage points.</p>
+<p>Example: one DEXA scan on 2026-03-01 says 80 kg with 65.6 kg of fat-free mass
+(82 %), so 18.0 % body fat. The scale says 80 kg with 64.0 kg (80 %), so 20.0 %,
+every day. The factor is 0.82 / 0.80 = 1.025, so the scale's 64.0 kg becomes
+65.6 kg.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
 <th>Date</th>
-<th>Scale (%)</th>
+<th>Scale body fat (%)</th>
 <th>Estimate (%)</th>
 <th>Origin</th>
 </tr>
@@ -48,9 +58,9 @@ reading is the scale's own value that day, not the smoothed series.</li>
 </tr>
 </tbody>
 </table></div>
-<p>Fat mass and fat-free mass are then calculated from the body fat % and the
-weight on every day with a weight, whether or not a calibration applies. The
-scale's own values are used only when they cannot be calculated.</p>
+<p>Only the fat-free mass is labelled <em>corr.</em>; the values calculated from it are
+not. The scale's own fat mass and body fat % are used only when they cannot be
+calculated, for example on a day without a weight.</p>
 <p>The full rules are in <a href="/docs/developer/estimation-details">Estimation details</a>.</p>
 <h2 id="how-estimates-work">The daily estimates step by step</h2>
 <p>Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score, the A/G ratio and the pulse wave velocity (PWV).</p>
@@ -59,11 +69,11 @@ scale's own values are used only when they cannot be calculated.</p>
 <li><strong>Most accurate reading.</strong> Each day uses the group whose method ranks highest for that field (<a href="#method-accuracy">Method accuracy</a>). A method without a value for the field is skipped, so a caliper reading with only body fat does not hide the scale weight.</li>
 <li><strong>Rolling average.</strong> Each day with a reading is averaged over the real readings within 3 days before and after it (a 7-day window, shorter at the ends). Only real readings count, never filled-in days. With at least 3 days with a real reading in the window, that average is the day's value; otherwise the day keeps its reading.</li>
 <li><strong>Missing days</strong> are not averaged: they get a value on a straight line between the nearest days with a reading (origin <code>interpolated</code>). After the last day with a reading the value is repeated up to today (origin <code>held</code>).</li>
-<li><strong>Calibration.</strong> On each DEXA day, the offset (DEXA minus the scale's reading that day) is recorded. See <a href="#calibration">Calibration</a>.</li>
-<li><strong>Estimate.</strong> A DEXA value is used as it is (origin <code>dexa</code>). Other days are corrected by the offset: before the first calibration with its offset, between two calibrations blended with a smooth curve, after the last calibration with the last offset.</li>
+<li><strong>Calibration.</strong> On each DEXA day, the factor for the fat-free mass is recorded (see <a href="#calibration">Calibration</a>). It is applied to each daily reading <strong>before</strong> steps 3 and 4, so the averaging and the gap filling work on corrected values.</li>
+<li><strong>Estimate.</strong> A DEXA value is used as it is (origin <code>dexa</code>). Other days use the corrected series: before the first calibration with its factor, between two calibrations blended with a smooth curve, after the last calibration with the last factor.</li>
 </ol>
-<p>Fat mass is calculated as weight x body fat % / 100 on every day with a weight, and fat-free mass as weight minus fat mass, so the two always add up to the weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared. FFMI is the height-adjusted fat-free mass index, as in the research papers: fat-free mass divided by height squared, plus 6.1 × (1.8 − H), where H is your height in metres. The Physique Score is that day's height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where BF is your body fat as a fraction (12% is 0.12). Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one. PWV (in m/s) comes from the stored <a href="/docs/user/scans-and-readings#measurements">measurements</a> of an import such as Withings: it is averaged per day, filled in between measurements and held after the last one, like the other fields.</p>
-<p>Only body fat % is corrected with an offset. Weight is never corrected, nor are hydration, visceral fat index and PWV.</p>
+<p>Fat mass is calculated as the weight minus the fat-free mass on every day with both, and body fat % as fat mass / weight x 100, so the three always add up. They are not averaged themselves. A reading's fat-free mass is its own value, or its weight minus its fat mass, or its weight times (100 % minus its body fat %); a reading without a weight, such as a caliper, takes the day's mean weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared. FFMI is the height-adjusted fat-free mass index, as in the research papers: fat-free mass divided by height squared, plus 6.1 × (1.8 − H), where H is your height in metres. The Physique Score is that day's height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where BF is your body fat as a fraction (12% is 0.12). Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one. PWV (in m/s) comes from the stored <a href="/docs/user/scans-and-readings#measurements">measurements</a> of an import such as Withings: it is averaged per day, filled in between measurements and held after the last one, like the other fields.</p>
+<p>Only the fat-free mass is corrected. Weight is never corrected (the scale's weight is the basis), nor are hydration, visceral fat index and PWV.</p>
 <p>Bone mass is not corrected but taken from your DEXA scans, because the scale does not measure bone: it calculates it from fat-free mass, so it swings with water while real bone hardly changes. With at least one scan that has a bone mass, every day shows a straight line between two scans, and the nearest scan's value before the first and after the last. Without such a scan the scale's value is used.</p>
 <h2 id="height-adjusted-ffmi">Height-adjusted FFMI</h2>
 <p>Fat-free mass index (FFMI) is fat-free mass in kilograms divided by height in metres squared. Taller people carry more fat-free mass in general, so plain FFMI rises with height even at the same muscularity. The height-adjusted FFMI, also called normalized FFMI, removes most of that effect by adding 6.1 × (1.8 − H), where H is your height in metres. The adjustment is to a height of 1.80 m: shorter than that raises the value, taller lowers it.</p>
@@ -113,9 +123,10 @@ scale's own values are used only when they cannot be calculated.</p>
 <li><strong>Gotcha:</strong> changing the default does not change stored readings.</li>
 </ul>
 <h2 id="calibration">Calibration</h2>
-<p>The offset is <code>DEXA - the reading on the scan day</code>, using the scale's own value that day, not the 7-day average. Every group (method and athlete mode) with a reading of that field on the scan day gets its own offset; several readings of one group on one day are averaged first. A group without a reading on the scan day gets no offset from that scan.</p>
-<p>Example: a DEXA scan on 2026-03-01 says body fat 18.0 %, while the scale says 20.0 %. The offset is -2.0 percentage points, so on 2026-03-02 a scale reading of 20.0 % becomes an estimate of 18.0 %.</p>
-<p>The <em>Calibrations in use</em> card on the estimates page lists each scan's offsets per method and mode. If it says none, add scale readings on the day of a DEXA scan.</p>
+<p>The factor is <code>(DEXA fat-free mass / DEXA weight) / (scale fat-free mass / scale weight)</code>, using the scale's own values that day, not the 7-day average. The DEXA fat-free mass is the scan's own value, or its lean mass plus bone mass, or its weight minus fat mass. The DEXA weight is the scan's own, or its fat-free mass plus fat mass. Without a weight on either side the factor is the plain ratio of the two fat-free masses. Every group (method and athlete mode) with a fat-free mass on the scan day gets its own factor; several readings of one group on one day are averaged first. A group without a reading on the scan day gets no factor from that scan.</p>
+<p>Example: a DEXA scan on 2026-03-01 says 80 kg, of which 65.6 kg is fat-free (82 %), while the scale says 80 kg with 64.0 kg (80 %). The factor is 1.025, so on 2026-03-02 a scale reading of 64.0 kg fat-free mass becomes 65.6 kg, and the body fat 18.0 % instead of 20.0 %.</p>
+<p>If DEXA weighs 2 kg more than the scale at the same fat-free share (82 % of 82 kg against 82 % of 80 kg), the factor is 1.0 and nothing is corrected: the difference was in the weight, not in the body.</p>
+<p>The <em>Calibrations in use</em> card on the estimates page lists each scan's factors per method and mode (for example <em>Fat-free mass ×1.025</em>). If it says none, add scale readings on the day of a DEXA scan.</p>
 <h2 id="estimate-range">Range and columns</h2>
 <ul>
 <li><strong>Range:</strong> 30 days, 90 days (default), 1 year or all time. It applies to both the chart and the daily table. Query parameter <code>range</code> with the values <code>30</code>, <code>90</code>, <code>365</code> or <code>all</code>.</li>

@@ -11,19 +11,24 @@ but the two are built and shown separately.
 
 ## Where we are
 
-Today a DEXA day records an offset (DEXA minus the scale) per field and per
-group, blends it between scans with a smoothstep curve and keeps the last one
-after the last scan. The scale series itself is a 7-day rolling average with
-straight-line filling. That is simple and easy to explain, but it assumes four
-things that the literature says are not true:
+Today a DEXA day records one factor for the fat-free mass per group: DEXA's
+fat-free share of the weight over the scale's own. It is blended between scans
+with a smoothstep curve, kept after the last scan, and applied to each daily
+reading before the 7-day rolling average and the straight-line filling; fat
+mass and body fat % are calculated from the corrected fat-free mass and the
+scale's weight. (Before, a DEXA day recorded an offset on body fat %.) That is
+simple and easy to explain, but it assumes four things that the literature says
+are not true:
 
-1. **The scale's error is a constant.** It is not. Consumer scales show a
-   *proportional* bias: the error grows with weight, BMI or fat mass, and its
-   direction can differ per device.
+1. **The scale's error is a constant factor.** The factor already makes the
+   correction proportional to the fat-free mass, which fits a wrong water share
+   better than a constant offset. But consumer scales also show a bias that
+   grows with weight, BMI or fat mass, and its direction can differ per device;
+   one factor from one scan cannot show that (idea 3).
 2. **The DEXA scan is the truth.** It is not exact either. A scan has a
    precision error of about 1 to 3 %, and its lean mass moves with hydration and
    glycogen.
-3. **Time alone decides how far an offset still holds.** The error follows the
+3. **Time alone decides how far a factor still holds.** The error follows the
    body (lean mass, water), not the calendar. A scan from last month is worth
    little after a fast cut, and a scan from last year is still good when nothing
    changed.
@@ -127,7 +132,7 @@ calibration days with a Kalman filter.
 
 ### 1. Pair the scan with the nearest reading {#calibration-idea-pairing}
 
-Today the offset is DEXA minus the *day's average* of the group. If the person
+Today the factor is taken from the group's *day's average* of the readings that day. If the person
 weighed in at 07:00 fasted and again at 19:00 after dinner, the evening reading
 pulls the pair away from the conditions of the scan. A scan is usually done in
 the morning, fasted.
@@ -186,6 +191,11 @@ accuracy when the error follows lean mass).
 
 ### 4. Correct the water assumption, not the fat {#calibration-idea-hydration}
 
+**Partly implemented.** The calibration now corrects the fat-free mass with one
+constant factor (its share of the weight) and calculates fat mass and body fat %
+from it. What is still open is the form below that follows the water split
+(`h = h0 + k × ECW / TBW`) and the backtest on more than one real scan.
+
 A scale measures water and assumes fat-free mass is a fixed share of it (73.2 %,
 or about 70 % on the Withings export). Most of its error is a wrong share for
 this person. So instead of an offset on body fat %, calibrate the person's
@@ -241,7 +251,7 @@ rule is in [the estimation details](03-estimation-details.md).
 
 ### 6. The scan is a measurement, not the truth {#calibration-idea-scan-error}
 
-Today a DEXA value is used as it is on its own day, and the offset of each scan
+Today a DEXA value is used as it is on its own day, and the factor of each scan
 is taken at full weight. A scan has a precision error of 1 to 3 % and a
 hydration and glycogen effect on lean mass of about 2 %.
 
@@ -448,7 +458,7 @@ fit on (as in idea 10, per user), or an adult validation of an equation turns up
 | [1. Pair the scan with the nearest reading](#calibration-idea-pairing) | wrong pair | small | nothing new | small, every user |
 | [2. Morning readings first](#calibration-idea-standardise) | noisy readings | small | nothing new | small to medium |
 | [3. Offset and slope](#calibration-idea-slope) | proportional bias | medium | 2+ spread-out scans | large during big changes |
-| [4. Hydration fraction](#calibration-idea-hydration) | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
+| [4. Hydration fraction](#calibration-idea-hydration) (partly implemented) | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
 | [5. Bone from DEXA](#calibration-idea-bone) (implemented) | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
 | [7. Kalman smoother](#calibration-idea-kalman) | most of the above | large | nothing new | large, plus uncertainty bands |
@@ -466,7 +476,7 @@ and 11 when there is enough data, and enough users, to support them.
 
 Every idea keeps the rules of today's calibration: stored readings are never
 changed, fields that DEXA does not measure are not corrected, and a method
-replaces the offsets only when the backtest shows it does better.
+replaces the factor only when the backtest shows it does better.
 
 ## Sources
 

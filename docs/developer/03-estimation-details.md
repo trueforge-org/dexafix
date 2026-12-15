@@ -37,59 +37,66 @@ field is handled on its own.
    is judged over all values of the day, not only the visible columns. Calculated
    fields (fat mass, lean mass, indices) take over the origin of their source, so
    they are gray when their source is.
-5. **Calibration.** On each DEXA day inside the series, the offset (DEXA minus
-   the reading on that day) is recorded for body fat %. Bone mass has no
-   offset (see the bone rule in step 6). Every
-   group (method and athlete mode) with a reading of that field on the scan day
-   gets its own offset. Several readings of one group on one day are averaged
-   first. A group without a reading on the scan day gets no offset from that
-   scan. A scan with fat mass and weight but no body fat % gets its body fat %
-   calculated as fat mass / weight x 100, so it still calibrates body fat %.
-   Weight is measured by DEXA but is never corrected. Hydration and visceral
-   fat index are never corrected either, because DEXA does not measure them
-   here. A scan with no reading of a group on that day cannot calibrate that
-   group.
+5. **Calibration.** A scale estimates the fat-free mass (FFM) from the water
+   it measures; fat mass and body fat % are calculated from it. So DEXA scans
+   calibrate the **fat-free mass**, and only that. A reading's FFM is its own
+   value, else weight − fat mass, else weight × (1 − body fat %/100); a reading
+   without a weight (a caliper) takes the day's mean weight. On each DEXA day
+   inside the series, every group (method and athlete mode) with a FFM on that
+   day gets a factor, the DEXA share of the weight over the group's:
+
+   ```text
+   factor = (F_dexa / W_dexa) / (F_scale / W_scale)
+   ```
+
+   `F_dexa` is the scan's fat-free mass, else lean + bone, else weight − fat
+   mass, else weight × (1 − body fat %/100). `W_dexa` is the scan's weight, else
+   `F_dexa` + fat mass. `W_scale` is the group's weight that day, else the day's
+   mean weight. The scale's weight is the basis and is never corrected, so a
+   weight difference between the two devices is not put into the fat mass
+   (with the plain ratio `F_dexa / F_scale` the fat mass would absorb it: on one
+   real export the body fat came out 0.9 points below DEXA). Without a `W_dexa`
+   or a `W_scale` above 0 the factor is the plain ratio. Several readings of one
+   group on one day are averaged first, a group without a reading on the scan
+   day gets no factor from that scan, and a reading of 0 or less gets none. The
+   factor is stored per group in `Calibration.Factors`; `Calibration.Offsets` is
+   deprecated and always empty.
 6. **Estimate.** For each field and day:
    - A DEXA value is used as it is (origin `dexa`).
-   - Before the first calibration of the day's group the series is corrected
-     with that first calibration's offset.
-   - Between two calibrations of the group the offset is blended with a
-     smoothstep curve, `w(t) = t²(3 − 2t)`, where `t` is 0 at the earlier scan
-     and 1 at the later one: `offset = (1 − w) × earlier + w × later`. The first
-     half stays near the earlier scan, and the second half moves towards the
-     later one.
-   - After the last calibration the last offset is kept.
-   - A window that mixes methods applies each reading's own offset: the offsets
-     of the groups behind the window's real readings are averaged, weighted by
-     how many readings each group has in the window. A group without a
-     calibration counts as 0.
-   - Corrected values have `corrected: true`. Body fat % is kept within 0 to 100
-     after the offset is applied.
-   - Bone mass is not offset. The scale's bone mass is a straight line in its
+   - **The factor is applied before the smoothing.** Before steps 3 and 4 run
+     on the fat-free mass, every daily reading of a group is multiplied by that
+     group's factor *on its own day*: before the group's first calibration its
+     first factor, between two calibrations the blend with a smoothstep curve,
+     `w(t) = t²(3 − 2t)`, where `t` is 0 at the earlier scan and 1 at the
+     later one: `factor = (1 − w) × earlier + w × later`, after the last
+     calibration the last factor. A group without a calibration has factor 1.
+     The 7-day average and the straight-line filling then work on corrected
+     readings, so a window that mixes methods applies each reading's own
+     factor. `Raw` stays the reading the scale gave.
+   - Fat mass and body fat % are **not smoothed themselves**: on every day with
+     a weight and a FFM, FFM is limited to between 0 and the weight, fat mass =
+     weight − FFM and body fat % = fat mass / weight × 100, so the three always
+     add up. A day without a FFM starts from its fat mass or its body fat %. A
+     DEXA fat mass on its own day is used as it is and the FFM is the weight
+     minus it; a DEXA body fat % or FFM is kept as well. A day without a weight
+     keeps the scale's own fat mass and body fat %.
+   - Only the FFM is marked `corrected: true` (when its group, or a group in its
+     window, has a calibration). The values calculated from it (fat mass, body
+     fat %, lean mass, the indices, the Physique Score) are not marked, and
+     neither is weight or bone mass.
+   - Bone mass is not scaled. The scale's bone mass is a straight line in its
      fat-free mass (`0.046·FFM + 0.26`, see [the Withings
      algorithm](10-withings-algorithm.md#bone)), so it moves with water and
      glycogen while real bone hardly changes. Once at least one scan has a bone
      value, every day takes bone from the scans: the scan's value on a scan day
      (origin `dexa`), a straight line between two scans (origin `interpolated`),
      and the nearest scan's value before the first and after the last (origin
-     `held`). The scale's bone value is ignored then; the values are marked
-     `corrected: true`. Without a scan that has bone mass, the scale's value is
+     `held`). The scale's bone value is ignored then. Without a scan that has bone mass, the scale's value is
      used as it is. Lean mass, LMI and the other values that use bone follow
      this value.
-   - Fat mass and fat-free mass are calculated on every day with a weight,
-     whether or not a calibration applies. When body fat % is known, fat mass =
-     weight x body fat % / 100. When it is not, the fat mass already on that day
-     is kept. Fat-free mass = weight - fat mass, so the two always add up to the
-     weight. The scale's own fat mass and fat-free mass are used only when they
-     cannot be calculated, for example on a day with no weight. A DEXA fat mass
-     or fat-free mass value on its own day is used as it is, and the other is
-     calculated from it where needed. They are marked `corrected: true` when
-     the value they come from is corrected or from DEXA. They are unmarked only
-     for a group with no calibration at all. Lean mass = fat-free mass - bone
-     mass, calculated on every day with both. On a day missing either one there
-     is no lean mass. A DEXA lean mass value on its own day is used as it is
-     (origin `dexa`). Lean mass is marked `corrected: true` when the fat-free
-     mass or bone mass it comes from is corrected or from DEXA.
+   - Lean mass = fat-free mass - bone mass, calculated on every day with both.
+     On a day missing either one there is no lean mass. A DEXA lean mass value
+     on its own day is used as it is (origin `dexa`).
    - BMI = weight (kg) / height (m)², FMI = fat mass (kg) / height (m)² and
      LMI = lean mass (kg) / height (m)², where lean mass is the fat-free mass
      minus the bone mass. FFMI is the height-adjusted fat-free mass index, as in
@@ -99,8 +106,7 @@ field is handled on its own.
      (`physique_score`) = height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) −
      (0.12 / 0.88)]), with BF the body fat as a fraction (`fat_ratio_pct` / 100, so
      12% is 0.12); it is left out without a height, FFMI or body fat %, and at 100%
-     body fat. They are marked `corrected: true` when the value
-     they come from is corrected or from DEXA. The A/G ratio = android fat % /
+     body fat. The A/G ratio = android fat % /
      gynoid fat %, from DEXA scans that have both values (origin `dexa` on the
      scan day). After a scan, the latest ratio is repeated (origin `held`)
      until the next scan with a ratio. There is no value before the first such

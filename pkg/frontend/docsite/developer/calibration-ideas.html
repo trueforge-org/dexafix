@@ -8,19 +8,24 @@ is a different subject with its own page: <a href="/docs/developer/withings-mode
 design</a>. Some ideas below use what that page finds,
 but the two are built and shown separately.</p>
 <h2 id="where-we-are">Where we are</h2>
-<p>Today a DEXA day records an offset (DEXA minus the scale) per field and per
-group, blends it between scans with a smoothstep curve and keeps the last one
-after the last scan. The scale series itself is a 7-day rolling average with
-straight-line filling. That is simple and easy to explain, but it assumes four
-things that the literature says are not true:</p>
+<p>Today a DEXA day records one factor for the fat-free mass per group: DEXA's
+fat-free share of the weight over the scale's own. It is blended between scans
+with a smoothstep curve, kept after the last scan, and applied to each daily
+reading before the 7-day rolling average and the straight-line filling; fat
+mass and body fat % are calculated from the corrected fat-free mass and the
+scale's weight. (Before, a DEXA day recorded an offset on body fat %.) That is
+simple and easy to explain, but it assumes four things that the literature says
+are not true:</p>
 <ol>
-<li><strong>The scale's error is a constant.</strong> It is not. Consumer scales show a
-<em>proportional</em> bias: the error grows with weight, BMI or fat mass, and its
-direction can differ per device.</li>
+<li><strong>The scale's error is a constant factor.</strong> The factor already makes the
+correction proportional to the fat-free mass, which fits a wrong water share
+better than a constant offset. But consumer scales also show a bias that
+grows with weight, BMI or fat mass, and its direction can differ per device;
+one factor from one scan cannot show that (idea 3).</li>
 <li><strong>The DEXA scan is the truth.</strong> It is not exact either. A scan has a
 precision error of about 1 to 3 %, and its lean mass moves with hydration and
 glycogen.</li>
-<li><strong>Time alone decides how far an offset still holds.</strong> The error follows the
+<li><strong>Time alone decides how far a factor still holds.</strong> The error follows the
 body (lean mass, water), not the calendar. A scan from last month is worth
 little after a fast cut, and a scan from last year is still good when nothing
 changed.</li>
@@ -119,7 +124,7 @@ These are cheaper to ignore than meals and exercise.</li>
 </ul>
 <h2 id="ideas">Ideas</h2>
 <h3 id="calibration-idea-pairing">1. Pair the scan with the nearest reading</h3>
-<p>Today the offset is DEXA minus the <em>day's average</em> of the group. If the person
+<p>Today the factor is taken from the group's <em>day's average</em> of the readings that day. If the person
 weighed in at 07:00 fasted and again at 19:00 after dinner, the evening reading
 pulls the pair away from the conditions of the scan. A scan is usually done in
 the morning, fasted.</p>
@@ -169,6 +174,10 @@ backtest can decide between them.</li>
 <code>pkg/estimate/backtest_test.go</code>, and the test that shows the time method losing
 accuracy when the error follows lean mass).</p>
 <h3 id="calibration-idea-hydration">4. Correct the water assumption, not the fat</h3>
+<p><strong>Partly implemented.</strong> The calibration now corrects the fat-free mass with one
+constant factor (its share of the weight) and calculates fat mass and body fat %
+from it. What is still open is the form below that follows the water split
+(<code>h = h0 + k × ECW / TBW</code>) and the backtest on more than one real scan.</p>
 <p>A scale measures water and assumes fat-free mass is a fixed share of it (73.2 %,
 or about 70 % on the Withings export). Most of its error is a wrong share for
 this person. So instead of an offset on body fat %, calibrate the person's
@@ -214,7 +223,7 @@ scale's bone value is used only for a user with no scan that has bone mass. Lean
 mass (fat-free mass − bone) follows fat-free mass one for one as a result. The
 rule is in <a href="/docs/developer/estimation-details">the estimation details</a>.</p>
 <h3 id="calibration-idea-scan-error">6. The scan is a measurement, not the truth</h3>
-<p>Today a DEXA value is used as it is on its own day, and the offset of each scan
+<p>Today a DEXA value is used as it is on its own day, and the factor of each scan
 is taken at full weight. A scan has a precision error of 1 to 3 % and a
 hydration and glycogen effect on lean mass of about 2 %.</p>
 <ul>
@@ -420,7 +429,7 @@ fit on (as in idea 10, per user), or an adult validation of an equation turns up
 <td>large during big changes</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-hydration">4. Hydration fraction</a></td>
+<td><a href="#calibration-idea-hydration">4. Hydration fraction</a> (partly implemented)</td>
 <td>wrong water assumption</td>
 <td>medium</td>
 <td>water from the scale</td>
@@ -497,7 +506,7 @@ state-aware method in the backtest. Then 7, with 6 and 8 as parts of it. 9, 10
 and 11 when there is enough data, and enough users, to support them.</p>
 <p>Every idea keeps the rules of today's calibration: stored readings are never
 changed, fields that DEXA does not measure are not corrected, and a method
-replaces the offsets only when the backtest shows it does better.</p>
+replaces the factor only when the backtest shows it does better.</p>
 <h2 id="sources">Sources</h2>
 <p>Where only the abstract or a search summary could be read, the entry says so.
 Numbers from those should be checked against the full text before they are
