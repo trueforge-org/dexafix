@@ -40,9 +40,9 @@ them.</p>
 <h3 id="smart-scales-against-dexa">Smart scales against DEXA</h3>
 <ul>
 <li><strong>Frija-Masson et al. (2021)</strong> compared three smart scales (Téfal Body
-Partner, Terraillon DietPack and Withings Body Cardio) with a Lunar iDXA in 153
-outpatients of a Paris hospital, referred for a DEXA scan (mostly because of
-long-term steroids). Each person stood on one scale, once, so it compares
+Partner, Terraillon DietPack and Withings Body Cardio) with a Lunar iDXA in
+153 outpatients of a Paris hospital, referred for a DEXA scan (mostly because
+of long-term steroids). Each person stood on one scale, once, so it compares
 people, not one person over time. Weight was accurate (median error 0 to 0.3
 kg). All three scales <em>underestimated</em> fat mass: the Withings by a median of
 −3.7 kg (IQR −8.0 to 0.3). The error depended on body weight for two of the
@@ -404,61 +404,64 @@ result would look more certain than it is. It becomes worth building when
 there are several scans with both VAT and android mass from the same scanner to
 fit on (as in idea 10, per user), or an adult validation of an equation turns up.</p>
 <h3 id="calibration-idea-ffm-fit">14. The factor as a function of fat-free mass</h3>
-<p>Today each scan gives one factor, and a day gets a blend of the two scans around it
-by a smoothstep over <em>time</em>. That has two weak points. After the last scan, which is
-where every recent day lies, the factor is held as it was, whatever the body does.
-And a day uses at most two scans, so a third scan changes nothing for it. The error
-the factor corrects follows the body (a wrong water share of the lean tissue grows
-with the fat-free mass), not the calendar. This is assumption 3 of <a href="#where-we-are">Where we
-are</a>.</p>
+<p>Today each scan gives one factor, and a day gets a blend of the two scans around
+it by a smoothstep over <em>time</em>. That has two weak points. After the last scan,
+which is where every recent day lies, the factor is held as it was, whatever the
+body does. And a day uses at most two scans, so a third scan changes nothing for
+it. The error the factor corrects follows the body (a wrong water share of the
+lean tissue grows with the fat-free mass), not the calendar. This is assumption
+3 of <a href="#where-we-are">Where we are</a>.</p>
 <h4 id="calibration-idea-ffm-fit-method">The method</h4>
 <p>Per reading group:</p>
 <ol>
-<li><strong>One point per scan</strong>: the scale's fat-free mass on the scan day and the factor
-found there, as today (DEXA's fat-free share of the weight over the scale's).</li>
+<li><strong>One point per scan</strong>: the scale's fat-free mass on the scan day and the
+factor found there, as today (DEXA's fat-free share of the weight over the
+scale's).</li>
 <li><strong>Fit a line through all the points</strong>: <code>f(FFM) = a + b × FFM</code>, with each scan
 weighted by its age, with a half-life of twice the person's own average time
-between scans (see <a href="#calibration-idea-ffm-fit-time">how much time matters</a>; the
-backtest sets the factor 2), so that recent scans count more.</li>
+between scans (see <a href="#calibration-idea-ffm-fit-time">how much time matters</a>;
+the backtest sets the factor 2), so that recent scans count more.</li>
 <li><strong>Shrink the slope <code>b</code> toward 0</strong> when the scans' fat-free masses lie close
-together compared with the scale's day-to-day noise on it (about 0.5 to 1.5 kg).
-One scan gives exactly today's constant factor, and scans that barely differ
-give almost a constant.</li>
-<li><strong>Apply it</strong> to each daily reading with that day's own scale value, before the
-7-day average, as today: <code>FFM_corrected = FFM × f(FFM)</code>. Fat mass and body fat %
-follow from it and the weight.</li>
+together compared with the scale's day-to-day noise on it (about 0.5 to 1.5
+kg). One scan gives exactly today's constant factor, and scans that barely
+differ give almost a constant.</li>
+<li><strong>Apply it</strong> to each daily reading with that day's own scale value, before
+the 7-day average, as today: <code>FFM_corrected = FFM × f(FFM)</code>. Fat mass and
+body fat % follow from it and the weight.</li>
 <li><strong>Cap it</strong> outside the range of the scans' fat-free mass (the range plus a
-margin), so that the line is not extended far.
-There is no reset at a change of the Withings algorithm, scale or athlete mode: one
-line covers all scans, and the age weights of step 2 let old scans fade.</li>
+margin), so that the line is not extended far. There is no reset at a change
+of the Withings algorithm, scale or athlete mode: one line covers all scans,
+and the age weights of step 2 let old scans fade.</li>
 </ol>
-<p>There is no feedback in step 4: the value on the axis is the scale's own reading,
-before any factor. Its noise moves the factor a little (0.5 to 1.5 kg of noise
-across a 5 kg spread of the scans moves a factor of about 1.05 by less than 0.01),
-and the shrinkage of step 3 takes care of the case where it would matter. This is
-<a href="#calibration-idea-slope">idea 3</a> written as a factor, and it replaces the time blend
-only when the backtest shows it does better.</p>
+<p>There is no feedback in step 4: the value on the axis is the scale's own
+reading, before any factor. Its noise moves the factor a little (0.5 to 1.5 kg
+of noise across a 5 kg spread of the scans moves a factor of about 1.05 by less
+than 0.01), and the shrinkage of step 3 takes care of the case where it would
+matter. This is <a href="#calibration-idea-slope">idea 3</a> written as a factor, and it
+replaces the time blend only when the backtest shows it does better.</p>
 <p>No rule is needed for scans that disagree. Two scans with almost the same
-fat-free mass but different factors are simply averaged by the line, by age. A scan
-far off the line is probably the outlier and is given less weight in the way of <a href="#calibration-idea-scan-error">idea 6</a>. The
-user is not warned: there is nothing they could do about it.</p>
+fat-free mass but different factors are simply averaged by the line, by age. A
+scan far off the line is probably the outlier and is given less weight in the
+way of <a href="#calibration-idea-scan-error">idea 6</a>. The user is not warned: there is
+nothing they could do about it.</p>
 <h4 id="calibration-idea-ffm-fit-time">How much time matters</h4>
-<p>The weight of a scan is <code>0.5^(age / half-life)</code>. Scans come rarely, and not at the
-same pace for everyone: expect <strong>between 0.5 and 3 scans a year</strong>, so 4 months to 2
-years between points. (These are expectations, not measurements; the real
-distribution of the scans per user would replace them.) A fixed half-life then
-cannot suit all: one year is too short for a person scanned every two years (the
-previous scan would weigh 0.25, the fit hold hardly more than one scan, and the
-slope fall back to a constant), and two years is too long for a person scanned every
-four months (the fit would hold nine scans, nearly three years of them).</p>
+<p>The weight of a scan is <code>0.5^(age / half-life)</code>. Scans come rarely, and not at
+the same pace for everyone: expect <strong>between 0.5 and 3 scans a year</strong>, so 4
+months to 2 years between points. (These are expectations, not measurements; the
+real distribution of the scans per user would replace them.) A fixed half-life
+then cannot suit all: one year is too short for a person scanned every two years
+(the previous scan would weigh 0.25, the fit hold hardly more than one scan, and
+the slope fall back to a constant), and two years is too long for a person
+scanned every four months (the fit would hold nine scans, nearly three years of
+them).</p>
 <p>So the half-life follows the person:</p>
-<pre><code class="language-text">mean gap  = (date of the last scan − date of the first scan) / (number of scans − 1)
+<pre><code class="language-text">mean gap  = (last scan date − first scan date) / (number of scans − 1)
 half-life = 2 × mean gap, but not less than 6 months and not more than 4 years
 </code></pre>
-<p>Because the half-life is a multiple of the gap, the weights come out the same at every
-rate (for evenly spaced scans, and between the floor and the ceiling). The previous
-scan weighs <code>0.5^(1/2) = 0.71</code> of the newest, the one before
-it 0.50, and the fit holds about 3.4 scans, whatever the pace. The factor of 2 is a
+<p>Because the half-life is a multiple of the gap, the weights come out the same at
+every rate (for evenly spaced scans, and between the floor and the ceiling). The
+previous scan weighs <code>0.5^(1/2) = 0.71</code> of the newest, the one before it 0.50,
+and the fit holds about 3.4 scans, whatever the pace. The factor of 2 is a
 choice, and the backtest sets it:</p>
 <div class="scroll"><table>
 <thead>
@@ -515,39 +518,42 @@ choice, and the backtest sets it:</p>
 </table></div>
 <p>What follows from it:</p>
 <ul>
-<li><strong>Only the shape of the history counts, not the calendar.</strong> The weights compare
-scans with each other, so the age of the last scan changes nothing. A person who
-has not been scanned for a year gets the same fit as one who was scanned
-yesterday.</li>
-<li><strong>With one scan there is no gap</strong> and no weight: the factor is today's constant.</li>
-<li><strong>With two scans the weights do not change the line</strong> (two points fix it). They
-only enter through the shrinkage of step 3 and from the third scan on.</li>
+<li><strong>Only the shape of the history counts, not the calendar.</strong> The weights
+compare scans with each other, so the age of the last scan changes nothing. A
+person who has not been scanned for a year gets the same fit as one who was
+scanned yesterday.</li>
+<li><strong>With one scan there is no gap</strong> and no weight: the factor is today's
+constant.</li>
+<li><strong>With two scans the weights do not change the line</strong> (two points fix it).
+They only enter through the shrinkage of step 3 and from the third scan on.</li>
 <li><strong>The floor of 6 months protects against a clinic that repeats a scan</strong> a few
-weeks apart. Without it, two such scans would make the mean gap, and the half-life
-with it, very short, and the older scans would count for nothing. Scans that close
-weigh about the same and average each other's error, as intended.</li>
-<li><strong>The ceiling of 4 years</strong> is for the person who was scanned twice, long ago. Their
-scans keep weighing 0.5 or more.</li>
-<li><strong>A mean is pulled by a cluster or by a long pause.</strong> Five scans over two years
-with two of them a week apart have a mean gap of 6 months, where the usual gap is
-longer. A median of the gaps would not be pulled. It is a small thing to try in the
-backtest.</li>
-<li><strong>The time between scans is long compared with the weekly and monthly changes of
-the body.</strong> A line in fat-free mass does what time cannot: between two scans a year
-apart it follows the body day by day, where the time blend can only follow the
-calendar.</li>
+weeks apart. Without it, two such scans would make the mean gap, and the
+half-life with it, very short, and the older scans would count for nothing.
+Scans that close weigh about the same and average each other's error, as
+intended.</li>
+<li><strong>The ceiling of 4 years</strong> is for the person who was scanned twice, long ago.
+Their scans keep weighing 0.5 or more.</li>
+<li><strong>A mean is pulled by a cluster or by a long pause.</strong> Five scans over two
+years with two of them a week apart have a mean gap of 6 months, where the
+usual gap is longer. A median of the gaps would not be pulled. It is a small
+thing to try in the backtest.</li>
+<li><strong>The time between scans is long compared with the weekly and monthly changes
+of the body.</strong> A line in fat-free mass does what time cannot: between two
+scans a year apart it follows the body day by day, where the time blend can
+only follow the calendar.</li>
 </ul>
 <h4 id="calibration-idea-ffm-fit-scenarios">Two scenarios</h4>
-<p>Both are made up to show how the method behaves, and the numbers are computed with
-the steps above (half-life twice the mean gap between scans, noise of the scale's
-fat-free mass 1 kg, a margin of 1 kg for the cap). They are not results of the backtest.</p>
-<p><strong>Scenario 1: three scans in 24 months, then a new bulk.</strong> The person is scanned at
-month 0 (scale fat-free mass 60.0 kg, factor 1.02), month 12 (64.0 kg, 1.05) and
-month 24 (62.0 kg, 1.04), and &quot;today&quot; is month 30, after 6 months of gaining again.
-The mean gap is 12 months, so the half-life is 24 months and the weights, against the
-newest scan, are 0.50, 0.71 and 1. The line is <code>f = 1.0387 + 0.0050 × (FFM − 62.2)</code>,
-and its slope is 68 % of the unshrunk one. The factor each method gives for the day's
-scale value:</p>
+<p>Both are made up to show how the method behaves, and the numbers are computed
+with the steps above (half-life twice the mean gap between scans, noise of the
+scale's fat-free mass 1 kg, a margin of 1 kg for the cap). They are not results
+of the backtest.</p>
+<p><strong>Scenario 1: three scans in 24 months, then a new bulk.</strong> The person is scanned
+at month 0 (scale fat-free mass 60.0 kg, factor 1.02), month 12 (64.0 kg, 1.05)
+and month 24 (62.0 kg, 1.04), and &quot;today&quot; is month 30, after 6 months of gaining
+again. The mean gap is 12 months, so the half-life is 24 months and the weights,
+against the newest scan, are 0.50, 0.71 and 1. The line is
+<code>f = 1.0387 + 0.0050 × (FFM − 62.2)</code>, and its slope is 68 % of the unshrunk one.
+The factor each method gives for the day's scale value:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -627,18 +633,19 @@ scale value:</p>
 calendar.</strong> In the first 9 months the person gains 4 kg. The time blend climbs
 slowly toward the second scan, the line climbs with the fat-free mass.</li>
 <li><strong>The line does not touch each scan</strong> (1.028 against 1.02 at month 0, 1.048
-against 1.05 at month 12). Its error is 0.002 to 0.008 in factor, that is 0.1 to
-0.5 kg of fat-free mass, which is the size of the 1 to 3 % precision error of a scan
-itself.</li>
-<li><strong>After the last scan the two part.</strong> The time blend holds 1.040 while the person
-goes from 62 to 66 kg. The line goes to 1.053 (held at its cap from 65 kg), which
-makes 69.5 kg of corrected fat-free mass today against 68.6 kg with the held
-factor, almost a kilo, and in the direction that the earlier scans point to (a
-bigger body had a bigger factor).</li>
+against 1.05 at month 12). Its error is 0.002 to 0.008 in factor, that is 0.1
+to 0.5 kg of fat-free mass, which is the size of the 1 to 3 % precision error
+of a scan itself.</li>
+<li><strong>After the last scan the two part.</strong> The time blend holds 1.040 while the
+person goes from 62 to 66 kg. The line goes to 1.053 (held at its cap from 65
+kg), which makes 69.5 kg of corrected fat-free mass today against 68.6 kg with
+the held factor, almost a kilo, and in the direction that the earlier scans
+point to (a bigger body had a bigger factor).</li>
 </ul>
-<p><strong>Scenario 2: two scans in 24 months (the low end of the scan rate).</strong> Scans at month 0
-(60.0 kg, 1.02) and month 24 (64.0 kg, 1.05), &quot;today&quot; at month 30. The mean gap is 24
-months, so the half-life is 48 months and the earlier scan weighs 0.71.</p>
+<p><strong>Scenario 2: two scans in 24 months (the low end of the scan rate).</strong> Scans at
+month 0 (60.0 kg, 1.02) and month 24 (64.0 kg, 1.05), &quot;today&quot; at month 30. The
+mean gap is 24 months, so the half-life is 48 months and the earlier scan weighs
+0.71.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -687,13 +694,14 @@ months, so the half-life is 48 months and the earlier scan weighs 0.71.</p>
 </tr>
 </tbody>
 </table></div>
-<p>With two scans the unshrunk line goes through both points whatever the weights, and
-the slope is then shrunk to 80 % because the scans are only 4 kg apart. The
+<p>With two scans the unshrunk line goes through both points whatever the weights,
+and the slope is then shrunk to 80 % because the scans are only 4 kg apart. The
 two methods differ by up to 0.011 in the middle (1 % of a fat-free mass of about
-63 kg, 0.7 kg) and hardly at all after the last scan (69.3 against 69.5 kg), since
-the cap holds the line at 65 kg and the slope is shallow. So with few
+63 kg, 0.7 kg) and hardly at all after the last scan (69.3 against 69.5 kg),
+since the cap holds the line at 65 kg and the slope is shallow. So with few
 scans, most of what the line brings is in the months between the scans, and the
-benefit after the last scan grows with the number of scans and the size of the change.</p>
+benefit after the last scan grows with the number of scans and the size of the
+change.</p>
 <h4 id="why-this-axis">Why this axis</h4>
 <div class="scroll"><table>
 <thead>
@@ -722,19 +730,20 @@ benefit after the last scan grows with the number of scans and the size of the c
 </tbody>
 </table></div>
 <p>Fat mass is left out (it is weight minus fat-free mass, so it carries the same
-noise at a larger relative size), and so are the water values (derived by Withings
-from the impedance, and noisy; the water split belongs to
+noise at a larger relative size), and so are the water values (derived by
+Withings from the impedance, and noisy; the water split belongs to
 <a href="#calibration-idea-hydration">idea 4</a>). The literature does not decide it: the
-Frija-Masson weight slope is of two other scales, and nobody tested fat-free mass
-(see <a href="#smart-scales-against-dexa">Smart scales against DEXA</a>). The backtest has to.</p>
+Frija-Masson weight slope is of two other scales, and nobody tested fat-free
+mass (see <a href="#smart-scales-against-dexa">Smart scales against DEXA</a>). The backtest
+has to.</p>
 <h4 id="an-example">An example</h4>
-<p>Five scans, with the scale's fat-free mass in kg and the factor: 60 / 1.02,
-64 / 1.05, 64.3 / 1.10, 61 / 1.04 and 66 / 1.07. Without weights by age, the line is
-<code>f = 1.056 + 0.0095 × (FFM − 63.1)</code>. At 60 kg the factor is 1.027, at 64 kg 1.065
-and at 66 kg 1.084. The two scans at 64.0 and 64.3 kg, whose factors are 1.05 and
-1.10, are averaged to about 1.067 for both. After the last scan, a person who keeps
-gaining lean mass gets a rising factor (up to the cap of step 5), where the time
-blend would hold 1.07.</p>
+<p>Five scans, with the scale's fat-free mass in kg and the factor: 60 / 1.02, 64 /
+1.05, 64.3 / 1.10, 61 / 1.04 and 66 / 1.07. Without weights by age, the line is
+<code>f = 1.056 + 0.0095 × (FFM − 63.1)</code>. At 60 kg the factor is 1.027, at 64 kg
+1.065 and at 66 kg 1.084. The two scans at 64.0 and 64.3 kg, whose factors are
+1.05 and 1.10, are averaged to about 1.067 for both. After the last scan, a
+person who keeps gaining lean mass gets a rising factor (up to the cap of step
+5), where the time blend would hold 1.07.</p>
 <h4 id="against-bracketing-by-time">Against bracketing by time</h4>
 <div class="scroll"><table>
 <thead>
@@ -777,13 +786,13 @@ blend would hold 1.07.</p>
 </tr>
 </tbody>
 </table></div>
-<p>A line that does not touch each scan is the honest one (a scan has its own error,
-idea 6), but the chart shows it. And the line loses when the error drifts with time
-and not with the body, so the backtest needs a world of that kind as well as the one
-of <code>errorLaw</code>.</p>
+<p>A line that does not touch each scan is the honest one (a scan has its own
+error, idea 6), but the chart shows it. And the line loses when the error drifts
+with time and not with the body, so the backtest needs a world of that kind as
+well as the one of <code>errorLaw</code>.</p>
 <p>Evaluation: add the line (<code>ffm-fit</code>) next to today's method in <code>methods</code>
-(<code>pkg/estimate/backtest_test.go</code>) and judge both with the change between scans of
-<a href="#calibration-idea-evaluation">idea 12</a>.</p>
+(<code>pkg/estimate/backtest_test.go</code>) and judge both with the change between scans
+of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
 <h2 id="calibration-ideas-summary">Summary</h2>
 <div class="scroll"><table>
 <thead>
@@ -898,8 +907,9 @@ of <code>errorLaw</code>.</p>
 </table></div>
 <p>A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
 2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
-form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8 as parts of it. 9, 10
-and 11 when there is enough data, and enough users, to support them.</p>
+form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8
+as parts of it. 9, 10 and 11 when there is enough data, and enough users, to
+support them.</p>
 <p>Every idea keeps the rules of today's calibration: stored readings are never
 changed, fields that DEXA does not measure are not corrected, and a method
 replaces the factor only when the backtest shows it does better.</p>
