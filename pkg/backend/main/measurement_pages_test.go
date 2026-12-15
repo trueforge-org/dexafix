@@ -27,7 +27,7 @@ func mAt(id string, at time.Time, kind string, vals map[string]float64) models.M
 	return models.Measurement{MeasuredAt: at, Source: "withings", ExternalID: id, Method: models.MethodDevice, Kind: kind, Values: vals}
 }
 
-func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements(t *testing.T) {
+func TestTheHeartAndGeneralPagesListAndDeleteTheirOwnersMeasurements(t *testing.T) {
 	ts, alice, st := newServerAndStore(t, builtin.Options{})
 	signup(t, ts, alice, "alice")
 	bob := noRedirectClient()
@@ -36,28 +36,41 @@ func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements
 	seedMeasurements(t, st, 1,
 		mAt("bp", at, models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 123, "diastolic_bp_mmhg": 81, "heart_pulse_bpm": 64}),
 		mAt("t", at.Add(time.Hour), models.KindTemperature, map[string]float64{"body_temperature_c": 36.6, "skin_temperature_c": 33.25}),
-		mAt("w", at.Add(2*time.Hour), models.KindScale, map[string]float64{"weight_kg": 71.5, "pulse_wave_velocity_m_s": 7.7}))
+		mAt("w", at.Add(2*time.Hour), models.KindScale, map[string]float64{"weight_kg": 71.5, "pulse_wave_velocity_m_s": 7.7, "nerve_health_score_feet": 88}),
+		mAt("ecg", at.Add(4*time.Hour), models.KindOther, map[string]float64{"qtc_interval": 412, "spo2_pct": 97}))
 	typed := mAt("typed", at.Add(3*time.Hour), models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 118})
 	typed.Method = models.MethodManualEntry
 	seedMeasurements(t, st, 1, typed)
 
-	_, bp := body(t, alice, ts.URL+"/u/1/blood-pressure")
-	for _, want := range []string{"Blood pressure", "Systolic", "123", "81", "64", "2026-03-01 08:30", "withings", "Device", "Typed into an app", "–", `href="/u/1/temperature"`, `aria-current="page"`} {
-		if !strings.Contains(bp, want) {
-			t.Errorf("the blood pressure page lacks %q", want)
+	_, heart := body(t, alice, ts.URL+"/u/1/heart")
+	for _, want := range []string{"Blood pressure", "Systolic", "123", "81", "64", "2026-03-01 08:30", "withings", "Device", "Typed into an app", "–",
+		"Pulse wave velocity", "7.7", "ECG and atrial fibrillation", "412", "Blood oxygen", "97", `href="/u/1/general"`, `aria-current="page"`} {
+		if !strings.Contains(heart, want) {
+			t.Errorf("the heart page lacks %q", want)
 		}
 	}
-	if strings.Contains(bp, "36.6") || strings.Contains(bp, "71.5") {
-		t.Error("the blood pressure page shows another kind of measurement")
+	if strings.Contains(heart, "36.6") || strings.Contains(heart, "71.5") {
+		t.Error("the heart page shows a temperature or the weight")
 	}
-	_, temp := body(t, alice, ts.URL+"/u/1/temperature")
-	for _, want := range []string{"Temperature", "36.6", "33.25", `href="/u/1/blood-pressure"`} {
-		if !strings.Contains(temp, want) {
-			t.Errorf("the temperature page lacks %q", want)
+	// the weigh-in group with the pulse wave velocity belongs to the scale page: no Delete for it
+	if n := strings.Count(heart, "/delete"); n != 8 {
+		t.Errorf("the heart page has %d delete addresses, want 8 (two for each deletable row: 2 blood pressure, 1 ECG, 1 blood oxygen)", n)
+	}
+	_, general := body(t, alice, ts.URL+"/u/1/general")
+	for _, want := range []string{"Temperature", "36.6", "33.25", "Nerve health", "88", `href="/u/1/heart"`} {
+		if !strings.Contains(general, want) {
+			t.Errorf("the general page lacks %q", want)
 		}
 	}
-	if strings.Contains(temp, "123") {
-		t.Error("the temperature page shows blood pressure")
+	if strings.Contains(general, "123") {
+		t.Error("the general page shows blood pressure")
+	}
+	// the old addresses move to the new pages
+	for old, now := range map[string]string{"/u/1/blood-pressure": "/u/1/heart", "/u/1/temperature": "/u/1/general"} {
+		r := get(t, alice, ts.URL+old, nil)
+		if r.StatusCode != http.StatusMovedPermanently || r.Header.Get("Location") != now {
+			t.Errorf("%s: %d %q, want a move to %s", old, r.StatusCode, r.Header.Get("Location"), now)
+		}
 	}
 
 	// Somebody else sees neither page, and cannot delete.
@@ -66,7 +79,7 @@ func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements
 		t.Fatalf("seeded %d blood pressure rows", len(all))
 	}
 	id := strconv.FormatInt(all[1].ID, 10)
-	for _, path := range []string{"/u/1/blood-pressure", "/u/1/temperature"} {
+	for _, path := range []string{"/u/1/heart", "/u/1/general", "/u/1/blood-pressure"} {
 		if code, _ := body(t, bob, ts.URL+path); code != http.StatusNotFound {
 			t.Errorf("another user reading %s: %d, want 404", path, code)
 		}
@@ -75,9 +88,9 @@ func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements
 		c    *http.Client
 		path string
 	}{
-		"another user":      {bob, "/u/1/blood-pressure/" + id + "/delete"},
-		"an id that is not": {alice, "/u/1/blood-pressure/abc/delete"},
-		"an id of nothing":  {alice, "/u/1/blood-pressure/9999/delete"},
+		"another user":      {bob, "/u/1/heart/" + id + "/delete"},
+		"an id that is not": {alice, "/u/1/heart/abc/delete"},
+		"an id of nothing":  {alice, "/u/1/heart/9999/delete"},
 	} {
 		if r := post(t, tc.c, ts.URL+tc.path, nil); r.StatusCode != http.StatusNotFound {
 			t.Errorf("deleting by %s: %d, want 404", name, r.StatusCode)
@@ -87,8 +100,8 @@ func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements
 		t.Fatal("a refused delete removed a measurement")
 	}
 
-	r := post(t, alice, ts.URL+"/u/1/blood-pressure/"+id+"/delete", nil)
-	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/u/1/blood-pressure" {
+	r := post(t, alice, ts.URL+"/u/1/heart/"+id+"/delete", nil)
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/u/1/heart" {
 		t.Fatalf("deleting: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
 	if left, _, _ := st.ListMeasurementsPage(context.Background(), 1, models.KindBloodPressure, store.ListFilter{}); len(left) != 1 {
@@ -104,14 +117,14 @@ func TestTheBloodPressureAndTemperaturePagesListAndDeleteTheirOwnersMeasurements
 	}
 }
 
-func TestTheMeasurementPagesPageThroughOlderMeasurementsAndSayWhenThereAreNone(t *testing.T) {
+func TestTheSectionsPageThroughOlderMeasurementsAndSayWhenThereAreNone(t *testing.T) {
 	ts, alice, st := newServerAndStore(t, builtin.Options{})
 	signup(t, ts, alice, "alice")
-	if _, page := body(t, alice, ts.URL+"/u/1/temperature"); !strings.Contains(page, "arrive with an import from Withings") || strings.Contains(page, "Older measurements") {
+	if _, page := body(t, alice, ts.URL+"/u/1/general"); !strings.Contains(page, "arrive with an import from Withings") || strings.Contains(page, "Older measurements") {
 		t.Errorf("the empty page:\n%s", page)
 	}
-	if _, page := body(t, alice, ts.URL+"/u/1/blood-pressure"); !strings.Contains(page, "arrive with an import from Withings") {
-		t.Errorf("the empty blood pressure page:\n%s", page)
+	if _, page := body(t, alice, ts.URL+"/u/1/heart"); !strings.Contains(page, "arrive with an import from Withings") {
+		t.Errorf("the empty heart page:\n%s", page)
 	}
 	base := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 	ms := make([]models.Measurement, 0, scalePageSize+1)
@@ -119,17 +132,17 @@ func TestTheMeasurementPagesPageThroughOlderMeasurementsAndSayWhenThereAreNone(t
 		ms = append(ms, mAt(fmt.Sprintf("m%03d", i), base.Add(time.Duration(i)*time.Hour), models.KindTemperature, map[string]float64{"body_temperature_c": 36 + float64(i)/100}))
 	}
 	seedMeasurements(t, st, 1, ms...)
-	_, first := body(t, alice, ts.URL+"/u/1/temperature")
+	_, first := body(t, alice, ts.URL+"/u/1/general")
 	if !strings.Contains(first, "Older measurements") || strings.Contains(first, "Newest measurements") || !strings.Contains(first, "37") || strings.Contains(first, ">36<") {
 		t.Fatalf("the first page:\n%s", first)
 	}
-	i := strings.Index(first, `href="?before=`)
-	cursor := first[i+len(`href="?before=`) : i+strings.Index(first[i:], `">`)]
-	_, second := body(t, alice, ts.URL+"/u/1/temperature?before="+cursor)
+	i := strings.Index(first, `href="?temperature-before=`)
+	cursor := first[i+len(`href="?temperature-before=`) : i+strings.Index(first[i:], `">`)]
+	_, second := body(t, alice, ts.URL+"/u/1/general?temperature-before="+cursor)
 	if !strings.Contains(second, "Newest measurements") || strings.Contains(second, "Older measurements") || !strings.Contains(second, "2026-01-01 08:00") {
 		t.Fatalf("the second page:\n%s", second)
 	}
-	if code, _ := body(t, alice, ts.URL+"/u/1/temperature?before=nonsense"); code != http.StatusBadRequest {
+	if code, _ := body(t, alice, ts.URL+"/u/1/general?temperature-before=nonsense"); code != http.StatusBadRequest {
 		t.Errorf("a cursor that is not one: %d, want 400", code)
 	}
 }

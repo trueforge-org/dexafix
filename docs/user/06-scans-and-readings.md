@@ -97,13 +97,29 @@ The values are in real units under fixed keys:
 
 The body composition keys of the scale readings (`weight_kg`, `fat_ratio_pct`, ...) are kept too. The `raw` field holds the group as Withings sent it, with every field, including the ones Withings does not document. Next to each value DexaFix keeps what Withings says about it (`meta`: the version of the algorithm that calculated it, the `fm` flag, the body position) and the `device` that made it. All of this is described in [Withings API notes](../developer/09-withings-api-notes.md).
 
-### Blood pressure {#blood-pressure-page}
+### Heart {#heart-page}
 
-Page: `/u/{id}/blood-pressure`. Lists the measurements of kind `blood_pressure`, newest first, 100 per page with **Older** and **Newer** links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your [time zone](01-using-the-app.md#time-zone). **Delete** removes one entry and cannot be undone; a later import of the same day brings it back.
+Page: `/u/{id}/heart`. Several lists, one card each, newest first, 100 per page with **Older** and **Newer** links. A list holds every measurement that has one of its values, whatever kind the measurement is, so a value that arrives together with a weigh-in (pulse wave velocity) is listed here too. The times are in your [time zone](01-using-the-app.md#time-zone).
 
-### Temperature {#temperature-page}
+| List | Values |
+| --- | --- |
+| Blood pressure | systolic and diastolic pressure (mmHg) and the pulse measured with them (bpm) |
+| Pulse wave velocity | pulse wave velocity (m/s) and vascular age |
+| ECG and atrial fibrillation | the AFib results (codes as Withings sends them) and the QRS, PR, QT and QTc intervals |
+| Blood oxygen | SpO2 (%), SpO2 from a pulse oximeter (%) and the oximeter's pulse (bpm) |
 
-Page: `/u/{id}/temperature`. Lists the measurements of kind `temperature`: body temperature, skin temperature and the other temperature Withings reports, in °C. It works like the blood pressure page.
+**Delete** removes one entry and cannot be undone; a later import of the same day brings it back. A value that came with a weigh-in has no **Delete** here: it belongs to the [scale](#scale-page) reading and goes with it. The old address `/u/{id}/blood-pressure` moves to this page.
+
+### General {#general-page}
+
+Page: `/u/{id}/general`. Works like the Heart page, with two lists:
+
+| List | Values |
+| --- | --- |
+| Temperature | body temperature, skin temperature and the other temperature Withings reports, in °C |
+| Nerve health | the nerve health scores of the left foot, the right foot and both feet, the nerve response score and the electrochemical skin conductance, as Withings reports them, without a unit |
+
+The old address `/u/{id}/temperature` moves to this page.
 
 ### Other measurements
 

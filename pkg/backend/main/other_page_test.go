@@ -30,7 +30,7 @@ func TestTheOtherMeasurementsPageNeedsTheWithingsDetails(t *testing.T) {
 		if code, _ := body(t, c, ts.URL+"/u/1/other"); code != 404 {
 			t.Fatalf("%s: the page answers %d, want 404", when, code)
 		}
-		if _, b := body(t, c, ts.URL+"/u/1/temperature"); strings.Contains(b, `href="/u/1/other"`) {
+		if _, b := body(t, c, ts.URL+"/u/1/general"); strings.Contains(b, `href="/u/1/other"`) {
 			t.Fatalf("%s: the tab is shown", when)
 		}
 	}
@@ -55,7 +55,7 @@ func TestTheOtherMeasurementsPageNeedsTheWithingsDetails(t *testing.T) {
 	if strings.Contains(b, "36.6") {
 		t.Error("the page shows a temperature")
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/temperature"); !strings.Contains(b, `href="/u/1/other"`) {
+	if _, b := body(t, c, ts.URL+"/u/1/general"); !strings.Contains(b, `href="/u/1/other"`) {
 		t.Error("the tab is not shown")
 	}
 	if code, _ := body(t, c, ts.URL+"/u/1/other?before=garbage"); code != 400 {

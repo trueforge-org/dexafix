@@ -293,13 +293,13 @@
               "level": 2
             },
             {
-              "id": "blood-pressure-page",
-              "title": "Blood pressure",
+              "id": "heart-page",
+              "title": "Heart",
               "level": 3
             },
             {
-              "id": "temperature-page",
-              "title": "Temperature",
+              "id": "general-page",
+              "title": "General",
               "level": 3
             },
             {
@@ -1313,7 +1313,6 @@
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",
-    "blood-pressure-page": "user/scans-and-readings",
     "calibration": "user/estimates",
     "calibration-idea-bone": "developer/calibration-ideas",
     "calibration-idea-covariates": "developer/calibration-ideas",
@@ -1335,6 +1334,8 @@
     "estimate-graphs": "user/estimates",
     "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
+    "general-page": "user/scans-and-readings",
+    "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",
     "linked-accounts": "user/accounts-and-sign-in",
@@ -1365,7 +1366,6 @@
     "scale-page": "user/scans-and-readings",
     "strengthlevel": "user/withings-and-strength-level",
     "strengthlevel-permissions": "admin/the-admin-page",
-    "temperature-page": "user/scans-and-readings",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
     "withings": "user/withings-and-strength-level",

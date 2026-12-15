@@ -328,10 +328,56 @@
 </tbody>
 </table></div>
 <p>The body composition keys of the scale readings (<code>weight_kg</code>, <code>fat_ratio_pct</code>, ...) are kept too. The <code>raw</code> field holds the group as Withings sent it, with every field, including the ones Withings does not document. Next to each value DexaFix keeps what Withings says about it (<code>meta</code>: the version of the algorithm that calculated it, the <code>fm</code> flag, the body position) and the <code>device</code> that made it. All of this is described in <a href="/docs/developer/withings-api-notes">Withings API notes</a>.</p>
-<h3 id="blood-pressure-page">Blood pressure</h3>
-<p>Page: <code>/u/{id}/blood-pressure</code>. Lists the measurements of kind <code>blood_pressure</code>, newest first, 100 per page with <strong>Older</strong> and <strong>Newer</strong> links: systolic and diastolic pressure and the pulse that was measured with them. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. <strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back.</p>
-<h3 id="temperature-page">Temperature</h3>
-<p>Page: <code>/u/{id}/temperature</code>. Lists the measurements of kind <code>temperature</code>: body temperature, skin temperature and the other temperature Withings reports, in °C. It works like the blood pressure page.</p>
+<h3 id="heart-page">Heart</h3>
+<p>Page: <code>/u/{id}/heart</code>. Several lists, one card each, newest first, 100 per page with <strong>Older</strong> and <strong>Newer</strong> links. A list holds every measurement that has one of its values, whatever kind the measurement is, so a value that arrives together with a weigh-in (pulse wave velocity) is listed here too. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>List</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blood pressure</td>
+<td>systolic and diastolic pressure (mmHg) and the pulse measured with them (bpm)</td>
+</tr>
+<tr>
+<td>Pulse wave velocity</td>
+<td>pulse wave velocity (m/s) and vascular age</td>
+</tr>
+<tr>
+<td>ECG and atrial fibrillation</td>
+<td>the AFib results (codes as Withings sends them) and the QRS, PR, QT and QTc intervals</td>
+</tr>
+<tr>
+<td>Blood oxygen</td>
+<td>SpO2 (%), SpO2 from a pulse oximeter (%) and the oximeter's pulse (bpm)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back. A value that came with a weigh-in has no <strong>Delete</strong> here: it belongs to the <a href="#scale-page">scale</a> reading and goes with it. The old address <code>/u/{id}/blood-pressure</code> moves to this page.</p>
+<h3 id="general-page">General</h3>
+<p>Page: <code>/u/{id}/general</code>. Works like the Heart page, with two lists:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>List</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Temperature</td>
+<td>body temperature, skin temperature and the other temperature Withings reports, in °C</td>
+</tr>
+<tr>
+<td>Nerve health</td>
+<td>the nerve health scores of the left foot, the right foot and both feet, the nerve response score and the electrochemical skin conductance, as Withings reports them, without a unit</td>
+</tr>
+</tbody>
+</table></div>
+<p>The old address <code>/u/{id}/temperature</code> moves to this page.</p>
 <h3 id="other-measurements">Other measurements</h3>
 <p>Page: <code>/u/{id}/other</code>. Lists the measurements of kind <code>other</code>: everything Withings sent that is not a
 scale reading, blood pressure or temperature. Each row shows every value under its key with its
