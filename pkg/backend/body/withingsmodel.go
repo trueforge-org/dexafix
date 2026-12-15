@@ -10,9 +10,10 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
-// The Withings model: how Withings turns what the scale measures into body composition, fitted on
-// the Withings readings of the users the main backend names (pkg/estimate/withingsmodel.go). It is
-// about the scale's own numbers only; DEXA scans play no part in it.
+// The Withings model: how Withings turns what the scale measures into body composition, fitted for
+// each user the main backend names on that user's own Withings readings (pkg/estimate/withingsmodel.go).
+// Users are never pooled: the formulas depend on settings the API does not show, athlete mode above
+// all. It is about the scale's own numbers only; DEXA scans play no part in it.
 
 const (
 	// withingsSource is the source name the Withings worker stores its measurements under.
@@ -28,7 +29,7 @@ func (s *Service) withingsModelHandler(w http.ResponseWriter, r *http.Request, _
 	if !decode(w, r, maxBulkBody, &req) {
 		return
 	}
-	if req.MinUsers < 1 || len(req.Users) > maxModelUsers {
+	if len(req.Users) > maxModelUsers {
 		fail(w, bodyapi.CodeInvalid, "invalid request")
 		return
 	}
@@ -38,20 +39,15 @@ func (s *Service) withingsModelHandler(w http.ResponseWriter, r *http.Request, _
 	}
 	defer release()
 
-	var all []estimate.WithingsPoint
-	out := bodyapi.WithingsModelResult{Own: []bodyapi.WithingsModelOwn{}}
+	out := bodyapi.WithingsModelResult{Users: []bodyapi.WithingsModelUserResult{}}
 	for _, u := range req.Users {
 		pts, err := s.withingsPoints(r, u)
 		if err != nil {
 			storeError(w, err)
 			return
 		}
-		all = append(all, pts...)
-		if u.OwnRows {
-			out.Own = append(out.Own, bodyapi.WithingsModelOwn{User: u.ID, Model: estimate.FitWithingsModel(pts, 1)})
-		}
+		out.Users = append(out.Users, bodyapi.WithingsModelUserResult{User: u.ID, Model: estimate.FitWithingsModel(pts)})
 	}
-	out.Aggregate = estimate.FitWithingsModel(all, req.MinUsers)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -81,7 +77,7 @@ func (s *Service) withingsPoints(r *http.Request, u bodyapi.WithingsModelUser) (
 			if m.Source != withingsSource || m.Method != models.MethodDevice || m.Values["weight_kg"] <= 0 || m.Values["hydration_kg"] <= 0 {
 				continue
 			}
-			pts = append(pts, estimate.WithingsPointFromValues(u.ID, m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt), sex))
+			pts = append(pts, estimate.WithingsPointFromValues(m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt), sex))
 		}
 		if next == nil {
 			return pts, nil

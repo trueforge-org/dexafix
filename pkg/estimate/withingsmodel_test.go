@@ -14,52 +14,59 @@ type withingsFormula struct {
 	c0, tbw, weight, bone float64
 }
 
-// synth makes readings of several users over months, each month 12 readings per user. weightOf and
-// tbwShare give the body of a user in a month; the formula of a month comes from formulaOf.
-func synth(users, months int, formulaOf func(m int) withingsFormula, bodyOf func(u, m int) (weight, tbwShare float64)) []WithingsPoint {
+// synth makes one user's readings over months, 14 a month. bodyOf gives the body in a month (the
+// weight and the share of it that is water); the formula of a month comes from formulaOf.
+func synth(months int, formulaOf func(m int) withingsFormula, bodyOf func(m int) (weight, tbwShare float64)) []WithingsPoint {
 	rng := rand.New(rand.NewSource(7))
 	var pts []WithingsPoint
-	for u := 0; u < users; u++ {
-		for m := 0; m < months; m++ {
-			f := formulaOf(m)
-			for d := 0; d < 12; d++ {
-				w0, share := bodyOf(u, m)
-				w := w0 + rng.NormFloat64()*0.6
-				tbw := w*share + rng.NormFloat64()*0.4
-				ecw := tbw * (0.38 + rng.NormFloat64()*0.01)
-				ffm := f.c0 + f.tbw*tbw + f.weight*w
-				bone := f.bone * ffm
-				pts = append(pts, WithingsPoint{
-					User: int64(u + 1), At: time.Date(2025, time.Month(1+m), 1+d*2, 8, 0, 0, 0, time.UTC),
-					WeightKg: round2(w), TBWKg: round2(tbw), ECWKg: round2(ecw), ICWKg: round2(tbw - ecw),
-					FFMKg: round2(ffm), FMKg: round2(w - ffm), BoneKg: round2(bone), MuscleKg: round2(ffm - bone),
-					HeightM: 1.70 + 0.04*float64(u), AgeYears: 30 + 7*float64(u), Sex: float64(1 + u%2),
-				})
-			}
+	for m := 0; m < months; m++ {
+		f := formulaOf(m)
+		for d := 0; d < 14; d++ {
+			w0, share := bodyOf(m)
+			w := w0 + rng.NormFloat64()*0.6
+			tbw := w*share + rng.NormFloat64()*0.4
+			ecw := tbw * (0.38 + rng.NormFloat64()*0.01)
+			ffm := f.c0 + f.tbw*tbw + f.weight*w
+			bone := f.bone * ffm
+			pts = append(pts, WithingsPoint{
+				At:       time.Date(2025+m/12, time.Month(1+m%12), 1+d*2, 8, 0, 0, 0, time.UTC),
+				WeightKg: round2(w), TBWKg: round2(tbw), ECWKg: round2(ecw), ICWKg: round2(tbw - ecw),
+				FFMKg: round2(ffm), FMKg: round2(w - ffm), BoneKg: round2(bone), MuscleKg: round2(ffm - bone),
+				HeightM: 1.80, AgeYears: 40, Sex: 1,
+			})
 		}
 	}
 	return pts
 }
 
-func steadyBody(u, m int) (float64, float64) { return 70 + 6*float64(u), 0.62 }
+func steadyBody(int) (float64, float64) { return 75, 0.62 }
+
+func coefOf(f *WithingsFit, term string) float64 {
+	for i, t := range f.Terms {
+		if t == term {
+			return f.Coef[i]
+		}
+	}
+	return math.NaN()
+}
 
 func TestTheFitRecoversAKnownFormulaFromMadeUpReadings(t *testing.T) {
-	f := withingsFormula{c0: 3, tbw: 1.25, weight: 0.2, bone: 0.05}
-	got := FitWithingsModel(synth(4, 6, func(int) withingsFormula { return f }, steadyBody), 3)
+	f := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.05}
+	got := FitWithingsModel(synth(6, func(int) withingsFormula { return f }, steadyBody))
 	if got.Overall == nil {
 		t.Fatal("no overall fit")
 	}
-	coef := map[string]float64{}
-	for i, term := range got.Overall.Terms {
-		coef[term] = got.Overall.Coef[i]
-	}
-	if math.Abs(coef["tbw"]-1.25) > 0.05 || math.Abs(coef["weight"]-0.2) > 0.05 {
-		t.Fatalf("coefficients: %v", coef)
+	if math.Abs(coefOf(got.Overall, "tbw")-1.0) > 0.05 || math.Abs(coefOf(got.Overall, "weight")-0.1) > 0.05 {
+		t.Fatalf("coefficients: %+v", got.Overall)
 	}
 	if got.Overall.ResidualSD > 0.05 {
 		t.Fatalf("residual SD %v is above the rounding", got.Overall.ResidualSD)
 	}
-	if len(got.Months) != 6 || got.Months[0].Month != "2025-01" || got.Months[0].Users != 4 || got.Months[0].Readings != 48 {
+	// The height, the age and the sex of one user do not vary, so they are no terms.
+	if len(got.Overall.Terms) != 4 {
+		t.Fatalf("terms: %v", got.Overall.Terms)
+	}
+	if len(got.Months) != 6 || got.Months[0].Month != "2025-01" || got.Months[0].Readings != 14 || got.Readings != 84 {
 		t.Fatalf("months: %+v", got.Months[0])
 	}
 	r := got.Months[0].Ratios
@@ -80,14 +87,14 @@ func TestTheFitRecoversAKnownFormulaFromMadeUpReadings(t *testing.T) {
 }
 
 func TestAFormulaSwitchHalfWayGivesTwoErasAndAMarkedMonth(t *testing.T) {
-	a := withingsFormula{c0: 3, tbw: 1.25, weight: 0.2, bone: 0.050}
-	b := withingsFormula{c0: 1, tbw: 1.30, weight: 0.15, bone: 0.053}
-	got := FitWithingsModel(synth(4, 10, func(m int) withingsFormula {
+	a := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.050}
+	b := withingsFormula{c0: 1, tbw: 1.05, weight: 0.08, bone: 0.053}
+	got := FitWithingsModel(synth(10, func(m int) withingsFormula {
 		if m < 5 {
 			return a
 		}
 		return b
-	}, steadyBody), 3)
+	}, steadyBody))
 	if len(got.Eras) != 2 {
 		t.Fatalf("eras: %+v boundaries: %+v", got.Eras, got.Boundaries)
 	}
@@ -100,25 +107,16 @@ func TestAFormulaSwitchHalfWayGivesTwoErasAndAMarkedMonth(t *testing.T) {
 	if steps := got.Months[5].Steps; len(steps) == 0 {
 		t.Fatalf("the switch month shows no step: %+v", got.Months[5])
 	}
-	if got.Eras[1].Fit == nil || math.Abs(got.Eras[1].Fit.Coef[1+indexOf(got.Eras[1].Fit.Terms[1:], "tbw")]-1.30) > 0.05 {
+	if got.Eras[1].Fit == nil || math.Abs(coefOf(got.Eras[1].Fit, "tbw")-1.05) > 0.05 {
 		t.Fatalf("era fit: %+v", got.Eras[1].Fit)
 	}
 }
 
-func indexOf(s []string, v string) int {
-	for i := range s {
-		if s[i] == v {
-			return i
-		}
-	}
-	return -1
-}
-
 func TestTwoFormulaSwitchesGiveThreeErasEvenWhenSomeReadingsLackFFM(t *testing.T) {
-	a := withingsFormula{c0: 3, tbw: 1.25, weight: 0.2, bone: 0.050}
-	b := withingsFormula{c0: 1, tbw: 1.30, weight: 0.15, bone: 0.053}
-	c := withingsFormula{c0: 2, tbw: 1.20, weight: 0.25, bone: 0.047}
-	pts := synth(4, 15, func(m int) withingsFormula {
+	a := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.050}
+	b := withingsFormula{c0: 1, tbw: 1.05, weight: 0.08, bone: 0.053}
+	c := withingsFormula{c0: 2, tbw: 0.95, weight: 0.12, bone: 0.047}
+	pts := synth(15, func(m int) withingsFormula {
 		switch {
 		case m < 5:
 			return a
@@ -130,21 +128,21 @@ func TestTwoFormulaSwitchesGiveThreeErasEvenWhenSomeReadingsLackFFM(t *testing.T
 	for i := 0; i < len(pts); i += 7 {
 		pts[i].FFMKg = 0 // a reading the scale gave no fat-free mass for
 	}
-	got := FitWithingsModel(pts, 3)
+	got := FitWithingsModel(pts)
 	if len(got.Eras) != 3 || got.Eras[1].Start != "2025-06" || got.Eras[2].Start != "2025-11" {
 		t.Fatalf("eras: %+v boundaries: %+v", got.Eras, got.Boundaries)
 	}
 }
 
 func TestAChangeOfBodyIsNotAChangeOfFormula(t *testing.T) {
-	f := withingsFormula{c0: 3, tbw: 1.25, weight: 0.2, bone: 0.05}
-	// From month 5 on everyone is leaner and holds more water: the inputs step, the formula does not.
-	got := FitWithingsModel(synth(4, 10, func(int) withingsFormula { return f }, func(u, m int) (float64, float64) {
+	f := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.05}
+	// From month 5 on the user is leaner and holds more water: the inputs step, the formula does not.
+	got := FitWithingsModel(synth(10, func(int) withingsFormula { return f }, func(m int) (float64, float64) {
 		if m >= 5 {
-			return 64 + 6*float64(u), 0.68
+			return 68, 0.68
 		}
-		return steadyBody(u, m)
-	}), 3)
+		return steadyBody(m)
+	}))
 	if len(got.Eras) != 1 {
 		t.Fatalf("a body change must not start an era: %+v", got.Eras)
 	}
@@ -155,34 +153,12 @@ func TestAChangeOfBodyIsNotAChangeOfFormula(t *testing.T) {
 	}
 }
 
-func TestMonthsAndErasWithTooFewUsersAreSuppressed(t *testing.T) {
-	f := withingsFormula{c0: 3, tbw: 1.25, weight: 0.2, bone: 0.05}
-	pts := synth(2, 6, func(int) withingsFormula { return f }, steadyBody)
-	got := FitWithingsModel(pts, 3)
-	if !got.Suppressed || got.Overall != nil || got.Users != 2 {
-		t.Fatalf("model: %+v", got)
-	}
-	for _, m := range got.Months {
-		if !m.Suppressed || m.Fit != nil || m.Ratios.BoneFFM.N != 0 || m.Readings == 0 {
-			t.Fatalf("month: %+v", m)
-		}
-	}
-	if len(got.Eras) != 1 || !got.Eras[0].Suppressed || got.Eras[0].Fit != nil {
-		t.Fatalf("eras: %+v", got.Eras)
-	}
-	// One user's own readings are never suppressed.
-	own := FitWithingsModel(pts[:72], 1)
-	if own.Suppressed || own.Overall == nil || own.Months[0].Suppressed {
-		t.Fatalf("own: %+v", own)
-	}
-}
-
 func TestEmptyAndTinyInputAreHandled(t *testing.T) {
-	if got := FitWithingsModel(nil, 3); got.Readings != 0 || len(got.Months) != 0 || got.Eras == nil || got.Boundaries == nil {
+	if got := FitWithingsModel(nil); got.Readings != 0 || len(got.Months) != 0 || got.Eras == nil || got.Boundaries == nil {
 		t.Fatalf("empty: %+v", got)
 	}
-	one := []WithingsPoint{{User: 1, At: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), WeightKg: 70, TBWKg: 43, FFMKg: 60}}
-	got := FitWithingsModel(one, 1)
+	one := []WithingsPoint{{At: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), WeightKg: 70, TBWKg: 43, FFMKg: 60}}
+	got := FitWithingsModel(one)
 	if got.Overall != nil || len(got.Months) != 1 || got.Months[0].Fit != nil || len(got.Eras) != 1 {
 		t.Fatalf("one point: %+v", got)
 	}
@@ -198,9 +174,9 @@ func TestCollinearAndConstantColumnsAreLeftOutOfTheFit(t *testing.T) {
 		w := 60 + rng.Float64()*20
 		tbw := 0.6 * w // exactly collinear with the weight
 		pts = append(pts, WithingsPoint{
-			User: 1, At: time.Date(2025, 1, 1+i%28, 0, 0, 0, 0, time.UTC),
+			At:       time.Date(2025, 1, 1+i%28, 0, 0, 0, 0, time.UTC),
 			WeightKg: w, TBWKg: tbw, FFMKg: 5 + 0.7*w + rng.NormFloat64()*0.01,
-			HeightM: 1.8, AgeYears: 40, // constant for one user
+			HeightM: 1.8, AgeYears: 40, // constant
 		})
 	}
 	fit := fitFFM(pts)
@@ -210,12 +186,18 @@ func TestCollinearAndConstantColumnsAreLeftOutOfTheFit(t *testing.T) {
 	if math.Abs(fit.Coef[1]-0.7/0.6) > 0.01 {
 		t.Fatalf("coefficient: %+v", fit)
 	}
-	// Few readings give no fit; the second too few: columns outnumber the readings.
 	if fitFFM(pts[:3]) != nil {
 		t.Fatal("three readings must not be fitted")
 	}
 	if olsFit([]string{"a", "b", "c"}, [][]float64{{1, 2, 3, 4, 5}, {2, 1, 4, 3, 6}, {5, 3, 4, 1, 2}}, []float64{1, 2, 3, 4, 5}) != nil {
 		t.Fatal("a fit with no spare degree of freedom must be refused")
+	}
+}
+
+func TestInvertSwapsRowsWhenThePivotIsSmall(t *testing.T) {
+	inv := invert([][]float64{{0, 1, 1, 0}, {1, 0, 0, 1}}, 2)
+	if inv[0][0] != 0 || inv[0][1] != 1 || inv[1][0] != 1 || inv[1][1] != 0 {
+		t.Fatalf("inverse: %v", inv)
 	}
 }
 
@@ -235,11 +217,11 @@ func TestPredictNeedsEveryTermOfTheFit(t *testing.T) {
 
 func TestWithingsPointFromValuesUsesTheMeasureKeys(t *testing.T) {
 	at := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
-	p := WithingsPointFromValues(9, at, map[string]float64{
+	p := WithingsPointFromValues(at, map[string]float64{
 		"weight_kg": 70, "hydration_kg": 43, "extracellular_water_kg": 16, "intracellular_water_kg": 27,
 		"fat_free_mass_kg": 60, "fat_mass_kg": 10, "bone_mass_kg": 3, "muscle_mass_kg": 57,
 	}, 1.8, 41, 2)
-	want := WithingsPoint{User: 9, At: at, WeightKg: 70, TBWKg: 43, ECWKg: 16, ICWKg: 27, FFMKg: 60, FMKg: 10, BoneKg: 3, MuscleKg: 57, HeightM: 1.8, AgeYears: 41, Sex: 2}
+	want := WithingsPoint{At: at, WeightKg: 70, TBWKg: 43, ECWKg: 16, ICWKg: 27, FFMKg: 60, FMKg: 10, BoneKg: 3, MuscleKg: 57, HeightM: 1.8, AgeYears: 41, Sex: 2}
 	if p != want {
 		t.Fatalf("point: %+v", p)
 	}
@@ -294,10 +276,10 @@ func TestSegmentFindsTheStepsOfASeriesAndNothingInNoise(t *testing.T) {
 }
 
 func BenchmarkFitWithingsModel(b *testing.B) {
-	f := withingsFormula{c0: 3, tbw: 1.25, weight: 0.2, bone: 0.05}
-	pts := synth(10, 30, func(int) withingsFormula { return f }, steadyBody) // 3600 readings
+	f := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.05}
+	pts := synth(120, func(int) withingsFormula { return f }, steadyBody) // ten years, 1680 readings
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		FitWithingsModel(pts, 3)
+		FitWithingsModel(pts)
 	}
 }

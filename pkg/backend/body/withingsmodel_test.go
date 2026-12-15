@@ -38,11 +38,10 @@ func seedWithings(t *testing.T, r *rig, user int64, n int, weight float64) {
 	}
 }
 
-func TestTheWithingsModelUsesOnlyReadingsAWithingsDeviceTookAndKeepsOwnRowsApart(t *testing.T) {
+func TestTheWithingsModelIsFittedPerUserOnReadingsAWithingsDeviceTook(t *testing.T) {
 	r := newRig(t)
-	for i := 0; i < 3; i++ {
-		seedWithings(t, r, r.users[i].ID, 40, 60+10*float64(i))
-	}
+	seedWithings(t, r, r.users[0].ID, 40, 60)
+	seedWithings(t, r, r.users[1].ID, 25, 80)
 	// What must not count: a manual entry, another source, a reading without water.
 	odd := []models.Measurement{
 		withingsGroup("manual", day(1), models.MethodManualEntry, "withings", 70, 42),
@@ -53,32 +52,34 @@ func TestTheWithingsModelUsesOnlyReadingsAWithingsDeviceTookAndKeepsOwnRowsApart
 		t.Fatal(err)
 	}
 	born := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
-	got, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{MinUsers: 3, Users: []bodyapi.WithingsModelUser{
-		{ID: r.users[0].ID, HeightCm: fl(180), BirthDate: &born, Sex: models.SexMale, OwnRows: true},
-		{ID: r.users[1].ID, Sex: models.SexMale},
-		{ID: r.users[2].ID, Sex: models.SexFemale},
+	got, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{Users: []bodyapi.WithingsModelUser{
+		{ID: r.users[0].ID, HeightCm: fl(180), BirthDate: &born, Sex: models.SexMale},
+		{ID: r.users[1].ID, Sex: models.SexFemale},
+		{ID: r.users[2].ID, Sex: models.SexIntersex}, // no readings
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Aggregate.Readings != 120 || got.Aggregate.Users != 3 || got.Aggregate.Suppressed || got.Aggregate.Overall == nil {
-		t.Fatalf("aggregate: %+v", got.Aggregate)
+	if len(got.Users) != 3 || got.Users[0].User != r.users[0].ID || got.Users[1].User != r.users[1].ID || got.Users[2].User != r.users[2].ID {
+		t.Fatalf("users: %+v", got.Users)
 	}
-	if len(got.Own) != 1 || got.Own[0].User != r.users[0].ID || got.Own[0].Model.Readings != 40 || got.Own[0].Model.Suppressed {
-		t.Fatalf("own: %+v", got.Own)
+	// Each model holds the readings of its own user only.
+	if m := got.Users[0].Model; m.Readings != 40 || m.Overall == nil || len(m.Months) == 0 {
+		t.Fatalf("first: %+v", m)
 	}
-	// The height and the age reached the fit: with one user they are constant, so the fit drops them,
-	// but with three users of different heights the aggregate keeps one of them as a term.
-	if len(got.Aggregate.Months) == 0 || got.Aggregate.Months[0].Fit == nil {
-		t.Fatalf("months: %+v", got.Aggregate.Months)
+	if m := got.Users[1].Model; m.Readings != 25 || m.Overall == nil {
+		t.Fatalf("second: %+v", m)
+	}
+	if m := got.Users[2].Model; m.Readings != 0 || len(m.Months) != 0 {
+		t.Fatalf("third: %+v", m)
 	}
 }
 
 func TestTheWithingsModelReadsEveryPageOfAUsersReadings(t *testing.T) {
 	r := newRig(t)
 	seedWithings(t, r, r.users[0].ID, withingsPage+150, 70)
-	got, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{MinUsers: 1, Users: []bodyapi.WithingsModelUser{{ID: r.users[0].ID}}})
-	if err != nil || got.Aggregate.Readings != withingsPage+150 || got.Own == nil || len(got.Own) != 0 {
+	got, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{Users: []bodyapi.WithingsModelUser{{ID: r.users[0].ID}}})
+	if err != nil || len(got.Users) != 1 || got.Users[0].Model.Readings != withingsPage+150 {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
@@ -108,7 +109,7 @@ func TestTheWithingsModelIsForTheAdminScopeAndSubjectZeroOnly(t *testing.T) {
 		"no secret":            {map[string]string{bodyapi.HeaderToken: r.token(0, bodyapi.ScopeAdmin)}, 401},
 		"an admin token for 0": {hdr(0, bodyapi.ScopeAdmin), 200},
 	} {
-		if resp := r.do(t, "POST", "/withings-model", tc.header, `{"users":[],"min_users":3}`); resp.StatusCode != tc.want {
+		if resp := r.do(t, "POST", "/withings-model", tc.header, `{"users":[]}`); resp.StatusCode != tc.want {
 			t.Errorf("%s: status %d, want %d", name, resp.StatusCode, tc.want)
 		}
 	}
@@ -117,11 +118,9 @@ func TestTheWithingsModelIsForTheAdminScopeAndSubjectZeroOnly(t *testing.T) {
 func TestAWithingsModelRequestThatMakesNoSenseIsRefused(t *testing.T) {
 	r := newRig(t)
 	h := map[string]string{bodyapi.HeaderSecret: testSecret, bodyapi.HeaderToken: r.token(0, bodyapi.ScopeAdmin)}
-	tooMany := `{"min_users":3,"users":[` + strings.Repeat(`{"id":1},`, maxModelUsers) + `{"id":1}]}`
+	tooMany := `{"users":[` + strings.Repeat(`{"id":1},`, maxModelUsers) + `{"id":1}]}`
 	for name, body := range map[string]string{
 		"not JSON":            "x",
-		"no minimum":          `{"users":[]}`,
-		"a negative minimum":  `{"users":[],"min_users":-1}`,
 		"more users than fit": tooMany,
 	} {
 		if resp := r.do(t, "POST", "/withings-model", h, body); resp.StatusCode != http.StatusBadRequest {
@@ -133,7 +132,7 @@ func TestAWithingsModelRequestThatMakesNoSenseIsRefused(t *testing.T) {
 func TestAWithingsModelThatCannotReadTheReadingsFailsWithoutLeakingWhy(t *testing.T) {
 	r, fs := newFaultRig(t)
 	fs.failWith("ListMeasurementsPage", errors.New("disk on fire"))
-	_, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{MinUsers: 1, Users: []bodyapi.WithingsModelUser{{ID: r.users[0].ID}}})
+	_, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{Users: []bodyapi.WithingsModelUser{{ID: r.users[0].ID}}})
 	var be *bodyapi.Error
 	if !errors.As(err, &be) || be.Status != http.StatusInternalServerError || strings.Contains(err.Error(), "disk") {
 		t.Fatalf("got %v", err)
@@ -147,7 +146,7 @@ func TestAWithingsModelWaitsForAnEstimateSlotAndGivesUpWhenTheCallEnds(t *testin
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	req := httptest.NewRequest("POST", bodyapi.Prefix+"/withings-model", strings.NewReader(`{"users":[],"min_users":3}`)).WithContext(ctx)
+	req := httptest.NewRequest("POST", bodyapi.Prefix+"/withings-model", strings.NewReader(`{"users":[]}`)).WithContext(ctx)
 	req.Header.Set(bodyapi.HeaderSecret, testSecret)
 	req.Header.Set(bodyapi.HeaderToken, r.token(0, bodyapi.ScopeAdmin))
 	rec := httptest.NewRecorder()

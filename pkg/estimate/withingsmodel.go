@@ -14,6 +14,10 @@ package estimate
 //   - a least-squares fit of FFM on the water values, weight, height and age, with standard errors;
 //   - the months in which a value stepped away from the month before, by more than its noise.
 //
+// The readings are those of ONE user. A scale's formulas depend on settings that the API does not
+// show (athlete mode above all), so readings of different users must not be pooled: a user's own
+// history is the unit, and a switch of mode shows up in it as a change of formula.
+//
 // Over all months it then finds eras: stretches in which the ratios and the fit residual hold still,
 // separated by a formula change. A step that comes with a step in the inputs (total water / weight)
 // is a change of body, not of formula, and does not start an era.
@@ -27,7 +31,6 @@ import (
 
 // WithingsPoint is one Withings reading. A zero value means that it is missing.
 type WithingsPoint struct {
-	User     int64
 	At       time.Time
 	WeightKg float64
 	TBWKg    float64 // total body water ("hydration")
@@ -45,9 +48,9 @@ type WithingsPoint struct {
 // WithingsPointFromValues builds a point from the values of a measurement, by the keys of
 // pkg/models/measuretypes.go. The height, the age and the sex (1 male, 2 female, 0 not known) come
 // from the user, not from the reading.
-func WithingsPointFromValues(user int64, at time.Time, v map[string]float64, heightM, ageYears, sex float64) WithingsPoint {
+func WithingsPointFromValues(at time.Time, v map[string]float64, heightM, ageYears, sex float64) WithingsPoint {
 	return WithingsPoint{
-		User: user, At: at,
+		At:       at,
 		WeightKg: v["weight_kg"], TBWKg: v["hydration_kg"],
 		ECWKg: v["extracellular_water_kg"], ICWKg: v["intracellular_water_kg"],
 		FFMKg: v["fat_free_mass_kg"], FMKg: v["fat_mass_kg"],
@@ -84,16 +87,13 @@ type WithingsFit struct {
 	ResidualSD float64   `json:"residual_sd"`
 }
 
-// WithingsMonth is one calendar month of readings. A month with fewer users than asked for is
-// Suppressed: only its counts remain, so that no single user's values can be read from it.
+// WithingsMonth is one calendar month of readings.
 type WithingsMonth struct {
-	Month      string         `json:"month"` // 2026-03
-	Readings   int            `json:"readings"`
-	Users      int            `json:"users"`
-	Suppressed bool           `json:"suppressed,omitempty"`
-	Ratios     WithingsRatios `json:"ratios"`
-	Fit        *WithingsFit   `json:"fit,omitempty"`
-	Steps      []string       `json:"steps,omitempty"` // what moved beyond its noise since the month before
+	Month    string         `json:"month"` // 2026-03
+	Readings int            `json:"readings"`
+	Ratios   WithingsRatios `json:"ratios"`
+	Fit      *WithingsFit   `json:"fit,omitempty"`
+	Steps    []string       `json:"steps,omitempty"` // what moved beyond its noise since the month before
 }
 
 // WithingsBoundary is a month in which something stepped. Kind is "formula" when the inputs held
@@ -106,20 +106,16 @@ type WithingsBoundary struct {
 
 // WithingsEra is a stretch of months between two formula boundaries, with a fit of its own.
 type WithingsEra struct {
-	Start      string       `json:"start"`
-	End        string       `json:"end"`
-	Readings   int          `json:"readings"`
-	Users      int          `json:"users"`
-	Suppressed bool         `json:"suppressed,omitempty"`
-	Evidence   []string     `json:"evidence,omitempty"` // why this era starts; empty for the first
-	Fit        *WithingsFit `json:"fit,omitempty"`
+	Start    string       `json:"start"`
+	End      string       `json:"end"`
+	Readings int          `json:"readings"`
+	Evidence []string     `json:"evidence,omitempty"` // why this era starts; empty for the first
+	Fit      *WithingsFit `json:"fit,omitempty"`
 }
 
 // WithingsModel is the result of FitWithingsModel.
 type WithingsModel struct {
 	Readings   int                `json:"readings"`
-	Users      int                `json:"users"`
-	Suppressed bool               `json:"suppressed,omitempty"`
 	Overall    *WithingsFit       `json:"overall,omitempty"`
 	Months     []WithingsMonth    `json:"months"`
 	Boundaries []WithingsBoundary `json:"boundaries"`
@@ -130,7 +126,7 @@ const (
 	// minStepReadings is how many readings a month needs before a step in it is believed.
 	minStepReadings = 5
 	// stepSigma is how many combined standard errors a month has to move to count as a step.
-	stepSigma = 3.0
+	stepSigma = 4.0
 	// minEraMonths is the shortest era; a single odd month is a step, not an era.
 	minEraMonths = 2
 )
@@ -461,18 +457,8 @@ func fitSteps(a, b *WithingsFit) []string {
 	return out
 }
 
-func distinctUsers(points []WithingsPoint) int {
-	seen := map[int64]struct{}{}
-	for i := range points {
-		seen[points[i].User] = struct{}{}
-	}
-	return len(seen)
-}
-
-// FitWithingsModel computes the monthly table, the eras and the overall fit of points. Months and
-// eras with fewer than minUsers users are suppressed in the result (they still take part in finding
-// the eras). With minUsers 1 nothing is suppressed, which is right for one user's own readings.
-func FitWithingsModel(points []WithingsPoint, minUsers int) WithingsModel {
+// FitWithingsModel computes the monthly table, the eras and the overall fit of one user's points.
+func FitWithingsModel(points []WithingsPoint) WithingsModel {
 	var out WithingsModel
 	out.Months, out.Boundaries, out.Eras = []WithingsMonth{}, []WithingsBoundary{}, []WithingsEra{}
 	byMonth := map[string][]WithingsPoint{}
@@ -485,15 +471,12 @@ func FitWithingsModel(points []WithingsPoint, minUsers int) WithingsModel {
 		byMonth[k] = append(byMonth[k], p)
 	}
 	sort.Strings(keys)
-	out.Readings, out.Users = len(points), distinctUsers(points)
-	out.Suppressed = out.Users < minUsers
+	out.Readings = len(points)
 	if len(points) == 0 {
 		return out
 	}
 	overall := fitFFM(points)
-	if !out.Suppressed {
-		out.Overall = overall
-	}
+	out.Overall = overall
 
 	months := make([][]WithingsPoint, len(keys))
 	stats := make([]WithingsRatios, len(keys))
@@ -505,12 +488,7 @@ func FitWithingsModel(points []WithingsPoint, minUsers int) WithingsModel {
 	}
 
 	for i, k := range keys {
-		m := WithingsMonth{Month: k, Readings: len(months[i]), Users: distinctUsers(months[i])}
-		if m.Users < minUsers {
-			m.Suppressed = true
-			out.Months = append(out.Months, m)
-			continue
-		}
+		m := WithingsMonth{Month: k, Readings: len(months[i])}
 		m.Ratios, m.Fit = stats[i], fits[i]
 		if i > 0 {
 			for _, sp := range ratioSpecs {
@@ -668,13 +646,7 @@ func FitWithingsModel(points []WithingsPoint, minUsers int) WithingsModel {
 		for i := s; i < end; i++ {
 			pts = append(pts, months[i]...)
 		}
-		era := WithingsEra{Start: keys[s], End: keys[end-1], Readings: len(pts), Users: distinctUsers(pts), Evidence: evidence[s]}
-		if era.Users < minUsers {
-			era.Suppressed = true
-		} else {
-			era.Fit = fitFFM(pts)
-		}
-		out.Eras = append(out.Eras, era)
+		out.Eras = append(out.Eras, WithingsEra{Start: keys[s], End: keys[end-1], Readings: len(pts), Evidence: evidence[s], Fit: fitFFM(pts)})
 	}
 	return out
 }

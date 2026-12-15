@@ -128,34 +128,31 @@ type Stats struct {
 }
 
 // WithingsModelUser is one user the Withings model is fitted for. The body service knows nothing
-// about people: it gets the id and what the formula needs (the height, the sex and the birth date to
-// work out the age on the day of each reading), and keeps neither.
+// about people: it gets the id and what the formula needs (the height, the sex and the birth date, to
+// work out the age on the day of each reading), and keeps none of it.
 type WithingsModelUser struct {
 	ID        int64      `json:"id"`
 	HeightCm  *float64   `json:"height_cm,omitempty"`
 	BirthDate *time.Time `json:"birth_date,omitempty"`
 	Sex       string     `json:"sex,omitempty"` // models.SexMale, models.SexFemale, ...; empty when not known
-	// OwnRows asks for this user's own monthly table as well, not only a place in the aggregate.
-	OwnRows bool `json:"own_rows,omitempty"`
 }
 
-// WithingsModelRequest asks for the Withings model of these users' Withings readings (subject 0,
-// admin scope). A month with fewer than MinUsers users is left out of the aggregate.
+// WithingsModelRequest asks for the Withings model of each of these users (subject 0, admin scope).
+// Every user is fitted on their own readings: a scale's formulas depend on settings that the API does
+// not show (athlete mode above all), so users are never pooled.
 type WithingsModelRequest struct {
-	Users    []WithingsModelUser `json:"users"`
-	MinUsers int                 `json:"min_users"`
+	Users []WithingsModelUser `json:"users"`
 }
 
-// WithingsModelOwn is one user's own model, for a user with OwnRows.
-type WithingsModelOwn struct {
+// WithingsModelUserResult is one user's model.
+type WithingsModelUserResult struct {
 	User  int64                  `json:"user"`
 	Model estimate.WithingsModel `json:"model"`
 }
 
-// WithingsModelResult is the answer to WithingsModel.
+// WithingsModelResult is the answer to WithingsModel, in the order of the request.
 type WithingsModelResult struct {
-	Aggregate estimate.WithingsModel `json:"aggregate"`
-	Own       []WithingsModelOwn     `json:"own"`
+	Users []WithingsModelUserResult `json:"users"`
 }
 
 // Error codes in an error answer.
