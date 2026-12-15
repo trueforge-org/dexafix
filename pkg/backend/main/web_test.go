@@ -215,8 +215,9 @@ func TestEstimatesPage(t *testing.T) {
 			t.Errorf("estimates page missing %q", want)
 		}
 	}
-	if strings.Contains(b, "Weight -") || strings.Contains(b, "Weight +") || strings.Contains(b, "Fat mass -") {
-		t.Error("only body fat and bone mass may have an offset")
+	if strings.Contains(b, "Weight -") || strings.Contains(b, "Weight +") || strings.Contains(b, "Fat mass -") ||
+		strings.Contains(b, "Bone mass -") || strings.Contains(b, "Bone mass +") {
+		t.Error("only body fat may have an offset")
 	}
 	if !strings.Contains(b, "est</span> 2026-03-03") {
 		t.Error("03-03 has no reading or scan at all and must be tagged est")

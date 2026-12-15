@@ -12,7 +12,7 @@ Page: `/u/{id}/dexa`. A DEXA scan is your reference. A scan needs a date and at 
 | Fat mass | `fat_mass_kg` | kg | Total fat mass. |
 | Fat-free mass | `fat_free_mass_kg` | kg | Weight minus fat mass (includes bone). |
 | Lean mass | `lean_mass_kg` | kg | Fat-free mass minus bone mass (lean soft tissue). |
-| Bone mass (BMC) | `bone_mass_kg` | kg | Bone mineral content. Calibrates the scale's bone mass. |
+| Bone mass (BMC) | `bone_mass_kg` | kg | Bone mineral content. Replaces the scale's bone mass in the estimates. |
 | Visceral fat (VAT) | `visceral_fat_mass_kg` | kg | Visceral adipose tissue mass. Stored and exported; it is not used in estimates, because scale visceral fat is an index, not a mass. |
 | BMD | `bmd_g_cm2` | g/cm² | Bone mineral density. |
 | T-score | `t_score` | standard deviations | Bone density compared with a healthy young adult. |
@@ -42,7 +42,7 @@ Page: `/u/{id}/scale`. A reading is one measurement from a scale or another meth
 | Fat-free mass | `fat_free_mass_kg` | kg | |
 | Muscle mass | `muscle_mass_kg` | kg | Stored; estimates use fat-free and lean mass instead. |
 | Hydration | `hydration_kg` | kg | Body water. Never corrected. |
-| Bone mass | `bone_mass_kg` | kg | Calibrated against DEXA bone mass. |
+| Bone mass | `bone_mass_kg` | kg | Calculated by the scale from fat-free mass; replaced by DEXA bone mass in the estimates. |
 | Visceral fat | `visceral_fat_index` | index | The scale's unitless index. Never corrected. |
 | Notes | `notes` | text | Up to 500 characters. |
 | Source | `source` | text | Where the reading came from: `manual` (default), `withings` or any text you send by API. |

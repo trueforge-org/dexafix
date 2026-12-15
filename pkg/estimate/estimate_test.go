@@ -431,8 +431,8 @@ func TestMassesFollowCorrectedBodyFat(t *testing.T) {
 	rs := []models.ScaleReading{bodyComp(d(1, 1), 100, 20), bodyComp(d(1, 2), 100, 20)}
 	rs[0].BoneMassKg, rs[1].BoneMassKg = f(3), f(3)
 	r := Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), FatRatioPct: f(18), BoneMassKg: f(2.5)}}, rs, Options{})
-	if len(r.Calibrations) != 1 || len(r.Calibrations[0].Offsets) != 2 ||
-		!near(r.Calibrations[0].Offsets["fat_ratio_pct"], -2) || !near(r.Calibrations[0].Offsets["bone_mass_kg"], -0.5) {
+	// bone mass has no offset: it comes from the scan itself
+	if len(r.Calibrations) != 1 || len(r.Calibrations[0].Offsets) != 1 || !near(r.Calibrations[0].Offsets["fat_ratio_pct"], -2) {
 		t.Fatalf("calibrations: %+v", r.Calibrations)
 	}
 	next := find(t, r, d(1, 2)).Values
@@ -560,6 +560,58 @@ func TestLeanMassIsFatFreeMinusBone(t *testing.T) {
 		if !near(got.V, c.want) || got.Corrected != c.corrected || got.Origin != c.origin {
 			t.Errorf("%s: %+v", c.name, got)
 		}
+	}
+}
+
+func TestBoneMassComesFromTheScansNotTheScale(t *testing.T) {
+	// The scale's bone mass follows its fat-free mass (here it swings from 3.0 to 3.6 kg).
+	reading := func(day int, bone float64) models.ScaleReading {
+		r := bodyComp(d(1, day), 100, 20)
+		r.BoneMassKg = f(bone)
+		return r
+	}
+	rs := []models.ScaleReading{reading(1, 3.0), reading(3, 3.6), reading(5, 3.0), reading(9, 3.3)}
+	scan := func(id int64, day int, bone float64) models.DexaScan {
+		return models.DexaScan{ID: id, MeasuredAt: d(1, day), BoneMassKg: f(bone)}
+	}
+	for _, c := range []struct {
+		name   string
+		scans  []models.DexaScan
+		day    int
+		want   float64
+		origin Origin
+		corr   bool
+	}{
+		{"no scan: the scale's 7-day average", nil, 3, 3.2, OriginMeasured, false},
+		{"a scan without bone does not anchor it", []models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), FatRatioPct: f(18)}}, 3, 3.2, OriginMeasured, false},
+		{"scan day", []models.DexaScan{scan(1, 2, 2.8)}, 2, 2.8, OriginDexa, false},
+		{"held after the only scan", []models.DexaScan{scan(1, 2, 2.8)}, 3, 2.8, OriginHeld, true},
+		{"held before the only scan", []models.DexaScan{scan(1, 4, 2.8)}, 1, 2.8, OriginHeld, true},
+		{"line between two scans", []models.DexaScan{scan(1, 1, 2.8), scan(2, 5, 3.2)}, 2, 2.9, OriginInterpolated, true},
+		{"the scale reading on that day is ignored", []models.DexaScan{scan(1, 1, 2.8), scan(2, 5, 3.2)}, 3, 3.0, OriginInterpolated, true},
+		{"held after the last scan", []models.DexaScan{scan(1, 1, 2.8), scan(2, 5, 3.2)}, 9, 3.2, OriginHeld, true},
+	} {
+		r := Compute(c.scans, rs, Options{})
+		got := find(t, r, d(1, c.day)).Values["bone_mass_kg"]
+		if !near(got.V, c.want) || got.Origin != c.origin || got.Corrected != c.corr {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+		for _, cal := range r.Calibrations {
+			if _, ok := cal.Offsets["bone_mass_kg"]; ok {
+				t.Errorf("%s: bone mass has an offset: %+v", c.name, cal)
+			}
+		}
+	}
+}
+
+func TestLeanMassFollowsFatFreeMassOneForOneAfterABoneScan(t *testing.T) {
+	// The scale's FFM goes up by 5 kg, its bone mass with it; the scan's bone stays at 3 kg.
+	a, b := bodyComp(d(1, 1), 100, 20), bodyComp(d(1, 2), 105, 20)
+	a.BoneMassKg, b.BoneMassKg = f(3.9), f(4.1)
+	r := Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), BoneMassKg: f(3)}}, []models.ScaleReading{a, b}, Options{})
+	lean := func(day int) float64 { return find(t, r, d(1, day)).Values["lean_mass_kg"].V }
+	if !near(lean(1), 77) || !near(lean(2), 81) {
+		t.Fatalf("lean mass: %v then %v", lean(1), lean(2))
 	}
 }
 

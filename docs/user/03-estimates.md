@@ -46,7 +46,9 @@ Each field is handled on its own. The estimated fields are weight, body fat, fat
 
 Fat mass is calculated as weight x body fat % / 100 on every day with a weight, and fat-free mass as weight minus fat mass, so the two always add up to the weight. Lean mass is fat-free mass minus bone mass (only on days with both). BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared. FFMI is the height-adjusted fat-free mass index, as in the research papers: fat-free mass divided by height squared, plus 6.1 × (1.8 − H), where H is your height in metres. The Physique Score is that day's height-adjusted FFMI × exp(−1.5 × [(BF / (1 − BF)) − (0.12 / 0.88)]), where BF is your body fat as a fraction (12% is 0.12). Without a height in Settings these are left out, and so is the Physique Score at 100% body fat. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; after a scan the latest ratio is held until the next one. PWV (in m/s) comes from the stored [measurements](06-scans-and-readings.md#measurements) of an import such as Withings: it is averaged per day, filled in between measurements and held after the last one, like the other fields.
 
-Only body fat % and bone mass are corrected with an offset. Weight is never corrected, nor are hydration, visceral fat index and PWV.
+Only body fat % is corrected with an offset. Weight is never corrected, nor are hydration, visceral fat index and PWV.
+
+Bone mass is not corrected but taken from your DEXA scans, because the scale does not measure bone: it calculates it from fat-free mass, so it swings with water while real bone hardly changes. With at least one scan that has a bone mass, every day shows a straight line between two scans, and the nearest scan's value before the first and after the last. Without such a scan the scale's value is used.
 
 ## Height-adjusted FFMI {#height-adjusted-ffmi}
 

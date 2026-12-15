@@ -38,7 +38,8 @@ field is handled on its own.
    fields (fat mass, lean mass, indices) take over the origin of their source, so
    they are gray when their source is.
 5. **Calibration.** On each DEXA day inside the series, the offset (DEXA minus
-   the reading on that day) is recorded for body fat % and bone mass. Every
+   the reading on that day) is recorded for body fat %. Bone mass has no
+   offset (see the bone rule in step 6). Every
    group (method and athlete mode) with a reading of that field on the scan day
    gets its own offset. Several readings of one group on one day are averaged
    first. A group without a reading on the scan day gets no offset from that
@@ -63,7 +64,18 @@ field is handled on its own.
      how many readings each group has in the window. A group without a
      calibration counts as 0.
    - Corrected values have `corrected: true`. Body fat % is kept within 0 to 100
-     and bone mass is kept at 0 or more, after the offset is applied.
+     after the offset is applied.
+   - Bone mass is not offset. The scale's bone mass is a straight line in its
+     fat-free mass (`0.046·FFM + 0.26`, see [the Withings
+     algorithm](10-withings-algorithm.md#bone)), so it moves with water and
+     glycogen while real bone hardly changes. Once at least one scan has a bone
+     value, every day takes bone from the scans: the scan's value on a scan day
+     (origin `dexa`), a straight line between two scans (origin `interpolated`),
+     and the nearest scan's value before the first and after the last (origin
+     `held`). The scale's bone value is ignored then; the values are marked
+     `corrected: true`. Without a scan that has bone mass, the scale's value is
+     used as it is. Lean mass, LMI and the other values that use bone follow
+     this value.
    - Fat mass and fat-free mass are calculated on every day with a weight,
      whether or not a calibration applies. When body fat % is known, fat mass =
      weight x body fat % / 100. When it is not, the fat mass already on that day

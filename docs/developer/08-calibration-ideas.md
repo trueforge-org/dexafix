@@ -223,15 +223,21 @@ fit the offsets stay.
 
 ### 5. Hold bone mass from DEXA, not from the scale {#calibration-idea-bone}
 
-The Withings bone mass is 5.0 % of fat-free mass (see [the Withings model
-design](07-withings-model-design.md#what-the-data-already-shows)). It is not a
-measurement of bone. DEXA measures bone mineral content well (precision 0.6 to
-1.6 %), and an adult's bone changes by a few percent per year at most.
+**Implemented.** The Withings bone mass is a straight line in fat-free mass,
+`0.046·FFM + 0.26` (about 5 % of it; see [the Withings
+algorithm](10-withings-algorithm.md#bone)). It is not a measurement of bone, so
+it swings with the water in FFM: 0.5 to 1.5 kg of FFM noise gives 0.02 to 0.07 kg
+of bone noise, and 5 kg more FFM gives 0.23 kg more bone, which does not happen.
+DEXA measures bone mineral content well (whole-body precision about 1 %, so a
+change must be about 80 g to be real), and an adult's bone changes by about 0 to
+−1 % per year (up to 2 to 3 % for a few years after menopause).
 
-So carry the DEXA bone mass forward between scans (interpolated between scans,
-held after the last), instead of correcting the scale's bone value with an
-offset. The scale's bone value is then used only before the first scan. Lean
-mass (fat-free mass − bone) gets more stable as a result.
+So the estimates carry the DEXA bone mass instead of correcting the scale's bone
+value with an offset: the scan's value on a scan day, a straight line between two
+scans, and the nearest scan's value before the first and after the last. The
+scale's bone value is used only for a user with no scan that has bone mass. Lean
+mass (fat-free mass − bone) follows fat-free mass one for one as a result. The
+rule is in [the estimation details](03-estimation-details.md).
 
 ### 6. The scan is a measurement, not the truth {#calibration-idea-scan-error}
 
@@ -397,7 +403,7 @@ better than today.
 | [2. Morning readings first](#calibration-idea-standardise) | noisy readings | small | nothing new | small to medium |
 | [3. Offset and slope](#calibration-idea-slope) | proportional bias | medium | 2+ spread-out scans | large during big changes |
 | [4. Hydration fraction](#calibration-idea-hydration) | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
-| [5. Bone from DEXA](#calibration-idea-bone) | made-up bone value | small | 1 scan | small, steadier lean mass |
+| [5. Bone from DEXA](#calibration-idea-bone) (implemented) | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
 | [7. Kalman smoother](#calibration-idea-kalman) | most of the above | large | nothing new | large, plus uncertainty bands |
 | [8. Forbes prior](#calibration-idea-forbes) | impedance noise | medium, with 7 | weight series | medium between scans |

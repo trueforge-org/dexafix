@@ -199,14 +199,20 @@ certain.</li>
 <p>It replaces the offsets only when the backtest shows it does better; with a poor
 fit the offsets stay.</p>
 <h3 id="calibration-idea-bone">5. Hold bone mass from DEXA, not from the scale</h3>
-<p>The Withings bone mass is 5.0 % of fat-free mass (see <a href="/docs/developer/withings-model-design#what-the-data-already-shows">the Withings model
-design</a>). It is not a
-measurement of bone. DEXA measures bone mineral content well (precision 0.6 to
-1.6 %), and an adult's bone changes by a few percent per year at most.</p>
-<p>So carry the DEXA bone mass forward between scans (interpolated between scans,
-held after the last), instead of correcting the scale's bone value with an
-offset. The scale's bone value is then used only before the first scan. Lean
-mass (fat-free mass − bone) gets more stable as a result.</p>
+<p><strong>Implemented.</strong> The Withings bone mass is a straight line in fat-free mass,
+<code>0.046·FFM + 0.26</code> (about 5 % of it; see <a href="/docs/developer/withings-algorithm#bone">the Withings
+algorithm</a>). It is not a measurement of bone, so
+it swings with the water in FFM: 0.5 to 1.5 kg of FFM noise gives 0.02 to 0.07 kg
+of bone noise, and 5 kg more FFM gives 0.23 kg more bone, which does not happen.
+DEXA measures bone mineral content well (whole-body precision about 1 %, so a
+change must be about 80 g to be real), and an adult's bone changes by about 0 to
+−1 % per year (up to 2 to 3 % for a few years after menopause).</p>
+<p>So the estimates carry the DEXA bone mass instead of correcting the scale's bone
+value with an offset: the scan's value on a scan day, a straight line between two
+scans, and the nearest scan's value before the first and after the last. The
+scale's bone value is used only for a user with no scan that has bone mass. Lean
+mass (fat-free mass − bone) follows fat-free mass one for one as a result. The
+rule is in <a href="/docs/developer/estimation-details">the estimation details</a>.</p>
 <h3 id="calibration-idea-scan-error">6. The scan is a measurement, not the truth</h3>
 <p>Today a DEXA value is used as it is on its own day, and the offset of each scan
 is taken at full weight. A scan has a precision error of 1 to 3 % and a
@@ -381,7 +387,7 @@ better than today.</p>
 <td>medium to large, consistent fields</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-bone">5. Bone from DEXA</a></td>
+<td><a href="#calibration-idea-bone">5. Bone from DEXA</a> (implemented)</td>
 <td>made-up bone value</td>
 <td>small</td>
 <td>1 scan</td>

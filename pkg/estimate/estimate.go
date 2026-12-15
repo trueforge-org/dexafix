@@ -16,10 +16,14 @@
 //  6. Between two calibrations the offset is blended with a smoothstep curve, so the first half of
 //     the gap stays close to the earlier DEXA scan and the second half moves towards the later one.
 //     Days before a group's first calibration use its offset, days after the last one use that one.
-//  7. Only body fat % and bone mass have offsets. Fat mass is calculated from body fat % and the
-//     day's weight, and fat-free mass is the weight minus that fat mass, so the two add up to the
-//     weight. The scale's own values of these two are only used when they can't be calculated.
-//     Lean mass is the fat-free mass minus the bone mass.
+//  7. Only body fat % has offsets. Fat mass is calculated from body fat % and the day's weight,
+//     and fat-free mass is the weight minus that fat mass, so the two add up to the weight. The
+//     scale's own values of these two are only used when they can't be calculated.
+//  8. Bone mass is not offset. The scale's bone mass is a straight line in its fat-free mass, not a
+//     measurement, so once a scan has a bone value, every day takes bone from the scans: a straight
+//     line between two scans and the nearest scan's value before the first and after the last.
+//     Without such a scan the scale's value is used as it is. Lean mass is the fat-free mass minus
+//     the bone mass.
 //
 // For every field a DEXA value on its own day wins over the calibrated series.
 package estimate
@@ -54,9 +58,9 @@ type Field struct {
 	Key   string
 	Label string
 	Unit  string
-	// Comparable fields are corrected with a DEXA offset: only body fat % and bone mass. Fat mass
-	// and fat-free mass are calculated from the corrected body fat % instead, and weight is
-	// deliberately left uncorrected.
+	// Comparable fields are corrected with a DEXA offset: only body fat %. Fat mass and fat-free
+	// mass are calculated from the corrected body fat % instead, weight is deliberately left
+	// uncorrected, and bone mass is not offset but taken from the scans (see boneAt).
 	Comparable bool
 }
 
@@ -66,7 +70,7 @@ var Fields = []Field{
 	{"fat_ratio_pct", "Body fat", "%", true},
 	{"fat_mass_kg", "Fat mass", "kg", false},
 	{"fat_free_mass_kg", "Fat-free mass", "kg", false},
-	{"bone_mass_kg", "Bone mass", "kg", true},
+	{"bone_mass_kg", "Bone mass", "kg", false},
 	{"lean_mass_kg", "Lean mass", "kg", false},
 	{"hydration_kg", "Hydration", "kg", false},
 	{"visceral_fat_index", "Visceral fat index", "", false},
@@ -551,6 +555,24 @@ func deriveFromBodyFat(vals map[string]Value) {
 	}
 }
 
+// boneAt is the bone mass on day d from the scans that have one (scanDays, oldest first; valueOn
+// gives a scan day's value, and d is not one of them). Bone mass changes slowly and the scale's
+// value is only a line in its fat-free mass, so between two scans it is a straight line, and before
+// the first and after the last scan it is that scan's value.
+func boneAt(scanDays []time.Time, valueOn func(time.Time) float64, d time.Time) Value {
+	next := sort.Search(len(scanDays), func(i int) bool { return scanDays[i].After(d) })
+	switch {
+	case next == 0:
+		return Value{V: valueOn(scanDays[0]), Origin: OriginHeld, Corrected: true}
+	case next == len(scanDays):
+		return Value{V: valueOn(scanDays[next-1]), Origin: OriginHeld, Corrected: true}
+	}
+	d0, d1 := scanDays[next-1], scanDays[next]
+	v0, v1 := valueOn(d0), valueOn(d1)
+	t := float64(d.Sub(d0)) / float64(d1.Sub(d0))
+	return Value{V: v0 + t*(v1-v0), Origin: OriginInterpolated, Corrected: true}
+}
+
 // deriveLeanMass sets a day's lean mass to its fat-free mass minus its bone mass. A DEXA value of
 // the lean mass itself is kept. Without both inputs nothing is calculated.
 func deriveLeanMass(vals map[string]Value) {
@@ -764,6 +786,14 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		return sum / float64(n), any
 	}
 
+	// Bone mass comes from the scans that have it, not from the scale (see boneAt).
+	var boneDays []time.Time
+	for _, d := range dexaDays {
+		if _, ok := dexaDay[d]["bone_mass_kg"]; ok {
+			boneDays = append(boneDays, d)
+		}
+	}
+
 	days := map[time.Time]bool{}
 	for _, s := range all {
 		if s == nil {
@@ -782,6 +812,10 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		for _, f := range Fields {
 			if v, ok := dexaDay[d][f.Key]; ok {
 				est.Values[f.Key] = Value{V: v, Origin: OriginDexa}
+				continue
+			}
+			if f.Key == "bone_mass_kg" && len(boneDays) > 0 {
+				est.Values[f.Key] = boneAt(boneDays, func(t time.Time) float64 { return dexaDay[t][f.Key] }, d)
 				continue
 			}
 			sd, ok := all[f.Key].at(d)
