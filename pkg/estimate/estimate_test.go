@@ -174,13 +174,46 @@ func TestInterpolatesBetweenAverages(t *testing.T) {
 		rs = append(rs, scaleW(d(1, i), 90))
 	}
 	r := Compute(nil, rs, Options{})
-	// day 4 still has three readings in its window and day 14 too; the days between are a line
+	// days without a reading are a straight line between day 3 (80) and day 15 (90)
 	for _, c := range []struct {
 		day  int
 		want float64
-	}{{4, 80}, {9, 85}, {14, 90}} {
+	}{{4, 80 + 10.0/12}, {9, 85}, {14, 90 - 10.0/12}} {
 		if got := find(t, r, d(1, c.day)).Values["weight_kg"]; !near(got.V, c.want) || got.Origin != OriginInterpolated {
 			t.Errorf("day %d: got %+v want %v", c.day, got, c.want)
+		}
+	}
+}
+
+func TestGapDaysAreAStraightLineBetweenMeasuredDays(t *testing.T) {
+	rs := []models.ScaleReading{
+		scaleW(d(12, 10), 76.06), scaleW(d(12, 11), 75.96), scaleW(d(12, 14), 75.80), scaleW(d(12, 15), 76.03),
+	}
+	r := Compute(nil, rs, Options{Today: d(12, 15)})
+	for _, c := range []struct {
+		day  int
+		want float64
+		org  Origin
+	}{
+		{11, 75.94, OriginMeasured}, {12, 75.94 - 0.01/3, OriginInterpolated},
+		{13, 75.94 - 0.02/3, OriginInterpolated}, {14, 75.93, OriginMeasured},
+	} {
+		if got := find(t, r, d(12, c.day)).Values["weight_kg"]; !near(got.V, c.want) || got.Origin != c.org {
+			t.Errorf("day %d: got %+v want %v %s", c.day, got, c.want, c.org)
+		}
+	}
+}
+
+func TestDaysAfterTheLastReadingHoldThatDaysValue(t *testing.T) {
+	var rs []models.ScaleReading
+	for i, w := range []float64{80, 81, 82, 83} {
+		rs = append(rs, scaleW(d(1, i+1), w))
+	}
+	r := Compute(nil, rs, Options{Today: d(1, 6)})
+	last := find(t, r, d(1, 4)).Values["weight_kg"]
+	for _, day := range []int{5, 6} {
+		if got := find(t, r, d(1, day)).Values["weight_kg"]; !near(got.V, last.V) || got.Origin != OriginHeld {
+			t.Errorf("day %d: got %+v want %v", day, got, last.V)
 		}
 	}
 }

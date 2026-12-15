@@ -5,11 +5,11 @@
 //
 //  1. Readings are averaged per day and per group (measurement method + athlete mode).
 //  2. For every day the most accurate group wins, using the user's method ranking.
-//  3. A day with at least MinWindowReadings real readings in its centred 7-day window gets the
-//     average of those readings; interpolated days are never part of an average. Any other day
-//     with a reading keeps that reading. Peaks are kept, not capped.
-//  4. All remaining days are a straight line between the days from step 3, and the last of those
-//     is held up to today. Together this is our per-day series.
+//  3. A day with a reading and at least MinWindowReadings real readings in its centred 7-day
+//     window gets the average of those readings; interpolated days are never part of an average.
+//     Any other day with a reading keeps that reading. Peaks are kept, not capped.
+//  4. Days without a reading are only a straight line between the days with a reading (the values
+//     from step 3), and the last of those is held up to today. Together this is our per-day series.
 //  5. DEXA scans calibrate that series: the offset (dexa − the day's reading) is stored per group,
 //     because e.g. an athlete-mode scale reading is biased differently from a normal-mode one. A
 //     group needs its own reading on the scan day to get an offset; the 7-day average is not used.
@@ -444,6 +444,9 @@ func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Ti
 	// other day with a reading keeps that reading. Filled days never enter an average.
 	var anchors []int
 	for i := range s.days {
+		if s.days[i].origin != OriginMeasured {
+			continue
+		}
 		sum, count := 0.0, 0
 		for j := max(0, i-WindowDays); j <= min(n-1, i+WindowDays); j++ {
 			if s.days[j].origin == OriginMeasured {
@@ -451,13 +454,10 @@ func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Ti
 				count++
 			}
 		}
-		switch {
-		case count >= MinWindowReadings:
+		if count >= MinWindowReadings {
 			s.days[i].smooth = sum / float64(count)
-		case s.days[i].origin == OriginMeasured:
+		} else {
 			s.days[i].smooth = s.days[i].raw
-		default:
-			continue
 		}
 		anchors = append(anchors, i)
 	}
