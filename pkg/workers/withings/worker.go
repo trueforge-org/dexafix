@@ -174,8 +174,20 @@ func (w *Worker) importReadings(ctx context.Context, p workerapi.ImportPayload, 
 	if err != nil {
 		return none, classify(err)
 	}
+	// Two requests of their own, both extra: what they return is added when they work, and a failure
+	// only costs what they would have added (a connection made before user.info was asked for cannot
+	// list devices). A canceled job stops here, as it would anywhere else.
+	if extra, err := w.getSkinConductance(ctx, t.AccessToken, start, end); err == nil {
+		groups = mergeGroups(groups, extra)
+	} else if ctx.Err() != nil {
+		return none, classify(err)
+	}
+	devices, err := w.getDevices(ctx, t.AccessToken)
+	if err != nil && ctx.Err() != nil {
+		return none, classify(err)
+	}
 	readings, seen := mapGroups(groups)
-	res := workerapi.ImportResult{Readings: readings, Measurements: mapMeasurements(groups)}
+	res := workerapi.ImportResult{Readings: readings, Measurements: mapMeasurements(groups), Devices: devices}
 	for id := range seen {
 		res.Seen = append(res.Seen, id)
 	}

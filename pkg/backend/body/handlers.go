@@ -219,7 +219,7 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 	if !decode(w, r, maxBulkBody, &req) {
 		return
 	}
-	if req.Source == "" || len(req.Fetched) > maxBatch || len(req.Measurements) > maxBatch {
+	if req.Source == "" || len(req.Fetched) > maxBatch || len(req.Measurements) > maxBatch || len(req.Devices) > maxDevices {
 		fail(w, bodyapi.CodeInvalid, "invalid import")
 		return
 	}
@@ -247,6 +247,14 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 			return
 		}
 	}
+	for i := range req.Devices {
+		d := &req.Devices[i]
+		d.ID, d.UserID = 0, c.Subject
+		if err := validDevice(d, req.Source); err != nil {
+			fail(w, bodyapi.CodeInvalid, fmt.Sprintf("device %d: %s", i, err))
+			return
+		}
+	}
 	var day time.Time
 	if req.DayMode {
 		var err error
@@ -262,6 +270,10 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 	defer release()
 	out, err := s.reconcile(r.Context(), c.Subject, *c.Params, req, day)
 	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if _, err := s.store.UpsertDevices(r.Context(), c.Subject, req.Devices); err != nil {
 		storeError(w, err)
 		return
 	}
@@ -340,7 +352,11 @@ func (s *Service) exportHandler(w http.ResponseWriter, r *http.Request, c bodyap
 		storeError(w, err)
 		return
 	}
-	e.DexaScans, e.ScaleReadings, e.Measurements = orEmpty(e.DexaScans), orEmpty(e.ScaleReadings), orEmpty(e.Measurements)
+	if e.Devices, err = s.store.ListDevices(r.Context(), c.Subject); err != nil {
+		storeError(w, err)
+		return
+	}
+	e.DexaScans, e.ScaleReadings, e.Measurements, e.Devices = orEmpty(e.DexaScans), orEmpty(e.ScaleReadings), orEmpty(e.Measurements), orEmpty(e.Devices)
 	writeJSON(w, http.StatusOK, e)
 }
 

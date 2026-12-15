@@ -93,6 +93,11 @@ func (b bodyService) Measurements(ctx context.Context, u models.User, p bodyapi.
 	return m, next, bodyErr(err)
 }
 
+func (b bodyService) Devices(ctx context.Context, u models.User) ([]models.Device, error) {
+	d, err := b.c.Devices(ctx, b.subject(u))
+	return d, bodyErr(err)
+}
+
 func (b bodyService) DeleteMeasurement(ctx context.Context, u models.User, id int64) error {
 	return bodyErr(b.c.DeleteMeasurement(ctx, b.subject(u), id))
 }

@@ -40,6 +40,8 @@ func (c *Client) DeleteScaleReading(ctx context.Context, userID, id int64) error
 // MeasurementPage is one page of a user's measurements of one kind, newest first.
 type MeasurementPage struct {
 	Measurements []models.Measurement `json:"measurements"`
+	// Devices are the devices a source reported, on the first page of the Withings details only.
+	Devices []models.Device `json:"devices,omitempty"`
 	// Next is the cursor of the next (older) page; empty on the last page.
 	Next string `json:"next,omitempty"`
 }

@@ -64,6 +64,10 @@ type ImportResult struct {
 	// velocity, ...) under stable keys, with the group as the provider sent it. The backend passes
 	// them on to the body service, which decides their kind and what to store.
 	Measurements []models.Measurement `json:"measurements,omitempty"`
+	// Devices are the devices the provider lists as linked to the account; the backend passes them
+	// on to be kept. A provider that cannot list them, or a connection that is not allowed to, leaves
+	// them out.
+	Devices []models.Device `json:"devices,omitempty"`
 	// Seen are the ids of every measurement the provider returned, including the ones left out of
 	// Readings (a guest on the scale), so a day import never deletes a reading only because it is
 	// filtered out now.

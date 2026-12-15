@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -19,14 +21,54 @@ type detailRow struct {
 	ID                 int64
 	When, Kind, Method string
 	Source             string
+	Device             string // the device that measured it, "Body Scan"
 	Values             []detailValue
 	Raw                string // the group as Withings sent it, indented; empty when it was not kept
 }
 
-type detailValue struct{ Key, Value, Unit string }
+// detailValue is one value of a measurement: its key and the name of it for people, the number and
+// its unit, and what Withings says about the value (Meta, see metaText).
+type detailValue struct{ Key, Label, Value, Unit, Meta string }
+
+// deviceView is one device on the details page.
+type deviceView struct {
+	Model, Type, Battery, Firmware string
+	FirstSeen, LastSeen            string // dates of its first and last connection to Withings
+	Listed                         string // the date of the last import that listed it
+}
+
+// metaText is what Withings says about a value, as a short line: the version of the algorithm that
+// calculated it, the undocumented fm flag, the body position and the app that relayed it.
+func metaText(m models.ValueMeta) string {
+	var parts []string
+	if v := m.AlgoVersion(); v != "" {
+		parts = append(parts, "algorithm "+v)
+	}
+	if m.FM != nil {
+		parts = append(parts, "fm "+strconv.Itoa(*m.FM))
+	}
+	if m.Position != nil {
+		parts = append(parts, "position "+strconv.Itoa(*m.Position))
+	}
+	if m.AppPlatform != nil && m.AppVersion != nil {
+		parts = append(parts, "app "+strconv.Itoa(*m.AppPlatform)+"/"+strconv.Itoa(*m.AppVersion))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// deviceName is the model of the device that made a measurement.
+func deviceName(d *models.DeviceRef) string {
+	if d == nil {
+		return ""
+	}
+	if d.Model != "" {
+		return d.Model
+	}
+	return "unknown device"
+}
 
 // sortedValues lists the values of a measurement by key, with the unit of each key when it has one.
-func sortedValues(values map[string]float64) []detailValue {
+func sortedValues(values map[string]float64, meta map[string]models.ValueMeta) []detailValue {
 	keys := make([]string, 0, len(values))
 	for k := range values {
 		keys = append(keys, k)
@@ -34,7 +76,8 @@ func sortedValues(values map[string]float64) []detailValue {
 	sort.Strings(keys)
 	out := make([]detailValue, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, detailValue{Key: k, Value: strconv.FormatFloat(values[k], 'f', -1, 64), Unit: models.MeasureUnit(k)})
+		out = append(out, detailValue{Key: k, Label: models.MeasureLabel(k), Value: strconv.FormatFloat(values[k], 'f', -1, 64),
+			Unit: models.MeasureUnit(k), Meta: metaText(meta[k])})
 	}
 	return out
 }
@@ -57,17 +100,28 @@ func (s *Frontend) withingsDetailsPage(w http.ResponseWriter, r *http.Request, u
 	}
 	rows := make([]detailRow, 0, len(page.Measurements))
 	for _, m := range page.Measurements {
-		d := detailRow{When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04:05"), Kind: m.Kind, Method: measurementMethod(m.Method)}
-		d.Values = sortedValues(m.Values)
+		d := detailRow{When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04:05"), Kind: m.Kind, Method: measurementMethod(m.Method), Device: deviceName(m.Device)}
+		d.Values = sortedValues(m.Values, m.Meta)
 		var buf bytes.Buffer
 		if json.Indent(&buf, m.Raw, "", "  ") == nil {
 			d.Raw = buf.String()
 		}
 		rows = append(rows, d)
 	}
+	devices := make([]deviceView, 0, len(page.Devices))
+	day := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.In(u.Location()).Format("2006-01-02")
+	}
+	for _, d := range page.Devices {
+		devices = append(devices, deviceView{Model: d.Model, Type: d.Type, Battery: d.Battery, Firmware: d.Firmware,
+			FirstSeen: day(d.FirstSession), LastSeen: day(d.LastSession), Listed: day(&d.LastSeen)})
+	}
 	s.render(w, "withings_details.html", http.StatusOK, pageData{
 		Title: u.DisplayName() + " · Withings details", Tab: "withings-details", User: &u,
-		Details: rows, Timezone: u.Location().String(), Pager: &pager{Paged: before != "", Next: page.Next},
+		Devices: devices, Details: rows, Timezone: u.Location().String(), Pager: &pager{Paged: before != "", Next: page.Next},
 	})
 }
 

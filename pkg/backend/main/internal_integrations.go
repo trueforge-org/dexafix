@@ -539,5 +539,14 @@ func (s *Backend) internalWithingsDetails(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ms = slices.DeleteFunc(ms, func(m models.Measurement) bool { return m.Source != providerWithings })
-	internalJSON(w, http.StatusOK, apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next})
+	page := apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next}
+	if p.Before == "" { // the devices are shown once, above the newest measurements
+		ds, err := s.body.Devices(r.Context(), u)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		page.Devices = slices.DeleteFunc(ds, func(d models.Device) bool { return d.Source != providerWithings })
+	}
+	internalJSON(w, http.StatusOK, page)
 }

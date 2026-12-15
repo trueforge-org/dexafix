@@ -219,6 +219,13 @@ func (c *Client) Measurements(ctx context.Context, u Subject, p Page) (ms []mode
 	return a.Items, a.Next, err
 }
 
+// Devices lists the devices a source reported for the user, the ones seen most recently first.
+func (c *Client) Devices(ctx context.Context, u Subject) ([]models.Device, error) {
+	var a pageAnswer[models.Device]
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/devices"), nil, u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, err
+}
+
 // DeleteMeasurement removes one of the user's measurements.
 func (c *Client) DeleteMeasurement(ctx context.Context, u Subject, id int64) error {
 	_, err := c.call(ctx, http.MethodDelete, userPath(u.ID, "/measurements/"+strconv.FormatInt(id, 10)), nil, u.ID, ScopeWrite, nil, nil, nil, nil)

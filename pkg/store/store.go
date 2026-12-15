@@ -135,6 +135,13 @@ type BodyStore interface {
 	// returns how many there were.
 	DeleteMeasurements(ctx context.Context, userID int64, ids []int64) (int, error)
 
+	// UpsertDevices inserts the devices a source lists for the user and updates the ones it already
+	// has (by source and external id). A device is never deleted by an import, and the change counter
+	// does not move: no estimate uses a device.
+	UpsertDevices(ctx context.Context, userID int64, ds []models.Device) (int, error)
+	// ListDevices returns the user's devices, the ones seen most recently first.
+	ListDevices(ctx context.Context, userID int64) ([]models.Device, error)
+
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old
 	// version, whichever process made the change.

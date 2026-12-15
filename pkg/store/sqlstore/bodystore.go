@@ -154,6 +154,7 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 		scale []scaleRow
 		dexa  []dexaRow
 		meas  []measurementRow
+		devs  []deviceRow
 	)
 	if err = db.NewSelect().Model(&scale).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
 		return
@@ -172,6 +173,12 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 	}
 	if len(meas) > 0 {
 		return meas[0].Data, measurementContext(meas[0].UserID, meas[0].RowUID), true, nil
+	}
+	if err = db.NewSelect().Model(&devs).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
+		return
+	}
+	if len(devs) > 0 {
+		return devs[0].Data, deviceContext(devs[0].UserID, devs[0].RowUID), true, nil
 	}
 	return "", "", false, nil
 }
@@ -282,6 +289,19 @@ func (b *BodyStore) encryptExisting(ctx context.Context) error {
 				return err
 			}
 		}
+		var devs []deviceRow
+		if err := tx.NewSelect().Model(&devs).Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range devs {
+			if !needs(r.Data) {
+				continue
+			}
+			enc := b.cipher.seal(r.Data, deviceContext(r.UserID, r.RowUID))
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*deviceRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Where("data = ?", r.Data), fmt.Sprintf("device %d", r.ID)); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -303,7 +323,7 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 	err := b.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		stats = BodyRekeyStats{}
 		if !dryRun { // writers wait on PostgreSQL; every update below also checks what it read
-			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements"); err != nil {
+			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices"); err != nil {
 				return err
 			}
 		}
@@ -382,6 +402,26 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 				continue
 			}
 			if _, err := tx.NewUpdate().Model((*measurementRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var devs []deviceRow
+		if err := tx.NewSelect().Model(&devs).OrderExpr("id").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range devs {
+			enc, err := reseal(fmt.Sprintf("device %d", r.ID), r.Data, deviceContext(r.UserID, r.RowUID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Changed++
+			if dryRun {
+				continue
+			}
+			if _, err := tx.NewUpdate().Model((*deviceRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

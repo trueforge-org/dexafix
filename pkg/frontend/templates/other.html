@@ -7,8 +7,8 @@
     <thead><tr><th scope="col">When</th><th scope="col">Values</th><th scope="col"></th></tr></thead>
     <tbody>
     {{range $r := .Details}}<tr>
-      <td>{{$r.When}}{{if $r.Source}} <small>{{$r.Source}}</small>{{end}}{{if $r.Method}} <small>{{$r.Method}}</small>{{end}}</td>
-      <td>{{range $r.Values}}<code>{{.Key}}</code> {{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}<br>{{end}}</td>
+      <td>{{$r.When}}{{if $r.Source}} <small>{{$r.Source}}</small>{{end}}{{if $r.Method}} <small>{{$r.Method}}</small>{{end}}{{if $r.Device}} <small>{{$r.Device}}</small>{{end}}</td>
+      <td>{{range $r.Values}}{{.Label}} <code>{{.Key}}</code> {{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}{{if .Meta}} <small>({{.Meta}})</small>{{end}}<br>{{end}}</td>
       <td><form method="post" action="/u/{{$.User.ID}}/other/{{$r.ID}}/delete"
             hx-post="/u/{{$.User.ID}}/other/{{$r.ID}}/delete" hx-confirm="Delete this entry?"
             hx-target="#content" hx-select="#content" hx-swap="outerHTML"><button class="link" type="submit">Delete</button></form></td>

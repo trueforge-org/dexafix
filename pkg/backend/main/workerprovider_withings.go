@@ -28,6 +28,8 @@ const (
 
 	// maxImportReadings bounds what one import result may hold.
 	maxImportReadings = 200000
+	// maxImportDevices bounds the devices of one import result: a person has a handful.
+	maxImportDevices = 100
 	// scheduledImportWindow is how far back an automatic import looks: the last two days, so a daily
 	// run stays light for Withings and for us.
 	scheduledImportWindow = 48 * time.Hour
@@ -87,7 +89,7 @@ func withingsProvider() workerProvider {
 					"response_type": {"code"},
 					"client_id":     {app.ClientID},
 					"redirect_uri":  {app.RedirectURL},
-					"scope":         {"user.metrics"},
+					"scope":         {"user.metrics,user.info"}, // user.info lets the worker list the devices
 					"state":         {state},
 				}
 				return withingsAuthBase + "/oauth2_user/authorize2?" + q.Encode(), nil
@@ -220,7 +222,7 @@ func applyWithingsConnect(ctx context.Context, s *Backend, j models.Job, _ json.
 
 func applyWithingsImport(ctx context.Context, s *Backend, j models.Job, result json.RawMessage) (string, error) {
 	var res workerapi.ImportResult
-	if err := json.Unmarshal(result, &res); err != nil || len(res.Readings) > maxImportReadings || len(res.Measurements) > maxImportReadings {
+	if err := json.Unmarshal(result, &res); err != nil || len(res.Readings) > maxImportReadings || len(res.Measurements) > maxImportReadings || len(res.Devices) > maxImportDevices {
 		return "", errBadResult
 	}
 	var in importPayload
@@ -269,8 +271,15 @@ func applyWithingsImport(ctx context.Context, s *Backend, j models.Job, result j
 		// service decides that from the values.
 		m.ID, m.UserID, m.Kind = 0, j.UserID, ""
 	}
+	for i := range res.Devices {
+		d := &res.Devices[i]
+		if d.Source != providerWithings || d.ExternalID == "" {
+			return "", errBadResult
+		}
+		d.ID, d.UserID, d.LastSeen = 0, j.UserID, now // a worker never chooses whose devices these are
+	}
 	out, err := s.body.Reconcile(ctx, u, bodyapi.ReconcileRequest{
-		Source: providerWithings, Fetched: res.Readings, Measurements: res.Measurements, Seen: res.Seen, DayMode: in.Day != "", Day: in.Day,
+		Source: providerWithings, Fetched: res.Readings, Measurements: res.Measurements, Devices: res.Devices, Seen: res.Seen, DayMode: in.Day != "", Day: in.Day,
 	})
 	if err != nil {
 		return "", err

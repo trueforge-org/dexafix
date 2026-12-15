@@ -53,7 +53,7 @@ func (s *Frontend) otherList(w http.ResponseWriter, r *http.Request, u models.Us
 	rows := make([]detailRow, 0, len(page.Measurements))
 	for _, m := range page.Measurements {
 		rows = append(rows, detailRow{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Source: m.Source,
-			Method: measurementMethod(m.Method), Values: sortedValues(m.Values)})
+			Method: measurementMethod(m.Method), Device: deviceName(m.Device), Values: sortedValues(m.Values, m.Meta)})
 	}
 	s.render(w, otherPage.template, http.StatusOK, pageData{
 		Title: u.DisplayName() + " · " + otherPage.title, Tab: otherPage.tab, User: &u, Details: rows,

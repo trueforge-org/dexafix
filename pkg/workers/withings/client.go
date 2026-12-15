@@ -246,3 +246,124 @@ func (w *Worker) getMeas(ctx context.Context, accessToken string, start, end tim
 	}
 	return nil, fmt.Errorf("withings getmeas: too many pages")
 }
+
+// skinConductanceType is the type of the raw electrochemical skin conductance (ESC) of the Body Scan.
+// getmeas without a type filter has never returned it, so it is asked for by itself.
+const skinConductanceType = 229
+
+// getSkinConductance fetches the groups that hold a skin conductance value in [start, end]. It is
+// extra: a failure is the caller's to ignore.
+func (w *Worker) getSkinConductance(ctx context.Context, accessToken string, start, end time.Time) ([]measureGroup, error) {
+	var all []measureGroup
+	offset := 0
+	for page := 0; page < 100; page++ {
+		form := url.Values{"action": {"getmeas"}, "category": {"1"}, "meastypes": {strconv.Itoa(skinConductanceType)}}
+		if !start.IsZero() {
+			form.Set("startdate", strconv.FormatInt(start.Unix(), 10))
+		}
+		if !end.IsZero() {
+			form.Set("enddate", strconv.FormatInt(end.Unix(), 10))
+		}
+		if offset > 0 {
+			form.Set("offset", strconv.Itoa(offset))
+		}
+		var b measBody
+		if err := w.callRetry(ctx, "/measure", accessToken, form, &b); err != nil {
+			return nil, err
+		}
+		all = append(all, b.Groups...)
+		if b.More == 0 || len(all) > maxMeasureGroups {
+			return all, nil
+		}
+		offset = b.Offset
+	}
+	return all, nil
+}
+
+// mergeGroups adds the groups of extra to groups: a group both have gets the measures and metadata
+// of the extra one it lacks (its raw form stays the first one's); a group only extra has is added.
+func mergeGroups(groups, extra []measureGroup) []measureGroup {
+	at := make(map[int64]int, len(groups))
+	for i, g := range groups {
+		at[g.GrpID] = i
+	}
+	for _, e := range extra {
+		i, ok := at[e.GrpID]
+		if !ok {
+			at[e.GrpID] = len(groups)
+			groups = append(groups, e)
+			continue
+		}
+		g := &groups[i]
+		for _, m := range e.Measures {
+			if !hasMeasure(g.Measures, m) {
+				g.Measures = append(g.Measures, m)
+			}
+		}
+		for k, v := range e.Info.Meta {
+			if g.Info.Meta == nil {
+				g.Info.Meta = map[string]models.ValueMeta{}
+			}
+			if _, has := g.Info.Meta[k]; !has {
+				g.Info.Meta[k] = v
+			}
+		}
+	}
+	return groups
+}
+
+func hasMeasure(ms []measure, m measure) bool {
+	for _, x := range ms {
+		if x.Type == m.Type && (x.Position == nil) == (m.Position == nil) && (x.Position == nil || *x.Position == *m.Position) {
+			return true
+		}
+	}
+	return false
+}
+
+// deviceBody is the answer of getdevice.
+type deviceBody struct {
+	Devices []struct {
+		Type         string `json:"type"`
+		Model        string `json:"model"`
+		ModelID      *int   `json:"model_id"`
+		Battery      string `json:"battery"`
+		DeviceID     string `json:"deviceid"`
+		Hash         string `json:"hash_deviceid"`
+		Timezone     string `json:"timezone"`
+		Firmware     string `json:"fw"`
+		FirstSession int64  `json:"first_session_date"`
+		LastSession  int64  `json:"last_session_date"`
+	} `json:"devices"`
+}
+
+// getDevices lists the devices linked to the account. The scope user.info is needed; a connection
+// made before that scope was asked for is refused, which the caller ignores.
+func (w *Worker) getDevices(ctx context.Context, accessToken string) ([]models.Device, error) {
+	var b deviceBody
+	if err := w.callRetry(ctx, "/v2/user", accessToken, url.Values{"action": {"getdevice"}}, &b); err != nil {
+		return nil, err
+	}
+	out := make([]models.Device, 0, len(b.Devices))
+	for _, d := range b.Devices {
+		id := d.Hash
+		if id == "" {
+			id = d.DeviceID
+		}
+		if id == "" {
+			continue
+		}
+		dev := models.Device{Source: Provider, ExternalID: id, Type: d.Type, Model: d.Model, ModelID: d.ModelID,
+			Battery: d.Battery, Firmware: d.Firmware, Timezone: d.Timezone}
+		if d.FirstSession > 0 {
+			t := time.Unix(d.FirstSession, 0).UTC()
+			dev.FirstSession = &t
+		}
+		if d.LastSession > 0 {
+			t := time.Unix(d.LastSession, 0).UTC()
+			dev.LastSession = &t
+		}
+		out = append(out, dev)
+	}
+	return out, nil
+}

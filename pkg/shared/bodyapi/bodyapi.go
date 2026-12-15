@@ -95,9 +95,12 @@ type ReconcileRequest struct {
 	// Measurements are the other values of the same groups (blood pressure, temperature, pulse
 	// wave velocity, ...) and the raw groups. The service sets their kind itself.
 	Measurements []models.Measurement `json:"measurements,omitempty"`
-	Seen         []string             `json:"seen"`
-	DayMode      bool                 `json:"day_mode"`
-	Day          string               `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
+	// Devices are the devices the source lists as linked now. They are only kept, and never
+	// removed by an import.
+	Devices []models.Device `json:"devices,omitempty"`
+	Seen    []string        `json:"seen"`
+	DayMode bool            `json:"day_mode"`
+	Day     string          `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
 }
 
 // ImportResult reports what an import did.
@@ -119,6 +122,7 @@ type Export struct {
 	DexaScans     []models.DexaScan     `json:"dexa_scans"`
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
 	Measurements  []models.Measurement  `json:"measurements"`
+	Devices       []models.Device       `json:"devices"`
 }
 
 // Stats counts what the body service holds.

@@ -172,6 +172,35 @@ type measurementValues struct {
 	Raw      json.RawMessage             `json:"raw,omitempty"`
 }
 
+// deviceRow is one device of a source, laid out like measurementRow: what identifies it is plain,
+// the description is in Data (see deviceValues).
+type deviceRow struct {
+	bun.BaseModel `bun:"table:devices"`
+
+	ID         int64     `bun:"id,pk,autoincrement"`
+	UserID     int64     `bun:"user_id"`
+	Source     string    `bun:"source"`
+	ExternalID string    `bun:"external_id"`
+	LastSeen   time.Time `bun:"last_seen"`
+	CreatedAt  time.Time `bun:"created_at"`
+	RowUID     string    `bun:"row_uid"`
+	Data       string    `bun:"data"`
+
+	Vals deviceValues `bun:"-"` // what Data holds, while a row is being written
+}
+
+// deviceValues is the document in deviceRow.Data.
+type deviceValues struct {
+	Type         string     `json:"type,omitempty"`
+	Model        string     `json:"model,omitempty"`
+	ModelID      *int       `json:"model_id,omitempty"`
+	Battery      string     `json:"battery,omitempty"`
+	Firmware     string     `json:"firmware,omitempty"`
+	Timezone     string     `json:"timezone,omitempty"`
+	FirstSession *time.Time `json:"first_session,omitempty"`
+	LastSession  *time.Time `json:"last_session,omitempty"`
+}
+
 // dexaRow is one DEXA scan, laid out like scaleRow.
 type dexaRow struct {
 	bun.BaseModel `bun:"table:dexa_scans"`

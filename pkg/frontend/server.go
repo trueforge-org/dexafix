@@ -105,6 +105,8 @@ type pageData struct {
 	Rows   []row
 	// Details are the rows of the Withings details page.
 	Details []detailRow
+	// Devices are the devices Withings lists, on the first page of the Withings details.
+	Devices []deviceView
 	Today   string
 	Now     string
 	// Timezone names the time zone of the date-times on the page (the user's).
