@@ -1,0 +1,1200 @@
+<h1 id="withings-algorithm-findings">Withings algorithm findings</h1>
+<p>Status: findings from <strong>one account</strong>, fitted on that account's own readings. Nothing here was confirmed
+by Withings, and no app or firmware was inspected. This page answers one question: <strong>how does a
+Withings scale most likely get from the values that come from the impedance (the water values) to the
+body-composition numbers it reports?</strong> It is part of the Withings model topic, so it uses no DEXA scans
+and no offsets, and it never pools users. How the model is fitted and shown is in
+<a href="/docs/developer/withings-model-design">Withings model design</a>; which fields the API returns and what is only
+observed is in <a href="/docs/developer/withings-api-notes">Withings API notes</a>.</p>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>The scale measures weight and impedance. The API never gives the impedance, so the <strong>water values</strong>
+are the nearest thing to an input. On the Body Scan they come as extracellular water (ECW) and
+intracellular water (ICW); total water is exactly their sum.</li>
+<li><strong>Fat-free mass (FFM) is the one step that is not plain arithmetic.</strong> It is close to linear in ECW,
+ICW and weight, with a <em>negative</em> weight term, but no formula we tried reaches the rounding of the
+API. The remaining error is 0.04 to 0.08 kg (rounding alone would give 0.003 kg), so Withings very
+likely uses an input that we cannot see, or a curved form.</li>
+<li><strong>Everything else follows from FFM and weight with simple rules, to the rounding of the API:</strong> fat
+mass is weight minus FFM, fat % is fat mass over weight, bone is a straight line in FFM, muscle is FFM
+minus bone, the segments add up to the whole body, and the visceral fat index is a straight line in
+fat mass. The basal metabolic rate (BMR) and the metabolic age are also close to linear in these
+values, but with more error.</li>
+<li><strong>The update of the Body Scan algorithm from 13.3.0.0 to 13.3.1.0 left no clear mark</strong> on FFM and
+bone, and a small one on BMR.</li>
+<li>The undocumented <code>fm</code> field changes in long runs, not at random. Whether it changes any formula is
+not known. Its meaning is unknown, and <strong>it has nothing to do with fat mass</strong>.</li>
+</ul>
+<h2 id="what-the-values-mean">What the values mean</h2>
+<p>What the scale reports. One weigh-in is one <em>reading</em>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W</td>
+<td>body weight in kg, the only value the scale measures directly (type 1)</td>
+</tr>
+<tr>
+<td>impedance (Z)</td>
+<td>the resistance of the body to a small current. This is what the scale senses. The API never returns it</td>
+</tr>
+<tr>
+<td>TBW</td>
+<td>total body water in kg (<code>hydration_kg</code>, type 77), derived from the impedance</td>
+</tr>
+<tr>
+<td>ECW</td>
+<td>extracellular water, the water outside the cells, in kg (type 168). Body Scan only</td>
+</tr>
+<tr>
+<td>ICW</td>
+<td>intracellular water, the water inside the cells, in kg (type 169). Body Scan only</td>
+</tr>
+<tr>
+<td>FFM</td>
+<td>fat-free mass in kg (type 5): everything that is not fat (water, protein, minerals)</td>
+</tr>
+<tr>
+<td>fat mass</td>
+<td>the mass of fat in kg (type 8). Always written out on this page, never shortened</td>
+</tr>
+<tr>
+<td>fat %</td>
+<td>fat mass as a percentage of weight (type 6)</td>
+</tr>
+<tr>
+<td>bone</td>
+<td>bone mass in kg (type 88)</td>
+</tr>
+<tr>
+<td>muscle</td>
+<td>muscle mass in kg (type 76)</td>
+</tr>
+<tr>
+<td>BMR</td>
+<td>basal metabolic rate: the energy the body uses at rest per day, in kcal (type 226; the API gives no unit). Body Scan only</td>
+</tr>
+<tr>
+<td>metabolic age</td>
+<td>the age whose typical BMR matches this body, in years (type 227). Body Scan only</td>
+</tr>
+<tr>
+<td>visceral fat index</td>
+<td>a score without a unit for the fat around the organs (type 170). Body Scan only</td>
+</tr>
+<tr>
+<td>segments</td>
+<td>FFM, fat mass and muscle per arm, per leg and for the trunk (types 173 to 175). Body Scan only</td>
+</tr>
+<tr>
+<td>H²/Z</td>
+<td>height squared divided by the impedance, the usual input of published impedance equations. It is a hypothesis for what Withings computes inside, not something we see</td>
+</tr>
+</tbody>
+</table></div>
+<p>The context of a reading:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>scale</td>
+<td>the device model, Body+ or Body Scan, from the raw group</td>
+</tr>
+<tr>
+<td>algo version</td>
+<td>the undocumented <code>algo</code> field read as a version, for example 13.3.1.0: the version of the algorithm that calculated the value (<a href="/docs/developer/withings-api-notes#algo-a-version-number-in-four-bytes">API notes</a>)</td>
+</tr>
+<tr>
+<td><code>fm</code></td>
+<td>an undocumented field on each measure with the values 3, 131, 4 and 0 (<a href="/docs/developer/withings-api-notes#fm">API notes</a>). <strong>Its meaning is unknown.</strong> It is not fat mass. This page only uses it to name runs of readings that share a value</td>
+</tr>
+<tr>
+<td>combination</td>
+<td>one pair of scale and algo version. Every formula is fitted per combination</td>
+</tr>
+<tr>
+<td>rounding step</td>
+<td>the precision of the API: 0.01 for masses in kg, 0.1 for fat % and the visceral fat index, 1 for BMR and metabolic age. No formula can be checked more finely</td>
+</tr>
+<tr>
+<td>noise floor</td>
+<td>the error that rounding alone causes: the rounding step divided by √12, which is 0.0029 for masses, 0.029 for fat % and the visceral index and 0.29 for BMR and metabolic age. A value that is a sum or difference of k rounded numbers has a floor of √k times that</td>
+</tr>
+<tr>
+<td>yrs</td>
+<td>years since 1 January 2023. It stands in for the age of the person, which changes with time. The two cannot be told apart in one account</td>
+</tr>
+</tbody>
+</table></div>
+<p>The statistics in the tables:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OLS</td>
+<td>ordinary least squares: the coefficients that make the squared differences between formula and reading smallest</td>
+</tr>
+<tr>
+<td>coefficient</td>
+<td>the number in front of an input. &quot;4.578·ECW&quot; means that each extra kg of ECW adds 4.578 kg to the result while the other inputs stay the same. The last number, without an input, is the constant</td>
+</tr>
+<tr>
+<td>SE</td>
+<td>standard error of a coefficient: how far it can be off because of noise. Two coefficients that are more than about 2 SE apart differ</td>
+</tr>
+<tr>
+<td>error</td>
+<td>the reading minus what the formula gives for it</td>
+</tr>
+<tr>
+<td>SD</td>
+<td>the typical size of the error (its standard deviation)</td>
+</tr>
+<tr>
+<td>P95</td>
+<td>95 % of the errors are smaller than this</td>
+</tr>
+<tr>
+<td>max</td>
+<td>the largest error, ignoring its sign</td>
+</tr>
+<tr>
+<td>within 1 step</td>
+<td>the share of readings the formula gets right to within one rounding step, which is as exact as we can see</td>
+</tr>
+<tr>
+<td>in-sample</td>
+<td>measured on the readings that the formula was fitted on. This flatters the formula</td>
+</tr>
+<tr>
+<td>held-out</td>
+<td>the formula is fitted on the earlier half of the readings in time and measured on the later half. RMSE (root mean square error) is the typical error, like an SD around zero. This tests whether the formula keeps working when the body has moved to other values</td>
+</tr>
+<tr>
+<td>CV</td>
+<td>5-fold cross validation: the readings are cut into five groups, each group is predicted from a fit on the other four, and the RMSE is taken over all predictions. This tests the formula inside the range of values it was fitted on</td>
+</tr>
+<tr>
+<td>likelihood</td>
+<td>our graded judgement that the formula is the one Withings uses; see <a href="#how-the-likelihood-is-graded">How the likelihood is graded</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="the-data-and-the-method">The data and the method</h2>
+<p>The numbers come from the export of one account (aggregates only, from 14 December 2026). The
+export has 951 weigh-ins with weight, water and FFM. Nothing else about the person is used.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scale</th>
+<th>Algo version</th>
+<th>Readings</th>
+<th>First day</th>
+<th>Last day</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body+</td>
+<td>0.0.0.3</td>
+<td>635</td>
+<td>2023-02-28</td>
+<td>2025-07-20</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>13.3.0.0</td>
+<td>87</td>
+<td>2025-07-20</td>
+<td>2026-01-23</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>13.3.1.0</td>
+<td>211</td>
+<td>2026-01-25</td>
+<td>2026-12-14</td>
+</tr>
+</tbody>
+</table></div>
+<p>Readings without an algo version (typed in by hand) are left out. The Body+ sends no ECW, ICW, BMR,
+visceral fat index, segments or metabolic age, so those are only fitted for the Body Scan.</p>
+<p>The range of the values in each combination matters, because a formula is only known inside it:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>W (kg)</th>
+<th>Fat mass (kg)</th>
+<th>FFM (kg)</th>
+<th>TBW (kg)</th>
+<th>ECW (kg)</th>
+<th>ICW (kg)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body+ 0.0.0.3</td>
+<td>58.7 to 73.0</td>
+<td>4.8 to 12.8</td>
+<td>53.5 to 60.9</td>
+<td>37.4 to 42.9</td>
+<td>none</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.0.0</td>
+<td>62.9 to 70.1</td>
+<td>6.7 to 11.6</td>
+<td>55.5 to 59.5</td>
+<td>39.1 to 41.1</td>
+<td>16.4 to 17.6</td>
+<td>22.2 to 24.4</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0</td>
+<td>59.3 to 76.8</td>
+<td>4.4 to 14.3</td>
+<td>54.4 to 68.0</td>
+<td>38.3 to 44.7</td>
+<td>16.0 to 19.4</td>
+<td>22.0 to 26.1</td>
+</tr>
+</tbody>
+</table></div>
+<p>The method, so that anyone can redo it:</p>
+<ol>
+<li>Take the readings of one combination, sorted by time. Where it is named, take only a run of one <code>fm</code>
+value.</li>
+<li>Fit a straight line with OLS, with the inputs named in the table and a constant. The standard errors
+come from the usual formula for OLS.</li>
+<li>In-sample: the error of every reading, from which SD, P95, max, within 1 step.</li>
+<li>Held-out: fit on the first half of the readings (by time), predict the second half.</li>
+<li>CV: group <code>i mod 5</code>, five fits.</li>
+<li>Identities (no fitted constant) are measured directly: the error is the reading minus the rule.</li>
+</ol>
+<p>The height of this person does not change, and the sex is one value, so no fit can say how the
+height or the sex enter. The age enters only through <code>yrs</code>.</p>
+<h2 id="how-the-likelihood-is-graded">How the likelihood is graded</h2>
+<p>The likelihood is a judgement from fixed criteria, not a statistical probability. The percentages are
+how sure we are that the <strong>form</strong> is the one Withings uses, given one account. Constants are
+approximate in every case, and one account cannot tell a missing input from a different formula.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Grade</th>
+<th>Criteria</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Near certain (above 95 %)</td>
+<td>In-sample SD at most 1.5 times the noise floor, max at most 2 steps, and (for a fitted formula) held-out RMSE at most 1.5 times the floor</td>
+</tr>
+<tr>
+<td>Likely (70 to 90 %)</td>
+<td>CV RMSE and held-out RMSE both at most 5 times the floor</td>
+</tr>
+<tr>
+<td>Plausible (40 to 60 %)</td>
+<td>CV RMSE at most 35 times the floor and held-out RMSE at most 70 times the floor (0.10 kg and 0.20 kg for masses). The ingredients are probably right, but an input is missing or the form curves</td>
+</tr>
+<tr>
+<td>Speculative (below 30 %)</td>
+<td>Worse than that</td>
+</tr>
+</tbody>
+</table></div>
+<p>A grade is capped at Plausible when the formula needs an input that the account cannot identify (the
+age, the height or the sex, which vary too little or not at all).</p>
+<h2 id="the-likely-chain">The likely chain</h2>
+<pre><code class="language-text">impedance ──&gt; ECW, ICW  (TBW = ECW + ICW, exactly)
+                 │
+                 └──&gt; FFM  ≈  a·ECW + b·ICW − c·W + d   (not exact; an input is missing or it curves)
+                        ├──&gt; fat mass = W − FFM ──&gt; fat % = 100 × fat mass / W
+                        ├──&gt; bone = 0.046·FFM + 0.26 ──&gt; muscle = FFM − bone
+                        ├──&gt; the five segments add up to FFM, fat mass and muscle
+                        ├──&gt; BMR ≈ 30·FFM + 1.4·fat mass − 80 (+ an age term)
+                        ├──&gt; visceral fat index ≈ 0.145·fat mass + 0.29
+                        └──&gt; metabolic age ≈ a − 0.03·BMR + 0.8·W + ...
+</code></pre>
+<p>On the Body+ there is no water split: the same chain starts at TBW and W, and stops at muscle.</p>
+<h2 id="exact-rules-identities">Exact rules (identities)</h2>
+<p>These hold to the rounding of the API, so the formula is as good as certain. The error is the reading
+minus the rule, in kg unless stated.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Combination</th>
+<th>n</th>
+<th>Mean</th>
+<th>SD</th>
+<th>P95</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>fat mass = W − FFM</td>
+<td>Body+</td>
+<td>635</td>
+<td>0.0000</td>
+<td>0.0000</td>
+<td>0.0000</td>
+<td>0.0000</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>fat mass = W − FFM</td>
+<td>Body Scan 13.3.0.0</td>
+<td>87</td>
+<td>−0.0005</td>
+<td>0.0039</td>
+<td>0.0070</td>
+<td>0.0090</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>fat mass = W − FFM</td>
+<td>Body Scan 13.3.1.0</td>
+<td>211</td>
+<td>−0.0002</td>
+<td>0.0042</td>
+<td>0.0080</td>
+<td>0.0090</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>fat % = 100 × fat mass / W (% points)</td>
+<td>all three</td>
+<td>635, 87, 211</td>
+<td>0.0000</td>
+<td>0.0003</td>
+<td>0.0005</td>
+<td>0.0005</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>TBW = ECW + ICW</td>
+<td>Body Scan 13.3.0.0</td>
+<td>87</td>
+<td>−0.0002</td>
+<td>0.0052</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>TBW = ECW + ICW</td>
+<td>Body Scan 13.3.1.0</td>
+<td>211</td>
+<td>+0.0006</td>
+<td>0.0052</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>muscle = FFM − bone</td>
+<td>Body Scan 13.3.0.0</td>
+<td>87</td>
+<td>+0.0005</td>
+<td>0.0043</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>muscle = FFM − bone</td>
+<td>Body Scan 13.3.1.0</td>
+<td>211</td>
+<td>+0.0004</td>
+<td>0.0048</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>muscle = FFM − bone</td>
+<td>Body+</td>
+<td>635</td>
+<td>−0.0152</td>
+<td>0.0051</td>
+<td>0.0240</td>
+<td>0.0300</td>
+<td>16.2 %</td>
+<td>does not hold</td>
+</tr>
+<tr>
+<td>muscle = FFM − bone − 0.015</td>
+<td>Body+</td>
+<td>635</td>
+<td>−0.0002</td>
+<td>0.0051</td>
+<td>0.0100</td>
+<td>0.0150</td>
+<td>96.5 %</td>
+<td>Near certain, but why 0.015 is unknown</td>
+</tr>
+<tr>
+<td>the five FFM segments add up to FFM</td>
+<td>Body Scan 13.3.0.0</td>
+<td>86</td>
+<td>−0.0014</td>
+<td>0.0070</td>
+<td>0.0100</td>
+<td>0.0200</td>
+<td>97.7 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>the five FFM segments add up to FFM</td>
+<td>Body Scan 13.3.1.0</td>
+<td>210</td>
+<td>−0.0005</td>
+<td>0.0072</td>
+<td>0.0100</td>
+<td>0.0200</td>
+<td>99.0 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>the five fat mass segments add up to fat mass</td>
+<td>Body Scan 13.3.0.0</td>
+<td>86</td>
+<td>+0.0003</td>
+<td>0.0071</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>the five fat mass segments add up to fat mass</td>
+<td>Body Scan 13.3.1.0</td>
+<td>210</td>
+<td>+0.0001</td>
+<td>0.0071</td>
+<td>0.0100</td>
+<td>0.0200</td>
+<td>97.6 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>the five muscle segments add up to muscle</td>
+<td>Body Scan 13.3.0.0</td>
+<td>86</td>
+<td>+0.0001</td>
+<td>0.0066</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>the five muscle segments add up to muscle</td>
+<td>Body Scan 13.3.1.0</td>
+<td>210</td>
+<td>−0.0004</td>
+<td>0.0072</td>
+<td>0.0100</td>
+<td>0.0200</td>
+<td>98.6 %</td>
+<td>Near certain</td>
+</tr>
+</tbody>
+</table></div>
+<p>The five segments are the two arms, the two legs and the trunk (positions 2, 3, 10, 11 and 12). The
+errors match what rounding of three to five terms gives (0.005 to 0.0065), so nothing is left over.</p>
+<p>On the Body+, muscle is <strong>0.015 kg below</strong> FFM minus bone, in every year (−0.0153 in 2023, −0.0152 in
+2024, −0.0147 in 2025). We do not know why. It is a constant, not a ratio, and the Body Scan does not
+have it.</p>
+<h2 id="fitted-formulas">Fitted formulas</h2>
+<p>All fitted rows are straight lines in the inputs named. The <em>error</em> columns are in the unit of the
+output (kg, kcal, years, or index points).</p>
+<h3 id="bone">Bone</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>Formula</th>
+<th>n</th>
+<th>SD</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Held-out RMSE</th>
+<th>CV RMSE</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 13.3.0.0</td>
+<td>0.04596·FFM + 0.2635</td>
+<td>87</td>
+<td>0.0028</td>
+<td>0.0062</td>
+<td>100 %</td>
+<td>0.0033</td>
+<td>0.0029</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0</td>
+<td>0.04604·FFM + 0.2591</td>
+<td>211</td>
+<td>0.0030</td>
+<td>0.0067</td>
+<td>100 %</td>
+<td>0.0033</td>
+<td>0.0030</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>Body+ 0.0.0.3</td>
+<td>0.0454·FFM + 0.2651</td>
+<td>635</td>
+<td>0.0043</td>
+<td>0.0137</td>
+<td>98.1 %</td>
+<td>0.0049</td>
+<td>0.0043</td>
+<td>Likely</td>
+</tr>
+</tbody>
+</table></div>
+<p>The SD equals the noise floor, so bone is a straight line in FFM to the precision of the API, and the
+two Body Scan versions have the same line. Bone is therefore <strong>not</strong> a fixed share of FFM: the ratio is
+about 5.0 % to 5.1 % only because FFM stays between 54 and 68 kg (the constant 0.26 kg weighs less as
+FFM grows). The older note &quot;bone is a fixed 5 % of FFM&quot; in the Withings model design is an
+approximation of this line.</p>
+<h3 id="fat-free-mass-from-the-water-values">Fat-free mass from the water values</h3>
+<p>This is the step that matters, and the one that does not reach the rounding.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>Formula</th>
+<th>n</th>
+<th>SD</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Held-out RMSE</th>
+<th>CV RMSE</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 13.3.0.0</td>
+<td>4.895·ECW + 1.307·ICW − 0.440·W − 26.90</td>
+<td>87</td>
+<td>0.0438</td>
+<td>0.2243</td>
+<td>25.3 %</td>
+<td>0.0436</td>
+<td>0.0460</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0, all</td>
+<td>4.578·ECW + 1.283·ICW − 0.4041·W − 23.31</td>
+<td>211</td>
+<td>0.0740</td>
+<td>0.1794</td>
+<td>11.8 %</td>
+<td>0.1979</td>
+<td>0.0745</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0, <code>fm</code> 131 run</td>
+<td>4.602·ECW + 1.270·ICW − 0.4072·W − 23.23</td>
+<td>183</td>
+<td>0.0755</td>
+<td>0.1805</td>
+<td>8.7 %</td>
+<td>0.1883</td>
+<td>0.0759</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0, <code>fm</code> 3 run</td>
+<td>4.677·ECW + 1.450·ICW − 0.4432·W − 26.42</td>
+<td>28</td>
+<td>0.0278</td>
+<td>0.0605</td>
+<td>21.4 %</td>
+<td>0.0644</td>
+<td>0.0324</td>
+<td>Plausible (few readings)</td>
+</tr>
+<tr>
+<td>Body+ 0.0.0.3, all</td>
+<td>0.7154·TBW + 0.2648·W + 11.21</td>
+<td>635</td>
+<td>0.0818</td>
+<td>0.5151</td>
+<td>8.5 %</td>
+<td>0.0899</td>
+<td>0.0821</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body+ 0.0.0.3, <code>fm</code> 3 run</td>
+<td>0.7175·TBW + 0.2565·W + 11.66</td>
+<td>357</td>
+<td>0.0893</td>
+<td>0.4474</td>
+<td>8.4 %</td>
+<td>0.0981</td>
+<td>0.0898</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body+ 0.0.0.3, <code>fm</code> 131 run</td>
+<td>0.6835·TBW + 0.2929·W + 10.69</td>
+<td>274</td>
+<td>0.0473</td>
+<td>0.2546</td>
+<td>15.7 %</td>
+<td>0.1275</td>
+<td>0.0489</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.0.0, only TBW and W</td>
+<td>0.5123·TBW + 0.3161·W + 16.02</td>
+<td>87</td>
+<td>0.6507</td>
+<td>1.3106</td>
+<td>3.4 %</td>
+<td>0.7686</td>
+<td>0.6576</td>
+<td>Speculative</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0, only TBW and W</td>
+<td>2.603·TBW − 0.389·W − 21.36</td>
+<td>211</td>
+<td>0.9131</td>
+<td>2.4554</td>
+<td>0.5 %</td>
+<td>2.1845</td>
+<td>0.9188</td>
+<td>Speculative</td>
+</tr>
+</tbody>
+</table></div>
+<p>What this says:</p>
+<ul>
+<li><strong>On the Body Scan the split matters.</strong> With only TBW and W the error is ten times larger (0.65 to
+0.91 kg against 0.04 to 0.07 kg). So Withings does not compute FFM from the total water: ECW and ICW
+carry different weights (about 4.6 against 1.3 kg per kg). ECW is about 42 % of TBW (0.423 ± 0.007).</li>
+<li><strong>The weight term is negative</strong> (about −0.40 to −0.44 per kg). A heavier person with the same water
+gets a <em>lower</em> FFM. This looks odd, but ECW and ICW already contain weight, so the term corrects for
+it.</li>
+<li><strong>The error is not rounding.</strong> Rounding alone gives 0.003 kg; the fits give 0.04 to 0.08 kg and a
+max of up to 0.2 kg on the Body Scan. The error has no trend over the months (the monthly mean error
+of 13.3.1.0 moves between −0.06 and +0.06 kg without a direction).</li>
+<li><strong>The form curves a little.</strong> On 13.3.1.0, adding the squares of ECW and ICW lowers the in-sample SD
+from 0.074 to 0.038 kg (CV 0.039), and so does adding ECW×W and ICW×W (0.039). But the held-out
+error of the squares fit is worse (0.236 kg), because the second half of the readings has other
+values. So we see a bend, not a formula, and the squares fit is not graded.</li>
+<li><strong>Age adds almost nothing.</strong> Adding <code>yrs</code> moves the SD from 0.0740 to 0.0731 kg on 13.3.1.0 (+0.07
+kg per year, SE 0.03) and not at all on 13.3.0.0.</li>
+<li>The coefficients of the two water values move between fits (ECW 4.58 to 4.90) because the two
+columns are strongly related. Compare the <em>predictions</em>, not the coefficients, which is what the
+last section does.</li>
+</ul>
+<p>This is consistent with FFM being a linear equation in the unseen H²/Z (as in published impedance
+equations) with W, age, sex and height as further terms, where ECW and ICW are themselves nonlinear
+functions of the impedance at two frequencies. We cannot show that: with one body and one height the
+inputs are not identifiable.</p>
+<h3 id="basal-metabolic-rate">Basal metabolic rate</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>Formula</th>
+<th>n</th>
+<th>SD</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Held-out RMSE</th>
+<th>CV RMSE</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 13.3.0.0</td>
+<td>29.89·FFM + 1.378·fat mass − 69.58</td>
+<td>87</td>
+<td>0.3915</td>
+<td>0.9376</td>
+<td>100 %</td>
+<td>0.6208</td>
+<td>0.3991</td>
+<td>Likely</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0</td>
+<td>30.07·FFM + 1.435·fat mass − 82.19</td>
+<td>211</td>
+<td>0.5742</td>
+<td>1.5794</td>
+<td>94.8 %</td>
+<td>1.0129</td>
+<td>0.5774</td>
+<td>Likely</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.0.0, with <code>yrs</code></td>
+<td>29.90·FFM + 1.463·fat mass − 2.123·yrs − 65.41</td>
+<td>87</td>
+<td>0.3192</td>
+<td>0.7525</td>
+<td>100 %</td>
+<td>1.8069</td>
+<td>0.3331</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0, with <code>yrs</code></td>
+<td>30.14·FFM + 1.475·fat mass − 1.634·yrs − 80.63</td>
+<td>211</td>
+<td>0.4898</td>
+<td>1.4428</td>
+<td>96.2 %</td>
+<td>2.1371</td>
+<td>0.4950</td>
+<td>Plausible</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>BMR is close to 30 kcal per kg of FFM plus 1.4 kcal per kg of fat mass. With FFM alone the SD is
+1.5 to 3.1 kcal and only 17 % to 49 % of readings are within one step.</li>
+<li><strong>It is not Katch–McArdle or Cunningham.</strong> Against 370 + 21.6·FFM the reading is higher by 50 kcal on
+average on 13.3.0.0 (SD 8.6) and by 66 kcal on 13.3.1.0 (SD 30); against 500 + 22·FFM it is lower by
+103 kcal (SD 8.2) and 88 kcal (SD 29). No reading is within one step of either.</li>
+<li><strong>An age term helps inside the data</strong> (−1.6 to −2.1 kcal per year, in-sample SD down to 0.32 and 0.49)
+<strong>but fails the held-out test</strong> (1.8 and 2.1 kcal), because <code>yrs</code> is the same as time. Its grade is
+capped at Plausible.</li>
+</ul>
+<h3 id="visceral-fat-index">Visceral fat index</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>Formula</th>
+<th>n</th>
+<th>SD</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Held-out RMSE</th>
+<th>CV RMSE</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 13.3.0.0</td>
+<td>0.1513·fat mass + 0.2026</td>
+<td>87</td>
+<td>0.0291</td>
+<td>0.0717</td>
+<td>100 %</td>
+<td>0.0301</td>
+<td>0.0298</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0</td>
+<td>0.1447·fat mass + 0.2901</td>
+<td>211</td>
+<td>0.0300</td>
+<td>0.0788</td>
+<td>100 %</td>
+<td>0.0377</td>
+<td>0.0302</td>
+<td>Near certain</td>
+</tr>
+</tbody>
+</table></div>
+<p>The SD equals the noise floor, and adding W changes nothing (its coefficient is within 1.5 SE of zero).
+The slope and the constant differ a little between the versions (2 SE), but the two lines agree at
+usual values of fat mass (2.23 on both at 13.4 kg). Fat mass only covers 4.4 to 14.3 kg here, so we
+cannot tell a straight line from a gentle curve.</p>
+<h3 id="metabolic-age">Metabolic age</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>Formula</th>
+<th>n</th>
+<th>SD</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Held-out RMSE</th>
+<th>CV RMSE</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 13.3.0.0</td>
+<td>−0.02831·BMR + 0.7467·W + 0.2403·yrs + 24.51</td>
+<td>87</td>
+<td>0.3136</td>
+<td>0.6533</td>
+<td>100 %</td>
+<td>0.6412</td>
+<td>0.3259</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>Body Scan 13.3.1.0</td>
+<td>−0.03228·BMR + 0.8161·W + 0.6354·yrs + 25.48</td>
+<td>211</td>
+<td>0.4013</td>
+<td>0.9564</td>
+<td>100 %</td>
+<td>0.8188</td>
+<td>0.4082</td>
+<td>Plausible</td>
+</tr>
+</tbody>
+</table></div>
+<p>This fits to the rounding, but the <code>yrs</code> coefficient is not stable (0.24 ± 0.32 and 0.64 ± 0.15; 0.05
+± 0.31 when only the <code>fm</code> 131 run is used) and the rule needs the real age, the height and the sex, so
+the grade is capped. The signs make sense: a higher BMR gives a lower metabolic age, a higher weight
+at the same BMR gives a higher one.</p>
+<h2 id="how-far-off-the-summary">How far off: the summary</h2>
+<p>For each combination, the best formula against the reading, in-sample. The units are the rounding units
+of each output.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Combination</th>
+<th>Formula</th>
+<th>SD</th>
+<th>P95</th>
+<th>Max</th>
+<th>Within 1 step</th>
+<th>Likelihood</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>fat mass (kg)</td>
+<td>all</td>
+<td>W − FFM</td>
+<td>0.0000 to 0.0042</td>
+<td>0.0000 to 0.0080</td>
+<td>0.0000 to 0.0090</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>fat %</td>
+<td>all</td>
+<td>100 × fat mass / W</td>
+<td>0.0003</td>
+<td>0.0005</td>
+<td>0.0005</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>bone (kg)</td>
+<td>Body Scan</td>
+<td>0.046·FFM + 0.26</td>
+<td>0.0028 to 0.0030</td>
+<td>0.0049 to 0.0054</td>
+<td>0.0062 to 0.0067</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>bone (kg)</td>
+<td>Body+</td>
+<td>0.0454·FFM + 0.2651</td>
+<td>0.0043</td>
+<td>0.0084</td>
+<td>0.0137</td>
+<td>98.1 %</td>
+<td>Likely</td>
+</tr>
+<tr>
+<td>muscle (kg)</td>
+<td>Body Scan</td>
+<td>FFM − bone</td>
+<td>0.0043 to 0.0048</td>
+<td>0.0100</td>
+<td>0.0100</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>muscle (kg)</td>
+<td>Body+</td>
+<td>FFM − bone − 0.015</td>
+<td>0.0051</td>
+<td>0.0100</td>
+<td>0.0150</td>
+<td>96.5 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>FFM (kg)</td>
+<td>Body Scan 13.3.0.0</td>
+<td>4.895·ECW + 1.307·ICW − 0.440·W − 26.90</td>
+<td>0.0438</td>
+<td>0.0722</td>
+<td>0.2243</td>
+<td>25.3 %</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>FFM (kg)</td>
+<td>Body Scan 13.3.1.0</td>
+<td>4.578·ECW + 1.283·ICW − 0.4041·W − 23.31</td>
+<td>0.0740</td>
+<td>0.1472</td>
+<td>0.1794</td>
+<td>11.8 %</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>FFM (kg)</td>
+<td>Body+</td>
+<td>0.7154·TBW + 0.2648·W + 11.21</td>
+<td>0.0818</td>
+<td>0.1487</td>
+<td>0.5151</td>
+<td>8.5 %</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>BMR (kcal)</td>
+<td>Body Scan 13.3.0.0</td>
+<td>29.89·FFM + 1.378·fat mass − 69.58</td>
+<td>0.3915</td>
+<td>0.7792</td>
+<td>0.9376</td>
+<td>100 %</td>
+<td>Likely</td>
+</tr>
+<tr>
+<td>BMR (kcal)</td>
+<td>Body Scan 13.3.1.0</td>
+<td>30.07·FFM + 1.435·fat mass − 82.19</td>
+<td>0.5742</td>
+<td>1.0438</td>
+<td>1.5794</td>
+<td>94.8 %</td>
+<td>Likely</td>
+</tr>
+<tr>
+<td>visceral fat index</td>
+<td>Body Scan 13.3.0.0</td>
+<td>0.1513·fat mass + 0.2026</td>
+<td>0.0291</td>
+<td>0.0493</td>
+<td>0.0717</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>visceral fat index</td>
+<td>Body Scan 13.3.1.0</td>
+<td>0.1447·fat mass + 0.2901</td>
+<td>0.0300</td>
+<td>0.0550</td>
+<td>0.0788</td>
+<td>100 %</td>
+<td>Near certain</td>
+</tr>
+<tr>
+<td>metabolic age (years)</td>
+<td>Body Scan 13.3.0.0</td>
+<td>−0.02831·BMR + 0.7467·W + 0.2403·yrs + 24.51</td>
+<td>0.3136</td>
+<td>0.6101</td>
+<td>0.6533</td>
+<td>100 %</td>
+<td>Plausible</td>
+</tr>
+<tr>
+<td>metabolic age (years)</td>
+<td>Body Scan 13.3.1.0</td>
+<td>−0.03228·BMR + 0.8161·W + 0.6354·yrs + 25.48</td>
+<td>0.4013</td>
+<td>0.7322</td>
+<td>0.9564</td>
+<td>100 %</td>
+<td>Plausible</td>
+</tr>
+</tbody>
+</table></div>
+<p>Read it like this: the FFM row says that for a typical reading the formula is off by about 0.07 kg
+(one SD), and 5 % of readings are off by more than 0.15 kg. Everything computed <em>from</em> FFM is then
+exact in terms of the FFM that Withings reports, because those rules use the reported FFM, not ours.</p>
+<h2 id="what-changed-with-the-algorithm-version-and-with-fm">What changed with the algorithm version, and with <code>fm</code></h2>
+<p><strong>The update from 13.3.0.0 to 13.3.1.0</strong> (between 2026-01-23 and 2026-01-25). A formula fitted on
+13.3.1.0 and applied to the 87 readings of 13.3.0.0 gives these errors (reading minus prediction):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Mean</th>
+<th>SD</th>
+<th>Max</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FFM (kg), from the <code>fm</code> 131 run</td>
+<td>+0.0078</td>
+<td>0.0689</td>
+<td>0.2359</td>
+</tr>
+<tr>
+<td>bone (kg)</td>
+<td>−0.0003</td>
+<td>0.0028</td>
+<td>0.0058</td>
+</tr>
+<tr>
+<td>BMR (kcal)</td>
+<td>+1.39</td>
+<td>0.44</td>
+<td>2.58</td>
+</tr>
+<tr>
+<td>visceral fat index</td>
+<td>−0.030</td>
+<td>0.030</td>
+<td>0.096</td>
+</tr>
+<tr>
+<td>metabolic age (years)</td>
+<td>−0.47</td>
+<td>0.32</td>
+<td>1.16</td>
+</tr>
+</tbody>
+</table></div>
+<p>FFM and bone are predicted as well as by their own fit (0.044 kg and 0.0028 kg), so <strong>the update left
+no visible mark on them</strong>, although the single coefficients differ. BMR moves by one to two steps and
+the other two by less than half a step, which could be a small change or the effect of fitting on a wider
+range. The 13.3.0.0 values lie inside the range of 13.3.1.0, but not the other way round, so the
+other direction (a 13.3.0.0 fit applied to 13.3.1.0) is worse (FFM mean −0.092 kg, SD 0.184) and says
+nothing about a change.</p>
+<p><strong>The <code>fm</code> field.</strong> It changes in long runs:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scale</th>
+<th><code>fm</code></th>
+<th>First reading</th>
+<th>Last reading</th>
+<th>Readings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body+</td>
+<td>3</td>
+<td>2023-02-28</td>
+<td>2024-06-19</td>
+<td>357 (two unbroken runs of 193 and 164)</td>
+</tr>
+<tr>
+<td>Body+</td>
+<td>4</td>
+<td></td>
+<td></td>
+<td>4, one short run</td>
+</tr>
+<tr>
+<td>Body+</td>
+<td>131</td>
+<td>2024-06-20</td>
+<td>2025-07-20</td>
+<td>274</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>131</td>
+<td>2025-07-20</td>
+<td>2026-08-26</td>
+<td>269 in one unbroken run, and 1 more in November 2026</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>3</td>
+<td>2026-11-06</td>
+<td>2026-12-14</td>
+<td>28 (25 in an unbroken run from 2026-11-11)</td>
+</tr>
+</tbody>
+</table></div>
+<p>There are no Body Scan readings between 2026-08-26 and 2026-11-06. Whether the formulas differ between
+runs of <code>fm</code> is only weakly visible. A formula fitted on the <code>fm</code> 131 run of 13.3.1.0 predicts the
+28 readings of the <code>fm</code> 3 run with a mean error of +0.048 kg for FFM, −1.2 kcal for BMR and +0.041 for the
+visceral fat index (bone: −0.0019 kg). On the Body+, the FFM formula of the <code>fm</code> 3 run predicts the
+<code>fm</code> 131 run to +0.017 kg (SD 0.077) and the reverse is −0.034 kg (SD 0.122). Those shifts are as large as
+the fit error itself, and the runs are also stretches of time and body, so <strong>we cannot say that <code>fm</code>
+changes anything</strong>. What <code>fm</code> is stays an open question.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>One person, one height, one sex. The formulas in this page are local approximations, valid inside the
+ranges in <a href="#the-data-and-the-method">the data</a>, and say nothing about other bodies.</li>
+<li>The age cannot be separated from time, so any term in <code>yrs</code> is an assumption.</li>
+<li>The ECW and ICW columns are strongly related. Their coefficients move between fits, even when the
+predictions do not.</li>
+<li>The API rounds every value, so constants smaller than the rounding cannot be recovered.</li>
+<li>A fit that reproduces the outputs is not necessarily the formula Withings uses. Two different
+formulas can agree inside one range.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which unseen input makes FFM leave the rounding: the impedance itself (H²/Z), age, height, or a
+curve in ECW and ICW?</li>
+<li>Why the Body+ muscle is exactly 0.015 kg below FFM minus bone.</li>
+<li>Whether BMR depends on the age, and with which slope.</li>
+<li>What <code>fm</code> is, and whether it changes anything. A user with a second account of the same scale family
+could say whether runs of <code>fm</code> line up with anything they changed.</li>
+<li>Whether other accounts give the same constants for bone (0.046 and 0.26) and the visceral fat index.
+If they do, those constants belong to Withings, not to this person.</li>
+</ul>

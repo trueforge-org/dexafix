@@ -58,6 +58,11 @@ only):
 | hydration / fat-free mass | 0.701 | 0.009 | not constant, so water is an input of its own |
 | hydration / weight | 0.619 | 0.017 | |
 
+The formulas we found for each step, per scale and algorithm version, with how far off they are, are in
+[Withings algorithm findings](10-withings-algorithm.md). It also corrects the bone row above: bone is
+a straight line in FFM (0.046 × FFM + 0.26 on the Body Scan), not a fixed share, and on the Body+
+muscle is 0.015 kg below FFM minus bone.
+
 So the derived values form a chain:
 
 ```text

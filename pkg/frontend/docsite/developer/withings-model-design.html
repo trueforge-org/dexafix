@@ -140,6 +140,10 @@ only):</p>
 </tr>
 </tbody>
 </table></div>
+<p>The formulas we found for each step, per scale and algorithm version, with how far off they are, are in
+<a href="/docs/developer/withings-algorithm">Withings algorithm findings</a>. It also corrects the bone row above: bone is
+a straight line in FFM (0.046 × FFM + 0.26 on the Body Scan), not a fixed share, and on the Body+
+muscle is 0.015 kg below FFM minus bone.</p>
 <p>So the derived values form a chain:</p>
 <pre><code class="language-text">impedance ──&gt; water (TBW, ECW, ICW) ──&gt; FFM ──&gt; FM = W − FFM
                                           ├──&gt; bone = 0.05 × FFM

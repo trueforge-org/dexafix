@@ -119,7 +119,9 @@ and Withings receiving it (`created − date`) is the same for 3 and for 131 (me
 Body+; 77 s for both on the Body Scan). The owner does not recall a setting that changed at the times it
 changed. It may be the athlete mode, a profile setting or an internal state; no one has tested it. The
 experiment in [the Withings model design](07-withings-model-design.md#athlete-mode) would settle it.
-Until then `fm` is kept and shown as a number, and nothing uses it.
+Until then `fm` is kept and shown as a number, and nothing uses it. It changes in long runs, not at
+random, but the formulas fitted per run differ only about as much as the fit error, so nothing shows
+that it changes a formula; see [Withings algorithm findings](10-withings-algorithm.md#what-changed-with-the-algorithm-version-and-with-fm).
 
 ### `algo_params`
 

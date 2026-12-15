@@ -16,7 +16,7 @@ DexaFix is one Go binary that corrects smart-scale readings with DEXA scans. It 
 
 ## Body composition: three separate topics
 
-Do not mix them. (1) The estimates today (`pkg/estimate/estimate.go`): offsets between a scale and DEXA scans, blended in time. (2) The Withings model (`pkg/estimate/withingsmodel.go`, the admin-only Withings model page, `docs/developer/07-withings-model-design.md`): how Withings calculates its numbers from weight and the water values, fitted **per user on their own readings, never pooled**, to see when its formulas change; no DEXA, no offsets. (3) DEXA calibration ideas (`docs/developer/08-calibration-ideas.md`): not built. A scale measures weight and impedance; the water values come from the impedance and everything else (fat-free mass, fat, muscle, bone, ...) is calculated by Withings. The full explanation is in `AGENTS.md`.
+Do not mix them. (1) The estimates today (`pkg/estimate/estimate.go`): offsets between a scale and DEXA scans, blended in time. (2) The Withings model (`pkg/estimate/withingsmodel.go`, the admin-only Withings model page, `docs/developer/07-withings-model-design.md`, `docs/developer/10-withings-algorithm.md`): how Withings calculates its numbers from weight and the water values, fitted **per user on their own readings, never pooled**, to see when its formulas change; no DEXA, no offsets. (3) DEXA calibration ideas (`docs/developer/08-calibration-ideas.md`): not built. A scale measures weight and impedance; the water values come from the impedance and everything else (fat-free mass, fat, muscle, bone, ...) is calculated by Withings. The full explanation is in `AGENTS.md`.
 
 ## Rules
 

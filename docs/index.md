@@ -42,3 +42,4 @@ For people who change the code or write scripts against the API.
 7. [Withings model design](developer/07-withings-model-design.md): how a Withings scale calculates its body-composition numbers, fitted per user, and when that changes (the admin page is built; the rest is proposed).
 8. [Calibration ideas](developer/08-calibration-ideas.md): research and proposals for better calibration of scale readings against DEXA scans.
 9. [Withings API notes](developer/09-withings-api-notes.md): the fields and types the Withings API returns, which are documented and which only observed, and where DexaFix keeps them.
+10. [Withings algorithm findings](developer/10-withings-algorithm.md): the likely formulas from the water values to fat-free mass, bone, muscle, BMR and the visceral fat index, per scale and algorithm version, with how far off each is.

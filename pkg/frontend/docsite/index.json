@@ -1205,6 +1205,92 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "withings-algorithm",
+          "title": "Withings algorithm findings",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-the-values-mean",
+              "title": "What the values mean",
+              "level": 2
+            },
+            {
+              "id": "the-data-and-the-method",
+              "title": "The data and the method",
+              "level": 2
+            },
+            {
+              "id": "how-the-likelihood-is-graded",
+              "title": "How the likelihood is graded",
+              "level": 2
+            },
+            {
+              "id": "the-likely-chain",
+              "title": "The likely chain",
+              "level": 2
+            },
+            {
+              "id": "exact-rules-identities",
+              "title": "Exact rules (identities)",
+              "level": 2
+            },
+            {
+              "id": "fitted-formulas",
+              "title": "Fitted formulas",
+              "level": 2
+            },
+            {
+              "id": "bone",
+              "title": "Bone",
+              "level": 3
+            },
+            {
+              "id": "fat-free-mass-from-the-water-values",
+              "title": "Fat-free mass from the water values",
+              "level": 3
+            },
+            {
+              "id": "basal-metabolic-rate",
+              "title": "Basal metabolic rate",
+              "level": 3
+            },
+            {
+              "id": "visceral-fat-index",
+              "title": "Visceral fat index",
+              "level": 3
+            },
+            {
+              "id": "metabolic-age",
+              "title": "Metabolic age",
+              "level": 3
+            },
+            {
+              "id": "how-far-off-the-summary",
+              "title": "How far off: the summary",
+              "level": 2
+            },
+            {
+              "id": "what-changed-with-the-algorithm-version-and-with-fm",
+              "title": "What changed with the algorithm version, and with fm",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
         }
       ]
     }

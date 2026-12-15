@@ -301,7 +301,9 @@ and Withings receiving it (<code>created − date</code>) is the same for 3 and 
 Body+; 77 s for both on the Body Scan). The owner does not recall a setting that changed at the times it
 changed. It may be the athlete mode, a profile setting or an internal state; no one has tested it. The
 experiment in <a href="/docs/developer/withings-model-design#athlete-mode">the Withings model design</a> would settle it.
-Until then <code>fm</code> is kept and shown as a number, and nothing uses it.</p>
+Until then <code>fm</code> is kept and shown as a number, and nothing uses it. It changes in long runs, not at
+random, but the formulas fitted per run differ only about as much as the fit error, so nothing shows
+that it changes a formula; see <a href="/docs/developer/withings-algorithm#what-changed-with-the-algorithm-version-and-with-fm">Withings algorithm findings</a>.</p>
 <h3 id="algo-params"><code>algo_params</code></h3>
 <p>Only seen as <code>{&quot;1&quot;: 0}</code>, on heart rate (type 11) and AFib result (type 130) values of the Body Scan and
 the ScanWatch, together with an <code>algo</code> of <code>1.x.x.x</code>. The meaning of the key is unknown.</p>
