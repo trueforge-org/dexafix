@@ -41,3 +41,37 @@ func TestTheScanTimeOfThePublicAPIMustAgreeWithItsDate(t *testing.T) {
 		t.Errorf("a time before 1900: %d, want 400", s)
 	}
 }
+
+func TestAScanRecordsHowAndWhereItWasDone(t *testing.T) {
+	ts, c, _ := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, c, "alice")
+	r := post(t, c, ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-02"}, "weight_kg": {"80"}, "facility": {"Clinic Zuid"}, "scanner": {"Hologic Horizon W"}, "fasted": {"yes"}, "loaded_last_day": {"1"}})
+	if r.StatusCode != 303 {
+		t.Fatalf("scan with its context: %d", r.StatusCode)
+	}
+	_, b := body(t, c, ts.URL+"/u/1/dexa")
+	for _, want := range []string{"Hologic Horizon W, Clinic Zuid, fasted, exercise or carb loading"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	post(t, c, ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-09"}, "weight_kg": {"80"}, "fasted": {"no"}})
+	if _, b := body(t, c, ts.URL+"/u/1/dexa"); !strings.Contains(b, "not fasted") {
+		t.Error("the page lacks \"not fasted\"")
+	}
+	long := strings.Repeat("x", 101)
+	if r := post(t, c, ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-10"}, "weight_kg": {"80"}, "facility": {long}}); r.StatusCode != 422 {
+		t.Errorf("a facility of 101 characters: %d, want 422", r.StatusCode)
+	}
+}
+
+func TestTheContextOfAScanComesBackFromThePublicAPI(t *testing.T) {
+	r := newJobRig(t)
+	if s, _, _ := r.call("POST", "/dexa-scans", `{"measured_at":"2026-03-01T00:00:00Z","weight_kg":80,"scanner":"GE Lunar iDXA","fasted":true}`); s != 201 {
+		t.Fatalf("status %d, want 201", s)
+	}
+	_, b, _ := r.call("GET", "/dexa-scans", "")
+	if !strings.Contains(b, `"scanner":"GE Lunar iDXA"`) || !strings.Contains(b, `"fasted":true`) {
+		t.Fatalf("the list lacks the context: %s", b)
+	}
+}

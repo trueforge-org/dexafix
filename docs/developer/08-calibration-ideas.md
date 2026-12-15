@@ -376,6 +376,12 @@ population model needs.
 
 ### 11. Record how and where the scan was done {#calibration-idea-scan-context}
 
+Status: the fields are recorded (`facility`, `scanner`, `fasted`,
+`loaded_last_day` and the time `taken_at`), in the scan's sealed document, so
+without a migration. No method uses the scanner, the fasting or the loading yet:
+they are there for ideas 6 and 7. The time is used by
+[idea 1](#calibration-idea-pairing).
+
 Scanners disagree by up to several percent, and so do software versions. A
 change of clinic can look like a change of body. A `DexaScan` today records no
 scanner, software or conditions.
@@ -390,8 +396,8 @@ Optional fields on the scan form would help:
   last day**: these move DEXA lean mass by about 2 %, so they set the scan's
   weight in idea 6.
 
-This is a schema change (a new migration) and a form change, so it is worth it
-only together with a method that uses the fields.
+It was worth recording first, because a scan cannot be annotated afterwards
+from memory; a method that uses the fields still has to be built.
 
 ### 12. Measure change, not only level {#calibration-idea-evaluation}
 
@@ -793,7 +799,7 @@ of [idea 12](#calibration-idea-evaluation).
 | [8. Forbes prior](#calibration-idea-forbes) | impedance noise | medium, with 7 | weight series | medium between scans |
 | [9. Error covariates](#calibration-idea-covariates) | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | too few scans | large | several users, sex | large for new users |
-| [11. Scan context](#calibration-idea-scan-context) | scanner changes | small, plus migration | user input | medium when a clinic changes |
+| [11. Scan context](#calibration-idea-scan-context) (recorded; no method uses it yet) | scanner changes | small | user input | medium when a clinic changes |
 | [12. Measure change](#calibration-idea-evaluation) | blind spots of the backtest | small | nothing new | decides the rest |
 | [13. VAT from android fat](#calibration-idea-vat) | scans without VAT | medium | android mass, scans with VAT | small, weak evidence |
 | [14. Factor as a function of fat-free mass](#calibration-idea-ffm-fit) | calendar-only ageing, last factor held | medium | 2 scans: linear path; 3+ scans: a fit | medium to large during and after big changes, where scans differ in size |

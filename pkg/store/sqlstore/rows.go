@@ -218,6 +218,10 @@ type dexaRow struct {
 // dexaValues is the document in dexaRow.Data.
 type dexaValues struct {
 	TakenAt           *time.Time `json:"taken_at,omitempty"`
+	Facility          string     `json:"facility,omitempty"`
+	Scanner           string     `json:"scanner,omitempty"`
+	Fasted            *bool      `json:"fasted,omitempty"`
+	LoadedLastDay     *bool      `json:"loaded_last_day,omitempty"`
 	WeightKg          *float64   `json:"weight_kg,omitempty"`
 	FatRatioPct       *float64   `json:"fat_ratio_pct,omitempty"`
 	FatMassKg         *float64   `json:"fat_mass_kg,omitempty"`

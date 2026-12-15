@@ -8,6 +8,9 @@ Page: `/u/{id}/dexa`. A DEXA scan is your reference. A scan needs a date and at 
 | --- | --- | --- | --- |
 | Date | `measured_at` | date | Required, from 1900-01-01 to tomorrow. In the API an RFC 3339 timestamp; its date in your time zone is used. Scans are matched to scale readings by the reading's day in your time zone. |
 | Time | `taken_at` | your time zone | Optional. When the scan was done. With a time, the scan is compared with the weigh-in nearest to it (within 3 hours); without one, with the first weigh-in of the day. Weigh yourself just before the scan. In the API an RFC 3339 timestamp that falls on the scan's date. |
+| Facility, scanner | `facility`, `scanner` | text | Optional, up to 100 characters each: where the scan was done and on which machine. Only recorded for now; a change of scanner can look like a change of your body. |
+| Fasted | `fasted` | yes, no, unknown | Optional. |
+| Loading | `loaded_last_day` | checkbox | Optional: exercise or carbohydrate loading in the 24 hours before the scan. |
 | Weight | `weight_kg` | kg | Total body weight. Used as the estimate on the scan day but never corrected. |
 | Body fat | `fat_ratio_pct` | % | Body fat percentage. Calibrates the scale's body fat %. If left out but fat mass and weight are known, it is calculated as fat mass / weight x 100. |
 | Fat mass | `fat_mass_kg` | kg | Total fat mass. |

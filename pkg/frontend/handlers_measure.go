@@ -25,7 +25,7 @@ func (s *Frontend) dexaPage(w http.ResponseWriter, r *http.Request, u models.Use
 		if sc.TakenAt != nil {
 			when = sc.TakenAt.In(u.Location()).Format("2006-01-02 15:04")
 		}
-		rows = append(rows, row{ID: sc.ID, When: when, Cells: cells(dexaTargets(sc)), Notes: sc.Notes})
+		rows = append(rows, row{ID: sc.ID, When: when, Source: scanContext(sc), Cells: cells(dexaTargets(sc)), Notes: sc.Notes})
 	}
 	s.render(w, "dexa.html", status, pageData{
 		Title: u.DisplayName() + " · DEXA scans", Tab: "dexa", User: &u, Error: errMsg,
@@ -40,6 +40,7 @@ func (s *Frontend) dexaCreate(w http.ResponseWriter, r *http.Request, u models.U
 		err = parseScanTime(r.PostFormValue("taken_at"), scan, u.Location())
 	}
 	if err == nil {
+		parseScanContext(r, scan)
 		if err = parseMeasures(r, dexaFields, dexaTargets(scan)); err == nil {
 			scan.Notes, err = parseNotes(r)
 		}
@@ -72,6 +73,45 @@ func parseScanTime(raw string, scan *models.DexaScan, loc *time.Location) error 
 	}
 	scan.TakenAt = &at
 	return nil
+}
+
+// parseScanContext reads how and where the scan was done. All of it is optional.
+func parseScanContext(r *http.Request, scan *models.DexaScan) {
+	scan.Facility = strings.TrimSpace(r.PostFormValue("facility"))
+	scan.Scanner = strings.TrimSpace(r.PostFormValue("scanner"))
+	switch r.PostFormValue("fasted") {
+	case "yes":
+		t := true
+		scan.Fasted = &t
+	case "no":
+		f := false
+		scan.Fasted = &f
+	}
+	if r.PostFormValue("loaded_last_day") != "" {
+		t := true
+		scan.LoadedLastDay = &t
+	}
+}
+
+// scanContext is the short line shown next to a scan's date: scanner, facility and conditions.
+func scanContext(sc *models.DexaScan) string {
+	var parts []string
+	for _, p := range []string{sc.Scanner, sc.Facility} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if sc.Fasted != nil {
+		if *sc.Fasted {
+			parts = append(parts, "fasted")
+		} else {
+			parts = append(parts, "not fasted")
+		}
+	}
+	if sc.LoadedLastDay != nil && *sc.LoadedLastDay {
+		parts = append(parts, "exercise or carb loading")
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (s *Frontend) dexaDelete(w http.ResponseWriter, r *http.Request, u models.User) {

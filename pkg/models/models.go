@@ -291,19 +291,27 @@ type DexaScan struct {
 	// TakenAt is the moment the scan was done, when it is known. MeasuredAt stays the calendar date
 	// (a UTC midnight); TakenAt falls on that date in the user's time zone. The estimates pair the
 	// scan with the scale reading nearest to it.
-	TakenAt           *time.Time `json:"taken_at,omitempty"`
-	WeightKg          *float64   `json:"weight_kg,omitempty"`
-	FatRatioPct       *float64   `json:"fat_ratio_pct,omitempty"`
-	FatMassKg         *float64   `json:"fat_mass_kg,omitempty"`
-	FatFreeMassKg     *float64   `json:"fat_free_mass_kg,omitempty"`
-	LeanMassKg        *float64   `json:"lean_mass_kg,omitempty"`
-	BoneMassKg        *float64   `json:"bone_mass_kg,omitempty"`
-	VisceralFatMassKg *float64   `json:"visceral_fat_mass_kg,omitempty"`
-	BMDGCm2           *float64   `json:"bmd_g_cm2,omitempty"`
-	TScore            *float64   `json:"t_score,omitempty"`
-	ZScore            *float64   `json:"z_score,omitempty"`
-	AndroidFatPct     *float64   `json:"android_fat_pct,omitempty"`
-	GynoidFatPct      *float64   `json:"gynoid_fat_pct,omitempty"`
+	TakenAt *time.Time `json:"taken_at,omitempty"`
+	// How and where the scan was done, all optional. A change of scanner or software can look like a
+	// change of the body, and a scan after a fast, or after exercise or carbohydrate loading, reads
+	// lean mass differently.
+	Facility string `json:"facility,omitempty"`
+	Scanner  string `json:"scanner,omitempty"`
+	// Fasted: true or false when known. LoadedLastDay: exercise or carbohydrate loading in the last 24 hours.
+	Fasted            *bool    `json:"fasted,omitempty"`
+	LoadedLastDay     *bool    `json:"loaded_last_day,omitempty"`
+	WeightKg          *float64 `json:"weight_kg,omitempty"`
+	FatRatioPct       *float64 `json:"fat_ratio_pct,omitempty"`
+	FatMassKg         *float64 `json:"fat_mass_kg,omitempty"`
+	FatFreeMassKg     *float64 `json:"fat_free_mass_kg,omitempty"`
+	LeanMassKg        *float64 `json:"lean_mass_kg,omitempty"`
+	BoneMassKg        *float64 `json:"bone_mass_kg,omitempty"`
+	VisceralFatMassKg *float64 `json:"visceral_fat_mass_kg,omitempty"`
+	BMDGCm2           *float64 `json:"bmd_g_cm2,omitempty"`
+	TScore            *float64 `json:"t_score,omitempty"`
+	ZScore            *float64 `json:"z_score,omitempty"`
+	AndroidFatPct     *float64 `json:"android_fat_pct,omitempty"`
+	GynoidFatPct      *float64 `json:"gynoid_fat_pct,omitempty"`
 	// Fat mass of the android and gynoid regions, from the DEXA report.
 	AndroidFatMassKg *float64 `json:"android_fat_mass_kg,omitempty"`
 	GynoidFatMassKg  *float64 `json:"gynoid_fat_mass_kg,omitempty"`

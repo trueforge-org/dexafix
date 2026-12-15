@@ -74,6 +74,9 @@ func validScaleReading(r *models.ScaleReading) error {
 	)
 }
 
+// maxScanLabel is the longest facility or scanner name of a scan.
+const maxScanLabel = 100
+
 func validDexaScan(s *models.DexaScan) error {
 	if err := checkMeasuredAt(s.MeasuredAt); err != nil {
 		return err
@@ -82,6 +85,9 @@ func validDexaScan(s *models.DexaScan) error {
 		if err := checkMeasuredAt(*s.TakenAt); err != nil {
 			return errors.New("taken_at must be between 1900-01-01 and tomorrow")
 		}
+	}
+	if len(s.Facility) > maxScanLabel || len(s.Scanner) > maxScanLabel {
+		return fmt.Errorf("facility and scanner are limited to %d characters", maxScanLabel)
 	}
 	return checkRanges(s.Notes,
 		valueRange{"weight_kg", s.WeightKg, 0.1, 1000},
