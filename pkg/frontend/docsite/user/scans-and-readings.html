@@ -18,6 +18,12 @@
 <td>Required, from 1900-01-01 to tomorrow. In the API an RFC 3339 timestamp; its date in your time zone is used. Scans are matched to scale readings by the reading's day in your time zone.</td>
 </tr>
 <tr>
+<td>Time</td>
+<td><code>taken_at</code></td>
+<td>your time zone</td>
+<td>Optional. When the scan was done. With a time, the scan is compared with the weigh-in nearest to it (within 3 hours); without one, with the first weigh-in of the day. Weigh yourself just before the scan. In the API an RFC 3339 timestamp that falls on the scan's date.</td>
+</tr>
+<tr>
 <td>Weight</td>
 <td><code>weight_kg</code></td>
 <td>kg</td>

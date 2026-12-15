@@ -217,21 +217,22 @@ type dexaRow struct {
 
 // dexaValues is the document in dexaRow.Data.
 type dexaValues struct {
-	WeightKg          *float64 `json:"weight_kg,omitempty"`
-	FatRatioPct       *float64 `json:"fat_ratio_pct,omitempty"`
-	FatMassKg         *float64 `json:"fat_mass_kg,omitempty"`
-	FatFreeMassKg     *float64 `json:"fat_free_mass_kg,omitempty"`
-	LeanMassKg        *float64 `json:"lean_mass_kg,omitempty"`
-	BoneMassKg        *float64 `json:"bone_mass_kg,omitempty"`
-	VisceralFatMassKg *float64 `json:"visceral_fat_mass_kg,omitempty"`
-	BMDGCm2           *float64 `json:"bmd_g_cm2,omitempty"`
-	TScore            *float64 `json:"t_score,omitempty"`
-	ZScore            *float64 `json:"z_score,omitempty"`
-	AndroidFatPct     *float64 `json:"android_fat_pct,omitempty"`
-	GynoidFatPct      *float64 `json:"gynoid_fat_pct,omitempty"`
-	AndroidFatMassKg  *float64 `json:"android_fat_mass_kg,omitempty"`
-	GynoidFatMassKg   *float64 `json:"gynoid_fat_mass_kg,omitempty"`
-	Notes             string   `json:"notes,omitempty"`
+	TakenAt           *time.Time `json:"taken_at,omitempty"`
+	WeightKg          *float64   `json:"weight_kg,omitempty"`
+	FatRatioPct       *float64   `json:"fat_ratio_pct,omitempty"`
+	FatMassKg         *float64   `json:"fat_mass_kg,omitempty"`
+	FatFreeMassKg     *float64   `json:"fat_free_mass_kg,omitempty"`
+	LeanMassKg        *float64   `json:"lean_mass_kg,omitempty"`
+	BoneMassKg        *float64   `json:"bone_mass_kg,omitempty"`
+	VisceralFatMassKg *float64   `json:"visceral_fat_mass_kg,omitempty"`
+	BMDGCm2           *float64   `json:"bmd_g_cm2,omitempty"`
+	TScore            *float64   `json:"t_score,omitempty"`
+	ZScore            *float64   `json:"z_score,omitempty"`
+	AndroidFatPct     *float64   `json:"android_fat_pct,omitempty"`
+	GynoidFatPct      *float64   `json:"gynoid_fat_pct,omitempty"`
+	AndroidFatMassKg  *float64   `json:"android_fat_mass_kg,omitempty"`
+	GynoidFatMassKg   *float64   `json:"gynoid_fat_mass_kg,omitempty"`
+	Notes             string     `json:"notes,omitempty"`
 }
 
 type integrationRow struct {

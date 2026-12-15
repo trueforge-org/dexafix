@@ -78,6 +78,11 @@ func validDexaScan(s *models.DexaScan) error {
 	if err := checkMeasuredAt(s.MeasuredAt); err != nil {
 		return err
 	}
+	if s.TakenAt != nil {
+		if err := checkMeasuredAt(*s.TakenAt); err != nil {
+			return errors.New("taken_at must be between 1900-01-01 and tomorrow")
+		}
+	}
 	return checkRanges(s.Notes,
 		valueRange{"weight_kg", s.WeightKg, 0.1, 1000},
 		valueRange{"fat_ratio_pct", s.FatRatioPct, 0, 100},

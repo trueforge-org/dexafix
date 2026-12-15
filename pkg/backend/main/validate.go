@@ -18,6 +18,15 @@ func calendarDate(t time.Time, loc *time.Location) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
+// checkScanTime makes the time a scan was taken agree with its date: the date taken_at has in the
+// user's time zone must be the scan's date.
+func checkScanTime(s *models.DexaScan, loc *time.Location) error {
+	if s.TakenAt != nil && !calendarDate(*s.TakenAt, loc).Equal(s.MeasuredAt) {
+		return errors.New("taken_at must fall on the day of measured_at in your time zone")
+	}
+	return nil
+}
+
 // valueRange is one allowed range for a numeric API field.
 type valueRange struct {
 	name   string
@@ -102,6 +111,11 @@ func validScaleReading(r *models.ScaleReading) error {
 func validDexaScan(s *models.DexaScan) error {
 	if err := checkMeasuredAt(s.MeasuredAt); err != nil {
 		return err
+	}
+	if s.TakenAt != nil {
+		if err := checkMeasuredAt(*s.TakenAt); err != nil {
+			return errors.New("taken_at must be between 1900-01-01 and tomorrow")
+		}
 	}
 	return checkRanges(s.Notes,
 		valueRange{"weight_kg", s.WeightKg, 0.1, 1000},

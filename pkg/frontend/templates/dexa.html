@@ -5,9 +5,11 @@
   <h2>Add a DEXA scan</h2>
   <div class="section">
     <h3>When</h3>
-    <div class="form-row single">
+    <div class="form-row">
       <label>Date <input type="date" name="measured_at" value="{{.Today}}" required></label>
+      <label>Time (optional) <input type="time" name="taken_at"></label>
     </div>
+    <p class="help">The time lets the estimates compare the scan with the weigh-in nearest to it. Weigh yourself on your scale just before the scan.</p>
   </div>
   <div class="section">
     <h3>Measurements {{help "auto-fill"}}</h3>

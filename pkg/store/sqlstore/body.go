@@ -96,7 +96,7 @@ func (s *BodyStore) dexaModel(r *dexaRow) (models.DexaScan, error) {
 	}
 	v := r.Vals
 	return models.DexaScan{
-		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(),
+		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(), TakenAt: v.TakenAt,
 		WeightKg: v.WeightKg, FatRatioPct: v.FatRatioPct, FatMassKg: v.FatMassKg, FatFreeMassKg: v.FatFreeMassKg,
 		LeanMassKg: v.LeanMassKg, BoneMassKg: v.BoneMassKg, VisceralFatMassKg: v.VisceralFatMassKg,
 		BMDGCm2: v.BMDGCm2, TScore: v.TScore, ZScore: v.ZScore, AndroidFatPct: v.AndroidFatPct, GynoidFatPct: v.GynoidFatPct,
@@ -135,6 +135,7 @@ func (s *BodyStore) CreateDexaScan(ctx context.Context, d *models.DexaScan) erro
 	row := dexaRow{
 		UserID: d.UserID, MeasuredAt: d.MeasuredAt, CreatedAt: d.CreatedAt,
 		Vals: dexaValues{
+			TakenAt:  d.TakenAt,
 			WeightKg: d.WeightKg, FatRatioPct: d.FatRatioPct, FatMassKg: d.FatMassKg, FatFreeMassKg: d.FatFreeMassKg,
 			LeanMassKg: d.LeanMassKg, BoneMassKg: d.BoneMassKg, VisceralFatMassKg: d.VisceralFatMassKg,
 			BMDGCm2: d.BMDGCm2, TScore: d.TScore, ZScore: d.ZScore, AndroidFatPct: d.AndroidFatPct, GynoidFatPct: d.GynoidFatPct,

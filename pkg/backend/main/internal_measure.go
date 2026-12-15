@@ -49,7 +49,11 @@ func (s *Backend) internalDexaCreate(w http.ResponseWriter, r *http.Request, u m
 		return
 	}
 	sc.ID, sc.UserID = 0, u.ID
-	if err := validDexaScan(&sc); err != nil {
+	err := validDexaScan(&sc)
+	if err == nil {
+		err = checkScanTime(&sc, u.Location())
+	}
+	if err != nil {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, err.Error())
 		return
 	}

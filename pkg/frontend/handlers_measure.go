@@ -1,7 +1,9 @@
 package frontend
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -19,7 +21,11 @@ func (s *Frontend) dexaPage(w http.ResponseWriter, r *http.Request, u models.Use
 	rows := make([]row, 0, len(scans))
 	for i := range scans {
 		sc := &scans[i]
-		rows = append(rows, row{ID: sc.ID, When: sc.MeasuredAt.Format(dateLayout), Cells: cells(dexaTargets(sc)), Notes: sc.Notes})
+		when := sc.MeasuredAt.Format(dateLayout)
+		if sc.TakenAt != nil {
+			when = sc.TakenAt.In(u.Location()).Format("2006-01-02 15:04")
+		}
+		rows = append(rows, row{ID: sc.ID, When: when, Cells: cells(dexaTargets(sc)), Notes: sc.Notes})
 	}
 	s.render(w, "dexa.html", status, pageData{
 		Title: u.DisplayName() + " · DEXA scans", Tab: "dexa", User: &u, Error: errMsg,
@@ -31,6 +37,9 @@ func (s *Frontend) dexaCreate(w http.ResponseWriter, r *http.Request, u models.U
 	scan := &models.DexaScan{UserID: u.ID}
 	var err error
 	if scan.MeasuredAt, err = parseWhen(r.PostFormValue("measured_at"), dateLayout, time.UTC); err == nil {
+		err = parseScanTime(r.PostFormValue("taken_at"), scan, u.Location())
+	}
+	if err == nil {
 		if err = parseMeasures(r, dexaFields, dexaTargets(scan)); err == nil {
 			scan.Notes, err = parseNotes(r)
 		}
@@ -48,6 +57,21 @@ func (s *Frontend) dexaCreate(w http.ResponseWriter, r *http.Request, u models.U
 		return
 	}
 	http.Redirect(w, r, userPath(u.ID, "dexa"), http.StatusSeeOther)
+}
+
+// parseScanTime reads the optional time of day of a scan, typed in the user's time zone on the
+// scan's date. An empty time leaves the scan with a date only.
+func parseScanTime(raw string, scan *models.DexaScan, loc *time.Location) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	at, err := parseWhen(scan.MeasuredAt.Format(dateLayout)+"T"+raw, dateTimeLayout, loc)
+	if err != nil {
+		return errors.New("Enter a valid time.")
+	}
+	scan.TakenAt = &at
+	return nil
 }
 
 func (s *Frontend) dexaDelete(w http.ResponseWriter, r *http.Request, u models.User) {

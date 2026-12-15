@@ -242,6 +242,9 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 		if !decode(w, r, &scan) {
 			return
 		}
+		if scan.MeasuredAt.IsZero() && scan.TakenAt != nil {
+			scan.MeasuredAt = *scan.TakenAt // the time says the day
+		}
 		if scan.MeasuredAt.IsZero() {
 			badRequest(w, "measured_at is required (RFC 3339)")
 			return
@@ -252,6 +255,10 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 		}
 		// A scan is a calendar date: take the date the client's timestamp has in the user's zone.
 		scan.MeasuredAt = calendarDate(scan.MeasuredAt, u.Location())
+		if err := checkScanTime(&scan, u.Location()); err != nil {
+			badRequest(w, err.Error())
+			return
+		}
 		scan.ID, scan.UserID = 0, u.ID
 		if err := s.body.CreateScan(r.Context(), u, &scan); err != nil {
 			apiError(w, err)
