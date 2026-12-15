@@ -7,36 +7,68 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
 
-// The pages of the measurements that are not the scale's: what a blood pressure monitor and a
-// thermometer measured. They come from imports (Withings), so a page lists and deletes only.
+// The pages of the measurements that are not the scale's: the Heart and General pages, made of
+// sections, and the page of everything else. They come from imports (Withings), so a page lists
+// and deletes only.
 
-// measurementsPage describes one of them. tab is the part of the address after /u/{id}/, the name
-// of the tab and of its template; kind is the kind of measurement the page lists.
-type measurementsPage struct {
-	tab, kind, title, template string
-	columns                    []field // Key is the key of the value in a measurement
+// section is one list on the Heart or General page: the measurements that have a value of the
+// section (models.MeasurementSections), whatever their kind. Key of a column is the key of the value.
+type section struct {
+	name, title string
+	columns     []field
 }
 
-var measurementPages = []measurementsPage{
-	{tab: "blood-pressure", kind: models.KindBloodPressure, title: "blood pressure", template: "blood_pressure.html", columns: []field{
-		{"systolic_bp_mmhg", "Systolic", "mmHg"}, {"diastolic_bp_mmhg", "Diastolic", "mmHg"}, {"heart_pulse_bpm", "Pulse", "bpm"},
+// sectionsPage is a page made of sections. tab is the part of the address after /u/{id}/.
+type sectionsPage struct {
+	tab, title, template string
+	sections             []section
+}
+
+var sectionsPages = []sectionsPage{
+	{tab: "heart", title: "heart", template: "heart.html", sections: []section{
+		{"blood-pressure", "Blood pressure", []field{{"systolic_bp_mmhg", "Systolic", "mmHg"}, {"diastolic_bp_mmhg", "Diastolic", "mmHg"}, {"heart_pulse_bpm", "Pulse", "bpm"}}},
+		{"pulse-wave", "Pulse wave velocity", []field{{"pulse_wave_velocity_m_s", "Pulse wave velocity", "m/s"}, {"vascular_age", "Vascular age", ""}}},
+		{"ecg", "ECG and atrial fibrillation", []field{{"afib_result", "AFib", ""}, {"afib_ppg_result", "AFib (PPG)", ""}, {"qrs_interval", "QRS", ""}, {"pr_interval", "PR", ""}, {"qt_interval", "QT", ""}, {"qtc_interval", "QTc", ""}}},
+		{"blood-oxygen", "Blood oxygen", []field{{"spo2_pct", "SpO2", "%"}, {"spo2_meter_pct", "SpO2 (oximeter)", "%"}, {"heart_pulse_meter_bpm", "Pulse (oximeter)", "bpm"}}},
 	}},
-	{tab: "temperature", kind: models.KindTemperature, title: "temperature", template: "temperature.html", columns: []field{
-		{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"},
+	{tab: "general", title: "general", template: "general.html", sections: []section{
+		{"temperature", "Temperature", []field{{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"}}},
+		{"nerve-health", "Nerve health", []field{{"nerve_health_score_left_foot", "Left foot", ""}, {"nerve_health_score_right_foot", "Right foot", ""}, {"nerve_health_score_feet", "Feet", ""}, {"nerve_response_score", "Nerve response", ""}, {"electrochemical_skin_conductance", "Skin conductance", ""}}},
 	}},
 }
+
+// sectionView is a section as the template shows it. Param is the query parameter of its pager.
+type sectionView struct {
+	Name, Title, Param, DeletePath string
+	Fields                         []field
+	Rows                           []row
+	Pager                          *pager
+}
+
+// movedPages are the addresses of the pages that were replaced by a sections page.
+var movedPages = map[string]string{"blood-pressure": "heart", "temperature": "general"}
 
 // otherPage is the page of everything else Withings sent (SpO2, glucose, urine, ECG intervals, ...).
 // It exists only for a user who has the Withings details allowed and switched on.
 var otherPage = measurementsPage{tab: "other", kind: models.KindOther, title: "other measurements", template: "other.html"}
 
+// measurementsPage describes the page of one kind of measurement.
+type measurementsPage struct {
+	tab, kind, title, template string
+}
+
 func (s *Frontend) measurementsRoutes(mux *http.ServeMux) {
-	for _, p := range measurementPages {
-		mux.HandleFunc("GET /u/{id}/"+p.tab, s.user(s.measurementsList(p)))
-		mux.HandleFunc("POST /u/{id}/"+p.tab+"/{item}/delete", s.user(s.measurementsDelete(p)))
+	for _, p := range sectionsPages {
+		mux.HandleFunc("GET /u/{id}/"+p.tab, s.user(s.sectionsList(p)))
+		mux.HandleFunc("POST /u/{id}/"+p.tab+"/{item}/delete", s.user(s.measurementsDelete(p.tab)))
+	}
+	for old, tab := range movedPages {
+		mux.HandleFunc("GET /u/{id}/"+old, s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
+			http.Redirect(w, r, userPath(u.ID, tab), http.StatusMovedPermanently)
+		}))
 	}
 	mux.HandleFunc("GET /u/{id}/"+otherPage.tab, s.user(s.otherList))
-	mux.HandleFunc("POST /u/{id}/"+otherPage.tab+"/{item}/delete", s.user(s.measurementsDelete(otherPage)))
+	mux.HandleFunc("POST /u/{id}/"+otherPage.tab+"/{item}/delete", s.user(s.measurementsDelete(otherPage.tab)))
 }
 
 func (s *Frontend) otherList(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -61,33 +93,39 @@ func (s *Frontend) otherList(w http.ResponseWriter, r *http.Request, u models.Us
 	})
 }
 
-func (s *Frontend) measurementsList(p measurementsPage) func(http.ResponseWriter, *http.Request, models.User) {
+func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.Request, models.User) {
 	return func(w http.ResponseWriter, r *http.Request, u models.User) {
-		before := r.URL.Query().Get("before")
-		page, err := s.api.MeasurementPage(r.Context(), u.ID, p.kind, before)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		rows := make([]row, 0, len(page.Measurements))
-		for _, m := range page.Measurements {
-			cells := make([]string, len(p.columns))
-			for i, c := range p.columns {
-				cells[i] = "–"
-				if v, ok := m.Values[c.Key]; ok {
-					cells[i] = strconv.FormatFloat(v, 'f', -1, 64)
-				}
+		views := make([]sectionView, 0, len(p.sections))
+		for _, sec := range p.sections {
+			param := sec.name + "-before"
+			before := r.URL.Query().Get(param)
+			page, err := s.api.SectionPage(r.Context(), u.ID, sec.name, before)
+			if err != nil {
+				s.fail(w, err)
+				return
 			}
-			rows = append(rows, row{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells, Source: m.Source, Method: measurementMethod(m.Method)})
+			rows := make([]row, 0, len(page.Measurements))
+			for _, m := range page.Measurements {
+				cells := make([]string, len(sec.columns))
+				for i, c := range sec.columns {
+					cells[i] = "–"
+					if v, ok := m.Values[c.Key]; ok {
+						cells[i] = strconv.FormatFloat(v, 'f', -1, 64)
+					}
+				}
+				rows = append(rows, row{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells, Source: m.Source,
+					Method: measurementMethod(m.Method), Keep: m.Kind == models.KindScale})
+			}
+			views = append(views, sectionView{Name: sec.name, Title: sec.title, Param: param, DeletePath: userPath(u.ID, p.tab), Fields: sec.columns, Rows: rows,
+				Pager: &pager{Paged: before != "", Next: page.Next}})
 		}
 		s.render(w, p.template, http.StatusOK, pageData{
-			Title: u.DisplayName() + " · " + p.title, Tab: p.tab, User: &u, Fields: p.columns, Rows: rows,
-			Timezone: u.Location().String(), Pager: &pager{Paged: before != "", Next: page.Next},
+			Title: u.DisplayName() + " · " + p.title, Tab: p.tab, User: &u, Sections: views, Timezone: u.Location().String(),
 		})
 	}
 }
 
-func (s *Frontend) measurementsDelete(p measurementsPage) func(http.ResponseWriter, *http.Request, models.User) {
+func (s *Frontend) measurementsDelete(tab string) func(http.ResponseWriter, *http.Request, models.User) {
 	return func(w http.ResponseWriter, r *http.Request, u models.User) {
 		id, ok := itemID(r)
 		if !ok {
@@ -98,7 +136,7 @@ func (s *Frontend) measurementsDelete(p measurementsPage) func(http.ResponseWrit
 			s.fail(w, err)
 			return
 		}
-		http.Redirect(w, r, userPath(u.ID, p.tab), http.StatusSeeOther)
+		http.Redirect(w, r, userPath(u.ID, tab), http.StatusSeeOther)
 	}
 }
 

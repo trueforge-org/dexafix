@@ -28,6 +28,7 @@ type row struct {
 	Method  string // label of the measurement method (scale readings)
 	Athlete bool
 	Notes   string
+	Keep    bool // the row cannot be deleted here (a weigh-in group, which belongs to the scale page)
 }
 
 // methodLabel returns the display label for a method key.

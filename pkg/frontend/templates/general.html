@@ -1,0 +1,5 @@
+{{define "content"}}
+<div class="page-head"><h1>General {{help "general-page"}}</h1></div>
+<p><small>Times are in {{.Timezone}}.</small></p>
+{{range .Sections}}{{template "sectiontable" .}}{{end}}
+{{end}}
