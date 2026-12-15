@@ -18,6 +18,7 @@ description: "Rules for the body service: scale readings, DEXA scans, estimates 
 - **Keep the slots apart:** estimates (CPU), imports and exports (long), reads (short). A flood of one must not starve the others, and no call may hold a database connection while it waits for a slot.
 - **The store is a `store.BodyStore`.** Nothing here reads the users table; a user id is an opaque reference. Deleting a user is an explicit call (`DELETE /users/{id}`), and the main backend sweeps for what it missed.
 - **The cache** (`estcache.go`) is keyed by the body version from the store, a hash of the settings and the day. It is the only process memory that is allowed, and it must never be the only place that knows something.
+- **The Withings model fit is per user.** `withingsmodel.go` fits each listed user on that user's own Withings readings and never pools users (athlete mode is unknown). It gets the ids, heights, sexes and birth dates it needs in the request and stores none of them. It has nothing to do with DEXA scans or the estimates. See "Body composition: measurements and algorithms" in [`AGENTS.md`](../../AGENTS.md).
 
 ## As a process of its own
 

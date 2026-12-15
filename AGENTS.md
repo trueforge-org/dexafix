@@ -55,6 +55,40 @@ worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker s
 
 The dependency rules are enforced by tests (`go list -deps`), see [`shared.instructions.md`](.github/instructions/shared.instructions.md): the frontend and `pkg/shared` never import the backend, the store, a database library or anything that talks to the outside; the backend never imports the frontend, the workers or the body service (it uses `pkg/shared/bodyapi`); the body service never imports the backend, the frontend, the workers, the mailer or a sign-in library; the workers never import the backend, the frontend, the store or a database library.
 
+## Body composition: measurements and algorithms
+
+Three different things are easily mixed up. They have different code, different pages and different
+documents. **Do not merge them**: keep DEXA, offsets and calibration out of the Withings model and its
+page, and keep the Withings model's formulas out of the calibration, even though the second may use
+what the first finds.
+
+**What is measured and what is calculated.** A Withings scale measures weight and electrical
+impedance. The API never gives the impedance. The water values (`hydration_kg` = total body water, code
+77; `extracellular_water_kg`, 168; `intracellular_water_kg`, 169) are derived from it and are the
+closest thing to an input. Fat-free mass (5), fat mass (8), fat % (6), muscle (76), bone (88; a fixed
+5 % of fat-free mass), visceral fat (170), the segmental values (173 to 175), BMR and metabolic age
+(226, 227) are all calculated by Withings; they carry no new measurement. The codes and keys are in
+`pkg/models/measuretypes.go`. Athlete mode, a setting of the person, changes Withings' fat and muscle
+formulas, and the API does not say which mode a reading was taken in.
+
+**Where the values live.** A reading's scale fields are a `models.ScaleReading`; every value a
+Withings group returns, plus the raw group with its undocumented fields (`algo`, `fm`, `fw`), is a
+`models.Measurement` (`Values` by key, `Raw`). Both are in the body service, encrypted with the body
+key. The height, the sex and the birth date are on the user in the main store (sealed except the
+height). DEXA scans are `models.DexaScan`, also in the body service.
+
+| Topic | What it is | Code | Document | Status |
+| --- | --- | --- | --- | --- |
+| Estimates today | One estimated value per day: a 7-day average of the readings, with per-field offsets (DEXA minus the scale) blended between scans by a smoothstep | `pkg/estimate/estimate.go`, `pkg/backend/body/estimates.go`, the Estimates page | `docs/developer/03-estimation-details.md` | implemented |
+| The Withings model | Guessing how Withings calculates its numbers from the scale's own readings, month by month, and when its formulas change. **Every user is fitted on their own readings, never pooled** (athlete mode is unknown and would blur a shared fit). **No DEXA, no offsets** | `pkg/estimate/withingsmodel.go`, `pkg/backend/body/withingsmodel.go`, `pkg/backend/main/withings_model.go`, `pkg/frontend/handlers_withings_model.go`, the admin-only Withings model page | `docs/developer/07-withings-model-design.md` | page and fit implemented; the rest proposed |
+| DEXA calibration | Better ways to correct the scale with scans (slope, hydration fraction, Kalman smoother, ...) | nothing yet | `docs/developer/08-calibration-ideas.md` | ideas only |
+
+A user is on the Withings model page only while an administrator allowed their Withings details and
+they switched them on. The fit is a maintenance task of the main backend (daily, or **Fit now**); the
+body service computes it and the latest result is one sealed setting (`withings_model_fit`). When you
+change one topic, update its own document and this section, and not the other topics' documents,
+except to fix a link.
+
 ## Golden rules
 
 1. **Keep changes minimal.** Stay within the requested area. Do not reformat, reorder or "clean up" unrelated files.
