@@ -18,11 +18,11 @@
   <p>{{.Overall}}</p>
   <h3>Months</h3>
   <div class="scroll"><table>
-    <thead><tr><th>Month</th><th>Readings</th>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
-    <tbody>{{range .Months}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td>{{range .Cells}}<td{{if .Step}} class="moved" title="Moved beyond its noise since the month before"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody>
+    <thead><tr><th>Month</th><th>Readings</th><th title="The scale and the version of its algorithm, with the readings of each, and the values of the undocumented fm flag">Scale, algorithm</th>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Months}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td><td>{{.Variants}}</td>{{range .Cells}}<td{{if .Step}} class="moved" title="Moved beyond its noise since the month before"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody>
   </table></div>
   <h3>Eras</h3>
-  <p class="help">A stretch of months in which the ratios and the fit hold still. A new era starts where they step while the inputs did not.</p>
+  <p class="help">A stretch of months in which the ratios and the fit hold still. A new era starts where they step while the inputs did not, and where the scale or the version of its algorithm changes.</p>
   <div class="scroll"><table>
     <thead><tr><th>Months</th><th>Readings</th>{{range .Columns}}<th>{{.}}</th>{{end}}<th>Why it starts</th></tr></thead>
     <tbody>{{range .Eras}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td>{{range .Cells}}<td>{{.Text}}</td>{{end}}<td>{{.Why}}</td></tr>{{else}}<tr><td colspan="{{len .Columns}}">No readings.</td></tr>{{end}}</tbody>

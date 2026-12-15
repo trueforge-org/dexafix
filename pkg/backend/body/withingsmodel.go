@@ -77,7 +77,9 @@ func (s *Service) withingsPoints(r *http.Request, u bodyapi.WithingsModelUser) (
 			if m.Source != withingsSource || m.Method != models.MethodDevice || m.Values["weight_kg"] <= 0 || m.Values["hydration_kg"] <= 0 {
 				continue
 			}
-			pts = append(pts, estimate.WithingsPointFromValues(m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt), sex))
+			pt := estimate.WithingsPointFromValues(m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt), sex)
+			pt.Device, pt.Algo, pt.FM = scaleVariant(m)
+			pts = append(pts, pt)
 		}
 		if next == nil {
 			return pts, nil
@@ -93,4 +95,19 @@ func ageOn(birth *time.Time, day time.Time) float64 {
 		return 0
 	}
 	return day.Sub(*birth).Hours() / 24 / 365.2425
+}
+
+// scaleVariant is the scale that took a measurement, the version of the algorithm that calculated
+// its body composition and the fm flag, from the metadata the import kept: those of the
+// fat-free mass, or of the weight when that has none (a Body+ derives the composition on the server,
+// so only the weight carries a version). All are empty when the metadata is not there.
+func scaleVariant(m models.Measurement) (device, algo string, fm *int) {
+	if m.Device != nil {
+		device = m.Device.Model
+	}
+	meta, ok := m.Meta["fat_free_mass_kg"]
+	if !ok || (meta.Algo == nil && meta.FM == nil) {
+		meta = m.Meta["weight_kg"]
+	}
+	return device, meta.AlgoVersion(), meta.FM
 }

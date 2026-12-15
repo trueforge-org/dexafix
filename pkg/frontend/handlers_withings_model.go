@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -30,6 +31,7 @@ type wmRow struct {
 	Readings int
 	Cells    []wmCell
 	Why      string // for an era: why it starts
+	Variants string // for a month: the scales, algorithm versions and fm values of its readings
 }
 
 // wmTable is the columns and rows of one model: the ratios, the residual and the fitted coefficients.
@@ -107,8 +109,43 @@ func wmColumns() []string {
 	return cols
 }
 
+// wmVariantText lists the scales and algorithm versions of a month with their readings, and the
+// values of the fm flag: "Body Scan 13.3.1.0 (12), Body Scan 13.3.0.0 (3); fm 131 (14), 3 (1)".
+func wmVariantText(vs []estimate.WithingsVariant, fm map[string]int) string {
+	var parts []string
+	for _, v := range vs {
+		name := strings.TrimSpace(v.Device + " " + v.Algo)
+		if name == "" {
+			name = "unknown"
+		}
+		parts = append(parts, name+" ("+strconv.Itoa(v.N)+")")
+	}
+	text := strings.Join(parts, ", ")
+	if len(fm) > 0 {
+		keys := make([]string, 0, len(fm))
+		for k := range fm {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			if fm[keys[i]] != fm[keys[j]] {
+				return fm[keys[i]] > fm[keys[j]]
+			}
+			return keys[i] < keys[j]
+		})
+		var fms []string
+		for _, k := range keys {
+			fms = append(fms, k+" ("+strconv.Itoa(fm[k])+")")
+		}
+		if text != "" {
+			text += "; "
+		}
+		text += "fm " + strings.Join(fms, ", ")
+	}
+	return text
+}
+
 func wmMonthRow(m estimate.WithingsMonth) wmRow {
-	row := wmRow{Label: m.Month, Readings: m.Readings}
+	row := wmRow{Label: m.Month, Readings: m.Readings, Variants: wmVariantText(m.Variants, m.FM)}
 	steps := map[string]bool{}
 	for _, st := range m.Steps {
 		steps[st] = true

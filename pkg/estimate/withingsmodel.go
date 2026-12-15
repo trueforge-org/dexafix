@@ -43,6 +43,14 @@ type WithingsPoint struct {
 	HeightM  float64
 	AgeYears float64
 	Sex      float64 // 1 male, 2 female, 0 not known
+
+	// Device is the model of the scale that took the reading and Algo the version of the algorithm
+	// that calculated its body composition ("13.3.1.0"); both are empty when the import did not say.
+	// FM is Withings' undocumented flag of the value, nil when it is absent. They do not enter the
+	// fit: a change of Device or Algo is a known change of formula (see knownCuts).
+	Device string
+	Algo   string
+	FM     *int
 }
 
 // WithingsPointFromValues builds a point from the values of a measurement, by the keys of
@@ -87,13 +95,25 @@ type WithingsFit struct {
 	ResidualSD float64   `json:"residual_sd"`
 }
 
+// WithingsVariant counts the readings of a month that one scale made with one version of its
+// algorithm.
+type WithingsVariant struct {
+	Device string `json:"device,omitempty"`
+	Algo   string `json:"algo,omitempty"`
+	N      int    `json:"n"`
+}
+
 // WithingsMonth is one calendar month of readings.
 type WithingsMonth struct {
-	Month    string         `json:"month"` // 2026-03
-	Readings int            `json:"readings"`
-	Ratios   WithingsRatios `json:"ratios"`
-	Fit      *WithingsFit   `json:"fit,omitempty"`
-	Steps    []string       `json:"steps,omitempty"` // what moved beyond its noise since the month before
+	Month    string `json:"month"` // 2026-03
+	Readings int    `json:"readings"`
+	// Variants lists the scales and algorithm versions of the month's readings, most readings first,
+	// and FM how many readings carry each value of the undocumented fm flag.
+	Variants []WithingsVariant `json:"variants,omitempty"`
+	FM       map[string]int    `json:"fm,omitempty"`
+	Ratios   WithingsRatios    `json:"ratios"`
+	Fit      *WithingsFit      `json:"fit,omitempty"`
+	Steps    []string          `json:"steps,omitempty"` // what moved beyond its noise since the month before
 }
 
 // WithingsBoundary is a month in which something stepped. Kind is "formula" when the inputs held
@@ -489,6 +509,7 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 
 	for i, k := range keys {
 		m := WithingsMonth{Month: k, Readings: len(months[i])}
+		m.Variants, m.FM = variantsOf(months[i])
 		m.Ratios, m.Fit = stats[i], fits[i]
 		if i > 0 {
 			for _, sp := range ratioSpecs {
@@ -586,6 +607,7 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 	type boundary struct {
 		at       int
 		formula  bool
+		known    bool // a change of scale or algorithm version, not only a step in the numbers
 		evidence []string
 	}
 	var bs []boundary
@@ -619,12 +641,36 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 		} else {
 			ev = append(ev, "inputs unchanged")
 		}
+		bs = append(bs, boundary{at: at, formula: !body, evidence: ev})
+	}
+
+	// A change of scale or of its algorithm version is a change of formula whatever the numbers say.
+	// It joins a boundary the numbers found within a month of it, or stands alone.
+	var vs [][]WithingsVariant
+	for i := range out.Months {
+		vs = append(vs, out.Months[i].Variants)
+	}
+	for _, k := range knownCuts(vs) {
+		joined := false
+		for j := range bs {
+			if d := bs[j].at - k.at; d >= -1 && d <= 1 {
+				bs[j].known, bs[j].formula = true, true
+				bs[j].evidence = append(k.evidence, bs[j].evidence...)
+				joined = true
+				break
+			}
+		}
+		if !joined {
+			bs = append(bs, boundary{at: k.at, formula: true, known: true, evidence: k.evidence})
+		}
+	}
+	sort.SliceStable(bs, func(i, j int) bool { return bs[i].at < bs[j].at })
+	for _, b := range bs {
 		kind := "formula"
-		if body {
+		if !b.formula {
 			kind = "body"
 		}
-		out.Boundaries = append(out.Boundaries, WithingsBoundary{Month: keys[at], Kind: kind, Evidence: ev})
-		bs = append(bs, boundary{at: at, formula: !body, evidence: ev})
+		out.Boundaries = append(out.Boundaries, WithingsBoundary{Month: keys[b.at], Kind: kind, Evidence: b.evidence})
 	}
 
 	// Eras are cut at the formula boundaries. A cut that would leave an era shorter than
@@ -632,7 +678,11 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 	starts := []int{0}
 	evidence := map[int][]string{}
 	for _, b := range bs {
-		if b.formula && b.at-starts[len(starts)-1] >= minEraMonths && len(keys)-b.at >= minEraMonths {
+		shortest := minEraMonths
+		if b.known {
+			shortest = 1 // the cause is known, so a short era is still an era
+		}
+		if b.formula && b.at-starts[len(starts)-1] >= shortest && len(keys)-b.at >= shortest {
 			starts = append(starts, b.at)
 			evidence[b.at] = b.evidence
 		}
@@ -705,4 +755,79 @@ func segment(x, w []float64) []int {
 	}
 	rec(0, m)
 	return out
+}
+
+// variantsOf counts a month's readings by scale and algorithm version, and by value of the fm flag.
+// Readings from before the import kept this information have neither and are left out.
+func variantsOf(pts []WithingsPoint) ([]WithingsVariant, map[string]int) {
+	var out []WithingsVariant
+	var fm map[string]int
+	for _, p := range pts {
+		if p.FM != nil {
+			if fm == nil {
+				fm = map[string]int{}
+			}
+			fm[strconv.Itoa(*p.FM)]++
+		}
+		if p.Device == "" && p.Algo == "" {
+			continue
+		}
+		found := false
+		for i := range out {
+			if out[i].Device == p.Device && out[i].Algo == p.Algo {
+				out[i].N++
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, WithingsVariant{Device: p.Device, Algo: p.Algo, N: 1})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].N != out[j].N {
+			return out[i].N > out[j].N
+		}
+		return out[i].Device+"|"+out[i].Algo < out[j].Device+"|"+out[j].Algo
+	})
+	return out, fm
+}
+
+// knownCut is a month in which the scale or its algorithm version changed, with the words for it.
+type knownCut struct {
+	at       int
+	evidence []string
+}
+
+// knownCuts finds the months in which the variant with most readings differs from the one of the
+// last month that had any: the month a new scale or a new version took over. Months without
+// variants (older readings) are skipped, so a gap does not hide a change.
+func knownCuts(months [][]WithingsVariant) []knownCut {
+	var cuts []knownCut
+	var last *WithingsVariant
+	for i, vs := range months {
+		if len(vs) == 0 {
+			continue
+		}
+		top := vs[0]
+		if last != nil && (top.Device != last.Device || top.Algo != last.Algo) {
+			var ev []string
+			if top.Device != last.Device {
+				ev = append(ev, "scale "+orUnknown(last.Device)+" → "+orUnknown(top.Device))
+			}
+			if top.Algo != last.Algo {
+				ev = append(ev, "algorithm "+orUnknown(last.Algo)+" → "+orUnknown(top.Algo))
+			}
+			cuts = append(cuts, knownCut{at: i, evidence: ev})
+		}
+		last = &top
+	}
+	return cuts
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return "unknown"
+	}
+	return s
 }
