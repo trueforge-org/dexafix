@@ -128,12 +128,13 @@ type Stats struct {
 }
 
 // WithingsModelUser is one user the Withings model is fitted for. The body service knows nothing
-// about people: it gets the id and what the formula needs (the height, and the birth date to work out
-// the age on the day of each reading), and keeps neither.
+// about people: it gets the id and what the formula needs (the height, the sex and the birth date to
+// work out the age on the day of each reading), and keeps neither.
 type WithingsModelUser struct {
 	ID        int64      `json:"id"`
 	HeightCm  *float64   `json:"height_cm,omitempty"`
 	BirthDate *time.Time `json:"birth_date,omitempty"`
+	Sex       string     `json:"sex,omitempty"` // models.SexMale, models.SexFemale, ...; empty when not known
 	// OwnRows asks for this user's own monthly table as well, not only a place in the aggregate.
 	OwnRows bool `json:"own_rows,omitempty"`
 }

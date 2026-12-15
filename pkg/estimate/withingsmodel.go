@@ -39,18 +39,20 @@ type WithingsPoint struct {
 	MuscleKg float64
 	HeightM  float64
 	AgeYears float64
+	Sex      float64 // 1 male, 2 female, 0 not known
 }
 
 // WithingsPointFromValues builds a point from the values of a measurement, by the keys of
-// pkg/models/measuretypes.go. The height and the age come from the user, not from the reading.
-func WithingsPointFromValues(user int64, at time.Time, v map[string]float64, heightM, ageYears float64) WithingsPoint {
+// pkg/models/measuretypes.go. The height, the age and the sex (1 male, 2 female, 0 not known) come
+// from the user, not from the reading.
+func WithingsPointFromValues(user int64, at time.Time, v map[string]float64, heightM, ageYears, sex float64) WithingsPoint {
 	return WithingsPoint{
 		User: user, At: at,
 		WeightKg: v["weight_kg"], TBWKg: v["hydration_kg"],
 		ECWKg: v["extracellular_water_kg"], ICWKg: v["intracellular_water_kg"],
 		FFMKg: v["fat_free_mass_kg"], FMKg: v["fat_mass_kg"],
 		BoneKg: v["bone_mass_kg"], MuscleKg: v["muscle_mass_kg"],
-		HeightM: heightM, AgeYears: ageYears,
+		HeightM: heightM, AgeYears: ageYears, Sex: sex,
 	}
 }
 
@@ -236,6 +238,7 @@ var fitColumns = []fitColumn{
 	{"ecw", func(p *WithingsPoint) float64 { return p.ECWKg }, false},
 	{"height", func(p *WithingsPoint) float64 { return p.HeightM }, false},
 	{"age", func(p *WithingsPoint) float64 { return p.AgeYears }, false},
+	{"sex", func(p *WithingsPoint) float64 { return p.Sex }, false},
 }
 
 // fitFFM fits FFM on the water values, the weight, the height and the age by ordinary least squares.

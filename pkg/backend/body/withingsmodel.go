@@ -63,6 +63,13 @@ func (s *Service) withingsPoints(r *http.Request, u bodyapi.WithingsModelUser) (
 	if u.HeightCm != nil {
 		height = *u.HeightCm / 100
 	}
+	var sex float64
+	switch u.Sex {
+	case models.SexMale:
+		sex = 1
+	case models.SexFemale:
+		sex = 2
+	}
 	var pts []estimate.WithingsPoint
 	f := store.ListFilter{Limit: withingsPage}
 	for {
@@ -74,7 +81,7 @@ func (s *Service) withingsPoints(r *http.Request, u bodyapi.WithingsModelUser) (
 			if m.Source != withingsSource || m.Method != models.MethodDevice || m.Values["weight_kg"] <= 0 || m.Values["hydration_kg"] <= 0 {
 				continue
 			}
-			pts = append(pts, estimate.WithingsPointFromValues(u.ID, m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt)))
+			pts = append(pts, estimate.WithingsPointFromValues(u.ID, m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt), sex))
 		}
 		if next == nil {
 			return pts, nil

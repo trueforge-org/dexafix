@@ -33,7 +33,7 @@ func synth(users, months int, formulaOf func(m int) withingsFormula, bodyOf func
 					User: int64(u + 1), At: time.Date(2025, time.Month(1+m), 1+d*2, 8, 0, 0, 0, time.UTC),
 					WeightKg: round2(w), TBWKg: round2(tbw), ECWKg: round2(ecw), ICWKg: round2(tbw - ecw),
 					FFMKg: round2(ffm), FMKg: round2(w - ffm), BoneKg: round2(bone), MuscleKg: round2(ffm - bone),
-					HeightM: 1.70 + 0.04*float64(u), AgeYears: 30 + 7*float64(u),
+					HeightM: 1.70 + 0.04*float64(u), AgeYears: 30 + 7*float64(u), Sex: float64(1 + u%2),
 				})
 			}
 		}
@@ -238,8 +238,8 @@ func TestWithingsPointFromValuesUsesTheMeasureKeys(t *testing.T) {
 	p := WithingsPointFromValues(9, at, map[string]float64{
 		"weight_kg": 70, "hydration_kg": 43, "extracellular_water_kg": 16, "intracellular_water_kg": 27,
 		"fat_free_mass_kg": 60, "fat_mass_kg": 10, "bone_mass_kg": 3, "muscle_mass_kg": 57,
-	}, 1.8, 41)
-	want := WithingsPoint{User: 9, At: at, WeightKg: 70, TBWKg: 43, ECWKg: 16, ICWKg: 27, FFMKg: 60, FMKg: 10, BoneKg: 3, MuscleKg: 57, HeightM: 1.8, AgeYears: 41}
+	}, 1.8, 41, 2)
+	want := WithingsPoint{User: 9, At: at, WeightKg: 70, TBWKg: 43, ECWKg: 16, ICWKg: 27, FFMKg: 60, FMKg: 10, BoneKg: 3, MuscleKg: 57, HeightM: 1.8, AgeYears: 41, Sex: 2}
 	if p != want {
 		t.Fatalf("point: %+v", p)
 	}

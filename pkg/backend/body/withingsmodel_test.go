@@ -54,9 +54,9 @@ func TestTheWithingsModelUsesOnlyReadingsAWithingsDeviceTookAndKeepsOwnRowsApart
 	}
 	born := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
 	got, err := r.client.WithingsModel(context.Background(), bodyapi.WithingsModelRequest{MinUsers: 3, Users: []bodyapi.WithingsModelUser{
-		{ID: r.users[0].ID, HeightCm: fl(180), BirthDate: &born, OwnRows: true},
-		{ID: r.users[1].ID},
-		{ID: r.users[2].ID},
+		{ID: r.users[0].ID, HeightCm: fl(180), BirthDate: &born, Sex: models.SexMale, OwnRows: true},
+		{ID: r.users[1].ID, Sex: models.SexMale},
+		{ID: r.users[2].ID, Sex: models.SexFemale},
 	}})
 	if err != nil {
 		t.Fatal(err)
