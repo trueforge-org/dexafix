@@ -75,9 +75,11 @@ replaced. Gray values are saved with the form unless a value is typed instead.
 This needs JavaScript; without it the fields stay empty.
 
 On the estimates page, a `DEXA` badge marks a value from a DEXA scan, and a
-`corr.` badge marks a corrected value. Faded values are interpolated or held,
-and a gray `est` tag in front of the date marks a row with a value
-interpolated between two readings of that field. Hovering a value shows its
+`corr.` badge marks a corrected value. A value without a reading of its own
+that day (interpolated or held) is gray, one value at a time. A gray `est` tag
+in front of the date marks a day where every value is estimated, with no
+reading or scan at all; see [Gray values and the est
+tag](03-estimates.md#estimate-gray-est). Hovering a value shows its
 origin, the method and mode it is based on, and the raw reading. The
 calibrations section lists each scan's offsets (DEXA minus the reading on the
 scan day) per method and mode. Days with only a DEXA scan appear too. The

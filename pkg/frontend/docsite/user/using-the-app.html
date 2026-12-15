@@ -72,9 +72,11 @@ DEXA form, lean mass + bone mass gives fat-free mass. A typed value is never
 replaced. Gray values are saved with the form unless a value is typed instead.
 This needs JavaScript; without it the fields stay empty.</p>
 <p>On the estimates page, a <code>DEXA</code> badge marks a value from a DEXA scan, and a
-<code>corr.</code> badge marks a corrected value. Faded values are interpolated or held,
-and a gray <code>est</code> tag in front of the date marks a row with a value
-interpolated between two readings of that field. Hovering a value shows its
+<code>corr.</code> badge marks a corrected value. A value without a reading of its own
+that day (interpolated or held) is gray, one value at a time. A gray <code>est</code> tag
+in front of the date marks a day where every value is estimated, with no
+reading or scan at all; see <a href="/docs/user/estimates#estimate-gray-est">Gray values and the est
+tag</a>. Hovering a value shows its
 origin, the method and mode it is based on, and the raw reading. The
 calibrations section lists each scan's offsets (DEXA minus the reading on the
 scan day) per method and mode. Days with only a DEXA scan appear too. The

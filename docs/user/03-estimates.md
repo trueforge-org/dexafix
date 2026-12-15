@@ -39,8 +39,8 @@ Each field is handled on its own. The estimated fields are weight, body fat, fat
 
 1. **Daily average.** Readings are averaged per day, per field and per group (method plus athlete mode). Missing values are ignored.
 2. **Most accurate reading.** Each day uses the group whose method ranks highest for that field ([Method accuracy](#method-accuracy)). A method without a value for the field is skipped, so a caliper reading with only body fat does not hide the scale weight.
-3. **Rolling average.** Each day is averaged over the real readings within 3 days before and after it (a 7-day window, shorter at the ends). Only real readings count, never filled-in days. With at least 3 days with a real reading in the window, that average is the day's value; otherwise a day with a reading keeps it.
-4. **Missing days** get a value on a straight line between the nearest days that have one (origin `interpolated`). After the last such day the value is repeated up to today (origin `held`).
+3. **Rolling average.** Each day with a reading is averaged over the real readings within 3 days before and after it (a 7-day window, shorter at the ends). Only real readings count, never filled-in days. With at least 3 days with a real reading in the window, that average is the day's value; otherwise the day keeps its reading.
+4. **Missing days** are not averaged: they get a value on a straight line between the nearest days with a reading (origin `interpolated`). After the last day with a reading the value is repeated up to today (origin `held`).
 5. **Calibration.** On each DEXA day, the offset (DEXA minus the scale's reading that day) is recorded. See [Calibration](#calibration).
 6. **Estimate.** A DEXA value is used as it is (origin `dexa`). Other days are corrected by the offset: before the first calibration with its offset, between two calibrations blended with a smooth curve, after the last calibration with the last offset.
 
@@ -70,9 +70,21 @@ This app shows the height-adjusted value as **FFMI** wherever FFMI appears, incl
 ## Reading the table {#estimate-badges}
 
 - A **DEXA** badge marks a value from a DEXA scan; a **corr.** badge marks a corrected value.
-- Faded values are interpolated or held. A gray **est** tag in front of a date marks a row with a value interpolated between two readings.
+- Gray values have no reading of their own on that day. A gray **est** tag in front of a date marks a day where every value is estimated. See [Gray values and the est tag](#estimate-gray-est).
 - Hover a value to see its origin (`measured`, `interpolated`, `held`, `dexa`), the method and mode it is based on, and the raw reading.
 - The overview tiles show the latest value with the change; the chart has a selector for the measurement and the time range.
+
+### Gray values and the est tag {#estimate-gray-est}
+
+Gray and **est** answer two different questions, and neither one colors a whole row because of a single value.
+
+- **Gray is per value.** A value is gray when the day has no reading of its own for it: it is interpolated between two readings, or held (repeated) after the last one. A value that was measured that day, or comes from a DEXA scan, stays in the normal color, also when other values on the same row are gray.
+- **Calculated values follow their source.** Fat mass, fat-free mass, lean mass, BMI, FMI, LMI, FFMI and the Physique Score are calculated from other values and take over their origin. Fat mass is therefore gray on a day where body fat % is interpolated, even when the weight was measured. The A/G ratio comes from DEXA scans only, so it is gray (held) on every day except a scan day.
+- **est is per day.** The **est** tag appears only when the whole day is estimated: no value of that day is measured or from a scan. These are the days between two readings without a reading of their own, and the days after the last reading up to today. A day with at least one measured value never gets **est**.
+- **The tag looks at all values, not at the visible columns.** Hiding the weight column does not turn a day with a weight reading into an **est** day.
+- **Hover** a value to see its origin: `measured`, `interpolated`, `held` or `dexa`.
+
+Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and 4 March only. On 2 and 3 March the weight is in the normal color, while body fat, fat mass and fat-free mass are gray; there is no **est** tag, because the weight is measured. If you skip 3 March completely, that row is gray in every cell and has the **est** tag.
 
 ## Method accuracy {#method-accuracy}
 

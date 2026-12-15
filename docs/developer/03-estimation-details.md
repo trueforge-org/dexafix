@@ -18,18 +18,25 @@ field is handled on its own.
    caliper reading with only body fat does not hide the scale weight. If the
    normal and athlete group of one method both have a value, the one matching
    the user's athlete-mode default wins.
-3. **Rolling average.** Each day is averaged over the real readings within 3
-   days before and after it (a 7-day window, shorter at the ends of the series).
-   Only real readings count, never days filled in by step 4. If the window has
-   at least 3 days with a real reading, the day's value is that average. This
-   also applies to a day without a reading of its own, and its origin stays
-   `interpolated` or `held`. Otherwise a day with a reading keeps that reading.
-   Peaks are not capped.
-4. **Missing days.** A day still without a value from step 3 gets a value on a
-   straight line between the nearest days that have one (origin `interpolated`).
-   After the last such day, its value is repeated up to today (origin `held`).
-   The held value can therefore be the last average, not the last raw reading.
+3. **Rolling average.** A day with a reading is averaged over the real readings
+   within 3 days before and after it (a 7-day window, shorter at the ends of the
+   series). Only real readings count, never days filled in by step 4. If the
+   window has at least 3 days with a real reading, the day's value is that
+   average. Otherwise the day keeps its reading. Days without a reading are not
+   averaged. Peaks are not capped.
+4. **Missing days.** A day without a reading gets a value on a straight line
+   between the nearest days with a reading, using their values from step 3
+   (origin `interpolated`). After the last day with a reading, its value is
+   repeated up to today (origin `held`). The held value can therefore be the
+   last average, not the last raw reading.
    This is the per-day series.
+
+   The estimates page shows the origin of each value. A cell is gray (class
+   `filled`) when its origin is `interpolated` or `held`. A row gets the `est`
+   tag when the day has values and none of them is `measured` or `dexa`. This
+   is judged over all values of the day, not only the visible columns. Calculated
+   fields (fat mass, lean mass, indices) take over the origin of their source, so
+   they are gray when their source is.
 5. **Calibration.** On each DEXA day inside the series, the offset (DEXA minus
    the reading on that day) is recorded for body fat % and bone mass. Every
    group (method and athlete mode) with a reading of that field on the scan day

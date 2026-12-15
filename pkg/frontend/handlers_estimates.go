@@ -19,8 +19,19 @@ type estCell struct {
 type estRow struct {
 	Date  string
 	Cells []estCell
-	// Interpolated is set when a value on this row lies between two readings of that field.
-	Interpolated bool
+	// Estimated is set when no value of the day comes from a reading or a scan: every value is
+	// interpolated or held. It looks at all values of the day, not only the visible columns.
+	Estimated bool
+}
+
+// fullyEstimated reports whether a day has values and none of them is measured or from DEXA.
+func fullyEstimated(values map[string]estimate.Value) bool {
+	for _, v := range values {
+		if v.Origin == estimate.OriginMeasured || v.Origin == estimate.OriginDexa {
+			return false
+		}
+	}
+	return len(values) > 0
 }
 
 // estColumn is one entry of the daily table's column picker.
@@ -124,14 +135,12 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 			case v.Corrected:
 				c.Class, c.Badge = "corrected", "corr."
 			}
-			if v.Origin == estimate.OriginInterpolated {
-				er.Interpolated = true
-			}
 			if v.Origin == estimate.OriginInterpolated || v.Origin == estimate.OriginHeld {
 				c.Class += " filled"
 			}
 			er.Cells = append(er.Cells, c)
 		}
+		er.Estimated = fullyEstimated(d.Values)
 		rows = append(rows, er)
 	}
 	var cals []calRow

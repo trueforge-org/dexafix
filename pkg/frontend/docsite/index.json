@@ -177,6 +177,11 @@
               "level": 2
             },
             {
+              "id": "estimate-gray-est",
+              "title": "Gray values and the est tag",
+              "level": 3
+            },
+            {
               "id": "method-accuracy",
               "title": "Method accuracy",
               "level": 2
@@ -1242,6 +1247,7 @@
     "estimate-badges": "user/estimates",
     "estimate-columns": "user/estimates",
     "estimate-graphs": "user/estimates",
+    "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",

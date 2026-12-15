@@ -200,8 +200,11 @@ func TestEstimatesPage(t *testing.T) {
 	post(t, c, ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-01"}, "weight_kg": {"80"}, "fat_ratio_pct": {"18"}})
 	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-02T07:30"}, "weight_kg": {"82"}, "fat_ratio_pct": {"20"}})
 	_, b := body(t, c, ts.URL+"/u/1/estimates?range=all")
-	if strings.Contains(b, ">est</span>") {
-		t.Error("no value is interpolated yet, but a row is tagged")
+	if strings.Contains(b, "est</span> 2026-03-01") || strings.Contains(b, "est</span> 2026-03-02") {
+		t.Error("days with a reading or a scan must not be tagged est")
+	}
+	if !strings.Contains(b, "est</span> 2026-03-03") {
+		t.Error("days after the last reading are fully estimated and must be tagged est")
 	}
 	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-04T07:30"}, "weight_kg": {"82"}, "fat_ratio_pct": {"20"}})
 	_, b = body(t, c, ts.URL+"/u/1/estimates?range=all")
@@ -214,6 +217,27 @@ func TestEstimatesPage(t *testing.T) {
 	}
 	if strings.Contains(b, "Weight -") || strings.Contains(b, "Weight +") || strings.Contains(b, "Fat mass -") {
 		t.Error("only body fat and bone mass may have an offset")
+	}
+	if !strings.Contains(b, "est</span> 2026-03-03") {
+		t.Error("03-03 has no reading or scan at all and must be tagged est")
+	}
+	// A weight on 03-03 makes the day partly measured: no est tag, weight normal, body fat gray.
+	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-03T07:30"}, "weight_kg": {"82"}})
+	_, b = body(t, c, ts.URL+"/u/1/estimates?range=all")
+	i := strings.Index(b, "2026-03-03</td>")
+	if i < 0 {
+		t.Fatal("no row for 2026-03-03")
+	}
+	row := b[i:]
+	if j := strings.Index(row, "</tr>"); j >= 0 {
+		row = row[:j]
+	}
+	if strings.Contains(b[max(0, i-120):i], "est</span>") {
+		t.Error("a day with a measured weight must not be tagged est")
+	}
+	cells := strings.Split(row, "<td")
+	if len(cells) < 3 || strings.Contains(cells[1], "filled") || !strings.Contains(cells[2], "filled") {
+		t.Errorf("weight must be normal and body fat gray on 03-03: %q", row)
 	}
 	if code, _ := body(t, c, ts.URL+"/u/1"); code != 303 {
 		t.Errorf("home redirect: %d", code)

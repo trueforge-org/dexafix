@@ -5,30 +5,45 @@ recalculated when the data or the date changes (see
 <a href="#estimate-cache">Estimate cache</a>). Stored readings are never changed. Each
 field is handled on its own.</p>
 <ol>
-<li><strong>Daily average.</strong> Readings are averaged per day (a calendar day in the user's time zone), for each field and each
+<li>
+<p><strong>Daily average.</strong> Readings are averaged per day (a calendar day in the user's time zone), for each field and each
 group. A group is a measurement method plus athlete mode. Missing values are
-ignored.</li>
-<li><strong>Most accurate reading.</strong> Each day uses the group whose method ranks
+ignored.</p>
+</li>
+<li>
+<p><strong>Most accurate reading.</strong> Each day uses the group whose method ranks
 highest for that field. The default order, most accurate first, is
 hydrostatic, BodPod, caliper, smart scale, tape, visual AI, typed into an
 app (<code>manual-entry</code>). Change it on the
 settings page. A method without a value for the field is skipped, so a
 caliper reading with only body fat does not hide the scale weight. If the
 normal and athlete group of one method both have a value, the one matching
-the user's athlete-mode default wins.</li>
-<li><strong>Rolling average.</strong> Each day is averaged over the real readings within 3
-days before and after it (a 7-day window, shorter at the ends of the series).
-Only real readings count, never days filled in by step 4. If the window has
-at least 3 days with a real reading, the day's value is that average. This
-also applies to a day without a reading of its own, and its origin stays
-<code>interpolated</code> or <code>held</code>. Otherwise a day with a reading keeps that reading.
-Peaks are not capped.</li>
-<li><strong>Missing days.</strong> A day still without a value from step 3 gets a value on a
-straight line between the nearest days that have one (origin <code>interpolated</code>).
-After the last such day, its value is repeated up to today (origin <code>held</code>).
-The held value can therefore be the last average, not the last raw reading.
-This is the per-day series.</li>
-<li><strong>Calibration.</strong> On each DEXA day inside the series, the offset (DEXA minus
+the user's athlete-mode default wins.</p>
+</li>
+<li>
+<p><strong>Rolling average.</strong> A day with a reading is averaged over the real readings
+within 3 days before and after it (a 7-day window, shorter at the ends of the
+series). Only real readings count, never days filled in by step 4. If the
+window has at least 3 days with a real reading, the day's value is that
+average. Otherwise the day keeps its reading. Days without a reading are not
+averaged. Peaks are not capped.</p>
+</li>
+<li>
+<p><strong>Missing days.</strong> A day without a reading gets a value on a straight line
+between the nearest days with a reading, using their values from step 3
+(origin <code>interpolated</code>). After the last day with a reading, its value is
+repeated up to today (origin <code>held</code>). The held value can therefore be the
+last average, not the last raw reading.
+This is the per-day series.</p>
+<p>The estimates page shows the origin of each value. A cell is gray (class
+<code>filled</code>) when its origin is <code>interpolated</code> or <code>held</code>. A row gets the <code>est</code>
+tag when the day has values and none of them is <code>measured</code> or <code>dexa</code>. This
+is judged over all values of the day, not only the visible columns. Calculated
+fields (fat mass, lean mass, indices) take over the origin of their source, so
+they are gray when their source is.</p>
+</li>
+<li>
+<p><strong>Calibration.</strong> On each DEXA day inside the series, the offset (DEXA minus
 the reading on that day) is recorded for body fat % and bone mass. Every
 group (method and athlete mode) with a reading of that field on the scan day
 gets its own offset. Several readings of one group on one day are averaged
@@ -38,8 +53,10 @@ calculated as fat mass / weight x 100, so it still calibrates body fat %.
 Weight is measured by DEXA but is never corrected. Hydration and visceral
 fat index are never corrected either, because DEXA does not measure them
 here. A scan with no reading of a group on that day cannot calibrate that
-group.</li>
-<li><strong>Estimate.</strong> For each field and day:
+group.</p>
+</li>
+<li>
+<p><strong>Estimate.</strong> For each field and day:</p>
 <ul>
 <li>A DEXA value is used as it is (origin <code>dexa</code>).</li>
 <li>Before the first calibration of the day's group the series is corrected
