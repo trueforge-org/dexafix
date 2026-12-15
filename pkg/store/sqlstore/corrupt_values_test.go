@@ -48,6 +48,8 @@ func TestAValueNoKeyOpensIsReportedByTheReaderAndByRekey(t *testing.T) {
 			func(s *Store, f faultData) error { return e1(s.ListDexaScans(ctx, f.user)) }, "dexa scan"},
 		{"a measurement", `UPDATE measurements SET data = '` + unknownKeyValue + `'`,
 			func(s *Store, f faultData) error { return e1(s.ListMeasurements(ctx, f.user)) }, "measurement"},
+		{"a device", `UPDATE devices SET data = '` + unknownKeyValue + `'`,
+			func(s *Store, f faultData) error { return e1(s.ListDevices(ctx, f.user)) }, "device"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

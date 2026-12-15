@@ -52,6 +52,9 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	_, err = s.UpsertMeasurements(ctx, user.ID, []models.Measurement{{MeasuredAt: at, Source: "csv", ExternalID: "m1", Method: models.MethodDevice, Kind: models.KindBloodPressure,
 		Values: map[string]float64{"systolic_bp_mmhg": 120}, Raw: []byte(`{"grpid":1}`)}})
 	must(err)
+	model := 13
+	_, err = s.UpsertDevices(ctx, user.ID, []models.Device{{Source: "csv", ExternalID: "d1", Type: "Scale", Model: "Body Scan", ModelID: &model, LastSeen: at}})
+	must(err)
 	must(s.PutJobSchedule(ctx, models.JobSchedule{UserID: user.ID, Kind: testKind}))
 	must(s.TouchWorker(ctx, "w", []string{testKind}, "1", at))
 	must(s.RecordFailure(ctx, "k", at))
@@ -357,6 +360,10 @@ func faultOps() []faultOp {
 				{MeasuredAt: f.at, Source: "csv", ExternalID: "m1", Method: models.MethodDevice, Kind: models.KindBloodPressure},
 				{MeasuredAt: f.at.Add(time.Hour), Source: "csv", ExternalID: "m2", Method: models.MethodDevice, Kind: models.KindTemperature}}))
 		}},
+		{"UpsertDevices", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.UpsertDevices(c, f.user, []models.Device{{Source: "csv", ExternalID: "d1", Type: "Scale"}, {Source: "csv", ExternalID: "d2"}}))
+		}},
+		{"ListDevices", func(c context.Context, s *Store, f faultData) error { return e1(s.ListDevices(c, f.user)) }},
 		{"ListMeasurements", func(c context.Context, s *Store, f faultData) error { return e1(s.ListMeasurements(c, f.user)) }},
 		{"ListMeasurementsPage", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.ListMeasurementsPage(c, f.user, models.KindBloodPressure, store.ListFilter{Since: f.at.Add(-time.Hour), Limit: 1}))
