@@ -5,21 +5,31 @@
 //
 //  1. Readings are averaged per day and per group (measurement method + athlete mode).
 //  2. For every day the most accurate group wins, using the user's method ranking.
-//  3. A day with a reading and at least MinWindowReadings real readings in its centred 7-day
-//     window gets the average of those readings; interpolated days are never part of an average.
-//     Any other day with a reading keeps that reading. Peaks are kept, not capped.
-//  4. Days without a reading are only a straight line between the days with a reading (the values
-//     from step 3), and the last of those is held up to today. Together this is our per-day series.
-//  5. DEXA scans calibrate that series: the offset (dexa − the day's reading) is stored per group,
-//     because e.g. an athlete-mode scale reading is biased differently from a normal-mode one. A
-//     group needs its own reading on the scan day to get an offset; the 7-day average is not used.
-//  6. Between two calibrations the offset is blended with a smoothstep curve, so the first half of
+//  3. DEXA scans calibrate the fat-free mass, the one value a bioimpedance scale really estimates
+//     (from the body's water). The scale's weight is the basis and is not corrected, so the factor
+//     compares shares, not kilograms: (DEXA fat-free mass / DEXA weight) / (the group's fat-free
+//     mass reading / its weight that day). Fat-free mass times that factor, taken from the scale's
+//     weight, then has DEXA's fat-free share; a weight difference between the two devices does not
+//     end up in the fat mass. Without a weight on either side the factor is the plain ratio of the
+//     two fat-free masses. It is stored per group, because e.g. an athlete-mode scale reading is
+//     biased differently from a normal-mode one. A group needs its own reading on the scan day to
+//     get a factor; the 7-day average is not used. A reading's fat-free mass is its own value, or
+//     the weight minus its fat mass, or the weight times (1 − body fat %), so a reading with only a
+//     body fat % counts too (a reading without a weight takes the day's mean weight).
+//  4. Between two calibrations the factor is blended with a smoothstep curve, so the first half of
 //     the gap stays close to the earlier DEXA scan and the second half moves towards the later one.
-//     Days before a group's first calibration use its offset, days after the last one use that one.
-//  7. Only body fat % has offsets. Fat mass is calculated from body fat % and the day's weight,
-//     and fat-free mass is the weight minus that fat mass, so the two add up to the weight. The
-//     scale's own values of these two are only used when they can't be calculated.
-//  8. Bone mass is not offset. The scale's bone mass is a straight line in its fat-free mass, not a
+//     Days before a group's first calibration use its factor, days after the last one use that one.
+//     Each daily reading is multiplied by the factor of its own group and day before step 5.
+//  5. A day with a reading and at least MinWindowReadings real readings in its centred 7-day
+//     window gets the average of those readings; interpolated days are never part of an average.
+//     Any other day with a reading keeps that reading. Peaks are kept, not capped. (For fat-free
+//     mass this runs on the corrected readings, so the smoothing comes after the calibration.)
+//  6. Days without a reading are only a straight line between the days with a reading (the values
+//     from step 5), and the last of those is held up to today. Together this is our per-day series.
+//  7. Only fat-free mass is calibrated. Fat mass is the day's weight minus that fat-free mass, and
+//     body fat % is that fat mass over the weight, so the three add up and are never smoothed
+//     themselves. The scale's own values of these two are only used when they can't be calculated.
+//  8. Bone mass is not calibrated. The scale's bone mass is a straight line in its fat-free mass, not a
 //     measurement, so once a scan has a bone value, every day takes bone from the scans: a straight
 //     line between two scans and the nearest scan's value before the first and after the last.
 //     Without such a scan the scale's value is used as it is. Lean mass is the fat-free mass minus
@@ -58,18 +68,21 @@ type Field struct {
 	Key   string
 	Label string
 	Unit  string
-	// Comparable fields are corrected with a DEXA offset: only body fat %. Fat mass and fat-free
-	// mass are calculated from the corrected body fat % instead, weight is deliberately left
-	// uncorrected, and bone mass is not offset but taken from the scans (see boneAt).
+	// Comparable fields are corrected with a DEXA factor: only fat-free mass. Fat mass and body
+	// fat % are calculated from the corrected fat-free mass instead, weight is deliberately left
+	// uncorrected, and bone mass is not scaled but taken from the scans (see boneAt).
 	Comparable bool
 }
+
+// ffmKey is the only field that DEXA scans calibrate.
+const ffmKey = "fat_free_mass_kg"
 
 // Fields lists the estimated measurements in display order.
 var Fields = []Field{
 	{"weight_kg", "Weight", "kg", false},
-	{"fat_ratio_pct", "Body fat", "%", true},
+	{"fat_ratio_pct", "Body fat", "%", false},
 	{"fat_mass_kg", "Fat mass", "kg", false},
-	{"fat_free_mass_kg", "Fat-free mass", "kg", false},
+	{"fat_free_mass_kg", "Fat-free mass", "kg", true},
 	{"bone_mass_kg", "Bone mass", "kg", false},
 	{"lean_mass_kg", "Lean mass", "kg", false},
 	{"hydration_kg", "Hydration", "kg", false},
@@ -128,7 +141,8 @@ type Value struct {
 	// Method and AthleteMode name the reading group the value is based on (empty for DEXA).
 	Method      string `json:"method,omitempty"`
 	AthleteMode bool   `json:"athlete_mode,omitempty"`
-	// Corrected is set when a DEXA offset was applied.
+	// Corrected is set only on a value a DEXA factor was applied to (the fat-free mass). Values
+	// calculated from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
 }
 
@@ -138,13 +152,16 @@ type DayEstimate struct {
 	Values map[string]Value `json:"values"`
 }
 
-// Calibration is the reading-to-DEXA offset (dexa − daily reading) observed at a DEXA scan, for one
-// reading group.
+// Calibration is the reading-to-DEXA factor observed at a DEXA scan, for one reading group: the
+// scan's fat-free share of its weight over the group's reading's (see the package comment).
 type Calibration struct {
 	Date        time.Time          `json:"date"`
 	Method      string             `json:"method"`
 	AthleteMode bool               `json:"athlete_mode"`
-	Offsets     map[string]float64 `json:"offsets"`
+	Factors     map[string]float64 `json:"factors"`
+	// Offsets is deprecated: calibrations used to be an offset on body fat %. It is always empty
+	// and only kept so that clients reading it keep working.
+	Offsets map[string]float64 `json:"offsets"`
 }
 
 // Result is the output of Compute.
@@ -186,7 +203,9 @@ func localDay(t time.Time, loc *time.Location) time.Time {
 // weight is the blend weight for the later calibration at fraction t (0..1) of the gap.
 func weight(t float64) float64 { return t * t * (3 - 2*t) }
 
-func scaleGet(r *models.ScaleReading, key string) *float64 {
+// scaleGet is a reading's value of a field. dayWeight is the mean weight of the reading's day, for
+// a reading that has none of its own (see ffmKey).
+func scaleGet(r *models.ScaleReading, key string, dayWeight *float64) *float64 {
 	switch key {
 	case "weight_kg":
 		return r.WeightKg
@@ -194,8 +213,24 @@ func scaleGet(r *models.ScaleReading, key string) *float64 {
 		return r.FatRatioPct
 	case "fat_mass_kg":
 		return r.FatMassKg
-	case "fat_free_mass_kg":
-		return r.FatFreeMassKg
+	case ffmKey:
+		// Not every reading has one: a caliper gives a body fat % (and no weight) and a scale a fat
+		// mass. The weight of the day stands in for a reading without one, so that the method
+		// ranking still decides which body fat % is used.
+		w := r.WeightKg
+		if w == nil {
+			w = dayWeight
+		}
+		switch {
+		case r.FatFreeMassKg != nil:
+			return r.FatFreeMassKg
+		case w != nil && r.FatMassKg != nil:
+			v := *w - *r.FatMassKg
+			return &v
+		case w != nil && r.FatRatioPct != nil:
+			v := *w * (1 - *r.FatRatioPct/100)
+			return &v
+		}
 	case "bone_mass_kg":
 		return r.BoneMassKg
 	case "hydration_kg":
@@ -272,6 +307,32 @@ func (r ranker) better(a, b group) bool {
 	return false
 }
 
+// meanWeights is the mean weight of every local day that has a reading with a weight.
+func meanWeights(readings []models.ScaleReading, loc *time.Location) map[time.Time]*float64 {
+	type acc struct {
+		sum float64
+		n   int
+	}
+	sums := map[time.Time]*acc{}
+	for i := range readings {
+		if readings[i].WeightKg == nil {
+			continue
+		}
+		d := localDay(readings[i].MeasuredAt, loc)
+		if sums[d] == nil {
+			sums[d] = &acc{}
+		}
+		sums[d].sum += *readings[i].WeightKg
+		sums[d].n++
+	}
+	out := make(map[time.Time]*float64, len(sums))
+	for d, a := range sums {
+		mean := a.sum / float64(a.n)
+		out[d] = &mean
+	}
+	return out
+}
+
 // daily averages each field over all readings of the same day and group, ignoring missing values.
 // Result: field key → day → group → mean.
 func daily(readings []models.ScaleReading, measurements []models.Measurement, loc *time.Location) map[string]map[time.Time]map[group]float64 {
@@ -280,6 +341,7 @@ func daily(readings []models.ScaleReading, measurements []models.Measurement, lo
 		n   int
 	}
 	sums := map[string]map[time.Time]map[group]*acc{}
+	dayWeight := meanWeights(readings, loc)
 	for i := range readings {
 		r := &readings[i]
 		d := localDay(r.MeasuredAt, loc)
@@ -288,7 +350,7 @@ func daily(readings []models.ScaleReading, measurements []models.Measurement, lo
 			g.method = models.MethodScale
 		}
 		for _, f := range Fields {
-			v := scaleGet(r, f.Key)
+			v := scaleGet(r, f.Key, dayWeight[d])
 			if v == nil {
 				continue
 			}
@@ -524,35 +586,83 @@ func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Ti
 	return s
 }
 
+// point is the calibration factor found at a scan.
 type point struct {
-	date   time.Time
-	offset float64
+	date  time.Time
+	value float64
 }
 
-type calKey struct {
-	field string
-	grp   group
-}
-
-// deriveFromBodyFat makes a day's fat mass and fat-free mass add up to its weight. Fat mass is
-// calculated from body fat % and weight when both are known, otherwise the existing fat mass is
-// kept. Fat-free mass is the weight minus that fat mass. The scale's own values of these two are
-// replaced; a DEXA value of a mass itself is kept. Without a weight nothing changes.
-func deriveFromBodyFat(vals map[string]Value) {
+// deriveFromFFM makes a day's fat-free mass, fat mass and body fat % agree with its weight, the way
+// a bioimpedance scale gets them: fat mass is the weight minus the fat-free mass, and body fat % is
+// the fat mass over the weight. The scale's own values of these are replaced; a DEXA value of one
+// itself is kept (a DEXA fat mass without a DEXA fat-free mass makes the fat-free mass the weight
+// minus it). The fat-free mass of a calibrated day is already corrected, and is never more than
+// the weight. A day without a fat-free mass starts from its fat mass or its body fat %, so a
+// caliper reading still gives all three. Without a weight nothing changes.
+func deriveFromFFM(vals map[string]Value) {
 	w, haveW := vals["weight_kg"]
 	if !haveW {
 		return
 	}
 	fm, haveFM := vals["fat_mass_kg"]
-	if fat, haveFat := vals["fat_ratio_pct"]; haveFat && fm.Origin != OriginDexa {
-		fm = calculatedValue(fat, w.V*fat.V/100)
+	ffm, haveFFM := vals[ffmKey]
+	fat, haveFat := vals["fat_ratio_pct"]
+	switch {
+	case haveFM && fm.Origin == OriginDexa && ffm.Origin != OriginDexa:
+		ffm = calculatedValue(fm, max(w.V-fm.V, 0))
+	case haveFFM:
+		if ffm.Origin != OriginDexa {
+			ffm.V = min(max(ffm.V, 0), w.V)
+		}
+	case haveFM:
+		ffm = calculatedValue(fm, max(w.V-fm.V, 0))
+	case haveFat:
+		ffm = calculatedValue(fat, w.V*(1-fat.V/100))
+	default:
+		return
+	}
+	vals[ffmKey] = ffm
+	if fm.Origin != OriginDexa {
+		fm = calculatedValue(ffm, max(w.V-ffm.V, 0))
 		vals["fat_mass_kg"] = fm
-		haveFM = true
 	}
-	ffm := vals["fat_free_mass_kg"]
-	if haveFM && ffm.Origin != OriginDexa {
-		vals["fat_free_mass_kg"] = calculatedValue(fm, w.V-fm.V)
+	if fat.Origin != OriginDexa && w.V > 0 {
+		vals["fat_ratio_pct"] = calculatedValue(fm, fm.V/w.V*100)
 	}
+}
+
+// dexaWeight is the weight of a scan day: the scan's own, or its fat-free mass (ffm) plus its fat
+// mass. It is what the scan's fat-free share is taken of.
+func dexaWeight(v map[string]float64, ffm float64) (float64, bool) {
+	w, ok := v["weight_kg"]
+	if fm, haveFM := v["fat_mass_kg"]; !ok && haveFM {
+		w, ok = ffm+fm, true
+	}
+	return w, ok && w > 0
+}
+
+// dexaFFM is the fat-free mass of a scan day: the scan's own, else lean mass plus bone mass, else
+// weight minus fat mass, else weight times (1 − body fat %). It is what the scale's fat-free mass is
+// calibrated to (by its share of the weight, see dexaWeight).
+func dexaFFM(v map[string]float64) (float64, bool) {
+	w, haveW := v["weight_kg"]
+	ffm, ok := v[ffmKey]
+	lean, haveLean := v["lean_mass_kg"]
+	bone, haveBone := v["bone_mass_kg"]
+	fm, haveFM := v["fat_mass_kg"]
+	fat, haveFat := v["fat_ratio_pct"]
+	switch {
+	case ok:
+	case haveLean && haveBone:
+		ffm = lean + bone
+	case haveW && haveFM:
+		ffm = w - fm
+	case haveW && haveFat:
+		ffm = w * (1 - fat/100)
+	default:
+		return 0, false
+	}
+	return ffm, ffm > 0
 }
 
 // boneAt is the bone mass on day d from the scans that have one (scanDays, oldest first; valueOn
@@ -563,14 +673,14 @@ func boneAt(scanDays []time.Time, valueOn func(time.Time) float64, d time.Time) 
 	next := sort.Search(len(scanDays), func(i int) bool { return scanDays[i].After(d) })
 	switch {
 	case next == 0:
-		return Value{V: valueOn(scanDays[0]), Origin: OriginHeld, Corrected: true}
+		return Value{V: valueOn(scanDays[0]), Origin: OriginHeld}
 	case next == len(scanDays):
-		return Value{V: valueOn(scanDays[next-1]), Origin: OriginHeld, Corrected: true}
+		return Value{V: valueOn(scanDays[next-1]), Origin: OriginHeld}
 	}
 	d0, d1 := scanDays[next-1], scanDays[next]
 	v0, v1 := valueOn(d0), valueOn(d1)
 	t := float64(d.Sub(d0)) / float64(d1.Sub(d0))
-	return Value{V: v0 + t*(v1-v0), Origin: OriginInterpolated, Corrected: true}
+	return Value{V: v0 + t*(v1-v0), Origin: OriginInterpolated}
 }
 
 // deriveLeanMass sets a day's lean mass to its fat-free mass minus its bone mass. A DEXA value of
@@ -581,9 +691,7 @@ func deriveLeanMass(vals map[string]Value) {
 	if !haveFFM || !haveBone || vals["lean_mass_kg"].Origin == OriginDexa {
 		return
 	}
-	lean := calculatedValue(ffm, ffm.V-bone.V)
-	lean.Corrected = lean.Corrected || bone.Corrected || bone.Origin == OriginDexa
-	vals["lean_mass_kg"] = lean
+	vals["lean_mass_kg"] = calculatedValue(ffm, ffm.V-bone.V)
 }
 
 // deriveBodyIndices sets BMI, FMI, LMI and FFMI: weight, fat mass, lean mass and fat-free mass
@@ -622,13 +730,11 @@ func derivePhysiqueScore(vals map[string]Value, heightCm *float64) {
 	}
 	bf := fat.V / 100
 	score := ffmi.V * math.Exp(-1.5*((bf/(1-bf))-(0.12/0.88)))
-	v := calculatedValue(ffmi, score)
-	v.Corrected = v.Corrected || fat.Corrected || fat.Origin == OriginDexa
-	vals["physique_score"] = v
+	vals["physique_score"] = calculatedValue(ffmi, score)
 }
 
 // calculatedValue returns value as a Value calculated from source: it takes over the origin and
-// group of source, and counts as corrected when source is corrected or comes from DEXA.
+// group of source. It is never marked corrected: only the value a factor was applied to is.
 func calculatedValue(source Value, value float64) Value {
 	// The number is calculated from source, so its origin, group and raw reading are source's too:
 	// an own reading of the same field (a scale's fat mass) would otherwise be shown next to a
@@ -637,7 +743,7 @@ func calculatedValue(source Value, value float64) Value {
 	if v.Origin == OriginDexa {
 		v.Origin = OriginMeasured // calculated, not a value of the scan itself
 	}
-	v.V, v.Corrected = value, source.Corrected || source.Origin == OriginDexa
+	v.V = value
 	return v
 }
 
@@ -648,10 +754,6 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	var today time.Time
 	if !o.Today.IsZero() {
 		today = localDay(o.Today, o.Location)
-	}
-	all := map[string]*series{}
-	for _, f := range Fields {
-		all[f.Key] = buildSeries(byField[f.Key], rk, today)
 	}
 
 	sorted := append([]models.DexaScan(nil), scans...)
@@ -677,59 +779,51 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			}
 		}
 	}
-	// A scan without a body fat % still calibrates it, through its fat mass and weight.
-	for _, vals := range dexaDay {
-		w, haveW := vals["weight_kg"]
-		fm, haveFM := vals["fat_mass_kg"]
-		if _, havePct := vals["fat_ratio_pct"]; !havePct && haveFM {
-			// Fat mass over weight; without the scan's weight, over fat plus fat-free mass.
-			total := w
-			if !haveW {
-				ffm, haveFFM := vals["fat_free_mass_kg"]
-				if !haveFFM {
-					continue
-				}
-				total = fm + ffm
-			}
-			if total > 0 {
-				vals["fat_ratio_pct"] = fm / total * 100
-			}
-		}
-	}
 
-	// Calibrations: offset between each DEXA value and the group's own reading on that day. A group
-	// without a reading on the scan day gets no calibration from that scan.
-	perKey := map[calKey][]point{}
+	// Calibrations: the factor between each scan's fat-free mass and the group's own reading on that
+	// day. A group without a reading on the scan day gets no calibration from that scan.
+	points := map[group][]point{}
 	type calID struct {
 		date time.Time
 		grp  group
 	}
-	calOffsets := map[calID]map[string]float64{}
+	calFactors := map[calID]float64{}
 	var dexaDays []time.Time
 	for d := range dexaDay {
 		dexaDays = append(dexaDays, d)
 	}
 	sort.Slice(dexaDays, func(i, j int) bool { return dexaDays[i].Before(dexaDays[j]) })
+	dayWeight := meanWeights(readings, o.Location)
 	for _, d := range dexaDays {
-		for _, f := range Fields {
-			dv, ok := dexaDay[d][f.Key]
-			if !ok || !f.Comparable {
+		target, ok := dexaFFM(dexaDay[d])
+		if !ok {
+			continue
+		}
+		dexaW, haveDexaW := dexaWeight(dexaDay[d], target)
+		for g, measured := range byField[ffmKey][d] {
+			if measured <= 0 {
 				continue
 			}
-			for g, measured := range byField[f.Key][d] {
-				off := dv - measured
-				perKey[calKey{f.Key, g}] = append(perKey[calKey{f.Key, g}], point{d, off})
-				id := calID{d, g}
-				if calOffsets[id] == nil {
-					calOffsets[id] = map[string]float64{}
-				}
-				calOffsets[id][f.Key] = off
+			factor := target / measured
+			// Compare shares of the weight when both devices have one: factor = (F_dexa / W_dexa) /
+			// (F_scale / W_scale), so that scale weight × scale share × factor is DEXA's share.
+			scaleW, haveScaleW := byField["weight_kg"][d][g]
+			if m := dayWeight[d]; !haveScaleW && m != nil {
+				scaleW, haveScaleW = *m, true
 			}
+			if haveDexaW && haveScaleW && scaleW > 0 {
+				factor *= scaleW / dexaW
+			}
+			points[g] = append(points[g], point{d, factor})
+			calFactors[calID{d, g}] = factor
 		}
 	}
 	var cals []Calibration
-	for id, offs := range calOffsets {
-		cals = append(cals, Calibration{Date: id.date, Method: id.grp.method, AthleteMode: id.grp.athlete, Offsets: offs})
+	for id, factor := range calFactors {
+		cals = append(cals, Calibration{
+			Date: id.date, Method: id.grp.method, AthleteMode: id.grp.athlete,
+			Factors: map[string]float64{ffmKey: factor}, Offsets: map[string]float64{},
+		})
 	}
 	sort.Slice(cals, func(i, j int) bool {
 		a, b := cals[i], cals[j]
@@ -742,12 +836,9 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		return !a.AthleteMode && b.AthleteMode
 	})
 
-	// offsetAt returns the blended offset for a field and group on day d.
-	offsetAt := func(f Field, g group, d time.Time) (float64, bool) {
-		if !f.Comparable {
-			return 0, false
-		}
-		pts := perKey[calKey{f.Key, g}]
+	// factorAt returns the blended factor for a group on day d; 1 for a group without calibration.
+	factorAt := func(g group, d time.Time) float64 {
+		pts := points[g]
 		var c1, c2 *point
 		for i := range pts {
 			if !pts[i].date.After(d) {
@@ -758,32 +849,46 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		}
 		switch {
 		case c1 == nil && c2 == nil:
-			return 0, false
+			return 1
 		case c1 == nil: // before the group's first calibration
-			return c2.offset, true
+			return c2.value
 		case c2 == nil:
-			return c1.offset, true
+			return c1.value
 		}
 		t := float64(d.Sub(c1.date)) / float64(c2.date.Sub(c1.date))
 		w := weight(t)
-		return (1-w)*c1.offset + w*c2.offset, true
+		return (1-w)*c1.value + w*c2.value
+	}
+	// calibrated reports whether a day's value is based on a group with a calibration, or on a window
+	// that mixes groups of which one has.
+	calibrated := func(sd *seriesDay) bool {
+		if len(points[sd.grp]) > 0 {
+			return true
+		}
+		for g := range sd.mix {
+			if len(points[g]) > 0 {
+				return true
+			}
+		}
+		return false
 	}
 
-	// offsetMix averages the offsets of the groups behind a day's value, so a window that mixes
-	// methods applies each reading's own method offset. Groups without a calibration count as 0.
-	offsetMix := func(f Field, sd *seriesDay, d time.Time) (float64, bool) {
-		if len(sd.mix) < 2 {
-			return offsetAt(f, sd.grp, d)
-		}
-		sum, n, any := 0.0, 0, false
-		for g, c := range sd.mix {
-			if off, ok := offsetAt(f, g, d); ok {
-				sum += float64(c) * off
-				any = true
+	// The calibration comes before the smoothing: every daily reading gets the factor of its own
+	// group and day, and only then are the readings averaged and the gaps filled.
+	all := map[string]*series{}
+	for _, f := range Fields {
+		raw := byField[f.Key]
+		byDay := raw
+		if f.Comparable {
+			byDay = make(map[time.Time]map[group]float64, len(raw))
+			for d, byGroup := range raw {
+				byDay[d] = make(map[group]float64, len(byGroup))
+				for g, v := range byGroup {
+					byDay[d][g] = v * factorAt(g, d)
+				}
 			}
-			n += c
 		}
-		return sum / float64(n), any
+		all[f.Key] = buildSeries(byDay, rk, today)
 	}
 
 	// Bone mass comes from the scans that have it, not from the scale (see boneAt).
@@ -825,20 +930,15 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			v := Value{V: sd.smooth, Origin: sd.origin, Method: sd.grp.method, AthleteMode: sd.grp.athlete}
 			if sd.origin == OriginMeasured {
 				raw := sd.raw
+				if f.Comparable { // the series holds the corrected reading; show what the scale said
+					raw = byField[f.Key][d][sd.grp]
+				}
 				v.Raw = &raw
 			}
-			if off, ok := offsetMix(f, sd, d); ok {
-				v.V += off
-				v.Corrected = true
-				// An offset must not push a value outside what is physically possible.
-				v.V = max(v.V, 0)
-				if f.Unit == "%" {
-					v.V = min(v.V, 100)
-				}
-			}
+			v.Corrected = f.Comparable && calibrated(sd)
 			est.Values[f.Key] = v
 		}
-		deriveFromBodyFat(est.Values)
+		deriveFromFFM(est.Values)
 		deriveLeanMass(est.Values)
 		deriveBodyIndices(est.Values, o.HeightCm)
 		derivePhysiqueScore(est.Values, o.HeightCm)

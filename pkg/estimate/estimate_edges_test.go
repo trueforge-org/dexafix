@@ -52,12 +52,12 @@ func TestRankerBetterIsAStrictOrder(t *testing.T) {
 
 func TestTwoScansOnOneDayAgreeByIDWithTheLaterOneWinningPerField(t *testing.T) {
 	scans := []models.DexaScan{
-		{ID: 2, MeasuredAt: d(1, 1), FatRatioPct: f(20)},
-		{ID: 1, MeasuredAt: d(1, 1), FatRatioPct: f(25), WeightKg: f(80)},
+		{ID: 2, MeasuredAt: d(1, 1), FatFreeMassKg: f(60)},
+		{ID: 1, MeasuredAt: d(1, 1), FatFreeMassKg: f(66), WeightKg: f(80)},
 	}
-	r := Compute(scans, []models.ScaleReading{scaleF(d(1, 1), 22), scaleF(d(1, 2), 22)}, Options{})
-	if len(r.Calibrations) != 1 || !near(r.Calibrations[0].Offsets["fat_ratio_pct"], -2) {
-		t.Fatalf("the scan with the higher id must win for body fat: %+v", r.Calibrations)
+	r := Compute(scans, []models.ScaleReading{scaleM(d(1, 1), 50), scaleM(d(1, 2), 50)}, Options{})
+	if len(r.Calibrations) != 1 || !near(r.Calibrations[0].Factors[ffmKey], 1.2) {
+		t.Fatalf("the scan with the higher id must win for fat-free mass: %+v", r.Calibrations)
 	}
 }
 

@@ -148,8 +148,8 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 		c := res.Calibrations[i]
 		cr := calRow{Date: c.Date.Format(dateLayout), Group: groupLabel(c.Method, c.AthleteMode)}
 		for _, f := range estimate.Fields {
-			if off, ok := c.Offsets[f.Key]; ok {
-				cr.Items = append(cr.Items, fmt.Sprintf("%s %+.2f %s", f.Label, off, f.Unit))
+			if factor, ok := c.Factors[f.Key]; ok {
+				cr.Items = append(cr.Items, fmt.Sprintf("%s ×%.3f", f.Label, factor))
 			}
 		}
 		cals = append(cals, cr)

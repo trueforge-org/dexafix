@@ -208,16 +208,17 @@ func TestEstimatesPage(t *testing.T) {
 	}
 	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-04T07:30"}, "weight_kg": {"82"}, "fat_ratio_pct": {"20"}})
 	_, b = body(t, c, ts.URL+"/u/1/estimates?range=all")
-	// DEXA day shows body fat 18; the reading is 20, so the offset is -2 and the following days
-	// (a measured one, then held up to today) are corrected to 18 as well. Weight has no offset.
-	for _, want := range []string{"18.00", "2026-03-02", "Body fat -2.00 %", "Smart scale", "held", "corr.", ">est</span>", `id="overview"`, `class="tile"`} {
+	// DEXA day shows body fat 18 (65.6 of 80 kg fat-free); the scale reads 65.6 of 82 kg, so the factor
+	// is 0.82 / 0.80 = 1.025 and the following days (a measured one, then held up to today) get 18
+	// as well. Weight has no factor.
+	for _, want := range []string{"18.00", "2026-03-02", "Fat-free mass ×1.025", "Smart scale", "held", "corr.", ">est</span>", `id="overview"`, `class="tile"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("estimates page missing %q", want)
 		}
 	}
-	if strings.Contains(b, "Weight -") || strings.Contains(b, "Weight +") || strings.Contains(b, "Fat mass -") ||
-		strings.Contains(b, "Bone mass -") || strings.Contains(b, "Bone mass +") {
-		t.Error("only body fat may have an offset")
+	if strings.Contains(b, "Weight ×") || strings.Contains(b, "Fat mass ×") || strings.Contains(b, "Body fat ×") ||
+		strings.Contains(b, "Bone mass ×") || strings.Contains(b, "Body fat -2.00") {
+		t.Error("only the fat-free mass may have a factor")
 	}
 	if !strings.Contains(b, "est</span> 2026-03-03") {
 		t.Error("03-03 has no reading or scan at all and must be tagged est")
