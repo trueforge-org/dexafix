@@ -31,6 +31,7 @@ type fakeWithings struct {
 	noDevice      bool             // getdevice is refused, as for a connection made before user.info was asked for
 	extraPageSize int              // when set, the skin conductance request pages by this many groups
 	extraFail     bool             // the skin conductance request fails with an API status
+	gate          chan struct{}    // when set, a request that ran onCall waits for it to be closed
 	onCall        func(string)     // called with the event name of each conductance or devices request
 	tokens        []url.Values
 	meas          []url.Values
@@ -53,9 +54,7 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"userid": 123, "access_token": "at-" + n, "refresh_token": "rt-" + n, "expires_in": 10800})
 	case "/v2/user":
 		f.events = append(f.events, "devices")
-		if f.onCall != nil {
-			f.onCall("devices")
-		}
+		f.hook(r, "devices")
 		if f.noDevice {
 			w.Write([]byte(`{"status":403,"error":"scope missing"}`))
 			return
@@ -64,9 +63,7 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/measure":
 		if r.PostForm.Get("meastypes") == strconv.Itoa(skinConductanceType) {
 			f.events = append(f.events, "conductance")
-			if f.onCall != nil {
-				f.onCall("conductance")
-			}
+			f.hook(r, "conductance")
 			if f.extraFail {
 				w.Write([]byte(`{"status":503,"error":"refused"}`))
 				return
@@ -112,6 +109,22 @@ func (f *fakeWithings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"measuregrps": in[off:end], "more": more, "offset": end})
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// hook runs onCall and then, when gate is set, holds the answer back until the test closes it, so
+// that a test which cancels the job's context inside the hook sees the cancellation and never a
+// finished answer.
+func (f *fakeWithings) hook(r *http.Request, event string) {
+	if f.onCall == nil {
+		return
+	}
+	f.onCall(event)
+	if f.gate != nil {
+		select {
+		case <-f.gate:
+		case <-r.Context().Done():
+		}
 	}
 }
 

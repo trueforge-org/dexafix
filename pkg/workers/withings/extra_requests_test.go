@@ -183,6 +183,9 @@ func TestACanceledJobStopsDuringAnExtraRequest(t *testing.T) {
 			f.groups = []measureGroup{grp(1, "2026-03-01T07:00", 80000)}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			// the fake answers only after the import has returned, so the cancel is what ends the call
+			f.gate = make(chan struct{})
+			defer close(f.gate)
 			f.onCall = func(ev string) {
 				if ev == during {
 					cancel()
