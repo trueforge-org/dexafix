@@ -178,6 +178,9 @@ func TestInvalidFormsAreRefusedBeforeTheBackendIsAsked(t *testing.T) {
 	if res := fs.postRaw("/u/1/estimates/columns", "column=%zz"); res.code != http.StatusBadRequest || !strings.Contains(res.body, "invalid form") {
 		t.Errorf("columns: %d %q", res.code, res.body)
 	}
+	if res := fs.postRaw("/u/1/estimates/charts", "chart=%zz"); res.code != http.StatusBadRequest || !strings.Contains(res.body, "invalid form") {
+		t.Errorf("charts: %d %q", res.code, res.body)
+	}
 	if res := fs.get("/auth/github/callback?code=%zz"); res.code != http.StatusBadRequest || !strings.Contains(res.body, "start again") {
 		t.Errorf("callback: %d %q", res.code, res.body)
 	}
