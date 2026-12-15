@@ -259,7 +259,7 @@ func TestPeaksAreSmoothedNotCapped(t *testing.T) {
 		}
 		rs = append(rs, scaleW(d(1, i), w))
 	}
-	got := find(t, Compute(nil, rs, Options{}), d(1, 4)).Values["weight_kg"]
+	got := find(t, Compute(nil, rs, Options{KeepOutliers: true}), d(1, 4)).Values["weight_kg"]
 	if !near(got.V, 570.0/7) {
 		t.Fatalf("centred 7-day mean: %+v", got)
 	}

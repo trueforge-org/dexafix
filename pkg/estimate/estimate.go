@@ -9,6 +9,8 @@
 //     scan (a scan with a time is compared with the reading nearest to it instead, within PairWindow,
 //     see nearestReading). Weight follows the same rule, so weight and fat-free mass belong together. A day with
 //     no reading after MorningHour averages what it has.
+//     Before that, a reading far from the other readings of its group around it, in weight or in
+//     fat-free share (a guest on the scale), is left out (see dropOutliers).
 //  2. For every day the most accurate group wins, using the user's method ranking.
 //  3. DEXA scans calibrate the fat-free mass, the one value a bioimpedance scale really estimates
 //     (from the body's water). The scale's weight is the basis and is not corrected, so the factor
@@ -135,6 +137,9 @@ type Options struct {
 	Measurements []models.Measurement
 	// HeightCm is needed for BMI, FMI, LMI, FFMI and the Physique Score. Without it they are left out.
 	HeightCm *float64
+	// KeepOutliers keeps readings that are far from the other readings of their group (see
+	// dropOutliers). By default they are left out. It exists for the backtest.
+	KeepOutliers bool
 }
 
 // Value is an estimated value with its origin.
@@ -816,6 +821,9 @@ func calculatedValue(source Value, value float64) Value {
 // Compute returns the per-day estimates and the calibrations used. The inputs are not modified.
 func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options) Result {
 	rk := newRanker(o)
+	if !o.KeepOutliers {
+		readings = dropOutliers(readings)
+	}
 	byField := daily(readings, o.Measurements, o.Location)
 	var today time.Time
 	if !o.Today.IsZero() {
