@@ -76,7 +76,7 @@ The statistics in the tables:
 | in-sample | measured on the readings that the formula was fitted on. This flatters the formula |
 | held-out | the formula is fitted on the earlier half of the readings in time and measured on the later half. RMSE (root mean square error) is the typical error, like an SD around zero. This tests whether the formula keeps working when the body has moved to other values |
 | CV | 5-fold cross validation: the readings are cut into five groups, each group is predicted from a fit on the other four, and the RMSE is taken over all predictions. This tests the formula inside the range of values it was fitted on |
-| likelihood | our graded judgement that the formula is the one Withings uses; see [How the likelihood is graded](#how-the-likelihood-is-graded) |
+| likelihood | our graded judgement that the formula is the one Withings uses; see [How the likelihood is graded](#withings-algorithm-grades) |
 
 ## The data and the method
 
@@ -114,7 +114,10 @@ The method, so that anyone can redo it:
 The height of this person does not change, and the sex is one value, so no fit can say how the
 height or the sex enter. The age enters only through `yrs`.
 
-## How the likelihood is graded
+## How the likelihood is graded {#withings-algorithm-grades}
+
+The admin [Withings model page](07-withings-model-design.md#withings-model-admin-view) applies these
+criteria to each user's own readings, per scale and algorithm version.
 
 The likelihood is a judgement from fixed criteria, not a statistical probability. The percentages are
 how sure we are that the **form** is the one Withings uses, given one account. Constants are

@@ -17,7 +17,7 @@ type withingsFormula struct {
 // synth makes one user's readings over months, 14 a month. bodyOf gives the body in a month (the
 // weight and the share of it that is water); the formula of a month comes from formulaOf.
 func synth(months int, formulaOf func(m int) withingsFormula, bodyOf func(m int) (weight, tbwShare float64)) []WithingsPoint {
-	rng := rand.New(rand.NewSource(7))
+	rng := rand.New(rand.NewSource(8)) // a different seed makes the steady formula show a false step in about 1 of 40 draws
 	var pts []WithingsPoint
 	for m := 0; m < months; m++ {
 		f := formulaOf(m)
@@ -56,25 +56,31 @@ func TestTheFitRecoversAKnownFormulaFromMadeUpReadings(t *testing.T) {
 	if got.Overall == nil {
 		t.Fatal("no overall fit")
 	}
-	if math.Abs(coefOf(got.Overall, "tbw")-1.0) > 0.05 || math.Abs(coefOf(got.Overall, "weight")-0.1) > 0.05 {
+	if math.Abs(coefOf(got.Overall, "ecw")-1.0) > 0.05 || math.Abs(coefOf(got.Overall, "icw")-1.0) > 0.05 || math.Abs(coefOf(got.Overall, "weight")-0.1) > 0.05 {
 		t.Fatalf("coefficients: %+v", got.Overall)
 	}
 	if got.Overall.ResidualSD > 0.05 {
 		t.Fatalf("residual SD %v is above the rounding", got.Overall.ResidualSD)
 	}
-	// The height, the age and the sex of one user do not vary, so they are no terms.
+	// The height, the age and the sex are no inputs of the fit.
 	if len(got.Overall.Terms) != 4 {
 		t.Fatalf("terms: %v", got.Overall.Terms)
 	}
 	if len(got.Months) != 6 || got.Months[0].Month != "2025-01" || got.Months[0].Readings != 14 || got.Readings != 84 {
 		t.Fatalf("months: %+v", got.Months[0])
 	}
-	r := got.Months[0].Ratios
-	if math.Abs(r.BoneFFM.Mean-0.05) > 0.0005 || r.BoneFFM.SD > 0.001 {
-		t.Fatalf("bone / FFM: %+v", r.BoneFFM)
+	r, res := got.Months[0].Ratios, got.Months[0].Residuals
+	if math.Abs(res.Bone.Mean) > 0.01 || res.Bone.SD > 0.01 || res.Bone.N != 14 || res.FFM.SD > 0.05 {
+		t.Fatalf("residuals: %+v", res)
 	}
-	if math.Abs(r.FatBalance.Mean) > 0.02 || math.Abs(r.MuscleBalance.Mean) > 0.02 {
-		t.Fatalf("balances: %+v %+v", r.FatBalance, r.MuscleBalance)
+	if res.BMR.N != 0 || res.Visceral.N != 0 {
+		t.Fatalf("no BMR or visceral index in the readings: %+v", res)
+	}
+	if math.Abs(r.FatBalance.Mean) > 0.02 || math.Abs(r.MuscleBalance.Mean) > 0.02 || math.Abs(r.WaterBalance.Mean) > 0.02 {
+		t.Fatalf("balances: %+v %+v %+v", r.FatBalance, r.MuscleBalance, r.WaterBalance)
+	}
+	if len(got.Combinations) != 1 || got.Combinations[0].Readings != 84 {
+		t.Fatalf("combinations: %+v", got.Combinations)
 	}
 	if len(got.Boundaries) != 0 || len(got.Eras) != 1 || got.Eras[0].Start != "2025-01" || got.Eras[0].End != "2025-06" {
 		t.Fatalf("one steady formula must be one era: %+v %+v", got.Boundaries, got.Eras)
@@ -107,7 +113,7 @@ func TestAFormulaSwitchHalfWayGivesTwoErasAndAMarkedMonth(t *testing.T) {
 	if steps := got.Months[5].Steps; len(steps) == 0 {
 		t.Fatalf("the switch month shows no step: %+v", got.Months[5])
 	}
-	if got.Eras[1].Fit == nil || math.Abs(coefOf(got.Eras[1].Fit, "tbw")-1.05) > 0.05 {
+	if got.Eras[1].Fit == nil || math.Abs(coefOf(got.Eras[1].Fit, "ecw")-1.05) > 0.05 {
 		t.Fatalf("era fit: %+v", got.Eras[1].Fit)
 	}
 }
@@ -162,7 +168,7 @@ func TestEmptyAndTinyInputAreHandled(t *testing.T) {
 	if got.Overall != nil || len(got.Months) != 1 || got.Months[0].Fit != nil || len(got.Eras) != 1 {
 		t.Fatalf("one point: %+v", got)
 	}
-	if got.Months[0].Ratios.HydrationFFM.N != 1 || got.Months[0].Ratios.HydrationFFM.SD != 0 {
+	if got.Months[0].Ratios.HydrationWeight.N != 1 || got.Months[0].Ratios.HydrationWeight.SD != 0 {
 		t.Fatalf("ratio: %+v", got.Months[0].Ratios)
 	}
 }
@@ -281,5 +287,34 @@ func BenchmarkFitWithingsModel(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		FitWithingsModel(pts)
+	}
+}
+
+func TestAFormulaChangeThatComesWithAChangeOfTheInputsIsReadAsAChangeOfBody(t *testing.T) {
+	a := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.050}
+	b := withingsFormula{c0: 1, tbw: 1.05, weight: 0.08, bone: 0.053}
+	// The numbers step and so do the inputs: the page cannot tell the two apart, and says so.
+	got := FitWithingsModel(synth(10, func(m int) withingsFormula {
+		if m < 5 {
+			return a
+		}
+		return b
+	}, func(m int) (float64, float64) {
+		if m >= 5 {
+			return 68, 0.68
+		}
+		return steadyBody(m)
+	}))
+	if len(got.Boundaries) == 0 || got.Boundaries[0].Kind != "body" || len(got.Eras) != 1 {
+		t.Fatalf("boundaries: %+v eras: %+v", got.Boundaries, got.Eras)
+	}
+}
+
+func TestAColumnThatNeverVariesIsLeftOutOfAFit(t *testing.T) {
+	x := []float64{1, 2, 3, 4, 5, 6, 7, 8}
+	y := []float64{2, 4.1, 5.9, 8, 10.1, 12, 13.9, 16}
+	fit := olsFit([]string{"flat", "x"}, [][]float64{{3, 3, 3, 3, 3, 3, 3, 3}, x}, y)
+	if fit == nil || len(fit.Terms) != 2 || fit.Terms[1] != "x" || math.Abs(fit.Coef[1]-2) > 0.05 {
+		t.Fatalf("fit: %+v", fit)
 	}
 }

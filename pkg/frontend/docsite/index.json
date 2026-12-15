@@ -973,8 +973,8 @@
               "level": 2
             },
             {
-              "id": "step-1-identities-implemented",
-              "title": "Step 1: identities (implemented)",
+              "id": "step-1-the-chain-and-the-checks-implemented",
+              "title": "Step 1: the chain and the checks (implemented)",
               "level": 3
             },
             {
@@ -1226,7 +1226,7 @@
               "level": 2
             },
             {
-              "id": "how-the-likelihood-is-graded",
+              "id": "withings-algorithm-grades",
               "title": "How the likelihood is graded",
               "level": 2
             },
@@ -1369,6 +1369,7 @@
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
     "withings": "user/withings-and-strength-level",
+    "withings-algorithm-grades": "developer/withings-algorithm",
     "withings-app": "admin/the-admin-page",
     "withings-details": "user/withings-and-strength-level",
     "withings-import": "user/withings-and-strength-level",

@@ -36,9 +36,26 @@ type wmRow struct {
 	Variants string // for a month: the scales, algorithm versions and fm values of its readings
 }
 
-// wmTable is the columns and rows of one model: the ratios, the residual and the fitted coefficients.
+// wmRuleRow is one step of the chain for one scale and algorithm version, as text.
+type wmRuleRow struct {
+	Output, Formula, Kind string
+	N                     int
+	Mean, SD, P95, Max    string
+	Within, HeldOut, CV   string
+	Grade                 string
+}
+
+// wmCombo is the chain of one scale with one version of its algorithm.
+type wmCombo struct {
+	Title string
+	Rules []wmRuleRow
+}
+
+// wmTable is the columns and rows of one model: the formulas of each scale and version, and per month
+// the sums and ratios, the distance from the formulas and the fitted coefficients.
 type wmTable struct {
 	Overall string // one line about the fit over all months
+	Combos  []wmCombo
 	Columns []string
 	Months  []wmRow
 	Eras    []wmRow
@@ -58,27 +75,92 @@ type wmView struct {
 	Table *wmTable // that user's model
 }
 
-// wmRatioColumns are the names of the ratios; the model puts the same names in a month's Steps.
-var wmRatioColumns = []string{"bone / FFM", "total water / FFM", "ECW / total water", "total water / weight", "FM + FFM − weight", "muscle + bone − FFM"}
+// wmRatioColumns and wmResidualColumns are the names of the checks of a month; the model puts the same
+// names in a month's Steps.
+var (
+	wmRatioColumns    = []string{"ECW / total water", "total water / weight", "FM + FFM − weight", "muscle + bone − FFM", "ECW + ICW − total water"}
+	wmResidualColumns = []string{"FFM fit (kg)", "bone line (kg)", "BMR fit (kcal)", "visceral fit"}
+)
 
-// wmCoefTerms are the terms a fit can have, in the order of the columns.
-var wmCoefTerms = []string{"const", "tbw", "weight", "ecw", "height", "age", "sex"}
+// wmCoefTerms are the terms the FFM fit can have, in the order of the columns.
+var wmCoefTerms = []string{"const", "ecw", "icw", "tbw", "weight"}
 
 func wmRatioStats(r estimate.WithingsRatios) []estimate.Stat {
-	return []estimate.Stat{r.BoneFFM, r.HydrationFFM, r.ECWTBW, r.HydrationWeight, r.FatBalance, r.MuscleBalance}
+	return []estimate.Stat{r.ECWTBW, r.HydrationWeight, r.FatBalance, r.MuscleBalance, r.WaterBalance}
+}
+
+func wmResidualStats(r estimate.WithingsResiduals) []estimate.Stat {
+	return []estimate.Stat{r.FFM, r.Bone, r.BMR, r.Visceral}
 }
 
 func wmNum(v float64, digits int) string { return strconv.FormatFloat(v, 'f', digits, 64) }
 
-func wmRatioText(i int, s estimate.Stat) string {
+func wmStatText(s estimate.Stat, digits int) string {
 	if s.N == 0 {
 		return "–"
 	}
-	digits := 4
-	if i >= 4 { // the two balances are in kg
-		digits = 3
-	}
 	return wmNum(s.Mean, digits) + " ± " + wmNum(s.SD, digits)
+}
+
+// wmRatioDigits: the two ratios have four digits, the sums that should be zero are in kg.
+func wmRatioDigits(i int) int {
+	if i < 2 {
+		return 4
+	}
+	return 3
+}
+
+// wmResidualDigits: the BMR is in kcal, with a rounding step of 1.
+func wmResidualDigits(i int) int {
+	if i == 2 {
+		return 2
+	}
+	return 3
+}
+
+// wmStepDigits are the digits to show for an output with this rounding step.
+func wmStepDigits(step float64) int {
+	switch {
+	case step >= 1:
+		return 2
+	case step >= 0.1:
+		return 3
+	}
+	return 4
+}
+
+func wmPercent(v float64) string { return wmNum(v*100, 1) + " %" }
+
+func wmOptional(v *float64, digits int) string {
+	if v == nil {
+		return "–"
+	}
+	return wmNum(*v, digits)
+}
+
+func wmRuleText(r estimate.WithingsRule) wmRuleRow {
+	d := wmStepDigits(r.Step)
+	kind := "exact rule"
+	if r.Fitted {
+		kind = "fitted line"
+	}
+	return wmRuleRow{
+		Output: r.Output, Formula: r.Formula, Kind: kind, N: r.N,
+		Mean: wmNum(r.Mean, d), SD: wmNum(r.SD, d), P95: wmNum(r.P95, d), Max: wmNum(r.Max, d),
+		Within: wmPercent(r.WithinStep), HeldOut: wmOptional(r.HeldOut, d), CV: wmOptional(r.CV, d), Grade: r.Grade,
+	}
+}
+
+func wmComboText(c estimate.WithingsCombination) wmCombo {
+	name := strings.TrimSpace(c.Device + " " + c.Algo)
+	if name == "" {
+		name = "Scale and version unknown"
+	}
+	out := wmCombo{Title: name + " · " + strconv.Itoa(c.Readings) + " readings · " + c.First + " to " + c.Last}
+	for _, r := range c.Rules {
+		out.Rules = append(out.Rules, wmRuleText(r))
+	}
+	return out
 }
 
 func wmFitCells(f *estimate.WithingsFit, steps map[string]bool) []wmCell {
@@ -104,6 +186,7 @@ func wmFitCells(f *estimate.WithingsFit, steps map[string]bool) []wmCell {
 
 func wmColumns() []string {
 	cols := append([]string{}, wmRatioColumns...)
+	cols = append(cols, wmResidualColumns...)
 	cols = append(cols, "residual SD (kg)")
 	for _, t := range wmCoefTerms {
 		cols = append(cols, "FFM: "+t)
@@ -153,7 +236,10 @@ func wmMonthRow(m estimate.WithingsMonth) wmRow {
 		steps[st] = true
 	}
 	for i, st := range wmRatioStats(m.Ratios) {
-		row.Cells = append(row.Cells, wmCell{Text: wmRatioText(i, st), Step: steps[wmRatioColumns[i]]})
+		row.Cells = append(row.Cells, wmCell{Text: wmStatText(st, wmRatioDigits(i)), Step: steps[wmRatioColumns[i]]})
+	}
+	for i, st := range wmResidualStats(m.Residuals) {
+		row.Cells = append(row.Cells, wmCell{Text: wmStatText(st, wmResidualDigits(i)), Step: steps[wmResidualColumns[i]]})
 	}
 	row.Cells = append(row.Cells, wmFitCells(m.Fit, steps)...)
 	return row
@@ -161,7 +247,7 @@ func wmMonthRow(m estimate.WithingsMonth) wmRow {
 
 func wmEraRow(e estimate.WithingsEra) wmRow {
 	row := wmRow{Label: e.Start + " to " + e.End, Readings: e.Readings, Why: strings.Join(e.Evidence, "; ")}
-	for range wmRatioColumns {
+	for range len(wmRatioColumns) + len(wmResidualColumns) {
 		row.Cells = append(row.Cells, wmCell{Text: "–"})
 	}
 	row.Cells = append(row.Cells, wmFitCells(e.Fit, nil)...)
@@ -181,6 +267,9 @@ func wmOverallText(m estimate.WithingsModel) string {
 
 func wmModelTable(m estimate.WithingsModel) wmTable {
 	t := wmTable{Overall: wmOverallText(m), Columns: wmColumns(), Bounds: m.Boundaries}
+	for _, c := range m.Combinations {
+		t.Combos = append(t.Combos, wmComboText(c))
+	}
 	for _, mo := range m.Months {
 		t.Months = append(t.Months, wmMonthRow(mo))
 	}

@@ -188,12 +188,18 @@ A user is listed only while an administrator allowed the
 switched them on. Forbidding them, or the user switching them off, takes the user off the page at
 once, without a new fit.
 
-For the chosen user the page shows, per month: the number of readings; ratios that stay put if the
-formulas do (bone mass to fat-free mass, total water to fat-free mass, extracellular water to total
-water, total water to weight, and the two sums that should be zero); and a fit of fat-free mass on
-the water, the weight, the height, the age and the sex, with the residual and a standard error for
-each coefficient. A value that moved beyond its noise since the month before is marked. Below it, the
-**eras** are the stretches in which these hold still. A new era starts where they step while the
+For the chosen user the page first shows, for each scale and version of its algorithm, the chain of
+formulas from the findings in [Withings algorithm findings](../developer/10-withings-algorithm.md):
+the exact rules (fat mass = weight − fat-free mass, muscle = fat-free mass − bone, the segments add up,
+...) and the straight lines that are fitted (fat-free mass from the extracellular and intracellular
+water and the weight, bone from fat-free mass, BMR, visceral fat index, metabolic age), each with its
+error, how many readings it gets right to the rounding of the API, a held-out and a cross-validated
+error and a graded likelihood. Then it shows, per month: the number of readings; the input ratios and
+the sums that should be zero; how far the readings lie from the formulas of their own scale and
+version (FFM, bone, BMR, visceral fat index); and a fit of fat-free mass on the water and the weight,
+with the residual and a standard error for each coefficient. A value that moved beyond its noise
+since the month before is marked. Below it, the **eras** are the stretches in which the distance from
+the bone and fat-free mass formulas holds still. A new era starts where they step while the
 inputs (water and weight) did not: a change of Withings' formulas, or of the user's mode. A step that
 comes with a step in the inputs is a change of body and starts no era.
 

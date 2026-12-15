@@ -111,7 +111,7 @@ func TestTheWithingsModelPageInTheBrowser(t *testing.T) {
 	_, page = body(t, c, ts.URL+"/admin/withings-model")
 	for _, want := range []string{
 		`class="active" aria-current="page">bob</a>`, `?user=carol`, // the first user is shown, carol is a tab
-		"FFM = ", "residual SD", "bone / FFM", "2025-01", "2025-06", "Eras", "2025-01 to 2025-05", "2025-06 to 2025-12",
+		"FFM = ", "residual SD", "bone line (kg)", "Formulas for each scale and algorithm version", "2025-01", "2025-06", "Eras", "2025-01 to 2025-05", "2025-06 to 2025-12",
 		`class="moved"`, "a change of formula", "inputs unchanged",
 		"–", // a month that lacks values
 	} {

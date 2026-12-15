@@ -191,7 +191,7 @@ not known. Its meaning is unknown, and <strong>it has nothing to do with fat mas
 </tr>
 <tr>
 <td>likelihood</td>
-<td>our graded judgement that the formula is the one Withings uses; see <a href="#how-the-likelihood-is-graded">How the likelihood is graded</a></td>
+<td>our graded judgement that the formula is the one Withings uses; see <a href="#withings-algorithm-grades">How the likelihood is graded</a></td>
 </tr>
 </tbody>
 </table></div>
@@ -290,7 +290,9 @@ come from the usual formula for OLS.</li>
 </ol>
 <p>The height of this person does not change, and the sex is one value, so no fit can say how the
 height or the sex enter. The age enters only through <code>yrs</code>.</p>
-<h2 id="how-the-likelihood-is-graded">How the likelihood is graded</h2>
+<h2 id="withings-algorithm-grades">How the likelihood is graded</h2>
+<p>The admin <a href="/docs/developer/withings-model-design#withings-model-admin-view">Withings model page</a> applies these
+criteria to each user's own readings, per scale and algorithm version.</p>
 <p>The likelihood is a judgement from fixed criteria, not a statistical probability. The percentages are
 how sure we are that the <strong>form</strong> is the one Withings uses, given one account. Constants are
 approximate in every case, and one account cannot tell a missing input from a different formula.</p>

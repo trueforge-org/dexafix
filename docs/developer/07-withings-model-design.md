@@ -67,7 +67,7 @@ So the derived values form a chain:
 
 ```text
 impedance ──> water (TBW, ECW, ICW) ──> FFM ──> FM = W − FFM
-                                          ├──> bone = 0.05 × FFM
+                                          ├──> bone = 0.046 × FFM + 0.26
                                           └──> muscle = FFM − bone
 ```
 
@@ -111,24 +111,32 @@ All steps work on one user's Withings readings: those taken by a device (manual 
 nothing calculated them) that have a weight and a water value. The maths is pure code in
 `pkg/estimate/withingsmodel.go`.
 
-### Step 1: identities (implemented)
+### Step 1: the chain and the checks (implemented)
 
-Per calendar month (UTC) the ratios that should hold still if the formulas do are computed, each as a
-mean and a standard deviation over the readings that have both of its values:
+For every scale and algorithm version (`pkg/estimate/withingschain.go`) the chain of
+[Withings algorithm findings](10-withings-algorithm.md) is measured on the user's own readings: the
+exact rules (fat mass, fat %, total water, muscle, the three segment sums) and the fitted lines (FFM
+from ECW, ICW and weight, or from TBW and weight on a Body+; bone from FFM; BMR from FFM and fat
+mass; visceral fat index from fat mass; metabolic age from BMR, weight and age), each with its errors,
+a held-out and a cross-validated error and a grade. A muscle rule that does not hold is also measured
+with a constant.
 
-- bone / FFM,
-- total water / FFM,
-- ECW / total water,
-- total water / weight (the input side),
-- fat mass + FFM − weight, in kg,
-- muscle + bone − FFM, in kg.
+Per calendar month (UTC) these are computed, each as a mean and a standard deviation over the
+readings that have the values:
+
+- ECW / total water and total water / weight (the input side),
+- fat mass + FFM − weight, muscle + bone − FFM and ECW + ICW − total water, in kg (should be zero),
+- the distance of the readings from the FFM, bone, BMR and visceral formulas of their own scale and
+  version.
 
 ### Step 2: fit the model on the scale's own readings (implemented)
 
-An ordinary least-squares fit of FFM on the total water, the weight and, when every reading has them,
-the ECW, the height, the age and the sex, with a standard error for each coefficient and the residual
-standard deviation. A column that does not vary (the height of one person) or that the columns before
-it already explain (R² above 1 − 10⁻⁸) is left out. It is fitted per month and over all months.
+An ordinary least-squares fit of FFM on the ECW, the ICW and the weight when every reading has the
+water split (a Body Scan), else on the total water and the weight, with a standard error for each
+coefficient and the residual standard deviation. The height, the age and the sex are no inputs: one
+person has one height and one sex, and an age is only time. A column that does not vary or that the
+columns before it already explain (R² above 1 − 10⁻⁸) is left out. It is fitted per month and over
+all months.
 Robust fitting (Huber loss) and the comparison of the forms by BIC are not done yet.
 
 ### Step 3: algorithm changes over time (implemented)
@@ -141,7 +149,8 @@ history is treated as several **eras**, each with its own fit.
   is never taken below what the API's rounding allows, so a perfectly regular ratio does not make
   every wobble a step.
 - **Boundaries.** A binary segmentation with a BIC-style penalty (9 + 2 ln m, over m months) runs on
-  the monthly series of bone / FFM, total water / FFM and the mean residual of the all-months fit. Each
+  the monthly series of the mean distance from the bone line and from the FFM fit of the reading's own
+  scale and algorithm version. Each
   month is weighted by its standard error. A segment is at least 2 months. Cuts of different series
   within a month of each other are one boundary.
 - **Formula change or body change.** A body change moves the inputs and the outputs together, along
@@ -211,7 +220,7 @@ What it shows for the chosen user:
   and every coefficient (± standard error) of that month's fit. A value that moved beyond its noise
   since the month before is highlighted.
 - **A table of eras,** with the reason each starts.
-- **A list of the boundaries** with their evidence, for example "bone / FFM 0.05 → 0.054; inputs
+- **A list of the boundaries** with their evidence, for example "bone line (kg) 0.05 → 0.054; inputs
   unchanged", marked as a change of formula or of body.
 
 How it is built:

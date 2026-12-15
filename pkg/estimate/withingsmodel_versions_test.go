@@ -2,6 +2,7 @@ package estimate
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -79,7 +80,7 @@ func TestUnknownIsWhatAnEmptyVersionOrScaleIsCalled(t *testing.T) {
 	}
 }
 
-func TestAScaleSwitchThatTheNumbersAlsoShowIsOneKnownFormulaBoundary(t *testing.T) {
+func TestAScaleSwitchIsOneKnownFormulaBoundaryAndEachScaleGetsItsOwnFormulas(t *testing.T) {
 	a := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.050}
 	b := withingsFormula{c0: 1, tbw: 1.05, weight: 0.08, bone: 0.053}
 	pts := stamp(synth(10, func(m int) withingsFormula {
@@ -98,8 +99,11 @@ func TestAScaleSwitchThatTheNumbersAlsoShowIsOneKnownFormulaBoundary(t *testing.
 	if len(got.Boundaries) != 1 || got.Boundaries[0].Kind != "formula" || got.Boundaries[0].Month != "2025-06" {
 		t.Fatalf("boundaries: %+v", got.Boundaries)
 	}
-	if ev := got.Boundaries[0].Evidence; len(ev) < 2 || ev[0] != "scale Body+ → Body Scan" {
+	if ev := got.Boundaries[0].Evidence; len(ev) == 0 || ev[0] != "scale Body+ → Body Scan" {
 		t.Fatalf("the known cause must come first: %v", ev)
+	}
+	if len(got.Combinations) != 2 || got.Combinations[0].Device != "Body+" || got.Combinations[1].Device != "Body Scan" {
+		t.Fatalf("every scale has its own formulas: %+v", got.Combinations)
 	}
 	if len(got.Eras) != 2 || got.Eras[1].Start != "2025-06" {
 		t.Fatalf("eras: %+v", got.Eras)
@@ -125,5 +129,31 @@ func TestAnAlgorithmChangeWithSteadyNumbersStandsAloneAndMakesAShortEra(t *testi
 	}
 	if len(got.Eras) != 2 || got.Eras[1].Start != "2025-09" || got.Eras[1].End != "2025-10" {
 		t.Fatalf("eras: %+v", got.Eras)
+	}
+}
+
+func TestAFormulaChangeNextToAVersionChangeIsOneBoundaryWithBothCauses(t *testing.T) {
+	a := withingsFormula{c0: 3, tbw: 1.0, weight: 0.1, bone: 0.050}
+	b := withingsFormula{c0: 1, tbw: 1.05, weight: 0.08, bone: 0.053}
+	// One scale and version all along, with its formula changing in month 6; in month 5 the readings
+	// are of another version, so the version seems to change and change back.
+	got := FitWithingsModel(stamp(synth(12, func(m int) withingsFormula {
+		if m < 6 {
+			return a
+		}
+		return b
+	}, steadyBody), func(m int) (string, string) {
+		if m == 5 {
+			return "Body Scan", "2.0.0.0"
+		}
+		return "Body Scan", "1.0.0.0"
+	}))
+	// The numbers may find one more step later: one line is fitted over both formulas.
+	if len(got.Boundaries) == 0 || got.Boundaries[0].Month != "2025-06" || got.Boundaries[0].Kind != "formula" {
+		t.Fatalf("boundaries: %+v", got.Boundaries)
+	}
+	joined := strings.Join(got.Boundaries[0].Evidence, "; ")
+	if !strings.Contains(joined, "algorithm 1.0.0.0 → 2.0.0.0") || !strings.Contains(joined, "algorithm 2.0.0.0 → 1.0.0.0") || !strings.Contains(joined, "bone line") {
+		t.Fatalf("the causes known and found: %q", joined)
 	}
 }

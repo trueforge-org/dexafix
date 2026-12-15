@@ -7,19 +7,23 @@ package estimate
 //
 // The scale measures weight and impedance. The API never gives the impedance, but it gives the water
 // values (total, extracellular, intracellular), which come from it, and the values Withings
-// calculates: fat-free mass (FFM), fat mass, bone and muscle mass. Per calendar month this file
-// computes
+// calculates: fat-free mass (FFM), fat mass, bone and muscle mass, and on the Body Scan the basal
+// metabolic rate (BMR), the visceral fat index and the metabolic age. The chain they most likely
+// follow is in docs/developer/10-withings-algorithm.md; withingschain.go fits it for each scale and
+// version of its algorithm. Per calendar month this file computes
 //
-//   - ratios that look fixed or nearly so (bone / FFM, FM + FFM − weight, ...), with mean and spread;
-//   - a least-squares fit of FFM on the water values, weight, height and age, with standard errors;
+//   - sums that should be zero (FM + FFM − weight, ...) and the input ratios, with mean and spread;
+//   - how far the readings lie from the formulas of their own scale and version (bone, FFM, BMR,
+//     visceral fat index), as mean and spread;
+//   - a least-squares fit of FFM on the water values and the weight, with standard errors;
 //   - the months in which a value stepped away from the month before, by more than its noise.
 //
 // The readings are those of ONE user. A scale's formulas depend on settings that the API does not
 // show (athlete mode above all), so readings of different users must not be pooled: a user's own
 // history is the unit, and a switch of mode shows up in it as a change of formula.
 //
-// Over all months it then finds eras: stretches in which the ratios and the fit residual hold still,
-// separated by a formula change. A step that comes with a step in the inputs (total water / weight)
+// Over all months it then finds eras: stretches in which the distance from the formulas (bone and FFM)
+// holds still, separated by a formula change. A step that comes with a step in the inputs (total water / weight)
 // is a change of body, not of formula, and does not start an era.
 
 import (
@@ -40,9 +44,14 @@ type WithingsPoint struct {
 	FMKg     float64 // fat mass
 	BoneKg   float64
 	MuscleKg float64
-	HeightM  float64
-	AgeYears float64
-	Sex      float64 // 1 male, 2 female, 0 not known
+	// Body Scan only: fat %, BMR (kcal), visceral fat index and metabolic age (years).
+	FatPct, BMR, VisceralIndex, MetabolicAge float64
+	// The sums of the five segments (both arms, both legs, the trunk): fat-free mass, fat mass and
+	// muscle. Zero unless all five are present.
+	SegFFMKg, SegFMKg, SegMuscleKg float64
+	HeightM                        float64
+	AgeYears                       float64
+	Sex                            float64 // 1 male, 2 female, 0 not known
 
 	// Device is the model of the scale that took the reading and Algo the version of the algorithm
 	// that calculated its body composition ("13.3.1.0"); both are empty when the import did not say.
@@ -63,8 +72,28 @@ func WithingsPointFromValues(at time.Time, v map[string]float64, heightM, ageYea
 		ECWKg: v["extracellular_water_kg"], ICWKg: v["intracellular_water_kg"],
 		FFMKg: v["fat_free_mass_kg"], FMKg: v["fat_mass_kg"],
 		BoneKg: v["bone_mass_kg"], MuscleKg: v["muscle_mass_kg"],
+		FatPct: v["fat_ratio_pct"], BMR: v["basal_metabolic_rate"],
+		VisceralIndex: v["visceral_fat_index"], MetabolicAge: v["metabolic_age"],
+		SegFFMKg: segmentSum(v, "fat_free_mass"), SegFMKg: segmentSum(v, "fat_mass"), SegMuscleKg: segmentSum(v, "muscle_mass"),
 		HeightM: heightM, AgeYears: ageYears, Sex: sex,
 	}
+}
+
+// segmentPositions are the five segments whose values add up to the whole body.
+var segmentPositions = []string{"right_arm", "left_arm", "right_leg", "left_leg", "trunk"}
+
+// segmentSum adds the five segments of a type ("fat_mass" gives fat_mass_trunk_kg, ...). It is 0 unless
+// every segment has a value.
+func segmentSum(v map[string]float64, typ string) float64 {
+	sum := 0.0
+	for _, pos := range segmentPositions {
+		x := v[typ+"_"+pos+"_kg"]
+		if x <= 0 {
+			return 0
+		}
+		sum += x
+	}
+	return sum
 }
 
 // Stat is the mean and the standard deviation of a value, over N readings.
@@ -77,12 +106,21 @@ type Stat struct {
 // WithingsRatios are the relations that the data shows to be fixed, or nearly so. Each is a Stat over
 // the readings that have both of its values.
 type WithingsRatios struct {
-	BoneFFM         Stat `json:"bone_ffm"`         // bone / fat-free mass
-	HydrationFFM    Stat `json:"hydration_ffm"`    // total water / fat-free mass
 	ECWTBW          Stat `json:"ecw_tbw"`          // extracellular / total water
 	HydrationWeight Stat `json:"hydration_weight"` // total water / weight: the input side
 	FatBalance      Stat `json:"fat_balance"`      // fat mass + fat-free mass − weight, in kg
 	MuscleBalance   Stat `json:"muscle_balance"`   // muscle + bone − fat-free mass, in kg
+	WaterBalance    Stat `json:"water_balance"`    // extracellular + intracellular − total water, in kg
+}
+
+// WithingsResiduals is how far a month's readings lie from the formulas that were fitted for their
+// own scale and algorithm version (reading minus formula): the bone line, the FFM from the water, the
+// BMR and the visceral fat index. A formula that holds still keeps these at zero.
+type WithingsResiduals struct {
+	Bone     Stat `json:"bone"`
+	FFM      Stat `json:"ffm"`
+	BMR      Stat `json:"bmr"`
+	Visceral Stat `json:"visceral"`
 }
 
 // WithingsFit is a least-squares fit of FFM = Coef[0] + Coef[1]·Terms[1] + ...; Terms[0] is "const".
@@ -112,8 +150,10 @@ type WithingsMonth struct {
 	Variants []WithingsVariant `json:"variants,omitempty"`
 	FM       map[string]int    `json:"fm,omitempty"`
 	Ratios   WithingsRatios    `json:"ratios"`
-	Fit      *WithingsFit      `json:"fit,omitempty"`
-	Steps    []string          `json:"steps,omitempty"` // what moved beyond its noise since the month before
+	// Residuals are measured against the formulas of each reading's own scale and version.
+	Residuals WithingsResiduals `json:"residuals"`
+	Fit       *WithingsFit      `json:"fit,omitempty"`
+	Steps     []string          `json:"steps,omitempty"` // what moved beyond its noise since the month before
 }
 
 // WithingsBoundary is a month in which something stepped. Kind is "formula" when the inputs held
@@ -140,6 +180,9 @@ type WithingsModel struct {
 	Months     []WithingsMonth    `json:"months"`
 	Boundaries []WithingsBoundary `json:"boundaries"`
 	Eras       []WithingsEra      `json:"eras"`
+	// Combinations are the formulas of the chain for each scale and algorithm version, in the order
+	// in which they first appear (see withingschain.go).
+	Combinations []WithingsCombination `json:"combinations"`
 }
 
 const (
@@ -161,10 +204,6 @@ type ratioSpec struct {
 }
 
 var ratioSpecs = []ratioSpec{
-	{"bone / FFM", 0.0001, func(p *WithingsPoint) (float64, bool) { return p.BoneKg / p.FFMKg, p.BoneKg > 0 && p.FFMKg > 0 },
-		func(r *WithingsRatios) *Stat { return &r.BoneFFM }},
-	{"total water / FFM", 0.001, func(p *WithingsPoint) (float64, bool) { return p.TBWKg / p.FFMKg, p.TBWKg > 0 && p.FFMKg > 0 },
-		func(r *WithingsRatios) *Stat { return &r.HydrationFFM }},
 	{"ECW / total water", 0.001, func(p *WithingsPoint) (float64, bool) { return p.ECWKg / p.TBWKg, p.ECWKg > 0 && p.TBWKg > 0 },
 		func(r *WithingsRatios) *Stat { return &r.ECWTBW }},
 	{"total water / weight", 0.001, func(p *WithingsPoint) (float64, bool) { return p.TBWKg / p.WeightKg, p.TBWKg > 0 && p.WeightKg > 0 },
@@ -177,14 +216,15 @@ var ratioSpecs = []ratioSpec{
 		return p.MuscleKg + p.BoneKg - p.FFMKg, p.MuscleKg > 0 && p.BoneKg > 0 && p.FFMKg > 0
 	},
 		func(r *WithingsRatios) *Stat { return &r.MuscleBalance }},
+	{"ECW + ICW − total water", 0.005, func(p *WithingsPoint) (float64, bool) {
+		return p.ECWKg + p.ICWKg - p.TBWKg, p.ECWKg > 0 && p.ICWKg > 0 && p.TBWKg > 0
+	},
+		func(r *WithingsRatios) *Stat { return &r.WaterBalance }},
 }
 
-// Indexes into ratioSpecs that the eras use.
-const (
-	specBoneFFM = 0
-	specHydFFM  = 1
-	specHydW    = 3
-)
+// specHydW is the index in ratioSpecs of the input side, total water / weight, that the eras use to
+// tell a change of body from a change of formula.
+const specHydW = 1
 
 // acc is a running mean and variance (Welford).
 type acc struct {
@@ -239,56 +279,98 @@ func stepped(a, b Stat, floor float64) bool {
 	return math.Abs(b.Mean-a.Mean) > stepSigma*math.Hypot(sea, seb)
 }
 
-// fitColumn is one candidate column of the regression of FFM.
-type fitColumn struct {
-	name string
-	of   func(p *WithingsPoint) float64
-	// needed means that a reading without the value is left out of the fit; otherwise the column is
-	// dropped when any reading lacks it.
-	needed bool
+// columns are the inputs a fit can use, by name. A term of a fit that is not here cannot be predicted.
+var columns = map[string]func(p *WithingsPoint) float64{
+	"tbw":    func(p *WithingsPoint) float64 { return p.TBWKg },
+	"weight": func(p *WithingsPoint) float64 { return p.WeightKg },
+	"ecw":    func(p *WithingsPoint) float64 { return p.ECWKg },
+	"icw":    func(p *WithingsPoint) float64 { return p.ICWKg },
+	"age":    func(p *WithingsPoint) float64 { return p.AgeYears },
+	"ffm":    func(p *WithingsPoint) float64 { return p.FFMKg },
+	"fm":     func(p *WithingsPoint) float64 { return p.FMKg },
+	"bmr":    func(p *WithingsPoint) float64 { return p.BMR },
 }
 
-var fitColumns = []fitColumn{
-	{"tbw", func(p *WithingsPoint) float64 { return p.TBWKg }, true},
-	{"weight", func(p *WithingsPoint) float64 { return p.WeightKg }, true},
-	{"ecw", func(p *WithingsPoint) float64 { return p.ECWKg }, false},
-	{"height", func(p *WithingsPoint) float64 { return p.HeightM }, false},
-	{"age", func(p *WithingsPoint) float64 { return p.AgeYears }, false},
-	{"sex", func(p *WithingsPoint) float64 { return p.Sex }, false},
-}
+func ffmOf(p *WithingsPoint) float64 { return p.FFMKg }
 
-// fitFFM fits FFM on the water values, the weight, the height and the age by ordinary least squares.
-// It returns nil when there are too few readings to say anything.
-func fitFFM(points []WithingsPoint) *WithingsFit {
-	var rows []*WithingsPoint
-	for i := range points {
-		p := &points[i]
-		if p.FFMKg > 0 && p.TBWKg > 0 && p.WeightKg > 0 {
-			rows = append(rows, p)
+// ffmInputs are the inputs of the FFM fit: the two water values and the weight when every reading
+// has them (a Body Scan), else the total water and the weight (a Body+).
+func ffmInputs(rows []*WithingsPoint) []string {
+	for _, p := range rows {
+		if p.FFMKg > 0 && p.TBWKg > 0 && p.WeightKg > 0 && (p.ECWKg <= 0 || p.ICWKg <= 0) {
+			return []string{"tbw", "weight"}
 		}
 	}
-	n := len(rows)
-	var names []string
-	var cols [][]float64
-	for _, c := range fitColumns {
-		col := make([]float64, n)
-		complete := true
-		for i, p := range rows {
-			col[i] = c.of(p)
-			if col[i] <= 0 {
-				complete = false
+	return []string{"ecw", "icw", "weight"}
+}
+
+func pointers(points []WithingsPoint) []*WithingsPoint {
+	out := make([]*WithingsPoint, len(points))
+	for i := range points {
+		out[i] = &points[i]
+	}
+	return out
+}
+
+// fitFFM fits FFM on the water values and the weight by ordinary least squares. The height, the age
+// and the sex are no inputs: one person has one height and one sex, and an age is time. It returns
+// nil when there are too few readings to say anything.
+func fitFFM(points []WithingsPoint) *WithingsFit {
+	rows := pointers(points)
+	return newDesign(rows, ffmOf, ffmInputs(rows)).fit()
+}
+
+// design is the readings that have a value and every input, as the columns of a regression.
+type design struct {
+	names []string
+	cols  [][]float64
+	y     []float64
+}
+
+// newDesign keeps the rows with y and every named input above zero, in the order given.
+func newDesign(rows []*WithingsPoint, y func(*WithingsPoint) float64, names []string) design {
+	d := design{names: names, cols: make([][]float64, len(names))}
+	for _, p := range rows {
+		ok := y(p) > 0
+		for _, n := range names {
+			ok = ok && columns[n](p) > 0
+		}
+		if !ok {
+			continue
+		}
+		d.y = append(d.y, y(p))
+		for j, n := range names {
+			d.cols[j] = append(d.cols[j], columns[n](p))
+		}
+	}
+	return d
+}
+
+func (d design) fit() *WithingsFit { return olsFit(d.names, d.cols, d.y) }
+
+// take is the design of the rows at idx.
+func (d design) take(idx []int) design {
+	out := design{names: d.names, cols: make([][]float64, len(d.cols))}
+	for _, i := range idx {
+		out.y = append(out.y, d.y[i])
+		for j := range d.cols {
+			out.cols[j] = append(out.cols[j], d.cols[j][i])
+		}
+	}
+	return out
+}
+
+// predict is what the fit gives for row i of the design.
+func (d design) predict(f *WithingsFit, i int) float64 {
+	v := f.Coef[0]
+	for t := 1; t < len(f.Terms); t++ {
+		for j, n := range d.names {
+			if n == f.Terms[t] {
+				v += f.Coef[t] * d.cols[j][i]
 			}
 		}
-		if complete {
-			names = append(names, c.name)
-			cols = append(cols, col)
-		}
 	}
-	y := make([]float64, n)
-	for i, p := range rows {
-		y[i] = p.FFMKg
-	}
-	return olsFit(names, cols, y)
+	return v
 }
 
 // olsFit regresses y on the columns, with an intercept. Columns that are constant or that the ones
@@ -446,10 +528,8 @@ func (f *WithingsFit) Predict(p *WithingsPoint) (float64, bool) {
 	sum := f.Coef[0]
 	for i := 1; i < len(f.Terms); i++ {
 		var v float64
-		for _, c := range fitColumns {
-			if c.name == f.Terms[i] {
-				v = c.of(p)
-			}
+		if get, ok := columns[f.Terms[i]]; ok {
+			v = get(p)
 		}
 		if v <= 0 {
 			return 0, false
@@ -481,6 +561,7 @@ func fitSteps(a, b *WithingsFit) []string {
 func FitWithingsModel(points []WithingsPoint) WithingsModel {
 	var out WithingsModel
 	out.Months, out.Boundaries, out.Eras = []WithingsMonth{}, []WithingsBoundary{}, []WithingsEra{}
+	out.Combinations = []WithingsCombination{}
 	byMonth := map[string][]WithingsPoint{}
 	var keys []string
 	for _, p := range points {
@@ -497,13 +578,17 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 	}
 	overall := fitFFM(points)
 	out.Overall = overall
+	combinations, chainFits := buildChain(points)
+	out.Combinations = combinations
 
 	months := make([][]WithingsPoint, len(keys))
 	stats := make([]WithingsRatios, len(keys))
+	residuals := make([]WithingsResiduals, len(keys))
 	fits := make([]*WithingsFit, len(keys))
 	for i, k := range keys {
 		months[i] = byMonth[k]
 		stats[i] = ratioStats(months[i])
+		residuals[i] = residualStats(months[i], chainFits)
 		fits[i] = fitFFM(months[i])
 	}
 
@@ -511,10 +596,16 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 		m := WithingsMonth{Month: k, Readings: len(months[i])}
 		m.Variants, m.FM = variantsOf(months[i])
 		m.Ratios, m.Fit = stats[i], fits[i]
+		m.Residuals = residuals[i]
 		if i > 0 {
 			for _, sp := range ratioSpecs {
 				if stepped(*sp.stat(&stats[i-1]), *sp.stat(&stats[i]), sp.floor) {
 					m.Steps = append(m.Steps, sp.name)
+				}
+			}
+			for _, sp := range fitSpecs {
+				if sp.resid != "" && stepped(*sp.stat(&residuals[i-1]), *sp.stat(&residuals[i]), sp.floor) {
+					m.Steps = append(m.Steps, sp.resid)
 				}
 			}
 			m.Steps = append(m.Steps, fitSteps(fits[i-1], fits[i])...)
@@ -522,48 +613,27 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 		out.Months = append(out.Months, m)
 	}
 
-	// Series for the eras: the ratios that should hold still if the formula does, and the mean
-	// residual of the overall fit.
+	// Series for the eras: how far the readings lie from the bone line and from the FFM formula of
+	// their own scale and version. They hold still while the formulas do.
 	type series struct {
 		name  string
 		floor float64
 		mean  []float64 // per month; NaN when the month has too few readings
 		se    []float64
 	}
-	mk := func(name string, floor float64) *series {
-		s := &series{name: name, floor: floor, mean: make([]float64, len(keys)), se: make([]float64, len(keys))}
-		for i := range s.mean {
-			s.mean[i] = math.NaN()
+	var all []*series
+	for _, sp := range fitSpecs {
+		if !sp.era {
+			continue
 		}
-		return s
-	}
-	all := []*series{mk(ratioSpecs[specBoneFFM].name, ratioSpecs[specBoneFFM].floor), mk(ratioSpecs[specHydFFM].name, ratioSpecs[specHydFFM].floor)}
-	for i := range keys {
-		for j, idx := range []int{specBoneFFM, specHydFFM} {
-			st := *ratioSpecs[idx].stat(&stats[i])
-			if st.N >= minStepReadings {
-				all[j].mean[i], all[j].se[i] = st.Mean, st.se(ratioSpecs[idx].floor)
-			}
-		}
-	}
-	if overall != nil {
-		res := mk("FFM residual (kg)", 0.01)
+		s := &series{name: sp.resid, floor: sp.floor, mean: make([]float64, len(keys)), se: make([]float64, len(keys))}
 		for i := range keys {
-			var a acc
-			for p := range months[i] {
-				pt := &months[i][p]
-				if pt.FFMKg <= 0 {
-					continue
-				}
-				if pred, ok := overall.Predict(pt); ok {
-					a.add(pt.FFMKg - pred)
-				}
-			}
-			if st := a.stat(); st.N >= minStepReadings {
-				res.mean[i], res.se[i] = st.Mean, st.se(res.floor)
+			s.mean[i] = math.NaN()
+			if st := *sp.stat(&residuals[i]); st.N >= minStepReadings {
+				s.mean[i], s.se[i] = st.Mean, st.se(sp.floor)
 			}
 		}
-		all = append(all, res)
+		all = append(all, s)
 	}
 
 	type cut struct {
