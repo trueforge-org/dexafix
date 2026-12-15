@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
@@ -155,6 +156,9 @@ func (p Page) values() url.Values {
 	}
 	if p.Kind != "" {
 		q.Set("kind", p.Kind)
+	}
+	if len(p.Keys) > 0 {
+		q.Set("keys", strings.Join(p.Keys, ","))
 	}
 	return q
 }

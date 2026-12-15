@@ -3,6 +3,7 @@ package bodybackend
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -299,5 +300,74 @@ func TestTheDeviceAndMetaOfAReadingAreCheckedAndCountAsAChange(t *testing.T) {
 	}
 	if !sameMeasurement(m, m) {
 		t.Error("the same measurement differs from itself")
+	}
+}
+
+func TestMeasurementsCanBeListedByTheValuesTheyHaveWhateverTheirKind(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	req := bodyapi.ReconcileRequest{Source: "demo", Seen: []string{"w", "bp", "o", "t"}, Measurements: []models.Measurement{
+		meas("w", 0, map[string]float64{"weight_kg": 70, "pulse_wave_velocity_m_s": 7.5}),
+		meas("bp", 1, map[string]float64{"systolic_bp_mmhg": 120}),
+		meas("o", 2, map[string]float64{"vascular_age": 40}),
+		meas("t", 3, map[string]float64{"body_temperature_c": 36.6}),
+	}}
+	if _, err := r.client.Reconcile(ctx, alice, req); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(ms []models.Measurement) string {
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.ExternalID)
+		}
+		return strings.Join(out, ",")
+	}
+	keys := []string{"pulse_wave_velocity_m_s", "vascular_age"}
+	all, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: keys})
+	if err != nil || next != "" || ids(all) != "o,w" {
+		t.Fatalf("all of them: %s, %q, %v", ids(all), next, err)
+	}
+	first, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: keys, Limit: 1})
+	if err != nil || next == "" || ids(first) != "o" {
+		t.Fatalf("first page: %s, %q, %v", ids(first), next, err)
+	}
+	second, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: keys, Limit: 1, Before: next})
+	if err != nil || ids(second) != "w" || next != "" {
+		t.Fatalf("second page: %s, %q, %v", ids(second), next, err)
+	}
+	none, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: []string{"urine_ph"}, Limit: 2})
+	if err != nil || len(none) != 0 || next != "" {
+		t.Fatalf("no match: %v, %q, %v", none, next, err)
+	}
+	// a kind and keys together: only the weigh-in has both
+	both, _, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: keys, Kind: models.KindScale, Limit: 5})
+	if err != nil || ids(both) != "w" {
+		t.Fatalf("kind and keys: %s, %v", ids(both), err)
+	}
+}
+
+func TestAListByKeysStopsAfterTheBudgetAndGoesOnFromTheCursor(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	req := bodyapi.ReconcileRequest{Source: "demo"}
+	req.Measurements = append(req.Measurements, meas("old", 0, map[string]float64{"vascular_age": 50}))
+	req.Seen = append(req.Seen, "old")
+	for i := 1; i <= 12; i++ {
+		id := "t" + strconv.Itoa(i)
+		req.Measurements = append(req.Measurements, meas(id, i, map[string]float64{"body_temperature_c": 36.6}))
+		req.Seen = append(req.Seen, id)
+	}
+	if _, err := r.client.Reconcile(ctx, alice, req); err != nil {
+		t.Fatal(err)
+	}
+	page, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: []string{"vascular_age"}, Limit: 1})
+	if err != nil || len(page) != 0 || next == "" {
+		t.Fatalf("the budget is spent: %v, %q, %v", page, next, err)
+	}
+	page, next, err = r.client.Measurements(ctx, alice, bodyapi.Page{Keys: []string{"vascular_age"}, Limit: 1, Before: next})
+	if err != nil || len(page) != 1 || page[0].ExternalID != "old" || next != "" {
+		t.Fatalf("the next call finds it: %v, %q, %v", page, next, err)
 	}
 }

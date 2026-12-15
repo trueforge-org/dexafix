@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -133,6 +134,71 @@ func validKind(kind string) bool {
 	return false
 }
 
+// maxKeys is the most keys one list call may ask for.
+const maxKeys = 32
+
+// scanFactor times the page size is the most rows a list by keys reads before it returns what it
+// has, so that a user with no matching measurement does not make it read the whole table.
+const scanFactor = 10
+
+// parseKeys reads the keys of a list call: comma separated, each a known key.
+func parseKeys(raw string) ([]string, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	keys := strings.Split(raw, ",")
+	if len(keys) > maxKeys {
+		return nil, false
+	}
+	for _, k := range keys {
+		if _, _, ok := models.MeasureRange(k); !ok {
+			return nil, false
+		}
+	}
+	return keys, true
+}
+
+// listByKeys lists the measurements that have one of keys, newest first. A page is Limit matches (one more is looked for, to know whether an older page exists);
+// when too many rows go by without filling it, it returns what it has with the cursor to go on from.
+func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, keys []string, f store.ListFilter) ([]models.Measurement, *store.Cursor, error) {
+	if f.Limit <= 0 {
+		ms, _, err := s.store.ListMeasurementsPage(ctx, userID, kind, f)
+		if err != nil {
+			return nil, nil, err
+		}
+		var out []models.Measurement
+		for _, m := range ms {
+			if models.HasAnyKey(m.Values, keys) {
+				out = append(out, m)
+			}
+		}
+		return out, nil, nil
+	}
+	var out []models.Measurement
+	scanned := 0
+	for {
+		ms, next, err := s.store.ListMeasurementsPage(ctx, userID, kind, f)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, m := range ms {
+			if !models.HasAnyKey(m.Values, keys) {
+				continue
+			}
+			out = append(out, m)
+			if len(out) > f.Limit { // one more than the page: there is an older page
+				last := out[f.Limit-1]
+				return out[:f.Limit], &store.Cursor{MeasuredAt: last.MeasuredAt.UTC(), ID: last.ID}, nil
+			}
+		}
+		scanned += len(ms)
+		if next == nil || scanned >= scanFactor*f.Limit {
+			return out, next, nil
+		}
+		f.After = next
+	}
+}
+
 func (s *Service) listMeasurements(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
 	f, ok := listFilter(w, r)
 	if !ok {
@@ -143,7 +209,19 @@ func (s *Service) listMeasurements(w http.ResponseWriter, r *http.Request, c bod
 		fail(w, bodyapi.CodeInvalid, "invalid kind")
 		return
 	}
-	ms, next, err := s.store.ListMeasurementsPage(r.Context(), c.Subject, kind, f)
+	keys, ok := parseKeys(r.URL.Query().Get("keys"))
+	if !ok {
+		fail(w, bodyapi.CodeInvalid, "invalid keys")
+		return
+	}
+	var ms []models.Measurement
+	var next *store.Cursor
+	var err error
+	if len(keys) > 0 {
+		ms, next, err = s.listByKeys(r.Context(), c.Subject, kind, keys, f)
+	} else {
+		ms, next, err = s.store.ListMeasurementsPage(r.Context(), c.Subject, kind, f)
+	}
 	if err != nil {
 		storeError(w, err)
 		return

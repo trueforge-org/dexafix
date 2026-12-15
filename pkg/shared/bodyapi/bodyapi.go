@@ -85,6 +85,9 @@ type Page struct {
 	Before       string    // continue after the cursor an earlier page returned
 	Since, Until time.Time // inclusive bounds on the measurement time; zero means no bound
 	Kind         string    // measurements only: the kind to list (models.Kind*); empty means every kind
+	// Keys is for measurements only: list those that have at least one of these values, of any kind.
+	// A page then holds at most Limit matches, and may be shorter (or empty) with a Next.
+	Keys []string
 }
 
 // ReconcileRequest is what a source (Withings, ...) returned for a user. The body service decides
