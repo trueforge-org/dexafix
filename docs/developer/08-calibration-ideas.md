@@ -16,7 +16,7 @@ but the two are built and shown separately.
 | --- | --- | --- | --- | --- | --- |
 | [1. Pair the scan with the nearest reading](#calibration-idea-pairing) | Implemented | wrong pair | small | nothing new | small, every user |
 | [2. Morning readings first](#calibration-idea-standardise) | Implemented | noisy readings | small | nothing new | small to medium |
-| [3. Offset and slope](#calibration-idea-slope) | Not implemented | proportional bias | medium | 2+ spread-out scans | large during big changes |
+| [3. Offset and slope](#calibration-idea-slope) | Not implemented; tried as a slope per scale in the Kalman smoother, no net gain | proportional bias | medium | 2+ spread-out scans | large during big changes |
 | [4. Hydration fraction](#calibration-idea-hydration) | Partly: one constant factor on the fat-free mass; no water-split form | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
 | [5. Bone from DEXA](#calibration-idea-bone) | Implemented | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | Implemented, as part of 7 (a setting) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
@@ -213,8 +213,7 @@ speak about the same conditions.
 
 ### 3. A proportional correction: offset and slope {#calibration-idea-slope}
 
-Status: not implemented. The Kalman smoother of [idea 7](#calibration-idea-kalman) has one bias per scale and group, not a slope.
-
+Status: not implemented. The Kalman smoother of [idea 7](#calibration-idea-kalman) has one bias per scale and group, not a slope. A slope per scale in the smoother was tried twice (December 2026) and not kept: see [What was tried](#calibration-idea-slope-tried).
 
 The literature's most consistent finding is proportional bias. With two or more
 scans that differ enough in body composition, fit
@@ -242,6 +241,54 @@ per user, field and group, instead of `DEXA = scale + offset`.
 This is the "state-aware method" the backtest was written for (`methods` in
 `pkg/estimate/backtest_test.go`, and the test that shows the time method losing
 accuracy when the error follows lean mass).
+
+#### What was tried {#calibration-idea-slope-tried}
+
+Both attempts added a slope `c` per scale group to the smoother's observation, in the unit of the share
+and measured from the mean fat-free mass of the scans: `y = s + b + c × (fat-free mass − reference) +
+noise`. A slope of −0.5 points of body fat % per kg of lean mass in the backtest is `c` = −0.005. The
+prior of `c` was normal around 0 (0.3 points per kg). With fewer than two scans the slope was 0, so the
+result was the smoother as it is. The method was the one that the backtest was written for: a change is
+kept only when it beats the version before it on the synthetic worlds **and** on the real readings with
+fake scans.
+
+1. **The slope as a parameter of EM**, fitted with the noise and the drifts. The ridge of the prior is
+   next to sums over every reading, which are thousands of kg², so the prior did not bind: halving it
+   (0.3 to 0.15 points per kg) changed no number. In the bulk-then-cut world with a constant offset the
+   error on the change between scans rose from 0.54 to 0.65 points, the smoother's error with a strong
+   slope (−0.5, recomposition) fell only from 1.38 to 1.34 after scan 2, and on the real readings with
+   three fake scans the error after scan 3 rose from 0.29 to 1.61 points.
+2. **The slope from the scans alone**, before EM, and held fixed in it: a regression of the group's
+   readings within 3 days of a scan, minus the scan, on the scan's fat-free mass, each point weighted by
+   its variance (a scan about a point of body fat %, the mean of the readings by their noise over the
+   square root of their number) and a ridge of the same unit. EM still fitted the noise and the drifts.
+   Mean absolute error in points of body fat %, the smoother as it is against the smoother with this
+   slope:
+
+   | World, slope | After scan 2 | After scan 3 | A scan left out | Change between scans |
+   | --- | --- | --- | --- | --- |
+   | Recomposition, 0 | 0.59 / 0.58 | 0.47 / 0.49 | 0.50 / 0.50 | 0.22 / 0.21 |
+   | Recomposition, −0.30 | 1.03 / 1.00 | 0.73 / 0.69 | 0.76 / 0.72 | 0.47 / **0.38** |
+   | Recomposition, −0.50 | 1.38 / 1.36 | 0.95 / 0.92 | 0.98 / 0.93 | 0.64 / **0.52** |
+   | Bulk then cut, 0 | 0.62 / 0.66 | 0.50 / 0.53 | 0.51 / 0.54 | 0.54 / **0.62** |
+   | Bulk then cut, −0.15 | 0.69 / 0.72 | 0.54 / 0.57 | 0.53 / 0.56 | 0.38 / **0.53** |
+   | Bulk then cut, −0.50 | 0.92 / 1.03 | 0.65 / 0.75 | 0.75 / 0.76 | 0.41 / 0.44 |
+   | Flat, any | 0.41 / 0.41 | 0.41 / 0.41 | 0.39 / 0.40 | 0.11 / 0.11 |
+   | Real readings, 1 real and 3 fake scans | 0.29 / **0.60** | 0.29 / 0.32 | 0.58 / **0.80** | 0.36 / 0.24 |
+
+   The 68 % band held the truth 44 % of the time in the recomposition with a −0.30 slope and two known
+   scans, and 51 % with the slope; in the bulk-then-cut it fell from 72 % to 65 %.
+
+What this says: **a personal slope is hardly identifiable from the 2 to 4 scans a person has.** Two scans
+that differ by 3.5 kg of lean mass and carry a point of error each fix a slope to about ±0.4 points per
+kg (a back-of-the-envelope figure, not a measured one), which is the size of the effect looked for, so the prior has to be tight or the slope is mostly
+noise, and a tight prior leaves little to gain. It gained on the change between scans in the
+recomposition (up to 0.12 points) and cost in the bulk then cut and in the level on the real readings, so
+it was reverted. What would change this: more scans with a wider lean-mass spread (the slope is then
+identified), a population prior on the slope ([idea 10](#calibration-idea-population)), or the scale's
+formulas from the [Withings model](07-withings-model-design.md) telling the model which part of the
+error follows the lean mass. [Idea 14](#calibration-idea-ffm-fit) meets the same problem from another
+side and has not been measured.
 
 ### 4. Correct the water assumption, not the fat {#calibration-idea-hydration}
 

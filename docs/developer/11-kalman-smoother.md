@@ -24,8 +24,8 @@ details](03-estimation-details.md). The code is `pkg/estimate/kalman.go`.
   decides which share of it is fat-free.
 - In the backtest it is clearly better than today's method when the scale's error is a constant offset or
   depends only a little on the lean mass, and **worse when the error grows strongly with the lean mass**
-  (ideas [3](08-calibration-ideas.md#calibration-idea-slope) and
-  [14](08-calibration-ideas.md#calibration-idea-ffm-fit) are the answer to that, and are not built).
+  (a slope per scale, [idea 3](08-calibration-ideas.md#calibration-idea-slope-tried), was tried and did not
+  help on balance; [idea 14](08-calibration-ideas.md#calibration-idea-ffm-fit) is not built).
 
 ## What it replaces and what it does not {#kalman-replaces}
 
@@ -298,8 +298,10 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 
 - **An additive bias only.** The error of a scale is modelled as a constant that drifts, in the unit of
   the share. An error that grows with the lean mass or the weight (a slope) is not in the model, and
-  the numbers above show what it costs. Ideas 3 and 14 are the answer; they would be states of the
-  same model (a slope per group) or a different calibration, and they are not built.
+  the numbers above show what it costs. A slope per group was tried in this model (idea 3) and did not
+  help on balance, because a slope is hardly identifiable from a person's few scans: see [what was
+  tried](08-calibration-ideas.md#calibration-idea-slope-tried). Idea 14 is another way to meet this and
+  is not built.
 - **The scan's error is fixed** and the same for every scanner. A change of clinic or scanner (idea 11) is
   an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
   recorded and unused.

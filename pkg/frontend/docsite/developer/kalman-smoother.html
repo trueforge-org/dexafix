@@ -22,8 +22,8 @@ day the estimate is the model's best value, and the scan's own value is returned
 decides which share of it is fat-free.</li>
 <li>In the backtest it is clearly better than today's method when the scale's error is a constant offset or
 depends only a little on the lean mass, and <strong>worse when the error grows strongly with the lean mass</strong>
-(ideas <a href="/docs/developer/calibration-ideas#calibration-idea-slope">3</a> and
-<a href="/docs/developer/calibration-ideas#calibration-idea-ffm-fit">14</a> are the answer to that, and are not built).</li>
+(a slope per scale, <a href="/docs/developer/calibration-ideas#calibration-idea-slope-tried">idea 3</a>, was tried and did not
+help on balance; <a href="/docs/developer/calibration-ideas#calibration-idea-ffm-fit">idea 14</a> is not built).</li>
 </ul>
 <h2 id="kalman-replaces">What it replaces and what it does not</h2>
 <p>The steps of the estimates are listed in the package comment of <code>pkg/estimate/estimate.go</code>. With the setting
@@ -446,8 +446,10 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 <ul>
 <li><strong>An additive bias only.</strong> The error of a scale is modelled as a constant that drifts, in the unit of
 the share. An error that grows with the lean mass or the weight (a slope) is not in the model, and
-the numbers above show what it costs. Ideas 3 and 14 are the answer; they would be states of the
-same model (a slope per group) or a different calibration, and they are not built.</li>
+the numbers above show what it costs. A slope per group was tried in this model (idea 3) and did not
+help on balance, because a slope is hardly identifiable from a person's few scans: see <a href="/docs/developer/calibration-ideas#calibration-idea-slope-tried">what was
+tried</a>. Idea 14 is another way to meet this and
+is not built.</li>
 <li><strong>The scan's error is fixed</strong> and the same for every scanner. A change of clinic or scanner (idea 11) is
 an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
 recorded and unused.</li>

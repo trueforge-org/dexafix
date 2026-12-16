@@ -39,7 +39,7 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-slope">3. Offset and slope</a></td>
-<td>Not implemented</td>
+<td>Not implemented; tried as a slope per scale in the Kalman smoother, no net gain</td>
 <td>proportional bias</td>
 <td>medium</td>
 <td>2+ spread-out scans</td>
@@ -305,7 +305,7 @@ give enough data within weeks.</li>
 per the backtest) and makes the calibration pair (idea 1) and the daily series
 speak about the same conditions.</p>
 <h3 id="calibration-idea-slope">3. A proportional correction: offset and slope</h3>
-<p>Status: not implemented. The Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a> has one bias per scale and group, not a slope.</p>
+<p>Status: not implemented. The Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a> has one bias per scale and group, not a slope. A slope per scale in the smoother was tried twice (December 2026) and not kept: see <a href="#calibration-idea-slope-tried">What was tried</a>.</p>
 <p>The literature's most consistent finding is proportional bias. With two or more
 scans that differ enough in body composition, fit</p>
 <pre><code class="language-text">DEXA = a + b × scale
@@ -329,6 +329,112 @@ mass, <a href="#calibration-idea-ffm-fit">idea 14</a>, for 3 scans or more.</li>
 <p>This is the &quot;state-aware method&quot; the backtest was written for (<code>methods</code> in
 <code>pkg/estimate/backtest_test.go</code>, and the test that shows the time method losing
 accuracy when the error follows lean mass).</p>
+<h4 id="calibration-idea-slope-tried">What was tried</h4>
+<p>Both attempts added a slope <code>c</code> per scale group to the smoother's observation, in the unit of the share
+and measured from the mean fat-free mass of the scans: <code>y = s + b + c × (fat-free mass − reference) + noise</code>. A slope of −0.5 points of body fat % per kg of lean mass in the backtest is <code>c</code> = −0.005. The
+prior of <code>c</code> was normal around 0 (0.3 points per kg). With fewer than two scans the slope was 0, so the
+result was the smoother as it is. The method was the one that the backtest was written for: a change is
+kept only when it beats the version before it on the synthetic worlds <strong>and</strong> on the real readings with
+fake scans.</p>
+<ol>
+<li>
+<p><strong>The slope as a parameter of EM</strong>, fitted with the noise and the drifts. The ridge of the prior is
+next to sums over every reading, which are thousands of kg², so the prior did not bind: halving it
+(0.3 to 0.15 points per kg) changed no number. In the bulk-then-cut world with a constant offset the
+error on the change between scans rose from 0.54 to 0.65 points, the smoother's error with a strong
+slope (−0.5, recomposition) fell only from 1.38 to 1.34 after scan 2, and on the real readings with
+three fake scans the error after scan 3 rose from 0.29 to 1.61 points.</p>
+</li>
+<li>
+<p><strong>The slope from the scans alone</strong>, before EM, and held fixed in it: a regression of the group's
+readings within 3 days of a scan, minus the scan, on the scan's fat-free mass, each point weighted by
+its variance (a scan about a point of body fat %, the mean of the readings by their noise over the
+square root of their number) and a ridge of the same unit. EM still fitted the noise and the drifts.
+Mean absolute error in points of body fat %, the smoother as it is against the smoother with this
+slope:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>World, slope</th>
+<th>After scan 2</th>
+<th>After scan 3</th>
+<th>A scan left out</th>
+<th>Change between scans</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recomposition, 0</td>
+<td>0.59 / 0.58</td>
+<td>0.47 / 0.49</td>
+<td>0.50 / 0.50</td>
+<td>0.22 / 0.21</td>
+</tr>
+<tr>
+<td>Recomposition, −0.30</td>
+<td>1.03 / 1.00</td>
+<td>0.73 / 0.69</td>
+<td>0.76 / 0.72</td>
+<td>0.47 / <strong>0.38</strong></td>
+</tr>
+<tr>
+<td>Recomposition, −0.50</td>
+<td>1.38 / 1.36</td>
+<td>0.95 / 0.92</td>
+<td>0.98 / 0.93</td>
+<td>0.64 / <strong>0.52</strong></td>
+</tr>
+<tr>
+<td>Bulk then cut, 0</td>
+<td>0.62 / 0.66</td>
+<td>0.50 / 0.53</td>
+<td>0.51 / 0.54</td>
+<td>0.54 / <strong>0.62</strong></td>
+</tr>
+<tr>
+<td>Bulk then cut, −0.15</td>
+<td>0.69 / 0.72</td>
+<td>0.54 / 0.57</td>
+<td>0.53 / 0.56</td>
+<td>0.38 / <strong>0.53</strong></td>
+</tr>
+<tr>
+<td>Bulk then cut, −0.50</td>
+<td>0.92 / 1.03</td>
+<td>0.65 / 0.75</td>
+<td>0.75 / 0.76</td>
+<td>0.41 / 0.44</td>
+</tr>
+<tr>
+<td>Flat, any</td>
+<td>0.41 / 0.41</td>
+<td>0.41 / 0.41</td>
+<td>0.39 / 0.40</td>
+<td>0.11 / 0.11</td>
+</tr>
+<tr>
+<td>Real readings, 1 real and 3 fake scans</td>
+<td>0.29 / <strong>0.60</strong></td>
+<td>0.29 / 0.32</td>
+<td>0.58 / <strong>0.80</strong></td>
+<td>0.36 / 0.24</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 68 % band held the truth 44 % of the time in the recomposition with a −0.30 slope and two known
+scans, and 51 % with the slope; in the bulk-then-cut it fell from 72 % to 65 %.</p>
+</li>
+</ol>
+<p>What this says: <strong>a personal slope is hardly identifiable from the 2 to 4 scans a person has.</strong> Two scans
+that differ by 3.5 kg of lean mass and carry a point of error each fix a slope to about ±0.4 points per
+kg (a back-of-the-envelope figure, not a measured one), which is the size of the effect looked for, so the prior has to be tight or the slope is mostly
+noise, and a tight prior leaves little to gain. It gained on the change between scans in the
+recomposition (up to 0.12 points) and cost in the bulk then cut and in the level on the real readings, so
+it was reverted. What would change this: more scans with a wider lean-mass spread (the slope is then
+identified), a population prior on the slope (<a href="#calibration-idea-population">idea 10</a>), or the scale's
+formulas from the <a href="/docs/developer/withings-model-design">Withings model</a> telling the model which part of the
+error follows the lean mass. <a href="#calibration-idea-ffm-fit">Idea 14</a> meets the same problem from another
+side and has not been measured.</p>
 <h3 id="calibration-idea-hydration">4. Correct the water assumption, not the fat</h3>
 <p><strong>Partly implemented.</strong> The calibration now corrects the fat-free mass with one
 constant factor (its share of the weight) and calculates fat mass and body fat %
