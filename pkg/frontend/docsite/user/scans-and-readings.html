@@ -134,7 +134,7 @@
 </tbody>
 </table></div>
 <p>If a scan has the android or gynoid fat % and a weight but no fat mass for that region, the scan list and the export show an estimate of it, marked <code>android_fat_mass_estimated</code> or <code>gynoid_fat_mass_estimated</code> in the API. It is weight x region share x fat %, where the share is how much the region weighs compared with your body weight, taken from your own scans that have both the mass and the %. Until one of your scans has the masses, nothing is estimated. The estimate is never saved; enter the real value from your report to replace it.</p>
-<p>A scan only calibrates the scale when the scale has a reading of the same kind on the same day. Add your scale readings for the scan day (see <a href="/docs/user/estimates#calibration">Calibration</a>). Deleting a scan removes its calibration.</p>
+<p>A scan only calibrates the scale when the scale has a reading of the same kind on the same day. It is compared with your first reading of that day after 04:00, or, when you gave the time of the scan, with the reading nearest to it (within 3 hours). Add your scale readings for the scan day (see <a href="/docs/user/estimates#calibration">Calibration</a>). Deleting a scan removes its calibration.</p>
 <h3 id="auto-fill">Gray values (calculated while typing)</h3>
 <p>While you fill in a form, an empty field shows a gray value when it can be calculated from what you typed. Weight, body fat %, fat mass and fat-free mass calculate from each other: any two give the rest. On the DEXA form, lean mass + bone mass gives fat-free mass. A typed value is never replaced. Gray values are saved with the form unless you type something else. This needs JavaScript; without it the fields stay empty.</p>
 <h2 id="scale-page">Scale readings</h2>
@@ -153,7 +153,7 @@
 <td>Date &amp; time</td>
 <td><code>measured_at</code></td>
 <td>your time zone</td>
-<td>Required, from 1900-01-01 to tomorrow. Several readings on one day (in your time zone) are averaged per method. The API takes an RFC 3339 timestamp.</td>
+<td>Required, from 1900-01-01 to tomorrow. Of several readings on one day (in your time zone) the first one after 04:00 is used per method. The API takes an RFC 3339 timestamp.</td>
 </tr>
 <tr>
 <td>Method</td>

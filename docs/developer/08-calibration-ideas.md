@@ -1,9 +1,10 @@
 # Calibration ideas
 
-Status: ideas, not implemented. This page collects ways the calibration of scale
-readings against DEXA scans could be improved, with the research behind them.
-Nothing here describes how the app behaves today; for that, see [Estimation
-details](03-estimation-details.md). This page is only about correcting readings
+Status: ideas, of which 1, 2, 5 and 9 (outliers by default, the rest as an
+administrator's setting) and the recording part of 11 are implemented, as each
+idea says. This page collects ways the calibration of scale readings against
+DEXA scans could be improved, with the research behind them. For how the app
+behaves today, see [Estimation details](03-estimation-details.md). This page is only about correcting readings
 with scans. How a Withings scale calculates its numbers, and when that changes,
 is a different subject with its own page: [Withings model
 design](07-withings-model-design.md). Some ideas below use what that page finds,
@@ -11,7 +12,8 @@ but the two are built and shown separately.
 
 ## Where we are {#where-we-are}
 
-Today a DEXA day records one factor for the fat-free mass per group: DEXA's
+(This describes the calibration as it was before ideas 1, 2 and 9; they now
+change which reading is compared, see below.) A DEXA day records one factor for the fat-free mass per group: DEXA's
 fat-free share of the weight over the scale's own. It is blended between scans
 with a smoothstep curve, kept after the last scan, and applied to each daily
 reading before the 7-day rolling average and the straight-line filling; fat
@@ -138,6 +140,12 @@ calibration days with a Kalman filter.
 
 ### 1. Pair the scan with the nearest reading {#calibration-idea-pairing}
 
+Status: implemented. A scan with a time (`taken_at`, an optional field on the
+form and in the API) is compared with the group's reading nearest to it, within 3
+hours; without a time, or with no reading in the window, with the group's morning
+reading of the day (idea 2). The tip to weigh in just before the scan is on the
+DEXA page. Below is the reasoning from before.
+
 Today the factor is taken from the group's *day's average* of the readings that day. If the person
 weighed in at 07:00 fasted and again at 19:00 after dinner, the evening reading
 pulls the pair away from the conditions of the scan. A scan is usually done in
@@ -152,6 +160,12 @@ the morning, fasted.
 Cost: small, inside `pkg/estimate`. Risk: almost none.
 
 ### 2. Standardise the readings: morning first {#calibration-idea-standardise}
+
+Status: implemented, the first of the two options below, for every scale field:
+per day, field and group the first reading at or after 04:00 is used, and a day
+with none averages what it has. The per-user time-of-day effect is the
+covariates of [idea 9](#calibration-idea-covariates). Below is the reasoning
+from before.
 
 Food, drink and exercise move bioimpedance by about a point of body fat %, and
 they happen during the day. The day's average mixes conditions; a series of
@@ -335,6 +349,15 @@ mass while losing fat). The Strength Level data DexaFix already imports could
 indicate when a user is training and loosen the prior then.
 
 ### 9. Covariates of the scale's error {#calibration-idea-covariates}
+
+Status: implemented in part. The robust loss is on by default as outlier
+removal (a reading far from its neighbours, in weight or fat-free share, is left
+out). The regression on the hour, the weekend and the water is an
+administrator's setting, off by default (see [Covariates](03-estimation-details.md#covariates));
+on the synthetic evening-bias world of the backtest it halves the error, and it
+has not been shown on real data. Of the list below, days since an athlete-mode
+change or a Withings era are not used: that would tie this page to the Withings
+model, which is a separate topic.
 
 With enough readings, the residual of each reading against the smoothed estimate
 can be explained by what is known about the moment it was taken:
@@ -789,15 +812,15 @@ of [idea 12](#calibration-idea-evaluation).
 
 | Idea | Fixes | Effort | Needs | Expected gain |
 | --- | --- | --- | --- | --- |
-| [1. Pair the scan with the nearest reading](#calibration-idea-pairing) | wrong pair | small | nothing new | small, every user |
-| [2. Morning readings first](#calibration-idea-standardise) | noisy readings | small | nothing new | small to medium |
+| [1. Pair the scan with the nearest reading](#calibration-idea-pairing) (implemented) | wrong pair | small | nothing new | small, every user |
+| [2. Morning readings first](#calibration-idea-standardise) (implemented) | noisy readings | small | nothing new | small to medium |
 | [3. Offset and slope](#calibration-idea-slope) | proportional bias | medium | 2+ spread-out scans | large during big changes |
 | [4. Hydration fraction](#calibration-idea-hydration) (partly implemented) | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
 | [5. Bone from DEXA](#calibration-idea-bone) (implemented) | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
 | [7. Kalman smoother](#calibration-idea-kalman) | most of the above | large | nothing new | large, plus uncertainty bands |
 | [8. Forbes prior](#calibration-idea-forbes) | impedance noise | medium, with 7 | weight series | medium between scans |
-| [9. Error covariates](#calibration-idea-covariates) | odd readings | medium | many readings | small to medium |
+| [9. Error covariates](#calibration-idea-covariates) (outliers on; the regression is a setting) | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | too few scans | large | several users, sex | large for new users |
 | [11. Scan context](#calibration-idea-scan-context) (recorded; no method uses it yet) | scanner changes | small | user input | medium when a clinic changes |
 | [12. Measure change](#calibration-idea-evaluation) | blind spots of the backtest | small | nothing new | decides the rest |

@@ -47,7 +47,7 @@ The full rules are in [Estimation details](../developer/03-estimation-details.md
 
 Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score, the A/G ratio and the pulse wave velocity (PWV).
 
-1. **Daily average.** Readings are averaged per day, per field and per group (method plus athlete mode). Missing values are ignored.
+1. **Morning reading.** Per day, field and group (method plus athlete mode), the first reading at or after 04:00 in your time zone is used, not the average of the day, because food, drink and exercise move the measurement. Weight is picked the same way. A day with no reading after 04:00 averages what it has. Missing values are ignored. A reading far from the other readings of its group around it (a guest on your scale) is left out.
 2. **Most accurate reading.** Each day uses the group whose method ranks highest for that field ([Method accuracy](#method-accuracy)). A method without a value for the field is skipped, so a caliper reading with only body fat does not hide the scale weight.
 3. **Rolling average.** Each day with a reading is averaged over the real readings within 3 days before and after it (a 7-day window, shorter at the ends). Only real readings count, never filled-in days. With at least 3 days with a real reading in the window, that average is the day's value; otherwise the day keeps its reading.
 4. **Missing days** are not averaged: they get a value on a straight line between the nearest days with a reading (origin `interpolated`). After the last day with a reading the value is repeated up to today (origin `held`).

@@ -832,6 +832,11 @@
               "id": "estimate-cache",
               "title": "Estimate cache",
               "level": 2
+            },
+            {
+              "id": "covariates",
+              "title": "Covariates",
+              "level": 2
             }
           ]
         },
@@ -1350,6 +1355,7 @@
     "calibration-idea-standardise": "developer/calibration-ideas",
     "calibration-idea-vat": "developer/calibration-ideas",
     "calibration-ideas-summary": "developer/calibration-ideas",
+    "covariates": "developer/estimation-details",
     "data-export": "user/accounts-and-sign-in",
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",

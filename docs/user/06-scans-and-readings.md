@@ -29,7 +29,7 @@ Page: `/u/{id}/dexa`. A DEXA scan is your reference. A scan needs a date and at 
 
 If a scan has the android or gynoid fat % and a weight but no fat mass for that region, the scan list and the export show an estimate of it, marked `android_fat_mass_estimated` or `gynoid_fat_mass_estimated` in the API. It is weight x region share x fat %, where the share is how much the region weighs compared with your body weight, taken from your own scans that have both the mass and the %. Until one of your scans has the masses, nothing is estimated. The estimate is never saved; enter the real value from your report to replace it.
 
-A scan only calibrates the scale when the scale has a reading of the same kind on the same day. Add your scale readings for the scan day (see [Calibration](03-estimates.md#calibration)). Deleting a scan removes its calibration.
+A scan only calibrates the scale when the scale has a reading of the same kind on the same day. It is compared with your first reading of that day after 04:00, or, when you gave the time of the scan, with the reading nearest to it (within 3 hours). Add your scale readings for the scan day (see [Calibration](03-estimates.md#calibration)). Deleting a scan removes its calibration.
 
 ### Gray values (calculated while typing) {#auto-fill}
 
@@ -41,7 +41,7 @@ Page: `/u/{id}/scale`. A reading is one measurement from a scale or another meth
 
 | Field | JSON key | Unit | Meaning |
 | --- | --- | --- | --- |
-| Date & time | `measured_at` | your time zone | Required, from 1900-01-01 to tomorrow. Several readings on one day (in your time zone) are averaged per method. The API takes an RFC 3339 timestamp. |
+| Date & time | `measured_at` | your time zone | Required, from 1900-01-01 to tomorrow. Of several readings on one day (in your time zone) the first one after 04:00 is used per method. The API takes an RFC 3339 timestamp. |
 | Method | `method` | see below | Default `scale`. |
 | Athlete mode | `athlete_mode` | yes/no | Defaults to your Settings default when left out in the API. |
 | Weight | `weight_kg` | kg | |

@@ -7,9 +7,24 @@ recalculated when the data or the date changes (see
 [Estimate cache](#estimate-cache)). Stored readings are never changed. Each
 field is handled on its own.
 
-1. **Daily average.** Readings are averaged per day (a calendar day in the user's time zone), for each field and each
-   group. A group is a measurement method plus athlete mode. Missing values are
-   ignored.
+0. **Readings left out.** A reading far from the other readings of its group
+   within 3 days either side, in its weight (more than 3 kg and 5 spreads) or in
+   its fat-free share of the weight (more than 4 points and 5 spreads), is a
+   guest on the scale or someone else's reading, and is left out. The spread is
+   1.4826 times the median absolute deviation of the group's differences. A
+   reading with fewer than 3 neighbours is kept. Constants: `OutlierWindow`,
+   `OutlierK`, `OutlierFloorKg`, `OutlierFloorShare` in `pkg/estimate/outliers.go`.
+   The test option `KeepOutliers` turns this off.
+   Optionally (an administrator's setting, off by default) the readings are
+   then moved to morning conditions: see [Covariates](#covariates).
+1. **Morning reading.** Per day (a calendar day in the user's time zone), field
+   and group, the first reading at or after 04:00 local time is used (`MorningHour`),
+   not the average of the day: food, drink and exercise move the impedance, so
+   the first reading is the one that speaks about the same conditions each day,
+   and about those of a scan. Weight follows the same rule, so weight and
+   fat-free mass belong together (fat mass is their difference). A day with no
+   reading after 04:00 averages what it has. A group is a measurement method plus
+   athlete mode. Missing values are ignored. Stored measurements (PWV) are still averaged.
 2. **Most accurate reading.** Each day uses the group whose method ranks
    highest for that field. The default order, most accurate first, is
    hydrostatic, BodPod, caliper, smart scale, tape, visual AI, typed into an
@@ -56,8 +71,10 @@ field is handled on its own.
    weight difference between the two devices is not put into the fat mass
    (with the plain ratio `F_dexa / F_scale` the fat mass would absorb it: on one
    real export the body fat came out 0.9 points below DEXA). Without a `W_dexa`
-   or a `W_scale` above 0 the factor is the plain ratio. Several readings of one
-   group on one day are averaged first, a group without a reading on the scan
+   or a `W_scale` above 0 the factor is the plain ratio. The reading
+   compared is the group's morning reading of the scan day (step 1) or, when the scan
+   has a time (`taken_at`), the group's reading nearest to it within 3 hours
+   (`PairWindow`; of two equally near ones the earlier). A group without a reading on the scan
    day gets no factor from that scan, and a reading of 0 or less gets none. The
    factor is stored per group in `Calibration.Factors`; `Calibration.Offsets` is
    deprecated and always empty.
@@ -142,3 +159,29 @@ empty after a restart or upgrade.
 `GET /api/v1/users/{id}/estimates` sends an `ETag`. A client that sends it back
 in `If-None-Match` gets `304 Not Modified` while nothing changed, without the
 server computing or sending anything, which suits dashboards that poll.
+
+## Covariates {#covariates}
+
+An administrator can turn on the correction of readings for the time of day and
+the water (Admin, Network and retention; `EstimateParams.Covariates`, the
+setting `estimates.error_covariates`). It is off by default and experimental.
+For each group with at least 60 readings that have a weight and a fat-free
+mass (`CovariateMinReadings`), `pkg/estimate/covariates.go` explains the
+fat-free share of each reading minus the mean share of its neighbours within 3
+days (those not far from their median) with a ridge regression (penalty 20 on
+standardised features) with a Huber loss, fitted by 8 rounds of reweighting. The
+features are the hour of the day (sine and cosine, two harmonics), weekend, the
+hydration fraction (hydration over weight) against its median and, when a
+stored measurement with the same moment holds `extracellular_water_kg`, the
+share of the extracellular water in the total water against its median. A
+reading's fat-free mass becomes weight × (share − (f(x) − f(x_ref))), where x_ref
+is the median hour of the days' first readings, a weekday and the median water.
+So a reading is moved to the conditions of a morning reading; the level of the
+scale is still DEXA's to correct. Groups with too few readings are untouched.
+The body service passes the water measurements only when the setting is on, and
+the setting is part of the cache key.
+
+On the backtest world of `backtest_day_test.go` (an evening that reads 1.6 points
+of body fat too high, 40 % of days with an evening reading only, 3 % guests) the
+mean absolute error of the body fat % was 0.84 points with the defaults, 0.88
+with the outliers kept and 0.39 with the covariates.

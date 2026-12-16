@@ -1,14 +1,16 @@
 <h1 id="calibration-ideas">Calibration ideas</h1>
-<p>Status: ideas, not implemented. This page collects ways the calibration of scale
-readings against DEXA scans could be improved, with the research behind them.
-Nothing here describes how the app behaves today; for that, see <a href="/docs/developer/estimation-details">Estimation
-details</a>. This page is only about correcting readings
+<p>Status: ideas, of which 1, 2, 5 and 9 (outliers by default, the rest as an
+administrator's setting) and the recording part of 11 are implemented, as each
+idea says. This page collects ways the calibration of scale readings against
+DEXA scans could be improved, with the research behind them. For how the app
+behaves today, see <a href="/docs/developer/estimation-details">Estimation details</a>. This page is only about correcting readings
 with scans. How a Withings scale calculates its numbers, and when that changes,
 is a different subject with its own page: <a href="/docs/developer/withings-model-design">Withings model
 design</a>. Some ideas below use what that page finds,
 but the two are built and shown separately.</p>
 <h2 id="where-we-are">Where we are</h2>
-<p>Today a DEXA day records one factor for the fat-free mass per group: DEXA's
+<p>(This describes the calibration as it was before ideas 1, 2 and 9; they now
+change which reading is compared, see below.) A DEXA day records one factor for the fat-free mass per group: DEXA's
 fat-free share of the weight over the scale's own. It is blended between scans
 with a smoothstep curve, kept after the last scan, and applied to each daily
 reading before the 7-day rolling average and the straight-line filling; fat
@@ -130,6 +132,11 @@ These are cheaper to ignore than meals and exercise.</li>
 </ul>
 <h2 id="ideas">Ideas</h2>
 <h3 id="calibration-idea-pairing">1. Pair the scan with the nearest reading</h3>
+<p>Status: implemented. A scan with a time (<code>taken_at</code>, an optional field on the
+form and in the API) is compared with the group's reading nearest to it, within 3
+hours; without a time, or with no reading in the window, with the group's morning
+reading of the day (idea 2). The tip to weigh in just before the scan is on the
+DEXA page. Below is the reasoning from before.</p>
 <p>Today the factor is taken from the group's <em>day's average</em> of the readings that day. If the person
 weighed in at 07:00 fasted and again at 19:00 after dinner, the evening reading
 pulls the pair away from the conditions of the scan. A scan is usually done in
@@ -143,6 +150,11 @@ new scan can show this as a tip.</li>
 </ul>
 <p>Cost: small, inside <code>pkg/estimate</code>. Risk: almost none.</p>
 <h3 id="calibration-idea-standardise">2. Standardise the readings: morning first</h3>
+<p>Status: implemented, the first of the two options below, for every scale field:
+per day, field and group the first reading at or after 04:00 is used, and a day
+with none averages what it has. The per-user time-of-day effect is the
+covariates of <a href="#calibration-idea-covariates">idea 9</a>. Below is the reasoning
+from before.</p>
 <p>Food, drink and exercise move bioimpedance by about a point of body fat %, and
 they happen during the day. The day's average mixes conditions; a series of
 morning readings does not.</p>
@@ -294,6 +306,14 @@ and resistance training changes the split (Boykin's athletes gained fat-free
 mass while losing fat). The Strength Level data DexaFix already imports could
 indicate when a user is training and loosen the prior then.</p>
 <h3 id="calibration-idea-covariates">9. Covariates of the scale's error</h3>
+<p>Status: implemented in part. The robust loss is on by default as outlier
+removal (a reading far from its neighbours, in weight or fat-free share, is left
+out). The regression on the hour, the weekend and the water is an
+administrator's setting, off by default (see <a href="/docs/developer/estimation-details#covariates">Covariates</a>);
+on the synthetic evening-bias world of the backtest it halves the error, and it
+has not been shown on real data. Of the list below, days since an athlete-mode
+change or a Withings era are not used: that would tie this page to the Withings
+model, which is a separate topic.</p>
 <p>With enough readings, the residual of each reading against the smoothed estimate
 can be explained by what is known about the moment it was taken:</p>
 <ul>
@@ -993,14 +1013,14 @@ of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
 </thead>
 <tbody>
 <tr>
-<td><a href="#calibration-idea-pairing">1. Pair the scan with the nearest reading</a></td>
+<td><a href="#calibration-idea-pairing">1. Pair the scan with the nearest reading</a> (implemented)</td>
 <td>wrong pair</td>
 <td>small</td>
 <td>nothing new</td>
 <td>small, every user</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-standardise">2. Morning readings first</a></td>
+<td><a href="#calibration-idea-standardise">2. Morning readings first</a> (implemented)</td>
 <td>noisy readings</td>
 <td>small</td>
 <td>nothing new</td>
@@ -1049,7 +1069,7 @@ of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
 <td>medium between scans</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-covariates">9. Error covariates</a></td>
+<td><a href="#calibration-idea-covariates">9. Error covariates</a> (outliers on; the regression is a setting)</td>
 <td>odd readings</td>
 <td>medium</td>
 <td>many readings</td>
