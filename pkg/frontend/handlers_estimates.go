@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 
@@ -74,6 +75,40 @@ func (s *Frontend) columnsSave(w http.ResponseWriter, r *http.Request, u models.
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
+// uncertaintySave remembers whether the user sees the band around the graphs and the ± on the
+// tiles. The form posts the checked ones, so unchecking both hides both.
+func (s *Frontend) uncertaintySave(w http.ResponseWriter, r *http.Request, u models.User) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	if err := s.api.SaveUncertaintyDisplay(r.Context(), u.ID, r.PostFormValue("chart") != "", r.PostFormValue("tiles") != ""); err != nil {
+		s.fail(w, err)
+		return
+	}
+	target := userPath(u.ID, "estimates")
+	if rng := r.PostFormValue("range"); rng != "" {
+		target += "?" + url.Values{"range": {rng}}.Encode()
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// smootherLines words what the Kalman smoother learned: how much each scale's readings are off
+// against DEXA, in points of body fat %, and how much one reading varies from day to day.
+func smootherLines(sm *estimate.SmootherFit) []string {
+	lines := []string{fmt.Sprintf("The Kalman smoother is on (%d scans, %d fitting rounds), so the factors above are not used. Each scale has a bias against DEXA of its own:", sm.Scans, sm.Iterations)}
+	for _, g := range sm.Groups {
+		// A bias in the fat-free share is the opposite of a bias in body fat %.
+		dir := "higher"
+		if g.Bias >= 0 {
+			dir = "lower"
+		}
+		lines = append(lines, fmt.Sprintf("%s reads body fat %.1f ± %.1f points %s than DEXA, and one reading varies by about %.1f points from day to day.",
+			groupLabel(g.Method, g.AthleteMode), math.Abs(g.Bias)*100, g.BiasSD*100, dir, g.Noise*100))
+	}
+	return lines
+}
+
 // chartsSave remembers which graphs the estimates chart shows. The form posts the checked ones, so
 // unchecking every graph shows none. The backend keeps the known ones and caps their number.
 func (s *Frontend) chartsSave(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -129,6 +164,12 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 			if v.Raw != nil {
 				c.Title += fmt.Sprintf(" · raw %.2f", *v.Raw)
 			}
+			if v.SD != nil {
+				c.Title += fmt.Sprintf(" · ± %.2f", *v.SD)
+			}
+			if v.Scan != nil {
+				c.Title += fmt.Sprintf(" · the scan said %.2f", *v.Scan)
+			}
 			switch {
 			case v.Origin == estimate.OriginDexa:
 				c.Class, c.Badge = "dexa", "DEXA"
@@ -158,7 +199,10 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 	data := pageData{
 		Title: u.DisplayName() + " · estimates", Tab: "estimates", User: &u,
 		EstFields: shown, EstColumns: columns, EstRows: rows, EstRange: window.Desc, EstRangeKey: window.Key, Cals: cals, Msg: msg,
-		Overview: buildOverview(res, u.ID, u.ChartFields, r.URL.Query().Get("range")),
+		Overview: buildOverviewWith(res, u.ID, u.ChartFields, r.URL.Query().Get("range"), uncertaintyView{Chart: !u.HideSDChart, Tiles: !u.HideSDTiles}),
+	}
+	if res.Smoother != nil {
+		data.Smoother = smootherLines(res.Smoother)
 	}
 	data.SLSend = pg.SLReady
 	data.Withings = pg.Withings

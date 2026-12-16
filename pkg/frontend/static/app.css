@@ -399,6 +399,10 @@ form.measure.card > * + * { margin-top: 0; }
 .grid-line { stroke: var(--line); stroke-width: 1; }
 .series { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .series.dashed { stroke-dasharray: 2 5; }
+.band { stroke: none; fill-opacity: .16; }
+.band.s0 { fill: var(--s0); } .band.s1 { fill: var(--s1); } .band.s2 { fill: var(--s2); } .band.s3 { fill: var(--s3); }
+.band.s4 { fill: var(--s4); } .band.s5 { fill: var(--s5); } .band.s6 { fill: var(--s6); } .band.s7 { fill: var(--s7); }
+.tile-sd { font-weight: 400; opacity: .8; }
 .marker { fill: var(--chart); stroke: var(--surface); stroke-width: 2; }
 .axis-line { stroke: var(--line); stroke-width: 1; }
 .axis-line.s0, .axis-line.s1, .axis-line.s2, .axis-line.s3, .axis-line.s4, .axis-line.s5, .axis-line.s6, .axis-line.s7 { stroke-width: 2; }

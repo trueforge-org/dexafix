@@ -210,6 +210,16 @@ Compute (in `estimate.go`) uses the smoother like this when `Options.Kalman` is 
 5. On a scan day the four values are the model's. They keep `origin: dexa`, and `scan` has what the scan
    said. `corrected` is set when at least one scan went into the model.
 
+### What the page shows
+
+The Estimates page draws the standard deviation as a band around each graph and as a ± on the tiles, and each
+user chooses whether to see either (`users.hide_sd_chart` and `users.hide_sd_tiles`, migration 11, saved by
+`POST /internal/v1/users/{id}/estimates/uncertainty`; both shown until hidden). The menu is offered only when the
+newest day has a standard deviation. On a scan day the chart marks the scan at the scan's own value
+(`scan`), not at the model's. The band is clipped to the plot. The Calibrations card still lists the factors, as
+information, and adds a line per scale with its bias against DEXA in points of body fat % and the noise of one
+reading. See [Estimates](../user/03-estimates.md#estimate-uncertainty).
+
 ### What the API returns
 
 `GET /api/v1/users/{id}/estimates` adds, only with the setting on: per value `sd` (kg, points for the body

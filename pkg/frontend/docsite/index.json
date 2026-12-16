@@ -207,6 +207,11 @@
               "level": 3
             },
             {
+              "id": "estimate-uncertainty",
+              "title": "Uncertainty",
+              "level": 3
+            },
+            {
               "id": "estimate-columns",
               "title": "Columns",
               "level": 3
@@ -808,6 +813,11 @@
           "title": "JSON API",
           "toc": [
             {
+              "id": "api-estimates-smoother",
+              "title": "Estimates with the Kalman smoother",
+              "level": 2
+            },
+            {
               "id": "authentication",
               "title": "Authentication",
               "level": 2
@@ -1367,6 +1377,11 @@
               "level": 2
             },
             {
+              "id": "what-the-page-shows",
+              "title": "What the page shows",
+              "level": 3
+            },
+            {
               "id": "what-the-api-returns",
               "title": "What the API returns",
               "level": 3
@@ -1412,6 +1427,7 @@
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
@@ -1445,6 +1461,7 @@
     "estimate-graphs": "user/estimates",
     "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
+    "estimate-uncertainty": "user/estimates",
     "general-page": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",

@@ -32,6 +32,8 @@ type userRow struct {
 	MethodRanking            string    `bun:"method_ranking"`
 	HiddenColumns            string    `bun:"hidden_columns"`
 	ChartFields              string    `bun:"chart_fields"`
+	HideSDChart              bool      `bun:"hide_sd_chart"`
+	HideSDTiles              bool      `bun:"hide_sd_tiles"`
 	StrengthLevelAuto        bool      `bun:"strengthlevel_auto"`
 	StrengthLevelBulk        bool      `bun:"strengthlevel_bulk"`
 	WithingsAutoAllowed      bool      `bun:"withings_auto_allowed"`
@@ -79,6 +81,8 @@ func (r *userRow) toModel() models.User {
 		MethodRanking:            models.NormalizeRanking(keys),
 		HiddenColumns:            hidden,
 		ChartFields:              charts,
+		HideSDChart:              r.HideSDChart,
+		HideSDTiles:              r.HideSDTiles,
 		StrengthLevelAuto:        r.StrengthLevelAuto,
 		StrengthLevelBulk:        r.StrengthLevelBulk,
 		WithingsAutoAllowed:      r.WithingsAutoAllowed,

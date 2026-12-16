@@ -449,6 +449,22 @@ func (s *Store) UpdateUserChartFields(ctx context.Context, userID int64, keys []
 	return nil
 }
 
+// UpdateUserUncertaintyDisplay stores whether the user sees the band around the graphs of the
+// estimates chart and the ± on its tiles. The columns hold what is hidden.
+func (s *Store) UpdateUserUncertaintyDisplay(ctx context.Context, userID int64, chart, tiles bool) error {
+	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("hide_sd_chart = ?", !chart).
+		Set("hide_sd_tiles = ?", !tiles).
+		Where("id = ?", userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // UpdateUserHiddenColumns stores which daily table columns the user has hidden.
 func (s *Store) UpdateUserHiddenColumns(ctx context.Context, userID int64, keys []string) error {
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).

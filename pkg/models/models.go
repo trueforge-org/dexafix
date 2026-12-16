@@ -229,6 +229,10 @@ type User struct {
 	// ChartFields lists the graphs of the estimates chart. Nil means the user never chose; an empty
 	// list means they chose to show none.
 	ChartFields []string `json:"-"`
+	// HideSDChart and HideSDTiles hide the uncertainty of the estimates (which only the Kalman
+	// smoother gives): the band around the graphs and the ± on the tiles. Both are shown until the
+	// user hides them.
+	HideSDChart, HideSDTiles bool `json:"-"`
 	// StrengthLevelAuto is set by an administrator. It lets the user store their Strength Level
 	// login and sync body readings to it automatically.
 	StrengthLevelAuto bool `json:"-"`

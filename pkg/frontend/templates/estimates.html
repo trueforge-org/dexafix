@@ -50,6 +50,8 @@
   <p class="help">Factor = DEXA fat-free mass ÷ the fat-free mass reading on the scan day, not the 7-day average. Each method and mode needs its own reading that day to get a factor.</p>
   <ul class="cal-list">{{range .Cals}}<li><strong>{{.Date}}</strong> ({{.Group}}): {{range $i, $it := .Items}}{{if $i}}; {{end}}{{$it}}{{end}}</li>{{end}}</ul>
   {{else}}<p class="help">None: values are shown uncorrected. A calibration needs a reading on the same day as a DEXA scan, for each method and mode.</p>{{end}}
+  {{if .Smoother}}<p class="help">{{index .Smoother 0}}</p>
+  <ul class="cal-list">{{range slice .Smoother 1}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </section>
 {{end}}
 
@@ -58,7 +60,7 @@
   {{if .Tiles}}<div class="tiles">
     {{range .Tiles}}<div class="tile">
       <div class="tile-label">{{.Label}}</div>
-      <div class="tile-value">{{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}</div>
+      <div class="tile-value">{{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}{{if .PlusMinus}} <small class="tile-sd" title="One standard deviation: the true value is within it about two days in three">± {{.PlusMinus}}</small>{{end}}</div>
       {{if .Arrow}}<div class="tile-delta"><span aria-hidden="true">{{.Arrow}}</span> {{.Delta}}</div>{{end}}
       <div class="tile-origin">{{.Origin}}</div>
     </div>{{end}}
@@ -73,6 +75,15 @@
           <noscript><button type="submit">Save</button></noscript>
         </form>
       </details>{{help "estimate-graphs"}}
+      {{if .HasSD}}<details class="columns graphs"><summary>Uncertainty</summary>
+        <form method="post" action="{{.UncertaintyAction}}" hx-post="{{.UncertaintyAction}}" hx-trigger="change" hx-target="#overview" hx-select="#overview" hx-swap="outerHTML">
+          <input type="hidden" name="range" value="{{.RangeKey}}">
+          <label class="check"><input type="checkbox" name="chart" value="1"{{if .SDChart}} checked{{end}}> Band around the graphs</label>
+          <label class="check"><input type="checkbox" name="tiles" value="1"{{if .SDTiles}} checked{{end}}> ± on the tiles</label>
+          <small class="help">One standard deviation. Saved for you.</small>
+          <noscript><button type="submit">Save</button></noscript>
+        </form>
+      </details>{{help "estimate-uncertainty"}}{{end}}
       <div class="pills" role="group" aria-label="Time range" hx-target="#estimates-data" hx-select="#estimates-data" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}{{help "estimate-range"}}</div>
     </div>
     {{with .Chart}}
@@ -87,6 +98,7 @@
         {{end}}
         {{range .XTicks}}<text x="{{.X}}" y="{{$c.XLabelY}}" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}
         {{range .Series}}{{$s := .}}
+        {{if .Band}}<path class="band {{.Class}}" d="{{.Band}}"/>{{end}}
         {{if .Dashed}}<path class="series dashed {{.Class}}" d="{{.Dashed}}"/>{{end}}
         {{if .Solid}}<path class="series {{.Class}}" d="{{.Solid}}"/>{{end}}
         {{range .Markers}}<circle class="marker {{$s.Class}}" cx="{{.X}}" cy="{{.Y}}" r="5"/>{{end}}

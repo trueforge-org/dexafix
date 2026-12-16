@@ -167,6 +167,15 @@ func (c *Client) SaveChartFields(ctx context.Context, userID int64, fields []str
 	}{fields}, nil)
 }
 
+// SaveUncertaintyDisplay stores whether the user sees the band around the graphs of the estimates
+// chart and the ± on its tiles.
+func (c *Client) SaveUncertaintyDisplay(ctx context.Context, userID int64, chart, tiles bool) error {
+	return c.Post(ctx, userPath(userID, "/estimates/uncertainty"), struct {
+		Chart bool `json:"chart"`
+		Tiles bool `json:"tiles"`
+	}{chart, tiles}, nil)
+}
+
 // SaveHiddenColumns stores which columns of the daily table are hidden.
 func (c *Client) SaveHiddenColumns(ctx context.Context, userID int64, hidden []string) error {
 	return c.Post(ctx, userPath(userID, "/estimates/columns"), struct {

@@ -239,7 +239,7 @@ Off by default. When it is on, the estimates of the fat-free mass (and the fat m
 What you will see after turning it on, for every user:
 
 - The values of the fat-free mass, fat mass, body fat % and lean mass change. On a day with a scan they are the model's best value, not the scan's own: a scan is a measurement with an error of about one point of body fat %. The scan's own value stays in the API (`scan`) and in the tooltip.
-- The API gives each of those values a standard deviation (`sd`).
+- The API gives each of those values a standard deviation (`sd`). The Estimates page can draw it as a band around the graphs and show it on the tiles; each person turns that on or off for themselves (see [Uncertainty](../user/03-estimates.md#estimate-uncertainty)). Both are on until someone turns them off.
 - The Calibrations list is still shown, but it is only information now: the model does not use the factors.
 
 How it works with the rest:

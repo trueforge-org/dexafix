@@ -261,6 +261,14 @@ the fat-free mass, since the bone mass is taken from the scans as exact. Other v
 <li>On a scan day the four values are the model's. They keep <code>origin: dexa</code>, and <code>scan</code> has what the scan
 said. <code>corrected</code> is set when at least one scan went into the model.</li>
 </ol>
+<h3 id="what-the-page-shows">What the page shows</h3>
+<p>The Estimates page draws the standard deviation as a band around each graph and as a ± on the tiles, and each
+user chooses whether to see either (<code>users.hide_sd_chart</code> and <code>users.hide_sd_tiles</code>, migration 11, saved by
+<code>POST /internal/v1/users/{id}/estimates/uncertainty</code>; both shown until hidden). The menu is offered only when the
+newest day has a standard deviation. On a scan day the chart marks the scan at the scan's own value
+(<code>scan</code>), not at the model's. The band is clipped to the plot. The Calibrations card still lists the factors, as
+information, and adds a line per scale with its bias against DEXA in points of body fat % and the noise of one
+reading. See <a href="/docs/user/estimates#estimate-uncertainty">Estimates</a>.</p>
 <h3 id="what-the-api-returns">What the API returns</h3>
 <p><code>GET /api/v1/users/{id}/estimates</code> adds, only with the setting on: per value <code>sd</code> (kg, points for the body
 fat %, as the value) on the four values, <code>scan</code> on a scan day, and one <code>smoother</code> object with the number of

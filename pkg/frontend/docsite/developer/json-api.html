@@ -154,6 +154,24 @@ curl -s -X POST localhost:8080/api/v1/users/$DEXAFIX_USER/scale-readings \
 curl -s -H &quot;Authorization: Bearer $DEXAFIX_TOKEN&quot; \
   localhost:8080/api/v1/users/$DEXAFIX_USER/estimates
 </code></pre>
+<h2 id="api-estimates-smoother">Estimates with the Kalman smoother</h2>
+<p>When the administrator turned on the <a href="/docs/developer/kalman-smoother">Kalman smoother</a>, <code>GET /users/{id}/estimates</code> adds
+three things. Without it none of them is sent, and nothing else about the answer changes.</p>
+<ul>
+<li><strong><code>sd</code></strong> on a day's <code>fat_free_mass_kg</code>, <code>fat_mass_kg</code>, <code>fat_ratio_pct</code> and <code>lean_mass_kg</code>: the standard
+deviation of the value, in the unit of the value (points for the body fat %). About two days in three the true
+value is within one <code>sd</code> of <code>value</code>. Other values have none.</li>
+<li><strong><code>scan</code></strong> on those four values on a day with a DEXA scan: what the scan itself said. The <code>value</code> is the
+model's best value for that day, which is near the scan but not the scan, and <code>origin</code> is still <code>dexa</code>. The
+weight, bone mass and the other values of the scan are the scan's own and have no <code>scan</code>.</li>
+<li><strong><code>smoother</code></strong> beside <code>days</code> and <code>calibrations</code>: <code>iterations</code> (fitting rounds), <code>scans</code> (scans that were
+observations), <code>share_drift</code>, <code>bias_drift</code> and <code>dexa_noise</code> (standard deviations, as a fat-free share: 0.01 is one
+point of body fat %), and per scale <code>groups[]</code> with <code>method</code>, <code>athlete_mode</code>, <code>readings</code>, <code>noise</code>, and <code>bias</code> and
+<code>bias_sd</code> on the last day. A scale that reads body fat 2.7 points too low has a <code>bias</code> of +0.027. The <code>calibrations</code>
+are still returned, but only as information.</li>
+</ul>
+<pre><code class="language-json">{&quot;date&quot;: &quot;2026-03-01T00:00:00Z&quot;, &quot;values&quot;: {&quot;fat_ratio_pct&quot;: {&quot;value&quot;: 21.4, &quot;origin&quot;: &quot;dexa&quot;, &quot;sd&quot;: 0.52, &quot;scan&quot;: 22.1}}}
+</code></pre>
 <h2 id="authentication">Authentication</h2>
 <p>Send one of these with each request:</p>
 <ul>

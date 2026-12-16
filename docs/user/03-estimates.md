@@ -123,6 +123,8 @@ If DEXA weighs 2 kg more than the scale at the same fat-free share (82 % of 82 k
 
 The *Calibrations in use* card on the estimates page lists each scan's factors per method and mode (for example *Fat-free mass ×1.025*). If it says none, add scale readings on the day of a DEXA scan.
 
+If your administrator turned on the [Kalman smoother](../developer/11-kalman-smoother.md), the fat-free mass is not calculated with these factors but with one model of your own readings and scans, which still uses DEXA to correct the scale. The factors are then only shown for information, and the card says what the model found for each scale: how much it reads above or below DEXA, and how much one reading varies from day to day. On a scan day the estimate is the model's best value, not the scan itself: a scan is a measurement with an error of about one point of body fat %, so the day shows a value close to the scan, with the scan's own value in the tooltip and the table cell. See [Uncertainty](#estimate-uncertainty).
+
 ## Range and columns {#estimate-range}
 
 - **Range:** 30 days, 90 days (default), 1 year or all time. It applies to both the chart and the daily table. Query parameter `range` with the values `30`, `90`, `365` or `all`.
@@ -137,6 +139,17 @@ The *Graphs* menu above the chart picks which estimated fields are drawn, up to 
 - **Colours.** Each graph has a fixed colour slot, given in the order of the fields in the table, and an axis that carries one graph has a line in that colour. With two or more graphs a legend names each graph, its unit and its axis.
 - **Hover.** The tooltip of a day lists every graph that has a value that day, with how it was found (DEXA, interpolated, held or corrected).
 - **Not enough data.** A graph with fewer than two days of data in the range is left out, and a note says which.
+
+### Uncertainty {#estimate-uncertainty}
+
+Only with the Kalman smoother: the estimates of the fat-free mass, fat mass, body fat % and lean mass come with a standard deviation, which is how far off the value is likely to be. About two days in three the true value is within one standard deviation of the estimate. It is smallest around a DEXA scan and grows the further a day is from one, and on days without a reading. It is **not** a promise: it assumes that the scale's error is a constant that drifts slowly, and it is too small when the scale's error depends on how much lean mass you have (see [the limits](../developer/11-kalman-smoother.md#kalman-limits)).
+
+The *Uncertainty* menu above the chart, which only appears when the estimates have a standard deviation, has two choices, both on until you turn them off and remembered per account:
+
+- **Band around the graphs:** a lightly shaded band of one standard deviation around each graph that has one. The tooltip then shows the value as `value ± deviation`.
+- **± on the tiles:** the deviation next to the value in the tiles above the chart.
+
+The daily table always has the deviation in the tooltip of a cell, and the scan's own value on a scan day.
 
 ### Columns {#estimate-columns}
 

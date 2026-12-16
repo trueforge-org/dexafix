@@ -36,6 +36,10 @@ type profileExport struct {
 		MethodRanking  []string `json:"method_ranking"`
 		HiddenColumns  []string `json:"hidden_columns"`
 		ChartFields    []string `json:"chart_fields"`
+		// UncertaintyChart and UncertaintyTiles say whether the user sees the band around the graphs
+		// and the ± on the tiles of the estimates (only the Kalman smoother gives an uncertainty).
+		UncertaintyChart bool `json:"uncertainty_chart"`
+		UncertaintyTiles bool `json:"uncertainty_tiles"`
 	} `json:"settings"`
 	// Permissions are granted by an administrator.
 	Permissions struct {
@@ -113,6 +117,7 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 	e.Settings.AthleteDefault, e.Settings.MethodRanking = u.AthleteDefault, orEmpty(u.MethodRanking)
 	e.Settings.HiddenColumns = orEmpty(u.HiddenColumns)
 	e.Settings.ChartFields = orEmpty(u.ChartFields)
+	e.Settings.UncertaintyChart, e.Settings.UncertaintyTiles = !u.HideSDChart, !u.HideSDTiles
 	e.Permissions.StrengthLevelSync, e.Permissions.StrengthLevelBulkSync = u.StrengthLevelAuto, u.StrengthLevelBulk
 
 	ids, err := s.store.ListUserIdentities(ctx, u.ID)

@@ -16,6 +16,7 @@ func (s *Backend) internalSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/pages/estimates", s.internalUser(s.internalEstimatesPage))
 	mux.HandleFunc("POST "+p+"/estimates/columns", s.internalUser(s.internalColumnsSave))
 	mux.HandleFunc("POST "+p+"/estimates/charts", s.internalUser(s.internalChartsSave))
+	mux.HandleFunc("POST "+p+"/estimates/uncertainty", s.internalUser(s.internalUncertaintySave))
 	mux.HandleFunc("GET "+p+"/pages/settings", s.internalUser(s.internalSettingsPage))
 	mux.HandleFunc("POST "+p+"/settings", s.internalUser(s.internalSettingsSave))
 	mux.HandleFunc("GET "+p+"/export/profile", s.internalUser(s.internalExportProfile))
@@ -91,6 +92,23 @@ func (s *Backend) internalChartsSave(w http.ResponseWriter, r *http.Request, u m
 		}
 	}
 	if err := s.store.UpdateUserChartFields(r.Context(), u.ID, fields); err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusNoContent, nil)
+}
+
+// internalUncertaintySave remembers whether the user sees the band around the graphs of the
+// estimates chart and the ± on its tiles.
+func (s *Backend) internalUncertaintySave(w http.ResponseWriter, r *http.Request, u models.User) {
+	var in struct {
+		Chart bool `json:"chart"`
+		Tiles bool `json:"tiles"`
+	}
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	if err := s.store.UpdateUserUncertaintyDisplay(r.Context(), u.ID, in.Chart, in.Tiles); err != nil {
 		internalError(w, err)
 		return
 	}

@@ -55,6 +55,7 @@ var callsThatNeedTheBackend = []pageCall{
 	{"the Withings details", "GET", "/u/1/withings-details", nil},
 	{"switching the automatic send to Strength Level", "POST", "/u/1/strengthlevel/push", v("enabled", "1")},
 	{"saving the graphs", "POST", "/u/1/estimates/charts", v("chart", "weight_kg")},
+	{"saving the uncertainty options", "POST", "/u/1/estimates/uncertainty", v("chart", "1")},
 	{"the Admin page", "GET", "/admin", nil},
 	{"allowing the daily Withings sync", "POST", "/admin/users/2/withings-auto", v("enabled", "1")},
 	{"allowing the Withings details", "POST", "/admin/users/2/withings-verbose", v("enabled", "1")},

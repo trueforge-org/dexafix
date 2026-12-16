@@ -17,6 +17,8 @@ type SessionUser struct {
 	models.User
 	HiddenColumns     []string `json:"hidden_columns"`
 	ChartFields       []string `json:"chart_fields"`
+	HideSDChart       bool     `json:"hide_sd_chart"`
+	HideSDTiles       bool     `json:"hide_sd_tiles"`
 	StrengthLevelAuto bool     `json:"strength_level_auto"`
 	StrengthLevelBulk bool     `json:"strength_level_bulk"`
 	DataVersion       int64    `json:"data_version"`
@@ -28,7 +30,7 @@ type SessionUser struct {
 // NewSessionUser copies a user for the wire.
 func NewSessionUser(u models.User) SessionUser {
 	return SessionUser{User: u, HiddenColumns: u.HiddenColumns, ChartFields: u.ChartFields, StrengthLevelAuto: u.StrengthLevelAuto,
-		StrengthLevelBulk: u.StrengthLevelBulk, DataVersion: u.DataVersion,
+		HideSDChart: u.HideSDChart, HideSDTiles: u.HideSDTiles, StrengthLevelBulk: u.StrengthLevelBulk, DataVersion: u.DataVersion,
 		WithingsDetails: u.WithingsVerboseAllowed && u.WithingsVerbose}
 }
 
@@ -37,6 +39,7 @@ func (s SessionUser) Model() models.User {
 	u := s.User
 	u.HiddenColumns, u.ChartFields, u.StrengthLevelAuto, u.StrengthLevelBulk, u.DataVersion =
 		s.HiddenColumns, s.ChartFields, s.StrengthLevelAuto, s.StrengthLevelBulk, s.DataVersion
+	u.HideSDChart, u.HideSDTiles = s.HideSDChart, s.HideSDTiles
 	u.WithingsVerboseAllowed, u.WithingsVerbose = s.WithingsDetails, s.WithingsDetails
 	return u
 }

@@ -98,6 +98,27 @@ curl -s -H "Authorization: Bearer $DEXAFIX_TOKEN" \
   localhost:8080/api/v1/users/$DEXAFIX_USER/estimates
 ```
 
+## Estimates with the Kalman smoother {#api-estimates-smoother}
+
+When the administrator turned on the [Kalman smoother](11-kalman-smoother.md), `GET /users/{id}/estimates` adds
+three things. Without it none of them is sent, and nothing else about the answer changes.
+
+- **`sd`** on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
+  deviation of the value, in the unit of the value (points for the body fat %). About two days in three the true
+  value is within one `sd` of `value`. Other values have none.
+- **`scan`** on those four values on a day with a DEXA scan: what the scan itself said. The `value` is the
+  model's best value for that day, which is near the scan but not the scan, and `origin` is still `dexa`. The
+  weight, bone mass and the other values of the scan are the scan's own and have no `scan`.
+- **`smoother`** beside `days` and `calibrations`: `iterations` (fitting rounds), `scans` (scans that were
+  observations), `share_drift`, `bias_drift` and `dexa_noise` (standard deviations, as a fat-free share: 0.01 is one
+  point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `readings`, `noise`, and `bias` and
+  `bias_sd` on the last day. A scale that reads body fat 2.7 points too low has a `bias` of +0.027. The `calibrations`
+  are still returned, but only as information.
+
+```json
+{"date": "2026-03-01T00:00:00Z", "values": {"fat_ratio_pct": {"value": 21.4, "origin": "dexa", "sd": 0.52, "scan": 22.1}}}
+```
+
 ## Authentication
 
 Send one of these with each request:

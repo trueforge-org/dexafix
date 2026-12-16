@@ -61,6 +61,7 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
+	mux.HandleFunc("POST /u/{id}/estimates/uncertainty", s.user(s.uncertaintySave))
 	mux.HandleFunc("GET /u/{id}/settings", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
 		s.settingsPage(w, r, u, "", flashParam(r), http.StatusOK)
 	}))
@@ -132,6 +133,7 @@ type pageData struct {
 	EstColumns  []estColumn // every column, for the picker
 	EstRows     []estRow
 	Cals        []calRow
+	Smoother    []string      // what the Kalman smoother learned, one line each; empty when it is off
 	Overview    *overviewView // summary above the estimates table, nil without data
 	Pager       *pager        // scale page: links to older readings
 

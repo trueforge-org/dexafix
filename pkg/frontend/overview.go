@@ -73,7 +73,15 @@ type overviewView struct {
 	ChartsAction string // where the graph picker posts
 	RangeKey     string // the range the picker returns to
 	MaxGraphs    int
+	// HasSD says the estimates carry a standard deviation (the Kalman smoother is on), so that the
+	// uncertainty options are offered; SDChart and SDTiles are what the user chose to see.
+	HasSD             bool
+	SDChart, SDTiles  bool
+	UncertaintyAction string // where the uncertainty options post
 }
+
+// uncertaintyView is what a user chose to see of the uncertainty of the estimates.
+type uncertaintyView struct{ Chart, Tiles bool }
 
 type tileView struct {
 	Label  string
@@ -82,6 +90,8 @@ type tileView struct {
 	Origin string
 	Arrow  string // empty when there is nothing to compare with
 	Delta  string
+	// PlusMinus is the standard deviation of the value, empty when it has none or the user hides it.
+	PlusMinus string
 }
 
 // chartOption is a range link above the chart.
@@ -133,6 +143,7 @@ type axisView struct {
 type seriesView struct {
 	Class         string // s0, s1, ...: the colour slot
 	Solid, Dashed string // SVG path data
+	Band          string // SVG path data of the band of one standard deviation, empty when it is not drawn
 	Markers       []chartMark
 }
 
@@ -229,15 +240,27 @@ func chartSelection(saved []string) []estimate.Field {
 // buildOverview summarises a result for the saved graph choice and the given range. An unknown
 // range falls back to the default, and nil is returned when there is nothing to summarise.
 func buildOverview(res estimate.Result, userID int64, saved []string, rng string) *overviewView {
+	return buildOverviewWith(res, userID, saved, rng, uncertaintyView{Chart: true, Tiles: true})
+}
+
+// buildOverviewWith is buildOverview for a user who chose what to see of the uncertainty.
+func buildOverviewWith(res estimate.Result, userID int64, saved []string, rng string, show uncertaintyView) *overviewView {
 	if len(res.Days) == 0 {
 		return nil
 	}
 	window := selectedRange(rng)
 	fields := chartSelection(saved)
 
-	ov := &overviewView{ChartsAction: userPath(userID, "estimates/charts"), RangeKey: window.Key, MaxGraphs: maxChartFields}
+	ov := &overviewView{ChartsAction: userPath(userID, "estimates/charts"), RangeKey: window.Key, MaxGraphs: maxChartFields,
+		UncertaintyAction: userPath(userID, "estimates/uncertainty"), SDChart: show.Chart, SDTiles: show.Tiles}
+	for _, v := range res.Days[0].Values {
+		ov.HasSD = ov.HasSD || v.SD != nil
+	}
 	for _, key := range tileFields {
 		if t, ok := buildTile(res.Days, fieldOrDefault(key)); ok {
+			if !show.Tiles {
+				t.PlusMinus = ""
+			}
 			ov.Tiles = append(ov.Tiles, t)
 		}
 	}
@@ -265,7 +288,7 @@ func buildOverview(res estimate.Result, userID int64, saved []string, rng string
 			thin = append(thin, strings.ToLower(f.Label))
 			continue
 		}
-		plots = append(plots, plot{field: f, points: pts, class: fmt.Sprintf("s%d", i)})
+		plots = append(plots, plot{field: f, points: pts, class: fmt.Sprintf("s%d", i), band: show.Chart})
 	}
 	if len(plots) == 0 {
 		ov.Note = fmt.Sprintf("Not enough %s data in this range to draw a trend.", strings.Join(thin, ", "))
@@ -300,6 +323,9 @@ func buildTile(days []estimate.DayEstimate, f estimate.Field) (tileView, bool) {
 			continue
 		}
 		t := tileView{Label: f.Label, Value: fmt.Sprintf("%.1f", v.V), Unit: f.Unit, Origin: tileOrigin(v)}
+		if v.SD != nil {
+			t.PlusMinus = fmt.Sprintf("%.2f", *v.SD)
+		}
 		if prev, age, ok := valueAround(days[i+1:], d.Date, f.Key); ok {
 			t.Arrow, t.Delta = describeDelta(v.V-prev, f.Unit, age)
 		}
@@ -384,6 +410,7 @@ type plot struct {
 	field  estimate.Field
 	points []chartPoint
 	class  string
+	band   bool // draw the standard deviation as a band, and say it in the tooltip
 }
 
 // axisGroup is the series that share one y-axis: those with the same unit. A field without a unit
@@ -517,12 +544,19 @@ func buildChart(plots []plot, rangeDesc string) (*chartView, string) {
 		sv := &c.Series[i]
 		sv.Class = p.class
 		sv.Solid, sv.Dashed = linePaths(p.points, xOf, yOfs[i])
+		if p.band {
+			sv.Band = bandPath(p.points, xOf, yOfs[i])
+		}
 		c.HasDashed = c.HasDashed || sv.Dashed != ""
 		lo, hi := p.points[0].value.V, p.points[0].value.V
 		for _, pt := range p.points {
 			lo, hi = math.Min(lo, pt.value.V), math.Max(hi, pt.value.V)
 			if pt.value.Origin == estimate.OriginDexa {
-				sv.Markers = append(sv.Markers, chartMark{xOf(pt.date), yOfs[i](pt.value.V)})
+				at := pt.value.V
+				if pt.value.Scan != nil { // the Kalman smoother's value is not the scan's: mark the scan
+					at = *pt.value.Scan
+				}
+				sv.Markers = append(sv.Markers, chartMark{xOf(pt.date), yOfs[i](at)})
 			}
 		}
 		c.HasMarkers = c.HasMarkers || len(sv.Markers) > 0
@@ -597,6 +631,42 @@ func linePaths(pts []chartPoint, xOf func(time.Time) float64, yOf func(float64) 
 	return sb.String(), db.String()
 }
 
+// bandPath draws the band of one standard deviation around a series: for every run of consecutive
+// days that have one, a closed shape along the upper edge and back along the lower. The edges are
+// kept inside the plot.
+func bandPath(pts []chartPoint, xOf func(time.Time) float64, yOf func(float64) float64) string {
+	var sb strings.Builder
+	clamp := func(y float64) float64 { return math.Min(math.Max(y, chartTop), chartBottom) }
+	flush := func(run []chartPoint) {
+		if len(run) < 2 {
+			return
+		}
+		for i, p := range run {
+			cmd := "L"
+			if i == 0 {
+				cmd = "M"
+			}
+			fmt.Fprintf(&sb, "%s%.1f %.1f", cmd, xOf(p.date), clamp(yOf(p.value.V+*p.value.SD)))
+		}
+		for i := len(run) - 1; i >= 0; i-- {
+			fmt.Fprintf(&sb, "L%.1f %.1f", xOf(run[i].date), clamp(yOf(run[i].value.V-*run[i].value.SD)))
+		}
+		sb.WriteString("Z")
+	}
+	var run []chartPoint
+	for _, p := range pts {
+		if p.value.SD == nil || (len(run) > 0 && daysBetween(run[len(run)-1].date, p.date) != 1) {
+			flush(run)
+			run = run[:0]
+		}
+		if p.value.SD != nil {
+			run = append(run, p)
+		}
+	}
+	flush(run)
+	return sb.String()
+}
+
 func isFilled(v estimate.Value) bool {
 	return v.Origin == estimate.OriginInterpolated || v.Origin == estimate.OriginHeld
 }
@@ -648,7 +718,11 @@ func buildHits(plots []plot, c *chartView, xOf func(time.Time) float64, yOfs []f
 			y := yOfs[s](v.V)
 			sumY += y
 			h.Dots = append(h.Dots, hitDot{Y: y, Class: p.class})
-			values = append(values, strings.TrimSpace(fmt.Sprintf("%.2f %s", v.V, p.field.Unit)))
+			value := fmt.Sprintf("%.2f %s", v.V, p.field.Unit)
+			if p.band && v.SD != nil {
+				value = fmt.Sprintf("%.2f ± %.2f %s", v.V, *v.SD, p.field.Unit)
+			}
+			values = append(values, strings.TrimSpace(value))
 			rests = append(rests, tipRest(p.field.Label, v))
 			classes = append(classes, p.class)
 		}
@@ -696,6 +770,12 @@ func tipRest(label string, v estimate.Value) string {
 			s += ", "
 		}
 		s += "corrected"
+	}
+	if v.Scan != nil {
+		if s != "" {
+			s += ", "
+		}
+		s += fmt.Sprintf("scan %.2f", *v.Scan)
 	}
 	if s == "" {
 		return label

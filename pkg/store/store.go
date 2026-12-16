@@ -214,6 +214,9 @@ type Store interface {
 	// UpdateUserChartFields stores which graphs the user shows on the estimates chart. An empty list
 	// is remembered as "none", which differs from never having chosen.
 	UpdateUserChartFields(ctx context.Context, userID int64, keys []string) error
+	// UpdateUserUncertaintyDisplay stores whether the user sees the band around the graphs of the
+	// estimates chart and the ± on its tiles.
+	UpdateUserUncertaintyDisplay(ctx context.Context, userID int64, chart, tiles bool) error
 
 	// GetIntegration returns the provider data (e.g. OAuth tokens) stored for a user, or ErrNotFound.
 	GetIntegration(ctx context.Context, userID int64, provider string) ([]byte, error)

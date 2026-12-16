@@ -161,6 +161,9 @@ func faultOps() []faultOp {
 		{"UpdateUserChartFields", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserChartFields(c, f.user, []string{"a"})
 		}},
+		{"UpdateUserUncertaintyDisplay", func(c context.Context, s *Store, f faultData) error {
+			return s.UpdateUserUncertaintyDisplay(c, f.user, false, true)
+		}},
 		{"GetIntegration", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.GetIntegration(c, f.user, "withings"))
 		}},

@@ -40,6 +40,7 @@ func TestChangesAreRefusedForWhatDoesNotExistOrIsNotAllowed(t *testing.T) {
 		{"removing a sign-in provider that does not exist", func() error { return s.DeleteAuthProvider(ctx, "nothing") }, store.ErrNotFound},
 		{"hidden columns of a user that does not exist", func() error { return s.UpdateUserHiddenColumns(ctx, nobody, []string{"a"}) }, store.ErrNotFound},
 		{"chart fields of a user that does not exist", func() error { return s.UpdateUserChartFields(ctx, nobody, []string{"a"}) }, store.ErrNotFound},
+		{"uncertainty display of a user that does not exist", func() error { return s.UpdateUserUncertaintyDisplay(ctx, nobody, true, true) }, store.ErrNotFound},
 		{"automatic sync of a user that does not exist", func() error { return s.SetUserStrengthLevelAuto(ctx, nobody, true) }, store.ErrNotFound},
 		{"a password reset for a user that does not exist", func() error {
 			return s.CreatePasswordReset(ctx, "h", nobody, nil, time.Now().Add(time.Hour))
