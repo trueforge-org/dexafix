@@ -554,7 +554,9 @@ on the synthetic evening-bias world of the backtest it halves the error. Next
 to the Kalman smoother (idea 7) it still helps there (0.18 to 0.10 pp) but less,
 and on one real export it is neutral to slightly better (leave-one-out error 0.58
 to 0.52 pp); see [Covariates next to the Kalman smoother](03-estimation-details.md#covariates-and-smoother).
-It moves the latest readings most when they were taken at midday, not in the morning. Of the list below, days since an athlete-mode
+It moves the latest readings most when they were taken at midday, not in the morning. With the Forbes prior (idea 8) on as well, the
+two do not get in each other's way and mostly add up; one case where the covariates hurt is in
+[the covariates and the Forbes prior together](11-kalman-smoother.md#kalman-additions-together). Of the list below, days since an athlete-mode
 change or a Withings era are not used: that would tie this page to the Withings
 model, which is a separate topic.
 

@@ -1417,6 +1417,36 @@
               "level": 2
             },
             {
+              "id": "kalman-additions-together",
+              "title": "The covariates and the Forbes prior together",
+              "level": 2
+            },
+            {
+              "id": "where-each-one-acts",
+              "title": "Where each one acts",
+              "level": 3
+            },
+            {
+              "id": "what-each-does-to-the-estimate-alone",
+              "title": "What each does to the estimate, alone",
+              "level": 3
+            },
+            {
+              "id": "both",
+              "title": "Both",
+              "level": 3
+            },
+            {
+              "id": "on-the-one-real-export",
+              "title": "On the one real export",
+              "level": 3
+            },
+            {
+              "id": "what-to-do",
+              "title": "What to do",
+              "level": 3
+            },
+            {
               "id": "kalman-limits",
               "title": "Limits",
               "level": 2
@@ -1491,6 +1521,7 @@
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",
+    "kalman-additions-together": "developer/kalman-smoother",
     "kalman-backtest": "developer/kalman-smoother",
     "kalman-em": "developer/kalman-smoother",
     "kalman-forbes": "developer/kalman-smoother",

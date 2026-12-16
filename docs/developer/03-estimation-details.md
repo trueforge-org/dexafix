@@ -235,6 +235,11 @@ What this says:
 Recommendation: keep the setting, off by default. It is not needed with the smoother for the level
 (the scans anchor it); it helps most for readings taken at other hours than the morning.
 
+How it behaves next to the [Forbes prior](#forbes-prior), alone and together, is measured in
+[The covariates and the Forbes prior together](11-kalman-smoother.md#kalman-additions-together). In short: they act on
+different things (the readings, and the smoother's prediction between days) and can both be on; on the real export both
+together were better than the plain smoother in all four error measures.
+
 ## Forbes prior {#forbes-prior}
 
 An optional setting of the Kalman smoother (`estimates.forbes_prior`, off by default; `Options.Forbes`). It makes the smoother predict a weight change as

@@ -487,6 +487,317 @@ uses), <code>TestForbesSmootherAndEMSumsMatchTheWholeHistoryPosterior</code>.</l
 second scan while the weight changes steadily, no change while it is steady, a tie on one real export, and a few cases a little worse. Left out after trying
 them: extra process noise for the rule's own error, a cap on the fraction, the fraction averaged over the uncertainty of the share, and a strength above 1
 (the fit reached 1 on a bulk and cut and on a trained cut, so one may help).</p>
+<h2 id="kalman-additions-together">The covariates and the Forbes prior together</h2>
+<p>Two administrator's settings sit on the smoother and are off by default: the
+<a href="/docs/developer/estimation-details#covariates-and-smoother">covariates</a> (idea 9) and the <a href="#kalman-forbes">Forbes prior</a> (idea 8).
+Each was measured alone against the plain smoother. This section is about how they relate, and what the four ways to
+switch them do: neither, covariates, Forbes, both. The numbers are from <code>pkg/estimate/backtest_cov_forbes_test.go</code>
+(December 2026; <code>go test -v -run TestBacktestCovForbes ./pkg/estimate</code>, with the export in the repository root for the
+real-data test). The synthetic worlds average 16 histories each; the real export is one person.</p>
+<h3 id="where-each-one-acts">Where each one acts</h3>
+<pre><code class="language-text">readings ─ outliers ─ covariates? ─ daily values ─┬─ the smoother's observations (the share of each day)
+                       (rewrites the readings)    └─ the day's weight ─ 28-day trend ─ Forbes? ─ the smoother's prediction between days
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>Covariates</th>
+<th>Forbes prior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What it changes</td>
+<td>The <strong>observations</strong>: each reading's fat-free mass is moved to what a reference morning reading would show</td>
+<td>The <strong>prediction</strong> between two days: how the share moves while the weight does</td>
+</tr>
+<tr>
+<td>Where in <code>Compute</code></td>
+<td>Step 1, before the daily values (<code>adjustForCovariates</code>)</td>
+<td>Inside the smoother (<code>forbes.go</code>), fed the daily weights</td>
+</tr>
+<tr>
+<td>What it reads</td>
+<td>The hour of the day, the weekend, hydration over weight, the share of the water outside the cells</td>
+<td>The daily weights, as a centred 28-day average</td>
+</tr>
+<tr>
+<td>Time scale</td>
+<td>A reading against the readings within 72 hours of it</td>
+<td>Weeks</td>
+</tr>
+<tr>
+<td>What is learned</td>
+<td>A ridge/Huber regression per scale, with at least 60 readings</td>
+<td>One strength (0 to 1) per user, by EM, starting at 0.5</td>
+</tr>
+<tr>
+<td>What it never changes</td>
+<td>The weight, and the level (the scans set it)</td>
+<td>A day on which the weight trend is flat</td>
+</tr>
+<tr>
+<td>Needs</td>
+<td>Readings at other hours, or water values, to have anything to correct</td>
+<td>A weight that changes steadily, and scans on both sides of the change</td>
+</tr>
+</tbody>
+</table></div>
+<p>They share no input. The covariates never change the weight, so the weight trend that the prior uses is the same with or
+without them. They meet in three places, all inside the smoother:</p>
+<ol>
+<li><strong>The fitted reading noise.</strong> The smoother fits one noise per scale by EM. Evening readings among morning ones look like
+noise to it. With the covariates the fitted noise of a scale fell from 1.05 to 0.45 points of body fat % in the worlds
+below that mix hours, and it did not move (0.44 to 0.44) where every reading is at the same hour. Less noise
+means every reading counts for more.</li>
+<li><strong>The strength of the prior.</strong> The strength is fitted from how the share moves on the days the weight moves, so it
+depends on what else moves the share. Water that wanders is fat-free mass and moves the share; the fit then finds
+less rule in the steps and the strength falls. See the table of the combined worlds.</li>
+<li><strong>The water.</strong> The covariates read hydration over weight against its overall median, and a change of the weight on a cut
+or bulk is also a change of the water. Whether the two then count the same thing twice was tested with 1.5 kg of
+water lost during a cut: it made no visible difference (the rows differ by 0.01 to 0.02 points from the same world with
+only wandering water). A hydration that follows the lean mass closely was a different case, below.</li>
+</ol>
+<h3 id="what-each-does-to-the-estimate-alone">What each does to the estimate, alone</h3>
+<p>Mean absolute error of the body fat % in points, after the second scan (&quot;fwd2&quot;); &quot;moves&quot; is how far the setting
+moves the body fat % of a day from the plain smoother's, on average.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>World</th>
+<th>Plain smoother</th>
+<th>Covariates</th>
+<th>Forbes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Steady body, evening readings and guests (<code>backtest_day_test.go</code>), one scan</td>
+<td>0.18</td>
+<td><strong>0.10</strong></td>
+<td>0.18</td>
+</tr>
+<tr>
+<td>Clean morning readings, weight steady (flat, recomposition, water shift)</td>
+<td>0.41 to 0.59</td>
+<td>same, moves 0.001 to 0.002</td>
+<td>same, moves up to 0.008</td>
+</tr>
+<tr>
+<td>Clean morning readings, weight moves (bulk then cut, trained cut, typical cut, scale slope 0)</td>
+<td>0.50 to 0.66</td>
+<td>same, moves 0.002</td>
+<td><strong>0.40 to 0.52</strong>, moves 0.19 to 0.21</td>
+</tr>
+<tr>
+<td>The same with a scale whose error follows the lean mass (slope −0.3), typical cut</td>
+<td>0.41</td>
+<td>0.42</td>
+<td>0.46 (worse)</td>
+</tr>
+<tr>
+<td>The same, bulk then cut and trained cut</td>
+<td>0.77 to 0.78</td>
+<td>same</td>
+<td><strong>0.59 to 0.61</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Covariates alone</strong> do what they were built for: they remove the effect of the hour of the day. With clean
+morning readings they have nothing to correct and are inert (they move the estimate by 0.002 points).</li>
+<li><strong>Forbes alone</strong> helps while the weight moves steadily and does nothing while it does not. It can be a little worse
+where a lean mass holds on a cut that the rule says would lose it (the typical cut with a scale slope of −0.3).</li>
+</ul>
+<h3 id="both">Both</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>World (mixed hours, 40 % of the days have only an evening reading)</th>
+<th>Plain smoother</th>
+<th>Covariates</th>
+<th>Forbes</th>
+<th>Both</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Typical cut, evening readings only: fwd2 / change</td>
+<td>0.51 / 0.20</td>
+<td>0.51 / 0.17</td>
+<td>0.45 / 0.18</td>
+<td><strong>0.41 / 0.12</strong></td>
+</tr>
+<tr>
+<td>Trained cut</td>
+<td>0.61 / 0.25</td>
+<td>0.67 / 0.27</td>
+<td>0.52 / 0.23</td>
+<td>0.53 / 0.22</td>
+</tr>
+<tr>
+<td>Bulk then cut</td>
+<td>0.58 / 0.41</td>
+<td>0.63 / 0.53</td>
+<td>0.50 / 0.35</td>
+<td>0.50 / 0.40</td>
+</tr>
+<tr>
+<td>Flat</td>
+<td>0.43 / 0.17</td>
+<td>0.41 / 0.11</td>
+<td>0.43 / 0.17</td>
+<td>0.41 / 0.11</td>
+</tr>
+<tr>
+<td>Same, with water that wanders (sd 0.7 kg): typical cut</td>
+<td>0.51 / 0.24</td>
+<td>0.50 / 0.20</td>
+<td>0.51 / 0.24</td>
+<td>0.49 / 0.20</td>
+</tr>
+<tr>
+<td>Same, bulk then cut</td>
+<td>0.57 / 0.41</td>
+<td>0.60 / 0.50</td>
+<td>0.55 / 0.35</td>
+<td>0.58 / 0.37</td>
+</tr>
+<tr>
+<td>Morning readings only, with wandering water and 1.5 kg lost on the cut: trained cut</td>
+<td>0.60 / 0.25</td>
+<td>0.60 / 0.25</td>
+<td>0.57 / 0.23</td>
+<td>0.57 / 0.23</td>
+</tr>
+</tbody>
+</table></div>
+<p>Read as pairs (fwd2 / change, points of body fat %). The leave-one-out error does not always follow: in the bulk and cut with evening readings it was 0.47 (plain), 0.50, 0.48 and 0.51 (both).</p>
+<ul>
+<li><strong>They do not get in each other's way.</strong> With clean data, or with morning readings, &quot;both&quot; equals the better of the two
+(the covariates are inert, the prior does its work). Where each one has something to do (a cut with mixed hours), the
+gains add up: in the typical cut the error after scan 2 falls from 0.51 to 0.41 and the error of the change between
+scans from 0.20 to 0.12, more than either alone.</li>
+<li><strong>The prior lowers the strength when the water wanders.</strong> In the typical cut the fitted strength was 0.74 without wandering
+water and 0.11 with it (0.04 with the covariates on too); in the bulk and cut, 1.00 and 0.93 (0.80 with the covariates).
+The prior then gives up most of its gain and the estimates fall back towards the plain smoother (in the typical cut, 0.51 with or
+without it). A likely reason is that it cannot tell a change of the water from a change of the body; that was not tested.</li>
+<li><strong>The covariates can hurt where the hydration follows the lean mass.</strong> In the worlds built with hydration at 0.73 of the
+lean mass, a lean mass that rises and falls (a trained cut, a bulk and cut) moves the hydration with it, and the regression
+took part of that for an effect of the hour (the likely cause; the fit itself was not inspected): the covariates alone were 0.05 to 0.06 points worse after scan 2 and the
+error of the change in the bulk and cut rose from 0.41 to 0.53. With the prior on, most of that was undone (0.50 and 0.40
+for the bulk and cut, 0.53 against 0.52 for the trained cut), (the prior moves the share with the weight trend, which may be why). This is a
+synthetic link that is stronger than a real scale's (the hydration there is measured with its own error); it shows the
+direction of the risk, not its size. The loss does not appear with morning readings only (the covariates move the
+estimate by 0.006 to 0.017 points there).</li>
+</ul>
+<h3 id="on-the-one-real-export">On the one real export</h3>
+<p>992 readings, 2,134 stored measurements, fake scans added where the export has too few. The numbers were the same for all four
+error slopes of the backtest, so one set is shown. Mean absolute error in points of body fat %.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>After scan 2</th>
+<th>After scan 3</th>
+<th>Leave one out</th>
+<th>Change between scans</th>
+<th>Fitted strength</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain smoother</td>
+<td>0.29</td>
+<td>0.29</td>
+<td>0.58</td>
+<td>0.36</td>
+<td></td>
+</tr>
+<tr>
+<td>Covariates</td>
+<td>0.27</td>
+<td>0.30</td>
+<td>0.52</td>
+<td>0.32</td>
+<td></td>
+</tr>
+<tr>
+<td>Forbes</td>
+<td>0.32</td>
+<td>0.31</td>
+<td>0.59</td>
+<td>0.31</td>
+<td>0.99</td>
+</tr>
+<tr>
+<td>Both</td>
+<td><strong>0.26</strong></td>
+<td><strong>0.28</strong></td>
+<td><strong>0.53</strong></td>
+<td><strong>0.27</strong></td>
+<td>0.95</td>
+</tr>
+</tbody>
+</table></div>
+<p>How far each moves the estimate on the 1,387 days (with minus without; all the real scans):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>Fat-free mass, mean (largest)</th>
+<th>Body fat %, mean (largest)</th>
+<th>Last 14 days, fat-free mass / body fat %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Covariates</td>
+<td>+0.025 kg (0.23)</td>
+<td>−0.034 pp (0.32)</td>
+<td>+0.125 kg / −0.166 pp</td>
+</tr>
+<tr>
+<td>Forbes</td>
+<td>+0.060 kg (0.32)</td>
+<td>−0.095 pp (0.49)</td>
+<td>−0.032 kg / +0.042 pp</td>
+</tr>
+<tr>
+<td>Both</td>
+<td>+0.083 kg (0.33)</td>
+<td>−0.126 pp (0.48)</td>
+<td>+0.096 kg / −0.127 pp</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>On this person's readings the two <strong>add up</strong>: the shifts of &quot;both&quot; are the sum of the two shifts (+0.025 + 0.060 = +0.085
+kg against +0.083; −0.034 − 0.095 = −0.129 pp against −0.126).</li>
+<li>Each is mixed alone: the covariates are better in three columns and 0.01 worse in one; the prior is 0.01 to 0.03 worse in
+three columns and better for the change. Both together are better than the plain smoother in all four columns. This is one
+person with fake scans, so it is a sign and not a proof.</li>
+<li>The latest days move mostly because the covariates move readings taken around noon to the morning; the prior moves them by
+−0.03 kg on average.</li>
+<li>The strength found was close to 1 (0.99 and 0.95 with the fake scans, 0.98 and 0.94 with the real scans only). The fit cannot say
+why, and one person is one person.</li>
+</ul>
+<h3 id="what-to-do">What to do</h3>
+<ul>
+<li><strong>Covariates alone</strong>: worth it when readings are taken at different hours of the day. They change nothing for someone who
+always weighs in the morning.</li>
+<li><strong>Forbes alone</strong>: worth it for someone whose weight changes steadily over weeks and who has scans on both sides of
+the change. It does nothing with a steady weight.</li>
+<li><strong>Both</strong>: they act on different things and can both be on. With clean data and with mixed hours the gains add up. When
+the water wanders the prior's strength falls and its gain shrinks (in the bulk and cut 0.55 / 0.35 alone, 0.58 / 0.37 with the
+covariates on). The risk found is the covariates'
+and not the combination's: a hydration that follows the lean mass closely can make them read a real change of the lean
+mass as an effect of the water. Check the Estimates page for a change of the fat-free mass that follows the hydration
+after turning them on.</li>
+<li>What was <strong>not</strong> tested: more than one real person, a real export with many more water values, a second scale, a strength
+above 1 and the covariates with a fit on fewer than 60 readings.</li>
+</ul>
 <h2 id="kalman-limits">Limits</h2>
 <ul>
 <li><strong>An additive bias only.</strong> The error of a scale is modelled as a constant that drifts, in the unit of
