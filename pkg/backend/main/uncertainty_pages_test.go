@@ -23,9 +23,15 @@ func TestTheEstimatesPageShowsTheUncertaintyOfTheSmootherAndRemembersWhatTheUser
 		t.Fatal("the uncertainty is offered without the Kalman smoother")
 	}
 
+	if p := page(); !strings.Contains(p, "None: values are shown uncorrected") {
+		t.Fatal("without the smoother the calibrations are listed")
+	}
 	post(t, c, ts.URL+"/admin/server", url.Values{"kalman_smoother": {"1"}})
 	p := page()
-	for _, want := range []string{"Uncertainty</summary>", `name="chart" value="1" checked`, `name="tiles" value="1" checked`, `class="band s0"`, `class="tile-sd"`, "The Kalman smoother is on (0 scans", "reads body fat"} {
+	if strings.Contains(p, "None: values are shown uncorrected") || strings.Contains(p, "Factor = DEXA") {
+		t.Error("with the smoother the factors are not used and not listed")
+	}
+	for _, want := range []string{"Uncertainty</summary>", `name="chart" value="1" checked`, `name="tiles" value="1" checked`, `class="band s0"`, `class="tile-sd"`, "The Kalman smoother is on (0 scans", "reads the fat-free share of the weight", "has the same ± in kilograms"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("with the smoother the page lacks %q", want)
 		}

@@ -42,7 +42,8 @@
 //     Without such a scan the scale's value is used as it is. Lean mass is the fat-free mass minus
 //     the bone mass. The bone mass always has a standard deviation (sd): a scan's error and the drift
 //     of the true bone since it, or, without a scan, the miss of the scale's formula, which is much
-//     larger (see boneAt and boneFormulaSD).
+//     larger (see boneAt and boneFormulaSD). With the Kalman smoother the fat-free mass, fat mass,
+//     body fat %, lean mass, FMI, LMI, FFMI and Physique Score have one too; BMI never does.
 //
 // For every field a DEXA value on its own day wins over the calibrated series.
 package estimate
@@ -166,8 +167,8 @@ type Value struct {
 	// calculated from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
 	// SD is the standard deviation of the value. The bone mass always has one (see boneAt and
-	// boneFormulaSD); the fat-free mass, fat mass, body fat % and lean mass have one only with the
-	// Kalman smoother.
+	// boneFormulaSD); the fat-free mass, fat mass, body fat %, lean mass, FMI, LMI, FFMI and Physique
+	// Score have one only with the Kalman smoother. BMI never has one: the weight is exact.
 	SD *float64 `json:"sd,omitempty"`
 	// Scan is the scan's own value on a scan day where the Kalman smoother's estimate took its
 	// place (the origin is still dexa).
@@ -855,7 +856,8 @@ func deriveLeanMass(vals map[string]Value) {
 }
 
 // deriveBodyIndices sets BMI, FMI, LMI and FFMI: weight, fat mass, lean mass and fat-free mass
-// divided by height squared. FFMI is height-adjusted as in the research papers (Kouri et al.,
+// divided by height squared. FMI, LMI and FFMI carry the standard deviation of their source divided
+// by the height squared; BMI has none, as the weight is exact. FFMI is height-adjusted as in the research papers (Kouri et al.,
 // 1995): FFMI + 6.1 × (1.8 − H), with H the height in metres.
 func deriveBodyIndices(vals map[string]Value, heightCm *float64) {
 	if heightCm == nil || *heightCm <= 0 {
@@ -866,12 +868,18 @@ func deriveBodyIndices(vals map[string]Value, heightCm *float64) {
 		{"bmi", "weight_kg"}, {"fmi", "fat_mass_kg"}, {"lmi", "lean_mass_kg"},
 	} {
 		if source, ok := vals[index.from]; ok {
-			vals[index.key] = calculatedValue(source, source.V/(metres*metres))
+			v := calculatedValue(source, source.V/(metres*metres))
+			if index.key != "bmi" { // the weight is exact, so BMI has no sd
+				v.SD = derivedSD(source.SD, 1/(metres*metres))
+			}
+			vals[index.key] = v
 		}
 	}
 	if source, ok := vals["fat_free_mass_kg"]; ok {
 		ffmi := source.V/(metres*metres) + 6.1*(1.8-metres)
-		vals["ffmi"] = calculatedValue(source, ffmi)
+		v := calculatedValue(source, ffmi)
+		v.SD = derivedSD(source.SD, 1/(metres*metres))
+		vals["ffmi"] = v
 	}
 }
 
@@ -882,6 +890,14 @@ func deriveBodyIndices(vals map[string]Value, heightCm *float64) {
 // with FFMI the day's height-adjusted FFMI, that is FFMI + 6.1 × (1.8 − H) (H the height in metres),
 // and BF the body fat as a fraction (12% is 0.12). So it needs the height, FFMI and body fat %. It
 // is left out at 100% body fat, where BF / (1 − BF) is undefined.
+//
+// Its standard deviation, when FFMI and body fat % both have one, follows from the Kalman smoother's
+// single share s: a higher s raises FFMI and lowers BF by the same step, and both raise the score, so
+// the two terms of the first-order error add (they are fully correlated, not independent):
+//
+//	sd = E × sd(FFMI) + FFMI × E × 1.5 / (1 − BF)² × sd(BF)
+//
+// with E the exponential factor of the formula and sd(BF) as a fraction.
 func derivePhysiqueScore(vals map[string]Value, heightCm *float64) {
 	ffmi, haveFFMI := vals["ffmi"]
 	fat, haveFat := vals["fat_ratio_pct"]
@@ -889,8 +905,14 @@ func derivePhysiqueScore(vals map[string]Value, heightCm *float64) {
 		return
 	}
 	bf := fat.V / 100
-	score := ffmi.V * math.Exp(-1.5*((bf/(1-bf))-(0.12/0.88)))
-	vals["physique_score"] = calculatedValue(ffmi, score)
+	factor := math.Exp(-1.5 * ((bf / (1 - bf)) - (0.12 / 0.88)))
+	v := calculatedValue(ffmi, ffmi.V*factor)
+	if ffmi.SD != nil && fat.SD != nil {
+		sdFFMI, sdBF := *ffmi.SD, *fat.SD/100
+		sd := factor*sdFFMI + ffmi.V*factor*1.5/((1-bf)*(1-bf))*sdBF
+		v.SD = &sd
+	}
+	vals["physique_score"] = v
 }
 
 // calculatedValue returns value as a Value calculated from source: it takes over the origin and

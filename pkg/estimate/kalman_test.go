@@ -362,6 +362,60 @@ func TestDerivedValuesCarryTheirSD(t *testing.T) {
 	}
 }
 
+func TestIndicesAndPhysiqueScoreCarryTheSDOfTheirSource(t *testing.T) {
+	// 80 kg at 20 % body fat, a share of 0.8 known to 0.02: fat-free mass 64 ± 1.6 kg, fat mass 16 ± 1.6 kg.
+	vals := func() map[string]Value {
+		return map[string]Value{
+			"weight_kg":        {V: 80},
+			"fat_free_mass_kg": {V: 64, SD: f(1.6)},
+			"fat_mass_kg":      {V: 16, SD: f(1.6)},
+			"lean_mass_kg":     {V: 60, SD: f(1.7)},
+			"fat_ratio_pct":    {V: 20, SD: f(2)},
+		}
+	}
+	v := vals()
+	deriveBodyIndices(v, f(180))
+	for key, want := range map[string]float64{"fmi": 1.6 / 3.24, "lmi": 1.7 / 3.24, "ffmi": 1.6 / 3.24} {
+		if got := v[key]; got.SD == nil || math.Abs(*got.SD-want) > 1e-9 {
+			t.Errorf("%s sd: %+v, want %v", key, got.SD, want)
+		}
+	}
+	if v["bmi"].SD != nil {
+		t.Errorf("the weight is exact, so BMI has no sd: %v", *v["bmi"].SD)
+	}
+	bare := vals()
+	bare["fat_free_mass_kg"] = Value{V: 64}
+	deriveBodyIndices(bare, f(180))
+	if bare["ffmi"].SD != nil {
+		t.Errorf("no sd in, no sd out: %v", *bare["ffmi"].SD)
+	}
+
+	// The score against a finite difference in the share s: FFMI and body fat % both follow from it.
+	score := func(s float64) float64 {
+		m := vals()
+		m["fat_free_mass_kg"] = Value{V: s * 80}
+		m["fat_ratio_pct"] = Value{V: (1 - s) * 100}
+		deriveBodyIndices(m, f(180))
+		derivePhysiqueScore(m, f(180))
+		return m["physique_score"].V
+	}
+	m := vals()
+	m["fat_free_mass_kg"] = Value{V: 64, SD: f(80 * 0.02)}
+	m["fat_ratio_pct"] = Value{V: 20, SD: f(2)}
+	deriveBodyIndices(m, f(180))
+	derivePhysiqueScore(m, f(180))
+	got := m["physique_score"]
+	want := (score(0.8+1e-6) - score(0.8-1e-6)) / 2e-6 * 0.02
+	if got.SD == nil || math.Abs(*got.SD-want) > 1e-4*want {
+		t.Errorf("physique score sd: %v, want %v", got.SD, want)
+	}
+	m["fat_ratio_pct"] = Value{V: 20} // a body fat % without sd (a DEXA value on a day the smoother does not own)
+	derivePhysiqueScore(m, f(180))
+	if m["physique_score"].SD != nil {
+		t.Errorf("one input without sd leaves the score without: %v", *m["physique_score"].SD)
+	}
+}
+
 func TestTheSmootherReadsAReadingWithoutItsOwnWeightAgainstTheWeightOfTheDay(t *testing.T) {
 	scans, rs := steadyWorld()
 	// A caliper reads body fat % only: the scale's weight of that day is what its share is taken of.

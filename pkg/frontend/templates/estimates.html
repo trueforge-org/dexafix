@@ -46,12 +46,13 @@
 
 <section class="card">
   <h2>Calibrations in use {{help "calibration"}}</h2>
-  {{if .Cals}}
+  {{if .Smoother}}<p class="help">{{index .Smoother 0}}</p>
+  <ul class="cal-list">{{range slice .Smoother 1}}<li>{{.}}</li>{{end}}</ul>
+  <p class="help">The ± of a value is one standard deviation. The weight is exact, so fat mass is the weight minus the fat-free mass and has the same ± in kilograms; it is a smaller number, so relative to itself it is less certain. Body fat % is 100 minus the fat-free share, so its ± is the share's, in points.</p>
+  {{else if .Cals}}
   <p class="help">Factor = DEXA fat-free mass ÷ the fat-free mass reading on the scan day, not the 7-day average. Each method and mode needs its own reading that day to get a factor.</p>
   <ul class="cal-list">{{range .Cals}}<li><strong>{{.Date}}</strong> ({{.Group}}): {{range $i, $it := .Items}}{{if $i}}; {{end}}{{$it}}{{end}}</li>{{end}}</ul>
   {{else}}<p class="help">None: values are shown uncorrected. A calibration needs a reading on the same day as a DEXA scan, for each method and mode.</p>{{end}}
-  {{if .Smoother}}<p class="help">{{index .Smoother 0}}</p>
-  <ul class="cal-list">{{range slice .Smoother 1}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </section>
 {{end}}
 

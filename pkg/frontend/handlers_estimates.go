@@ -93,18 +93,28 @@ func (s *Frontend) uncertaintySave(w http.ResponseWriter, r *http.Request, u mod
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
-// smootherLines words what the Kalman smoother learned: how much each scale's readings are off
-// against DEXA, in points of body fat %, and how much one reading varies from day to day.
-func smootherLines(sm *estimate.SmootherFit) []string {
-	lines := []string{fmt.Sprintf("The Kalman smoother is on (%d scans, %d fitting rounds), so the factors above are not used. Each scale has a bias against DEXA of its own:", sm.Scans, sm.Iterations)}
+// smootherLines words what the Kalman smoother learned. It estimates the fat-free share of the weight
+// (fat-free mass over weight); the fat-free mass, fat mass, body fat % and lean mass follow from it.
+// So each scale's bias against DEXA is given in points of that share (which is the opposite of body fat
+// %), and, when the newest weight is known, in kilograms at that weight. The first line is the lead,
+// the others one scale each.
+func smootherLines(sm *estimate.SmootherFit, weight *float64) []string {
+	lines := []string{fmt.Sprintf("The Kalman smoother is on (%d scans, %d fitting rounds), so the factors are not used. It estimates your fat-free mass as a share of your weight; fat mass, body fat %% and lean mass are calculated from it. Each scale has a bias against DEXA of its own:", sm.Scans, sm.Iterations)}
 	for _, g := range sm.Groups {
-		// A bias in the fat-free share is the opposite of a bias in body fat %.
-		dir := "higher"
-		if g.Bias >= 0 {
-			dir = "lower"
+		// A bias in the fat-free share is the opposite of a bias in fat mass and body fat %.
+		dir, opp := "higher", "lower"
+		if g.Bias < 0 {
+			dir, opp = opp, dir
 		}
-		lines = append(lines, fmt.Sprintf("%s reads body fat %.1f ± %.1f points %s than DEXA, and one reading varies by about %.1f points from day to day.",
-			groupLabel(g.Method, g.AthleteMode), math.Abs(g.Bias)*100, g.BiasSD*100, dir, g.Noise*100))
+		points, spread := math.Abs(g.Bias)*100, g.BiasSD*100
+		in, noise := "", ""
+		if weight != nil && *weight > 0 {
+			kg := math.Abs(g.Bias) * *weight
+			in = fmt.Sprintf(": fat-free mass %.1f ± %.1f kg %s at %.1f kg, so fat mass %.1f kg and body fat %.1f points %s", kg, g.BiasSD**weight, dir, *weight, kg, points, opp)
+			noise = fmt.Sprintf(" (%.1f kg)", g.Noise**weight)
+		}
+		lines = append(lines, fmt.Sprintf("%s reads the fat-free share of the weight %.1f ± %.1f points %s than DEXA%s, and one reading varies by about %.1f points%s from day to day.",
+			groupLabel(g.Method, g.AthleteMode), points, spread, dir, in, g.Noise*100, noise))
 	}
 	return lines
 }
@@ -202,7 +212,13 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 		Overview: buildOverviewWith(res, u.ID, u.ChartFields, r.URL.Query().Get("range"), uncertaintyView{Chart: !u.HideSDChart, Tiles: !u.HideSDTiles}),
 	}
 	if res.Smoother != nil {
-		data.Smoother = smootherLines(res.Smoother)
+		var weight *float64
+		if len(res.Days) > 0 { // the newest day first
+			if w, ok := res.Days[0].Values["weight_kg"]; ok {
+				weight = &w.V
+			}
+		}
+		data.Smoother = smootherLines(res.Smoother, weight)
 	}
 	data.SLSend = pg.SLReady
 	data.Withings = pg.Withings

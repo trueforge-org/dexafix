@@ -132,17 +132,30 @@ func TestTheTooltipSaysTheDeviationAndTheScanAndTheMarkerIsAtTheScan(t *testing.
 }
 
 func TestTheSmootherCardWordsTheBiasOfEachScale(t *testing.T) {
-	lines := smootherLines(&estimate.SmootherFit{Scans: 2, Iterations: 9, Groups: []estimate.SmootherGroup{
+	fit := &estimate.SmootherFit{Scans: 2, Iterations: 9, Groups: []estimate.SmootherGroup{
 		{Method: "scale", Bias: 0.027, BiasSD: 0.004, Noise: 0.0045},
 		{Method: "scale", AthleteMode: true, Bias: -0.01, BiasSD: 0.006, Noise: 0.005},
-	}})
-	if len(lines) != 3 || !strings.Contains(lines[0], "2 scans, 9 fitting rounds") {
+	}}
+	lines := smootherLines(fit, nil)
+	if len(lines) != 3 || !strings.Contains(lines[0], "2 scans, 9 fitting rounds") || !strings.Contains(lines[0], "fat-free mass as a share of your weight") {
 		t.Fatalf("lines: %q", lines)
 	}
-	if !strings.Contains(lines[1], "reads body fat 2.7 ± 0.4 points lower than DEXA") || !strings.Contains(lines[1], "about 0.4 points") {
-		t.Errorf("a scale that reads the share high reads the body fat low: %q", lines[1])
+	if !strings.Contains(lines[1], "reads the fat-free share of the weight 2.7 ± 0.4 points higher than DEXA, and one reading varies by about 0.4 points from day to day") || strings.Contains(lines[1], " kg") {
+		t.Errorf("without a weight the bias is in points only: %q", lines[1])
 	}
-	if !strings.Contains(lines[2], "athlete") || !strings.Contains(lines[2], "1.0 ± 0.6 points higher than DEXA") {
+	if !strings.Contains(lines[2], "athlete") || !strings.Contains(lines[2], "1.0 ± 0.6 points lower than DEXA") {
 		t.Errorf("athlete scale: %q", lines[2])
+	}
+	w := 80.0
+	lines = smootherLines(fit, &w)
+	if !strings.Contains(lines[1], "higher than DEXA: fat-free mass 2.2 ± 0.3 kg higher at 80.0 kg, so fat mass 2.2 kg and body fat 2.7 points lower, and one reading varies by about 0.4 points (0.4 kg) from day to day") {
+		t.Errorf("a scale that reads the share high reads fat mass and body fat low: %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "1.0 ± 0.6 points lower than DEXA: fat-free mass 0.8 ± 0.5 kg lower at 80.0 kg, so fat mass 0.8 kg and body fat 1.0 points higher") {
+		t.Errorf("athlete scale in kilograms: %q", lines[2])
+	}
+	zero := 0.0
+	if got := smootherLines(fit, &zero); strings.Contains(got[1], " kg") {
+		t.Errorf("a weight of zero is no weight: %q", got[1])
 	}
 }

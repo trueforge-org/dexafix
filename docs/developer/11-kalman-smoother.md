@@ -45,7 +45,7 @@ on:
 | A DEXA value on its own day wins | **Replaced for the fat-free mass, fat mass, body fat % and lean mass** on a scan day that has a reading series around it: the day shows the model's value, the origin stays `dexa`, and `scan` has the scan's own value. **Not replaced** for the weight, the bone mass, the visceral fat, the A/G ratio and every other field a scan has: they stay the scan's. A scan with no readings at all keeps winning too |
 | Bone mass from the scans, not the scale ([idea 5](08-calibration-ideas.md#calibration-idea-bone)) | **Not replaced.** It has its own `sd`, with or without the smoother |
 | The weight series, hydration, visceral fat index, pulse wave velocity | **Not replaced.** They are not calibrated by DEXA and are built as before |
-| BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. They have no `sd` |
+| BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. FMI, LMI and FFMI carry the `sd` of their source divided by the height squared, and the Physique Score has one (see step 4 of the data flow below). BMI has none: the weight is exact |
 | [Ideas 3, 8, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
 | The [Withings model](07-withings-model-design.md) | **Not touched.** It never used DEXA, and the smoother does not use its formulas |
 | Stored readings and scans | **Never changed.** Turning the setting off brings the old estimates back |
@@ -207,7 +207,15 @@ Compute (in `estimate.go`) uses the smoother like this when `Options.Kalman` is 
    has no share or the series no weight keeps the scale's value, uncorrected.
 4. The fat mass, body fat % and lean mass are derived as before. Their standard deviations are carried:
    the fat mass has the same, the body fat % has `100 × sd` (in points), and the lean mass has the fat-free mass's and the
-   bone mass's combined (the root of the sum of squares; the bone mass has its own, see [idea 5](08-calibration-ideas.md#calibration-idea-bone)). Other values have none.
+   bone mass's combined (the root of the sum of squares; the bone mass has its own, see [idea 5](08-calibration-ideas.md#calibration-idea-bone)).
+   The fat mass has the same `sd` in kilograms as the fat-free mass on purpose: with the weight exact,
+   fat mass = weight − fat-free mass, so every kilogram the model is unsure of in one is the same kilogram in
+   the other. The fat mass is the smaller number, so its *relative* uncertainty is the larger. FMI, LMI and FFMI
+   carry the `sd` of fat mass, lean mass and fat-free mass over the height squared. The Physique Score
+   `FFMI × E` (`E` the exponential factor of its formula) has `E × sd(FFMI) + FFMI × E × 1.5 / (1 − BF)² × sd(BF)`, with
+   `BF` the body fat as a fraction: both come from the one share, so a higher share raises FFMI and lowers `BF`, and
+   both raise the score; the two terms add, they are not independent. The score has no `sd` when
+   either input has none. BMI has none, the weight being exact. Other values have none.
 5. On a scan day the four values are the model's. They keep `origin: dexa`, and `scan` has what the scan
    said. `corrected` is set when at least one scan went into the model.
 
@@ -217,9 +225,11 @@ The Estimates page draws the standard deviation as a band around each graph and 
 user chooses whether to see either (`users.hide_sd_chart` and `users.hide_sd_tiles`, migration 11, saved by
 `POST /internal/v1/users/{id}/estimates/uncertainty`; both shown until hidden). The menu is offered only when the
 newest day has a standard deviation (the bone mass's counts, so it is offered without the smoother too). On a scan day the chart marks the scan at the scan's own value
-(`scan`), not at the model's. The band is clipped to the plot. The Calibrations card still lists the factors, as
-information, and adds a line per scale with its bias against DEXA in points of body fat % and the noise of one
-reading. See [Estimates](../user/03-estimates.md#estimate-uncertainty).
+(`scan`), not at the model's. The band is clipped to the plot. With the smoother on, the Calibrations card
+does not list the factors (they are not used) and instead gives a line per scale with its bias against DEXA
+in points of the fat-free share (the opposite of body fat %) and, at the newest weight, in kilograms of
+fat-free mass and fat mass, and the noise of one reading, with a note on why fat mass has the same ± as the
+fat-free mass. See [Estimates](../user/03-estimates.md#estimate-uncertainty).
 
 ### What the API returns
 

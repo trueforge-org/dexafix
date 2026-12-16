@@ -79,7 +79,7 @@ on:</p>
 </tr>
 <tr>
 <td>BMI, FMI, LMI, FFMI, Physique Score</td>
-<td><strong>Not replaced</strong>, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. They have no <code>sd</code></td>
+<td><strong>Not replaced</strong>, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. FMI, LMI and FFMI carry the <code>sd</code> of their source divided by the height squared, and the Physique Score has one (see step 4 of the data flow below). BMI has none: the weight is exact</td>
 </tr>
 <tr>
 <td><a href="/docs/developer/calibration-ideas">Ideas 3, 8, 10, 13, 14 and 15</a> (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body)</td>
@@ -258,7 +258,15 @@ than 50 years back are left out (the first only when today is known), as in the 
 has no share or the series no weight keeps the scale's value, uncorrected.</li>
 <li>The fat mass, body fat % and lean mass are derived as before. Their standard deviations are carried:
 the fat mass has the same, the body fat % has <code>100 × sd</code> (in points), and the lean mass has the fat-free mass's and the
-bone mass's combined (the root of the sum of squares; the bone mass has its own, see <a href="/docs/developer/calibration-ideas#calibration-idea-bone">idea 5</a>). Other values have none.</li>
+bone mass's combined (the root of the sum of squares; the bone mass has its own, see <a href="/docs/developer/calibration-ideas#calibration-idea-bone">idea 5</a>).
+The fat mass has the same <code>sd</code> in kilograms as the fat-free mass on purpose: with the weight exact,
+fat mass = weight − fat-free mass, so every kilogram the model is unsure of in one is the same kilogram in
+the other. The fat mass is the smaller number, so its <em>relative</em> uncertainty is the larger. FMI, LMI and FFMI
+carry the <code>sd</code> of fat mass, lean mass and fat-free mass over the height squared. The Physique Score
+<code>FFMI × E</code> (<code>E</code> the exponential factor of its formula) has <code>E × sd(FFMI) + FFMI × E × 1.5 / (1 − BF)² × sd(BF)</code>, with
+<code>BF</code> the body fat as a fraction: both come from the one share, so a higher share raises FFMI and lowers <code>BF</code>, and
+both raise the score; the two terms add, they are not independent. The score has no <code>sd</code> when
+either input has none. BMI has none, the weight being exact. Other values have none.</li>
 <li>On a scan day the four values are the model's. They keep <code>origin: dexa</code>, and <code>scan</code> has what the scan
 said. <code>corrected</code> is set when at least one scan went into the model.</li>
 </ol>
@@ -267,9 +275,11 @@ said. <code>corrected</code> is set when at least one scan went into the model.<
 user chooses whether to see either (<code>users.hide_sd_chart</code> and <code>users.hide_sd_tiles</code>, migration 11, saved by
 <code>POST /internal/v1/users/{id}/estimates/uncertainty</code>; both shown until hidden). The menu is offered only when the
 newest day has a standard deviation (the bone mass's counts, so it is offered without the smoother too). On a scan day the chart marks the scan at the scan's own value
-(<code>scan</code>), not at the model's. The band is clipped to the plot. The Calibrations card still lists the factors, as
-information, and adds a line per scale with its bias against DEXA in points of body fat % and the noise of one
-reading. See <a href="/docs/user/estimates#estimate-uncertainty">Estimates</a>.</p>
+(<code>scan</code>), not at the model's. The band is clipped to the plot. With the smoother on, the Calibrations card
+does not list the factors (they are not used) and instead gives a line per scale with its bias against DEXA
+in points of the fat-free share (the opposite of body fat %) and, at the newest weight, in kilograms of
+fat-free mass and fat mass, and the noise of one reading, with a note on why fat mass has the same ± as the
+fat-free mass. See <a href="/docs/user/estimates#estimate-uncertainty">Estimates</a>.</p>
 <h3 id="what-the-api-returns">What the API returns</h3>
 <p><code>GET /api/v1/users/{id}/estimates</code> adds, only with the setting on: per value <code>sd</code> (kg, points for the body
 fat %, as the value) on the four values (the bone mass has one always, setting or not), <code>scan</code> on a scan day, and one <code>smoother</code> object with the number of
