@@ -95,7 +95,7 @@ func TestLinePathsSplitsByOriginAndGaps(t *testing.T) {
 	x := func(d time.Time) float64 { return float64(daysBetween(overviewStart, d)) }
 	y := func(float64) float64 { return 1 }
 
-	solid, dashed := linePaths(pts, x, y)
+	solid, dashed := linePaths(pts, x, y, 1)
 	if want := "M0.0 1.0L1.0 1.0M5.0 1.0L6.0 1.0"; solid != want {
 		t.Errorf("solid = %q, want %q", solid, want)
 	}

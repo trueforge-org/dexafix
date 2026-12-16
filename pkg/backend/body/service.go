@@ -113,6 +113,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST "+p+"/users/{id}/readings", user(bodyapi.ScopeWrite, s.upsertReadings))
 	mux.HandleFunc("DELETE "+p+"/users/{id}/readings/{item}", user(bodyapi.ScopeWrite, s.deleteReading))
 	mux.HandleFunc("GET "+p+"/users/{id}/measurements", user(bodyapi.ScopeRead, s.listMeasurements))
+	mux.HandleFunc("GET "+p+"/users/{id}/measurements/points", user(bodyapi.ScopeRead, s.listPoints))
 	mux.HandleFunc("DELETE "+p+"/users/{id}/measurements/{item}", user(bodyapi.ScopeWrite, s.deleteMeasurement))
 	mux.HandleFunc("GET "+p+"/users/{id}/series", user(bodyapi.ScopeRead, s.listSeries))
 	mux.HandleFunc("GET "+p+"/users/{id}/series/ids", user(bodyapi.ScopeRead, s.seriesIDs))

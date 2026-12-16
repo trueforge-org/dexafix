@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -103,6 +104,11 @@ func (b bodyService) DeleteReading(ctx context.Context, u models.User, id int64)
 func (b bodyService) Measurements(ctx context.Context, u models.User, p bodyapi.Page) ([]models.Measurement, string, error) {
 	m, next, err := b.c.Measurements(ctx, b.subject(u), p)
 	return m, next, bodyErr(err)
+}
+
+func (b bodyService) Points(ctx context.Context, u models.User, keys []string, since time.Time) ([]bodyapi.Point, error) {
+	p, err := b.c.Points(ctx, b.subject(u), keys, since)
+	return p, bodyErr(err)
 }
 
 func (b bodyService) Devices(ctx context.Context, u models.User) ([]models.Device, error) {

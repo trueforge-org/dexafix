@@ -229,6 +229,18 @@ func (c *Client) Measurements(ctx context.Context, u Subject, p Page) (ms []mode
 	return a.Items, a.Next, err
 }
 
+// Points returns the values of the given keys (at most 64) in the user's measurements since a time
+// (zero: all of them), oldest first, at most MaxPoints of them: the newest when there are more.
+func (c *Client) Points(ctx context.Context, u Subject, keys []string, since time.Time) ([]Point, error) {
+	q := url.Values{"keys": {strings.Join(keys, ",")}}
+	if !since.IsZero() {
+		q.Set("since", since.UTC().Format(time.RFC3339Nano))
+	}
+	var a pageAnswer[Point]
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/measurements/points"), q, u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, err
+}
+
 // Devices lists the devices a source reported for the user, the ones seen most recently first.
 func (c *Client) Devices(ctx context.Context, u Subject) ([]models.Device, error) {
 	var a pageAnswer[models.Device]

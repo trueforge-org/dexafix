@@ -108,6 +108,8 @@ type pageData struct {
 	Details []detailRow
 	// Sections are the lists of the Heart and General pages.
 	Sections []sectionView
+	// Ranges are the range links above the charts of the Heart and General pages.
+	Ranges []chartOption
 	// Devices are the devices Withings lists, on the first page of the Withings details.
 	Devices []deviceView
 	// Versions are the algorithm versions and the firmware guess of each device (details page), or

@@ -1,5 +1,8 @@
 {{define "content"}}
 <div class="page-head"><h1>Heart and circulation {{help "heart-page"}}</h1></div>
 <p><small>Times are in {{.Timezone}}.</small></p>
+<div id="sections-data">
+<div class="pills" role="group" aria-label="Time range of the graphs" hx-target="#sections-data" hx-select="#sections-data" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
 {{range .Sections}}{{template "sectiontable" .}}{{end}}
+</div>
 {{end}}

@@ -253,6 +253,51 @@ func (s *Service) listMeasurements(w http.ResponseWriter, r *http.Request, c bod
 	writeJSON(w, http.StatusOK, map[string]any{"items": orEmpty(ms), "next": nextString(next)})
 }
 
+// pointPage is how many measurements one read of the points call takes from the store.
+const pointPage = 500
+
+// listPoints returns the values of some keys over time for a chart: every measurement is read
+// newest first, so that when a user has more than bodyapi.MaxPoints values the newest are kept, and
+// the answer is oldest first.
+func (s *Service) listPoints(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
+	keys, ok := parseKeys(r.URL.Query().Get("keys"))
+	if !ok || len(keys) == 0 {
+		fail(w, bodyapi.CodeInvalid, "invalid keys")
+		return
+	}
+	f, ok := listFilter(w, r)
+	if !ok {
+		return
+	}
+	f.Limit, f.After = pointPage, nil
+	release, ok := acquire(w, r, s.bulkSlots)
+	if !ok {
+		return
+	}
+	defer release()
+	var out []bodyapi.Point
+	for len(out) < bodyapi.MaxPoints {
+		ms, next, err := s.store.ListMeasurementsPage(r.Context(), c.Subject, "", f)
+		if err != nil {
+			storeError(w, err)
+			return
+		}
+		for _, m := range ms {
+			for _, k := range keys {
+				if v, has := m.Values[k]; has && len(out) < bodyapi.MaxPoints {
+					out = append(out, bodyapi.Point{T: m.MeasuredAt.UTC(), Key: k, V: v})
+				}
+			}
+		}
+		if next == nil {
+			break
+		}
+		f.After = next
+	}
+	slices.Reverse(out)
+	writeJSON(w, http.StatusOK, map[string]any{"items": orEmpty(out)})
+}
+
 func (s *Service) deleteMeasurement(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
 	id, ok := itemID(w, r)
 	if !ok {

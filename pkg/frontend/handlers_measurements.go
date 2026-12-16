@@ -44,9 +44,12 @@ var sectionsPages = []sectionsPage{
 // sectionView is a section as the template shows it. Param is the query parameter of its pager.
 type sectionView struct {
 	Name, Title, Param, DeletePath string
-	Fields                         []field
-	Rows                           []row
-	Pager                          *pager
+	// RangeKey is the range of the charts, kept by the pager links.
+	RangeKey string
+	Charts   []chartCard
+	Fields   []field
+	Rows     []row
+	Pager    *pager
 }
 
 // movedPages are the addresses of the pages that were replaced by a sections page.
@@ -99,6 +102,13 @@ func (s *Frontend) otherList(w http.ResponseWriter, r *http.Request, u models.Us
 
 func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.Request, models.User) {
 	return func(w http.ResponseWriter, r *http.Request, u models.User) {
+		rng := selectedRange(r.URL.Query().Get("range"))
+		points, err := s.api.MeasurementPoints(r.Context(), u.ID, sectionNames(p.sections))
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		daily := dailyMeans(points, u.Location())
 		views := make([]sectionView, 0, len(p.sections))
 		for _, sec := range p.sections {
 			param := sec.name + "-before"
@@ -121,10 +131,11 @@ func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.
 					Method: measurementMethod(m.Method), Keep: m.Kind == models.KindScale})
 			}
 			views = append(views, sectionView{Name: sec.name, Title: sec.title, Param: param, DeletePath: userPath(u.ID, p.tab), Fields: sec.columns, Rows: rows,
-				Pager: &pager{Paged: before != "", Next: page.Next}})
+				RangeKey: rng.Key, Charts: chartsFor(sec.name, daily, rng), Pager: &pager{Paged: before != "", Next: page.Next}})
 		}
 		s.render(w, p.template, http.StatusOK, pageData{
 			Title: u.DisplayName() + " · " + p.title, Tab: p.tab, User: &u, Sections: views, Timezone: u.Location().String(),
+			Ranges: rangeOptions(userPath(u.ID, p.tab), rng),
 		})
 	}
 }

@@ -99,6 +99,16 @@ type Page struct {
 	WithoutKinds []string
 }
 
+// Point is one value of one key at one time, for a chart.
+type Point struct {
+	T   time.Time `json:"t"`
+	Key string    `json:"key"`
+	V   float64   `json:"v"`
+}
+
+// MaxPoints is the most points one call returns: the newest ones when a user has more.
+const MaxPoints = 20000
+
 // ReconcileRequest is what a source (Withings, ...) returned for a user. The body service decides
 // what to store (see the rules on plan in pkg/backend/body).
 type ReconcileRequest struct {

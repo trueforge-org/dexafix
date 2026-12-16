@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/url"
@@ -141,9 +142,10 @@ type axisView struct {
 }
 
 type seriesView struct {
-	Class         string // s0, s1, ...: the colour slot
-	Solid, Dashed string // SVG path data
-	Band          string // SVG path data of the band of one standard deviation, empty when it is not drawn
+	Dots          []chartMark // a point at every value, when the series asks for them
+	Class         string      // s0, s1, ...: the colour slot
+	Solid, Dashed string      // SVG path data
+	Band          string      // SVG path data of the band of one standard deviation, empty when it is not drawn
 	Markers       []chartMark
 }
 
@@ -411,6 +413,12 @@ type plot struct {
 	points []chartPoint
 	class  string
 	band   bool // draw the standard deviation as a band, and say it in the tooltip
+	// gap is how many days may lie between two points that the line still joins; 0 means 1 (a line
+	// through consecutive days only). dots draws a point at every value, for data that is sparse.
+	gap  int
+	dots bool
+	// format is how a value is written in the tooltip; empty means "%.2f".
+	format string
 }
 
 // axisGroup is the series that share one y-axis: those with the same unit. A field without a unit
@@ -543,7 +551,12 @@ func buildChart(plots []plot, rangeDesc string) (*chartView, string) {
 	for i, p := range plots {
 		sv := &c.Series[i]
 		sv.Class = p.class
-		sv.Solid, sv.Dashed = linePaths(p.points, xOf, yOfs[i])
+		sv.Solid, sv.Dashed = linePaths(p.points, xOf, yOfs[i], p.gap)
+		if p.dots {
+			for _, pt := range p.points {
+				sv.Dots = append(sv.Dots, chartMark{xOf(pt.date), yOfs[i](pt.value.V)})
+			}
+		}
 		if p.band {
 			sv.Band = bandPath(p.points, xOf, yOfs[i])
 		}
@@ -611,11 +624,12 @@ func buildXTicks(first time.Time, span int, xOf func(time.Time) float64) []xTick
 
 // linePaths draws the series as two paths: solid between measured days and dashed where either
 // end of a segment is interpolated or held. Days without a value leave a gap.
-func linePaths(pts []chartPoint, xOf func(time.Time) float64, yOf func(float64) float64) (solid, dashed string) {
+func linePaths(pts []chartPoint, xOf func(time.Time) float64, yOf func(float64) float64, gap int) (solid, dashed string) {
 	var sb, db strings.Builder
 	sEnd, dEnd := -1, -1
+	gap = max(gap, 1)
 	for i := 1; i < len(pts); i++ {
-		if daysBetween(pts[i-1].date, pts[i].date) != 1 {
+		if d := daysBetween(pts[i-1].date, pts[i].date); d < 1 || d > gap {
 			continue
 		}
 		b, end := &sb, &sEnd
@@ -718,9 +732,10 @@ func buildHits(plots []plot, c *chartView, xOf func(time.Time) float64, yOfs []f
 			y := yOfs[s](v.V)
 			sumY += y
 			h.Dots = append(h.Dots, hitDot{Y: y, Class: p.class})
-			value := fmt.Sprintf("%.2f %s", v.V, p.field.Unit)
+			format := cmp.Or(p.format, "%.2f")
+			value := fmt.Sprintf(format+" %s", v.V, p.field.Unit)
 			if p.band && v.SD != nil {
-				value = fmt.Sprintf("%.2f ± %.2f %s", v.V, *v.SD, p.field.Unit)
+				value = fmt.Sprintf(format+" ± %.2f %s", v.V, *v.SD, p.field.Unit)
 			}
 			values = append(values, strings.TrimSpace(value))
 			rests = append(rests, tipRest(p.field.Label, v))

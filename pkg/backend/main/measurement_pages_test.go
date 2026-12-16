@@ -136,8 +136,9 @@ func TestTheSectionsPageThroughOlderMeasurementsAndSayWhenThereAreNone(t *testin
 	if !strings.Contains(first, "Older measurements") || strings.Contains(first, "Newest measurements") || !strings.Contains(first, "37") || strings.Contains(first, ">36<") {
 		t.Fatalf("the first page:\n%s", first)
 	}
-	i := strings.Index(first, `href="?temperature-before=`)
-	cursor := first[i+len(`href="?temperature-before=`) : i+strings.Index(first[i:], `">`)]
+	const link = `href="?range=90&amp;temperature-before=`
+	i := strings.Index(first, link)
+	cursor := first[i+len(link) : i+strings.Index(first[i:], `">`)]
 	_, second := body(t, alice, ts.URL+"/u/1/general?temperature-before="+cursor)
 	if !strings.Contains(second, "Newest measurements") || strings.Contains(second, "Older measurements") || !strings.Contains(second, "2026-01-01 08:00") {
 		t.Fatalf("the second page:\n%s", second)
@@ -364,5 +365,43 @@ func TestEachNewHeartValueIsSortedToItsOwnSectionAndPage(t *testing.T) {
 		if strings.Contains(general, not) {
 			t.Errorf("the general page shows %q, which belongs on the heart page", not)
 		}
+	}
+}
+
+func TestTheHeartAndGeneralPagesDrawAChartPerMetricWithDataAndLeaveOutTheRest(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	day := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+	for i := 0; i < 5; i++ {
+		at := day.AddDate(0, 0, i)
+		seedMeasurements(t, st, 1,
+			mAt("bp"+string(rune('a'+i)), at, models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": float64(118 + i), "diastolic_bp_mmhg": float64(78 + i), "heart_pulse_bpm": float64(60 + i)}),
+			mAt("sl"+string(rune('a'+i)), at.Add(time.Hour), models.KindOther, map[string]float64{"sleep_hr_average_bpm": float64(52 + i), "sleep_rr_average": 14 + float64(i)/2}),
+			mAt("one", at.Add(2*time.Hour), models.KindOther, map[string]float64{"vo2_max_ml_min_kg": 44}))
+	}
+	seedMeasurements(t, st, 1, mAt("temp", day, models.KindTemperature, map[string]float64{"body_temperature_c": 36.6}))
+
+	_, heart := body(t, alice, ts.URL+"/u/1/heart")
+	if n := strings.Count(heart, `<div class="chart">`); n != 3 {
+		t.Errorf("the heart page has %d charts, want 3 (blood pressure, pulse, heart rate in sleep)", n)
+	}
+	for _, want := range []string{"<h3>Blood pressure</h3>", "<h3>Pulse</h3>", "<h3>Heart rate in sleep</h3>", `class="point s0"`, `class="point s1"`, "Systolic", "Diastolic", `aria-current="true"`, "?range=365"} {
+		if !strings.Contains(heart, want) {
+			t.Errorf("the heart page lacks %q", want)
+		}
+	}
+	for _, not := range []string{"<h3>VO2 max</h3>", "<h3>Pulse wave velocity</h3>", "<h3>Breathing rate in sleep</h3>"} {
+		if strings.Contains(heart, not) {
+			t.Errorf("the heart page draws %q without enough data", not)
+		}
+	}
+	_, general := body(t, alice, ts.URL+"/u/1/general")
+	if !strings.Contains(general, "<h3>Breathing rate in sleep</h3>") || strings.Contains(general, "<h3>Temperature</h3>") {
+		t.Errorf("the general page: breathing chart %v, temperature chart (one value only) %v",
+			strings.Contains(general, "<h3>Breathing rate in sleep</h3>"), strings.Contains(general, "<h3>Temperature</h3>"))
+	}
+	_, narrow := body(t, alice, ts.URL+"/u/1/heart?range=30")
+	if !strings.Contains(narrow, `<div class="chart">`) {
+		t.Error("the 30 day range draws no chart")
 	}
 }

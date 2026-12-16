@@ -2,7 +2,10 @@ package mainbackend
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -22,6 +25,7 @@ func (s *Backend) internalMeasureRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+p+"/scale/{item}", s.internalUser(s.internalScaleDelete))
 	mux.HandleFunc("GET "+p+"/pages/measurements/{kind}", s.internalUser(s.internalMeasurementList))
 	mux.HandleFunc("GET "+p+"/pages/sections/{section}", s.internalUser(s.internalSectionList))
+	mux.HandleFunc("GET "+p+"/pages/points", s.internalUser(s.internalPoints))
 	mux.HandleFunc("DELETE "+p+"/measurements/{item}", s.internalUser(s.internalMeasurementDelete))
 }
 
@@ -179,6 +183,34 @@ func (s *Backend) internalSectionList(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	internalJSON(w, http.StatusOK, apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next})
+}
+
+// internalPoints returns the values over time of every key of some sections, for the charts. The
+// sections are named by the page, never the keys, so a request can only ask for what a page shows.
+func (s *Backend) internalPoints(w http.ResponseWriter, r *http.Request, u models.User) {
+	var keys []string
+	for _, name := range strings.Split(r.URL.Query().Get("sections"), ",") {
+		sec, ok := models.MeasurementSections[name]
+		if !ok {
+			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "unknown section")
+			return
+		}
+		for _, k := range sec {
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+	}
+	pts, err := s.body.Points(r.Context(), u, keys, time.Time{})
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]apiclient.ChartPoint, 0, len(pts))
+	for _, p := range pts {
+		out = append(out, apiclient.ChartPoint{T: p.T, Key: p.Key, V: p.V})
+	}
+	internalJSON(w, http.StatusOK, map[string]any{"points": out})
 }
 
 func (s *Backend) internalMeasurementDelete(w http.ResponseWriter, r *http.Request, u models.User) {

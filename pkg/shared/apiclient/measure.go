@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/url"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
@@ -70,6 +72,24 @@ func (c *Client) SectionPage(ctx context.Context, userID int64, section, before 
 	}
 	err := c.Get(ctx, path, &p)
 	return p, err
+}
+
+// ChartPoint is one value of one key at one time, for the charts of the Heart and General pages.
+type ChartPoint struct {
+	T   time.Time `json:"t"`
+	Key string    `json:"key"`
+	V   float64   `json:"v"`
+}
+
+// MeasurementPoints returns the values of every key of the given sections (keys of
+// models.MeasurementSections), of any kind, oldest first. When there are very many it holds the
+// newest.
+func (c *Client) MeasurementPoints(ctx context.Context, userID int64, sections []string) ([]ChartPoint, error) {
+	var out struct {
+		Points []ChartPoint `json:"points"`
+	}
+	err := c.Get(ctx, userPath(userID, "/pages/points?sections="+url.QueryEscape(strings.Join(sections, ","))), &out)
+	return out.Points, err
 }
 
 func (c *Client) DeleteMeasurement(ctx context.Context, userID, id int64) error {
