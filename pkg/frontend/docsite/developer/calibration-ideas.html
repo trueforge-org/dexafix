@@ -47,11 +47,11 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-hydration">4. Hydration fraction</a></td>
-<td>Partly: one constant factor on the fat-free mass; no water-split form</td>
+<td>Rejected: DEXA does not measure water, and a constant <code>h</code> is today's factor</td>
 <td>wrong water assumption</td>
 <td>medium</td>
 <td>water from the scale</td>
-<td>medium to large, consistent fields</td>
+<td>none</td>
 </tr>
 <tr>
 <td><a href="#calibration-idea-bone">5. Bone from DEXA</a></td>
@@ -137,7 +137,7 @@ but the two are built and shown separately.</p>
 </table></div>
 <p>A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
 2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
-form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8
+form) as the first state-aware method in the backtest. Then 7, with 6 and 8
 as parts of it. 9, 10 and 11 when there is enough data, and enough users, to
 support them.</p>
 <p>Every idea keeps the rules of today's calibration: stored readings are never
@@ -436,10 +436,28 @@ formulas from the <a href="/docs/developer/withings-model-design">Withings model
 error follows the lean mass. <a href="#calibration-idea-ffm-fit">Idea 14</a> meets the same problem from another
 side and has not been measured.</p>
 <h3 id="calibration-idea-hydration">4. Correct the water assumption, not the fat</h3>
-<p><strong>Partly implemented.</strong> The calibration now corrects the fat-free mass with one
-constant factor (its share of the weight) and calculates fat mass and body fat %
-from it. What is still open is the form below that follows the water split
-(<code>h = h0 + k × ECW / TBW</code>) and the backtest on more than one real scan.</p>
+<p>Status: rejected (December 2026). It will not be built.</p>
+<p>Why it was rejected:</p>
+<ul>
+<li><strong>DEXA does not measure water.</strong> Its lean mass assumes a fixed hydration of
+lean tissue (see <a href="#dexa-is-not-the-truth">DEXA is not the truth</a>). An <code>h</code>
+taken from a scan is therefore derived from the fat-free mass and carries
+DEXA's own assumption about water; it is not a measurement of the person's
+hydration.</li>
+<li><strong>The scale's water values are the closest it gets to what it measures.</strong>
+Withings calculates them from the impedance, and they are its most direct
+output. Correcting them with a value derived from DEXA does not make them more
+accurate.</li>
+<li><strong>With a constant <code>h</code> it is today's factor.</strong> The scale's fat-free mass is its
+water divided by a fixed share, so dividing the water by a fitted <code>h</code> gives the
+same fat-free mass as the constant factor on the fat-free mass that the
+calibration applies now. Only the water-split form (<code>h = h0 + k × ECW / TBW</code>)
+would be new. It needs several spread-out scans and is fitted on noisy values
+that Withings calculates; most users have zero, one or two scans.</li>
+</ul>
+<p>The water values are still used where they explain noise in a reading, not as a
+correction: see <a href="#calibration-idea-covariates">idea 9</a>.</p>
+<p>The proposal as it was written, kept so the reasoning is not lost:</p>
 <p>A scale measures water and assumes fat-free mass is a fixed share of it (73.2 %,
 or about 70 % on the Withings export). Most of its error is a wrong share for
 this person. So instead of an offset on body fat %, calibrate the person's
@@ -589,8 +607,8 @@ outside its prediction (a guest on the scale, a wrong user assignment) is
 down-weighted with a robust loss instead of being averaged in.</p>
 <h3 id="calibration-idea-population">10. Population priors for few scans</h3>
 <p>Status: not implemented.</p>
-<p>Most users will have zero, one or two scans. A slope (idea 3) or a hydration
-fraction (idea 4) cannot be fitted from that. But on a server with several
+<p>Most users will have zero, one or two scans. A slope (idea 3) cannot be fitted
+from that. But on a server with several
 users, the pairs of all of them can be pooled:</p>
 <ul>
 <li>A <strong>hierarchical model</strong>: each user's calibration parameters are drawn from a
@@ -1236,8 +1254,8 @@ day, the mean of the two, because the position between them is noise.</p>
 </table></div>
 <p>Fat mass is left out (it is weight minus fat-free mass, so it carries the same
 noise at a larger relative size), and so are the water values (derived by
-Withings from the impedance, and noisy; the water split belongs to
-<a href="#calibration-idea-hydration">idea 4</a>). The literature does not decide it: the
+Withings from the impedance, and noisy; a correction based on them was
+rejected, see <a href="#calibration-idea-hydration">idea 4</a>). The literature does not decide it: the
 Frija-Masson weight slope is of two other scales, and nobody tested fat-free
 mass (see <a href="#smart-scales-against-dexa">Smart scales against DEXA</a>). The backtest
 has to.</p>

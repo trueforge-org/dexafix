@@ -17,7 +17,7 @@ but the two are built and shown separately.
 | [1. Pair the scan with the nearest reading](#calibration-idea-pairing) | Implemented | wrong pair | small | nothing new | small, every user |
 | [2. Morning readings first](#calibration-idea-standardise) | Implemented | noisy readings | small | nothing new | small to medium |
 | [3. Offset and slope](#calibration-idea-slope) | Not implemented; tried as a slope per scale in the Kalman smoother, no net gain | proportional bias | medium | 2+ spread-out scans | large during big changes |
-| [4. Hydration fraction](#calibration-idea-hydration) | Partly: one constant factor on the fat-free mass; no water-split form | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
+| [4. Hydration fraction](#calibration-idea-hydration) | Rejected: DEXA does not measure water, and a constant `h` is today's factor | wrong water assumption | medium | water from the scale | none |
 | [5. Bone from DEXA](#calibration-idea-bone) | Implemented | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | Implemented, as part of 7 (a setting) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
 | [7. Kalman smoother](#calibration-idea-kalman) | Implemented as a setting, off by default; no Forbes prior | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
@@ -31,7 +31,7 @@ but the two are built and shown separately.
 
 A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
 2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
-form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8
+form) as the first state-aware method in the backtest. Then 7, with 6 and 8
 as parts of it. 9, 10 and 11 when there is enough data, and enough users, to
 support them.
 
@@ -292,10 +292,30 @@ side and has not been measured.
 
 ### 4. Correct the water assumption, not the fat {#calibration-idea-hydration}
 
-**Partly implemented.** The calibration now corrects the fat-free mass with one
-constant factor (its share of the weight) and calculates fat mass and body fat %
-from it. What is still open is the form below that follows the water split
-(`h = h0 + k × ECW / TBW`) and the backtest on more than one real scan.
+Status: rejected (December 2026). It will not be built.
+
+Why it was rejected:
+
+- **DEXA does not measure water.** Its lean mass assumes a fixed hydration of
+  lean tissue (see [DEXA is not the truth](#dexa-is-not-the-truth)). An `h`
+  taken from a scan is therefore derived from the fat-free mass and carries
+  DEXA's own assumption about water; it is not a measurement of the person's
+  hydration.
+- **The scale's water values are the closest it gets to what it measures.**
+  Withings calculates them from the impedance, and they are its most direct
+  output. Correcting them with a value derived from DEXA does not make them more
+  accurate.
+- **With a constant `h` it is today's factor.** The scale's fat-free mass is its
+  water divided by a fixed share, so dividing the water by a fitted `h` gives the
+  same fat-free mass as the constant factor on the fat-free mass that the
+  calibration applies now. Only the water-split form (`h = h0 + k × ECW / TBW`)
+  would be new. It needs several spread-out scans and is fitted on noisy values
+  that Withings calculates; most users have zero, one or two scans.
+
+The water values are still used where they explain noise in a reading, not as a
+correction: see [idea 9](#calibration-idea-covariates).
+
+The proposal as it was written, kept so the reasoning is not lost:
 
 A scale measures water and assumes fat-free mass is a fixed share of it (73.2 %,
 or about 70 % on the Withings export). Most of its error is a wrong share for
@@ -479,8 +499,8 @@ down-weighted with a robust loss instead of being averaged in.
 Status: not implemented.
 
 
-Most users will have zero, one or two scans. A slope (idea 3) or a hydration
-fraction (idea 4) cannot be fitted from that. But on a server with several
+Most users will have zero, one or two scans. A slope (idea 3) cannot be fitted
+from that. But on a server with several
 users, the pairs of all of them can be pooled:
 
 - A **hierarchical model**: each user's calibration parameters are drawn from a
@@ -924,8 +944,8 @@ day, the mean of the two, because the position between them is noise.
 
 Fat mass is left out (it is weight minus fat-free mass, so it carries the same
 noise at a larger relative size), and so are the water values (derived by
-Withings from the impedance, and noisy; the water split belongs to
-[idea 4](#calibration-idea-hydration)). The literature does not decide it: the
+Withings from the impedance, and noisy; a correction based on them was
+rejected, see [idea 4](#calibration-idea-hydration)). The literature does not decide it: the
 Frija-Masson weight slope is of two other scales, and nobody tested fat-free
 mass (see [Smart scales against DEXA](#smart-scales-against-dexa)). The backtest
 has to.
