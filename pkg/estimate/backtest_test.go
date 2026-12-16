@@ -395,7 +395,7 @@ func TestBacktestASaturatingLawIsAWorldTheStateMethodDoesNotAssume(t *testing.T)
 		law := errorLaw{off0: btOffsetBF, lean0: sc.p.lean[0], slope: slope, sat: 3}
 		for _, m := range methods {
 			r := meanResult(sc, law, m)
-			t.Logf("%-14s saturating slope %+.2f  %-6s  MAE pp over %d histories: after scan 2 %.2f, after scan 3 %.2f, leave one out %.2f", sc.name, slope, m.name, btSeeds, r.fwd2, r.fwd3, r.loo)
+			t.Logf("%-14s saturating slope %+.2f  %-6s  MAE pp over %d histories: after scan 2 %.2f, after scan 3 %.2f, leave one out %.2f; %s", sc.name, slope, m.name, btSeeds, r.fwd2, r.fwd3, r.loo, r.changeLine())
 			if math.IsNaN(r.fwd2) || math.IsNaN(r.loo) {
 				t.Errorf("%s: no result: %+v", m.name, r)
 			}
@@ -660,14 +660,16 @@ func TestBacktestOnTheRealExportWithFakeScansAddedWhenThereAreTooFew(t *testing.
 		for _, m := range methods {
 			m.opts.Location, m.opts.Today = loc, lastReading
 			r := runBacktest(w, m)
-			t.Logf("real readings, %d real + %d fake scans (lean mass spread %.1f kg), slope %+.2f  %-6s  MAE pp: after scan 2 %.2f, after scan 3 %.2f, leave one out %.2f",
-				len(scans), len(w.scans)-len(scans), spread, slope, m.name, r.fwd2, r.fwd3, r.loo)
+			t.Logf("real readings, %d real + %d fake scans (lean mass spread %.1f kg), slope %+.2f  %-6s  MAE pp: after scan 2 %.2f, after scan 3 %.2f, leave one out %.2f; %s",
+				len(scans), len(w.scans)-len(scans), spread, slope, m.name, r.fwd2, r.fwd3, r.loo, r.changeLine())
 		}
 	}
 	if len(scans) >= 3 {
 		for _, m := range methods {
 			m.opts.Location, m.opts.Today = loc, lastReading
-			t.Logf("real scans only, %-6s  MAE of each scan predicted from the earlier ones: %.2f pp", m.name, scanForwardMAE(scans, readings, m))
+			cp := scanChangePairs(scans, readings, m)
+			t.Logf("real scans only, %-6s  MAE of each scan predicted from the earlier ones: %.2f pp; MAE of the change between scans (DEXA's own change as reference): %.2f pp over %d changes",
+				m.name, scanForwardMAE(scans, readings, m), maeOf(cp), len(cp))
 		}
 	} else {
 		t.Logf("fewer than 3 real scans: the real forward-chaining check needs a second and a third scan")
