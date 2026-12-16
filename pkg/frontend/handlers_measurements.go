@@ -26,15 +26,17 @@ type sectionsPage struct {
 var sectionsPages = []sectionsPage{
 	{tab: "heart", title: "heart", template: "heart.html", sections: []section{
 		{"blood-pressure", "Blood pressure", []field{{"systolic_bp_mmhg", "Systolic", "mmHg"}, {"diastolic_bp_mmhg", "Diastolic", "mmHg"}, {"heart_pulse_bpm", "Pulse", "bpm"}}},
-		{"heart-rate", "Heart rate", []field{{"heart_pulse_bpm", "Pulse (weigh-in, watch)", "bpm"}, {"ecg_heart_rate_bpm", "During ECG", "bpm"}, {"activity_hr_average_bpm", "Day average", "bpm"}, {"activity_hr_min_bpm", "Day min", "bpm"}, {"activity_hr_max_bpm", "Day max", "bpm"}, {"sleep_hr_average_bpm", "Sleep average", "bpm"}, {"sleep_hr_min_bpm", "Sleep min", "bpm"}, {"sleep_hr_max_bpm", "Sleep max", "bpm"}, {"activity_hr_zone_0_s", "Zone 0", "s"}, {"activity_hr_zone_1_s", "Zone 1", "s"}, {"activity_hr_zone_2_s", "Zone 2", "s"}, {"activity_hr_zone_3_s", "Zone 3", "s"}}},
+		{"heart-rate", "Heart rate", []field{{"heart_pulse_bpm", "Pulse", "bpm"}}},
+		{"daily-heart-rate", "Heart rate through the day", []field{{"activity_hr_average_bpm", "Average", "bpm"}, {"activity_hr_min_bpm", "Min", "bpm"}, {"activity_hr_max_bpm", "Max", "bpm"}, {"activity_hr_zone_0_s", "Zone 0 (light)", "s"}, {"activity_hr_zone_1_s", "Zone 1 (moderate)", "s"}, {"activity_hr_zone_2_s", "Zone 2 (intense)", "s"}, {"activity_hr_zone_3_s", "Zone 3 (maximal)", "s"}}},
+		{"sleep-heart-rate", "Heart rate in sleep", []field{{"sleep_hr_average_bpm", "Average", "bpm"}, {"sleep_hr_min_bpm", "Min", "bpm"}, {"sleep_hr_max_bpm", "Max", "bpm"}}},
 		{"pulse-wave", "Pulse wave velocity", []field{{"pulse_wave_velocity_m_s", "Pulse wave velocity", "m/s"}, {"vascular_age", "Vascular age", ""}}},
-		{"ecg", "ECG and atrial fibrillation", []field{{"afib_result", "AFib", ""}, {"afib_ppg_result", "AFib (PPG)", ""}, {"ecg_afib_class", "ECG result", ""}, {"qrs_interval", "QRS", ""}, {"pr_interval", "PR", ""}, {"qt_interval", "QT", ""}, {"qtc_interval", "QTc", ""}}},
+		{"ecg", "ECG and atrial fibrillation", []field{{"afib_result", "AFib", ""}, {"afib_ppg_result", "AFib (PPG)", ""}, {"ecg_afib_class", "ECG result", ""}, {"ecg_heart_rate_bpm", "Heart rate", "bpm"}, {"qrs_interval", "QRS", ""}, {"pr_interval", "PR", ""}, {"qt_interval", "QT", ""}, {"qtc_interval", "QTc", ""}}},
 		{"blood-oxygen", "Blood oxygen", []field{{"spo2_pct", "SpO2", "%"}, {"spo2_meter_pct", "SpO2 (oximeter)", "%"}, {"heart_pulse_meter_bpm", "Pulse (oximeter)", "bpm"}}},
-		{"breathing", "Breathing rate in sleep", []field{{"sleep_rr_average", "Average", "br/min"}, {"sleep_rr_min", "Min", "br/min"}, {"sleep_rr_max", "Max", "br/min"}}},
 		{"fitness", "Fitness", []field{{"vo2_max_ml_min_kg", "VO2 max", "ml/min/kg"}}},
 	}},
 	{tab: "general", title: "general", template: "general.html", sections: []section{
 		{"temperature", "Temperature", []field{{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"}}},
+		{"breathing", "Breathing rate in sleep", []field{{"sleep_rr_average", "Average", "br/min"}, {"sleep_rr_min", "Min", "br/min"}, {"sleep_rr_max", "Max", "br/min"}}},
 		{"nerve-health", "Nerve health", []field{{"nerve_health_score_left_foot", "Left foot", ""}, {"nerve_health_score_right_foot", "Right foot", ""}, {"nerve_health_score_feet", "Feet", ""}, {"nerve_response_score", "Nerve response", ""}, {"electrochemical_skin_conductance", "Skin conductance", ""}}},
 	}},
 }

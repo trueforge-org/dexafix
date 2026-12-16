@@ -95,6 +95,8 @@ type Page struct {
 	Keys []string
 	// Without is for measurements only: leave out those whose values are all among these keys.
 	Without []string
+	// WithoutKinds is for measurements only: leave out those of these kinds (models.Kind*).
+	WithoutKinds []string
 }
 
 // ReconcileRequest is what a source (Withings, ...) returned for a user. The body service decides

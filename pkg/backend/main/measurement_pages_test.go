@@ -53,8 +53,8 @@ func TestTheHeartAndGeneralPagesListAndDeleteTheirOwnersMeasurements(t *testing.
 		t.Error("the heart page shows a temperature or the weight")
 	}
 	// the weigh-in group with the pulse wave velocity belongs to the scale page: no Delete for it
-	if n := strings.Count(heart, "/delete"); n != 10 {
-		t.Errorf("the heart page has %d delete addresses, want 10 (two for each deletable row: 2 blood pressure, the same pulse again in Heart rate, 1 ECG, 1 blood oxygen)", n)
+	if n := strings.Count(heart, "/delete"); n != 8 {
+		t.Errorf("the heart page has %d delete addresses, want 8 (two for each deletable row: 2 blood pressure, 1 ECG, 1 blood oxygen; the pulse of a blood pressure reading is not listed again under Heart rate)", n)
 	}
 	_, general := body(t, alice, ts.URL+"/u/1/general")
 	for _, want := range []string{"Temperature", "36.6", "33.25", "Nerve health", "88", `href="/u/1/heart"`} {
@@ -329,20 +329,40 @@ func TestTheChartRemembersItsGraphsApartFromTheColumnsAndDrawsPWV(t *testing.T) 
 	}
 }
 
-func TestTheHeartPageShowsAStandalonePulseSleepAndActivityRatesAndNamesTheAfibResult(t *testing.T) {
+func TestEachNewHeartValueIsSortedToItsOwnSectionAndPage(t *testing.T) {
 	ts, alice, st := newServerAndStore(t, builtin.Options{})
 	signup(t, ts, alice, "alice")
 	at := time.Date(2026, 3, 2, 6, 0, 0, 0, time.UTC)
 	seedMeasurements(t, st, 1,
-		mAt("pulse", at, models.KindOther, map[string]float64{"heart_pulse_bpm": 58}),
+		mAt("pulse", at, models.KindOther, map[string]float64{"heart_pulse_bpm": 58.5}),
+		mAt("bp", at.Add(30*time.Minute), models.KindBloodPressure, map[string]float64{"systolic_bp_mmhg": 121, "diastolic_bp_mmhg": 79, "heart_pulse_bpm": 77.3}),
+		mAt("weighin", at.Add(45*time.Minute), models.KindScale, map[string]float64{"weight_kg": 80, "heart_pulse_bpm": 61.7}),
 		mAt("sleep", at.Add(time.Hour), models.KindOther, map[string]float64{"sleep_hr_min_bpm": 47, "sleep_hr_average_bpm": 54, "sleep_rr_average": 14.5}),
 		mAt("day", at.Add(2*time.Hour), models.KindOther, map[string]float64{"activity_hr_average_bpm": 71, "activity_hr_zone_1_s": 1830}),
 		mAt("ecg", at.Add(3*time.Hour), models.KindOther, map[string]float64{"ecg_afib_class": 2, "ecg_heart_rate_bpm": 66, "afib_result": 1}),
 		mAt("vo2", at.Add(4*time.Hour), models.KindOther, map[string]float64{"vo2_max_ml_min_kg": 43.5}))
 	_, heart := body(t, alice, ts.URL+"/u/1/heart")
-	for _, want := range []string{"Heart rate", "58", "47", "54", "71", "1830", "Breathing rate in sleep", "14.5", "Fitness", "43.5", "Inconclusive", "Positive", "66"} {
+	for _, want := range []string{"Heart rate", "58.5", "61.7", "Heart rate through the day", "71", "1830", "Heart rate in sleep", "47", "54",
+		"ECG and atrial fibrillation", "Inconclusive", "Positive", "66", "Fitness", "43.5"} {
 		if !strings.Contains(heart, want) {
 			t.Errorf("the heart page lacks %q", want)
+		}
+	}
+	if n := strings.Count(heart, "77.3"); n != 1 {
+		t.Errorf("the pulse of a blood pressure reading is on the heart page %d times, want once (in the blood pressure table)", n)
+	}
+	if strings.Contains(heart, "14.5") || strings.Contains(heart, "Breathing") {
+		t.Error("the breathing rate in sleep is on the heart page")
+	}
+	_, general := body(t, alice, ts.URL+"/u/1/general")
+	for _, want := range []string{"Breathing rate in sleep", "14.5"} {
+		if !strings.Contains(general, want) {
+			t.Errorf("the general page lacks %q", want)
+		}
+	}
+	for _, not := range []string{"58.5", "43.5", "1830", "Inconclusive"} {
+		if strings.Contains(general, not) {
+			t.Errorf("the general page shows %q, which belongs on the heart page", not)
 		}
 	}
 }

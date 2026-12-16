@@ -163,6 +163,9 @@ func (p Page) values() url.Values {
 	if len(p.Without) > 0 {
 		q.Set("without", strings.Join(p.Without, ","))
 	}
+	if len(p.WithoutKinds) > 0 {
+		q.Set("without_kinds", strings.Join(p.WithoutKinds, ","))
+	}
 	return q
 }
 

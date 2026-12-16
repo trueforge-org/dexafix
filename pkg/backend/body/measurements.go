@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -165,9 +166,9 @@ func parseKeys(raw string) ([]string, bool) {
 // listByKeys lists the measurements that have one of keys (any, when keys is empty) and not only
 // values of without, newest first. A page is Limit matches (one more is looked for, to know whether an older page exists);
 // when too many rows go by without filling it, it returns what it has with the cursor to go on from.
-func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, keys, without []string, f store.ListFilter) ([]models.Measurement, *store.Cursor, error) {
+func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, keys, without, withoutKinds []string, f store.ListFilter) ([]models.Measurement, *store.Cursor, error) {
 	wanted := func(m models.Measurement) bool {
-		return (len(keys) == 0 || models.HasAnyKey(m.Values, keys)) && !models.OnlyKeys(m.Values, without)
+		return (len(keys) == 0 || models.HasAnyKey(m.Values, keys)) && !models.OnlyKeys(m.Values, without) && !slices.Contains(withoutKinds, m.Kind)
 	}
 	if f.Limit <= 0 {
 		ms, _, err := s.store.ListMeasurementsPage(ctx, userID, kind, f)
@@ -227,11 +228,21 @@ func (s *Service) listMeasurements(w http.ResponseWriter, r *http.Request, c bod
 		fail(w, bodyapi.CodeInvalid, "invalid keys")
 		return
 	}
+	var withoutKinds []string
+	if raw := r.URL.Query().Get("without_kinds"); raw != "" {
+		withoutKinds = strings.Split(raw, ",")
+		for _, k := range withoutKinds {
+			if k == "" || !validKind(k) {
+				fail(w, bodyapi.CodeInvalid, "invalid kind")
+				return
+			}
+		}
+	}
 	var ms []models.Measurement
 	var next *store.Cursor
 	var err error
-	if len(keys) > 0 || len(without) > 0 {
-		ms, next, err = s.listByKeys(r.Context(), c.Subject, kind, keys, without, f)
+	if len(keys) > 0 || len(without) > 0 || len(withoutKinds) > 0 {
+		ms, next, err = s.listByKeys(r.Context(), c.Subject, kind, keys, without, withoutKinds, f)
 	} else {
 		ms, next, err = s.store.ListMeasurementsPage(r.Context(), c.Subject, kind, f)
 	}

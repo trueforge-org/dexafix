@@ -165,7 +165,7 @@ func (s *Backend) internalSectionList(w http.ResponseWriter, r *http.Request, u 
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 		return
 	}
-	p := bodyapi.Page{Limit: scalePageSize, Keys: keys}
+	p := bodyapi.Page{Limit: scalePageSize, Keys: keys, WithoutKinds: models.SectionWithoutKinds[r.PathValue("section")]}
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		if _, err := store.ParseCursor(raw); err != nil {
 			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid page")

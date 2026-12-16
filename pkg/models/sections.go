@@ -9,17 +9,26 @@ import "sort"
 // those whose values are all in a section (see SectionKeys and OnlyKeys).
 var MeasurementSections = map[string][]string{
 	"blood-pressure": {"systolic_bp_mmhg", "diastolic_bp_mmhg"},
-	"pulse-wave":     {"pulse_wave_velocity_m_s", "vascular_age"},
-	"ecg":            {"afib_result", "afib_ppg_result", "ecg_afib_class", "qrs_interval", "pr_interval", "qt_interval", "qtc_interval"},
-	"heart-rate": {"heart_pulse_bpm", "ecg_heart_rate_bpm", "activity_hr_average_bpm", "activity_hr_min_bpm", "activity_hr_max_bpm",
-		"activity_hr_zone_0_s", "activity_hr_zone_1_s", "activity_hr_zone_2_s", "activity_hr_zone_3_s",
-		"sleep_hr_average_bpm", "sleep_hr_min_bpm", "sleep_hr_max_bpm"},
-	"breathing":    {"sleep_rr_average", "sleep_rr_min", "sleep_rr_max"},
-	"fitness":      {"vo2_max_ml_min_kg"},
-	"blood-oxygen": {"spo2_pct", "spo2_meter_pct", "heart_pulse_meter_bpm"},
-	"temperature":  {"temperature_c", "body_temperature_c", "skin_temperature_c"},
+	"heart-rate":     {"heart_pulse_bpm"},
+	"daily-heart-rate": {"activity_hr_average_bpm", "activity_hr_min_bpm", "activity_hr_max_bpm",
+		"activity_hr_zone_0_s", "activity_hr_zone_1_s", "activity_hr_zone_2_s", "activity_hr_zone_3_s"},
+	"sleep-heart-rate": {"sleep_hr_average_bpm", "sleep_hr_min_bpm", "sleep_hr_max_bpm"},
+	"pulse-wave":       {"pulse_wave_velocity_m_s", "vascular_age"},
+	"ecg":              {"afib_result", "afib_ppg_result", "ecg_afib_class", "ecg_heart_rate_bpm", "qrs_interval", "pr_interval", "qt_interval", "qtc_interval"},
+	"blood-oxygen":     {"spo2_pct", "spo2_meter_pct", "heart_pulse_meter_bpm"},
+	"fitness":          {"vo2_max_ml_min_kg"},
+	"temperature":      {"temperature_c", "body_temperature_c", "skin_temperature_c"},
 	"nerve-health": {"nerve_health_score_left_foot", "nerve_health_score_right_foot", "nerve_health_score_feet",
 		"nerve_response_score", "electrochemical_skin_conductance"},
+	"breathing": {"sleep_rr_average", "sleep_rr_min", "sleep_rr_max"},
+}
+
+// SectionWithoutKinds are the kinds of measurement a section leaves out although they have one of its
+// values, because another section shows them already: the pulse of a blood pressure reading is a
+// column of the blood pressure table, so the heart rate section lists the pulse of the other kinds
+// (a weigh-in, a watch) only.
+var SectionWithoutKinds = map[string][]string{
+	"heart-rate": {KindBloodPressure},
 }
 
 // HasAnyKey reports whether values holds at least one of keys.
