@@ -108,6 +108,9 @@ type ReconcileRequest struct {
 	// Devices are the devices the source lists as linked now. They are only kept, and never
 	// removed by an import.
 	Devices []models.Device `json:"devices,omitempty"`
+	// Series are the signals of ECGs and the heart rate of days. They are only kept (an import
+	// replaces a series with the same id and never removes one).
+	Series  []models.Series `json:"series,omitempty"`
 	Seen    []string        `json:"seen"`
 	DayMode bool            `json:"day_mode"`
 	Day     string          `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is

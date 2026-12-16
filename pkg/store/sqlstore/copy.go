@@ -64,7 +64,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil)}
 	if withBody {
-		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*bodyStateRow)(nil))
+		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil))
 	}
 	for _, m := range tables {
 		q := dst.db.NewSelect().Model(m)
@@ -118,6 +118,9 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 			}
 			if _, err = copyTable[deviceRow](ctx, srcTx, tx, "id", nil, false); err != nil {
 				return fmt.Errorf("devices: %w", err)
+			}
+			if _, err = copyTable[seriesRow](ctx, srcTx, tx, "id", nil, false); err != nil {
+				return fmt.Errorf("series: %w", err)
 			}
 			if _, err = copyTable[bodyStateRow](ctx, srcTx, tx, "user_id", nil, false); err != nil {
 				return fmt.Errorf("body_user_state: %w", err)

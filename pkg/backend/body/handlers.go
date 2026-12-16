@@ -249,7 +249,7 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 	if !decode(w, r, maxBulkBody, &req) {
 		return
 	}
-	if req.Source == "" || len(req.Fetched) > maxBatch || len(req.Measurements) > maxBatch || len(req.Devices) > maxDevices {
+	if req.Source == "" || len(req.Fetched) > maxBatch || len(req.Measurements) > maxBatch || len(req.Devices) > maxDevices || len(req.Series) > maxSeries {
 		fail(w, bodyapi.CodeInvalid, "invalid import")
 		return
 	}
@@ -285,6 +285,14 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 			return
 		}
 	}
+	for i := range req.Series {
+		x := &req.Series[i]
+		x.ID, x.UserID = 0, c.Subject
+		if err := validSeries(x, req.Source); err != nil {
+			fail(w, bodyapi.CodeInvalid, fmt.Sprintf("series %d: %s", i, err))
+			return
+		}
+	}
 	var day time.Time
 	if req.DayMode {
 		var err error
@@ -304,6 +312,10 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 		return
 	}
 	if _, err := s.store.UpsertDevices(r.Context(), c.Subject, req.Devices); err != nil {
+		storeError(w, err)
+		return
+	}
+	if _, err := s.store.UpsertSeries(r.Context(), c.Subject, req.Series); err != nil {
 		storeError(w, err)
 		return
 	}

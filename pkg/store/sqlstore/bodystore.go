@@ -155,6 +155,7 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 		dexa  []dexaRow
 		meas  []measurementRow
 		devs  []deviceRow
+		ser   []seriesRow
 	)
 	if err = db.NewSelect().Model(&scale).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
 		return
@@ -179,6 +180,12 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 	}
 	if len(devs) > 0 {
 		return devs[0].Data, deviceContext(devs[0].UserID, devs[0].RowUID), true, nil
+	}
+	if err = db.NewSelect().Model(&ser).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
+		return
+	}
+	if len(ser) > 0 {
+		return ser[0].Data, seriesContext(ser[0].UserID, ser[0].RowUID), true, nil
 	}
 	return "", "", false, nil
 }
@@ -302,6 +309,19 @@ func (b *BodyStore) encryptExisting(ctx context.Context) error {
 				return err
 			}
 		}
+		var ser []seriesRow
+		if err := tx.NewSelect().Model(&ser).Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range ser {
+			if !needs(r.Data) {
+				continue
+			}
+			enc := b.cipher.seal(r.Data, seriesContext(r.UserID, r.RowUID))
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*seriesRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Where("data = ?", r.Data), fmt.Sprintf("series %d", r.ID)); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -422,6 +442,26 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 				continue
 			}
 			if _, err := tx.NewUpdate().Model((*deviceRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var ser []seriesRow
+		if err := tx.NewSelect().Model(&ser).OrderExpr("id").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range ser {
+			enc, err := reseal(fmt.Sprintf("series %d", r.ID), r.Data, seriesContext(r.UserID, r.RowUID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Changed++
+			if dryRun {
+				continue
+			}
+			if _, err := tx.NewUpdate().Model((*seriesRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

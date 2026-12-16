@@ -233,6 +233,35 @@ func (c *Client) Devices(ctx context.Context, u Subject) ([]models.Device, error
 	return a.Items, err
 }
 
+// Series lists a user's series of one kind (p.Kind; empty for every kind), newest first and without
+// the samples. next is empty on the last page.
+func (c *Client) Series(ctx context.Context, u Subject, p Page) (ss []models.Series, next string, err error) {
+	var a pageAnswer[models.Series]
+	_, err = c.call(ctx, http.MethodGet, userPath(u.ID, "/series"), p.values(), u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, a.Next, err
+}
+
+// SeriesIDs lists the external ids of the user's series of a source and kind.
+func (c *Client) SeriesIDs(ctx context.Context, u Subject, source, kind string) ([]string, error) {
+	var a pageAnswer[string]
+	q := url.Values{"source": {source}, "kind": {kind}}
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/series/ids"), q, u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, err
+}
+
+// GetSeries returns one of the user's series with its samples.
+func (c *Client) GetSeries(ctx context.Context, u Subject, id int64) (models.Series, error) {
+	var x models.Series
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/series/"+strconv.FormatInt(id, 10)), nil, u.ID, ScopeRead, nil, nil, nil, &x)
+	return x, err
+}
+
+// DeleteSeries removes one of the user's series.
+func (c *Client) DeleteSeries(ctx context.Context, u Subject, id int64) error {
+	_, err := c.call(ctx, http.MethodDelete, userPath(u.ID, "/series/"+strconv.FormatInt(id, 10)), nil, u.ID, ScopeWrite, nil, nil, nil, nil)
+	return err
+}
+
 // DeviceVersions lists the versions of the algorithms in the user's Withings measurements, with the
 // firmware they hint at, per device.
 func (c *Client) DeviceVersions(ctx context.Context, u Subject) ([]models.DeviceVersions, error) {

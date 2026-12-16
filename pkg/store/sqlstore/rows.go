@@ -209,6 +209,34 @@ type deviceValues struct {
 	LastSession  *time.Time `json:"last_session,omitempty"`
 }
 
+// seriesRow is one run of samples (an ECG signal, the heart rate of a day), laid out like
+// measurementRow: what identifies and orders it is plain (N is the number of samples), the samples
+// are in Data (see seriesValues).
+type seriesRow struct {
+	bun.BaseModel `bun:"table:series"`
+
+	ID         int64     `bun:"id,pk,autoincrement"`
+	UserID     int64     `bun:"user_id"`
+	Source     string    `bun:"source"`
+	Kind       string    `bun:"kind"`
+	ExternalID string    `bun:"external_id"`
+	MeasuredAt time.Time `bun:"measured_at"`
+	N          int       `bun:"n"`
+	CreatedAt  time.Time `bun:"created_at"`
+	RowUID     string    `bun:"row_uid"`
+	Data       string    `bun:"data"`
+
+	Vals seriesValues `bun:"-"` // what Data holds, while a row is being written
+}
+
+// seriesValues is the document in seriesRow.Data.
+type seriesValues struct {
+	SamplingHz   float64              `json:"sampling_hz,omitempty"`
+	WearPosition *int                 `json:"wear_position,omitempty"`
+	Samples      []float64            `json:"samples,omitempty"`
+	Points       []models.SeriesPoint `json:"points,omitempty"`
+}
+
 // dexaRow is one DEXA scan, laid out like scaleRow.
 type dexaRow struct {
 	bun.BaseModel `bun:"table:dexa_scans"`

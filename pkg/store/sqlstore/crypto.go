@@ -300,6 +300,9 @@ func measurementContext(userID int64, rowUID string) string {
 func deviceContext(userID int64, rowUID string) string {
 	return fmt.Sprintf("device:%d:%s", userID, rowUID)
 }
+func seriesContext(userID int64, rowUID string) string {
+	return fmt.Sprintf("series:%d:%s", userID, rowUID)
+}
 func dexaContext(userID int64, rowUID string) string {
 	return fmt.Sprintf("dexa:%d:%s", userID, rowUID)
 }

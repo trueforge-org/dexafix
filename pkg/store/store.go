@@ -142,6 +142,20 @@ type BodyStore interface {
 	// ListDevices returns the user's devices, the ones seen most recently first.
 	ListDevices(ctx context.Context, userID int64) ([]models.Device, error)
 
+	// UpsertSeries inserts runs of samples (an ECG signal, the heart rate of a day) and replaces the
+	// ones whose (user, source, kind, external_id) exists. The change counter does not move: no
+	// estimate uses a series.
+	UpsertSeries(ctx context.Context, userID int64, ss []models.Series) (int, error)
+	// SeriesExternalIDs lists the external ids of the user's series of a source and kind.
+	SeriesExternalIDs(ctx context.Context, userID int64, source, kind string) ([]string, error)
+	// ListSeriesPage lists one page of a kind, newest first, without the samples (N says how many
+	// there are). The cursor is non-nil when there are older ones.
+	ListSeriesPage(ctx context.Context, userID int64, kind string, f ListFilter) ([]models.Series, *Cursor, error)
+	// GetSeries returns one of the user's series with its samples, or ErrNotFound.
+	GetSeries(ctx context.Context, userID, id int64) (models.Series, error)
+	// DeleteSeries deletes one of the user's series, or returns ErrNotFound.
+	DeleteSeries(ctx context.Context, userID, id int64) error
+
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old
 	// version, whichever process made the change.

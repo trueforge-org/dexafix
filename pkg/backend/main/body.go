@@ -110,6 +110,25 @@ func (b bodyService) Devices(ctx context.Context, u models.User) ([]models.Devic
 	return d, bodyErr(err)
 }
 
+func (b bodyService) Series(ctx context.Context, u models.User, p bodyapi.Page) ([]models.Series, string, error) {
+	s, next, err := b.c.Series(ctx, b.subject(u), p)
+	return s, next, bodyErr(err)
+}
+
+func (b bodyService) SeriesIDs(ctx context.Context, u models.User, source, kind string) ([]string, error) {
+	ids, err := b.c.SeriesIDs(ctx, b.subject(u), source, kind)
+	return ids, bodyErr(err)
+}
+
+func (b bodyService) GetSeries(ctx context.Context, u models.User, id int64) (models.Series, error) {
+	s, err := b.c.GetSeries(ctx, b.subject(u), id)
+	return s, bodyErr(err)
+}
+
+func (b bodyService) DeleteSeries(ctx context.Context, u models.User, id int64) error {
+	return bodyErr(b.c.DeleteSeries(ctx, b.subject(u), id))
+}
+
 func (b bodyService) DeviceVersions(ctx context.Context, u models.User) ([]models.DeviceVersions, error) {
 	v, err := b.c.DeviceVersions(ctx, b.subject(u))
 	return v, bodyErr(err)
