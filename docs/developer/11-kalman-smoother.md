@@ -25,7 +25,8 @@ details](03-estimation-details.md). The code is `pkg/estimate/kalman.go`.
 - In the backtest it is clearly better than today's method when the scale's error is a constant offset or
   depends only a little on the lean mass, and **worse when the error grows strongly with the lean mass**
   (a slope per scale, [idea 3](08-calibration-ideas.md#calibration-idea-slope-tried), was tried and did not
-  help on balance; [idea 14](08-calibration-ideas.md#calibration-idea-ffm-fit) is not built).
+  help on balance; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias), a bias that ages
+  with the body, is a proposal and not built).
 
 ## What it replaces and what it does not {#kalman-replaces}
 
@@ -45,7 +46,7 @@ on:
 | Bone mass from the scans, not the scale ([idea 5](08-calibration-ideas.md#calibration-idea-bone)) | **Not replaced.** It has its own `sd`, with or without the smoother |
 | The weight series, hydration, visceral fat index, pulse wave velocity | **Not replaced.** They are not calibrated by DEXA and are built as before |
 | BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. They have no `sd` |
-| [Ideas 3, 8, 10, 13 and 14](08-calibration-ideas.md) (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass) | **Not built, not replaced.** Idea 14 is another way to age a factor and is not combined with the smoother; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
+| [Ideas 3, 8, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
 | The [Withings model](07-withings-model-design.md) | **Not touched.** It never used DEXA, and the smoother does not use its formulas |
 | Stored readings and scans | **Never changed.** Turning the setting off brings the old estimates back |
 
@@ -260,7 +261,7 @@ What it shows:
 - With a **strong slope** (the scale blind to lean mass, −0.5) it is *worse* in the recomposition, and a
   tie in the bulk and cut. A bias that is a constant, however slowly it drifts, cannot be a line in the lean
   mass. That is the case for [idea 3](08-calibration-ideas.md#calibration-idea-slope) and
-  [idea 14](08-calibration-ideas.md#calibration-idea-ffm-fit). A test
+  [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) (a proposal). A test
   (`TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass`) keeps this limit in view
   and fails when a later change makes the smoother better there, so that this page is updated.
 - **On real readings**, with fake scans added where the export has too few (one real scan and three fake
@@ -300,8 +301,9 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
   the share. An error that grows with the lean mass or the weight (a slope) is not in the model, and
   the numbers above show what it costs. A slope per group was tried in this model (idea 3) and did not
   help on balance, because a slope is hardly identifiable from a person's few scans: see [what was
-  tried](08-calibration-ideas.md#calibration-idea-slope-tried). Idea 14 is another way to meet this and
-  is not built.
+  tried](08-calibration-ideas.md#calibration-idea-slope-tried). Idea 14 (the factor as a function of
+  fat-free mass) was rejected, and [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias),
+  a bias that ages with the body, is a proposal and not built.
 - **The scan's error is fixed** and the same for every scanner. A change of clinic or scanner (idea 11) is
   an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
   recorded and unused.

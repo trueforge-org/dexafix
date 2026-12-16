@@ -1164,6 +1164,11 @@
               "level": 3
             },
             {
+              "id": "calibration-idea-body-paced-bias",
+              "title": "15. The smoother's bias ages with the body",
+              "level": 3
+            },
+            {
               "id": "sources",
               "title": "Sources",
               "level": 2
@@ -1433,12 +1438,14 @@
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",
     "calibration": "user/estimates",
+    "calibration-idea-body-paced-bias": "developer/calibration-ideas",
     "calibration-idea-bone": "developer/calibration-ideas",
     "calibration-idea-covariates": "developer/calibration-ideas",
     "calibration-idea-evaluation": "developer/calibration-ideas",
     "calibration-idea-ffm-fit": "developer/calibration-ideas",
     "calibration-idea-ffm-fit-deming": "developer/calibration-ideas",
     "calibration-idea-ffm-fit-method": "developer/calibration-ideas",
+    "calibration-idea-ffm-fit-review": "developer/calibration-ideas",
     "calibration-idea-ffm-fit-scenarios": "developer/calibration-ideas",
     "calibration-idea-ffm-fit-simulation": "developer/calibration-ideas",
     "calibration-idea-ffm-fit-time": "developer/calibration-ideas",

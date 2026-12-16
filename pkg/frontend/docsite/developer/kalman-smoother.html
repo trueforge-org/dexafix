@@ -23,7 +23,8 @@ decides which share of it is fat-free.</li>
 <li>In the backtest it is clearly better than today's method when the scale's error is a constant offset or
 depends only a little on the lean mass, and <strong>worse when the error grows strongly with the lean mass</strong>
 (a slope per scale, <a href="/docs/developer/calibration-ideas#calibration-idea-slope-tried">idea 3</a>, was tried and did not
-help on balance; <a href="/docs/developer/calibration-ideas#calibration-idea-ffm-fit">idea 14</a> is not built).</li>
+help on balance; <a href="/docs/developer/calibration-ideas#calibration-idea-body-paced-bias">idea 15</a>, a bias that ages
+with the body, is a proposal and not built).</li>
 </ul>
 <h2 id="kalman-replaces">What it replaces and what it does not</h2>
 <p>The steps of the estimates are listed in the package comment of <code>pkg/estimate/estimate.go</code>. With the setting
@@ -81,8 +82,8 @@ on:</p>
 <td><strong>Not replaced</strong>, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. They have no <code>sd</code></td>
 </tr>
 <tr>
-<td><a href="/docs/developer/calibration-ideas">Ideas 3, 8, 10, 13 and 14</a> (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass)</td>
-<td><strong>Not built, not replaced.</strong> Idea 14 is another way to age a factor and is not combined with the smoother; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged</td>
+<td><a href="/docs/developer/calibration-ideas">Ideas 3, 8, 10, 13, 14 and 15</a> (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body)</td>
+<td><strong>Not built, not replaced.</strong> Idea 14 is rejected; <a href="/docs/developer/calibration-ideas#calibration-idea-body-paced-bias">idea 15</a> takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged</td>
 </tr>
 <tr>
 <td>The <a href="/docs/developer/withings-model-design">Withings model</a></td>
@@ -378,7 +379,7 @@ averages the readings between the scans instead of a week.</li>
 <li>With a <strong>strong slope</strong> (the scale blind to lean mass, −0.5) it is <em>worse</em> in the recomposition, and a
 tie in the bulk and cut. A bias that is a constant, however slowly it drifts, cannot be a line in the lean
 mass. That is the case for <a href="/docs/developer/calibration-ideas#calibration-idea-slope">idea 3</a> and
-<a href="/docs/developer/calibration-ideas#calibration-idea-ffm-fit">idea 14</a>. A test
+<a href="/docs/developer/calibration-ideas#calibration-idea-body-paced-bias">idea 15</a> (a proposal). A test
 (<code>TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass</code>) keeps this limit in view
 and fails when a later change makes the smoother better there, so that this page is updated.</li>
 <li><strong>On real readings</strong>, with fake scans added where the export has too few (one real scan and three fake
@@ -448,8 +449,9 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 the share. An error that grows with the lean mass or the weight (a slope) is not in the model, and
 the numbers above show what it costs. A slope per group was tried in this model (idea 3) and did not
 help on balance, because a slope is hardly identifiable from a person's few scans: see <a href="/docs/developer/calibration-ideas#calibration-idea-slope-tried">what was
-tried</a>. Idea 14 is another way to meet this and
-is not built.</li>
+tried</a>. Idea 14 (the factor as a function of
+fat-free mass) was rejected, and <a href="/docs/developer/calibration-ideas#calibration-idea-body-paced-bias">idea 15</a>,
+a bias that ages with the body, is a proposal and not built.</li>
 <li><strong>The scan's error is fixed</strong> and the same for every scanner. A change of clinic or scanner (idea 11) is
 an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
 recorded and unused.</li>

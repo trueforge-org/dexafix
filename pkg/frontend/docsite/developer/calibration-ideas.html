@@ -127,19 +127,29 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-ffm-fit">14. Factor as a function of fat-free mass</a></td>
-<td>Not implemented</td>
-<td>calendar-only ageing, last factor held</td>
+<td>Rejected (December 2026): it only changes the time method, which becomes the fallback, and its 3+-scan fit has the problem of idea 3; idea 15 takes up what still holds</td>
+<td>calendar-only ageing, last factor held (time method)</td>
 <td>medium</td>
 <td>2 scans: linear path; 3+ scans: a fit</td>
-<td>medium to large during and after big changes, where scans differ in size</td>
+<td>none that is worth the work</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-body-paced-bias">15. The smoother's bias ages with the body</a></td>
+<td>Proposal, not measured</td>
+<td>calendar-only ageing of the bias; bands too narrow when the error follows lean mass</td>
+<td>medium, with 7</td>
+<td>nothing new</td>
+<td>honest bands and a better change between scans in the slope worlds; the level error about unchanged</td>
 </tr>
 </tbody>
 </table></div>
 <p>A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
-2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
-form) as the first state-aware method in the backtest. Then 7, with 6 and 8
-as parts of it. 9, 10 and 11 when there is enough data, and enough users, to
-support them.</p>
+2 and 5, which are cheap and need nothing new. Then 7, with 6, as the method that
+is meant to become the default once it has proved itself. New calibration work
+therefore targets the smoother: 15 for bands that are too narrow when the error
+follows lean mass, and 8. 9, 10 and 11 when there is enough data, and enough
+users, to support them. 14 is rejected: it would change the time method only,
+which will be the fallback; see its <a href="#calibration-idea-ffm-fit-review">re-review</a>.</p>
 <p>Every idea keeps the rules of today's calibration: stored readings are never
 changed, fields that DEXA does not measure are not corrected, and a method
 replaces the factor only when the backtest shows it does better.</p>
@@ -166,7 +176,9 @@ glycogen.</li>
 <li><strong>Time alone decides how far a factor still holds.</strong> The error follows the
 body (lean mass, water), not the calendar. A scan from last month is worth
 little after a fast cut, and a scan from last year is still good when nothing
-changed.</li>
+changed. (The Kalman smoother of idea 7 still ages its bias by the calendar,
+by <code>q_b</code> per day; <a href="#calibration-idea-body-paced-bias">idea 15</a> proposes to pace
+it by the body.)</li>
 <li><strong>Every reading is worth the same.</strong> It is not. Food, drink, exercise and
 skin temperature move bioimpedance, and the time of day is a proxy for most
 of them.</li>
@@ -324,7 +336,7 @@ two of three scales proportional to body <em>weight</em> in kg (not that of the
 Withings), which would favour fat <em>mass</em> (kg) over body fat %. The backtest's
 <code>errorLaw</code> assumes it follows lean mass. The backtest can decide between them.</li>
 <li>The form that fits the factor of today's calibration is a line in fat-free
-mass, <a href="#calibration-idea-ffm-fit">idea 14</a>, for 3 scans or more.</li>
+mass, <a href="#calibration-idea-ffm-fit">idea 14</a> (rejected), for 3 scans or more.</li>
 </ul>
 <p>This is the &quot;state-aware method&quot; the backtest was written for (<code>methods</code> in
 <code>pkg/estimate/backtest_test.go</code>, and the test that shows the time method losing
@@ -433,8 +445,10 @@ recomposition (up to 0.12 points) and cost in the bulk then cut and in the level
 it was reverted. What would change this: more scans with a wider lean-mass spread (the slope is then
 identified), a population prior on the slope (<a href="#calibration-idea-population">idea 10</a>), or the scale's
 formulas from the <a href="/docs/developer/withings-model-design">Withings model</a> telling the model which part of the
-error follows the lean mass. <a href="#calibration-idea-ffm-fit">Idea 14</a> meets the same problem from another
-side and has not been measured.</p>
+error follows the lean mass. The 3-scan-or-more fit of <a href="#calibration-idea-ffm-fit">idea 14</a> meets the
+same problem from another side and was rejected for it (see its
+<a href="#calibration-idea-ffm-fit-review">re-review</a>); <a href="#calibration-idea-body-paced-bias">idea 15</a> is a form
+without a slope.</p>
 <h3 id="calibration-idea-hydration">4. Correct the water assumption, not the fat</h3>
 <p>Status: rejected (December 2026). It will not be built.</p>
 <p>Why it was rejected:</p>
@@ -752,13 +766,38 @@ result would look more certain than it is. It becomes worth building when
 there are several scans with both VAT and android mass from the same scanner to
 fit on (as in idea 10, per user), or an adult validation of an equation turns up.</p>
 <h3 id="calibration-idea-ffm-fit">14. The factor as a function of fat-free mass</h3>
-<p>Status: not implemented: the method, its simulations and its scenarios are a proposal.</p>
+<p>Status: rejected (December 2026). It will not be built; see the
+<a href="#calibration-idea-ffm-fit-review">re-review</a> against the Kalman smoother and the slope attempts of idea 3.
+What still holds of it is taken up by <a href="#calibration-idea-body-paced-bias">idea 15</a>. The subsections below
+are the proposal as it was written, kept so the reasoning is not lost.</p>
 <p>Today each scan gives one factor, and a day gets a blend of the two scans
 around it by a smoothstep over <em>time</em>. That has two weak points. After the last
 scan, which is where every recent day lies, the factor is held as it was,
 whatever the body does. And the blend follows the calendar, where the error the
 factor corrects follows the body (a wrong water share of the lean tissue grows
 with the fat-free mass). This is assumption 3 of <a href="#where-we-are">Where we are</a>.</p>
+<h4 id="calibration-idea-ffm-fit-review">Re-review with the smoother</h4>
+<p>This idea was written before the <a href="/docs/developer/kalman-smoother">Kalman smoother</a> (idea 7), the two slope attempts
+of <a href="#calibration-idea-slope-tried">idea 3</a> and the recorded scan and reading conditions. They change how
+it reads:</p>
+<ul>
+<li><strong>Scope.</strong> The idea changes the time method: the smoothstep blend and the factor that is held. With the
+smoother on, that path does not run. The smoother is meant to become the default once it has proved
+itself, so a change that only touches the time method serves the fallback.</li>
+<li><strong>Three scans or more.</strong> The fit is a slope found from the scans alone, with a prior that shrinks it,
+which is the problem of attempt 2 under idea 3: it was measured and reverted, because a slope is hardly
+identifiable from the 2 to 4 scans a person has. The simulation below says the same: with scans 4 kg
+apart the line gains about nothing, and where there is no slope it costs 0.1 to 0.4 kg; only scans
+about 15 kg apart win clearly. It would only come back if a population prior
+(<a href="#calibration-idea-population">idea 10</a>) or the <a href="/docs/developer/withings-model-design">Withings model</a> could
+supply the slope.</li>
+<li><strong>Two scans.</strong> A line between two points is interpolation, not extrapolation, so nothing has to be
+identified. It is cheap and low-risk, but it only changes days between two scans of the time method, and
+that gain is too small to build for a fallback.</li>
+<li><strong>In the smoother.</strong> What still holds of the idea, that the error follows the body and not the calendar,
+is taken up by <a href="#calibration-idea-body-paced-bias">idea 15</a>, which has no slope to fit.</li>
+</ul>
+<p>The subsections below are the idea as it was first written, kept so the reasoning is not lost.</p>
 <h4 id="calibration-idea-ffm-fit-method">The method</h4>
 <p>The method depends on how many scans the person has, per reading group. The
 more scans, the more the data can say about how the factor moves with the body.</p>
@@ -1320,10 +1359,52 @@ has to.</p>
 error, idea 6), but the chart shows it. And the line loses when the error drifts
 with time and not with the body, so the backtest needs a world of that kind as
 well as the ones of the simulation and of <code>errorLaw</code>.</p>
-<p>Evaluation: add the fat-free-mass method (<code>ffm-fit</code>, with its rules for one, two
-and three scans or more) next to today's method in <code>methods</code>
-(<code>pkg/estimate/backtest_test.go</code>) and judge both with the change between scans
-of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
+<p>The evaluation that was proposed: add the fat-free-mass method (<code>ffm-fit</code>, with
+its rules for one, two and three scans or more) next to today's method in
+<code>methods</code> (<code>pkg/estimate/backtest_test.go</code>) and judge both with the change
+between scans of <a href="#calibration-idea-evaluation">idea 12</a>. It was not done, because
+the idea was rejected before it was built.</p>
+<h3 id="calibration-idea-body-paced-bias">15. The smoother's bias ages with the body</h3>
+<p>Status: not implemented. A proposal, not measured. It takes up what still
+holds of the rejected <a href="#calibration-idea-ffm-fit">idea 14</a> and is meant for the Kalman smoother of
+<a href="#calibration-idea-kalman">idea 7</a>, which is intended to become the default and
+which the calibration work therefore targets.</p>
+<p>The smoother's bias of a scale is a random walk that drifts by the same amount
+every day (<code>q_b</code>, <a href="/docs/developer/kalman-smoother#kalman-model">the model</a>), so the bias
+ages with the calendar, as the time method does. The error it corrects follows
+the body. The proposal is to let the drift follow the body as well:</p>
+<pre><code class="language-text">q_b,t = q_b × w_t        w_t = λ + |Δ weekly-average scale fat-free mass| (kg)
+</code></pre>
+<p><code>λ</code> keeps a small drift on a day when nothing changes. The weekly average keeps
+the noise of a single reading from pacing the bias.</p>
+<ul>
+<li><strong>Between two scans</strong> the smoothed bias is linear in the sum of <code>w</code> over the
+days between them, so it moves where the body moves. That is the two-scan path
+of idea 14, done inside the smoother and for any number of scans.</li>
+<li><strong>After the last scan</strong> the mean is held, as now: nothing is extrapolated, which
+is what made the slope of idea 3 fail. Only the standard deviation grows, and it
+grows faster when the body changes. The aim is the bands: with a strong slope
+and two known scans the 68 % band held the truth 42 % of the time
+(<a href="/docs/developer/kalman-smoother#kalman-backtest">Are the bands honest?</a>).</li>
+<li><strong>EM</strong> stays closed-form: the new <code>q_b</code> is the mean of <code>E[Δb²] / w_t</code>. There is
+no new parameter for the mean, so the identifiability problem of idea 3 does not
+arise.</li>
+<li><strong>Code it would touch:</strong> the process variance per day in <code>filter</code>, <code>smooth</code>,
+<code>expectations</code> and <code>emStep</code> (<code>pkg/estimate/kalman.go</code>).</li>
+<li><strong>How it would be judged:</strong> in the backtest, on the synthetic worlds and on the
+real readings with fake scans, with the coverage of the bands next to the error
+and the error of the change between scans (<a href="#calibration-idea-evaluation">idea 12</a>).
+A change is kept only when it beats the smoother as it is on both.
+<code>TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass</code>
+is the test that may flip.</li>
+<li><strong>Open choices:</strong> <code>λ</code>; the series that paces the bias (the weekly average above);
+and the axis, fat-free mass or lean soft tissue (fat-free mass minus the bone
+mass of the scans, now that bone comes from them).</li>
+<li><strong>Later:</strong> the recorded <code>phase</code> of a reading or scan (fasting, PSMF, steroid
+bulk, <a href="#calibration-idea-scan-context">idea 11</a>) could raise <code>w_t</code> during a
+phase, when water and lean mass move fastest. There is no data to judge it
+with yet.</li>
+</ul>
 <h2 id="sources">Sources</h2>
 <p>Where only the abstract or a search summary could be read, the entry says so.
 Numbers from those should be checked against the full text before they are
