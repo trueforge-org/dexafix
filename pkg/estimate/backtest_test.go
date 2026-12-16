@@ -453,6 +453,13 @@ func TestBacktestNothingChangesInAFlatBodyWhateverTheSlopeIs(t *testing.T) {
 
 func loadExport(t *testing.T) ([]models.DexaScan, []models.ScaleReading) {
 	t.Helper()
+	scans, readings, _ := loadExportAll(t)
+	return scans, readings
+}
+
+// loadExportAll also returns the stored measurements (water, blood pressure, ...) of the export.
+func loadExportAll(t *testing.T) ([]models.DexaScan, []models.ScaleReading, []models.Measurement) {
+	t.Helper()
 	path := *exportPath
 	if path == "" {
 		path = "../../dexafix-userdata.json"
@@ -464,12 +471,13 @@ func loadExport(t *testing.T) ([]models.DexaScan, []models.ScaleReading) {
 	var in struct {
 		DexaScans     []models.DexaScan     `json:"dexa_scans"`
 		ScaleReadings []models.ScaleReading `json:"scale_readings"`
+		Measurements  []models.Measurement  `json:"measurements"`
 	}
 	if err := json.Unmarshal(data, &in); err != nil {
 		t.Fatalf("the export does not parse: %v", err)
 	}
 	sort.SliceStable(in.DexaScans, func(i, j int) bool { return in.DexaScans[i].MeasuredAt.Before(in.DexaScans[j].MeasuredAt) })
-	return in.DexaScans, in.ScaleReadings
+	return in.DexaScans, in.ScaleReadings, in.Measurements
 }
 
 // leanOf is the lean mass (without bone) a scan states.
