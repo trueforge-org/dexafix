@@ -456,10 +456,15 @@ population model needs.
 ### 11. Record how and where the scan was done {#calibration-idea-scan-context}
 
 Status: the fields are recorded (`facility`, `scanner`, `fasted`,
-`loaded_last_day` and the time `taken_at`), in the scan's sealed document, so
-without a migration. No method uses the scanner, the fasting or the loading yet:
-they are there for ideas 6 and 7. The time is used by
-[idea 1](#calibration-idea-pairing).
+`loaded_last_day`, `phase` and the time `taken_at`), in the scan's sealed document, so
+without a migration. The conditions (`fasted`, `loaded_last_day`, `phase`) are
+also recorded on scale readings, because the scale is read under the same
+conditions. The phase is one of `fasting`, `psmf` and `steroid_bulk`
+(`models.Phases`): a fast, a protein-sparing modified fast and a bulk on
+steroids move water, glycogen and lean mass in ways a normal day does not. No
+method uses the scanner, the fasting, the loading or the phase yet: they are
+there for ideas 6 and 7, for example to widen the noise of a scan or a reading
+taken in a phase. The time is used by [idea 1](#calibration-idea-pairing).
 
 Scanners disagree by up to several percent, and so do software versions. A
 change of clinic can look like a change of body. A `DexaScan` today records no

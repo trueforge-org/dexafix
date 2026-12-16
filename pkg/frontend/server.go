@@ -119,6 +119,7 @@ type pageData struct {
 	Timezone string
 
 	Methods        []models.MethodInfo // measurement methods for the scale form
+	Phases         []models.Phase      // the phases of the scan and scale forms
 	AthleteDefault bool                // preset of the athlete-mode checkbox
 	Ranking        []rankRow           // settings page
 	Saved          string

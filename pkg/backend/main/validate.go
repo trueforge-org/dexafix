@@ -96,6 +96,9 @@ func validScaleReading(r *models.ScaleReading) error {
 	if err := checkMeasuredAt(r.MeasuredAt); err != nil {
 		return err
 	}
+	if !models.ValidPhase(r.Phase) {
+		return errors.New("phase must be empty, fasting, psmf or steroid_bulk")
+	}
 	return checkRanges(r.Notes,
 		valueRange{"weight_kg", r.WeightKg, 0.1, 1000},
 		valueRange{"fat_ratio_pct", r.FatRatioPct, 0, 100},
@@ -119,6 +122,9 @@ func validDexaScan(s *models.DexaScan) error {
 		if err := checkMeasuredAt(*s.TakenAt); err != nil {
 			return errors.New("taken_at must be between 1900-01-01 and tomorrow")
 		}
+	}
+	if !models.ValidPhase(s.Phase) {
+		return errors.New("phase must be empty, fasting, psmf or steroid_bulk")
 	}
 	if len(s.Facility) > maxScanLabel || len(s.Scanner) > maxScanLabel {
 		return fmt.Errorf("facility and scanner are limited to %d characters", maxScanLabel)

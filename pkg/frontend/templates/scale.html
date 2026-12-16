@@ -12,6 +12,15 @@
     </div>
   </div>
   <div class="section">
+    <h3>Conditions (optional)</h3>
+    <div class="form-row">
+      <label>Fasted <select name="fasted"><option value="">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label>Phase <select name="phase"><option value="">None</option>{{range .Phases}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="loaded_last_day" value="1"> Exercise or carbohydrate loading in the last 24 hours</label>
+    </div>
+    <p class="help">Fasting, loading and the phases change the water and glycogen a scale reads. They are recorded with the reading and not used in the estimates yet.</p>
+  </div>
+  <div class="section">
     <h3>Measurements {{help "auto-fill"}}</h3>
     <p class="help">Gray values are calculated from what you entered. They are saved unless you type your own.</p>
     <div class="grid">

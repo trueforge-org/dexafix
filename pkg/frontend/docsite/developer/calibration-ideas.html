@@ -505,10 +505,15 @@ holds the data. The sex of a user is stored now (it is in the profile), which a
 population model needs.</p>
 <h3 id="calibration-idea-scan-context">11. Record how and where the scan was done</h3>
 <p>Status: the fields are recorded (<code>facility</code>, <code>scanner</code>, <code>fasted</code>,
-<code>loaded_last_day</code> and the time <code>taken_at</code>), in the scan's sealed document, so
-without a migration. No method uses the scanner, the fasting or the loading yet:
-they are there for ideas 6 and 7. The time is used by
-<a href="#calibration-idea-pairing">idea 1</a>.</p>
+<code>loaded_last_day</code>, <code>phase</code> and the time <code>taken_at</code>), in the scan's sealed document, so
+without a migration. The conditions (<code>fasted</code>, <code>loaded_last_day</code>, <code>phase</code>) are
+also recorded on scale readings, because the scale is read under the same
+conditions. The phase is one of <code>fasting</code>, <code>psmf</code> and <code>steroid_bulk</code>
+(<code>models.Phases</code>): a fast, a protein-sparing modified fast and a bulk on
+steroids move water, glycogen and lean mass in ways a normal day does not. No
+method uses the scanner, the fasting, the loading or the phase yet: they are
+there for ideas 6 and 7, for example to widen the noise of a scan or a reading
+taken in a phase. The time is used by <a href="#calibration-idea-pairing">idea 1</a>.</p>
 <p>Scanners disagree by up to several percent, and so do software versions. A
 change of clinic can look like a change of body. A <code>DexaScan</code> today records no
 scanner, software or conditions.</p>

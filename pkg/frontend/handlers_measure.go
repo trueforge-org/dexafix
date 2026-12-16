@@ -25,11 +25,11 @@ func (s *Frontend) dexaPage(w http.ResponseWriter, r *http.Request, u models.Use
 		if sc.TakenAt != nil {
 			when = sc.TakenAt.In(u.Location()).Format("2006-01-02 15:04")
 		}
-		rows = append(rows, row{ID: sc.ID, When: when, Source: scanContext(sc), Cells: cells(dexaTargets(sc)), Notes: sc.Notes})
+		rows = append(rows, row{ID: sc.ID, When: when, Context: scanContext(sc), Cells: cells(dexaTargets(sc)), Notes: sc.Notes})
 	}
 	s.render(w, "dexa.html", status, pageData{
 		Title: u.DisplayName() + " · DEXA scans", Tab: "dexa", User: &u, Error: errMsg,
-		Fields: dexaFields, Rows: rows, Today: time.Now().In(u.Location()).Format(dateLayout),
+		Fields: dexaFields, Rows: rows, Phases: models.Phases, Today: time.Now().In(u.Location()).Format(dateLayout),
 	})
 }
 
@@ -40,9 +40,10 @@ func (s *Frontend) dexaCreate(w http.ResponseWriter, r *http.Request, u models.U
 		err = parseScanTime(r.PostFormValue("taken_at"), scan, u.Location())
 	}
 	if err == nil {
-		parseScanContext(r, scan)
-		if err = parseMeasures(r, dexaFields, dexaTargets(scan)); err == nil {
-			scan.Notes, err = parseNotes(r)
+		if err = parseScanContext(r, scan); err == nil {
+			if err = parseMeasures(r, dexaFields, dexaTargets(scan)); err == nil {
+				scan.Notes, err = parseNotes(r)
+			}
 		}
 	}
 	if err != nil {
@@ -75,25 +76,55 @@ func parseScanTime(raw string, scan *models.DexaScan, loc *time.Location) error 
 	return nil
 }
 
-// parseScanContext reads how and where the scan was done. All of it is optional.
-func parseScanContext(r *http.Request, scan *models.DexaScan) {
-	scan.Facility = strings.TrimSpace(r.PostFormValue("facility"))
-	scan.Scanner = strings.TrimSpace(r.PostFormValue("scanner"))
+// parseConditions reads the conditions of a scan or a weigh-in: fasted, loading and the phase. All
+// of it is optional.
+func parseConditions(r *http.Request) (fasted, loaded *bool, phase string, err error) {
 	switch r.PostFormValue("fasted") {
 	case "yes":
 		t := true
-		scan.Fasted = &t
+		fasted = &t
 	case "no":
 		f := false
-		scan.Fasted = &f
+		fasted = &f
 	}
 	if r.PostFormValue("loaded_last_day") != "" {
 		t := true
-		scan.LoadedLastDay = &t
+		loaded = &t
 	}
+	if phase = r.PostFormValue("phase"); !models.ValidPhase(phase) {
+		return nil, nil, "", errors.New("Choose a phase from the list.")
+	}
+	return fasted, loaded, phase, nil
 }
 
-// scanContext is the short line shown next to a scan's date: scanner, facility and conditions.
+// parseScanContext reads how and where the scan was done. All of it is optional.
+func parseScanContext(r *http.Request, scan *models.DexaScan) (err error) {
+	scan.Facility = strings.TrimSpace(r.PostFormValue("facility"))
+	scan.Scanner = strings.TrimSpace(r.PostFormValue("scanner"))
+	scan.Fasted, scan.LoadedLastDay, scan.Phase, err = parseConditions(r)
+	return err
+}
+
+// conditionsLine is the short text shown next to a date: the conditions of a scan or a weigh-in,
+// after what the caller already has (a scanner and a facility).
+func conditionsLine(parts []string, fasted, loaded *bool, phase string) string {
+	if fasted != nil {
+		if *fasted {
+			parts = append(parts, "fasted")
+		} else {
+			parts = append(parts, "not fasted")
+		}
+	}
+	if loaded != nil && *loaded {
+		parts = append(parts, "exercise or carb loading")
+	}
+	if phase != "" {
+		parts = append(parts, models.PhaseLabel(phase))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// scanContext is the line shown next to a scan's date: scanner, facility and conditions.
 func scanContext(sc *models.DexaScan) string {
 	var parts []string
 	for _, p := range []string{sc.Scanner, sc.Facility} {
@@ -101,17 +132,7 @@ func scanContext(sc *models.DexaScan) string {
 			parts = append(parts, p)
 		}
 	}
-	if sc.Fasted != nil {
-		if *sc.Fasted {
-			parts = append(parts, "fasted")
-		} else {
-			parts = append(parts, "not fasted")
-		}
-	}
-	if sc.LoadedLastDay != nil && *sc.LoadedLastDay {
-		parts = append(parts, "exercise or carb loading")
-	}
-	return strings.Join(parts, ", ")
+	return conditionsLine(parts, sc.Fasted, sc.LoadedLastDay, sc.Phase)
 }
 
 func (s *Frontend) dexaDelete(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -140,12 +161,12 @@ func (s *Frontend) scalePage(w http.ResponseWriter, r *http.Request, u models.Us
 	rows := make([]row, 0, len(page.Readings))
 	for i := range page.Readings {
 		rd := &page.Readings[i]
-		rows = append(rows, row{ID: rd.ID, When: rd.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells(scaleTargets(rd)), Source: rd.Source, Method: methodLabel(rd.Method), Athlete: rd.AthleteMode, Notes: rd.Notes})
+		rows = append(rows, row{ID: rd.ID, When: rd.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells(scaleTargets(rd)), Source: rd.Source, Method: methodLabel(rd.Method), Athlete: rd.AthleteMode, Context: conditionsLine(nil, rd.Fasted, rd.LoadedLastDay, rd.Phase), Notes: rd.Notes})
 	}
 	s.render(w, "scale.html", status, pageData{
 		Title: u.DisplayName() + " · scale readings", Tab: "scale", User: &u, Error: errMsg,
 		Fields: scaleFields, Rows: rows, Now: time.Now().In(u.Location()).Format(dateTimeLayout), Timezone: u.Location().String(),
-		Methods: models.Methods, AthleteDefault: u.AthleteDefault, Pager: pager,
+		Methods: models.Methods, Phases: models.Phases, AthleteDefault: u.AthleteDefault, Pager: pager,
 	})
 }
 
@@ -163,8 +184,10 @@ func (s *Frontend) scaleCreate(w http.ResponseWriter, r *http.Request, u models.
 	var err error
 	if rd.MeasuredAt, err = parseWhen(r.PostFormValue("measured_at"), dateTimeLayout, u.Location()); err == nil {
 		if rd.Method, err = parseMethod(r); err == nil {
-			if err = parseMeasures(r, scaleFields, scaleTargets(&rd)); err == nil {
-				rd.Notes, err = parseNotes(r)
+			if rd.Fasted, rd.LoadedLastDay, rd.Phase, err = parseConditions(r); err == nil {
+				if err = parseMeasures(r, scaleFields, scaleTargets(&rd)); err == nil {
+					rd.Notes, err = parseNotes(r)
+				}
 			}
 		}
 	}

@@ -42,6 +42,12 @@
 <td>Optional: exercise or carbohydrate loading in the 24 hours before the scan.</td>
 </tr>
 <tr>
+<td>Phase</td>
+<td><code>phase</code></td>
+<td>list</td>
+<td>Optional: <code>fasting</code>, <code>psmf</code> (a protein-sparing modified fast) or <code>steroid_bulk</code>. Empty is the usual phase.</td>
+</tr>
+<tr>
 <td>Weight</td>
 <td><code>weight_kg</code></td>
 <td>kg</td>
@@ -166,6 +172,12 @@
 <td><code>athlete_mode</code></td>
 <td>yes/no</td>
 <td>Defaults to your Settings default when left out in the API.</td>
+</tr>
+<tr>
+<td>Fasted, loading, phase</td>
+<td><code>fasted</code>, <code>loaded_last_day</code>, <code>phase</code></td>
+<td>yes/no/unknown, checkbox, list</td>
+<td>Optional conditions of the weigh-in, as for a scan above. They change the water and glycogen a scale reads. They are recorded and shown next to the reading, and not used in the estimates yet.</td>
 </tr>
 <tr>
 <td>Weight</td>

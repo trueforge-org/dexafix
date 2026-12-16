@@ -131,3 +131,48 @@ func TestTheKalmanSettingIsSavedShownAndSentToTheBodyService(t *testing.T) {
 		t.Fatal("a body service without the setting has the Kalman smoother on")
 	}
 }
+
+func TestAPhaseAndTheConditionsOfAWeighInAreRecordedAndShown(t *testing.T) {
+	ts, c, _ := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, c, "alice")
+	r := post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-01T07:30"}, "weight_kg": {"81"}, "fasted": {"yes"}, "phase": {"psmf"}, "loaded_last_day": {"1"}})
+	if r.StatusCode != 303 {
+		t.Fatalf("weigh-in with conditions: %d", r.StatusCode)
+	}
+	_, page := body(t, c, ts.URL+"/u/1/scale")
+	if !strings.Contains(page, "fasted, exercise or carb loading, PSMF (protein-sparing modified fast)") {
+		t.Errorf("the conditions are not on the scale page")
+	}
+	post(t, c, ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-02"}, "weight_kg": {"80"}, "phase": {"steroid_bulk"}})
+	if _, page := body(t, c, ts.URL+"/u/1/dexa"); !strings.Contains(page, "Steroid bulk") {
+		t.Error("the phase of the scan is not on the DEXA page")
+	}
+	for _, path := range []string{"/u/1/scale", "/u/1/dexa"} {
+		form := url.Values{"measured_at": {"2026-03-03"}, "weight_kg": {"80"}, "phase": {"keto"}}
+		if path == "/u/1/scale" {
+			form.Set("measured_at", "2026-03-03T07:30")
+		}
+		if r := post(t, c, ts.URL+path, form); r.StatusCode != 422 {
+			t.Errorf("%s with an unknown phase: %d, want 422", path, r.StatusCode)
+		}
+	}
+}
+
+func TestTheAPIRefusesAnUnknownPhaseAndKeepsAKnownOne(t *testing.T) {
+	r := newJobRig(t)
+	for _, c := range []struct{ path, payload string }{
+		{"/dexa-scans", `{"measured_at":"2026-03-01T00:00:00Z","weight_kg":80,"phase":"keto"}`},
+		{"/scale-readings", `[{"measured_at":"2026-03-01T07:00:00Z","weight_kg":80,"phase":"keto"}]`},
+	} {
+		if s, _, _ := r.call("POST", c.path, c.payload); s != 400 {
+			t.Errorf("%s with an unknown phase: %d, want 400", c.path, s)
+		}
+	}
+	if s, _, _ := r.call("POST", "/scale-readings", `[{"measured_at":"2026-03-01T07:00:00Z","weight_kg":80,"phase":"fasting","fasted":true,"loaded_last_day":false}]`); s != 200 && s != 201 {
+		t.Fatalf("a reading with a known phase: %d", s)
+	}
+	_, b, _ := r.call("GET", "/scale-readings", "")
+	if !strings.Contains(b, `"phase":"fasting"`) || !strings.Contains(b, `"fasted":true`) || !strings.Contains(b, `"loaded_last_day":false`) {
+		t.Fatalf("the conditions did not come back: %s", b)
+	}
+}

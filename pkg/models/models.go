@@ -281,10 +281,15 @@ type ScaleReading struct {
 	ExternalID       *string   `json:"external_id,omitempty"`
 	// Device and Meta say which device produced an imported reading and with which version of its
 	// algorithm (the metadata of its weight value); both are empty for a reading typed in.
-	Device    *DeviceRef `json:"device,omitempty"`
-	Meta      *ValueMeta `json:"meta,omitempty"`
-	Notes     string     `json:"notes,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
+	Device *DeviceRef `json:"device,omitempty"`
+	Meta   *ValueMeta `json:"meta,omitempty"`
+	// The conditions of the weigh-in, all optional, as on DexaScan: fasted (true or false when
+	// known), exercise or carbohydrate loading in the last 24 hours, and a Phase.
+	Fasted        *bool     `json:"fasted,omitempty"`
+	LoadedLastDay *bool     `json:"loaded_last_day,omitempty"`
+	Phase         string    `json:"phase,omitempty"`
+	Notes         string    `json:"notes,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // DexaScan is a single DEXA scan result.
@@ -302,8 +307,10 @@ type DexaScan struct {
 	Facility string `json:"facility,omitempty"`
 	Scanner  string `json:"scanner,omitempty"`
 	// Fasted: true or false when known. LoadedLastDay: exercise or carbohydrate loading in the last 24 hours.
-	Fasted            *bool    `json:"fasted,omitempty"`
-	LoadedLastDay     *bool    `json:"loaded_last_day,omitempty"`
+	Fasted        *bool `json:"fasted,omitempty"`
+	LoadedLastDay *bool `json:"loaded_last_day,omitempty"`
+	// Phase is one of Phases, or empty.
+	Phase             string   `json:"phase,omitempty"`
 	WeightKg          *float64 `json:"weight_kg,omitempty"`
 	FatRatioPct       *float64 `json:"fat_ratio_pct,omitempty"`
 	FatMassKg         *float64 `json:"fat_mass_kg,omitempty"`

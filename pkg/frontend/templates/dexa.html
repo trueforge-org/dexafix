@@ -19,6 +19,7 @@
     </div>
     <div class="form-row">
       <label>Fasted <select name="fasted"><option value="">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label>Phase <select name="phase"><option value="">None</option>{{range .Phases}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
       <label class="check"><input type="checkbox" name="loaded_last_day" value="1"> Exercise or carbohydrate loading in the last 24 hours</label>
     </div>
     <p class="help">A change of scanner can look like a change of your body, and a meal or loading changes the lean mass a scan reads.</p>

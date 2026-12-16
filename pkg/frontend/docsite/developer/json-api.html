@@ -40,7 +40,7 @@ the API. Such an administrator uses an access token (403 otherwise).</p>
 <tr>
 <td>POST</td>
 <td><code>/users/{id}/dexa-scans</code></td>
-<td>Add a scan. <code>measured_at</code> is required (RFC 3339), unless <code>taken_at</code> (RFC 3339, optional: when the scan was done) is given, which then sets the date. <code>taken_at</code> must fall on the date of <code>measured_at</code> in your time zone. Optional context: <code>facility</code> and <code>scanner</code> (text, 100 characters each), <code>fasted</code> and <code>loaded_last_day</code> (booleans).</td>
+<td>Add a scan. <code>measured_at</code> is required (RFC 3339), unless <code>taken_at</code> (RFC 3339, optional: when the scan was done) is given, which then sets the date. <code>taken_at</code> must fall on the date of <code>measured_at</code> in your time zone. Optional context: <code>facility</code> and <code>scanner</code> (text, 100 characters each), <code>fasted</code> and <code>loaded_last_day</code> (booleans) and <code>phase</code> (<code>fasting</code>, <code>psmf</code> or <code>steroid_bulk</code>). A scale reading takes the same <code>fasted</code>, <code>loaded_last_day</code> and <code>phase</code>. An unknown phase is refused with 400.</td>
 </tr>
 <tr>
 <td>GET</td>

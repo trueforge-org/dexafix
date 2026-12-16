@@ -145,7 +145,11 @@ type scaleValues struct {
 	// Device and Meta are what an import knows about the scale and the algorithm of the reading.
 	Device *models.DeviceRef `json:"device,omitempty"`
 	Meta   *models.ValueMeta `json:"meta,omitempty"`
-	Notes  string            `json:"notes,omitempty"`
+	// The conditions of the weigh-in (see models.ScaleReading).
+	Fasted        *bool  `json:"fasted,omitempty"`
+	LoadedLastDay *bool  `json:"loaded_last_day,omitempty"`
+	Phase         string `json:"phase,omitempty"`
+	Notes         string `json:"notes,omitempty"`
 }
 
 // measurementRow is one measure group of a source, laid out like scaleRow.
@@ -226,6 +230,7 @@ type dexaValues struct {
 	Scanner           string     `json:"scanner,omitempty"`
 	Fasted            *bool      `json:"fasted,omitempty"`
 	LoadedLastDay     *bool      `json:"loaded_last_day,omitempty"`
+	Phase             string     `json:"phase,omitempty"`
 	WeightKg          *float64   `json:"weight_kg,omitempty"`
 	FatRatioPct       *float64   `json:"fat_ratio_pct,omitempty"`
 	FatMassKg         *float64   `json:"fat_mass_kg,omitempty"`

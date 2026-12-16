@@ -84,7 +84,7 @@ func (s *BodyStore) scaleModel(r *scaleRow) (models.ScaleReading, error) {
 		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(),
 		WeightKg: v.WeightKg, FatRatioPct: v.FatRatioPct, FatMassKg: v.FatMassKg, FatFreeMassKg: v.FatFreeMassKg,
 		MuscleMassKg: v.MuscleMassKg, HydrationKg: v.HydrationKg, BoneMassKg: v.BoneMassKg, VisceralFatIndex: v.VisceralFatIndex,
-		Device: v.Device, Meta: v.Meta,
+		Device: v.Device, Meta: v.Meta, Fasted: v.Fasted, LoadedLastDay: v.LoadedLastDay, Phase: v.Phase,
 		Source: r.Source, Method: r.Method, AthleteMode: r.AthleteMode, ExternalID: r.ExternalID,
 		Notes: v.Notes, CreatedAt: r.CreatedAt,
 	}, nil
@@ -97,7 +97,7 @@ func (s *BodyStore) dexaModel(r *dexaRow) (models.DexaScan, error) {
 	v := r.Vals
 	return models.DexaScan{
 		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(), TakenAt: v.TakenAt,
-		Facility: v.Facility, Scanner: v.Scanner, Fasted: v.Fasted, LoadedLastDay: v.LoadedLastDay,
+		Facility: v.Facility, Scanner: v.Scanner, Fasted: v.Fasted, LoadedLastDay: v.LoadedLastDay, Phase: v.Phase,
 		WeightKg: v.WeightKg, FatRatioPct: v.FatRatioPct, FatMassKg: v.FatMassKg, FatFreeMassKg: v.FatFreeMassKg,
 		LeanMassKg: v.LeanMassKg, BoneMassKg: v.BoneMassKg, VisceralFatMassKg: v.VisceralFatMassKg,
 		BMDGCm2: v.BMDGCm2, TScore: v.TScore, ZScore: v.ZScore, AndroidFatPct: v.AndroidFatPct, GynoidFatPct: v.GynoidFatPct,
@@ -136,7 +136,7 @@ func (s *BodyStore) CreateDexaScan(ctx context.Context, d *models.DexaScan) erro
 	row := dexaRow{
 		UserID: d.UserID, MeasuredAt: d.MeasuredAt, CreatedAt: d.CreatedAt,
 		Vals: dexaValues{
-			TakenAt: d.TakenAt, Facility: d.Facility, Scanner: d.Scanner, Fasted: d.Fasted, LoadedLastDay: d.LoadedLastDay,
+			TakenAt: d.TakenAt, Facility: d.Facility, Scanner: d.Scanner, Fasted: d.Fasted, LoadedLastDay: d.LoadedLastDay, Phase: d.Phase,
 			WeightKg: d.WeightKg, FatRatioPct: d.FatRatioPct, FatMassKg: d.FatMassKg, FatFreeMassKg: d.FatFreeMassKg,
 			LeanMassKg: d.LeanMassKg, BoneMassKg: d.BoneMassKg, VisceralFatMassKg: d.VisceralFatMassKg,
 			BMDGCm2: d.BMDGCm2, TScore: d.TScore, ZScore: d.ZScore, AndroidFatPct: d.AndroidFatPct, GynoidFatPct: d.GynoidFatPct,
@@ -259,7 +259,7 @@ func (s *BodyStore) UpsertScaleReadings(ctx context.Context, userID int64, rs []
 			Vals: scaleValues{
 				WeightKg: r.WeightKg, FatRatioPct: r.FatRatioPct, FatMassKg: r.FatMassKg, FatFreeMassKg: r.FatFreeMassKg,
 				MuscleMassKg: r.MuscleMassKg, HydrationKg: r.HydrationKg, BoneMassKg: r.BoneMassKg, VisceralFatIndex: r.VisceralFatIndex,
-				Device: r.Device, Meta: r.Meta, Notes: r.Notes,
+				Device: r.Device, Meta: r.Meta, Fasted: r.Fasted, LoadedLastDay: r.LoadedLastDay, Phase: r.Phase, Notes: r.Notes,
 			},
 		})
 	}

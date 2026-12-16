@@ -284,6 +284,12 @@ func TestInvalidValuesAreRefusedAgain(t *testing.T) {
 	if err := r.client.CreateScan(ctx, alice, &late); !errors.Is(err, bodyapi.ErrInvalid) {
 		t.Errorf("a scan taken in the far future: %v", err)
 	}
+	if err := r.client.CreateScan(ctx, alice, &models.DexaScan{MeasuredAt: day(0), Phase: "keto"}); !errors.Is(err, bodyapi.ErrInvalid) {
+		t.Errorf("a scan in an unknown phase: %v", err)
+	}
+	if _, err := r.client.UpsertReadings(ctx, alice, []models.ScaleReading{{MeasuredAt: day(0), WeightKg: fl(70), Phase: "keto"}}); !errors.Is(err, bodyapi.ErrInvalid) {
+		t.Errorf("a reading in an unknown phase: %v", err)
+	}
 	named := models.DexaScan{MeasuredAt: day(0), Facility: strings.Repeat("x", 101)}
 	if err := r.client.CreateScan(ctx, alice, &named); !errors.Is(err, bodyapi.ErrInvalid) {
 		t.Errorf("a facility of 101 characters: %v", err)
