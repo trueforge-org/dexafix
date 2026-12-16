@@ -25,8 +25,9 @@ details](03-estimation-details.md). The comparisons below with "today's method" 
 - In the backtest it is clearly better than today's method when the scale's error is a constant offset or
   depends only a little on the lean mass, and **worse when the error grows strongly with the lean mass**
   (a slope per scale, [idea 3](08-calibration-ideas.md#calibration-idea-slope-tried), was tried and did not
-  help on balance; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias), a bias that ages
-  with the body, is a proposal and not built).
+  help on balance, and so was [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias), a bias
+  that ages with the body, which gave nothing on the synthetic worlds, with or without the Forbes prior and the
+  covariates).
 
 ## What it replaces and what it does not {#kalman-replaces}
 
@@ -47,7 +48,7 @@ to each step:
 | The weight series, hydration, visceral fat index, pulse wave velocity | **Not replaced.** They are not calibrated by DEXA and are built as before |
 | BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. FMI, LMI and FFMI carry the `sd` of their source divided by the height squared, and the Physique Score has one (see step 4 of the data flow below). BMI has none: the weight is exact |
 | [Idea 8](08-calibration-ideas.md#calibration-idea-forbes), the Forbes prior for how a weight change splits | **An optional addition** to the smoother, an administrator's setting, off by default: see [the Forbes prior](#kalman-forbes) |
-| [Ideas 3, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
+| [Ideas 3, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias), which took up what still held of it for the smoother, was tried and not kept, like the slope of idea 3; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
 | The [Withings model](07-withings-model-design.md) | **Not touched.** It never used DEXA, and the smoother does not use its formulas |
 | Stored readings and scans | **Never changed.** Only the estimates computed from them differ from before |
 
@@ -272,7 +273,7 @@ What it shows:
 - With a **strong slope** (the scale blind to lean mass, −0.5) it is *worse* in the recomposition, and a
   tie in the bulk and cut. A bias that is a constant, however slowly it drifts, cannot be a line in the lean
   mass. That is the case for [idea 3](08-calibration-ideas.md#calibration-idea-slope) and
-  [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) (a proposal). A test
+  [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) (a bias that drifts with the body: tried, no gain). A test
   (`TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass`) keeps this limit in view
   and fails when a later change makes the smoother better there, so that this page is updated.
 - **On real readings**, with fake scans added where the export has too few (one real scan and three fake
@@ -484,7 +485,10 @@ How far each moves the estimate on the 1,387 days (with minus without; all the r
   help on balance, because a slope is hardly identifiable from a person's few scans: see [what was
   tried](08-calibration-ideas.md#calibration-idea-slope-tried). Idea 14 (the factor as a function of
   fat-free mass) was rejected, and [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias),
-  a bias that ages with the body, is a proposal and not built.
+  a bias that ages with the body, was tried with and without the Forbes prior and the covariates and gave
+  no gain on the level, on the change between scans or on the bands (see [what was
+  tried](08-calibration-ideas.md#calibration-idea-body-paced-bias-tried)); the bands stay too narrow where the
+  error follows the lean mass.
 - **The scan's error is fixed** and the same for every scanner. A change of clinic or scanner (idea 11) is
   an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
   recorded and unused.

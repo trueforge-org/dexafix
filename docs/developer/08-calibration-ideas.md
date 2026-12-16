@@ -27,14 +27,13 @@ but the two are built and shown separately.
 | [11. Scan context](#calibration-idea-scan-context) | Partly: recorded and shown; no method uses it yet | scanner changes | small | user input | medium when a clinic changes |
 | [12. Measure change](#calibration-idea-evaluation) | Implemented, in the backtest | blind spots of the backtest | small | nothing new | decides the rest |
 | [13. VAT from android fat](#calibration-idea-vat) | Partly: the region fat mass estimate; no VAT estimate | scans without VAT | medium | android mass, scans with VAT | small, weak evidence |
-| [14. Factor as a function of fat-free mass](#calibration-idea-ffm-fit) | Rejected (December 2026): it only changes the time method, which becomes the fallback, and its 3+-scan fit has the problem of idea 3; idea 15 takes up what still holds | calendar-only ageing, last factor held (time method) | medium | 2 scans: linear path; 3+ scans: a fit | none that is worth the work |
-| [15. The smoother's bias ages with the body](#calibration-idea-body-paced-bias) | Proposal, not measured | calendar-only ageing of the bias; bands too narrow when the error follows lean mass | medium, with 7 | nothing new | honest bands and a better change between scans in the slope worlds; the level error about unchanged |
+| [14. Factor as a function of fat-free mass](#calibration-idea-ffm-fit) | Rejected (December 2026): it only changes the time method, which becomes the fallback, and its 3+-scan fit has the problem of idea 3; idea 15 took up what still held and was tried too | calendar-only ageing, last factor held (time method) | medium | 2 scans: linear path; 3+ scans: a fit | none that is worth the work |
+| [15. The smoother's bias ages with the body](#calibration-idea-body-paced-bias) | Tried and not kept (December 2026): no gain on the level, the change between scans or the bands on the synthetic worlds; mixed on the real export, worse with the Forbes prior on | calendar-only ageing of the bias; bands too narrow when the error follows lean mass | medium, with 7 | nothing new | none that is worth the work |
 
 A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
 2 and 5, which are cheap and need nothing new. Then 7, with 6, as the method that
 is meant to become the default once it has proved itself. New calibration work
-therefore targets the smoother: 15 for bands that are too narrow when the error
-follows lean mass, and 8. 9, 10 and 11 when there is enough data, and enough
+therefore targets the smoother: 8 (built), and 9, 10 and 11 when there is enough data, and enough
 users, to support them. 14 is rejected: it would change the time method only,
 which will be the fallback; see its [re-review](#calibration-idea-ffm-fit-review).
 
@@ -67,8 +66,8 @@ are not true:
    body (lean mass, water), not the calendar. A scan from last month is worth
    little after a fast cut, and a scan from last year is still good when nothing
    changed. (The Kalman smoother of idea 7 still ages its bias by the calendar,
-   by `q_b` per day; [idea 15](#calibration-idea-body-paced-bias) proposes to pace
-   it by the body.)
+   by `q_b` per day; pacing it by the body was tried as [idea
+   15](#calibration-idea-body-paced-bias) and did not help.)
 4. **Every reading is worth the same.** It is not. Food, drink, exercise and
    skin temperature move bioimpedance, and the time of day is a proxy for most
    of them.
@@ -294,8 +293,8 @@ identified), a population prior on the slope ([idea 10](#calibration-idea-popula
 formulas from the [Withings model](07-withings-model-design.md) telling the model which part of the
 error follows the lean mass. The 3-scan-or-more fit of [idea 14](#calibration-idea-ffm-fit) meets the
 same problem from another side and was rejected for it (see its
-[re-review](#calibration-idea-ffm-fit-review)); [idea 15](#calibration-idea-body-paced-bias) is a form
-without a slope.
+[re-review](#calibration-idea-ffm-fit-review)); [idea 15](#calibration-idea-body-paced-bias) was a form
+without a slope, tried and not kept.
 
 ### 4. Correct the water assumption, not the fat {#calibration-idea-hydration}
 
@@ -734,7 +733,7 @@ fit on (as in idea 10, per user), or an adult validation of an equation turns up
 
 Status: rejected (December 2026). It will not be built; see the
 [re-review](#calibration-idea-ffm-fit-review) against the Kalman smoother and the slope attempts of idea 3.
-What still holds of it is taken up by [idea 15](#calibration-idea-body-paced-bias). The subsections below
+What still held of it was taken up by [idea 15](#calibration-idea-body-paced-bias), which was tried and not kept. The subsections below
 are the proposal as it was written, kept so the reasoning is not lost.
 
 Today each scan gives one factor, and a day gets a blend of the two scans
@@ -764,7 +763,7 @@ it reads:
   identified. It is cheap and low-risk, but it only changes days between two scans of the time method, and
   that gain is too small to build for a fallback.
 - **In the smoother.** What still holds of the idea, that the error follows the body and not the calendar,
-  is taken up by [idea 15](#calibration-idea-body-paced-bias), which has no slope to fit.
+  was taken up by [idea 15](#calibration-idea-body-paced-bias), which has no slope to fit and was tried and not kept.
 
 The subsections below are the idea as it was first written, kept so the reasoning is not lost.
 
@@ -1082,49 +1081,153 @@ the idea was rejected before it was built.
 
 ### 15. The smoother's bias ages with the body {#calibration-idea-body-paced-bias}
 
-Status: not implemented. A proposal, not measured. It takes up what still
-holds of the rejected [idea 14](#calibration-idea-ffm-fit) and is meant for the Kalman smoother of
-[idea 7](#calibration-idea-kalman), which is intended to become the default and
-which the calibration work therefore targets.
+Status: tried and not kept (December 2026). It was built as an experiment, measured on the synthetic worlds
+and on the real export with the Forbes prior and the covariates off, each on alone and both on, and did not
+beat the smoother as it is. The code was not kept. It takes up what still held of the rejected [idea
+14](#calibration-idea-ffm-fit) and was meant for the Kalman smoother of [idea 7](#calibration-idea-kalman),
+which is the only method for the fat-free mass.
 
-The smoother's bias of a scale is a random walk that drifts by the same amount
-every day (`q_b`, [the model](11-kalman-smoother.md#kalman-model)), so the bias
-ages with the calendar, as the time method does. The error it corrects follows
-the body. The proposal is to let the drift follow the body as well:
+The smoother's bias of a scale is a random walk that drifts by the same amount every day (`q_b`, [the
+model](11-kalman-smoother.md#kalman-model)), so the bias ages with the calendar, as the time method did. The
+error it corrects follows the body. The proposal was to let the drift follow the body as well:
 
 ```text
 q_b,t = q_b × w_t        w_t = λ + |Δ weekly-average scale fat-free mass| (kg)
 ```
 
-`λ` keeps a small drift on a day when nothing changes. The weekly average keeps
-the noise of a single reading from pacing the bias.
+`λ` keeps a small drift on a day when nothing changes. The weekly average keeps the noise of a single reading
+from pacing the bias. What was expected:
 
-- **Between two scans** the smoothed bias is linear in the sum of `w` over the
-  days between them, so it moves where the body moves. That is the two-scan path
-  of idea 14, done inside the smoother and for any number of scans.
-- **After the last scan** the mean is held, as now: nothing is extrapolated, which
-  is what made the slope of idea 3 fail. Only the standard deviation grows, and it
-  grows faster when the body changes. The aim is the bands: with a strong slope
-  and two known scans the 68 % band held the truth 42 % of the time
+- **Between two scans** the smoothed bias is linear in the sum of `w` over the days between them, so it
+  moves where the body moves. That is the two-scan path of idea 14, done inside the smoother and for any
+  number of scans.
+- **After the last scan** the mean is held, as now: nothing is extrapolated, which is what made the slope of
+  idea 3 fail. Only the standard deviation grows, and it grows faster when the body changes. The aim was
+  the bands: with a strong slope and two known scans the 68 % band held the truth 42 % of the time
   ([Are the bands honest?](11-kalman-smoother.md#kalman-backtest)).
-- **EM** stays closed-form: the new `q_b` is the mean of `E[Δb²] / w_t`. There is
-  no new parameter for the mean, so the identifiability problem of idea 3 does not
-  arise.
-- **Code it would touch:** the process variance per day in `filter`, `smooth`,
-  `expectations` and `emStep` (`pkg/estimate/kalman.go`).
-- **How it would be judged:** in the backtest, on the synthetic worlds and on the
-  real readings with fake scans, with the coverage of the bands next to the error
-  and the error of the change between scans ([idea 12](#calibration-idea-evaluation)).
-  A change is kept only when it beats the smoother as it is on both.
-  `TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass`
-  is the test that may flip.
-- **Open choices:** `λ`; the series that paces the bias (the weekly average above);
-  and the axis, fat-free mass or lean soft tissue (fat-free mass minus the bone
-  mass of the scans, now that bone comes from them).
-- **Later:** the recorded `phase` of a reading or scan (fasting, PSMF, steroid
-  bulk, [idea 11](#calibration-idea-scan-context)) could raise `w_t` during a
-  phase, when water and lean mass move fastest. There is no data to judge it
-  with yet.
+- **EM** stays closed-form: the new `q_b` is the mean of `E[Δb²] / w_t`. There is no new parameter for the
+  mean, so the identifiability problem of idea 3 does not arise.
+
+#### What was tried {#calibration-idea-body-paced-bias-tried}
+
+**The change.** The process variance of each bias state was `q_b × pace_t` on day `t`, and the share kept
+`q_s`. The pace was scaled to a mean of 1 over the history, so `q_b`, its default and its prior kept their
+meaning and only *where* the drift happens changed. The M-step divided each expected squared step by the pace
+of its day. The filter, the smoother and the EM sums were checked with a flat pace (a very large `λ`), which
+gave the same estimates as without a pace, with and without the Forbes prior, to 1e-9 points of body fat %.
+The Forbes prior acts on the share's transition and the pace on the bias's process variance, so the two touch
+different entries of the matrices and compose in the filter, the smoother and EM.
+
+**Three ways to measure how much the body moved** (`z` is a fat-free mass series in kg, `w_t = λ·mean|Δz| +
+|Δz_t|`), each with `λ` 0.25 and 1:
+
+| Variant | `z` |
+| --- | --- |
+| A, the proposal | the daily scale fat-free mass (the daily share of the scale readings times the weight trend), as a centred 7-day mean |
+| B, two passes | the share of a first plain fit times the 28-day weight trend: the smoother has already removed the noise |
+| C | the same daily scale fat-free mass as A, as a centred 28-day mean |
+
+Variant A as proposed is mostly noise: a day's fat-free mass moves about 0.33 kg by noise, and even a 7-day
+mean moves about 0.07 kg a day, so `Σ|Δ|` over 300 days is about 16 kg of noise against about 2 kg of real
+change. B and C exist to test the idea with a cleaner series. `λ` of 1 was the same as or a little better than
+0.25 for every variant, so only it is shown.
+
+**The method.** The synthetic worlds of the backtest (a recomposition, a bulk then a cut and a flat body, 16
+histories each, scale error slope 0 to −0.5), the Forbes worlds of [idea 8](#calibration-idea-forbes) (cuts,
+a lean-mass cut of an athlete and of an untrained person, a water shift, a bulk and cut with wandering
+water), and the real export with fake scans added. Each was run with the four settings of
+[the smoother's additions](11-kalman-smoother.md#kalman-additions-together): neither, covariates, Forbes
+prior, both. A variant was to be kept only when it was better than the same setting without it on the
+left-one-out error and on the change between scans in the slope worlds, closer to the 68 % and 95 % coverage,
+and not worse on slope 0, the flat world and the real export, in every one of the four settings. (The worlds
+with evening readings and with wandering water that lose water on a cut, which are where the covariates have
+something to do, were not run with a pace: see below.)
+
+**On the plain smoother, the slope worlds** (mean absolute error in points of body fat %: after scan 2 / a
+scan left out / change between scans; and how often the truth lies in the 68 % band, knowing two scans):
+
+| World | Slope | None | A | B | C |
+| --- | --- | --- | --- | --- | --- |
+| Recomposition | 0 | 0.59 / 0.50 / 0.22, 80 % | 0.60 / 0.50 / 0.23, 79 % | 0.62 / 0.52 / 0.25, 78 % | 0.60 / 0.50 / 0.23, 78 % |
+| | −0.15 | 0.78 / 0.62 / 0.35, 66 % | 0.79 / 0.63 / 0.35, 65 % | 0.82 / 0.65 / 0.37, 64 % | 0.80 / 0.63 / 0.35, 66 % |
+| | −0.30 | 1.03 / 0.76 / 0.47, 42 % | 1.04 / 0.77 / 0.48, 41 % | 1.07 / 0.79 / 0.49, 38 % | 1.04 / 0.77 / 0.48, 40 % |
+| | −0.50 | 1.38 / 0.98 / 0.64, 22 % | 1.39 / 0.99 / 0.65, 22 % | 1.41 / 1.00 / 0.66, 21 % | 1.39 / 0.98 / 0.65, 22 % |
+| Bulk then cut | 0 | 0.62 / 0.51 / 0.54, 78 % | 0.63 / 0.51 / 0.54, 78 % | 0.63 / 0.51 / 0.52, 78 % | 0.62 / 0.51 / 0.54, 78 % |
+| | −0.30 | 0.78 / 0.61 / 0.36, 69 % | 0.79 / 0.62 / 0.36, 67 % | 0.79 / 0.62 / 0.36, 68 % | 0.77 / 0.60 / 0.35, 69 % |
+| | −0.50 | 0.92 / 0.75 / 0.41, 56 % | 0.93 / 0.76 / 0.42, 55 % | 0.94 / 0.77 / 0.42, 54 % | 0.92 / 0.75 / 0.41, 56 % |
+| Flat | any | 0.41 / 0.39 / 0.11, 90 % | 0.41 / 0.39 / 0.11, 90 % | 0.41 / 0.39 / 0.11, 90 % | 0.41 / 0.39 / 0.11, 90 % |
+
+(16 histories: one cell moves by a few hundredths. The direction of a change larger than half a point was
+right 100 % of the time in all of them.) Nothing is clearly better, B is the worst, and where the bands were
+too narrow (recomposition, slope −0.30, 42 %) they got narrower, not wider.
+
+**Alone and with the other settings, on the real export.** One person, 992 readings, fake scans added where
+the export has too few, and the numbers were the same for scale-error slopes 0 and −0.3. Mean absolute error
+in points of body fat %: after scan 2 / after scan 3 / a scan left out / change between scans.
+
+| Setting | None | C | B |
+| --- | --- | --- | --- |
+| Smoother | 0.29 / 0.29 / 0.58 / 0.36 | 0.28 / 0.28 / 0.54 / 0.33 | 0.29 / 0.30 / 0.57 / 0.33 |
+| + covariates | 0.27 / 0.30 / 0.52 / 0.32 | 0.26 / 0.30 / 0.49 / 0.29 | 0.26 / 0.29 / 0.52 / 0.30 |
+| + Forbes (strength 0.99) | 0.32 / 0.31 / 0.59 / 0.31 | 0.35 / 0.39 / 0.65 / 0.32 | 0.34 / 0.38 / 0.64 / 0.31 |
+| + both (strength 0.95) | 0.26 / 0.28 / 0.53 / 0.27 | 0.28 / 0.31 / 0.59 / 0.28 | 0.28 / 0.30 / 0.58 / 0.28 |
+
+**With the Forbes prior and the covariates, on the synthetic worlds** (slopes 0 and −0.3, nine worlds; fitted
+strength of the prior and fitted reading noise logged):
+
+- **The fitted strength of the prior did not move** (for example 0.69 and 0.71 in the typical cut, 1.00 and
+  1.00 in the trained cut, 0.35 and 0.36 in the recomposition). The two do not compete for the same signal in
+  these worlds: the prior moves the share and the pace moves the bias.
+- **The covariates stayed inert on clean morning readings**, with or without a pace, as before.
+- **The prior's gains were kept or slightly lost.** In the typical cut with a scale slope of −0.3, where the
+  prior is already a little worse than the plain smoother (0.46 against 0.41 after scan 2), a paced bias
+  made it 0.48 (B). In the bulk and cut, the trained cut and the others the numbers moved by 0.00 to 0.01.
+- **Nowhere was a paced setting clearly better than the same setting without a pace**, and the losses were
+  largest for B, the pace built from the smoother's own share.
+
+**What it shows.**
+
+- **No gain on the level or on the change between scans.** After the last scan the mean of the bias is held
+  whatever the pace, so the error after scan 2 and after scan 3 could not improve, and it did not. Between two
+  scans the pace should have helped; it did not, even with the cleaner series of B, which was the worst.
+  The likely reason (not isolated): the smoother already follows a body that moves through the readings
+  themselves, which carry the share, so the bias has little left to explain between two scans, and a
+  concentrated drift only lets EM read the noise of one scan as a bias that moved on a few days.
+- **The bands did not get honest.** The bands after the last scan were meant to widen when the body changes.
+  Where they were too narrow they got a little narrower (42 % to 38 % to 41 % in the 68 % band at slope
+  −0.30). The pace has the same total drift as before, so it only moves it in time, and the part after the
+  last scan, which is what the band after it is made of, is not larger.
+- **Real readings are mixed.** On the plain smoother and the covariates, a pace built from the daily scale
+  values (C) gave a little (0.58 to 0.54 left out, 0.36 to 0.33 for the change). With the Forbes prior on, it
+  was worse (0.59 to 0.65 left out, 0.31 to 0.39 after scan 3), which is the setting that moves the share
+  while the weight moves, so the two explain the same gap between scale and scan in different ways. This is
+  one person with fake scans and a fit of the prior's strength of 0.95 or more, so it is a sign, not a proof.
+- **The test that guards the limit did not flip.**
+  `TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass` compares the smoother with
+  the time method that it replaced, and the level error after scan 2 was the same or a little worse with a
+  pace (1.38 to 1.39 in the recomposition at −0.5).
+
+**Decision.** Not kept. A variant had to be better than the smoother as it is in every one of the four
+settings. None was: on the synthetic worlds nothing was clearly better in any setting, and on the real export
+the gain of C on the plain smoother and the covariates turned into a loss with the Forbes prior. The cost was a second fit of the model (variant B fits once more before the fit that is used; with
+the Forbes prior it reuses the plain fit that the prior already does), for no measurable gain.
+
+**What was not tried.**
+
+- The axis was fat-free mass. Lean soft tissue (the fat-free mass minus the bone mass of the scans) was not.
+- The recorded `phase` of a reading or scan (fasting, PSMF, steroid bulk, [idea
+  11](#calibration-idea-scan-context)) as a raise of the pace during a phase. There is no data to judge it.
+- A pace on the standard deviation only, with the mean of the bias as it is. In this model the mean and the
+  variance cannot be paced separately: they come from the same filter.
+- The worlds of [the covariates and the Forbes prior together](11-kalman-smoother.md#kalman-additions-together)
+  with evening readings, wandering water and water lost on a cut, with a pace. The worlds above, with
+  morning readings only, were the ones run.
+- More than one real person, and real scans in place of fake ones.
+
+What would change this: scans of several people over a body that changes (so that the pace has something to
+explain in the real data), a pace that comes from something other than the readings themselves (the recorded
+phase, a measured change of training or diet), or a smoother that has a slope of its own again ([idea
+3](#calibration-idea-slope)) so that the two can be told apart.
 
 ## Sources
 

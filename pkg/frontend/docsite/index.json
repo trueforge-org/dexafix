@@ -1484,6 +1484,7 @@
     "auto-fill": "user/scans-and-readings",
     "calibration": "user/estimates",
     "calibration-idea-body-paced-bias": "developer/calibration-ideas",
+    "calibration-idea-body-paced-bias-tried": "developer/calibration-ideas",
     "calibration-idea-bone": "developer/calibration-ideas",
     "calibration-idea-covariates": "developer/calibration-ideas",
     "calibration-idea-evaluation": "developer/calibration-ideas",
