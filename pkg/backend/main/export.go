@@ -37,7 +37,7 @@ type profileExport struct {
 		HiddenColumns  []string `json:"hidden_columns"`
 		ChartFields    []string `json:"chart_fields"`
 		// UncertaintyChart and UncertaintyTiles say whether the user sees the band around the graphs
-		// and the ± on the tiles of the estimates (only the Kalman smoother gives an uncertainty).
+		// and the ± on the tiles of the estimates (the Kalman smoother gives the uncertainty).
 		UncertaintyChart bool `json:"uncertainty_chart"`
 		UncertaintyTiles bool `json:"uncertainty_tiles"`
 	} `json:"settings"`

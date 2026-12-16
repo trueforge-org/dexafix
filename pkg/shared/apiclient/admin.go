@@ -111,7 +111,6 @@ type ServerSettingsView struct {
 	AllowPrivateProviders bool // sign-in providers may be on private network addresses
 	AllowPrivateMail      bool // the mail server may be on a private network address
 	ErrorCovariates       bool // estimates correct readings for the hour, weekday and water
-	KalmanSmoother        bool // estimates of the fat-free mass come from a Kalman smoother
 	AuditDays             string
 	KeyReminderDays       string
 }
@@ -267,7 +266,7 @@ type ServerForm struct {
 	BaseURL, TrustedProxies, AuditDays, KeyReminderDays string
 	ProxyProtocol                                       bool
 	AllowPrivateProviders, AllowPrivateMail             bool
-	ErrorCovariates, KalmanSmoother                     bool
+	ErrorCovariates                                     bool
 }
 
 func (c *Client) AdminSaveServer(ctx context.Context, f ServerForm) (AdminResult, error) {

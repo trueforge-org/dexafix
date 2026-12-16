@@ -29,22 +29,12 @@ func syntheticHistory(days int) ([]models.DexaScan, []models.ScaleReading) {
 	return scans, rs
 }
 
+// BenchmarkCompute10Years is ten years of readings, two groups and a scan every 90 days: 3,650 days,
+// the Kalman smoother's EM to convergence.
 func BenchmarkCompute10Years(b *testing.B) {
 	scans, rs := syntheticHistory(3650)
 	h := 178.0
 	o := Options{HeightCm: &h, Today: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	b.ReportAllocs()
-	for b.Loop() {
-		Compute(scans, rs, o)
-	}
-}
-
-// BenchmarkComputeKalman10Years is the same history with the Kalman smoother on: two groups, a scan
-// every 90 days, 3,650 days, EM to convergence.
-func BenchmarkComputeKalman10Years(b *testing.B) {
-	scans, rs := syntheticHistory(3650)
-	h := 178.0
-	o := Options{HeightCm: &h, Today: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Kalman: true}
 	b.ReportAllocs()
 	for b.Loop() {
 		Compute(scans, rs, o)

@@ -44,11 +44,11 @@ func dayWorld(seed uint64) ([]models.ScaleReading, []models.DexaScan) {
 }
 
 // dayWorldMAE is the mean absolute error of the estimated body fat % (the truth is 20) after the scan.
-func dayWorldMAE(o Options) float64 {
+func dayWorldMAE(m method) float64 {
 	sum, n := 0.0, 0
 	for seed := uint64(1); seed <= 8; seed++ {
 		rs, scans := dayWorld(seed)
-		for _, e := range Compute(scans, rs, o).Days {
+		for _, e := range m.compute(scans, rs).Days {
 			if v, ok := e.Values["fat_ratio_pct"]; ok && e.Date.After(scans[0].MeasuredAt) {
 				sum += math.Abs(v.V - 20)
 				n++
@@ -59,9 +59,9 @@ func dayWorldMAE(o Options) float64 {
 }
 
 func TestBacktestGuestsAndEveningReadingsAreWorthTheirCorrections(t *testing.T) {
-	def := dayWorldMAE(Options{})
-	keep := dayWorldMAE(Options{KeepOutliers: true})
-	cov := dayWorldMAE(Options{Covariates: true})
+	def := dayWorldMAE(method{})
+	keep := dayWorldMAE(method{opts: Options{KeepOutliers: true}})
+	cov := dayWorldMAE(method{opts: Options{Covariates: true}})
 	t.Logf("MAE of body fat %% on a world with evening bias and guests: default %.3f, outliers kept %.3f, covariates %.3f", def, keep, cov)
 	if def >= keep {
 		t.Errorf("dropping outliers did not lower the error: %.3f against %.3f", def, keep)

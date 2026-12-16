@@ -99,7 +99,7 @@ func (s *Frontend) uncertaintySave(w http.ResponseWriter, r *http.Request, u mod
 // %), and, when the newest weight is known, in kilograms at that weight. The first line is the lead,
 // the others one scale each.
 func smootherLines(sm *estimate.SmootherFit, weight *float64) []string {
-	lines := []string{fmt.Sprintf("The Kalman smoother is on (%d scans, %d fitting rounds), so the factors are not used. It estimates your fat-free mass as a share of your weight; fat mass, body fat %% and lean mass are calculated from it. Each scale has a bias against DEXA of its own:", sm.Scans, sm.Iterations)}
+	lines := []string{fmt.Sprintf("The Kalman smoother (%d scans, %d fitting rounds) makes the estimates; the factors are shown for information and are not used. It estimates your fat-free mass as a share of your weight; fat mass, body fat %% and lean mass are calculated from it. Each scale has a bias against DEXA of its own:", sm.Scans, sm.Iterations)}
 	for _, g := range sm.Groups {
 		// A bias in the fat-free share is the opposite of a bias in fat mass and body fat %.
 		dir, opp := "higher", "lower"

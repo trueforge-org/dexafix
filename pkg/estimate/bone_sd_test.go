@@ -62,7 +62,7 @@ func TestTheBoneMassFromScansHasAStandardDeviationEvenWithoutTheSmoother(t *test
 
 func TestTheLeanMassCombinesTheErrorsOfFatFreeMassAndBoneWithTheSmoother(t *testing.T) {
 	scans, rs := boneWorld()
-	r := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true})
+	r := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	v := find(t, r, d(1, 1).AddDate(0, 0, 60)).Values
 	ffm, bone, lean := v[ffmKey], v["bone_mass_kg"], v["lean_mass_kg"]
 	if ffm.SD == nil || bone.SD == nil || lean.SD == nil {
@@ -98,7 +98,7 @@ func TestTheScalesBoneMassHasAWideStandardDeviation(t *testing.T) {
 		t.Errorf("lean mass has an sd without the smoother: %+v", off["lean_mass_kg"])
 	}
 
-	on := find(t, Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true}), day).Values
+	on := find(t, Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)}), day).Values
 	ffm, bone, lean := on[ffmKey], on["bone_mass_kg"], on["lean_mass_kg"]
 	if ffm.SD == nil || bone.SD == nil || lean.SD == nil {
 		t.Fatalf("ffm %+v, bone %+v, lean %+v", ffm, bone, lean)

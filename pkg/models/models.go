@@ -229,7 +229,7 @@ type User struct {
 	// ChartFields lists the graphs of the estimates chart. Nil means the user never chose; an empty
 	// list means they chose to show none.
 	ChartFields []string `json:"-"`
-	// HideSDChart and HideSDTiles hide the uncertainty of the estimates (which only the Kalman
+	// HideSDChart and HideSDTiles hide the uncertainty of the estimates (which the Kalman
 	// smoother gives): the band around the graphs and the ± on the tiles. Both are shown until the
 	// user hides them.
 	HideSDChart, HideSDTiles bool `json:"-"`

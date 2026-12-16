@@ -13,24 +13,24 @@
 //     fat-free share (a guest on the scale), is left out (see dropOutliers).
 //  2. For every day the most accurate group wins, using the user's method ranking.
 //  3. DEXA scans calibrate the fat-free mass, the one value a bioimpedance scale really estimates
-//     (from the body's water). The scale's weight is the basis and is not corrected, so the factor
-//     compares shares, not kilograms: (DEXA fat-free mass / DEXA weight) / (the group's fat-free
-//     mass reading / its weight that day). Fat-free mass times that factor, taken from the scale's
-//     weight, then has DEXA's fat-free share; a weight difference between the two devices does not
-//     end up in the fat mass. Without a weight on either side the factor is the plain ratio of the
-//     two fat-free masses. It is stored per group, because e.g. an athlete-mode scale reading is
-//     biased differently from a normal-mode one. A group needs its own reading on the scan day to
-//     get a factor; the 7-day average is not used. A reading's fat-free mass is its own value, or
-//     the weight minus its fat mass, or the weight times (1 − body fat %), so a reading with only a
-//     body fat % counts too (a reading without a weight takes the day's mean weight).
-//  4. Between two calibrations the factor is blended with a smoothstep curve, so the first half of
-//     the gap stays close to the earlier DEXA scan and the second half moves towards the later one.
-//     Days before a group's first calibration use its factor, days after the last one use that one.
-//     Each daily reading is multiplied by the factor of its own group and day before step 5.
-//  5. A day with a reading and at least MinWindowReadings real readings in its centred 7-day
-//     window gets the average of those readings; interpolated days are never part of an average.
-//     Any other day with a reading keeps that reading. Peaks are kept, not capped. (For fat-free
-//     mass this runs on the corrected readings, so the smoothing comes after the calibration.)
+//     (from the body's water). The scale's weight is the basis and is not corrected. The fat-free mass
+//     is estimated by a Kalman smoother (see kalman.go) on the fat-free share of the weight: the
+//     body's true share moves slowly, every scale group has a bias of its own that the scans pin
+//     down, and a scan is an observation like a reading with a smaller error. The estimate of a
+//     day is the smoothed share times the day's weight, with a standard deviation, and it replaces
+//     the scan's own value on a scan day (which is kept as Value.Scan). Without a scan the bias is
+//     0 and the result is the smoothed scale. A day without a weight keeps the uncorrected series
+//     of step 5.
+//  4. The factors (DEXA's fat-free share of the weight over the group's reading's, on a scan day) are
+//     still worked out and returned as Result.Calibrations, for information; nothing is multiplied
+//     by them. A group needs its own reading on the scan day to get one. A reading's fat-free mass
+//     is its own value, or the weight minus its fat mass, or the weight times (1 − body fat %), so a
+//     reading with only a body fat % counts too (a reading without a weight takes the day's mean
+//     weight).
+//  5. For the other fields, and for the fat-free mass where the smoother has no weight to go on: a
+//     day with a reading and at least MinWindowReadings real readings in its centred 7-day window
+//     gets the average of those readings; interpolated days are never part of an average. Any other
+//     day with a reading keeps that reading. Peaks are kept, not capped.
 //  6. Days without a reading are only a straight line between the days with a reading (the values
 //     from step 5), and the last of those is held up to today. Together this is our per-day series.
 //  7. Only fat-free mass is calibrated. Fat mass is the day's weight minus that fat-free mass, and
@@ -78,32 +78,28 @@ type Field struct {
 	Key   string
 	Label string
 	Unit  string
-	// Comparable fields are corrected with a DEXA factor: only fat-free mass. Fat mass and body
-	// fat % are calculated from the corrected fat-free mass instead, weight is deliberately left
-	// uncorrected, and bone mass is not scaled but taken from the scans (see boneAt).
-	Comparable bool
 }
 
-// ffmKey is the only field that DEXA scans calibrate.
+// ffmKey is the only field that DEXA scans calibrate (through the smoother).
 const ffmKey = "fat_free_mass_kg"
 
 // Fields lists the estimated measurements in display order.
 var Fields = []Field{
-	{"weight_kg", "Weight", "kg", false},
-	{"fat_ratio_pct", "Body fat", "%", false},
-	{"fat_mass_kg", "Fat mass", "kg", false},
-	{"fat_free_mass_kg", "Fat-free mass", "kg", true},
-	{"bone_mass_kg", "Bone mass", "kg", false},
-	{"lean_mass_kg", "Lean mass", "kg", false},
-	{"hydration_kg", "Hydration", "kg", false},
-	{"visceral_fat_index", "Visceral fat index", "", false},
-	{"bmi", "BMI", "kg/m²", false},
-	{"fmi", "FMI", "kg/m²", false},
-	{"lmi", "LMI", "kg/m²", false},
-	{"ffmi", "Height-adjusted FFMI", "kg/m²", false},
-	{"physique_score", "Physique Score", "", false},
-	{"ag_ratio", "A/G ratio", "", false},
-	{"pulse_wave_velocity_m_s", "PWV", "m/s", false},
+	{"weight_kg", "Weight", "kg"},
+	{"fat_ratio_pct", "Body fat", "%"},
+	{"fat_mass_kg", "Fat mass", "kg"},
+	{"fat_free_mass_kg", "Fat-free mass", "kg"},
+	{"bone_mass_kg", "Bone mass", "kg"},
+	{"lean_mass_kg", "Lean mass", "kg"},
+	{"hydration_kg", "Hydration", "kg"},
+	{"visceral_fat_index", "Visceral fat index", ""},
+	{"bmi", "BMI", "kg/m²"},
+	{"fmi", "FMI", "kg/m²"},
+	{"lmi", "LMI", "kg/m²"},
+	{"ffmi", "Height-adjusted FFMI", "kg/m²"},
+	{"physique_score", "Physique Score", ""},
+	{"ag_ratio", "A/G ratio", ""},
+	{"pulse_wave_velocity_m_s", "PWV", "m/s"},
 }
 
 // MaxChartFields is how many graphs the estimates chart draws at once: one categorical colour
@@ -149,9 +145,6 @@ type Options struct {
 	// Water holds the stored measurements that carry extracellular water, for Covariates. They are
 	// not estimated fields.
 	Water []models.Measurement
-	// Kalman replaces the factor, the smoothstep blend, the 7-day average and the straight-line
-	// filling of the fat-free mass with a Kalman smoother (see kalman.go). Off by default.
-	Kalman bool
 }
 
 // Value is an estimated value with its origin.
@@ -163,8 +156,8 @@ type Value struct {
 	// Method and AthleteMode name the reading group the value is based on (empty for DEXA).
 	Method      string `json:"method,omitempty"`
 	AthleteMode bool   `json:"athlete_mode,omitempty"`
-	// Corrected is set only on a value a DEXA factor was applied to (the fat-free mass). Values
-	// calculated from it are not marked.
+	// Corrected is set only on a fat-free mass the smoother estimated from scans. Values calculated
+	// from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
 	// SD is the standard deviation of the value. The bone mass always has one (see boneAt and
 	// boneFormulaSD); the fat-free mass, fat mass, body fat %, lean mass, FMI, LMI, FFMI and Physique
@@ -182,7 +175,8 @@ type DayEstimate struct {
 }
 
 // Calibration is the reading-to-DEXA factor observed at a DEXA scan, for one reading group: the
-// scan's fat-free share of its weight over the group's reading's (see the package comment).
+// scan's fat-free share of its weight over the group's reading's (see the package comment). It is
+// for information: the estimates come from the Kalman smoother and are not multiplied by it.
 type Calibration struct {
 	Date        time.Time          `json:"date"`
 	Method      string             `json:"method"`
@@ -197,7 +191,7 @@ type Calibration struct {
 type Result struct {
 	Days         []DayEstimate `json:"days"`         // newest first
 	Calibrations []Calibration `json:"calibrations"` // oldest first
-	// Smoother is what the Kalman smoother learned, set only when it ran.
+	// Smoother is what the Kalman smoother learned, set unless there was nothing to go on.
 	Smoother *SmootherFit `json:"smoother,omitempty"`
 }
 
@@ -230,9 +224,6 @@ func localDay(t time.Time, loc *time.Location) time.Time {
 	y, m, d := t.In(loc).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
-
-// weight is the blend weight for the later calibration at fraction t (0..1) of the gap.
-func weight(t float64) float64 { return t * t * (3 - 2*t) }
 
 // scaleGet is a reading's value of a field. dayWeight is the mean weight of the reading's day, for
 // a reading that has none of its own (see ffmKey).
@@ -678,12 +669,6 @@ func nearestReading(readings []models.ScaleReading, g group, at time.Time, dayWe
 	return best, found
 }
 
-// point is the calibration factor found at a scan.
-type point struct {
-	date  time.Time
-	value float64
-}
-
 // deriveFromFFM makes a day's fat-free mass, fat mass and body fat % agree with its weight, the way
 // a bioimpedance scale gets them: fat mass is the weight minus the fat-free mass, and body fat % is
 // the fat mass over the weight. The scale's own values of these are replaced; a DEXA value of one
@@ -839,8 +824,8 @@ func boneFormulaSD(vals map[string]Value) {
 
 // deriveLeanMass sets a day's lean mass to its fat-free mass minus its bone mass. A DEXA value of
 // the lean mass itself is kept. Without both inputs nothing is calculated. The lean mass has a
-// standard deviation only when the fat-free mass has one (the Kalman smoother), the two errors being
-// independent; the bone mass's alone would claim a certainty the lean mass does not have.
+// standard deviation only when the fat-free mass has one (a day the Kalman smoother estimated), the
+// two errors being independent; the bone mass's alone would claim a certainty the lean mass does not have.
 func deriveLeanMass(vals map[string]Value) {
 	ffm, haveFFM := vals["fat_free_mass_kg"]
 	bone, haveBone := vals["bone_mass_kg"]
@@ -974,7 +959,6 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 
 	// Calibrations: the factor between each scan's fat-free mass and the group's own reading on that
 	// day. A group without a reading on the scan day gets no calibration from that scan.
-	points := map[group][]point{}
 	type calID struct {
 		date time.Time
 		grp  group
@@ -1013,20 +997,15 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			if haveDexaW && haveScaleW && scaleW > 0 {
 				factor *= scaleW / dexaW
 			}
-			points[g] = append(points[g], point{d, factor})
 			calFactors[calID{d, g}] = factor
 		}
 	}
-	// The Kalman smoother, when it is on and has an observation, takes the place of the factor, the
-	// blend, the 7-day average and the filling for the fat-free mass (the calibrations above are then
-	// only reported).
-	var sm *shareSmoother
-	if o.Kalman {
-		sm = smoothShare(shareInputs{
-			ffm: byField[ffmKey], weight: byField["weight_kg"], dayWeight: dayWeight, scans: dexaDay,
-			takenAt: takenAt, readings: readings, loc: o.Location, today: today,
-		})
-	}
+	// The Kalman smoother, when it has an observation, makes the fat-free mass (the factors above are
+	// only reported, for information).
+	sm := smoothShare(shareInputs{
+		ffm: byField[ffmKey], weight: byField["weight_kg"], dayWeight: dayWeight, scans: dexaDay,
+		takenAt: takenAt, readings: readings, loc: o.Location, today: today,
+	})
 	var cals []Calibration
 	for id, factor := range calFactors {
 		cals = append(cals, Calibration{
@@ -1045,63 +1024,11 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		return !a.AthleteMode && b.AthleteMode
 	})
 
-	// factorAt returns the blended factor for a group on day d; 1 for a group without calibration.
-	factorAt := func(g group, d time.Time) float64 {
-		pts := points[g]
-		var c1, c2 *point
-		for i := range pts {
-			if !pts[i].date.After(d) {
-				c1 = &pts[i]
-			} else if c2 == nil {
-				c2 = &pts[i]
-			}
-		}
-		switch {
-		case c1 == nil && c2 == nil:
-			return 1
-		case c1 == nil: // before the group's first calibration
-			return c2.value
-		case c2 == nil:
-			return c1.value
-		}
-		t := float64(d.Sub(c1.date)) / float64(c2.date.Sub(c1.date))
-		w := weight(t)
-		return (1-w)*c1.value + w*c2.value
-	}
-	// calibrated reports whether a day's value is based on a group with a calibration, or on a window
-	// that mixes groups of which one has.
-	calibrated := func(sd *seriesDay) bool {
-		if len(points[sd.grp]) > 0 {
-			return true
-		}
-		for g := range sd.mix {
-			if len(points[g]) > 0 {
-				return true
-			}
-		}
-		return false
-	}
-
-	// The calibration comes before the smoothing: every daily reading gets the factor of its own
-	// group and day, and only then are the readings averaged and the gaps filled.
 	all := map[string]*series{}
 	for _, f := range Fields {
-		raw := byField[f.Key]
-		byDay := raw
-		if f.Comparable && sm == nil {
-			byDay = make(map[time.Time]map[group]float64, len(raw))
-			for d, byGroup := range raw {
-				byDay[d] = make(map[group]float64, len(byGroup))
-				for g, v := range byGroup {
-					byDay[d][g] = v * factorAt(g, d)
-				}
-			}
-		}
-		all[f.Key] = buildSeries(byDay, rk, today)
+		all[f.Key] = buildSeries(byField[f.Key], rk, today)
 	}
-	if sm != nil {
-		sm.claim(all[ffmKey])
-	}
+	sm.claim(all[ffmKey])
 
 	// Bone mass comes from the scans that have it, not from the scale (see boneAt).
 	var boneDays []time.Time
@@ -1146,12 +1073,8 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			v := Value{V: sd.smooth, Origin: sd.origin, Method: sd.grp.method, AthleteMode: sd.grp.athlete}
 			if sd.origin == OriginMeasured {
 				raw := sd.raw
-				if f.Comparable { // the series holds the corrected reading; show what the scale said
-					raw = byField[f.Key][d][sd.grp]
-				}
 				v.Raw = &raw
 			}
-			v.Corrected = f.Comparable && sm == nil && calibrated(sd)
 			if f.Key == ffmKey && sm != nil {
 				w, haveW := est.Values["weight_kg"] // weight comes first in Fields
 				v = sm.ffmValue(v, d, w, haveW)

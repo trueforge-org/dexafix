@@ -187,7 +187,7 @@ func steadyWorld() ([]models.DexaScan, []models.ScaleReading) {
 func TestTheSmootherMovesTheScaleToDexaAndSaysHowSureItIs(t *testing.T) {
 	scans, rs := steadyWorld()
 	off := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
-	on := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true})
+	on := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	if off.Smoother != nil || off.Days[0].Values[ffmKey].SD != nil {
 		t.Fatalf("the smoother is off but left something: %+v", off.Smoother)
 	}
@@ -237,7 +237,7 @@ func TestTheSmootherMovesTheScaleToDexaAndSaysHowSureItIs(t *testing.T) {
 		t.Errorf("sd next to the scan %.3f, 58 days later %.3f", near, far)
 	}
 	// Without a scan the estimate is the scale.
-	bare := Compute(nil, rs, Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true})
+	bare := Compute(nil, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	if v := find(t, bare, d(1, 1).AddDate(0, 0, 100)).Values["fat_ratio_pct"]; math.Abs(v.V-20) > 0.5 || v.SD == nil {
 		t.Errorf("no scan: %+v", v)
 	}
@@ -251,7 +251,7 @@ func TestTheSmootherIsDeterministic(t *testing.T) {
 	for i := range rs { // a second group, so that the order of a map could matter
 		rs = append(rs, models.ScaleReading{MeasuredAt: rs[i].MeasuredAt.Add(time.Hour), WeightKg: f(80), FatRatioPct: f(18), Method: models.MethodScale, AthleteMode: true})
 	}
-	o := Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true}
+	o := Options{Today: d(1, 1).AddDate(0, 0, 119)}
 	first := Compute(scans, rs, o)
 	for i := 0; i < 5; i++ {
 		if again := Compute(scans, rs, o); !reflect.DeepEqual(first, again) {
@@ -264,7 +264,7 @@ func TestTheSmootherIsDeterministic(t *testing.T) {
 }
 
 func TestTheSmootherLeavesAScanWithoutReadingsAlone(t *testing.T) {
-	r := Compute([]models.DexaScan{scanOf(1, d(2, 1), 80, 23)}, nil, Options{Kalman: true})
+	r := Compute([]models.DexaScan{scanOf(1, d(2, 1), 80, 23)}, nil, Options{})
 	if r.Smoother == nil || len(r.Smoother.Groups) != 0 || r.Smoother.Scans != 1 {
 		t.Fatalf("smoother: %+v", r.Smoother)
 	}
@@ -272,7 +272,7 @@ func TestTheSmootherLeavesAScanWithoutReadingsAlone(t *testing.T) {
 	if v.V != 23 || v.Origin != OriginDexa || v.SD != nil || v.Scan != nil {
 		t.Errorf("a scan with nothing to smooth is its own value: %+v", v)
 	}
-	if none := Compute(nil, nil, Options{Kalman: true}); none.Smoother != nil || len(none.Days) != 0 {
+	if none := Compute(nil, nil, Options{}); none.Smoother != nil || len(none.Days) != 0 {
 		t.Errorf("nothing in, something out: %+v", none)
 	}
 }
@@ -285,15 +285,15 @@ func TestTheScanIsComparedWithTheReadingNearestToItsTime(t *testing.T) {
 	rs = append(rs, bfReading(day, 18, 80, 23))
 	at := day.Add(18 * time.Hour)
 	scans[0].TakenAt = &at
-	paired := Compute(scans, rs, Options{Today: day.AddDate(0, 0, 59), Kalman: true})
-	unpaired := Compute([]models.DexaScan{scanOf(1, day, 80, 23)}, rs, Options{Today: day.AddDate(0, 0, 59), Kalman: true})
+	paired := Compute(scans, rs, Options{Today: day.AddDate(0, 0, 59)})
+	unpaired := Compute([]models.DexaScan{scanOf(1, day, 80, 23)}, rs, Options{Today: day.AddDate(0, 0, 59)})
 	if a, b := paired.Smoother.Groups[0].Bias, unpaired.Smoother.Groups[0].Bias; a >= b-0.0005 {
 		t.Errorf("the paired bias is %.4f, the unpaired %.4f: the evening reading is 3 points closer to the scan", a, b)
 	}
 	// A scan time with no reading near it keeps the morning reading.
 	late := day.Add(23 * time.Hour)
 	scans[0].TakenAt = &late
-	if got := Compute(scans, rs[:120], Options{Today: day.AddDate(0, 0, 59), Kalman: true}); got.Smoother == nil || math.Abs(got.Smoother.Groups[0].Bias-0.03) > 0.006 {
+	if got := Compute(scans, rs[:120], Options{Today: day.AddDate(0, 0, 59)}); got.Smoother == nil || math.Abs(got.Smoother.Groups[0].Bias-0.03) > 0.006 {
 		t.Errorf("no reading near the scan: %+v", got.Smoother)
 	}
 }
@@ -302,13 +302,13 @@ func TestTheSmootherFallsBackWhereItHasNoShare(t *testing.T) {
 	scans, rs := steadyWorld()
 	// A fat-free mass without a weight can give no share. Before the other readings it is shown as the scale said.
 	lone := models.ScaleReading{MeasuredAt: d(1, 1).AddDate(0, 0, -5).Add(7 * time.Hour), FatFreeMassKg: f(64), Method: models.MethodScale}
-	r := Compute(scans, append([]models.ScaleReading{lone}, rs...), Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true})
+	r := Compute(scans, append([]models.ScaleReading{lone}, rs...), Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	if v := find(t, r, d(1, 1).AddDate(0, 0, -5)).Values[ffmKey]; v.V != 64 || v.SD != nil || v.Corrected {
 		t.Errorf("no share on that day: %+v", v)
 	}
 	// A scan before the first weight: the days up to the weight have a share but no weight to apply it to.
 	early := scanOf(2, d(1, 1).AddDate(0, 0, -20), 80, 23)
-	r = Compute([]models.DexaScan{early}, []models.ScaleReading{scaleM(d(1, 1).AddDate(0, 0, -10), 62), bfReading(d(1, 1), 7, 80, 20), bfReading(d(1, 1).AddDate(0, 0, 3), 7, 80, 20)}, Options{Kalman: true})
+	r = Compute([]models.DexaScan{early}, []models.ScaleReading{scaleM(d(1, 1).AddDate(0, 0, -10), 62), bfReading(d(1, 1), 7, 80, 20), bfReading(d(1, 1).AddDate(0, 0, 3), 7, 80, 20)}, Options{})
 	if v := find(t, r, d(1, 1).AddDate(0, 0, -10)).Values[ffmKey]; v.V != 62 || v.SD != nil {
 		t.Errorf("no weight on that day: %+v", v)
 	}
@@ -318,18 +318,18 @@ func TestAScanWithoutWeightUsesTheWeightOfItsDayAndAScanWithoutBodyCompositionIs
 	_, rs := steadyWorld()
 	day := d(1, 1).AddDate(0, 0, 60)
 	noWeight := models.DexaScan{ID: 1, MeasuredAt: day, FatFreeMassKg: f(61.6)} // 80 kg × 77 %
-	r := Compute([]models.DexaScan{noWeight}, rs, Options{Kalman: true})
+	r := Compute([]models.DexaScan{noWeight}, rs, Options{})
 	if r.Smoother == nil || r.Smoother.Scans != 1 || math.Abs(r.Smoother.Groups[0].Bias-0.03) > 0.008 {
 		t.Errorf("a scan with a fat-free mass and no weight: %+v", r.Smoother)
 	}
 	visceral := models.DexaScan{ID: 2, MeasuredAt: day, VisceralFatMassKg: f(0.4)}
-	if r = Compute([]models.DexaScan{visceral}, rs, Options{Kalman: true}); r.Smoother.Scans != 0 {
+	if r = Compute([]models.DexaScan{visceral}, rs, Options{}); r.Smoother.Scans != 0 {
 		t.Errorf("a scan without fat-free mass is no observation: %+v", r.Smoother)
 	}
 	// A scan with lean mass but no bone mass keeps what it can: its own lean mass is not replaced.
 	noBone := scanOf(3, day, 80, 23)
 	noBone.BoneMassKg = nil
-	if r = Compute([]models.DexaScan{noBone}, rs, Options{Kalman: true}); find(t, r, day).Values["lean_mass_kg"].Scan != nil {
+	if r = Compute([]models.DexaScan{noBone}, rs, Options{}); find(t, r, day).Values["lean_mass_kg"].Scan != nil {
 		t.Errorf("without bone mass the lean mass cannot be calculated: %+v", find(t, r, day).Values["lean_mass_kg"])
 	}
 }
@@ -339,16 +339,16 @@ func TestTheSmootherLeavesOutWhatTheSeriesLeavesOut(t *testing.T) {
 	today := d(1, 1).AddDate(0, 0, 119)
 	ancient := bfReading(time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC), 7, 80, 30)
 	future := bfReading(today.AddDate(0, 0, 30), 7, 80, 30)
-	with := Compute(scans, append([]models.ScaleReading{ancient, future}, rs...), Options{Today: today, Kalman: true})
-	without := Compute(scans, rs, Options{Today: today, Kalman: true})
+	with := Compute(scans, append([]models.ScaleReading{ancient, future}, rs...), Options{Today: today})
+	without := Compute(scans, rs, Options{Today: today})
 	if a, b := with.Smoother.Groups[0].Readings, without.Smoother.Groups[0].Readings; a != b {
 		t.Errorf("a reading in 1900 and one next month are not used: %d against %d", a, b)
 	}
 	// With only such readings there is nothing.
-	if r := Compute(nil, []models.ScaleReading{ancient}, Options{Today: today, Kalman: true}); r.Smoother != nil {
+	if r := Compute(nil, []models.ScaleReading{ancient}, Options{Today: today}); r.Smoother != nil {
 		t.Errorf("only an ancient reading: %+v", r.Smoother)
 	}
-	if r := Compute(nil, []models.ScaleReading{future}, Options{Today: today, Kalman: true}); r.Smoother != nil {
+	if r := Compute(nil, []models.ScaleReading{future}, Options{Today: today}); r.Smoother != nil {
 		t.Errorf("only a reading from the future: %+v", r.Smoother)
 	}
 }
@@ -425,7 +425,7 @@ func TestTheSmootherReadsAReadingWithoutItsOwnWeightAgainstTheWeightOfTheDay(t *
 	}
 	two := scans
 	two = append(two, scanOf(2, d(1, 1).AddDate(0, 0, 100), 80, 23.5))
-	r := Compute(two, rs, Options{Today: d(1, 1).AddDate(0, 0, 119), Kalman: true})
+	r := Compute(two, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	if r.Smoother.Scans != 2 || len(r.Smoother.Groups) != 2 || r.Smoother.Groups[0].Method != models.MethodCaliper || r.Smoother.Groups[1].Method != models.MethodScale {
 		t.Fatalf("smoother: %+v", r.Smoother)
 	}
@@ -437,7 +437,7 @@ func TestTheSmootherReadsAReadingWithoutItsOwnWeightAgainstTheWeightOfTheDay(t *
 func TestAFatFreeMassAfterTheLastWeightIsShownAsTheScaleSaid(t *testing.T) {
 	_, rs := steadyWorld()
 	late := models.ScaleReading{MeasuredAt: d(1, 1).AddDate(0, 0, 130).Add(7 * time.Hour), FatFreeMassKg: f(63), Method: models.MethodScale}
-	r := Compute(nil, append(rs, late), Options{Kalman: true}) // no today: the grid ends with the last share
+	r := Compute(nil, append(rs, late), Options{}) // no today: the grid ends with the last share
 	if v := find(t, r, d(1, 1).AddDate(0, 0, 130)).Values[ffmKey]; v.V != 63 || v.SD != nil {
 		t.Errorf("no share on that day: %+v", v)
 	}

@@ -50,10 +50,20 @@ const (
 type method struct {
 	name string
 	opts Options
+	time bool // the time method of before the smoother (timemethod_test.go), not Compute
 }
 
-// methods lists what the backtest compares: today's time method and the Kalman smoother (idea 7).
-var methods = []method{{name: "time"}, {name: "kalman", opts: Options{Kalman: true}}}
+// compute runs the method.
+func (m method) compute(scans []models.DexaScan, readings []models.ScaleReading) Result {
+	if m.time {
+		return computeTimeMethod(scans, readings, m.opts)
+	}
+	return Compute(scans, readings, m.opts)
+}
+
+// methods lists what the backtest compares: the time method the smoother replaced, and the Kalman
+// smoother (idea 7), which is what Compute does.
+var methods = []method{{name: "time", time: true}, {name: "kalman"}}
 
 // errorLaw is the assumed scale error: DEXA − scale body fat %, as a function of the true lean mass.
 // It is linear, or saturating (sat > 0: the same slope near lean0, levelling off at ±slope·sat kg),
@@ -159,7 +169,7 @@ func fakeWorld(p path, law errorLaw, scanDays []int, seed uint64) world {
 }
 
 func estimates(w world, m method, scans []models.DexaScan) map[time.Time]float64 {
-	r := Compute(scans, w.readings, m.opts)
+	r := m.compute(scans, w.readings)
 	out := make(map[time.Time]float64, len(r.Days))
 	for _, e := range r.Days {
 		if v, ok := e.Values["fat_ratio_pct"]; ok {
@@ -275,7 +285,7 @@ func scanForwardMAE(scans []models.DexaScan, readings []models.ScaleReading, m m
 		if scans[i].FatRatioPct == nil {
 			continue
 		}
-		r := Compute(scans[:i], readings, m.opts)
+		r := m.compute(scans[:i], readings)
 		for _, e := range r.Days {
 			if e.Date.Equal(day(scans[i].MeasuredAt)) {
 				if v, ok := e.Values["fat_ratio_pct"]; ok {

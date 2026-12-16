@@ -21,7 +21,7 @@ import (
 // WithBody gives the backend the body service to call. A backend cannot be built without one.
 func WithBody(c *bodyapi.Client) Option {
 	return func(s *Backend) {
-		s.body = bodyService{c: c, covariates: func() bool { return s.cfg().errorCovariates }, kalman: func() bool { return s.cfg().kalmanSmoother }}
+		s.body = bodyService{c: c, covariates: func() bool { return s.cfg().errorCovariates }}
 	}
 }
 
@@ -32,8 +32,6 @@ type bodyService struct {
 	// covariates tells whether the administrator turned on the correction of readings for the hour,
 	// the weekday and the water. Nil means off.
 	covariates func() bool
-	// kalman tells whether the administrator turned on the Kalman smoother. Nil means off.
-	kalman func() bool
 }
 
 // health asks the service whether it is up.
@@ -42,7 +40,7 @@ func (b bodyService) health(ctx context.Context) error { return b.c.Health(ctx) 
 func (b bodyService) subject(u models.User) bodyapi.Subject {
 	return bodyapi.Subject{ID: u.ID, Params: bodyapi.EstimateParams{
 		Timezone: u.Timezone, Ranking: u.MethodRanking, AthleteDefault: u.AthleteDefault, HeightCm: u.HeightCm,
-		Covariates: b.covariates != nil && b.covariates(), Kalman: b.kalman != nil && b.kalman(),
+		Covariates: b.covariates != nil && b.covariates(),
 	}}
 }
 

@@ -19,21 +19,13 @@ func TestTheEstimatesPageShowsTheUncertaintyOfTheSmootherAndRemembersWhatTheUser
 		_, p := body(t, c, ts.URL+"/u/1/estimates?range=all")
 		return p
 	}
-	if p := page(); strings.Contains(p, "Uncertainty</summary>") || strings.Contains(p, `class="band`) || strings.Contains(p, "tile-sd") {
-		t.Fatal("the uncertainty is offered without the Kalman smoother")
-	}
-
-	if p := page(); !strings.Contains(p, "None: values are shown uncorrected") {
-		t.Fatal("without the smoother the calibrations are listed")
-	}
-	post(t, c, ts.URL+"/admin/server", url.Values{"kalman_smoother": {"1"}})
 	p := page()
-	if strings.Contains(p, "None: values are shown uncorrected") || strings.Contains(p, "Factor = DEXA") {
-		t.Error("with the smoother the factors are not used and not listed")
+	if !strings.Contains(p, "None: a factor needs") {
+		t.Error("without a scan the page says that there is no factor")
 	}
-	for _, want := range []string{"Uncertainty</summary>", `name="chart" value="1" checked`, `name="tiles" value="1" checked`, `class="band s0"`, `class="tile-sd"`, "The Kalman smoother is on (0 scans", "reads the fat-free share of the weight", "has the same ± in kilograms"} {
+	for _, want := range []string{"Uncertainty</summary>", `name="chart" value="1" checked`, `name="tiles" value="1" checked`, `class="band s0"`, `class="tile-sd"`, "The Kalman smoother (0 scans", "reads the fat-free share of the weight", "has the same ± in kilograms"} {
 		if !strings.Contains(p, want) {
-			t.Errorf("with the smoother the page lacks %q", want)
+			t.Errorf("the page lacks %q", want)
 		}
 	}
 

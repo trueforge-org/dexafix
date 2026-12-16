@@ -26,9 +26,7 @@ func TestBacktestKalmanOnTheRealExport(t *testing.T) {
 		last = latest(last, r.MeasuredAt)
 	}
 	o := Options{Location: loc, Today: last}
-	ok := o
-	ok.Kalman = true
-	tm, km := Compute(scans, readings, o), Compute(scans, readings, ok)
+	tm, km := computeTimeMethod(scans, readings, o), Compute(scans, readings, o)
 	if km.Smoother == nil {
 		t.Fatal("the smoother did not run on the export")
 	}
@@ -144,7 +142,7 @@ func TestBacktestKalmanOnTheRealExport(t *testing.T) {
 			rest = append(rest, r)
 		}
 	}
-	ta, ka := byDay(Compute(scans, rest, o)), byDay(Compute(scans, rest, ok))
+	ta, ka := byDay(computeTimeMethod(scans, rest, o)), byDay(Compute(scans, rest, o))
 	// The reading that was hidden: the scale's morning reading of that day, as the estimates pick it.
 	raw := daily(readings, nil, loc)["fat_ratio_pct"]
 	var tErr, kErr []float64

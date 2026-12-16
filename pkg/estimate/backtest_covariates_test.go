@@ -10,9 +10,17 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
 
+// computeFor is the Kalman smoother (which is Compute) or the time method of before it.
+func computeFor(kalman bool) func([]models.DexaScan, []models.ScaleReading, Options) Result {
+	if kalman {
+		return Compute
+	}
+	return computeTimeMethod
+}
+
 var covMethods = []method{
-	{name: "time"}, {name: "time+cov", opts: Options{Covariates: true}},
-	{name: "kalman", opts: Options{Kalman: true}}, {name: "kalman+cov", opts: Options{Kalman: true, Covariates: true}},
+	{name: "time", time: true}, {name: "time+cov", opts: Options{Covariates: true}, time: true},
+	{name: "kalman"}, {name: "kalman+cov", opts: Options{Covariates: true}},
 }
 
 // withAllData gives Options what production gives them: the stored measurements, and the ones
@@ -31,7 +39,7 @@ func withAllData(o Options, ms []models.Measurement) Options {
 
 func TestBacktestCovariatesNextToTheSmootherOnTheEveningWorld(t *testing.T) {
 	for _, m := range covMethods {
-		t.Logf("evening-bias world, %-10s MAE of body fat %%: %.3f", m.name, dayWorldMAE(m.opts))
+		t.Logf("evening-bias world, %-10s MAE of body fat %%: %.3f", m.name, dayWorldMAE(m))
 	}
 }
 
@@ -64,8 +72,8 @@ func TestBacktestCovariatesNextToTheSmootherOnTheRealExport(t *testing.T) {
 		}
 	}
 	// Scan-free view: how much the covariates move the series, and the smoother's fitted noise.
-	o := withAllData(Options{Location: loc, Today: last, Kalman: true}, ms)
-	oc := withAllData(Options{Location: loc, Today: last, Kalman: true, Covariates: true}, ms)
+	o := withAllData(Options{Location: loc, Today: last}, ms)
+	oc := withAllData(Options{Location: loc, Today: last, Covariates: true}, ms)
 	a, b := Compute(scans, readings, o), Compute(scans, readings, oc)
 	if a.Smoother != nil && b.Smoother != nil {
 		for i, g := range a.Smoother.Groups {
@@ -99,11 +107,12 @@ func TestBacktestCovariatesShiftOfTheFatFreeMassOnTheRealExport(t *testing.T) {
 	}{{"default ranking", nil, false}, {"athlete default", nil, true}, {"reversed ranking", reversed, false}}
 	for _, v := range variants {
 		for _, kal := range []bool{false, true} {
-			base := Options{Location: loc, Today: last, Kalman: kal, Ranking: v.ranking, AthleteDefault: v.athlete}
+			base := Options{Location: loc, Today: last, Ranking: v.ranking, AthleteDefault: v.athlete}
+			run := computeFor(kal)
 			o := withAllData(base, ms)
 			base.Covariates = true
 			oc := withAllData(base, ms)
-			a, b := Compute(scans, readings, o), Compute(scans, readings, oc)
+			a, b := run(scans, readings, o), run(scans, readings, oc)
 			am := map[time.Time]DayEstimate{}
 			for _, e := range a.Days {
 				am[e.Date] = e
@@ -153,10 +162,11 @@ func TestBacktestCovariatesShiftOfTheLastDaysOnTheRealExport(t *testing.T) {
 		}
 	}
 	for _, kal := range []bool{false, true} {
-		base := Options{Location: loc, Today: last, Kalman: kal}
-		a := Compute(scans, readings, withAllData(base, ms))
+		base := Options{Location: loc, Today: last}
+		run := computeFor(kal)
+		a := run(scans, readings, withAllData(base, ms))
 		base.Covariates = true
-		b := Compute(scans, readings, withAllData(base, ms))
+		b := run(scans, readings, withAllData(base, ms))
 		am := map[time.Time]DayEstimate{}
 		for _, e := range a.Days {
 			am[e.Date] = e

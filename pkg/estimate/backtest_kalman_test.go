@@ -14,7 +14,7 @@ import (
 // bandsFor are the bands of a method's body fat % on the days with a truth, after day `after` and not
 // on a scan day, when it knows the given scans.
 func bandsFor(w world, m method, scans []models.DexaScan, after time.Time) []band {
-	r := Compute(scans, w.readings, m.opts)
+	r := m.compute(scans, w.readings)
 	skip := scanDays(w.scans)
 	var out []band
 	for _, e := range r.Days {
@@ -31,7 +31,7 @@ func bandsFor(w world, m method, scans []models.DexaScan, after time.Time) []ban
 // kalmanMethod is the smoother among the backtest's methods.
 func kalmanMethod() method {
 	for _, m := range methods {
-		if m.opts.Kalman {
+		if !m.time {
 			return m
 		}
 	}

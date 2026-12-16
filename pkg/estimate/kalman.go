@@ -2,8 +2,7 @@ package estimate
 
 // The Kalman smoother (calibration idea 7, docs/developer/11-kalman-smoother.md).
 //
-// It is an alternative to the factor, the smoothstep blend, the 7-day average and the straight-line
-// filling for the one value DEXA calibrates, the fat-free mass. Pure maths, no I/O.
+// It is how the one value DEXA calibrates, the fat-free mass, is estimated. Pure maths, no I/O.
 //
 // The model works on the fat-free share s = fat-free mass / weight, because the weight is precise
 // and stays the basis; the smoother never touches it. Per day the state is
@@ -458,6 +457,9 @@ func (s *shareSmoother) takes(d time.Time, key string) bool {
 
 // claim marks the scan days that lie inside the fat-free mass series.
 func (s *shareSmoother) claim(ffm *series) {
+	if s == nil {
+		return
+	}
 	for _, d := range s.scanDays {
 		if _, ok := ffm.at(d); ok {
 			s.owned[d] = true
