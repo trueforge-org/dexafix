@@ -1,7 +1,7 @@
 <h1 id="calibration-ideas">Calibration ideas</h1>
 <p>Status: ideas, of which 1, 2, 5 and 9 (outliers by default, the rest as an
-administrator's setting) and the recording part of 11 are implemented, as each
-idea says. This page collects ways the calibration of scale readings against
+administrator's setting), 7 (the Kalman smoother, an administrator's setting that
+includes 6) and the recording part of 11 are implemented, as each idea says. This page collects ways the calibration of scale readings against
 DEXA scans could be improved, with the research behind them. For how the app
 behaves today, see <a href="/docs/developer/estimation-details">Estimation details</a>. This page is only about correcting readings
 with scans. How a Withings scale calculates its numbers, and when that changes,
@@ -243,6 +243,12 @@ scale's bone value is used only for a user with no scan that has bone mass. Lean
 mass (fat-free mass − bone) follows fat-free mass one for one as a result. The
 rule is in <a href="/docs/developer/estimation-details">the estimation details</a>.</p>
 <h3 id="calibration-idea-scan-error">6. The scan is a measurement, not the truth</h3>
+<p>Status: built into the Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a>, so
+only while that setting is on: a scan is an observation with an error of about one
+point of body fat %, and on a scan day the estimate is the model's value, with the
+scan's own next to it. Without the setting the scan still wins its day. Two scans
+on one day are still merged per field before the model sees them, and the least
+significant change is not shown. Below is the reasoning from before.</p>
 <p>Today a DEXA value is used as it is on its own day, and the factor of each scan
 is taken at full weight. A scan has a precision error of 1 to 3 % and a
 hydration and glycogen effect on lean mass of about 2 %.</p>
@@ -256,6 +262,16 @@ carbohydrate-loaded weekend does not put a spike in the chart.</li>
 mass −1.1 kg, within the scan's least significant change of 1.4 kg&quot;.</li>
 </ul>
 <h3 id="calibration-idea-kalman">7. A state-space model with a Kalman smoother</h3>
+<p>Status: implemented as an administrator's setting, off by default, with two
+differences from the sketch below. The <strong>weight is not a state</strong>: it is precise and
+stays the basis, and the state is the fat-free share (fat-free mass over weight)
+with one bias per scale group, so the fat mass is never smoothed by itself and the
+weight needs no noise term. And there is <strong>no Forbes prior</strong> yet (idea 8). The
+noise and drift are fitted per user with EM, as proposed. What was built, what it
+replaces and what it does not, and how it did in the backtest (better than the time
+method for a constant offset, worse when the error follows the lean mass strongly)
+are on <a href="/docs/developer/kalman-smoother">The Kalman smoother</a>. Below is the reasoning from
+before.</p>
 <p>Ideas 3, 4 and 6 fit together in one model, which also replaces the rolling
 average, the interpolation and the smoothstep with a single principled step:</p>
 <pre><code class="language-text">state per day:    FM, FFM, scale bias β (one per group)
@@ -388,8 +404,8 @@ proportional bias that a mean error hides.</li>
 </ul>
 <p>This should come first, because it decides whether any of the other ideas is
 better than today.</p>
-<p>Implemented in <code>pkg/estimate/backtest_test.go</code> and <code>backtest_stats_test.go</code>,
-except the coverage, which waits for a method that gives bands:</p>
+<p>Implemented in <code>pkg/estimate/backtest_test.go</code>, <code>backtest_stats_test.go</code> and
+<code>backtest_kalman_test.go</code>:</p>
 <ul>
 <li><strong>Change between scans.</strong> For each scan with a scan on both sides, the scan
 is left out and the method's change to each neighbour is compared with the
@@ -405,8 +421,10 @@ world where the truth hardly moves it is about the same for every error law
 (about +1 in the recomposition, exactly +2 when nothing changes), because the
 difference is then regressed on a mean that is mostly the estimate itself.
 Read it only where the truth has a wide range.</li>
-<li><strong>Coverage</strong> has its helper (<code>coverage</code>, tested on hand-made bands) and no
-caller: nothing returns a band before ideas 6 and 7.</li>
+<li><strong>Coverage</strong> has its helper (<code>coverage</code>, tested on hand-made bands) and, since
+idea 7, a caller: the Kalman smoother returns a standard deviation per day, and
+<code>backtest_kalman_test.go</code> reports how often the truth is inside the 68 % and 95 %
+bands (<a href="/docs/developer/kalman-smoother#kalman-backtest">results</a>).</li>
 </ul>
 <p>What it shows for today's method, on the fake histories: a scale error that
 follows the lean mass costs little on the level but more on the change. At a
@@ -1075,18 +1093,18 @@ of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
 <td>small, steadier lean mass</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-scan-error">6. Scan as a measurement</a></td>
+<td><a href="#calibration-idea-scan-error">6. Scan as a measurement</a> (part of 7, a setting)</td>
 <td>DEXA noise</td>
 <td>small to medium</td>
 <td>nothing new</td>
 <td>fewer spikes, honest changes</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-kalman">7. Kalman smoother</a></td>
+<td><a href="#calibration-idea-kalman">7. Kalman smoother</a> (implemented, a setting; no Forbes prior)</td>
 <td>most of the above</td>
 <td>large</td>
 <td>nothing new</td>
-<td>large, plus uncertainty bands</td>
+<td>large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands</td>
 </tr>
 <tr>
 <td><a href="#calibration-idea-forbes">8. Forbes prior</a></td>
@@ -1117,7 +1135,7 @@ of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
 <td>medium when a clinic changes</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-evaluation">12. Measure change</a> (implemented; coverage waits for bands)</td>
+<td><a href="#calibration-idea-evaluation">12. Measure change</a> (implemented, with coverage)</td>
 <td>blind spots of the backtest</td>
 <td>small</td>
 <td>nothing new</td>

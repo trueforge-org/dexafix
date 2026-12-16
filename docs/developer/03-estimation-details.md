@@ -2,6 +2,10 @@
 
 The summary for users is in [Estimates](../user/03-estimates.md).
 
+**With the administrator's setting for the [Kalman smoother](#kalman-smoother)
+on, steps 2 (for the value), 3, 4, 5 and the first bullet of 6 are replaced for
+the fat-free mass by one model;** everything else on this page still holds.
+
 Estimates are computed from the stored data. The result is cached per user and
 recalculated when the data or the date changes (see
 [Estimate cache](#estimate-cache)). Stored readings are never changed. Each
@@ -185,3 +189,23 @@ On the backtest world of `backtest_day_test.go` (an evening that reads 1.6 point
 of body fat too high, 40 % of days with an evening reading only, 3 % guests) the
 mean absolute error of the body fat % was 0.84 points with the defaults, 0.88
 with the outliers kept and 0.39 with the covariates.
+
+## Kalman smoother {#kalman-smoother}
+
+An administrator can turn on a different way to calibrate the fat-free mass
+(Admin, Network and retention; `EstimateParams.Kalman`, the setting
+`estimates.kalman_smoother`, `Options.Kalman`). It is off by default. A model of
+the fat-free share (fat-free mass over weight) with one bias per scale group is
+fitted to the person's readings and scans (`pkg/estimate/kalman.go`). It replaces
+the factor of step 5, the blend and the application of the factor in step 6, the
+7-day average of step 3 and the straight lines of step 4 for the fat-free mass,
+and it uses the readings of every group, not only the best one of the day. On a
+scan day the fat-free mass, fat mass, body fat % and lean mass are the model's
+value (origin still `dexa`, the scan's own value in `scan`); the weight, bone
+mass and every other value of the scan stay the scan's. Steps 0 and 1 (outliers,
+covariates, the morning reading, the pairing with a scan's time), the weight, bone
+from the scans and the calculation of fat mass and body fat % from the fat-free
+mass and the weight are unchanged. The four values get a standard deviation (`sd`).
+The setting is part of the estimates cache key. The model, the fitting, what it
+replaces and does not, the backtest and the limits are on [The Kalman
+smoother](11-kalman-smoother.md).

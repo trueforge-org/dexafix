@@ -102,3 +102,32 @@ func TestTheCovariatesSettingIsSavedShownAndSentToTheBodyService(t *testing.T) {
 		t.Fatal("a body service without the setting has the covariates on")
 	}
 }
+
+func TestTheKalmanSettingIsSavedShownAndSentToTheBodyService(t *testing.T) {
+	ts, root, _ := newAuthServer(t)
+	srv := serverOf(ts)
+	signup(t, ts, root, "root")
+	subject := func() bool { return srv.body.subject(models.User{ID: 1}).Params.Kalman }
+	shown := func() bool {
+		return strings.Contains(string(mustGet(t, root, ts.URL+"/admin")), `name="kalman_smoother" value="1" checked`)
+	}
+	if subject() || shown() {
+		t.Fatal("the Kalman smoother is on before anybody asked for it")
+	}
+	if msg := flashOf(t, post(t, root, ts.URL+"/admin/server", url.Values{"kalman_smoother": {"1"}})); !strings.Contains(msg, "saved") {
+		t.Fatalf("saving: flash %q", msg)
+	}
+	if !subject() || !shown() || storedSetting(t, srv, settingKalmanSmoother) != valueEnabled {
+		t.Fatalf("on: sent %v, shown %v, stored %q", subject(), shown(), storedSetting(t, srv, settingKalmanSmoother))
+	}
+	if srv.body.subject(models.User{ID: 1}).Params.Covariates {
+		t.Fatal("turning on the Kalman smoother turned on the covariates")
+	}
+	post(t, root, ts.URL+"/admin/server", url.Values{})
+	if subject() || shown() {
+		t.Fatal("the Kalman smoother stayed on after saving without it")
+	}
+	if (bodyService{}).subject(models.User{}).Params.Kalman {
+		t.Fatal("a body service without the setting has the Kalman smoother on")
+	}
+}

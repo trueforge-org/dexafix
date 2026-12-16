@@ -813,6 +813,7 @@ func (s *Backend) serverSettingsFor(ctx context.Context) (apiclient.ServerSettin
 	v.AllowPrivateProviders = get(settingAllowPrivateProviders) == valueEnabled
 	v.AllowPrivateMail = get(settingAllowPrivateMail) == valueEnabled
 	v.ErrorCovariates = get(settingErrorCovariates) == valueEnabled
+	v.KalmanSmoother = get(settingKalmanSmoother) == valueEnabled
 	v.AuditDays, v.KeyReminderDays = get(settingAuditRetention), get(settingKeyReminder)
 	return v, err
 }
@@ -898,7 +899,7 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 		return valueDisabled
 	}
 	for _, p := range []struct{ name, value string }{
-		{settingBaseURL, baseText}, {settingTrustedProxies, proxiesText}, {settingProxyProtocol, proxyValue}, {settingAllowPrivateProviders, onOff(in.AllowPrivateProviders)}, {settingAllowPrivateMail, onOff(in.AllowPrivateMail)}, {settingErrorCovariates, onOff(in.ErrorCovariates)},
+		{settingBaseURL, baseText}, {settingTrustedProxies, proxiesText}, {settingProxyProtocol, proxyValue}, {settingAllowPrivateProviders, onOff(in.AllowPrivateProviders)}, {settingAllowPrivateMail, onOff(in.AllowPrivateMail)}, {settingErrorCovariates, onOff(in.ErrorCovariates)}, {settingKalmanSmoother, onOff(in.KalmanSmoother)},
 		{settingAuditRetention, audit}, {settingKeyReminder, reminder},
 	} {
 		if err := s.putOrClear(ctx, p.name, p.value); err != nil {

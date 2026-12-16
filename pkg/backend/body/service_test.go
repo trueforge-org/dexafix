@@ -565,3 +565,32 @@ func TestTheCovariatesSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
 		t.Fatalf("with the covariates: etag %q -> %q, not modified %v, %v", plain.ETag, got.ETag, got.NotModified, err)
 	}
 }
+
+func TestTheKalmanSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	var rs []models.ScaleReading
+	for i := 0; i < 60; i++ {
+		rs = append(rs, models.ScaleReading{MeasuredAt: day(i).Add(8 * time.Hour), WeightKg: fl(80), FatFreeMassKg: fl(64 + 0.2*float64(i%3))})
+	}
+	if _, err := r.client.UpsertReadings(ctx, alice, rs); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := r.client.Estimates(ctx, alice, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := alice
+	on.Params.Kalman = true
+	got, err := r.client.Estimates(ctx, on, plain.ETag)
+	if err != nil || got.NotModified || got.ETag == plain.ETag {
+		t.Fatalf("with the smoother: etag %q -> %q, not modified %v, %v", plain.ETag, got.ETag, got.NotModified, err)
+	}
+	if got.Result.Smoother == nil || plain.Result.Smoother != nil {
+		t.Errorf("the smoother's fit: with %+v, without %+v", got.Result.Smoother, plain.Result.Smoother)
+	}
+	if v := got.Result.Days[0].Values["fat_free_mass_kg"]; v.SD == nil {
+		t.Errorf("the fat-free mass has no standard deviation: %+v", v)
+	}
+}

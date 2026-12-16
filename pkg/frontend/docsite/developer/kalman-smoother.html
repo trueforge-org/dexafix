@@ -1,0 +1,492 @@
+<h1 id="the-kalman-smoother">The Kalman smoother</h1>
+<p>Status: implemented as an administrator's setting, <strong>off by default</strong> (Admin, Network and retention; the
+setting <code>estimates.kalman_smoother</code>, <code>EstimateParams.Kalman</code>, <code>estimate.Options.Kalman</code>). This page describes calibration <a href="/docs/developer/calibration-ideas#calibration-idea-kalman">idea 7</a>
+as it was built, what it replaces, what it does not replace, how it was tested and where it falls short.
+Like the rest of the calibration it is only about correcting scale readings with DEXA scans. How a Withings
+scale calculates its numbers is another topic (<a href="/docs/developer/withings-model-design">Withings model design</a>) and is
+not touched. The rules of the estimates without this setting are in <a href="/docs/developer/estimation-details">Estimation
+details</a>. The code is <code>pkg/estimate/kalman.go</code>.</p>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>The estimates today correct the scale's fat-free mass with a <strong>factor</strong> found at each scan, blend the
+factors between scans with a smoothstep curve, average 7 days and draw straight lines over gaps. Each of
+these is a rule of thumb. The smoother replaces all four with <strong>one statistical model of the person's own
+history</strong> that is fitted to their own readings.</li>
+<li>It still <strong>calibrates against DEXA</strong>. A scan is an observation of the true body composition, and every
+scale has a <em>bias</em> that the scans pin down. The estimate follows DEXA right after a scan and goes back
+towards the scale plus its last known bias as the scan gets older, with an uncertainty that grows.</li>
+<li>A scan is a <strong>measurement, not the truth</strong>: it has an error of about one point of body fat %, so on a scan
+day the estimate is the model's best value, and the scan's own value is returned next to it.</li>
+<li>Every estimate of the fat-free mass, fat mass, body fat % and lean mass gets a <strong>standard deviation</strong>.</li>
+<li>The weight is <strong>not</strong> part of the uncertain state. It is precise, it stays the basis, and the model only
+decides which share of it is fat-free.</li>
+<li>In the backtest it is clearly better than today's method when the scale's error is a constant offset or
+depends only a little on the lean mass, and <strong>worse when the error grows strongly with the lean mass</strong>
+(ideas <a href="/docs/developer/calibration-ideas#calibration-idea-slope">3</a> and
+<a href="/docs/developer/calibration-ideas#calibration-idea-ffm-fit">14</a> are the answer to that, and are not built).</li>
+</ul>
+<h2 id="kalman-replaces">What it replaces and what it does not</h2>
+<p>The steps of the estimates are listed in the package comment of <code>pkg/estimate/estimate.go</code>. With the setting
+on:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step or feature</th>
+<th>With the smoother</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Morning reading per day and group, pairing a scan with the nearest reading, outlier removal, covariates (<a href="/docs/developer/calibration-ideas">ideas 1, 2 and 9</a>)</td>
+<td><strong>Not replaced.</strong> They run first and decide which readings go in. The reading nearest to a scan's time is the scale observation of that day, as before</td>
+</tr>
+<tr>
+<td>The most accurate group wins each day (the method ranking)</td>
+<td><strong>Replaced for the value</strong>, kept for the labels. The model uses the readings of <em>every</em> group, each with its own bias and noise. The ranking still decides the <code>method</code> and <code>athlete_mode</code> shown on a day</td>
+</tr>
+<tr>
+<td>The factor at each scan: DEXA's fat-free share over the scale's</td>
+<td><strong>Replaced</strong> by the bias of each group, a state that the scans estimate. Calibrations are still computed and returned (the Calibrations list), but only as information</td>
+</tr>
+<tr>
+<td>The smoothstep blend between two factors; the last factor held for ever</td>
+<td><strong>Replaced.</strong> The bias is a slow random walk: between scans it is the smoothed path between them, after the last scan it is held with an uncertainty that grows</td>
+</tr>
+<tr>
+<td>The centred 7-day average (at least 3 readings)</td>
+<td><strong>Replaced.</strong> The length of the smoothing follows from the fitted drift of the body against the noise of a reading, per person</td>
+</tr>
+<tr>
+<td>Straight line over days without a reading, the last value held up to today</td>
+<td><strong>Replaced.</strong> A day without a reading is predicted by the model, with a larger standard deviation. After the last reading the share is held, also with a growing one. The <code>origin</code> of a day (<code>measured</code>, <code>interpolated</code>, <code>held</code>) is unchanged</td>
+</tr>
+<tr>
+<td>Fat mass = weight − fat-free mass; body fat % = fat mass over weight</td>
+<td><strong>Not replaced.</strong> They follow from the smoothed fat-free mass and the weight series, so the three always add up</td>
+</tr>
+<tr>
+<td>A DEXA value on its own day wins</td>
+<td><strong>Replaced for the fat-free mass, fat mass, body fat % and lean mass</strong> on a scan day that has a reading series around it: the day shows the model's value, the origin stays <code>dexa</code>, and <code>scan</code> has the scan's own value. <strong>Not replaced</strong> for the weight, the bone mass, the visceral fat, the A/G ratio and every other field a scan has: they stay the scan's. A scan with no readings at all keeps winning too</td>
+</tr>
+<tr>
+<td>Bone mass from the scans, not the scale (<a href="/docs/developer/calibration-ideas#calibration-idea-bone">idea 5</a>)</td>
+<td><strong>Not replaced</strong></td>
+</tr>
+<tr>
+<td>The weight series, hydration, visceral fat index, pulse wave velocity</td>
+<td><strong>Not replaced.</strong> They are not calibrated by DEXA and are built as before</td>
+</tr>
+<tr>
+<td>BMI, FMI, LMI, FFMI, Physique Score</td>
+<td><strong>Not replaced</strong>, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. They have no <code>sd</code></td>
+</tr>
+<tr>
+<td><a href="/docs/developer/calibration-ideas">Ideas 3, 8, 10, 13 and 14</a> (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass)</td>
+<td><strong>Not built, not replaced.</strong> Idea 14 is another way to age a factor and is not combined with the smoother; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged</td>
+</tr>
+<tr>
+<td>The <a href="/docs/developer/withings-model-design">Withings model</a></td>
+<td><strong>Not touched.</strong> It never used DEXA, and the smoother does not use its formulas</td>
+</tr>
+<tr>
+<td>Stored readings and scans</td>
+<td><strong>Never changed.</strong> Turning the setting off brings the old estimates back</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="kalman-model">The model</h2>
+<p>Each day is a step of a <em>state-space model</em>. What is not seen is the <strong>state</strong>, what is seen is the
+<strong>observations</strong>. Everything is in the unit of the <strong>fat-free share</strong>, <code>s = fat-free mass / weight</code> (0.80 is
+a body fat % of 20); a change of 0.01 is one point of body fat %.</p>
+<pre><code class="language-text">state per day:   x = [ s, b_1, …, b_k ]
+                 s    the body's true fat-free share
+                 b_g  the bias of scale group g: what its readings are above the truth
+
+process:         s_t   = s_t-1   + w,  w ~ N(0, q_s)      (a random walk: the body changes slowly)
+                 b_g,t = b_g,t-1 + w,  w ~ N(0, q_b)      (a random walk: a scale drifts slowly)
+
+observations:    scale reading of group g    y = s + b_g + e,  e ~ N(0, r_g)
+                 DEXA scan                   y = s       + e,  e ~ N(0, r_dexa)
+</code></pre>
+<p>A <em>group</em> is a measurement method with an athlete mode, as everywhere in the estimates. <code>y</code> is the reading's
+fat-free mass over its weight. A reading with a fat mass, or only a body fat %, gives the same share.</p>
+<h3 id="why-the-share-and-why-the-weight-is-not-a-state">Why the share, and why the weight is not a state</h3>
+<p>The sketch of idea 7 had the fat mass, the fat-free mass and the weight as states and the weight reading as
+<code>W = FM + FFM + small noise</code>. That treats the weight as an uncertain sum. It is not: it is the most accurate
+number a scale gives (in the comparison with DEXA of <a href="/docs/developer/calibration-ideas">the research</a> the median weight error was 0 to 0.3 kg),
+while its fat-free mass is off by kilograms. Making the weight noisy would only let the model argue with the best
+number it has.</p>
+<p>So the weight stays the basis (the weight series of the estimates, or the scan's weight on a scan day), the
+model only decides <strong>which share of it is fat-free</strong>, and then</p>
+<pre><code class="language-text">fat-free mass = s × weight          (the posterior mean of s, at the day's weight)
+fat mass      = weight − fat-free mass
+body fat %    = fat mass / weight × 100 = (1 − s) × 100
+</code></pre>
+<p>This is also how today's calibration works (the scale's weight is not corrected), so no weight difference
+between a scan and a scale ends up in the fat mass. A change of weight moves the fat-free mass in
+proportion to the share, which is the correct first-order behaviour; what the model cannot do is find out
+that the <em>share</em> changed because of the weight change (that is the Forbes prior of idea 8, not built).</p>
+<h3 id="how-dexa-calibrates-the-scale">How DEXA calibrates the scale</h3>
+<p>Look at one scale. Its readings are <code>s + b</code>: the truth plus a bias. Alone they cannot tell the two apart,
+since a scale that reads 3 points of body fat low looks the same as a body with 3 points less fat. The <strong>scans
+are what separate them</strong>: a scan sees <code>s</code> directly, so the difference between the scale and the scan on the
+same days is <code>b</code>. The model finds it by itself:</p>
+<ul>
+<li><strong>No scan.</strong> The prior of every bias is 0 and the prior of the share is centred on the first reading, so
+the estimate is the smoothed scale. Nothing is marked corrected.</li>
+<li><strong>One scan.</strong> The scan sets the bias of every scale that read near it, to about its difference with the
+scan, give or take the error of a scan (<code>b</code> has a prior sd of 5 points, the scan 1). Far from the scan the
+estimate is the scale minus that bias, like today's factor, but with an uncertainty that grows with the
+distance.</li>
+<li><strong>More scans.</strong> The bias is estimated at several points and the model draws the most likely path through
+them. If the offset really was constant, the scans agree and the uncertainty of the bias shrinks with
+every scan; if the scale drifted, the bias follows it, as fast as the fitted <code>q_b</code> allows.</li>
+<li><strong>Several scales.</strong> Each group has a bias of its own. An athlete-mode scale that reads 2 points
+differently from the normal mode is aligned by the model instead of making the estimate jump when the
+winning group changes. A group never seen near a scan has a bias that is only as certain as its prior and
+the shared share; it shows as a larger <code>bias_sd</code>.</li>
+<li><strong>A scan far from any reading.</strong> The scan is still an observation, but there is no series for its day to
+replace, so it keeps winning that day (see the table above).</li>
+</ul>
+<p>How fast a correction loses its value is <code>q_b</code>: the longer since the last scan, the larger the
+standard deviation of the bias (by <code>q_b</code> per day), and far from any scan the estimate is the scale plus the
+last known bias with that uncertainty. It is a statement about the <em>scale</em>, not the calendar alone: a scale
+whose readings move with the body keeps a bias that hardly changes. The model does <strong>not</strong> know that the body
+changed unless the scale shows it, and a scale that is blind to a change of lean mass (an error that follows
+the lean mass) is the limit described below.</p>
+<h2 id="the-filter-and-the-smoother">The filter and the smoother</h2>
+<p><code>filter</code> is a standard Kalman filter that goes forward over the days of the grid, which runs from the first
+observation (reading or scan) to the last, or today. The transition is the identity plus a diagonal process
+variance, so a day's prediction is the day before with a larger variance. Several observations on a day are
+applied one after the other as scalar updates (no matrix has to be inverted):</p>
+<pre><code class="language-text">h·P    the row of the covariance that the observation touches
+S      = h·P·hᵀ + r                          the variance of the surprise
+K      = P·hᵀ / S                            the gain
+x     += K × (y − h·x)                       move the state to the observation
+P     −= (h·P)ᵀ(h·P) / S                     and shrink its variance
+</code></pre>
+<p><code>smooth</code> is the <strong>Rauch–Tung–Striebel</strong> pass back over the same days: for each day it combines the filtered
+state with the smoothed state of the day after, so a day uses <em>all</em> readings and scans, before and after it:</p>
+<pre><code class="language-text">C_t    = P_t|t · (P_t|t + Q)⁻¹                 (a 1 + k square matrix; inverted with a Cholesky factorisation)
+x_t|T  = x_t|t + C_t (x_t+1|T − x_t+1|t)
+P_t|T  = P_t|t + C_t (P_t+1|T − P_t+1|t) C_tᵀ
+</code></pre>
+<p>The output for each day is the mean of <code>s</code> and its standard deviation. A day with no observation just has
+none: it is predicted by the days around it, which is why no step for filling a gap is needed.</p>
+<p>The matrices are small (<code>1 + k</code>, with <code>k</code> the number of groups, normally 1 to 3), so a pass is a few
+multiplications per day. The cost is dominated by the number of days and by EM, see below.</p>
+<h2 id="kalman-em">Fitting the noise to the person: EM</h2>
+<p>The model has a handful of numbers: the drift of the share (<code>q_s</code>), the drift of a bias (<code>q_b</code>), the noise
+of each group (<code>r_g</code>) and the error of a scan (<code>r_dexa</code>). They are not the same for everyone: a scale with
+noisy readings needs more smoothing than a quiet one, and a person who changes fast needs less.</p>
+<p>The <strong>EM algorithm</strong> (expectation-maximisation) fits them to the person's own data: the smoother gives the
+expected squared steps of each state and the expected squared residual of each observation, and every
+parameter becomes their mean. This is repeated until the likelihood stops improving.</p>
+<ul>
+<li><strong>A prior around the defaults.</strong> Each update adds the default as if it had been seen for a number of days
+(<code>smootherNoiseDays</code> 30, <code>smootherShareDays</code> 10, <code>smootherBiasDays</code> 365), so a parameter without evidence
+keeps its default and is never zero. A person with a week of data gets the defaults; a person with years
+gets their own values. (The prior of <code>q_s</code> is weak on purpose: the scans show the share drift only a
+few times, and a stronger prior in days would outweigh them. This was found by simulation, see below.)</li>
+<li><strong>Acceleration.</strong> Plain EM is slow here, because most of the share is only seen through a few scans, so
+the likelihood is nearly flat along a ridge. <code>squarem</code> extrapolates along the last two EM steps in the
+logarithm of the parameters (SQUAREM, Varadhan and Roland, 2008), with a bounded step length, and the
+extrapolation is only kept when it is at least as good as the first EM step. A cycle is three EM rounds;
+at most 20 cycles run, and EM stops when a cycle gains less than 0.01 in log-likelihood.</li>
+<li><strong><code>r_dexa</code> is fixed.</strong> The scan's error (1 point of body fat %) is known from the literature and a
+person has too few scans to fit it.</li>
+<li><strong>What EM cannot do.</strong> It finds a local optimum, and <code>q_b</code> is hardly identifiable with one or two scans.
+That is why its prior is strong. If the data tell it nothing, the default stays.</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Default</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Noise of a scale reading, <code>√r_g</code></td>
+<td>0.0045 (0.45 points of body fat %)</td>
+<td>the day-to-day noise measured on a real export, as in the backtest (<code>btScaleNoiseBF</code>)</td>
+</tr>
+<tr>
+<td>Error of a scan, <code>√r_dexa</code></td>
+<td>0.01 (1 point of body fat %)</td>
+<td>the precision of DEXA body fat %, 0.9 to 3 % (<a href="/docs/developer/calibration-ideas">the research</a>); a little above the 0.7 the backtest simulates, on purpose</td>
+</tr>
+<tr>
+<td>Drift of the share, <code>√q_s</code></td>
+<td>0.0015 per day</td>
+<td>a random walk of 0.15 points of body fat % per day (about 0.8 after a month); chosen, not measured. The fitted value replaces it</td>
+</tr>
+<tr>
+<td>Drift of a bias, <code>√q_b</code></td>
+<td>0.0003 per day</td>
+<td>about 0.6 points of body fat % in a year, a slow ageing of a scale</td>
+</tr>
+<tr>
+<td>Prior of the share before the first observation</td>
+<td>sd 0.1</td>
+<td>nothing is known</td>
+</tr>
+<tr>
+<td>Prior of a bias before the first scan</td>
+<td>sd 0.05</td>
+<td>a scale that is 5 points off is unusual</td>
+</tr>
+</tbody>
+</table></div>
+<p>None of these is a published constant. They were chosen to be reasonable and checked on the simulated
+histories; with more real scans they should be revisited.</p>
+<h2 id="from-the-share-to-the-estimates">From the share to the estimates</h2>
+<p>Compute (in <code>estimate.go</code>) uses the smoother like this when <code>Options.Kalman</code> is set:</p>
+<ol>
+<li>The usual steps 1 (morning reading, outliers, covariates) and the weight series run first. The readings
+of the fat-free mass are <strong>not</strong> multiplied by a factor.</li>
+<li><code>smoothShare</code> collects the observations: for each day and group the fat-free mass over the weight of the
+reading (the group's own weight, or the weight of the day for a reading without one, such as a caliper),
+and for each scan its fat-free mass over its weight (the scan's own, or the day's weight when it has
+none). On a scan day with a time (<code>taken_at</code>) the reading nearest to it, within three hours, replaces
+the morning reading of its group, as in the factor's pairing. Observations later than tomorrow and more
+than 50 years back are left out (the first only when today is known), as in the series.</li>
+<li>The model is fitted and smoothed; the fat-free mass of every day that the fat-free series covers is
+<code>mean × weight of the day</code>, with <code>sd × weight</code> as its standard deviation. A day for which the smoother
+has no share or the series no weight keeps the scale's value, uncorrected.</li>
+<li>The fat mass, body fat % and lean mass are derived as before. Their standard deviations are carried:
+the fat mass has the same, the body fat % has <code>100 × sd</code> (in points), and the lean mass has the same as
+the fat-free mass, since the bone mass is taken from the scans as exact. Other values have none.</li>
+<li>On a scan day the four values are the model's. They keep <code>origin: dexa</code>, and <code>scan</code> has what the scan
+said. <code>corrected</code> is set when at least one scan went into the model.</li>
+</ol>
+<h3 id="what-the-api-returns">What the API returns</h3>
+<p><code>GET /api/v1/users/{id}/estimates</code> adds, only with the setting on: per value <code>sd</code> (kg, points for the body
+fat %, as the value) on the four values, <code>scan</code> on a scan day, and one <code>smoother</code> object with the number of
+EM rounds, the scans used, the fitted drifts, and per group the readings, the noise, the bias on the last
+day and its standard deviation (all as shares: the bias of a scale that reads 2.7 points of body fat too low
+is +0.027). Without the setting nothing is added. See <a href="/docs/developer/json-api">the JSON API</a>.</p>
+<h2 id="kalman-backtest">How well it works: the backtest</h2>
+<p>The backtest of <a href="/docs/developer/calibration-ideas#calibration-idea-evaluation">idea 12</a> (<code>pkg/estimate/backtest_test.go</code>,
+<code>backtest_kalman_test.go</code>) compares the smoother with today's time method on three simulated bodies, a
+recomposition, a bulk then a cut and a flat body, on 16 histories each, and on a real export. A scale's
+error is made to follow the lean mass with a slope (<code>offset = off0 + slope × (lean − lean0)</code> points of body
+fat % per kg), from 0 (a constant offset) to −0.5 (a scale that sees only part of the lean mass). The mean
+absolute error in points of body fat %, on days that the method was not told about:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>World</th>
+<th>Slope</th>
+<th>After scan 2: time / smoother</th>
+<th>After scan 3: time / smoother</th>
+<th>A scan left out: time / smoother</th>
+<th>Change between scans: time / smoother</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recomposition</td>
+<td>0</td>
+<td>0.88 / <strong>0.59</strong></td>
+<td>0.68 / <strong>0.47</strong></td>
+<td>0.64 / <strong>0.50</strong></td>
+<td>0.48 / <strong>0.22</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>−0.15</td>
+<td>0.94 / <strong>0.78</strong></td>
+<td>0.68 / <strong>0.57</strong></td>
+<td>0.66 / 0.62</td>
+<td>0.49 / <strong>0.35</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>−0.30</td>
+<td>1.01 / 1.03</td>
+<td>0.69 / 0.73</td>
+<td>0.70 / 0.76</td>
+<td>0.51 / 0.47</td>
+</tr>
+<tr>
+<td></td>
+<td>−0.50</td>
+<td><strong>1.13</strong> / 1.38</td>
+<td><strong>0.69</strong> / 0.95</td>
+<td><strong>0.76</strong> / 0.98</td>
+<td><strong>0.55</strong> / 0.64</td>
+</tr>
+<tr>
+<td>Bulk then cut</td>
+<td>0</td>
+<td>1.00 / <strong>0.62</strong></td>
+<td>0.68 / <strong>0.50</strong></td>
+<td>0.69 / <strong>0.51</strong></td>
+<td>0.52 / 0.54</td>
+</tr>
+<tr>
+<td></td>
+<td>−0.15</td>
+<td>0.96 / <strong>0.69</strong></td>
+<td>0.68 / <strong>0.54</strong></td>
+<td>0.67 / <strong>0.53</strong></td>
+<td>0.49 / <strong>0.38</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>−0.30</td>
+<td>0.93 / <strong>0.78</strong></td>
+<td>0.69 / <strong>0.58</strong></td>
+<td>0.74 / <strong>0.61</strong></td>
+<td>0.53 / <strong>0.36</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>−0.50</td>
+<td>0.93 / 0.92</td>
+<td>0.69 / <strong>0.65</strong></td>
+<td>0.92 / <strong>0.75</strong></td>
+<td>0.69 / <strong>0.41</strong></td>
+</tr>
+<tr>
+<td>Flat</td>
+<td>any</td>
+<td>0.86 / <strong>0.41</strong></td>
+<td>0.68 / <strong>0.41</strong></td>
+<td>0.65 / <strong>0.39</strong></td>
+<td>0.48 / <strong>0.11</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>(Bold is the better one where the difference is more than noise. 16 histories: one world's numbers move by
+a few hundredths.) The direction of a change larger than half a point was right 100 % of the time for both.</p>
+<p>What it shows:</p>
+<ul>
+<li>With a <strong>constant offset</strong> (slope 0) the smoother is better everywhere, and the change between scans of
+a recomposition is less than half as wrong. In a flat body it is about half as wrong, because it
+averages the readings between the scans instead of a week.</li>
+<li>With a <strong>strong slope</strong> (the scale blind to lean mass, −0.5) it is <em>worse</em> in the recomposition, and a
+tie in the bulk and cut. A bias that is a constant, however slowly it drifts, cannot be a line in the lean
+mass. That is the case for <a href="/docs/developer/calibration-ideas#calibration-idea-slope">idea 3</a> and
+<a href="/docs/developer/calibration-ideas#calibration-idea-ffm-fit">idea 14</a>. A test
+(<code>TestBacktestTheSmootherIsNoBetterThanTheTimeMethodWhenTheErrorFollowsLeanMass</code>) keeps this limit in view
+and fails when a later change makes the smoother better there, so that this page is updated.</li>
+<li><strong>On real readings</strong>, with fake scans added where the export has too few (one real scan and three fake
+ones, 991 readings, aggregate numbers only): after scan 2 the error was 0.29 (smoother) against 0.72
+(time), after scan 3 0.29 against 0.33, with a scan left out 0.58 against 0.83. This is one person, and
+the fake scans follow the same assumed error law, so it says that the real <em>noise</em> is handled well, not
+that the real scale error is.</li>
+</ul>
+<h3 id="are-the-bands-honest">Are the bands honest?</h3>
+<p>A band that is too narrow is worse than none. <code>coverage</code> of idea 12 finally has a caller: the share of days
+where the true body fat % is inside the mean ± 1 sd (should be 68 %) and ± 1.96 sd (should be 95 %), on
+days with no scan:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>World</th>
+<th>Slope</th>
+<th>All scans known: 68 % band / 95 % band</th>
+<th>Knowing only scans 1 and 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recomposition</td>
+<td>0</td>
+<td>83 % / 98 %</td>
+<td>80 % / 100 %</td>
+</tr>
+<tr>
+<td></td>
+<td>−0.30</td>
+<td>72 % / 94 %</td>
+<td><strong>42 % / 90 %</strong></td>
+</tr>
+<tr>
+<td>Bulk then cut</td>
+<td>0</td>
+<td>80 % / 98 %</td>
+<td>78 % / 100 %</td>
+</tr>
+<tr>
+<td></td>
+<td>−0.30</td>
+<td>80 % / 97 %</td>
+<td>69 % / 97 %</td>
+</tr>
+<tr>
+<td>Flat</td>
+<td>0 and −0.30</td>
+<td>84 % / 99 %</td>
+<td>90 % / 100 %</td>
+</tr>
+</tbody>
+</table></div>
+<p>With a constant offset the bands are somewhat <strong>too wide</strong> (a scan is assumed to be off by a point, the
+simulated one by 0.7), which errs on the safe side. Where the scale's error follows the lean mass and the
+model has seen only two scans, they are <strong>too narrow</strong> (the 68 % band holds the truth 42 % of the time). The
+model has no way to know it is wrong in a way it was not built for, so treat the band as the uncertainty
+<em>given an additive bias</em>, not as a promise.</p>
+<p>The simulation also found two things that are now in the code and in the tests: a prior on <code>q_s</code> worth 60
+days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the estimates too jumpy (it is
+10 days now); and judging EM's convergence on a single plain step stopped it far from the optimum
+(it is judged on a whole accelerated cycle now).</p>
+<h2 id="kalman-limits">Limits</h2>
+<ul>
+<li><strong>An additive bias only.</strong> The error of a scale is modelled as a constant that drifts, in the unit of
+the share. An error that grows with the lean mass or the weight (a slope) is not in the model, and
+the numbers above show what it costs. Ideas 3 and 14 are the answer; they would be states of the
+same model (a slope per group) or a different calibration, and they are not built.</li>
+<li><strong>The scan's error is fixed</strong> and the same for every scanner. A change of clinic or scanner (idea 11) is
+an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
+recorded and unused.</li>
+<li><strong>No weight prior.</strong> A change of weight tells the model nothing about the split between fat and lean
+mass (idea 8). It sees a change of the share only through the readings.</li>
+<li><strong>A group never seen near a scan</strong> has a bias that is not pinned down; the estimate then rests on the
+other groups through the shared share, and the standard deviation says so.</li>
+<li><strong>Local optimum and priors.</strong> EM can stop in a local optimum, and the defaults above are not published
+constants. A person with very few readings gets the defaults.</li>
+<li><strong>Only the fat-free share.</strong> Nothing else DEXA measures is smoothed this way (no regional values, no
+visceral fat).</li>
+<li><strong>Cost.</strong> The benchmark history (10 years, 3,650 days, two methods, a scan every 90 days) took 69 ms with
+the smoother against 53 ms without it (<code>go test -bench Compute ./pkg/estimate</code>, the development machine),
+and the result is cached per user.</li>
+</ul>
+<h2 id="where-it-is-and-how-it-is-tested">Where it is and how it is tested</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The model, the filter, the smoother, EM and the glue</td>
+<td><code>pkg/estimate/kalman.go</code></td>
+</tr>
+<tr>
+<td>Its use in the estimates</td>
+<td><code>Compute</code> in <code>pkg/estimate/estimate.go</code> (<code>Options.Kalman</code>, <code>Value.SD</code>, <code>Value.Scan</code>, <code>Result.Smoother</code>)</td>
+</tr>
+<tr>
+<td>The setting</td>
+<td><code>estimates.kalman_smoother</code> in <code>pkg/backend/main/serversettings.go</code>; sent to the body service as <code>bodyapi.EstimateParams.Kalman</code>; part of the estimates cache key in <code>pkg/backend/body/estimates.go</code></td>
+</tr>
+<tr>
+<td>Unit tests: the filter against the closed form of a random walk, growth of the variance, the biases of two scales found, EM finding the noise and the drift, defaults kept with little data, determinism, fallbacks</td>
+<td><code>pkg/estimate/kalman_test.go</code></td>
+</tr>
+<tr>
+<td>The backtest against today's method, and the coverage of the bands</td>
+<td><code>pkg/estimate/backtest_kalman_test.go</code>, <code>backtest_test.go</code> (<code>methods</code>), <code>go test -run Backtest -v ./pkg/estimate</code></td>
+</tr>
+<tr>
+<td>The cost</td>
+<td><code>BenchmarkComputeKalman10Years</code> in <code>pkg/estimate/bench_test.go</code></td>
+</tr>
+</tbody>
+</table></div>

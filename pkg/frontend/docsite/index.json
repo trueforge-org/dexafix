@@ -724,6 +724,11 @@
               "level": 3
             },
             {
+              "id": "admin-kalman",
+              "title": "Estimating the fat-free mass with a Kalman smoother",
+              "level": 3
+            },
+            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -836,6 +841,11 @@
             {
               "id": "covariates",
               "title": "Covariates",
+              "level": 2
+            },
+            {
+              "id": "kalman-smoother",
+              "title": "Kalman smoother",
               "level": 2
             }
           ]
@@ -1311,6 +1321,77 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "kalman-smoother",
+          "title": "The Kalman smoother",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "kalman-replaces",
+              "title": "What it replaces and what it does not",
+              "level": 2
+            },
+            {
+              "id": "kalman-model",
+              "title": "The model",
+              "level": 2
+            },
+            {
+              "id": "why-the-share-and-why-the-weight-is-not-a-state",
+              "title": "Why the share, and why the weight is not a state",
+              "level": 3
+            },
+            {
+              "id": "how-dexa-calibrates-the-scale",
+              "title": "How DEXA calibrates the scale",
+              "level": 3
+            },
+            {
+              "id": "the-filter-and-the-smoother",
+              "title": "The filter and the smoother",
+              "level": 2
+            },
+            {
+              "id": "kalman-em",
+              "title": "Fitting the noise to the person: EM",
+              "level": 2
+            },
+            {
+              "id": "from-the-share-to-the-estimates",
+              "title": "From the share to the estimates",
+              "level": 2
+            },
+            {
+              "id": "what-the-api-returns",
+              "title": "What the API returns",
+              "level": 3
+            },
+            {
+              "id": "kalman-backtest",
+              "title": "How well it works: the backtest",
+              "level": 2
+            },
+            {
+              "id": "are-the-bands-honest",
+              "title": "Are the bands honest?",
+              "level": 3
+            },
+            {
+              "id": "kalman-limits",
+              "title": "Limits",
+              "level": 2
+            },
+            {
+              "id": "where-it-is-and-how-it-is-tested",
+              "title": "Where it is and how it is tested",
+              "level": 2
+            }
+          ]
         }
       ]
     }
@@ -1321,6 +1402,7 @@
     "admin-analytics": "admin/the-admin-page",
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
+    "admin-kalman": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
@@ -1367,6 +1449,12 @@
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",
+    "kalman-backtest": "developer/kalman-smoother",
+    "kalman-em": "developer/kalman-smoother",
+    "kalman-limits": "developer/kalman-smoother",
+    "kalman-model": "developer/kalman-smoother",
+    "kalman-replaces": "developer/kalman-smoother",
+    "kalman-smoother": "developer/estimation-details",
     "linked-accounts": "user/accounts-and-sign-in",
     "measurement-method": "user/scans-and-readings",
     "measurements": "user/scans-and-readings",

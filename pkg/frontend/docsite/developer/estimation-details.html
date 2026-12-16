@@ -1,5 +1,8 @@
 <h1 id="estimation-details">Estimation details</h1>
 <p>The summary for users is in <a href="/docs/user/estimates">Estimates</a>.</p>
+<p><strong>With the administrator's setting for the <a href="#kalman-smoother">Kalman smoother</a>
+on, steps 2 (for the value), 3, 4, 5 and the first bullet of 6 are replaced for
+the fat-free mass by one model;</strong> everything else on this page still holds.</p>
 <p>Estimates are computed from the stored data. The result is cached per user and
 recalculated when the data or the date changes (see
 <a href="#estimate-cache">Estimate cache</a>). Stored readings are never changed. Each
@@ -190,3 +193,21 @@ the setting is part of the cache key.</p>
 of body fat too high, 40 % of days with an evening reading only, 3 % guests) the
 mean absolute error of the body fat % was 0.84 points with the defaults, 0.88
 with the outliers kept and 0.39 with the covariates.</p>
+<h2 id="kalman-smoother">Kalman smoother</h2>
+<p>An administrator can turn on a different way to calibrate the fat-free mass
+(Admin, Network and retention; <code>EstimateParams.Kalman</code>, the setting
+<code>estimates.kalman_smoother</code>, <code>Options.Kalman</code>). It is off by default. A model of
+the fat-free share (fat-free mass over weight) with one bias per scale group is
+fitted to the person's readings and scans (<code>pkg/estimate/kalman.go</code>). It replaces
+the factor of step 5, the blend and the application of the factor in step 6, the
+7-day average of step 3 and the straight lines of step 4 for the fat-free mass,
+and it uses the readings of every group, not only the best one of the day. On a
+scan day the fat-free mass, fat mass, body fat % and lean mass are the model's
+value (origin still <code>dexa</code>, the scan's own value in <code>scan</code>); the weight, bone
+mass and every other value of the scan stay the scan's. Steps 0 and 1 (outliers,
+covariates, the morning reading, the pairing with a scan's time), the weight, bone
+from the scans and the calculation of fat mass and body fat % from the fat-free
+mass and the weight are unchanged. The four values get a standard deviation (<code>sd</code>).
+The setting is part of the estimates cache key. The model, the fitting, what it
+replaces and does not, the backtest and the limits are on <a href="/docs/developer/kalman-smoother">The Kalman
+smoother</a>.</p>

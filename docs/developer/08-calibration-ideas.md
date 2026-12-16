@@ -1,8 +1,8 @@
 # Calibration ideas
 
 Status: ideas, of which 1, 2, 5 and 9 (outliers by default, the rest as an
-administrator's setting) and the recording part of 11 are implemented, as each
-idea says. This page collects ways the calibration of scale readings against
+administrator's setting), 7 (the Kalman smoother, an administrator's setting that
+includes 6) and the recording part of 11 are implemented, as each idea says. This page collects ways the calibration of scale readings against
 DEXA scans could be improved, with the research behind them. For how the app
 behaves today, see [Estimation details](03-estimation-details.md). This page is only about correcting readings
 with scans. How a Withings scale calculates its numbers, and when that changes,
@@ -273,6 +273,13 @@ rule is in [the estimation details](03-estimation-details.md).
 
 ### 6. The scan is a measurement, not the truth {#calibration-idea-scan-error}
 
+Status: built into the Kalman smoother of [idea 7](#calibration-idea-kalman), so
+only while that setting is on: a scan is an observation with an error of about one
+point of body fat %, and on a scan day the estimate is the model's value, with the
+scan's own next to it. Without the setting the scan still wins its day. Two scans
+on one day are still merged per field before the model sees them, and the least
+significant change is not shown. Below is the reasoning from before.
+
 Today a DEXA value is used as it is on its own day, and the factor of each scan
 is taken at full weight. A scan has a precision error of 1 to 3 % and a
 hydration and glycogen effect on lean mass of about 2 %.
@@ -286,6 +293,17 @@ hydration and glycogen effect on lean mass of about 2 %.
   mass −1.1 kg, within the scan's least significant change of 1.4 kg".
 
 ### 7. A state-space model with a Kalman smoother {#calibration-idea-kalman}
+
+Status: implemented as an administrator's setting, off by default, with two
+differences from the sketch below. The **weight is not a state**: it is precise and
+stays the basis, and the state is the fat-free share (fat-free mass over weight)
+with one bias per scale group, so the fat mass is never smoothed by itself and the
+weight needs no noise term. And there is **no Forbes prior** yet (idea 8). The
+noise and drift are fitted per user with EM, as proposed. What was built, what it
+replaces and what it does not, and how it did in the backtest (better than the time
+method for a constant offset, worse when the error follows the lean mass strongly)
+are on [The Kalman smoother](11-kalman-smoother.md). Below is the reasoning from
+before.
 
 Ideas 3, 4 and 6 fit together in one model, which also replaces the rolling
 average, the interpolation and the smoothstep with a single principled step:
@@ -442,8 +460,8 @@ disagree on the change. So the backtest should also report:
 This should come first, because it decides whether any of the other ideas is
 better than today.
 
-Implemented in `pkg/estimate/backtest_test.go` and `backtest_stats_test.go`,
-except the coverage, which waits for a method that gives bands:
+Implemented in `pkg/estimate/backtest_test.go`, `backtest_stats_test.go` and
+`backtest_kalman_test.go`:
 
 - **Change between scans.** For each scan with a scan on both sides, the scan
   is left out and the method's change to each neighbour is compared with the
@@ -459,8 +477,10 @@ except the coverage, which waits for a method that gives bands:
   (about +1 in the recomposition, exactly +2 when nothing changes), because the
   difference is then regressed on a mean that is mostly the estimate itself.
   Read it only where the truth has a wide range.
-- **Coverage** has its helper (`coverage`, tested on hand-made bands) and no
-  caller: nothing returns a band before ideas 6 and 7.
+- **Coverage** has its helper (`coverage`, tested on hand-made bands) and, since
+  idea 7, a caller: the Kalman smoother returns a standard deviation per day, and
+  `backtest_kalman_test.go` reports how often the truth is inside the 68 % and 95 %
+  bands ([results](11-kalman-smoother.md#kalman-backtest)).
 
 What it shows for today's method, on the fake histories: a scale error that
 follows the lean mass costs little on the level but more on the change. At a
@@ -845,13 +865,13 @@ of [idea 12](#calibration-idea-evaluation).
 | [3. Offset and slope](#calibration-idea-slope) | proportional bias | medium | 2+ spread-out scans | large during big changes |
 | [4. Hydration fraction](#calibration-idea-hydration) (partly implemented) | wrong water assumption | medium | water from the scale | medium to large, consistent fields |
 | [5. Bone from DEXA](#calibration-idea-bone) (implemented) | made-up bone value | small | 1 scan | small, steadier lean mass |
-| [6. Scan as a measurement](#calibration-idea-scan-error) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
-| [7. Kalman smoother](#calibration-idea-kalman) | most of the above | large | nothing new | large, plus uncertainty bands |
+| [6. Scan as a measurement](#calibration-idea-scan-error) (part of 7, a setting) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
+| [7. Kalman smoother](#calibration-idea-kalman) (implemented, a setting; no Forbes prior) | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
 | [8. Forbes prior](#calibration-idea-forbes) | impedance noise | medium, with 7 | weight series | medium between scans |
 | [9. Error covariates](#calibration-idea-covariates) (outliers on; the regression is a setting) | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | too few scans | large | several users, sex | large for new users |
 | [11. Scan context](#calibration-idea-scan-context) (recorded; no method uses it yet) | scanner changes | small | user input | medium when a clinic changes |
-| [12. Measure change](#calibration-idea-evaluation) (implemented; coverage waits for bands) | blind spots of the backtest | small | nothing new | decides the rest |
+| [12. Measure change](#calibration-idea-evaluation) (implemented, with coverage) | blind spots of the backtest | small | nothing new | decides the rest |
 | [13. VAT from android fat](#calibration-idea-vat) | scans without VAT | medium | android mass, scans with VAT | small, weak evidence |
 | [14. Factor as a function of fat-free mass](#calibration-idea-ffm-fit) | calendar-only ageing, last factor held | medium | 2 scans: linear path; 3+ scans: a fit | medium to large during and after big changes, where scans differ in size |
 

@@ -69,6 +69,9 @@ type EstimateParams struct {
 	// Covariates turns on the correction of readings for the hour, the weekday and the water (an
 	// administrator's setting; see estimate.Options).
 	Covariates bool `json:"covariates,omitempty"`
+	// Kalman computes the fat-free mass with the Kalman smoother instead of the factor, the blend and
+	// the 7-day average (an administrator's setting; see estimate.Options).
+	Kalman bool `json:"kalman,omitempty"`
 }
 
 // Location is the user's time zone; an empty or unknown name is UTC, as for a user.

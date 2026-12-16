@@ -21,8 +21,8 @@ func (s *Frontend) adminSaveServerSettings(w http.ResponseWriter, r *http.Reques
 	res, err := s.api.AdminSaveServer(r.Context(), apiclient.ServerForm{
 		BaseURL: r.PostFormValue("base_url"), TrustedProxies: r.PostFormValue("trusted_proxies"),
 		ProxyProtocol: r.PostFormValue("proxy_protocol") != "", AllowPrivateProviders: r.PostFormValue("allow_private_providers") != "", AllowPrivateMail: r.PostFormValue("allow_private_mail") != "",
-		ErrorCovariates: r.PostFormValue("error_covariates") != "",
-		AuditDays:       r.PostFormValue("audit_retention_days"), KeyReminderDays: r.PostFormValue("key_reminder_days"),
+		ErrorCovariates: r.PostFormValue("error_covariates") != "", KalmanSmoother: r.PostFormValue("kalman_smoother") != "",
+		AuditDays: r.PostFormValue("audit_retention_days"), KeyReminderDays: r.PostFormValue("key_reminder_days"),
 	})
 	s.adminDone(w, r, res, err)
 }
