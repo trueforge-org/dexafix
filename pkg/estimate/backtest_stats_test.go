@@ -215,14 +215,14 @@ func TestStatsBlandAltmanFindsBiasLimitsAndProportionalBias(t *testing.T) {
 
 func TestStatsCoverageIsTheShareOfReferencesInsideTheBands(t *testing.T) {
 	bs := []band{
-		{ref: 0, lo68: -1, hi68: 1, lo95: -2, hi95: 2},     // both
-		{ref: 1.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},   // 95 % only
-		{ref: -1.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},  // 95 % only
-		{ref: 5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},     // neither
-		{ref: 1, lo68: -1, hi68: 1, lo95: -2, hi95: 2},     // on the edge counts
-		{ref: -2, lo68: -1, hi68: 1, lo95: -2, hi95: 2},    // on the edge counts
-		{ref: 0.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},   // both
-		{ref: -0.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},  // both
+		{ref: 0, lo68: -1, hi68: 1, lo95: -2, hi95: 2},    // both
+		{ref: 1.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},  // 95 % only
+		{ref: -1.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2}, // 95 % only
+		{ref: 5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},    // neither
+		{ref: 1, lo68: -1, hi68: 1, lo95: -2, hi95: 2},    // on the edge counts
+		{ref: -2, lo68: -1, hi68: 1, lo95: -2, hi95: 2},   // on the edge counts
+		{ref: 0.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2},  // both
+		{ref: -0.5, lo68: -1, hi68: 1, lo95: -2, hi95: 2}, // both
 	}
 	c68, c95 := coverage(bs)
 	if math.Abs(c68-4.0/8) > 1e-12 || math.Abs(c95-7.0/8) > 1e-12 {

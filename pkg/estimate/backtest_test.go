@@ -20,6 +20,7 @@ package estimate
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -176,28 +177,74 @@ func scanDays(scans []models.DexaScan) map[time.Time]bool {
 	return out
 }
 
-// forwardMAE is the mean absolute error of the body fat % against the truth on the days after the
-// k-th scan (scan days left out), when only the first k scans are known: the "today" case.
-func forwardMAE(w world, m method, k int) float64 {
+// levelPairs are the estimates of the body fat % against the truth on the days after the k-th scan
+// (scan days left out), when only the first k scans are known: the "today" case.
+func levelPairs(w world, m method, k int) []pair {
 	if k > len(w.scans) {
-		return math.NaN()
+		return nil
 	}
 	est := estimates(w, m, w.scans[:k])
 	last := day(w.scans[k-1].MeasuredAt)
 	skip := scanDays(w.scans)
-	sum, n := 0.0, 0
+	var out []pair
 	for d, tr := range w.truth {
 		v, ok := est[d]
 		if !d.After(last) || skip[d] || !ok {
 			continue
 		}
-		sum += math.Abs(v - tr)
-		n++
+		out = append(out, pair{v, tr})
 	}
-	if n == 0 {
-		return math.NaN()
+	return out
+}
+
+// forwardMAE is the mean absolute error of levelPairs.
+func forwardMAE(w world, m method, k int) float64 { return maeOf(levelPairs(w, m, k)) }
+
+// btMinChangePP is the smallest true change between two scans that counts for the direction check.
+const btMinChangePP = 0.5
+
+// changePairs are the changes of the body fat % between a scan and the scan before it and the scan
+// after it, with the scan left out: the change the method predicts for that scan's day against the
+// true change (idea 12). A scan without a neighbour on one side has only one change.
+func changePairs(w world, m method) []pair {
+	var out []pair
+	for i := 1; i < len(w.scans)-1; i++ {
+		rest := append(append([]models.DexaScan(nil), w.scans[:i]...), w.scans[i+1:]...)
+		est := estimates(w, m, rest)
+		di := day(w.scans[i].MeasuredAt)
+		for _, j := range []int{i - 1, i + 1} {
+			dj := day(w.scans[j].MeasuredAt)
+			ei, ok1 := est[di]
+			ej, ok2 := est[dj]
+			ti, ok3 := w.truth[di]
+			tj, ok4 := w.truth[dj]
+			if ok1 && ok2 && ok3 && ok4 {
+				out = append(out, pair{ei - ej, ti - tj})
+			}
+		}
 	}
-	return sum / float64(n)
+	return out
+}
+
+// scanChangePairs is changePairs for real data, where the only reference there is is the change DEXA
+// saw between the scans (so it includes the noise of two scans).
+func scanChangePairs(scans []models.DexaScan, readings []models.ScaleReading, m method) []pair {
+	var out []pair
+	w := world{readings: readings}
+	for i := 1; i < len(scans)-1; i++ {
+		rest := append(append([]models.DexaScan(nil), scans[:i]...), scans[i+1:]...)
+		est := estimates(w, m, rest)
+		di := day(scans[i].MeasuredAt)
+		for _, j := range []int{i - 1, i + 1} {
+			dj := day(scans[j].MeasuredAt)
+			ei, ok1 := est[di]
+			ej, ok2 := est[dj]
+			if ok1 && ok2 && scans[i].FatRatioPct != nil && scans[j].FatRatioPct != nil {
+				out = append(out, pair{ei - ej, *scans[i].FatRatioPct - *scans[j].FatRatioPct})
+			}
+		}
+	}
+	return out
 }
 
 // leaveOneOutMAE hides each scan in turn and measures the error of the estimate on its day.
@@ -244,13 +291,35 @@ func scanForwardMAE(scans []models.DexaScan, readings []models.ScaleReading, m m
 	return sum / float64(n)
 }
 
-type btResult struct{ fwd2, fwd3, loo float64 }
-
-func runBacktest(w world, m method) btResult {
-	return btResult{forwardMAE(w, m, 2), forwardMAE(w, m, 3), leaveOneOutMAE(w, m)}
+// btResult is what a method scored. fwd2, fwd3 and loo are the level: the mean absolute error of the
+// body fat % in pp. The rest is the change (idea 12): chgMAE is the mean absolute error of the change
+// between scans, ccc its concordance, sign the share of the real changes (more than btMinChangePP)
+// whose direction it gets right, and ba the Bland–Altman summary of the level after scan 2. They are
+// worked out from chg and lvl, the pairs behind them (pooled over the histories in meanResult).
+type btResult struct {
+	fwd2, fwd3, loo   float64
+	chgMAE, ccc, sign float64
+	ba                baSummary
+	chg, lvl          []pair
 }
 
-// meanResult is the result of a method on btSeeds histories of a scenario, averaged.
+// summarise fills the change measures from the pairs.
+func (r *btResult) summarise() {
+	r.chgMAE = maeOf(r.chg)
+	r.ccc = linCCC(r.chg)
+	r.sign = signAgreement(r.chg, btMinChangePP)
+	r.ba = blandAltman(r.lvl)
+}
+
+func runBacktest(w world, m method) btResult {
+	r := btResult{fwd2: forwardMAE(w, m, 2), fwd3: forwardMAE(w, m, 3), loo: leaveOneOutMAE(w, m), chg: changePairs(w, m), lvl: levelPairs(w, m, 2)}
+	r.summarise()
+	return r
+}
+
+// meanResult is the result of a method on btSeeds histories of a scenario. The level errors are
+// averaged. The change measures pool the pairs of all histories, since one history has only a few
+// changes, too few for a concordance or a slope.
 func meanResult(sc btScenario, law errorLaw, m method) btResult {
 	var sum btResult
 	for seed := 1; seed <= btSeeds; seed++ {
@@ -258,9 +327,19 @@ func meanResult(sc btScenario, law errorLaw, m method) btResult {
 		sum.fwd2 += r.fwd2
 		sum.fwd3 += r.fwd3
 		sum.loo += r.loo
+		sum.chg = append(sum.chg, r.chg...)
+		sum.lvl = append(sum.lvl, r.lvl...)
 	}
 	n := float64(btSeeds)
-	return btResult{sum.fwd2 / n, sum.fwd3 / n, sum.loo / n}
+	out := btResult{fwd2: sum.fwd2 / n, fwd3: sum.fwd3 / n, loo: sum.loo / n, chg: sum.chg, lvl: sum.lvl}
+	out.summarise()
+	return out
+}
+
+// changeLine is the change measures of a result, for the logs.
+func (r btResult) changeLine() string {
+	return fmt.Sprintf("change: MAE %.2f pp, concordance %.2f, direction right %.0f %% (%d changes); level after scan 2: bias %+.2f, limits %+.2f to %+.2f, slope %+.3f per pp (%d days)",
+		r.chgMAE, r.ccc, 100*r.sign, len(r.chg), r.ba.bias, r.ba.loaLo, r.ba.loaHi, r.ba.slope, r.ba.n)
 }
 
 func TestBacktestTimeCalibrationLosesAccuracyWhenTheErrorFollowsLeanMass(t *testing.T) {
@@ -274,7 +353,7 @@ func TestBacktestTimeCalibrationLosesAccuracyWhenTheErrorFollowsLeanMass(t *test
 				if m.name == "time" {
 					results[sc.name][slope] = r
 				}
-				t.Logf("%-14s slope %+.2f  %-6s  MAE pp over %d histories: after scan 2 %.2f, after scan 3 %.2f, leave one out %.2f", sc.name, slope, m.name, btSeeds, r.fwd2, r.fwd3, r.loo)
+				t.Logf("%-14s slope %+.2f  %-6s  MAE pp over %d histories: after scan 2 %.2f, after scan 3 %.2f, leave one out %.2f; %s", sc.name, slope, m.name, btSeeds, r.fwd2, r.fwd3, r.loo, r.changeLine())
 			}
 		}
 	}

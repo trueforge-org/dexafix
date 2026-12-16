@@ -520,3 +520,39 @@ func TestEstimatesWindowTrimsDaysNotCalibrations(t *testing.T) {
 		t.Error("a window beyond the bound must be refused")
 	}
 }
+
+func TestTheCovariatesSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	var rs []models.ScaleReading
+	for i := 0; i < 90; i++ {
+		for _, h := range []int{0, 11} { // 08:00 and 19:00
+			share := 0.8
+			if h == 11 {
+				share = 0.78 // the evening reads lower
+			}
+			rs = append(rs, models.ScaleReading{MeasuredAt: day(i).Add(time.Duration(h) * time.Hour), WeightKg: fl(80), FatFreeMassKg: fl(80 * share)})
+		}
+	}
+	if _, err := r.client.UpsertReadings(ctx, alice, rs); err != nil {
+		t.Fatal(err)
+	}
+	// the water of one reading, so that the body service passes it on
+	if _, err := r.client.Reconcile(ctx, alice, bodyapi.ReconcileRequest{
+		Source: "demo", Seen: []string{"w1"},
+		Measurements: []models.Measurement{meas("w1", 3, map[string]float64{"weight_kg": 80, "extracellular_water_kg": 20})},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := r.client.Estimates(ctx, alice, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := alice
+	on.Params.Covariates = true
+	got, err := r.client.Estimates(ctx, on, plain.ETag)
+	if err != nil || got.NotModified || got.ETag == plain.ETag {
+		t.Fatalf("with the covariates: etag %q -> %q, not modified %v, %v", plain.ETag, got.ETag, got.NotModified, err)
+	}
+}

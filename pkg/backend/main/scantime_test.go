@@ -1,6 +1,7 @@
 package mainbackend
 
 import (
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
 	"net/url"
 	"strings"
@@ -73,5 +74,31 @@ func TestTheContextOfAScanComesBackFromThePublicAPI(t *testing.T) {
 	_, b, _ := r.call("GET", "/dexa-scans", "")
 	if !strings.Contains(b, `"scanner":"GE Lunar iDXA"`) || !strings.Contains(b, `"fasted":true`) {
 		t.Fatalf("the list lacks the context: %s", b)
+	}
+}
+
+func TestTheCovariatesSettingIsSavedShownAndSentToTheBodyService(t *testing.T) {
+	ts, root, _ := newAuthServer(t)
+	srv := serverOf(ts)
+	signup(t, ts, root, "root")
+	subject := func() bool { return srv.body.subject(models.User{ID: 1}).Params.Covariates }
+	shown := func() bool {
+		return strings.Contains(string(mustGet(t, root, ts.URL+"/admin")), `name="error_covariates" value="1" checked`)
+	}
+	if subject() || shown() {
+		t.Fatal("the covariates are on before anybody asked for it")
+	}
+	if msg := flashOf(t, post(t, root, ts.URL+"/admin/server", url.Values{"error_covariates": {"1"}})); !strings.Contains(msg, "saved") {
+		t.Fatalf("saving: flash %q", msg)
+	}
+	if !subject() || !shown() || storedSetting(t, srv, settingErrorCovariates) != valueEnabled {
+		t.Fatalf("on: sent %v, shown %v, stored %q", subject(), shown(), storedSetting(t, srv, settingErrorCovariates))
+	}
+	post(t, root, ts.URL+"/admin/server", url.Values{})
+	if subject() || shown() {
+		t.Fatal("the covariates stayed on after saving without them")
+	}
+	if (bodyService{}).subject(models.User{}).Params.Covariates {
+		t.Fatal("a body service without the setting has the covariates on")
 	}
 }
