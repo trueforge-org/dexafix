@@ -264,11 +264,13 @@ func (w *Worker) ymdChunks(start, end time.Time, zone *time.Location) [][2]strin
 		start = end.AddDate(-historyYears, 0, 0)
 	}
 	first, last := start.In(zone), end.In(zone)
+	// Days start at noon, so an end before noon would drop its own day.
+	last = time.Date(last.Year(), last.Month(), last.Day(), 12, 0, 0, 0, zone)
 	var out [][2]string
 	for d := time.Date(first.Year(), first.Month(), first.Day(), 12, 0, 0, 0, zone); !d.After(last); {
 		to := d.AddDate(0, 0, ymdChunkDays-1)
 		if to.After(last) {
-			to = time.Date(last.Year(), last.Month(), last.Day(), 12, 0, 0, 0, zone)
+			to = last
 		}
 		out = append(out, [2]string{d.Format(dateLayout), to.Format(dateLayout)})
 		d = to.AddDate(0, 0, 1)
