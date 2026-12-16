@@ -112,7 +112,7 @@ three things besides the values (they are missing only for a user with no readin
 - **`smoother`** beside `days` and `calibrations`: `iterations` (fitting rounds), `scans` (scans that were
   observations), `share_drift`, `bias_drift` and `dexa_noise` (standard deviations, as a fat-free share: 0.01 is one
   point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `readings`, `noise`, and `bias` and
-  `bias_sd` on the last day. A scale that reads body fat 2.7 points too low has a `bias` of +0.027. The `calibrations`
+  `bias_sd` on the last day. A scale that reads body fat 2.7 points too low has a `bias` of +0.027. With the administrator's [Forbes prior](11-kalman-smoother.md#kalman-forbes) on, `forbes_strength` (0 to 1) is how much weight the rule got for this user, fitted on their own data; it is absent otherwise. The `calibrations`
   are returned for information only: nothing is multiplied by them.
 
 ```json

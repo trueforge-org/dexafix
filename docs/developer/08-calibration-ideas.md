@@ -20,8 +20,8 @@ but the two are built and shown separately.
 | [4. Hydration fraction](#calibration-idea-hydration) | Rejected: DEXA does not measure water, and a constant `h` is today's factor | wrong water assumption | medium | water from the scale | none |
 | [5. Bone from DEXA](#calibration-idea-bone) | Implemented | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | Implemented, as part of 7 (a setting) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
-| [7. Kalman smoother](#calibration-idea-kalman) | Implemented, the only method for the fat-free mass; no Forbes prior | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
-| [8. Forbes prior](#calibration-idea-forbes) | Not implemented | impedance noise | medium, with 7 | weight series | medium between scans |
+| [7. Kalman smoother](#calibration-idea-kalman) | Implemented, the only method for the fat-free mass; the Forbes prior (idea 8) is an optional addition | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
+| [8. Forbes prior](#calibration-idea-forbes) | Implemented as an optional setting, off by default | impedance noise | medium, with 7 | weight series | 0.1 to 0.2 points while the weight moves steadily, none otherwise |
 | [9. Error covariates](#calibration-idea-covariates) | Partly: outlier removal on by default; the regression is a setting, off by default | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | Not implemented | too few scans | large | several users, sex | large for new users |
 | [11. Scan context](#calibration-idea-scan-context) | Partly: recorded and shown; no method uses it yet | scanner changes | small | user input | medium when a clinic changes |
@@ -415,7 +415,7 @@ Status: implemented, and the only method for the fat-free mass, with two
 differences from the sketch below. The **weight is not a state**: it is precise and
 stays the basis, and the state is the fat-free share (fat-free mass over weight)
 with one bias per scale group, so the fat mass is never smoothed by itself and the
-weight needs no noise term. And there is **no Forbes prior** yet (idea 8). The
+weight needs no noise term. The Forbes prior of idea 8 is an optional addition, off by default. The
 noise and drift are fitted per user with EM, as proposed. What was built, what it
 replaces and what it does not, and how it did in the backtest (better than the time
 method for a constant offset, worse when the error follows the lean mass strongly)
@@ -463,8 +463,10 @@ today.
 
 ### 8. A prior on how weight change splits {#calibration-idea-forbes}
 
-Status: not implemented. The Kalman smoother has no Forbes prior yet.
-
+Status: implemented as an administrator's setting for the Kalman smoother, **off by default** (see
+[the Forbes prior](11-kalman-smoother.md#kalman-forbes) for the model and
+[the admin page](../admin/09-the-admin-page.md#admin-forbes)). It helps where the weight moves steadily, does nothing
+where it does not, and is a tie on the one real export, so it stays optional.
 
 When a person gains or loses weight, how much of it is fat is not arbitrary.
 **Forbes' rule**, in the form used in the body weight models of Chow and Hall
@@ -477,14 +479,70 @@ When a person gains or loses weight, how much of it is fat is not arbitrary.
 so a lean person loses relatively more lean mass, and a person with much fat
 loses mostly fat.
 
+The smoother of idea 7 has a prior of its own for a weight change, and it is a poor one. Its share of fat-free
+mass in the weight is a random walk, so a change of weight is predicted to be lean in proportion to that share,
+about 80 %, where Forbes says 35 to 55 % at typical fat masses. The rule therefore replaces an assumption that is
+clearly wrong for tissue changes; it does not add one to a neutral model.
+
 Weight is the one thing the scale measures well. Used as the process model of
 idea 7, this rule gives the filter an estimate of the fat change from weight
 alone, independent of impedance. The impedance-based reading then only has to
 pull the estimate away from the rule when there is a reason (training, a
-strength programme). Its weight should be modest: the rule is about averages,
-and resistance training changes the split (Boykin's athletes gained fat-free
-mass while losing fat). The Strength Level data DexaFix already imports could
-indicate when a user is training and loosen the prior then.
+strength programme).
+
+#### What was built, and what was tried and left out
+
+The strength λ of the rule (0 is the plain smoother, 1 the full rule) is fitted per user with EM on their own
+data, with a prior of 0.5, and the weight change is a 28-day centred average of the weight. Variants were
+compared on 16 simulated histories per world (`pkg/estimate/backtest_forbes_test.go`, and a version with every
+variant is in the history of the repository):
+
+- **A fixed strength** (0.5 or 1) was harmful where the weight is steady or noisy: up to 1.5 points of body fat %
+  worse on a bulk and cut with water noise. A strength fitted per user is what makes the prior safe: it falls to
+  about 0 when the data show no effect.
+- **The weight change from the day's weight** was harmful with a fixed strength (0.4 to 2.7 points worse) because a
+  day's water is noise, not change. A 7-day average was safe only because the fit then switched the prior off; a
+  28-day average and a local linear trend of the weight were about equally good, so the simpler 28-day average is used.
+- **Extra process noise for the rule's own error**, **a cap on the fraction** (0.7) and **the fraction averaged over
+  the uncertainty of the share** made no difference with the 28-day trend, or hurt slightly, and were left out. The
+  cap and the averaging could not be tested properly: the leanest simulated body had 4.9 kg of fat, a fraction of
+  0.68, below the cap.
+- A raw-weight variant with the extra noise looked like the best of all, but an ablation with the strength fixed at 0
+  (no Forbes) gave the same gain: it came from extra process noise of the share alone, which helps a body that
+  trends. That is a finding about the smoother's fitted drift (EM may fit it too small when the body really
+  trends), not about this rule, and it is not used.
+- **Training data.** An earlier version of this idea suggested using the Strength Level data to loosen the prior
+  when a user trains. DexaFix only sends bodyweight to Strength Level; it imports no workouts, so there is
+  nothing to use. The fitted strength is what adapts the prior to a person.
+
+#### How well it works
+
+Mean absolute error of the body fat % in points, 16 histories per world, after scan 2 (change = between scans),
+today's smoother against the smoother with the prior, scale error slope 0 / −0.3 (a few hundredths is noise):
+
+| World | After scan 2: today / with | Change between scans: today / with | Fitted strength |
+| --- | --- | --- | --- |
+| Flat, recomposition, two-week water dips | same | same | 0 to 0.35 |
+| Bulk, then cut | 0.62 / **0.50**, 0.78 / **0.59** | 0.54 / **0.41**, 0.36 / 0.35 | 1.0 |
+| Trained cut (−6 kg, lean mass +1 kg) | 0.66 / **0.52**, 0.77 / **0.61** | 0.26 / **0.22**, 0.33 / **0.27** | 1.0 |
+| Typical cut (the rule holds) | 0.50 / **0.40**, 0.41 / 0.46 | 0.17 / 0.12, 0.12 / 0.17 | 0.7 to 0.8 |
+| Lean cut, athlete (30 % of the loss lean) | 0.48 / 0.43, 0.43 / 0.40 | 0.15 / 0.13, 0.11 / 0.12 | 0.7 |
+| Lean cut, untrained (60 % lean) | 0.43 / 0.40, 0.43 / 0.44 | 0.12 / 0.11, 0.13 / 0.15 | 0.5 to 0.6 |
+| Bulk and cut with water noise (0.7 kg) | 0.60 / 0.59, 0.75 / 0.74 | 0.53 / **0.41**, 0.37 / 0.39 | 0.8 to 1.0 |
+
+- Where the weight moves steadily the estimates are 0.1 to 0.2 points closer after the second scan, and the 68 %
+  band holds the truth more often (69 to 80 % on a bulk and cut with a scale error that follows the lean mass, 68
+  to 79 % on a trained cut).
+- Where the weight is steady nothing changes, so the prior costs nothing there.
+- It was not better everywhere: the typical cut with a scale error that follows the lean mass was 0.05 worse, and a scan
+  left out in a bulk and cut with that error was 0.04 worse.
+- The fitted strength reached 1 (the top) on the bulk and cut and on the trained cut. That means the data wanted an
+  even smaller lean share than Forbes gives; allowing a strength above 1 is not built.
+- **Trained people did not lose.** The worry was that the prior pulls the lean mass down for someone who trains. In the
+  simulation the smoother's own 80 % lean assumption was worse than Forbes' 35 to 55 % even for a lean gain on a cut.
+- **One real export** (1 real scan and 3 fake ones added, one person, aggregate numbers only): after scan 2 0.32
+  against 0.29 for today's smoother, after scan 3 0.31 against 0.29, a scan left out 0.59 against 0.58, the change
+  between scans 0.31 against 0.36, fitted strength 0.99. A tie, within what one person can show.
 
 ### 9. Covariates of the scale's error {#calibration-idea-covariates}
 

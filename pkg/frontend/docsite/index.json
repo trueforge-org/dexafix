@@ -729,6 +729,11 @@
               "level": 3
             },
             {
+              "id": "admin-forbes",
+              "title": "Forbes' rule for weight changes",
+              "level": 3
+            },
+            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -852,6 +857,11 @@
               "id": "covariates-and-smoother",
               "title": "Covariates next to the Kalman smoother",
               "level": 3
+            },
+            {
+              "id": "forbes-prior",
+              "title": "Forbes prior",
+              "level": 2
             },
             {
               "id": "kalman-smoother",
@@ -1402,6 +1412,11 @@
               "level": 3
             },
             {
+              "id": "kalman-forbes",
+              "title": "The Forbes prior",
+              "level": 2
+            },
+            {
               "id": "kalman-limits",
               "title": "Limits",
               "level": 2
@@ -1422,6 +1437,7 @@
     "admin-analytics": "admin/the-admin-page",
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
+    "admin-forbes": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
@@ -1470,12 +1486,14 @@
     "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
     "estimate-uncertainty": "user/estimates",
+    "forbes-prior": "developer/estimation-details",
     "general-page": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",
     "kalman-backtest": "developer/kalman-smoother",
     "kalman-em": "developer/kalman-smoother",
+    "kalman-forbes": "developer/kalman-smoother",
     "kalman-limits": "developer/kalman-smoother",
     "kalman-model": "developer/kalman-smoother",
     "kalman-replaces": "developer/kalman-smoother",

@@ -46,7 +46,8 @@ to each step:
 | Bone mass from the scans, not the scale ([idea 5](08-calibration-ideas.md#calibration-idea-bone)) | **Not replaced.** It has its own `sd`, with or without the smoother |
 | The weight series, hydration, visceral fat index, pulse wave velocity | **Not replaced.** They are not calibrated by DEXA and are built as before |
 | BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. FMI, LMI and FFMI carry the `sd` of their source divided by the height squared, and the Physique Score has one (see step 4 of the data flow below). BMI has none: the weight is exact |
-| [Ideas 3, 8, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
+| [Idea 8](08-calibration-ideas.md#calibration-idea-forbes), the Forbes prior for how a weight change splits | **An optional addition** to the smoother, an administrator's setting, off by default: see [the Forbes prior](#kalman-forbes) |
+| [Ideas 3, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
 | The [Withings model](07-withings-model-design.md) | **Not touched.** It never used DEXA, and the smoother does not use its formulas |
 | Stored readings and scans | **Never changed.** Only the estimates computed from them differ from before |
 
@@ -91,7 +92,7 @@ body fat %    = fat mass / weight × 100 = (1 − s) × 100
 This is also how today's calibration works (the scale's weight is not corrected), so no weight difference
 between a scan and a scale ends up in the fat mass. A change of weight moves the fat-free mass in
 proportion to the share, which is the correct first-order behaviour; what the model cannot do is find out
-that the *share* changed because of the weight change (that is the Forbes prior of idea 8, not built).
+that the *share* changed because of the weight change (that is the [Forbes prior](#kalman-forbes) of idea 8, an optional setting).
 
 ### How DEXA calibrates the scale
 
@@ -305,6 +306,41 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 10 days now); and judging EM's convergence on a single plain step stopped it far from the optimum
 (it is judged on a whole accelerated cycle now).
 
+## The Forbes prior {#kalman-forbes}
+
+An optional addition, off by default (the administrator's setting `estimates.forbes_prior`, see [the admin page](../admin/09-the-admin-page.md#admin-forbes);
+`Options.Forbes` in `pkg/estimate`). Idea 8 and the backtest are in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes). It
+changes only the process model of the share. Without it the share is a random walk, so a change of weight is predicted to be lean in proportion to
+the share. With it, on the days where the weight trend changes, the share moves towards the fraction that Forbes' rule says is lean:
+
+```text
+s_t = s_t-1 + λ·g_t·(f_t − s_t-1) + w,   w ~ N(0, q_s)
+g_t = (W_t − W_t-1) / W_t               the relative change of the weight trend
+f_t = C / (C + FM_t-1),  C = 10.4 kg     Forbes' fraction, FM = (1 − s)·W the fat mass
+```
+
+This is linear in the state, so the same filter and smoother run with a transition `a_t = 1 − λ·g_t` on the share and a control `u_t = λ·g_t·f_t`; the
+biases keep the identity. With `λ = 0` or no weight change it is today's model exactly, and the tests pin that down.
+
+- **The weight trend** is the centred 28-day average of the daily weights (at least 5 readings in the window), with gaps filled by a straight line and the
+  ends held. A day's weight carries water that moves with a few days' memory; fed into the prior it only adds noise, and with an unsmoothed weight a fixed
+  strength was up to 2.7 points of body fat % worse in the backtest.
+- **The fraction `f_t`** needs the fat mass, which is what the smoother is estimating, so the filter is linearised at the share of an earlier fit: first the
+  plain smoother, then once more at the share of the fit with the prior (`forbesPasses`, two). One pass leaves 0.5 points of share on a 10 kg weight loss
+  without readings; three passes match an Euler integration of the rule exactly, and two are within 0.0003 (`TestForbesTransitionFollowsTheRuleOnADietWithNoReadings`).
+- **The strength `λ`** in [0, 1] is fitted per user inside EM with the other parameters, pulled towards 0.5 by a prior worth about a year of steady weight
+  change (`forbesPriorStrength`, `forbesPriorWeight`). Its update is a weighted regression of the expected step of the share on `g·(f − s)`, in closed
+  form from the smoothed first and second moments. A person whose scans show no effect gets a small `λ` and the plain smoother; every user is fitted on
+  their own readings and nothing is pooled. It is returned as `smoother.forbes_strength`.
+- **No weight, no prior.** Days without a weight trend get the plain transition, and a history with no weight at all gets no prior and no `forbes_strength`.
+- **Checked against** a brute-force solution of the same linear-Gaussian model over the whole history (smoothed means, variances, and the sums that EM
+  uses), `TestForbesSmootherAndEMSumsMatchTheWholeHistoryPosterior`.
+
+What it does and does not do is in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes): about 0.1 to 0.2 points of body fat % closer after the
+second scan while the weight changes steadily, no change while it is steady, a tie on one real export, and a few cases a little worse. Left out after trying
+them: extra process noise for the rule's own error, a cap on the fraction, the fraction averaged over the uncertainty of the share, and a strength above 1
+(the fit reached 1 on a bulk and cut and on a trained cut, so one may help).
+
 ## Limits {#kalman-limits}
 
 - **An additive bias only.** The error of a scale is modelled as a constant that drifts, in the unit of
@@ -317,8 +353,10 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 - **The scan's error is fixed** and the same for every scanner. A change of clinic or scanner (idea 11) is
   an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
   recorded and unused.
-- **No weight prior.** A change of weight tells the model nothing about the split between fat and lean
-  mass (idea 8). It sees a change of the share only through the readings.
+- **No weight prior, unless the administrator turns it on.** By itself a change of weight tells the model nothing
+  about the split between fat and lean mass: the share stays where it was, which is about 80 % lean. It sees a
+  change of the share only through the readings. The [Forbes prior](#kalman-forbes) is an optional fix, and it
+  helps only while the weight changes steadily.
 - **A group never seen near a scan** has a bias that is not pinned down; the estimate then rests on the
   other groups through the shared share, and the standard deviation says so.
 - **Local optimum and priors.** EM can stop in a local optimum, and the defaults above are not published

@@ -167,7 +167,7 @@ weight, bone mass and the other values of the scan are the scan's own and have n
 <li><strong><code>smoother</code></strong> beside <code>days</code> and <code>calibrations</code>: <code>iterations</code> (fitting rounds), <code>scans</code> (scans that were
 observations), <code>share_drift</code>, <code>bias_drift</code> and <code>dexa_noise</code> (standard deviations, as a fat-free share: 0.01 is one
 point of body fat %), and per scale <code>groups[]</code> with <code>method</code>, <code>athlete_mode</code>, <code>readings</code>, <code>noise</code>, and <code>bias</code> and
-<code>bias_sd</code> on the last day. A scale that reads body fat 2.7 points too low has a <code>bias</code> of +0.027. The <code>calibrations</code>
+<code>bias_sd</code> on the last day. A scale that reads body fat 2.7 points too low has a <code>bias</code> of +0.027. With the administrator's <a href="/docs/developer/kalman-smoother#kalman-forbes">Forbes prior</a> on, <code>forbes_strength</code> (0 to 1) is how much weight the rule got for this user, fitted on their own data; it is absent otherwise. The <code>calibrations</code>
 are returned for information only: nothing is multiplied by them.</li>
 </ul>
 <pre><code class="language-json">{&quot;date&quot;: &quot;2026-03-01T00:00:00Z&quot;, &quot;values&quot;: {&quot;fat_ratio_pct&quot;: {&quot;value&quot;: 21.4, &quot;origin&quot;: &quot;dexa&quot;, &quot;sd&quot;: 0.52, &quot;scan&quot;: 22.1}}}

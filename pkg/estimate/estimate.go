@@ -145,6 +145,8 @@ type Options struct {
 	// Water holds the stored measurements that carry extracellular water, for Covariates. They are
 	// not estimated fields.
 	Water []models.Measurement
+	// Forbes adds the Forbes prior to the Kalman smoother (see forbes.go). Off by default.
+	Forbes bool
 }
 
 // Value is an estimated value with its origin.
@@ -1002,10 +1004,17 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	}
 	// The Kalman smoother, when it has an observation, makes the fat-free mass (the factors above are
 	// only reported, for information).
-	sm := smoothShare(shareInputs{
+	in := shareInputs{
 		ffm: byField[ffmKey], weight: byField["weight_kg"], dayWeight: dayWeight, scans: dexaDay,
 		takenAt: takenAt, readings: readings, loc: o.Location, today: today,
-	})
+	}
+	if o.Forbes {
+		in.forbes, in.weights = true, map[time.Time]float64{}
+		for d, w := range dayWeight {
+			in.weights[d] = *w
+		}
+	}
+	sm := smoothShare(in)
 	var cals []Calibration
 	for id, factor := range calFactors {
 		cals = append(cals, Calibration{

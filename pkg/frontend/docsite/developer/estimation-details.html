@@ -269,6 +269,11 @@ the same day.</li>
 </ul>
 <p>Recommendation: keep the setting, off by default. It is not needed with the smoother for the level
 (the scans anchor it); it helps most for readings taken at other hours than the morning.</p>
+<h2 id="forbes-prior">Forbes prior</h2>
+<p>An optional setting of the Kalman smoother (<code>estimates.forbes_prior</code>, off by default; <code>Options.Forbes</code>). It makes the smoother predict a weight change as
+Forbes' rule says it splits into fat and lean, instead of keeping the fat-free share where it was. It changes nothing while the weight is steady. It is
+described in <a href="/docs/developer/kalman-smoother#kalman-forbes">The Forbes prior</a> and tested in <a href="/docs/developer/calibration-ideas#calibration-idea-forbes">calibration idea 8</a>. The
+estimate cache key includes it, so turning it on or off recomputes the estimates of every user.</p>
 <h2 id="kalman-smoother">Kalman smoother</h2>
 <p>The fat-free mass is calibrated by a model of the fat-free share (fat-free mass over weight)
 with one bias per scale group, fitted to the person's readings and scans

@@ -69,6 +69,8 @@ type EstimateParams struct {
 	// Covariates turns on the correction of readings for the hour, the weekday and the water (an
 	// administrator's setting; see estimate.Options).
 	Covariates bool `json:"covariates,omitempty"`
+	// Forbes adds the Forbes prior to the Kalman smoother (an administrator's setting; see estimate.Options).
+	Forbes bool `json:"forbes,omitempty"`
 }
 
 // Location is the user's time zone; an empty or unknown name is UTC, as for a user.

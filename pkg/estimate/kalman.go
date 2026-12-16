@@ -69,6 +69,9 @@ type SmootherFit struct {
 	BiasDrift  float64         `json:"bias_drift"`
 	DexaNoise  float64         `json:"dexa_noise"`
 	Groups     []SmootherGroup `json:"groups"`
+	// ForbesStrength is the weight of the Forbes prior the user's own data settled on (0 to 1); set only
+	// when the prior was on.
+	ForbesStrength *float64 `json:"forbes_strength,omitempty"`
 }
 
 // shareObs is one observation of the share on a day of the grid.
@@ -90,6 +93,22 @@ type shareFilter struct {
 	xp, xf, xs []float64
 	pp, pf, ps []float64
 	cc         []float64
+	// The Forbes prior (forbes.go): nil for the plain smoother. lambda is its strength, lambda0 what it is
+	// pulled towards, q0 the share's drift variance of the last filter run, and sumDz and sumZZ what the
+	// last expectations call found for the update of lambda.
+	fb           *forbesTerms
+	lambda       float64
+	q0           float64
+	sumDz, sumZZ float64
+}
+
+// trans is the transition of the share into day t: s_t = a·s_t-1 + u.
+func (f *shareFilter) trans(t int) (a, u float64) {
+	if f.fb == nil {
+		return 1, 0
+	}
+	g := f.fb.g[t]
+	return 1 - f.lambda*g, f.lambda * g * f.fb.f[t]
 }
 
 func newShareFilter(obs []shareObs, k, days int, mean0 float64) *shareFilter {
@@ -118,8 +137,18 @@ func (f *shareFilter) filter(q, r []float64) float64 {
 	p := append([]float64(nil), f.p0...)
 	hp := make([]float64, n)
 	ll := 0.0
+	f.q0 = q[0]
 	for t := 0; t < f.days; t++ {
 		if t > 0 {
+			if f.fb != nil {
+				a, u := f.trans(t)
+				x[0] = a*x[0] + u
+				for j := 1; j < n; j++ {
+					p[j] *= a
+					p[j*n] *= a
+				}
+				p[0] *= a * a
+			}
 			for i := 0; i < n; i++ {
 				p[i*n+i] += q[i]
 			}
@@ -161,7 +190,15 @@ func (f *shareFilter) smooth() {
 		ppN := f.pp[(t+1)*nn : (t+2)*nn]
 		psN := f.ps[(t+1)*nn : (t+2)*nn]
 		c := f.cc[t*nn : (t+1)*nn]
-		matMul(pfT, inverseSPD(ppN, n), c, n)
+		pfF := pfT // P_t|t · Fᵀ, with F the identity but for the share's a
+		if f.fb != nil {
+			a, _ := f.trans(t + 1)
+			pfF = append([]float64(nil), pfT...)
+			for i := 0; i < n; i++ {
+				pfF[i*n] *= a
+			}
+		}
+		matMul(pfF, inverseSPD(ppN, n), c, n)
 		for i := 0; i < n; i++ {
 			dx[i] = f.xs[(t+1)*n+i] - f.xp[(t+1)*n+i]
 		}
@@ -188,21 +225,38 @@ func (f *shareFilter) smooth() {
 // the number of observations.
 func (f *shareFilter) expectations(k int) (stepShare, stepBias float64, resid []float64, count []float64) {
 	n, nn := f.n, f.n*f.n
+	f.sumDz, f.sumZZ = 0, 0
 	for t := 1; t < f.days; t++ {
 		c := f.cc[(t-1)*nn : t*nn]
 		ps, psPrev := f.ps[t*nn:(t+1)*nn], f.ps[(t-1)*nn:t*nn]
+		var lag0 float64
 		for i := 0; i < n; i++ {
 			lag := 0.0 // the (i,i) entry of Cov(x_t, x_t-1 | all) = Ps_t · Cᵀ
 			for j := 0; j < n; j++ {
 				lag += ps[i*n+j] * c[i*n+j]
 			}
-			step := f.xs[t*n+i] - f.xs[(t-1)*n+i]
-			e := step*step + ps[i*n+i] + psPrev[i*n+i] - 2*lag
+			a, u := 1.0, 0.0
+			if i == 0 {
+				a, u = f.trans(t)
+				lag0 = lag
+			}
+			step := f.xs[t*n+i] - a*f.xs[(t-1)*n+i] - u
+			e := step*step + ps[i*n+i] + a*a*psPrev[i*n+i] - 2*a*lag
 			if i == 0 {
 				stepShare += e
 			} else {
 				stepBias += e
 			}
+		}
+		if f.fb != nil && f.fb.g[t] != 0 {
+			// The share's step is λ·z + w with z = g·(f − s_t-1), linear in the latent s_t-1: the update of λ
+			// is a weighted regression of the expected step on z.
+			g, alpha := f.fb.g[t], f.fb.g[t]*f.fb.f[t]
+			m0, v0, m1 := f.xs[(t-1)*n], psPrev[0], f.xs[t*n]
+			ess, es0 := m1*m0+lag0, m0*m0+v0 // E[s_t·s_t-1], E[s_t-1²]
+			w := 1 / f.q0
+			f.sumDz += w * (alpha*(m1-m0) - g*(ess-es0))
+			f.sumZZ += w * (alpha*alpha - 2*alpha*g*m0 + g*g*es0)
 		}
 	}
 	resid, count = make([]float64, k+1), make([]float64, k+1)
@@ -228,6 +282,7 @@ type shareFit struct {
 	shareDrift float64
 	biasDrift  float64
 	iterations int
+	lambda     float64 // the strength of the Forbes prior, 0 without it
 }
 
 // variances turns the parameters theta = [share drift, bias drift, noise of group 0 … k-1] (all
@@ -261,6 +316,9 @@ func (f *shareFilter) emStep(theta []float64, k int) (next []float64, ll float64
 	steps := float64(f.days - 1)
 	next = make([]float64, len(theta))
 	next[0] = (smootherShareDays*smootherShareDrift*smootherShareDrift + stepShare) / (smootherShareDays + steps)
+	if f.fb != nil {
+		f.lambda = min(max((forbesPriorWeight*forbesPriorStrength+f.sumDz)/(forbesPriorWeight+f.sumZZ), 0), 1)
+	}
 	next[1] = (smootherBiasDays*smootherBiasDrift*smootherBiasDrift + stepBias/float64(max(k, 1))) / (smootherBiasDays + steps)
 	for g := 0; g < k; g++ {
 		next[2+g] = (smootherNoiseDays*smootherScaleNoise*smootherScaleNoise + resid[g]) / (smootherNoiseDays + count[g])
@@ -294,8 +352,30 @@ func squarem(t0, t1, t2 []float64) []float64 {
 // fitShare fits the model to obs (k groups, a grid of days; mean0 is the prior mean of the share) with
 // accelerated EM, and smooths with the result.
 func fitShare(obs []shareObs, k, days int, mean0 float64) shareFit {
+	return fitShareAt(obs, k, days, mean0, nil, nil)
+}
+
+// fitShareWith is fitShare with the Forbes prior of plan (nil: none). The prior is linearised at the
+// share of a plain fit, and again at the share of each fit that comes out of that (forbesPasses).
+func fitShareWith(obs []shareObs, k, days int, mean0 float64, plan *forbesPlan) shareFit {
+	fit := fitShareAt(obs, k, days, mean0, nil, nil)
+	if plan == nil {
+		return fit
+	}
+	for pass := 0; pass < forbesPasses; pass++ {
+		fit = fitShareAt(obs, k, days, mean0, plan, &fit)
+	}
+	return fit
+}
+
+// fitShareAt is one fit; with a plan, the Forbes terms are worked out at the share of at.
+func fitShareAt(obs []shareObs, k, days int, mean0 float64, plan *forbesPlan, at *shareFit) shareFit {
 	n := 1 + k
 	f := newShareFilter(obs, k, days, mean0)
+	if plan != nil {
+		f.fb = buildForbesTerms(plan.wbar, at.mean)
+		f.lambda = forbesPriorStrength
+	}
 	theta := make([]float64, 2+k)
 	theta[0], theta[1] = smootherShareDrift*smootherShareDrift, smootherBiasDrift*smootherBiasDrift
 	for g := 0; g < k; g++ {
@@ -323,6 +403,9 @@ func fitShare(obs []shareObs, k, days int, mean0 float64) shareFit {
 	out := shareFit{
 		mean: make([]float64, days), sd: make([]float64, days), bias: make([]float64, k), biasSD: make([]float64, k),
 		noise: make([]float64, k), count: make([]float64, k), shareDrift: math.Sqrt(theta[0]), biasDrift: math.Sqrt(theta[1]), iterations: iterations,
+	}
+	if f.fb != nil {
+		out.lambda = f.lambda
 	}
 	nn := n * n
 	for t := 0; t < days; t++ {
@@ -425,6 +508,8 @@ type shareInputs struct {
 	readings    []models.ScaleReading            // for the pairing of a scan with the nearest reading
 	loc         *time.Location                   // the user's time zone
 	today       time.Time                        // the last day of the series, or zero
+	weights     map[time.Time]float64            // the weight of each day, for the Forbes prior
+	forbes      bool                             // add the Forbes prior
 }
 
 // shareSmoother is the fitted model.
@@ -641,7 +726,11 @@ func smoothShare(in shareInputs) *shareSmoother {
 			n0++
 		}
 	}
-	fit := fitShare(obs, k, days, mean0/n0)
+	var plan *forbesPlan
+	if in.forbes && len(in.weights) > 0 {
+		plan = &forbesPlan{wbar: weightTrendSeries(in.weights, first, days)}
+	}
+	fit := fitShareWith(obs, k, days, mean0/n0, plan)
 
 	s := &shareSmoother{first: first, fit: fit, owned: map[time.Time]bool{}}
 	for d := range scanDays {
@@ -652,6 +741,10 @@ func smoothShare(in shareInputs) *shareSmoother {
 		Iterations: fit.iterations, Scans: scans,
 		ShareDrift: fit.shareDrift, BiasDrift: fit.biasDrift, DexaNoise: smootherDexaNoise,
 		Groups: make([]SmootherGroup, k),
+	}
+	if plan != nil {
+		strength := fit.lambda
+		s.info.ForbesStrength = &strength
 	}
 	for i, g := range groups {
 		s.info.Groups[i] = SmootherGroup{
