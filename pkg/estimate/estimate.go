@@ -146,6 +146,9 @@ type Options struct {
 	// Water holds the stored measurements that carry extracellular water, for Covariates. They are
 	// not estimated fields.
 	Water []models.Measurement
+	// Kalman replaces the factor, the smoothstep blend, the 7-day average and the straight-line
+	// filling of the fat-free mass with a Kalman smoother (see kalman.go). Off by default.
+	Kalman bool
 }
 
 // Value is an estimated value with its origin.
@@ -160,6 +163,12 @@ type Value struct {
 	// Corrected is set only on a value a DEXA factor was applied to (the fat-free mass). Values
 	// calculated from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
+	// SD is the standard deviation of the value, set only with the Kalman smoother and only on the
+	// fat-free mass, fat mass, body fat % and lean mass.
+	SD *float64 `json:"sd,omitempty"`
+	// Scan is the scan's own value on a scan day where the Kalman smoother's estimate took its
+	// place (the origin is still dexa).
+	Scan *float64 `json:"scan,omitempty"`
 }
 
 // DayEstimate is the estimate for a single day.
@@ -184,6 +193,8 @@ type Calibration struct {
 type Result struct {
 	Days         []DayEstimate `json:"days"`         // newest first
 	Calibrations []Calibration `json:"calibrations"` // oldest first
+	// Smoother is what the Kalman smoother learned, set only when it ran.
+	Smoother *SmootherFit `json:"smoother,omitempty"`
 }
 
 // WithinDays returns the part of days (newest first) within n days of the newest day, the newest
@@ -701,11 +712,24 @@ func deriveFromFFM(vals map[string]Value) {
 	vals[ffmKey] = ffm
 	if fm.Origin != OriginDexa {
 		fm = calculatedValue(ffm, max(w.V-ffm.V, 0))
+		fm.SD = derivedSD(ffm.SD, 1)
 		vals["fat_mass_kg"] = fm
 	}
 	if fat.Origin != OriginDexa && w.V > 0 {
-		vals["fat_ratio_pct"] = calculatedValue(fm, fm.V/w.V*100)
+		fat = calculatedValue(fm, fm.V/w.V*100)
+		fat.SD = derivedSD(ffm.SD, 100/w.V)
+		vals["fat_ratio_pct"] = fat
 	}
+}
+
+// derivedSD is the standard deviation of a value calculated from one that has sd, times scale; nil
+// when the source has none.
+func derivedSD(sd *float64, scale float64) *float64 {
+	if sd == nil {
+		return nil
+	}
+	v := *sd * scale
+	return &v
 }
 
 // dexaWeight is the weight of a scan day: the scan's own, or its fat-free mass (ffm) plus its fat
@@ -768,7 +792,9 @@ func deriveLeanMass(vals map[string]Value) {
 	if !haveFFM || !haveBone || vals["lean_mass_kg"].Origin == OriginDexa {
 		return
 	}
-	vals["lean_mass_kg"] = calculatedValue(ffm, ffm.V-bone.V)
+	lean := calculatedValue(ffm, ffm.V-bone.V)
+	lean.SD = ffm.SD // the bone mass is taken from the scans, as exact
+	vals["lean_mass_kg"] = lean
 }
 
 // deriveBodyIndices sets BMI, FMI, LMI and FFMI: weight, fat mass, lean mass and fat-free mass
@@ -912,6 +938,16 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			calFactors[calID{d, g}] = factor
 		}
 	}
+	// The Kalman smoother, when it is on and has an observation, takes the place of the factor, the
+	// blend, the 7-day average and the filling for the fat-free mass (the calibrations above are then
+	// only reported).
+	var sm *shareSmoother
+	if o.Kalman {
+		sm = smoothShare(shareInputs{
+			ffm: byField[ffmKey], weight: byField["weight_kg"], dayWeight: dayWeight, scans: dexaDay,
+			takenAt: takenAt, readings: readings, loc: o.Location, today: today,
+		})
+	}
 	var cals []Calibration
 	for id, factor := range calFactors {
 		cals = append(cals, Calibration{
@@ -973,7 +1009,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	for _, f := range Fields {
 		raw := byField[f.Key]
 		byDay := raw
-		if f.Comparable {
+		if f.Comparable && sm == nil {
 			byDay = make(map[time.Time]map[group]float64, len(raw))
 			for d, byGroup := range raw {
 				byDay[d] = make(map[group]float64, len(byGroup))
@@ -983,6 +1019,9 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			}
 		}
 		all[f.Key] = buildSeries(byDay, rk, today)
+	}
+	if sm != nil {
+		sm.claim(all[ffmKey])
 	}
 
 	// Bone mass comes from the scans that have it, not from the scale (see boneAt).
@@ -1005,11 +1044,11 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	for d := range dexaDay {
 		days[d] = true
 	}
-	res := Result{Calibrations: cals}
+	res := Result{Calibrations: cals, Smoother: sm.summary()}
 	for d := range days {
 		est := DayEstimate{Date: d, Values: map[string]Value{}}
 		for _, f := range Fields {
-			if v, ok := dexaDay[d][f.Key]; ok {
+			if v, ok := dexaDay[d][f.Key]; ok && !sm.takes(d, f.Key) {
 				est.Values[f.Key] = Value{V: v, Origin: OriginDexa}
 				continue
 			}
@@ -1029,11 +1068,16 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 				}
 				v.Raw = &raw
 			}
-			v.Corrected = f.Comparable && calibrated(sd)
+			v.Corrected = f.Comparable && sm == nil && calibrated(sd)
+			if f.Key == ffmKey && sm != nil {
+				w, haveW := est.Values["weight_kg"] // weight comes first in Fields
+				v = sm.ffmValue(v, d, w, haveW)
+			}
 			est.Values[f.Key] = v
 		}
 		deriveFromFFM(est.Values)
 		deriveLeanMass(est.Values)
+		sm.markScan(est.Values, d, dexaDay[d])
 		deriveBodyIndices(est.Values, o.HeightCm)
 		derivePhysiqueScore(est.Values, o.HeightCm)
 		if _, ok := est.Values["ag_ratio"]; !ok {

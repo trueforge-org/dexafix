@@ -52,8 +52,8 @@ type method struct {
 	opts Options
 }
 
-// methods lists what the backtest compares. The state-aware method is added when it exists.
-var methods = []method{{name: "time"}}
+// methods lists what the backtest compares: today's time method and the Kalman smoother (idea 7).
+var methods = []method{{name: "time"}, {name: "kalman", opts: Options{Kalman: true}}}
 
 // errorLaw is the assumed scale error: DEXA − scale body fat %, as a function of the true lean mass.
 // It is linear, or saturating (sat > 0: the same slope near lean0, levelling off at ±slope·sat kg),
@@ -431,18 +431,18 @@ func TestBacktestASaturatingLawIsAWorldTheStateMethodDoesNotAssume(t *testing.T)
 
 func TestBacktestNothingChangesInAFlatBodyWhateverTheSlopeIs(t *testing.T) {
 	sc := btScenarios[2]
-	var base map[time.Time]float64
+	base := map[string]map[time.Time]float64{}
 	for _, slope := range btSlopes {
 		w := fakeWorld(sc.p, errorLaw{off0: btOffsetBF, lean0: sc.p.lean[0], slope: slope}, sc.scanDays, 1)
 		for _, m := range methods {
 			est := estimates(w, m, w.scans)
 			if slope == btSlopes[0] {
-				base = est
+				base[m.name] = est
 				continue
 			}
 			for d, v := range est {
-				if math.Abs(v-base[d]) > 1e-9 {
-					t.Fatalf("%s, slope %+.2f: %v differs: %.6f against %.6f", m.name, slope, d, v, base[d])
+				if math.Abs(v-base[m.name][d]) > 1e-9 {
+					t.Fatalf("%s, slope %+.2f: %v differs: %.6f against %.6f", m.name, slope, d, v, base[m.name][d])
 				}
 			}
 		}

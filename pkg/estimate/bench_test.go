@@ -39,6 +39,18 @@ func BenchmarkCompute10Years(b *testing.B) {
 	}
 }
 
+// BenchmarkComputeKalman10Years is the same history with the Kalman smoother on: two groups, a scan
+// every 90 days, 3,650 days, EM to convergence.
+func BenchmarkComputeKalman10Years(b *testing.B) {
+	scans, rs := syntheticHistory(3650)
+	h := 178.0
+	o := Options{HeightCm: &h, Today: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Kalman: true}
+	b.ReportAllocs()
+	for b.Loop() {
+		Compute(scans, rs, o)
+	}
+}
+
 func TestSyntheticHistoryComputes(t *testing.T) {
 	scans, rs := syntheticHistory(400)
 	r := Compute(scans, rs, Options{})
