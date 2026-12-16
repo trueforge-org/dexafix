@@ -176,7 +176,7 @@ func creds(t *testing.T, tk tokens) json.RawMessage {
 }
 
 func fresh() tokens {
-	return tokens{AccessToken: "fresh-at", RefreshToken: "fresh-rt", ExpiresAt: time.Now().Add(time.Hour)}
+	return tokens{AccessToken: "fresh-at", RefreshToken: "fresh-rt", ExpiresAt: time.Now().Add(time.Hour), Scope: "user.metrics,user.info"}
 }
 
 func TestConnectHandsOverTheTokens(t *testing.T) {

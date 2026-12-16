@@ -163,6 +163,7 @@
   {{if and .Msg (not $.StrengthLevel)}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
   {{if .Connected}}
   <p class="help">Your Withings account is linked. Import fetches the last two days; Sync all history fetches every measurement, which is heavy on Withings, so use it once after connecting. Both fill days without readings and leave days with manual readings alone. Disconnecting keeps the readings already imported.</p>
+  {{if .NeedsReconnect}}<p class="notice" role="status">Withings was connected before heart data was asked for. Disconnect and connect Withings again to also import your daily heart rate, sleep and the heart rate through the day.</p>{{end}}
   {{if .AutoPaused}}<p class="notice" role="status">{{.AutoPaused}} They start again when you disconnect and connect Withings again, or when an administrator resumes them.</p>{{end}}
   <div class="form-actions">
     <form method="post" action="/u/{{$.User.ID}}/integrations/withings/disconnect" class="start"><button type="submit" class="danger">Disconnect Withings</button></form>

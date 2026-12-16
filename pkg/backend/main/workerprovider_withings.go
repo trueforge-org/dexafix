@@ -30,12 +30,22 @@ const (
 	maxImportReadings = 200000
 	// maxImportDevices bounds the devices of one import result: a person has a handful.
 	maxImportDevices = 100
+	// maxImportSeries bounds the series of one import result: the ECG signals of one run and the heart rate of the days it covers.
+	maxImportSeries = 2000
 	// scheduledImportWindow is how far back an automatic import looks: the last two days, so a daily
 	// run stays light for Withings and for us.
 	scheduledImportWindow = 48 * time.Hour
 	// scheduledImportHours is how often the automatic import runs by default; an administrator can
 	// change it on the workers page.
 	scheduledImportHours = 24
+
+	// The options of the import kind. The worker reads them by these names (withings.Option*).
+	optionWithingsRequestDelay  = "request_delay_ms"
+	optionWithingsMaxECG        = "max_ecg_signals"
+	optionWithingsIntradayDays  = "intraday_days"
+	defaultWithingsRequestDelay = 300 * time.Millisecond
+	defaultWithingsMaxECG       = 100
+	defaultWithingsIntradayDays = 90
 )
 
 var (
@@ -89,7 +99,7 @@ func withingsProvider() workerProvider {
 					"response_type": {"code"},
 					"client_id":     {app.ClientID},
 					"redirect_uri":  {app.RedirectURL},
-					"scope":         {"user.metrics,user.info"}, // user.info lets the worker list the devices
+					"scope":         {"user.metrics,user.info,user.activity"}, // user.info lists the devices, user.activity the daily heart rate, sleep and heart rate through the day
 					"state":         {state},
 				}
 				return withingsAuthBase + "/oauth2_user/authorize2?" + q.Encode(), nil
@@ -108,7 +118,12 @@ func withingsProvider() workerProvider {
 			},
 			{
 				Kind: kindWithingsImport, Label: "Withings import",
-				Defaults:    kindDefaults{MaxRunning: 4, MaxAttempts: 3, RetryBase: time.Minute, Timeout: 5 * time.Minute, ScheduleHours: scheduledImportHours, PauseAfter: 5, Breaker: 10},
+				Defaults: kindDefaults{MaxRunning: 4, MaxAttempts: 3, RetryBase: time.Minute, Timeout: 5 * time.Minute, ScheduleHours: scheduledImportHours, PauseAfter: 5, Breaker: 10},
+				Options: []optionField{
+					{Name: optionWithingsRequestDelay, Label: "Pause between two Withings calls for heart data", Default: int(defaultWithingsRequestDelay / time.Millisecond), Min: 0, Max: 10000, Millis: true},
+					{Name: optionWithingsMaxECG, Label: "ECG signals fetched per import", Default: defaultWithingsMaxECG, Min: 0, Max: 1000},
+					{Name: optionWithingsIntradayDays, Label: "Days of heart rate through the day fetched per import", Default: defaultWithingsIntradayDays, Min: 0, Max: 3650},
+				},
 				ScheduleFor: scheduleWithingsImport,
 				Lease:       leaseWithingsImport,
 				Apply:       applyWithingsImport,
@@ -180,7 +195,13 @@ func leaseWithingsImport(ctx context.Context, s *Backend, j models.Job) (any, er
 			return nil, permanent(errors.New("unreadable import parameters"))
 		}
 	}
-	return workerapi.ImportPayload{App: app, Credentials: data, Since: in.Since, Day: in.Day, Zone: u.Timezone}, nil
+	// The ECG signals the body service already holds, so that the worker fetches only new ones. When
+	// the body service cannot say, the worker fetches up to its cap again: replacing is harmless.
+	known, err := s.body.SeriesIDs(ctx, u, providerWithings, models.SeriesECG)
+	if err != nil && !errors.Is(err, bodyapi.ErrUnavailable) {
+		return nil, err
+	}
+	return workerapi.ImportPayload{App: app, Credentials: data, Since: in.Since, Day: in.Day, Zone: u.Timezone, KnownSeries: known}, nil
 }
 
 // storeWithingsTokens keeps a token pair a worker obtained. A refresh token works once, so a worker
@@ -194,6 +215,7 @@ func (s *Backend) storeWithingsTokens(ctx context.Context, j models.Job, data js
 		RefreshToken string    `json:"refresh_token"`
 		ExpiresAt    time.Time `json:"expires_at"`
 		UserID       string    `json:"withings_userid,omitempty"`
+		Scope        string    `json:"scope,omitempty"`
 	}
 	if err := json.Unmarshal(data, &t); err != nil || t.AccessToken == "" || t.RefreshToken == "" {
 		return errBadResult
@@ -222,7 +244,7 @@ func applyWithingsConnect(ctx context.Context, s *Backend, j models.Job, _ json.
 
 func applyWithingsImport(ctx context.Context, s *Backend, j models.Job, result json.RawMessage) (string, error) {
 	var res workerapi.ImportResult
-	if err := json.Unmarshal(result, &res); err != nil || len(res.Readings) > maxImportReadings || len(res.Measurements) > maxImportReadings || len(res.Devices) > maxImportDevices {
+	if err := json.Unmarshal(result, &res); err != nil || len(res.Readings) > maxImportReadings || len(res.Measurements) > maxImportReadings || len(res.Devices) > maxImportDevices || len(res.Series) > maxImportSeries {
 		return "", errBadResult
 	}
 	var in importPayload
@@ -278,8 +300,22 @@ func applyWithingsImport(ctx context.Context, s *Backend, j models.Job, result j
 		}
 		d.ID, d.UserID, d.LastSeen = 0, j.UserID, now // a worker never chooses whose devices these are
 	}
+	for i := range res.Series {
+		x := &res.Series[i]
+		if x.Source != providerWithings || x.ExternalID == "" || !models.ValidSeriesKind(x.Kind) || x.MeasuredAt.IsZero() ||
+			x.MeasuredAt.Before(from) || x.MeasuredAt.After(to) || !plausibleMeasurementTime(x.MeasuredAt, now) {
+			return "", errBadResult
+		}
+		x.ID, x.UserID = 0, j.UserID // a worker never chooses whose series these are
+	}
+	for _, f := range res.Families {
+		if !models.ValidFamily(f) {
+			return "", errBadResult
+		}
+	}
 	out, err := s.body.Reconcile(ctx, u, bodyapi.ReconcileRequest{
-		Source: providerWithings, Fetched: res.Readings, Measurements: res.Measurements, Devices: res.Devices, Seen: res.Seen, DayMode: in.Day != "", Day: in.Day,
+		Source: providerWithings, Fetched: res.Readings, Measurements: res.Measurements, Devices: res.Devices, Series: res.Series, Families: res.Families,
+		Seen: res.Seen, DayMode: in.Day != "", Day: in.Day,
 	})
 	if err != nil {
 		return "", err

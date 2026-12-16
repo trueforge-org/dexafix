@@ -68,6 +68,14 @@ func (k KindConfig) OptionMillis(name string, def time.Duration) time.Duration {
 	return def
 }
 
+// OptionInt returns an option as a whole number, or def when it is missing or invalid.
+func (k KindConfig) OptionInt(name string, def int) int {
+	if n, err := strconv.Atoi(k.Options[name]); err == nil && n >= 0 {
+		return n
+	}
+	return def
+}
+
 // LeaseRequest asks for the next job of one of the kinds. The call waits up to WaitSeconds for one.
 type LeaseRequest struct {
 	Worker      string   `json:"worker"`

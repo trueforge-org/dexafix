@@ -25,6 +25,10 @@ type IntegrationView struct {
 	// VerboseOn whether the user switched them on.
 	VerboseAllowed, VerboseOn bool
 	Msg                       string // the flash message, shown on the settings page
+	// NeedsReconnect is set when the connection was made without the activity permission (Withings), so
+	// the daily heart rate, sleep and the heart rate through the day are not fetched until the user
+	// connects again.
+	NeedsReconnect bool
 }
 
 // AuditLine is one event as shown on a page.

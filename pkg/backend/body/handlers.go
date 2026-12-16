@@ -285,6 +285,12 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 			return
 		}
 	}
+	for _, f := range req.Families {
+		if !models.ValidFamily(f) {
+			fail(w, bodyapi.CodeInvalid, "invalid import")
+			return
+		}
+	}
 	for i := range req.Series {
 		x := &req.Series[i]
 		x.ID, x.UserID = 0, c.Subject

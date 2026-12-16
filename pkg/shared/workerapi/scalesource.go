@@ -50,6 +50,9 @@ type ImportPayload struct {
 	Since time.Time `json:"since,omitempty"`
 	// Day, when set (YYYY-MM-DD), asks for exactly that calendar day in the user's time zone Zone.
 	Day string `json:"day,omitempty"`
+	// KnownSeries are the external ids of the ECG signals the backend already holds, so that an
+	// import does not fetch them again.
+	KnownSeries []string `json:"known_series,omitempty"`
 	// Zone is the user's IANA time zone; it decides where a calendar day begins and ends.
 	Zone string `json:"zone,omitempty"`
 }
@@ -68,6 +71,13 @@ type ImportResult struct {
 	// on to be kept. A provider that cannot list them, or a connection that is not allowed to, leaves
 	// them out.
 	Devices []models.Device `json:"devices,omitempty"`
+	// Series are the signals of ECGs and the heart rate of days. Their Source is the provider's name.
+	Series []models.Series `json:"series,omitempty"`
+	// Families are the families of measurements that were fetched in full ("meas", "ecg", "activity",
+	// "sleep": the part of an external id before the colon, "meas" for an id without one). A day
+	// import removes a stored measurement the provider no longer returns only when its family is
+	// here, so a call that failed never costs the user what an earlier import stored.
+	Families []string `json:"families,omitempty"`
 	// Seen are the ids of every measurement the provider returned, including the ones left out of
 	// Readings (a guest on the scale), so a day import never deletes a reading only because it is
 	// filtered out now.

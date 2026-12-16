@@ -65,7 +65,7 @@ func (w *Worker) Handlers() map[string]runner.Handler {
 			if err := json.Unmarshal(job.Payload, &p); err != nil {
 				return nil, runner.Permanent(errors.New("unreadable job"))
 			}
-			res, err := w.importReadings(ctx, p, job.SaveCredentials)
+			res, err := w.importWith(ctx, p, job.SaveCredentials, job.Config)
 			if err != nil {
 				return nil, err
 			}
@@ -127,8 +127,14 @@ func (w *Worker) connect(ctx context.Context, p workerapi.ConnectPayload, save s
 	return nil
 }
 
-// importReadings fetches the user's measurements, refreshing the access token first when needed.
+// importReadings is importWith with the options at their defaults.
 func (w *Worker) importReadings(ctx context.Context, p workerapi.ImportPayload, save saveFunc) (workerapi.ImportResult, error) {
+	return w.importWith(ctx, p, save, workerapi.KindConfig{})
+}
+
+// importWith fetches the user's measurements, refreshing the access token first when needed. cfg
+// holds the administrator's options of the kind.
+func (w *Worker) importWith(ctx context.Context, p workerapi.ImportPayload, save saveFunc, cfg workerapi.KindConfig) (workerapi.ImportResult, error) {
 	var none workerapi.ImportResult
 	if p.App.ClientID == "" || p.App.ClientSecret == "" {
 		return none, runner.Permanent(errors.New("withings is not configured"))
@@ -137,7 +143,8 @@ func (w *Worker) importReadings(ctx context.Context, p workerapi.ImportPayload, 
 	if err := json.Unmarshal(p.Credentials, &t); err != nil || t.RefreshToken == "" {
 		return none, runner.Permanent(errors.New("the stored withings connection is unreadable, reconnect"))
 	}
-	if !w.now().Add(refreshMargin).Before(t.ExpiresAt) {
+	// A pair stored before the scope was kept is renewed once, to learn what it allows.
+	if t.Scope == "" || !w.now().Add(refreshMargin).Before(t.ExpiresAt) {
 		nt, err := w.requestToken(ctx, p.App, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.RefreshToken}})
 		if err != nil {
 			return none, classify(fmt.Errorf("refresh withings token (reconnect if this persists): %w", err))
@@ -186,10 +193,29 @@ func (w *Worker) importReadings(ctx context.Context, p workerapi.ImportPayload, 
 	if err != nil && ctx.Err() != nil {
 		return none, classify(err)
 	}
+	// The heart calls: the ECG list and signals, and, for a connection that allows it, the daily
+	// activity, the sleep and the heart rate through each day. Each is extra, like the two above.
+	known := make(map[string]bool, len(p.KnownSeries))
+	for _, id := range p.KnownSeries {
+		known[id] = true
+	}
+	x, err := w.fetchExtras(ctx, t.AccessToken, start, end, extraOptions{
+		delay: cfg.OptionMillis(OptionRequestDelay, DefaultRequestDelay), maxECG: cfg.OptionInt(OptionMaxECG, DefaultMaxECG),
+		intradayDays: cfg.OptionInt(OptionIntradayDays, DefaultIntradayDays), known: known, zone: loc, hasActivity: hasScope(t.Scope, ScopeActivity),
+	})
+	if err != nil {
+		return none, classify(err)
+	}
 	readings, seen := mapGroups(groups)
-	res := workerapi.ImportResult{Readings: readings, Measurements: mapMeasurements(groups), Devices: devices}
+	res := workerapi.ImportResult{
+		Readings: readings, Measurements: append(mapMeasurements(groups), x.measurements...), Devices: devices,
+		Series: x.series, Families: append([]string{FamilyMeas}, x.families...),
+	}
 	for id := range seen {
 		res.Seen = append(res.Seen, id)
+	}
+	for _, m := range x.measurements {
+		res.Seen = append(res.Seen, m.ExternalID)
 	}
 	return res, nil
 }

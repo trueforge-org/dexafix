@@ -107,9 +107,13 @@ func (s *Service) reconcileMeasurements(ctx context.Context, userID int64, p bod
 		for _, id := range req.Seen {
 			seen[id] = true
 		}
+		fetched := map[string]bool{models.FamilyMeas: len(req.Families) == 0}
+		for _, f := range req.Families {
+			fetched[f] = true
+		}
 		var gone []int64
 		for _, m := range existing {
-			if dayKey(m.MeasuredAt, p.Location()) == day.Format("2006-01-02") && !seen[m.ExternalID] {
+			if dayKey(m.MeasuredAt, p.Location()) == day.Format("2006-01-02") && !seen[m.ExternalID] && fetched[models.MeasurementFamily(m.ExternalID)] {
 				gone = append(gone, m.ID)
 			}
 		}

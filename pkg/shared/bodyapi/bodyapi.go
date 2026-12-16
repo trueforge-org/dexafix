@@ -110,10 +110,13 @@ type ReconcileRequest struct {
 	Devices []models.Device `json:"devices,omitempty"`
 	// Series are the signals of ECGs and the heart rate of days. They are only kept (an import
 	// replaces a series with the same id and never removes one).
-	Series  []models.Series `json:"series,omitempty"`
-	Seen    []string        `json:"seen"`
-	DayMode bool            `json:"day_mode"`
-	Day     string          `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
+	Series []models.Series `json:"series,omitempty"`
+	// Families are the families of measurements the source returned in full (models.Family*). A day
+	// import removes only stored measurements of these; without it only "meas" counts.
+	Families []string `json:"families,omitempty"`
+	Seen     []string `json:"seen"`
+	DayMode  bool     `json:"day_mode"`
+	Day      string   `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
 }
 
 // ImportResult reports what an import did.

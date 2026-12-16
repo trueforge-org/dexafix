@@ -36,6 +36,9 @@ type tokens struct {
 	RefreshToken string    `json:"refresh_token"`
 	ExpiresAt    time.Time `json:"expires_at"`
 	UserID       string    `json:"withings_userid,omitempty"`
+	// Scope is what the user allowed, as Withings last said it. A connection made before the
+	// activity scope was asked for lacks it (and one stored before the scope was kept has none).
+	Scope string `json:"scope,omitempty"`
 }
 
 type envelope struct {
@@ -49,6 +52,7 @@ type tokenBody struct {
 	AccessToken  string      `json:"access_token"`
 	RefreshToken string      `json:"refresh_token"`
 	ExpiresIn    int64       `json:"expires_in"`
+	Scope        string      `json:"scope"`
 }
 
 type measure struct {
@@ -207,6 +211,7 @@ func (w *Worker) requestToken(ctx context.Context, app workerapi.OAuthApp, form 
 		RefreshToken: b.RefreshToken,
 		ExpiresAt:    w.now().Add(time.Duration(b.ExpiresIn) * time.Second).UTC(),
 		UserID:       b.UserID.String(),
+		Scope:        b.Scope,
 	}, nil
 }
 

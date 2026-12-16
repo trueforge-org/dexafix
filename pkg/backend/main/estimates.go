@@ -1,7 +1,10 @@
 package mainbackend
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
@@ -19,6 +22,29 @@ func (s *Backend) withingsView(r *http.Request, u models.User) *integrationView 
 	v.Connected = configured && s.connected(r.Context(), p, u.ID)
 	if v.Connected {
 		v.AutoPaused = s.pausedReason(r.Context(), u.ID, kindWithingsImport)
+		v.NeedsReconnect = s.withingsLacksActivity(r.Context(), u.ID)
 	}
 	return v
+}
+
+// withingsLacksActivity reports whether the stored connection is known to lack the activity
+// permission. A connection whose scope is not known yet (made before the scope was kept) is not
+// said to lack it: the next import learns the scope.
+func (s *Backend) withingsLacksActivity(ctx context.Context, userID int64) bool {
+	data, err := s.store.GetIntegration(ctx, userID, providerWithings)
+	if err != nil {
+		return false
+	}
+	var t struct {
+		Scope string `json:"scope"`
+	}
+	if json.Unmarshal(data, &t) != nil || t.Scope == "" {
+		return false
+	}
+	for _, sc := range strings.FieldsFunc(t.Scope, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if sc == "user.activity" {
+			return false
+		}
+	}
+	return true
 }
