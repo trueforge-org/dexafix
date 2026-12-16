@@ -4,5 +4,41 @@
 <div id="sections-data">
 <div class="pills" role="group" aria-label="Time range of the graphs" hx-target="#sections-data" hx-select="#sections-data" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
 {{range .Sections}}{{template "sectiontable" .}}{{end}}
+<section class="card flush" id="ecg-recordings">
+  <div class="card-head"><h2>ECG recordings</h2></div>
+  {{if .ECGs}}
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Result</th><th>Heart rate</th><th>Length</th><th></th></tr></thead>
+    <tbody>
+    {{range .ECGs}}<tr>
+      <td>{{.When}}</td><td>{{.Class}}</td><td class="num">{{.HeartRate}}</td><td class="num">{{.Duration}}</td>
+      <td><a href="{{.Path}}">View trace</a>
+        <form method="post" action="{{.DeletePath}}" hx-post="{{.DeletePath}}" hx-confirm="Delete this recording?" hx-target="#content" hx-select="#content" hx-swap="outerHTML"><button class="link" type="submit">Delete</button></form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No ECG recordings yet. They arrive with an import from Withings.</p></div>{{end}}
+  {{with .ECGPager}}{{if or .Next .Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Paged}}<a href="?range={{$.RangeKey}}#ecg-recordings">Newest recordings</a>{{end}}
+    {{if .Next}}<a href="?range={{$.RangeKey}}&amp;ecg-before={{.Next}}#ecg-recordings">Older recordings</a>{{end}}
+  </nav>{{end}}{{end}}
+</section>
+{{with .HeartDay}}
+<section class="card" id="heart-day">
+  <div class="card-head"><h2>Continuous heart rate</h2></div>
+  {{if .HasDays}}
+  <form method="get" action="" class="day-picker">
+    <input type="hidden" name="range" value="{{.RangeKey}}">
+    <label>Day <input type="date" name="day" value="{{.Day}}" min="{{.First}}" max="{{.Last}}"></label>
+    <div class="form-actions">
+      {{if .Prev}}<a class="button secondary start" href="?range={{.RangeKey}}&amp;day={{.Prev}}#heart-day">Previous day</a>{{end}}
+      {{if .Next}}<a class="button secondary" href="?range={{.RangeKey}}&amp;day={{.Next}}#heart-day">Next day</a>{{end}}
+      <button type="submit">Show</button>
+    </div>
+  </form>
+  {{if .Chart}}{{template "linechart" .Chart}}{{else}}<div class="empty"><p>There is no heart rate on this day.</p></div>{{end}}
+  {{else}}<div class="empty"><p>The heart rate through the day arrives with an import from Withings, once your connection allows it.</p></div>{{end}}
+</section>
+{{end}}
 </div>
 {{end}}

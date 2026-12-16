@@ -47,6 +47,14 @@ func validSeries(x *models.Series, source string) error {
 			}
 		}
 	}
+	if len(x.Values) > 4 {
+		return fmt.Errorf("a series holds at most 4 values")
+	}
+	for key, v := range x.Values {
+		if (key != "ecg_afib_class" && key != "ecg_heart_rate_bpm") || !models.ValidMeasureValue(key, v) {
+			return fmt.Errorf("unknown or out of range value %q", key)
+		}
+	}
 	if x.WearPosition != nil && (*x.WearPosition < 0 || *x.WearPosition > maxMetaNumber) {
 		return fmt.Errorf("wear_position is out of range")
 	}

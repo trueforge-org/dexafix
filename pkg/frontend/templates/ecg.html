@@ -1,0 +1,33 @@
+{{define "content"}}
+{{with .ECG}}
+<div class="page-head"><h1>ECG {{.When}}</h1></div>
+<p><small>Times are in {{$.Timezone}}. <a href="/u/{{$.User.ID}}/heart#ecg-recordings">Back to the heart page</a></small></p>
+<section class="card">
+  <dl class="facts">
+    <div><dt>Result</dt><dd>{{.Class}}</dd></div>
+    <div><dt>Heart rate</dt><dd>{{.HeartRate}}</dd></div>
+    {{if .Duration}}<div><dt>Length</dt><dd>{{.Duration}}</dd></div>{{end}}
+    {{if .Frequency}}<div><dt>Sampling</dt><dd>{{.Frequency}}</dd></div>{{end}}
+    {{if .Position}}<div><dt>Worn at</dt><dd>{{.Position}}</dd></div>{{end}}
+  </dl>
+  {{with .Trace}}
+  <div class="ecg">
+    <svg viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-label="{{.Summary}}">
+      <defs>
+        <pattern id="ecg-minor" width="{{.MinorBox}}" height="{{.MinorBox}}" patternUnits="userSpaceOnUse"><path d="M{{.MinorBox}} 0H0V{{.MinorBox}}" class="ecg-minor"/></pattern>
+        <pattern id="ecg-major" width="{{.MajorBox}}" height="{{.MajorBox}}" patternUnits="userSpaceOnUse"><path d="M{{.MajorBox}} 0H0V{{.MajorBox}}" class="ecg-major"/></pattern>
+      </defs>
+      <rect width="{{.Width}}" height="{{.Height}}" fill="url(#ecg-minor)"/>
+      <rect width="{{.Width}}" height="{{.Height}}" fill="url(#ecg-major)"/>
+      {{range .Strips}}<path class="ecg-line" d="{{.Path}}"/><text x="4" y="{{.LabelY}}">{{.Label}}</text>
+      {{end}}
+    </svg>
+  </div>
+  <p class="help">Each strip is five seconds. One large box is 0.2 seconds. The height is scaled to this recording, so the boxes show time only.</p>
+  {{else}}<div class="empty"><p>This recording has no signal to draw.</p></div>{{end}}
+  <div class="form-actions">
+    <form method="post" action="{{.DeletePath}}" hx-post="{{.DeletePath}}" hx-confirm="Delete this recording?" hx-target="#content" hx-select="#content" hx-swap="outerHTML"><button class="danger" type="submit">Delete this recording</button></form>
+  </div>
+</section>
+{{end}}
+{{end}}

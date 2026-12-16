@@ -202,6 +202,7 @@ func (s *Backend) internalSession(w http.ResponseWriter, r *http.Request) {
 // internalRoutes registers the endpoints of the pages, one group per file.
 func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalMeasureRoutes(mux)
+	s.internalSeriesRoutes(mux)
 	s.internalSignInRoutes(mux)
 	s.internalSettingsRoutes(mux)
 	s.internalSecurityRoutes(mux)

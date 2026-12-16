@@ -228,7 +228,7 @@ func (w *Worker) getECG(ctx context.Context, accessToken string, start, end time
 		}
 		x.series = append(x.series, models.Series{
 			Source: Provider, Kind: models.SeriesECG, ExternalID: id, MeasuredAt: time.Unix(it.Timestamp, 0).UTC(),
-			SamplingHz: sig.SamplingHz, WearPosition: sig.WearPosition, Samples: sig.Signal,
+			SamplingHz: sig.SamplingHz, WearPosition: sig.WearPosition, Samples: sig.Signal, Values: vals,
 		})
 	}
 	return nil

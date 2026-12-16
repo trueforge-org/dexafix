@@ -28,15 +28,12 @@ func (s *BodyStore) sealSeries(r *seriesRow) error {
 	return nil
 }
 
-// seriesModel reads a row. The samples are opened only when withSamples is set, so that a list does
-// not decrypt every signal of a user.
+// seriesModel reads a row. The samples are returned only when withSamples is set: a list keeps the
+// description of a recording (its values, frequency and position) without the signal.
 func (s *BodyStore) seriesModel(r *seriesRow, withSamples bool) (models.Series, error) {
 	out := models.Series{
 		ID: r.ID, UserID: r.UserID, Source: r.Source, Kind: r.Kind, ExternalID: r.ExternalID,
 		MeasuredAt: r.MeasuredAt.UTC(), N: r.N, CreatedAt: r.CreatedAt,
-	}
-	if !withSamples {
-		return out, nil
 	}
 	plain, err := openWith(s.cipher, r.Data, seriesContext(r.UserID, r.RowUID))
 	if err != nil {
@@ -46,7 +43,10 @@ func (s *BodyStore) seriesModel(r *seriesRow, withSamples bool) (models.Series, 
 	if err := json.Unmarshal([]byte(plain), &v); err != nil {
 		return models.Series{}, fmt.Errorf("series %d: %w", r.ID, err)
 	}
-	out.SamplingHz, out.WearPosition, out.Samples, out.Points = v.SamplingHz, v.WearPosition, v.Samples, v.Points
+	out.SamplingHz, out.WearPosition, out.Values = v.SamplingHz, v.WearPosition, v.Values
+	if withSamples {
+		out.Samples, out.Points = v.Samples, v.Points
+	}
 	return out, nil
 }
 
@@ -69,7 +69,7 @@ func (s *BodyStore) UpsertSeries(ctx context.Context, userID int64, ss []models.
 		row := seriesRow{
 			UserID: userID, Source: x.Source, Kind: x.Kind, ExternalID: x.ExternalID, MeasuredAt: x.MeasuredAt.UTC(),
 			N: x.SeriesSamples(), CreatedAt: now(),
-			Vals: seriesValues{SamplingHz: x.SamplingHz, WearPosition: x.WearPosition, Samples: x.Samples, Points: x.Points},
+			Vals: seriesValues{SamplingHz: x.SamplingHz, WearPosition: x.WearPosition, Values: x.Values, Samples: x.Samples, Points: x.Points},
 		}
 		k := [3]string{x.Source, x.Kind, x.ExternalID}
 		if at, ok := last[k]; ok {

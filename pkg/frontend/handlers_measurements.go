@@ -74,6 +74,7 @@ func (s *Frontend) measurementsRoutes(mux *http.ServeMux) {
 			http.Redirect(w, r, userPath(u.ID, tab), http.StatusMovedPermanently)
 		}))
 	}
+	s.heartRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/"+otherPage.tab, s.user(s.otherList))
 	mux.HandleFunc("POST /u/{id}/"+otherPage.tab+"/{item}/delete", s.user(s.measurementsDelete(otherPage.tab)))
 }
@@ -133,8 +134,16 @@ func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.
 			views = append(views, sectionView{Name: sec.name, Title: sec.title, Param: param, DeletePath: userPath(u.ID, p.tab), Fields: sec.columns, Rows: rows,
 				RangeKey: rng.Key, Charts: chartsFor(sec.name, daily, rng), Pager: &pager{Paged: before != "", Next: page.Next}})
 		}
+		var extras heartExtras
+		if p.tab == "heart" {
+			if extras, err = s.loadHeartExtras(r, u, rng.Key); err != nil {
+				s.fail(w, err)
+				return
+			}
+		}
 		s.render(w, p.template, http.StatusOK, pageData{
 			Title: u.DisplayName() + " · " + p.title, Tab: p.tab, User: &u, Sections: views, Timezone: u.Location().String(),
+			ECGs: extras.ECGs, ECGPager: extras.ECGPager, HeartDay: extras.Day, RangeKey: rng.Key,
 			Ranges: rangeOptions(userPath(u.ID, p.tab), rng),
 		})
 	}

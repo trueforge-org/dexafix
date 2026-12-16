@@ -40,6 +40,10 @@ type Series struct {
 	// (Withings' code) when it is known.
 	SamplingHz   float64 `json:"sampling_hz,omitempty"`
 	WearPosition *int    `json:"wear_position,omitempty"`
+	// Values are what the source says about the whole recording (an ECG: the classification and the
+	// heart rate, under the keys ecg_afib_class and ecg_heart_rate_bpm), so that a recording can be
+	// shown without its measurement.
+	Values map[string]float64 `json:"values,omitempty"`
 	// Samples are the values of an ECG, in the unit the source sends (millivolts times a factor).
 	Samples []float64 `json:"samples,omitempty"`
 	// Points are the samples of an intraday series.

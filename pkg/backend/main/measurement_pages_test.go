@@ -3,6 +3,7 @@ package mainbackend
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -403,5 +404,80 @@ func TestTheHeartAndGeneralPagesDrawAChartPerMetricWithDataAndLeaveOutTheRest(t 
 	_, narrow := body(t, alice, ts.URL+"/u/1/heart?range=30")
 	if !strings.Contains(narrow, `<div class="chart">`) {
 		t.Error("the 30 day range draws no chart")
+	}
+}
+
+func TestTheHeartPageListsEcgRecordingsDrawsTheirTraceAndTheHeartRateOfADay(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	bob := noRedirectClient()
+	signup(t, ts, bob, "bob")
+	at := time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)
+	signal := make([]float64, 5000) // ten seconds at 500 Hz
+	for i := range signal {
+		signal[i] = 300 * math.Sin(float64(i)/20)
+	}
+	wear := 1
+	var pts1, pts2 []models.SeriesPoint
+	for i := 0; i < 300; i++ {
+		pts1 = append(pts1, models.SeriesPoint{T: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(i) * 5 * time.Minute).Unix(), V: 60 + float64(i%20)})
+		pts2 = append(pts2, models.SeriesPoint{T: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC).Add(time.Duration(i) * 4 * time.Minute).Unix(), V: 55 + float64(i%30)})
+	}
+	if _, err := st.UpsertSeries(context.Background(), 1, []models.Series{
+		{Source: "withings", Kind: models.SeriesECG, ExternalID: "77", MeasuredAt: at, SamplingHz: 500, WearPosition: &wear, Samples: signal,
+			Values: map[string]float64{"ecg_afib_class": 1, "ecg_heart_rate_bpm": 72}},
+		{Source: "withings", Kind: models.SeriesHRIntraday, ExternalID: "2026-03-01", MeasuredAt: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Points: pts1},
+		{Source: "withings", Kind: models.SeriesHRIntraday, ExternalID: "2026-03-02", MeasuredAt: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC), Points: pts2},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := st.ListSeriesPage(context.Background(), 1, models.SeriesECG, store.ListFilter{})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("the stored recording: %v %v", list, err)
+	}
+	id := fmt.Sprint(list[0].ID)
+
+	_, heart := body(t, alice, ts.URL+"/u/1/heart")
+	for _, want := range []string{"ECG recordings", "Positive", "72 bpm", "10 s", "View trace", "/u/1/heart/ecg/" + id, "Continuous heart rate", `value="2026-03-02"`, `min="2026-03-01"`, "Previous day", "2026-03-01"} {
+		if !strings.Contains(heart, want) {
+			t.Errorf("the heart page lacks %q", want)
+		}
+	}
+	if strings.Contains(heart, "Next day") {
+		t.Error("the newest day has a next day")
+	}
+	_, earlier := body(t, alice, ts.URL+"/u/1/heart?day=2026-03-01")
+	if !strings.Contains(earlier, "Next day") || strings.Contains(earlier, "Previous day") || !strings.Contains(earlier, "Heart rate on 2026-03-01") {
+		t.Error("the first day: next day, no previous day, its own chart")
+	}
+	if _, empty := body(t, alice, ts.URL+"/u/1/heart?day=2026-02-10"); !strings.Contains(empty, "There is no heart rate on this day") || !strings.Contains(empty, "2026-03-01") {
+		t.Error("a day without data says so and still offers the next one")
+	}
+	if code, _ := body(t, alice, ts.URL+"/u/1/heart?day=yesterday"); code != http.StatusBadRequest {
+		t.Errorf("a day that is not a date: %d", code)
+	}
+
+	code, trace := body(t, alice, ts.URL+"/u/1/heart/ecg/"+id)
+	if code != http.StatusOK || strings.Count(trace, `class="ecg-line"`) != 2 || !strings.Contains(trace, "left wrist") || !strings.Contains(trace, "500 Hz") || !strings.Contains(trace, "Positive") {
+		t.Errorf("the trace page: %d, %d strips\n%s", code, strings.Count(trace, `class="ecg-line"`), trace)
+	}
+	if code, _ := body(t, bob, ts.URL+"/u/2/heart/ecg/"+id); code != http.StatusNotFound {
+		t.Errorf("another user's recording by this number: %d, want 404", code)
+	}
+	if code, _ := body(t, alice, ts.URL+"/u/1/heart/ecg/abc"); code != http.StatusNotFound {
+		t.Errorf("a recording that is not a number: %d, want 404", code)
+	}
+	if r := post(t, bob, ts.URL+"/u/2/heart/ecg/"+id+"/delete", nil); r.StatusCode != http.StatusNotFound {
+		t.Errorf("deleting another user's recording: %d, want 404", r.StatusCode)
+	}
+	r := post(t, alice, ts.URL+"/u/1/heart/ecg/"+id+"/delete", nil)
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatalf("deleting a recording: %d", r.StatusCode)
+	}
+	if code, _ := body(t, alice, ts.URL+"/u/1/heart/ecg/"+id); code != http.StatusNotFound {
+		t.Errorf("a deleted recording: %d, want 404", code)
+	}
+	if _, after := body(t, alice, ts.URL+"/u/1/heart"); !strings.Contains(after, "No ECG recordings yet") {
+		t.Error("the list still shows the deleted recording")
 	}
 }

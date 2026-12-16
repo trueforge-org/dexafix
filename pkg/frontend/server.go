@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -108,6 +108,13 @@ type pageData struct {
 	Details []detailRow
 	// Sections are the lists of the Heart and General pages.
 	Sections []sectionView
+	// ECG is one recording (the ECG page); ECGs, ECGPager and HeartDay are the recordings list and
+	// the heart rate through a day on the Heart page, and RangeKey the range of its charts.
+	ECG      *ecgView
+	ECGs     []ecgView
+	ECGPager *pager
+	HeartDay *heartDayView
+	RangeKey string
 	// Ranges are the range links above the charts of the Heart and General pages.
 	Ranges []chartOption
 	// Devices are the devices Withings lists, on the first page of the Withings details.

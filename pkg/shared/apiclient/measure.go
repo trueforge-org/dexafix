@@ -92,6 +92,55 @@ func (c *Client) MeasurementPoints(ctx context.Context, userID int64, sections [
 	return out.Points, err
 }
 
+// SeriesPage is one page of a user's ECG recordings, newest first, without the signal.
+type SeriesPage struct {
+	Series []models.Series `json:"series"`
+	// Next is the cursor of the next (older) page; empty on the last page.
+	Next string `json:"next,omitempty"`
+}
+
+// ECGPage returns the page of the user's ECG recordings before the cursor (empty: the newest).
+func (c *Client) ECGPage(ctx context.Context, userID int64, before string) (SeriesPage, error) {
+	var p SeriesPage
+	path := userPath(userID, "/pages/ecg")
+	if before != "" {
+		path += "?before=" + url.QueryEscape(before)
+	}
+	err := c.Get(ctx, path, &p)
+	return p, err
+}
+
+// ECG returns one of the user's ECG recordings with its signal.
+func (c *Client) ECG(ctx context.Context, userID, id int64) (models.Series, error) {
+	var x models.Series
+	err := c.Get(ctx, userPath(userID, "/pages/ecg/"+strconv.FormatInt(id, 10)), &x)
+	return x, err
+}
+
+// DeleteECG removes one of the user's ECG recordings.
+func (c *Client) DeleteECG(ctx context.Context, userID, id int64) error {
+	return c.Delete(ctx, userPath(userID, "/ecg/"+strconv.FormatInt(id, 10)))
+}
+
+// HeartDay is the heart rate through one day: the days that have any (oldest first), the day shown
+// and its samples (nil when that day has none).
+type HeartDay struct {
+	Days   []string       `json:"days"`
+	Day    string         `json:"day"`
+	Series *models.Series `json:"series,omitempty"`
+}
+
+// HeartDayPage returns the heart rate through a day (YYYY-MM-DD; empty: the newest day with data).
+func (c *Client) HeartDayPage(ctx context.Context, userID int64, day string) (HeartDay, error) {
+	var d HeartDay
+	path := userPath(userID, "/pages/heart-day")
+	if day != "" {
+		path += "?day=" + url.QueryEscape(day)
+	}
+	err := c.Get(ctx, path, &d)
+	return d, err
+}
+
 func (c *Client) DeleteMeasurement(ctx context.Context, userID, id int64) error {
 	return c.Delete(ctx, userPath(userID, "/measurements/"+strconv.FormatInt(id, 10)))
 }

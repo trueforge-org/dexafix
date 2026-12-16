@@ -163,6 +163,15 @@ var segmentPositions = []SegmentPosition{
 	{14, "right_hand", "right hand"},
 }
 
+// PositionLabel is the name of a Withings body position ("left wrist"), or "position <n>" for one
+// without a name.
+func PositionLabel(code int) string {
+	if p, ok := positionByCode[code]; ok {
+		return p.Label
+	}
+	return "position " + strconv.Itoa(code)
+}
+
 // UnknownTypeKey is the key of a type without a name in measureTypes, so that a type Withings adds
 // later is kept too: "withings_type_<code>", with "_p<n>" for a value that has a body position.
 // Its value is kept as Withings sent it, without a unit or a range check beyond a sane bound.
