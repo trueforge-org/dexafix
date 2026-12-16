@@ -44,9 +44,6 @@ const featureCount = 7
 // covariateFeatures are the features of a reading: the raw values, centred on the group's median
 // for the two water ones. hydration and ecwShare are zero when unknown.
 func covariateFeatures(at time.Time, loc *time.Location, hydration, ecwShare float64) [featureCount]float64 {
-	if loc == nil {
-		loc = time.UTC
-	}
 	l := at.In(loc)
 	hour := float64(l.Hour()) + float64(l.Minute())/60
 	angle := 2 * math.Pi * hour / 24
@@ -57,18 +54,12 @@ func covariateFeatures(at time.Time, loc *time.Location, hydration, ecwShare flo
 	return [featureCount]float64{math.Sin(angle), math.Cos(angle), math.Sin(2 * angle), math.Cos(2 * angle), weekend, hydration, ecwShare}
 }
 
-// solve solves the linear system a·x = b by Gaussian elimination with partial pivoting. The ridge
-// penalty on the diagonal keeps the systems it is used for positive definite, so none is singular.
+// solve solves the linear system a·x = b by Gaussian elimination. The ridge penalty keeps the
+// matrices it is used for symmetric and positive definite, so no pivot is zero and none needs
+// swapping.
 func solve(a [][]float64, b []float64) []float64 {
 	n := len(b)
 	for c := 0; c < n; c++ {
-		p := c
-		for r := c + 1; r < n; r++ {
-			if math.Abs(a[r][c]) > math.Abs(a[p][c]) {
-				p = r
-			}
-		}
-		a[c], a[p], b[c], b[p] = a[p], a[c], b[p], b[c]
 		for r := c + 1; r < n; r++ {
 			m := a[r][c] / a[c][c]
 			for k := c; k < n; k++ {

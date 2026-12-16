@@ -279,6 +279,15 @@ func TestInvalidValuesAreRefusedAgain(t *testing.T) {
 	if err := r.client.CreateScan(ctx, alice, &long); !errors.Is(err, bodyapi.ErrInvalid) {
 		t.Errorf("long notes: %v", err)
 	}
+	far := day(0).AddDate(5, 0, 0)
+	late := models.DexaScan{MeasuredAt: day(0), TakenAt: &far}
+	if err := r.client.CreateScan(ctx, alice, &late); !errors.Is(err, bodyapi.ErrInvalid) {
+		t.Errorf("a scan taken in the far future: %v", err)
+	}
+	named := models.DexaScan{MeasuredAt: day(0), Facility: strings.Repeat("x", 101)}
+	if err := r.client.CreateScan(ctx, alice, &named); !errors.Is(err, bodyapi.ErrInvalid) {
+		t.Errorf("a facility of 101 characters: %v", err)
+	}
 	if _, err := r.client.UpsertReadings(ctx, alice, []models.ScaleReading{{}}); !errors.Is(err, bodyapi.ErrInvalid) {
 		t.Errorf("a reading without a time: %v", err)
 	}

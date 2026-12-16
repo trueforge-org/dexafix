@@ -62,6 +62,19 @@ func TestCovariatesLeaveAGroupWithTooFewReadingsAlone(t *testing.T) {
 	}
 }
 
+func TestCovariatesSkipReadingsWithoutAWeightOrFatFreeMass(t *testing.T) {
+	rs := eveningWorld(0.02)
+	rs = append(rs, models.ScaleReading{MeasuredAt: d(1, 1).Add(9 * time.Hour), HydrationKg: f(40)}, models.ScaleReading{MeasuredAt: d(1, 1).Add(10 * time.Hour), WeightKg: f(80)})
+	got := adjustForCovariates(rs, nil, nil)
+	n := len(got)
+	if got[n-2].FatFreeMassKg != nil || got[n-1].FatFreeMassKg != nil {
+		t.Error("a reading without what the fit needs was given a fat-free mass")
+	}
+	if math.Abs(ffmAt(got, 21)-64) > 0.6 {
+		t.Errorf("the others are not corrected: %.2f", ffmAt(got, 21))
+	}
+}
+
 func TestCovariatesChangeNothingWhenThereIsNothingToExplain(t *testing.T) {
 	got := adjustForCovariates(eveningWorld(0), nil, nil)
 	for i := range got {
