@@ -40,7 +40,9 @@
 //     measurement, so once a scan has a bone value, every day takes bone from the scans: a straight
 //     line between two scans and the nearest scan's value before the first and after the last.
 //     Without such a scan the scale's value is used as it is. Lean mass is the fat-free mass minus
-//     the bone mass.
+//     the bone mass. The bone mass always has a standard deviation (sd): a scan's error and the drift
+//     of the true bone since it, or, without a scan, the miss of the scale's formula, which is much
+//     larger (see boneAt and boneFormulaSD).
 //
 // For every field a DEXA value on its own day wins over the calibrated series.
 package estimate
@@ -163,8 +165,9 @@ type Value struct {
 	// Corrected is set only on a value a DEXA factor was applied to (the fat-free mass). Values
 	// calculated from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
-	// SD is the standard deviation of the value, set only with the Kalman smoother and only on the
-	// fat-free mass, fat mass, body fat % and lean mass.
+	// SD is the standard deviation of the value. The bone mass always has one (see boneAt and
+	// boneFormulaSD); the fat-free mass, fat mass, body fat % and lean mass have one only with the
+	// Kalman smoother.
 	SD *float64 `json:"sd,omitempty"`
 	// Scan is the scan's own value on a scan day where the Kalman smoother's estimate took its
 	// place (the origin is still dexa).
@@ -766,26 +769,77 @@ func dexaFFM(v map[string]float64) (float64, bool) {
 	return ffm, ffm > 0
 }
 
+// What the standard deviation of the bone mass is made of, all as shares of the value. A scan reads
+// bone with a precision of about 1 % (DEXA, whole body); true bone drifts by about 1 % a year, as a
+// random walk; and the scale's bone value, a straight line in its fat-free mass, misses a person's
+// real bone by about 10 %. The last is an assumption: it is to be measured as the gap between the
+// scale's bone and the scan's on scan days.
+const (
+	boneScanNoise    = 0.01
+	boneDrift        = 0.01
+	boneFormulaNoise = 0.10
+	boneFormulaSlope = 0.046 // the scale's bone mass per kg of fat-free mass (see boneFormulaSD)
+)
+
 // boneAt is the bone mass on day d from the scans that have one (scanDays, oldest first; valueOn
 // gives a scan day's value, and d is not one of them). Bone mass changes slowly and the scale's
 // value is only a line in its fat-free mass, so between two scans it is a straight line, and before
-// the first and after the last scan it is that scan's value.
+// the first and after the last scan it is that scan's value. Its standard deviation is that of a
+// scan's error and of the drift of the true bone since the scan: between two scans the error of the
+// straight line (the two scans' errors, weighted, and a Brownian bridge for the drift), outside them
+// the error of one scan and a drift that grows with the days since it.
 func boneAt(scanDays []time.Time, valueOn func(time.Time) float64, d time.Time) Value {
 	next := sort.Search(len(scanDays), func(i int) bool { return scanDays[i].After(d) })
+	days := func(a, b time.Time) float64 { return float64(b.Sub(a)) / float64(dayDur) }
+	var v Value
+	var variance float64 // as a share of the value, squared
 	switch {
 	case next == 0:
-		return Value{V: valueOn(scanDays[0]), Origin: OriginHeld}
+		v = Value{V: valueOn(scanDays[0]), Origin: OriginHeld}
+		variance = boneScanNoise*boneScanNoise + boneDrift*boneDrift/365*days(d, scanDays[0])
 	case next == len(scanDays):
-		return Value{V: valueOn(scanDays[next-1]), Origin: OriginHeld}
+		v = Value{V: valueOn(scanDays[next-1]), Origin: OriginHeld}
+		variance = boneScanNoise*boneScanNoise + boneDrift*boneDrift/365*days(scanDays[next-1], d)
+	default:
+		d0, d1 := scanDays[next-1], scanDays[next]
+		v0, v1 := valueOn(d0), valueOn(d1)
+		t := float64(d.Sub(d0)) / float64(d1.Sub(d0))
+		v = Value{V: v0 + t*(v1-v0), Origin: OriginInterpolated}
+		variance = boneScanNoise*boneScanNoise*((1-t)*(1-t)+t*t) +
+			boneDrift*boneDrift/365*days(d0, d)*days(d, d1)/days(d0, d1)
 	}
-	d0, d1 := scanDays[next-1], scanDays[next]
-	v0, v1 := valueOn(d0), valueOn(d1)
-	t := float64(d.Sub(d0)) / float64(d1.Sub(d0))
-	return Value{V: v0 + t*(v1-v0), Origin: OriginInterpolated}
+	sd := math.Sqrt(variance) * math.Abs(v.V)
+	v.SD = &sd
+	return v
+}
+
+// boneScanSD is the standard deviation of the bone mass v on a scan day.
+func boneScanSD(v float64) *float64 {
+	sd := boneScanNoise * math.Abs(v)
+	return &sd
+}
+
+// boneFormulaSD gives the scale's bone mass of a day (a user with no scan that has bone mass) a
+// standard deviation: how far the formula is from a person's real bone, and, when the day's fat-free
+// mass has one, the part of its error that the formula carries over (the bone is a straight line in it).
+func boneFormulaSD(vals map[string]Value) {
+	bone, ok := vals["bone_mass_kg"]
+	if !ok {
+		return
+	}
+	variance := math.Pow(boneFormulaNoise*bone.V, 2)
+	if sd := vals[ffmKey].SD; sd != nil {
+		variance += math.Pow(boneFormulaSlope**sd, 2)
+	}
+	sd := math.Sqrt(variance)
+	bone.SD = &sd
+	vals["bone_mass_kg"] = bone
 }
 
 // deriveLeanMass sets a day's lean mass to its fat-free mass minus its bone mass. A DEXA value of
-// the lean mass itself is kept. Without both inputs nothing is calculated.
+// the lean mass itself is kept. Without both inputs nothing is calculated. The lean mass has a
+// standard deviation only when the fat-free mass has one (the Kalman smoother), the two errors being
+// independent; the bone mass's alone would claim a certainty the lean mass does not have.
 func deriveLeanMass(vals map[string]Value) {
 	ffm, haveFFM := vals["fat_free_mass_kg"]
 	bone, haveBone := vals["bone_mass_kg"]
@@ -793,7 +847,10 @@ func deriveLeanMass(vals map[string]Value) {
 		return
 	}
 	lean := calculatedValue(ffm, ffm.V-bone.V)
-	lean.SD = ffm.SD // the bone mass is taken from the scans, as exact
+	if ffm.SD != nil && bone.SD != nil {
+		sd := math.Hypot(*ffm.SD, *bone.SD)
+		lean.SD = &sd
+	}
 	vals["lean_mass_kg"] = lean
 }
 
@@ -1049,7 +1106,11 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		est := DayEstimate{Date: d, Values: map[string]Value{}}
 		for _, f := range Fields {
 			if v, ok := dexaDay[d][f.Key]; ok && !sm.takes(d, f.Key) {
-				est.Values[f.Key] = Value{V: v, Origin: OriginDexa}
+				val := Value{V: v, Origin: OriginDexa}
+				if f.Key == "bone_mass_kg" {
+					val.SD = boneScanSD(v)
+				}
+				est.Values[f.Key] = val
 				continue
 			}
 			if f.Key == "bone_mass_kg" && len(boneDays) > 0 {
@@ -1074,6 +1135,9 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 				v = sm.ffmValue(v, d, w, haveW)
 			}
 			est.Values[f.Key] = v
+		}
+		if len(boneDays) == 0 {
+			boneFormulaSD(est.Values)
 		}
 		deriveFromFFM(est.Values)
 		deriveLeanMass(est.Values)

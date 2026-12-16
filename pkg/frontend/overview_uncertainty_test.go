@@ -44,6 +44,17 @@ func TestTheOverviewOffersTheUncertaintyOnlyWhenTheEstimatesHaveOne(t *testing.T
 	}
 }
 
+func TestTheOverviewOffersTheUncertaintyForAnSDOnTheBoneMassAlone(t *testing.T) {
+	ds := weightDays(10, rising)
+	for i := range ds {
+		ds[i].Values["bone_mass_kg"] = estimate.Value{V: 3, Origin: estimate.OriginHeld, SD: fp(0.03)}
+	}
+	ov := buildOverviewWith(estimate.Result{Days: ds}, 3, []string{"bone_mass_kg"}, "all", uncertaintyView{Chart: true})
+	if ov == nil || !ov.HasSD {
+		t.Errorf("a bone mass sd should offer the options: %+v", ov)
+	}
+}
+
 func TestTheTilesShowThePlusMinusUnlessTheUserHidesIt(t *testing.T) {
 	ds := sdDays(10, 0.5, nil)
 	on := buildOverviewWith(estimate.Result{Days: ds}, 3, nil, "all", uncertaintyView{Tiles: true})

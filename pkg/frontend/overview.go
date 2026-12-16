@@ -73,7 +73,7 @@ type overviewView struct {
 	ChartsAction string // where the graph picker posts
 	RangeKey     string // the range the picker returns to
 	MaxGraphs    int
-	// HasSD says the estimates carry a standard deviation (the Kalman smoother is on), so that the
+	// HasSD says the estimates carry a standard deviation (the bone mass always does), so that the
 	// uncertainty options are offered; SDChart and SDTiles are what the user chose to see.
 	HasSD             bool
 	SDChart, SDTiles  bool
