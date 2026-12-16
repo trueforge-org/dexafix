@@ -156,11 +156,11 @@ curl -s -H &quot;Authorization: Bearer $DEXAFIX_TOKEN&quot; \
 </code></pre>
 <h2 id="api-estimates-smoother">Estimates with the Kalman smoother</h2>
 <p>When the administrator turned on the <a href="/docs/developer/kalman-smoother">Kalman smoother</a>, <code>GET /users/{id}/estimates</code> adds
-three things. Without it none of them is sent, and nothing else about the answer changes.</p>
+three things (the bone mass's <code>sd</code> is not one of them: it is always there). Without it none of them is sent, and nothing else about the answer changes.</p>
 <ul>
-<li><strong><code>sd</code></strong> on a day's <code>fat_free_mass_kg</code>, <code>fat_mass_kg</code>, <code>fat_ratio_pct</code> and <code>lean_mass_kg</code>: the standard
+<li><strong><code>sd</code></strong> on a day's <code>bone_mass_kg</code> is always sent, with or without the smoother (see <a href="/docs/developer/estimation-details">the bone mass</a>); the rest of this list is only with the smoother. <code>sd</code> on a day's <code>fat_free_mass_kg</code>, <code>fat_mass_kg</code>, <code>fat_ratio_pct</code> and <code>lean_mass_kg</code>: the standard
 deviation of the value, in the unit of the value (points for the body fat %). About two days in three the true
-value is within one <code>sd</code> of <code>value</code>. Other values have none.</li>
+value is within one <code>sd</code> of <code>value</code>. Other values have none, and <code>lean_mass_kg</code> combines the fat-free mass's and the bone mass's.</li>
 <li><strong><code>scan</code></strong> on those four values on a day with a DEXA scan: what the scan itself said. The <code>value</code> is the
 model's best value for that day, which is near the scan but not the scan, and <code>origin</code> is still <code>dexa</code>. The
 weight, bone mass and the other values of the scan are the scan's own and have no <code>scan</code>.</li>

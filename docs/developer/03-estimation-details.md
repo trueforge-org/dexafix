@@ -115,6 +115,15 @@ field is handled on its own.
      `held`). The scale's bone value is ignored then. Without a scan that has bone mass, the scale's value is
      used as it is. Lean mass, LMI and the other values that use bone follow
      this value.
+   - The bone mass always has a standard deviation (`sd`), with or without the Kalman
+     smoother. With scans it is a scan's error (1 % of the value, the precision of a
+     whole-body scan) plus the drift of the true bone (1 % a year, as a random walk):
+     1 % on a scan day, a little more between two scans (the largest in the middle), and
+     growing with the square root of the days after the last scan or before the first. Without a
+     scan that has bone mass it is the formula's miss, 10 % of the value (an assumption, not yet
+     measured), plus, with the smoother, 0.046 times the fat-free mass's `sd`. The lean mass has an
+     `sd` only when the fat-free mass has one (the smoother), the square root of the sum of the
+     squares of the two.
    - Lean mass = fat-free mass - bone mass, calculated on every day with both.
      On a day missing either one there is no lean mass. A DEXA lean mass value
      on its own day is used as it is (origin `dexa`).
@@ -205,7 +214,9 @@ value (origin still `dexa`, the scan's own value in `scan`); the weight, bone
 mass and every other value of the scan stay the scan's. Steps 0 and 1 (outliers,
 covariates, the morning reading, the pairing with a scan's time), the weight, bone
 from the scans and the calculation of fat mass and body fat % from the fat-free
-mass and the weight are unchanged. The four values get a standard deviation (`sd`).
+mass and the weight are unchanged. The four values get a standard deviation (`sd`), and the lean mass's
+is the fat-free mass's and the bone mass's combined, as independent errors (the bone mass has its own `sd`
+with or without the smoother, see above).
 The setting is part of the estimates cache key. The model, the fitting, what it
 replaces and does not, the backtest and the limits are on [The Kalman
 smoother](11-kalman-smoother.md).

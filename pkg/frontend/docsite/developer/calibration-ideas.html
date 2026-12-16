@@ -502,6 +502,16 @@ scans, and the nearest scan's value before the first and after the last. The
 scale's bone value is used only for a user with no scan that has bone mass. Lean
 mass (fat-free mass − bone) follows fat-free mass one for one as a result. The
 rule is in <a href="/docs/developer/estimation-details">the estimation details</a>.</p>
+<p>The bone mass also has a standard deviation, with or without the smoother
+(<code>boneAt</code>, <code>boneFormulaSD</code>): a scan reads bone with a precision of about 1 %
+(<code>boneScanNoise</code>), true bone drifts by about 1 % a year as a random walk
+(<code>boneDrift</code>), so the band is 1 % on a scan day, wider between two scans and
+growing with the days since the last one. For a user with no scan that has bone
+mass, the scale's formula misses a person's real bone by an assumed 10 %
+(<code>boneFormulaNoise</code>); this is a guess, to be measured as the gap between the
+scale's bone and the scan's on scan days (a pooled number is fine here, since it
+is calibration, not the Withings model). The lean mass combines its error with
+the fat-free mass's only while the smoother is on.</p>
 <h3 id="calibration-idea-scan-error">6. The scan is a measurement, not the truth</h3>
 <p>Status: built into the Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a>, so
 only while that setting is on: a scan is an observation with an error of about one

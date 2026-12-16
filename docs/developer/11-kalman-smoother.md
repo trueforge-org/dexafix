@@ -42,7 +42,7 @@ on:
 | Straight line over days without a reading, the last value held up to today | **Replaced.** A day without a reading is predicted by the model, with a larger standard deviation. After the last reading the share is held, also with a growing one. The `origin` of a day (`measured`, `interpolated`, `held`) is unchanged |
 | Fat mass = weight − fat-free mass; body fat % = fat mass over weight | **Not replaced.** They follow from the smoothed fat-free mass and the weight series, so the three always add up |
 | A DEXA value on its own day wins | **Replaced for the fat-free mass, fat mass, body fat % and lean mass** on a scan day that has a reading series around it: the day shows the model's value, the origin stays `dexa`, and `scan` has the scan's own value. **Not replaced** for the weight, the bone mass, the visceral fat, the A/G ratio and every other field a scan has: they stay the scan's. A scan with no readings at all keeps winning too |
-| Bone mass from the scans, not the scale ([idea 5](08-calibration-ideas.md#calibration-idea-bone)) | **Not replaced** |
+| Bone mass from the scans, not the scale ([idea 5](08-calibration-ideas.md#calibration-idea-bone)) | **Not replaced.** It has its own `sd`, with or without the smoother |
 | The weight series, hydration, visceral fat index, pulse wave velocity | **Not replaced.** They are not calibrated by DEXA and are built as before |
 | BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. They have no `sd` |
 | [Ideas 3, 8, 10, 13 and 14](08-calibration-ideas.md) (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass) | **Not built, not replaced.** Idea 14 is another way to age a factor and is not combined with the smoother; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
@@ -205,8 +205,8 @@ Compute (in `estimate.go`) uses the smoother like this when `Options.Kalman` is 
    `mean × weight of the day`, with `sd × weight` as its standard deviation. A day for which the smoother
    has no share or the series no weight keeps the scale's value, uncorrected.
 4. The fat mass, body fat % and lean mass are derived as before. Their standard deviations are carried:
-   the fat mass has the same, the body fat % has `100 × sd` (in points), and the lean mass has the same as
-   the fat-free mass, since the bone mass is taken from the scans as exact. Other values have none.
+   the fat mass has the same, the body fat % has `100 × sd` (in points), and the lean mass has the fat-free mass's and the
+   bone mass's combined (the root of the sum of squares; the bone mass has its own, see [idea 5](08-calibration-ideas.md#calibration-idea-bone)). Other values have none.
 5. On a scan day the four values are the model's. They keep `origin: dexa`, and `scan` has what the scan
    said. `corrected` is set when at least one scan went into the model.
 
@@ -215,7 +215,7 @@ Compute (in `estimate.go`) uses the smoother like this when `Options.Kalman` is 
 The Estimates page draws the standard deviation as a band around each graph and as a ± on the tiles, and each
 user chooses whether to see either (`users.hide_sd_chart` and `users.hide_sd_tiles`, migration 11, saved by
 `POST /internal/v1/users/{id}/estimates/uncertainty`; both shown until hidden). The menu is offered only when the
-newest day has a standard deviation. On a scan day the chart marks the scan at the scan's own value
+newest day has a standard deviation (the bone mass's counts, so it is offered without the smoother too). On a scan day the chart marks the scan at the scan's own value
 (`scan`), not at the model's. The band is clipped to the plot. The Calibrations card still lists the factors, as
 information, and adds a line per scale with its bias against DEXA in points of body fat % and the noise of one
 reading. See [Estimates](../user/03-estimates.md#estimate-uncertainty).
@@ -223,7 +223,7 @@ reading. See [Estimates](../user/03-estimates.md#estimate-uncertainty).
 ### What the API returns
 
 `GET /api/v1/users/{id}/estimates` adds, only with the setting on: per value `sd` (kg, points for the body
-fat %, as the value) on the four values, `scan` on a scan day, and one `smoother` object with the number of
+fat %, as the value) on the four values (the bone mass has one always, setting or not), `scan` on a scan day, and one `smoother` object with the number of
 EM rounds, the scans used, the fitted drifts, and per group the readings, the noise, the bias on the last
 day and its standard deviation (all as shares: the bias of a scale that reads 2.7 points of body fat too low
 is +0.027). Without the setting nothing is added. See [the JSON API](02-json-api.md).

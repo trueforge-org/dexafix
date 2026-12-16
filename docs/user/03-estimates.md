@@ -142,7 +142,9 @@ The *Graphs* menu above the chart picks which estimated fields are drawn, up to 
 
 ### Uncertainty {#estimate-uncertainty}
 
-Only with the Kalman smoother: the estimates of the fat-free mass, fat mass, body fat % and lean mass come with a standard deviation, which is how far off the value is likely to be. About two days in three the true value is within one standard deviation of the estimate. It is smallest around a DEXA scan and grows the further a day is from one, and on days without a reading. It is **not** a promise: it assumes that the scale's error is a constant that drifts slowly, and it is too small when the scale's error depends on how much lean mass you have (see [the limits](../developer/11-kalman-smoother.md#kalman-limits)).
+The bone mass always comes with a standard deviation, and with the Kalman smoother so do the fat-free mass, fat mass, body fat % and lean mass. A standard deviation is how far off the value is likely to be. About two days in three the true value is within one standard deviation of the estimate. It is smallest around a DEXA scan and grows the further a day is from one, and on days without a reading. It is **not** a promise: it assumes that the scale's error is a constant that drifts slowly, and it is too small when the scale's error depends on how much lean mass you have (see [the limits](../developer/11-kalman-smoother.md#kalman-limits)).
+
+The bone mass of a day comes from your scans, so its band is about 1 % (the precision of a scan) on a scan day, a little wider between two scans and growing slowly after the last one, as real bone drifts. Before your first scan with bone mass, the value is the scale's guess, which can be about 10 % off, so the band is wide; one scan makes it narrow. Only what is modelled has a band: with the smoother off, the bone mass is the only value with one, and body fat % is still less certain than its absence suggests.
 
 The *Uncertainty* menu above the chart, which only appears when the estimates have a standard deviation, has two choices, both on until you turn them off and remembered per account:
 

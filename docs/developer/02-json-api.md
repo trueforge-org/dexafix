@@ -101,11 +101,11 @@ curl -s -H "Authorization: Bearer $DEXAFIX_TOKEN" \
 ## Estimates with the Kalman smoother {#api-estimates-smoother}
 
 When the administrator turned on the [Kalman smoother](11-kalman-smoother.md), `GET /users/{id}/estimates` adds
-three things. Without it none of them is sent, and nothing else about the answer changes.
+three things (the bone mass's `sd` is not one of them: it is always there). Without it none of them is sent, and nothing else about the answer changes.
 
-- **`sd`** on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
+- **`sd`** on a day's `bone_mass_kg` is always sent, with or without the smoother (see [the bone mass](03-estimation-details.md)); the rest of this list is only with the smoother. `sd` on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
   deviation of the value, in the unit of the value (points for the body fat %). About two days in three the true
-  value is within one `sd` of `value`. Other values have none.
+  value is within one `sd` of `value`. Other values have none, and `lean_mass_kg` combines the fat-free mass's and the bone mass's.
 - **`scan`** on those four values on a day with a DEXA scan: what the scan itself said. The `value` is the
   model's best value for that day, which is near the scan but not the scan, and `origin` is still `dexa`. The
   weight, bone mass and the other values of the scan are the scan's own and have no `scan`.
