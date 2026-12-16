@@ -115,6 +115,27 @@ var measureTypes = []MeasureType{
 	{303, "heart_pulse_meter_bpm", "Heart pulse (pulse oximeter)", "bpm", 0, 400, false},
 }
 
+// derivedTypes are the keys of values that do not come from getmeas but from other Withings calls
+// (the ECG list, the daily activity summary and the sleep summary), so they have no getmeas code
+// (Code is 0, and they are not in typeByCode). They are named and range-checked like the others.
+var derivedTypes = []MeasureType{
+	{0, "ecg_afib_class", "ECG classification (a code)", "", 0, 10, false},
+	{0, "ecg_heart_rate_bpm", "Heart rate during an ECG", "bpm", 0, 400, false},
+	{0, "activity_hr_average_bpm", "Heart rate, daily average", "bpm", 0, 400, false},
+	{0, "activity_hr_min_bpm", "Heart rate, daily minimum", "bpm", 0, 400, false},
+	{0, "activity_hr_max_bpm", "Heart rate, daily maximum", "bpm", 0, 400, false},
+	{0, "activity_hr_zone_0_s", "Time in heart rate zone 0 (light)", "s", 0, 86400, false},
+	{0, "activity_hr_zone_1_s", "Time in heart rate zone 1 (moderate)", "s", 0, 86400, false},
+	{0, "activity_hr_zone_2_s", "Time in heart rate zone 2 (intense)", "s", 0, 86400, false},
+	{0, "activity_hr_zone_3_s", "Time in heart rate zone 3 (maximal)", "s", 0, 86400, false},
+	{0, "sleep_hr_average_bpm", "Heart rate in sleep, average", "bpm", 0, 400, false},
+	{0, "sleep_hr_min_bpm", "Heart rate in sleep, minimum", "bpm", 0, 400, false},
+	{0, "sleep_hr_max_bpm", "Heart rate in sleep, maximum", "bpm", 0, 400, false},
+	{0, "sleep_rr_average", "Breathing rate in sleep, average", "br/min", 0, 200, false},
+	{0, "sleep_rr_min", "Breathing rate in sleep, minimum", "br/min", 0, 200, false},
+	{0, "sleep_rr_max", "Breathing rate in sleep, maximum", "br/min", 0, 200, false},
+}
+
 // SegmentPosition is a body position of Withings' "position" field, with the name it is kept under.
 type SegmentPosition struct {
 	Code  int
@@ -185,6 +206,25 @@ func init() {
 			}
 		}
 	}
+	for _, t := range derivedTypes {
+		typeByKey[t.Key] = t
+	}
+}
+
+// Withings' classification of an ECG (the afib field of a Heart v2 list entry, and the values of
+// the afib_result and afib_ppg_result types).
+var afibLabels = map[float64]string{0: "Negative", 1: "Positive", 2: "Inconclusive"}
+
+// AfibLabel is the text of the value of an atrial fibrillation key (afib_result, afib_ppg_result,
+// ecg_afib_class): "Negative", "Positive" or "Inconclusive". The value of any other key, and a code
+// Withings has not documented, is returned as a number.
+func AfibLabel(key string, v float64) string {
+	if key == "afib_result" || key == "afib_ppg_result" || key == "ecg_afib_class" {
+		if l, ok := afibLabels[v]; ok {
+			return l
+		}
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
 // segmentName is the key of a segmental type at a named position: fat_mass_trunk_kg.

@@ -110,7 +110,7 @@ func TestTheOtherPageLeavesOutWhatTheHeartAndGeneralPagesShow(t *testing.T) {
 	signup(t, ts, c, "alice")
 	at := time.Date(2026, 3, 1, 7, 0, 0, 0, time.UTC)
 	seedMeasurements(t, st, 1,
-		mAt("pwv", at, models.KindOther, map[string]float64{"pulse_wave_velocity_m_s": 7.31}),
+		mAt("pwv", at, models.KindOther, map[string]float64{"pulse_wave_velocity_m_s": 7.3125}),
 		mAt("ecg", at.Add(time.Hour), models.KindOther, map[string]float64{"qtc_interval": 412}),
 		mAt("spo2", at.Add(2*time.Hour), models.KindOther, map[string]float64{"spo2_pct": 96}),
 		mAt("nerve", at.Add(3*time.Hour), models.KindOther, map[string]float64{"nerve_health_score_feet": 88}),
@@ -128,13 +128,13 @@ func TestTheOtherPageLeavesOutWhatTheHeartAndGeneralPagesShow(t *testing.T) {
 			t.Errorf("the other page lacks %q", want)
 		}
 	}
-	for _, not := range []string{"7.31", "412", "96", "88"} {
+	for _, not := range []string{"7.3125", "412", "96", "88"} {
 		if strings.Contains(other, not) {
 			t.Errorf("the other page shows %q, which another page has", not)
 		}
 	}
 	_, heart := body(t, c, ts.URL+"/u/1/heart")
-	for _, want := range []string{"7.31", "412", "96"} {
+	for _, want := range []string{"7.3125", "412", "96"} {
 		if !strings.Contains(heart, want) {
 			t.Errorf("the heart page lacks %q", want)
 		}

@@ -53,8 +53,8 @@ func TestTheHeartAndGeneralPagesListAndDeleteTheirOwnersMeasurements(t *testing.
 		t.Error("the heart page shows a temperature or the weight")
 	}
 	// the weigh-in group with the pulse wave velocity belongs to the scale page: no Delete for it
-	if n := strings.Count(heart, "/delete"); n != 8 {
-		t.Errorf("the heart page has %d delete addresses, want 8 (two for each deletable row: 2 blood pressure, 1 ECG, 1 blood oxygen)", n)
+	if n := strings.Count(heart, "/delete"); n != 10 {
+		t.Errorf("the heart page has %d delete addresses, want 10 (two for each deletable row: 2 blood pressure, the same pulse again in Heart rate, 1 ECG, 1 blood oxygen)", n)
 	}
 	_, general := body(t, alice, ts.URL+"/u/1/general")
 	for _, want := range []string{"Temperature", "36.6", "33.25", "Nerve health", "88", `href="/u/1/heart"`} {
@@ -326,5 +326,23 @@ func TestTheChartRemembersItsGraphsApartFromTheColumnsAndDrawsPWV(t *testing.T) 
 	}
 	if strings.Contains(page, "<th>Body fat") || !strings.Contains(page, "<th>Weight") {
 		t.Error("the chart choice leaves the columns alone")
+	}
+}
+
+func TestTheHeartPageShowsAStandalonePulseSleepAndActivityRatesAndNamesTheAfibResult(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	at := time.Date(2026, 3, 2, 6, 0, 0, 0, time.UTC)
+	seedMeasurements(t, st, 1,
+		mAt("pulse", at, models.KindOther, map[string]float64{"heart_pulse_bpm": 58}),
+		mAt("sleep", at.Add(time.Hour), models.KindOther, map[string]float64{"sleep_hr_min_bpm": 47, "sleep_hr_average_bpm": 54, "sleep_rr_average": 14.5}),
+		mAt("day", at.Add(2*time.Hour), models.KindOther, map[string]float64{"activity_hr_average_bpm": 71, "activity_hr_zone_1_s": 1830}),
+		mAt("ecg", at.Add(3*time.Hour), models.KindOther, map[string]float64{"ecg_afib_class": 2, "ecg_heart_rate_bpm": 66, "afib_result": 1}),
+		mAt("vo2", at.Add(4*time.Hour), models.KindOther, map[string]float64{"vo2_max_ml_min_kg": 43.5}))
+	_, heart := body(t, alice, ts.URL+"/u/1/heart")
+	for _, want := range []string{"Heart rate", "58", "47", "54", "71", "1830", "Breathing rate in sleep", "14.5", "Fitness", "43.5", "Inconclusive", "Positive", "66"} {
+		if !strings.Contains(heart, want) {
+			t.Errorf("the heart page lacks %q", want)
+		}
 	}
 }

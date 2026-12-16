@@ -215,3 +215,39 @@ func TestEveryNamedPositionGivesOneKey(t *testing.T) {
 		}
 	}
 }
+
+func TestKeysFromOtherCallsAreNamedAndCheckedLikeTheRest(t *testing.T) {
+	for _, mt := range derivedTypes {
+		if mt.Code != 0 || mt.Label == "" || strings.HasPrefix(mt.Key, unknownTypePrefix) {
+			t.Errorf("derived type %q: %+v", mt.Key, mt)
+		}
+		if _, ok := MeasureTypeByCode(mt.Code); ok {
+			t.Errorf("%q has a getmeas code", mt.Key)
+		}
+		lo, hi, ok := MeasureRange(mt.Key)
+		if !ok || lo != mt.Min || hi != mt.Max || MeasureUnit(mt.Key) != mt.Unit || MeasureLabel(mt.Key) != mt.Label {
+			t.Errorf("%q: range %v %v %v, unit %q, label %q", mt.Key, lo, hi, ok, MeasureUnit(mt.Key), MeasureLabel(mt.Key))
+		}
+	}
+	if !ValidMeasureValue("sleep_hr_min_bpm", 48) || ValidMeasureValue("sleep_hr_min_bpm", 500) || ValidMeasureValue("activity_hr_zone_0_s", 90000) {
+		t.Error("the range of a derived key is not applied")
+	}
+	if MeasurementKind(map[string]float64{"sleep_hr_min_bpm": 48}) != KindOther {
+		t.Error("a derived value must not make a measurement a scale one")
+	}
+}
+
+func TestAfibLabelNamesTheCodesOfTheAfibKeysOnly(t *testing.T) {
+	for _, c := range []struct {
+		key  string
+		v    float64
+		want string
+	}{
+		{"afib_result", 0, "Negative"}, {"afib_ppg_result", 1, "Positive"}, {"ecg_afib_class", 2, "Inconclusive"},
+		{"afib_result", 7, "7"}, {"qrs_interval", 1, "1"}, {"ecg_afib_class", 0.5, "0.5"},
+	} {
+		if got := AfibLabel(c.key, c.v); got != c.want {
+			t.Errorf("AfibLabel(%q, %v) = %q, want %q", c.key, c.v, got, c.want)
+		}
+	}
+}

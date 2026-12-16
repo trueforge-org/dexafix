@@ -135,7 +135,7 @@ func validKind(kind string) bool {
 }
 
 // maxKeys is the most keys one list call may ask for.
-const maxKeys = 32
+const maxKeys = 64
 
 // scanFactor times the page size is the most rows a list by keys reads before it returns what it
 // has, so that a user with no matching measurement does not make it read the whole table.
