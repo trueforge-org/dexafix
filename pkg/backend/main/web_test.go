@@ -487,7 +487,7 @@ func TestWithingsFlow(t *testing.T) {
 	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, "Import last 2 days from Withings") || strings.Contains(b, "Connect Withings") {
 		t.Fatalf("expected import button:\n%s", b)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Import last 2 days") || !strings.Contains(b, "Sync all history") || !strings.Contains(b, "Disconnect Withings") || strings.Contains(b, "/integrations/withings/connect") {
+	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Import last 2 days") || !strings.Contains(b, "Sync all history") || !strings.Contains(b, "Disconnect Withings") || !strings.Contains(b, "Reconnect Withings") || !strings.Contains(b, "/integrations/withings/connect") {
 		t.Fatalf("expected import and disconnect in settings:\n%s", b)
 	}
 	// a manual reading on the first day must be protected from the bulk import
