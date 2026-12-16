@@ -115,3 +115,25 @@ func TestTheHeartRateOfADayIsDrawnAgainstTheTimeOfDayAndBreaksAtGaps(t *testing.
 		t.Error("a day that is not a date: a chart")
 	}
 }
+
+func TestAnEcgWhoseStripsAreRoundedUpDrawsNoEmptyStrip(t *testing.T) {
+	// At 0.3 Hz a strip holds 2 samples (1.5 rounded) though five seconds hold 1.5: the count of
+	// strips from the duration is then one more than the samples fill.
+	tr := buildECGTrace([]float64{1, 2, 3, 4, 5, 6}, 0.3)
+	if tr == nil || len(tr.Strips) != 3 {
+		t.Fatalf("trace: %+v", tr)
+	}
+}
+
+func TestTheChartRangeKeepsEveryPointWhenNoDaysAreAsked(t *testing.T) {
+	day := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	plots := []plot{{points: []chartPoint{{date: day.AddDate(0, 0, -100)}, {date: day}}}}
+	for _, days := range []int{0, -1} {
+		if got := inRange(plots, days); len(got[0].points) != 2 {
+			t.Errorf("%d days: %d points, want all", days, len(got[0].points))
+		}
+	}
+	if got := inRange(plots, 30); len(got[0].points) != 1 {
+		t.Errorf("30 days: %d points, want the newest only", len(got[0].points))
+	}
+}

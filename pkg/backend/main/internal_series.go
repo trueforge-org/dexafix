@@ -8,6 +8,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -111,11 +112,7 @@ func (s *Backend) internalHeartDay(w http.ResponseWriter, r *http.Request, u mod
 	}
 	out.Day = day
 	if day != "" && slices.Contains(days, day) {
-		start, err := time.ParseInLocation(dateLayout, day, userLocation(u.Timezone))
-		if err != nil {
-			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid day")
-			return
-		}
+		start := must.Value(time.ParseInLocation(dateLayout, day, userLocation(u.Timezone))) // day parsed above
 		// The series sits at the start of its day in the zone the import used; look around it.
 		near, _, err := s.body.Series(r.Context(), u, bodyapi.Page{Kind: models.SeriesHRIntraday, Since: start.Add(-14 * time.Hour), Until: start.Add(14 * time.Hour), Limit: 10})
 		if err != nil {
