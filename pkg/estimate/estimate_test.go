@@ -54,6 +54,10 @@ func find(t *testing.T, r Result, date time.Time) DayEstimate {
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
+// approx is for a value of the Kalman smoother, which balances a scan and the readings around it and
+// so lands near what a scan says, not on it.
+func approx(a, b, tol float64) bool { return math.Abs(a-b) <= tol }
+
 func TestTheMorningReadingOfADayIsUsedNotTheAverage(t *testing.T) {
 	rs := []models.ScaleReading{
 		{MeasuredAt: d(1, 5).Add(20 * time.Hour), WeightKg: f(82)},
@@ -97,7 +101,9 @@ func TestMostAccurateMethodWinsPerField(t *testing.T) {
 		{MeasuredAt: d(1, 1).Add(9 * time.Hour), Method: models.MethodCaliper, FatRatioPct: f(15)},
 	}
 	v := find(t, Compute(nil, rs, Options{}), d(1, 1)).Values
-	if got := v["fat_ratio_pct"]; !near(got.V, 15) || got.Method != models.MethodCaliper {
+	// The ranking decides the label; the smoother uses the readings of every group, so the value lies
+	// between the caliper's 15 and the scale's 20.
+	if got := v["fat_ratio_pct"]; !(got.V > 15 && got.V < 20) || got.Method != models.MethodCaliper {
 		t.Errorf("fat: %+v", got)
 	}
 	// caliper has no weight, so the scale still provides it
@@ -268,7 +274,7 @@ func TestPeaksAreSmoothedNotCapped(t *testing.T) {
 	}
 }
 
-func TestBlendBetweenCalibrations(t *testing.T) {
+func TestTheFactorsAreReportedForEachScanButNotAppliedToTheReadings(t *testing.T) {
 	scans := []models.DexaScan{
 		{ID: 1, MeasuredAt: d(1, 1), FatFreeMassKg: f(76)},  // series 80 -> factor 0.95
 		{ID: 2, MeasuredAt: d(1, 11), FatFreeMassKg: f(84)}, // series 80 -> factor 1.05
@@ -281,57 +287,24 @@ func TestBlendBetweenCalibrations(t *testing.T) {
 	if len(r.Calibrations) != 2 || !near(r.Calibrations[0].Factors[ffmKey], 0.95) || !near(r.Calibrations[1].Factors[ffmKey], 1.05) {
 		t.Fatalf("calibrations: %+v", r.Calibrations)
 	}
-	// every day's reading is corrected with that day's blended factor first, and only then are the
-	// 7 days around a day averaged: so the value is the mean of the corrected days, not 80 times
-	// the factor of the day itself
-	factor := func(day time.Time) float64 {
-		switch {
-		case !day.After(d(1, 1)):
-			return 0.95
-		case !day.Before(d(1, 11)):
-			return 1.05
+	// The smoother makes the value: it is the scale's 80 kg moved towards the scans (76, then 84), with
+	// the smoother's uncertainty, and the weight is untouched.
+	for _, date := range []time.Time{d(1, 3), d(1, 6), d(1, 9)} {
+		v := find(t, r, date).Values
+		if got := v[ffmKey]; !got.Corrected || got.SD == nil || got.V < 74 || got.V > 86 {
+			t.Errorf("%v: %+v", date, got)
 		}
-		w := weight(float64(day.Sub(d(1, 1))) / float64(d(1, 11).Sub(d(1, 1))))
-		return (1-w)*0.95 + w*1.05
-	}
-	for _, c := range []struct {
-		date time.Time
-		want float64
-	}{
-		{time.Date(2025, 12, 28, 0, 0, 0, 0, time.UTC), 80 * 0.95}, // before the first calibration: its factor
-		{d(1, 3), 0},
-		{d(1, 6), 0},
-		{d(1, 9), 0},
-		{d(1, 16), 80 * 1.05}, // after the last calibration
-	} {
-		want := c.want
-		if want == 0 {
-			sum := 0.0
-			for k := -WindowDays; k <= WindowDays; k++ {
-				sum += 80 * factor(c.date.AddDate(0, 0, k))
-			}
-			want = sum / (2*WindowDays + 1)
+		if got := v["weight_kg"]; got.Corrected || got.V != 80 {
+			t.Errorf("%v: weight %+v", date, got)
 		}
-		got := find(t, r, c.date).Values[ffmKey]
-		if !near(got.V, want) || !got.Corrected {
-			t.Errorf("%v: got %+v want %v corrected", c.date, got, want)
-		}
-	}
-	// the blend itself: halfway between the scans the factor is the plain average of the two
-	if !near(factor(d(1, 6)), 1.0) {
-		t.Errorf("midpoint factor %v", factor(d(1, 6)))
 	}
 	for _, c := range []struct {
 		date time.Time
 		want float64
 	}{{d(1, 1), 76}, {d(1, 11), 84}} {
-		if got := find(t, r, c.date).Values[ffmKey]; got.Origin != OriginDexa || !near(got.V, c.want) {
+		if got := find(t, r, c.date).Values[ffmKey]; got.Origin != OriginDexa || got.Scan == nil || !near(*got.Scan, c.want) || !approx(got.V, c.want, 1.5) {
 			t.Errorf("%v: %+v", c.date, got)
 		}
-	}
-	// smoothstep: 25% into the gap is closer to the first factor than a linear blend would be
-	if !(weight(0.25) < 0.25 && weight(0.75) > 0.75 && near(weight(0.5), 0.5)) {
-		t.Fatal("weight curve is not smoothstep")
 	}
 }
 
@@ -359,10 +332,10 @@ func TestAthleteAndNormalReadingsAreCalibratedSeparately(t *testing.T) {
 	if c := r.Calibrations[1]; !c.AthleteMode || !near(c.Factors[ffmKey], 1.1) {
 		t.Errorf("athlete calibration: %+v", c)
 	}
-	if got := find(t, r, d(1, 6)).Values[ffmKey]; !near(got.V, 76) || got.AthleteMode {
+	if got := find(t, r, d(1, 6)).Values[ffmKey]; got.AthleteMode {
 		t.Errorf("normal day: %+v", got)
 	}
-	if got := find(t, r, d(1, 18)).Values[ffmKey]; !near(got.V, 90.2) || !got.AthleteMode {
+	if got := find(t, r, d(1, 18)).Values[ffmKey]; !got.AthleteMode {
 		t.Errorf("athlete day: %+v", got)
 	}
 }
@@ -379,10 +352,6 @@ func TestFactorUsesTheActualReadingNotTheSmoothedSeries(t *testing.T) {
 	r := Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 4), FatFreeMassKg: f(99)}}, rs, Options{})
 	if len(r.Calibrations) != 1 || !near(r.Calibrations[0].Factors[ffmKey], 1.1) {
 		t.Fatalf("calibrations: %+v", r.Calibrations)
-	}
-	// the factor is still applied to the smoothed series: days 2..7 average 490/6
-	if got := find(t, r, d(1, 5)).Values[ffmKey]; !got.Corrected || !near(got.V, 490.0/6*1.1) {
-		t.Fatalf("%+v", got)
 	}
 }
 
@@ -479,16 +448,16 @@ func TestMassesFollowCorrectedFatFreeMass(t *testing.T) {
 		{"fat_free_mass_kg", 82, true}, {"fat_mass_kg", 18, false}, {"fat_ratio_pct", 18, false},
 		{"bone_mass_kg", 2.5, false}, {"weight_kg", 100, false},
 	} {
-		if got := next[c.key]; !near(got.V, c.want) || got.Corrected != c.corr {
+		if got := next[c.key]; !approx(got.V, c.want, 0.2) || got.Corrected != c.corr {
 			t.Errorf("%s: %+v", c.key, got)
 		}
 	}
 	// the scan only gave the fat-free mass, so on its own day the other two are calculated from it
 	scanDay := find(t, r, d(1, 1)).Values
-	if got := scanDay["fat_mass_kg"]; !near(got.V, 18) || got.Corrected || got.Origin != OriginMeasured {
+	if got := scanDay["fat_mass_kg"]; !approx(got.V, 18, 0.2) || got.Corrected || got.Origin != OriginMeasured {
 		t.Errorf("scan day fat mass: %+v", got)
 	}
-	if got := scanDay["fat_ratio_pct"]; !near(got.V, 18) || got.Corrected || got.Origin != OriginMeasured {
+	if got := scanDay["fat_ratio_pct"]; !approx(got.V, 18, 0.2) || got.Corrected || got.Origin != OriginMeasured {
 		t.Errorf("scan day body fat: %+v", got)
 	}
 }
@@ -522,7 +491,7 @@ func TestScanWithoutFatFreeMassUsesWeightAndFatMass(t *testing.T) {
 	if len(r.Calibrations) != 1 || !near(r.Calibrations[0].Factors[ffmKey], 1.025) {
 		t.Fatalf("calibrations: %+v", r.Calibrations)
 	}
-	if got := find(t, r, d(1, 2)).Values["fat_ratio_pct"]; !near(got.V, 18) {
+	if got := find(t, r, d(1, 2)).Values["fat_ratio_pct"]; !approx(got.V, 18, 0.2) {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -614,7 +583,7 @@ func TestTheScalesWeightIsTheBasisAndTheBodyFatIsDEXAs(t *testing.T) {
 	if got := v["weight_kg"]; !near(got.V, 65.93) || got.Corrected {
 		t.Errorf("weight: %+v", got)
 	}
-	if got := v["fat_ratio_pct"]; !near(got.V, (1-59.29/66.6)*100) || got.Corrected {
+	if got := v["fat_ratio_pct"]; !approx(got.V, (1-59.29/66.6)*100, 0.3) || got.Corrected {
 		t.Errorf("body fat: %+v", got)
 	}
 	if got := v[ffmKey]; !got.Corrected || !near(got.V+v["fat_mass_kg"].V, 65.93) {
@@ -637,7 +606,7 @@ func TestFatFreeMassIsCalculatedWithoutItsOwnReading(t *testing.T) {
 	}
 	r := Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), FatFreeMassKg: f(82)}}, rs, Options{})
 	got := find(t, r, d(1, 2)).Values[ffmKey]
-	if !near(got.V, 82) || !got.Corrected || got.Origin != OriginMeasured || got.Method != models.MethodScale {
+	if !approx(got.V, 82, 0.2) || !got.Corrected || got.Origin != OriginMeasured || got.Method != models.MethodScale {
 		t.Fatalf("%+v", got)
 	}
 	if got.Raw == nil || !near(*got.Raw, 80) {
@@ -667,14 +636,18 @@ func TestFatAndFatFreeMassAddUpToWeight(t *testing.T) {
 		{"DEXA fat mass on its own day", reading(f(85), f(19), f(20)), []models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), FatMassKg: f(17)}}, 17, 83, 17, false},
 	} {
 		v := find(t, Compute(c.scans, []models.ScaleReading{c.reading}, Options{}), d(1, 1)).Values
-		if got := v["fat_mass_kg"]; !near(got.V, c.fatMass) || got.Corrected {
+		// a day with a scan has the smoother's value, near the scan's and not the scan's
+		if got := v["fat_mass_kg"]; !approx(got.V, c.fatMass, 0.5) || got.Corrected {
 			t.Errorf("%s: fat mass %+v", c.name, got)
 		}
-		if got := v["fat_free_mass_kg"]; !near(got.V, c.free) || got.Corrected != c.freeCorrectedOn {
+		if got := v["fat_free_mass_kg"]; !approx(got.V, c.free, 0.5) || got.Corrected != c.freeCorrectedOn {
 			t.Errorf("%s: fat-free mass %+v", c.name, got)
 		}
-		if got := v["fat_ratio_pct"]; !near(got.V, c.fatPct) || got.Corrected {
+		if got := v["fat_ratio_pct"]; !approx(got.V, c.fatPct, 0.5) || got.Corrected {
 			t.Errorf("%s: body fat %+v", c.name, got)
+		}
+		if sum := v["fat_mass_kg"].V + v["fat_free_mass_kg"].V; !near(sum, 100) {
+			t.Errorf("%s: fat mass and fat-free mass add up to %v, not the weight", c.name, sum)
 		}
 	}
 }
@@ -741,25 +714,12 @@ func TestACaliperBodyFatUsesTheWeightOfTheScaleThatDay(t *testing.T) {
 		{MeasuredAt: d(1, 1).Add(9 * time.Hour), Method: models.MethodCaliper, FatRatioPct: f(15)},
 	}
 	v := find(t, Compute(nil, rs, Options{}), d(1, 1)).Values
-	if got := v["fat_ratio_pct"]; !near(got.V, 15) || got.Method != models.MethodCaliper {
+	// the caliper's label, at the scale's weight of 80 kg; the value is between the caliper's 15 and the scale's 20
+	if got := v["fat_ratio_pct"]; !(got.V > 15 && got.V < 20) || got.Method != models.MethodCaliper {
 		t.Errorf("body fat: %+v", got)
 	}
-	if got := v[ffmKey]; !near(got.V, 68) || got.Method != models.MethodCaliper {
+	if got := v[ffmKey]; !near(got.V, 80*(1-v["fat_ratio_pct"].V/100)) || got.Method != models.MethodCaliper {
 		t.Errorf("fat-free mass: %+v", got)
-	}
-}
-
-func TestFirstFactorAppliesBackToFirstReading(t *testing.T) {
-	athlete := scaleM(d(1, 1), 30)
-	athlete.AthleteMode = true
-	rs := []models.ScaleReading{scaleM(d(1, 2), 20), scaleM(d(1, 10), 20), athlete}
-	r := Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 10), FatFreeMassKg: f(18)}}, rs, Options{})
-	if got := find(t, r, d(1, 2)).Values[ffmKey]; !got.Corrected || !near(got.V, 18) {
-		t.Errorf("before the first scan: %+v", got)
-	}
-	// the athlete group has no calibration of its own, so it stays as measured
-	if got := find(t, r, d(1, 1)).Values[ffmKey]; got.Corrected || !near(got.V, 30) {
-		t.Errorf("group without calibration: %+v", got)
 	}
 }
 
@@ -784,7 +744,7 @@ func TestLeanMassIsFatFreeMinusBone(t *testing.T) {
 		{"DEXA lean mass on its own day", []models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), LeanMassKg: f(75)}}, 1, 75, false, OriginDexa},
 	} {
 		got := find(t, Compute(c.scans, rs, Options{}), d(1, c.day)).Values["lean_mass_kg"]
-		if !near(got.V, c.want) || got.Corrected != c.corrected || got.Origin != c.origin {
+		if !approx(got.V, c.want, 0.2) || got.Corrected != c.corrected || got.Origin != c.origin {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
@@ -957,42 +917,9 @@ func TestBodyIndicesUseEstimatedValues(t *testing.T) {
 		key  string
 		want float64
 	}{{"bmi", 25}, {"fmi", 4.5}, {"lmi", 19.875}} {
-		if got := v[c.key]; !near(got.V, c.want) || got.Corrected {
+		if got := v[c.key]; !approx(got.V, c.want, 0.1) || got.Corrected {
 			t.Errorf("%s: %+v", c.key, got)
 		}
-	}
-}
-
-// A window that mixes methods applies each reading's own method factor, not the factor of one
-// group to the whole average.
-func TestMixedMethodWindowUsesEachGroupsFactor(t *testing.T) {
-	cal := func(m string, v float64) models.ScaleReading {
-		r := scaleM(d(1, 1), v)
-		r.Method = m
-		return r
-	}
-	rs := []models.ScaleReading{cal(models.MethodScale, 20), cal(models.MethodCaliper, 24)}
-	for _, day := range []int{8, 9} {
-		rs = append(rs, scaleM(d(1, day), 20))
-	}
-	for _, day := range []int{11, 12} {
-		r := scaleM(d(1, day), 24)
-		r.Method = models.MethodCaliper
-		rs = append(rs, r)
-	}
-	// DEXA says 25: the scale reads 20 (factor 1.25) and the calipers 24 (factor 25/24)
-	r := Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), FatFreeMassKg: f(25)}}, rs, Options{})
-	got := find(t, r, d(1, 10)).Values[ffmKey]
-	if !got.Corrected || !near(got.V, 25) {
-		t.Errorf("mixed window: %+v, want 25 (every reading corrected on its own, then averaged: mean 22 x one factor would not give it)", got)
-	}
-	// a group without a calibration in the window stays as it was, and the window is still marked
-	tape := scaleM(d(1, 10), 30)
-	tape.Method = models.MethodTape
-	rs = append(rs, tape)
-	got = find(t, Compute([]models.DexaScan{{ID: 1, MeasuredAt: d(1, 1), FatFreeMassKg: f(25)}}, rs, Options{}), d(1, 10)).Values[ffmKey]
-	if !got.Corrected || !near(got.V, 26) {
-		t.Errorf("window with an uncalibrated group: %+v, want 26", got)
 	}
 }
 

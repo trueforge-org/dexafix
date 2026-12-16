@@ -186,11 +186,7 @@ func steadyWorld() ([]models.DexaScan, []models.ScaleReading) {
 
 func TestTheSmootherMovesTheScaleToDexaAndSaysHowSureItIs(t *testing.T) {
 	scans, rs := steadyWorld()
-	off := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	on := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
-	if off.Smoother != nil || off.Days[0].Values[ffmKey].SD != nil {
-		t.Fatalf("the smoother is off but left something: %+v", off.Smoother)
-	}
 	if on.Smoother == nil || on.Smoother.Scans != 1 || len(on.Smoother.Groups) != 1 {
 		t.Fatalf("smoother: %+v", on.Smoother)
 	}

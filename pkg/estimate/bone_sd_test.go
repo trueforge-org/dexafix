@@ -16,7 +16,7 @@ func boneWorld() ([]models.DexaScan, []models.ScaleReading) {
 	}, rs
 }
 
-func TestTheBoneMassFromScansHasAStandardDeviationEvenWithoutTheSmoother(t *testing.T) {
+func TestTheBoneMassFromScansHasAStandardDeviation(t *testing.T) {
 	scans, rs := boneWorld()
 	r := Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)})
 	day := func(n int) Value { return find(t, r, d(1, 1).AddDate(0, 0, n)).Values["bone_mass_kg"] }
@@ -52,12 +52,6 @@ func TestTheBoneMassFromScansHasAStandardDeviationEvenWithoutTheSmoother(t *test
 	if v := day(15); v.Origin != OriginHeld || !near(sd(15), want) {
 		t.Errorf("before the first scan: %+v, want sd %v", v, want)
 	}
-	// Without the smoother only the bone mass has one: lean mass would claim a certainty it lacks.
-	for _, k := range []string{ffmKey, "fat_mass_kg", "fat_ratio_pct", "lean_mass_kg"} {
-		if v := find(t, r, d(1, 1).AddDate(0, 0, 60)).Values[k]; v.SD != nil {
-			t.Errorf("%s has an sd without the smoother: %+v", k, v)
-		}
-	}
 }
 
 func TestTheLeanMassCombinesTheErrorsOfFatFreeMassAndBoneWithTheSmoother(t *testing.T) {
@@ -89,23 +83,17 @@ func TestTheScalesBoneMassHasAWideStandardDeviation(t *testing.T) {
 	scans, rs := scaleBoneWorld()
 	day := d(1, 1).AddDate(0, 0, 10)
 
-	off := find(t, Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)}), day).Values
-	bone := off["bone_mass_kg"]
-	if !near(bone.V, 3.7) || bone.SD == nil || !near(*bone.SD, 0.1*bone.V) {
-		t.Errorf("without a bone scan the sd is the formula's 10 %%: %+v", bone)
-	}
-	if off["lean_mass_kg"].SD != nil {
-		t.Errorf("lean mass has an sd without the smoother: %+v", off["lean_mass_kg"])
-	}
-
 	on := find(t, Compute(scans, rs, Options{Today: d(1, 1).AddDate(0, 0, 119)}), day).Values
 	ffm, bone, lean := on[ffmKey], on["bone_mass_kg"], on["lean_mass_kg"]
+	if !near(bone.V, 3.7) {
+		t.Errorf("without a bone scan the scale's bone mass is used: %+v", bone)
+	}
 	if ffm.SD == nil || bone.SD == nil || lean.SD == nil {
 		t.Fatalf("ffm %+v, bone %+v, lean %+v", ffm, bone, lean)
 	}
 	want := math.Hypot(0.1*bone.V, boneFormulaSlope**ffm.SD)
 	if !near(*bone.SD, want) || !(*bone.SD > 0.1*bone.V) {
-		t.Errorf("with the smoother the sd also carries the fat-free mass's: %v, want %v", *bone.SD, want)
+		t.Errorf("the sd also carries the fat-free mass's: %v, want %v", *bone.SD, want)
 	}
 	if want := math.Hypot(*ffm.SD, *bone.SD); !near(*lean.SD, want) {
 		t.Errorf("lean sd %v, want %v", *lean.SD, want)
