@@ -125,7 +125,7 @@ func TestTheHeartDayEndpointNamesTheDaysAndFindsTheSeriesOfTheDay(t *testing.T) 
 	// A neighbouring day stored in the evening before it lies inside the window that is
 	// searched around the day asked for, and is not the day.
 	if _, err := r.st.UpsertSeries(context.Background(), 2, []models.Series{{Source: "withings", Kind: models.SeriesHRIntraday, ExternalID: "2026-03-03",
-		MeasuredAt: time.Date(2026, 3, 2, 22, 0, 0, 0, time.UTC), Points: []models.SeriesPoint{{T: 1, V: 50}}}}); err != nil {
+		MeasuredAt: time.Date(2026, 3, 2, 6, 0, 0, 0, time.UTC), Points: []models.SeriesPoint{{T: 1, V: 50}}}}); err != nil {
 		t.Fatal(err)
 	}
 	d, err := r.api.HeartDayPage(ctx, 2, "2026-03-02")

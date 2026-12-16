@@ -24,3 +24,12 @@ func TestTheHeartPageAndTheEcgDeleteFailCleanly(t *testing.T) {
 		t.Errorf("the heart page without its series table: %d, want a server error", code)
 	}
 }
+
+func TestTheHeartPageFailsCleanlyWhenTheChartPointsCannotBeRead(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	breakTable(t, st, "measurements")
+	if code, _ := body(t, alice, ts.URL+"/u/1/heart"); code < 500 {
+		t.Errorf("the heart page without its measurements table: %d, want a server error", code)
+	}
+}
