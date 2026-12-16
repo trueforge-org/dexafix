@@ -381,10 +381,36 @@ func TestBacktestTimeCalibrationLosesAccuracyWhenTheErrorFollowsLeanMass(t *test
 			}
 		}
 	}
+	// The change (idea 12) sees the same thing: a scale error that follows the lean mass bends the
+	// change between two scans. Thresholds are about half of what 16 histories showed.
+	if d := results["bulk-then-cut"][-0.5].chgMAE - results["bulk-then-cut"][0].chgMAE; d < 0.08 {
+		t.Errorf("bulk-then-cut: a slope of -0.5 should cost the time method more than %.2f pp on the change between scans, it costs %.2f", 0.08, d)
+	}
+	if d := results["recomposition"][-0.5].chgMAE - results["recomposition"][0].chgMAE; d < 0.03 {
+		t.Errorf("recomposition: a slope of -0.5 should cost the time method more than %.2f pp on the change between scans, it costs %.2f", 0.03, d)
+	}
+	// Every measure exists, and the concordance is a correlation. With nothing changing there is no
+	// change larger than btMinChangePP, so the direction has nothing to be right about.
+	// (The Bland–Altman slope is logged only: with a truth that hardly moves it comes out the same for
+	// every slope, about +1 in recomposition and exactly +2 in the flat world, which is an artefact of
+	// regressing the difference on the mean of the two.)
+	for name, byslope := range results {
+		for slope, r := range byslope {
+			if len(r.chg) == 0 || math.IsNaN(r.chgMAE) || math.IsNaN(r.ccc) || r.ccc < -1 || r.ccc > 1 || math.IsNaN(r.ba.bias) || math.IsNaN(r.ba.slope) {
+				t.Errorf("%s, slope %+.2f: a change measure is missing: %s", name, slope, r.changeLine())
+			}
+			if flat := name == "flat"; math.IsNaN(r.sign) != flat {
+				t.Errorf("%s, slope %+.2f: the direction is right %v of the time, it should exist exactly when something changes", name, slope, r.sign)
+			}
+		}
+	}
 	for _, slope := range btSlopes {
 		// Sums run over a map, so equal results may differ in the last bits.
 		if a, b := results["flat"][0], results["flat"][slope]; math.Abs(a.fwd2-b.fwd2) > 1e-9 || math.Abs(a.fwd3-b.fwd3) > 1e-9 || math.Abs(a.loo-b.loo) > 1e-9 {
 			t.Errorf("flat: the slope should not matter when nothing changes: %+v against %+v", a, b)
+		}
+		if a, b := results["flat"][0], results["flat"][slope]; math.Abs(a.chgMAE-b.chgMAE) > 1e-9 || math.Abs(a.ccc-b.ccc) > 1e-9 || math.Abs(a.ba.bias-b.ba.bias) > 1e-9 || math.Abs(a.ba.slope-b.ba.slope) > 1e-6 {
+			t.Errorf("flat: the slope should not matter for the change measures either: %s against %s", a.changeLine(), b.changeLine())
 		}
 	}
 }
