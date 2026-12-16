@@ -1049,6 +1049,11 @@
           "title": "Calibration ideas",
           "toc": [
             {
+              "id": "calibration-ideas-summary",
+              "title": "The ideas at a glance",
+              "level": 2
+            },
+            {
               "id": "where-we-are",
               "title": "Where we are",
               "level": 2
@@ -1157,11 +1162,6 @@
               "id": "calibration-idea-ffm-fit",
               "title": "14. The factor as a function of fat-free mass",
               "level": 3
-            },
-            {
-              "id": "calibration-ideas-summary",
-              "title": "Summary",
-              "level": 2
             },
             {
               "id": "sources",

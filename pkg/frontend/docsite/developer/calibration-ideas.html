@@ -1,16 +1,152 @@
 <h1 id="calibration-ideas">Calibration ideas</h1>
-<p>Status: ideas, of which 1, 2, 5 and 9 (outliers by default, the rest as an
-administrator's setting), 7 (the Kalman smoother, an administrator's setting that
-includes 6) and the recording part of 11 are implemented, as each idea says. This page collects ways the calibration of scale readings against
-DEXA scans could be improved, with the research behind them. For how the app
-behaves today, see <a href="/docs/developer/estimation-details">Estimation details</a>. This page is only about correcting readings
+<p>This page collects ways the calibration of scale readings against DEXA scans
+could be improved, with the research behind them. Some of them are built, some
+only partly and some not at all; the table below says which, and each idea
+starts with its own status. For how the app behaves today, see <a href="/docs/developer/estimation-details">Estimation
+details</a>. This page is only about correcting readings
 with scans. How a Withings scale calculates its numbers, and when that changes,
 is a different subject with its own page: <a href="/docs/developer/withings-model-design">Withings model
 design</a>. Some ideas below use what that page finds,
 but the two are built and shown separately.</p>
+<h2 id="calibration-ideas-summary">The ideas at a glance</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Status</th>
+<th>Fixes</th>
+<th>Effort</th>
+<th>Needs</th>
+<th>Expected gain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#calibration-idea-pairing">1. Pair the scan with the nearest reading</a></td>
+<td>Implemented</td>
+<td>wrong pair</td>
+<td>small</td>
+<td>nothing new</td>
+<td>small, every user</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-standardise">2. Morning readings first</a></td>
+<td>Implemented</td>
+<td>noisy readings</td>
+<td>small</td>
+<td>nothing new</td>
+<td>small to medium</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-slope">3. Offset and slope</a></td>
+<td>Not implemented</td>
+<td>proportional bias</td>
+<td>medium</td>
+<td>2+ spread-out scans</td>
+<td>large during big changes</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-hydration">4. Hydration fraction</a></td>
+<td>Partly: one constant factor on the fat-free mass; no water-split form</td>
+<td>wrong water assumption</td>
+<td>medium</td>
+<td>water from the scale</td>
+<td>medium to large, consistent fields</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-bone">5. Bone from DEXA</a></td>
+<td>Implemented</td>
+<td>made-up bone value</td>
+<td>small</td>
+<td>1 scan</td>
+<td>small, steadier lean mass</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-scan-error">6. Scan as a measurement</a></td>
+<td>Implemented, as part of 7 (a setting)</td>
+<td>DEXA noise</td>
+<td>small to medium</td>
+<td>nothing new</td>
+<td>fewer spikes, honest changes</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-kalman">7. Kalman smoother</a></td>
+<td>Implemented as a setting, off by default; no Forbes prior</td>
+<td>most of the above</td>
+<td>large</td>
+<td>nothing new</td>
+<td>large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-forbes">8. Forbes prior</a></td>
+<td>Not implemented</td>
+<td>impedance noise</td>
+<td>medium, with 7</td>
+<td>weight series</td>
+<td>medium between scans</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-covariates">9. Error covariates</a></td>
+<td>Partly: outlier removal on by default; the regression is a setting, off by default</td>
+<td>odd readings</td>
+<td>medium</td>
+<td>many readings</td>
+<td>small to medium</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-population">10. Population priors</a></td>
+<td>Not implemented</td>
+<td>too few scans</td>
+<td>large</td>
+<td>several users, sex</td>
+<td>large for new users</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-scan-context">11. Scan context</a></td>
+<td>Partly: recorded and shown; no method uses it yet</td>
+<td>scanner changes</td>
+<td>small</td>
+<td>user input</td>
+<td>medium when a clinic changes</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-evaluation">12. Measure change</a></td>
+<td>Implemented, in the backtest</td>
+<td>blind spots of the backtest</td>
+<td>small</td>
+<td>nothing new</td>
+<td>decides the rest</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-vat">13. VAT from android fat</a></td>
+<td>Partly: the region fat mass estimate; no VAT estimate</td>
+<td>scans without VAT</td>
+<td>medium</td>
+<td>android mass, scans with VAT</td>
+<td>small, weak evidence</td>
+</tr>
+<tr>
+<td><a href="#calibration-idea-ffm-fit">14. Factor as a function of fat-free mass</a></td>
+<td>Not implemented</td>
+<td>calendar-only ageing, last factor held</td>
+<td>medium</td>
+<td>2 scans: linear path; 3+ scans: a fit</td>
+<td>medium to large during and after big changes, where scans differ in size</td>
+</tr>
+</tbody>
+</table></div>
+<p>A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
+2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
+form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8
+as parts of it. 9, 10 and 11 when there is enough data, and enough users, to
+support them.</p>
+<p>Every idea keeps the rules of today's calibration: stored readings are never
+changed, fields that DEXA does not measure are not corrected, and a method
+replaces the factor only when the backtest shows it does better.</p>
 <h2 id="where-we-are">Where we are</h2>
-<p>(This describes the calibration as it was before ideas 1, 2 and 9; they now
-change which reading is compared, see below.) A DEXA day records one factor for the fat-free mass per group: DEXA's
+<p>This describes the calibration without the optional Kalman smoother (idea 7).
+Ideas 1, 2 and 9 changed which readings it compares and uses: see their
+sections. A DEXA day records one factor for the fat-free mass per group: DEXA's
 fat-free share of the weight over the scale's own. It is blended between scans
 with a smoothstep curve, kept after the last scan, and applied to each daily
 reading before the 7-day rolling average and the straight-line filling; fat
@@ -36,8 +172,7 @@ skin temperature move bioimpedance, and the time of day is a proxy for most
 of them.</li>
 </ol>
 <p>The ideas below each attack one of these. They are roughly ordered from cheap to
-ambitious. The <a href="#calibration-ideas-summary">summary table</a> at the end compares
-them.</p>
+ambitious. The <a href="#calibration-ideas-summary">table at the top</a> compares them.</p>
 <h2 id="what-the-research-says">What the research says</h2>
 <h3 id="smart-scales-against-dexa">Smart scales against DEXA</h3>
 <ul>
@@ -170,6 +305,7 @@ give enough data within weeks.</li>
 per the backtest) and makes the calibration pair (idea 1) and the daily series
 speak about the same conditions.</p>
 <h3 id="calibration-idea-slope">3. A proportional correction: offset and slope</h3>
+<p>Status: not implemented. The Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a> has one bias per scale and group, not a slope.</p>
 <p>The literature's most consistent finding is proportional bias. With two or more
 scans that differ enough in body composition, fit</p>
 <pre><code class="language-text">DEXA = a + b × scale
@@ -306,6 +442,7 @@ and the backtest can compare it with the time method on the same worlds. It
 costs one pass over the history forward and one backward, which is no more than
 today.</p>
 <h3 id="calibration-idea-forbes">8. A prior on how weight change splits</h3>
+<p>Status: not implemented. The Kalman smoother has no Forbes prior yet.</p>
 <p>When a person gains or loses weight, how much of it is fat is not arbitrary.
 <strong>Forbes' rule</strong>, in the form used in the body weight models of Chow and Hall
 (2008), says that a small change of weight splits as</p>
@@ -345,6 +482,7 @@ day-to-day noise and flags readings taken under odd conditions. A reading far
 outside its prediction (a guest on the scale, a wrong user assignment) is
 down-weighted with a robust loss instead of being averaged in.</p>
 <h3 id="calibration-idea-population">10. Population priors for few scans</h3>
+<p>Status: not implemented.</p>
 <p>Most users will have zero, one or two scans. A slope (idea 3) or a hydration
 fraction (idea 4) cannot be fitted from that. But on a server with several
 users, the pairs of all of them can be pooled:</p>
@@ -434,6 +572,7 @@ change stays right every time. So the time method gets the direction of a large
 change right and the size less so, and that is what a better method has to
 improve.</p>
 <h3 id="calibration-idea-vat">13. Visceral fat from android fat</h3>
+<p>Status: partly. The android and gynoid fat mass estimate from the region share is built (below); an estimate of the visceral fat itself is not.</p>
 <p>Some DEXA machines report visceral fat (VAT) and some do not. A scan without it
 could get an estimate from the android region, which the scan always reports.
 The question is how good such an estimate can be.</p>
@@ -474,6 +613,7 @@ result would look more certain than it is. It becomes worth building when
 there are several scans with both VAT and android mass from the same scanner to
 fit on (as in idea 10, per user), or an adult validation of an equation turns up.</p>
 <h3 id="calibration-idea-ffm-fit">14. The factor as a function of fat-free mass</h3>
+<p>Status: not implemented: the method, its simulations and its scenarios are a proposal.</p>
 <p>Today each scan gives one factor, and a day gets a blend of the two scans
 around it by a smoothstep over <em>time</em>. That has two weak points. After the last
 scan, which is where every recent day lies, the factor is held as it was,
@@ -1045,126 +1185,6 @@ well as the ones of the simulation and of <code>errorLaw</code>.</p>
 and three scans or more) next to today's method in <code>methods</code>
 (<code>pkg/estimate/backtest_test.go</code>) and judge both with the change between scans
 of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
-<h2 id="calibration-ideas-summary">Summary</h2>
-<div class="scroll"><table>
-<thead>
-<tr>
-<th>Idea</th>
-<th>Fixes</th>
-<th>Effort</th>
-<th>Needs</th>
-<th>Expected gain</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><a href="#calibration-idea-pairing">1. Pair the scan with the nearest reading</a> (implemented)</td>
-<td>wrong pair</td>
-<td>small</td>
-<td>nothing new</td>
-<td>small, every user</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-standardise">2. Morning readings first</a> (implemented)</td>
-<td>noisy readings</td>
-<td>small</td>
-<td>nothing new</td>
-<td>small to medium</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-slope">3. Offset and slope</a></td>
-<td>proportional bias</td>
-<td>medium</td>
-<td>2+ spread-out scans</td>
-<td>large during big changes</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-hydration">4. Hydration fraction</a> (partly implemented)</td>
-<td>wrong water assumption</td>
-<td>medium</td>
-<td>water from the scale</td>
-<td>medium to large, consistent fields</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-bone">5. Bone from DEXA</a> (implemented)</td>
-<td>made-up bone value</td>
-<td>small</td>
-<td>1 scan</td>
-<td>small, steadier lean mass</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-scan-error">6. Scan as a measurement</a> (part of 7, a setting)</td>
-<td>DEXA noise</td>
-<td>small to medium</td>
-<td>nothing new</td>
-<td>fewer spikes, honest changes</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-kalman">7. Kalman smoother</a> (implemented, a setting; no Forbes prior)</td>
-<td>most of the above</td>
-<td>large</td>
-<td>nothing new</td>
-<td>large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-forbes">8. Forbes prior</a></td>
-<td>impedance noise</td>
-<td>medium, with 7</td>
-<td>weight series</td>
-<td>medium between scans</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-covariates">9. Error covariates</a> (outliers on; the regression is a setting)</td>
-<td>odd readings</td>
-<td>medium</td>
-<td>many readings</td>
-<td>small to medium</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-population">10. Population priors</a></td>
-<td>too few scans</td>
-<td>large</td>
-<td>several users, sex</td>
-<td>large for new users</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-scan-context">11. Scan context</a> (recorded; no method uses it yet)</td>
-<td>scanner changes</td>
-<td>small</td>
-<td>user input</td>
-<td>medium when a clinic changes</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-evaluation">12. Measure change</a> (implemented, with coverage)</td>
-<td>blind spots of the backtest</td>
-<td>small</td>
-<td>nothing new</td>
-<td>decides the rest</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-vat">13. VAT from android fat</a></td>
-<td>scans without VAT</td>
-<td>medium</td>
-<td>android mass, scans with VAT</td>
-<td>small, weak evidence</td>
-</tr>
-<tr>
-<td><a href="#calibration-idea-ffm-fit">14. Factor as a function of fat-free mass</a></td>
-<td>calendar-only ageing, last factor held</td>
-<td>medium</td>
-<td>2 scans: linear path; 3+ scans: a fit</td>
-<td>medium to large during and after big changes, where scans differ in size</td>
-</tr>
-</tbody>
-</table></div>
-<p>A sensible order: 12 first, so every idea is judged on the same numbers. Then 1,
-2 and 5, which are cheap and need nothing new. Then 14 (with 3 as its general
-form) or 4 as the first state-aware method in the backtest. Then 7, with 6 and 8
-as parts of it. 9, 10 and 11 when there is enough data, and enough users, to
-support them.</p>
-<p>Every idea keeps the rules of today's calibration: stored readings are never
-changed, fields that DEXA does not measure are not corrected, and a method
-replaces the factor only when the backtest shows it does better.</p>
 <h2 id="sources">Sources</h2>
 <p>Where only the abstract or a search summary could be read, the entry says so.
 Numbers from those should be checked against the full text before they are

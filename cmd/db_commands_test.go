@@ -71,7 +71,7 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00010_sex.sql") {
 		t.Fatalf("down without --yes: %v %q", err, errText)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "10" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "11" {
 		t.Fatalf("a refused rollback changed the schema: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
@@ -138,7 +138,7 @@ func TestDBMigrateRefusesADatabaseFromANewerRelease(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dsn := newDSN(t)
 			st := openForTests(t, dsn)
-			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (11, 1)"); err != nil {
+			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (12, 1)"); err != nil {
 				t.Fatal(err)
 			}
 			st.Close()
