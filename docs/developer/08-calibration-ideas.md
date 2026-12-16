@@ -442,6 +442,34 @@ disagree on the change. So the backtest should also report:
 This should come first, because it decides whether any of the other ideas is
 better than today.
 
+Implemented in `pkg/estimate/backtest_test.go` and `backtest_stats_test.go`,
+except the coverage, which waits for a method that gives bands:
+
+- **Change between scans.** For each scan with a scan on both sides, the scan
+  is left out and the method's change to each neighbour is compared with the
+  true change (`changePairs`). It reports the mean absolute error, Lin's
+  concordance and the share of changes larger than 0.5 pp whose direction the
+  method gets right. One history has only four changes, so the numbers of a
+  scenario pool the changes of all 16 histories. On real data the reference is
+  the change DEXA saw (`scanChangePairs`), which includes the noise of two
+  scans, and it needs at least three real scans.
+- **Bland–Altman** of the level after scan 2: bias, limits of agreement and the
+  slope of the difference against the mean. The slope is only logged. In a
+  world where the truth hardly moves it is about the same for every error law
+  (about +1 in the recomposition, exactly +2 when nothing changes), because the
+  difference is then regressed on a mean that is mostly the estimate itself.
+  Read it only where the truth has a wide range.
+- **Coverage** has its helper (`coverage`, tested on hand-made bands) and no
+  caller: nothing returns a band before ideas 6 and 7.
+
+What it shows for today's method, on the fake histories: a scale error that
+follows the lean mass costs little on the level but more on the change. At a
+slope of −0.5 the error of the change in the bulk and cut grows from 0.52 to
+0.69 pp, in the recomposition from 0.48 to 0.55 pp, while the direction of the
+change stays right every time. So the time method gets the direction of a large
+change right and the size less so, and that is what a better method has to
+improve.
+
 ### 13. Visceral fat from android fat {#calibration-idea-vat}
 
 Some DEXA machines report visceral fat (VAT) and some do not. A scan without it
@@ -823,7 +851,7 @@ of [idea 12](#calibration-idea-evaluation).
 | [9. Error covariates](#calibration-idea-covariates) (outliers on; the regression is a setting) | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | too few scans | large | several users, sex | large for new users |
 | [11. Scan context](#calibration-idea-scan-context) (recorded; no method uses it yet) | scanner changes | small | user input | medium when a clinic changes |
-| [12. Measure change](#calibration-idea-evaluation) | blind spots of the backtest | small | nothing new | decides the rest |
+| [12. Measure change](#calibration-idea-evaluation) (implemented; coverage waits for bands) | blind spots of the backtest | small | nothing new | decides the rest |
 | [13. VAT from android fat](#calibration-idea-vat) | scans without VAT | medium | android mass, scans with VAT | small, weak evidence |
 | [14. Factor as a function of fat-free mass](#calibration-idea-ffm-fit) | calendar-only ageing, last factor held | medium | 2 scans: linear path; 3+ scans: a fit | medium to large during and after big changes, where scans differ in size |
 

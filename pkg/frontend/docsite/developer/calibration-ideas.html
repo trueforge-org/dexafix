@@ -388,6 +388,33 @@ proportional bias that a mean error hides.</li>
 </ul>
 <p>This should come first, because it decides whether any of the other ideas is
 better than today.</p>
+<p>Implemented in <code>pkg/estimate/backtest_test.go</code> and <code>backtest_stats_test.go</code>,
+except the coverage, which waits for a method that gives bands:</p>
+<ul>
+<li><strong>Change between scans.</strong> For each scan with a scan on both sides, the scan
+is left out and the method's change to each neighbour is compared with the
+true change (<code>changePairs</code>). It reports the mean absolute error, Lin's
+concordance and the share of changes larger than 0.5 pp whose direction the
+method gets right. One history has only four changes, so the numbers of a
+scenario pool the changes of all 16 histories. On real data the reference is
+the change DEXA saw (<code>scanChangePairs</code>), which includes the noise of two
+scans, and it needs at least three real scans.</li>
+<li><strong>Bland–Altman</strong> of the level after scan 2: bias, limits of agreement and the
+slope of the difference against the mean. The slope is only logged. In a
+world where the truth hardly moves it is about the same for every error law
+(about +1 in the recomposition, exactly +2 when nothing changes), because the
+difference is then regressed on a mean that is mostly the estimate itself.
+Read it only where the truth has a wide range.</li>
+<li><strong>Coverage</strong> has its helper (<code>coverage</code>, tested on hand-made bands) and no
+caller: nothing returns a band before ideas 6 and 7.</li>
+</ul>
+<p>What it shows for today's method, on the fake histories: a scale error that
+follows the lean mass costs little on the level but more on the change. At a
+slope of −0.5 the error of the change in the bulk and cut grows from 0.52 to
+0.69 pp, in the recomposition from 0.48 to 0.55 pp, while the direction of the
+change stays right every time. So the time method gets the direction of a large
+change right and the size less so, and that is what a better method has to
+improve.</p>
 <h3 id="calibration-idea-vat">13. Visceral fat from android fat</h3>
 <p>Some DEXA machines report visceral fat (VAT) and some do not. A scan without it
 could get an estimate from the android region, which the scan always reports.
@@ -1090,7 +1117,7 @@ of <a href="#calibration-idea-evaluation">idea 12</a>.</p>
 <td>medium when a clinic changes</td>
 </tr>
 <tr>
-<td><a href="#calibration-idea-evaluation">12. Measure change</a></td>
+<td><a href="#calibration-idea-evaluation">12. Measure change</a> (implemented; coverage waits for bands)</td>
 <td>blind spots of the backtest</td>
 <td>small</td>
 <td>nothing new</td>
