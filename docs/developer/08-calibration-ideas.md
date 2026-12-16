@@ -492,8 +492,11 @@ Status: implemented in part. The robust loss is on by default as outlier
 removal (a reading far from its neighbours, in weight or fat-free share, is left
 out). The regression on the hour, the weekend and the water is an
 administrator's setting, off by default (see [Covariates](03-estimation-details.md#covariates));
-on the synthetic evening-bias world of the backtest it halves the error, and it
-has not been shown on real data. Of the list below, days since an athlete-mode
+on the synthetic evening-bias world of the backtest it halves the error. Next
+to the Kalman smoother (idea 7) it still helps there (0.18 to 0.10 pp) but less,
+and on one real export it is neutral to slightly better (leave-one-out error 0.58
+to 0.52 pp); see [Covariates next to the Kalman smoother](03-estimation-details.md#covariates-and-smoother).
+It moves the latest readings most when they were taken at midday, not in the morning. Of the list below, days since an athlete-mode
 change or a Withings era are not used: that would tie this page to the Withings
 model, which is a separate topic.
 

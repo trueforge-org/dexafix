@@ -854,6 +854,11 @@
               "level": 2
             },
             {
+              "id": "covariates-and-smoother",
+              "title": "Covariates next to the Kalman smoother",
+              "level": 3
+            },
+            {
               "id": "kalman-smoother",
               "title": "Kalman smoother",
               "level": 2
@@ -1462,6 +1467,7 @@
     "calibration-idea-vat": "developer/calibration-ideas",
     "calibration-ideas-summary": "developer/calibration-ideas",
     "covariates": "developer/estimation-details",
+    "covariates-and-smoother": "developer/estimation-details",
     "data-export": "user/accounts-and-sign-in",
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",

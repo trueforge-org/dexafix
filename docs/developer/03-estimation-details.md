@@ -199,6 +199,48 @@ of body fat too high, 40 % of days with an evening reading only, 3 % guests) the
 mean absolute error of the body fat % was 0.84 points with the defaults, 0.88
 with the outliers kept and 0.39 with the covariates.
 
+### Covariates next to the Kalman smoother {#covariates-and-smoother}
+
+The covariates run before the smoother (step 1 of `Compute`, then the smoother), so the two can be on
+together; the smoother then takes the moved readings as its observations. The smoother has no feature
+for the hour or the weekday: its model is one bias per scale group and one noise per group. So the
+question is whether the covariates still add something. `backtest_covariates_test.go` measures it
+(December 2026; run with `go test -v -run TestBacktestCovariates ./pkg/estimate`, with the export in the
+repository root for the real-data tests).
+
+| What | Time method | with covariates | Smoother | with covariates |
+| --- | --- | --- | --- | --- |
+| Evening-bias world (`backtest_day_test.go`), mean absolute error of body fat %, truth 20 | 0.84 | 0.39 | 0.18 | 0.10 |
+| One real export (992 readings, 2,134 stored measurements, extracellular water included), real readings with 3 to 4 fake scans, error after scan 2, pp | 0.72 | 0.68 | 0.29 | 0.27 |
+| the same, after scan 3 | 0.32 | 0.31 | 0.29 | 0.30 |
+| the same, leave one out | 0.83 | 0.81 | 0.58 | 0.52 |
+
+What this says:
+
+- The smoother already removes most of the evening bias of the synthetic world, so the covariates have
+  much less to correct (a gain of 0.08 pp, against 0.45 pp for the time method).
+- On the real export the covariates with the smoother are neutral to slightly better (at most 0.06 pp in
+  one of three columns, 0.01 pp worse in another); the fitted noise of the scale group falls from 0.417
+  to 0.384 pp, so they explain a small part of the real variance. One person's export is not enough to
+  call it better; it does show no harm.
+- **How far they move the estimate** (same export, 1,387 days, with minus without): the fat-free mass by
+  +0.025 kg on average with the smoother (range −0.13 to +0.23 kg) and by −0.024 kg without it (range
+  −0.18 to +0.18 kg); the body fat % by −0.034 pp and +0.040 pp. The weight never changes. The ranking
+  of the methods and the athlete default made no difference to these numbers.
+- **The latest days move more than the average.** With the smoother, the correction of the newest days
+  was +0.10 to +0.15 kg of fat-free mass and −0.13 to −0.19 pp of body fat, because the first readings
+  of those days were taken around noon, not in the morning. A reading at noon has a lower fat-free
+  share than the same body had at 07:00 (by what the fit learned); the covariates give it the share of
+  the reference morning reading. So with covariates a midday reading **raises** the fat-free mass and
+  **lowers** the body fat %, by design. If you see the opposite, or a larger shift, look at the hour
+  and weekday of the readings first.
+- Not covered: more than one person (the fit is per user and one export is one person), a scale with
+  extracellular water for every reading (here 301 of 992 have it) and readings of different scales on
+  the same day.
+
+Recommendation: keep the setting, off by default. It is not needed with the smoother for the level
+(the scans anchor it); it helps most for readings taken at other hours than the morning.
+
 ## Kalman smoother {#kalman-smoother}
 
 An administrator can turn on a different way to calibrate the fat-free mass

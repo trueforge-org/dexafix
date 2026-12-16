@@ -35,7 +35,7 @@ on:
 
 | Step or feature | With the smoother |
 | --- | --- |
-| Morning reading per day and group, pairing a scan with the nearest reading, outlier removal, covariates ([ideas 1, 2 and 9](08-calibration-ideas.md)) | **Not replaced.** They run first and decide which readings go in. The reading nearest to a scan's time is the scale observation of that day, as before |
+| Morning reading per day and group, pairing a scan with the nearest reading, outlier removal, covariates ([ideas 1, 2 and 9](08-calibration-ideas.md)) | **Not replaced.** They run first and decide which readings go in. The reading nearest to a scan's time is the scale observation of that day, as before. The covariates are still useful next to the smoother, but less so: see [Covariates next to the Kalman smoother](03-estimation-details.md#covariates-and-smoother) |
 | The most accurate group wins each day (the method ranking) | **Replaced for the value**, kept for the labels. The model uses the readings of *every* group, each with its own bias and noise. The ranking still decides the `method` and `athlete_mode` shown on a day |
 | The factor at each scan: DEXA's fat-free share over the scale's | **Replaced** by the bias of each group, a state that the scans estimate. Calibrations are still computed and returned (the Calibrations list), but only as information |
 | The smoothstep blend between two factors; the last factor held for ever | **Replaced.** The bias is a slow random walk: between scans it is the smoothed path between them, after the last scan it is held with an uncertainty that grows |
