@@ -190,7 +190,10 @@ and `other`; another value is a 400.
   undocumented ones, and is left out when it is larger than 16 KiB. `meta`, `device`, `timezone`
   and `attrib` are read from the whole group, so they are there when `raw` is not.
 - `(source, external_id)` is unique per user, so a repeated import replaces a measurement instead
-  of adding one.
+  of adding one. An id of the heart calls has a prefix: `ecg:<id>` (an ECG), `activity:<date>` (the
+  daily heart rate) and `sleep:<id>` (a night); their values are `ecg_afib_class` (0 negative, 1
+  positive, 2 inconclusive), `ecg_heart_rate_bpm`, `activity_hr_*`, `sleep_hr_*` and `sleep_rr_*`.
+  The ECG signals and the heart rate through a day are kept as series, which the API does not list.
 
 ## Import endpoint
 

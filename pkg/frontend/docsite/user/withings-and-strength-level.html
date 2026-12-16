@@ -27,16 +27,26 @@ age, ECG intervals, nerve health, extra- and intracellular water, segmental
 values, basal metabolic rate and metabolic age, blood pressure, temperature,
 SpO2, blood glucose and urine values. Every type Withings returns is kept,
 including ones it adds later and does not document; those appear under a
-generic key (see <a href="/docs/user/scans-and-readings#measurements">Measurements</a>). ECG
-waveforms and activity and sleep data are not imported: they are not single
-measurements and come from other parts of the Withings API. The list of your
-devices needs the permission <code>user.info</code> besides <code>user.metrics</code>. An account linked
-before that works as it did and gets no device list until it is linked again.
+generic key (see <a href="/docs/user/scans-and-readings#measurements">Measurements</a>). Heart
+data from other parts of the Withings API is imported too: your ECG recordings
+(the result, the heart rate and the signal), the heart rate of each day and each
+night, your breathing rate in sleep and the heart rate through the day. They
+are shown on the <a href="/docs/user/scans-and-readings#heart-page">Heart</a> and General pages.
+Steps, workouts and the rest of activity and sleep are not imported. The list of
+your devices needs the permission <code>user.info</code>, and the daily and sleep heart
+rate and the heart rate through the day need <code>user.activity</code>, besides
+<code>user.metrics</code>. An account linked before a permission was asked for works as it
+did and gets what that permission gives only when it is linked again: Settings
+then says so, and <strong>Reconnect Withings</strong> sends you through Withings once more
+without losing anything.
 Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your <a href="/docs/user/using-the-app#time-zone">time zone</a>.</p>
 <p>To get measurements for the time before this was added, run <strong>Import from
 Withings</strong> once more: it fetches the whole history again.</p>
+<p><strong>Reconnect Withings</strong> (Settings, while connected) sends you through Withings'
+consent again and replaces the stored tokens, for example to give the
+permissions that were added later. Everything imported stays.</p>
 <p><strong>Disconnect Withings</strong> forgets your tokens. Imported readings are kept.</p>
 <h3 id="bulk-import">Bulk import</h3>
 <p><strong>Import from Withings</strong> fetches the whole history. Each day is handled by what

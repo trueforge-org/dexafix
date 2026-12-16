@@ -166,6 +166,17 @@ reaches every worker without a restart. Per kind of job (for example
   breaker. It turns the whole kind off until an administrator resumes it.
 - Provider options, such as the pause between two writes to Strength Level.
 
+### Withings import options {#withings-options}
+
+The Withings import kind has three options. They only matter for the heart data, which needs the
+permission `user.activity` for all but the ECG:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| Pause between two Withings calls for heart data | 300 ms | waited between the calls of the ECG signals, the daily and sleep summaries and the days of heart rate |
+| ECG signals fetched per import | 100 | the signal of an ECG is fetched once, newest first; a long history takes several imports, and `0` fetches no signals |
+| Days of heart rate through the day fetched per import | 90 | one call per day, counted back from the end of the period; `0` turns it off. A larger number makes the first import longer, so raise the time limit of the kind with it |
+
 Global settings: the **priority of new accounts** (1 to 100) and how many days
 finished jobs are kept. An administrator can set the priority of each account
 on the Users page. The Workers page also lists the running workers, with the version

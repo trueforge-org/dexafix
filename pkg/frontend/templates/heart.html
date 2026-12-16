@@ -2,10 +2,10 @@
 <div class="page-head"><h1>Heart and circulation {{help "heart-page"}}</h1></div>
 <p><small>Times are in {{.Timezone}}.</small></p>
 <div id="sections-data">
-<div class="pills" role="group" aria-label="Time range of the graphs" hx-target="#sections-data" hx-select="#sections-data" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+<div class="pills" role="group" aria-label="Time range of the graphs" hx-target="#sections-data" hx-select="#sections-data" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}{{help "heart-graphs"}}</div>
 {{range .Sections}}{{template "sectiontable" .}}{{end}}
 <section class="card flush" id="ecg-recordings">
-  <div class="card-head"><h2>ECG recordings</h2></div>
+  <div class="card-head"><h2>ECG recordings {{help "heart-ecg"}}</h2></div>
   {{if .ECGs}}
   <div class="scroll"><table>
     <thead><tr><th>Date</th><th>Result</th><th>Heart rate</th><th>Length</th><th></th></tr></thead>
@@ -25,7 +25,7 @@
 </section>
 {{with .HeartDay}}
 <section class="card" id="heart-day">
-  <div class="card-head"><h2>Continuous heart rate</h2></div>
+  <div class="card-head"><h2>Continuous heart rate {{help "heart-day"}}</h2></div>
   {{if .HasDays}}
   <form method="get" action="" class="day-picker">
     <input type="hidden" name="range" value="{{.RangeKey}}">

@@ -1,6 +1,6 @@
 {{define "content"}}
 {{with .ECG}}
-<div class="page-head"><h1>ECG {{.When}}</h1></div>
+<div class="page-head"><h1>ECG {{.When}} {{help "heart-ecg"}}</h1></div>
 <p><small>Times are in {{$.Timezone}}. <a href="/u/{{$.User.ID}}/heart#ecg-recordings">Back to the heart page</a></small></p>
 <section class="card">
   <dl class="facts">

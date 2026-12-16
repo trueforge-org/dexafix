@@ -582,6 +582,11 @@
               "level": 2
             },
             {
+              "id": "withings-options",
+              "title": "Withings import options",
+              "level": 3
+            },
+            {
               "id": "when-nothing-happens",
               "title": "When nothing happens",
               "level": 2
@@ -1519,6 +1524,9 @@
     "estimate-uncertainty": "user/estimates",
     "forbes-prior": "developer/estimation-details",
     "general-page": "user/scans-and-readings",
+    "heart-day": "user/scans-and-readings",
+    "heart-ecg": "user/scans-and-readings",
+    "heart-graphs": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
     "how-estimates-work": "user/estimates",
@@ -1569,6 +1577,7 @@
     "withings-import": "user/withings-and-strength-level",
     "withings-model-admin-view": "developer/withings-model-design",
     "withings-model-page": "admin/the-admin-page",
+    "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page"
   }
 }

@@ -44,10 +44,45 @@ Withings promises. Counts below are from that export.</li>
 <td>the devices linked to the account</td>
 <td>extra as well; see <a href="#devices">Devices</a></td>
 </tr>
+<tr>
+<td><code>POST /v2/heart</code> <code>action=list</code></td>
+<td>the ECG list: classification (<code>ecg.afib</code>: 0 negative, 1 positive, 2 inconclusive) and heart rate of each recording</td>
+<td>extra; paged with <code>offset</code> while <code>more</code> is set; kept as measurements with the external id <code>ecg:&lt;signalid&gt;</code></td>
+</tr>
+<tr>
+<td><code>POST /v2/heart</code> <code>action=get</code> <code>signalid=&lt;id&gt;</code></td>
+<td>the signal of one ECG (<code>signal</code>, <code>sampling_frequency</code>, <code>wearposition</code>)</td>
+<td>extra; only for ids the backend does not hold yet (<code>known_series</code> of the job), newest first, at most the option <code>max_ecg_signals</code> per import; a signal of more than 20,000 samples is skipped. Kept as a series</td>
+</tr>
+<tr>
+<td><code>POST /v2/measure</code> <code>action=getactivity</code> <code>data_fields=hr_average,hr_min,hr_max,hr_zone_0..3</code></td>
+<td>the daily heart rate summary</td>
+<td>extra; needs the scope <code>user.activity</code>; spans of 190 days; kept as measurements with the external id <code>activity:&lt;date&gt;</code>, dated 12:00 of that day</td>
+</tr>
+<tr>
+<td><code>POST /v2/sleep</code> <code>action=getsummary</code> <code>data_fields=hr_average,hr_min,hr_max,rr_average,rr_min,rr_max</code></td>
+<td>heart and breathing rate of each night</td>
+<td>extra; needs <code>user.activity</code>; spans of 190 days; kept as measurements with the external id <code>sleep:&lt;id&gt;</code>, dated at the end of the night</td>
+</tr>
+<tr>
+<td><code>POST /v2/measure</code> <code>action=getintradayactivity</code> <code>data_fields=heart_rate</code></td>
+<td>the heart rate through a day</td>
+<td>extra; needs <code>user.activity</code>; one call per calendar day (Withings allows 24 hours), at most the option <code>intraday_days</code> back from the end of the period; kept as a series per day (at most 2,000 points, averaged in equal groups when there are more)</td>
+</tr>
 </tbody>
 </table></div>
-<p>Not fetched, on purpose: ECG recordings and other waveforms (Heart v2), activity and sleep. They are
-not scale data, and the ECG signal is large.</p>
+<p>These five calls were written from Withings' API reference and tested against a fake server only:
+they have not been run against a real account, so field names and limits are as the reference says,
+not as observed.</p>
+<p>The scope asked for is <code>user.metrics,user.info,user.activity</code>. The scope Withings reports with the
+tokens is kept with the connection. A connection made before <code>user.activity</code> was asked for, or one
+stored before the scope was kept (it is renewed once to learn it), skips the three calls that need
+it; the settings page then offers <strong>Reconnect Withings</strong>.</p>
+<p>Each extra is its own family of measurements: <code>meas</code> (the <code>getmeas</code> groups, no colon in the external
+id), <code>ecg</code>, <code>activity</code> and <code>sleep</code>. An import says which families it fetched in full, and a day
+import removes a stored measurement that Withings no longer returns only when its family is among
+them, so a call that failed never costs stored data.</p>
+<p>Not fetched, on purpose: steps, calories, workouts and the other activity and sleep fields.</p>
 <h2 id="a-measure-group">A measure group</h2>
 <p><code>getmeas</code> returns groups (<code>measuregrps</code>). One weigh-in is one group; a blood pressure reading is one
 group; the Body Scan sends its vascular values (pulse wave velocity, vascular age) as a group of

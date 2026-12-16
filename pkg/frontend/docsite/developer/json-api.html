@@ -241,7 +241,10 @@ carries <code>device</code> and the <code>meta</code> of its weight too.</li>
 undocumented ones, and is left out when it is larger than 16 KiB. <code>meta</code>, <code>device</code>, <code>timezone</code>
 and <code>attrib</code> are read from the whole group, so they are there when <code>raw</code> is not.</li>
 <li><code>(source, external_id)</code> is unique per user, so a repeated import replaces a measurement instead
-of adding one.</li>
+of adding one. An id of the heart calls has a prefix: <code>ecg:&lt;id&gt;</code> (an ECG), <code>activity:&lt;date&gt;</code> (the
+daily heart rate) and <code>sleep:&lt;id&gt;</code> (a night); their values are <code>ecg_afib_class</code> (0 negative, 1
+positive, 2 inconclusive), <code>ecg_heart_rate_bpm</code>, <code>activity_hr_*</code>, <code>sleep_hr_*</code> and <code>sleep_rr_*</code>.
+The ECG signals and the heart rate through a day are kept as series, which the API does not list.</li>
 </ul>
 <h2 id="import-endpoint">Import endpoint</h2>
 <pre><code class="language-bash">curl -s -X POST -H &quot;Authorization: Bearer $DEXAFIX_TOKEN&quot; \

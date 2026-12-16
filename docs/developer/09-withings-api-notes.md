@@ -24,9 +24,27 @@ model](07-withings-model-design.md) (which algorithm calculated a value, and on 
 | `POST /measure` `action=getmeas` `category=1` | every real measurement | no `meastype` filter, so every single-value type Withings has is returned; paged with `offset` while `more` is set; `category=2` (goals) is never asked for |
 | `POST /measure` `action=getmeas` `category=1` `meastypes=229` | the raw skin conductance of the Body Scan | a second request in the same period, merged into the groups of the first by `grpid`. It is extra: when it fails the import goes on without it |
 | `POST /v2/user` `action=getdevice` | the devices linked to the account | extra as well; see [Devices](#devices) |
+| `POST /v2/heart` `action=list` | the ECG list: classification (`ecg.afib`: 0 negative, 1 positive, 2 inconclusive) and heart rate of each recording | extra; paged with `offset` while `more` is set; kept as measurements with the external id `ecg:<signalid>` |
+| `POST /v2/heart` `action=get` `signalid=<id>` | the signal of one ECG (`signal`, `sampling_frequency`, `wearposition`) | extra; only for ids the backend does not hold yet (`known_series` of the job), newest first, at most the option `max_ecg_signals` per import; a signal of more than 20,000 samples is skipped. Kept as a series |
+| `POST /v2/measure` `action=getactivity` `data_fields=hr_average,hr_min,hr_max,hr_zone_0..3` | the daily heart rate summary | extra; needs the scope `user.activity`; spans of 190 days; kept as measurements with the external id `activity:<date>`, dated 12:00 of that day |
+| `POST /v2/sleep` `action=getsummary` `data_fields=hr_average,hr_min,hr_max,rr_average,rr_min,rr_max` | heart and breathing rate of each night | extra; needs `user.activity`; spans of 190 days; kept as measurements with the external id `sleep:<id>`, dated at the end of the night |
+| `POST /v2/measure` `action=getintradayactivity` `data_fields=heart_rate` | the heart rate through a day | extra; needs `user.activity`; one call per calendar day (Withings allows 24 hours), at most the option `intraday_days` back from the end of the period; kept as a series per day (at most 2,000 points, averaged in equal groups when there are more) |
 
-Not fetched, on purpose: ECG recordings and other waveforms (Heart v2), activity and sleep. They are
-not scale data, and the ECG signal is large.
+These five calls were written from Withings' API reference and tested against a fake server only:
+they have not been run against a real account, so field names and limits are as the reference says,
+not as observed.
+
+The scope asked for is `user.metrics,user.info,user.activity`. The scope Withings reports with the
+tokens is kept with the connection. A connection made before `user.activity` was asked for, or one
+stored before the scope was kept (it is renewed once to learn it), skips the three calls that need
+it; the settings page then offers **Reconnect Withings**.
+
+Each extra is its own family of measurements: `meas` (the `getmeas` groups, no colon in the external
+id), `ecg`, `activity` and `sleep`. An import says which families it fetched in full, and a day
+import removes a stored measurement that Withings no longer returns only when its family is among
+them, so a call that failed never costs stored data.
+
+Not fetched, on purpose: steps, calories, workouts and the other activity and sleep fields.
 
 ## A measure group
 

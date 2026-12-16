@@ -90,6 +90,11 @@ The values are in real units under fixed keys:
 | --- | --- |
 | `systolic_bp_mmhg`, `diastolic_bp_mmhg` | mmHg |
 | `heart_pulse_bpm` | bpm |
+| `ecg_afib_class` (0 negative, 1 positive, 2 inconclusive), `ecg_heart_rate_bpm` | the ECG result, without a unit; bpm |
+| `activity_hr_average_bpm`, `activity_hr_min_bpm`, `activity_hr_max_bpm` | bpm, per day |
+| `activity_hr_zone_0_s` to `activity_hr_zone_3_s` | seconds in each heart rate zone, per day |
+| `sleep_hr_average_bpm`, `sleep_hr_min_bpm`, `sleep_hr_max_bpm` | bpm, per night |
+| `sleep_rr_average`, `sleep_rr_min`, `sleep_rr_max` | breaths per minute, per night |
 | `temperature_c`, `body_temperature_c`, `skin_temperature_c` | °C |
 | `pulse_wave_velocity_m_s` | m/s |
 | `vo2_max_ml_min_kg` | ml/min/kg |
@@ -109,24 +114,57 @@ The body composition keys of the scale readings (`weight_kg`, `fat_ratio_pct`, .
 
 ### Heart {#heart-page}
 
-Page: `/u/{id}/heart`. Several lists, one card each, newest first, 100 per page with **Older** and **Newer** links. A list holds every measurement that has one of its values, whatever kind the measurement is, so a value that arrives together with a weigh-in (pulse wave velocity) is listed here too. The times are in your [time zone](01-using-the-app.md#time-zone).
+Page: `/u/{id}/heart`. One card for each kind of value, newest first, 100 per page with **Older** and **Newer** links. A list holds every measurement that has one of its values, whatever kind the measurement is, so a value that arrives together with a weigh-in (pulse wave velocity, the pulse) is listed here too. The times are in your [time zone](01-using-the-app.md#time-zone).
 
 | List | Values |
 | --- | --- |
 | Blood pressure | systolic and diastolic pressure (mmHg) and the pulse measured with them (bpm) |
+| Heart rate | the pulse of a weigh-in or a watch (bpm); the pulse of a blood pressure reading is in its own list above |
+| Heart rate through the day | the average, lowest and highest heart rate of each day (bpm) and the seconds in each of the four heart rate zones |
+| Heart rate in sleep | the average, lowest and highest heart rate of each night (bpm) |
 | Pulse wave velocity | pulse wave velocity (m/s) and vascular age |
-| ECG and atrial fibrillation | the AFib results (codes as Withings sends them) and the QRS, PR, QT and QTc intervals |
+| ECG and atrial fibrillation | the AFib results (negative, positive or inconclusive), the heart rate during an ECG and the QRS, PR, QT and QTc intervals |
 | Blood oxygen | SpO2 (%), SpO2 from a pulse oximeter (%) and the oximeter's pulse (bpm) |
+| Fitness | VO2 max (ml/min/kg) |
+
+Heart rate through the day and in sleep need Withings' `user.activity` permission. If Settings says
+that Withings was connected before heart data was asked for, use **Reconnect Withings** there; nothing
+you imported is lost.
 
 **Delete** removes one entry and cannot be undone; a later import of the same day brings it back. A value that came with a weigh-in has no **Delete** here: it belongs to the [scale](#scale-page) reading and goes with it. The old address `/u/{id}/blood-pressure` moves to this page.
 
+#### Graphs {#heart-graphs}
+
+Each card starts with a graph for each metric in it (blood pressure with its two values, the
+pulse, the heart rate through the day and in sleep, the time in the heart rate zones, pulse wave
+velocity, vascular age, the ECG heart rate and intervals, blood oxygen, VO2 max). A graph shows the
+mean of each day with a point at each day that has a value, and joins days that are at most two weeks
+apart. Hover over a point for its value. The links **30d**, **90d**, **1y** and **All** at the top
+set the range of all the graphs, counted back from the newest value of each. A metric with values on
+fewer than two days has no graph. The AFib result is a category and has none.
+
+#### ECG recordings {#heart-ecg}
+
+Below the lists, **ECG recordings** lists every recording with its result, heart rate and length.
+**View trace** draws it the way an ECG is printed: strips of five seconds, on a grid whose large box
+is 0.2 seconds. The height is scaled to the recording, so the boxes tell time only, not millivolts.
+**Delete** removes one recording; a later import fetches it again.
+
+#### Continuous heart rate {#heart-day}
+
+The last card draws the heart rate through one day against the time of day, the newest day with data
+first. Use **Previous day**, **Next day** or the date field to look at another day. How many days
+back an import fetches is an administrator's setting
+([workers](../admin/07-workers.md#withings-options)).
+
 ### General {#general-page}
 
-Page: `/u/{id}/general`. Works like the Heart page, with two lists:
+Page: `/u/{id}/general`. Works like the Heart page, with graphs above its lists:
 
 | List | Values |
 | --- | --- |
 | Temperature | body temperature, skin temperature and the other temperature Withings reports, in °C |
+| Breathing rate in sleep | the average, lowest and highest breathing rate of each night (breaths per minute) |
 | Nerve health | the nerve health scores of the left foot, the right foot and both feet, the nerve response score and the electrochemical skin conductance, as Withings reports them, without a unit |
 
 The old address `/u/{id}/temperature` moves to this page.
@@ -135,8 +173,8 @@ The old address `/u/{id}/temperature` moves to this page.
 
 Page: `/u/{id}/other`. Lists the measurements of kind `other`: everything Withings sent that is not a
 scale reading, blood pressure or temperature, and that no section of the Heart or General page shows
-(a measurement whose values are all pulse wave velocity, ECG, blood oxygen or nerve health values is
-left out). Each row shows every value under its key with its
+(a measurement whose values are all shown by a list of the Heart or General page, such as pulse wave
+velocity, ECG, heart rate, VO2 max, breathing rate or nerve health values, is left out). Each row shows every value under its key with its
 unit. The page exists only while the [Withings details](04-withings-and-strength-level.md#withings-details)
 are allowed for you and switched on; otherwise the page and its tab are not found. It works like the
 blood pressure page, with **Delete** for each row.

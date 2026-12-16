@@ -31,17 +31,28 @@ age, ECG intervals, nerve health, extra- and intracellular water, segmental
 values, basal metabolic rate and metabolic age, blood pressure, temperature,
 SpO2, blood glucose and urine values. Every type Withings returns is kept,
 including ones it adds later and does not document; those appear under a
-generic key (see [Measurements](06-scans-and-readings.md#measurements)). ECG
-waveforms and activity and sleep data are not imported: they are not single
-measurements and come from other parts of the Withings API. The list of your
-devices needs the permission `user.info` besides `user.metrics`. An account linked
-before that works as it did and gets no device list until it is linked again.
+generic key (see [Measurements](06-scans-and-readings.md#measurements)). Heart
+data from other parts of the Withings API is imported too: your ECG recordings
+(the result, the heart rate and the signal), the heart rate of each day and each
+night, your breathing rate in sleep and the heart rate through the day. They
+are shown on the [Heart](06-scans-and-readings.md#heart-page) and General pages.
+Steps, workouts and the rest of activity and sleep are not imported. The list of
+your devices needs the permission `user.info`, and the daily and sleep heart
+rate and the heart rate through the day need `user.activity`, besides
+`user.metrics`. An account linked before a permission was asked for works as it
+did and gets what that permission gives only when it is linked again: Settings
+then says so, and **Reconnect Withings** sends you through Withings once more
+without losing anything.
 Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your [time zone](01-using-the-app.md#time-zone).
 
 To get measurements for the time before this was added, run **Import from
 Withings** once more: it fetches the whole history again.
+
+**Reconnect Withings** (Settings, while connected) sends you through Withings'
+consent again and replaces the stored tokens, for example to give the
+permissions that were added later. Everything imported stays.
 
 **Disconnect Withings** forgets your tokens. Imported readings are kept.
 
