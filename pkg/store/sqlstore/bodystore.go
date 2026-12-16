@@ -343,7 +343,7 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 	err := b.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		stats = BodyRekeyStats{}
 		if !dryRun { // writers wait on PostgreSQL; every update below also checks what it read
-			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices"); err != nil {
+			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices", "series"); err != nil {
 				return err
 			}
 		}
