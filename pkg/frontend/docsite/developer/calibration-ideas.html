@@ -71,7 +71,7 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-kalman">7. Kalman smoother</a></td>
-<td>Implemented as a setting, off by default; no Forbes prior</td>
+<td>Implemented, the only method for the fat-free mass; no Forbes prior</td>
 <td>most of the above</td>
 <td>large</td>
 <td>nothing new</td>
@@ -527,10 +527,10 @@ scale's bone and the scan's on scan days (a pooled number is fine here, since it
 is calibration, not the Withings model). The lean mass combines its error with
 the fat-free mass's only while the smoother is on.</p>
 <h3 id="calibration-idea-scan-error">6. The scan is a measurement, not the truth</h3>
-<p>Status: built into the Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a>, so
-only while that setting is on: a scan is an observation with an error of about one
+<p>Status: built into the Kalman smoother of <a href="#calibration-idea-kalman">idea 7</a>,
+which is the method now: a scan is an observation with an error of about one
 point of body fat %, and on a scan day the estimate is the model's value, with the
-scan's own next to it. Without the setting the scan still wins its day. Two scans
+scan's own next to it. (A scan with no readings around it still wins its day.) Two scans
 on one day are still merged per field before the model sees them, and the least
 significant change is not shown. Below is the reasoning from before.</p>
 <p>Today a DEXA value is used as it is on its own day, and the factor of each scan
@@ -546,7 +546,7 @@ carbohydrate-loaded weekend does not put a spike in the chart.</li>
 mass −1.1 kg, within the scan's least significant change of 1.4 kg&quot;.</li>
 </ul>
 <h3 id="calibration-idea-kalman">7. A state-space model with a Kalman smoother</h3>
-<p>Status: implemented as an administrator's setting, off by default, with two
+<p>Status: implemented, and the only method for the fat-free mass, with two
 differences from the sketch below. The <strong>weight is not a state</strong>: it is precise and
 stays the basis, and the state is the fat-free share (fat-free mass over weight)
 with one bias per scale group, so the fat mass is never smoothed by itself and the

@@ -1,11 +1,11 @@
 <h1 id="the-kalman-smoother">The Kalman smoother</h1>
-<p>Status: implemented as an administrator's setting, <strong>off by default</strong> (Admin, Network and retention; the
-setting <code>estimates.kalman_smoother</code>, <code>EstimateParams.Kalman</code>, <code>estimate.Options.Kalman</code>). This page describes calibration <a href="/docs/developer/calibration-ideas#calibration-idea-kalman">idea 7</a>
+<p>Status: implemented, and <strong>the only way the fat-free mass is estimated</strong> (it used to be an administrator's
+setting, off by default; the setting is gone and a migration deleted its stored value). This page describes calibration <a href="/docs/developer/calibration-ideas#calibration-idea-kalman">idea 7</a>
 as it was built, what it replaces, what it does not replace, how it was tested and where it falls short.
 Like the rest of the calibration it is only about correcting scale readings with DEXA scans. How a Withings
 scale calculates its numbers is another topic (<a href="/docs/developer/withings-model-design">Withings model design</a>) and is
-not touched. The rules of the estimates without this setting are in <a href="/docs/developer/estimation-details">Estimation
-details</a>. The code is <code>pkg/estimate/kalman.go</code>.</p>
+not touched. The rest of the estimates is in <a href="/docs/developer/estimation-details">Estimation
+details</a>. The comparisons below with &quot;today's method&quot; or &quot;the time method&quot; are with the method the smoother replaced: a copy of it is kept in the tests (<code>pkg/estimate/timemethod_test.go</code>) as the baseline of the backtest. The code is <code>pkg/estimate/kalman.go</code>.</p>
 <h2 id="summary">Summary</h2>
 <ul>
 <li>The estimates today correct the scale's fat-free mass with a <strong>factor</strong> found at each scan, blend the
@@ -27,8 +27,8 @@ help on balance; <a href="/docs/developer/calibration-ideas#calibration-idea-bod
 with the body, is a proposal and not built).</li>
 </ul>
 <h2 id="kalman-replaces">What it replaces and what it does not</h2>
-<p>The steps of the estimates are listed in the package comment of <code>pkg/estimate/estimate.go</code>. With the setting
-on:</p>
+<p>The steps of the estimates are listed in the package comment of <code>pkg/estimate/estimate.go</code>. What the smoother does
+to each step:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -91,7 +91,7 @@ on:</p>
 </tr>
 <tr>
 <td>Stored readings and scans</td>
-<td><strong>Never changed.</strong> Turning the setting off brings the old estimates back</td>
+<td><strong>Never changed.</strong> Only the estimates computed from them differ from before</td>
 </tr>
 </tbody>
 </table></div>
@@ -281,11 +281,11 @@ in points of the fat-free share (the opposite of body fat %) and, at the newest 
 fat-free mass and fat mass, and the noise of one reading, with a note on why fat mass has the same ± as the
 fat-free mass. See <a href="/docs/user/estimates#estimate-uncertainty">Estimates</a>.</p>
 <h3 id="what-the-api-returns">What the API returns</h3>
-<p><code>GET /api/v1/users/{id}/estimates</code> adds, only with the setting on: per value <code>sd</code> (kg, points for the body
-fat %, as the value) on the four values (the bone mass has one always, setting or not), <code>scan</code> on a scan day, and one <code>smoother</code> object with the number of
+<p><code>GET /api/v1/users/{id}/estimates</code> adds per value <code>sd</code> (kg, points for the body
+fat %, as the value) on the four values (the bone mass has one always, scan or not), <code>scan</code> on a scan day, and one <code>smoother</code> object with the number of
 EM rounds, the scans used, the fitted drifts, and per group the readings, the noise, the bias on the last
 day and its standard deviation (all as shares: the bias of a scale that reads 2.7 points of body fat too low
-is +0.027). Without the setting nothing is added. See <a href="/docs/developer/json-api">the JSON API</a>.</p>
+is +0.027). Without a reading or scan to go on nothing is added. See <a href="/docs/developer/json-api">the JSON API</a>.</p>
 <h2 id="kalman-backtest">How well it works: the backtest</h2>
 <p>The backtest of <a href="/docs/developer/calibration-ideas#calibration-idea-evaluation">idea 12</a> (<code>pkg/estimate/backtest_test.go</code>,
 <code>backtest_kalman_test.go</code>) compares the smoother with today's time method on three simulated bodies, a
@@ -492,11 +492,11 @@ and the result is cached per user.</li>
 </tr>
 <tr>
 <td>Its use in the estimates</td>
-<td><code>Compute</code> in <code>pkg/estimate/estimate.go</code> (<code>Options.Kalman</code>, <code>Value.SD</code>, <code>Value.Scan</code>, <code>Result.Smoother</code>)</td>
+<td><code>Compute</code> in <code>pkg/estimate/estimate.go</code> (<code>Value.SD</code>, <code>Value.Scan</code>, <code>Result.Smoother</code>)</td>
 </tr>
 <tr>
-<td>The setting</td>
-<td><code>estimates.kalman_smoother</code> in <code>pkg/backend/main/serversettings.go</code>; sent to the body service as <code>bodyapi.EstimateParams.Kalman</code>; part of the estimates cache key in <code>pkg/backend/body/estimates.go</code></td>
+<td>The time method it replaced, as a test baseline</td>
+<td><code>pkg/estimate/timemethod_test.go</code> (<code>computeTimeMethod</code>)</td>
 </tr>
 <tr>
 <td>Unit tests: the filter against the closed form of a random walk, growth of the variance, the biases of two scales found, EM finding the noise and the drift, defaults kept with little data, determinism, fallbacks</td>
@@ -508,7 +508,7 @@ and the result is cached per user.</li>
 </tr>
 <tr>
 <td>The cost</td>
-<td><code>BenchmarkComputeKalman10Years</code> in <code>pkg/estimate/bench_test.go</code></td>
+<td><code>BenchmarkCompute10Years</code> in <code>pkg/estimate/bench_test.go</code></td>
 </tr>
 </tbody>
 </table></div>

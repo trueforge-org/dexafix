@@ -2,9 +2,11 @@
 
 The summary for users is in [Estimates](../user/03-estimates.md).
 
-**With the administrator's setting for the [Kalman smoother](#kalman-smoother)
-on, steps 2 (for the value), 3, 4, 5 and the first bullet of 6 are replaced for
-the fat-free mass by one model;** everything else on this page still holds.
+**The fat-free mass is estimated by the [Kalman smoother](#kalman-smoother), which
+replaces steps 2 (for the value), 3 and 4 and the factor of steps 5 and 6 for it;**
+the other fields follow steps 0 to 4 as written, and so does the fat-free mass on a
+day the smoother has no weight to go on. Step 5's factors are still worked out and
+returned, for information only.
 
 Estimates are computed from the stored data. The result is cached per user and
 recalculated when the data or the date changes (see
@@ -56,9 +58,11 @@ field is handled on its own.
    is judged over all values of the day, not only the visible columns. Calculated
    fields (fat mass, lean mass, indices) take over the origin of their source, so
    they are gray when their source is.
-5. **Calibration.** A scale estimates the fat-free mass (FFM) from the water
+5. **Calibration factors (for information).** A scale estimates the fat-free mass (FFM) from the water
    it measures; fat mass and body fat % are calculated from it. So DEXA scans
-   calibrate the **fat-free mass**, and only that. A reading's FFM is its own
+   calibrate the **fat-free mass**, and only that, through the smoother. The factors below are not
+   applied to anything; they are returned as `calibrations` so you can see how far each group's
+   readings are from a scan on its day. A reading's FFM is its own
    value, else weight − fat mass, else weight × (1 − body fat %/100); a reading
    without a weight (a caliper) takes the day's mean weight. On each DEXA day
    inside the series, every group (method and athlete mode) with a FFM on that
@@ -84,16 +88,8 @@ field is handled on its own.
    deprecated and always empty.
 6. **Estimate.** For each field and day:
    - A DEXA value is used as it is (origin `dexa`).
-   - **The factor is applied before the smoothing.** Before steps 3 and 4 run
-     on the fat-free mass, every daily reading of a group is multiplied by that
-     group's factor *on its own day*: before the group's first calibration its
-     first factor, between two calibrations the blend with a smoothstep curve,
-     `w(t) = t²(3 − 2t)`, where `t` is 0 at the earlier scan and 1 at the
-     later one: `factor = (1 − w) × earlier + w × later`, after the last
-     calibration the last factor. A group without a calibration has factor 1.
-     The 7-day average and the straight-line filling then work on corrected
-     readings, so a window that mixes methods applies each reading's own
-     factor. `Raw` stays the reading the scale gave.
+   - **The fat-free mass is the smoother's** (see [Kalman smoother](#kalman-smoother)): its
+     share of the weight times the day's weight. `Raw` stays the reading the scale gave.
    - Fat mass and body fat % are **not smoothed themselves**: on every day with
      a weight and a FFM, FFM is limited to between 0 and the weight, fat mass =
      weight − FFM and body fat % = fat mass / weight × 100, so the three always
@@ -101,8 +97,7 @@ field is handled on its own.
      DEXA fat mass on its own day is used as it is and the FFM is the weight
      minus it; a DEXA body fat % or FFM is kept as well. A day without a weight
      keeps the scale's own fat mass and body fat %.
-   - Only the FFM is marked `corrected: true` (when its group, or a group in its
-     window, has a calibration). The values calculated from it (fat mass, body
+   - Only the FFM is marked `corrected: true` (when the smoother had at least one scan). The values calculated from it (fat mass, body
      fat %, lean mass, the indices, the Physique Score) are not marked, and
      neither is weight or bone mass.
    - Bone mass is not scaled. The scale's bone mass is a straight line in its
@@ -115,14 +110,13 @@ field is handled on its own.
      `held`). The scale's bone value is ignored then. Without a scan that has bone mass, the scale's value is
      used as it is. Lean mass, LMI and the other values that use bone follow
      this value.
-   - The bone mass always has a standard deviation (`sd`), with or without the Kalman
-     smoother. With scans it is a scan's error (1 % of the value, the precision of a
+   - The bone mass always has a standard deviation (`sd`), with or without a scan. With scans it is a scan's error (1 % of the value, the precision of a
      whole-body scan) plus the drift of the true bone (1 % a year, as a random walk):
      1 % on a scan day, a little more between two scans (the largest in the middle), and
      growing with the square root of the days after the last scan or before the first. Without a
      scan that has bone mass it is the formula's miss, 10 % of the value (an assumption, not yet
-     measured), plus, with the smoother, 0.046 times the fat-free mass's `sd`. The lean mass has an
-     `sd` only when the fat-free mass has one (the smoother), the square root of the sum of the
+     measured), plus 0.046 times the fat-free mass's `sd`. The lean mass has an
+     `sd` only when the fat-free mass has one (a day the smoother estimated), the square root of the sum of the
      squares of the two.
    - Lean mass = fat-free mass - bone mass, calculated on every day with both.
      On a day missing either one there is no lean mass. A DEXA lean mass value
@@ -243,22 +237,20 @@ Recommendation: keep the setting, off by default. It is not needed with the smoo
 
 ## Kalman smoother {#kalman-smoother}
 
-An administrator can turn on a different way to calibrate the fat-free mass
-(Admin, Network and retention; `EstimateParams.Kalman`, the setting
-`estimates.kalman_smoother`, `Options.Kalman`). It is off by default. A model of
-the fat-free share (fat-free mass over weight) with one bias per scale group is
-fitted to the person's readings and scans (`pkg/estimate/kalman.go`). It replaces
-the factor of step 5, the blend and the application of the factor in step 6, the
-7-day average of step 3 and the straight lines of step 4 for the fat-free mass,
-and it uses the readings of every group, not only the best one of the day. On a
-scan day the fat-free mass, fat mass, body fat % and lean mass are the model's
-value (origin still `dexa`, the scan's own value in `scan`); the weight, bone
-mass and every other value of the scan stay the scan's. Steps 0 and 1 (outliers,
-covariates, the morning reading, the pairing with a scan's time), the weight, bone
-from the scans and the calculation of fat mass and body fat % from the fat-free
-mass and the weight are unchanged. The four values get a standard deviation (`sd`), and the lean mass's
-is the fat-free mass's and the bone mass's combined, as independent errors (the bone mass has its own `sd`
-with or without the smoother, see above).
-The setting is part of the estimates cache key. The model, the fitting, what it
-replaces and does not, the backtest and the limits are on [The Kalman
-smoother](11-kalman-smoother.md).
+The fat-free mass is calibrated by a model of the fat-free share (fat-free mass over weight)
+with one bias per scale group, fitted to the person's readings and scans
+(`pkg/estimate/kalman.go`). It is the only method: there is no setting for it, and it replaces what
+used to be the factor of step 5, the blend and the application of the factor in step 6, the 7-day
+average of step 3 and the straight lines of step 4 for the fat-free mass. It uses the readings of
+every group, not only the best one of the day. On a scan day the fat-free mass, fat mass, body fat %
+and lean mass are the model's value (origin still `dexa`, the scan's own value in `scan`); the
+weight, bone mass and every other value of the scan stay the scan's. Steps 0 and 1 (outliers,
+covariates, the morning reading, the pairing with a scan's time), the weight, bone from the scans and
+the calculation of fat mass and body fat % from the fat-free mass and the weight are unchanged. The
+four values get a standard deviation (`sd`), and the lean mass's is the fat-free mass's and the bone
+mass's combined, as independent errors (the bone mass has its own `sd`, see above). A user with no
+reading that has both a weight and a fat-free mass, and no scan, has no smoother fit: the
+fat-free mass is then the series of steps 3 and 4, uncorrected.
+
+The model, the fitting, what it replaces and does not, the backtest and the limits are on
+[The Kalman smoother](11-kalman-smoother.md).

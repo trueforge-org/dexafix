@@ -1,12 +1,12 @@
 # The Kalman smoother
 
-Status: implemented as an administrator's setting, **off by default** (Admin, Network and retention; the
-setting `estimates.kalman_smoother`, `EstimateParams.Kalman`, `estimate.Options.Kalman`). This page describes calibration [idea 7](08-calibration-ideas.md#calibration-idea-kalman)
+Status: implemented, and **the only way the fat-free mass is estimated** (it used to be an administrator's
+setting, off by default; the setting is gone and a migration deleted its stored value). This page describes calibration [idea 7](08-calibration-ideas.md#calibration-idea-kalman)
 as it was built, what it replaces, what it does not replace, how it was tested and where it falls short.
 Like the rest of the calibration it is only about correcting scale readings with DEXA scans. How a Withings
 scale calculates its numbers is another topic ([Withings model design](07-withings-model-design.md)) and is
-not touched. The rules of the estimates without this setting are in [Estimation
-details](03-estimation-details.md). The code is `pkg/estimate/kalman.go`.
+not touched. The rest of the estimates is in [Estimation
+details](03-estimation-details.md). The comparisons below with "today's method" or "the time method" are with the method the smoother replaced: a copy of it is kept in the tests (`pkg/estimate/timemethod_test.go`) as the baseline of the backtest. The code is `pkg/estimate/kalman.go`.
 
 ## Summary
 
@@ -30,8 +30,8 @@ details](03-estimation-details.md). The code is `pkg/estimate/kalman.go`.
 
 ## What it replaces and what it does not {#kalman-replaces}
 
-The steps of the estimates are listed in the package comment of `pkg/estimate/estimate.go`. With the setting
-on:
+The steps of the estimates are listed in the package comment of `pkg/estimate/estimate.go`. What the smoother does
+to each step:
 
 | Step or feature | With the smoother |
 | --- | --- |
@@ -48,7 +48,7 @@ on:
 | BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. FMI, LMI and FFMI carry the `sd` of their source divided by the height squared, and the Physique Score has one (see step 4 of the data flow below). BMI has none: the weight is exact |
 | [Ideas 3, 8, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, Forbes prior, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias) takes up what still holds of it for the smoother, a proposal; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
 | The [Withings model](07-withings-model-design.md) | **Not touched.** It never used DEXA, and the smoother does not use its formulas |
-| Stored readings and scans | **Never changed.** Turning the setting off brings the old estimates back |
+| Stored readings and scans | **Never changed.** Only the estimates computed from them differ from before |
 
 ## The model {#kalman-model}
 
@@ -233,11 +233,11 @@ fat-free mass. See [Estimates](../user/03-estimates.md#estimate-uncertainty).
 
 ### What the API returns
 
-`GET /api/v1/users/{id}/estimates` adds, only with the setting on: per value `sd` (kg, points for the body
-fat %, as the value) on the four values (the bone mass has one always, setting or not), `scan` on a scan day, and one `smoother` object with the number of
+`GET /api/v1/users/{id}/estimates` adds per value `sd` (kg, points for the body
+fat %, as the value) on the four values (the bone mass has one always, scan or not), `scan` on a scan day, and one `smoother` object with the number of
 EM rounds, the scans used, the fitted drifts, and per group the readings, the noise, the bias on the last
 day and its standard deviation (all as shares: the bias of a scale that reads 2.7 points of body fat too low
-is +0.027). Without the setting nothing is added. See [the JSON API](02-json-api.md).
+is +0.027). Without a reading or scan to go on nothing is added. See [the JSON API](02-json-api.md).
 
 ## How well it works: the backtest {#kalman-backtest}
 
@@ -334,8 +334,8 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 | What | Where |
 | --- | --- |
 | The model, the filter, the smoother, EM and the glue | `pkg/estimate/kalman.go` |
-| Its use in the estimates | `Compute` in `pkg/estimate/estimate.go` (`Options.Kalman`, `Value.SD`, `Value.Scan`, `Result.Smoother`) |
-| The setting | `estimates.kalman_smoother` in `pkg/backend/main/serversettings.go`; sent to the body service as `bodyapi.EstimateParams.Kalman`; part of the estimates cache key in `pkg/backend/body/estimates.go` |
+| Its use in the estimates | `Compute` in `pkg/estimate/estimate.go` (`Value.SD`, `Value.Scan`, `Result.Smoother`) |
+| The time method it replaced, as a test baseline | `pkg/estimate/timemethod_test.go` (`computeTimeMethod`) |
 | Unit tests: the filter against the closed form of a random walk, growth of the variance, the biases of two scales found, EM finding the noise and the drift, defaults kept with little data, determinism, fallbacks | `pkg/estimate/kalman_test.go` |
 | The backtest against today's method, and the coverage of the bands | `pkg/estimate/backtest_kalman_test.go`, `backtest_test.go` (`methods`), `go test -run Backtest -v ./pkg/estimate` |
-| The cost | `BenchmarkComputeKalman10Years` in `pkg/estimate/bench_test.go` |
+| The cost | `BenchmarkCompute10Years` in `pkg/estimate/bench_test.go` |

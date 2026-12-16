@@ -20,7 +20,7 @@ but the two are built and shown separately.
 | [4. Hydration fraction](#calibration-idea-hydration) | Rejected: DEXA does not measure water, and a constant `h` is today's factor | wrong water assumption | medium | water from the scale | none |
 | [5. Bone from DEXA](#calibration-idea-bone) | Implemented | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | Implemented, as part of 7 (a setting) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
-| [7. Kalman smoother](#calibration-idea-kalman) | Implemented as a setting, off by default; no Forbes prior | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
+| [7. Kalman smoother](#calibration-idea-kalman) | Implemented, the only method for the fat-free mass; no Forbes prior | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
 | [8. Forbes prior](#calibration-idea-forbes) | Not implemented | impedance noise | medium, with 7 | weight series | medium between scans |
 | [9. Error covariates](#calibration-idea-covariates) | Partly: outlier removal on by default; the regression is a setting, off by default | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | Not implemented | too few scans | large | several users, sex | large for new users |
@@ -390,10 +390,10 @@ the fat-free mass's only while the smoother is on.
 
 ### 6. The scan is a measurement, not the truth {#calibration-idea-scan-error}
 
-Status: built into the Kalman smoother of [idea 7](#calibration-idea-kalman), so
-only while that setting is on: a scan is an observation with an error of about one
+Status: built into the Kalman smoother of [idea 7](#calibration-idea-kalman),
+which is the method now: a scan is an observation with an error of about one
 point of body fat %, and on a scan day the estimate is the model's value, with the
-scan's own next to it. Without the setting the scan still wins its day. Two scans
+scan's own next to it. (A scan with no readings around it still wins its day.) Two scans
 on one day are still merged per field before the model sees them, and the least
 significant change is not shown. Below is the reasoning from before.
 
@@ -411,7 +411,7 @@ hydration and glycogen effect on lean mass of about 2 %.
 
 ### 7. A state-space model with a Kalman smoother {#calibration-idea-kalman}
 
-Status: implemented as an administrator's setting, off by default, with two
+Status: implemented, and the only method for the fat-free mass, with two
 differences from the sketch below. The **weight is not a state**: it is precise and
 stays the basis, and the state is the fat-free share (fat-free mass over weight)
 with one bias per scale group, so the fat mass is never smoothed by itself and the

@@ -729,11 +729,6 @@
               "level": 3
             },
             {
-              "id": "admin-kalman",
-              "title": "Estimating the fat-free mass with a Kalman smoother",
-              "level": 3
-            },
-            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -814,7 +809,7 @@
           "toc": [
             {
               "id": "api-estimates-smoother",
-              "title": "Estimates with the Kalman smoother",
+              "title": "Estimates and their uncertainty",
               "level": 2
             },
             {
@@ -1427,7 +1422,6 @@
     "admin-analytics": "admin/the-admin-page",
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
-    "admin-kalman": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",

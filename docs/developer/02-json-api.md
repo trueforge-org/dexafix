@@ -98,12 +98,12 @@ curl -s -H "Authorization: Bearer $DEXAFIX_TOKEN" \
   localhost:8080/api/v1/users/$DEXAFIX_USER/estimates
 ```
 
-## Estimates with the Kalman smoother {#api-estimates-smoother}
+## Estimates and their uncertainty {#api-estimates-smoother}
 
-When the administrator turned on the [Kalman smoother](11-kalman-smoother.md), `GET /users/{id}/estimates` adds
-three things (the bone mass's `sd` is not one of them: it is always there). Without it none of them is sent, and nothing else about the answer changes.
+The fat-free mass is estimated by the [Kalman smoother](11-kalman-smoother.md), so `GET /users/{id}/estimates` has
+three things besides the values (they are missing only for a user with no reading that has a weight and a fat-free mass, and no scan).
 
-- **`sd`** on a day's `bone_mass_kg` is always sent, with or without the smoother (see [the bone mass](03-estimation-details.md)); the rest of this list is only with the smoother. `sd` on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
+- **`sd`** on a day's `bone_mass_kg` is always sent, scan or not (see [the bone mass](03-estimation-details.md)). `sd` on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
   deviation of the value, in the unit of the value (points for the body fat %). About two days in three the true
   value is within one `sd` of `value`. Other values have none, and `lean_mass_kg` combines the fat-free mass's and the bone mass's.
 - **`scan`** on those four values on a day with a DEXA scan: what the scan itself said. The `value` is the
@@ -113,7 +113,7 @@ three things (the bone mass's `sd` is not one of them: it is always there). With
   observations), `share_drift`, `bias_drift` and `dexa_noise` (standard deviations, as a fat-free share: 0.01 is one
   point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `readings`, `noise`, and `bias` and
   `bias_sd` on the last day. A scale that reads body fat 2.7 points too low has a `bias` of +0.027. The `calibrations`
-  are still returned, but only as information.
+  are returned for information only: nothing is multiplied by them.
 
 ```json
 {"date": "2026-03-01T00:00:00Z", "values": {"fat_ratio_pct": {"value": 21.4, "origin": "dexa", "sd": 0.52, "scan": 22.1}}}

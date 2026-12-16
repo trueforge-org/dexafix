@@ -224,32 +224,12 @@ administrator resumes them.
 - **Allow sign-in providers on private network addresses:** off by default. The server then refuses to connect to a sign-in provider on a `10.x`, `172.16.x`–`172.31.x`, `192.168.x`, `100.64.x` or `fc00::/7` address, so that a provider setting cannot be used to reach other machines on your network. Turn it on when your provider (Authentik, Keycloak, ...) runs on your own network. Cloud metadata and other link-local addresses are always refused, and a provider on this machine (`localhost`) is always allowed.
 - **Allow the mail server on a private network address:** off by default, for the same reason, for the SMTP server of the [E-mail](#admin-email) settings. It is separate from the setting for providers: turning one on does not open the other. After an upgrade, a provider or mail server on a private address stops working until you turn on the setting for it; password sign-in keeps working.
 - **Correct readings for the time of day, the weekday and the water:** off by default, see [below](#admin-covariates).
-- **Estimate the fat-free mass with a Kalman smoother:** off by default, see [below](#admin-kalman).
 - **Keep the audit log for (days):** 365 by default; `0` keeps it forever.
 - **Remind me to rotate the encryption key after (days):** empty by default, which never reminds. See [Rotating the key](10-encryption-key.md#rotating-the-key).
 
 ### Correcting readings for the time of day and the water {#admin-covariates}
 
-Experimental, and off by default. When it is on, the estimates look at each scale (a method with an athlete mode) that has at least 60 readings with a weight and a fat-free mass. They learn from those readings how the scale's fat-free share of the weight moves with the hour of the day, with weekends, with the hydration fraction (hydration over weight) and, when an import stored it, with the share of the water outside the cells. Every reading is then moved to the conditions of a morning reading. Scales with fewer readings are left as they are. It makes the estimates slower to compute and it changes them for every user, so check the Estimates page after turning it on. It can be on together with the Kalman smoother; then it matters less (the scans fix the level), and its effect shows mostly on readings taken at other hours than the morning: a midday reading is moved to what a morning reading would show, which raises the fat-free mass and lowers the body fat % a little (about 0.1 kg and 0.1 pp in one test). See [Covariates next to the Kalman smoother](../developer/03-estimation-details.md#covariates-and-smoother). Readings far from the others around them (a guest on the scale) are left out of the estimates whatever this setting says.
-
-### Estimating the fat-free mass with a Kalman smoother {#admin-kalman}
-
-Off by default. When it is on, the estimates of the fat-free mass (and the fat mass, body fat % and lean mass that follow from it) no longer come from the DEXA factor, the blend between two scans and the 7-day average. They come from a statistical model of each user's own history instead: it still uses the scans to correct the scale, it says how sure it is, and it ages a correction by how much the scale has drifted, not by the calendar. [The Kalman smoother](../developer/11-kalman-smoother.md) describes the model, what it replaces, what it does not replace and how well it did in the backtest.
-
-What you will see after turning it on, for every user:
-
-- The values of the fat-free mass, fat mass, body fat % and lean mass change. On a day with a scan they are the model's best value, not the scan's own: a scan is a measurement with an error of about one point of body fat %. The scan's own value stays in the API (`scan`) and in the tooltip.
-- The API gives each of those values a standard deviation (`sd`). The Estimates page can draw it as a band around the graphs and show it on the tiles; each person turns that on or off for themselves (see [Uncertainty](../user/03-estimates.md#estimate-uncertainty)). Both are on until someone turns them off.
-- The Calibrations list is still shown, but it is only information now: the model does not use the factors.
-
-How it works with the rest:
-
-- It applies at once and needs no restart. The setting is part of the key of the estimates cache, so the next request of each user computes the estimates again, and turning it off brings the old estimates back. Nothing stored changes in either direction.
-- It costs more to compute: on the benchmark history of 10 years (3,650 days, two methods, a scan every 90 days) the estimates took 69 ms instead of 53 ms on the development machine (`go test -bench Compute ./pkg/estimate`). The result is cached, as before.
-- It fits itself to each user. A user with little data gets the defaults; a user with only one scan gets a correction like today's, with an honest uncertainty.
-- The weight, the bone mass, the visceral fat, the hydration and the other fields are not changed. Outlier removal, the morning reading, the pairing of a scan with a reading and the covariates above all still run before it.
-
-It is new. It was measured on simulated histories and on one person's real readings with simulated scans added, not yet on many real users with many real scans, so check the Estimates page after turning it on, and turn it off again if the numbers surprise you.
+Experimental, and off by default. When it is on, the estimates look at each scale (a method with an athlete mode) that has at least 60 readings with a weight and a fat-free mass. They learn from those readings how the scale's fat-free share of the weight moves with the hour of the day, with weekends, with the hydration fraction (hydration over weight) and, when an import stored it, with the share of the water outside the cells. Every reading is then moved to the conditions of a morning reading. Scales with fewer readings are left as they are. It makes the estimates slower to compute and it changes them for every user, so check the Estimates page after turning it on. It runs before the Kalman smoother, which estimates the fat-free mass for everyone; then it matters less (the scans fix the level), and its effect shows mostly on readings taken at other hours than the morning: a midday reading is moved to what a morning reading would show, which raises the fat-free mass and lowers the body fat % a little (about 0.1 kg and 0.1 pp in one test). See [Covariates next to the Kalman smoother](../developer/03-estimation-details.md#covariates-and-smoother). Readings far from the others around them (a guest on the scale) are left out of the estimates whatever this setting says.
 
 ## Analytics and ads {#admin-analytics}
 
