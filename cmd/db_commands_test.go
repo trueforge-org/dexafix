@@ -68,7 +68,7 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 
 	// Rolling back drops tables, so it wants --yes and says what it would drop.
 	_, errText, err := migrate("down")
-	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00010_sex.sql") {
+	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00011_uncertainty_display.sql") {
 		t.Fatalf("down without --yes: %v %q", err, errText)
 	}
 	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "11" {
@@ -77,8 +77,14 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("down --yes: %q %v", out, err)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "9" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "10" {
 		t.Fatalf("version after the rollback: %q %v", out, err)
+	}
+	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
+		t.Fatalf("down --yes again: %q %v", out, err)
+	}
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "9" {
+		t.Fatalf("version after the second step: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("second down --yes: %q %v", out, err)
