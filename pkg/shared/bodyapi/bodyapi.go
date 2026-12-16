@@ -93,6 +93,8 @@ type Page struct {
 	// Keys is for measurements only: list those that have at least one of these values, of any kind.
 	// A page then holds at most Limit matches, and may be shorter (or empty) with a Next.
 	Keys []string
+	// Without is for measurements only: leave out those whose values are all among these keys.
+	Without []string
 }
 
 // ReconcileRequest is what a source (Withings, ...) returned for a user. The body service decides

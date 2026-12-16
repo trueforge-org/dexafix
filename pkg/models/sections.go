@@ -1,9 +1,12 @@
 package models
 
+import "sort"
+
 // MeasurementSections are the sections of the Heart and General pages. A section lists every
 // measurement that has at least one of its values, whatever the kind of the measurement is: pulse
 // wave velocity and the nerve health scores arrive on the same group as a weigh-in, and ECG
-// intervals and blood oxygen are kept as "other".
+// intervals and blood oxygen are kept as "other". The page of "other" measurements leaves out
+// those whose values are all in a section (see SectionKeys and OnlyKeys).
 var MeasurementSections = map[string][]string{
 	"blood-pressure": {"systolic_bp_mmhg", "diastolic_bp_mmhg"},
 	"pulse-wave":     {"pulse_wave_velocity_m_s", "vascular_age"},
@@ -22,4 +25,35 @@ func HasAnyKey(values map[string]float64, keys []string) bool {
 		}
 	}
 	return false
+}
+
+// SectionKeys returns the keys of every section, sorted: the values that the Heart and General
+// pages show.
+func SectionKeys() []string {
+	var keys []string
+	for _, ks := range MeasurementSections {
+		keys = append(keys, ks...)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// OnlyKeys reports whether values is not empty and every one of its keys is in keys.
+func OnlyKeys(values map[string]float64, keys []string) bool {
+	if len(values) == 0 {
+		return false
+	}
+	for k := range values {
+		found := false
+		for _, want := range keys {
+			if k == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }

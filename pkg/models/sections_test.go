@@ -1,6 +1,9 @@
 package models
 
-import "testing"
+import (
+	"sort"
+	"testing"
+)
 
 func TestEverySectionKeyIsAKnownKey(t *testing.T) {
 	for name, keys := range MeasurementSections {
@@ -22,5 +25,31 @@ func TestHasAnyKey(t *testing.T) {
 	}
 	if HasAnyKey(v, []string{"x", "y"}) || HasAnyKey(nil, []string{"a"}) || HasAnyKey(v, nil) {
 		t.Error("nothing matches")
+	}
+}
+
+func TestSectionKeysAreSortedAndOnlyKeysNeedsEveryKey(t *testing.T) {
+	keys := SectionKeys()
+	if len(keys) != 21 || !sort.StringsAreSorted(keys) {
+		t.Errorf("section keys: %v", keys)
+	}
+	for _, c := range []struct {
+		name   string
+		values map[string]float64
+		want   bool
+	}{
+		{"pwv only", map[string]float64{"pulse_wave_velocity_m_s": 7}, true},
+		{"pwv and vascular age", map[string]float64{"pulse_wave_velocity_m_s": 7, "vascular_age": 40}, true},
+		{"qtc only", map[string]float64{"qtc_interval": 400}, true},
+		{"spo2 only", map[string]float64{"spo2_pct": 97}, true},
+		{"nerve only", map[string]float64{"nerve_health_score_feet": 80}, true},
+		{"pwv and glucose", map[string]float64{"pulse_wave_velocity_m_s": 7, "blood_glucose_mg_dl": 90}, false},
+		{"glucose", map[string]float64{"blood_glucose_mg_dl": 90}, false},
+		{"pulse alone", map[string]float64{"heart_pulse_bpm": 60}, false},
+		{"nothing", nil, false},
+	} {
+		if got := OnlyKeys(c.values, keys); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
 	}
 }

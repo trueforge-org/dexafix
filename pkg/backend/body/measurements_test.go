@@ -371,3 +371,43 @@ func TestAListByKeysStopsAfterTheBudgetAndGoesOnFromTheCursor(t *testing.T) {
 		t.Fatalf("the next call finds it: %v, %q, %v", page, next, err)
 	}
 }
+
+func TestAListCanLeaveOutMeasurementsWhoseValuesAreAllListed(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	alice := r.sub(0)
+	req := bodyapi.ReconcileRequest{Source: "demo", Seen: []string{"pwv", "nerve", "mixed", "glucose"}, Measurements: []models.Measurement{
+		meas("pwv", 0, map[string]float64{"pulse_wave_velocity_m_s": 7.5}),
+		meas("nerve", 1, map[string]float64{"nerve_health_score_feet": 80}),
+		meas("mixed", 2, map[string]float64{"pulse_wave_velocity_m_s": 7.5, "blood_glucose_mg_dl": 90}),
+		meas("glucose", 3, map[string]float64{"blood_glucose_mg_dl": 90}),
+	}}
+	if _, err := r.client.Reconcile(ctx, alice, req); err != nil {
+		t.Fatal(err)
+	}
+	without := []string{"pulse_wave_velocity_m_s", "nerve_health_score_feet"}
+	ids := func(ms []models.Measurement) string {
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.ExternalID)
+		}
+		return strings.Join(out, ",")
+	}
+	all, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Without: without})
+	if err != nil || next != "" || ids(all) != "glucose,mixed" {
+		t.Fatalf("all of them: %s, %q, %v", ids(all), next, err)
+	}
+	first, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Without: without, Limit: 1})
+	if err != nil || next == "" || ids(first) != "glucose" {
+		t.Fatalf("first page: %s, %q, %v", ids(first), next, err)
+	}
+	second, next, err := r.client.Measurements(ctx, alice, bodyapi.Page{Without: without, Limit: 1, Before: next})
+	if err != nil || next != "" || ids(second) != "mixed" {
+		t.Fatalf("second page: %s, %q, %v", ids(second), next, err)
+	}
+	// with keys too: of the measurements that have glucose, those that are not only PWV
+	both, _, err := r.client.Measurements(ctx, alice, bodyapi.Page{Keys: []string{"pulse_wave_velocity_m_s"}, Without: without})
+	if err != nil || ids(both) != "mixed" {
+		t.Fatalf("keys and without: %s, %v", ids(both), err)
+	}
+}

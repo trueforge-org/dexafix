@@ -134,7 +134,9 @@ The old address `/u/{id}/temperature` moves to this page.
 ### Other measurements
 
 Page: `/u/{id}/other`. Lists the measurements of kind `other`: everything Withings sent that is not a
-scale reading, blood pressure or temperature. Each row shows every value under its key with its
+scale reading, blood pressure or temperature, and that no section of the Heart or General page shows
+(a measurement whose values are all pulse wave velocity, ECG, blood oxygen or nerve health values is
+left out). Each row shows every value under its key with its
 unit. The page exists only while the [Withings details](04-withings-and-strength-level.md#withings-details)
 are allowed for you and switched on; otherwise the page and its tab are not found. It works like the
 blood pressure page, with **Delete** for each row.

@@ -102,3 +102,44 @@ func TestTheOtherMeasurementsAreOnlyListedForTheWithingsDetails(t *testing.T) {
 		t.Fatal("a page from a body service that is down")
 	}
 }
+
+// Other is for what no other page shows: a measurement whose values are all in a section of the
+// Heart or General page is left out, one with a value of its own stays.
+func TestTheOtherPageLeavesOutWhatTheHeartAndGeneralPagesShow(t *testing.T) {
+	ts, c, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, c, "alice")
+	at := time.Date(2026, 3, 1, 7, 0, 0, 0, time.UTC)
+	seedMeasurements(t, st, 1,
+		mAt("pwv", at, models.KindOther, map[string]float64{"pulse_wave_velocity_m_s": 7.31}),
+		mAt("ecg", at.Add(time.Hour), models.KindOther, map[string]float64{"qtc_interval": 412}),
+		mAt("spo2", at.Add(2*time.Hour), models.KindOther, map[string]float64{"spo2_pct": 96}),
+		mAt("nerve", at.Add(3*time.Hour), models.KindOther, map[string]float64{"nerve_health_score_feet": 88}),
+		mAt("glucose", at.Add(4*time.Hour), models.KindOther, map[string]float64{"blood_glucose_mg_dl": 91}),
+		mAt("mixed", at.Add(5*time.Hour), models.KindOther, map[string]float64{"pulse_wave_velocity_m_s": 7.55, "blood_glucose_mg_dl": 92}))
+	if err := st.SetUserWithingsVerboseAllowed(context.Background(), 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if r := post(t, c, ts.URL+"/u/1/withings/verbose", url.Values{"enabled": {"1"}}); r.StatusCode != 303 {
+		t.Fatalf("switching on: %d", r.StatusCode)
+	}
+	_, other := body(t, c, ts.URL+"/u/1/other")
+	for _, want := range []string{"blood_glucose_mg_dl", "91", "92", "7.55"} {
+		if !strings.Contains(other, want) {
+			t.Errorf("the other page lacks %q", want)
+		}
+	}
+	for _, not := range []string{"7.31", "412", "96", "88"} {
+		if strings.Contains(other, not) {
+			t.Errorf("the other page shows %q, which another page has", not)
+		}
+	}
+	_, heart := body(t, c, ts.URL+"/u/1/heart")
+	for _, want := range []string{"7.31", "412", "96"} {
+		if !strings.Contains(heart, want) {
+			t.Errorf("the heart page lacks %q", want)
+		}
+	}
+	if _, general := body(t, c, ts.URL+"/u/1/general"); !strings.Contains(general, "88") {
+		t.Error("the general page lacks the nerve health score")
+	}
+}

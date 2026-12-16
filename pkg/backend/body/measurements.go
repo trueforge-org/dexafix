@@ -158,9 +158,13 @@ func parseKeys(raw string) ([]string, bool) {
 	return keys, true
 }
 
-// listByKeys lists the measurements that have one of keys, newest first. A page is Limit matches (one more is looked for, to know whether an older page exists);
+// listByKeys lists the measurements that have one of keys (any, when keys is empty) and not only
+// values of without, newest first. A page is Limit matches (one more is looked for, to know whether an older page exists);
 // when too many rows go by without filling it, it returns what it has with the cursor to go on from.
-func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, keys []string, f store.ListFilter) ([]models.Measurement, *store.Cursor, error) {
+func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, keys, without []string, f store.ListFilter) ([]models.Measurement, *store.Cursor, error) {
+	wanted := func(m models.Measurement) bool {
+		return (len(keys) == 0 || models.HasAnyKey(m.Values, keys)) && !models.OnlyKeys(m.Values, without)
+	}
 	if f.Limit <= 0 {
 		ms, _, err := s.store.ListMeasurementsPage(ctx, userID, kind, f)
 		if err != nil {
@@ -168,7 +172,7 @@ func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, key
 		}
 		var out []models.Measurement
 		for _, m := range ms {
-			if models.HasAnyKey(m.Values, keys) {
+			if wanted(m) {
 				out = append(out, m)
 			}
 		}
@@ -182,7 +186,7 @@ func (s *Service) listByKeys(ctx context.Context, userID int64, kind string, key
 			return nil, nil, err
 		}
 		for _, m := range ms {
-			if !models.HasAnyKey(m.Values, keys) {
+			if !wanted(m) {
 				continue
 			}
 			out = append(out, m)
@@ -214,11 +218,16 @@ func (s *Service) listMeasurements(w http.ResponseWriter, r *http.Request, c bod
 		fail(w, bodyapi.CodeInvalid, "invalid keys")
 		return
 	}
+	without, ok := parseKeys(r.URL.Query().Get("without"))
+	if !ok {
+		fail(w, bodyapi.CodeInvalid, "invalid keys")
+		return
+	}
 	var ms []models.Measurement
 	var next *store.Cursor
 	var err error
-	if len(keys) > 0 {
-		ms, next, err = s.listByKeys(r.Context(), c.Subject, kind, keys, f)
+	if len(keys) > 0 || len(without) > 0 {
+		ms, next, err = s.listByKeys(r.Context(), c.Subject, kind, keys, without, f)
 	} else {
 		ms, next, err = s.store.ListMeasurementsPage(r.Context(), c.Subject, kind, f)
 	}

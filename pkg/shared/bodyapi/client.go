@@ -160,6 +160,9 @@ func (p Page) values() url.Values {
 	if len(p.Keys) > 0 {
 		q.Set("keys", strings.Join(p.Keys, ","))
 	}
+	if len(p.Without) > 0 {
+		q.Set("without", strings.Join(p.Without, ","))
+	}
 	return q
 }
 

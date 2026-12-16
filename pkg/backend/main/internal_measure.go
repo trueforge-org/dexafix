@@ -128,7 +128,8 @@ func (s *Backend) internalScaleDelete(w http.ResponseWriter, r *http.Request, u 
 
 // The pages of the measurements that a scale does not make have a kind each; scale readings have
 // their own page. The kind "other" (everything else Withings sent) is only listed for a user who
-// has the Withings details allowed and switched on, and is not found for anyone else.
+// has the Withings details allowed and switched on, and is not found for anyone else. It leaves out
+// the measurements whose values are all shown by a section of the Heart or General page.
 func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request, u models.User) {
 	kind := r.PathValue("kind")
 	details := u.WithingsVerboseAllowed && u.WithingsVerbose
@@ -137,6 +138,9 @@ func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p := bodyapi.Page{Limit: scalePageSize, Kind: kind}
+	if kind == models.KindOther { // what a section of the Heart or General page shows is not "other"
+		p.Without = models.SectionKeys()
+	}
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		if _, err := store.ParseCursor(raw); err != nil {
 			internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid page")

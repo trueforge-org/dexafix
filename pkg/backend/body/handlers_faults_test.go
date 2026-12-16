@@ -281,6 +281,7 @@ func TestMalformedCallsAreRefusedWithAMessageThatSaysWhy(t *testing.T) {
 		{"a measurement to delete that is not a number", "DELETE", "/measurements/abc", bodyapi.ScopeWrite, false, "", 404, "not found"},
 		{"a list of measurements of a kind that does not exist", "GET", "/measurements?kind=sleep", bodyapi.ScopeRead, false, "", 400, "invalid kind"},
 		{"a list of measurements with a key that does not exist", "GET", "/measurements?keys=weight_kg,nothing", bodyapi.ScopeRead, false, "", 400, "invalid keys"},
+		{"a list of measurements without a key that does not exist", "GET", "/measurements?without=weight_kg,nothing", bodyapi.ScopeRead, false, "", 400, "invalid keys"},
 		{"a list of measurements with too many keys", "GET", "/measurements?keys=" + strings.Repeat("weight_kg,", maxKeys) + "weight_kg", bodyapi.ScopeRead, false, "", 400, "invalid keys"},
 		{"a list of measurements with a bad limit", "GET", "/measurements?limit=many", bodyapi.ScopeRead, false, "", 400, "invalid limit"},
 		{"an import with a measurement of another source", "POST", "/readings/reconcile", bodyapi.ScopeWrite, false,

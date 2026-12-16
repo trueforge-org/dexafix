@@ -49,7 +49,7 @@ type sectionView struct {
 var movedPages = map[string]string{"blood-pressure": "heart", "temperature": "general"}
 
 // otherPage is the page of everything else Withings sent (SpO2, glucose, urine, ECG intervals, ...).
-// It exists only for a user who has the Withings details allowed and switched on.
+// It leaves out what a section of the Heart or General page shows. It exists only for a user who has the Withings details allowed and switched on.
 var otherPage = measurementsPage{tab: "other", kind: models.KindOther, title: "other measurements", template: "other.html"}
 
 // measurementsPage describes the page of one kind of measurement.
