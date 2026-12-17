@@ -22,7 +22,7 @@ import (
 // WithBody gives the backend the body service to call. A backend cannot be built without one.
 func WithBody(c *bodyapi.Client) Option {
 	return func(s *Backend) {
-		s.body = bodyService{c: c, covariates: func() bool { return s.cfg().errorCovariates }, forbes: func() bool { return s.cfg().forbesPrior }}
+		s.body = bodyService{c: c}
 	}
 }
 
@@ -30,11 +30,6 @@ func WithBody(c *bodyapi.Client) Option {
 // the service's errors into the ones the handlers already understand.
 type bodyService struct {
 	c *bodyapi.Client
-	// covariates tells whether the administrator turned on the correction of readings for the hour,
-	// the weekday and the water. Nil means off.
-	covariates func() bool
-	// forbes tells whether the administrator turned on the Forbes prior. Nil means off.
-	forbes func() bool
 }
 
 // health asks the service whether it is up.
@@ -43,7 +38,6 @@ func (b bodyService) health(ctx context.Context) error { return b.c.Health(ctx) 
 func (b bodyService) subject(u models.User) bodyapi.Subject {
 	return bodyapi.Subject{ID: u.ID, Params: bodyapi.EstimateParams{
 		Timezone: u.Timezone, Ranking: u.MethodRanking, AthleteDefault: u.AthleteDefault, HeightCm: u.HeightCm,
-		Covariates: b.covariates != nil && b.covariates(), Forbes: b.forbes != nil && b.forbes(),
 	}}
 }
 

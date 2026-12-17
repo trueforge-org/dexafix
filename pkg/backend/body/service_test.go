@@ -536,7 +536,7 @@ func TestEstimatesWindowTrimsDaysNotCalibrations(t *testing.T) {
 	}
 }
 
-func TestTheCovariatesSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
+func TestTheEstimatesTakeTheWaterOfTheMeasurementsIntoTheCovariates(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
 	alice := r.sub(0)
@@ -560,15 +560,9 @@ func TestTheCovariatesSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	plain, err := r.client.Estimates(ctx, alice, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	on := alice
-	on.Params.Covariates = true
-	got, err := r.client.Estimates(ctx, on, plain.ETag)
-	if err != nil || got.NotModified || got.ETag == plain.ETag {
-		t.Fatalf("with the covariates: etag %q -> %q, not modified %v, %v", plain.ETag, got.ETag, got.NotModified, err)
+	got, err := r.client.Estimates(ctx, alice, "")
+	if err != nil || len(got.Result.Days) == 0 || got.Result.Smoother == nil {
+		t.Fatalf("the estimates with the covariates always on: %+v, %v", got.Result.Smoother, err)
 	}
 }
 

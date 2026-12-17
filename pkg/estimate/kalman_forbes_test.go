@@ -181,10 +181,10 @@ func TestForbesTermsSkipDaysWithoutAWeightTrend(t *testing.T) {
 	}
 }
 
-func TestForbesPriorFitsAStrengthPerUserAndIsOffByDefault(t *testing.T) {
+func TestForbesPriorFitsAStrengthPerUserAndIsOnByDefault(t *testing.T) {
 	p := btScenarios[1].p // a bulk, then a cut
 	w := fakeWorld(p, errorLaw{off0: btOffsetBF, lean0: p.lean[0]}, fbScanDays, 1)
-	plain, on := Compute(w.scans, w.readings, Options{}), Compute(w.scans, w.readings, Options{Forbes: true})
+	plain, on := Compute(w.scans, w.readings, Options{noForbes: true}), Compute(w.scans, w.readings, Options{})
 	if plain.Smoother == nil || plain.Smoother.ForbesStrength != nil {
 		t.Fatalf("the plain smoother reports a strength: %+v", plain.Smoother)
 	}

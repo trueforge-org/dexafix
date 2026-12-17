@@ -28,7 +28,7 @@ func computeTimeMethod(scans []models.DexaScan, readings []models.ScaleReading, 
 	if !o.KeepOutliers {
 		readings = dropOutliers(readings)
 	}
-	if o.Covariates {
+	if !o.noCovariates {
 		readings = adjustForCovariates(readings, waterByTime(o.Water), o.Location)
 	}
 	byField := daily(readings, o.Measurements, o.Location)

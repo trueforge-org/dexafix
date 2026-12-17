@@ -29,10 +29,10 @@ type cfThing struct {
 }
 
 var cfConfigs = []cfThing{
-	{"smoother", Options{}},
-	{"+covariates", Options{Covariates: true}},
-	{"+forbes", Options{Forbes: true}},
-	{"+both", Options{Covariates: true, Forbes: true}},
+	{"smoother", Options{noCovariates: true, noForbes: true}},
+	{"+covariates", Options{noForbes: true}},
+	{"+forbes", Options{noCovariates: true}},
+	{"+both", Options{}},
 }
 
 // cfScore is what one configuration scored on a world, averaged over the histories.
@@ -257,14 +257,14 @@ func TestBacktestCovForbesOnTheRealExport(t *testing.T) {
 		}
 	}
 	// Scan-free view of the real series: how far each setting moves the estimate, overall and in the last 14 days.
-	base := withAllData(Options{Location: loc, Today: last}, ms)
+	base := withAllData(Options{Location: loc, Today: last, noCovariates: true, noForbes: true}, ms)
 	plain := Compute(scans, readings, base)
 	pm := map[time.Time]DayEstimate{}
 	for _, e := range plain.Days {
 		pm[e.Date] = e
 	}
 	for _, c := range cfConfigs[1:] {
-		o := withAllData(Options{Location: loc, Today: last, Covariates: c.opts.Covariates, Forbes: c.opts.Forbes}, ms)
+		o := withAllData(Options{Location: loc, Today: last, noCovariates: c.opts.noCovariates, noForbes: c.opts.noForbes}, ms)
 		r := Compute(scans, readings, o)
 		if r.Smoother != nil && r.Smoother.ForbesStrength != nil {
 			t.Logf("%s on the real export, all scans: lambda %.2f", c.name, *r.Smoother.ForbesStrength)

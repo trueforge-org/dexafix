@@ -8,7 +8,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
 
-func TestTheForbesSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
+func TestTheEstimatesAlwaysUseTheForbesPrior(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
 	alice := r.sub(0)
@@ -20,15 +20,9 @@ func TestTheForbesSettingChangesTheEstimatesAndTheirTag(t *testing.T) {
 	if _, err := r.client.UpsertReadings(ctx, alice, rs); err != nil {
 		t.Fatal(err)
 	}
-	plain, err := r.client.Estimates(ctx, alice, "")
-	if err != nil || plain.Result.Smoother == nil || plain.Result.Smoother.ForbesStrength != nil {
-		t.Fatalf("without the setting: %+v, %v", plain.Result.Smoother, err)
-	}
-	on := alice
-	on.Params.Forbes = true
-	got, err := r.client.Estimates(ctx, on, plain.ETag)
-	if err != nil || got.NotModified || got.ETag == plain.ETag {
-		t.Fatalf("with the Forbes prior: etag %q -> %q, not modified %v, %v", plain.ETag, got.ETag, got.NotModified, err)
+	got, err := r.client.Estimates(ctx, alice, "")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if s := got.Result.Smoother; s == nil || s.ForbesStrength == nil {
 		t.Fatalf("the smoother did not report the strength of the prior: %+v", s)

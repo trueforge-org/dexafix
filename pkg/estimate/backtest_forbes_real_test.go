@@ -32,7 +32,7 @@ func TestBacktestForbesPriorOnTheRealExport(t *testing.T) {
 	for _, v := range []struct {
 		name string
 		o    Options
-	}{{"smoother (today)", Options{}}, {"with the Forbes prior", Options{Forbes: true}}} {
+	}{{"smoother (without the prior)", Options{noCovariates: true, noForbes: true}}, {"with the Forbes prior", Options{noCovariates: true}}} {
 		v.o.Location, v.o.Today = loc, last
 		r := runBacktest(w, method{name: v.name, opts: v.o})
 		lambda := 0.0

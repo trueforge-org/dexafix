@@ -136,13 +136,13 @@ func TestCovariatesNeedAMorningToRefer(t *testing.T) {
 	}
 }
 
-func TestComputeAppliesTheCovariatesOnlyWhenAsked(t *testing.T) {
+func TestComputeAppliesTheCovariatesUnlessLeftOut(t *testing.T) {
 	rs := eveningWorld(0.02)
 	// a last day with an evening reading only
 	rs = append(rs, models.ScaleReading{MeasuredAt: d(1, 1).AddDate(0, 0, 91).Add(19 * time.Hour), WeightKg: f(80), FatFreeMassKg: f(80 * 0.78)})
 	last := d(1, 1).AddDate(0, 0, 91)
-	plain := find(t, Compute(nil, rs, Options{}), last).Values["fat_free_mass_kg"].V
-	adjusted := find(t, Compute(nil, rs, Options{Covariates: true}), last).Values["fat_free_mass_kg"].V
+	plain := find(t, Compute(nil, rs, Options{noCovariates: true}), last).Values["fat_free_mass_kg"].V
+	adjusted := find(t, Compute(nil, rs, Options{}), last).Values["fat_free_mass_kg"].V
 	// the day's 7-day window holds three mornings (64 kg) and this evening: 63.6 kg without the
 	// covariates, and 64 kg with the evening moved to the morning's conditions
 	if plain > 63.7 || adjusted < 63.9 {

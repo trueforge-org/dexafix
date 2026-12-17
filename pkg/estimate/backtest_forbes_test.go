@@ -94,7 +94,7 @@ func scoreForbes(wd fbWorld, slope float64) (plain, forbes fbScore) {
 				s.cov68, _ = coverage(bandsFor(w, m, w.scans[:2], day(w.scans[1].MeasuredAt)))
 				return s
 			}
-			a, b := score(Options{}), score(Options{Forbes: true})
+			a, b := score(Options{noCovariates: true, noForbes: true}), score(Options{noCovariates: true})
 			mu.Lock()
 			defer mu.Unlock()
 			for _, x := range []struct {

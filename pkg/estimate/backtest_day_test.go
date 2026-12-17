@@ -59,9 +59,9 @@ func dayWorldMAE(m method) float64 {
 }
 
 func TestBacktestGuestsAndEveningReadingsAreWorthTheirCorrections(t *testing.T) {
-	def := dayWorldMAE(method{})
-	keep := dayWorldMAE(method{opts: Options{KeepOutliers: true}})
-	cov := dayWorldMAE(method{opts: Options{Covariates: true}})
+	def := dayWorldMAE(method{opts: Options{noCovariates: true, noForbes: true}})
+	keep := dayWorldMAE(method{opts: Options{KeepOutliers: true, noCovariates: true, noForbes: true}})
+	cov := dayWorldMAE(method{opts: Options{noForbes: true}})
 	t.Logf("MAE of body fat %% on a world with evening bias and guests: default %.3f, outliers kept %.3f, covariates %.3f", def, keep, cov)
 	if def >= keep {
 		t.Errorf("dropping outliers did not lower the error: %.3f against %.3f", def, keep)

@@ -139,14 +139,18 @@ type Options struct {
 	// KeepOutliers keeps readings that are far from the other readings of their group (see
 	// dropOutliers). By default they are left out. It exists for the backtest.
 	KeepOutliers bool
-	// Covariates moves readings to the conditions of a morning reading with a small per-group
-	// regression on the hour, the weekday and the water (see adjustForCovariates). Off by default.
-	Covariates bool
-	// Water holds the stored measurements that carry extracellular water, for Covariates. They are
-	// not estimated fields.
+	// noCovariates leaves out the correction of readings to the conditions of a morning reading,
+	// a small per-group regression on the hour, the weekday and the water (see adjustForCovariates).
+	// The correction is always on; the field exists for the backtests and the tests of the plain
+	// smoother, and nothing outside this package can set it.
+	noCovariates bool
+	// Water holds the stored measurements that carry extracellular water, for the covariates. They
+	// are not estimated fields.
 	Water []models.Measurement
-	// Forbes adds the Forbes prior to the Kalman smoother (see forbes.go). Off by default.
-	Forbes bool
+	// noForbes leaves out the Forbes prior of the Kalman smoother (see forbes.go). The prior is
+	// always on; the field exists for the backtests and the tests of the plain smoother, and nothing
+	// outside this package can set it.
+	noForbes bool
 }
 
 // Value is an estimated value with its origin.
@@ -922,7 +926,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	if !o.KeepOutliers {
 		readings = dropOutliers(readings)
 	}
-	if o.Covariates {
+	if !o.noCovariates {
 		readings = adjustForCovariates(readings, waterByTime(o.Water), o.Location)
 	}
 	byField := daily(readings, o.Measurements, o.Location)
@@ -1008,7 +1012,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		ffm: byField[ffmKey], weight: byField["weight_kg"], dayWeight: dayWeight, scans: dexaDay,
 		takenAt: takenAt, readings: readings, loc: o.Location, today: today,
 	}
-	if o.Forbes {
+	if !o.noForbes {
 		in.forbes, in.weights = true, map[time.Time]float64{}
 		for d, w := range dayWeight {
 			in.weights[d] = *w
