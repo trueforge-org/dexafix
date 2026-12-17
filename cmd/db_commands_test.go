@@ -68,10 +68,10 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 
 	// Rolling back drops tables, so it wants --yes and says what it would drop.
 	_, errText, err := migrate("down")
-	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00012_drop_kalman_setting.sql") {
+	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00013_drop_estimate_switches.sql") {
 		t.Fatalf("down without --yes: %v %q", err, errText)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "12" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "13" {
 		t.Fatalf("a refused rollback changed the schema: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
