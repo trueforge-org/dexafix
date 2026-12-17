@@ -44,7 +44,7 @@ func TestBacktestTheSmootherBeatsTheTimeMethodWhereTheErrorIsAConstantOffset(t *
 	for _, sc := range btScenarios {
 		law := errorLaw{off0: btOffsetBF, lean0: sc.p.lean[0]}
 		tm, km := meanResult(sc, law, timeMethod()), meanResult(sc, law, kalmanMethod())
-		// About half of what 16 histories showed, so it is not flaky.
+		// About half of what 16 histories showed, and it holds with the 12 of today; the seeds are fixed, so it is not flaky.
 		if km.fwd2 > tm.fwd2-0.15 || km.loo > tm.loo-0.05 || km.chgMAE > tm.chgMAE+0.1 { // a tie where the truth swings most (bulk-then-cut): not worse
 			t.Errorf("%s: kalman fwd2 %.2f loo %.2f change %.2f, time fwd2 %.2f loo %.2f change %.2f", sc.name, km.fwd2, km.loo, km.chgMAE, tm.fwd2, tm.loo, tm.chgMAE)
 		}

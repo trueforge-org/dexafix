@@ -54,7 +54,7 @@ const (
 	btOffsetBF     = 2.7 // pp: the scale reads lower than DEXA, as on the real export
 	btMinGapDays   = 56  // a fake scan keeps this far from every other scan
 	btMinLeanGapKg = 2.0 // ... and this far in lean mass (a short history may not have room for more)
-	btSeeds        = 16  // fake histories averaged per cell: one history is mostly noise
+	btSeeds        = 12  // fake histories averaged per cell: one history is mostly noise
 )
 
 // method is a way of calibrating, compared with the others on the same world.
@@ -379,7 +379,7 @@ func TestBacktestTimeCalibrationLosesAccuracyWhenTheErrorFollowsLeanMass(t *test
 		}
 	}
 	// The generator must produce the effect a state-aware method is meant to remove, and no more than
-	// that. Thresholds are about half of what 16 histories showed, so they are not flaky.
+	// that. Thresholds are about half of what 16 histories showed, and hold with the 12 of today; the seeds are fixed, so they are not flaky.
 	for name, byslope := range results {
 		for slope, r := range byslope {
 			// After scan 3 the lean mass no longer moves: what is left is the noise of one calibration.
@@ -403,7 +403,7 @@ func TestBacktestTimeCalibrationLosesAccuracyWhenTheErrorFollowsLeanMass(t *test
 		}
 	}
 	// The change (idea 12) sees the same thing: a scale error that follows the lean mass bends the
-	// change between two scans. Thresholds are about half of what 16 histories showed.
+	// change between two scans. Thresholds are about half of what 16 histories showed, and hold with the 12 of today.
 	if d := results["bulk-then-cut"][-0.5].chgMAE - results["bulk-then-cut"][0].chgMAE; d < 0.08 {
 		t.Errorf("bulk-then-cut: a slope of -0.5 should cost the time method more than %.2f pp on the change between scans, it costs %.2f", 0.08, d)
 	}

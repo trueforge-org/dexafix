@@ -245,7 +245,7 @@ is +0.027). Without a reading or scan to go on nothing is added. See [the JSON A
 
 The backtest of [idea 12](08-calibration-ideas.md#calibration-idea-evaluation) (`pkg/estimate/backtest_test.go`,
 `backtest_kalman_test.go`) compares the smoother with today's time method on three simulated bodies, a
-recomposition, a bulk then a cut and a flat body, on 16 histories each, and on a real export. A scale's
+recomposition, a bulk then a cut and a flat body, on 12 histories each, and on a real export. A scale's
 error is made to follow the lean mass with a slope (`offset = off0 + slope × (lean − lean0)` points of body
 fat % per kg), from 0 (a constant offset) to −0.5 (a scale that sees only part of the lean mass). The mean
 absolute error in points of body fat %, on days that the method was not told about:
@@ -349,7 +349,7 @@ Two additions sit on the smoother and are always on (their administrator's setti
 Each was measured alone against the plain smoother. This section is about how they relate, and what the four ways to
 switch them would do: neither, covariates, Forbes, both (the backtests still run all four; production runs "both"). The numbers are from `pkg/estimate/backtest_cov_forbes_test.go`
 (December 2026; `go test -v -run TestBacktestCovForbes ./pkg/estimate -args -backtest`, with the export in the repository root for the
-real-data test). The synthetic worlds average 16 histories each; the real export is one person.
+real-data test). The synthetic worlds average 12 histories each (16 when the tables above were made); the real export is one person.
 
 ### Where each one acts
 

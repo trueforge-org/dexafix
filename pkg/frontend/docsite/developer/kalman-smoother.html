@@ -294,7 +294,7 @@ is +0.027). Without a reading or scan to go on nothing is added. See <a href="/d
 <h2 id="kalman-backtest">How well it works: the backtest</h2>
 <p>The backtest of <a href="/docs/developer/calibration-ideas#calibration-idea-evaluation">idea 12</a> (<code>pkg/estimate/backtest_test.go</code>,
 <code>backtest_kalman_test.go</code>) compares the smoother with today's time method on three simulated bodies, a
-recomposition, a bulk then a cut and a flat body, on 16 histories each, and on a real export. A scale's
+recomposition, a bulk then a cut and a flat body, on 12 histories each, and on a real export. A scale's
 error is made to follow the lean mass with a slope (<code>offset = off0 + slope × (lean − lean0)</code> points of body
 fat % per kg), from 0 (a constant offset) to −0.5 (a scale that sees only part of the lean mass). The mean
 absolute error in points of body fat %, on days that the method was not told about:</p>
@@ -494,7 +494,7 @@ them: extra process noise for the rule's own error, a cap on the fraction, the f
 Each was measured alone against the plain smoother. This section is about how they relate, and what the four ways to
 switch them would do: neither, covariates, Forbes, both (the backtests still run all four; production runs &quot;both&quot;). The numbers are from <code>pkg/estimate/backtest_cov_forbes_test.go</code>
 (December 2026; <code>go test -v -run TestBacktestCovForbes ./pkg/estimate -args -backtest</code>, with the export in the repository root for the
-real-data test). The synthetic worlds average 16 histories each; the real export is one person.</p>
+real-data test). The synthetic worlds average 12 histories each (16 when the tables above were made); the real export is one person.</p>
 <h3 id="where-each-one-acts">Where each one acts</h3>
 <pre><code class="language-text">readings ─ outliers ─ covariates? ─ daily values ─┬─ the smoother's observations (the share of each day)
                        (rewrites the readings)    └─ the day's weight ─ 28-day trend ─ Forbes? ─ the smoother's prediction between days
