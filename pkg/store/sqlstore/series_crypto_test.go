@@ -63,3 +63,52 @@ func TestASeriesIsEncryptedWhenAKeyArrivesAndFollowsARekey(t *testing.T) {
 		t.Fatalf("after rotation: %+v, %v", got, err)
 	}
 }
+
+// A series that was written before the key, or cannot be re-encrypted, stops the start or the rekey with
+// an error that names it, rather than leave half of the data under the old key.
+func TestASeriesThatCannotBeEncryptedOrRekeyedStopsTheStartAndTheRekey(t *testing.T) {
+	ctx := context.Background()
+	at := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+	t.Run("a series written before the key", func(t *testing.T) {
+		dsn := fileDSN(t)
+		b, err := OpenBody(ctx, DriverSQLite, dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.UpsertSeries(ctx, 1, []models.Series{ecgSeries("a", at, 1)}); err != nil {
+			t.Fatal(err)
+		}
+		b.Close()
+		refuseWrites(t, dsn, "UPDATE", "series")
+		if _, err := OpenBody(ctx, DriverSQLite, dsn, WithCipher(testCipher(t, 1))); err == nil || !strings.Contains(err.Error(), "encrypt existing data") {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("a series no key opens", func(t *testing.T) {
+		b := openBodyFile(t, filepath.Join(t.TempDir(), "body.db"), WithCipher(cipherWith(t, 1)))
+		if _, err := b.UpsertSeries(ctx, 1, []models.Series{ecgSeries("a", at, 1)}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.db.ExecContext(ctx, `UPDATE series SET data = ?`, unknownKeyValue); err != nil {
+			t.Fatal(err)
+		}
+		for _, dry := range []bool{false, true} {
+			if _, err := b.Rekey(ctx, dry); err == nil || !strings.Contains(err.Error(), "series") {
+				t.Errorf("rekey (dry run %v) answered %v, want an error naming the series", dry, err)
+			}
+		}
+	})
+	t.Run("a series the database refuses to update", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "body.db")
+		old := openBodyFile(t, path, WithCipher(cipherWith(t, 1)))
+		if _, err := old.UpsertSeries(ctx, 1, []models.Series{ecgSeries("a", at, 1)}); err != nil {
+			t.Fatal(err)
+		}
+		old.Close()
+		refuseWrites(t, "file:"+path, "UPDATE", "series")
+		rot := openBodyFile(t, path, WithCipher(cipherWith(t, 2, 1)))
+		if _, err := rot.Rekey(ctx, false); err == nil || !strings.Contains(err.Error(), "writes refused") {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
