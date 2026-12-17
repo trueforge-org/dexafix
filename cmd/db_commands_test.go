@@ -77,8 +77,14 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("down --yes: %q %v", out, err)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "11" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "12" {
 		t.Fatalf("version after the first rollback: %q %v", out, err)
+	}
+	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
+		t.Fatalf("down --yes from 12: %q %v", out, err)
+	}
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "11" {
+		t.Fatalf("version after the rollback of 12: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("down --yes once more: %q %v", out, err)
@@ -150,7 +156,7 @@ func TestDBMigrateRefusesADatabaseFromANewerRelease(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dsn := newDSN(t)
 			st := openForTests(t, dsn)
-			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (13, 1)"); err != nil {
+			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (14, 1)"); err != nil {
 				t.Fatal(err)
 			}
 			st.Close()
