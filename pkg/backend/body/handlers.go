@@ -121,7 +121,7 @@ func (s *Service) listScans(w http.ResponseWriter, r *http.Request, c bodyapi.Cl
 		storeError(w, err)
 		return
 	}
-	if err := s.fillRegionFat(r.Context(), c.Subject, scans, nil); err != nil {
+	if err := s.fillRegionFat(r.Context(), c.Subject, scans); err != nil {
 		storeError(w, err)
 		return
 	}
@@ -130,8 +130,8 @@ func (s *Service) listScans(w http.ResponseWriter, r *http.Request, c bodyapi.Cl
 
 // fillRegionFat gives the scans that lack the android or gynoid fat mass an estimate from the percentage
 // (see estimate.FillRegionFatMass). The share of the region comes from the user's own scans that have
-// both, so when all is nil and a scan needs it, they are read first. Nothing is stored.
-func (s *Service) fillRegionFat(ctx context.Context, userID int64, scans, all []models.DexaScan) error {
+// both, so when a scan needs it, they are read first. Nothing is stored.
+func (s *Service) fillRegionFat(ctx context.Context, userID int64, scans []models.DexaScan) error {
 	need := false
 	for i := range scans {
 		d := &scans[i]
@@ -143,11 +143,9 @@ func (s *Service) fillRegionFat(ctx context.Context, userID int64, scans, all []
 	if !need {
 		return nil
 	}
-	if all == nil {
-		var err error
-		if all, err = s.store.ListDexaScans(ctx, userID); err != nil {
-			return err
-		}
+	all, err := s.store.ListDexaScans(ctx, userID)
+	if err != nil {
+		return err
 	}
 	estimate.FillRegionFatMass(scans, estimate.UserRegionShares(all, estimate.DefaultRegionShares))
 	return nil
@@ -392,10 +390,8 @@ func (s *Service) exportHandler(w http.ResponseWriter, r *http.Request, c bodyap
 		storeError(w, err)
 		return
 	}
-	if err := s.fillRegionFat(r.Context(), c.Subject, e.DexaScans, e.DexaScans); err != nil {
-		storeError(w, err)
-		return
-	}
+	// The export holds all the scans already, so the regions' shares need no second read.
+	estimate.FillRegionFatMass(e.DexaScans, estimate.UserRegionShares(e.DexaScans, estimate.DefaultRegionShares))
 	if e.ScaleReadings, err = s.store.ListScaleReadings(r.Context(), c.Subject); err != nil {
 		storeError(w, err)
 		return

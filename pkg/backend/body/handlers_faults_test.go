@@ -361,6 +361,19 @@ func TestAFailingStoreIsAnsweredAsAnInternalErrorWithoutLeakingIt(t *testing.T) 
 	})
 }
 
+func TestListingScansThatNeedTheirRegionFatFailsCleanlyWhenTheScansCannotBeRead(t *testing.T) {
+	r, fs := newFaultRig(t)
+	pctOnly := models.DexaScan{UserID: r.users[0].ID, MeasuredAt: day(0), WeightKg: fl(80), AndroidFatPct: fl(40), GynoidFatPct: fl(30)}
+	if err := fs.BodyStore.CreateDexaScan(context.Background(), &pctOnly); err != nil {
+		t.Fatal(err)
+	}
+	fs.failWith("ListDexaScans", errors.New("disk on fire"))
+	a := r.send(t, "GET", "/scans", bodyapi.ScopeRead, true, "")
+	if a.status != http.StatusInternalServerError || a.code != bodyapi.CodeInternal || strings.Contains(a.raw, "disk") {
+		t.Fatalf("got %+v", a)
+	}
+}
+
 func TestStoreErrorsThatAreNotFaultsKeepTheirMeaning(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
