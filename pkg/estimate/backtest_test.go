@@ -35,6 +35,17 @@ var exportTZ = flag.String("tz", "UTC", "time zone of the export's user for the 
 
 var exportPath = flag.String("export", "", "DexaFix body-data export for the real-data backtest (default: dexafix-userdata.json in the repository root)")
 
+var researchBacktests = flag.Bool("backtest", false, "run the long research backtests that only log tables (minutes each, more with -race)")
+
+// needBacktest skips a research report that asserts nothing and takes minutes: CI would only wait for it. Run it
+// with `go test -run <name> -v ./pkg/estimate -args -backtest`.
+func needBacktest(t *testing.T) {
+	t.Helper()
+	if !*researchBacktests {
+		t.Skip("research report that only logs; run with -backtest")
+	}
+}
+
 const (
 	btScaleNoiseBF = 0.45 // pp; the day-to-day noise measured on a real export
 	btScaleNoiseKg = 0.4  // kg

@@ -348,7 +348,7 @@ Two administrator's settings sit on the smoother and are off by default: the
 [covariates](03-estimation-details.md#covariates-and-smoother) (idea 9) and the [Forbes prior](#kalman-forbes) (idea 8).
 Each was measured alone against the plain smoother. This section is about how they relate, and what the four ways to
 switch them do: neither, covariates, Forbes, both. The numbers are from `pkg/estimate/backtest_cov_forbes_test.go`
-(December 2026; `go test -v -run TestBacktestCovForbes ./pkg/estimate`, with the export in the repository root for the
+(December 2026; `go test -v -run TestBacktestCovForbes ./pkg/estimate -args -backtest`, with the export in the repository root for the
 real-data test). The synthetic worlds average 16 histories each; the real export is one person.
 
 ### Where each one acts

@@ -169,9 +169,7 @@ func TestBacktestCovForbesOnTheEveningWorld(t *testing.T) {
 }
 
 func TestBacktestCovForbesOnTheForbesWorlds(t *testing.T) {
-	if testing.Short() {
-		t.Skip("takes a few minutes")
-	}
+	needBacktest(t)
 	var b strings.Builder
 	for _, slope := range []float64{0, -0.3} {
 		fmt.Fprintf(&b, "\nslope %+.2f (morning readings only, no hydration; pp of body fat %%)\n", slope)
@@ -187,9 +185,7 @@ func TestBacktestCovForbesOnTheForbesWorlds(t *testing.T) {
 }
 
 func TestBacktestCovForbesOnWorldsWhereBothEffectsAreReal(t *testing.T) {
-	if testing.Short() {
-		t.Skip("takes a few minutes")
-	}
+	needBacktest(t)
 	cut := func(w0, w1, l0, l1 float64) path {
 		n := btDays
 		return path{ramp(n, [2]float64{0, w0}, [2]float64{100, w0}, [2]float64{400, w1}), ramp(n, [2]float64{0, l0}, [2]float64{100, l0}, [2]float64{400, l1})}

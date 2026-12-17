@@ -22,6 +22,8 @@ DEXAFIX_TEST_SPLIT=1 go test -race -count=1 ./pkg/backend/... ./pkg/frontend
 DEXAFIX_TEST_POSTGRES_DSN='postgres://postgres:x@HOST:5432/postgres?sslmode=disable' go test ./pkg/store/sqlstore/
 ```
 
+Research backtests in `pkg/estimate` that only log tables and take minutes (`TestBacktestCovForbesOnTheForbesWorlds`, `...OnWorldsWhereBothEffectsAreReal`) skip unless you pass `-args -backtest`; CI does not. The tests that assert something always run. CI gives each `go test` step `-timeout 30m`, because `-race` makes `pkg/backend/main` and `pkg/store/sqlstore` take most of the default ten minutes.
+
 The output contains many JSON log lines: filter with `| grep -v '^{'`, or redirect to a file and grep for `^(ok|FAIL|--- FAIL|panic)`. In this repository test, lint and validation runs go to the `haiku-triage` agent (see `CLAUDE.md`).
 
 ## Writing tests
