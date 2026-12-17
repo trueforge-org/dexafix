@@ -281,15 +281,17 @@ func TestTheScanIsComparedWithTheReadingNearestToItsTime(t *testing.T) {
 	rs = append(rs, bfReading(day, 18, 80, 23))
 	at := day.Add(18 * time.Hour)
 	scans[0].TakenAt = &at
-	paired := Compute(scans, rs, Options{Today: day.AddDate(0, 0, 59)})
-	unpaired := Compute([]models.DexaScan{scanOf(1, day, 80, 23)}, rs, Options{Today: day.AddDate(0, 0, 59)})
+	// The correction for the hour would absorb the evening reading's difference: test the pairing alone.
+	plain := Options{Today: day.AddDate(0, 0, 59), noForbes: true, noCovariates: true}
+	paired := Compute(scans, rs, plain)
+	unpaired := Compute([]models.DexaScan{scanOf(1, day, 80, 23)}, rs, plain)
 	if a, b := paired.Smoother.Groups[0].Bias, unpaired.Smoother.Groups[0].Bias; a >= b-0.0005 {
 		t.Errorf("the paired bias is %.4f, the unpaired %.4f: the evening reading is 3 points closer to the scan", a, b)
 	}
 	// A scan time with no reading near it keeps the morning reading.
 	late := day.Add(23 * time.Hour)
 	scans[0].TakenAt = &late
-	if got := Compute(scans, rs[:120], Options{Today: day.AddDate(0, 0, 59)}); got.Smoother == nil || math.Abs(got.Smoother.Groups[0].Bias-0.03) > 0.006 {
+	if got := Compute(scans, rs[:120], plain); got.Smoother == nil || math.Abs(got.Smoother.Groups[0].Bias-0.03) > 0.006 {
 		t.Errorf("no reading near the scan: %+v", got.Smoother)
 	}
 }
