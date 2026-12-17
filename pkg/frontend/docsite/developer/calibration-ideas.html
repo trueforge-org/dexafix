@@ -71,7 +71,7 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-kalman">7. Kalman smoother</a></td>
-<td>Implemented, the only method for the fat-free mass; the Forbes prior (idea 8) is an optional addition</td>
+<td>Implemented, the only method for the fat-free mass; the Forbes prior (idea 8) is always on with it</td>
 <td>most of the above</td>
 <td>large</td>
 <td>nothing new</td>
@@ -79,7 +79,7 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-forbes">8. Forbes prior</a></td>
-<td>Implemented as an optional setting, off by default</td>
+<td>Implemented, always on</td>
 <td>impedance noise</td>
 <td>medium, with 7</td>
 <td>weight series</td>
@@ -87,7 +87,7 @@ but the two are built and shown separately.</p>
 </tr>
 <tr>
 <td><a href="#calibration-idea-covariates">9. Error covariates</a></td>
-<td>Partly: outlier removal on by default; the regression is a setting, off by default</td>
+<td>Implemented: outlier removal and the regression, always on</td>
 <td>odd readings</td>
 <td>medium</td>
 <td>many readings</td>
@@ -589,10 +589,10 @@ and the backtest can compare it with the time method on the same worlds. It
 costs one pass over the history forward and one backward, which is no more than
 today.</p>
 <h3 id="calibration-idea-forbes">8. A prior on how weight change splits</h3>
-<p>Status: implemented as an administrator's setting for the Kalman smoother, <strong>off by default</strong> (see
+<p>Status: implemented for the Kalman smoother and <strong>always on</strong> (an administrator's setting for it was removed; see
 <a href="/docs/developer/kalman-smoother#kalman-forbes">the Forbes prior</a> for the model and
 <a href="/docs/admin/the-admin-page#admin-forbes">the admin page</a>). It helps where the weight moves steadily, does nothing
-where it does not, and is a tie on the one real export, so it stays optional.</p>
+where it does not, and is a tie on the one real export, so it costs little.</p>
 <p>When a person gains or loses weight, how much of it is fat is not arbitrary.
 <strong>Forbes' rule</strong>, in the form used in the body weight models of Chow and Hall
 (2008), says that a small change of weight splits as</p>
@@ -706,10 +706,9 @@ against 0.29 for today's smoother, after scan 3 0.31 against 0.29, a scan left o
 between scans 0.31 against 0.36, fitted strength 0.99. A tie, within what one person can show.</li>
 </ul>
 <h3 id="calibration-idea-covariates">9. Covariates of the scale's error</h3>
-<p>Status: implemented in part. The robust loss is on by default as outlier
+<p>Status: implemented, always on. The robust loss is outlier
 removal (a reading far from its neighbours, in weight or fat-free share, is left
-out). The regression on the hour, the weekend and the water is an
-administrator's setting, off by default (see <a href="/docs/developer/estimation-details#covariates">Covariates</a>);
+out). The regression on the hour, the weekend and the water is also always on (see <a href="/docs/developer/estimation-details#covariates">Covariates</a>);
 on the synthetic evening-bias world of the backtest it halves the error. Next
 to the Kalman smoother (idea 7) it still helps there (0.18 to 0.10 pp) but less,
 and on one real export it is neutral to slightly better (leave-one-out error 0.58

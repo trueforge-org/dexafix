@@ -21,8 +21,8 @@ field is handled on its own.
    reading with fewer than 3 neighbours is kept. Constants: `OutlierWindow`,
    `OutlierK`, `OutlierFloorKg`, `OutlierFloorShare` in `pkg/estimate/outliers.go`.
    The test option `KeepOutliers` turns this off.
-   Optionally (an administrator's setting, off by default) the readings are
-   then moved to morning conditions: see [Covariates](#covariates).
+   The readings are
+   then always moved to morning conditions: see [Covariates](#covariates).
 1. **Morning reading.** Per day (a calendar day in the user's time zone), field
    and group, the first reading at or after 04:00 local time is used (`MorningHour`),
    not the average of the day: food, drink and exercise move the impedance, so
@@ -169,9 +169,9 @@ server computing or sending anything, which suits dashboards that poll.
 
 ## Covariates {#covariates}
 
-An administrator can turn on the correction of readings for the time of day and
-the water (Admin, Network and retention; `EstimateParams.Covariates`, the
-setting `estimates.error_covariates`). It is off by default and experimental.
+The estimates always correct readings for the time of day and the water; there
+is no setting for it (an earlier administrator's setting, `estimates.error_covariates`,
+was removed by migration 13). `Options.noCovariates` exists only for the backtests.
 For each group with at least 60 readings that have a weight and a fat-free
 mass (`CovariateMinReadings`), `pkg/estimate/covariates.go` explains the
 fat-free share of each reading minus the mean share of its neighbours within 3
@@ -195,7 +195,7 @@ with the outliers kept and 0.39 with the covariates.
 
 ### Covariates next to the Kalman smoother {#covariates-and-smoother}
 
-The covariates run before the smoother (step 1 of `Compute`, then the smoother), so the two can be on
+The covariates run before the smoother (step 1 of `Compute`, then the smoother), so the two are on
 together; the smoother then takes the moved readings as its observations. The smoother has no feature
 for the hour or the weekday: its model is one bias per scale group and one noise per group. So the
 question is whether the covariates still add something. `backtest_covariates_test.go` measures it
@@ -232,20 +232,19 @@ What this says:
   extracellular water for every reading (here 301 of 992 have it) and readings of different scales on
   the same day.
 
-Recommendation: keep the setting, off by default. It is not needed with the smoother for the level
+Decision: always on. It is not needed with the smoother for the level
 (the scans anchor it); it helps most for readings taken at other hours than the morning.
 
 How it behaves next to the [Forbes prior](#forbes-prior), alone and together, is measured in
 [The covariates and the Forbes prior together](11-kalman-smoother.md#kalman-additions-together). In short: they act on
-different things (the readings, and the smoother's prediction between days) and can both be on; on the real export both
+different things (the readings, and the smoother's prediction between days) and both are always on; on the real export both
 together were better than the plain smoother in all four error measures.
 
 ## Forbes prior {#forbes-prior}
 
-An optional setting of the Kalman smoother (`estimates.forbes_prior`, off by default; `Options.Forbes`). It makes the smoother predict a weight change as
+Always part of the Kalman smoother; there is no setting for it (an earlier administrator's setting, `estimates.forbes_prior`, was removed by migration 13; `Options.noForbes` exists only for the backtests). It makes the smoother predict a weight change as
 Forbes' rule says it splits into fat and lean, instead of keeping the fat-free share where it was. It changes nothing while the weight is steady. It is
-described in [The Forbes prior](11-kalman-smoother.md#kalman-forbes) and tested in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes). The
-estimate cache key includes it, so turning it on or off recomputes the estimates of every user.
+described in [The Forbes prior](11-kalman-smoother.md#kalman-forbes) and tested in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes). Without a change of weight it has nothing to do, and the strength it learns starts at 0.5.
 
 ## Kalman smoother {#kalman-smoother}
 

@@ -19,8 +19,8 @@ guest on the scale or someone else's reading, and is left out. The spread is
 reading with fewer than 3 neighbours is kept. Constants: <code>OutlierWindow</code>,
 <code>OutlierK</code>, <code>OutlierFloorKg</code>, <code>OutlierFloorShare</code> in <code>pkg/estimate/outliers.go</code>.
 The test option <code>KeepOutliers</code> turns this off.
-Optionally (an administrator's setting, off by default) the readings are
-then moved to morning conditions: see <a href="#covariates">Covariates</a>.</p>
+The readings are
+then always moved to morning conditions: see <a href="#covariates">Covariates</a>.</p>
 </li>
 <li>
 <p><strong>Morning reading.</strong> Per day (a calendar day in the user's time zone), field
@@ -174,9 +174,9 @@ empty after a restart or upgrade.</p>
 in <code>If-None-Match</code> gets <code>304 Not Modified</code> while nothing changed, without the
 server computing or sending anything, which suits dashboards that poll.</p>
 <h2 id="covariates">Covariates</h2>
-<p>An administrator can turn on the correction of readings for the time of day and
-the water (Admin, Network and retention; <code>EstimateParams.Covariates</code>, the
-setting <code>estimates.error_covariates</code>). It is off by default and experimental.
+<p>The estimates always correct readings for the time of day and the water; there
+is no setting for it (an earlier administrator's setting, <code>estimates.error_covariates</code>,
+was removed by migration 13). <code>Options.noCovariates</code> exists only for the backtests.
 For each group with at least 60 readings that have a weight and a fat-free
 mass (<code>CovariateMinReadings</code>), <code>pkg/estimate/covariates.go</code> explains the
 fat-free share of each reading minus the mean share of its neighbours within 3
@@ -197,7 +197,7 @@ of body fat too high, 40 % of days with an evening reading only, 3 % guests) the
 mean absolute error of the body fat % was 0.84 points with the defaults, 0.88
 with the outliers kept and 0.39 with the covariates.</p>
 <h3 id="covariates-and-smoother">Covariates next to the Kalman smoother</h3>
-<p>The covariates run before the smoother (step 1 of <code>Compute</code>, then the smoother), so the two can be on
+<p>The covariates run before the smoother (step 1 of <code>Compute</code>, then the smoother), so the two are on
 together; the smoother then takes the moved readings as its observations. The smoother has no feature
 for the hour or the weekday: its model is one bias per scale group and one noise per group. So the
 question is whether the covariates still add something. <code>backtest_covariates_test.go</code> measures it
@@ -267,17 +267,16 @@ and weekday of the readings first.</li>
 extracellular water for every reading (here 301 of 992 have it) and readings of different scales on
 the same day.</li>
 </ul>
-<p>Recommendation: keep the setting, off by default. It is not needed with the smoother for the level
+<p>Decision: always on. It is not needed with the smoother for the level
 (the scans anchor it); it helps most for readings taken at other hours than the morning.</p>
 <p>How it behaves next to the <a href="#forbes-prior">Forbes prior</a>, alone and together, is measured in
 <a href="/docs/developer/kalman-smoother#kalman-additions-together">The covariates and the Forbes prior together</a>. In short: they act on
-different things (the readings, and the smoother's prediction between days) and can both be on; on the real export both
+different things (the readings, and the smoother's prediction between days) and both are always on; on the real export both
 together were better than the plain smoother in all four error measures.</p>
 <h2 id="forbes-prior">Forbes prior</h2>
-<p>An optional setting of the Kalman smoother (<code>estimates.forbes_prior</code>, off by default; <code>Options.Forbes</code>). It makes the smoother predict a weight change as
+<p>Always part of the Kalman smoother; there is no setting for it (an earlier administrator's setting, <code>estimates.forbes_prior</code>, was removed by migration 13; <code>Options.noForbes</code> exists only for the backtests). It makes the smoother predict a weight change as
 Forbes' rule says it splits into fat and lean, instead of keeping the fat-free share where it was. It changes nothing while the weight is steady. It is
-described in <a href="/docs/developer/kalman-smoother#kalman-forbes">The Forbes prior</a> and tested in <a href="/docs/developer/calibration-ideas#calibration-idea-forbes">calibration idea 8</a>. The
-estimate cache key includes it, so turning it on or off recomputes the estimates of every user.</p>
+described in <a href="/docs/developer/kalman-smoother#kalman-forbes">The Forbes prior</a> and tested in <a href="/docs/developer/calibration-ideas#calibration-idea-forbes">calibration idea 8</a>. Without a change of weight it has nothing to do, and the strength it learns starts at 0.5.</p>
 <h2 id="kalman-smoother">Kalman smoother</h2>
 <p>The fat-free mass is calibrated by a model of the fat-free share (fat-free mass over weight)
 with one bias per scale group, fitted to the person's readings and scans

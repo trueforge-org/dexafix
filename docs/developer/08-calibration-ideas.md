@@ -20,9 +20,9 @@ but the two are built and shown separately.
 | [4. Hydration fraction](#calibration-idea-hydration) | Rejected: DEXA does not measure water, and a constant `h` is today's factor | wrong water assumption | medium | water from the scale | none |
 | [5. Bone from DEXA](#calibration-idea-bone) | Implemented | made-up bone value | small | 1 scan | small, steadier lean mass |
 | [6. Scan as a measurement](#calibration-idea-scan-error) | Implemented, as part of 7 (a setting) | DEXA noise | small to medium | nothing new | fewer spikes, honest changes |
-| [7. Kalman smoother](#calibration-idea-kalman) | Implemented, the only method for the fat-free mass; the Forbes prior (idea 8) is an optional addition | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
-| [8. Forbes prior](#calibration-idea-forbes) | Implemented as an optional setting, off by default | impedance noise | medium, with 7 | weight series | 0.1 to 0.2 points while the weight moves steadily, none otherwise |
-| [9. Error covariates](#calibration-idea-covariates) | Partly: outlier removal on by default; the regression is a setting, off by default | odd readings | medium | many readings | small to medium |
+| [7. Kalman smoother](#calibration-idea-kalman) | Implemented, the only method for the fat-free mass; the Forbes prior (idea 8) is always on with it | most of the above | large | nothing new | large for a constant offset, none or negative for a strong lean-mass slope, plus uncertainty bands |
+| [8. Forbes prior](#calibration-idea-forbes) | Implemented, always on | impedance noise | medium, with 7 | weight series | 0.1 to 0.2 points while the weight moves steadily, none otherwise |
+| [9. Error covariates](#calibration-idea-covariates) | Implemented: outlier removal and the regression, always on | odd readings | medium | many readings | small to medium |
 | [10. Population priors](#calibration-idea-population) | Not implemented | too few scans | large | several users, sex | large for new users |
 | [11. Scan context](#calibration-idea-scan-context) | Partly: recorded and shown; no method uses it yet | scanner changes | small | user input | medium when a clinic changes |
 | [12. Measure change](#calibration-idea-evaluation) | Implemented, in the backtest | blind spots of the backtest | small | nothing new | decides the rest |
@@ -462,10 +462,10 @@ today.
 
 ### 8. A prior on how weight change splits {#calibration-idea-forbes}
 
-Status: implemented as an administrator's setting for the Kalman smoother, **off by default** (see
+Status: implemented for the Kalman smoother and **always on** (an administrator's setting for it was removed; see
 [the Forbes prior](11-kalman-smoother.md#kalman-forbes) for the model and
 [the admin page](../admin/09-the-admin-page.md#admin-forbes)). It helps where the weight moves steadily, does nothing
-where it does not, and is a tie on the one real export, so it stays optional.
+where it does not, and is a tie on the one real export, so it costs little.
 
 When a person gains or loses weight, how much of it is fat is not arbitrary.
 **Forbes' rule**, in the form used in the body weight models of Chow and Hall
@@ -545,10 +545,9 @@ today's smoother against the smoother with the prior, scale error slope 0 / −0
 
 ### 9. Covariates of the scale's error {#calibration-idea-covariates}
 
-Status: implemented in part. The robust loss is on by default as outlier
+Status: implemented, always on. The robust loss is outlier
 removal (a reading far from its neighbours, in weight or fat-free share, is left
-out). The regression on the hour, the weekend and the water is an
-administrator's setting, off by default (see [Covariates](03-estimation-details.md#covariates));
+out). The regression on the hour, the weekend and the water is also always on (see [Covariates](03-estimation-details.md#covariates));
 on the synthetic evening-bias world of the backtest it halves the error. Next
 to the Kalman smoother (idea 7) it still helps there (0.18 to 0.10 pp) but less,
 and on one real export it is neutral to slightly better (leave-one-out error 0.58

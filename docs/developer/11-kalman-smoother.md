@@ -47,7 +47,7 @@ to each step:
 | Bone mass from the scans, not the scale ([idea 5](08-calibration-ideas.md#calibration-idea-bone)) | **Not replaced.** It has its own `sd`, with or without the smoother |
 | The weight series, hydration, visceral fat index, pulse wave velocity | **Not replaced.** They are not calibrated by DEXA and are built as before |
 | BMI, FMI, LMI, FFMI, Physique Score | **Not replaced**, but they are calculated from the new fat-free mass, fat mass and lean mass, so they change with them. FMI, LMI and FFMI carry the `sd` of their source divided by the height squared, and the Physique Score has one (see step 4 of the data flow below). BMI has none: the weight is exact |
-| [Idea 8](08-calibration-ideas.md#calibration-idea-forbes), the Forbes prior for how a weight change splits | **An optional addition** to the smoother, an administrator's setting, off by default: see [the Forbes prior](#kalman-forbes) |
+| [Idea 8](08-calibration-ideas.md#calibration-idea-forbes), the Forbes prior for how a weight change splits | **An addition** to the smoother, always on: see [the Forbes prior](#kalman-forbes) |
 | [Ideas 3, 10, 13, 14 and 15](08-calibration-ideas.md) (slope, population priors, VAT from android fat, the factor as a function of fat-free mass, a bias that ages with the body) | **Not built, not replaced.** Idea 14 is rejected; [idea 15](08-calibration-ideas.md#calibration-idea-body-paced-bias), which took up what still held of it for the smoother, was tried and not kept, like the slope of idea 3; idea 6 (the scan as a measurement) is built into the smoother; idea 12 (the backtest) is how it was judged |
 | The [Withings model](07-withings-model-design.md) | **Not touched.** It never used DEXA, and the smoother does not use its formulas |
 | Stored readings and scans | **Never changed.** Only the estimates computed from them differ from before |
@@ -93,7 +93,7 @@ body fat %    = fat mass / weight × 100 = (1 − s) × 100
 This is also how today's calibration works (the scale's weight is not corrected), so no weight difference
 between a scan and a scale ends up in the fat mass. A change of weight moves the fat-free mass in
 proportion to the share, which is the correct first-order behaviour; what the model cannot do is find out
-that the *share* changed because of the weight change (that is the [Forbes prior](#kalman-forbes) of idea 8, an optional setting).
+that the *share* changed because of the weight change (that is the [Forbes prior](#kalman-forbes) of idea 8, always on).
 
 ### How DEXA calibrates the scale
 
@@ -309,8 +309,8 @@ days pulled the fitted drift to 0.0012 when the truth was 0.0008, which made the
 
 ## The Forbes prior {#kalman-forbes}
 
-An optional addition, off by default (the administrator's setting `estimates.forbes_prior`, see [the admin page](../admin/09-the-admin-page.md#admin-forbes);
-`Options.Forbes` in `pkg/estimate`). Idea 8 and the backtest are in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes). It
+Always part of the smoother, with no setting (see [the admin page](../admin/09-the-admin-page.md#admin-forbes);
+`Options.noForbes` in `pkg/estimate` exists for the backtests only). Idea 8 and the backtest are in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes). It
 changes only the process model of the share. Without it the share is a random walk, so a change of weight is predicted to be lean in proportion to
 the share. With it, on the days where the weight trend changes, the share moves towards the fraction that Forbes' rule says is lean:
 
@@ -344,10 +344,10 @@ them: extra process noise for the rule's own error, a cap on the fraction, the f
 
 ## The covariates and the Forbes prior together {#kalman-additions-together}
 
-Two administrator's settings sit on the smoother and are off by default: the
+Two additions sit on the smoother and are always on (their administrator's settings were removed): the
 [covariates](03-estimation-details.md#covariates-and-smoother) (idea 9) and the [Forbes prior](#kalman-forbes) (idea 8).
 Each was measured alone against the plain smoother. This section is about how they relate, and what the four ways to
-switch them do: neither, covariates, Forbes, both. The numbers are from `pkg/estimate/backtest_cov_forbes_test.go`
+switch them would do: neither, covariates, Forbes, both (the backtests still run all four; production runs "both"). The numbers are from `pkg/estimate/backtest_cov_forbes_test.go`
 (December 2026; `go test -v -run TestBacktestCovForbes ./pkg/estimate -args -backtest`, with the export in the repository root for the
 real-data test). The synthetic worlds average 16 histories each; the real export is one person.
 
@@ -468,12 +468,11 @@ How far each moves the estimate on the 1,387 days (with minus without; all the r
   always weighs in the morning.
 - **Forbes alone**: worth it for someone whose weight changes steadily over weeks and who has scans on both sides of
   the change. It does nothing with a steady weight.
-- **Both**: they act on different things and can both be on. With clean data and with mixed hours the gains add up. When
+- **Both**: they act on different things and are both on. With clean data and with mixed hours the gains add up. When
   the water wanders the prior's strength falls and its gain shrinks (in the bulk and cut 0.55 / 0.35 alone, 0.58 / 0.37 with the
   covariates on). The risk found is the covariates'
   and not the combination's: a hydration that follows the lean mass closely can make them read a real change of the lean
-  mass as an effect of the water. Check the Estimates page for a change of the fat-free mass that follows the hydration
-  after turning them on.
+  mass as an effect of the water. Check the Estimates page for a change of the fat-free mass that follows the hydration.
 - What was **not** tested: more than one real person, a real export with many more water values, a second scale, a strength
   above 1 and the covariates with a fit on fewer than 60 readings.
 
@@ -492,9 +491,9 @@ How far each moves the estimate on the 1,387 days (with minus without; all the r
 - **The scan's error is fixed** and the same for every scanner. A change of clinic or scanner (idea 11) is
   an unmodelled jump, and so is a scan after a carbohydrate-loaded weekend. The fields to model it are
   recorded and unused.
-- **No weight prior, unless the administrator turns it on.** By itself a change of weight tells the model nothing
+- **The weight prior is a prior, not a measurement.** By itself a change of weight tells the model nothing
   about the split between fat and lean mass: the share stays where it was, which is about 80 % lean. It sees a
-  change of the share only through the readings. The [Forbes prior](#kalman-forbes) is an optional fix, and it
+  change of the share only through the readings. The [Forbes prior](#kalman-forbes) is the fix, and it
   helps only while the weight changes steadily.
 - **A group never seen near a scan** has a bias that is not pinned down; the estimate then rests on the
   other groups through the shared share, and the standard deviation says so.
