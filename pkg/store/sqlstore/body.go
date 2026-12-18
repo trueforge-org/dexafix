@@ -236,6 +236,10 @@ func (s *BodyStore) DeleteDexaScan(ctx context.Context, userID, id int64) error 
 const upsertChunk = 500
 
 func (s *BodyStore) UpsertScaleReadings(ctx context.Context, userID int64, rs []models.ScaleReading) (int, error) {
+	return s.UpsertScaleReadingsOnDevice(ctx, userID, "", rs)
+}
+
+func (s *BodyStore) UpsertScaleReadingsOnDevice(ctx context.Context, userID int64, deviceRef string, rs []models.ScaleReading) (int, error) {
 	// Check everything first, so a bad reading late in a large batch fails before any work is done.
 	rows := make([]scaleRow, 0, len(rs))
 	for i := range rs {
@@ -255,7 +259,7 @@ func (s *BodyStore) UpsertScaleReadings(ctx context.Context, userID int64, rs []
 		rows = append(rows, scaleRow{
 			UserID: userID, MeasuredAt: r.MeasuredAt.UTC(),
 			Source: r.Source, Method: r.Method, AthleteMode: r.AthleteMode, ExternalID: r.ExternalID,
-			CreatedAt: now(),
+			CreatedAt: now(), DeviceRef: nilIfEmpty(deviceRef),
 			Vals: scaleValues{
 				WeightKg: r.WeightKg, FatRatioPct: r.FatRatioPct, FatMassKg: r.FatMassKg, FatFreeMassKg: r.FatFreeMassKg,
 				MuscleMassKg: r.MuscleMassKg, HydrationKg: r.HydrationKg, BoneMassKg: r.BoneMassKg, VisceralFatIndex: r.VisceralFatIndex,
@@ -282,6 +286,7 @@ func (s *BodyStore) UpsertScaleReadings(ctx context.Context, userID int64, rs []
 				On("CONFLICT (user_id, source, external_id) DO UPDATE").
 				Set("measured_at = EXCLUDED.measured_at").
 				Set("row_uid = EXCLUDED.row_uid").
+				Set("device_ref = COALESCE(EXCLUDED.device_ref, scale_row.device_ref)").
 				Set("data = EXCLUDED.data").Exec(ctx); err != nil {
 				return err
 			}
@@ -433,4 +438,12 @@ func (s *BodyStore) deleteOwned(ctx context.Context, model any, userID, id int64
 		}
 		return bumpBodyVersion(ctx, tx, userID)
 	})
+}
+
+// nilIfEmpty is the nullable column for an optional text.
+func nilIfEmpty(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }

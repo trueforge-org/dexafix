@@ -31,6 +31,7 @@ const (
 	settingAllowPrivateMail      = "server.allow_private_mail"
 	settingAuditRetention        = "audit.retention_days"
 	settingKeyReminder           = "crypto.key_reminder_days"
+	settingUnattributedDays      = "unattributed_days"
 	settingScarfPixel            = "analytics.scarf_pixel_id"
 	settingGoogleAnalytics       = "analytics.google_analytics_id"
 	settingAdSense               = "analytics.adsense_publisher"
@@ -42,9 +43,10 @@ const (
 	settingSMTPFrom              = "smtp.from"
 	settingSMTPTLS               = "smtp.tls"
 
-	defaultAuditDays = 365
-	defaultSMTPPort  = 587
-	maxSettingDays   = 36500
+	defaultAuditDays        = 365
+	defaultUnattributedDays = 30
+	defaultSMTPPort         = 587
+	maxSettingDays          = 36500
 )
 
 // liveSettings is the set of administrator settings the server acts on.
@@ -56,6 +58,7 @@ type liveSettings struct {
 	allowPrivateMail      bool          // the mail server may be on a private network address
 	auditRetention        time.Duration // zero keeps the audit log for good
 	keyReminder           time.Duration // zero never reminds
+	unattributedDays      int           // days a weigh-in nobody owns is kept; zero keeps them for good
 	mailer                mailer.Sender // nil without an SMTP server; in production a jobMailer
 	tlsMode               string        // off, upload or selfsigned
 	tlsCert               *tls.Certificate
@@ -189,6 +192,9 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 		return err
 	}
 	l.keyReminder = time.Duration(days) * 24 * time.Hour
+	if l.unattributedDays, err = s.settingDays(ctx, settingUnattributedDays, defaultUnattributedDays); err != nil {
+		return err
+	}
 
 	l.tlsMode, err = s.settingValue(ctx, settingTLSMode)
 	if err != nil {

@@ -62,7 +62,8 @@ type MeasureType struct {
 }
 
 // measureTypes lists the types with a name: every code the Withings API reference documents for
-// getmeas, and the ones a Body Scan sends that it leaves out (158, 159). All of them are single
+// getmeas, the ones a Body Scan sends that it leaves out (158, 159) and the ones a WBS13 on YOW firmware sends
+// (the impedances 177, 178 and 189, the phases 201 to 203 and the status 207). All of them are single
 // values; waveforms such as ECG recordings come from other calls, which are not made.
 var measureTypes = []MeasureType{
 	{1, "weight_kg", "Weight", "kg", 0.1, 1000, false},
@@ -101,10 +102,17 @@ var measureTypes = []MeasureType{
 	{173, "fat_free_mass_segment", "Fat-free mass", "kg", 0, 1000, true},
 	{174, "fat_mass_segment", "Fat mass", "kg", 0, 1000, true},
 	{175, "muscle_mass_segment", "Muscle mass", "kg", 0, 1000, true},
+	{177, "impedance_50k_ohm", "Impedance at 50 kHz", "Ω", 0, 1e5, false},
+	{178, "impedance_250k_ohm", "Impedance at 250 kHz", "Ω", 0, 1e5, false},
 	{182, "blood_glucose_mg_dl", "Blood glucose", "mg/dL", 0, 1e4, false},
+	{189, "impedance_6k_ohm", "Impedance at 6.25 kHz", "Ω", 0, 1e5, false},
 	{196, "nerve_response_score", "Nerve response score", "", -1e9, 1e9, false},
+	{201, "phase_6k_mrad", "Phase at 6.25 kHz", "mrad", -1e4, 1e4, false},
+	{202, "phase_50k_mrad", "Phase at 50 kHz", "mrad", -1e4, 1e4, false},
+	{203, "phase_250k_mrad", "Phase at 250 kHz", "mrad", -1e4, 1e4, false},
 	{204, "urine_ketones_mmol_l", "Urine ketones", "mmol/L", 0, 1e6, false},
 	{205, "urine_vitamin_c_mmol_l", "Urine vitamin C", "mmol/L", 0, 1e6, false},
+	{207, "bodycomp_status", "Body composition status flags (a code)", "", 0, 1e9, false},
 	{226, "basal_metabolic_rate", "Basal metabolic rate", "", 0, 1e6, false},
 	{227, "metabolic_age", "Metabolic age", "", 0, 200, false},
 	{229, "electrochemical_skin_conductance", "Electrochemical skin conductance", "", -1e9, 1e9, false},

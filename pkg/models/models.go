@@ -11,6 +11,15 @@ import (
 // SourceManual is the source of readings entered by hand.
 const SourceManual = "manual"
 
+// SourceYOW is the source of readings a WBS13 scale on YOW firmware sends to this server.
+const SourceYOW = "yow"
+
+// WithingsFamily reports whether a source holds readings that a Withings scale took (or a scale that
+// sends the same values): the Withings model, the algorithm versions and the estimates treat them alike.
+func WithingsFamily(source string) bool {
+	return source == "withings" || source == SourceYOW
+}
+
 // Measurement methods: how a scale/body-composition reading was obtained.
 const (
 	MethodScale       = "scale"       // bioimpedance smart scale (Withings, manual entry from a scale)

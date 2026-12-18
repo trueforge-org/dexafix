@@ -59,6 +59,8 @@ func bodyErr(err error) error {
 	switch be.Code {
 	case bodyapi.CodeNotFound:
 		return store.ErrNotFound
+	case bodyapi.CodeConflict:
+		return store.ErrExists
 	case bodyapi.CodeInvalid:
 		return bodyInvalid{be.Message}
 	case bodyapi.CodeUnavailable:
@@ -217,4 +219,37 @@ func (s *Backend) sweepBodyOrphans(ctx context.Context) error {
 		log.Info().Int64("user", id).Msg("removed the readings and scans of a deleted user")
 	}
 	return nil
+}
+
+// Maintenance of the shared devices: how long a relay message may wait, and how long a notice is kept.
+const (
+	relayMessageLife = time.Hour
+	deviceNoticeLife = 90 * 24 * time.Hour
+)
+
+// purgeSharedDevices drops what has expired: the relay messages nobody fetched, the notices, and the
+// weigh-ins nobody owns, both the groups in the body service (under the unattributed_days setting;
+// 0 keeps them) and the pointers to them here, which expire together.
+func (s *Backend) purgeSharedDevices(ctx context.Context) {
+	now := time.Now()
+	fail := func(what string, err error) {
+		if err != nil && ctx.Err() == nil {
+			log.Error().Err(err).Msg(what)
+		}
+	}
+	_, err := s.store.PurgeRelayMessages(ctx, now.Add(-relayMessageLife))
+	fail("purge relay messages", err)
+	_, err = s.store.PurgeDeviceNotices(ctx, now.Add(-deviceNoticeLife))
+	fail("purge device notices", err)
+	days := s.cfg().unattributedDays
+	if days == 0 {
+		return
+	}
+	_, err = s.store.PurgeUnattributedRefs(ctx, now.AddDate(0, 0, -days))
+	fail("purge unattributed references", err)
+	n, err := s.body.c.PurgeUnattributed(ctx, days)
+	fail("purge unattributed readings", err)
+	if err == nil && n > 0 {
+		log.Info().Int("deleted", n).Msg("purged old unassigned weigh-ins")
+	}
 }

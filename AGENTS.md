@@ -63,7 +63,8 @@ page, and keep the Withings model's formulas out of the calibration, even though
 what the first finds.
 
 **What is measured and what is calculated.** A Withings scale measures weight and electrical
-impedance. The API never gives the impedance. The water values (`hydration_kg` = total body water, code
+impedance. The Withings cloud API never gives the impedance (a WBS13 on YOW firmware does: types 177, 178
+and 189, the phases 201 to 203 and the status 207). The water values (`hydration_kg` = total body water, code
 77; `extracellular_water_kg`, 168; `intracellular_water_kg`, 169) are derived from it and are the
 closest thing to an input. Fat-free mass (5), fat mass (8), fat % (6), muscle (76), bone (88; a fixed
 5 % of fat-free mass), visceral fat (170), the segmental values (173 to 175), BMR and metabolic age

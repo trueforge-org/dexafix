@@ -473,6 +473,9 @@ var errSourceClash = errors.New("source clash")
 // the next import from that provider would replace what was posted under its name (or the other way
 // round). A provider that is not connected is no clash, so scripts that used the name keep working.
 func (s *Backend) refuseConnectedProviderName(ctx context.Context, userID int64, source string) error {
+	if source == models.SourceYOW { // always: the YOW scale's readings own that name, connected or not
+		return fmt.Errorf("%w: source %q is reserved for readings a YOW scale sends, use another one for your own readings", errSourceClash, source)
+	}
 	if _, ok := s.providerNamed(source); !ok {
 		return nil
 	}

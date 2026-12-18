@@ -128,6 +128,8 @@ type scaleRow struct {
 	CreatedAt   time.Time `bun:"created_at"`
 	RowUID      string    `bun:"row_uid"`
 	Data        string    `bun:"data"`
+	DeviceRef   *string   `bun:"device_ref"` // the shared device it was taken on (plain, see migration 00005)
+	MovedFrom   *int64    `bun:"moved_from"` // the user it was moved away from
 
 	Vals scaleValues `bun:"-"` // what Data holds, while a row is being written
 }
@@ -166,6 +168,8 @@ type measurementRow struct {
 	CreatedAt  time.Time `bun:"created_at"`
 	RowUID     string    `bun:"row_uid"`
 	Data       string    `bun:"data"`
+	DeviceRef  *string   `bun:"device_ref"`
+	MovedFrom  *int64    `bun:"moved_from"`
 
 	Vals measurementValues `bun:"-"` // what Data holds, while a row is being written
 }

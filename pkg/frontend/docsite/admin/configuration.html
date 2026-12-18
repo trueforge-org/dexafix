@@ -279,6 +279,7 @@ change them on the <a href="/docs/user/using-the-app">Admin page</a>:</p>
 <li><strong>Upgrading:</strong> a sign-in provider or mail server that runs on a private address (<code>10.x</code>, <code>172.16.x</code>–<code>172.31.x</code>, <code>192.168.x</code>, <code>100.64.x</code>, <code>fc00::/7</code>) stops working until you turn on the setting for it; password sign-in keeps working, so you can still reach the Admin page.</li>
 <li>Keep the audit log for N days. 365 by default; <code>0</code> keeps it forever.</li>
 <li>Remind me to rotate the encryption key after N days. Empty or <code>0</code> never reminds. Rotation stays manual.</li>
+<li>Keep unassigned weigh-ins for N days. 30 by default; <code>0</code> keeps them forever. A weigh-in that a shared device could not give to a person waits for a device owner to assign it, and is deleted after this long (the maintenance round does it, so <code>--maintenance</code> must be on for one api process).</li>
 </ul>
 </li>
 <li><strong>E-mail</strong>: SMTP server, port (587 by default), encryption (<code>starttls</code> by default, <code>tls</code>, or <code>none</code> for a server on localhost only), user name, password (stored encrypted, never shown again) and sender address. See <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>.</li>

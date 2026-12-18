@@ -618,8 +618,42 @@ func (s *Store) encryptExisting(ctx context.Context) error {
 			}
 		}
 
+		if err := s.encryptDevices(ctx, tx, needs); err != nil {
+			return err
+		}
 		return s.backfillEmails(ctx, tx)
 	})
+}
+
+// encryptDevices seals what the shared devices hold unsealed from before a key was set.
+func (s *Store) encryptDevices(ctx context.Context, tx bun.Tx, needs func(string) bool) error {
+	var refs []unattributedRefRow
+	if err := tx.NewSelect().Model(&refs).Scan(ctx); err != nil {
+		return err
+	}
+	for _, r := range refs {
+		if !needs(r.Candidates) {
+			continue
+		}
+		enc := s.cipher.seal(r.Candidates, unattributedRefContext(r.ID))
+		if _, err := tx.NewUpdate().Model((*unattributedRefRow)(nil)).Set("candidates = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	var msgs []relayRow
+	if err := tx.NewSelect().Model(&msgs).Scan(ctx); err != nil {
+		return err
+	}
+	for _, r := range msgs {
+		if !needs(r.Payload) {
+			continue
+		}
+		enc := s.cipher.seal(r.Payload, relayContext(r.ID))
+		if _, err := tx.NewUpdate().Model((*relayRow)(nil)).Set("payload = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // backfillEmails encrypts e-mail addresses and fills in their lookup values. Addresses were not

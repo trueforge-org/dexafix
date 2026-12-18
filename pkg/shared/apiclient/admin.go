@@ -112,6 +112,7 @@ type ServerSettingsView struct {
 	AllowPrivateMail      bool // the mail server may be on a private network address
 	AuditDays             string
 	KeyReminderDays       string
+	UnattributedDays      string
 }
 
 // SMTPView is what the Admin page shows and saves for e-mail.
@@ -262,9 +263,9 @@ func (c *Client) AdminSaveWithings(ctx context.Context, f WithingsForm) (AdminRe
 
 // ServerForm is the text of the server settings form, as typed.
 type ServerForm struct {
-	BaseURL, TrustedProxies, AuditDays, KeyReminderDays string
-	ProxyProtocol                                       bool
-	AllowPrivateProviders, AllowPrivateMail             bool
+	BaseURL, TrustedProxies, AuditDays, KeyReminderDays, UnattributedDays string
+	ProxyProtocol                                                         bool
+	AllowPrivateProviders, AllowPrivateMail                               bool
 }
 
 func (c *Client) AdminSaveServer(ctx context.Context, f ServerForm) (AdminResult, error) {

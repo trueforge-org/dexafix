@@ -813,6 +813,7 @@ func (s *Backend) serverSettingsFor(ctx context.Context) (apiclient.ServerSettin
 	v.AllowPrivateProviders = get(settingAllowPrivateProviders) == valueEnabled
 	v.AllowPrivateMail = get(settingAllowPrivateMail) == valueEnabled
 	v.AuditDays, v.KeyReminderDays = get(settingAuditRetention), get(settingKeyReminder)
+	v.UnattributedDays = get(settingUnattributedDays)
 	return v, err
 }
 
@@ -882,6 +883,11 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 		adminMsg(w, "The key reminder is a number of days from 0 to 36500 (0 never reminds).")
 		return
 	}
+	unattributed, ok := parseDays(in.UnattributedDays)
+	if !ok {
+		adminMsg(w, "Keeping unassigned weigh-ins is a number of days from 0 to 36500 (0 keeps them for good).")
+		return
+	}
 	baseText := ""
 	if base != nil {
 		baseText = base.Scheme + "://" + base.Host
@@ -898,7 +904,7 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 	}
 	for _, p := range []struct{ name, value string }{
 		{settingBaseURL, baseText}, {settingTrustedProxies, proxiesText}, {settingProxyProtocol, proxyValue}, {settingAllowPrivateProviders, onOff(in.AllowPrivateProviders)}, {settingAllowPrivateMail, onOff(in.AllowPrivateMail)},
-		{settingAuditRetention, audit}, {settingKeyReminder, reminder},
+		{settingAuditRetention, audit}, {settingKeyReminder, reminder}, {settingUnattributedDays, unattributed},
 	} {
 		if err := s.putOrClear(ctx, p.name, p.value); err != nil {
 			internalError(w, err)

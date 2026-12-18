@@ -21,8 +21,14 @@ func addDBFlags(c *cobra.Command) {
 	c.Flags().Bool("without-body", envOr("DEXAFIX_WITHOUT_BODY", "false") == "true", "this database does not hold the scale readings and DEXA scans because a body service of its own does (dexafix serve body); keeps the commands from creating their tables here")
 }
 
+// dbDomainOptions are the store options of the modules that register a migration domain (see
+// sqlstore.WithMigrationDomain). A mount file appends to it in init, so that the db commands
+// migrate, show, copy and re-key those domains too.
+var dbDomainOptions []sqlstore.Option
+
 // dbOptions adds the options the shared database flags ask for to opts.
 func dbOptions(c *cobra.Command, opts ...sqlstore.Option) []sqlstore.Option {
+	opts = append(opts, dbDomainOptions...)
 	if without, _ := c.Flags().GetBool("without-body"); without {
 		opts = append(opts, sqlstore.WithoutBody())
 	}
@@ -44,7 +50,7 @@ var dbMigrateCmd = &cobra.Command{
 	Use:   "migrate [up|down|status|version|to N]",
 	Short: "Apply, roll back or inspect schema migrations",
 	Long: `Manage schema migrations. "up" applies all pending migrations (the default), "down" rolls back the
-latest one, "to N" migrates up or down to version N (0 = empty), "status" lists all migrations and
+latest one (of one registered domain with --domain), "to N" migrates up or down to version N (0 = empty), "status" lists all migrations and
 "version" prints the current schema version.
 
 Rolling back ("down", or "to" a lower version) drops the tables and columns those migrations created,
@@ -86,6 +92,17 @@ dexafix db migrate up --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 				fmt.Fprintf(out, "applied %s\n", r.Source.Path)
 			}
 		case "down":
+			if domain, _ := cmd.Flags().GetString("domain"); domain != "" {
+				if err := confirmDomainRollback(cmd); err != nil {
+					return err
+				}
+				r, err := st.MigrateDomainDown(ctx, domain)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "rolled back %s (%s)\n", r.Source.Path, domain)
+				return nil
+			}
 			cur, err := st.SchemaVersion(ctx)
 			if err != nil {
 				return err
@@ -114,16 +131,21 @@ dexafix db migrate up --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 			}
 			fmt.Fprintf(out, "schema at version %d\n", v)
 		case "status":
-			sts, err := st.MigrationStatus(ctx)
+			all, err := st.MigrationStatusAll(ctx)
 			if err != nil {
 				return err
 			}
-			for _, s := range sts {
-				state := "pending"
-				if s.State == "applied" {
-					state = "applied " + s.AppliedAt.Format("2006-01-02 15:04:05")
+			for _, d := range all {
+				if len(all) > 1 {
+					fmt.Fprintf(out, "[%s]\n", d.Domain)
 				}
-				fmt.Fprintf(out, "%-24s %s\n", s.Source.Path, state)
+				for _, s := range d.Migrations {
+					state := "pending"
+					if s.State == "applied" {
+						state = "applied " + s.AppliedAt.Format("2006-01-02 15:04:05")
+					}
+					fmt.Fprintf(out, "%-24s %s\n", s.Source.Path, state)
+				}
 			}
 		case "version":
 			v, err := st.SchemaVersion(ctx)
@@ -136,6 +158,14 @@ dexafix db migrate up --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 		}
 		return nil
 	},
+}
+
+// confirmDomainRollback refuses to roll a domain back without --yes: it drops that domain's tables.
+func confirmDomainRollback(cmd *cobra.Command) error {
+	if yes, _ := cmd.Flags().GetBool("yes"); yes {
+		return nil
+	}
+	return fmt.Errorf("refusing to roll back without --yes (this drops the tables of the domain and their data; make a backup first)")
 }
 
 // confirmRollback refuses to roll the schema back to target unless --yes was given, and says what
@@ -197,12 +227,12 @@ dexafix db copy --from-dsn file:dexafix.db --to-driver postgres --to-dsn-file /r
 			ctx = context.Background()
 		}
 		// The source is never modified: it must already be migrated by the same binary version.
-		src, err := sqlstore.Open(ctx, fromDriver, fromDSN, sqlstore.RequireMigrated())
+		src, err := sqlstore.Open(ctx, fromDriver, fromDSN, append([]sqlstore.Option{sqlstore.RequireMigrated()}, dbDomainOptions...)...)
 		if err != nil {
 			return fmt.Errorf("source: %w", err)
 		}
 		defer src.Close()
-		dst, err := sqlstore.Open(ctx, toDriver, toDSN)
+		dst, err := sqlstore.Open(ctx, toDriver, toDSN, dbDomainOptions...)
 		if err != nil {
 			return fmt.Errorf("target: %w", err)
 		}
@@ -372,6 +402,7 @@ func init() {
 	dbRekeyCmd.Flags().Bool("dry-run", false, "only report what would change")
 	dbRekeyCmd.Flags().Bool("body", false, "rotate the key of the body service's own database (scale readings and DEXA scans); --dsn and the key flags are then that service's")
 	dbCopyCmd.Flags().String("from-driver", sqlstore.DriverSQLite, "source database driver: sqlite or postgres")
+	dbMigrateCmd.Flags().String("domain", "", "with down: roll back the latest migration of this registered domain instead of the main schema")
 	dbMigrateCmd.Flags().Bool("yes", false, "confirm rolling the schema back, which drops tables and their data")
 	dbCopyCmd.Flags().String("from-dsn", "", "source connection string (without a password: use DEXAFIX_FROM_DSN or --from-dsn-file for those)")
 	dbCopyCmd.Flags().String("from-dsn-file", envOr("DEXAFIX_FROM_DSN_FILE", ""), "file holding the source connection string")

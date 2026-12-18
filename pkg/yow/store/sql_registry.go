@@ -1,0 +1,351 @@
+package yowstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
+)
+
+// SQL implements YOWStore with bun on the database of the main store.
+type SQL struct {
+	db     *bun.DB
+	sealer sqlstore.Sealer
+}
+
+var _ YOWStore = (*SQL)(nil)
+
+// NewSQL returns the store on db. The domain's migrations must have been applied (register
+// Options() when opening the main store, then pass its DB() and Sealer()).
+func NewSQL(db *bun.DB, sealer sqlstore.Sealer) *SQL { return &SQL{db: db, sealer: sealer} }
+
+type scaleRow struct {
+	bun.BaseModel `bun:"table:yow_scales"`
+
+	DeviceID          int64     `bun:"device_id,pk"`
+	MAC               string    `bun:"mac"`
+	Model             string    `bun:"model"`
+	Secret            string    `bun:"secret"`
+	HardwareVersion   int       `bun:"hardware_version"`
+	BootloaderVersion int       `bun:"bootloader_version"`
+	FirmwareVersion   int       `bun:"firmware_version"`
+	OwnerHost         string    `bun:"owner_host"`
+	OwnerTransport    string    `bun:"owner_transport"`
+	Captured          string    `bun:"captured"`
+	CapturedAt        time.Time `bun:"captured_at,nullzero"`
+	CaptureState      string    `bun:"capture_state"`
+	CaptureError      string    `bun:"capture_error"`
+}
+
+type slotRow struct {
+	bun.BaseModel `bun:"table:yow_slots"`
+
+	DeviceID  int64  `bun:"device_id,pk"`
+	YOWUserID int    `bun:"yow_user_id,pk"`
+	UserID    int64  `bun:"user_id"`
+	ShortName string `bun:"short_name"`
+	Screens   string `bun:"screens"`
+	Reference string `bun:"reference"`
+}
+
+type bridgeRow struct {
+	bun.BaseModel `bun:"table:yow_bridges"`
+
+	HelperID       string    `bun:"helper_id,pk"`
+	CredentialHash string    `bun:"credential_hash"`
+	ExpiresAt      time.Time `bun:"expires_at"`
+	Revoked        bool      `bun:"revoked"`
+	RunID          string    `bun:"run_id"`
+	RunLeaseUntil  time.Time `bun:"run_lease_until,nullzero"`
+}
+
+type invitationRow struct {
+	bun.BaseModel `bun:"table:yow_bridge_invitations"`
+
+	TokenHash string    `bun:"token_hash,pk"`
+	ExpiresAt time.Time `bun:"expires_at"`
+	UsedAt    time.Time `bun:"used_at,nullzero"`
+}
+
+func utc(t time.Time) time.Time {
+	if t.IsZero() {
+		return t
+	}
+	return t.UTC()
+}
+
+func (s *SQL) seal(sealCtx, v string) string {
+	if v == "" {
+		return ""
+	}
+	return s.sealer.Seal(sealCtx, v)
+}
+
+func (s *SQL) open(sealCtx, v string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	return s.sealer.Open(sealCtx, v)
+}
+
+func notFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// one turns "no row changed" into ErrNotFound.
+func one(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *scaleRow) scale() Scale {
+	return Scale{DeviceID: r.DeviceID, MAC: r.MAC, Model: r.Model, Secret: r.Secret,
+		HardwareVersion: r.HardwareVersion, BootloaderVersion: r.BootloaderVersion, FirmwareVersion: r.FirmwareVersion,
+		OwnerHost: r.OwnerHost, OwnerTransport: r.OwnerTransport, Captured: r.Captured,
+		CapturedAt: utc(r.CapturedAt), CaptureState: r.CaptureState, CaptureError: r.CaptureError}
+}
+
+func (s *SQL) openScale(r *scaleRow) (Scale, error) {
+	var err error
+	if r.Secret, err = s.open(secretContext(r.DeviceID), r.Secret); err != nil {
+		return Scale{}, err
+	}
+	if r.Captured, err = s.open(capturedContext(r.DeviceID), r.Captured); err != nil {
+		return Scale{}, err
+	}
+	return r.scale(), nil
+}
+
+func (s *SQL) UpsertScale(ctx context.Context, sc Scale) error {
+	if !ValidMAC(sc.MAC) {
+		return ErrBadMAC
+	}
+	row := &scaleRow{DeviceID: sc.DeviceID, MAC: sc.MAC, Model: sc.Model, Secret: s.seal(secretContext(sc.DeviceID), sc.Secret),
+		HardwareVersion: sc.HardwareVersion, BootloaderVersion: sc.BootloaderVersion, FirmwareVersion: sc.FirmwareVersion,
+		OwnerHost: sc.OwnerHost, OwnerTransport: sc.OwnerTransport}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The rows that share the MAC or the device id: none (insert), the scale itself (update) or
+		// another scale (refuse).
+		var same []scaleRow
+		if err := tx.NewSelect().Model(&same).Column("device_id", "mac").
+			Where("mac = ? OR device_id = ?", sc.MAC, sc.DeviceID).Scan(ctx); err != nil {
+			return err
+		}
+		switch {
+		case len(same) == 0:
+			_, err := tx.NewInsert().Model(row).Exec(ctx)
+			return err
+		case len(same) == 1 && same[0].MAC == sc.MAC && same[0].DeviceID == sc.DeviceID:
+			_, err := tx.NewUpdate().Model(row).Column("model", "secret", "hardware_version", "bootloader_version",
+				"firmware_version", "owner_host", "owner_transport").WherePK().Exec(ctx)
+			return err
+		}
+		return ErrDeviceMismatch
+	})
+}
+
+func (s *SQL) scaleWhere(ctx context.Context, col string, v any) (Scale, error) {
+	var r scaleRow
+	if err := s.db.NewSelect().Model(&r).Where(col+" = ?", v).Scan(ctx); err != nil {
+		return Scale{}, notFound(err)
+	}
+	return s.openScale(&r)
+}
+
+func (s *SQL) ScaleByMAC(ctx context.Context, mac string) (Scale, error) {
+	return s.scaleWhere(ctx, "mac", mac)
+}
+
+func (s *SQL) ScaleByDevice(ctx context.Context, deviceID int64) (Scale, error) {
+	return s.scaleWhere(ctx, "device_id", deviceID)
+}
+
+func (s *SQL) ListScales(ctx context.Context) ([]Scale, error) {
+	var rows []scaleRow
+	if err := s.db.NewSelect().Model(&rows).ExcludeColumn("secret", "captured").OrderExpr("device_id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]Scale, len(rows))
+	for i := range rows {
+		out[i] = rows[i].scale()
+	}
+	return out, nil
+}
+
+func (s *SQL) DeleteScale(ctx context.Context, deviceID int64) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		for _, q := range []string{"DELETE FROM yow_slots WHERE device_id = ?", "DELETE FROM yow_sessions WHERE device_id = ?"} {
+			if _, err := tx.ExecContext(ctx, q, deviceID); err != nil {
+				return err
+			}
+		}
+		return one(tx.ExecContext(ctx, "DELETE FROM yow_scales WHERE device_id = ?", deviceID))
+	})
+}
+
+func (s *SQL) SetCaptured(ctx context.Context, deviceID int64, captured string, at time.Time) error {
+	return one(s.db.NewUpdate().Model((*scaleRow)(nil)).Set("captured = ?", s.seal(capturedContext(deviceID), captured)).
+		Set("captured_at = ?", utc(at)).Set("capture_state = ?", "captured").Set("capture_error = ?", "").
+		Where("device_id = ?", deviceID).Exec(ctx))
+}
+
+func (s *SQL) SetCaptureState(ctx context.Context, deviceID int64, state, errText string) error {
+	return one(s.db.NewUpdate().Model((*scaleRow)(nil)).Set("capture_state = ?", state).Set("capture_error = ?", errText).
+		Where("device_id = ?", deviceID).Exec(ctx))
+}
+
+func (s *SQL) ReplaceSlots(ctx context.Context, deviceID int64, slots []Slot) error {
+	seen := map[int]bool{}
+	rows := make([]slotRow, len(slots))
+	for i, sl := range slots {
+		if seen[sl.YOWUserID] {
+			return ErrTooManySlots
+		}
+		seen[sl.YOWUserID] = true
+		rows[i] = slotRow{DeviceID: deviceID, YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName,
+			Screens: sl.Screens, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
+	}
+	if len(rows) > MaxSlots {
+		return ErrTooManySlots
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		exists, err := tx.NewSelect().Model((*scaleRow)(nil)).Where("device_id = ?", deviceID).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return ErrNotFound
+		}
+		if _, err := tx.NewDelete().Model((*slotRow)(nil)).Where("device_id = ?", deviceID).Exec(ctx); err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		_, err = tx.NewInsert().Model(&rows).Exec(ctx)
+		return err
+	})
+}
+
+func (s *SQL) slots(ctx context.Context, col string, v any) ([]Slot, error) {
+	var rows []slotRow
+	if err := s.db.NewSelect().Model(&rows).Where(col+" = ?", v).OrderExpr("device_id, yow_user_id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]Slot, len(rows))
+	for i, r := range rows {
+		ref, err := s.open(referenceContext(r.DeviceID, r.YOWUserID), r.Reference)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = Slot{DeviceID: r.DeviceID, YOWUserID: r.YOWUserID, UserID: r.UserID, ShortName: r.ShortName, Screens: r.Screens, Reference: ref}
+	}
+	return out, nil
+}
+
+func (s *SQL) ListSlots(ctx context.Context, deviceID int64) ([]Slot, error) {
+	return s.slots(ctx, "device_id", deviceID)
+}
+
+func (s *SQL) SlotsOfUser(ctx context.Context, userID int64) ([]Slot, error) {
+	return s.slots(ctx, "user_id", userID)
+}
+
+func (s *SQL) UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error {
+	return one(s.db.NewUpdate().Model((*slotRow)(nil)).Set("reference = ?", s.seal(referenceContext(deviceID, yowUserID), reference)).
+		Where("device_id = ?", deviceID).Where("yow_user_id = ?", yowUserID).Exec(ctx))
+}
+
+func (s *SQL) CreateInvitation(ctx context.Context, tokenHash string, expiresAt time.Time) error {
+	_, err := s.db.NewInsert().Model(&invitationRow{TokenHash: tokenHash, ExpiresAt: utc(expiresAt)}).Exec(ctx)
+	return err
+}
+
+func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) error {
+	return one(s.db.NewUpdate().Model((*invitationRow)(nil)).Set("used_at = ?", utc(now)).
+		Where("token_hash = ?", tokenHash).Where("used_at IS NULL").Where("expires_at > ?", utc(now)).Exec(ctx))
+}
+
+func (s *SQL) PurgeInvitations(ctx context.Context, now time.Time) (int64, error) {
+	res, err := s.db.NewDelete().Model((*invitationRow)(nil)).Where("expires_at <= ?", utc(now)).Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
+func (r *bridgeRow) bridge() Bridge {
+	return Bridge{HelperID: r.HelperID, CredentialHash: r.CredentialHash, ExpiresAt: utc(r.ExpiresAt), Revoked: r.Revoked,
+		RunID: r.RunID, RunLeaseUntil: utc(r.RunLeaseUntil)}
+}
+
+func (s *SQL) CreateBridge(ctx context.Context, b Bridge) error {
+	_, err := s.db.NewInsert().Model(&bridgeRow{HelperID: b.HelperID, CredentialHash: b.CredentialHash, ExpiresAt: utc(b.ExpiresAt),
+		Revoked: b.Revoked, RunID: b.RunID, RunLeaseUntil: utc(b.RunLeaseUntil)}).Exec(ctx)
+	return err
+}
+
+func (s *SQL) BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (Bridge, error) {
+	var r bridgeRow
+	if err := s.db.NewSelect().Model(&r).Where("credential_hash = ?", credentialHash).
+		Where("revoked = ?", false).Where("expires_at > ?", utc(now)).Scan(ctx); err != nil {
+		return Bridge{}, notFound(err)
+	}
+	return r.bridge(), nil
+}
+
+func (s *SQL) ListBridges(ctx context.Context) ([]Bridge, error) {
+	var rows []bridgeRow
+	if err := s.db.NewSelect().Model(&rows).OrderExpr("helper_id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]Bridge, len(rows))
+	for i := range rows {
+		out[i] = rows[i].bridge()
+	}
+	return out, nil
+}
+
+func (s *SQL) RevokeBridge(ctx context.Context, helperID string) error {
+	return one(s.db.NewUpdate().Model((*bridgeRow)(nil)).Set("revoked = ?", true).Set("run_id = ?", "").
+		Set("run_lease_until = NULL").Where("helper_id = ?", helperID).Exec(ctx))
+}
+
+func (s *SQL) AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error {
+	exists, err := s.db.NewSelect().Model((*bridgeRow)(nil)).Where("helper_id = ?", helperID).Where("revoked = ?", false).Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	res, err := s.db.NewUpdate().Model((*bridgeRow)(nil)).Set("run_id = ?", runID).Set("run_lease_until = ?", utc(until)).
+		Where("helper_id = ?", helperID).Where("revoked = ?", false).
+		Where("(run_id = '' OR run_id = ? OR run_lease_until IS NULL OR run_lease_until <= ?)", runID, utc(now)).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrLeaseHeld
+	}
+	return nil
+}
+
+func (s *SQL) ReleaseRun(ctx context.Context, helperID, runID string) error {
+	_, err := s.db.NewUpdate().Model((*bridgeRow)(nil)).Set("run_id = ?", "").Set("run_lease_until = NULL").
+		Where("helper_id = ?", helperID).Where("run_id = ?", runID).Exec(ctx)
+	return err
+}

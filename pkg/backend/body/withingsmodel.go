@@ -74,7 +74,7 @@ func (s *Service) withingsPoints(r *http.Request, u bodyapi.WithingsModelUser) (
 			return nil, err
 		}
 		for _, m := range ms {
-			if m.Source != withingsSource || m.Method != models.MethodDevice || m.Values["weight_kg"] <= 0 || m.Values["hydration_kg"] <= 0 {
+			if !models.WithingsFamily(m.Source) || m.Method != models.MethodDevice || m.Values["weight_kg"] <= 0 || m.Values["hydration_kg"] <= 0 {
 				continue
 			}
 			pt := estimate.WithingsPointFromValues(m.MeasuredAt, m.Values, height, ageOn(u.BirthDate, m.MeasuredAt), sex)
