@@ -1462,6 +1462,307 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "yow-design",
+          "title": "YourOwnWeigh scales and bridge: design",
+          "toc": [
+            {
+              "id": "1-context",
+              "title": "1. Context",
+              "level": 2
+            },
+            {
+              "id": "11-yow-sources-this-design-follows",
+              "title": "1.1 YOW sources this design follows",
+              "level": 3
+            },
+            {
+              "id": "2-supported-models",
+              "title": "2. Supported models",
+              "level": 2
+            },
+            {
+              "id": "3-architecture",
+              "title": "3. Architecture",
+              "level": 2
+            },
+            {
+              "id": "4-source-and-calibration",
+              "title": "4. Source and calibration",
+              "level": 2
+            },
+            {
+              "id": "measure-types",
+              "title": "Measure types",
+              "level": 3
+            },
+            {
+              "id": "5-listeners-and-routing",
+              "title": "5. Listeners and routing",
+              "level": 2
+            },
+            {
+              "id": "6-scale-protocol-wire-format",
+              "title": "6. Scale protocol: wire format",
+              "level": 2
+            },
+            {
+              "id": "61-common-rules",
+              "title": "6.1 Common rules",
+              "level": 3
+            },
+            {
+              "id": "62-endpoints",
+              "title": "6.2 Endpoints",
+              "level": 3
+            },
+            {
+              "id": "63-login-session-actionnew",
+              "title": "6.3 Login (/session action=new)",
+              "level": 3
+            },
+            {
+              "id": "64-readings-measure-actionbatchstore",
+              "title": "6.4 Readings (/measure action=batchstore)",
+              "level": 3
+            },
+            {
+              "id": "65-scale-owners-and-members",
+              "title": "6.5 Scale owners and members",
+              "level": 3
+            },
+            {
+              "id": "7-bridge-contract-yow-contractsbridgev1",
+              "title": "7. Bridge contract (YOW contracts/bridge/v1)",
+              "level": 2
+            },
+            {
+              "id": "71-pairing",
+              "title": "7.1 Pairing",
+              "level": 3
+            },
+            {
+              "id": "72-messages",
+              "title": "7.2 Messages",
+              "level": 3
+            },
+            {
+              "id": "73-enrolment",
+              "title": "7.3 Enrolment",
+              "level": 3
+            },
+            {
+              "id": "74-relay-across-processes",
+              "title": "7.4 Relay across processes",
+              "level": 3
+            },
+            {
+              "id": "8-internal-api-internalv1",
+              "title": "8. Internal API (/internal/v1)",
+              "level": 2
+            },
+            {
+              "id": "9-workers",
+              "title": "9. Workers",
+              "level": 2
+            },
+            {
+              "id": "10-store",
+              "title": "10. Store",
+              "level": 2
+            },
+            {
+              "id": "admin-settings",
+              "title": "Admin settings",
+              "level": 3
+            },
+            {
+              "id": "11-gui",
+              "title": "11. GUI",
+              "level": 2
+            },
+            {
+              "id": "12-documentation",
+              "title": "12. Documentation",
+              "level": 2
+            },
+            {
+              "id": "121-user-documentation-docsuser07-yow-scalesmd-new",
+              "title": "12.1 User documentation: docs/user/07-yow-scales.md (new)",
+              "level": 3
+            },
+            {
+              "id": "122-admin-documentation-docsadmin12-yow-scalesmd-new",
+              "title": "12.2 Admin documentation: docs/admin/12-yow-scales.md (new)",
+              "level": 3
+            },
+            {
+              "id": "123-developer-documentation",
+              "title": "12.3 Developer documentation",
+              "level": 3
+            },
+            {
+              "id": "124-api-documentation",
+              "title": "12.4 API documentation",
+              "level": 3
+            },
+            {
+              "id": "125-agent-instructions",
+              "title": "12.5 Agent instructions",
+              "level": 3
+            },
+            {
+              "id": "126-index-and-in-app-docs",
+              "title": "12.6 Index and in-app docs",
+              "level": 3
+            },
+            {
+              "id": "13-order-of-work",
+              "title": "13. Order of work",
+              "level": 2
+            },
+            {
+              "id": "14-verification",
+              "title": "14. Verification",
+              "level": 2
+            },
+            {
+              "id": "15-security-review-how-yow-fits-the-onion-model",
+              "title": "15. Security review: how YOW fits the onion model",
+              "level": 2
+            },
+            {
+              "id": "151-layers",
+              "title": "15.1 Layers",
+              "level": 3
+            },
+            {
+              "id": "152-threats-and-controls",
+              "title": "15.2 Threats and controls",
+              "level": 3
+            },
+            {
+              "id": "153-what-changes-in-the-security-docs",
+              "title": "15.3 What changes in the security docs",
+              "level": 3
+            },
+            {
+              "id": "16-code-layout-yow-code-kept-apart-from-ours",
+              "title": "16. Code layout: YOW code kept apart from ours",
+              "level": 2
+            },
+            {
+              "id": "161-the-yow-tree-only-code-that-speaks-yows-contracts",
+              "title": "16.1 The YOW tree: only code that speaks YOW's contracts",
+              "level": 3
+            },
+            {
+              "id": "162-our-code-improvements-yow-needs-kept-generic",
+              "title": "16.2 Our code: improvements YOW needs, kept generic",
+              "level": 3
+            },
+            {
+              "id": "163-mount-files-the-only-places-our-code-imports-pkgyow",
+              "title": "16.3 Mount files: the only places our code imports pkg/yow",
+              "level": 3
+            },
+            {
+              "id": "164-enforced-by-tests",
+              "title": "16.4 Enforced by tests",
+              "level": 3
+            },
+            {
+              "id": "165-updating-from-yow",
+              "title": "16.5 Updating from YOW",
+              "level": 3
+            },
+            {
+              "id": "17-review-of-this-plan-security-and-performance",
+              "title": "17. Review of this plan: security and performance",
+              "level": 2
+            },
+            {
+              "id": "171-security-findings",
+              "title": "17.1 Security findings",
+              "level": 3
+            },
+            {
+              "id": "172-performance-findings",
+              "title": "17.2 Performance findings",
+              "level": 3
+            },
+            {
+              "id": "173-how-this-is-checked",
+              "title": "17.3 How this is checked",
+              "level": 3
+            },
+            {
+              "id": "18-hashing-sealing-and-plain-storage",
+              "title": "18. Hashing, sealing and plain storage",
+              "level": 2
+            },
+            {
+              "id": "19-fit-with-the-micro-service-design",
+              "title": "19. Fit with the micro-service design",
+              "level": 2
+            },
+            {
+              "id": "20-how-the-work-is-executed-agents-first-to-keep-the-main-context-small",
+              "title": "20. How the work is executed: agents first, to keep the main context small",
+              "level": 2
+            },
+            {
+              "id": "21-corrections-from-the-independent-review",
+              "title": "21. Corrections from the independent review",
+              "level": 2
+            },
+            {
+              "id": "211-long-lived-sockets",
+              "title": "21.1 Long-lived sockets",
+              "level": 3
+            },
+            {
+              "id": "212-relayed-bridge-events",
+              "title": "21.2 Relayed bridge events",
+              "level": 3
+            },
+            {
+              "id": "213-admin-step-up",
+              "title": "21.3 Admin step-up",
+              "level": 3
+            },
+            {
+              "id": "215-owners-and-privacy",
+              "title": "21.5 Owners and privacy",
+              "level": 3
+            },
+            {
+              "id": "216-more-deliverables",
+              "title": "21.6 More deliverables",
+              "level": 3
+            },
+            {
+              "id": "217-cut-or-reduced-from-the-first-pr",
+              "title": "21.7 Cut or reduced from the first PR",
+              "level": 3
+            },
+            {
+              "id": "22-compatibility-with-yow-client-software",
+              "title": "22. Compatibility with YOW client software",
+              "level": 2
+            },
+            {
+              "id": "23-simulators-in-our-own-tests",
+              "title": "23. Simulators in our own tests",
+              "level": 2
+            },
+            {
+              "id": "221-response-and-request-framing",
+              "title": "22.1 Response and request framing",
+              "level": 3
+            }
+          ]
         }
       ]
     }
