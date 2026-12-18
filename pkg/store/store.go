@@ -92,6 +92,10 @@ type AuditFilter struct {
 	Limit    int   // at most this many; 0 means 100
 }
 
+// MaxUnattributedPerScale is how many unattributed groups the store keeps for one device; storing one
+// more drops the oldest.
+const MaxUnattributedPerScale = 500
+
 // BodyStore is the body domain: DEXA scans and scale readings, and the per-user counter of their
 // changes. It is its own interface so that the domain can later move to a service of its own; for
 // now Store embeds it and one sqlstore.Store implements both.
@@ -108,6 +112,11 @@ type BodyStore interface {
 	// updated in place when (user, source, external_id) already exists. An update changes the
 	// measured values and notes only, so a reading keeps its method and athlete mode.
 	UpsertScaleReadings(ctx context.Context, userID int64, rs []models.ScaleReading) (int, error)
+	// UpsertScaleReadingsOnDevice is UpsertScaleReadings for readings taken on a shared device: the
+	// rows carry deviceRef (an opaque reference such as "device:7") so that the readings of the device
+	// can be listed and moved. An empty deviceRef is UpsertScaleReadings. A reading that is updated
+	// keeps the reference it has when deviceRef is empty.
+	UpsertScaleReadingsOnDevice(ctx context.Context, userID int64, deviceRef string, rs []models.ScaleReading) (int, error)
 	ListScaleReadings(ctx context.Context, userID int64) ([]models.ScaleReading, error)
 	// ScaleReadingsForReconcile returns what an import needs to know about a user's readings: those
 	// inside the window of f (only Since and Until count; with neither, none), and those of source
@@ -124,6 +133,8 @@ type BodyStore interface {
 	// UpsertMeasurements inserts measurements (every measure group of a source); one whose
 	// (user, source, external_id) exists is replaced. Source, external id, kind and method are required.
 	UpsertMeasurements(ctx context.Context, userID int64, ms []models.Measurement) (int, error)
+	// UpsertMeasurementsOnDevice is UpsertMeasurements with a device reference, as for readings.
+	UpsertMeasurementsOnDevice(ctx context.Context, userID int64, deviceRef string, ms []models.Measurement) (int, error)
 	ListMeasurements(ctx context.Context, userID int64) ([]models.Measurement, error)
 	// ListMeasurementsPage lists one page of a kind ("" for all kinds), newest first. The cursor is
 	// non-nil when there are older ones.
@@ -155,6 +166,37 @@ type BodyStore interface {
 	GetSeries(ctx context.Context, userID, id int64) (models.Series, error)
 	// DeleteSeries deletes one of the user's series, or returns ErrNotFound.
 	DeleteSeries(ctx context.Context, userID, id int64) error
+
+	// ListDeviceReadings lists the readings taken on a device (those stored with deviceRef), of every
+	// user, newest first, one page (f.Limit, f.After, f.Since and f.Until count). The cursor is non-nil
+	// when there are older ones. Only the scale readings are opened; nothing else is decrypted.
+	ListDeviceReadings(ctx context.Context, deviceRef string, f ListFilter) ([]models.DeviceReading, *Cursor, error)
+	// MoveScaleReading moves one reading, and the measurement group stored with it, from one user to
+	// another in one transaction. The reading must carry deviceRef in SQL and name deviceID as its
+	// device in its opened data, or it is ErrNotFound. The target keeps the same external id: when it
+	// already has one the move is refused with ErrExists and nothing changes. The moved rows record
+	// the user they came from (DeviceReading.MovedFrom). Both users' body versions grow. It returns the
+	// id of the reading in its new place.
+	MoveScaleReading(ctx context.Context, deviceRef, deviceID string, fromUserID, toUserID, readingID int64) (int64, error)
+
+	// InsertUnattributed stores a group of a device that nobody owns yet, and drops the oldest ones of
+	// that device beyond MaxUnattributedPerScale. It returns the new id.
+	InsertUnattributed(ctx context.Context, scaleRef string, g models.UnattributedGroup, measuredAt time.Time, untrusted bool) (int64, error)
+	// ListUnattributed lists the groups of one device, newest first (f.Limit, f.After, f.Since, f.Until
+	// count; f.Limit 0 means all).
+	ListUnattributed(ctx context.Context, scaleRef string, f ListFilter) ([]models.UnattributedReading, *Cursor, error)
+	// GetUnattributed returns one group of the device, or ErrNotFound.
+	GetUnattributed(ctx context.Context, scaleRef string, id int64) (models.UnattributedReading, error)
+	// DeleteUnattributed removes one group of the device, or returns ErrNotFound.
+	DeleteUnattributed(ctx context.Context, scaleRef string, id int64) error
+	// ClaimUnattributed moves a group into a user's readings in one transaction: the reading and the
+	// measurements are stored for the user with the device reference scaleRef and the group is
+	// deleted. The group must name deviceID as its device in its opened data, or it is ErrNotFound; a
+	// reading the user already has under the same external id is ErrExists and nothing changes.
+	// athleteMode is the athlete mode the stored reading gets. The user's body version grows.
+	ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) error
+	// PurgeUnattributed deletes the groups stored before cutoff, of every device, and returns how many.
+	PurgeUnattributed(ctx context.Context, cutoff time.Time) (int, error)
 
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old

@@ -22,6 +22,7 @@ type RekeyStats struct {
 	Providers    int
 	TOTP         int // two-step verification secrets re-encrypted
 	Jobs         int // queued or running worker jobs re-encrypted
+	Domains      int // sealed columns of registered migration domains re-encrypted
 	Body         int // scale readings and DEXA scans re-encrypted
 	Lookups      int // e-mail lookup hashes recomputed
 	Current      int // encrypted values already under the current key
@@ -29,7 +30,7 @@ type RekeyStats struct {
 
 // Changed is the number of values that were or would be rewritten.
 func (r RekeyStats) Changed() int {
-	return r.Emails + r.BirthDates + r.Sexes + r.Integrations + r.Settings + r.Providers + r.TOTP + r.Jobs + r.Body + r.Lookups
+	return r.Emails + r.BirthDates + r.Sexes + r.Integrations + r.Settings + r.Providers + r.TOTP + r.Jobs + r.Domains + r.Body + r.Lookups
 }
 
 // Rekey re-encrypts every encrypted value with the current key, recomputes the e-mail lookup
@@ -48,7 +49,7 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 		// the tables are locked against writers (reads go on) for the whole run; on every database
 		// each update also checks that the row still holds the value that was read.
 		if !dryRun {
-			if err := lockForRekey(ctx, tx, s.driver, "users", "user_integrations", "app_settings", "auth_providers", "user_totp", "worker_jobs"); err != nil {
+			if err := lockForRekey(ctx, tx, s.driver, append([]string{"users", "user_integrations", "app_settings", "auth_providers", "user_totp", "worker_jobs"}, s.domainRekeyTables()...)...); err != nil {
 				return err
 			}
 		}
@@ -277,6 +278,10 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 			if err := exactlyOne(ctx, q, fmt.Sprintf("user %d", r.ID)); err != nil {
 				return err
 			}
+		}
+
+		if err := s.rekeyDomains(ctx, tx, dryRun, reseal, &stats); err != nil {
+			return err
 		}
 
 		if dryRun {

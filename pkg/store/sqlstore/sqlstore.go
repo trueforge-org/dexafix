@@ -38,8 +38,9 @@ const (
 type Store struct {
 	db       *bun.DB
 	driver   string
-	maxConns int     // size of the connection pool
-	cipher   *Cipher // encrypts sensitive columns; nil leaves new values unencrypted
+	maxConns int       // size of the connection pool
+	cipher   *Cipher   // encrypts sensitive columns; nil leaves new values unencrypted
+	domains  []*domain // registered migration domains (see WithMigrationDomain)
 
 	// BodyStore is the body domain (scans and readings) on the same connection pool, or nil when
 	// the store was opened WithoutBody: then another process holds that data. Its methods are
@@ -67,6 +68,7 @@ type openConfig struct {
 	migrate     migrateMode
 	cipher      *Cipher
 	withoutBody bool
+	domains     []*domain
 }
 
 // Option customises Open.
@@ -135,7 +137,11 @@ func Open(ctx context.Context, driver, dsn string, opts ...Option) (*Store, erro
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, driver: driver, maxConns: maxConns, cipher: cfg.cipher}
+	s := &Store{db: db, driver: driver, maxConns: maxConns, cipher: cfg.cipher, domains: cfg.domains}
+	if err := s.validateDomains(); err != nil {
+		s.Close()
+		return nil, err
+	}
 	if !cfg.withoutBody {
 		s.BodyStore = &BodyStore{db: db, driver: driver, maxConns: maxConns}
 		if cfg.cipher != nil {

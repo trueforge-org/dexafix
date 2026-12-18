@@ -99,7 +99,7 @@ func (s *Service) reconcileMeasurements(ctx context.Context, userID int64, p bod
 		write = append(write, f)
 	}
 	if len(write) > 0 {
-		if _, err := s.store.UpsertMeasurements(ctx, userID, write); err != nil {
+		if _, err := s.store.UpsertMeasurementsOnDevice(ctx, userID, req.DeviceRef, write); err != nil {
 			return c, err
 		}
 	}

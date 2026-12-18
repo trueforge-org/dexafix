@@ -26,6 +26,9 @@ const (
 	HeaderSecret = "X-Dexafix-Body"
 	// HeaderToken carries the signed token for the user and scope of one call.
 	HeaderToken = "X-Dexafix-Body-Token"
+	// HeaderTargetToken carries the second token of a call that involves two users (a move or a
+	// claim): the one for the user who receives the reading.
+	HeaderTargetToken = "X-Dexafix-Body-Target-Token"
 	// Audience is what a token must name, so a token made for another service is not accepted.
 	Audience = "DexaFix body"
 	// MaxTokenAge is the longest a token may live. The signer sets it; the verifier refuses more.
@@ -44,6 +47,23 @@ const (
 	ScopeAdmin Scope = "admin"
 )
 
+// The device scopes are not part of the ranking: a token of one of them allows nothing else, and the
+// other scopes allow nothing of theirs. A token with a device scope names the device it is for
+// (Claims.Device) and is accepted only for a request about that device.
+const (
+	// ScopeDeviceUnattributed reads and changes the weigh-ins of one shared device that nobody owns
+	// yet (subject 0), and lists the readings taken on it. It is also the first token of a claim.
+	ScopeDeviceUnattributed Scope = "device-unattributed"
+	// ScopeDeviceMove moves a reading taken on one shared device. The token of a move has the user
+	// the reading leaves as its subject; a second token of the same scope, for the user it goes to,
+	// goes in HeaderTargetToken (also for a claim). With subject 0 it lists the readings taken on
+	// the device.
+	ScopeDeviceMove Scope = "device-move"
+)
+
+// IsDevice reports whether s is one of the device scopes.
+func (s Scope) IsDevice() bool { return s == ScopeDeviceUnattributed || s == ScopeDeviceMove }
+
 func (s Scope) rank() int {
 	switch s {
 	case ScopeRead:
@@ -56,8 +76,14 @@ func (s Scope) rank() int {
 	return 0
 }
 
-// Allows reports whether a token of scope s may do what need asks for.
-func (s Scope) Allows(need Scope) bool { return s.rank() > 0 && s.rank() >= need.rank() }
+// Allows reports whether a token of scope s may do what need asks for. A device scope allows only
+// itself, and only together with a matching device: see Claims.AllowsDevice.
+func (s Scope) Allows(need Scope) bool {
+	if need.IsDevice() || s.IsDevice() {
+		return false
+	}
+	return s.rank() > 0 && s.rank() >= need.rank()
+}
 
 // EstimateParams are the settings of a user's row that the estimates and the import of readings
 // depend on. The main backend puts them in the token; the body service uses nothing else.
@@ -112,6 +138,11 @@ type ReconcileRequest struct {
 	// Measurements are the other values of the same groups (blood pressure, temperature, pulse
 	// wave velocity, ...) and the raw groups. The service sets their kind itself.
 	Measurements []models.Measurement `json:"measurements,omitempty"`
+	// DeviceRef is the reference of the shared device the readings were taken on (for example
+	// "device:7"; at most MaxDeviceRef characters). Only the main backend sets it. The service stores
+	// it in a plain column of the readings and measurements, so that the readings of a device can be
+	// listed and moved. Empty for sources that have no shared device.
+	DeviceRef string `json:"device_ref,omitempty"`
 	// Devices are the devices the source lists as linked now. They are only kept, and never
 	// removed by an import.
 	Devices []models.Device `json:"devices,omitempty"`
@@ -126,6 +157,9 @@ type ReconcileRequest struct {
 	Day      string   `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
 }
 
+// MaxDeviceRef is the longest device reference.
+const MaxDeviceRef = 64
+
 // ImportResult reports what an import did.
 type ImportResult struct {
 	Imported    int      `json:"imported"`               // new readings stored
@@ -138,6 +172,26 @@ type ImportResult struct {
 	MeasurementsImported int `json:"measurements_imported,omitempty"` // new measurements stored
 	MeasurementsUpdated  int `json:"measurements_updated,omitempty"`  // stored measurements that changed
 	MeasurementsRemoved  int `json:"measurements_removed,omitempty"`  // stored measurements the source no longer returns (day re-import only)
+}
+
+// UnattributedInput is a group of a shared device that nobody owns yet, to be stored. The token
+// names the device; UntrustedTime marks a group whose time the device could not vouch for.
+type UnattributedInput struct {
+	MeasuredAt    time.Time                `json:"measured_at"`
+	UntrustedTime bool                     `json:"untrusted_time,omitempty"`
+	Group         models.UnattributedGroup `json:"group"`
+}
+
+// DeviceMoveRequest names the device (by its own identifier, for example a MAC address) that a moved
+// reading or a claimed group must have been taken on. The body service checks it against the opened
+// data, next to the device reference in the token and in SQL. The users come from the tokens only.
+type DeviceMoveRequest struct {
+	DeviceID string `json:"device_id"`
+}
+
+// PurgeRequest asks for the unattributed groups older than Days days to be deleted (subject 0, admin).
+type PurgeRequest struct {
+	Days int `json:"days"`
 }
 
 // Export is all of a user's scans, readings and measurements.
@@ -186,6 +240,7 @@ type WithingsModelResult struct {
 const (
 	CodeNotFound     = "not_found"
 	CodeInvalid      = "invalid"
+	CodeConflict     = "conflict"
 	CodeUnauthorized = "unauthorized"
 	CodeForbidden    = "forbidden"
 	CodeUnavailable  = "unavailable"
@@ -211,6 +266,7 @@ func (e *Error) Is(target error) bool {
 var (
 	ErrNotFound     = &Error{Code: CodeNotFound}
 	ErrInvalid      = &Error{Code: CodeInvalid}
+	ErrConflict     = &Error{Code: CodeConflict}
 	ErrUnauthorized = &Error{Code: CodeUnauthorized}
 	ErrForbidden    = &Error{Code: CodeForbidden}
 	ErrUnavailable  = &Error{Code: CodeUnavailable}
@@ -223,6 +279,8 @@ func StatusFor(code string) int {
 		return http.StatusNotFound
 	case CodeInvalid:
 		return http.StatusBadRequest
+	case CodeConflict:
+		return http.StatusConflict
 	case CodeUnauthorized:
 		return http.StatusUnauthorized
 	case CodeForbidden:

@@ -26,6 +26,7 @@ type CopyStats struct {
 	AuditEvents  int
 	Schedules    int // job schedules (paused ones stay paused)
 	Nonces       int // single-use values that have not expired yet
+	Domains      int // rows of the tables of registered migration domains
 }
 
 // nonceRow is a spent single-use value; the target must refuse it too, or a second-step cookie or
@@ -59,6 +60,9 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	}
 	if sv != dv {
 		return stats, fmt.Errorf("schema versions differ (source %d, target %d): run `dexafix db migrate up` on both", sv, dv)
+	}
+	if err := copyDomainsCheck(ctx, src, dst); err != nil {
+		return stats, err
 	}
 	// The body domain goes along when both stores have it; a store opened WithoutBody has none.
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
@@ -160,6 +164,9 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 		}
 		if stats.AuditEvents, err = copyTable[auditRow](ctx, srcTx, tx, "id", nil, false); err != nil {
 			return fmt.Errorf("audit_log: %w", err)
+		}
+		if stats.Domains, err = copyDomains(ctx, srcTx, dst, tx); err != nil {
+			return err
 		}
 		if dst.driver == DriverPostgres {
 			// Explicit ids do not advance the serial sequences; align them so new inserts do not collide.

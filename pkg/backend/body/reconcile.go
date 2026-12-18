@@ -157,12 +157,12 @@ func (s *Service) reconcile(ctx context.Context, userID int64, p bodyapi.Estimat
 	}
 	c := plan(req.Source, existing, req.Fetched, seen, req.DayMode, day, p.Location())
 	if len(c.Gap) > 0 {
-		if _, err := s.store.UpsertScaleReadings(ctx, userID, c.Gap); err != nil {
+		if _, err := s.store.UpsertScaleReadingsOnDevice(ctx, userID, req.DeviceRef, c.Gap); err != nil {
 			return importResult{}, err
 		}
 	}
 	if len(c.Other) > 0 {
-		if _, err := s.store.UpsertScaleReadings(ctx, userID, c.Other); err != nil {
+		if _, err := s.store.UpsertScaleReadingsOnDevice(ctx, userID, req.DeviceRef, c.Other); err != nil {
 			return importResult{}, err
 		}
 	}

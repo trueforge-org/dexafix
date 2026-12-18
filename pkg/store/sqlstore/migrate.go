@@ -48,7 +48,7 @@ func (s *Store) checkVersion(ctx context.Context, p *goose.Provider) error {
 	if latest := latestVersion(p); cur > latest {
 		return fmt.Errorf("database schema version %d is newer than this binary supports (%d): upgrade DexaFix", cur, latest)
 	}
-	return nil
+	return s.checkDomainVersions(ctx)
 }
 
 // Migrate applies all pending migrations: the main database's, then the body domain's when this
@@ -59,6 +59,11 @@ func (s *Store) Migrate(ctx context.Context) ([]*goose.MigrationResult, error) {
 		return nil, err
 	}
 	res, err := p.Up(ctx)
+	if err != nil {
+		return res, err
+	}
+	dres, err := s.migrateDomains(ctx)
+	res = append(res, dres...)
 	if err != nil || s.BodyStore == nil {
 		return res, err
 	}
@@ -66,7 +71,8 @@ func (s *Store) Migrate(ctx context.Context) ([]*goose.MigrationResult, error) {
 	return append(res, more...), err
 }
 
-// MigrateDown rolls back the most recently applied migration.
+// MigrateDown rolls back the most recently applied migration of the main schema. A domain is rolled
+// back with MigrateDomainDown, or all of them with MigrateTo.
 func (s *Store) MigrateDown(ctx context.Context) (*goose.MigrationResult, error) {
 	return s.provider().Down(ctx)
 }
@@ -82,6 +88,9 @@ func (s *Store) MigrateTo(ctx context.Context, version int64) ([]*goose.Migratio
 	case version > cur:
 		return p.UpTo(ctx, version)
 	case version < cur:
+		if err := s.rollBackDomains(ctx); err != nil { // their tables may reference the ones going away
+			return nil, err
+		}
 		return p.DownTo(ctx, version)
 	}
 	return nil, nil
@@ -100,6 +109,9 @@ func (s *Store) SchemaVersion(ctx context.Context) (int64, error) {
 // HasPending reports whether there are unapplied migrations, in the main database or the body domain.
 func (s *Store) HasPending(ctx context.Context) (bool, error) {
 	if pending, err := s.provider().HasPending(ctx); err != nil || pending {
+		return pending, err
+	}
+	if pending, err := s.domainsHavePending(ctx); err != nil || pending {
 		return pending, err
 	}
 	if s.BodyStore == nil {

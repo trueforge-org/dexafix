@@ -171,3 +171,7 @@ func (v *Client) NonceSeen(ctx context.Context, nonce string) (bool, error) {
 	n, err := v.c.Do(ctx, v.c.B().Exists().Key(noncePrefix+nonce).Build()).AsInt64()
 	return n > 0, err
 }
+
+// Raw returns the underlying Valkey client, for code that keeps state of its own on the same
+// server (use a key prefix of its own). It stays valid until Close.
+func (v *Client) Raw() valkey.Client { return v.c }
