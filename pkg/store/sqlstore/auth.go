@@ -277,6 +277,15 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE audit_log SET ip = '' WHERE actor_id = ? OR target_id = ?`, userID, userID); err != nil {
 			return err
 		}
+		// Their memberships and notices go with the row (ON DELETE CASCADE); what names them without a
+		// reference is removed here: the moves they took part in, and their id in the candidates of
+		// the readings that wait for an owner.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM device_moves WHERE from_user = ? OR to_user = ? OR by_user = ?`, userID, userID, userID); err != nil {
+			return err
+		}
+		if err := s.dropCandidate(ctx, tx, userID); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ? AND `+moreThanOneAdmin, userID)
 		if err != nil {
 			return err

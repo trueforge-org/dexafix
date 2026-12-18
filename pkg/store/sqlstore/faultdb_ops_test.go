@@ -16,6 +16,12 @@ type faultData struct {
 	runningJob  string
 	queuedJob   string
 	at          time.Time
+	device      int64 // a shared device that admin owns and user is a member of
+	other       int64 // a third user, who is invited to nothing yet
+	ref         int64 // a pointer to a reading that waits for an owner (user is a candidate)
+	relay       int64 // a relay message of the channel "ch", direction "up"
+	notice      int64
+	move        int64
 }
 
 func seedFaultData(t *testing.T, s *Store) faultData {
@@ -62,6 +68,24 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	must(err)
 
 	fx := faultData{admin: admin.ID, user: user.ID, at: at}
+	other, err := s.CreateUser(ctx, "other")
+	must(err)
+	fx.other = other.ID
+	dev, err := s.CreateSharedDevice(ctx, models.SharedDevice{Kind: "scale", Label: "Bathroom", Enabled: true})
+	must(err)
+	fx.device = dev.ID
+	must(s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: dev.ID, UserID: admin.ID, Owner: true, State: models.DeviceMemberActive}))
+	must(s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: dev.ID, UserID: user.ID, State: models.DeviceMemberActive, InvitedBy: &admin.ID}))
+	fx.ref = 7
+	must(s.AddUnattributedRef(ctx, models.UnattributedRef{ID: fx.ref, DeviceID: dev.ID, MeasuredAt: at, Candidates: []int64{user.ID}}))
+	fx.relay, err = s.AppendRelayMessage(ctx, "ch", "up", "hello")
+	must(err)
+	notice, err := s.AddDeviceNotice(ctx, models.DeviceNotice{UserID: user.ID, DeviceID: dev.ID, Kind: "move", Text: "moved"})
+	must(err)
+	fx.notice = notice.ID
+	move, err := s.RecordDeviceMove(ctx, models.DeviceMove{DeviceID: dev.ID, ReadingID: 3, FromUser: admin.ID, ToUser: user.ID, ByUser: admin.ID})
+	must(err)
+	fx.move = move.ID
 	running := enqueue(t, s, ctx, user.ID, testKind, false, "running")
 	j, ok := lease(t, s, ctx, time.Now().Add(time.Second), "w", testKind)
 	if !ok || j.PublicID != running.PublicID {
@@ -101,7 +125,7 @@ func e1(results ...any) error {
 }
 
 func faultOps() []faultOp {
-	return []faultOp{
+	return append(deviceFaultOps(), []faultOp{
 		{"CreateUser", func(c context.Context, s *Store, f faultData) error { return e1(s.CreateUser(c, "new")) }},
 		{"CreateUserWithIdentity", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.CreateUserWithIdentity(c, "new", "new@example.com", models.Identity{Provider: models.ProviderLocal, Subject: "new", Secret: "h"}))
@@ -390,7 +414,7 @@ func faultOps() []faultOp {
 		{"HasPending", func(c context.Context, s *Store, f faultData) error { return e1(s.HasPending(c)) }},
 		{"MigrationStatus", func(c context.Context, s *Store, f faultData) error { return e1(s.MigrationStatus(c)) }},
 		{"HasEncryptedValues", func(c context.Context, s *Store, f faultData) error { return e1(s.HasEncryptedValues(c)) }},
-	}
+	}...)
 }
 
 // Whatever the database refuses, a store method has to say so: swallowing the error would show an

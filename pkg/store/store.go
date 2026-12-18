@@ -24,6 +24,8 @@ var (
 	ErrInvalid = errors.New("invalid input")
 	// ErrLastAdmin is returned when a change would leave no administrator.
 	ErrLastAdmin = errors.New("cannot remove the last administrator")
+	// ErrLastOwner is returned when a change would leave a shared device with members and no owner.
+	ErrLastOwner = errors.New("cannot remove the last owner of the device")
 	// ErrLeaseLost: the worker no longer holds the job (the lease ran out and the job was handed
 	// on, canceled or finished). It must stop working on it.
 	ErrLeaseLost = errors.New("lease lost")
@@ -405,6 +407,56 @@ type Store interface {
 	ListUsersWithIntegration(ctx context.Context, provider string) ([]int64, error)
 	// SetUserJobPriority sets the 1-100 priority of a user's jobs (higher goes first).
 	SetUserJobPriority(ctx context.Context, userID int64, priority int) error
+
+	// Shared devices: a device used by a household (what kind it is stays with the code of that kind),
+	// who may use it, the pointers to readings that wait for an owner, a relay of messages between
+	// processes, the notices shown to users and the moves of readings between them. Deleting a user
+	// removes their memberships and notices, the moves they took part in and their id in the
+	// candidates of the pointers.
+	CreateSharedDevice(ctx context.Context, d models.SharedDevice) (models.SharedDevice, error)
+	GetSharedDevice(ctx context.Context, id int64) (models.SharedDevice, error)
+	ListSharedDevices(ctx context.Context) ([]models.SharedDevice, error)
+	UpdateSharedDevice(ctx context.Context, id int64, label, timeZone string, enabled bool) error
+	// TouchSharedDevice records that the device was heard from, and its battery level when it gave one.
+	TouchSharedDevice(ctx context.Context, id int64, battery *int, at time.Time) error
+	// DeleteSharedDevice removes the device with its members, notices, moves and pointers.
+	DeleteSharedDevice(ctx context.Context, id int64) error
+	// InviteDeviceMember adds a pending (or, for an administrator, active) member; one who is already
+	// pending or active is ErrExists, one who declined is invited again.
+	InviteDeviceMember(ctx context.Context, m models.DeviceMember) error
+	AcceptDeviceInvite(ctx context.Context, deviceID, userID int64) error
+	DeclineDeviceInvite(ctx context.Context, deviceID, userID int64) error
+	// RemoveDeviceMember and SetDeviceMemberOwner(false) refuse with ErrLastOwner when the member is
+	// the last active owner of a device that has other active members; the check is atomic.
+	RemoveDeviceMember(ctx context.Context, deviceID, userID int64) error
+	SetDeviceMemberOwner(ctx context.Context, deviceID, userID int64, owner bool) error
+	GetDeviceMember(ctx context.Context, deviceID, userID int64) (models.DeviceMember, error)
+	ListDeviceMembers(ctx context.Context, deviceID int64) ([]models.DeviceMember, error)
+	ListUserMemberships(ctx context.Context, userID int64) ([]models.DeviceMember, error)
+	// Pointers to the groups the body service holds for a device because nobody owns them yet. The id
+	// is the body service's; the candidates are sealed.
+	AddUnattributedRef(ctx context.Context, ref models.UnattributedRef) error
+	ListUnattributedRefs(ctx context.Context, deviceID int64) ([]models.UnattributedRef, error)
+	ListUnattributedRefsForUser(ctx context.Context, userID int64) ([]models.UnattributedRef, error)
+	GetUnattributedRef(ctx context.Context, id int64) (models.UnattributedRef, error)
+	DeleteUnattributedRef(ctx context.Context, id int64) error
+	PurgeUnattributedRefs(ctx context.Context, before time.Time) (int64, error)
+	// The relay: messages of a channel and direction, read after an id, deleted once delivered.
+	AppendRelayMessage(ctx context.Context, channel, direction, payload string) (int64, error)
+	ReadRelayMessages(ctx context.Context, channel, direction string, afterID int64, limit int) ([]models.RelayMessage, error)
+	DeleteRelayMessages(ctx context.Context, channel, direction string, upToID int64) (int64, error)
+	PurgeRelayMessages(ctx context.Context, before time.Time) (int64, error)
+	AddDeviceNotice(ctx context.Context, n models.DeviceNotice) (models.DeviceNotice, error)
+	ListDeviceNotices(ctx context.Context, userID int64, unreadOnly bool, limit int) ([]models.DeviceNotice, error)
+	// MarkDeviceNoticesRead marks the given notices of the user (all unread ones when ids is empty).
+	MarkDeviceNoticesRead(ctx context.Context, userID int64, ids []int64) (int64, error)
+	PurgeDeviceNotices(ctx context.Context, before time.Time) (int64, error)
+	RecordDeviceMove(ctx context.Context, m models.DeviceMove) (models.DeviceMove, error)
+	GetDeviceMove(ctx context.Context, id int64) (models.DeviceMove, error)
+	ListDeviceMoves(ctx context.Context, deviceID int64, limit int) ([]models.DeviceMove, error)
+	ListUserDeviceMoves(ctx context.Context, userID int64) ([]models.DeviceMove, error)
+	// MarkDeviceMoveUndone notes an undo; a move that is missing or already undone is ErrNotFound.
+	MarkDeviceMoveUndone(ctx context.Context, id int64) error
 
 	// PurgeAuditEvents deletes events older than the cutoff and returns how many.
 	PurgeAuditEvents(ctx context.Context, before time.Time) (int64, error)

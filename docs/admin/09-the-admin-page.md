@@ -225,6 +225,7 @@ administrator resumes them.
 - **Allow the mail server on a private network address:** off by default, for the same reason, for the SMTP server of the [E-mail](#admin-email) settings. It is separate from the setting for providers: turning one on does not open the other. After an upgrade, a provider or mail server on a private address stops working until you turn on the setting for it; password sign-in keeps working.
 - **Keep the audit log for (days):** 365 by default; `0` keeps it forever.
 - **Remind me to rotate the encryption key after (days):** empty by default, which never reminds. See [Rotating the key](10-encryption-key.md#rotating-the-key).
+- **Keep unassigned weigh-ins for (days):** 30 by default; `0` keeps them forever. Weigh-ins of a shared device that nobody owns yet are deleted after this long.
 
 ### Correcting readings for the time of day and the water {#admin-covariates}
 
