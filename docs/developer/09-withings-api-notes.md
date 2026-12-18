@@ -194,7 +194,7 @@ Types the export contained: 1, 4, 5, 6, 8, 9, 10, 11, 54, 76, 77, 88, 91, 123, 1
 | 135 to 138 | `qrs_interval`, `pr_interval`, `qt_interval`, `qtc_interval` | documented | ECG intervals; Withings does not give the unit (milliseconds is the convention). 16 groups |
 | 91, 155 | `pulse_wave_velocity_m_s`, `vascular_age` | documented | arrive as their own group beside the weigh-in on the Body Scan (`attrib` 8) |
 | 226, 227 | `basal_metabolic_rate`, `metabolic_age` | documented | calculated; the BMR has no unit in the API |
-| 168, 169 | `extracellular_water_kg`, `intracellular_water_kg` | documented | with the total (77) they are the nearest thing to the impedance the API gives |
+| 168, 169 | `extracellular_water_kg`, `intracellular_water_kg` | documented | with the total (77) they are the nearest thing to the impedance the cloud API gives (a WBS13 on YOW firmware sends the impedance itself: 177, 178, 189, the phases 201 to 203 and the status 207) |
 | 123 | `vo2_max_ml_min_kg` | documented | from the ScanWatch and the phone trackers; 16 groups |
 
 ## Devices

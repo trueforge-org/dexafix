@@ -39,7 +39,7 @@ type deviceRun struct {
 func deviceRuns(ms []models.Measurement) map[string]*deviceRun {
 	runs := map[string]*deviceRun{}
 	for _, m := range ms {
-		if m.Source != withingsSource || m.Device == nil {
+		if !models.WithingsFamily(m.Source) || m.Device == nil {
 			continue
 		}
 		v := models.AlgoVersions(m)
