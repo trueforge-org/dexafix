@@ -3,6 +3,7 @@ package sqlstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -72,7 +73,9 @@ func deviceFaultOps() []faultOp {
 			}
 			return s.SetDeviceMemberOwner(c, f.device, f.admin, false)
 		}},
-		{"GetDeviceMember", func(c context.Context, s *Store, f faultData) error { return e1(s.GetDeviceMember(c, f.device, f.user)) }},
+		{"GetDeviceMember", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.GetDeviceMember(c, f.device, f.user))
+		}},
 		{"ListDeviceMembers", func(c context.Context, s *Store, f faultData) error { return e1(s.ListDeviceMembers(c, f.device)) }},
 		{"ListUserMemberships", func(c context.Context, s *Store, f faultData) error { return e1(s.ListUserMemberships(c, f.user)) }},
 		{"AddUnattributedRef", func(c context.Context, s *Store, f faultData) error {
@@ -87,21 +90,27 @@ func deviceFaultOps() []faultOp {
 		{"PurgeUnattributedRefs", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.PurgeUnattributedRefs(c, time.Now().Add(time.Hour)))
 		}},
-		{"AppendRelayMessage", func(c context.Context, s *Store, f faultData) error { return e1(s.AppendRelayMessage(c, "ch", "down", "x")) }},
+		{"AppendRelayMessage", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.AppendRelayMessage(c, "ch", "down", "x"))
+		}},
 		{"ReadRelayMessages", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.ReadRelayMessages(c, "ch", "up", 0, 10))
 		}},
 		{"ReadRelayMessages in both directions", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.ReadRelayMessages(c, "ch", "", 0, 10))
 		}},
-		{"DeleteRelayMessages", func(c context.Context, s *Store, f faultData) error { return e1(s.DeleteRelayMessages(c, "ch", "up", f.relay)) }},
+		{"DeleteRelayMessages", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.DeleteRelayMessages(c, "ch", "up", f.relay))
+		}},
 		{"PurgeRelayMessages", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.PurgeRelayMessages(c, time.Now().Add(time.Hour)))
 		}},
 		{"AddDeviceNotice", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.AddDeviceNotice(c, models.DeviceNotice{UserID: f.user, DeviceID: f.device, Kind: "k", Text: "t"}))
 		}},
-		{"ListDeviceNotices", func(c context.Context, s *Store, f faultData) error { return e1(s.ListDeviceNotices(c, f.user, true, 0)) }},
+		{"ListDeviceNotices", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListDeviceNotices(c, f.user, true, 0))
+		}},
 		{"MarkDeviceNoticesRead", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.MarkDeviceNoticesRead(c, f.user, []int64{f.notice}))
 		}},
@@ -360,37 +369,45 @@ func TestTheLastOwnerOfADeviceWithMembersCannotLeaveOrStepDown(t *testing.T) {
 // Two owners leave at the same moment: exactly one may, whatever the database does with the race.
 func TestTwoOwnersCannotBothLeaveAtOnce(t *testing.T) {
 	for _, step := range []bool{false, true} {
-		f := newDeviceFixture(t)
-		f.member(t, f.aID, true, models.DeviceMemberActive)
-		f.member(t, f.bID, true, models.DeviceMemberActive)
-		results := make([]error, 2)
-		var wg sync.WaitGroup
-		for i, id := range []int64{f.aID, f.bID} {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				if step {
-					results[i] = f.s.SetDeviceMemberOwner(f.ctx, f.deviceID, id, false)
-				} else {
-					results[i] = f.s.RemoveDeviceMember(f.ctx, f.deviceID, id)
-				}
-			}()
-		}
-		wg.Wait()
-		ok, refused := 0, 0
-		for _, err := range results {
-			switch {
-			case err == nil:
-				ok++
-			case errors.Is(err, store.ErrLastOwner):
-				refused++
-			default:
-				t.Fatalf("step down %v: %v", step, err)
+		t.Run(fmt.Sprint("step down ", step), func(t *testing.T) {
+			f := newDeviceFixture(t)
+			f.member(t, f.aID, true, models.DeviceMemberActive)
+			f.member(t, f.bID, true, models.DeviceMemberActive)
+			// A plain member keeps the device shared, so the last owner may not leave it.
+			c, err := f.s.CreateUser(f.ctx, "carol")
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		if ok != 1 || refused != 1 {
-			t.Errorf("step down %v: %d went, %d were refused", step, ok, refused)
-		}
+			f.member(t, c.ID, false, models.DeviceMemberActive)
+			results := make([]error, 2)
+			var wg sync.WaitGroup
+			for i, id := range []int64{f.aID, f.bID} {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					if step {
+						results[i] = f.s.SetDeviceMemberOwner(f.ctx, f.deviceID, id, false)
+					} else {
+						results[i] = f.s.RemoveDeviceMember(f.ctx, f.deviceID, id)
+					}
+				}()
+			}
+			wg.Wait()
+			ok, refused := 0, 0
+			for _, err := range results {
+				switch {
+				case err == nil:
+					ok++
+				case errors.Is(err, store.ErrLastOwner):
+					refused++
+				default:
+					t.Fatalf("step down %v: %v", step, err)
+				}
+			}
+			if ok != 1 || refused != 1 {
+				t.Errorf("step down %v: %d went, %d were refused", step, ok, refused)
+			}
+		})
 	}
 }
 
@@ -570,7 +587,9 @@ func TestTheRelayKeepsMessagesInOrderSealedAndForgetsThemWhenDelivered(t *testin
 	}
 }
 
-func itoa(n int64) string { return strings.TrimSpace(strings.Join([]string{string(appendInt(nil, n))}, "")) }
+func itoa(n int64) string {
+	return strings.TrimSpace(strings.Join([]string{string(appendInt(nil, n))}, ""))
+}
 
 func appendInt(b []byte, n int64) []byte {
 	if n >= 10 {
@@ -804,17 +823,46 @@ func TestSharedDeviceValuesWrittenBeforeAKeyAreSealedWhenOneArrives(t *testing.T
 
 func TestEveryTableOfTheSharedDevicesIsRefusedCleanlyWhenItIsGone(t *testing.T) {
 	for _, table := range []string{"unattributed_refs", "relay_messages"} {
-		f := newDeviceFixture(t)
-		withKeys0 := cipherWith(t, 1)
-		f.s.cipher = withKeys0
-		if err := f.s.ExecForTests(f.ctx, "ALTER TABLE "+table+" RENAME TO "+table+"_gone"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.s.Rekey(f.ctx, false); err == nil {
-			t.Errorf("%s: rekey went on without the table", table)
-		}
-		if err := f.s.encryptExisting(f.ctx); err == nil {
-			t.Errorf("%s: encrypting went on without the table", table)
-		}
+		t.Run(table, func(t *testing.T) {
+			f := newDeviceFixture(t)
+			withKeys0 := cipherWith(t, 1)
+			f.s.cipher = withKeys0
+			if err := f.s.ExecForTests(f.ctx, "ALTER TABLE "+table+" RENAME TO "+table+"_gone"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.Rekey(f.ctx, false); err == nil {
+				t.Errorf("%s: rekey went on without the table", table)
+			}
+			if err := f.s.encryptExisting(f.ctx); err == nil {
+				t.Errorf("%s: encrypting went on without the table", table)
+			}
+		})
+	}
+}
+
+func TestRekeyRefusesSharedDeviceValuesThatCannotBeOpened(t *testing.T) {
+	for _, table := range []string{"unattributed_refs SET candidates", "relay_messages SET payload"} {
+		t.Run(table, func(t *testing.T) {
+			f := newDeviceFixture(t)
+			f.s.cipher = cipherWith(t, 1)
+			if err := f.s.AddUnattributedRef(f.ctx, models.UnattributedRef{ID: 1, DeviceID: f.deviceID, MeasuredAt: time.Now(), Candidates: []int64{f.aID}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.AppendRelayMessage(f.ctx, "ch", "up", "secret"); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.s.ExecForTests(f.ctx, "UPDATE "+table+" = '"+encV2+"garbage'"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.s.Rekey(f.ctx, false); err == nil {
+				t.Error("rekey went on with a value it cannot open")
+			}
+		})
+	}
+}
+
+func TestTheDatabaseIsHandedToARegisteredDomain(t *testing.T) {
+	if s := newStore(t); s.DB() == nil {
+		t.Fatal("no database")
 	}
 }

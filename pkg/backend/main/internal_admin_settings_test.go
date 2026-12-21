@@ -122,6 +122,7 @@ func TestAdminServerSettingsTellTheAdministratorWhatHappenedOrFailCleanly(t *tes
 		{name: "the PROXY protocol without trusted proxies", path: "/admin/server", form: formWith(formWith(base, "trusted_proxies", ""), "proxy_protocol", "1"), wantFlash: "PROXY protocol needs"},
 		{name: "an audit retention that is not a number", path: "/admin/server", form: formWith(base, "audit_retention_days", "many"), wantFlash: "Audit log retention"},
 		{name: "a key reminder that is not a number", path: "/admin/server", form: formWith(base, "key_reminder_days", "many"), wantFlash: "key reminder"},
+		{name: "unassigned weigh-ins kept for something that is not a number", path: "/admin/server", form: formWith(base, "unattributed_days", "long"), wantFlash: "unassigned weigh-ins"},
 		{name: "settings when one cannot be stored", setup: failing("PutSetting:" + settingTrustedProxies), path: "/admin/server", form: base},
 		{name: "settings that cannot be applied", setup: failing("SettingsGeneration"), path: "/admin/server", form: base},
 		{name: "settings saved", path: "/admin/server", form: base, wantFlash: "They apply now"},

@@ -68,14 +68,20 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 
 	// Rolling back drops tables, so it wants --yes and says what it would drop.
 	_, errText, err := migrate("down")
-	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00013_drop_estimate_switches.sql") {
+	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00014_shared_devices.sql") {
 		t.Fatalf("down without --yes: %v %q", err, errText)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "13" {
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "14" {
 		t.Fatalf("a refused rollback changed the schema: %q %v", out, err)
 	}
 	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
 		t.Fatalf("down --yes: %q %v", out, err)
+	}
+	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "13" {
+		t.Fatalf("version after the rollback of 14: %q %v", out, err)
+	}
+	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
+		t.Fatalf("down --yes from 13: %q %v", out, err)
 	}
 	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "12" {
 		t.Fatalf("version after the first rollback: %q %v", out, err)
@@ -156,7 +162,7 @@ func TestDBMigrateRefusesADatabaseFromANewerRelease(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dsn := newDSN(t)
 			st := openForTests(t, dsn)
-			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (14, 1)"); err != nil {
+			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (15, 1)"); err != nil {
 				t.Fatal(err)
 			}
 			st.Close()
