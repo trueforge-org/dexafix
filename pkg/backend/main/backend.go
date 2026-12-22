@@ -97,6 +97,7 @@ type Backend struct {
 	publicOnce    sync.Once
 	publicLimiter *edge.Limiter // see publicGate
 	yow           *yowFeature   // the YOW scale protocol, see yow_mount.go; nil without WithYOW
+	devices       deviceHooks   // the feature that runs the shared devices
 	leasePolls    chan struct{} // worker requests waiting for a job
 	completing    sync.Map      // job ids whose result is being applied right now
 	lastSweep     atomic.Int64  // when this process last ended expired leases (UnixNano)
@@ -161,6 +162,7 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	if s.body.c == nil {
 		return nil, errors.New("a backend needs a body service for the scans, readings and estimates: pass WithBody")
 	}
+	s.devices = noDeviceHooks{}
 	s.initYow()
 	// The providers that ship with the program; their settings are read below.
 	s.addWorkerProvider(withingsProvider())

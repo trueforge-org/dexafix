@@ -1264,11 +1264,32 @@ bridge ─wss──────────────┤                   │
 <td><strong>owner of that scale</strong> (section 6.5)</td>
 </tr>
 <tr>
-<td><code>POST /internal/v1/users/{id}/devices/scales/{scale}/readings/{rid}/move</code></td>
+<td><code>POST /internal/v1/users/{id}/devices/scales/{scale}/move</code></td>
 <td>owner page</td>
-<td><code>{ToUserID}</code></td>
+<td><code>{ReadingIDs, ToUserID, Current}</code> (1 to 50)</td>
 <td>—</td>
 <td>owner; both users are active members; the reading was taken on this scale; step-up</td>
+</tr>
+<tr>
+<td><code>POST /internal/v1/users/{id}/devices/scales/{scale}/readings/{rid}/reject</code></td>
+<td>user page</td>
+<td>—</td>
+<td>—</td>
+<td>own data; the reading was moved or assigned to them</td>
+</tr>
+<tr>
+<td><code>POST /internal/v1/users/{id}/devices/notices/read</code></td>
+<td>user page</td>
+<td><code>{IDs}</code></td>
+<td>—</td>
+<td>own data</td>
+</tr>
+<tr>
+<td><code>POST /internal/v1/admin/devices/{device}/owners</code></td>
+<td>admin page</td>
+<td><code>{UserID, Owner}</code></td>
+<td>—</td>
+<td>admin</td>
 </tr>
 <tr>
 <td><code>POST /internal/v1/users/{id}/devices/scales/{scale}/unassigned/{uid}/assign</code></td>

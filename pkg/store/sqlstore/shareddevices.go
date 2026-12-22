@@ -252,10 +252,33 @@ func (s *Store) InviteDeviceMember(ctx context.Context, m models.DeviceMember) e
 	return nil
 }
 
-// AcceptDeviceInvite makes a pending membership active. Without a pending invitation it is ErrNotFound.
+// AcceptDeviceInvite makes a pending membership active. Without a pending invitation it is
+// ErrNotFound, and ErrDeviceFull when the device has MaxActiveDeviceMembers active members; the
+// count and the change are one step under the device's lock.
 func (s *Store) AcceptDeviceInvite(ctx context.Context, deviceID, userID int64) error {
-	return affected(s.db.NewUpdate().Model((*deviceMemberRow)(nil)).Set("state = ?", models.DeviceMemberActive).Set("accepted_at = ?", now()).
-		Where("device_id = ?", deviceID).Where("user_id = ?", userID).Where("state = ?", models.DeviceMemberPending).Exec(ctx))
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockDevice(ctx, tx, deviceID); err != nil {
+			return err
+		}
+		n, err := tx.NewSelect().Model((*deviceMemberRow)(nil)).Where("device_id = ?", deviceID).Where("state = ?", models.DeviceMemberActive).Count(ctx)
+		if err != nil {
+			return err
+		}
+		res, err := tx.NewUpdate().Model((*deviceMemberRow)(nil)).Set("state = ?", models.DeviceMemberActive).Set("accepted_at = ?", now()).
+			Where("device_id = ?", deviceID).Where("user_id = ?", userID).Where("state = ?", models.DeviceMemberPending).Exec(ctx)
+		if err := affected(res, err); err != nil {
+			return err
+		}
+		if n >= store.MaxActiveDeviceMembers {
+			return store.ErrDeviceFull // rolls the change back
+		}
+		return nil
+	})
+}
+
+// PurgeDeviceInvites deletes the pending invitations made before the cutoff and returns how many.
+func (s *Store) PurgeDeviceInvites(ctx context.Context, before time.Time) (int64, error) {
+	return purged(s.db.NewDelete().Model((*deviceMemberRow)(nil)).Where("state = ?", models.DeviceMemberPending).Where("invited_at < ?", before.UTC()).Exec(ctx))
 }
 
 // DeclineDeviceInvite refuses a pending invitation. Without one it is ErrNotFound.
@@ -433,6 +456,31 @@ func (s *Store) GetUnattributedRef(ctx context.Context, id int64) (models.Unattr
 // DeleteUnattributedRef removes one pointer, or returns ErrNotFound.
 func (s *Store) DeleteUnattributedRef(ctx context.Context, id int64) error {
 	return affected(s.db.NewDelete().Model((*unattributedRefRow)(nil)).Where("id = ?", id).Exec(ctx))
+}
+
+// RemoveUnattributedCandidate takes a user off the sealed candidates of a pointer, or returns
+// ErrNotFound when there is no pointer that names them.
+func (s *Store) RemoveUnattributedCandidate(ctx context.Context, id, userID int64) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The row is locked first, so that two people rejecting at once do not undo each other.
+		if err := affected(tx.ExecContext(ctx, "UPDATE unattributed_refs SET candidates = candidates WHERE id = ?", id)); err != nil {
+			return err
+		}
+		var row unattributedRefRow
+		if err := tx.NewSelect().Model(&row).Where("id = ?", id).Scan(ctx); err != nil {
+			return err
+		}
+		ref, err := s.refModel(&row)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(ref.Candidates, userID) {
+			return store.ErrNotFound
+		}
+		kept := slices.DeleteFunc(ref.Candidates, func(u int64) bool { return u == userID })
+		_, err = tx.NewUpdate().Model((*unattributedRefRow)(nil)).Set("candidates = ?", s.sealCandidates(id, kept)).Where("id = ?", id).Exec(ctx)
+		return err
+	})
 }
 
 // TrimUnattributedRefs keeps the newest keep pointers of a device (by id, as the body service keeps

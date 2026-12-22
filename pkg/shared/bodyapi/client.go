@@ -456,16 +456,29 @@ func (c *Client) DeleteUnattributed(ctx context.Context, device string, id int64
 
 // ClaimUnattributed moves a group into the readings of the user u, in one step. deviceID is the
 // device's own identifier, which the group must name. ErrConflict means the user already has the
-// reading. The user's settings (u.Params) give the athlete mode of the stored reading.
-func (c *Client) ClaimUnattributed(ctx context.Context, device, deviceID string, id int64, u Subject) error {
+// reading. The user's settings (u.Params) give the athlete mode of the stored reading. It returns
+// the id of the new reading (0 when the group held no weight).
+func (c *Client) ClaimUnattributed(ctx context.Context, device, deviceID string, id int64, u Subject) (int64, error) {
 	target, err := c.signer.Sign(u.ID, ScopeDeviceMove, device, &u.Params, c.now())
 	if err != nil {
-		return fmt.Errorf("sign the token for the body service: %w", err)
+		return 0, fmt.Errorf("sign the token for the body service: %w", err)
+	}
+	var out struct {
+		ID int64 `json:"id"`
 	}
 	h := http.Header{HeaderTargetToken: {target}}
 	_, err = c.callAs(ctx, http.MethodPost, devicePath(device, "/unattributed/"+strconv.FormatInt(id, 10)+"/claim"), nil,
-		0, ScopeDeviceUnattributed, device, nil, h, DeviceMoveRequest{DeviceID: deviceID}, nil)
-	return err
+		0, ScopeDeviceUnattributed, device, nil, h, DeviceMoveRequest{DeviceID: deviceID}, &out)
+	return out.ID, err
+}
+
+// UnassignReading takes a reading of the user that was taken on the device back into the unassigned
+// groups of the device, with its measurements.
+func (c *Client) UnassignReading(ctx context.Context, device, deviceID string, user, readingID int64) (UnassignResult, error) {
+	var out UnassignResult
+	_, err := c.callAs(ctx, http.MethodPost, devicePath(device, "/readings/"+strconv.FormatInt(readingID, 10)+"/unassign"), nil,
+		user, ScopeDeviceMove, device, nil, nil, DeviceMoveRequest{DeviceID: deviceID}, &out)
+	return out, err
 }
 
 // PurgeUnattributed deletes the groups older than days days, of every device (admin scope, subject

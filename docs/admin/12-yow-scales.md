@@ -86,9 +86,19 @@ On the scale's card, fill one row per person: the user name, the slot number (le
 
 The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height and a birth date, and the page warns when one is missing.
 
+## Owners and members {#yow-owners}
+
+A scale has **members** and at least one **owner** among them. The rules below are enforced by the server. **The pages for them come in a later version**; until then an administrator manages people on the Scales page.
+
+- An owner, or an administrator, invites a person. An invitation must be accepted before the person is a member and gets a slot. The owner gets the same answer whether or not the account exists. An owner can send 10 invitations a day, 20 can wait per scale, and a scale takes 8 members through invitations. An unanswered invitation is removed after 30 days.
+- An owner sees only the readings taken on that scale in the last 90 days, by current members, with weight and fat percentage. Never other sources, DEXA scans, estimates or impedance. The member's audit log records, at most once a day, that an owner looked.
+- An owner can move such a reading to another member, after confirming their password (or a recent sign-in): at most 50 at a time and 200 a day. Both people are told, and it can be moved back. The person who received it can send it back to the unassigned list.
+- An owner can assign an unassigned weigh-in to a member. A member can claim or reject one that the scale named them for; only an owner sees its weight.
+- A member can leave. The last owner cannot leave, step down or be removed while others remain. An administrator can give or take the owner role on any scale.
+
 ## Weigh-ins without an owner {#yow-unassigned}
 
-A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. **There is no page yet to see or claim unassigned weigh-ins**; that comes in a later version. They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, if you want to claim them later. A scale keeps at most 500.
+A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. **There is no page yet to see or claim unassigned weigh-ins**; that comes in a later version (see [Owners and members](#yow-owners) for who may claim them). They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, if you want to claim them later. A scale keeps at most 500.
 
 ## Disabling, recapturing and removing {#yow-manage}
 

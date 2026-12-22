@@ -323,7 +323,7 @@ func TestUnattributedGroupsAreStoredListedClaimedAndDeleted(t *testing.T) {
 	if _, err := r.client.Estimates(ctx, u, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, u); err != nil {
+	if _, err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, u); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 	rs, _, _ := r.client.Readings(ctx, u, bodyapi.Page{})
@@ -336,7 +336,7 @@ func TestUnattributedGroupsAreStoredListedClaimedAndDeleted(t *testing.T) {
 	if mine, _, _ := r.client.DeviceReadings(ctx, testDev, bodyapi.Page{}); len(mine) != 1 || mine[0].UserID != u.ID {
 		t.Errorf("the owner's list: %+v", mine)
 	}
-	if err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, u); !errors.Is(err, bodyapi.ErrNotFound) {
+	if _, err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, u); !errors.Is(err, bodyapi.ErrNotFound) {
 		t.Errorf("claiming twice: %v", err)
 	}
 	r.svc.est.mu.Lock()
@@ -352,10 +352,10 @@ func TestAClaimIsRefusedWhenTheReadingIsTheirsAlreadyOrNotValid(t *testing.T) {
 	ctx := context.Background()
 	id, _ := r.client.AddUnattributed(ctx, testDev, bodyapi.UnattributedInput{MeasuredAt: day(-2), Group: unGroup("k1")})
 	importOnDevice(t, r, r.sub(0), "k1")
-	if err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, r.sub(0)); !errors.Is(err, bodyapi.ErrConflict) {
+	if _, err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, r.sub(0)); !errors.Is(err, bodyapi.ErrConflict) {
 		t.Errorf("a reading the user has: %v", err)
 	}
-	if err := r.client.ClaimUnattributed(ctx, testDev, "FFFFFFFFFFFF", id, r.sub(1)); !errors.Is(err, bodyapi.ErrNotFound) {
+	if _, err := r.client.ClaimUnattributed(ctx, testDev, "FFFFFFFFFFFF", id, r.sub(1)); !errors.Is(err, bodyapi.ErrNotFound) {
 		t.Errorf("another device id: %v", err)
 	}
 	// A time that was untrusted and out of range cannot become a reading.
@@ -365,7 +365,7 @@ func TestAClaimIsRefusedWhenTheReadingIsTheirsAlreadyOrNotValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.client.ClaimUnattributed(ctx, testDev, testMAC, fid, r.sub(1)); !errors.Is(err, bodyapi.ErrInvalid) {
+	if _, err := r.client.ClaimUnattributed(ctx, testDev, testMAC, fid, r.sub(1)); !errors.Is(err, bodyapi.ErrInvalid) {
 		t.Errorf("a future reading: %v", err)
 	}
 	if _, err := r.client.GetUnattributed(ctx, testDev, fid); err != nil {
@@ -543,9 +543,16 @@ func (f *faultyStore) DeleteUnattributed(ctx context.Context, ref string, id int
 	return f.BodyStore.DeleteUnattributed(ctx, ref, id)
 }
 
-func (f *faultyStore) ClaimUnattributed(ctx context.Context, ref string, id int64, dev string, to int64, athlete bool) error {
+func (f *faultyStore) UnassignScaleReading(ctx context.Context, ref, dev string, user, rid int64) (int64, time.Time, error) {
+	if err := f.err("UnassignScaleReading"); err != nil {
+		return 0, time.Time{}, err
+	}
+	return f.BodyStore.UnassignScaleReading(ctx, ref, dev, user, rid)
+}
+
+func (f *faultyStore) ClaimUnattributed(ctx context.Context, ref string, id int64, dev string, to int64, athlete bool) (int64, error) {
 	if err := f.err("ClaimUnattributed"); err != nil {
-		return err
+		return 0, err
 	}
 	return f.BodyStore.ClaimUnattributed(ctx, ref, id, dev, to, athlete)
 }
@@ -555,4 +562,54 @@ func (f *faultyStore) PurgeUnattributed(ctx context.Context, cutoff time.Time) (
 		return 0, err
 	}
 	return f.BodyStore.PurgeUnattributed(ctx, cutoff)
+}
+
+func TestAReadingIsSentBackToTheUnassignedListOfItsDevice(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	a := r.sub(0)
+	importOnDevice(t, r, a, "s1")
+	list, _, _ := r.client.DeviceReadings(ctx, testDev, bodyapi.Page{})
+	if _, err := r.client.Estimates(ctx, a, ""); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.client.UnassignReading(ctx, testDev, testMAC, a.ID, list[0].ID)
+	if err != nil || res.ID == 0 || res.MeasuredAt.IsZero() {
+		t.Fatalf("unassign: %+v %v", res, err)
+	}
+	if rs, _, _ := r.client.Readings(ctx, a, bodyapi.Page{}); len(rs) != 0 {
+		t.Errorf("the user kept %+v", rs)
+	}
+	items, _, err := r.client.Unattributed(ctx, testDev, bodyapi.Page{})
+	if err != nil || len(items) != 1 || items[0].ID != res.ID {
+		t.Fatalf("unassigned: %+v %v", items, err)
+	}
+	if _, err := r.client.UnassignReading(ctx, testDev, testMAC, a.ID, list[0].ID); !errors.Is(err, bodyapi.ErrNotFound) {
+		t.Errorf("twice: %v", err)
+	}
+}
+
+func TestSendingBackRefusesWhatIsNotAValidRequest(t *testing.T) {
+	r, fs := newFaultRig(t)
+	own := r.devToken(1, bodyapi.ScopeDeviceMove, testDev)
+	path := "/devices/" + testDev + "/readings/1/unassign"
+	for name, tc := range map[string]struct {
+		path, token, body string
+		want              int
+	}{
+		"no device id":    {path, own, `{}`, 400},
+		"not a number":    {"/devices/" + testDev + "/readings/x/unassign", own, `{}`, 404},
+		"a bad document":  {path, own, `{`, 400},
+		"for nobody":      {path, r.devToken(0, bodyapi.ScopeDeviceMove, testDev), `{}`, 403},
+		"the other scope": {path, r.devToken(1, bodyapi.ScopeDeviceUnattributed, testDev), `{}`, 403},
+		"an unknown id":   {path, own, `{"device_id":"` + testMAC + `"}`, 404},
+	} {
+		if got := r.deviceCall(t, "POST", tc.path, true, tc.token, "", tc.body); got != tc.want {
+			t.Errorf("%s: %d, want %d", name, got, tc.want)
+		}
+	}
+	fs.failWith("UnassignScaleReading", errors.New("boom"))
+	if got := r.deviceCall(t, "POST", path, true, own, "", `{"device_id":"`+testMAC+`"}`); got != 500 {
+		t.Errorf("store failure: %d", got)
+	}
 }

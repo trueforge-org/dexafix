@@ -21,7 +21,7 @@ func TestAClaimKeepsAMeasurementTheUserAlreadyHas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); err != nil {
+	if _, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); err != nil {
 		t.Fatal(err)
 	}
 	if rs, _ := b.ListScaleReadings(ctx, 5); len(rs) != 1 {
@@ -81,7 +81,7 @@ func TestAClaimOrMoveWhoseSourceRowIsGoneChangesNothing(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				run = func() error { return b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false) }
+				run = func() error { _, e := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); return e }
 			} else {
 				if _, err := b.UpsertScaleReadingsOnDevice(ctx, 4, devRef, []models.ScaleReading{devReading("a", t0, devMAC)}); err != nil {
 					t.Fatal(err)
@@ -125,7 +125,7 @@ func TestParallelClaimsGiveAWeighInToOneUserOnly(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if b.ClaimUnattributed(ctx, devRef, id, devMAC, 10+u, false) == nil {
+				if _, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 10+u, false); err == nil {
 					won <- u
 				}
 			}()

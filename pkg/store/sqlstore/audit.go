@@ -56,6 +56,40 @@ func (s *Store) AddAuditEvent(ctx context.Context, e *models.AuditEvent) error {
 	return nil
 }
 
+// AddAuditEventCapped records the event while the actor has fewer than cp.Max events like it since
+// cp.Since. The actor's row is locked for the transaction, so that parallel requests cannot all see
+// room. An unknown actor is ErrNotFound.
+func (s *Store) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, cp store.AuditCap) (bool, error) {
+	if e.Action == "" || e.ActorID == nil {
+		return false, store.ErrInvalid
+	}
+	added := false
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.ExecContext(ctx, "UPDATE users SET id = id WHERE id = ?", *e.ActorID)); err != nil {
+			return err
+		}
+		q := tx.NewSelect().Model((*auditRow)(nil)).Where("actor_id = ?", *e.ActorID).Where("action = ?", clip(e.Action)).Where("created_at > ?", cp.Since.UTC())
+		if cp.SameTarget && e.TargetID != nil {
+			q = q.Where("target_id = ?", *e.TargetID)
+		}
+		if cp.SameDetail {
+			q = q.Where("detail = ?", clip(e.Detail))
+		}
+		n, err := q.Count(ctx)
+		if err != nil || int(n) >= cp.Max {
+			return err
+		}
+		e.At = now()
+		row := auditRow{CreatedAt: e.At, ActorID: e.ActorID, TargetID: e.TargetID, Action: clip(e.Action), Detail: clip(e.Detail), IP: clip(e.IP)}
+		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
+			return err
+		}
+		e.ID, added = row.ID, true
+		return nil
+	})
+	return added && err == nil, err
+}
+
 func (s *Store) ListAuditEvents(ctx context.Context, f store.AuditFilter) ([]models.AuditEvent, error) {
 	limit := f.Limit
 	if limit <= 0 {

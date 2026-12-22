@@ -59,6 +59,15 @@ func (s *BodyStore) InsertUnattributed(ctx context.Context, scaleRef string, g m
 	if scaleRef == "" || measuredAt.IsZero() {
 		return 0, fmt.Errorf("%w: a device and a time are required", store.ErrInvalid)
 	}
+	var id int64
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) (err error) {
+		id, err = s.insertUnattributedTx(ctx, tx, scaleRef, g, measuredAt, untrusted)
+		return err
+	})
+	return id, err
+}
+
+func (s *BodyStore) insertUnattributedTx(ctx context.Context, tx bun.Tx, scaleRef string, g models.UnattributedGroup, measuredAt time.Time, untrusted bool) (int64, error) {
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return 0, err
@@ -68,20 +77,17 @@ func (s *BodyStore) InsertUnattributed(ctx context.Context, scaleRef string, g m
 	if ext := groupExternalID(g); ext != "" {
 		row.ExternalID = &ext
 	}
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		// The same group again (a resend) replaces what is there and keeps its id and age.
-		if _, err := tx.NewInsert().Model(&row).Returning("id").On("CONFLICT (scale_ref, external_id) DO UPDATE").
-			Set("measured_at = EXCLUDED.measured_at").Set("untrusted_time = EXCLUDED.untrusted_time").
-			Set("row_uid = EXCLUDED.row_uid").Set("data = EXCLUDED.data").Exec(ctx); err != nil {
-			return err
-		}
-		// The oldest beyond the cap go: everything up to the first id past the newest MaxUnattributed
-		// ones (the subquery is NULL, and so nothing is deleted, while there are fewer).
-		_, err := tx.ExecContext(ctx, `DELETE FROM unattributed_readings WHERE scale_ref = ? AND id <= (
-			SELECT id FROM unattributed_readings WHERE scale_ref = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`,
-			scaleRef, scaleRef, store.MaxUnattributedPerScale)
-		return err
-	})
+	// The same group again (a resend) replaces what is there and keeps its id and age.
+	if _, err := tx.NewInsert().Model(&row).Returning("id").On("CONFLICT (scale_ref, external_id) DO UPDATE").
+		Set("measured_at = EXCLUDED.measured_at").Set("untrusted_time = EXCLUDED.untrusted_time").
+		Set("row_uid = EXCLUDED.row_uid").Set("data = EXCLUDED.data").Exec(ctx); err != nil {
+		return 0, err
+	}
+	// The oldest beyond the cap go: everything up to the first id past the newest MaxUnattributed
+	// ones (the subquery is NULL, and so nothing is deleted, while there are fewer).
+	_, err = tx.ExecContext(ctx, `DELETE FROM unattributed_readings WHERE scale_ref = ? AND id <= (
+		SELECT id FROM unattributed_readings WHERE scale_ref = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`,
+		scaleRef, scaleRef, store.MaxUnattributedPerScale)
 	return row.ID, err
 }
 
@@ -192,8 +198,9 @@ func onDevice(g models.UnattributedGroup, deviceID string) bool {
 }
 
 // ClaimUnattributed moves a group into a user's readings in one transaction (see store.BodyStore).
-func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) (int64, error) {
+	var newID int64
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var row unattributedRow
 		err := tx.NewSelect().Model(&row).Where("id = ?", id).Where("scale_ref = ?", scaleRef).Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -232,6 +239,7 @@ func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id i
 			if err := insertOnce(ctx, tx, &sr); err != nil {
 				return err
 			}
+			newID = sr.ID
 		}
 		for _, x := range g.Measurements {
 			if x.Source == "" || x.ExternalID == "" || x.Kind == "" || x.Method == "" || x.MeasuredAt.IsZero() {
@@ -254,6 +262,70 @@ func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id i
 		}
 		return bumpBodyVersion(ctx, tx, toUserID)
 	})
+	if err != nil {
+		return 0, err
+	}
+	return newID, nil
+}
+
+// UnassignScaleReading takes a reading away from a user and keeps it with the device (see
+// store.BodyStore).
+func (s *BodyStore) UnassignScaleReading(ctx context.Context, deviceRef, deviceID string, userID, readingID int64) (int64, time.Time, error) {
+	if deviceRef == "" {
+		return 0, time.Time{}, fmt.Errorf("%w: a device is required", store.ErrInvalid)
+	}
+	var newID int64
+	var at time.Time
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var old scaleRow
+		err := tx.NewSelect().Model(&old).Where("id = ?", readingID).Where("user_id = ?", userID).Where("device_ref = ?", deviceRef).Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		reading, err := s.scaleModel(&old)
+		if err != nil {
+			return err
+		}
+		if reading.Device == nil || reading.Device.ID != deviceID || deviceID == "" {
+			return store.ErrNotFound
+		}
+		if old.ExternalID == nil {
+			return fmt.Errorf("%w: the reading has no external id", store.ErrInvalid)
+		}
+		reading.ID, reading.UserID, reading.AthleteMode = 0, 0, false
+		g := models.UnattributedGroup{Reading: &reading, Reason: "rejected"}
+		var rows []measurementRow
+		if err := tx.NewSelect().Model(&rows).Where("user_id = ?", userID).Where("source = ?", old.Source).
+			Where("external_id = ?", *old.ExternalID).Where("device_ref = ?", deviceRef).Scan(ctx); err != nil {
+			return err
+		}
+		for i := range rows {
+			m, err := s.measurementModel(&rows[i])
+			if err != nil {
+				return err
+			}
+			m.ID, m.UserID = 0, 0
+			g.Measurements = append(g.Measurements, m)
+			if err := deleteOne(ctx, tx, (*measurementRow)(nil), rows[i].ID); err != nil {
+				return err
+			}
+		}
+		if err := deleteOne(ctx, tx, (*scaleRow)(nil), old.ID); err != nil {
+			return err
+		}
+		at = old.MeasuredAt.UTC()
+		if newID, err = s.insertUnattributedTx(ctx, tx, deviceRef, g, at, false); err != nil {
+			return err
+		}
+		return bumpBodyVersion(ctx, tx, userID)
+	})
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	return newID, at, nil
 }
 
 // deleteOne deletes the row a claim or a move took its data from. When another transaction took it

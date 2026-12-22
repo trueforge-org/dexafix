@@ -234,12 +234,37 @@ func (s *Service) claimUnattributed(w http.ResponseWriter, r *http.Request, _, t
 		return
 	}
 	athlete := target.Params != nil && target.Params.AthleteDefault
-	if err := s.store.ClaimUnattributed(r.Context(), device, id, req.DeviceID, target.Subject, athlete); err != nil {
+	newID, err := s.store.ClaimUnattributed(r.Context(), device, id, req.DeviceID, target.Subject, athlete)
+	if err != nil {
 		storeError(w, err)
 		return
 	}
 	s.est.drop(target.Subject)
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]int64{"id": newID})
+}
+
+// unassignDeviceReading takes a reading of the token's subject back into the unassigned list of the
+// device.
+func (s *Service) unassignDeviceReading(w http.ResponseWriter, r *http.Request, c, _ bodyapi.Claims) {
+	id, ok := itemID(w, r)
+	if !ok {
+		return
+	}
+	var req bodyapi.DeviceMoveRequest
+	if !decode(w, r, maxSmallBody, &req) {
+		return
+	}
+	if req.DeviceID == "" || len(req.DeviceID) > maxDeviceText {
+		fail(w, bodyapi.CodeInvalid, "invalid request: device_id is required")
+		return
+	}
+	newID, at, err := s.store.UnassignScaleReading(r.Context(), r.PathValue("device"), req.DeviceID, c.Subject, id)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	s.est.drop(c.Subject)
+	writeJSON(w, http.StatusOK, bodyapi.UnassignResult{ID: newID, MeasuredAt: at})
 }
 
 // purgeUnattributed deletes the groups older than the number of days in the request (admin, subject 0).

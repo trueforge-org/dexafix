@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +84,7 @@ func (s *Backend) initYow() {
 		},
 		HashToken: hashToken, Keyed: s.yowKeyed,
 	})
+	s.devices = yowDevices{s}
 }
 
 func init() {
@@ -367,22 +370,142 @@ func (s *Backend) yowRemoveUser(ctx context.Context, userID int64) {
 		return
 	}
 	for _, sl := range slots {
-		all, err := s.yow.stores.ListSlots(ctx, sl.DeviceID)
-		if err != nil {
-			log.Warn().Err(err).Int64("device", sl.DeviceID).Msg("could not list the slots of a scale")
-			continue
-		}
-		var keep []yowstore.Slot
-		for _, x := range all {
-			if x.UserID != userID {
-				keep = append(keep, x)
-			}
-		}
-		if err := s.yow.stores.ReplaceSlots(ctx, sl.DeviceID, keep); err != nil {
+		if err := (yowDevices{s}).RemoveMember(ctx, sl.DeviceID, userID); err != nil {
 			log.Warn().Err(err).Int64("device", sl.DeviceID).Msg("could not remove the slot of a deleted user")
+		}
+	}
+}
+
+// ---- what the shared devices tell the scales (deviceHooks) ----
+
+type yowDevices struct{ s *Backend }
+
+func (y yowDevices) DeviceID(ctx context.Context, deviceID int64) (string, error) {
+	sc, err := y.s.yow.stores.ScaleByDevice(ctx, deviceID)
+	return sc.MAC, yowNotFound(err)
+}
+
+func (y yowDevices) Slots(ctx context.Context, deviceID int64) (map[int64]deviceSlot, error) {
+	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
+	out := make(map[int64]deviceSlot, len(slots))
+	for _, sl := range slots {
+		out[sl.UserID] = deviceSlot{ShortName: sl.ShortName, Screens: sl.Screens}
+	}
+	return out, err
+}
+
+// shortName makes up a free short name from a person's name: up to three letters or digits.
+func shortName(u models.User, used map[string]bool) string {
+	var letters []byte
+	for _, c := range []byte(strings.ToUpper(userDisplayName(u) + u.Username)) {
+		if (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			letters = append(letters, c)
+		}
+	}
+	base := string(letters[:min(len(letters), 3)])
+	for n := 1; base == "" || used[base]; n++ { // at most 8 slots: a few tries
+		base = string(letters[:min(len(letters), 1)]) + strconv.Itoa(n)
+	}
+	return base
+}
+
+// withReference starts a new slot with the person's latest weight, so the scale recognises them.
+func (y yowDevices) withReference(ctx context.Context, sl *yowstore.Slot) {
+	kg, at, ok, err := yowReadings{y.s}.LatestWeight(ctx, sl.UserID)
+	if err != nil { // the next login tries again
+		log.Warn().Err(err).Int64("user", sl.UserID).Msg("could not read the latest weight of a person on a scale")
+	} else if ok {
+		sl.Reference = scalebackend.Reference(kg, at.Unix())
+	}
+}
+
+// newSlot is a slot for u next to the others: the lowest free number and a free short name.
+func (y yowDevices) newSlot(deviceID int64, u models.User, others []yowstore.Slot) yowstore.Slot {
+	ids, names := map[int]bool{}, map[string]bool{}
+	for _, o := range others {
+		ids[o.YOWUserID], names[o.ShortName] = true, true
+	}
+	n := 1
+	for ids[n] {
+		n++
+	}
+	return yowstore.Slot{DeviceID: deviceID, YOWUserID: n, UserID: u.ID, ShortName: shortName(u, names)}
+}
+
+func (y yowDevices) store(ctx context.Context, deviceID int64, slots []yowstore.Slot) error {
+	if err := y.s.yow.stores.ReplaceSlots(ctx, deviceID, slots); err != nil {
+		return err
+	}
+	y.s.yow.svc.InvalidateRoster(deviceID)
+	return nil
+}
+
+func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User) error {
+	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+	y.s.yow.svc.InvalidateRoster(deviceID) // the member is on the roster from now
+	if len(slots) >= yowstore.MaxSlots || slices.ContainsFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == u.ID }) {
+		return nil
+	}
+	sl := y.newSlot(deviceID, u, slots)
+	y.withReference(ctx, &sl)
+	return y.store(ctx, deviceID, append(slots, sl))
+}
+
+func (y yowDevices) RemoveMember(ctx context.Context, deviceID, userID int64) error {
+	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+	return y.store(ctx, deviceID, slices.DeleteFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == userID }))
+}
+
+func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, in deviceSlot) (string, error) {
+	sc, err := y.s.yow.stores.ScaleByDevice(ctx, deviceID)
+	if err != nil {
+		return "", yowNotFound(err)
+	}
+	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == u.ID })
+	if i < 0 {
+		if len(slots) >= yowstore.MaxSlots {
+			return "A scale has room for at most 8 people.", nil
+		}
+		sl := y.newSlot(deviceID, u, slots)
+		y.withReference(ctx, &sl)
+		slots, i = append(slots, sl), len(slots)
+	}
+	slots[i].ShortName, slots[i].Screens = in.ShortName, in.Screens
+	all := make([]scalebackend.SlotInput, len(slots))
+	for k, sl := range slots {
+		all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens}
+	}
+	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	checked, err := scalebackend.CheckSlots(model, deviceID, all)
+	if err != nil {
+		return err.Error(), nil
+	}
+	for k := range checked {
+		checked[k].Reference = slots[k].Reference
+	}
+	return "", y.store(ctx, deviceID, checked)
+}
+
+func (y yowDevices) ReadingsChanged(ctx context.Context, userIDs ...int64) {
+	for _, id := range userIDs {
+		slots, err := y.s.yow.stores.SlotsOfUser(ctx, id)
+		if err != nil {
+			log.Warn().Err(err).Int64("user", id).Msg("could not look up the scale slots of a person")
 			continue
 		}
-		s.yow.svc.InvalidateRoster(sl.DeviceID)
+		for _, sl := range slots {
+			y.s.yow.svc.RefreshReference(ctx, sl.DeviceID, sl.YOWUserID, id)
+		}
 	}
 }
 

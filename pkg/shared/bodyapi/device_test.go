@@ -144,10 +144,17 @@ func TestDeviceCallsUseTheirPathsScopesAndTokens(t *testing.T) {
 		t.Fatalf("delete: %v %s %s", err, method, path)
 	}
 	u := Subject{ID: 21, Params: EstimateParams{Timezone: "UTC", AthleteDefault: true}}
-	if err := c.ClaimUnattributed(ctx, dev, "AA", 9, u); err != nil || method != "POST" || path != base+"/unattributed/9/claim" ||
+	if _, err := c.ClaimUnattributed(ctx, dev, "AA", 9, u); err != nil || method != "POST" || path != base+"/unattributed/9/claim" ||
 		primary.Scope != ScopeDeviceUnattributed || primary.Subject != 0 || target.Subject != 21 || target.Scope != ScopeDeviceMove || target.Device != dev ||
 		target.Params == nil || !target.Params.AthleteDefault {
 		t.Fatalf("claim: %v %s %s %+v %+v", err, method, path, primary, target)
+	}
+	if _, err := c.UnassignReading(ctx, dev, "AA", 21, 5); err != nil || method != "POST" || path != base+"/readings/5/unassign" ||
+		primary.Subject != 21 || primary.Scope != ScopeDeviceMove || primary.Device != dev {
+		t.Fatalf("unassign: %v %s %s %+v", err, method, path, primary)
+	}
+	if DeviceRef(7) != "device:7" {
+		t.Errorf("ref %q", DeviceRef(7))
 	}
 	if n, err := c.PurgeUnattributed(ctx, 30); err != nil || n != 4 || path != Prefix+"/unattributed/purge" || primary.Scope != ScopeAdmin || !strings.Contains(body, `"days":30`) {
 		t.Fatalf("purge: %d %v %s %+v", n, err, path, primary)
@@ -164,10 +171,10 @@ func TestDeviceCallsReportAFailingServiceAndTokensThatCannotBeSigned(t *testing.
 		t.Errorf("move: %v", err)
 	}
 	nan := nanValue()
-	if err := c.ClaimUnattributed(ctx, "device:7", "AA", 3, Subject{ID: 2, Params: EstimateParams{HeightCm: &nan}}); err == nil || errors.Is(err, ErrConflict) {
+	if _, err := c.ClaimUnattributed(ctx, "device:7", "AA", 3, Subject{ID: 2, Params: EstimateParams{HeightCm: &nan}}); err == nil || errors.Is(err, ErrConflict) {
 		t.Errorf("claim with unsignable parameters: %v", err)
 	}
-	if err := c.ClaimUnattributed(ctx, "device:7", "AA", 3, Subject{ID: 2}); !errors.Is(err, ErrConflict) {
+	if _, err := c.ClaimUnattributed(ctx, "device:7", "AA", 3, Subject{ID: 2}); !errors.Is(err, ErrConflict) {
 		t.Errorf("claim: %v", err)
 	}
 	// A move whose target token cannot be signed is not sent: break the signer with a bad clock? The

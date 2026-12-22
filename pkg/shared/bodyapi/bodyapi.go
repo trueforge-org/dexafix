@@ -13,6 +13,7 @@ package bodyapi
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
@@ -159,6 +160,16 @@ type ReconcileRequest struct {
 
 // MaxDeviceRef is the longest device reference.
 const MaxDeviceRef = 64
+
+// DeviceRef is the reference under which the readings taken on the shared device with this id are
+// kept.
+func DeviceRef(deviceID int64) string { return "device:" + strconv.FormatInt(deviceID, 10) }
+
+// UnassignResult names the unassigned group a reading became, and when it was measured.
+type UnassignResult struct {
+	ID         int64     `json:"id"`
+	MeasuredAt time.Time `json:"measured_at"`
+}
 
 // ImportResult reports what an import did.
 type ImportResult struct {

@@ -132,6 +132,7 @@ func (s *Service) Handler() http.Handler {
 	dev := s.deviceGuard
 	mux.HandleFunc("GET "+p+"/devices/{device}/readings", dev(bodyapi.ScopeDeviceMove, false, false, s.listDeviceReadings))
 	mux.HandleFunc("POST "+p+"/devices/{device}/readings/{item}/move", dev(bodyapi.ScopeDeviceMove, true, true, s.moveDeviceReading))
+	mux.HandleFunc("POST "+p+"/devices/{device}/readings/{item}/unassign", dev(bodyapi.ScopeDeviceMove, true, false, s.unassignDeviceReading))
 	mux.HandleFunc("GET "+p+"/devices/{device}/unattributed", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.listUnattributed))
 	mux.HandleFunc("POST "+p+"/devices/{device}/unattributed", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.addUnattributed))
 	mux.HandleFunc("GET "+p+"/devices/{device}/unattributed/{item}", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.getUnattributed))

@@ -486,7 +486,10 @@ The api process checks which secret was presented on every route. The service se
 | `POST /internal/v1/users/{id}/devices/invites/{scale}` | user page | `{Action: "accept"\|"decline"}` | — | own data |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/leave` | user page | — | — | own data; the last owner cannot leave |
 | `GET /internal/v1/users/{id}/devices/scales/{scale}` | owner page | — | `OwnerDeviceView{Scale, Members []{UserID, Name, ShortName, Owner, State}, Readings []{ID, UserID, MeasuredAt, WeightKg, FatRatioPct}, Unassigned []…}` (only readings **taken on this scale**, last 90 days, paged) | **owner of that scale** (section 6.5) |
-| `POST /internal/v1/users/{id}/devices/scales/{scale}/readings/{rid}/move` | owner page | `{ToUserID}` | — | owner; both users are active members; the reading was taken on this scale; step-up |
+| `POST /internal/v1/users/{id}/devices/scales/{scale}/move` | owner page | `{ReadingIDs, ToUserID, Current}` (1 to 50) | — | owner; both users are active members; the reading was taken on this scale; step-up |
+| `POST /internal/v1/users/{id}/devices/scales/{scale}/readings/{rid}/reject` | user page | — | — | own data; the reading was moved or assigned to them |
+| `POST /internal/v1/users/{id}/devices/notices/read` | user page | `{IDs}` | — | own data |
+| `POST /internal/v1/admin/devices/{device}/owners` | admin page | `{UserID, Owner}` | — | admin |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/unassigned/{uid}/assign` | owner page | `{ToUserID}` | — | owner; the target is an active member |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/members` | owner page | `{Invite UserLogin \| Remove UserID \| Slot{…} \| Owner{UserID, bool}}` | `OwnerDeviceView` | owner. An invite makes a **pending** slot that the invited user must accept. At most 8 slots |
 

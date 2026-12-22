@@ -830,6 +830,11 @@
               "level": 2
             },
             {
+              "id": "yow-owners",
+              "title": "Owners and members",
+              "level": 2
+            },
+            {
               "id": "yow-unassigned",
               "title": "Weigh-ins without an owner",
               "level": 2
@@ -1957,6 +1962,7 @@
     "yow-listeners": "admin/yow-scales",
     "yow-manage": "admin/yow-scales",
     "yow-models": "admin/yow-scales",
+    "yow-owners": "admin/yow-scales",
     "yow-scales": "admin/yow-scales",
     "yow-security": "admin/yow-scales",
     "yow-settings": "admin/yow-scales",

@@ -102,25 +102,6 @@ func profileGap(u models.User) string {
 	return ""
 }
 
-func userDisplayName(u models.User) string {
-	if n := strings.TrimSpace(u.FirstName + " " + u.LastName); n != "" {
-		return n
-	}
-	return u.Username
-}
-
-func (s *Backend) userNames(ctx context.Context) (map[int64]models.User, error) {
-	us, err := s.store.ListUsers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	m := make(map[int64]models.User, len(us))
-	for _, u := range us {
-		m[u.ID] = u
-	}
-	return m, nil
-}
-
 // yowOneView loads one scale as the page shows it.
 func (s *Backend) yowOneView(ctx context.Context, id int64) (apiclient.YOWScale, error) {
 	sc, err := s.yow.stores.ScaleByDevice(ctx, id)

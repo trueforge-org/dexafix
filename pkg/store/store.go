@@ -26,6 +26,8 @@ var (
 	ErrLastAdmin = errors.New("cannot remove the last administrator")
 	// ErrLastOwner is returned when a change would leave a shared device with members and no owner.
 	ErrLastOwner = errors.New("cannot remove the last owner of the device")
+	// ErrDeviceFull refuses an acceptance when the device has MaxActiveDeviceMembers already.
+	ErrDeviceFull = errors.New("the device has no room for another member")
 	// ErrLeaseLost: the worker no longer holds the job (the lease ran out and the job was handed
 	// on, canceled or finished). It must stop working on it.
 	ErrLeaseLost = errors.New("lease lost")
@@ -88,6 +90,14 @@ type ListFilter struct {
 }
 
 // AuditFilter selects audit events. The zero value lists the latest ones.
+// AuditCap limits how often an actor's action is recorded. SameTarget and SameDetail count only the
+// events that have the same target or detail too.
+type AuditCap struct {
+	Since                  time.Time
+	Max                    int
+	SameTarget, SameDetail bool
+}
+
 type AuditFilter struct {
 	UserID   int64 // only events this user did or that concern them; 0 for all
 	BeforeID int64 // only events older than this id, for paging; 0 for the newest
@@ -97,6 +107,9 @@ type AuditFilter struct {
 // MaxUnattributedPerScale is how many unattributed groups the store keeps for one device; storing one
 // more drops the oldest.
 const MaxUnattributedPerScale = 500
+
+// MaxActiveDeviceMembers is the most members of a device that can accept an invitation.
+const MaxActiveDeviceMembers = 8
 
 // BodyStore is the body domain: DEXA scans and scale readings, and the per-user counter of their
 // changes. It is its own interface so that the domain can later move to a service of its own; for
@@ -196,7 +209,12 @@ type BodyStore interface {
 	// deleted. The group must name deviceID as its device in its opened data, or it is ErrNotFound; a
 	// reading the user already has under the same external id is ErrExists and nothing changes.
 	// athleteMode is the athlete mode the stored reading gets. The user's body version grows.
-	ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) error
+	ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) (int64, error)
+	// UnassignScaleReading is the reverse: one reading of a user taken on the device, with its
+	// measurement group, becomes a group of the device that nobody owns, in one transaction. It returns
+	// the new id of the group and when it was measured. A reading of another user or device is
+	// ErrNotFound.
+	UnassignScaleReading(ctx context.Context, deviceRef, deviceID string, userID, readingID int64) (int64, time.Time, error)
 	// PurgeUnattributed deletes the groups stored before cutoff, of every device, and returns how many.
 	PurgeUnattributed(ctx context.Context, cutoff time.Time) (int, error)
 
@@ -358,6 +376,10 @@ type Store interface {
 	PutAuthProviderMetadata(ctx context.Context, m models.AuthProviderMetadata) error
 	DeleteAuthProviderMetadata(ctx context.Context, slug string) error
 
+	// AddAuditEventCapped records the event only while fewer than cp.Max events like it (the same
+	// actor and action, see AuditCap) exist since cp.Since, in one step, and reports whether it did.
+	// The event needs an actor; counting and recording are atomic across processes.
+	AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, cp AuditCap) (bool, error)
 	// AddAuditEvent records an event; ID and At are set.
 	AddAuditEvent(ctx context.Context, e *models.AuditEvent) error
 	// ListAuditEvents returns events newest first.
@@ -424,6 +446,8 @@ type Store interface {
 	// InviteDeviceMember adds a pending (or, for an administrator, active) member; one who is already
 	// pending or active is ErrExists, one who declined is invited again.
 	InviteDeviceMember(ctx context.Context, m models.DeviceMember) error
+	// PurgeDeviceInvites deletes the pending invitations made before the cutoff.
+	PurgeDeviceInvites(ctx context.Context, before time.Time) (int64, error)
 	AcceptDeviceInvite(ctx context.Context, deviceID, userID int64) error
 	DeclineDeviceInvite(ctx context.Context, deviceID, userID int64) error
 	// RemoveDeviceMember and SetDeviceMemberOwner(false) refuse with ErrLastOwner when the member is
@@ -440,6 +464,9 @@ type Store interface {
 	ListUnattributedRefsForUser(ctx context.Context, userID int64) ([]models.UnattributedRef, error)
 	GetUnattributedRef(ctx context.Context, id int64) (models.UnattributedRef, error)
 	DeleteUnattributedRef(ctx context.Context, id int64) error
+	// RemoveUnattributedCandidate takes a user off the possible owners of a pointer (ErrNotFound when
+	// the pointer is gone or does not name them).
+	RemoveUnattributedCandidate(ctx context.Context, id, userID int64) error
 	TrimUnattributedRefs(ctx context.Context, deviceID int64, keep int) error
 	PurgeUnattributedRefs(ctx context.Context, before time.Time) (int64, error)
 	// The relay: messages of a channel and direction, read after an id, deleted once delivered.

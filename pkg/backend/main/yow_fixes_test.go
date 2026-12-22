@@ -239,7 +239,7 @@ func TestAWeighInOfATakenDayCanBeClaimed(t *testing.T) {
 	if len(us) != 1 {
 		t.Fatal(us)
 	}
-	err := r.b.body.c.ClaimUnattributed(context.Background(), scalebackend.DeviceRef(r.dev.ID), flowMACRaw, us[0].ID, r.b.body.subject(alex))
+	_, err := r.b.body.c.ClaimUnattributed(context.Background(), scalebackend.DeviceRef(r.dev.ID), flowMACRaw, us[0].ID, r.b.body.subject(alex))
 	if err != nil {
 		t.Fatal(err)
 	}

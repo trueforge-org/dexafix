@@ -20,7 +20,7 @@ import (
 const minWeightKg = 0.1
 
 // DeviceRef is the reference a device's readings carry in the body service ("device:<id>").
-func DeviceRef(deviceID int64) string { return "device:" + strconv.FormatInt(deviceID, 10) }
+func DeviceRef(deviceID int64) string { return bodyapi.DeviceRef(deviceID) }
 
 // groupOut is one group of an upload, mapped onto our models.
 type groupOut struct {

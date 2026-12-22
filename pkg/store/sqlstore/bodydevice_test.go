@@ -424,7 +424,7 @@ func TestClaimingAGroupStoresItForTheUserInOneStep(t *testing.T) {
 	b := devBody(t)
 	id, _ := b.InsertUnattributed(ctx, devRef, devGroup("c1", devMAC), t0, false)
 	before, _ := b.BodyVersion(ctx, 5)
-	if err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, true); err != nil {
+	if _, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, true); err != nil {
 		t.Fatal(err)
 	}
 	rs, err := b.ListScaleReadings(ctx, 5)
@@ -446,14 +446,14 @@ func TestClaimingAGroupStoresItForTheUserInOneStep(t *testing.T) {
 
 	// A group with a measurement only, and a reading without a method.
 	mid, _ := b.InsertUnattributed(ctx, devRef, models.UnattributedGroup{Measurements: []models.Measurement{devMeasurement("c2", t0, devMAC)}}, t0, false)
-	if err := b.ClaimUnattributed(ctx, devRef, mid, devMAC, 5, false); err != nil {
+	if _, err := b.ClaimUnattributed(ctx, devRef, mid, devMAC, 5, false); err != nil {
 		t.Fatal(err)
 	}
 	g := devGroup("c3", devMAC)
 	g.Reading.Method = ""
 	g.Measurements = nil
 	nid, _ := b.InsertUnattributed(ctx, devRef, g, t0, false)
-	if err := b.ClaimUnattributed(ctx, devRef, nid, devMAC, 5, false); err != nil {
+	if _, err := b.ClaimUnattributed(ctx, devRef, nid, devMAC, 5, false); err != nil {
 		t.Fatal(err)
 	}
 	if rs, _ := b.ListScaleReadings(ctx, 5); len(rs) != 2 || rs[0].Method != models.MethodScale {
@@ -497,7 +497,7 @@ func TestAClaimThatDoesNotFitChangesNothing(t *testing.T) {
 				tc.before(b)
 			}
 			rsBefore, _ := b.ListScaleReadings(ctx, 5)
-			if err := b.ClaimUnattributed(ctx, tc.ref, id, tc.mac, 5, false); !errors.Is(err, tc.want) {
+			if _, err := b.ClaimUnattributed(ctx, tc.ref, id, tc.mac, 5, false); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 			if _, err := b.GetUnattributed(ctx, devRef, id); err != nil {
@@ -524,7 +524,7 @@ func TestAClaimThatDoesNotFitChangesNothing(t *testing.T) {
 			b := devBody(t)
 			id, _ := b.InsertUnattributed(ctx, devRef, devGroup("f", devMAC), t0, false)
 			fault(t, b)
-			if err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); err == nil || errors.Is(err, store.ErrNotFound) {
+			if _, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); err == nil || errors.Is(err, store.ErrNotFound) {
 				t.Fatalf("got %v", err)
 			}
 		})
