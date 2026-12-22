@@ -287,6 +287,15 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM device_members WHERE invited_by = ? AND state = 'pending'", userID); err != nil {
 			return err
 		}
+		// The same for households. Theirs are locked first, so that a member leaving at the same
+		// moment is seen.
+		households, err := lockUserHouseholds(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM household_members WHERE invited_by = ? AND state = 'pending'", userID); err != nil {
+			return err
+		}
 		if err := s.dropCandidate(ctx, tx, userID); err != nil {
 			return err
 		}
@@ -297,7 +306,8 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return refused // roll back the IP clearing too
 		}
-		return nil
+		// A household left with nobody is removed.
+		return dropEmptyHouseholds(ctx, tx, households)
 	})
 	if errors.Is(err, refused) {
 		if _, err := s.GetUser(ctx, userID); err != nil {

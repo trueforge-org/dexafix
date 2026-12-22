@@ -10,6 +10,13 @@ const MirrorPrefix = "yow:mirror "
 // that the repository copies. Every path of Mirror is in this list, and UPSTREAM.md names each one.
 var Files = []string{
 	"LICENSE",
+	"bridge/src/yow_bridge/firmware/recipes/WBS02.json",
+	"bridge/src/yow_bridge/firmware/recipes/WBS03.json",
+	"bridge/src/yow_bridge/firmware/recipes/WBS04.json",
+	"bridge/src/yow_bridge/firmware/recipes/WBS05.json",
+	"bridge/src/yow_bridge/firmware/recipes/WBS05S.json",
+	"bridge/src/yow_bridge/firmware/recipes/WBS06.json",
+	"bridge/src/yow_bridge/firmware/recipes/WBS13.json",
 	"contracts/bridge/v1/command.schema.json",
 	"contracts/bridge/v1/commands.json",
 	"contracts/time/v1/vectors.json",
@@ -35,6 +42,16 @@ var Mirror = map[string]string{
 	// pkg/yow/profile (yowprofile)
 	"yowprofile.Profiles":    "server/ts/models.ts#SCALE_MODELS",
 	"yowprofile.ParseRecord": "server/ts/app.ts#parseDeviceRecord",
+	"yowprofile.pinWS50":     "bridge/src/yow_bridge/firmware/recipes/WBS02.json#outputSha256",
+	"yowprofile.pinWS30":     "bridge/src/yow_bridge/firmware/recipes/WBS03.json#outputSha256",
+	"yowprofile.pinWBS04":    "bridge/src/yow_bridge/firmware/recipes/WBS04.json#outputSha256",
+	"yowprofile.pinWBS05":    "bridge/src/yow_bridge/firmware/recipes/WBS05.json#outputSha256",
+	"yowprofile.pinWBS05S":   "bridge/src/yow_bridge/firmware/recipes/WBS05S.json#outputSha256",
+	"yowprofile.pinWBS06":    "bridge/src/yow_bridge/firmware/recipes/WBS06.json#outputSha256",
+	"yowprofile.pinWBS13":    "bridge/src/yow_bridge/firmware/recipes/WBS13.json#outputSha256",
+
+	// pkg/yow/bridge/firmware (bridgefirmware)
+	"bridgefirmware.Worker.lookup": "server/ts/withings_protocol.ts#lookupWithingsFirmware",
 
 	// pkg/withings/model (devicemodel)
 	"devicemodel.Models":       "server/ts/models.ts#SCALE_MODELS",

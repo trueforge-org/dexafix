@@ -32,6 +32,7 @@ type sharedDeviceRow struct {
 	LastSeenAt   *time.Time `bun:"last_seen_at"`
 	CreatedAt    time.Time  `bun:"created_at"`
 	UpdatedAt    time.Time  `bun:"updated_at"`
+	HouseholdID  int64      `bun:"household_id,nullzero"`
 }
 
 type deviceMemberRow struct {
@@ -69,13 +70,14 @@ type relayRow struct {
 type deviceNoticeRow struct {
 	bun.BaseModel `bun:"table:device_notices"`
 
-	ID        int64      `bun:"id,pk,autoincrement"`
-	UserID    int64      `bun:"user_id"`
-	DeviceID  int64      `bun:"device_id"`
-	Kind      string     `bun:"kind"`
-	Text      string     `bun:"text"`
-	CreatedAt time.Time  `bun:"created_at"`
-	ReadAt    *time.Time `bun:"read_at"`
+	ID          int64      `bun:"id,pk,autoincrement"`
+	UserID      int64      `bun:"user_id"`
+	DeviceID    int64      `bun:"device_id,nullzero"`
+	HouseholdID int64      `bun:"household_id,nullzero"`
+	Kind        string     `bun:"kind"`
+	Text        string     `bun:"text"`
+	CreatedAt   time.Time  `bun:"created_at"`
+	ReadAt      *time.Time `bun:"read_at"`
 }
 
 type deviceMoveRow struct {
@@ -135,7 +137,7 @@ func affected(res sql.Result, err error) error {
 
 func (r *sharedDeviceRow) model() models.SharedDevice {
 	d := models.SharedDevice{ID: r.ID, Kind: r.Kind, Label: r.Label, TimeZone: r.TimeZone, Enabled: r.Enabled,
-		BatteryLevel: r.BatteryLevel, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
+		BatteryLevel: r.BatteryLevel, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), HouseholdID: r.HouseholdID}
 	if r.LastSeenAt != nil {
 		t := r.LastSeenAt.UTC()
 		d.LastSeenAt = &t
@@ -144,7 +146,8 @@ func (r *sharedDeviceRow) model() models.SharedDevice {
 }
 
 // CreateSharedDevice stores a new device (its ID, CreatedAt and UpdatedAt are set). The kind is
-// required and the time zone, when there is one, must be an IANA name.
+// required and the time zone, when there is one, must be an IANA name. A device made in a household
+// counts towards its MaxHouseholdDevices (ErrHouseholdDevicesFull); an unknown one is ErrNotFound.
 func (s *Store) CreateSharedDevice(ctx context.Context, d models.SharedDevice) (models.SharedDevice, error) {
 	d.Kind, d.Label = strings.TrimSpace(d.Kind), strings.TrimSpace(d.Label)
 	if d.Kind == "" {
@@ -154,12 +157,30 @@ func (s *Store) CreateSharedDevice(ctx context.Context, d models.SharedDevice) (
 		return d, err
 	}
 	t := now()
-	row := sharedDeviceRow{Kind: d.Kind, Label: d.Label, TimeZone: d.TimeZone, Enabled: d.Enabled, BatteryLevel: d.BatteryLevel, CreatedAt: t, UpdatedAt: t}
+	row := sharedDeviceRow{Kind: d.Kind, Label: d.Label, TimeZone: d.TimeZone, Enabled: d.Enabled, BatteryLevel: d.BatteryLevel, CreatedAt: t, UpdatedAt: t, HouseholdID: d.HouseholdID}
 	if d.LastSeenAt != nil {
 		seen := d.LastSeenAt.UTC()
 		row.LastSeenAt = &seen
 	}
-	if _, err := s.db.NewInsert().Model(&row).Exec(ctx); err != nil {
+	insert := func(ctx context.Context, db bun.IDB) error {
+		_, err := db.NewInsert().Model(&row).Exec(ctx)
+		return err
+	}
+	var err error
+	if row.HouseholdID == 0 {
+		err = insert(ctx, s.db)
+	} else {
+		err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			if err := lockHousehold(ctx, tx, row.HouseholdID); err != nil {
+				return err
+			}
+			if err := insert(ctx, tx); err != nil {
+				return err
+			}
+			return checkHouseholdDevices(ctx, tx, row.HouseholdID) // rolls the insert back
+		})
+	}
+	if err != nil {
 		return d, err
 	}
 	return row.model(), nil
@@ -639,7 +660,7 @@ func (s *Store) PurgeRelayMessages(ctx context.Context, before time.Time) (int64
 // ---- notices ----
 
 func (r *deviceNoticeRow) model() models.DeviceNotice {
-	n := models.DeviceNotice{ID: r.ID, UserID: r.UserID, DeviceID: r.DeviceID, Kind: r.Kind, Text: r.Text, CreatedAt: r.CreatedAt.UTC()}
+	n := models.DeviceNotice{ID: r.ID, UserID: r.UserID, DeviceID: r.DeviceID, HouseholdID: r.HouseholdID, Kind: r.Kind, Text: r.Text, CreatedAt: r.CreatedAt.UTC()}
 	if r.ReadAt != nil {
 		t := r.ReadAt.UTC()
 		n.ReadAt = &t
@@ -647,8 +668,9 @@ func (r *deviceNoticeRow) model() models.DeviceNotice {
 	return n
 }
 
-// AddDeviceNotice stores a notice for a user (its ID and CreatedAt are set). An unknown user or
-// device is ErrNotFound.
+// AddDeviceNotice stores a notice for a user (its ID and CreatedAt are set), about a device, a
+// household, both or neither. The notice goes when what it is about is deleted. An unknown user,
+// device or household is ErrNotFound.
 func (s *Store) AddDeviceNotice(ctx context.Context, n models.DeviceNotice) (models.DeviceNotice, error) {
 	if n.Kind == "" || n.Text == "" {
 		return n, fmt.Errorf("%w: a notice needs a kind and a text", store.ErrInvalid)
@@ -656,7 +678,7 @@ func (s *Store) AddDeviceNotice(ctx context.Context, n models.DeviceNotice) (mod
 	if err := errors.Join(tooLong("kind", n.Kind, maxNoticeKind), tooLong("text", n.Text, maxNoticeText)); err != nil {
 		return n, err
 	}
-	row := deviceNoticeRow{UserID: n.UserID, DeviceID: n.DeviceID, Kind: n.Kind, Text: n.Text, CreatedAt: now()}
+	row := deviceNoticeRow{UserID: n.UserID, DeviceID: n.DeviceID, HouseholdID: n.HouseholdID, Kind: n.Kind, Text: n.Text, CreatedAt: now()}
 	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
 	if isFK(err) {
 		return n, store.ErrNotFound

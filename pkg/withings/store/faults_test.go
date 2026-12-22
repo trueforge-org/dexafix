@@ -33,12 +33,19 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_slots", "update slots", func(y *SQL) error { return y.UpdateSlots(ctx, 1, keep) }},
 		{"yow_slots", "list slots", func(y *SQL) error { _, err := y.ListSlots(ctx, 1); return err }},
 		{"yow_slots", "reference", func(y *SQL) error { return y.UpdateReference(ctx, 1, 1, "x") }},
-		{"yow_bridge_invitations", "create invitation", func(y *SQL) error { return y.CreateInvitation(ctx, "x", later) }},
-		{"yow_bridge_invitations", "consume invitation", func(y *SQL) error { return y.ConsumeInvitation(ctx, "x", t0) }},
+		{"yow_bridge_invitations", "create invitation", func(y *SQL) error { return y.CreateInvitation(ctx, Invitation{TokenHash: "x", ExpiresAt: later}) }},
+		{"yow_bridge_invitations", "consume invitation", func(y *SQL) error { _, err := y.ConsumeInvitation(ctx, "x", t0); return err }},
 		{"yow_bridge_invitations", "purge invitations", func(y *SQL) error { _, err := y.PurgeInvitations(ctx, t0); return err }},
 		{"yow_bridges", "create bridge", func(y *SQL) error { return y.CreateBridge(ctx, Bridge{HelperID: "z"}) }},
 		{"yow_bridges", "bridge by credential", func(y *SQL) error { _, err := y.BridgeByCredential(ctx, "c", t0); return err }},
 		{"yow_bridges", "list bridges", func(y *SQL) error { _, err := y.ListBridges(ctx); return err }},
+		{"yow_bridges", "pair", func(y *SQL) error { return y.PairBridge(ctx, Bridge{HelperID: "z"}, t0) }},
+		{"yow_bridges", "bridge of user", func(y *SQL) error { _, err := y.BridgeOfUser(ctx, 0, t0); return err }},
+		{"yow_firmware", "put", func(y *SQL) error { return y.PutFirmware(ctx, image(1, 4)) }},
+		{"yow_firmware", "get", func(y *SQL) error { _, err := y.Firmware(ctx, "x"); return err }},
+		{"yow_firmware", "list", func(y *SQL) error { _, err := y.ListFirmware(ctx); return err }},
+		{"yow_firmware", "delete", func(y *SQL) error { return y.DeleteFirmware(ctx, "x") }},
+		{"yow_firmware", "purge", func(y *SQL) error { _, err := y.PurgeFirmware(ctx, t0); return err }},
 		{"yow_bridges", "revoke", func(y *SQL) error { return y.RevokeBridge(ctx, "h") }},
 		{"yow_bridges", "acquire", func(y *SQL) error { return y.AcquireRun(ctx, "h", "r", t0, later) }},
 		{"yow_bridges", "release", func(y *SQL) error { _, err := y.ReleaseRun(ctx, "h", "r", later); return err }},
@@ -128,6 +135,57 @@ func TestWritesFailInsideTransactions(t *testing.T) {
 			}
 		})
 	}
+	for name, event := range map[string]string{"invitation delete": "DELETE", "invitation insert": "INSERT"} {
+		t.Run(name, func(t *testing.T) {
+			s, y := open(t)
+			if err := y.CreateInvitation(ctx, Invitation{TokenHash: "a", ExpiresAt: t0}); err != nil {
+				t.Fatal(err)
+			}
+			refuse(t, s, event, "yow_bridge_invitations")
+			if err := y.CreateInvitation(ctx, Invitation{TokenHash: "b", ExpiresAt: t0}); err == nil {
+				t.Fatal("no error")
+			}
+		})
+	}
+	t.Run("pair lock and revoke", func(t *testing.T) {
+		s, y := open(t)
+		if err := y.CreateBridge(ctx, Bridge{HelperID: "h", CredentialHash: "c", ExpiresAt: t0}); err != nil {
+			t.Fatal(err)
+		}
+		// The lock changes nothing; the revocation does.
+		if err := s.ExecForTests(ctx, "CREATE TRIGGER refuse BEFORE UPDATE ON yow_bridges WHEN NEW.revoked BEGIN SELECT RAISE(ABORT, 'refused'); END"); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.PairBridge(ctx, Bridge{HelperID: "i", CredentialHash: "d"}, t0); err == nil {
+			t.Fatal("no error")
+		}
+	})
+	t.Run("pair live check", func(t *testing.T) {
+		s, y := open(t)
+		if err := s.ExecForTests(ctx, "ALTER TABLE yow_bridges RENAME COLUMN run_lease_until TO other"); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.PairBridge(ctx, Bridge{HelperID: "i", CredentialHash: "d"}, t0); err == nil {
+			t.Fatal("no error")
+		}
+	})
+	t.Run("firmware insert", func(t *testing.T) {
+		s, y := open(t)
+		refuse(t, s, "INSERT", "yow_firmware")
+		if err := y.PutFirmware(ctx, image(1, 4)); err == nil {
+			t.Fatal("no error")
+		}
+	})
+	t.Run("firmware count", func(t *testing.T) {
+		s, y := open(t)
+		// The renewal finds no row, and the count cannot add up what is not a number.
+		if err := s.ExecForTests(ctx, "ALTER TABLE yow_firmware RENAME COLUMN size TO other"); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.PutFirmware(ctx, image(1, 4)); err == nil {
+			t.Fatal("no error")
+		}
+	})
 	t.Run("acquire update", func(t *testing.T) {
 		s, y := open(t)
 		if err := y.CreateBridge(ctx, Bridge{HelperID: "h", CredentialHash: "c", ExpiresAt: t0}); err != nil {

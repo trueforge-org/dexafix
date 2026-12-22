@@ -143,7 +143,7 @@ func TestTheGenericGatewayKnowsNothingOfYOW(t *testing.T) {
 	}
 }
 
-// The capture worker follows the worker rules (design section 16.1): no backend, frontend, store or
+// The capture and firmware workers follow the worker rules (design section 16.1): no backend, frontend, store or
 // database library. Its checks are pure and may be imported by the backend, which must not import the
 // worker itself.
 func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
@@ -151,6 +151,7 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 		"github.com/uptrace/bun", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/pressly/goose", "database/sql"}
 	for pkg, more := range map[string][]string{
 		"pkg/withings/capture":      nil,
+		"pkg/yow/bridge/firmware":   nil,
 		"pkg/withings/capturecheck": {module + "pkg/workers", module + "pkg/withings/capture"},
 	} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))

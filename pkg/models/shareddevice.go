@@ -22,6 +22,7 @@ type SharedDevice struct {
 	LastSeenAt   *time.Time `json:"last_seen_at,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+	HouseholdID  int64      `json:"household_id,omitempty"` // the household it is bound to, 0 for none
 }
 
 // DeviceMember is a user's place on a shared device. A device owner can look after the readings
@@ -59,13 +60,14 @@ type RelayMessage struct {
 
 // DeviceNotice is something a user is told about a shared device ("Alex moved a reading to you").
 type DeviceNotice struct {
-	ID        int64      `json:"id"`
-	UserID    int64      `json:"user_id"`
-	DeviceID  int64      `json:"device_id"`
-	Kind      string     `json:"kind"`
-	Text      string     `json:"text"`
-	CreatedAt time.Time  `json:"created_at"`
-	ReadAt    *time.Time `json:"read_at,omitempty"`
+	ID          int64      `json:"id"`
+	UserID      int64      `json:"user_id"`
+	DeviceID    int64      `json:"device_id"`              // 0 for a notice about no device
+	HouseholdID int64      `json:"household_id,omitempty"` // 0 for a notice about no household
+	Kind        string     `json:"kind"`
+	Text        string     `json:"text"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ReadAt      *time.Time `json:"read_at,omitempty"`
 }
 
 // DeviceMove records a reading moved from one user to another, so that it can be moved back.

@@ -615,7 +615,7 @@ func TestInvitationsAreUsedOnceExpireAndAreRefusedPolitely(t *testing.T) {
 		t.Fatalf("another attempt: %d %v", code, out)
 	}
 	expired := bridgeproto.NewToken()
-	if err := r.reg.CreateInvitation(ctx, bridgeproto.Hash(expired), time.Now().Add(-time.Second)); err != nil {
+	if err := r.reg.CreateInvitation(ctx, yowstore.Invitation{TokenHash: bridgeproto.Hash(expired), UserID: r.admin.ID, ExpiresAt: time.Now().Add(-time.Second)}); err != nil {
 		t.Fatal(err)
 	}
 	if code, _ := exchange(expired, "a1"); code != 401 {
@@ -828,7 +828,7 @@ func TestOnlyAnAdministratorOnTheSameOriginOpensAPanel(t *testing.T) {
 		t.Errorf("no upgrade: %v %v", res, err)
 	}
 	var open []*panel
-	for range bridgebackend.MaxUIPerAdmin {
+	for range bridgebackend.MaxUIPerUser {
 		open = append(open, r.panel(r.bridgeNode))
 	}
 	refused("one panel too many", panelHeader(r.bridgeNode), 429)
@@ -922,18 +922,18 @@ func (b bridgeFaults) BridgeByCredential(ctx context.Context, h string, now time
 	return b.Registry.BridgeByCredential(ctx, h, now)
 }
 
-func (b bridgeFaults) ListBridges(ctx context.Context) ([]yowstore.Bridge, error) {
-	if err := b.f.hit("ListBridges"); err != nil {
-		return nil, err
+func (b bridgeFaults) BridgeOfUser(ctx context.Context, user int64, now time.Time) (yowstore.Bridge, error) {
+	if err := b.f.hit("BridgeOfUser"); err != nil {
+		return yowstore.Bridge{}, err
 	}
-	return b.Registry.ListBridges(ctx)
+	return b.Registry.BridgeOfUser(ctx, user, now)
 }
 
-func (b bridgeFaults) CreateInvitation(ctx context.Context, h string, at time.Time) error {
+func (b bridgeFaults) CreateInvitation(ctx context.Context, inv yowstore.Invitation) error {
 	if err := b.f.hit("CreateInvitation"); err != nil {
 		return err
 	}
-	return b.Registry.CreateInvitation(ctx, h, at)
+	return b.Registry.CreateInvitation(ctx, inv)
 }
 
 func (b bridgeFaults) RevokeBridge(ctx context.Context, id string) error {
@@ -955,6 +955,146 @@ func (b bridgeFaults) AddAuditEvent(ctx context.Context, e *models.AuditEvent) e
 		return err
 	}
 	return b.Store.AddAuditEvent(ctx, e)
+}
+
+func (b bridgeFaults) GetUser(ctx context.Context, id int64) (models.User, error) {
+	if err := b.f.hit("GetUser"); err != nil {
+		return models.User{}, err
+	}
+	return b.Store.GetUser(ctx, id)
+}
+
+func (b bridgeFaults) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, cp store.AuditCap) (bool, error) {
+	if err := b.f.hit("AddAuditEventCapped"); err != nil {
+		return false, err
+	}
+	return b.Store.AddAuditEventCapped(ctx, e, cp)
+}
+
+func (b bridgeFaults) DeleteAuditEvent(ctx context.Context, id int64) error {
+	if err := b.f.hit("DeleteAuditEvent"); err != nil {
+		return err
+	}
+	return b.Store.DeleteAuditEvent(ctx, id)
+}
+
+// Ten invitations a day for each user; one that could not be made does not count.
+func TestInvitationsOfAUserAreCountedAndTheRightToABridgeIsChecked(t *testing.T) {
+	r := newBridgeRig(t)
+	ctx := context.Background()
+	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
+	faulty := bridgeFaults{r.reg, r.st, f}
+	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+	b.SetServiceSecrets(bridgeSecret)
+	h := b.InternalHandler()
+	invite := func() int {
+		req := httptest.NewRequest("POST", bridgeAdminPrefix+"/invitations", strings.NewReader(`{"current":"`+testPassword+`"}`))
+		req.Header.Set(apiclient.HeaderService, bridgeSecret)
+		req.Header.Set(apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	f.set("AddAuditEventCapped", 1)
+	if code := invite(); code != 500 {
+		t.Error("without the count:", code)
+	}
+	for _, also := range []string{"", "DeleteAuditEvent"} {
+		f.set("CreateInvitation", 1)
+		if also != "" {
+			f.from[also] = 1
+		}
+		if code := invite(); code != 500 {
+			t.Error("without the table:", code)
+		}
+	}
+	f.set("", 0)
+	made := 0
+	for invite() == 200 {
+		made++
+	}
+	// One of the failures could not be taken back.
+	if made != maxBridgeInvitations-1 || invite() != http.StatusTooManyRequests {
+		t.Errorf("%d invitations", made)
+	}
+
+	for name, tc := range map[string]struct {
+		user int64
+		ok   bool
+	}{"an administrator": {r.admin.ID, true}, "nobody": {r.admin.ID + 999, false}} {
+		if ok, err := b.yowBridgeAllowed(ctx, tc.user, 0); err != nil || ok != tc.ok {
+			t.Error(name, ok, err)
+		}
+	}
+	other, err := r.st.CreateUser(ctx, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := b.yowBridgeAllowed(ctx, other.ID, 0); err != nil || ok {
+		t.Error("a plain user", ok, err)
+	}
+	f.set("GetUser", 1)
+	if ok, err := b.yowBridgeAllowed(ctx, r.admin.ID, 0); err == nil || ok {
+		t.Error("without the table", ok, err)
+	}
+}
+
+// Two administrators pair a bridge each, and neither's commands or panel reach the other's.
+func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
+	shortBridgeTimings(t, nil)
+	r := newBridgeRig(t)
+	ctx := context.Background()
+	other := r.node()
+	second, err := r.st.CreateUser(ctx, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.SetUserRole(ctx, second.ID, models.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	sim, _ := r.bridge()
+	sim.PingInterval = 200 * time.Millisecond
+	r.pair(r.bridgeNode, sim)
+	p := r.panel(r.bridgeNode)
+	r.serve(sim)
+	p.connected()
+
+	inv, err := other.b.yow.bridge.Invite(ctx, second.ID, 0, "http://"+other.gw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(inv)
+	sim2, _ := r.bridge()
+	sim2.PingInterval = 200 * time.Millisecond
+	if err := sim2.Pair(ctx, raw); err != nil {
+		t.Fatal(err)
+	}
+	s2 := r.serve(sim2)
+	r.wait("a pong", func() bool { return sim2.Pongs() > 0 })
+	// The first administrator's pairing is untouched, and what they see is their own.
+	if m := p.run("bridge.describe", nil); m["kind"] != "result" {
+		t.Fatalf("%v", m)
+	}
+	if code, out := r.post(r.bridgeNode, "status", ""); code != 200 || out["helperId"] != sim.HelperID {
+		t.Fatalf("status: %d %v", code, out)
+	}
+	if strings.Contains(p.all(), sim2.HelperID) {
+		t.Error("the panel was told of the other bridge")
+	}
+	// An administrator may end any pairing; a user who is no administrator loses theirs.
+	if err := r.st.SetUserRole(ctx, second.ID, models.RoleUser); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ended(s2); got != bridgeproto.CloseRevoked {
+		t.Fatalf("closed with %d", got)
+	}
+	if code, out := r.post(r.bridgeNode, "revoke", `{"helperId":"`+sim.HelperID+`"}`); code != 200 {
+		t.Fatalf("revoke: %d %v", code, out)
+	}
 }
 
 func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
@@ -1009,8 +1149,8 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 	}
 	for _, tc := range []struct{ fail, method, path, body string }{
 		{"CreateInvitation", "POST", "/invitations", `{"current":"` + testPassword + `"}`},
-		{"ListBridges", "GET", "/status", ""},
-		{"ListBridges", "POST", "/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u` + strconv.FormatInt(r.admin.ID, 10) + `-x"}`},
+		{"BridgeOfUser", "GET", "/status", ""},
+		{"BridgeOfUser", "POST", "/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u` + strconv.FormatInt(r.admin.ID, 10) + `-x"}`},
 		{"RevokeBridge", "POST", "/revoke", `{"helperId":"x"}`},
 	} {
 		f.set(tc.fail, 1)
@@ -1028,7 +1168,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 	}
 	// The pairing stands when it cannot be audited.
 	token := bridgeproto.NewToken()
-	if err := r.reg.CreateInvitation(context.Background(), bridgeproto.Hash(token), time.Now().Add(time.Minute)); err != nil {
+	if err := r.reg.CreateInvitation(context.Background(), yowstore.Invitation{TokenHash: bridgeproto.Hash(token), UserID: r.admin.ID, ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	f.set("AddAuditEvent", 1)
@@ -1043,7 +1183,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.set("AddAuditEvent", 1)
-	if err := b.yowBridgeEnrol(ctx, bridgebackend.Actor{AdminID: r.admin.ID}, bridgebackend.Enrolment{Record: rec, Label: "a\x00b", TimeZone: "Nowhere/City"}); err != nil {
+	if err := b.yowBridgeEnrol(ctx, bridgebackend.Actor{UserID: r.admin.ID}, bridgebackend.Enrolment{Record: rec, Label: "a\x00b", TimeZone: "Nowhere/City"}); err != nil {
 		t.Fatal(err)
 	}
 	sc, err := r.reg.ScaleByMAC(ctx, "020000000009")

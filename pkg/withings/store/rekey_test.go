@@ -48,7 +48,7 @@ func TestDomainTablesNameEveryTableOfTheMigration(t *testing.T) {
 			t.Errorf("%s: %v", tb.Name, err)
 		}
 	}
-	if len(DomainTables()) != 6 {
+	if len(DomainTables()) != 7 {
 		t.Fatal("a table of the migration is not copied")
 	}
 }

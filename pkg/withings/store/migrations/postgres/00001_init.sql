@@ -38,15 +38,23 @@ CREATE INDEX idx_yow_slots_user ON yow_slots (user_id);
 CREATE TABLE yow_bridges (
   helper_id TEXT PRIMARY KEY,
   credential_hash TEXT NOT NULL,
+  -- Who paired it, and for which household (0: none).
+  user_id BIGINT NOT NULL DEFAULT 0,
+  household_id BIGINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL,
   revoked BOOLEAN NOT NULL DEFAULT FALSE,
   run_id TEXT NOT NULL DEFAULT '',
   run_lease_until TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX idx_yow_bridges_credential ON yow_bridges (credential_hash);
+-- One pairing per user.
+CREATE UNIQUE INDEX idx_yow_bridges_live_user ON yow_bridges (user_id) WHERE NOT revoked;
 
 CREATE TABLE yow_bridge_invitations (
   token_hash TEXT PRIMARY KEY,
+  user_id BIGINT NOT NULL DEFAULT 0,
+  household_id BIGINT NOT NULL DEFAULT 0,
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ
 );
@@ -68,7 +76,28 @@ CREATE TABLE yow_sessions (
 CREATE INDEX idx_yow_sessions_device ON yow_sessions (device_id);
 CREATE INDEX idx_yow_sessions_expires ON yow_sessions (expires_at);
 
+-- Firmware images (design 24.7). Public vendor code, so not sealed; the hash is checked on every read.
+CREATE TABLE yow_firmware (
+  sha256 TEXT PRIMARY KEY,
+  model TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0,
+  -- stock or patched.
+  kind TEXT NOT NULL,
+  -- recipe, bridge, lookup or url.
+  origin TEXT NOT NULL,
+  -- pinned, sha1 or none.
+  verified TEXT NOT NULL,
+  size BIGINT NOT NULL,
+  source_url TEXT NOT NULL DEFAULT '',
+  stored_at TIMESTAMPTZ NOT NULL,
+  -- users.id; 0 for the server itself.
+  stored_by BIGINT NOT NULL DEFAULT 0,
+  data BYTEA NOT NULL
+);
+CREATE INDEX idx_yow_firmware_stored ON yow_firmware (stored_at);
+
 -- +goose Down
+DROP TABLE yow_firmware;
 DROP TABLE yow_sessions;
 DROP TABLE yow_login_codes;
 DROP TABLE yow_bridge_invitations;

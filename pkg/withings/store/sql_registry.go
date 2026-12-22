@@ -57,6 +57,9 @@ type bridgeRow struct {
 
 	HelperID       string    `bun:"helper_id,pk"`
 	CredentialHash string    `bun:"credential_hash"`
+	UserID         int64     `bun:"user_id"`
+	HouseholdID    int64     `bun:"household_id"`
+	CreatedAt      time.Time `bun:"created_at"`
 	ExpiresAt      time.Time `bun:"expires_at"`
 	Revoked        bool      `bun:"revoked"`
 	RunID          string    `bun:"run_id"`
@@ -66,9 +69,11 @@ type bridgeRow struct {
 type invitationRow struct {
 	bun.BaseModel `bun:"table:yow_bridge_invitations"`
 
-	TokenHash string    `bun:"token_hash,pk"`
-	ExpiresAt time.Time `bun:"expires_at"`
-	UsedAt    time.Time `bun:"used_at,nullzero"`
+	TokenHash   string    `bun:"token_hash,pk"`
+	UserID      int64     `bun:"user_id"`
+	HouseholdID int64     `bun:"household_id"`
+	ExpiresAt   time.Time `bun:"expires_at"`
+	UsedAt      time.Time `bun:"used_at,nullzero"`
 }
 
 func utc(t time.Time) time.Time {
@@ -307,14 +312,31 @@ func (s *SQL) UpdateReference(ctx context.Context, deviceID int64, yowUserID int
 		Where("device_id = ?", deviceID).Where("yow_user_id = ?", yowUserID).Exec(ctx))
 }
 
-func (s *SQL) CreateInvitation(ctx context.Context, tokenHash string, expiresAt time.Time) error {
-	_, err := s.db.NewInsert().Model(&invitationRow{TokenHash: tokenHash, ExpiresAt: utc(expiresAt)}).Exec(ctx)
-	return err
+func (s *SQL) CreateInvitation(ctx context.Context, inv Invitation) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewDelete().Model((*invitationRow)(nil)).Where("user_id = ?", inv.UserID).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(&invitationRow{TokenHash: inv.TokenHash, UserID: inv.UserID,
+			HouseholdID: inv.HouseholdID, ExpiresAt: utc(inv.ExpiresAt)}).Exec(ctx)
+		return err
+	})
 }
 
-func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) error {
-	return one(s.db.NewUpdate().Model((*invitationRow)(nil)).Set("used_at = ?", utc(now)).
-		Where("token_hash = ?", tokenHash).Where("used_at IS NULL").Where("expires_at > ?", utc(now)).Exec(ctx))
+func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (Invitation, error) {
+	var r invitationRow
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The update claims it: of several at once one changes the row.
+		if err := one(tx.NewUpdate().Model((*invitationRow)(nil)).Set("used_at = ?", utc(now)).
+			Where("token_hash = ?", tokenHash).Where("used_at IS NULL").Where("expires_at > ?", utc(now)).Exec(ctx)); err != nil {
+			return err
+		}
+		return tx.NewSelect().Model(&r).Where("token_hash = ?", tokenHash).Scan(ctx)
+	})
+	if err != nil {
+		return Invitation{}, err
+	}
+	return Invitation{TokenHash: r.TokenHash, UserID: r.UserID, HouseholdID: r.HouseholdID, ExpiresAt: utc(r.ExpiresAt)}, nil
 }
 
 func (s *SQL) PurgeInvitations(ctx context.Context, now time.Time) (int64, error) {
@@ -327,14 +349,50 @@ func (s *SQL) PurgeInvitations(ctx context.Context, now time.Time) (int64, error
 }
 
 func (r *bridgeRow) bridge() Bridge {
-	return Bridge{HelperID: r.HelperID, CredentialHash: r.CredentialHash, ExpiresAt: utc(r.ExpiresAt), Revoked: r.Revoked,
+	return Bridge{HelperID: r.HelperID, CredentialHash: r.CredentialHash, UserID: r.UserID, HouseholdID: r.HouseholdID,
+		CreatedAt: utc(r.CreatedAt), ExpiresAt: utc(r.ExpiresAt), Revoked: r.Revoked,
 		RunID: r.RunID, RunLeaseUntil: utc(r.RunLeaseUntil)}
 }
 
-func (s *SQL) CreateBridge(ctx context.Context, b Bridge) error {
-	_, err := s.db.NewInsert().Model(&bridgeRow{HelperID: b.HelperID, CredentialHash: b.CredentialHash, ExpiresAt: utc(b.ExpiresAt),
+func insertBridge(ctx context.Context, db bun.IDB, b Bridge) error {
+	_, err := db.NewInsert().Model(&bridgeRow{HelperID: b.HelperID, CredentialHash: b.CredentialHash, UserID: b.UserID,
+		HouseholdID: b.HouseholdID, CreatedAt: utc(b.CreatedAt), ExpiresAt: utc(b.ExpiresAt),
 		Revoked: b.Revoked, RunID: b.RunID, RunLeaseUntil: utc(b.RunLeaseUntil)}).Exec(ctx)
 	return err
+}
+
+func (s *SQL) CreateBridge(ctx context.Context, b Bridge) error { return insertBridge(ctx, s.db, b) }
+
+func (s *SQL) PairBridge(ctx context.Context, b Bridge, now time.Time) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The update comes first: it locks the user's pairing, so that it cannot connect in between.
+		if _, err := tx.NewUpdate().Model((*bridgeRow)(nil)).Set("revoked = revoked").
+			Where("user_id = ?", b.UserID).Where("revoked = ?", false).Exec(ctx); err != nil {
+			return err
+		}
+		live, err := tx.NewSelect().Model((*bridgeRow)(nil)).Where("user_id = ?", b.UserID).Where("revoked = ?", false).
+			Where("run_id <> ''").Where("run_lease_until > ?", utc(now)).Where("expires_at > ?", utc(now)).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if live {
+			return ErrLive
+		}
+		if _, err := tx.NewUpdate().Model((*bridgeRow)(nil)).Set("revoked = ?", true).Set("run_id = ?", "").
+			Set("run_lease_until = NULL").Where("user_id = ?", b.UserID).Where("revoked = ?", false).Exec(ctx); err != nil {
+			return err
+		}
+		return insertBridge(ctx, tx, b)
+	})
+}
+
+func (s *SQL) BridgeOfUser(ctx context.Context, userID int64, now time.Time) (Bridge, error) {
+	var r bridgeRow
+	if err := s.db.NewSelect().Model(&r).Where("user_id = ?", userID).
+		Where("revoked = ?", false).Where("expires_at > ?", utc(now)).Scan(ctx); err != nil {
+		return Bridge{}, notFound(err)
+	}
+	return r.bridge(), nil
 }
 
 func (s *SQL) BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (Bridge, error) {

@@ -2,8 +2,9 @@
 // yow_bridges, yow_bridge_invitations, yow_login_codes, yow_sessions) behind the YOWStore
 // interface. The tables are a migration domain of their own (see Migrations and VersionTable), keyed
 // by the id of the generic device in our main schema; the link is enforced in code, not by a foreign
-// key. Callers pass hashes: nothing here hashes (design section 18). Sealed columns go through
-// sqlstore.Sealer with a context that names the column and the row.
+// key. Callers pass credentials and tokens as hashes (design section 18); the only hash computed here
+// is the check of a firmware image. Sealed columns go through sqlstore.Sealer with a context that
+// names the column and the row.
 package yowstore
 
 import (
@@ -35,6 +36,28 @@ const (
 	// PoolCap is the number of live one-time codes kept; past it the oldest code of the busiest
 	// address is dropped.
 	PoolCap = 1024
+	// MaxFirmwareBytes bounds one stored firmware image (design 24.7).
+	MaxFirmwareBytes = 4 << 20
+	// MaxBridgeFirmwareBytes bounds an image that a bridge can take.
+	MaxBridgeFirmwareBytes = 2 << 20
+	// MaxFirmwareImages and MaxFirmwareTotal bound the whole firmware store.
+	MaxFirmwareImages = 64
+	MaxFirmwareTotal  = 64 << 20
+)
+
+// The kinds, origins and checks of a firmware image.
+const (
+	FirmwareStock   = "stock"
+	FirmwarePatched = "patched"
+
+	OriginRecipe = "recipe"
+	OriginBridge = "bridge"
+	OriginLookup = "lookup"
+	OriginURL    = "url"
+
+	VerifiedPinned = "pinned"
+	VerifiedSHA1   = "sha1"
+	VerifiedNone   = "none"
 )
 
 // Errors.
@@ -47,6 +70,10 @@ var (
 	ErrTooManyCodes   = errors.New("yow: too many one-time codes for this address")
 	ErrDuplicate      = errors.New("yow: the value exists already")
 	ErrExpired        = errors.New("yow: already expired")
+	ErrLive           = bridgerecord.ErrLive
+	ErrBadFirmware    = errors.New("yow: the firmware image or its description is not valid")
+	ErrFirmwareFull   = errors.New("yow: the firmware store is full")
+	ErrFirmwareHash   = errors.New("yow: the firmware image does not match its hash")
 )
 
 // Migrations returns the embedded migrations: one folder per driver ("sqlite", "postgres").
@@ -61,6 +88,7 @@ func DomainTables() []sqlstore.DomainTable {
 		{Name: "yow_bridge_invitations", OrderBy: "token_hash"},
 		{Name: "yow_login_codes", OrderBy: "code"},
 		{Name: "yow_sessions", OrderBy: "token_hash"},
+		{Name: "yow_firmware", OrderBy: "sha256"},
 	}
 }
 
@@ -133,6 +161,21 @@ type Slot struct {
 // Bridge is a registered bridge helper.
 type Bridge = bridgerecord.Bridge
 
+// Invitation lets a bridge pair for a user and a household.
+type Invitation = bridgerecord.Invitation
+
+// Firmware is a stored firmware image.
+type Firmware struct {
+	SHA256, Model          string
+	Version                int
+	Kind, Origin, Verified string
+	Size                   int64
+	SourceURL              string
+	StoredAt               time.Time
+	StoredBy               int64  // users.id; 0 for the server
+	Data                   []byte // empty from ListFirmware
+}
+
 // Code is a live one-time login code and the address key it was issued to.
 type Code struct {
 	AddrKey, Code string
@@ -172,11 +215,18 @@ type Registry interface {
 	SlotsOfUser(ctx context.Context, userID int64) ([]Slot, error)
 	UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error
 
-	CreateInvitation(ctx context.Context, tokenHash string, expiresAt time.Time) error
+	// CreateInvitation adds an invitation and ends the earlier ones of the same user.
+	CreateInvitation(ctx context.Context, inv Invitation) error
 	// ConsumeInvitation uses an invitation once: ErrNotFound when unknown, used or expired.
-	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) error
+	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
+	// CreateBridge adds a bridge; a user has one that is not revoked.
 	CreateBridge(ctx context.Context, b Bridge) error
+	// PairBridge revokes the user's earlier pairing and adds b, in one transaction: ErrLive while
+	// the earlier one is connected.
+	PairBridge(ctx context.Context, b Bridge, now time.Time) error
+	// BridgeOfUser finds the user's pairing that is neither revoked nor expired.
+	BridgeOfUser(ctx context.Context, userID int64, now time.Time) (Bridge, error)
 	// BridgeByCredential finds a bridge that is neither revoked nor expired.
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (Bridge, error)
 	ListBridges(ctx context.Context) ([]Bridge, error)
@@ -186,6 +236,17 @@ type Registry interface {
 	// ReleaseRun gives the lease up if the run still holds it as it was set, until at most until: a
 	// later renewal, by another instance for the same run, stays.
 	ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error)
+
+	// PutFirmware stores an image under the hash of its bytes; storing it again renews its date.
+	// ErrBadFirmware, ErrFirmwareHash or ErrFirmwareFull refuse it: nothing is removed to make room.
+	PutFirmware(ctx context.Context, f Firmware) error
+	// Firmware returns an image with its bytes, checked against the hash (ErrFirmwareHash).
+	Firmware(ctx context.Context, sha256 string) (Firmware, error)
+	// ListFirmware lists every image without its bytes, by model and version.
+	ListFirmware(ctx context.Context) ([]Firmware, error)
+	DeleteFirmware(ctx context.Context, sha256 string) error
+	// PurgeFirmware removes the images stored before the given time.
+	PurgeFirmware(ctx context.Context, before time.Time) (int64, error)
 }
 
 // State is the short-lived part, kept in the SQL database or, with Valkey, there: one-time login

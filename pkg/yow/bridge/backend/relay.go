@@ -3,12 +3,14 @@ package bridgebackend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
+	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
 )
 
 // Relay is the message table that joins the instances. Payloads are sealed by the store.
@@ -21,13 +23,16 @@ type Relay interface {
 }
 
 const (
-	relayChannel = "yow-bridge"
-	dirDown      = "down" // to the instance that has the bridge
-	dirUp        = "up"   // to the instances that have panels
-	relayBatch   = 64
-	// relayCap is how far back the rows of one direction are kept; older ones are trimmed.
+	channelPrefix = "yow-bridge:"
+	dirDown       = "down" // to the instance that has the bridge
+	dirUp         = "up"   // to the instances that have panels
+	relayBatch    = 64
+	// relayCap is how many rows of one channel and direction are kept; older ones are trimmed.
 	relayCap = 256
 )
+
+// relayChannel is the channel of one bridge.
+func relayChannel(helperID string) string { return channelPrefix + helperID }
 
 // The types of a message to the instance of the bridge.
 const (
@@ -46,23 +51,32 @@ type relayRecord struct {
 	Message json.RawMessage `json:"message,omitempty"`
 }
 
-func (b *Broker) publish(ctx context.Context, direction string, r relayRecord) error {
-	_, err := b.publishID(ctx, direction, r)
+func (b *Broker) publish(ctx context.Context, helperID, direction string, r relayRecord) error {
+	_, err := b.publishID(ctx, helperID, direction, r)
 	return err
 }
 
-// publishID adds a row and trims those of the direction that fell too far behind.
-func (b *Broker) publishID(ctx context.Context, direction string, r relayRecord) (int64, error) {
+// publishID adds a row and trims those of the channel and direction that fell too far behind. Ids
+// are shared by all channels, so it counts the rows it wrote; maintenance removes old rows too.
+func (b *Broker) publishID(ctx context.Context, helperID, direction string, r relayRecord) (int64, error) {
 	r.Origin = b.instance
+	channel := relayChannel(helperID)
 	b.pubMu.Lock()
 	defer b.pubMu.Unlock()
-	id, err := b.cfg.Relay.AppendRelayMessage(ctx, relayChannel, direction, string(marshal(r)))
-	if err == nil && id > relayCap {
-		if _, err := b.cfg.Relay.DeleteRelayMessages(ctx, relayChannel, direction, id-relayCap); err != nil {
+	id, err := b.cfg.Relay.AppendRelayMessage(ctx, channel, direction, string(marshal(r)))
+	if err != nil {
+		return id, err
+	}
+	key := channel + " " + direction
+	ids := append(b.sent[key], id)
+	if over := len(ids) - relayCap; over > 0 {
+		if _, err := b.cfg.Relay.DeleteRelayMessages(ctx, channel, direction, ids[over-1]); err != nil {
 			log.Debug().Err(err).Msg("could not trim the relay")
 		}
+		ids = ids[over:]
 	}
-	return id, err
+	b.sent[key] = ids
+	return id, nil
 }
 
 // expireRelayed removes a relayed command that nobody took: it may hold a Wi-Fi password, and a
@@ -88,23 +102,19 @@ func (b *Broker) expireRelayed(id int64) {
 	}()
 }
 
-// dropCommands discards what waits for the bridge.
-func (b *Broker) dropCommands(ctx context.Context) error {
-	last, err := b.cfg.Relay.LastRelayMessageID(ctx, relayChannel, dirDown)
+// dropCommands discards what waits for a bridge.
+func (b *Broker) dropCommands(ctx context.Context, helperID string) error {
+	last, err := b.cfg.Relay.LastRelayMessageID(ctx, relayChannel(helperID), dirDown)
 	if err != nil {
 		return err
 	}
-	_, err = b.cfg.Relay.DeleteRelayMessages(ctx, relayChannel, dirDown, last)
+	_, err = b.cfg.Relay.DeleteRelayMessages(ctx, relayChannel(helperID), dirDown, last)
 	return err
 }
 
-// pace is how long to wait after a poll: fast just after a message, slow when idle.
-func (b *Broker) pace() time.Duration {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	switch quiet := time.Since(b.active); {
-	case b.helper == nil && len(b.uis) == 0:
-		return time.Hour // nothing to poll for; a socket wakes it
+// period is how long a line waits between polls: fast just after a message, slow when idle.
+func (b *Broker) period(l *line) time.Duration {
+	switch quiet := time.Since(l.active); {
 	case quiet < b.t.FastFor:
 		return b.t.Fast
 	case quiet < b.t.MediumFor:
@@ -113,39 +123,80 @@ func (b *Broker) pace() time.Duration {
 	return b.t.Idle
 }
 
-// poll reads the relay while this instance has a socket.
+// polledLines are the lines this instance reads the relay for: those with a bridge socket, and that
+// of every user with a panel. The caller holds mu.
+func (b *Broker) polledLines() []*line {
+	var out []*line
+	panels := map[int64]bool{}
+	for _, u := range b.uis {
+		panels[u.user] = true
+	}
+	for user := range panels {
+		if l := b.userLine(user); l != nil && l.helper == nil {
+			out = append(out, l)
+		}
+	}
+	for _, l := range b.lines {
+		if l.helper != nil {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// next is how long to wait for the next poll that is due.
+func (b *Broker) next() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	wait := time.Hour // nothing to poll for; a socket wakes it
+	for _, l := range b.polledLines() {
+		wait = min(wait, max(0, b.period(l)-time.Since(l.polled)))
+	}
+	return wait
+}
+
+// poll reads the relay of each line while this instance has a socket of it.
 func (b *Broker) poll() {
 	defer b.wg.Done()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
-	var last time.Time
 	for {
 		select {
 		case <-b.ctx.Done():
 			return
 		case <-b.wake:
-			// A wake sets the pace; it does not poll at once more often than the fast pace.
-			timer.Reset(max(0, min(b.pace(), b.t.Fast)-time.Since(last)))
+			// A wake sets the pace; a line is not polled at once more often than its pace.
+			timer.Reset(b.next())
 			continue
 		case <-timer.C:
 		}
-		last = time.Now()
-		b.mu.Lock()
-		h, panels := b.helper, len(b.uis) > 0
-		b.mu.Unlock()
-		switch {
-		case h != nil:
-			b.readDown(h)
-		case panels:
-			b.readUp()
+		type job struct {
+			h    *helperConn
+			user int64
 		}
-		timer.Reset(b.pace())
+		var due []job
+		b.mu.Lock()
+		for _, l := range b.polledLines() {
+			if time.Since(l.polled) >= b.period(l) {
+				l.polled = time.Now()
+				due = append(due, job{l.helper, l.user})
+			}
+		}
+		b.mu.Unlock()
+		for _, j := range due {
+			if j.h != nil {
+				b.readDown(j.h)
+			} else {
+				b.readUp(j.user)
+			}
+		}
+		timer.Reset(b.next())
 	}
 }
 
 // records decodes what was read; a message that is not ours is skipped.
-func (b *Broker) records(direction string, after int64) ([]models.RelayMessage, []relayRecord) {
-	msgs, err := b.cfg.Relay.ReadRelayMessages(b.ctx, relayChannel, direction, after, relayBatch)
+func (b *Broker) records(helperID, direction string, after int64) ([]models.RelayMessage, []relayRecord) {
+	msgs, err := b.cfg.Relay.ReadRelayMessages(b.ctx, relayChannel(helperID), direction, after, relayBatch)
 	if err != nil {
 		if b.ctx.Err() == nil {
 			log.Warn().Err(err).Msg("could not read the relay")
@@ -165,7 +216,8 @@ func (b *Broker) records(direction string, after int64) ([]models.RelayMessage, 
 // readDown takes what other instances have for the bridge of this one. A message is deleted before
 // it is acted on: it is delivered at most once, and a password does not stay behind.
 func (b *Broker) readDown(h *helperConn) {
-	msgs, records := b.records(dirDown, 0)
+	l := h.line
+	msgs, records := b.records(l.id, dirDown, 0)
 	for i, r := range records {
 		if r.Origin == b.instance {
 			continue // our own takeover notice, for the others
@@ -176,22 +228,22 @@ func (b *Broker) readDown(h *helperConn) {
 		}
 		switch r.Type {
 		case relayCommand:
-			b.heard() // it came from a panel there
+			b.heard(l) // it came from a panel there
 			c, err := bridgeproto.ParseCommand(r.Message)
 			if err == nil {
 				err = b.dispatch(h, r.Actor, c)
 			}
 			if err != nil {
 				log.Warn().Err(err).Msg("dropped a relayed command")
-				b.send(c.ReplyTo, refused(c, err))
+				b.send(l, c.ReplyTo, refused(c, err))
 			}
-			b.touch()
+			b.touch(l.user)
 		case relaySync:
-			b.heard()
-			b.toPanels("", b.connection(bridgeproto.UIConnection, ""))
-			b.touch()
+			b.heard(l)
+			b.toPanels(l.id, "", b.connection(l.user, bridgeproto.UIConnection, ""))
+			b.touch(l.user)
 		case relayRevoke:
-			b.revoked(r.Helper)
+			b.revoked(l.id)
 		case relayTakeover:
 			h.replaced.Store(true)
 			h.close(bridgeproto.CloseReplaced, "Replaced by reconnect")
@@ -206,31 +258,47 @@ func refused(c bridgeproto.Command, err error) []byte {
 		Error: marshal(map[string]any{"code": "refused", "message": err.Error(), "retryable": false})})
 }
 
-// readUp gives the panels of this instance what the instance of the bridge sent, and tells it from
-// time to time that there are panels here.
-func (b *Broker) readUp() {
+// readUp gives the user's panels of this instance what the instance of the bridge sent, and tells it
+// from time to time that there are panels here.
+func (b *Broker) readUp(user int64) {
+	// Which bridge is the user's: one may have been paired since the panel opened.
+	br, err := b.cfg.Store.BridgeOfUser(b.ctx, user, time.Now())
+	if err != nil && !errors.Is(err, bridgerecord.ErrNotFound) && b.ctx.Err() == nil {
+		log.Warn().Err(err).Msg("could not look up the bridge of a panel")
+	}
 	b.mu.Lock()
-	after, sync := b.cursor, time.Since(b.synced) >= b.t.Sync
+	var l *line
+	if err == nil {
+		l = b.lineFor(br)
+	} else {
+		l = b.userLine(user) // a revoked one still has its last words to say
+	}
+	if l == nil || l.helper != nil || l.id == "" {
+		b.mu.Unlock()
+		return
+	}
+	l.polled = time.Now()
+	after, sync := l.cursor, time.Since(l.synced) >= b.t.Sync
 	if sync {
-		b.synced = time.Now()
+		l.synced = time.Now()
 	}
 	b.mu.Unlock()
 	if sync {
-		if err := b.publish(b.ctx, dirDown, relayRecord{Type: relaySync}); err != nil && b.ctx.Err() == nil {
+		if err := b.publish(b.ctx, l.id, dirDown, relayRecord{Type: relaySync}); err != nil && b.ctx.Err() == nil {
 			log.Warn().Err(err).Msg("could not write to the relay")
 		}
 	}
-	msgs, records := b.records(dirUp, after)
+	msgs, records := b.records(l.id, dirUp, after)
 	for i, r := range records {
 		b.mu.Lock()
-		b.cursor = msgs[i].ID
+		l.cursor = msgs[i].ID
 		// The bridge moved to another instance, which does not know of the panels here yet.
-		if r.Origin != "" && r.Origin != b.instance && r.Origin != b.origin {
-			b.origin, b.synced = r.Origin, time.Time{}
+		if r.Origin != "" && r.Origin != b.instance && r.Origin != l.origin {
+			l.origin, l.synced = r.Origin, time.Time{}
 		}
 		targets := []*uiConn{}
 		for id, u := range b.uis {
-			if r.To == "" || r.To == id {
+			if u.user == l.user && (r.To == "" || r.To == id) {
 				targets = append(targets, u)
 			}
 		}
@@ -246,6 +314,6 @@ func (b *Broker) readUp() {
 				log.Warn().Err(err).Msg("could not remove a relay message")
 			}
 		}
-		b.touch()
+		b.touch(l.user)
 	}
 }

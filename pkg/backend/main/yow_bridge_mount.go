@@ -14,6 +14,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/store"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
@@ -36,6 +37,8 @@ const (
 	// Wrong invitations and credentials of one address within 10 minutes.
 	maxBridgeFailures   = 10
 	bridgeFailureWindow = 10 * time.Minute
+	// Invitations of one user within a day.
+	maxBridgeInvitations = 10
 )
 
 // yowBridgeTimings are the broker's clocks; tests shorten them.
@@ -59,16 +62,26 @@ func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Timings: yowBridgeTimings,
 		Enabled: func() bool { return s.cfg().yow.enabled },
+		Allowed: s.yowBridgeAllowed,
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
 		},
 	})
 }
 
+// yowBridgeAllowed says whether a user may still have a bridge: only administrators pair one so far.
+func (s *Backend) yowBridgeAllowed(ctx context.Context, userID, _ int64) (bool, error) {
+	u, err := s.store.GetUser(ctx, userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && u.IsAdmin(), err
+}
+
 // yowActorAudit records what an administrator did through the bridge, when the request that asked
 // may be another one, or on another instance.
 func (s *Backend) yowActorAudit(ctx context.Context, a bridgebackend.Actor, action, detail string) {
-	e := models.AuditEvent{Action: action, Detail: detail, IP: a.IP, ActorID: &a.AdminID}
+	e := models.AuditEvent{Action: action, Detail: detail, IP: a.IP, ActorID: &a.UserID}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.store.AddAuditEvent(ctx, &e); err != nil {
@@ -199,12 +212,27 @@ func (s *Backend) yowBridgeInvite(w http.ResponseWriter, r *http.Request, u mode
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Turn YOW scales on and set the YOW public origin first.")
 		return
 	}
-	inv, err := s.yow.bridge.Invite(r.Context(), y.origin)
+	// The record is the count of the day's invitations, on every instance; one that could not be made
+	// is taken back.
+	e := models.AuditEvent{ActorID: &u.ID, Action: auditYowPair, Detail: "invitation", IP: clientIP(r)}
+	switch added, err := s.store.AddAuditEventCapped(r.Context(), &e,
+		store.AuditCap{Max: maxBridgeInvitations, Since: time.Now().Add(-24 * time.Hour), SameDetail: true}); {
+	case err != nil:
+		internalError(w, err)
+		return
+	case !added:
+		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many invitations today; try again tomorrow.")
+		return
+	}
+	// The household is 0 until households exist (design section 24).
+	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, 0, y.origin)
 	if err != nil {
+		if derr := s.store.DeleteAuditEvent(context.WithoutCancel(r.Context()), e.ID); derr != nil {
+			log.Warn().Err(derr).Msg("could not take back the record of an invitation")
+		}
 		internalError(w, err)
 		return
 	}
-	s.audit(r, 0, auditYowPair, "invitation")
 	internalJSON(w, http.StatusOK, apiclient.YOWInvitation{Version: inv.Version, Server: inv.Server, Token: inv.Token, ExpiresAt: inv.ExpiresAt})
 }
 
@@ -272,7 +300,7 @@ func (s *Backend) yowBridgeCommand(w http.ResponseWriter, r *http.Request, u mod
 	if stepUpCommands[cmd.Name] && !s.internalConfirmPassword(w, r, u, current) {
 		return
 	}
-	err = s.yow.bridge.Command(r.Context(), bridgebackend.Actor{AdminID: u.ID, IP: clientIP(r)}, cmd)
+	err = s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, IP: clientIP(r)}, cmd)
 	switch {
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
@@ -315,8 +343,8 @@ func (s *Backend) yowBridgeUI(w http.ResponseWriter, r *http.Request, u models.U
 	})
 }
 
-func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, _ models.User) {
-	st, err := s.yow.bridge.Status(r.Context())
+func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, u models.User) {
+	st, err := s.yow.bridge.Status(r.Context(), u.ID)
 	if err != nil {
 		internalError(w, err)
 		return

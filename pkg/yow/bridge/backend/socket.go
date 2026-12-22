@@ -18,6 +18,7 @@ import (
 
 type helperConn struct {
 	ws         *websocket.Conn
+	line       *line // of its bridge
 	id, run    string
 	credential string
 	nonce      string // of this socket
@@ -31,9 +32,9 @@ type helperConn struct {
 	wg         *sync.WaitGroup
 }
 
-// close closes the socket with a code, without waiting for the other side.
+// close closes the socket with a code, without waiting for the other side. A nil socket is closed.
 func (h *helperConn) close(code websocket.StatusCode, reason string) {
-	if h.gone.Swap(true) {
+	if h == nil || h.gone.Swap(true) {
 		return
 	}
 	h.wg.Add(1)
@@ -73,9 +74,10 @@ func clearDeadlines(w http.ResponseWriter) {
 // 409 for a second run of a live bridge.
 func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgerecord.Bridge, credential, run string) {
 	b.mu.Lock()
-	full := b.helpers >= MaxBridgeSockets || b.closed
+	full := b.helpers >= MaxBridgeSockets || b.sockets[br.UserID] >= MaxBridgeSocketsPerUser || b.closed
 	if !full {
 		b.helpers++
+		b.sockets[br.UserID]++
 	}
 	b.mu.Unlock()
 	if full {
@@ -85,8 +87,23 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	defer func() {
 		b.mu.Lock()
 		b.helpers--
+		if b.sockets[br.UserID]--; b.sockets[br.UserID] == 0 {
+			delete(b.sockets, br.UserID)
+		}
 		b.mu.Unlock()
 	}()
+	switch ok, err := b.allowed(r.Context(), br.UserID, br.HouseholdID); {
+	case err != nil:
+		log.Error().Err(err).Msg("could not check who may have the bridge")
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+		return
+	case !ok:
+		if err := b.Revoke(r.Context(), br.HelperID); err != nil {
+			log.Warn().Err(err).Msg("could not revoke the bridge")
+		}
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 	now := time.Now()
 	switch err := b.cfg.Store.AcquireRun(r.Context(), br.HelperID, run, now, now.Add(b.t.Lease)); {
 	case errors.Is(err, bridgerecord.ErrLeaseHeld):
@@ -119,7 +136,7 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	defer h.lease.Stop()
 
 	// What waited for an earlier connection is not sent to this one.
-	if err := b.dropCommands(b.ctx); err != nil {
+	if err := b.dropCommands(b.ctx, br.HelperID); err != nil {
 		log.Warn().Err(err).Msg("could not drop the waiting commands of the bridge")
 	}
 	b.mu.Lock()
@@ -127,22 +144,30 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		b.mu.Unlock()
 		return
 	}
-	if old := b.helper; old != nil {
+	l := b.lineFor(br)
+	for key, other := range b.lines {
+		if other != l && other.user == l.user { // a socket of an earlier pairing, which was not live
+			other.helper.close(bridgeproto.CloseRevoked, "Pairing revoked")
+			delete(b.lines, key)
+		}
+	}
+	if old := l.helper; old != nil {
 		old.replaced.Store(true)
 		old.close(bridgeproto.CloseReplaced, "Replaced by reconnect")
 	}
-	if b.run != h.run { // another bridge process knows nothing of what was asked before
-		clear(b.pending)
-		clear(b.enrols)
-		b.run = h.run
+	if l.run != h.run { // another bridge process knows nothing of what was asked before
+		clear(l.pending)
+		clear(l.enrols)
+		l.run = h.run
 	}
-	b.helper, b.snapshot = h, nil
+	h.line = l
+	l.helper, l.snapshot = h, nil
 	b.mu.Unlock()
-	if err := b.publish(b.ctx, dirDown, relayRecord{Type: relayTakeover, Helper: h.nonce}); err != nil {
+	if err := b.publish(b.ctx, l.id, dirDown, relayRecord{Type: relayTakeover, Helper: h.nonce}); err != nil {
 		log.Warn().Err(err).Msg("could not tell the other instances of the new connection")
 	}
-	b.touch()
-	b.announce(true)
+	b.touch(l.user)
+	b.announce(l, true)
 	defer b.detach(h)
 
 	for {
@@ -161,9 +186,10 @@ func (b *Broker) detach(h *helperConn) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(b.ctx), writeTimeout)
 	defer cancel()
 	b.mu.Lock()
-	current := b.helper == h
+	l := h.line
+	current := l.helper == h
 	if current {
-		b.helper, b.snapshot = nil, nil
+		l.helper, l.snapshot = nil, nil
 	}
 	b.mu.Unlock()
 	if h.replaced.Load() {
@@ -175,12 +201,12 @@ func (b *Broker) detach(h *helperConn) {
 		log.Warn().Err(err).Msg("could not release the run lease of the bridge")
 	}
 	if released {
-		if err := b.dropCommands(ctx); err != nil {
+		if err := b.dropCommands(ctx, h.id); err != nil {
 			log.Warn().Err(err).Msg("could not drop the waiting commands of the bridge")
 		}
 	}
 	if current && b.ctx.Err() == nil {
-		b.announce(released || err != nil)
+		b.announce(l, released || err != nil)
 	}
 }
 
@@ -202,9 +228,18 @@ func (b *Broker) renew(h *helperConn) bool {
 			err = gone
 		}
 	}
+	allowed := true
+	if err == nil {
+		allowed, err = b.allowed(b.ctx, h.line.user, h.line.household)
+	}
 	switch {
-	case err == nil:
+	case err == nil && allowed:
 		return true
+	case err == nil:
+		if err := b.Revoke(b.ctx, h.id); err != nil {
+			log.Warn().Err(err).Msg("could not revoke the bridge")
+			h.close(bridgeproto.CloseRevoked, "Pairing revoked")
+		}
 	case errors.Is(err, bridgerecord.ErrNotFound):
 		h.close(bridgeproto.CloseRevoked, "Pairing revoked")
 	default:
@@ -214,13 +249,13 @@ func (b *Broker) renew(h *helperConn) bool {
 	return false
 }
 
-// ---- the administrators' panels ----
+// ---- the users' panels ----
 
 type uiConn struct {
-	admin int64
-	out   chan []byte
-	done  chan struct{}
-	once  sync.Once
+	user int64
+	out  chan []byte
+	done chan struct{}
+	once sync.Once
 }
 
 func (u *uiConn) close() { u.once.Do(func() { close(u.done) }) }
@@ -234,40 +269,52 @@ func (u *uiConn) send(msg []byte) {
 	}
 }
 
-// ServeUI runs the socket of an administrator's panel until it ends. The caller checked who asks
-// and the Origin; allowed is asked again from time to time, and ends the socket when false.
-func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, admin int64, allowed func(context.Context) bool) {
-	id := clientPrefix(admin) + randomHex(16)
-	u := &uiConn{admin: admin, out: make(chan []byte, uiQueue), done: make(chan struct{})}
-	// Where a first panel starts reading the relay, taken before the panel is known to the poll.
-	last, err := b.cfg.Relay.LastRelayMessageID(r.Context(), relayChannel, dirUp)
-	if err != nil {
+// ServeUI runs the socket of a user's panel until it ends. The caller checked who asks and the
+// Origin; allowed is asked again from time to time, and ends the socket when false.
+func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, allowed func(context.Context) bool) {
+	id := clientPrefix(user) + randomHex(16)
+	u := &uiConn{user: user, out: make(chan []byte, uiQueue), done: make(chan struct{})}
+	unavailable := func(err error) {
 		log.Error().Err(err).Msg("could not read the relay")
 		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+	}
+	br, err := b.cfg.Store.BridgeOfUser(r.Context(), user, time.Now())
+	paired := err == nil
+	if err != nil && !errors.Is(err, bridgerecord.ErrNotFound) {
+		unavailable(err)
 		return
+	}
+	// Where a first panel starts reading the relay, taken before the panel is known to the poll.
+	var last int64
+	if paired {
+		if last, err = b.cfg.Relay.LastRelayMessageID(r.Context(), relayChannel(br.HelperID), dirUp); err != nil {
+			unavailable(err)
+			return
+		}
 	}
 	b.mu.Lock()
 	mine := 0
 	for _, o := range b.uis {
-		if o.admin == admin {
+		if o.user == user {
 			mine++
 		}
 	}
-	if mine >= MaxUIPerAdmin || len(b.uis) >= MaxUI || b.closed {
+	if mine >= MaxUIPerUser || len(b.uis) >= MaxUI || b.closed {
 		b.mu.Unlock()
 		http.Error(w, ErrTooMany.Error(), http.StatusTooManyRequests)
 		return
 	}
-	if len(b.uis) == 0 {
-		b.cursor, b.synced = last, time.Time{}
+	switch {
+	case paired:
+		if l := b.lineFor(br); mine == 0 {
+			l.cursor, l.synced = last, time.Time{}
+		}
+	case b.userLine(user) == nil:
+		b.lines[noBridge(user)] = newLine("", user, 0)
 	}
 	b.uis[id] = u // the place is taken before the upgrade
 	b.mu.Unlock()
-	defer func() {
-		b.mu.Lock()
-		delete(b.uis, id)
-		b.mu.Unlock()
-	}()
+	defer b.leave(id, user)
 	clearDeadlines(w)
 	// The Origin was checked by the caller, against the address the visitor used.
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -281,19 +328,16 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, admin int64, al
 		defer cancel()
 		return ws.Write(wctx, websocket.MessageText, msg) == nil
 	}
-	ready := b.connection(bridgeproto.UIReady, id)
-	if st, err := b.Status(ctx); err == nil && st.Connected {
-		b.mu.Lock()
-		local := b.helper != nil
-		b.mu.Unlock()
-		if !local { // the snapshot follows from the instance that has the bridge
+	ready := b.connection(user, bridgeproto.UIReady, id)
+	if st, err := b.Status(ctx, user); err == nil && st.Connected {
+		if b.localHelper(user) == nil { // the snapshot follows from the instance that has the bridge
 			ready = marshal(bridgeproto.UIMessage{Kind: bridgeproto.UIReady, ClientID: id, Connected: true, HelperID: st.HelperID})
 		}
 	}
 	if !write(ready) {
 		return
 	}
-	b.touch()
+	b.touch(user)
 	recheck, ping := time.NewTicker(b.t.Recheck), time.NewTicker(b.t.UIPing)
 	defer recheck.Stop()
 	defer ping.Stop()
@@ -309,6 +353,7 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, admin int64, al
 				return
 			}
 		case <-recheck.C:
+			b.checkRights(ctx, user)
 			if !allowed(ctx) {
 				_ = ws.Close(websocket.StatusPolicyViolation, "Sign in again")
 				return
@@ -322,4 +367,17 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, admin int64, al
 			}
 		}
 	}
+}
+
+// leave removes a panel, and the line of a user who has neither a panel nor a bridge any more.
+func (b *Broker) leave(id string, user int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.uis, id)
+	for _, u := range b.uis {
+		if u.user == user {
+			return
+		}
+	}
+	delete(b.lines, noBridge(user))
 }

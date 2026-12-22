@@ -229,22 +229,25 @@ func TestDeletingAScaleRemovesItsSlotsAndSessions(t *testing.T) {
 
 func TestInvitationsAreSingleUseAndExpire(t *testing.T) {
 	_, y := open(t)
-	if err := y.CreateInvitation(ctx, "tok", t0.Add(time.Minute)); err != nil {
+	if err := y.CreateInvitation(ctx, Invitation{TokenHash: "tok", UserID: 1, HouseholdID: 9, ExpiresAt: t0.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.CreateInvitation(ctx, "late", t0.Add(-time.Minute)); err != nil {
+	if err := y.CreateInvitation(ctx, Invitation{TokenHash: "late", UserID: 2, ExpiresAt: t0.Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.ConsumeInvitation(ctx, "late", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := y.ConsumeInvitation(ctx, "late", t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired: %v", err)
 	}
-	if err := y.ConsumeInvitation(ctx, "nope", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := y.ConsumeInvitation(ctx, "nope", t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 	// Exactly one of several racing consumers wins.
 	wins := make(chan bool, 8)
 	for i := 0; i < 8; i++ {
-		go func() { wins <- y.ConsumeInvitation(ctx, "tok", t0) == nil }()
+		go func() {
+			inv, err := y.ConsumeInvitation(ctx, "tok", t0)
+			wins <- err == nil && inv.UserID == 1 && inv.HouseholdID == 9
+		}()
 	}
 	n := 0
 	for i := 0; i < 8; i++ {
@@ -263,11 +266,11 @@ func TestInvitationsAreSingleUseAndExpire(t *testing.T) {
 
 func TestBridgesCredentialsAndTheRunLease(t *testing.T) {
 	_, y := open(t)
-	b := Bridge{HelperID: "h1", CredentialHash: "c1", ExpiresAt: t0.Add(time.Hour)}
+	b := Bridge{HelperID: "h1", CredentialHash: "c1", UserID: 1, ExpiresAt: t0.Add(time.Hour)}
 	if err := y.CreateBridge(ctx, b); err != nil {
 		t.Fatal(err)
 	}
-	if err := y.CreateBridge(ctx, Bridge{HelperID: "h2", CredentialHash: "c2", ExpiresAt: t0.Add(-time.Hour)}); err != nil {
+	if err := y.CreateBridge(ctx, Bridge{HelperID: "h2", CredentialHash: "c2", UserID: 2, ExpiresAt: t0.Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := y.BridgeByCredential(ctx, "c1", t0)
@@ -332,5 +335,74 @@ func TestBridgesCredentialsAndTheRunLease(t *testing.T) {
 	all, err := y.ListBridges(ctx)
 	if err != nil || len(all) != 2 || all[0].HelperID != "h1" || !all[0].Revoked || all[0].RunID != "" {
 		t.Fatalf("list: %+v %v", all, err)
+	}
+}
+
+func TestANewInvitationEndsOnlyTheEarlierOnesOfTheSameUser(t *testing.T) {
+	_, y := open(t)
+	for user, token := range []string{"a1", "b1"} {
+		if err := y.CreateInvitation(ctx, Invitation{TokenHash: token, UserID: int64(user), ExpiresAt: t0.Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := y.CreateInvitation(ctx, Invitation{TokenHash: "a2", UserID: 0, ExpiresAt: t0.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	for token, want := range map[string]error{"a1": ErrNotFound, "a2": nil, "b1": nil} {
+		if _, err := y.ConsumeInvitation(ctx, token, t0); !errors.Is(err, want) {
+			t.Errorf("%s: %v", token, err)
+		}
+	}
+}
+
+func TestPairingReplacesOnlyTheUsersOwnBridgeUnlessItIsLive(t *testing.T) {
+	_, y := open(t)
+	later := t0.Add(time.Hour)
+	bridge := func(id string, user int64) Bridge {
+		return Bridge{HelperID: id, CredentialHash: "c" + id, UserID: user, HouseholdID: 3, CreatedAt: t0, ExpiresAt: later}
+	}
+	for _, b := range []Bridge{bridge("a", 1), bridge("b", 2)} {
+		if err := y.PairBridge(ctx, b, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := y.CreateBridge(ctx, bridge("x", 1)); err == nil {
+		t.Fatal("a second live pairing of one user was stored")
+	}
+	if err := y.AcquireRun(ctx, "a", "run", t0, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PairBridge(ctx, bridge("a2", 1), t0); !errors.Is(err, ErrLive) {
+		t.Fatal("replaced a connected bridge:", err)
+	}
+	if got, err := y.BridgeOfUser(ctx, 1, t0); err != nil || got.HelperID != "a" || !got.Connected(t0) || got.HouseholdID != 3 || !got.CreatedAt.Equal(t0) {
+		t.Fatal(got, err)
+	}
+	// Another user's live bridge is no hindrance; an expired lease is none either.
+	if err := y.PairBridge(ctx, bridge("b2", 2), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.PairBridge(ctx, bridge("a2", 1), t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for user, want := range map[int64]string{1: "a2", 2: "b2"} {
+		if got, err := y.BridgeOfUser(ctx, user, t0); err != nil || got.HelperID != want {
+			t.Fatal(user, got, err)
+		}
+	}
+	if _, err := y.BridgeByCredential(ctx, "ca", t0); !errors.Is(err, ErrNotFound) {
+		t.Fatal("the replaced pairing still works:", err)
+	}
+	for user, now := range map[int64]time.Time{1: later, 3: t0} {
+		if _, err := y.BridgeOfUser(ctx, user, now); !errors.Is(err, ErrNotFound) {
+			t.Fatal(user, err)
+		}
+	}
+	// A pairing that fails leaves the earlier one.
+	if err := y.PairBridge(ctx, bridge("b2", 1), t0); err == nil {
+		t.Fatal("a helper id was used twice")
+	}
+	if got, err := y.BridgeOfUser(ctx, 1, t0); err != nil || got.HelperID != "a2" {
+		t.Fatal(got, err)
 	}
 }

@@ -3,9 +3,10 @@
 // revocation. Who may call what is decided by the mount file of the main backend; this package
 // knows the protocol.
 //
-// One bridge is paired at a time, as with YOW. Sockets of one api instance talk through memory.
-// Across instances the messages go through the relay table (sealed), which every instance polls only
-// while it has a socket.
+// Each user pairs at most one bridge, and several users can at once; a bridge's messages reach only
+// that user's panels. Sockets of one api instance talk through memory. Across instances the messages
+// go through the relay table (sealed), one channel per bridge, which an instance polls only while it
+// has a socket of it.
 package bridgebackend
 
 import (
@@ -21,12 +22,12 @@ import (
 
 // Store is the part of the YOW tables the bridge uses.
 type Store interface {
-	CreateInvitation(ctx context.Context, tokenHash string, expiresAt time.Time) error
-	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) error
+	CreateInvitation(ctx context.Context, inv bridgerecord.Invitation) error
+	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (bridgerecord.Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
-	CreateBridge(ctx context.Context, b bridgerecord.Bridge) error
+	PairBridge(ctx context.Context, b bridgerecord.Bridge, now time.Time) error
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (bridgerecord.Bridge, error)
-	ListBridges(ctx context.Context) ([]bridgerecord.Bridge, error)
+	BridgeOfUser(ctx context.Context, userID int64, now time.Time) (bridgerecord.Bridge, error)
 	RevokeBridge(ctx context.Context, helperID string) error
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error
 	ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error)
@@ -38,15 +39,16 @@ var (
 	ErrBusy          = errors.New(bridgeproto.MsgBridgeBusy)
 )
 
-// Invite makes a new invitation for the server at origin; earlier ones stop working.
-func (b *Broker) Invite(ctx context.Context, origin string) (bridgeproto.Invitation, error) {
+// Invite makes a new invitation of a user, for a household (0: none), to the server at origin; the
+// user's earlier ones stop working.
+func (b *Broker) Invite(ctx context.Context, userID, householdID int64, origin string) (bridgeproto.Invitation, error) {
 	now := time.Now()
-	// Past the longest life of one, so that this removes them all.
-	if _, err := b.cfg.Store.PurgeInvitations(ctx, now.Add(2*bridgeproto.InvitationTTL)); err != nil {
+	if _, err := b.cfg.Store.PurgeInvitations(ctx, now); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	token, expires := bridgeproto.NewToken(), now.Add(bridgeproto.InvitationTTL)
-	if err := b.cfg.Store.CreateInvitation(ctx, bridgeproto.Hash(token), expires); err != nil {
+	if err := b.cfg.Store.CreateInvitation(ctx, bridgerecord.Invitation{TokenHash: bridgeproto.Hash(token),
+		UserID: userID, HouseholdID: householdID, ExpiresAt: expires}); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	return bridgeproto.Invitation{Version: bridgeproto.Version, Server: origin, Token: token, ExpiresAt: expires.Unix()}, nil
@@ -71,65 +73,49 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) 
 	case !errors.Is(err, bridgerecord.ErrNotFound):
 		return none, err
 	}
-	switch err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), now); {
+	inv, err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), now)
+	switch {
 	case errors.Is(err, bridgerecord.ErrNotFound):
 		return none, ErrBadInvitation
 	case err != nil:
 		return none, err
 	}
-	// Asked after the invitation, so that only somebody who holds one learns that a bridge is live.
-	bridges, err := b.cfg.Store.ListBridges(ctx)
-	if err != nil {
-		return none, err
-	}
-	for _, br := range bridges {
-		if connected(br, now) {
-			return none, ErrBusy
-		}
-	}
-	for _, br := range bridges { // one pairing at a time: the new one replaces the others
-		if !br.Revoked {
-			if err := b.cfg.Store.RevokeBridge(ctx, br.HelperID); err != nil {
-				return none, err
-			}
-		}
-	}
-	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
-	if err := b.cfg.Store.CreateBridge(ctx, br); err != nil {
+	// The new pairing replaces the user's earlier one, unless that is connected. That is asked after
+	// the invitation, so that only somebody who holds one learns that a bridge is live.
+	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, UserID: inv.UserID, HouseholdID: inv.HouseholdID,
+		CreatedAt: now, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
+	switch err := b.cfg.Store.PairBridge(ctx, br, now); {
+	case errors.Is(err, bridgerecord.ErrLive):
+		return none, ErrBusy
+	case err != nil:
 		return none, err
 	}
 	return bridgeproto.ExchangeResponse{Credential: credential, HelperID: br.HelperID, ExpiresAt: br.ExpiresAt.Unix()}, nil
 }
 
-func connected(br bridgerecord.Bridge, now time.Time) bool {
-	return !br.Revoked && br.ExpiresAt.After(now) && br.RunID != "" && br.RunLeaseUntil.After(now)
-}
-
-// Status is the state of the pairing, as every instance sees it.
+// Status is the state of a user's pairing, as every instance sees it.
 type Status struct {
 	Connected           bool
 	HelperID, Run       string
+	UserID, HouseholdID int64
 	LastPing, ExpiresAt time.Time
 }
 
-// Status returns the current pairing; the zero value when there is none.
-func (b *Broker) Status(ctx context.Context) (Status, error) {
-	bridges, err := b.cfg.Store.ListBridges(ctx)
+// Status returns the user's pairing; the zero value when there is none.
+func (b *Broker) Status(ctx context.Context, userID int64) (Status, error) {
+	now := time.Now()
+	br, err := b.cfg.Store.BridgeOfUser(ctx, userID, now)
+	if errors.Is(err, bridgerecord.ErrNotFound) {
+		return Status{}, nil
+	}
 	if err != nil {
 		return Status{}, err
 	}
-	now := time.Now()
-	for _, br := range bridges {
-		if br.Revoked || !br.ExpiresAt.After(now) {
-			continue
-		}
-		st := Status{HelperID: br.HelperID, ExpiresAt: br.ExpiresAt, Connected: connected(br, now)}
-		if st.Connected {
-			st.Run, st.LastPing = br.RunID, br.RunLeaseUntil.Add(-b.t.Lease)
-		}
-		return st, nil
+	st := Status{HelperID: br.HelperID, UserID: br.UserID, HouseholdID: br.HouseholdID, ExpiresAt: br.ExpiresAt, Connected: br.Connected(now)}
+	if st.Connected {
+		st.Run, st.LastPing = br.RunID, br.RunLeaseUntil.Add(-b.t.Lease)
 	}
-	return Status{}, nil
+	return st, nil
 }
 
 // Authorize finds the bridge of a credential: bridgerecord.ErrNotFound when unknown, expired or revoked.

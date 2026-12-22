@@ -22,6 +22,8 @@ type faultData struct {
 	relay       int64 // a relay message of the channel "ch", direction "up"
 	notice      int64
 	move        int64
+	household   int64 // a household that admin owns and user is a member of
+	ownHome     int64 // a household, with a device, where user is the only member
 }
 
 func seedFaultData(t *testing.T, s *Store) faultData {
@@ -86,6 +88,17 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	move, err := s.RecordDeviceMove(ctx, models.DeviceMove{DeviceID: dev.ID, ReadingID: 3, FromUser: admin.ID, ToUser: user.ID, ByUser: admin.ID})
 	must(err)
 	fx.move = move.ID
+	home, err := s.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: admin.ID}, admin.ID)
+	must(err)
+	fx.household = home.ID
+	must(s.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: home.ID, UserID: user.ID, State: models.HouseholdMemberActive, InvitedBy: &admin.ID}))
+	own, err := s.CreateHousehold(ctx, models.Household{Name: "Own", CreatedBy: user.ID}, user.ID)
+	must(err)
+	fx.ownHome = own.ID
+	_, err = s.CreateSharedDevice(ctx, models.SharedDevice{Kind: "scale", HouseholdID: own.ID})
+	must(err)
+	_, err = s.AddDeviceNotice(ctx, models.DeviceNotice{UserID: user.ID, HouseholdID: home.ID, Kind: "invite", Text: "invited"})
+	must(err)
 	running := enqueue(t, s, ctx, user.ID, testKind, false, "running")
 	j, ok := lease(t, s, ctx, time.Now().Add(time.Second), "w", testKind)
 	if !ok || j.PublicID != running.PublicID {

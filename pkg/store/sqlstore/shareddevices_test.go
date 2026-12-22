@@ -138,6 +138,87 @@ func deviceFaultOps() []faultOp {
 		{"ListDeviceMoves", func(c context.Context, s *Store, f faultData) error { return e1(s.ListDeviceMoves(c, f.device, 5)) }},
 		{"ListUserDeviceMoves", func(c context.Context, s *Store, f faultData) error { return e1(s.ListUserDeviceMoves(c, f.user)) }},
 		{"MarkDeviceMoveUndone", func(c context.Context, s *Store, f faultData) error { return s.MarkDeviceMoveUndone(c, f.move) }},
+		{"CreateSharedDevice in a household", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.CreateSharedDevice(c, models.SharedDevice{Kind: "scale", HouseholdID: f.household}))
+		}},
+		{"BindSharedDevice", func(c context.Context, s *Store, f faultData) error {
+			return s.BindSharedDevice(c, f.device, f.household)
+		}},
+		{"BindSharedDevice of a missing device", func(c context.Context, s *Store, f faultData) error {
+			if err := s.BindSharedDevice(c, 999, f.household); !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			return nil
+		}},
+		{"ListHouseholdDevices", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListHouseholdDevices(c, f.household))
+		}},
+		{"CreateHousehold", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.CreateHousehold(c, models.Household{Name: "New", CreatedBy: f.admin}, f.other))
+		}},
+		{"GetHousehold", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.GetHousehold(c, f.household))
+		}},
+		{"ListHouseholds", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListHouseholds(c))
+		}},
+		{"RenameHousehold", func(c context.Context, s *Store, f faultData) error {
+			return s.RenameHousehold(c, f.household, "Attic")
+		}},
+		{"DeleteHousehold", func(c context.Context, s *Store, f faultData) error {
+			return s.DeleteHousehold(c, f.ownHome)
+		}},
+		{"InviteHouseholdMember", func(c context.Context, s *Store, f faultData) error {
+			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+				return err
+			}
+			return nil
+		}},
+		{"AcceptHouseholdInvite", func(c context.Context, s *Store, f faultData) error {
+			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+				return err
+			}
+			return s.AcceptHouseholdInvite(c, f.household, f.other)
+		}},
+		{"DeclineHouseholdInvite", func(c context.Context, s *Store, f faultData) error {
+			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+				return err
+			}
+			return s.DeclineHouseholdInvite(c, f.household, f.other)
+		}},
+		{"CancelHouseholdInvite", func(c context.Context, s *Store, f faultData) error {
+			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+				return err
+			}
+			return s.CancelHouseholdInvite(c, f.household, f.other)
+		}},
+		{"PurgeHouseholdInvites", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.PurgeHouseholdInvites(c, time.Now().Add(time.Hour)))
+		}},
+		{"RemoveHouseholdMember", func(c context.Context, s *Store, f faultData) error {
+			return s.RemoveHouseholdMember(c, f.household, f.user)
+		}},
+		{"RemoveHouseholdMember of the last owner", func(c context.Context, s *Store, f faultData) error {
+			if err := s.RemoveHouseholdMember(c, f.household, f.admin); !errors.Is(err, store.ErrLastOwner) {
+				return err
+			}
+			return nil
+		}},
+		{"SetHouseholdMemberOwner on", func(c context.Context, s *Store, f faultData) error {
+			return s.SetHouseholdMemberOwner(c, f.household, f.user, true)
+		}},
+		{"SetHouseholdMemberOwner off", func(c context.Context, s *Store, f faultData) error {
+			return s.SetHouseholdMemberOwner(c, f.household, f.user, false)
+		}},
+		{"GetHouseholdMember", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.GetHouseholdMember(c, f.household, f.user))
+		}},
+		{"ListHouseholdMembers", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListHouseholdMembers(c, f.household))
+		}},
+		{"ListUserHouseholdMemberships", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListUserHouseholdMemberships(c, f.user))
+		}},
 		{"DeleteUser who is a candidate and took part in a move", func(c context.Context, s *Store, f faultData) error {
 			return s.DeleteUser(c, f.user)
 		}},

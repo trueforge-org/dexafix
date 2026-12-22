@@ -1,0 +1,330 @@
+// Package bridgefirmware is the yow-firmware worker: it downloads a stock firmware image of a scale
+// from Withings, so that the server can keep it. It flashes and patches nothing. The image is the one
+// a recipe pins, the one Withings offers a real scale (the worker logs in as that scale, over
+// verified HTTPS, and only reads), or the one at an address an administrator pasted.
+//
+// It talks to two hosts only, follows no redirect and has no database. A scale's secret in a job is
+// used for that job only and is never logged or put in an error. The backend checks the result again.
+package bridgefirmware
+
+import (
+	"context"
+	"crypto/sha1" // #nosec G505 -- the hash Withings names its offer by; nothing is stored with it
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
+	"github.com/trueforge-org/dexafix/pkg/shared/netguard"
+	"github.com/trueforge-org/dexafix/pkg/workers/runner"
+	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+)
+
+// origin is where a lookup logs in.
+const origin = "https://scalews.withings.net"
+
+const (
+	// maxReply bounds each reply of the login.
+	maxReply = 1 << 20
+	// maxToken bounds the one-time code and the session id.
+	maxToken = 31
+)
+
+// timeout limits each request, and closeTimeout ending the session (variables so that tests can
+// shorten them).
+var (
+	timeout      = 60 * time.Second
+	closeTimeout = 5 * time.Second
+)
+
+// pinFor gives the pins of a model (a variable so that tests can pin an image of their own).
+var pinFor = yowprofile.FirmwareFor
+
+var (
+	errAddress     = errors.New("refusing to connect to another address than Withings")
+	errUnreachable = errors.New("could not reach Withings")
+	errTooLarge    = errors.New("the reply of Withings is too large")
+	errCertificate = errors.New("Withings asks for a certificate that only the scale has; give the firmware address instead")
+)
+
+// Worker runs the yow.firmware jobs.
+type Worker struct{ http *http.Client }
+
+// New returns a worker. A nil client is netguard.OutsideClient, which refuses private and metadata
+// addresses. Whatever the client, the worker sends to the two hosts of Withings only, follows no
+// redirect, keeps no cookies and limits each request in time.
+func New(client *http.Client) *Worker {
+	if client == nil {
+		client = netguard.OutsideClient(timeout)
+	}
+	c := *client
+	next := c.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	c.Transport = allowed{next}
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.Timeout, c.Jar = timeout, nil
+	return &Worker{http: &c}
+}
+
+// allowed is the allow-list of scheme and host.
+type allowed struct{ next http.RoundTripper }
+
+func (a allowed) RoundTrip(r *http.Request) (*http.Response, error) {
+	switch r.URL.Scheme + "://" + r.URL.Host {
+	case origin, "https://" + bridgeapi.FirmwareHost, "http://" + bridgeapi.FirmwareHost:
+		return a.next.RoundTrip(r)
+	}
+	return nil, errAddress
+}
+
+// Handlers returns the handler of the kind, for runner.Runner.Handle.
+func (w *Worker) Handlers() map[string]runner.Handler {
+	return map[string]runner.Handler{
+		bridgeapi.KindFirmware: func(ctx context.Context, job *runner.Job) (any, error) {
+			var p bridgeapi.FirmwarePayload
+			if err := json.Unmarshal(job.Payload, &p); err != nil {
+				return nil, runner.Permanent(errors.New("unreadable job"))
+			}
+			res, err := w.run(ctx, p)
+			if ctx.Err() != nil {
+				return nil, ctx.Err() // a cancelled job is not a failed one
+			}
+			if err != nil {
+				return nil, err
+			}
+			return res, nil
+		},
+	}
+}
+
+func (w *Worker) run(ctx context.Context, p bridgeapi.FirmwarePayload) (bridgeapi.FirmwareResult, error) {
+	var none bridgeapi.FirmwareResult
+	res := bridgeapi.FirmwareResult{Offered: true, Model: p.Model}
+	switch p.Mode {
+	case bridgeapi.FirmwarePinned:
+		pin, ok := pinFor(p.Model)
+		if !ok {
+			return none, runner.Permanent(errors.New("there is no pinned firmware for this model"))
+		}
+		u := must.Value(bridgeapi.ParseFirmwareURL(pin.StockURL, "http")) // a test holds the pins to the recipes
+		image, source, err := w.download(ctx, u, true, pin.Stock.Size)
+		if err != nil {
+			return none, err
+		}
+		if len(image) != pin.Stock.Size || sum256(image) != pin.Stock.SHA256 {
+			return none, runner.Permanent(errors.New("the downloaded firmware is not the pinned one"))
+		}
+		res.Model, res.Version, res.Verified = pin.Model, pin.Stock.Version, bridgeapi.VerifiedPinned
+		return filled(res, image, source), nil
+
+	case bridgeapi.FirmwareLookup:
+		if p.Identity == nil || p.Identity.Valid() != nil {
+			return none, runner.Permanent(errors.New("invalid scale identity or firmware lookup values"))
+		}
+		address, hash, offered, err := w.lookup(ctx, *p.Identity)
+		if err != nil {
+			return none, err
+		}
+		if !offered {
+			return bridgeapi.FirmwareResult{Model: p.Model}, nil
+		}
+		u, err := bridgeapi.ParseFirmwareURL(address, "http", "https")
+		if err != nil {
+			return none, runner.Permanent(err)
+		}
+		image, source, err := w.download(ctx, u, true, bridgeapi.MaxFirmwareBytes)
+		if err != nil {
+			return none, err
+		}
+		got := sha1.Sum(image) // #nosec G401
+		if hex.EncodeToString(got[:]) != hash {
+			return none, runner.Permanent(errors.New("the downloaded firmware does not match the hash of Withings"))
+		}
+		res.Verified = bridgeapi.VerifiedSHA1
+		return filled(res, image, source), nil
+
+	case bridgeapi.FirmwareURL:
+		u, err := bridgeapi.ParseFirmwareURL(p.URL, "https")
+		if err != nil {
+			return none, runner.Permanent(err)
+		}
+		image, source, err := w.download(ctx, u, false, bridgeapi.MaxFirmwareBytes)
+		if err != nil {
+			return none, err
+		}
+		res.Verified = bridgeapi.VerifiedNone
+		return filled(res, image, source), nil
+	}
+	return none, runner.Permanent(errors.New("unknown way to fetch firmware"))
+}
+
+func sum256(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+func filled(res bridgeapi.FirmwareResult, image []byte, source string) bridgeapi.FirmwareResult {
+	res.Image, res.Size, res.SHA256, res.SourceURL = image, len(image), sum256(image), source
+	return res
+}
+
+// download gets the image at u, at most limit bytes, and says from which address. HTTPS is tried
+// first; plain HTTP only when the hash is known beforehand, so that the caller can check the bytes.
+func (w *Worker) download(ctx context.Context, u *url.URL, hashKnown bool, limit int) ([]byte, string, error) {
+	target := *u
+	target.Scheme = "https"
+	image, err := w.get(ctx, target.String(), limit)
+	if err != nil && hashKnown && !errors.Is(err, errTooLarge) && ctx.Err() == nil {
+		target.Scheme = "http"
+		image, err = w.get(ctx, target.String(), limit)
+	}
+	return image, target.String(), err
+}
+
+// get downloads one address. No error repeats the address or anything of the reply.
+func (w *Worker) get(ctx context.Context, address string, limit int) ([]byte, error) {
+	req := must.Value(http.NewRequestWithContext(ctx, http.MethodGet, address, nil)) // address comes from a parsed URL
+	resp, err := w.http.Do(req)
+	if err != nil {
+		return nil, runner.Retryable(errUnreachable, 0)
+	}
+	defer resp.Body.Close()
+	return readReply(resp, "the firmware download", limit)
+}
+
+// readReply checks the status of a reply and reads its body, at most limit bytes.
+func readReply(resp *http.Response, what string, limit int) ([]byte, error) {
+	if resp.StatusCode != http.StatusOK {
+		err := fmt.Errorf("Withings answered %s with HTTP %d", what, resp.StatusCode)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+			seconds, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+			return nil, runner.Retryable(err, time.Duration(max(seconds, 0))*time.Second)
+		}
+		return nil, runner.Permanent(err)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	if err != nil {
+		return nil, runner.Retryable(errUnreachable, 0)
+	}
+	if len(data) > limit {
+		return nil, runner.Permanent(errTooLarge)
+	}
+	return data, nil
+}
+
+// lookup logs in to Withings as the scale and reads the firmware offer of the session reply. It keeps
+// nothing else of the reply.
+//
+// yow:mirror server/ts/withings_protocol.ts#lookupWithingsFirmware
+func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity) (address, sha string, offered bool, err error) {
+	hexMAC, _ := yowprofile.CanonicalMAC(id.MAC) // checked by Valid
+	hexMAC = strings.ToLower(hexMAC)
+	mac := strings.Join([]string{hexMAC[0:2], hexMAC[2:4], hexMAC[4:6], hexMAC[6:8], hexMAC[8:10], hexMAC[10:12]}, ":")
+
+	var challenge struct {
+		Once string `json:"once"`
+	}
+	if err := w.call(ctx, id, "once", url.Values{"action": {"get"}}, &challenge); err != nil {
+		return "", "", false, err
+	}
+	if challenge.Once == "" || len(challenge.Once) > maxToken {
+		return "", "", false, runner.Permanent(errors.New("the challenge of Withings is invalid"))
+	}
+	var session struct {
+		SessionID string `json:"sessionid"`
+		SYP       struct {
+			BLC  *string `json:"blc"`
+			SHA1 *string `json:"sha1"`
+		} `json:"syp"`
+	}
+	if err := w.call(ctx, id, "session", url.Values{
+		"action": {"new"}, "auth": {mac}, "hash": {sum256([]byte(mac + ":" + id.Secret + ":" + challenge.Once))},
+		"mfgid": {strconv.Itoa(id.ManufacturerID)}, "currentfw": {strconv.Itoa(id.CurrentFirmware)}, "batterylvl": {"100"},
+		"duration": {"300"}, "wstarget": {"1"}, "enrich": {"t"}, "trademark": {"1"}, "network": {"1"}, "hashmethod": {"sha256"},
+		"trigger": {"weather"}, "withaccids": {"1"}, "feature_mask": {"0"},
+	}, &session); err != nil {
+		return "", "", false, err
+	}
+	if session.SessionID != "" && len(session.SessionID) <= maxToken {
+		defer w.close(ctx, id, session.SessionID)
+	}
+	blc, hash := session.SYP.BLC, session.SYP.SHA1
+	if blc == nil && hash == nil {
+		return "", "", false, nil
+	}
+	if blc == nil || hash == nil {
+		return "", "", false, runner.Permanent(errors.New("Withings returned an incomplete firmware offer"))
+	}
+	if b, err := hex.DecodeString(*hash); err != nil || len(b) != sha1.Size {
+		return "", "", false, runner.Permanent(errors.New("Withings returned an incomplete firmware offer"))
+	}
+	return *blc, strings.ToLower(*hash), true, nil
+}
+
+// close ends the session at Withings. It is best effort, and also runs when the job was cancelled.
+func (w *Worker) close(ctx context.Context, id bridgeapi.FirmwareIdentity, session string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+	defer cancel()
+	_, _ = w.post(ctx, id, "session", url.Values{"action": {"delete"}, "sessionid": {session}})
+}
+
+// Withings' statuses for "too many requests".
+const (
+	statusTooMany    = 601
+	statusTooManyAPI = 2555
+)
+
+// call posts a form and decodes the body of a reply with status 0 into out.
+func (w *Worker) call(ctx context.Context, id bridgeapi.FirmwareIdentity, path string, form url.Values, out any) error {
+	doc, err := w.post(ctx, id, path, form)
+	if err != nil {
+		return err
+	}
+	var reply struct {
+		Status *int            `json:"status"`
+		Body   json.RawMessage `json:"body"`
+	}
+	if err := json.Unmarshal(doc, &reply); err != nil || reply.Status == nil {
+		return runner.Permanent(fmt.Errorf("Withings returned unreadable data for %s", path))
+	}
+	if *reply.Status == statusTooMany || *reply.Status == statusTooManyAPI {
+		return runner.Retryable(errors.New("Withings is busy"), 0)
+	}
+	if *reply.Status != 0 {
+		return runner.Permanent(fmt.Errorf("Withings refused %s (status %d); if this model needs the certificate inside the scale, give the firmware address instead", path, *reply.Status))
+	}
+	if err := json.Unmarshal(reply.Body, out); err != nil {
+		return runner.Permanent(fmt.Errorf("the %s reply of Withings has an unexpected form", path))
+	}
+	return nil
+}
+
+// post sends one form to Withings and returns the reply. No error holds anything of the request or
+// the reply.
+func (w *Worker) post(ctx context.Context, id bridgeapi.FirmwareIdentity, path string, form url.Values) ([]byte, error) {
+	target := origin + "/" + path + "?" + url.Values{"appliver": {strconv.Itoa(id.CurrentFirmware)}, "appname": {id.ModelCode}, "apppfm": {"device"}}.Encode()
+	req := must.Value(http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))) // a fixed address
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cache-Control", "no-store")
+	resp, err := w.http.Do(req)
+	if err != nil {
+		// A TLS alert about a certificate comes from the server: it wants one from us.
+		if s := err.Error(); strings.Contains(s, "remote error: tls:") && strings.Contains(s, "certificate") {
+			return nil, runner.Permanent(errCertificate)
+		}
+		return nil, runner.Retryable(errUnreachable, 0)
+	}
+	defer resp.Body.Close()
+	return readReply(resp, path, maxReply)
+}

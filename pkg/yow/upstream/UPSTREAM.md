@@ -26,6 +26,18 @@ A file copied unchanged elsewhere, as a test fixture:
 
 - `contracts/withings/ws30-baseline.sanitized.json` (in `../../withings/capturecheck/testdata/`)
 
+Files of which some fields are copied: the pins of the firmware recipes (versions, sizes, SHA-256
+and the stock address), in `../profile/firmware.go` and, for its test, in
+`../profile/testdata/firmware-pins.json`. The patch data is not copied:
+
+- `bridge/src/yow_bridge/firmware/recipes/WBS02.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS03.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS04.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS05.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS05S.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS06.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS13.json`
+
 Files whose code Go or JavaScript translates. Each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text:
 
@@ -40,5 +52,5 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
 
 ## Updating
 
-Change `Commit`, replace the files under `data/`, and read the diff of every mirrored function named
+Change `Commit`, replace the files under `data/` and the pins taken from the recipes, and read the diff of every mirrored function named
 in `mirror.go`. See `docs/developer/12-yow-design.md`, section 16.5.

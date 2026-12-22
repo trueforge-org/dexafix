@@ -67,7 +67,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	// The body domain goes along when both stores have it; a store opened WithoutBody has none.
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil),
-		(*sharedDeviceRow)(nil), (*deviceMemberRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil)}
+		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*deviceMemberRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil)}
 	if withBody {
 		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil), (*unattributedRow)(nil))
 	}
@@ -177,7 +177,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 		}
 		if dst.driver == DriverPostgres {
 			// Explicit ids do not advance the serial sequences; align them so new inserts do not collide.
-			seqTables := []string{"access_tokens", "audit_log", "shared_devices", "relay_messages", "device_notices", "device_moves"} // users have random ids, no sequence
+			seqTables := []string{"access_tokens", "audit_log", "households", "shared_devices", "relay_messages", "device_notices", "device_moves"} // users have random ids, no sequence
 			if withBody {
 				seqTables = append(seqTables, "dexa_scans", "scale_readings", "measurements", "devices", "series", "unattributed_readings")
 			}
@@ -226,8 +226,15 @@ func copyTable[T any](ctx context.Context, src bun.IDB, tx bun.Tx, orderBy strin
 	}
 }
 
-// copySharedDevices copies the shared devices and what hangs on them, the devices first.
+// copySharedDevices copies the households, the shared devices and what hangs on them, in the order
+// of their references.
 func copySharedDevices(ctx context.Context, src bun.IDB, tx bun.Tx) error {
+	if _, err := copyTable[householdRow](ctx, src, tx, "id", nil, false); err != nil {
+		return fmt.Errorf("households: %w", err)
+	}
+	if _, err := copyTable[householdMemberRow](ctx, src, tx, "household_id, user_id", nil, false); err != nil {
+		return fmt.Errorf("household_members: %w", err)
+	}
 	if _, err := copyTable[sharedDeviceRow](ctx, src, tx, "id", nil, false); err != nil {
 		return fmt.Errorf("shared_devices: %w", err)
 	}

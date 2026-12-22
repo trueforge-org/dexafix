@@ -1,6 +1,28 @@
 -- +goose Up
 -- Devices shared by a household (a scale, for now), who may use them, and the readings that wait for
 -- an owner. Nothing here knows what kind of device it is beyond the kind's name.
+-- A household: users (owners and members) who share devices. The name is plain, like a device label;
+-- created_by is a plain number.
+CREATE TABLE households (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_by BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE household_members (
+  household_id BIGINT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  owner BOOLEAN NOT NULL DEFAULT FALSE,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'active', 'declined')),
+  invited_by BIGINT,
+  invited_at TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ,
+  PRIMARY KEY (household_id, user_id)
+);
+CREATE INDEX idx_household_members_user ON household_members(user_id);
+
 CREATE TABLE shared_devices (
   id BIGSERIAL PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -10,8 +32,10 @@ CREATE TABLE shared_devices (
   battery_level INTEGER,
   last_seen_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL
+  updated_at TIMESTAMPTZ NOT NULL,
+  household_id BIGINT REFERENCES households(id) ON DELETE SET NULL
 );
+CREATE INDEX idx_shared_devices_household ON shared_devices(household_id);
 
 CREATE TABLE device_members (
   device_id BIGINT NOT NULL REFERENCES shared_devices(id) ON DELETE CASCADE,
@@ -52,7 +76,8 @@ CREATE INDEX idx_relay_messages_created ON relay_messages(created_at);
 CREATE TABLE device_notices (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  device_id BIGINT NOT NULL REFERENCES shared_devices(id) ON DELETE CASCADE,
+  device_id BIGINT REFERENCES shared_devices(id) ON DELETE CASCADE,
+  household_id BIGINT REFERENCES households(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   text TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL,
@@ -82,3 +107,5 @@ DROP TABLE relay_messages;
 DROP TABLE unattributed_refs;
 DROP TABLE device_members;
 DROP TABLE shared_devices;
+DROP TABLE household_members;
+DROP TABLE households;

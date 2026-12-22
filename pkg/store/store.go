@@ -28,6 +28,13 @@ var (
 	ErrLastOwner = errors.New("cannot remove the last owner of the device")
 	// ErrDeviceFull refuses an acceptance when the device has MaxActiveDeviceMembers already.
 	ErrDeviceFull = errors.New("the device has no room for another member")
+	// ErrHouseholdFull refuses a member when the household has MaxHouseholdMembers already.
+	ErrHouseholdFull = errors.New("the household has no room for another member")
+	// ErrHouseholdDevicesFull refuses a device when the household has MaxHouseholdDevices already.
+	ErrHouseholdDevicesFull = errors.New("the household has no room for another device")
+	// ErrTooManyInvites refuses an invitation when the household has MaxPendingHouseholdInvites
+	// unanswered ones.
+	ErrTooManyInvites = errors.New("the household has too many unanswered invitations")
 	// ErrLeaseLost: the worker no longer holds the job (the lease ran out and the job was handed
 	// on, canceled or finished). It must stop working on it.
 	ErrLeaseLost = errors.New("lease lost")
@@ -110,6 +117,13 @@ const MaxUnattributedPerScale = 500
 
 // MaxActiveDeviceMembers is the most members of a device that can accept an invitation.
 const MaxActiveDeviceMembers = 8
+
+// The limits of a household: active members, devices and unanswered invitations.
+const (
+	MaxHouseholdMembers        = 8
+	MaxHouseholdDevices        = 8
+	MaxPendingHouseholdInvites = 20
+)
 
 // DeclinedInviteCooldown is how long after declining an invitation a user cannot be invited to the
 // same device again.
@@ -466,6 +480,37 @@ type Store interface {
 	GetDeviceMember(ctx context.Context, deviceID, userID int64) (models.DeviceMember, error)
 	ListDeviceMembers(ctx context.Context, deviceID int64) ([]models.DeviceMember, error)
 	ListUserMemberships(ctx context.Context, userID int64) ([]models.DeviceMember, error)
+	// Households: users who share devices. The changes of one household's members and devices are
+	// serialised on its row. A member change that would take the household's last active owner away
+	// is ErrLastOwner; only DeleteUser can leave a household without one, and a household without
+	// active members is removed, its devices unbound and disabled.
+
+	// CreateHousehold makes a household (name and CreatedBy of h) with ownerID as its first, active,
+	// owner.
+	CreateHousehold(ctx context.Context, h models.Household, ownerID int64) (models.Household, error)
+	GetHousehold(ctx context.Context, id int64) (models.Household, error)
+	ListHouseholds(ctx context.Context) ([]models.Household, error)
+	RenameHousehold(ctx context.Context, id int64, name string) error
+	// DeleteHousehold removes the household with its members and notices. Devices still bound to it
+	// are unbound and disabled; a caller that wants them gone deletes them first.
+	DeleteHousehold(ctx context.Context, id int64) error
+	// InviteHouseholdMember adds a pending (or, for an administrator, active) member; one who is
+	// pending or active, or declined within DeclinedInviteCooldown, is ErrExists.
+	InviteHouseholdMember(ctx context.Context, m models.HouseholdMember) error
+	AcceptHouseholdInvite(ctx context.Context, householdID, userID int64) error
+	DeclineHouseholdInvite(ctx context.Context, householdID, userID int64) error
+	CancelHouseholdInvite(ctx context.Context, householdID, userID int64) error
+	PurgeHouseholdInvites(ctx context.Context, before time.Time) (int64, error)
+	RemoveHouseholdMember(ctx context.Context, householdID, userID int64) error
+	SetHouseholdMemberOwner(ctx context.Context, householdID, userID int64, owner bool) error
+	GetHouseholdMember(ctx context.Context, householdID, userID int64) (models.HouseholdMember, error)
+	ListHouseholdMembers(ctx context.Context, householdID int64) ([]models.HouseholdMember, error)
+	ListUserHouseholdMemberships(ctx context.Context, userID int64) ([]models.HouseholdMember, error)
+	ListHouseholdDevices(ctx context.Context, householdID int64) ([]models.SharedDevice, error)
+	// BindSharedDevice puts an unbound device in a household. A bound one is ErrExists: a device
+	// never changes household.
+	BindSharedDevice(ctx context.Context, deviceID, householdID int64) error
+
 	// Pointers to the groups the body service holds for a device because nobody owns them yet. The id
 	// is the body service's; the candidates are sealed.
 	AddUnattributedRef(ctx context.Context, ref models.UnattributedRef) error

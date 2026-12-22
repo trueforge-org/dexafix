@@ -26,7 +26,11 @@ func TestTheCombinedServerRunsTheGatewayThroughTheInProcessDoor(t *testing.T) {
 	if status == 0 {
 		t.Fatal("no answer from the gateway")
 	}
-	if _, err := srv.StartYow(context.Background(), "not an address", "", "v"); err == nil {
+	// StartYow sets the gateway's secret, so a second call needs its own server: the first gateway
+	// is serving and reads it.
+	other, _ := newApp(t)
+	t.Cleanup(other.Close)
+	if _, err := other.StartYow(context.Background(), "not an address", "", "v"); err == nil {
 		t.Fatal("a bad address was accepted")
 	}
 }
