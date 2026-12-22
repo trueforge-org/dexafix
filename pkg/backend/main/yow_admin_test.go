@@ -101,6 +101,13 @@ func (y faultYow) DeleteDeviceSessions(ctx context.Context, id int64) error {
 	return y.YOWStore.DeleteDeviceSessions(ctx, id)
 }
 
+func (y faultYow) UpdateSlots(ctx context.Context, id int64, change func([]yowstore.Slot) ([]yowstore.Slot, error)) error {
+	if err := y.f.hit("UpdateSlots"); err != nil {
+		return err
+	}
+	return y.YOWStore.UpdateSlots(ctx, id, change)
+}
+
 func (y faultYow) ReplaceSlots(ctx context.Context, id int64, s []yowstore.Slot) error {
 	if err := y.f.hit("ReplaceSlots"); err != nil {
 		return err

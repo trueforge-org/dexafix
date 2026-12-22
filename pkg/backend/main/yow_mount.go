@@ -432,12 +432,25 @@ func (y yowDevices) newSlot(deviceID int64, u models.User, others []yowstore.Slo
 	return yowstore.Slot{DeviceID: deviceID, YOWUserID: n, UserID: u.ID, ShortName: shortName(u, names)}
 }
 
-func (y yowDevices) store(ctx context.Context, deviceID int64, slots []yowstore.Slot) error {
-	if err := y.s.yow.stores.ReplaceSlots(ctx, deviceID, slots); err != nil {
+// update changes the slots of a device in one step of the YOW store.
+func (y yowDevices) update(ctx context.Context, deviceID int64, change func([]yowstore.Slot) ([]yowstore.Slot, error)) error {
+	if err := y.s.yow.stores.UpdateSlots(ctx, deviceID, change); err != nil {
 		return err
 	}
 	y.s.yow.svc.InvalidateRoster(deviceID)
 	return nil
+}
+
+func hasSlot(slots []yowstore.Slot, userID int64) int {
+	return slices.IndexFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == userID })
+}
+
+// referenceFor is the recognition weight a new slot of u starts with. It is read before the slots
+// are changed: nothing may wait for the body service inside that transaction.
+func (y yowDevices) referenceFor(ctx context.Context, u models.User) string {
+	sl := yowstore.Slot{UserID: u.ID}
+	y.withReference(ctx, &sl)
+	return sl.Reference
 }
 
 func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User) error {
@@ -446,21 +459,28 @@ func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User
 		return err
 	}
 	y.s.yow.svc.InvalidateRoster(deviceID) // the member is on the roster from now
-	if len(slots) >= yowstore.MaxSlots || slices.ContainsFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == u.ID }) {
+	if len(slots) >= yowstore.MaxSlots || hasSlot(slots, u.ID) >= 0 {
 		return nil
 	}
-	sl := y.newSlot(deviceID, u, slots)
-	y.withReference(ctx, &sl)
-	return y.store(ctx, deviceID, append(slots, sl))
+	reference := y.referenceFor(ctx, u)
+	return y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
+		if len(slots) >= yowstore.MaxSlots || hasSlot(slots, u.ID) >= 0 {
+			return slots, nil
+		}
+		sl := y.newSlot(deviceID, u, slots)
+		sl.Reference = reference
+		return append(slots, sl), nil
+	})
 }
 
 func (y yowDevices) RemoveMember(ctx context.Context, deviceID, userID int64) error {
-	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
-	if err != nil {
-		return err
-	}
-	return y.store(ctx, deviceID, slices.DeleteFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == userID }))
+	return y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
+		return slices.DeleteFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == userID }), nil
+	})
 }
+
+// errSlotRefused stops a change of slots that has a message for the person.
+var errSlotRefused = errors.New("the slot is refused")
 
 func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, in deviceSlot) (string, error) {
 	sc, err := y.s.yow.stores.ScaleByDevice(ctx, deviceID)
@@ -471,29 +491,42 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 	if err != nil {
 		return "", err
 	}
-	i := slices.IndexFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == u.ID })
-	if i < 0 {
-		if len(slots) >= yowstore.MaxSlots {
-			return "A scale has room for at most 8 people.", nil
-		}
-		sl := y.newSlot(deviceID, u, slots)
-		y.withReference(ctx, &sl)
-		slots, i = append(slots, sl), len(slots)
-	}
-	slots[i].ShortName, slots[i].Screens = in.ShortName, in.Screens
-	all := make([]scalebackend.SlotInput, len(slots))
-	for k, sl := range slots {
-		all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens}
+	var reference string
+	if hasSlot(slots, u.ID) < 0 {
+		reference = y.referenceFor(ctx, u)
 	}
 	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
-	checked, err := scalebackend.CheckSlots(model, deviceID, all)
-	if err != nil {
-		return err.Error(), nil
+	var refusal string
+	err = y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
+		i := hasSlot(slots, u.ID)
+		if i < 0 {
+			if len(slots) >= yowstore.MaxSlots {
+				refusal = "A scale has room for at most 8 people."
+				return nil, errSlotRefused
+			}
+			sl := y.newSlot(deviceID, u, slots)
+			sl.Reference = reference
+			slots, i = append(slots, sl), len(slots)
+		}
+		slots[i].ShortName, slots[i].Screens = in.ShortName, in.Screens
+		all := make([]scalebackend.SlotInput, len(slots))
+		for k, sl := range slots {
+			all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens}
+		}
+		checked, err := scalebackend.CheckSlots(model, deviceID, all)
+		if err != nil {
+			refusal = err.Error()
+			return nil, errSlotRefused
+		}
+		for k := range checked {
+			checked[k].Reference = slots[k].Reference
+		}
+		return checked, nil
+	})
+	if errors.Is(err, errSlotRefused) {
+		return refusal, nil
 	}
-	for k := range checked {
-		checked[k].Reference = slots[k].Reference
-	}
-	return "", y.store(ctx, deviceID, checked)
+	return "", err
 }
 
 func (y yowDevices) ReadingsChanged(ctx context.Context, userIDs ...int64) {

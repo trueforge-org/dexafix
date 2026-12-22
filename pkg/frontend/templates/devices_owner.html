@@ -28,6 +28,11 @@
     <p class="help">They have to accept before they are a member. The owners of a scale can see and move the readings taken on it.</p>
     <div class="form-actions"><button type="submit">Invite</button></div>
   </form>
+  <form method="post" action="{{$base}}/members" class="stack">
+    <input type="hidden" name="change" value="cancel">
+    <label>Withdraw the invitation of <input type="text" name="login" maxlength="254" required autocomplete="off" placeholder="User name or e-mail address"></label>
+    <div class="form-actions"><button class="secondary" type="submit">Withdraw invitation</button></div>
+  </form>
 </section>
 
 <section class="card flush" id="readings">
@@ -56,7 +61,7 @@
   </nav>{{end}}
 </section>
 
-{{if .Unassigned}}<section class="card flush" id="unassigned">
+{{if or .Unassigned .Waiting.Paged}}<section class="card flush" id="unassigned">
   <div class="card-head"><h2>Unassigned weigh-ins</h2></div>
   <div class="scroll"><table>
     <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Assign to</th></tr></thead>
@@ -68,6 +73,10 @@
       </form></td>
     </tr>{{end}}</tbody>
   </table></div>
+  {{if or .Waiting.Next .Waiting.Paged}}<nav class="pager" aria-label="Pages of unassigned weigh-ins">
+    {{if .Waiting.Paged}}<a href="{{$base}}">Newest weigh-ins</a>{{end}}
+    {{if .Waiting.Next}}<a href="{{$base}}?waiting={{.Waiting.Next}}#unassigned">Older weigh-ins</a>{{end}}
+  </nav>{{end}}
 </section>{{end}}
 {{end}}
 {{end}}

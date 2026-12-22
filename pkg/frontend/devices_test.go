@@ -256,3 +256,22 @@ func TestReadingsOfAYowScaleAreNamedSo(t *testing.T) {
 		t.Fatal(sourceName("yow"))
 	}
 }
+
+func TestTheOwnersPageWithdrawsInvitationsAndPagesWeighIns(t *testing.T) {
+	fs := newFaultStack(t)
+	var sent []string
+	body := strings.Replace(ownerScaleJSON, `"next":"cur sor",`, `"waiting_next":"w 1",`, 1)
+	fs.fail(recording(&sent, 200, body), "GET", "/users/1/devices/scales/1")
+	res := fs.get("/u/1/scales/1")
+	contains(t, res.body, "Withdraw invitation", `value="cancel"`, "Older weigh-ins", `?waiting=w%201#unassigned`)
+	res = fs.get("/u/1/scales/1?waiting=abc")
+	contains(t, res.body, "Newest weigh-ins")
+	if last := sent[len(sent)-1]; !strings.Contains(last, "waiting=abc") {
+		t.Errorf("sent %q", last)
+	}
+	fs.fail(recording(&sent, 200, `{"message":"done"}`), "POST", "/users/1/devices/scales/1/members")
+	fs.post("/u/1/scales/1/members", url.Values{"change": {"cancel"}, "login": {" pat "}})
+	if last := sent[len(sent)-1]; !strings.Contains(last, `{"cancel":"pat"}`) {
+		t.Errorf("sent %q", last)
+	}
+}

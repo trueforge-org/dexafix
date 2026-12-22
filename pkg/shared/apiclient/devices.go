@@ -98,6 +98,8 @@ type OwnerDeviceView struct {
 	Readings   []DeviceOwnerReading `json:"readings"`
 	Next       string               `json:"next,omitempty"`
 	Unassigned []DeviceWeighIn      `json:"unassigned"`
+	// WaitingNext asks for the older unassigned weigh-ins.
+	WaitingNext string `json:"waiting_next,omitempty"`
 }
 
 // DeviceResult answers a change. Refused says that nothing (or not everything) was done, and Message
@@ -147,10 +149,11 @@ type DeviceOwnerForm struct {
 	Owner  bool  `json:"owner"`
 }
 
-// DeviceMembersForm is one change of the members: exactly one field is set. Invite is a username or
-// an e-mail address.
+// DeviceMembersForm is one change of the members: exactly one field is set. Invite and Cancel (which
+// withdraws an invitation) are a username or an e-mail address.
 type DeviceMembersForm struct {
 	Invite string           `json:"invite,omitempty"`
+	Cancel string           `json:"cancel,omitempty"`
 	Remove int64            `json:"remove,omitempty"`
 	Slot   *DeviceSlotForm  `json:"slot,omitempty"`
 	Owner  *DeviceOwnerForm `json:"owner,omitempty"`
@@ -202,12 +205,20 @@ func (c *Client) DeviceLeave(ctx context.Context, userID, deviceID int64) (Devic
 	return c.deviceDo(ctx, ownedDevicePath(userID, deviceID, "/leave"), nil)
 }
 
-// OwnerDevice is the owner's view of a device. before is the Next of the page before, or empty.
-func (c *Client) OwnerDevice(ctx context.Context, userID, deviceID int64, before string) (OwnerDeviceView, error) {
+// OwnerDevice is the owner's view of a device. before is the Next of the page before and waiting the
+// WaitingNext, or empty.
+func (c *Client) OwnerDevice(ctx context.Context, userID, deviceID int64, before, waiting string) (OwnerDeviceView, error) {
 	var out OwnerDeviceView
-	tail := ""
+	q := url.Values{}
 	if before != "" {
-		tail = "?before=" + url.QueryEscape(before)
+		q.Set("before", before)
+	}
+	if waiting != "" {
+		q.Set("waiting", waiting)
+	}
+	tail := ""
+	if len(q) > 0 {
+		tail = "?" + q.Encode()
 	}
 	err := c.Get(ctx, ownedDevicePath(userID, deviceID, tail), &out)
 	return out, err

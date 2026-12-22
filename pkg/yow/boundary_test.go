@@ -11,7 +11,7 @@ const module = "github.com/trueforge-org/dexafix/"
 // mountFiles is the allow-list of packages outside pkg/yow that may import it: the mount files of
 // design section 16.3, and the manual simulator command tools/yowsim (design section 23). Add a
 // package here with its mount file.
-var mountFiles = map[string]bool{"tools/yowsim": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true}
+var mountFiles = map[string]bool{"tools/yowsim": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
 
 func list(t *testing.T, format string, args ...string) string {
 	t.Helper()
@@ -118,6 +118,30 @@ func TestTheGenericGatewayKnowsNothingOfYOW(t *testing.T) {
 	for _, d := range strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/gateway")) {
 		if strings.HasPrefix(d, module+"pkg/yow") {
 			t.Errorf("pkg/gateway depends on %s", d)
+		}
+	}
+}
+
+// The capture worker follows the worker rules (design section 16.1): no backend, frontend, store or
+// database library. Its checks are pure and may be imported by the backend, which must not import the
+// worker itself.
+func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
+	forbidden := []string{module + "pkg/backend", module + "pkg/store", module + "pkg/frontend", module + "pkg/app", module + "pkg/mailer",
+		"github.com/uptrace/bun", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/pressly/goose", "database/sql"}
+	for pkg, more := range map[string][]string{
+		"pkg/yow/scale/capture":      nil,
+		"pkg/yow/scale/capturecheck": {module + "pkg/workers", module + "pkg/yow/scale/capture"},
+	} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
+		}
+		for _, d := range deps {
+			for _, f := range append(more, forbidden...) {
+				if d == f || (f != module+"pkg/yow/scale/capture" && strings.HasPrefix(d, f+"/")) {
+					t.Errorf("%s depends on %s", pkg, d)
+				}
+			}
 		}
 	}
 }

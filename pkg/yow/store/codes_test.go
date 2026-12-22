@@ -99,3 +99,52 @@ func TestConcurrentIssuingKeepsTheCapOnPostgreSQL(t *testing.T) {
 		t.Fatal("no error without the table")
 	}
 }
+
+// Needs DEXAFIX_TEST_POSTGRES_DSN: there changes of one scale's slots wait for each other's row lock.
+func TestSlotsChangedAtOnceAreAllKeptOnPostgreSQL(t *testing.T) {
+	dsn := os.Getenv("DEXAFIX_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("DEXAFIX_TEST_POSTGRES_DSN is not set")
+	}
+	admin, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	schema := fmt.Sprintf("yow_slots_%d", time.Now().UnixNano())
+	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer admin.ExecContext(ctx, "DROP SCHEMA "+schema+" CASCADE")
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	s, err := sqlstore.Open(ctx, sqlstore.DriverPostgres, u.String(), Options()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	y := NewSQL(s.DB(), s.Sealer())
+	if err := y.UpsertScale(ctx, scale(1, macA)); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range MaxSlots {
+		wg.Go(func() {
+			err := y.UpdateSlots(ctx, 1, func(old []Slot) ([]Slot, error) {
+				return append(old, Slot{DeviceID: 1, YOWUserID: i + 1, UserID: int64(i + 1)}), nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if got, err := y.ListSlots(ctx, 1); err != nil || len(got) != MaxSlots {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

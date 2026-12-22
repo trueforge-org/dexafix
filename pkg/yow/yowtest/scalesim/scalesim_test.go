@@ -211,7 +211,7 @@ func TestTheRosterAndTheClockAreChecked(t *testing.T) {
 	}{
 		{"id", WBS13, user("id", 0), nil, "not a unique positive number"},
 		{"duplicate", WBS13, func(f *fakeServer) { f.roster = append(f.roster, f.roster[0]) }, nil, "not a unique positive number"},
-		{"short name", WBS13, user("sn", "AL"), nil, "not three characters"},
+		{"short name", WBS13, user("sn", "ALEX"), nil, "not one to three characters"},
 		{"height", WBS13, user("ht", 9.0), nil, "name, height, age or sex"},
 		{"no first name", WBS13, user("fn", ""), nil, "name, height, age or sex"},
 		{"age", WBS13, user("agt", 0), nil, "name, height, age or sex"},
@@ -221,6 +221,13 @@ func TestTheRosterAndTheClockAreChecked(t *testing.T) {
 		{"no recognition weight", WBS13, func(f *fakeServer) { user("wt", 0)(f); user("cr", 0)(f) }, func(s *Scale) { s.ExpectRecognition = true }, "no user has a recognition weight"},
 		{"clock", WBS13, func(f *fakeServer) { f.clock.Advance(time.Hour) }, func(s *Scale) { s.Clock = NewFakeClock(testEpoch).Now }, "not the time of the scale's clock"},
 	}
+	t.Run("a two letter short name is one YOW allows", func(t *testing.T) {
+		rg := newRig(t, WBS13, ClientOptions{})
+		user("sn", "RT")(rg.fake)
+		if res, err := rg.scale.Session(context.Background(), rg.client); err != nil || res.Err() != nil {
+			t.Fatalf("%v / %v", err, res.Err())
+		}
+	})
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rg := newRig(t, c.model, ClientOptions{})

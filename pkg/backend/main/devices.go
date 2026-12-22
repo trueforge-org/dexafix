@@ -73,6 +73,7 @@ const (
 	auditDeviceInvited  = "device.invited"
 	auditDeviceAccept   = "device.accept"
 	auditDeviceDecline  = "device.decline"
+	auditDeviceCancel   = "device.invite_withdrawn"
 	auditDeviceLeave    = "device.leave"
 	auditDeviceRemove   = "device.remove"
 	auditDeviceOwner    = "device.owner"
@@ -89,7 +90,7 @@ func init() {
 	for k, v := range map[string]string{
 		auditDeviceInvite: "Invitation to a shared device sent", auditDeviceInvited: "Invited to a shared device",
 		auditDeviceAccept: "Invitation to a shared device accepted", auditDeviceDecline: "Invitation to a shared device declined",
-		auditDeviceLeave: "Left a shared device", auditDeviceRemove: "Removed from a shared device",
+		auditDeviceCancel: "Invitation to a shared device withdrawn", auditDeviceLeave: "Left a shared device", auditDeviceRemove: "Removed from a shared device",
 		auditDeviceOwner: "Owner role of a shared device changed", auditDeviceSlot: "Place on a shared device changed",
 		auditDeviceView: "Readings of a shared device viewed by an owner", auditDeviceMove: "Reading moved on a shared device",
 		auditDeviceReceived: "Reading moved to you on a shared device", auditDeviceAssign: "Weigh-in of a shared device assigned",

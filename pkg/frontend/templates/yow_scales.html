@@ -67,6 +67,16 @@
     <div class="form-actions"><button type="submit">Save people</button></div>
   </form>
 
+  {{if .Members}}{{$scale := .ID}}<h3>Members and owners</h3>
+  <p class="help">An owner of a scale looks after it: they see and move the readings taken on it, and invite and remove members.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">User name</th><th scope="col">Owner</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Members}}<tr>
+      <td>{{.Name}}</td><td>{{.Username}}</td><td>{{if .Owner}}Yes{{else}}No{{end}}</td>
+      <td><form method="post" action="/admin/scales/{{$scale}}/owners"><input type="hidden" name="member" value="{{.UserID}}"><input type="hidden" name="owner" value="{{if .Owner}}0{{else}}1{{end}}"><button class="link" type="submit">{{if .Owner}}Remove as owner{{else}}Make owner{{end}}</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>{{end}}
+
   <div class="form-row">
     <form method="post" action="/admin/scales/{{.ID}}/capture"><button class="secondary" type="submit">Recapture settings</button></form>
   </div>

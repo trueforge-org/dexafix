@@ -234,10 +234,28 @@ func (s *Backend) internalDeviceInviteAnswer(w http.ResponseWriter, r *http.Requ
 			by = *m.InvitedBy
 		}
 		s.audit(r, by, auditDeviceAccept, deviceDetail(id))
+		s.tellJoined(ctx, u, id)
 		deviceDone(w, "You joined the scale.")
 	default:
 		deviceRefused(w, "Unknown action.")
 	}
+}
+
+// tellJoined tells every owner of the device that someone accepted an invitation to it.
+func (s *Backend) tellJoined(ctx context.Context, u models.User, deviceID int64) {
+	d, err := s.store.GetSharedDevice(ctx, deviceID)
+	if err == nil {
+		var members map[int64]models.DeviceMember
+		if members, _, err = s.activeMembers(ctx, deviceID); err == nil {
+			for id, m := range members {
+				if m.Owner && id != u.ID {
+					s.notify(ctx, id, deviceID, auditDeviceAccept, userDisplayName(u)+" accepted the invitation to "+deviceName(d)+".")
+				}
+			}
+			return
+		}
+	}
+	log.Warn().Err(err).Int64("device", deviceID).Msg("could not tell the owners that a member joined")
 }
 
 // refOf loads an unassigned weigh-in by the id in the path.
@@ -416,23 +434,53 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 		view.Readings = append(view.Readings, apiclient.DeviceOwnerReading{ID: x.ID, UserID: x.UserID, MeasuredAt: x.MeasuredAt, WeightKg: x.WeightKg, FatRatioPct: x.FatRatioPct, MovedFrom: moved})
 	}
 	if before == "" {
-		items, _, err := s.body.c.Unattributed(ctx, ref, bodyapi.Page{})
-		if err != nil {
-			internalError(w, bodyErr(err))
+		if err := s.ownerWaiting(ctx, &view, since, r.URL.Query().Get("waiting")); err != nil {
+			internalError(w, err)
 			return
+		}
+	}
+	internalJSON(w, http.StatusOK, view)
+}
+
+// ownerWaiting adds a page of the unassigned weigh-ins of the last 90 days to the owner's view,
+// starting at the cursor, and gives a pointer to any that lost theirs.
+func (s *Backend) ownerWaiting(ctx context.Context, view *apiclient.OwnerDeviceView, since time.Time, cursor string) error {
+	refs, err := s.store.ListUnattributedRefs(ctx, view.DeviceID)
+	if err != nil {
+		return err
+	}
+	pointed := map[int64]bool{}
+	for _, ref := range refs {
+		pointed[ref.ID] = true
+	}
+	page := bodyapi.Page{Before: cursor}
+	for {
+		items, next, err := s.body.c.Unattributed(ctx, bodyapi.DeviceRef(view.DeviceID), page)
+		if err != nil {
+			return bodyErr(err)
 		}
 		for _, it := range items {
 			if !it.UntrustedTime && it.MeasuredAt.Before(since) {
 				continue
 			}
-			x := apiclient.DeviceWeighIn{ID: it.ID, DeviceID: d.ID, MeasuredAt: it.MeasuredAt}
+			if !pointed[it.ID] {
+				err := s.store.AddUnattributedRef(context.WithoutCancel(ctx), models.UnattributedRef{ID: it.ID, DeviceID: view.DeviceID, MeasuredAt: it.MeasuredAt})
+				if err != nil && !errors.Is(err, store.ErrExists) {
+					return err
+				}
+			}
+			x := apiclient.DeviceWeighIn{ID: it.ID, DeviceID: view.DeviceID, MeasuredAt: it.MeasuredAt}
 			if it.Group.Reading != nil {
 				x.WeightKg, x.FatRatioPct = it.Group.Reading.WeightKg, it.Group.Reading.FatRatioPct
 			}
 			view.Unassigned = append(view.Unassigned, x)
 		}
+		// A page of only old ones is skipped: an untrusted time may be older still.
+		if view.WaitingNext = next; len(view.Unassigned) > 0 || next == "" {
+			return nil
+		}
+		page.Before = next
 	}
-	internalJSON(w, http.StatusOK, view)
 }
 
 // ---- moving readings ----
@@ -500,28 +548,53 @@ func (s *Backend) internalDeviceMove(w http.ResponseWriter, r *http.Request, u m
 		return
 	}
 	var moved []movedReading
-	var skipped int
+	var had, gone, left int
 	var stop string
 	var failure error
 	for _, id := range in.ReadingIDs {
 		x := found[id]
-		allowed, err := s.auditCapped(r, u.ID, x.UserID, auditDeviceMove, deviceDetail(d.ID), store.AuditCap{Max: maxMovesPerDay})
+		// Somebody may have left or been removed since the batch started.
+		now, _, err := s.activeMembers(ctx, d.ID)
 		if err != nil {
 			failure = err
 			break
 		}
-		if !allowed {
+		if _, member := now[in.ToUserID]; !member {
+			stop = notAMemberMsg
+			break
+		}
+		if _, member := now[x.UserID]; !member {
+			left++
+			continue
+		}
+		event, err := s.reserveMove(r, u.ID, x.UserID, d.ID)
+		if err != nil {
+			failure = err
+			break
+		}
+		if event == 0 {
 			stop = "You can move at most " + strconv.Itoa(maxMovesPerDay) + " readings a day."
 			break
 		}
 		newID, err := s.body.c.MoveReading(ctx, bodyapi.DeviceRef(d.ID), deviceID, x.UserID, in.ToUserID, id)
 		if err != nil {
-			if err = bodyErr(err); errors.Is(err, store.ErrExists) || errors.Is(err, store.ErrNotFound) {
-				skipped++
-				continue
+			err = bodyErr(err)
+			switch {
+			case errors.Is(err, store.ErrExists):
+				had++
+			case errors.Is(err, store.ErrNotFound):
+				gone++
+			default:
+				failure = err // it may have happened: the record stays
 			}
-			failure = err
-			break
+			if failure != nil {
+				break
+			}
+			// The body service said no, so the move is not in the log and costs nothing.
+			if err := s.store.DeleteAuditEvent(context.WithoutCancel(ctx), event); err != nil {
+				log.Warn().Err(err).Int64("device", d.ID).Msg("could not take back the record of a move that did not happen")
+			}
+			continue
 		}
 		moved = append(moved, movedReading{from: x.UserID, at: x.MeasuredAt})
 		s.recordMove(context.WithoutCancel(ctx), earlier, models.DeviceMove{DeviceID: d.ID, ReadingID: newID, FromUser: x.UserID, ToUser: in.ToUserID, ByUser: u.ID}, id)
@@ -532,15 +605,31 @@ func (s *Backend) internalDeviceMove(w http.ResponseWriter, r *http.Request, u m
 		return
 	}
 	res := apiclient.DeviceResult{Done: len(moved), Message: strconv.Itoa(len(moved)) + " reading(s) moved."}
-	if skipped > 0 {
-		res.Refused = true
-		res.Message += " " + strconv.Itoa(skipped) + " could not be moved: " + alreadyHasMsg
+	for _, skipped := range []struct {
+		n   int
+		why string
+	}{{had, alreadyHasMsg}, {gone, "The reading is no longer there."}, {left, "Its owner is no longer a member of the scale."}} {
+		if skipped.n > 0 {
+			res.Refused = true
+			res.Message += " " + strconv.Itoa(skipped.n) + " could not be moved: " + skipped.why
+		}
 	}
 	if stop != "" {
 		res.Refused = true
 		res.Message += " " + stop
 	}
 	internalJSON(w, http.StatusOK, res)
+}
+
+// reserveMove records a move before it is made, so that parallel requests cannot pass the daily
+// limit together. It returns the id of the record, or 0 when the limit is reached.
+func (s *Backend) reserveMove(r *http.Request, owner, from, deviceID int64) (int64, error) {
+	e := models.AuditEvent{ActorID: &owner, TargetID: &from, Action: auditDeviceMove, Detail: deviceDetail(deviceID), IP: clientIP(r)}
+	added, err := s.store.AddAuditEventCapped(r.Context(), &e, store.AuditCap{Since: time.Now().Add(-deviceDay), Max: maxMovesPerDay})
+	if err != nil || !added {
+		return 0, err
+	}
+	return e.ID, nil
 }
 
 // recordMove keeps the history of a move. An earlier move that gave the source the reading now moved
@@ -642,7 +731,11 @@ func (s *Backend) internalDeviceSendBack(w http.ResponseWriter, r *http.Request,
 	if _, member := members[move.FromUser]; member {
 		ref.Candidates = []int64{move.FromUser} // whoever had it may claim it again
 	}
-	if err := s.store.AddUnattributedRef(done, ref); err != nil && !errors.Is(err, store.ErrExists) {
+	err = s.store.AddUnattributedRef(done, ref)
+	if errors.Is(err, store.ErrExists) { // the owner's page made the pointer a moment ago, with nobody on it
+		err = s.store.SetUnattributedCandidates(done, id, ref.ID, ref.Candidates)
+	}
+	if err != nil {
 		internalError(w, err)
 		return
 	}
@@ -672,15 +765,23 @@ func (s *Backend) internalDeviceAssign(w http.ResponseWriter, r *http.Request, u
 	if !internalDecode(w, r, &in) {
 		return
 	}
-	ref, ok := s.refOf(w, r)
+	uid, ok := pathID(w, r, "uid")
 	if !ok {
 		return
 	}
-	if ref.DeviceID != d.ID {
+	ctx := r.Context()
+	// The body service is asked, not the pointer: a weigh-in whose pointer got lost can still be
+	// assigned. It only finds a weigh-in of this device.
+	it, err := s.body.c.GetUnattributed(ctx, bodyapi.DeviceRef(d.ID), uid)
+	if err != nil {
+		internalError(w, bodyErr(err))
+		return
+	}
+	if !it.UntrustedTime && it.MeasuredAt.Before(time.Now().Add(-ownerWindow)) { // the owner does not see it either
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 		return
 	}
-	ctx := r.Context()
+	ref := models.UnattributedRef{ID: uid, DeviceID: d.ID, MeasuredAt: it.MeasuredAt}
 	members, _, err := s.activeMembers(ctx, d.ID)
 	if err != nil {
 		internalError(w, err)
@@ -724,7 +825,7 @@ func (s *Backend) internalDeviceMembers(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	n := 0
-	for _, set := range []bool{in.Invite != "", in.Remove != 0, in.Slot != nil, in.Owner != nil} {
+	for _, set := range []bool{in.Invite != "", in.Cancel != "", in.Remove != 0, in.Slot != nil, in.Owner != nil} {
 		if set {
 			n++
 		}
@@ -734,6 +835,8 @@ func (s *Backend) internalDeviceMembers(w http.ResponseWriter, r *http.Request, 
 		deviceRefused(w, "Choose one change.")
 	case in.Invite != "":
 		s.inviteMember(w, r, u, d, strings.TrimSpace(in.Invite))
+	case in.Cancel != "":
+		s.cancelInvite(w, r, d, strings.TrimSpace(in.Cancel))
 	case in.Remove != 0:
 		s.removeMember(w, r, u, d, in.Remove)
 	case in.Owner != nil:
@@ -803,6 +906,31 @@ func (s *Backend) inviteMember(w http.ResponseWriter, r *http.Request, u models.
 		return
 	}
 	deviceDone(w, inviteSent)
+}
+
+// inviteWithdrawn is the answer to every withdrawal, so that it says nothing about whether the
+// account exists or was invited.
+const inviteWithdrawn = "If that user had an invitation waiting, it was withdrawn."
+
+func (s *Backend) cancelInvite(w http.ResponseWriter, r *http.Request, d models.SharedDevice, login string) {
+	ctx := r.Context()
+	if login == "" || len(login) > maxInviteNameLength {
+		deviceRefused(w, "Enter a username or an e-mail address.")
+		return
+	}
+	x, err := s.userByLogin(ctx, login)
+	if err == nil {
+		if err = s.store.CancelDeviceInvite(ctx, d.ID, x.ID); err == nil {
+			// As for the invitation: the record names the invited, not the owner, who must not learn
+			// from their own log that the account exists.
+			s.auditAs(r, 0, x.ID, auditDeviceCancel, deviceDetail(d.ID))
+		}
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		internalError(w, err)
+		return
+	}
+	deviceDone(w, inviteWithdrawn)
 }
 
 // activeTarget refuses a user who is not an active member of the device.

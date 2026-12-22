@@ -279,7 +279,7 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 | `ctp.goff` / `ctp.dst` / `ctp.ngoff` | the scale's time zone (`yow_scales.time_zone`): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's `contracts/time/v1/vectors.json`, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone |
 | `ind` | WBS13: `{stp,fm,ws}` only. WBS06 and WBS04: captured. Others: defaults from YOW |
 | `sp.users[].id` | `device_members.yow_user_id` (a stable number per slot) |
-| `sn`, `fn`, `cs` | the slot's short name (3 letters), the user's display name, the slot's screens |
+| `sn`, `fn`, `cs` | the slot's short name (1 to 3 letters or digits, as YOW's `SHORT` rule allows; not padded), the user's display name, the slot's screens |
 | `ht`, `agt`, `sx` | the user's height, age from the birth date, sex (main store, opened in the backend) |
 | `wt`, `cr` | the latest weight with a trusted time, and that time, **from the sealed `yow_slots.reference`** (no body-service call at login; sections 17 and 18), so the scale can recognise the person. `cr` is the measurement time, not the time the profile was edited, as in `YOW:server/ts/recognition.ts` `refreshRecognitionWeight` |
 | `fm` | 3, or 131 on WBS04 |
@@ -347,8 +347,11 @@ A scale is shared by a household, and the scale itself sometimes picks the wrong
 **Rules, all checked in the api process** (golden rule 3):
 
 - **Consent first.** A slot is only `active` after the invited user accepts. The invitation says plainly that the owners of S can see and move readings taken on S. Pending slots are not sent to the scale. An admin can create active slots directly, for example for a household account managed by one person; this is audited and shown to the user.
+- **Invitations.** An owner can withdraw a pending invitation by the username or address they type; the reply is the same whether or not there was one. Pending invitations of an owner who leaves, is removed, demoted or deleted are dropped. A declined user cannot be invited again for 30 days (same neutral reply). All owners are told of an acceptance. The 8-member limit is enforced by the store for accepted and administrator-added members alike.
 - **What a move does.** It moves only readings with `Source: yow` and `Device.ExternalID` = the MAC of S. The reading and its `Measurement` group go together. Both the source and the target user must be **active members of S at the time of the move**.
 - **How a move is done in the body service.** A new body store method, `MoveScaleReading`, runs in **one transaction** and **never goes through `plan()`**: `plan()` would drop the reading when the target already has a reading of another source that day, and `Reconcile` is several separate writes. The method re-seals the row for the target user (the sealing context contains the user id and the row uid), inserts it with the same `ExternalID` (a conflict means the target already has it, and the move is refused), records `moved_from`, deletes the original and bumps both users' `data_version`. `ClaimUnattributed` works the same way. The caller presents **two** signed tokens (source and target user), both **device-bound** (below). The body service checks `device_ref` in SQL, and the device in the opened data. Both users' estimate caches are invalidated.
+- **A move that did not happen** (the target has the reading, or it is gone) is taken out of the audit log again and does not count against the daily limit; the members are checked before each reading of a batch. A failure without an answer keeps the record.
+- **Lost pointers.** The owner page recreates the pointer of an unassigned weigh-in that has none, and assigning asks the body service, not the pointer. Both apply the 90-day window.
 - **Step-up.** Moving a reading needs the owner's recent sign-in or password confirmation, the same step-up as personal access tokens.
 - **Audit.** Every move, assignment, invite, acceptance, role change and removal is written to the audit log for the owner and both affected users. The affected user sees a notice on their Scales page ("Alex moved a reading of 18 Dec, 07:12 to you").
 - **Undo.** The previous owner of a moved reading is stored with it (`moved_from`, in the body service), so an owner can move it back. The affected user can always **reject** a reading that was moved to them, which sends it back to the scale's unassigned list.
@@ -566,7 +569,7 @@ The tables are split the same way as the code (section 16).
 | | | `captured_at`, `capture_state`, `capture_error` | | |
 | `yow_slots` | YOW | `device_id`, `yow_user_id` | pk | `yow_user_id` is a stable number the scale echoes back; at most 8 per scale; a slot exists only for an **active** member |
 | | | `user_id` | foreign key to `device_members` | |
-| | | `short_name` | text | 3 letters |
+| | | `short_name` | text | 1 to 3 letters or digits |
 | | | `screens` | text | e.g. `2,1,3` |
 | | | `reference` | text | **sealed** (main key) JSON `{kg, at}`: the recognition weight `wt`/`cr` sent at login, kept here so a login needs **no body-service call**. It is a derived copy of one value and the body service stays the source of truth: it is recomputed after each reconcile, claim or move that adds or removes a trusted reading for that member, and dropped when the member leaves. It is sealed, not plain, because it is health data held outside the body layer, and not hashed, because it must be read at every login (section 18) |
 
@@ -660,7 +663,7 @@ Documentation is a deliverable in its own right, not an afterthought. Every step
 | --- | --- |
 | What a YOW scale is | In plain words: your Withings scale sends readings straight to this DexaFix, not to Withings. What changes for you, and what stays the same: the DEXA correction works exactly as for Withings readings. |
 | Before you start | Your administrator sets up the scale. You only need a slot on it. |
-| Your slot on the scale | The 3-letter short name, the screens shown, and why your height, age and sex are sent to the scale (it needs them to compute body composition). |
+| Your slot on the scale | The short name (up to 3 letters or digits), the screens shown, and why your height, age and sex are sent to the scale (it needs them to compute body composition). |
 | How the scale recognises you | Reference weight, and what happens when two people weigh about the same. |
 | Invitations and consent | What accepting means: the owners of the scale can see and move readings taken on it, and nothing else. How to leave. |
 | Scale owners | What an owner can and cannot do (the table in 6.5). Moving a reading to the right person step by step; undo; what the other person sees. |

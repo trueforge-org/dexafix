@@ -169,6 +169,10 @@ type Registry interface {
 
 	// ReplaceSlots replaces the whole set of a scale (at most MaxSlots).
 	ReplaceSlots(ctx context.Context, deviceID int64, slots []Slot) error
+	// UpdateSlots gives change the slots of a scale and stores what it returns, in one transaction
+	// that holds the scale, so that two changes cannot lose each other's. An error of change stores
+	// nothing. change must not use a store (the transaction holds a connection).
+	UpdateSlots(ctx context.Context, deviceID int64, change func([]Slot) ([]Slot, error)) error
 	ListSlots(ctx context.Context, deviceID int64) ([]Slot, error)
 	SlotsOfUser(ctx context.Context, userID int64) ([]Slot, error)
 	UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error

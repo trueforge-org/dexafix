@@ -111,6 +111,10 @@ const MaxUnattributedPerScale = 500
 // MaxActiveDeviceMembers is the most members of a device that can accept an invitation.
 const MaxActiveDeviceMembers = 8
 
+// DeclinedInviteCooldown is how long after declining an invitation a user cannot be invited to the
+// same device again.
+const DeclinedInviteCooldown = 30 * 24 * time.Hour
+
 // BodyStore is the body domain: DEXA scans and scale readings, and the per-user counter of their
 // changes. It is its own interface so that the domain can later move to a service of its own; for
 // now Store embeds it and one sqlstore.Store implements both.
@@ -382,6 +386,9 @@ type Store interface {
 	AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, cp AuditCap) (bool, error)
 	// AddAuditEvent records an event; ID and At are set.
 	AddAuditEvent(ctx context.Context, e *models.AuditEvent) error
+	// DeleteAuditEvent takes back an event recorded to reserve a place under a cap, for an action
+	// that then did not happen. A missing event is no error.
+	DeleteAuditEvent(ctx context.Context, id int64) error
 	// ListAuditEvents returns events newest first.
 	ListAuditEvents(ctx context.Context, f AuditFilter) ([]models.AuditEvent, error)
 	// UseNonce records the nonce of a single-use value until it expires and reports whether this
@@ -450,6 +457,8 @@ type Store interface {
 	PurgeDeviceInvites(ctx context.Context, before time.Time) (int64, error)
 	AcceptDeviceInvite(ctx context.Context, deviceID, userID int64) error
 	DeclineDeviceInvite(ctx context.Context, deviceID, userID int64) error
+	// CancelDeviceInvite withdraws a pending invitation; without one it is ErrNotFound.
+	CancelDeviceInvite(ctx context.Context, deviceID, userID int64) error
 	// RemoveDeviceMember and SetDeviceMemberOwner(false) refuse with ErrLastOwner when the member is
 	// the last active owner of a device that has other active members; the check is atomic.
 	RemoveDeviceMember(ctx context.Context, deviceID, userID int64) error
@@ -460,6 +469,9 @@ type Store interface {
 	// Pointers to the groups the body service holds for a device because nobody owns them yet. The id
 	// is the body service's; the candidates are sealed.
 	AddUnattributedRef(ctx context.Context, ref models.UnattributedRef) error
+	// SetUnattributedCandidates replaces the candidates of a pointer of the device, or returns
+	// ErrNotFound when the device has no such pointer.
+	SetUnattributedCandidates(ctx context.Context, deviceID, id int64, candidates []int64) error
 	ListUnattributedRefs(ctx context.Context, deviceID int64) ([]models.UnattributedRef, error)
 	ListUnattributedRefsForUser(ctx context.Context, userID int64) ([]models.UnattributedRef, error)
 	GetUnattributedRef(ctx context.Context, id int64) (models.UnattributedRef, error)

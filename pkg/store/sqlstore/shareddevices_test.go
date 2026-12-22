@@ -38,6 +38,19 @@ func deviceFaultOps() []faultOp {
 		{"InviteDeviceMember", func(c context.Context, s *Store, f faultData) error {
 			return s.InviteDeviceMember(c, member(f, f.other, models.DeviceMemberPending))
 		}},
+		{"InviteDeviceMember as active", func(c context.Context, s *Store, f faultData) error {
+			return s.InviteDeviceMember(c, member(f, f.other, models.DeviceMemberActive))
+		}},
+		{"CancelDeviceInvite", func(c context.Context, s *Store, f faultData) error {
+			if err := s.InviteDeviceMember(c, member(f, f.other, models.DeviceMemberPending)); err != nil {
+				return err
+			}
+			return s.CancelDeviceInvite(c, f.device, f.other)
+		}},
+		{"SetUnattributedCandidates", func(c context.Context, s *Store, f faultData) error {
+			return s.SetUnattributedCandidates(c, f.device, f.ref, []int64{f.user})
+		}},
+		{"DeleteAuditEvent", func(c context.Context, s *Store, f faultData) error { return s.DeleteAuditEvent(c, 1) }},
 		{"AcceptDeviceInvite", func(c context.Context, s *Store, f faultData) error {
 			if err := s.InviteDeviceMember(c, member(f, f.other, models.DeviceMemberPending)); err != nil {
 				return err
@@ -868,5 +881,128 @@ func TestRekeyRefusesSharedDeviceValuesThatCannotBeOpened(t *testing.T) {
 func TestTheDatabaseIsHandedToARegisteredDomain(t *testing.T) {
 	if s := newStore(t); s.DB() == nil {
 		t.Fatal("no database")
+	}
+}
+
+func TestActiveMembersAreCappedForAnAdministratorToo(t *testing.T) {
+	f := newDeviceFixture(t)
+	s, ctx := f.s, f.ctx
+	var users []int64
+	for i := range store.MaxActiveDeviceMembers + 4 {
+		u, err := s.CreateUser(ctx, fmt.Sprintf("m%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		users = append(users, u.ID)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, len(users))
+	for i, id := range users {
+		wg.Go(func() {
+			errs[i] = s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: f.deviceID, UserID: id, State: models.DeviceMemberActive})
+		})
+	}
+	wg.Wait()
+	full := 0
+	for _, err := range errs {
+		switch {
+		case errors.Is(err, store.ErrDeviceFull):
+			full++
+		case err != nil:
+			t.Fatal(err)
+		}
+	}
+	ms, err := s.ListDeviceMembers(ctx, f.deviceID)
+	if err != nil || len(ms) != store.MaxActiveDeviceMembers || full != 4 {
+		t.Fatalf("%d members, %d refused: %v", len(ms), full, err)
+	}
+	// An invitation is still possible, and a member who is there already is told so, not "full".
+	f.member(t, f.aID, false, models.DeviceMemberPending)
+	err = s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: f.deviceID, UserID: ms[0].UserID, State: models.DeviceMemberActive})
+	if !errors.Is(err, store.ErrExists) {
+		t.Fatal(err)
+	}
+}
+
+func TestADeclinedUserIsInvitedAgainOnlyAfterTheCooldown(t *testing.T) {
+	f := newDeviceFixture(t)
+	s, ctx := f.s, f.ctx
+	f.member(t, f.aID, false, models.DeviceMemberPending)
+	if err := s.DeclineDeviceInvite(ctx, f.deviceID, f.aID); err != nil {
+		t.Fatal(err)
+	}
+	again := func() error {
+		return s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: f.deviceID, UserID: f.aID, State: models.DeviceMemberPending})
+	}
+	if err := again(); !errors.Is(err, store.ErrExists) {
+		t.Fatalf("invited right after declining: %v", err)
+	}
+	if err := s.CancelDeviceInvite(ctx, f.deviceID, f.aID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a declined row was withdrawn, which ends its cooldown: %v", err)
+	}
+	long := time.Now().UTC().Add(-store.DeclinedInviteCooldown - time.Hour)
+	if err := s.ExecForTests(ctx, "UPDATE device_members SET invited_at = ? WHERE user_id = ?", long, f.aID); err != nil {
+		t.Fatal(err)
+	}
+	if err := again(); err != nil {
+		t.Fatalf("after the cooldown: %v", err)
+	}
+	if err := s.CancelDeviceInvite(ctx, f.deviceID, f.aID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetDeviceMember(ctx, f.deviceID, f.aID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestInvitationsGoWithTheOwnerWhoSentThem(t *testing.T) {
+	for name, lose := range map[string]func(*deviceFixture, int64) error{
+		"removed": func(f *deviceFixture, id int64) error { return f.s.RemoveDeviceMember(f.ctx, f.deviceID, id) },
+		"demoted": func(f *deviceFixture, id int64) error { return f.s.SetDeviceMemberOwner(f.ctx, f.deviceID, id, false) },
+		"deleted": func(f *deviceFixture, id int64) error { return f.s.DeleteUser(f.ctx, id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDeviceFixture(t)
+			s, ctx := f.s, f.ctx
+			f.member(t, f.adminID, true, models.DeviceMemberActive)
+			f.member(t, f.aID, true, models.DeviceMemberActive)
+			if err := s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: f.deviceID, UserID: f.bID, State: models.DeviceMemberPending, InvitedBy: &f.a.ID}); err != nil {
+				t.Fatal(err)
+			}
+			if err := lose(f, f.aID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.GetDeviceMember(ctx, f.deviceID, f.bID); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("the invitation stayed: %v", err)
+			}
+		})
+	}
+}
+
+func TestCandidatesAreReplacedOnlyOnTheDevicesPointer(t *testing.T) {
+	f := newDeviceFixture(t)
+	s, ctx := f.s, f.ctx
+	if err := s.AddUnattributedRef(ctx, models.UnattributedRef{ID: 5, DeviceID: f.deviceID, MeasuredAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUnattributedCandidates(ctx, f.deviceID, 5, []int64{f.aID}); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := s.GetUnattributedRef(ctx, 5)
+	if err != nil || len(ref.Candidates) != 1 || ref.Candidates[0] != f.aID {
+		t.Fatal(ref, err)
+	}
+	if err := s.SetUnattributedCandidates(ctx, f.deviceID+1, 5, nil); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal(err)
+	}
+	e := models.AuditEvent{Action: "x"}
+	if err := s.AddAuditEvent(ctx, &e); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteAuditEvent(ctx, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	if es, err := s.ListAuditEvents(ctx, store.AuditFilter{}); err != nil || len(es) != 0 {
+		t.Fatal(es, err)
 	}
 }

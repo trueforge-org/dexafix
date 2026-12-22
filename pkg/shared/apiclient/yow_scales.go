@@ -51,6 +51,16 @@ type YOWScale struct {
 	CanChoose    bool       `json:"can_choose_screens"`
 	Enabled      bool       `json:"enabled"`
 	Slots        []YOWSlot  `json:"slots"`
+	// Members are the active members, on a slot or not.
+	Members []YOWMember `json:"members,omitempty"`
+}
+
+// YOWMember is an active member of a scale.
+type YOWMember struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+	Name     string `json:"name"`
+	Owner    bool   `json:"owner"`
 }
 
 // YOWEnrollForm is a pasted enrolment record. Current is the administrator's password (or empty

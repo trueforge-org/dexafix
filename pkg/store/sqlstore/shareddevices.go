@@ -224,32 +224,59 @@ func (r *deviceMemberRow) model() models.DeviceMember {
 }
 
 // InviteDeviceMember adds a user to a device as pending (they must accept), or as active when m.State
-// is active (an administrator adds them). A user who is already pending or active is ErrExists; one
-// who declined is invited again. An unknown device or user is ErrNotFound. InvitedAt and AcceptedAt
-// are set here.
+// is active (an administrator adds them). A user who is already pending or active is ErrExists, as is
+// an invitation within store.DeclinedInviteCooldown of the user declining one; after that one who
+// declined is invited again. An active member more than MaxActiveDeviceMembers is ErrDeviceFull. An
+// unknown device or user is ErrNotFound. InvitedAt and AcceptedAt are set here.
 func (s *Store) InviteDeviceMember(ctx context.Context, m models.DeviceMember) error {
 	if m.State != models.DeviceMemberPending && m.State != models.DeviceMemberActive {
 		return fmt.Errorf("%w: a new member is pending or active", store.ErrInvalid)
 	}
 	t := now()
 	row := deviceMemberRow{DeviceID: m.DeviceID, UserID: m.UserID, Owner: m.Owner, State: m.State, InvitedBy: m.InvitedBy, InvitedAt: t}
+	cooled := t // an administrator may add someone who declined a moment ago
 	if m.State == models.DeviceMemberActive {
 		row.AcceptedAt = &t
+	} else {
+		cooled = t.Add(-store.DeclinedInviteCooldown)
 	}
-	res, err := s.db.NewInsert().Model(&row).On("CONFLICT (device_id, user_id) DO UPDATE").
-		Set("owner = EXCLUDED.owner").Set("state = EXCLUDED.state").Set("invited_by = EXCLUDED.invited_by").
-		Set("invited_at = EXCLUDED.invited_at").Set("accepted_at = EXCLUDED.accepted_at").
-		Where("device_member_row.state = 'declined'").Exec(ctx)
-	if isFK(err) {
-		return store.ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return store.ErrExists
-	}
-	return nil
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := lockDevice(ctx, tx, m.DeviceID); err != nil {
+			return err
+		}
+		n, err := activeCount(ctx, tx, m.DeviceID)
+		if err != nil {
+			return err
+		}
+		res, err := tx.NewInsert().Model(&row).On("CONFLICT (device_id, user_id) DO UPDATE").
+			Set("owner = EXCLUDED.owner").Set("state = EXCLUDED.state").Set("invited_by = EXCLUDED.invited_by").
+			Set("invited_at = EXCLUDED.invited_at").Set("accepted_at = EXCLUDED.accepted_at").
+			Where("device_member_row.state = 'declined' AND device_member_row.invited_at <= ?", cooled).Exec(ctx)
+		if isFK(err) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if c, _ := res.RowsAffected(); c == 0 {
+			return store.ErrExists
+		}
+		if m.State == models.DeviceMemberActive && n >= store.MaxActiveDeviceMembers {
+			return store.ErrDeviceFull // rolls the insert back
+		}
+		return nil
+	})
+}
+
+func activeCount(ctx context.Context, tx bun.Tx, deviceID int64) (int64, error) {
+	return tx.NewSelect().Model((*deviceMemberRow)(nil)).Where("device_id = ?", deviceID).Where("state = ?", models.DeviceMemberActive).Count(ctx)
+}
+
+// CancelDeviceInvite withdraws a pending invitation. Without one it is ErrNotFound: a member, and
+// one who declined (whose cooldown this must not end), are left alone.
+func (s *Store) CancelDeviceInvite(ctx context.Context, deviceID, userID int64) error {
+	return affected(s.db.NewDelete().Model((*deviceMemberRow)(nil)).Where("device_id = ?", deviceID).Where("user_id = ?", userID).
+		Where("state = ?", models.DeviceMemberPending).Exec(ctx))
 }
 
 // AcceptDeviceInvite makes a pending membership active. Without a pending invitation it is
@@ -260,7 +287,7 @@ func (s *Store) AcceptDeviceInvite(ctx context.Context, deviceID, userID int64) 
 		if err := lockDevice(ctx, tx, deviceID); err != nil {
 			return err
 		}
-		n, err := tx.NewSelect().Model((*deviceMemberRow)(nil)).Where("device_id = ?", deviceID).Where("state = ?", models.DeviceMemberActive).Count(ctx)
+		n, err := activeCount(ctx, tx, deviceID)
 		if err != nil {
 			return err
 		}
@@ -281,9 +308,10 @@ func (s *Store) PurgeDeviceInvites(ctx context.Context, before time.Time) (int64
 	return purged(s.db.NewDelete().Model((*deviceMemberRow)(nil)).Where("state = ?", models.DeviceMemberPending).Where("invited_at < ?", before.UTC()).Exec(ctx))
 }
 
-// DeclineDeviceInvite refuses a pending invitation. Without one it is ErrNotFound.
+// DeclineDeviceInvite refuses a pending invitation. Without one it is ErrNotFound. The row's
+// invited_at becomes the time of the answer, from which the cooldown of a new invitation counts.
 func (s *Store) DeclineDeviceInvite(ctx context.Context, deviceID, userID int64) error {
-	return affected(s.db.NewUpdate().Model((*deviceMemberRow)(nil)).Set("state = ?", models.DeviceMemberDeclined).Set("owner = ?", false).
+	return affected(s.db.NewUpdate().Model((*deviceMemberRow)(nil)).Set("state = ?", models.DeviceMemberDeclined).Set("owner = ?", false).Set("invited_at = ?", now()).
 		Where("device_id = ?", deviceID).Where("user_id = ?", userID).Where("state = ?", models.DeviceMemberPending).Exec(ctx))
 }
 
@@ -298,7 +326,8 @@ func lockDevice(ctx context.Context, tx bun.Tx, id int64) error {
 const otherOwner = `EXISTS (SELECT 1 FROM device_members o WHERE o.device_id = ? AND o.user_id <> ? AND o.owner = ? AND o.state = 'active')`
 
 // guardedOwnerChange runs one statement that changes no row when it would leave members without an
-// owner, and tells a missing member from a refused change.
+// owner, and tells a missing member from a refused change. The statement takes the role away, so the
+// invitations the member sent and nobody answered are withdrawn with it.
 func (s *Store) guardedOwnerChange(ctx context.Context, deviceID, userID int64, query string, args ...any) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockDevice(ctx, tx, deviceID); err != nil {
@@ -309,7 +338,9 @@ func (s *Store) guardedOwnerChange(ctx context.Context, deviceID, userID int64, 
 			return err
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
-			return nil
+			_, err := tx.NewDelete().Model((*deviceMemberRow)(nil)).Where("device_id = ?", deviceID).Where("invited_by = ?", userID).
+				Where("state = ?", models.DeviceMemberPending).Exec(ctx)
+			return err
 		}
 		exists, err := tx.NewSelect().Model((*deviceMemberRow)(nil)).Where("device_id = ?", deviceID).Where("user_id = ?", userID).Exists(ctx)
 		if err != nil {
@@ -427,6 +458,12 @@ func (s *Store) readRefs(ctx context.Context, q *bun.SelectQuery) ([]models.Unat
 		out = append(out, ref)
 	}
 	return out, nil
+}
+
+// SetUnattributedCandidates replaces the candidates of a pointer of the device.
+func (s *Store) SetUnattributedCandidates(ctx context.Context, deviceID, id int64, candidates []int64) error {
+	return affected(s.db.NewUpdate().Model((*unattributedRefRow)(nil)).Set("candidates = ?", s.sealCandidates(id, candidates)).
+		Where("id = ?", id).Where("device_id = ?", deviceID).Exec(ctx))
 }
 
 // ListUnattributedRefs lists the pointers of one device, newest first.

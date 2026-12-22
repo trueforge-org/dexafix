@@ -3,6 +3,7 @@ package yowstore
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,6 +29,8 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_scales", "capture state", func(y *SQL) error { return y.SetCaptureState(ctx, 1, "x", "y") }},
 		{"yow_scales", "replace slots", func(y *SQL) error { return y.ReplaceSlots(ctx, 1, nil) }},
 		{"yow_slots", "replace slots", func(y *SQL) error { return y.ReplaceSlots(ctx, 1, []Slot{{YOWUserID: 1}}) }},
+		{"yow_scales", "update slots", func(y *SQL) error { return y.UpdateSlots(ctx, 1, keep) }},
+		{"yow_slots", "update slots", func(y *SQL) error { return y.UpdateSlots(ctx, 1, keep) }},
 		{"yow_slots", "list slots", func(y *SQL) error { _, err := y.ListSlots(ctx, 1); return err }},
 		{"yow_slots", "reference", func(y *SQL) error { return y.UpdateReference(ctx, 1, 1, "x") }},
 		{"yow_bridge_invitations", "create invitation", func(y *SQL) error { return y.CreateInvitation(ctx, "x", later) }},
@@ -66,6 +69,8 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		})
 	}
 }
+
+func keep(s []Slot) ([]Slot, error) { return s, nil }
 
 // A trigger that refuses one kind of write makes the later statements of a transaction fail.
 func TestWritesFailInsideTransactions(t *testing.T) {
@@ -114,6 +119,15 @@ func TestWritesFailInsideTransactions(t *testing.T) {
 			t.Fatal("no error")
 		}
 	})
+	for name, event := range map[string]string{"lock": "UPDATE", "delete": "DELETE"} {
+		t.Run("update slots "+name, func(t *testing.T) {
+			s, y := withScale(t)
+			refuse(t, s, event, "yow_slots")
+			if err := y.UpdateSlots(ctx, 1, keep); err == nil {
+				t.Fatal("no error")
+			}
+		})
+	}
 	t.Run("acquire update", func(t *testing.T) {
 		s, y := open(t)
 		if err := y.CreateBridge(ctx, Bridge{HelperID: "h", CredentialHash: "c", ExpiresAt: t0}); err != nil {
@@ -177,5 +191,44 @@ func TestASealedValueOfAnotherRowCannotBeOpened(t *testing.T) {
 	}
 	if _, err := y.SlotsOfUser(ctx, 1); err == nil {
 		t.Error("a foreign reference was opened")
+	}
+}
+
+func TestSlotsChangedAtOnceAreAllKept(t *testing.T) {
+	s, y := open(t)
+	if err := y.UpsertScale(ctx, scale(1, macA)); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range MaxSlots {
+		wg.Go(func() {
+			err := y.UpdateSlots(ctx, 1, func(old []Slot) ([]Slot, error) {
+				return append(old, Slot{DeviceID: 1, YOWUserID: i + 1, UserID: int64(i + 1), Reference: "r"}), nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	got, err := y.ListSlots(ctx, 1)
+	if err != nil || len(got) != MaxSlots || got[0].Reference != "r" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	no := errors.New("no")
+	if err := y.UpdateSlots(ctx, 1, func([]Slot) ([]Slot, error) { return nil, no }); !errors.Is(err, no) {
+		t.Fatal(err)
+	}
+	if err := y.UpdateSlots(ctx, 1, func(old []Slot) ([]Slot, error) { return append(old, Slot{YOWUserID: 99}), nil }); !errors.Is(err, ErrTooManySlots) {
+		t.Fatal(err)
+	}
+	if err := y.UpdateSlots(ctx, 2, keep); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if err := s.ExecForTests(ctx, "UPDATE yow_slots SET reference = ?", s.Sealer().Seal("elsewhere", "x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.UpdateSlots(ctx, 1, keep); err == nil {
+		t.Fatal("unreadable slots were rewritten")
 	}
 }

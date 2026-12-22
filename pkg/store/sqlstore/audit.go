@@ -90,6 +90,12 @@ func (s *Store) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, c
 	return added && err == nil, err
 }
 
+// DeleteAuditEvent removes one event: a reservation under a cap for an action that did not happen.
+func (s *Store) DeleteAuditEvent(ctx context.Context, id int64) error {
+	_, err := s.db.NewDelete().Model((*auditRow)(nil)).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
 func (s *Store) ListAuditEvents(ctx context.Context, f store.AuditFilter) ([]models.AuditEvent, error) {
 	limit := f.Limit
 	if limit <= 0 {

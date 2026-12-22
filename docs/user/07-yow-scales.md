@@ -32,9 +32,10 @@ The **Notices** list tells you about such changes, invitations and role changes.
 A scale has at least one owner. The name of a scale you own, on your Scales page, opens its page. An owner can:
 
 - see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;
-- invite someone by user name or e-mail address. The answer is the same whether or not the account exists;
+- invite someone by user name or e-mail address. The answer is the same whether or not the account exists. Every owner is told when someone accepts;
+- withdraw an invitation that was not answered, by typing the same user name or e-mail address. The answer is again the same whatever was there. A person who declined cannot be invited again for 30 days;
 - remove a member, change a short name or screens, and make a member an owner or not;
-- assign a weigh-in without an owner to a member;
+- assign a weigh-in without an owner, of the last 90 days, to a member;
 - move readings between members.
 
 An owner cannot see other readings, DEXA scans, estimates or other scales.

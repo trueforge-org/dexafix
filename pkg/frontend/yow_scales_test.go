@@ -218,3 +218,19 @@ func TestALongMessageOfTheBackendIsCutOnTheScalesPage(t *testing.T) {
 		t.Fatalf("%d %d", res.code, len(res.header.Get("Location")))
 	}
 }
+
+func TestAnAdministratorSetsOwnersOnTheScalesPage(t *testing.T) {
+	fs := newFaultStack(t)
+	var sent []string
+	fs.fail(answering(200, `[{"id":5,"label":"Bathroom","slots":[],"members":[{"user_id":2,"username":"sam","name":"Sam","owner":true},{"user_id":3,"username":"kim","name":"Kim","owner":false}]}]`), "GET", "/admin/yow/scales")
+	res := fs.get("/admin/scales")
+	contains(t, res.body, "Members and owners", `action="/admin/scales/5/owners"`, "Remove as owner", "Make owner")
+	fs.fail(recording(&sent, 200, `{"message":"The owners were saved."}`), "POST", "/admin/devices/5/owners")
+	res = fs.post("/admin/scales/5/owners", url.Values{"member": {"3"}, "owner": {"1"}})
+	if res.code != http.StatusSeeOther || len(sent) != 1 || !strings.Contains(sent[0], `{"user_id":3,"owner":true}`) {
+		t.Errorf("%d %q", res.code, sent)
+	}
+	if res := fs.post("/admin/scales/x/owners", url.Values{}); res.code != http.StatusNotFound {
+		t.Errorf("bad id: %d", res.code)
+	}
+}

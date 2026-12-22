@@ -22,12 +22,17 @@ Files whose behaviour Go code mirrors (each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text):
 
 - `contracts/time/v1/README.md`
+- `contracts/withings/README.md`
+- `contracts/withings/ws30-baseline.sanitized.json` (copied unchanged to
+  `../scale/capturecheck/testdata/` as a test fixture)
 - `server/ts/app.ts`
 - `server/ts/metrics.ts`
 - `server/ts/models.ts`
 - `server/ts/recognition.ts`
 - `server/ts/scale_api.ts`
 - `server/ts/screens.ts`
+- `server/ts/withings_capture.ts`
+- `server/ts/withings_protocol.ts`
 - `server/ts/ws30_md5.ts`
 - `tools/capture_wbs13_http.py` (response framing)
 - `tools/capture_ws30_http.py` (response framing)

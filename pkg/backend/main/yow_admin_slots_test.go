@@ -2,6 +2,9 @@ package mainbackend
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +208,7 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 		{"list devices", "ListSharedDevices", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"list users", "ListUsers", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"list slots", "ListSlots", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
+		{"list members", "ListDeviceMembers", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"enrol: find by mac", "ScaleByMAC", 1, enrolNew(good)},
 		{"enrol: known device", "GetSharedDevice", 1, enrolNew(known)},
 		{"enrol: update device", "UpdateSharedDevice", 1, enrolNew(known)},
@@ -216,6 +220,7 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 		{"enrol: view device", "GetSharedDevice", 1, enrolNew(good)},
 		{"enrol: view slots", "ListSlots", 1, enrolNew(good)},
 		{"enrol: view users", "ListUsers", 1, enrolNew(good)},
+		{"enrol: view members", "ListDeviceMembers", 1, enrolNew(good)},
 		{"save: find", "ScaleByDevice", 1, func() error {
 			_, err := r.api.AdminYOWSaveScale(r.ctx(), sc.ID, apiclient.YOWScaleForm{Label: "x", Enabled: true})
 			return err
@@ -273,4 +278,36 @@ func hasName(slots []apiclient.YOWSlot, name string) bool {
 		}
 	}
 	return false
+}
+
+func TestAnAdministratorCannotPutANinthMemberOnAScale(t *testing.T) {
+	r := newDevRig(t)
+	for i := range store.MaxActiveDeviceMembers {
+		r.join(r.person("m"+strconv.Itoa(i)), i == 0)
+	}
+	late := r.person("late")
+	res, err := r.api.AdminYOWSaveSlots(r.ctx(), r.scale, []apiclient.YOWSlot{{Username: "late", ShortName: "L"}})
+	if err != nil || res.Scale != nil || !strings.Contains(res.Message, "at most 8 members") || r.state(late) != "none" {
+		t.Fatalf("%+v %v %s", res, err, r.state(late))
+	}
+	// Somebody joined between the count and the insert: the store refuses.
+	r.b.store = fullStore{r.b.store}
+	if err := r.st.RemoveDeviceMember(context.Background(), r.scale, r.user("m7b", false).ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal(err)
+	}
+	scale2 := r.enroll("WBS13", "020000000002", "Attic").ID
+	res, err = r.api.AdminYOWSaveSlots(r.ctx(), scale2, []apiclient.YOWSlot{{Username: "late", ShortName: "L"}})
+	if err != nil || res.Scale != nil || !strings.Contains(res.Message, "at most 8 members") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	v, err := r.api.AdminYOWScales(r.ctx())
+	if err != nil || len(v[0].Members) != store.MaxActiveDeviceMembers || !slices.ContainsFunc(v[0].Members, func(m apiclient.YOWMember) bool { return m.Owner && m.Username == "m0" }) {
+		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+type fullStore struct{ store.Store }
+
+func (fullStore) InviteDeviceMember(context.Context, models.DeviceMember) error {
+	return store.ErrDeviceFull
 }

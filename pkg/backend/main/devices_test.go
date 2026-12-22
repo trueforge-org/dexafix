@@ -214,7 +214,7 @@ func TestAnInvitationNeedsTheAnswerOfTheInvitedAndSaysNothingAboutWhoExists(t *t
 		}
 	}
 	// Nothing the owner can read differs: no pending member, and no target on their audit events.
-	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 	if err != nil || len(view.Members) != 1 {
 		t.Fatalf("view: %+v %v", view, err)
 	}
@@ -332,7 +332,7 @@ func TestOnlyAnOwnerUsesTheOwnerRoutes(t *testing.T) {
 	out := r.person("out")
 	calls := map[string]func(p person, userID, device int64) (apiclient.DeviceResult, error){
 		"view": func(p person, u, d int64) (apiclient.DeviceResult, error) {
-			_, err := r.api.OwnerDevice(p.ctx, u, d, "")
+			_, err := r.api.OwnerDevice(p.ctx, u, d, "", "")
 			return apiclient.DeviceResult{}, err
 		},
 		"move": func(p person, u, d int64) (apiclient.DeviceResult, error) {
@@ -456,7 +456,7 @@ func TestOwnersEditSlotsWithinTheRulesOfTheScale(t *testing.T) {
 	if s := r.slotOf(sam); s.ShortName != "S" || s.Reference != ref {
 		t.Errorf("slot: %+v", s)
 	}
-	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 	if err != nil || view.Members[2].ShortName != "S" || view.Members[2].Name != "sam" {
 		t.Errorf("view: %+v %v", view.Members, err)
 	}
@@ -516,7 +516,7 @@ func TestAnOwnerSeesOnlyWeightAndFatOfReadingsOnTheirDevice(t *testing.T) {
 			t.Errorf("the view holds %q: %s", never, b)
 		}
 	}
-	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 	if err != nil || len(view.Readings) != 1 || view.Readings[0].UserID != sam.ID || *view.Readings[0].WeightKg != 66 || *view.Readings[0].FatRatioPct != 20 ||
 		len(view.Unassigned) != 1 || *view.Unassigned[0].WeightKg != 70 || view.Next != "" {
 		t.Fatalf("view: %+v %v", view, err)
@@ -526,7 +526,7 @@ func TestAnOwnerSeesOnlyWeightAndFatOfReadingsOnTheirDevice(t *testing.T) {
 	if len(events) != 1 || *events[0].ActorID != alex.ID || *events[0].TargetID != sam.ID {
 		t.Errorf("view events: %+v", events)
 	}
-	_, err = r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "garbage")
+	_, err = r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "garbage", "")
 	if apiclient.StatusOf(err) != 400 {
 		t.Errorf("a bad page: %v", err)
 	}
@@ -540,11 +540,11 @@ func TestTheOwnerViewHasPages(t *testing.T) {
 		exts = append(exts, "e"+strconv.Itoa(i))
 	}
 	r.weigh(sam, devNow, 66, exts...)
-	first, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+	first, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 	if err != nil || len(first.Readings) != 50 || first.Next == "" {
 		t.Fatalf("first: %d %v", len(first.Readings), err)
 	}
-	second, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, first.Next)
+	second, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, first.Next, "")
 	if err != nil || len(second.Readings) != 5 || second.Next != "" {
 		t.Fatalf("second: %d %v", len(second.Readings), err)
 	}
@@ -615,7 +615,7 @@ func TestMovingAReadingNeedsEveryRuleAndTellsBothUsers(t *testing.T) {
 		t.Errorf("received events: %+v", e)
 	}
 	// The history can be undone by moving it back, which the view offers.
-	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 	if err != nil || len(view.Readings) != 1 || view.Readings[0].MovedFrom != sam.ID {
 		t.Fatalf("view: %+v %v", view.Readings, err)
 	}
@@ -651,7 +651,10 @@ func TestMovesAreLimitedPerDayAndSkipAReadingTheTargetHas(t *testing.T) {
 		t.Errorf("result: %+v", res)
 	}
 	ctx := context.Background()
-	for range maxMovesPerDay - 2 {
+	if n := len(r.events(auditDeviceMove)); n != 1 {
+		t.Errorf("%d moves in the log, want only the one that happened", n)
+	}
+	for range maxMovesPerDay - 1 {
 		if err := r.st.AddAuditEvent(ctx, &models.AuditEvent{ActorID: &alex.ID, Action: auditDeviceMove}); err != nil {
 			t.Fatal(err)
 		}
@@ -804,7 +807,7 @@ func TestAnUnassignedWeighInIsClaimedRejectedOrAssigned(t *testing.T) {
 	res, err = assign(bad, sam)
 	want(t, "a bad clock", res, err, 0, true)
 	// The owner's view lists it, however old it looks.
-	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 	if err != nil || !slices.ContainsFunc(view.Unassigned, func(x apiclient.DeviceWeighIn) bool { return x.ID == bad }) {
 		t.Errorf("view: %+v %v", view.Unassigned, err)
 	}
@@ -1049,6 +1052,31 @@ func (s devFaults) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent
 	return s.Store.AddAuditEventCapped(ctx, e, cp)
 }
 
+func (s devFaults) CancelDeviceInvite(ctx context.Context, d, u int64) error {
+	if err := s.hit("CancelDeviceInvite"); err != nil {
+		return err
+	}
+	return s.Store.CancelDeviceInvite(ctx, d, u)
+}
+func (s devFaults) ListUnattributedRefs(ctx context.Context, d int64) ([]models.UnattributedRef, error) {
+	if err := s.hit("ListUnattributedRefs"); err != nil {
+		return nil, err
+	}
+	return s.Store.ListUnattributedRefs(ctx, d)
+}
+func (s devFaults) SetUnattributedCandidates(ctx context.Context, d, id int64, c []int64) error {
+	if err := s.hit("SetUnattributedCandidates"); err != nil {
+		return err
+	}
+	return s.Store.SetUnattributedCandidates(ctx, d, id, c)
+}
+func (s devFaults) DeleteAuditEvent(ctx context.Context, id int64) error {
+	if err := s.hit("DeleteAuditEvent"); err != nil {
+		return err
+	}
+	return s.Store.DeleteAuditEvent(ctx, id)
+}
+
 func (y faultYow) SlotsOfUser(ctx context.Context, id int64) ([]yowstore.Slot, error) {
 	if err := y.f.hit("SlotsOfUser"); err != nil {
 		return nil, err
@@ -1112,7 +1140,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	ids := r.weigh(sam, devNow, 66, "a", "b")
 	wid := r.park("p", devNow.Add(-96*time.Hour), 70, alex)
 	view := func() (apiclient.DeviceResult, error) {
-		_, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "")
+		_, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
 		return apiclient.DeviceResult{}, err
 	}
 	devices := func(p person) func() (apiclient.DeviceResult, error) {
@@ -1171,7 +1199,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	r.failing("SetDeviceMemberOwner", 1, owner)
 	r.failing("GetUser", 1, slot)
 	r.failing("ScaleByDevice", 1, slot)
-	r.failing("ReplaceSlots", 1, slot)
+	r.failing("UpdateSlots", 1, slot)
 	r.failing("RemoveDeviceMember", 1, remove)
 	r.failing("GetDeviceMember", 1, leave)
 	r.failing("GetUnattributedRef", 1, claim)
@@ -1195,7 +1223,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 		})
 	}
 	// Failures that are only logged: the change still happens.
-	r.faults.set("ReplaceSlots", 1)
+	r.faults.set("UpdateSlots", 1)
 	res, err = r.api.DeviceInviteAnswer(inviteeless.ctx, inviteeless.ID, r.scale, apiclient.DeviceAccept)
 	want(t, "no slot", res, err, 0, false)
 	res, err = remove()

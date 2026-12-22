@@ -19,6 +19,7 @@ type ownerScaleView struct {
 	Readings   []ownerReadingRow
 	Unassigned []weighInRow
 	Pager      pager
+	Waiting    pager // of the unassigned weigh-ins
 }
 
 type ownerReadingRow struct {
@@ -45,12 +46,14 @@ func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	before := r.URL.Query().Get("before")
-	p, err := s.api.OwnerDevice(r.Context(), u.ID, scale, before)
+	waiting := r.URL.Query().Get("waiting")
+	p, err := s.api.OwnerDevice(r.Context(), u.ID, scale, before, waiting)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	v := &ownerScaleView{DeviceID: p.DeviceID, Label: p.Label, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next}}
+	v := &ownerScaleView{DeviceID: p.DeviceID, Label: p.Label, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next},
+		Waiting: pager{Paged: waiting != "", Next: p.WaitingNext}}
 	names := map[int64]string{}
 	for _, m := range p.Members {
 		names[m.UserID] = m.Name
@@ -133,6 +136,8 @@ func (s *Frontend) ownerScaleMembers(w http.ResponseWriter, r *http.Request, u m
 	switch r.PostFormValue("change") {
 	case "invite":
 		f.Invite = strings.TrimSpace(r.PostFormValue("login"))
+	case "cancel":
+		f.Cancel = strings.TrimSpace(r.PostFormValue("login"))
 	case "remove":
 		f.Remove = member
 	case "slot":

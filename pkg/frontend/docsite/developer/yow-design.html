@@ -756,7 +756,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>sn</code>, <code>fn</code>, <code>cs</code></td>
-<td>the slot's short name (3 letters), the user's display name, the slot's screens</td>
+<td>the slot's short name (1 to 3 letters or digits, as YOW's <code>SHORT</code> rule allows; not padded), the user's display name, the slot's screens</td>
 </tr>
 <tr>
 <td><code>ht</code>, <code>agt</code>, <code>sx</code></td>
@@ -907,8 +907,11 @@ bridge ─wss──────────────┤                   │
 <p><strong>Rules, all checked in the api process</strong> (golden rule 3):</p>
 <ul>
 <li><strong>Consent first.</strong> A slot is only <code>active</code> after the invited user accepts. The invitation says plainly that the owners of S can see and move readings taken on S. Pending slots are not sent to the scale. An admin can create active slots directly, for example for a household account managed by one person; this is audited and shown to the user.</li>
+<li><strong>Invitations.</strong> An owner can withdraw a pending invitation by the username or address they type; the reply is the same whether or not there was one. Pending invitations of an owner who leaves, is removed, demoted or deleted are dropped. A declined user cannot be invited again for 30 days (same neutral reply). All owners are told of an acceptance. The 8-member limit is enforced by the store for accepted and administrator-added members alike.</li>
 <li><strong>What a move does.</strong> It moves only readings with <code>Source: yow</code> and <code>Device.ExternalID</code> = the MAC of S. The reading and its <code>Measurement</code> group go together. Both the source and the target user must be <strong>active members of S at the time of the move</strong>.</li>
 <li><strong>How a move is done in the body service.</strong> A new body store method, <code>MoveScaleReading</code>, runs in <strong>one transaction</strong> and <strong>never goes through <code>plan()</code></strong>: <code>plan()</code> would drop the reading when the target already has a reading of another source that day, and <code>Reconcile</code> is several separate writes. The method re-seals the row for the target user (the sealing context contains the user id and the row uid), inserts it with the same <code>ExternalID</code> (a conflict means the target already has it, and the move is refused), records <code>moved_from</code>, deletes the original and bumps both users' <code>data_version</code>. <code>ClaimUnattributed</code> works the same way. The caller presents <strong>two</strong> signed tokens (source and target user), both <strong>device-bound</strong> (below). The body service checks <code>device_ref</code> in SQL, and the device in the opened data. Both users' estimate caches are invalidated.</li>
+<li><strong>A move that did not happen</strong> (the target has the reading, or it is gone) is taken out of the audit log again and does not count against the daily limit; the members are checked before each reading of a batch. A failure without an answer keeps the record.</li>
+<li><strong>Lost pointers.</strong> The owner page recreates the pointer of an unassigned weigh-in that has none, and assigning asks the body service, not the pointer. Both apply the 90-day window.</li>
 <li><strong>Step-up.</strong> Moving a reading needs the owner's recent sign-in or password confirmation, the same step-up as personal access tokens.</li>
 <li><strong>Audit.</strong> Every move, assignment, invite, acceptance, role change and removal is written to the audit log for the owner and both affected users. The affected user sees a notice on their Scales page (&quot;Alex moved a reading of 18 Dec, 07:12 to you&quot;).</li>
 <li><strong>Undo.</strong> The previous owner of a moved reading is stored with it (<code>moved_from</code>, in the body service), so an owner can move it back. The affected user can always <strong>reject</strong> a reading that was moved to them, which sends it back to the scale's unassigned list.</li>
@@ -1561,7 +1564,7 @@ bridge ─wss──────────────┤                   │
 <td></td>
 <td><code>short_name</code></td>
 <td>text</td>
-<td>3 letters</td>
+<td>1 to 3 letters or digits</td>
 </tr>
 <tr>
 <td></td>
@@ -1801,7 +1804,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>Your slot on the scale</td>
-<td>The 3-letter short name, the screens shown, and why your height, age and sex are sent to the scale (it needs them to compute body composition).</td>
+<td>The short name (up to 3 letters or digits), the screens shown, and why your height, age and sex are sent to the scale (it needs them to compute body composition).</td>
 </tr>
 <tr>
 <td>How the scale recognises you</td>

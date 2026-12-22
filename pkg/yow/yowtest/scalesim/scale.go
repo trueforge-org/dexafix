@@ -459,8 +459,8 @@ func (r *run) checkRoster(users []RosterUser) {
 		switch {
 		case u.ID <= 0 || seen[u.ID]:
 			r.problem("/session new: user id %d is not a unique positive number", u.ID)
-		case len(u.SN) != 3:
-			r.problem("/session new: user %d: sn %q is not three characters", u.ID, u.SN)
+		case len(u.SN) < 1 || len(u.SN) > 3: // YOW's short names: one to three letters or digits
+			r.problem("/session new: user %d: sn %q is not one to three characters", u.ID, u.SN)
 		case u.FN == "" || u.Ht < 0.5 || u.Ht > 2.6 || u.Agt <= 0 || (u.Sx != 0 && u.Sx != 1):
 			r.problem("/session new: user %d: the name, height, age or sex does not fit", u.ID)
 		case (u.Wt > 0) != (u.Cr > 0):

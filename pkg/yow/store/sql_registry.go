@@ -207,18 +207,9 @@ func (s *SQL) SetCaptureState(ctx context.Context, deviceID int64, state, errTex
 }
 
 func (s *SQL) ReplaceSlots(ctx context.Context, deviceID int64, slots []Slot) error {
-	seen := map[int]bool{}
-	rows := make([]slotRow, len(slots))
-	for i, sl := range slots {
-		if seen[sl.YOWUserID] {
-			return ErrTooManySlots
-		}
-		seen[sl.YOWUserID] = true
-		rows[i] = slotRow{DeviceID: deviceID, YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName,
-			Screens: sl.Screens, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
-	}
-	if len(rows) > MaxSlots {
-		return ErrTooManySlots
+	rows, err := s.slotRows(deviceID, slots)
+	if err != nil {
+		return err
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		exists, err := tx.NewSelect().Model((*scaleRow)(nil)).Where("device_id = ?", deviceID).Exists(ctx)
@@ -228,20 +219,68 @@ func (s *SQL) ReplaceSlots(ctx context.Context, deviceID int64, slots []Slot) er
 		if !exists {
 			return ErrNotFound
 		}
-		if _, err := tx.NewDelete().Model((*slotRow)(nil)).Where("device_id = ?", deviceID).Exec(ctx); err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		_, err = tx.NewInsert().Model(&rows).Exec(ctx)
-		return err
+		return writeSlots(ctx, tx, deviceID, rows)
 	})
 }
 
-func (s *SQL) slots(ctx context.Context, col string, v any) ([]Slot, error) {
+func (s *SQL) UpdateSlots(ctx context.Context, deviceID int64, change func([]Slot) ([]Slot, error)) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The scale's row is locked first (and its slots, against a new reference weight), so that
+		// the slots read here are still the slots when they are written.
+		if err := one(tx.ExecContext(ctx, "UPDATE yow_scales SET device_id = device_id WHERE device_id = ?", deviceID)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE yow_slots SET device_id = device_id WHERE device_id = ?", deviceID); err != nil {
+			return err
+		}
+		old, err := s.slots(ctx, tx, "device_id", deviceID)
+		if err != nil {
+			return err
+		}
+		slots, err := change(old)
+		if err != nil {
+			return err
+		}
+		rows, err := s.slotRows(deviceID, slots)
+		if err != nil {
+			return err
+		}
+		return writeSlots(ctx, tx, deviceID, rows)
+	})
+}
+
+// slotRows checks a set of slots and seals it.
+func (s *SQL) slotRows(deviceID int64, slots []Slot) ([]slotRow, error) {
+	if len(slots) > MaxSlots {
+		return nil, ErrTooManySlots
+	}
+	seen := map[int]bool{}
+	rows := make([]slotRow, len(slots))
+	for i, sl := range slots {
+		if seen[sl.YOWUserID] {
+			return nil, ErrTooManySlots
+		}
+		seen[sl.YOWUserID] = true
+		rows[i] = slotRow{DeviceID: deviceID, YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName,
+			Screens: sl.Screens, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
+	}
+	return rows, nil
+}
+
+func writeSlots(ctx context.Context, tx bun.Tx, deviceID int64, rows []slotRow) error {
+	if _, err := tx.NewDelete().Model((*slotRow)(nil)).Where("device_id = ?", deviceID).Exec(ctx); err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	_, err := tx.NewInsert().Model(&rows).Exec(ctx)
+	return err
+}
+
+func (s *SQL) slots(ctx context.Context, db bun.IDB, col string, v any) ([]Slot, error) {
 	var rows []slotRow
-	if err := s.db.NewSelect().Model(&rows).Where(col+" = ?", v).OrderExpr("device_id, yow_user_id").Scan(ctx); err != nil {
+	if err := db.NewSelect().Model(&rows).Where(col+" = ?", v).OrderExpr("device_id, yow_user_id").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]Slot, len(rows))
@@ -256,11 +295,11 @@ func (s *SQL) slots(ctx context.Context, col string, v any) ([]Slot, error) {
 }
 
 func (s *SQL) ListSlots(ctx context.Context, deviceID int64) ([]Slot, error) {
-	return s.slots(ctx, "device_id", deviceID)
+	return s.slots(ctx, s.db, "device_id", deviceID)
 }
 
 func (s *SQL) SlotsOfUser(ctx context.Context, userID int64) ([]Slot, error) {
-	return s.slots(ctx, "user_id", userID)
+	return s.slots(ctx, s.db, "user_id", userID)
 }
 
 func (s *SQL) UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error {

@@ -62,7 +62,7 @@ func validZone(zone string) bool {
 }
 
 // yowScaleView builds what the page shows of a scale.
-func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.Slot, names map[int64]models.User) apiclient.YOWScale {
+func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.Slot, members []models.DeviceMember, names map[int64]models.User) apiclient.YOWScale {
 	v := apiclient.YOWScale{
 		ID: dev.ID, MAC: sc.MAC, Model: sc.Model, ModelLabel: sc.Model, Label: dev.Label, Firmware: sc.FirmwareVersion,
 		OwnerHost: sc.OwnerHost, TimeZone: dev.TimeZone, Battery: dev.BatteryLevel, Enabled: dev.Enabled, Slots: []apiclient.YOWSlot{},
@@ -77,6 +77,13 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.S
 	}
 	if !sc.CapturedAt.IsZero() {
 		v.Capture.At = sc.CapturedAt.UTC().Format("2006-01-02 15:04")
+	}
+	for _, m := range members {
+		if m.State != models.DeviceMemberActive {
+			continue
+		}
+		u := names[m.UserID]
+		v.Members = append(v.Members, apiclient.YOWMember{UserID: m.UserID, Username: u.Username, Name: userDisplayName(u), Owner: m.Owner})
 	}
 	for _, sl := range slots {
 		u := names[sl.UserID]
@@ -120,7 +127,11 @@ func (s *Backend) yowOneView(ctx context.Context, id int64) (apiclient.YOWScale,
 	if err != nil {
 		return apiclient.YOWScale{}, err
 	}
-	return yowScaleView(sc, dev, slots, names), nil
+	members, err := s.store.ListDeviceMembers(ctx, id)
+	if err != nil {
+		return apiclient.YOWScale{}, err
+	}
+	return yowScaleView(sc, dev, slots, members, names), nil
 }
 
 // yowNotFound maps the YOW store's missing row to the store's, so that internalError says 404.
@@ -159,7 +170,12 @@ func (s *Backend) yowAdminList(w http.ResponseWriter, r *http.Request, _ models.
 			internalError(w, err)
 			return
 		}
-		out = append(out, yowScaleView(sc, byID[sc.DeviceID], slots, names))
+		members, err := s.store.ListDeviceMembers(ctx, sc.DeviceID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		out = append(out, yowScaleView(sc, byID[sc.DeviceID], slots, members, names))
 	}
 	internalJSON(w, http.StatusOK, out)
 }
@@ -447,6 +463,17 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 			return
 		}
 	}
+	const full = "A scale has at most 8 members: remove one first."
+	active := 0
+	for _, m := range members {
+		if m.State == models.DeviceMemberActive {
+			active++
+		}
+	}
+	if len(add) > 0 && active+len(add) > store.MaxActiveDeviceMembers {
+		refuse(full)
+		return
+	}
 	old, err := s.yow.stores.ListSlots(ctx, id)
 	if err != nil {
 		internalError(w, err)
@@ -462,7 +489,10 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 	now := time.Now()
 	for _, uid := range add { // an administrator may add active members directly (audited)
 		m := models.DeviceMember{DeviceID: id, UserID: uid, Owner: !haveOwner, State: models.DeviceMemberActive, InvitedBy: &admin.ID, InvitedAt: now}
-		if err := s.store.InviteDeviceMember(ctx, m); err != nil {
+		if err := s.store.InviteDeviceMember(ctx, m); errors.Is(err, store.ErrDeviceFull) {
+			refuse(full) // someone joined while this was being saved
+			return
+		} else if err != nil {
 			internalError(w, err)
 			return
 		}

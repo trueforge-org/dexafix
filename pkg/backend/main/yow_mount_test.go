@@ -152,6 +152,13 @@ func (f *faultReg) ListSlots(ctx context.Context, id int64) ([]yowstore.Slot, er
 	return f.Registry.ListSlots(ctx, id)
 }
 
+func (f *faultReg) UpdateSlots(ctx context.Context, id int64, change func([]yowstore.Slot) ([]yowstore.Slot, error)) error {
+	if f.fail["UpdateSlots"] {
+		return errors.New("broken")
+	}
+	return f.Registry.UpdateSlots(ctx, id, change)
+}
+
 func (f *faultReg) ReplaceSlots(ctx context.Context, id int64, s []yowstore.Slot) error {
 	if f.fail["ReplaceSlots"] {
 		return errFlaky
@@ -639,7 +646,7 @@ func TestADeletedUserIsTakenOffEveryScaleAndALookupFailureIsSurvived(t *testing.
 	if err := e.reg.ReplaceSlots(ctx, d.ID, []yowstore.Slot{{DeviceID: d.ID, YOWUserID: 5, UserID: u.ID, ShortName: "CAR", Screens: "2,1,3"}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, call := range []string{"SlotsOfUser", "ListSlots", "ReplaceSlots"} {
+	for _, call := range []string{"SlotsOfUser", "UpdateSlots"} {
 		e.fr.fail = map[string]bool{call: true}
 		e.b.yowRemoveUser(ctx, u.ID)
 		if s, _ := e.reg.ListSlots(ctx, d.ID); len(s) != 1 {

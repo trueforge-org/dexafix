@@ -283,6 +283,10 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM device_moves WHERE from_user = ? OR to_user = ? OR by_user = ?`, userID, userID, userID); err != nil {
 			return err
 		}
+		// The invitations the user sent as an owner of a device go with them.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM device_members WHERE invited_by = ? AND state = 'pending'", userID); err != nil {
+			return err
+		}
 		if err := s.dropCandidate(ctx, tx, userID); err != nil {
 			return err
 		}

@@ -29,6 +29,7 @@ func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/scales/{id}/delete", s.admin(s.adminScaleDelete))
 	mux.HandleFunc("POST /admin/scales/{id}/slots", s.admin(s.adminScaleSlots))
 	mux.HandleFunc("POST /admin/scales/{id}/capture", s.admin(s.adminScaleCapture))
+	mux.HandleFunc("POST /admin/scales/{id}/owners", s.admin(s.adminScaleOwner))
 }
 
 func (s *Frontend) adminScalesHome(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -104,6 +105,16 @@ func (s *Frontend) adminScaleCapture(w http.ResponseWriter, r *http.Request, _ m
 		return
 	}
 	res, err := s.api.AdminYOWCapture(r.Context(), id)
+	s.scalesDone(w, r, res.Message, err)
+}
+
+func (s *Frontend) adminScaleOwner(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
+	}
+	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64) // 0 is nobody: the backend says not found
+	res, err := s.api.AdminDeviceOwner(r.Context(), id, apiclient.DeviceOwnerForm{UserID: member, Owner: r.PostFormValue("owner") == "1"})
 	s.scalesDone(w, r, res.Message, err)
 }
 
