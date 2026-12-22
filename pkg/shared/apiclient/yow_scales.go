@@ -17,6 +17,14 @@ type YOWCapture struct {
 	Error string `json:"error,omitempty"`
 }
 
+// YOWCaptured is one person of the roster captured from Withings. A slot with their number puts a
+// member in their place.
+type YOWCaptured struct {
+	YOWUserID int64  `json:"yow_user_id"`
+	ShortName string `json:"short_name"`
+	Name      string `json:"name,omitempty"`
+}
+
 // YOWSlot is a person's place on a scale. In a request either UserID or Username names the person;
 // YOWUserID 0 takes the lowest free number.
 type YOWSlot struct {
@@ -48,9 +56,12 @@ type YOWScale struct {
 	Battery      *int       `json:"battery,omitempty"`
 	Capture      YOWCapture `json:"capture"`
 	NeedsCapture bool       `json:"needs_capture"`
-	CanChoose    bool       `json:"can_choose_screens"`
-	Enabled      bool       `json:"enabled"`
-	Slots        []YOWSlot  `json:"slots"`
+	// CanCapture is false for the models that keep their own list of people.
+	CanCapture bool          `json:"can_capture"`
+	Captured   []YOWCaptured `json:"captured,omitempty"`
+	CanChoose  bool          `json:"can_choose_screens"`
+	Enabled    bool          `json:"enabled"`
+	Slots      []YOWSlot     `json:"slots"`
 	// Members are the active members, on a slot or not.
 	Members []YOWMember `json:"members,omitempty"`
 }

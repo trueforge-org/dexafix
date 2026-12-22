@@ -6,9 +6,7 @@ import (
 	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
 )
 
-func TestTheYOWCaptureProviderCanBeEnabled(t *testing.T) {
-	EnableYOWCapture()
-	t.Cleanup(func() { delete(providers, scaleapi.ProviderCapture) })
+func TestTheYOWCaptureProviderIsBuiltIn(t *testing.T) {
 	r := newRunner(t)
 	if err := Register(r, []string{scaleapi.ProviderCapture}, Options{}); err != nil {
 		t.Fatal(err)

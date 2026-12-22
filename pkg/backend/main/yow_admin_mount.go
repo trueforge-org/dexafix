@@ -18,7 +18,7 @@ const (
 
 func init() {
 	auditLabels[auditYowEnroll] = "YOW scale enrolled"
-	auditLabels[auditYowCapture] = "YOW scale capture asked for"
+	auditLabels[auditYowCapture] = "YOW scale capture"
 	auditLabels[auditYowScale] = "YOW scale changed"
 	auditLabels[auditYowDeleted] = "YOW scale deleted"
 	auditLabels[auditYowSlots] = "YOW scale slots changed"

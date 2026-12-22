@@ -78,6 +78,9 @@ var Mirror = map[string]string{
 	"scalebackend.call.measure":             "server/ts/scale_api.ts#measure",
 	"scalebackend.call.requireSession":      "server/ts/scale_api.ts#requireDeviceSession",
 	"scalebackend.ParseRecord":              "server/ts/app.ts#parseDeviceRecord",
+	"scalebackend.ApplyCapture":             "server/ts/app.ts#fetchAndApplyProfile",
+	"scalebackend.ForgetCaptured":           "server/ts/scale_api.ts#rosterEntries",
+	"scaleproto.OverlayRoster":              "server/ts/scale_api.ts#rosterEntries",
 
 	// pkg/yow/scale/api, capture and capturecheck: the yow-capture worker and its checks
 	"scaleapi.CaptureFirmware":    "server/ts/withings_protocol.ts#captureWithingsSession",

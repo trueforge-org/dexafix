@@ -115,7 +115,7 @@ func TestSlotRefusalsAreMessagesAndChangeNothing(t *testing.T) {
 
 func TestCaptureIsQueuedOnceAndNotAgainWithinTenMinutes(t *testing.T) {
 	r := newAdminRig(t)
-	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
+	sc := r.enroll("WS30", "02:00:00:00:00:01", "Bathroom")
 	ctx := context.Background()
 	res, err := r.api.AdminYOWCapture(r.ctx(), sc.ID)
 	if err != nil || !strings.Contains(res.Message, "queued") {
@@ -184,7 +184,7 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 	r := newAdminRig(t)
 	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
 	r.user("ana", false)
-	r.enroll("WBS06", "02:00:00:00:00:06", "Body")
+	body := r.enroll("WBS06", "02:00:00:00:00:06", "Body")
 	good := yowRecord(t, "WBS13", "02:00:00:00:00:09", nil)
 	known := yowRecord(t, "WBS13", "02:00:00:00:00:01", nil)
 	wbs06 := yowRecord(t, "WBS06", "02:00:00:00:00:0a", nil)
@@ -233,7 +233,7 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 			_, err := r.api.AdminYOWSaveScale(r.ctx(), sc.ID, apiclient.YOWScaleForm{Label: "x"})
 			return err
 		}},
-		{"capture: queue", "SetCaptureState", 1, func() error { _, err := r.api.AdminYOWCapture(r.ctx(), sc.ID); return err }},
+		{"capture: queue", "SetCaptureState", 1, func() error { _, err := r.api.AdminYOWCapture(r.ctx(), body.ID); return err }},
 		{"slots: find", "ScaleByDevice", 1, slots},
 		{"slots: users", "ListUsers", 1, slots},
 		{"slots: members", "ListDeviceMembers", 1, slots},

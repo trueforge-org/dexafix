@@ -3,7 +3,6 @@ package scalebackend
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/netip"
@@ -239,24 +238,6 @@ func (c *call) once() scaleapi.ScaleCallResponse {
 	return answer(none, scaleproto.OnceReply(code))
 }
 
-// captured is the settings copied from Withings (yow_scales.captured).
-type captured struct {
-	Ind *struct{ STP, FM, WS, TMP, W *int64 }
-	// Roster is the list of people copied from Withings: without it, a model that does not build
-	// its own roster is sent none.
-	Roster  json.RawMessage
-	Screen  json.RawMessage
-	Summary json.RawMessage
-}
-
-func parseCaptured(text string) captured {
-	var c captured
-	if text != "" {
-		_ = json.Unmarshal([]byte(text), &c) // unreadable settings count as missing
-	}
-	return c
-}
-
 // sessionCtx is what a call that follows a login knows.
 type sessionCtx struct {
 	scale    yowstore.Scale
@@ -406,6 +387,9 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 			return fail(model, 503, scaleproto.TextTimeZone)
 		}
 		in.CTP = &ctp
+		if dev.TimeZone == "" && capt.CTP != nil { // without a zone of our own, the captured offsets
+			in.CTP = capt.CTP
+		}
 	}
 	in.FeatureMask, in.TempCode, in.WeightCode = int64(model.IndFM), int64(model.IndTemp), int64(model.IndWeight)
 	if capt.Ind != nil {

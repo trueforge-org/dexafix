@@ -1341,7 +1341,7 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p><strong><code>yow-firmware</code> is not in the first PR.</strong> It is only for when the bridge machine has no internet access, and its design depends on a loopback hand-over to the bridge that YOW does not define (to be verified). The default stays the bridge's own <code>firmware.generate</code>. No provider, job kind or container is added for it until that is proven necessary.</p>
 <p><strong>What the backend does with the result:</strong> it checks <code>yow-capture</code> results and seals them into <code>yow_scales.captured</code>. It never makes these calls itself.</p>
-<p><strong>Deployment:</strong> <code>deploy/</code> gets an optional <code>worker-yow</code> service with <code>--providers yow-capture</code>.</p>
+<p><strong>Deployment:</strong> <code>deploy/</code> has the service <code>worker-yow-capture</code> (<code>--providers yow-capture</code>), in the <code>yow</code> profile like the gateway.</p>
 <h2 id="10-store">10. Store</h2>
 <p><strong>Two migration sets, each with its own version table.</strong> This is the same pattern the body domain already uses (<code>goose.WithTableName(bodyMigrationTable)</code> in <code>pkg/store/sqlstore/bodystore.go:123</code>).</p>
 <div class="scroll"><table>
@@ -1893,7 +1893,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>Workers</td>
-<td><code>serve worker --providers yow-capture,yow-firmware</code>; running them in a dedicated worker; the Compose service <code>worker-yow</code>.</td>
+<td><code>serve worker --providers yow-capture,yow-firmware</code>; running them in a dedicated worker; the Compose service <code>worker-yow-capture</code>.</td>
 </tr>
 <tr>
 <td>Security</td>
@@ -2443,8 +2443,8 @@ bridge ─wss──────────────┤                   │
 <td><code>pkg/yow/scale/backend</code></td>
 <td><code>scalebackend</code></td>
 <td>backend rules</td>
-<td>the login, sessions, building the roster from our members (through an interface), the <code>measure</code> mapping into <code>bodyapi.Reconcile</code> or our unattributed readings, the capture provider descriptor</td>
-<td><code>YOW:server/ts/scale_api.ts</code>, <code>recognition.ts</code>, <code>app.ts</code> capture checks</td>
+<td>the login, sessions, building the roster from our members (through an interface), the <code>measure</code> mapping into <code>bodyapi.Reconcile</code> or our unattributed readings, what a checked capture changes (<code>ApplyCapture</code>) and the captured people</td>
+<td><code>YOW:server/ts/scale_api.ts</code>, <code>recognition.ts</code>, <code>app.ts</code> <code>fetchAndApplyProfile</code></td>
 </tr>
 <tr>
 <td><code>pkg/yow/scale/capture</code></td>
@@ -2452,6 +2452,13 @@ bridge ─wss──────────────┤                   │
 <td>worker rules</td>
 <td>the <code>yow-capture</code> worker</td>
 <td><code>YOW:server/ts/withings_protocol.ts</code>, <code>withings_capture.ts</code></td>
+</tr>
+<tr>
+<td><code>pkg/yow/scale/capturecheck</code></td>
+<td><code>capturecheck</code></td>
+<td>pure</td>
+<td>the checks of a capture result before the backend stores it</td>
+<td><code>YOW:server/ts/app.ts</code> <code>parseCapture</code>, <code>captureSettings</code>, <code>validatedFixture</code>, <code>validatedRoster</code></td>
 </tr>
 <tr>
 <td><strong>Bridge</strong></td>
@@ -2604,7 +2611,7 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td><code>pkg/backend/main</code></td>
 <td><code>yow_mount.go</code></td>
-<td>registers <code>/internal/v1/yow/*</code> (from <code>scalebackend</code> and <code>bridgebackend</code>) behind the <code>yow_secret</code> guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors, and <code>bridgebackend</code> as a relay user and device-setup provider</td>
+<td>registers <code>/internal/v1/yow/*</code> (from <code>scalebackend</code> and <code>bridgebackend</code>) behind the <code>yow_secret</code> guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in <code>yow_capture_mount.go</code>, beside it), and <code>bridgebackend</code> as a relay user and device-setup provider</td>
 </tr>
 <tr>
 <td><code>pkg/workers/builtin</code></td>
@@ -3336,12 +3343,22 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td>One-shot roster</td>
 <td><strong>deviation</strong></td>
-<td>YOW sends <code>sp</code> to WBS04, WBS06 and WS‑50 once after a change (<code>roster_enabled</code>); we send it at every login when a roster was captured. The capture step must add this, and lay our members over the captured people (not done: only our members are listed)</td>
+<td>YOW sends <code>sp</code> to WBS04, WBS06 and WS‑50 once after a change (<code>roster_enabled</code>); we send it at every login when a roster was captured. The list is always complete (captured people unchanged, members laid over them), so repeating it loses nobody, and no state has to track delivery. Unlike YOW, an unchanged captured list is also sent. Over eight, members who are not captured are left out instead of refusing the login</td>
+</tr>
+<tr>
+<td>Captured people taken off</td>
+<td>same effect as YOW</td>
+<td>YOW leaves out a captured person who is inactive or not on the scale. We remember the number (<code>left</code>) when a member's slot with it is removed; a slot with the number again puts a member there</td>
+</tr>
+<tr>
+<td>Feature mask at capture</td>
+<td><strong>deviation</strong></td>
+<td>YOW refuses captured settings whose <code>ind.fm</code> differs from the <code>feature_mask</code> the scale reported. We do not store the reported mask, so this is not checked. The worker sends <code>mfgid=0</code> and <code>feature_mask=0</code>, as YOW's capture does</td>
 </tr>
 <tr>
 <td><code>ind</code></td>
 <td>same as YOW</td>
-<td><code>fm</code>, <code>tmp</code>, <code>w</code> are stored values (3, 11, 1 for Body+, else 0) until captured; the reported <code>feature_mask</code> is not sent back</td>
+<td><code>fm</code>, <code>tmp</code>, <code>w</code> are stored values (3, 11, 1 for Body+, else 0) until captured; a captured <code>ctp</code> is used while the scale has no time zone; the reported <code>feature_mask</code> is not sent back</td>
 </tr>
 <tr>
 <td>Recognition weight</td>

@@ -95,7 +95,7 @@ workers' door only to a certificate that is not the web process's. See
 | ---------------------- | ----------------------------- | ------- | ------------------------------------------------------------------------ |
 | `--backend-url`        | `DEXAFIX_BACKEND_URL`         | empty   | Required. Internal address of the api process.                           |
 | `--worker-secret-file` | `DEXAFIX_WORKER_SECRET_FILE`  | empty   | Required. The secret of this worker's provider, one per line (the first is sent). On `serve api` it is `PROVIDERS=FILE`, repeatable, and the variable is `DEXAFIX_WORKER_SECRET_FILES` (separated by `;`). |
-| `--providers`          | `DEXAFIX_WORKER_PROVIDERS`    | empty   | Comma-separated: `mail`, `oidc`, `strengthlevel`, `withings`. Empty runs all. |
+| `--providers`          | `DEXAFIX_WORKER_PROVIDERS`    | empty   | Comma-separated: `mail`, `oidc`, `strengthlevel`, `withings`, `yow-capture`. Empty runs all. |
 | `--concurrency`        | `DEXAFIX_WORKER_CONCURRENCY`  | `2`     | Jobs this process runs at once, from 1 to 64.                            |
 | `--worker-id`          | `DEXAFIX_WORKER_ID`           | random  | Name of this worker on the Admin page.                                   |
 
@@ -137,6 +137,13 @@ or the SMTP password in the lease of the job and nowhere else; the message of a
 - An administrator who waits on the page (saving a provider, the test e-mail)
   waits for the worker for at most 20 and 50 seconds, and the test e-mail is
   tried once.
+
+## Copying YOW scale settings
+
+The `yow-capture` provider has one kind of job, `yow.capture`. It reads once, from
+`https://scalews.withings.net`, what a [YOW scale](12-yow-scales.md#yow-capture) had there.
+The job gets the scale's secret inside its lease only. It has its own worker secret,
+like every provider.
 
 ## Settings on the Admin page
 

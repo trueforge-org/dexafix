@@ -638,6 +638,11 @@
               "level": 2
             },
             {
+              "id": "copying-yow-scale-settings",
+              "title": "Copying YOW scale settings",
+              "level": 2
+            },
+            {
               "id": "settings-on-the-admin-page",
               "title": "Settings on the Admin page",
               "level": 2
@@ -893,6 +898,11 @@
             {
               "id": "yow-manage",
               "title": "Disabling, recapturing and removing",
+              "level": 2
+            },
+            {
+              "id": "yow-capture",
+              "title": "Copying settings from Withings",
               "level": 2
             },
             {
@@ -2008,6 +2018,7 @@
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
+    "yow-capture": "admin/yow-scales",
     "yow-certificate": "admin/yow-scales",
     "yow-claim": "user/yow-scales",
     "yow-enrol": "admin/yow-scales",

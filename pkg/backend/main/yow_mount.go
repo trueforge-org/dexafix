@@ -351,6 +351,7 @@ func (s *Backend) purgeYow(ctx context.Context, now time.Time) {
 	if s.yow == nil {
 		return
 	}
+	s.yowRequeueCaptures(ctx)
 	if _, err := s.yow.stores.PurgeExpired(ctx, now, scalebackend.CodeTTL); err != nil && ctx.Err() == nil {
 		log.Error().Err(err).Msg("purge YOW codes and sessions")
 	}
@@ -419,9 +420,27 @@ func (y yowDevices) withReference(ctx context.Context, sl *yowstore.Slot) {
 	}
 }
 
-// newSlot is a slot for u next to the others: the lowest free number and a free short name.
-func (y yowDevices) newSlot(deviceID int64, u models.User, others []yowstore.Slot) yowstore.Slot {
+// slotNumbers are the numbers of the slots.
+func slotNumbers(slots []yowstore.Slot) []int {
+	out := make([]int, len(slots))
+	for i, sl := range slots {
+		out[i] = sl.YOWUserID
+	}
+	return out
+}
+
+// full says whether the scale has no place for another slot: captured people who are on none count.
+func full(model yowcommon.Model, stored string, slots []yowstore.Slot) bool {
+	return len(slots)+len(scalebackend.KeptIDs(model, stored, slotNumbers(slots))) >= yowstore.MaxSlots
+}
+
+// newSlot is a slot for u next to the others: the lowest number that is free and not a captured
+// person's (in reserved), and a free short name.
+func (y yowDevices) newSlot(deviceID int64, u models.User, others []yowstore.Slot, reserved []int) yowstore.Slot {
 	ids, names := map[int]bool{}, map[string]bool{}
+	for _, id := range reserved {
+		ids[id] = true
+	}
 	for _, o := range others {
 		ids[o.YOWUserID], names[o.ShortName] = true, true
 	}
@@ -459,24 +478,41 @@ func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User
 		return err
 	}
 	y.s.yow.svc.InvalidateRoster(deviceID) // the member is on the roster from now
-	if len(slots) >= yowstore.MaxSlots || hasSlot(slots, u.ID) >= 0 {
+	sc, err := y.s.yow.stores.ScaleByDevice(ctx, deviceID)
+	if err != nil {
+		return yowNotFound(err)
+	}
+	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	reserved := scalebackend.KeptIDs(model, sc.Captured, nil)
+	if full(model, sc.Captured, slots) || hasSlot(slots, u.ID) >= 0 {
 		return nil
 	}
 	reference := y.referenceFor(ctx, u)
 	return y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
-		if len(slots) >= yowstore.MaxSlots || hasSlot(slots, u.ID) >= 0 {
+		if full(model, sc.Captured, slots) || hasSlot(slots, u.ID) >= 0 {
 			return slots, nil
 		}
-		sl := y.newSlot(deviceID, u, slots)
+		sl := y.newSlot(deviceID, u, slots, reserved)
 		sl.Reference = reference
 		return append(slots, sl), nil
 	})
 }
 
 func (y yowDevices) RemoveMember(ctx context.Context, deviceID, userID int64) error {
-	return y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
-		return slices.DeleteFunc(slots, func(sl yowstore.Slot) bool { return sl.UserID == userID }), nil
+	var removed []int
+	err := y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
+		removed = nil
+		return slices.DeleteFunc(slots, func(sl yowstore.Slot) bool {
+			if sl.UserID == userID {
+				removed = append(removed, sl.YOWUserID)
+			}
+			return sl.UserID == userID
+		}), nil
 	})
+	if err != nil {
+		return err
+	}
+	return y.s.yowForgetCaptured(ctx, deviceID, removed)
 }
 
 // errSlotRefused stops a change of slots that has a message for the person.
@@ -500,11 +536,11 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 	err = y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
 		i := hasSlot(slots, u.ID)
 		if i < 0 {
-			if len(slots) >= yowstore.MaxSlots {
+			if full(model, sc.Captured, slots) {
 				refusal = "A scale has room for at most 8 people."
 				return nil, errSlotRefused
 			}
-			sl := y.newSlot(deviceID, u, slots)
+			sl := y.newSlot(deviceID, u, slots, scalebackend.KeptIDs(model, sc.Captured, nil))
 			sl.Reference = reference
 			slots, i = append(slots, sl), len(slots)
 		}

@@ -29,12 +29,16 @@ const MaxYOWUserID = 2147483647
 // CheckSlots validates the slots of one scale and returns them as stored: at most
 // yowstore.MaxSlots, distinct scale ids, one slot per person, short names of up to three letters
 // or digits that are unique on the scale (as YOW's assertShortNameFree), and screens that the
-// model offers. The user of each slot is checked by the caller (an active member).
-func CheckSlots(m yowcommon.Model, deviceID int64, in []SlotInput) ([]yowstore.Slot, error) {
+// model offers. A slot without a number gets the lowest one that is free and not in reserved (the
+// numbers of captured people). The user of each slot is checked by the caller (an active member).
+func CheckSlots(m yowcommon.Model, deviceID int64, in []SlotInput, reserved ...int) ([]yowstore.Slot, error) {
 	if len(in) > yowstore.MaxSlots {
 		return nil, errors.New("A scale has room for at most 8 people.")
 	}
 	usedID, usedUser, usedShort := map[int]bool{}, map[int64]bool{}, map[string]bool{}
+	for _, id := range reserved {
+		usedID[id] = true
+	}
 	for _, s := range in {
 		if s.YOWUserID < 0 || s.YOWUserID > MaxYOWUserID {
 			return nil, errors.New("A slot number must be between 1 and 2147483647.")

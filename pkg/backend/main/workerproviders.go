@@ -61,6 +61,8 @@ type kindSpec struct {
 	Apply func(ctx context.Context, s *Backend, j models.Job, result json.RawMessage) (stored string, err error)
 	// Credentials stores credentials a worker renewed during the job.
 	Credentials func(ctx context.Context, s *Backend, j models.Job, data json.RawMessage) error
+	// Ended, when set, is told about every job of the kind that reached its end.
+	Ended func(ctx context.Context, s *Backend, j models.Job)
 }
 
 // oauthSpec is how users connect to a provider by authorising access.
@@ -173,6 +175,19 @@ func (s *Backend) addWorkerProvider(p workerProvider) {
 	for i := range prov.Kinds {
 		s.kinds[prov.Kinds[i].Kind] = &prov.Kinds[i]
 	}
+}
+
+// kindProvider is the name of the provider a kind belongs to, or "". Most kinds are named
+// "<provider>.<action>", but not all, so the descriptors say.
+func (s *Backend) kindProvider(kind string) string {
+	for _, p := range s.providers {
+		for _, k := range p.Kinds {
+			if k.Kind == kind {
+				return p.Name
+			}
+		}
+	}
+	return ""
 }
 
 // kindNames lists every registered kind.

@@ -147,9 +147,58 @@ result:          ok
 <h2 id="yow-manage">Disabling, recapturing and removing</h2>
 <ul>
 <li><strong>The scale may sync</strong> off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.</li>
-<li><strong>Recapture settings</strong> marks the scale as waiting for a copy of its settings from Withings. A scale that needs one (the WBS06 always) is marked when it is enrolled. A capture can be asked for once in 10 minutes. The capture itself is done by a worker that is not part of this version, so the state stays <code>pending</code> for now.</li>
+<li><strong>Recapture settings</strong> asks for a new <a href="#yow-capture">copy from Withings</a>. It can be pressed once in 10 minutes per scale. The models that keep their own list of people (WBS13, WBS05, WBS05S) have no such button.</li>
 <li><strong>Remove this scale</strong> (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.</li>
 </ul>
+<h2 id="yow-capture">Copying settings from Withings</h2>
+<p>Some models need what they had at Withings before YOW: their settings and the list of people on them. The <code>yow-capture</code> worker logs in to Withings once, with the scale's own secret, reads those, and ends the session. It changes nothing at Withings and talks to <code>https://scalews.withings.net</code> only. It is the only YOW part that talks to Withings.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>What is copied</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS06</td>
+<td>People, time and device settings, screen and summary replies</td>
+<td>When added, and on <strong>Recapture settings</strong>. It cannot sync before this.</td>
+</tr>
+<tr>
+<td>WBS04</td>
+<td>People with their screens, time and device settings</td>
+<td>When added, and on <strong>Recapture settings</strong>. It cannot sync before this.</td>
+</tr>
+<tr>
+<td>WS-30, WS-50</td>
+<td>People</td>
+<td>On <strong>Recapture settings</strong> only</td>
+</tr>
+<tr>
+<td>WBS13, WBS05, WBS05S</td>
+<td>Nothing</td>
+<td>Never</td>
+</tr>
+</tbody>
+</table></div>
+<p>The worker must run: <code>dexafix serve</code> starts it, a split deployment runs <code>serve worker --providers yow-capture</code> (in the Compose file the <code>worker-yow-capture</code> service, started by the <code>yow</code> profile). Without a worker the state stays <code>pending</code>. The states are <code>pending</code>, <code>captured</code> and <code>failed</code>; a failure shows its reason on the scale's card. Retries, time limit and pausing are set on the Workers page, as for any job.</p>
+<p>What a later copy changes:</p>
+<ul>
+<li>The list of people is kept from the first successful copy.</li>
+<li>The settings of a WBS06 or WBS04 are taken only while the scale has none.</li>
+<li>The copy is stored sealed. The secret leaves the api process only inside the worker's lease.</li>
+</ul>
+<p>The captured people are listed on the scale's card with their number, short name and name. The scale keeps them:</p>
+<ul>
+<li>To give a member the place of a captured person, enter that number as the member's <strong>Slot</strong>. The member's data then replaces the person's.</li>
+<li>A captured person with no slot is sent to the scale as Withings had them.</li>
+<li>A person whose slot is removed from the scale is left out from then on.</li>
+<li>A WBS04 or WBS06 also receives members who are not in the captured list. A WS-50 receives only the captured places, so give each member a captured number. A WS-30 is never sent a list.</li>
+<li>Captured people without a slot count towards the eight places of a WBS04 or WBS06.</li>
+</ul>
+<p>Unlike YOW, the server sends the list at every login, not once after a change. It also does not compare the captured device settings with the feature mask the scale reports.</p>
 <h2 id="yow-security">Security</h2>
 <ul>
 <li>A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.</li>
@@ -193,7 +242,7 @@ result:          ok
 </tr>
 <tr>
 <td>A WBS04 or WBS06 always gets 503</td>
-<td>Its settings are not copied yet; see <a href="#yow-models">Supported models</a>.</td>
+<td>Its settings are not copied yet: check the capture state and that the <code>yow-capture</code> worker runs; see <a href="#yow-capture">Copying settings</a>.</td>
 </tr>
 </tbody>
 </table></div>

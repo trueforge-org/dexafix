@@ -45,17 +45,18 @@ func (s *Service) activeSlots(ctx context.Context, deviceID int64) ([]activeSlot
 	return out, nil
 }
 
-// rosterUsers returns the people of a device, from the cache for RosterCacheTTL.
-func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) ([]scaleproto.RosterUser, error) {
+// rosterUsers returns the people of a device and the numbers of all its slots, from the cache for
+// RosterCacheTTL.
+func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) (rosterEntry, error) {
 	s.mu.Lock()
 	e, ok := s.roster[dev.ID]
 	s.mu.Unlock()
 	if ok && now.Sub(e.at) < RosterCacheTTL && !now.Before(e.at) {
-		return e.users, nil
+		return e, nil
 	}
 	active, err := s.activeSlots(ctx, dev.ID)
 	if err != nil {
-		return nil, err
+		return rosterEntry{}, err
 	}
 	users := make([]scaleproto.RosterUser, 0, len(active))
 	for _, a := range active {
@@ -72,20 +73,25 @@ func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) ([
 		}
 		users = append(users, u)
 	}
+	e = rosterEntry{at: now, users: users}
 	s.mu.Lock()
-	s.roster[dev.ID] = rosterEntry{at: now, users: users}
+	s.roster[dev.ID] = e
 	s.mu.Unlock()
-	return users, nil
+	return e, nil
 }
 
-// rosterEntries is the "sp.users" list of a scale for its model.
+// rosterEntries is the "sp.users" list of a scale for its model: our people, laid over the roster
+// captured from Withings where the model has one.
 func (s *Service) rosterEntries(ctx context.Context, sc *sessionCtx, now time.Time) ([]scaleproto.RosterEntry, error) {
-	users, err := s.rosterUsers(ctx, sc.dev, now)
+	r, err := s.rosterUsers(ctx, sc.dev, now)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]scaleproto.RosterEntry, 0, len(users))
-	for _, u := range users {
+	if !sc.model.LocalRoster && len(sc.captured.Roster) > 0 {
+		return scaleproto.OverlayRoster(sc.model, sc.captured.Roster, r.users, sc.captured.Left, now)
+	}
+	out := make([]scaleproto.RosterEntry, 0, len(r.users))
+	for _, u := range r.users {
 		e, err := scaleproto.NewRosterEntry(sc.model, u, now)
 		if err != nil { // a birth date that does not parse: send the age as unknown
 			u.Birth = ""

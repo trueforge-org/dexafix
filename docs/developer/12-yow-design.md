@@ -509,7 +509,7 @@ Each YOW part that calls out is its **own provider**, chosen with `serve worker 
 
 **What the backend does with the result:** it checks `yow-capture` results and seals them into `yow_scales.captured`. It never makes these calls itself.
 
-**Deployment:** `deploy/` gets an optional `worker-yow` service with `--providers yow-capture`.
+**Deployment:** `deploy/` has the service `worker-yow-capture` (`--providers yow-capture`), in the `yow` profile like the gateway.
 
 ## 10. Store
 
@@ -692,7 +692,7 @@ Also updated:
 | Enrolling without the bridge | Paste a `YOW-BLE-device-v1` or `YOW-Classic-device-v1` record from YOW's own tools. |
 | Assigning people | The slot editor, at most 8 people, short names, screens. Overlaying Withings lists for WBS06, WBS04 and WS‑50. |
 | Copying from Withings | When it's needed (WBS06 always; WBS04 and WS‑50 for their user lists); the **Recapture** button; capture states and errors; that it runs in the `yow-capture` worker, the only YOW part that talks to Withings. |
-| Workers | `serve worker --providers yow-capture,yow-firmware`; running them in a dedicated worker; the Compose service `worker-yow`. |
+| Workers | `serve worker --providers yow-capture,yow-firmware`; running them in a dedicated worker; the Compose service `worker-yow-capture`. |
 | Security | The secret is sealed; bridge credentials and invitations are stored hashed; lockouts and rate limits; revoking a bridge; disabling or deleting a scale; what an attacker on the LAN can see for HTTP-only models. |
 | Monitoring and troubleshooting | Last seen, battery level, audit-log entries, the meaning of 403/429/503 for a scale, and the bridge status light. |
 | Upgrading and removing | Turning YOW off keeps all data. Deleting a scale keeps the readings. Returning the scale to Withings firmware (link to YOW). |
@@ -936,8 +936,9 @@ The tree is split first by **YOW contract** (scale protocol vs bridge), then by 
 | `pkg/yow/scale/proto` | `scaleproto` | pure (`pkg/shared` rules) | the form parser, the login hash (SHA‑256/MD5), the reply builders per model, `measuregrps` parse/validate/canonicalise, `ZoneTriplet` (`ctp`) | `YOW:server/ts/scale_api.ts`, `ws30_md5.ts`, `metrics.ts`, `screens.ts` |
 | `pkg/yow/scale/api` | `scaleapi` | shared contract | gateway → api DTOs and client (`ScaleCall`) | — |
 | `pkg/yow/scale/gateway` | `scalegateway` | frontend rules (no backend, store, db) | the HTTP handlers for `/once`, `/session`, `/measure`, `/v2/*` on the gateway | `YOW:server/ts/local.ts` `SCALE_PATHS` |
-| `pkg/yow/scale/backend` | `scalebackend` | backend rules | the login, sessions, building the roster from our members (through an interface), the `measure` mapping into `bodyapi.Reconcile` or our unattributed readings, the capture provider descriptor | `YOW:server/ts/scale_api.ts`, `recognition.ts`, `app.ts` capture checks |
+| `pkg/yow/scale/backend` | `scalebackend` | backend rules | the login, sessions, building the roster from our members (through an interface), the `measure` mapping into `bodyapi.Reconcile` or our unattributed readings, what a checked capture changes (`ApplyCapture`) and the captured people | `YOW:server/ts/scale_api.ts`, `recognition.ts`, `app.ts` `fetchAndApplyProfile` |
 | `pkg/yow/scale/capture` | `scalecapture` | worker rules | the `yow-capture` worker | `YOW:server/ts/withings_protocol.ts`, `withings_capture.ts` |
+| `pkg/yow/scale/capturecheck` | `capturecheck` | pure | the checks of a capture result before the backend stores it | `YOW:server/ts/app.ts` `parseCapture`, `captureSettings`, `validatedFixture`, `validatedRoster` |
 | **Bridge** | | | | |
 | `pkg/yow/bridge/proto` | `bridgeproto` | pure | envelopes, events, the command list and schema validation, the enrolment record (`YOW-BLE-device-v1`, `YOW-Classic-device-v1`) | `YOW:contracts/bridge/v1/*`, `YOW:server/ts/bridge.ts` constants, `app.ts` `parseDeviceRecord` |
 | `pkg/yow/bridge/api` | `bridgeapi` | shared contract | gateway → api DTOs and client (exchange, socket proxy target) | — |
@@ -975,7 +976,7 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 | Our package | Mount file | What it does |
 | --- | --- | --- |
 | `cmd` | `cmd/serve_yow.go` | builds the gateway from `pkg/gateway` plus `scale/gateway` and `bridge/gateway`; `cmd/serve.go` calls it for single-process mode |
-| `pkg/backend/main` | `yow_mount.go` | registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors, and `bridgebackend` as a relay user and device-setup provider |
+| `pkg/backend/main` | `yow_mount.go` | registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in `yow_capture_mount.go`, beside it), and `bridgebackend` as a relay user and device-setup provider |
 | `pkg/workers/builtin` | `yow_mount.go` | adds `yow-capture` to the provider list (and `yow-firmware` if it is ever built) |
 | `pkg/app` | `yow_mount.go` | wires the gateway in-process for `serve` |
 | `cmd`, `pkg/app` | `yow_mount.go` (the same files as above) | pass `pkg/yow/store`'s embedded migrations to `sqlstore.WithMigrationDomain("yow", …, "goose_yow_version")`. `pkg/store/sqlstore` itself never imports `pkg/yow`: the YOW migrations live in `pkg/yow/store/migrations/`, not in our migrations folder |
@@ -1244,8 +1245,10 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 | Source address | **same as YOW** (no binding) | Codes and sessions are not bound to the client address. `yow_bind_address` (default off) is optional hardening for a fixed network |
 | Lockout | **deviation** | 10 failures in 300 s as YOW, per (MAC, address) pair, plus 100 per MAC from all addresses (6.1) |
 | Roster refusals | same as YOW | 503 for a WBS04 or WBS06 without captured settings, and for a WBS13/WBS05 without users. No `sp` for WBS04, WBS06 and WS‑50 without a captured roster |
-| One-shot roster | **deviation** | YOW sends `sp` to WBS04, WBS06 and WS‑50 once after a change (`roster_enabled`); we send it at every login when a roster was captured. The capture step must add this, and lay our members over the captured people (not done: only our members are listed) |
-| `ind` | same as YOW | `fm`, `tmp`, `w` are stored values (3, 11, 1 for Body+, else 0) until captured; the reported `feature_mask` is not sent back |
+| One-shot roster | **deviation** | YOW sends `sp` to WBS04, WBS06 and WS‑50 once after a change (`roster_enabled`); we send it at every login when a roster was captured. The list is always complete (captured people unchanged, members laid over them), so repeating it loses nobody, and no state has to track delivery. Unlike YOW, an unchanged captured list is also sent. Over eight, members who are not captured are left out instead of refusing the login |
+| Captured people taken off | same effect as YOW | YOW leaves out a captured person who is inactive or not on the scale. We remember the number (`left`) when a member's slot with it is removed; a slot with the number again puts a member there |
+| Feature mask at capture | **deviation** | YOW refuses captured settings whose `ind.fm` differs from the `feature_mask` the scale reported. We do not store the reported mask, so this is not checked. The worker sends `mfgid=0` and `feature_mask=0`, as YOW's capture does |
+| `ind` | same as YOW | `fm`, `tmp`, `w` are stored values (3, 11, 1 for Body+, else 0) until captured; a captured `ctp` is used while the scale has no time zone; the reported `feature_mask` is not sent back |
 | Recognition weight | **deviation** | Seeded from the body service's latest weight when slots are saved, or at a login while a slot has none (the one body call a login can make); an administrator may type another. YOW asks for it in the profile form |
 | Invalid values in an upload | **deviation** | A value out of range is left out (the rest of the group is stored) and answered 200, so that the scale does not send it forever. A repeated group replaces its unassigned copy |
 | Load limits | **addition** | Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only |

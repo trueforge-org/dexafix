@@ -1,6 +1,7 @@
 package scaleproto
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strconv"
@@ -75,6 +76,9 @@ type RosterEntry struct {
 	CS string
 	// BD is the birth date in Unix seconds (WBS04); nil leaves it out.
 	BD *int64
+	// Raw is the whole entry as a JSON object, for a person of a captured roster; it replaces the
+	// fields above, of which only ID and CS are then set.
+	Raw json.RawMessage
 }
 
 func num(f float64) string {
@@ -86,6 +90,9 @@ func num(f float64) string {
 
 // MarshalJSON writes the compact ASCII form of the entry.
 func (e RosterEntry) MarshalJSON() ([]byte, error) {
+	if e.Raw != nil {
+		return e.Raw, nil
+	}
 	var b strings.Builder
 	b.WriteString(`{"id":` + strconv.FormatInt(e.ID, 10))
 	b.WriteString(`,"sn":` + jsonString(e.SN))

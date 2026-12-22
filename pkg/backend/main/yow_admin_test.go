@@ -461,3 +461,10 @@ func (r *adminRig) rawDo(method, path, body string) (int, string, error) {
 	}
 	return resp.StatusCode, sb.String(), nil
 }
+
+func (y faultYow) SetCaptured(ctx context.Context, id int64, text string, at time.Time) error {
+	if err := y.f.hit("SetCaptured"); err != nil {
+		return err
+	}
+	return y.YOWStore.SetCaptured(ctx, id, text, at)
+}

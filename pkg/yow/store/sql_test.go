@@ -156,7 +156,7 @@ func TestSlotsAreReplacedAsASetAndTheReferenceIsSealed(t *testing.T) {
 		t.Fatalf("slots: %+v %v", got, err)
 	}
 	var raw string
-	if err := s.DB().NewSelect().TableExpr("yow_slots").Column("reference").Where("device_id = 7 AND yow_user_id = 2").Scan(ctx, &raw); err != nil || strings.Contains(raw, "kg") {
+	if err := s.DB().NewSelect().TableExpr("yow_slots").Column("reference").Where("device_id = 7 AND yow_user_id = 2").Scan(ctx, &raw); err != nil || strings.Contains(raw, `"kg"`) {
 		t.Fatalf("reference not sealed: %q %v", raw, err)
 	}
 	if err := y.UpdateReference(ctx, 7, 1, `{"kg":70}`); err != nil {

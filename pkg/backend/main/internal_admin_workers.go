@@ -280,6 +280,7 @@ func (s *Backend) internalAdminCancelJob(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.audit(r, j.UserID, auditJobCanceled, j.Kind)
+	s.afterJob(context.WithoutCancel(r.Context()), j)
 	if j.State == models.JobRunning {
 		adminMsg(w, "The worker was asked to stop.")
 		return

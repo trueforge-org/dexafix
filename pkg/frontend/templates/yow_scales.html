@@ -39,6 +39,13 @@
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 
+  {{if .Captured}}<h3>People captured from Withings</h3>
+  <p class="help">These people were on the scale at Withings, and it keeps them. To give a member one of their places, enter that number in the Slot column below.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Number</th><th scope="col">Short name</th><th scope="col">Name</th></tr></thead>
+    <tbody>{{range .Captured}}<tr><td>{{.YOWUserID}}</td><td>{{.ShortName}}</td><td>{{.Name}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+
   <h3>People on this scale</h3>
   <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. A person who is not yet on the scale is added as a member.</p>
   <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
@@ -77,9 +84,9 @@
     </tr>{{end}}</tbody>
   </table></div>{{end}}
 
-  <div class="form-row">
+  {{if .CanCapture}}<div class="form-row">
     <form method="post" action="/admin/scales/{{.ID}}/capture"><button class="secondary" type="submit">Recapture settings</button></form>
-  </div>
+  </div>{{end}}
   <details>
     <summary>Remove this scale</summary>
     <form method="post" action="/admin/scales/{{.ID}}/delete" class="stack">

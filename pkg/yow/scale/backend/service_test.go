@@ -474,7 +474,7 @@ func mustRoster(t *testing.T, r *rig) []scaleproto.RosterUser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return u
+	return u.users
 }
 
 func TestTheRosterOnlyHoldsActiveMembersAndTheirReferences(t *testing.T) {

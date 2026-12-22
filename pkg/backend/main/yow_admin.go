@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,12 +31,6 @@ const (
 	maxScaleLabelLen = 64
 	capturePending   = "pending"
 )
-
-// yowQueueCapture marks the capture of a scale's settings as asked for. The job that makes the
-// call to Withings comes with the capture worker; until then the state only records the request.
-func (s *Backend) yowQueueCapture(ctx context.Context, deviceID int64) error {
-	return s.yow.stores.SetCaptureState(ctx, deviceID, capturePending, "")
-}
 
 func validScaleLabel(label string) bool {
 	if len(label) > maxScaleLabelLen {
@@ -68,9 +63,13 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.S
 		OwnerHost: sc.OwnerHost, TimeZone: dev.TimeZone, Battery: dev.BatteryLevel, Enabled: dev.Enabled, Slots: []apiclient.YOWSlot{},
 		Capture: apiclient.YOWCapture{State: sc.CaptureState, Error: sc.CaptureError},
 	}
+	for _, p := range scalebackend.CapturedPeople(sc.Captured) {
+		v.Captured = append(v.Captured, apiclient.YOWCaptured{YOWUserID: p.ID, ShortName: p.ShortName, Name: p.Name})
+	}
 	if m, ok := yowcommon.Lookup(sc.Model); ok {
 		v.ModelLabel, v.Transport = m.Label, string(m.Transport)
 		v.NeedsCapture, v.CanChoose = scalebackend.NeedsCapture(m), len(m.Screens) > 0
+		v.CanCapture = !m.LocalRoster
 	}
 	if dev.LastSeenAt != nil {
 		v.LastSeen = dev.LastSeenAt.UTC().Format("2006-01-02 15:04")
@@ -165,6 +164,14 @@ func (s *Backend) yowAdminList(w http.ResponseWriter, r *http.Request, _ models.
 	}
 	out := make([]apiclient.YOWScale, 0, len(scales))
 	for _, sc := range scales {
+		if !sc.CapturedAt.IsZero() { // the list leaves the sealed settings out
+			full, err := s.yow.stores.ScaleByDevice(ctx, sc.DeviceID)
+			if err != nil {
+				internalError(w, err)
+				return
+			}
+			sc.Captured = full.Captured
+		}
 		slots, err := s.yow.stores.ListSlots(ctx, sc.DeviceID)
 		if err != nil {
 			internalError(w, err)
@@ -254,7 +261,7 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 	}
 	s.yow.svc.InvalidateRoster(id)
 	if scalebackend.NeedsCapture(rec.Model) {
-		if err := s.yowQueueCapture(ctx, id); err != nil {
+		if _, err := s.yowQueueCapture(ctx, id, models.JobOriginAdmin); err != nil {
 			internalError(w, err)
 			return
 		}
@@ -374,16 +381,26 @@ func (s *Backend) yowAdminCapture(w http.ResponseWriter, r *http.Request, _ mode
 	if !ok {
 		return
 	}
-	switch {
-	case sc.CaptureState == capturePending:
-		adminMsg(w, "A capture is already waiting for this scale.")
+	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	if model.LocalRoster {
+		adminMsg(w, "The "+model.Label+" uses its own list of people: there is nothing to capture.")
 		return
-	case !s.yow.quota.Allow(r.Context(), "capture:"+strconv.FormatInt(id, 10), 1, 1, captureEvery):
+	}
+	// A scale that is waiting may be asked for again: that makes no second job.
+	if sc.CaptureState != capturePending && !s.yow.quota.Allow(r.Context(), "capture:"+strconv.FormatInt(id, 10), 1, 1, captureEvery) {
 		adminMsg(w, "A capture was asked for a moment ago. Try again in 10 minutes.")
 		return
 	}
-	if err := s.yowQueueCapture(r.Context(), id); err != nil {
+	queued, err := s.yowQueueCapture(r.Context(), id, models.JobOriginAdmin)
+	switch {
+	case err != nil:
 		internalError(w, err)
+		return
+	case queued.refused != "":
+		adminMsg(w, "The capture was not queued: "+queued.refused+".")
+		return
+	case !queued.created:
+		adminMsg(w, "A capture is already waiting for this scale.")
 		return
 	}
 	s.audit(r, 0, auditYowCapture, "device="+strconv.FormatInt(id, 10))
@@ -438,9 +455,27 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 		refuse(msg)
 		return
 	}
-	slots, err := scalebackend.CheckSlots(model, id, inputs)
+	old, err := s.yow.stores.ListSlots(ctx, id)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	// Captured people who are on no slot keep their place and number; one whose person is taken off
+	// the scale now does not come back.
+	var removed []int
+	for _, o := range old {
+		if !slices.ContainsFunc(inputs, func(i scalebackend.SlotInput) bool { return i.UserID == o.UserID }) {
+			removed = append(removed, o.YOWUserID)
+		}
+	}
+	capturedNow, _ := scalebackend.ForgetCaptured(sc.Captured, removed)
+	slots, err := scalebackend.CheckSlots(model, id, inputs, scalebackend.KeptIDs(model, capturedNow, nil)...)
 	if err != nil {
 		refuse(err.Error())
+		return
+	}
+	if kept := len(scalebackend.KeptIDs(model, capturedNow, slotNumbers(slots))); len(slots)+kept > yowstore.MaxSlots {
+		refuse("This scale also keeps " + strconv.Itoa(kept) + " people from Withings who are on no slot, and has room for at most 8 people. Give a member the number of one of them, or use fewer slots.")
 		return
 	}
 	members, err := s.store.ListDeviceMembers(ctx, id)
@@ -472,11 +507,6 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 	}
 	if len(add) > 0 && active+len(add) > store.MaxActiveDeviceMembers {
 		refuse(full)
-		return
-	}
-	old, err := s.yow.stores.ListSlots(ctx, id)
-	if err != nil {
-		internalError(w, err)
 		return
 	}
 	for i := range slots {
@@ -522,6 +552,10 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 		}
 	}
 	if err := s.yow.stores.ReplaceSlots(ctx, id, slots); err != nil {
+		internalError(w, err)
+		return
+	}
+	if err := s.yowForgetCaptured(ctx, id, removed); err != nil {
 		internalError(w, err)
 		return
 	}

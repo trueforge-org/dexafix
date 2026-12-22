@@ -235,12 +235,6 @@ func (s *Backend) workerConfig(w http.ResponseWriter, r *http.Request) {
 	internalJSON(w, http.StatusOK, s.workerConfigNow())
 }
 
-// kindProvider is the provider a kind belongs to: kinds are named "<provider>.<action>".
-func kindProvider(kind string) string {
-	p, _, _ := strings.Cut(kind, ".")
-	return p
-}
-
 // workerRowID is the id a worker's row is kept under: the id it chose, behind the providers its
 // secret opens. A worker of one provider can therefore never overwrite the row of another's.
 func workerRowID(ctx context.Context, id string) string {
@@ -261,7 +255,7 @@ func (s *Backend) knownKinds(ctx context.Context, kinds []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, k := range kinds {
-		if _, ok := s.kinds[k]; !ok || seen[k] || !allowed[kindProvider(k)] {
+		if _, ok := s.kinds[k]; !ok || seen[k] || !allowed[s.kindProvider(k)] {
 			continue
 		}
 		seen[k] = true

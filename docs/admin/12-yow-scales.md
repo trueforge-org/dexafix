@@ -103,8 +103,37 @@ A weigh-in goes to a person only when the scale names exactly one person on it. 
 ## Disabling, recapturing and removing {#yow-manage}
 
 - **The scale may sync** off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.
-- **Recapture settings** marks the scale as waiting for a copy of its settings from Withings. A scale that needs one (the WBS06 always) is marked when it is enrolled. A capture can be asked for once in 10 minutes. The capture itself is done by a worker that is not part of this version, so the state stays `pending` for now.
+- **Recapture settings** asks for a new [copy from Withings](#yow-capture). It can be pressed once in 10 minutes per scale. The models that keep their own list of people (WBS13, WBS05, WBS05S) have no such button.
 - **Remove this scale** (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.
+
+## Copying settings from Withings {#yow-capture}
+
+Some models need what they had at Withings before YOW: their settings and the list of people on them. The `yow-capture` worker logs in to Withings once, with the scale's own secret, reads those, and ends the session. It changes nothing at Withings and talks to `https://scalews.withings.net` only. It is the only YOW part that talks to Withings.
+
+| Model | What is copied | When |
+| --- | --- | --- |
+| WBS06 | People, time and device settings, screen and summary replies | When added, and on **Recapture settings**. It cannot sync before this. |
+| WBS04 | People with their screens, time and device settings | When added, and on **Recapture settings**. It cannot sync before this. |
+| WS-30, WS-50 | People | On **Recapture settings** only |
+| WBS13, WBS05, WBS05S | Nothing | Never |
+
+The worker must run: `dexafix serve` starts it, a split deployment runs `serve worker --providers yow-capture` (in the Compose file the `worker-yow-capture` service, started by the `yow` profile). Without a worker the state stays `pending`. The states are `pending`, `captured` and `failed`; a failure shows its reason on the scale's card. Retries, time limit and pausing are set on the Workers page, as for any job.
+
+What a later copy changes:
+
+- The list of people is kept from the first successful copy.
+- The settings of a WBS06 or WBS04 are taken only while the scale has none.
+- The copy is stored sealed. The secret leaves the api process only inside the worker's lease.
+
+The captured people are listed on the scale's card with their number, short name and name. The scale keeps them:
+
+- To give a member the place of a captured person, enter that number as the member's **Slot**. The member's data then replaces the person's.
+- A captured person with no slot is sent to the scale as Withings had them.
+- A person whose slot is removed from the scale is left out from then on.
+- A WBS04 or WBS06 also receives members who are not in the captured list. A WS-50 receives only the captured places, so give each member a captured number. A WS-30 is never sent a list.
+- Captured people without a slot count towards the eight places of a WBS04 or WBS06.
+
+Unlike YOW, the server sends the list at every login, not once after a change. It also does not compare the captured device settings with the feature mask the scale reports.
 
 ## Security {#yow-security}
 
@@ -124,4 +153,4 @@ A weigh-in goes to a person only when the scale names exactly one person on it. 
 | The Admin page refuses the certificate | It must be ECDSA P-256 and small; run `dexafix tls-check` against the listener. |
 | A scale never shows **Last seen** | The scale cannot reach the listener on port 80 or 443, the **On** setting is off, or the host name differs from the one set. |
 | "A person on a slot must have accepted the scale first" | The person has a pending or declined invitation. They accept it on their Scales page. |
-| A WBS04 or WBS06 always gets 503 | Its settings are not copied yet; see [Supported models](#yow-models). |
+| A WBS04 or WBS06 always gets 503 | Its settings are not copied yet: check the capture state and that the `yow-capture` worker runs; see [Copying settings](#yow-capture). |

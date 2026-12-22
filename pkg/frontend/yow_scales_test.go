@@ -151,7 +151,11 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 	if !strings.Contains(page.body, "saved") || !strings.Contains(page.body, "Kitchen") || !strings.Contains(page.body, "<td>Off</td>") {
 		t.Fatalf("%s", page.body)
 	}
-	if page = fs.followed(fs.post("/admin/scales/1/capture", nil)); !strings.Contains(page.body, "queued") {
+	// The model keeps its own list of people: it has no capture button, and asking says so.
+	if strings.Contains(page.body, "Recapture settings") {
+		t.Fatal("a capture button on a model without one")
+	}
+	if page = fs.followed(fs.post("/admin/scales/1/capture", nil)); !strings.Contains(page.body, "nothing to capture") {
 		t.Fatal("capture", page.body)
 	}
 	if res := fs.post("/admin/scales/1/delete", v("current", "wrong")); res.code == http.StatusSeeOther {
