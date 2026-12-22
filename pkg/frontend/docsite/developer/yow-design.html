@@ -2301,6 +2301,7 @@ bridge ─wss──────────────┤                   │
 <li><code>govulncheck</code></li>
 </ul>
 </li>
+<li><strong>To add: YOW's own simulation tools in the GitHub workflows.</strong> Our simulators already run with <code>go test</code>, but they are ours and can share our misreadings. A workflow job should also start DexaFix and run YOW's Python bridge with <code>--simulate</code> through pairing and the whole set-up, and <code>YOW:tools/check_worker_scale_api.py</code> against the scale listener. It checks out YOW at the pinned commit, gets no repository secrets and a read-only token, and runs as part of this work, not after it.</li>
 <li><strong>Manual run.</strong>
 <ol>
 <li>Build, then start <code>serve body</code>, <code>serve api --body-url</code>, <code>serve web</code>, <code>serve yow --yow-listen :8090 --yow-tls-listen :8443</code> and <code>serve worker --providers yow-capture</code>, with generated secrets. Then run the Compose file the same way: <code>docker compose config -q</code>, and a fresh <code>up</code> with the new <code>yow</code> and <code>worker-yow-capture</code> containers, checking network isolation (<code>yow</code> cannot reach <code>db</code>, <code>body</code> or <code>valkey</code>; it can reach only api's internal port).</li>

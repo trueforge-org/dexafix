@@ -909,6 +909,7 @@ Each of steps 1–6 already carries the docs for what it adds (the source and ke
   - coverage at 100 % per new or changed package (unit tests alone), and 100 % merged
   - `go mod tidy` with no diff
   - `govulncheck`
+- **To add: YOW's own simulation tools in the GitHub workflows.** Our simulators already run with `go test`, but they are ours and can share our misreadings. A workflow job should also start DexaFix and run YOW's Python bridge with `--simulate` through pairing and the whole set-up, and `YOW:tools/check_worker_scale_api.py` against the scale listener. It checks out YOW at the pinned commit, gets no repository secrets and a read-only token, and runs as part of this work, not after it.
 - **Manual run.**
   1. Build, then start `serve body`, `serve api --body-url`, `serve web`, `serve yow --yow-listen :8090 --yow-tls-listen :8443` and `serve worker --providers yow-capture`, with generated secrets. Then run the Compose file the same way: `docker compose config -q`, and a fresh `up` with the new `yow` and `worker-yow-capture` containers, checking network isolation (`yow` cannot reach `db`, `body` or `valkey`; it can reach only api's internal port).
   2. Turn on YOW in the admin page, and paste an enrolment record.
