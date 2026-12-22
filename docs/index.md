@@ -48,3 +48,4 @@ For people who change the code or write scripts against the API.
 11. [The Kalman smoother](developer/11-kalman-smoother.md): calibration idea 7, the method that estimates the fat-free mass: a state-space model of the fat-free share that still calibrates against DEXA, what it replaces and does not replace, how it was fitted and tested.
 12. [YourOwnWeigh scales and bridge design](developer/12-yow-design.md): the plan for scales that send readings straight to DexaFix, the bridge that sets them up, shared devices with owners, and the security, storage and testing rules for it (proposed).
 15. [UI structure plan](developer/15-ui-structure-plan.md): a proposal to reorganise the pages around a Home overview, one page for adding data, and clearer settings, household and admin pages (not implemented).
+17. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.

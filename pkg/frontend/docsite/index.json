@@ -2111,6 +2111,62 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "yow-feature-parity",
+          "title": "Feature parity: DexaFix and YourOwnWeigh",
+          "toc": [
+            {
+              "id": "how-to-read-the-tables",
+              "title": "How to read the tables",
+              "level": 2
+            },
+            {
+              "id": "supported-models",
+              "title": "Supported models",
+              "level": 2
+            },
+            {
+              "id": "scale-api",
+              "title": "Scale API",
+              "level": 2
+            },
+            {
+              "id": "dashboard-readings-and-users",
+              "title": "Dashboard, readings and users",
+              "level": 2
+            },
+            {
+              "id": "apis-sync-and-backups",
+              "title": "APIs, sync and backups",
+              "level": 2
+            },
+            {
+              "id": "bridge-and-firmware",
+              "title": "Bridge and firmware",
+              "level": 2
+            },
+            {
+              "id": "sign-in-security-and-deployment",
+              "title": "Sign-in, security and deployment",
+              "level": 2
+            },
+            {
+              "id": "what-else-dexafix-has-that-yow-lacks",
+              "title": "What else DexaFix has that YOW lacks",
+              "level": 2
+            },
+            {
+              "id": "gaps-in-both-directions",
+              "title": "Gaps in both directions",
+              "level": 2
+            },
+            {
+              "id": "gaps-worth-closing-by-value",
+              "title": "Gaps worth closing, by value",
+              "level": 2
+            }
+          ]
         }
       ]
     }

@@ -16,7 +16,7 @@ This page covers running the server side, [setting up a scale](#yow-setup) and m
 | WS-30 (WBS03) | plain HTTP only | 921, 100, 101, 102 | not needed |
 | WS-50 (WBS02) | plain HTTP only | 1721, 1023 | on request |
 
-"Required" means that the scale's logins are refused until its settings are copied. **The copy is not part of this version**, so a WBS04 or WBS06 cannot sync yet. A WS-50 syncs, but is not sent the list of people until its settings are copied.
+"Required" means that the scale's logins are refused until its settings are copied. See [Copying settings from Withings](#yow-capture). A WS-50 syncs without the copy, but is not sent the list of people until it is made.
 
 A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.
 

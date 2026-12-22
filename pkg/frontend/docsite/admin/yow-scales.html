@@ -56,7 +56,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>&quot;Required&quot; means that the scale's logins are refused until its settings are copied. <strong>The copy is not part of this version</strong>, so a WBS04 or WBS06 cannot sync yet. A WS-50 syncs, but is not sent the list of people until its settings are copied.</p>
+<p>&quot;Required&quot; means that the scale's logins are refused until its settings are copied. See <a href="#yow-capture">Copying settings from Withings</a>. A WS-50 syncs without the copy, but is not sent the list of people until it is made.</p>
 <p>A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.</p>
 <h2 id="yow-listeners">Listeners</h2>
 <p>The scales talk to <code>dexafix serve yow</code>, a small process without a database that passes their requests to the api (or, in the single process <code>dexafix serve</code>, the same listeners are part of it). It has two listeners, both off until you give an address:</p>
