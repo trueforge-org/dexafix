@@ -352,6 +352,7 @@ func (s *Backend) deleteHousehold(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	s.audit(r, 0, auditHouseholdDelete, householdDetail(h.ID))
+	s.yowDropHouseholdBridges(ctx, h.ID)
 	for id := range members {
 		if id != u.ID {
 			s.notifyHousehold(ctx, id, 0, auditHouseholdDelete, who+" deleted "+householdQuoted(h)+" and removed its scales.")
@@ -446,6 +447,7 @@ func (s *Backend) dropMember(w http.ResponseWriter, r *http.Request, actorID, ho
 			}
 		}
 	}
+	s.yowDropBridge(ctx, userID)
 	return true
 }
 
@@ -769,6 +771,9 @@ func (s *Backend) setOwner(w http.ResponseWriter, r *http.Request, by householdA
 	case err != nil:
 		internalError(w, err)
 		return
+	}
+	if !f.Owner {
+		s.yowDropBridge(ctx, f.UserID)
 	}
 	s.audit(r, f.UserID, auditHouseholdOwner, householdDetail(h.ID)+" owner="+strconv.FormatBool(f.Owner))
 	if f.UserID != by.ID {

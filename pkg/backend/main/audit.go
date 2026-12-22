@@ -242,6 +242,7 @@ func (s *Backend) auditRoutes(mux *http.ServeMux) {
 // until Close. The period is an Admin setting read at every round; zero keeps the log for good.
 func (s *Backend) StartMaintenance() {
 	s.startWorkerMaintenance()
+	s.startRelayMaintenance()
 	s.bg.Start(func() {
 		t := time.NewTicker(auditPurgeEvery)
 		defer t.Stop()

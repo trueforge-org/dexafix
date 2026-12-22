@@ -508,12 +508,14 @@ The same form also takes a **pasted** record, for scales set up with YOW's own t
 
 Where it differs from 7.1 to 7.4:
 
-- **One bridge is paired at a time**, as in YOW. A new exchange revokes the earlier pairing, and a new invitation ends the earlier ones. So there is one bridge socket, not 16, and the relay has one channel, `yow-bridge`.
+- **One bridge per user**, several at once (section 24.4). A new exchange revokes that user's earlier pairing, a new invitation ends that user's earlier ones, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The routes of 24.9 are in the api and `/bridge/ui-socket` in the web process; no page uses them yet, and the Admin page keeps its own routes under `/admin/yow/bridge` until the new pages exist.
+- **Turning YOW off ends the pairings** at the next ping or panel recheck, like any other loss of the right.
+- **Uploading an image** (`artifact.begin`) asks for the password on the new routes, not on the older Admin ones.
 - **A repeated exchange** (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.
 - **No Valkey notify** yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).
 - **A command that reaches the bridge's instance over the relay** and cannot be sent there comes back as an `error` event with code `refused`, not as an HTTP status.
 - **The audit log** has every command except `artifact.chunk` and `artifact.read`; the begin and the finish of a transfer are in it.
-- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends or the user is no longer an administrator.
+- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends, or the user is no longer an administrator (for `/bridge/ui-socket`: nor an owner of any household).
 
 ## 8. Internal API (`/internal/v1`)
 

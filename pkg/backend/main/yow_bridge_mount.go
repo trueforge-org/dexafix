@@ -23,8 +23,9 @@ import (
 )
 
 // The mount of the YOW bridge (design sections 7, 8 and 21): who may call what. The protocol is
-// bridgebackend's. The gateway's two routes are behind the yow secret, the administrator's behind
-// the service secret and internalAdmin; neither secret opens the other's.
+// bridgebackend's. The gateway's two routes are behind the yow secret, those of the pages behind the
+// service secret and a signed-in person; neither secret opens the other's. What an owner of a
+// household may do is in yow_bridge_owner.go.
 
 const (
 	bridgeAdminPrefix = apiclient.Prefix + "/admin/yow/bridge"
@@ -61,7 +62,6 @@ var stepUpCommands = map[string]bool{
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Timings: yowBridgeTimings,
-		Enabled: func() bool { return s.cfg().yow.enabled },
 		Allowed: s.yowBridgeAllowed,
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
@@ -69,13 +69,24 @@ func (s *Backend) initYowBridge() {
 	})
 }
 
-// yowBridgeAllowed says whether a user may still have a bridge: only administrators pair one so far.
-func (s *Backend) yowBridgeAllowed(ctx context.Context, userID, _ int64) (bool, error) {
+// yowBridgeAllowed says whether a user may still have a bridge for a household: while YOW scales are
+// on, an administrator, or an active owner of that household.
+func (s *Backend) yowBridgeAllowed(ctx context.Context, userID, householdID int64) (bool, error) {
+	if !s.cfg().yow.enabled {
+		return false, nil
+	}
 	u, err := s.store.GetUser(ctx, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
 	}
-	return err == nil && u.IsAdmin(), err
+	if err != nil || u.IsAdmin() {
+		return err == nil, err
+	}
+	m, err := s.activeMembership(ctx, householdID, userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && m.Owner, err
 }
 
 // yowActorAudit records what an administrator did through the bridge, when the request that asked
@@ -198,8 +209,10 @@ func (s *Backend) yowBridgeSocket(w http.ResponseWriter, r *http.Request) {
 	s.yow.bridge.ServeBridge(w, r, br, credential, run)
 }
 
-// yowBridgeRoutes mounts the administrator's routes of the bridge.
+// yowBridgeRoutes mounts the routes of the bridge: those of the owners (and administrators), and the
+// older ones of the administrator's page.
 func (s *Backend) yowBridgeRoutes(mux *http.ServeMux) {
+	s.yowOwnerBridgeRoutes(mux)
 	mux.HandleFunc("POST "+bridgeAdminPrefix+"/invitations", s.internalAdmin(s.yowBridgeInvite))
 	mux.HandleFunc("POST "+bridgeAdminPrefix+"/commands", s.internalAdmin(s.yowBridgeCommand))
 	mux.HandleFunc("GET "+bridgeUISocket, s.internalAdmin(s.yowBridgeUI))
@@ -212,6 +225,12 @@ func (s *Backend) yowBridgeInvite(w http.ResponseWriter, r *http.Request, u mode
 	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
 		return
 	}
+	s.yowInvite(w, r, u, 0) // the older page of the administrator names no household
+}
+
+// yowInvite answers with a new invitation of a person for a household (0: none). The caller checked
+// who asks.
+func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.User, householdID int64) {
 	y := s.cfg().yow
 	if !y.enabled || y.origin == "" {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Turn YOW scales on and set the YOW public origin first.")
@@ -229,8 +248,7 @@ func (s *Backend) yowBridgeInvite(w http.ResponseWriter, r *http.Request, u mode
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many invitations today; try again tomorrow.")
 		return
 	}
-	// The household is 0 until households exist (design section 24).
-	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, 0, y.origin)
+	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, y.origin)
 	if err != nil {
 		if derr := s.store.DeleteAuditEvent(context.WithoutCancel(r.Context()), e.ID); derr != nil {
 			log.Warn().Err(derr).Msg("could not take back the record of an invitation")
@@ -279,7 +297,7 @@ func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeprot
 	return cmd, current, err
 }
 
-// yowOff refuses the administrator's calls while YOW scales are turned off.
+// yowOff refuses the calls of the bridge while YOW scales are turned off.
 func (s *Backend) yowOff(w http.ResponseWriter) bool {
 	if s.cfg().yow.enabled {
 		return false
@@ -288,24 +306,35 @@ func (s *Backend) yowOff(w http.ResponseWriter) bool {
 	return true
 }
 
+// yowReadCommand reads the command of a request and the password beside it.
+func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (bridgeproto.Command, string, bool) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bridgeproto.MaxMessageBytes+4096))
+	var cmd bridgeproto.Command
+	var current string
+	if err == nil {
+		cmd, current, err = yowBrowserCommand(raw, u, time.Now())
+	}
+	if err != nil {
+		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Invalid bridge command")
+		return cmd, "", false
+	}
+	return cmd, current, true
+}
+
 func (s *Backend) yowBridgeCommand(w http.ResponseWriter, r *http.Request, u models.User) {
 	if s.yowOff(w) {
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bridgeproto.MaxMessageBytes+4096))
-	if err != nil {
-		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Invalid bridge command")
+	cmd, current, ok := yowReadCommand(w, r, u)
+	if !ok || (stepUpCommands[cmd.Name] && !s.internalConfirmPassword(w, r, u, current)) {
 		return
 	}
-	cmd, current, err := yowBrowserCommand(raw, u, time.Now())
-	if err != nil {
-		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Invalid bridge command")
-		return
-	}
-	if stepUpCommands[cmd.Name] && !s.internalConfirmPassword(w, r, u, current) {
-		return
-	}
-	err = s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, IP: clientIP(r)}, cmd)
+	s.yowSendCommand(w, r, u, cmd)
+}
+
+// yowSendCommand gives a command of a person to their bridge and answers what became of it.
+func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, cmd bridgeproto.Command) {
+	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, IP: clientIP(r)}, cmd)
 	switch {
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
@@ -330,6 +359,12 @@ func (s *Backend) socketOrigin(r *http.Request) bool {
 }
 
 func (s *Backend) yowBridgeUI(w http.ResponseWriter, r *http.Request, u models.User) {
+	s.yowServePanel(w, r, u, func(_ context.Context, now models.User) bool { return now.IsAdmin() })
+}
+
+// yowServePanel runs the socket of a person's panel. may is asked again while it is open, of the
+// person as they are then.
+func (s *Backend) yowServePanel(w http.ResponseWriter, r *http.Request, u models.User, may func(context.Context, models.User) bool) {
 	if !s.socketOrigin(r) {
 		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "cross-origin request refused")
 		return
@@ -342,26 +377,33 @@ func (s *Backend) yowBridgeUI(w http.ResponseWriter, r *http.Request, u models.U
 		token = c.Value
 	}
 	s.yow.bridge.ServeUI(w, r, u.ID, func(ctx context.Context) bool {
-		// The session may be ended, or the role taken away, while the socket is open.
+		// The session may be ended, or the right taken away, while the socket is open.
 		now, err := s.sessions.UserBySession(ctx, hashToken(token))
-		return err == nil && now.ID == u.ID && now.IsAdmin() && s.cfg().yow.enabled
+		return err == nil && now.ID == u.ID && s.cfg().yow.enabled && may(ctx, now)
 	})
 }
 
+// yowBridgeState is the pairing of a person as the pages see it.
+func (s *Backend) yowBridgeState(ctx context.Context, userID int64) (apiclient.YOWBridgeStatus, error) {
+	st, err := s.yow.bridge.Status(ctx, userID)
+	return apiclient.YOWBridgeStatus{Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
+		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt)}, err
+}
+
+func unixOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
+}
+
 func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, u models.User) {
-	st, err := s.yow.bridge.Status(r.Context(), u.ID)
+	st, err := s.yowBridgeState(r.Context(), u.ID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	unix := func(t time.Time) int64 {
-		if t.IsZero() {
-			return 0
-		}
-		return t.Unix()
-	}
-	internalJSON(w, http.StatusOK, apiclient.YOWBridgeStatus{Connected: st.Connected, HelperID: st.HelperID, Run: st.Run,
-		LastPing: unix(st.LastPing), ExpiresAt: unix(st.ExpiresAt)})
+	internalJSON(w, http.StatusOK, st)
 }
 
 func (s *Backend) yowBridgeRevoke(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -369,10 +411,15 @@ func (s *Backend) yowBridgeRevoke(w http.ResponseWriter, r *http.Request, _ mode
 	if !internalDecode(w, r, &in) {
 		return
 	}
-	if err := s.yow.bridge.Revoke(r.Context(), in.HelperID); err != nil {
+	s.yowRevokeBridge(w, r, in.HelperID)
+}
+
+// yowRevokeBridge ends the pairing with this id, for someone who may.
+func (s *Backend) yowRevokeBridge(w http.ResponseWriter, r *http.Request, helperID string) {
+	if err := s.yow.bridge.Revoke(r.Context(), helperID); err != nil {
 		internalError(w, yowNotFound(err))
 		return
 	}
-	s.audit(r, 0, auditYowRevoke, "helper="+in.HelperID)
+	s.audit(r, 0, auditYowRevoke, "helper="+helperID)
 	internalJSON(w, http.StatusOK, map[string]bool{"revoked": true})
 }

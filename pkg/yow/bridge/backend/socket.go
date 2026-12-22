@@ -213,10 +213,6 @@ func (b *Broker) detach(h *helperConn) {
 // renew extends the run lease on a ping and ends a socket whose pairing is over. A database that
 // cannot say ends it too.
 func (b *Broker) renew(h *helperConn) bool {
-	if b.cfg.Enabled != nil && !b.cfg.Enabled() {
-		h.close(websocket.StatusGoingAway, "YOW scales are turned off")
-		return false
-	}
 	now := time.Now()
 	err := b.cfg.Store.AcquireRun(b.ctx, h.id, h.run, now, now.Add(b.t.Lease))
 	if err == nil {

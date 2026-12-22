@@ -266,6 +266,8 @@ type panel struct {
 	device   string
 	gen      any
 	closedAs websocket.StatusCode
+	// send posts a command; nil posts it as the administrator's page does.
+	send func(body string) (int, map[string]any)
 }
 
 func (r *bridgeRig) dialPanel(n bridgeNode, header http.Header) (*websocket.Conn, *http.Response, error) {
@@ -282,6 +284,12 @@ func (r *bridgeRig) panel(n bridgeNode) *panel {
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	return r.readPanel(n, ws)
+}
+
+// readPanel collects what a panel's socket receives, from the ready message on.
+func (r *bridgeRig) readPanel(n bridgeNode, ws *websocket.Conn) *panel {
+	r.t.Helper()
 	ws.SetReadLimit(1 << 20)
 	p := &panel{r: r, n: n, ws: ws, msgs: make(chan map[string]any, 1000)}
 	go func() {
@@ -348,7 +356,11 @@ func (p *panel) command(name string, params map[string]any, extra map[string]any
 		c[k] = v
 	}
 	raw, _ := json.Marshal(c)
-	code, out := p.r.post(p.n, "commands", string(raw))
+	send := p.send
+	if send == nil {
+		send = func(body string) (int, map[string]any) { return p.r.post(p.n, "commands", body) }
+	}
+	code, out := send(string(raw))
 	return id, code, out
 }
 
@@ -1232,7 +1244,7 @@ func TestTurningYowOffStopsTheBridge(t *testing.T) {
 	if err := r.b.ReloadSettings(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.ended(s); got != websocket.StatusGoingAway {
+	if got := r.ended(s); got != bridgeproto.CloseRevoked {
 		t.Fatalf("the bridge was closed with %d", got)
 	}
 	for range p.msgs {

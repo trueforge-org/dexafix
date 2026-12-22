@@ -96,8 +96,6 @@ type Config struct {
 	Enrol func(ctx context.Context, actor Actor, e Enrolment) error
 	// Audit records a command; detail holds no secret.
 	Audit func(ctx context.Context, actor Actor, detail string)
-	// Enabled, when set, is asked on every ping: false closes the bridge's socket.
-	Enabled func() bool
 	// Allowed, when set, says whether a user may still have a bridge for a household. It is asked
 	// when the bridge connects, on every ping, every recheck of a panel and before an enrolment:
 	// false revokes the pairing, and an error closes the bridge's socket.

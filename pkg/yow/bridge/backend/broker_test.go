@@ -1015,19 +1015,6 @@ func TestAnOldSocketLeavesTheLeaseThatWasRenewedElsewhere(t *testing.T) {
 	}
 }
 
-func TestABridgeIsCutOffOnItsPingOnceScalesAreOff(t *testing.T) {
-	r := newRig(t, slow)
-	var off atomic.Bool
-	r.b.cfg.Enabled = func() bool { return !off.Load() }
-	br := r.bridge("a")
-	br.sync()
-	off.Store(true)
-	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "ping"})
-	if got := br.closed(); got != websocket.StatusGoingAway {
-		t.Fatal(got)
-	}
-}
-
 func TestCommandsWithoutRepliesAreForgotten(t *testing.T) {
 	r := newRig(t, slow)
 	ctx := context.Background()

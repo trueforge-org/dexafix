@@ -221,11 +221,40 @@ func (s *Backend) sweepBodyOrphans(ctx context.Context) error {
 	return nil
 }
 
-// Maintenance of the shared devices: how long a relay message may wait, and how long a notice is kept.
-const (
+// How long a relay message may wait, and how often the old ones are removed; variables, so that tests
+// shorten them.
+var (
 	relayMessageLife = time.Hour
-	deviceNoticeLife = 90 * 24 * time.Hour
+	relayPurgeEvery  = 5 * time.Minute
 )
+
+// deviceNoticeLife is how long a notice of the shared devices is kept.
+const deviceNoticeLife = 90 * 24 * time.Hour
+
+// startRelayMaintenance ages the rows of the relay more often than the rest of the maintenance: one
+// that nobody took may hold what a bridge said or was told.
+func (s *Backend) startRelayMaintenance() {
+	every := relayPurgeEvery // read here: the loop may outlive a change of it
+	s.bg.Start(func() {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-s.bg.Ctx.Done():
+				return
+			case <-t.C:
+				s.purgeRelay(s.bg.Ctx)
+			}
+		}
+	})
+}
+
+// purgeRelay removes the relay rows older than relayMessageLife.
+func (s *Backend) purgeRelay(ctx context.Context) {
+	if _, err := s.store.PurgeRelayMessages(ctx, time.Now().Add(-relayMessageLife)); err != nil && ctx.Err() == nil {
+		log.Error().Err(err).Msg("purge relay messages")
+	}
+}
 
 // purgeSharedDevices drops what has expired: the relay messages nobody fetched, the notices, and the
 // weigh-ins nobody owns, both the groups in the body service (under the unattributed_days setting;
@@ -238,9 +267,8 @@ func (s *Backend) purgeSharedDevices(ctx context.Context) {
 		}
 	}
 	s.purgeYow(ctx, now)
-	_, err := s.store.PurgeRelayMessages(ctx, now.Add(-relayMessageLife))
-	fail("purge relay messages", err)
-	_, err = s.store.PurgeDeviceNotices(ctx, now.Add(-deviceNoticeLife))
+	s.purgeRelay(ctx)
+	_, err := s.store.PurgeDeviceNotices(ctx, now.Add(-deviceNoticeLife))
 	fail("purge device notices", err)
 	_, err = s.store.PurgeHouseholdInvites(ctx, now.Add(-pendingInviteLife))
 	fail("purge household invitations", err)

@@ -286,6 +286,9 @@ func (s *Backend) internalAdminSetRole(w http.ResponseWriter, r *http.Request, _
 	case err != nil:
 		internalError(w, err)
 	default:
+		if role != models.RoleAdmin {
+			s.yowDropBridge(r.Context(), t.ID)
+		}
 		s.audit(r, t.ID, auditRoleChanged, role)
 		adminMsg(w, t.Username+" is now "+role+".")
 	}
@@ -470,6 +473,7 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 		}
 		s.deleteBodyData(r.Context(), t.ID)
 		s.yowRemoveUser(r.Context(), t.ID)
+		s.yowRevokeUserBridge(r.Context(), t.ID)
 		s.audit(r, 0, auditUserDeleted, "user_id="+strconv.FormatInt(t.ID, 10))
 		adminMsg(w, t.Username+" and their data were deleted.")
 	}
