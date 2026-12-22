@@ -14,6 +14,7 @@ import (
 
 	bodybackend "github.com/trueforge-org/dexafix/pkg/backend/body"
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
@@ -21,6 +22,19 @@ import (
 
 const scaleRecord = `{"format":"YOW-BLE-device-v1","model":"WBS13","name":"Body Smart","mac":"02:00:00:00:00:21","session_secret":"0123456789abcdef",
  "hardware_version":16777215,"bootloader_version":2,"firmware_version":103,"rescue_version":16777215,"captured_at":%d}`
+
+// household puts the scale in a household that the first user owns.
+func (f *faultStack) household(scaleID int64) {
+	f.t.Helper()
+	ctx := context.Background()
+	h, err := f.store.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: 1}, 1)
+	if err == nil {
+		err = f.store.BindSharedDevice(ctx, scaleID, h.ID)
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
 
 // newScalesStack is newFaultStack with a backend that has the YOW tables.
 func newScalesStack(t *testing.T) *faultStack {
@@ -44,7 +58,7 @@ func newScalesStack(t *testing.T) *faultStack {
 	bs := httptest.NewServer(b.InternalHandler())
 	t.Cleanup(bs.Close)
 	target, _ := url.Parse(bs.URL)
-	fs := &faultStack{t: t, faults: map[string]faultFn{}, except: map[string]bool{}}
+	fs := &faultStack{t: t, store: st, faults: map[string]faultFn{}, except: map[string]bool{}}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Method + " " + strings.TrimPrefix(r.URL.Path, apiclient.Prefix)
 		fs.mu.Lock()
@@ -123,7 +137,8 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 	if strings.Contains(page.body, "0123456789abcdef") {
 		t.Fatal("the secret is on the page")
 	}
-	// The slot editor: a blank row is skipped, a person who is not on the scale yet is added.
+	// The slot editor takes members of the scale's household; a blank row is skipped.
+	fs.household(1)
 	page = fs.followed(fs.post("/admin/scales/1/slots", url.Values{
 		"slot_user": {"root", "", "root2"}, "slot_id": {"3", "", ""}, "slot_short": {"rt", "x"}, "slot_screens": {""},
 	}))
@@ -220,21 +235,5 @@ func TestALongMessageOfTheBackendIsCutOnTheScalesPage(t *testing.T) {
 	res := fs.post("/admin/scales/1/slots", url.Values{"slot_user": {strings.Repeat("x", 2*maxFlashLen)}, "slot_short": {"x"}})
 	if res.code != http.StatusSeeOther || len(res.header.Get("Location")) > 4*maxFlashLen {
 		t.Fatalf("%d %d", res.code, len(res.header.Get("Location")))
-	}
-}
-
-func TestAnAdministratorSetsOwnersOnTheScalesPage(t *testing.T) {
-	fs := newFaultStack(t)
-	var sent []string
-	fs.fail(answering(200, `[{"id":5,"label":"Bathroom","slots":[],"members":[{"user_id":2,"username":"sam","name":"Sam","owner":true},{"user_id":3,"username":"kim","name":"Kim","owner":false}]}]`), "GET", "/admin/yow/scales")
-	res := fs.get("/admin/scales")
-	contains(t, res.body, "Members and owners", `action="/admin/scales/5/owners"`, "Remove as owner", "Make owner")
-	fs.fail(recording(&sent, 200, `{"message":"The owners were saved."}`), "POST", "/admin/devices/5/owners")
-	res = fs.post("/admin/scales/5/owners", url.Values{"member": {"3"}, "owner": {"1"}})
-	if res.code != http.StatusSeeOther || len(sent) != 1 || !strings.Contains(sent[0], `{"user_id":3,"owner":true}`) {
-		t.Errorf("%d %q", res.code, sent)
-	}
-	if res := fs.post("/admin/scales/x/owners", url.Values{}); res.code != http.StatusNotFound {
-		t.Errorf("bad id: %d", res.code)
 	}
 }

@@ -129,9 +129,7 @@ func (r *yowRig) member(name string, slot int, short string) models.User {
 	if err := r.st.UpdateUserSex(ctx, u.ID, models.SexMale); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := r.st.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: r.dev.ID, UserID: u.ID, Owner: len(r.users) == 0, State: models.DeviceMemberActive}); err != nil {
-		r.t.Fatal(err)
-	}
+	houseMember(r.t, r.st, r.dev.ID, u.ID, models.HouseholdMemberActive)
 	slots, err := r.reg.ListSlots(ctx, r.dev.ID)
 	if err != nil {
 		r.t.Fatal(err)

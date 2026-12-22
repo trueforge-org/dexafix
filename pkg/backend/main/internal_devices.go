@@ -17,23 +17,20 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
-// The routes of the shared devices (design sections 6.5 and 8): the person's page, the owner's page
-// and the administrator's choice of owners. Every rule is checked here; the web process only passes
-// the request on.
+// The routes of the shared devices (design sections 6.5, 8 and 24): the person's page and the owner's
+// page of a scale. Members and roles belong to the household (internal_households.go). Every rule is
+// checked here; the web process only passes the request on.
 
 func (s *Backend) internalDeviceRoutes(mux *http.ServeMux) {
 	p := apiclient.Prefix + "/users/{id}/devices"
 	mux.HandleFunc("GET "+p, s.internalUser(s.internalDevices))
 	mux.HandleFunc("POST "+p+"/notices/read", s.internalUser(s.internalDeviceNoticesRead))
-	mux.HandleFunc("POST "+p+"/invites/{device}", s.internalUser(s.internalDeviceInviteAnswer))
 	mux.HandleFunc("POST "+p+"/unassigned/{uid}", s.internalUser(s.internalDeviceWeighInAnswer))
 	mux.HandleFunc("GET "+p+"/scales/{device}", s.internalUser(s.internalOwnerDevice))
-	mux.HandleFunc("POST "+p+"/scales/{device}/leave", s.internalUser(s.internalDeviceLeave))
 	mux.HandleFunc("POST "+p+"/scales/{device}/move", s.internalUser(s.internalDeviceMove))
 	mux.HandleFunc("POST "+p+"/scales/{device}/readings/{rid}/reject", s.internalUser(s.internalDeviceSendBack))
 	mux.HandleFunc("POST "+p+"/scales/{device}/unassigned/{uid}/assign", s.internalUser(s.internalDeviceAssign))
-	mux.HandleFunc("POST "+p+"/scales/{device}/members", s.internalUser(s.internalDeviceMembers))
-	mux.HandleFunc("POST "+apiclient.Prefix+"/admin/devices/{device}/owners", s.internalAdmin(s.internalAdminDeviceOwner))
+	mux.HandleFunc("POST "+p+"/scales/{device}/slots", s.internalUser(s.internalDeviceSlot))
 }
 
 func deviceDone(w http.ResponseWriter, msg string) {
@@ -45,7 +42,6 @@ func deviceRefused(w http.ResponseWriter, msg string) {
 }
 
 const (
-	lastOwnerMsg  = "This is the last owner of the scale. Make another member an owner first."
 	alreadyHasMsg = "They already have this reading."
 	notAMemberMsg = "Choose an active member of the scale."
 )
@@ -55,7 +51,7 @@ const (
 func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u models.User) {
 	ctx := r.Context()
 	page := apiclient.DevicesPage{
-		Devices: []apiclient.MyDevice{}, Invites: []apiclient.DeviceInvite{}, Unassigned: []apiclient.DeviceWeighIn{},
+		Devices: []apiclient.MyDevice{}, Unassigned: []apiclient.DeviceWeighIn{},
 		Received: []apiclient.ReceivedReading{}, Notices: []apiclient.DeviceNotice{},
 	}
 	names, err := s.userNames(ctx)
@@ -63,38 +59,30 @@ func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u mode
 		internalError(w, err)
 		return
 	}
-	memberships, err := s.store.ListUserMemberships(ctx, u.ID)
+	memberships, err := s.store.ListUserHouseholdMemberships(ctx, u.ID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	labels, owns := map[int64]string{}, map[int64]bool{}
 	for _, m := range memberships {
-		if m.State == models.DeviceMemberDeclined {
+		if m.State != models.HouseholdMemberActive {
 			continue
 		}
-		d, err := s.store.GetSharedDevice(ctx, m.DeviceID)
+		devices, err := s.store.ListHouseholdDevices(ctx, m.HouseholdID)
 		if err != nil {
 			internalError(w, err)
 			return
 		}
-		if m.State == models.DeviceMemberPending {
-			inv := apiclient.DeviceInvite{DeviceID: d.ID, Label: d.Label, At: m.InvitedAt}
-			if m.InvitedBy != nil {
-				if by, ok := names[*m.InvitedBy]; ok {
-					inv.InvitedBy = userDisplayName(by)
-				}
+		for _, d := range devices {
+			slots, err := s.devices.Slots(ctx, d.ID)
+			if err != nil {
+				internalError(w, err)
+				return
 			}
-			page.Invites = append(page.Invites, inv)
-			continue
+			labels[d.ID], owns[d.ID] = d.Label, m.Owner
+			page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, Owner: m.Owner})
 		}
-		slots, err := s.devices.Slots(ctx, d.ID)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		labels[d.ID], owns[d.ID] = d.Label, m.Owner
-		page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, Owner: m.Owner})
 	}
 	refs, err := s.store.ListUnattributedRefsForUser(ctx, u.ID)
 	if err != nil {
@@ -127,7 +115,7 @@ func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	for _, n := range notices {
-		page.Notices = append(page.Notices, apiclient.DeviceNotice{ID: n.ID, DeviceID: n.DeviceID, Kind: n.Kind, Text: n.Text, At: n.CreatedAt, Read: n.ReadAt != nil})
+		page.Notices = append(page.Notices, apiclient.DeviceNotice{ID: n.ID, DeviceID: n.DeviceID, HouseholdID: n.HouseholdID, Kind: n.Kind, Text: n.Text, At: n.CreatedAt, Read: n.ReadAt != nil})
 	}
 	internalJSON(w, http.StatusOK, page)
 }
@@ -194,70 +182,6 @@ func (s *Backend) internalDeviceNoticesRead(w http.ResponseWriter, r *http.Reque
 	deviceDone(w, "")
 }
 
-func (s *Backend) internalDeviceInviteAnswer(w http.ResponseWriter, r *http.Request, u models.User) {
-	id, ok := pathID(w, r, "device")
-	if !ok {
-		return
-	}
-	var in apiclient.DeviceAction
-	if !internalDecode(w, r, &in) {
-		return
-	}
-	ctx := r.Context()
-	m, err := s.store.GetDeviceMember(ctx, id, u.ID)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	switch in.Action {
-	case apiclient.DeviceDecline:
-		if err := s.store.DeclineDeviceInvite(ctx, id, u.ID); err != nil {
-			internalError(w, err)
-			return
-		}
-		s.audit(r, 0, auditDeviceDecline, deviceDetail(id))
-		deviceDone(w, "The invitation was declined.")
-	case apiclient.DeviceAccept:
-		switch err := s.store.AcceptDeviceInvite(ctx, id, u.ID); {
-		case errors.Is(err, store.ErrDeviceFull):
-			deviceRefused(w, "This scale already has "+strconv.Itoa(store.MaxActiveDeviceMembers)+" members.")
-			return
-		case err != nil:
-			internalError(w, err)
-			return
-		}
-		if err := s.devices.AddMember(ctx, id, u); err != nil {
-			log.Warn().Err(err).Int64("device", id).Msg("could not give a new member a place on a device")
-		}
-		var by int64
-		if m.InvitedBy != nil {
-			by = *m.InvitedBy
-		}
-		s.audit(r, by, auditDeviceAccept, deviceDetail(id))
-		s.tellJoined(ctx, u, id)
-		deviceDone(w, "You joined the scale.")
-	default:
-		deviceRefused(w, "Unknown action.")
-	}
-}
-
-// tellJoined tells every owner of the device that someone accepted an invitation to it.
-func (s *Backend) tellJoined(ctx context.Context, u models.User, deviceID int64) {
-	d, err := s.store.GetSharedDevice(ctx, deviceID)
-	if err == nil {
-		var members map[int64]models.DeviceMember
-		if members, _, err = s.activeMembers(ctx, deviceID); err == nil {
-			for id, m := range members {
-				if m.Owner && id != u.ID {
-					s.notify(ctx, id, deviceID, auditDeviceAccept, userDisplayName(u)+" accepted the invitation to "+deviceName(d)+".")
-				}
-			}
-			return
-		}
-	}
-	log.Warn().Err(err).Int64("device", deviceID).Msg("could not tell the owners that a member joined")
-}
-
 // refOf loads an unassigned weigh-in by the id in the path.
 func (s *Backend) refOf(w http.ResponseWriter, r *http.Request) (models.UnattributedRef, bool) {
 	id, ok := pathID(w, r, "uid")
@@ -282,9 +206,9 @@ func (s *Backend) internalDeviceWeighInAnswer(w http.ResponseWriter, r *http.Req
 		return
 	}
 	ctx := r.Context()
-	m, err := s.store.GetDeviceMember(ctx, ref.DeviceID, u.ID)
+	members, err := s.activeMembers(ctx, ref.DeviceID)
 	// Only a member of the device, and only one it named or an owner, knows that it exists.
-	if err == nil && (m.State != models.DeviceMemberActive || (!m.Owner && !slices.Contains(ref.Candidates, u.ID))) {
+	if m, member := members[u.ID]; err == nil && (!member || (!m.Owner && !slices.Contains(ref.Candidates, u.ID))) {
 		err = store.ErrNotFound
 	}
 	if err != nil {
@@ -338,44 +262,6 @@ func (s *Backend) claimWeighIn(w http.ResponseWriter, r *http.Request, ref model
 	return id, true
 }
 
-// ---- leaving ----
-
-func (s *Backend) internalDeviceLeave(w http.ResponseWriter, r *http.Request, u models.User) {
-	d, _, ok := s.memberOf(w, r, u)
-	if !ok || !s.dropMember(w, r, d.ID, u.ID) {
-		return
-	}
-	s.audit(r, 0, auditDeviceLeave, deviceDetail(d.ID))
-	members, _, err := s.activeMembers(r.Context(), d.ID)
-	if err != nil {
-		log.Warn().Err(err).Int64("device", d.ID).Msg("could not tell the owners that a member left")
-	}
-	for id, m := range members {
-		if m.Owner {
-			s.notify(r.Context(), id, d.ID, auditDeviceLeave, userDisplayName(u)+" left "+deviceName(d)+".")
-		}
-	}
-	deviceDone(w, "You left the scale.")
-}
-
-// dropMember removes a membership and the member's place on the device.
-func (s *Backend) dropMember(w http.ResponseWriter, r *http.Request, deviceID, userID int64) bool {
-	ctx := r.Context()
-	switch err := s.store.RemoveDeviceMember(ctx, deviceID, userID); {
-	case errors.Is(err, store.ErrLastOwner):
-		deviceRefused(w, lastOwnerMsg)
-		return false
-	case err != nil:
-		internalError(w, err)
-		return false
-	}
-	// The place of someone who is not an active member is ignored, so a failure here is not fatal.
-	if err := s.devices.RemoveMember(context.WithoutCancel(ctx), deviceID, userID); err != nil {
-		log.Warn().Err(err).Int64("device", deviceID).Msg("could not remove the place of a former member")
-	}
-	return true
-}
-
 // ---- the owner's page ----
 
 func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -384,7 +270,7 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	ctx := r.Context()
-	members, _, err := s.activeMembers(ctx, d.ID)
+	members, err := s.activeMembers(ctx, d.ID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -509,7 +395,7 @@ func (s *Backend) internalDeviceMove(w http.ResponseWriter, r *http.Request, u m
 		return
 	}
 	ctx := r.Context()
-	members, _, err := s.activeMembers(ctx, d.ID)
+	members, err := s.activeMembers(ctx, d.ID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -554,7 +440,7 @@ func (s *Backend) internalDeviceMove(w http.ResponseWriter, r *http.Request, u m
 	for _, id := range in.ReadingIDs {
 		x := found[id]
 		// Somebody may have left or been removed since the batch started.
-		now, _, err := s.activeMembers(ctx, d.ID)
+		now, err := s.activeMembers(ctx, d.ID)
 		if err != nil {
 			failure = err
 			break
@@ -711,7 +597,7 @@ func (s *Backend) internalDeviceSendBack(w http.ResponseWriter, r *http.Request,
 		internalError(w, err)
 		return
 	}
-	members, _, err := s.activeMembers(ctx, id)
+	members, err := s.activeMembers(ctx, id)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -782,7 +668,7 @@ func (s *Backend) internalDeviceAssign(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	ref := models.UnattributedRef{ID: uid, DeviceID: d.ID, MeasuredAt: it.MeasuredAt}
-	members, _, err := s.activeMembers(ctx, d.ID)
+	members, err := s.activeMembers(ctx, d.ID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -813,180 +699,23 @@ func (s *Backend) internalDeviceAssign(w http.ResponseWriter, r *http.Request, u
 	deviceDone(w, "The weigh-in was assigned.")
 }
 
-// ---- members ----
+// ---- slots ----
 
-func (s *Backend) internalDeviceMembers(w http.ResponseWriter, r *http.Request, u models.User) {
+// internalDeviceSlot lets an owner change the slot of a member of the household.
+func (s *Backend) internalDeviceSlot(w http.ResponseWriter, r *http.Request, u models.User) {
 	d, ok := s.ownerOf(w, r, u)
 	if !ok {
 		return
 	}
-	var in apiclient.DeviceMembersForm
-	if !internalDecode(w, r, &in) {
-		return
-	}
-	n := 0
-	for _, set := range []bool{in.Invite != "", in.Cancel != "", in.Remove != 0, in.Slot != nil, in.Owner != nil} {
-		if set {
-			n++
-		}
-	}
-	switch {
-	case n != 1:
-		deviceRefused(w, "Choose one change.")
-	case in.Invite != "":
-		s.inviteMember(w, r, u, d, strings.TrimSpace(in.Invite))
-	case in.Cancel != "":
-		s.cancelInvite(w, r, d, strings.TrimSpace(in.Cancel))
-	case in.Remove != 0:
-		s.removeMember(w, r, u, d, in.Remove)
-	case in.Owner != nil:
-		s.setOwner(w, r, d, *in.Owner)
-	default:
-		s.changeSlot(w, r, d, *in.Slot)
-	}
-}
-
-// userByLogin finds an account by username or e-mail address.
-func (s *Backend) userByLogin(ctx context.Context, login string) (models.User, error) {
-	if strings.Contains(login, "@") {
-		return s.store.GetUserByEmail(ctx, login)
-	}
-	names, err := s.userNames(ctx)
-	if err != nil {
-		return models.User{}, err
-	}
-	for _, x := range names {
-		if strings.EqualFold(x.Username, login) {
-			return x, nil
-		}
-	}
-	return models.User{}, store.ErrNotFound
-}
-
-// inviteSent is the answer to every invitation that passed the limits, so that it says nothing about
-// whether the account exists.
-const inviteSent = "If that user exists, they have been invited."
-
-func (s *Backend) inviteMember(w http.ResponseWriter, r *http.Request, u models.User, d models.SharedDevice, login string) {
-	ctx := r.Context()
-	if login == "" || len(login) > maxInviteNameLength {
-		deviceRefused(w, "Enter a username or an e-mail address.")
-		return
-	}
-	// Both limits are checked before the account is looked up, so they say nothing about it either.
-	_, pending, err := s.activeMembers(ctx, d.ID)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if pending >= maxPendingInvites {
-		deviceRefused(w, "There are too many invitations waiting for this scale.")
-		return
-	}
-	allowed, err := s.auditCapped(r, u.ID, 0, auditDeviceInvite, deviceDetail(d.ID), store.AuditCap{Max: maxInvitesPerDay})
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if !allowed {
-		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "You can send at most "+strconv.Itoa(maxInvitesPerDay)+" invitations a day.")
-		return
-	}
-	x, err := s.userByLogin(ctx, login)
-	if err == nil {
-		err = s.store.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: d.ID, UserID: x.ID, State: models.DeviceMemberPending, InvitedBy: &u.ID})
-		if err == nil {
-			s.auditAs(r, 0, x.ID, auditDeviceInvited, deviceDetail(d.ID))
-			s.notify(ctx, x.ID, d.ID, auditDeviceInvite, userDisplayName(u)+" invited you to "+deviceName(d)+
-				". Its owners can see and move the readings taken on it. Accept or decline on your Scales page.")
-		}
-	}
-	if err != nil && !errors.Is(err, store.ErrNotFound) && !errors.Is(err, store.ErrExists) {
-		internalError(w, err)
-		return
-	}
-	deviceDone(w, inviteSent)
-}
-
-// inviteWithdrawn is the answer to every withdrawal, so that it says nothing about whether the
-// account exists or was invited.
-const inviteWithdrawn = "If that user had an invitation waiting, it was withdrawn."
-
-func (s *Backend) cancelInvite(w http.ResponseWriter, r *http.Request, d models.SharedDevice, login string) {
-	ctx := r.Context()
-	if login == "" || len(login) > maxInviteNameLength {
-		deviceRefused(w, "Enter a username or an e-mail address.")
-		return
-	}
-	x, err := s.userByLogin(ctx, login)
-	if err == nil {
-		if err = s.store.CancelDeviceInvite(ctx, d.ID, x.ID); err == nil {
-			// As for the invitation: the record names the invited, not the owner, who must not learn
-			// from their own log that the account exists.
-			s.auditAs(r, 0, x.ID, auditDeviceCancel, deviceDetail(d.ID))
-		}
-	}
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		internalError(w, err)
-		return
-	}
-	deviceDone(w, inviteWithdrawn)
-}
-
-// activeTarget refuses a user who is not an active member of the device.
-func (s *Backend) activeTarget(w http.ResponseWriter, r *http.Request, deviceID, userID int64) bool {
-	m, err := s.store.GetDeviceMember(r.Context(), deviceID, userID)
-	if err == nil && m.State != models.DeviceMemberActive {
-		err = store.ErrNotFound
-	}
-	if err != nil {
-		internalError(w, err)
-		return false
-	}
-	return true
-}
-
-func (s *Backend) removeMember(w http.ResponseWriter, r *http.Request, u models.User, d models.SharedDevice, userID int64) {
-	if !s.activeTarget(w, r, d.ID, userID) || !s.dropMember(w, r, d.ID, userID) {
-		return
-	}
-	s.audit(r, userID, auditDeviceRemove, deviceDetail(d.ID))
-	if userID != u.ID {
-		s.notify(r.Context(), userID, d.ID, auditDeviceRemove, userDisplayName(u)+" removed you from "+deviceName(d)+".")
-	}
-	deviceDone(w, "The member was removed.")
-}
-
-// setOwner gives or takes the owner role of an active member, and tells them.
-func (s *Backend) setOwner(w http.ResponseWriter, r *http.Request, d models.SharedDevice, f apiclient.DeviceOwnerForm) {
-	ctx := r.Context()
-	if !s.activeTarget(w, r, d.ID, f.UserID) {
-		return
-	}
-	switch err := s.store.SetDeviceMemberOwner(ctx, d.ID, f.UserID, f.Owner); {
-	case errors.Is(err, store.ErrLastOwner):
-		deviceRefused(w, lastOwnerMsg)
-		return
-	case err != nil:
-		internalError(w, err)
-		return
-	}
-	s.audit(r, f.UserID, auditDeviceOwner, deviceDetail(d.ID)+" owner="+strconv.FormatBool(f.Owner))
-	if f.UserID != currentUser(r).ID {
-		verb := "You are no longer an owner of "
-		if f.Owner {
-			verb = "You are now an owner of "
-		}
-		s.notify(ctx, f.UserID, d.ID, auditDeviceOwner, verb+deviceName(d)+".")
-	}
-	deviceDone(w, "The owners were saved.")
-}
-
-func (s *Backend) changeSlot(w http.ResponseWriter, r *http.Request, d models.SharedDevice, f apiclient.DeviceSlotForm) {
-	if !s.activeTarget(w, r, d.ID, f.UserID) {
+	var f apiclient.DeviceSlotForm
+	if !internalDecode(w, r, &f) {
 		return
 	}
 	ctx := r.Context()
+	if _, err := s.activeMembership(ctx, d.HouseholdID, f.UserID); err != nil {
+		internalError(w, err)
+		return
+	}
 	target, err := s.store.GetUser(ctx, f.UserID)
 	if err != nil {
 		internalError(w, err)
@@ -1002,22 +731,4 @@ func (s *Backend) changeSlot(w http.ResponseWriter, r *http.Request, d models.Sh
 		s.audit(r, f.UserID, auditDeviceSlot, deviceDetail(d.ID))
 		deviceDone(w, "Saved.")
 	}
-}
-
-// internalAdminDeviceOwner lets an administrator set or remove an owner of any device.
-func (s *Backend) internalAdminDeviceOwner(w http.ResponseWriter, r *http.Request, _ models.User) {
-	id, ok := pathID(w, r, "device")
-	if !ok {
-		return
-	}
-	var in apiclient.DeviceOwnerForm
-	if !internalDecode(w, r, &in) {
-		return
-	}
-	d, err := s.store.GetSharedDevice(r.Context(), id)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	s.setOwner(w, r, d, in)
 }

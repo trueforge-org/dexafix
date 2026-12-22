@@ -98,10 +98,10 @@ type dataExport struct {
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
 	Measurements  []models.Measurement  `json:"measurements"`
 	Devices       []models.Device       `json:"devices"`
-	// DeviceMemberships are the user's places on shared devices (a household scale), and DeviceMoves
+	// HouseholdMemberships are the user's places in households, which share devices, and DeviceMoves
 	// the readings that were moved between users, where this user lost one, got one or did the move.
-	DeviceMemberships []models.DeviceMember `json:"device_memberships"`
-	DeviceMoves       []models.DeviceMove   `json:"device_moves"`
+	HouseholdMemberships []models.HouseholdMember `json:"household_memberships"`
+	DeviceMoves          []models.DeviceMove      `json:"device_moves"`
 }
 
 func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExport, error) {
@@ -173,7 +173,7 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 	}
 	e.DexaScans, e.ScaleReadings = orEmpty(body.DexaScans), orEmpty(body.ScaleReadings)
 	e.Measurements, e.Devices = orEmpty(body.Measurements), orEmpty(body.Devices)
-	if e.DeviceMemberships, err = s.store.ListUserMemberships(ctx, u.ID); err != nil {
+	if e.HouseholdMemberships, err = s.store.ListUserHouseholdMemberships(ctx, u.ID); err != nil {
 		return e, err
 	}
 	if e.DeviceMoves, err = s.store.ListUserDeviceMoves(ctx, u.ID); err != nil {

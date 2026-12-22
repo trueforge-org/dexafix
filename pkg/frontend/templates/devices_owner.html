@@ -16,23 +16,10 @@
       <td><input type="text" name="short_name" form="slot-{{.UserID}}" value="{{.ShortName}}" maxlength="3" aria-label="Short name of {{.Name}}" class="narrow"></td>
       <td><input type="text" name="screens" form="slot-{{.UserID}}" value="{{.Screens}}" maxlength="64" aria-label="Screens of {{.Name}}"></td>
       <td>
-        <form method="post" action="{{$base}}/members" id="slot-{{.UserID}}"><input type="hidden" name="change" value="slot"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Save slot</button></form>
-        <form method="post" action="{{$base}}/members"><input type="hidden" name="change" value="owner"><input type="hidden" name="member" value="{{.UserID}}"><input type="hidden" name="owner" value="{{if .Owner}}0{{else}}1{{end}}"><button class="link" type="submit">{{if .Owner}}Remove as owner{{else}}Make owner{{end}}</button></form>
-        {{if ne .UserID $uid}}<form method="post" action="{{$base}}/members" data-confirm="Remove {{.Name}} from this scale?"><input type="hidden" name="change" value="remove"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Remove</button></form>{{end}}
+        <form method="post" action="{{$base}}/slots" id="slot-{{.UserID}}"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Save slot</button></form>
       </td>
     </tr>{{end}}</tbody>
   </table></div>
-  <form method="post" action="{{$base}}/members" class="stack">
-    <input type="hidden" name="change" value="invite">
-    <label>User name or e-mail address <input type="text" name="login" maxlength="254" required autocomplete="off"></label>
-    <p class="help">They have to accept before they are a member. The owners of a scale can see and move the readings taken on it.</p>
-    <div class="form-actions"><button type="submit">Invite</button></div>
-  </form>
-  <form method="post" action="{{$base}}/members" class="stack">
-    <input type="hidden" name="change" value="cancel">
-    <label>Withdraw the invitation of <input type="text" name="login" maxlength="254" required autocomplete="off" placeholder="User name or e-mail address"></label>
-    <div class="form-actions"><button class="secondary" type="submit">Withdraw invitation</button></div>
-  </form>
 </section>
 
 <section class="card flush" id="readings">

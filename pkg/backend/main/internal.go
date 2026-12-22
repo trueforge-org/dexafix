@@ -228,6 +228,7 @@ func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalAdminWithingsModelRoutes(mux)
 	s.internalStatusRoutes(mux)
 	s.internalDeviceRoutes(mux)
+	s.internalHouseholdRoutes(mux)
 }
 
 // ---- the frontend side ----

@@ -242,8 +242,8 @@ func (s *Backend) purgeSharedDevices(ctx context.Context) {
 	fail("purge relay messages", err)
 	_, err = s.store.PurgeDeviceNotices(ctx, now.Add(-deviceNoticeLife))
 	fail("purge device notices", err)
-	_, err = s.store.PurgeDeviceInvites(ctx, now.Add(-pendingInviteLife))
-	fail("purge device invitations", err)
+	_, err = s.store.PurgeHouseholdInvites(ctx, now.Add(-pendingInviteLife))
+	fail("purge household invitations", err)
 	days := s.cfg().unattributedDays
 	if days == 0 {
 		return

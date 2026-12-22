@@ -158,6 +158,8 @@ type AdminPage struct {
 	ResetByEmail    bool // users can ask for a reset e-mail
 	TLS             TLSView
 	YOW             YOWView
+	// HouseholdCreation says who may create a household: admins or users.
+	HouseholdCreation string
 }
 
 // YOWView is the YOW scales card of the Admin page. Available is false when this server was built
@@ -170,6 +172,10 @@ type YOWView struct {
 	PublicOrigin string
 	CertSaved    bool   // an ECDSA P-256 certificate and its key are stored
 	CertInfo     string // subject and expiry of the stored certificate, for people
+	// FirmwareStore says whether firmware goes through the server, and FirmwareDays how long an
+	// image is kept (0: without end).
+	FirmwareStore bool
+	FirmwareDays  int
 }
 
 // YOWForm is the YOW scales form as typed. A certificate is replaced only when CertPEM is not empty

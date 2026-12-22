@@ -94,11 +94,11 @@ func (f *yowFaults) GetSharedDevice(ctx context.Context, id int64) (models.Share
 	return f.Store.GetSharedDevice(ctx, id)
 }
 
-func (f *yowFaults) ListDeviceMembers(ctx context.Context, id int64) ([]models.DeviceMember, error) {
-	if f.fails("ListDeviceMembers") {
+func (f *yowFaults) ListHouseholdMembers(ctx context.Context, id int64) ([]models.HouseholdMember, error) {
+	if f.fails("ListHouseholdMembers") {
 		return nil, errFlaky
 	}
-	return f.Store.ListDeviceMembers(ctx, id)
+	return f.Store.ListHouseholdMembers(ctx, id)
 }
 
 func (f *yowFaults) GetUser(ctx context.Context, id int64) (models.User, error) {
@@ -229,9 +229,7 @@ func (e *yowEnv) member(t *testing.T, d models.SharedDevice, name, state string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.st.InviteDeviceMember(context.Background(), models.DeviceMember{DeviceID: d.ID, UserID: u.ID, State: state}); err != nil {
-		t.Fatal(err)
-	}
+	houseMember(t, e.st, d.ID, u.ID, state)
 	return u
 }
 
@@ -494,8 +492,8 @@ func TestTheYowMembersPortMapsDevicesAndActiveMembersAndPassesErrors(t *testing.
 	}
 	e.f.heal()
 
-	plain := e.member(t, d, "plain", models.DeviceMemberActive) // no name, height or birth date
-	full := e.member(t, d, "full", models.DeviceMemberActive)
+	plain := e.member(t, d, "plain", models.HouseholdMemberActive) // no name, height or birth date
+	full := e.member(t, d, "full", models.HouseholdMemberActive)
 	h := 165.5
 	birth := time.Date(1990, 2, 3, 0, 0, 0, 0, time.UTC)
 	if err := e.st.UpdateUserProfile(ctx, full.ID, "full", "Ann", "Test", "", &h); err != nil {
@@ -507,8 +505,8 @@ func TestTheYowMembersPortMapsDevicesAndActiveMembersAndPassesErrors(t *testing.
 	if err := e.st.UpdateUserSex(ctx, full.ID, models.SexFemale); err != nil {
 		t.Fatal(err)
 	}
-	gone := e.member(t, d, "gone", models.DeviceMemberActive)
-	e.member(t, d, "pending", models.DeviceMemberPending)
+	gone := e.member(t, d, "gone", models.HouseholdMemberActive)
+	e.member(t, d, "pending", models.HouseholdMemberPending)
 	e.f.missing = map[int64]bool{gone.ID: true}
 	got, err := m.Active(ctx, d.ID)
 	if err != nil || len(got) != 2 {
@@ -527,7 +525,7 @@ func TestTheYowMembersPortMapsDevicesAndActiveMembersAndPassesErrors(t *testing.
 		t.Errorf("a user that cannot be read: %v", err)
 	}
 	e.f.heal()
-	e.f.failOn("ListDeviceMembers")
+	e.f.failOn("ListHouseholdMembers")
 	if _, err := m.Active(ctx, d.ID); !errors.Is(err, errFlaky) {
 		t.Errorf("members that cannot be listed: %v", err)
 	}
@@ -538,7 +536,7 @@ func TestTheYowReadingsPortReconcilesParksAndFindsTheLatestWeightAndPassesErrors
 	ctx := context.Background()
 	r := yowReadings{e.b}
 	d := e.device(t)
-	u := e.member(t, d, "alex", models.DeviceMemberActive)
+	u := e.member(t, d, "alex", models.HouseholdMemberActive)
 	if err := r.Healthy(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +638,7 @@ func TestADeletedUserIsTakenOffEveryScaleAndALookupFailureIsSurvived(t *testing.
 
 	e := newYowEnv(t)
 	d := e.device(t)
-	u := e.member(t, d, "carol", models.DeviceMemberActive)
+	u := e.member(t, d, "carol", models.HouseholdMemberActive)
 	if err := e.reg.UpsertScale(ctx, yowstore.Scale{DeviceID: d.ID, MAC: "24E42F000001", Model: string(scalesim.WBS13), Secret: flowSecret, FirmwareVersion: 103, OwnerHost: "yow.example", OwnerTransport: "http"}); err != nil {
 		t.Fatal(err)
 	}

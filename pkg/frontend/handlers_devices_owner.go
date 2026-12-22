@@ -9,7 +9,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// Owner -> Scale: the members of a shared scale, the readings taken on it in the last 90 days and
+// Owner -> Scale: the slots of the members of a shared scale, the readings taken on it in the last 90 days and
 // the weigh-ins nobody owns. The backend refuses everyone who is not an owner.
 
 type ownerScaleView struct {
@@ -33,7 +33,7 @@ func (s *Frontend) deviceOwnerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/scales/{scale}", s.user(s.ownerScalePage))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/move", s.user(s.ownerScaleMove))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/assign/{item}", s.user(s.ownerScaleAssign))
-	mux.HandleFunc("POST /u/{id}/scales/{scale}/members", s.user(s.ownerScaleMembers))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/slots", s.user(s.ownerScaleSlot))
 }
 
 func ownerScalePath(userID, scale int64) string {
@@ -125,26 +125,13 @@ func (s *Frontend) ownerScaleAssign(w http.ResponseWriter, r *http.Request, u mo
 	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
 }
 
-// ownerScaleMembers makes one change of the members. The button or hidden field "change" says which.
-func (s *Frontend) ownerScaleMembers(w http.ResponseWriter, r *http.Request, u models.User) {
+// ownerScaleSlot saves how the scale knows one member.
+func (s *Frontend) ownerScaleSlot(w http.ResponseWriter, r *http.Request, u models.User) {
 	scale, ok := pathNumber(w, r, "scale")
 	if !ok {
 		return
 	}
-	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64)
-	var f apiclient.DeviceMembersForm
-	switch r.PostFormValue("change") {
-	case "invite":
-		f.Invite = strings.TrimSpace(r.PostFormValue("login"))
-	case "cancel":
-		f.Cancel = strings.TrimSpace(r.PostFormValue("login"))
-	case "remove":
-		f.Remove = member
-	case "slot":
-		f.Slot = &apiclient.DeviceSlotForm{UserID: member, ShortName: r.PostFormValue("short_name"), Screens: r.PostFormValue("screens")}
-	case "owner":
-		f.Owner = &apiclient.DeviceOwnerForm{UserID: member, Owner: r.PostFormValue("owner") == "1"}
-	}
-	res, err := s.api.DeviceMembers(r.Context(), u.ID, scale, f)
+	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64) // 0 is nobody: the backend says not found
+	res, err := s.api.DeviceSlot(r.Context(), u.ID, scale, apiclient.DeviceSlotForm{UserID: member, ShortName: r.PostFormValue("short_name"), Screens: r.PostFormValue("screens")})
 	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
 }

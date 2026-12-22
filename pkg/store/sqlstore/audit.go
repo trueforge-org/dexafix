@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -68,16 +69,31 @@ func (s *Store) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, c
 		if err := affected(tx.ExecContext(ctx, "UPDATE users SET id = id WHERE id = ?", *e.ActorID)); err != nil {
 			return err
 		}
-		q := tx.NewSelect().Model((*auditRow)(nil)).Where("actor_id = ?", *e.ActorID).Where("action = ?", clip(e.Action)).Where("created_at > ?", cp.Since.UTC())
-		if cp.SameTarget && e.TargetID != nil {
-			q = q.Where("target_id = ?", *e.TargetID)
+		caps := append([]store.AuditCap{cp}, cp.Also...)
+		if slices.ContainsFunc(caps, func(c store.AuditCap) bool { return c.AnyActor }) {
+			// One row every such count takes, so that two actors cannot both see room for the last one.
+			if _, err := tx.ExecContext(ctx, "UPDATE users SET id = id WHERE id = (SELECT MIN(id) FROM users)"); err != nil {
+				return err
+			}
 		}
-		if cp.SameDetail {
-			q = q.Where("detail = ?", clip(e.Detail))
-		}
-		n, err := q.Count(ctx)
-		if err != nil || int(n) >= cp.Max {
-			return err
+		for _, c := range caps {
+			q := tx.NewSelect().Model((*auditRow)(nil)).Where("action = ?", clip(e.Action)).Where("created_at > ?", c.Since.UTC())
+			if !c.AnyActor {
+				q = q.Where("actor_id = ?", *e.ActorID)
+			}
+			if c.SameTarget && e.TargetID != nil {
+				q = q.Where("target_id = ?", *e.TargetID)
+			}
+			if c.SameDetail {
+				q = q.Where("detail = ?", clip(e.Detail))
+			}
+			if c.DetailPrefix != "" {
+				q = q.Where("substr(detail, 1, ?) = ?", len(c.DetailPrefix), c.DetailPrefix)
+			}
+			n, err := q.Count(ctx)
+			if err != nil || int(n) >= c.Max {
+				return err
+			}
 		}
 		e.At = now()
 		row := auditRow{CreatedAt: e.At, ActorID: e.ActorID, TargetID: e.TargetID, Action: clip(e.Action), Detail: clip(e.Detail), IP: clip(e.IP)}

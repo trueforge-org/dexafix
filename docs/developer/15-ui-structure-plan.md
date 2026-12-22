@@ -167,7 +167,7 @@ the "add your e-mail" step stays on `/settings`.
 | `/admin/withings-versions` (hidden) | stays hidden |
 | `/admin/verify` | unchanged |
 
-Everything stays below `/admin`, which is also the path of the step-up cookie.
+Everything stays below `/admin`.
 
 ## Wireframes
 

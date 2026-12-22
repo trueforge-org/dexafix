@@ -16,8 +16,9 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
-// Shared devices: who may use a device and look after the readings taken on it. This file holds what
-// the routes of internal_devices.go share: the hooks into the feature that runs a kind of device,
+// Shared devices: who may use a device and look after the readings taken on it, which the household
+// the device is bound to decides. This file holds what the routes of internal_devices.go and
+// internal_households.go share: the hooks into the feature that runs a kind of device,
 // the audit limits, the notices and the names. Nothing here knows what kind of device it is.
 
 // deviceHooks is what the feature behind a kind of device does when its members or their readings
@@ -67,31 +68,37 @@ const (
 	maxInviteNameLength = 254
 )
 
-// Audit actions of the shared devices.
+// Audit actions of the households and their shared devices.
 const (
-	auditDeviceInvite   = "device.invite"
-	auditDeviceInvited  = "device.invited"
-	auditDeviceAccept   = "device.accept"
-	auditDeviceDecline  = "device.decline"
-	auditDeviceCancel   = "device.invite_withdrawn"
-	auditDeviceLeave    = "device.leave"
-	auditDeviceRemove   = "device.remove"
-	auditDeviceOwner    = "device.owner"
-	auditDeviceSlot     = "device.slot"
-	auditDeviceView     = "device.view"
-	auditDeviceMove     = "device.move"
-	auditDeviceReceived = "device.move_received"
-	auditDeviceAssign   = "device.assign"
-	auditDeviceClaim    = "device.claim"
-	auditDeviceReject   = "device.reject"
+	auditHouseholdCreate  = "household.create"
+	auditHouseholdRename  = "household.rename"
+	auditHouseholdDelete  = "household.delete"
+	auditHouseholdInvite  = "household.invite"
+	auditHouseholdInvited = "household.invited"
+	auditHouseholdAccept  = "household.accept"
+	auditHouseholdDecline = "household.decline"
+	auditHouseholdCancel  = "household.invite_withdrawn"
+	auditHouseholdAdd     = "household.member_added"
+	auditHouseholdLeave   = "household.leave"
+	auditHouseholdRemove  = "household.remove"
+	auditHouseholdOwner   = "household.owner"
+	auditDeviceSlot       = "device.slot"
+	auditDeviceView       = "device.view"
+	auditDeviceMove       = "device.move"
+	auditDeviceReceived   = "device.move_received"
+	auditDeviceAssign     = "device.assign"
+	auditDeviceClaim      = "device.claim"
+	auditDeviceReject     = "device.reject"
 )
 
 func init() {
 	for k, v := range map[string]string{
-		auditDeviceInvite: "Invitation to a shared device sent", auditDeviceInvited: "Invited to a shared device",
-		auditDeviceAccept: "Invitation to a shared device accepted", auditDeviceDecline: "Invitation to a shared device declined",
-		auditDeviceCancel: "Invitation to a shared device withdrawn", auditDeviceLeave: "Left a shared device", auditDeviceRemove: "Removed from a shared device",
-		auditDeviceOwner: "Owner role of a shared device changed", auditDeviceSlot: "Place on a shared device changed",
+		auditHouseholdCreate: "Household created", auditHouseholdRename: "Household renamed", auditHouseholdDelete: "Household deleted",
+		auditHouseholdInvite: "Invitation to a household sent", auditHouseholdInvited: "Invited to a household",
+		auditHouseholdAccept: "Invitation to a household accepted", auditHouseholdDecline: "Invitation to a household declined",
+		auditHouseholdCancel: "Invitation to a household withdrawn", auditHouseholdAdd: "Member added to a household by an administrator",
+		auditHouseholdLeave: "Left a household", auditHouseholdRemove: "Removed from a household", auditHouseholdOwner: "Owner role of a household changed",
+		auditDeviceSlot: "Place on a shared device changed",
 		auditDeviceView: "Readings of a shared device viewed by an owner", auditDeviceMove: "Reading moved on a shared device",
 		auditDeviceReceived: "Reading moved to you on a shared device", auditDeviceAssign: "Weigh-in of a shared device assigned",
 		auditDeviceClaim: "Weigh-in of a shared device claimed", auditDeviceReject: "Reading of a shared device sent back",
@@ -128,8 +135,18 @@ func clipNotice(text string) string {
 // notify tells a user something about a device. A notice that cannot be stored is only logged: the
 // change it reports has been made, and it is in the audit log.
 func (s *Backend) notify(ctx context.Context, userID, deviceID int64, kind, text string) {
-	if _, err := s.store.AddDeviceNotice(context.WithoutCancel(ctx), models.DeviceNotice{UserID: userID, DeviceID: deviceID, Kind: kind, Text: clipNotice(text)}); err != nil {
-		log.Warn().Err(err).Int64("user", userID).Str("kind", kind).Msg("could not store a device notice")
+	s.addNotice(ctx, models.DeviceNotice{UserID: userID, DeviceID: deviceID, Kind: kind, Text: text})
+}
+
+// notifyHousehold tells a user something about a household; 0 for one that is gone.
+func (s *Backend) notifyHousehold(ctx context.Context, userID, householdID int64, kind, text string) {
+	s.addNotice(ctx, models.DeviceNotice{UserID: userID, HouseholdID: householdID, Kind: kind, Text: text})
+}
+
+func (s *Backend) addNotice(ctx context.Context, n models.DeviceNotice) {
+	n.Text = clipNotice(n.Text)
+	if _, err := s.store.AddDeviceNotice(context.WithoutCancel(ctx), n); err != nil {
+		log.Warn().Err(err).Int64("user", n.UserID).Str("kind", n.Kind).Msg("could not store a device notice")
 	}
 }
 
@@ -169,22 +186,41 @@ func noticeTime(at time.Time, u models.User) string {
 	return at.In(loc).Format("2 Jan, 15:04")
 }
 
-// activeMembers are the members of a device who accepted, by user.
-func (s *Backend) activeMembers(ctx context.Context, deviceID int64) (map[int64]models.DeviceMember, int, error) {
-	all, err := s.store.ListDeviceMembers(ctx, deviceID)
-	if err != nil {
-		return nil, 0, err
+// activeHouseholdMembers are the members of a household who accepted, by user. Household 0, the one
+// of an unbound device, has nobody.
+func (s *Backend) activeHouseholdMembers(ctx context.Context, householdID int64) (map[int64]models.HouseholdMember, error) {
+	out := map[int64]models.HouseholdMember{}
+	if householdID == 0 {
+		return out, nil
 	}
-	out, pending := map[int64]models.DeviceMember{}, 0
+	all, err := s.store.ListHouseholdMembers(ctx, householdID)
+	if err != nil {
+		return nil, err
+	}
 	for _, m := range all {
-		switch m.State {
-		case models.DeviceMemberActive:
+		if m.State == models.HouseholdMemberActive {
 			out[m.UserID] = m
-		case models.DeviceMemberPending:
-			pending++
 		}
 	}
-	return out, pending, nil
+	return out, nil
+}
+
+// activeMembers are the active members of the household a device is bound to.
+func (s *Backend) activeMembers(ctx context.Context, deviceID int64) (map[int64]models.HouseholdMember, error) {
+	d, err := s.store.GetSharedDevice(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	return s.activeHouseholdMembers(ctx, d.HouseholdID)
+}
+
+// activeMembership is the user's active place in the household, or ErrNotFound.
+func (s *Backend) activeMembership(ctx context.Context, householdID, userID int64) (models.HouseholdMember, error) {
+	m, err := s.store.GetHouseholdMember(ctx, householdID, userID)
+	if err == nil && m.State != models.HouseholdMemberActive {
+		err = store.ErrNotFound
+	}
+	return m, err
 }
 
 // pathID reads a numeric id of the path; a bad one is not found.
@@ -197,22 +233,18 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 	return id, true
 }
 
-// memberOf loads the person's active membership of the device of the path. To someone who is not an
-// active member the device does not exist.
-func (s *Backend) memberOf(w http.ResponseWriter, r *http.Request, u models.User) (models.SharedDevice, models.DeviceMember, bool) {
+// memberOf loads the person's active membership of the household of the device of the path. To
+// someone who is not an active member the device does not exist.
+func (s *Backend) memberOf(w http.ResponseWriter, r *http.Request, u models.User) (models.SharedDevice, models.HouseholdMember, bool) {
+	var m models.HouseholdMember
 	id, ok := pathID(w, r, "device")
 	if !ok {
-		return models.SharedDevice{}, models.DeviceMember{}, false
-	}
-	m, err := s.store.GetDeviceMember(r.Context(), id, u.ID)
-	if err == nil && m.State != models.DeviceMemberActive {
-		err = store.ErrNotFound
-	}
-	if err != nil {
-		internalError(w, err)
 		return models.SharedDevice{}, m, false
 	}
 	d, err := s.store.GetSharedDevice(r.Context(), id)
+	if err == nil {
+		m, err = s.activeMembership(r.Context(), d.HouseholdID, u.ID)
+	}
 	if err != nil {
 		internalError(w, err)
 		return models.SharedDevice{}, m, false

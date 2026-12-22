@@ -207,6 +207,7 @@ func TestAnEnrolledScaleIsCapturedByTheWorkerAndThenLogsInWithTheOverlaidRoster(
 			ana, bob := r.user("ana", false), r.user("bob", false)
 			r.profile(ana)
 			r.profile(bob)
+			r.home(sc.ID, ana, bob)
 			res, err := r.api.AdminYOWSaveSlots(r.ctx(), sc.ID, []apiclient.YOWSlot{
 				{YOWUserID: 17, UserID: ana.ID, ShortName: "ANA", ReferenceKg: 75}, {UserID: bob.ID, ShortName: "BOB", ReferenceKg: 85},
 			})
@@ -437,6 +438,7 @@ func TestCapturedPeopleKeepTheirPlaces(t *testing.T) {
 	t.Run("a new slot does not take their number", func(t *testing.T) {
 		r, id := captured(t, people(1, 2))
 		ana, bob, cid := r.user("ana", false), r.user("bob", false), r.user("cid", false)
+		r.home(id, ana, bob, cid)
 		res, err := r.api.AdminYOWSaveSlots(r.ctx(), id, []apiclient.YOWSlot{{UserID: ana.ID, ShortName: "A"}})
 		if err != nil || res.Scale == nil || res.Scale.Slots[0].YOWUserID != 3 {
 			t.Fatal(res, err)
@@ -455,6 +457,7 @@ func TestCapturedPeopleKeepTheirPlaces(t *testing.T) {
 	t.Run("they count towards the eight", func(t *testing.T) {
 		r, id := captured(t, people(1, 2, 3, 4, 5, 6, 7, 8))
 		ana, bob := r.user("ana", false), r.user("bob", false)
+		r.home(id, ana, bob)
 		res, err := r.api.AdminYOWSaveSlots(r.ctx(), id, []apiclient.YOWSlot{{UserID: ana.ID, ShortName: "A"}})
 		if err != nil || res.Scale != nil || !strings.Contains(res.Message, "keeps 8 people") {
 			t.Fatal(res, err)
@@ -472,6 +475,7 @@ func TestCapturedPeopleKeepTheirPlaces(t *testing.T) {
 	t.Run("removing a member leaves their captured person out", func(t *testing.T) {
 		r, id := captured(t, people(17, 18))
 		ana, bob := r.user("ana", false), r.user("bob", false)
+		r.home(id, ana, bob)
 		slots := []apiclient.YOWSlot{{YOWUserID: 17, UserID: ana.ID, ShortName: "A"}, {YOWUserID: 18, UserID: bob.ID, ShortName: "B"}}
 		if res, err := r.api.AdminYOWSaveSlots(r.ctx(), id, slots); err != nil || res.Scale == nil {
 			t.Fatal(res, err)

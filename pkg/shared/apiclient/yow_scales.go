@@ -62,11 +62,14 @@ type YOWScale struct {
 	CanChoose  bool          `json:"can_choose_screens"`
 	Enabled    bool          `json:"enabled"`
 	Slots      []YOWSlot     `json:"slots"`
-	// Members are the active members, on a slot or not.
+	// HouseholdID and Household are the household the scale is bound to; 0 for none.
+	HouseholdID int64  `json:"household_id,omitempty"`
+	Household   string `json:"household,omitempty"`
+	// Members are the active members of the household, on a slot or not.
 	Members []YOWMember `json:"members,omitempty"`
 }
 
-// YOWMember is an active member of a scale.
+// YOWMember is an active member of the household of a scale.
 type YOWMember struct {
 	UserID   int64  `json:"user_id"`
 	Username string `json:"username"`

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -103,6 +104,39 @@ func (s *Backend) yowKeyed(v string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+// internalAdminSaveFirmware saves whether firmware goes through the server and how long it is kept.
+func (s *Backend) internalAdminSaveFirmware(w http.ResponseWriter, r *http.Request, _ models.User) {
+	if s.yow == nil {
+		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+		return
+	}
+	var in apiclient.FirmwareSettingsForm
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	if in.Days < 0 || in.Days > maxSettingDays {
+		adminMsg(w, "The number of days is between 0 and "+strconv.Itoa(maxSettingDays)+".")
+		return
+	}
+	store := valueDisabled
+	if in.Store {
+		store = valueEnabled
+	}
+	ctx := r.Context()
+	for _, p := range []struct{ name, value string }{{settingFirmwareStore, store}, {settingFirmwareDays, strconv.Itoa(in.Days)}} {
+		if err := s.store.PutSetting(ctx, p.name, p.value); err != nil {
+			internalError(w, err)
+			return
+		}
+	}
+	if err := s.reloadSettings(ctx); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, 0, auditSettingChanged, "yow_firmware")
+	adminMsg(w, "The firmware settings were saved.")
+}
+
 // ---- ports ----
 
 type yowMembers struct{ s *Backend }
@@ -119,16 +153,16 @@ func (m yowMembers) Device(ctx context.Context, id int64) (scalebackend.Device, 
 }
 
 func (m yowMembers) Active(ctx context.Context, deviceID int64) ([]scalebackend.Member, error) {
-	members, err := m.s.store.ListDeviceMembers(ctx, deviceID)
+	members, err := m.s.activeMembers(ctx, deviceID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	var out []scalebackend.Member
-	for _, dm := range members {
-		if dm.State != models.DeviceMemberActive {
-			continue
-		}
-		u, err := m.s.store.GetUser(ctx, dm.UserID)
+	for _, id := range slices.Sorted(maps.Keys(members)) {
+		u, err := m.s.store.GetUser(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
@@ -514,7 +548,7 @@ func (y yowDevices) RemoveMember(ctx context.Context, deviceID, userID int64) er
 		}), nil
 	})
 	if err != nil {
-		return err
+		return yowNotFound(err)
 	}
 	return y.s.yowForgetCaptured(ctx, deviceID, removed)
 }
@@ -589,6 +623,8 @@ type yowSettings struct {
 	enabled, bind bool
 	host, origin  string
 	cert, key     string
+	firmwareStore bool // firmware goes through the server and is kept
+	firmwareDays  int  // for how long; 0 is without end
 }
 
 func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error) {
@@ -602,6 +638,11 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 	}
 	y.enabled, y.bind = get(settingYowEnabled) == valueEnabled, get(settingYowBind) == valueEnabled
 	y.host, y.origin, y.cert, y.key = get(settingYowHost), get(settingYowOrigin), get(settingYowCert), get(settingYowKey)
+	y.firmwareStore = get(settingFirmwareStore) == valueEnabled
+	if err != nil {
+		return y, err
+	}
+	y.firmwareDays, err = s.settingDays(ctx, settingFirmwareDays, defaultFirmwareDays)
 	return y, err
 }
 
@@ -610,7 +651,8 @@ func (s *Backend) yowView() apiclient.YOWView {
 		return apiclient.YOWView{}
 	}
 	y := s.cfg().yow
-	v := apiclient.YOWView{Available: true, Enabled: y.enabled, Host: y.host, BindAddress: y.bind, PublicOrigin: y.origin}
+	v := apiclient.YOWView{Available: true, Enabled: y.enabled, Host: y.host, BindAddress: y.bind, PublicOrigin: y.origin,
+		FirmwareStore: y.firmwareStore, FirmwareDays: y.firmwareDays}
 	if y.cert != "" && y.key != "" {
 		v.CertSaved = true
 		if _, info, err := tlsutil.Parse(y.cert, y.key); err == nil {

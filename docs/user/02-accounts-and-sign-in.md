@@ -34,7 +34,7 @@ serve a person's right of access and data portability (GDPR articles 15 and 20):
   recovery codes), whether Withings and Strength Level are connected (and the
   Strength Level e-mail address), and the audit events about the account.
 - **DEXA scans and scale readings**: everything the user measured, including
-  notes, the user's places on shared devices (`device_memberships`) and the
+  notes, the user's places in households (`household_memberships`) and the
   readings that were moved between users on them (`device_moves`).
 
 Credentials are never included: the files say whether a password, token or

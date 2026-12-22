@@ -3,7 +3,6 @@ package mainbackend
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,10 +16,6 @@ import (
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
-func (r *devRig) members(p person, f apiclient.DeviceMembersForm) (apiclient.DeviceResult, error) {
-	return r.api.DeviceMembers(p.ctx, p.ID, r.scale, f)
-}
-
 func (r *devRig) view(p person, waiting string) apiclient.OwnerDeviceView {
 	r.t.Helper()
 	v, err := r.api.OwnerDevice(p.ctx, p.ID, r.scale, "", waiting)
@@ -28,100 +23,6 @@ func (r *devRig) view(p person, waiting string) apiclient.OwnerDeviceView {
 		r.t.Fatal(err)
 	}
 	return v
-}
-
-func TestAnOwnerWithdrawsAnInvitationWithoutLearningWhoExists(t *testing.T) {
-	r := newDevRig(t)
-	alex, sam, kim := r.household()
-	pat := r.person("pat")
-	res, err := r.members(alex, apiclient.DeviceMembersForm{Invite: "pat"})
-	want(t, "invite", res, err, 0, false)
-	var answers []string
-	for _, login := range []string{"pat", "pat", "nobody", "sam", "nobody@example.com"} {
-		res, err := r.members(alex, apiclient.DeviceMembersForm{Cancel: login})
-		want(t, "cancel "+login, res, err, 0, false)
-		answers = append(answers, res.Message)
-	}
-	if slices.ContainsFunc(answers, func(a string) bool { return a != inviteWithdrawn }) {
-		t.Errorf("answers differ: %q", answers)
-	}
-	if r.state(pat) != "none" || r.state(sam) != models.DeviceMemberActive || r.state(kim) != models.DeviceMemberActive {
-		t.Errorf("states: %s %s", r.state(pat), r.state(sam))
-	}
-	if e := r.events(auditDeviceCancel); len(e) != 1 || e[0].ActorID != nil || *e[0].TargetID != pat.ID {
-		t.Errorf("events: %+v", e)
-	}
-	res, err = r.members(alex, apiclient.DeviceMembersForm{Cancel: strings.Repeat("x", 300)})
-	want(t, "too long", res, err, 0, true)
-	res, err = r.members(sam, apiclient.DeviceMembersForm{Cancel: "pat"})
-	want(t, "not an owner", res, err, 403, false)
-	r.b.store = devFaults{r.b.store, r.faults}
-	for _, m := range []string{"ListUsers", "CancelDeviceInvite"} {
-		r.failing(m, 1, func() (apiclient.DeviceResult, error) {
-			return r.members(alex, apiclient.DeviceMembersForm{Cancel: "pat"})
-		})
-	}
-}
-
-func TestOwnersAreToldWhenAnInvitationIsAccepted(t *testing.T) {
-	r := newDevRig(t)
-	alex, sam := r.person("alex"), r.person("sam")
-	olga := r.person("olga")
-	r.join(alex, true)
-	r.join(olga, true)
-	res, err := r.members(alex, apiclient.DeviceMembersForm{Invite: "sam"})
-	want(t, "invite", res, err, 0, false)
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, apiclient.DeviceAccept)
-	want(t, "accept", res, err, 0, false)
-	for _, o := range []person{alex, olga} {
-		if n := r.notices(o); len(n) != 1 || !strings.Contains(n[0], "sam accepted the invitation") {
-			t.Errorf("%s: %q", o.Username, n)
-		}
-	}
-	// Telling them is not what makes someone a member.
-	pat := r.person("pat")
-	r.b.store = devFaults{r.b.store, r.faults}
-	for _, m := range []string{"GetSharedDevice", "ListDeviceMembers"} {
-		res, err = r.members(alex, apiclient.DeviceMembersForm{Invite: "pat"})
-		want(t, "invite", res, err, 0, false)
-		r.faults.set(m, 1)
-		res, err = r.api.DeviceInviteAnswer(pat.ctx, pat.ID, r.scale, apiclient.DeviceAccept)
-		r.faults.set("", 0)
-		want(t, "accept with "+m+" broken", res, err, 0, false)
-		if err := r.st.RemoveDeviceMember(context.Background(), r.scale, pat.ID); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestADeclinedInvitationCannotBeRepeatedRightAway(t *testing.T) {
-	r := newDevRig(t)
-	alex, sam := r.person("alex"), r.person("sam")
-	r.join(alex, true)
-	res, err := r.members(alex, apiclient.DeviceMembersForm{Invite: "sam"})
-	want(t, "invite", res, err, 0, false)
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, apiclient.DeviceDecline)
-	want(t, "decline", res, err, 0, false)
-	res, err = r.members(alex, apiclient.DeviceMembersForm{Invite: "sam"})
-	want(t, "again", res, err, 0, false)
-	if res.Message != inviteSent || r.state(sam) != models.DeviceMemberDeclined || len(r.notices(sam)) != 1 {
-		t.Errorf("%+v %s %q", res, r.state(sam), r.notices(sam))
-	}
-}
-
-func TestInvitationsOfAnOwnerWhoStepsDownAreDropped(t *testing.T) {
-	r := newDevRig(t)
-	alex, olga := r.person("alex"), r.person("olga")
-	pat := r.person("pat")
-	r.join(alex, true)
-	r.join(olga, true)
-	res, err := r.members(olga, apiclient.DeviceMembersForm{Invite: "pat"})
-	want(t, "invite", res, err, 0, false)
-	res, err = r.members(alex, apiclient.DeviceMembersForm{Owner: &apiclient.DeviceOwnerForm{UserID: olga.ID}})
-	want(t, "demote", res, err, 0, false)
-	if r.state(pat) != "none" {
-		t.Errorf("state %s", r.state(pat))
-	}
 }
 
 func TestSlotsOfPeopleJoiningAtOnceAreAllKept(t *testing.T) {
@@ -316,7 +217,7 @@ func TestABatchMoveStopsWhenItsMembersChange(t *testing.T) {
 			who := map[string]person{"the target": kim, "the source": sam}[leaver]
 			r.hookMoves(func(n int, _ *http.Request) {
 				if n == 1 {
-					if err := r.st.RemoveDeviceMember(context.Background(), r.scale, who.ID); err != nil {
+					if err := r.st.RemoveHouseholdMember(context.Background(), r.house, who.ID); err != nil {
 						t.Error(err)
 					}
 				}
@@ -334,7 +235,7 @@ func TestABatchMoveStopsWhenItsMembersChange(t *testing.T) {
 		alex, sam, kim := r.household()
 		ids := r.weigh(sam, devNow, 66, "a")
 		r.b.store = devFaults{r.b.store, r.faults}
-		r.failing("ListDeviceMembers", 3, func() (apiclient.DeviceResult, error) {
+		r.failing("ListHouseholdMembers", 3, func() (apiclient.DeviceResult, error) {
 			return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
 		})
 		if len(r.readings(sam)) != 1 {
@@ -363,18 +264,5 @@ func TestAPersonWhoGotASlotMeanwhileKeepsThatOne(t *testing.T) {
 	}
 	if got := r.slotOf(sam); got == nil || got.YOWUserID != before.YOWUserID || got.ShortName != before.ShortName {
 		t.Errorf("%+v, was %+v", got, before)
-	}
-}
-
-func TestAnInvitedPersonIsNotListedAsAMemberOnTheAdminPage(t *testing.T) {
-	r := newDevRig(t)
-	alex := r.person("alex")
-	r.person("pat")
-	r.join(alex, true)
-	res, err := r.members(alex, apiclient.DeviceMembersForm{Invite: "pat"})
-	want(t, "invite", res, err, 0, false)
-	v, err := r.api.AdminYOWScales(r.ctx())
-	if err != nil || len(v) != 1 || len(v[0].Members) != 1 || v[0].Members[0].Username != "alex" {
-		t.Errorf("%+v %v", v, err)
 	}
 }

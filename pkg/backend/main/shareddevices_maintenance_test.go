@@ -34,11 +34,11 @@ func (f *flakyStore) PurgeUnattributedRefs(ctx context.Context, before time.Time
 	return f.Store.PurgeUnattributedRefs(ctx, before)
 }
 
-func (f *flakyStore) ListUserMemberships(ctx context.Context, userID int64) ([]models.DeviceMember, error) {
-	if f.fails("ListUserMemberships") {
+func (f *flakyStore) ListUserHouseholdMemberships(ctx context.Context, userID int64) ([]models.HouseholdMember, error) {
+	if f.fails("ListUserHouseholdMemberships") {
 		return nil, errFlaky
 	}
-	return f.Store.ListUserMemberships(ctx, userID)
+	return f.Store.ListUserHouseholdMemberships(ctx, userID)
 }
 
 func (f *flakyStore) ListUserDeviceMoves(ctx context.Context, userID int64) ([]models.DeviceMove, error) {
@@ -159,10 +159,10 @@ func TestTheDataExportHasTheSharedDevicesAndSaysWhatFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.DeviceMemberships == nil || e.DeviceMoves == nil {
-		t.Errorf("memberships %v and moves %v must be lists, not null", e.DeviceMemberships, e.DeviceMoves)
+	if e.HouseholdMemberships == nil || e.DeviceMoves == nil {
+		t.Errorf("memberships %v and moves %v must be lists, not null", e.HouseholdMemberships, e.DeviceMoves)
 	}
-	for _, call := range []string{"ListUserMemberships", "ListUserDeviceMoves"} {
+	for _, call := range []string{"ListUserHouseholdMemberships", "ListUserDeviceMoves"} {
 		t.Run(call, func(t *testing.T) {
 			f := newJobRig(t)
 			f.flaky.failOn(call)

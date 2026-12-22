@@ -98,11 +98,15 @@ type ListFilter struct {
 
 // AuditFilter selects audit events. The zero value lists the latest ones.
 // AuditCap limits how often an actor's action is recorded. SameTarget and SameDetail count only the
-// events that have the same target or detail too.
+// events that have the same target or detail too, DetailPrefix only those whose detail starts with
+// it, and AnyActor counts what every actor did. Also are further limits the event must stay under.
 type AuditCap struct {
 	Since                  time.Time
 	Max                    int
 	SameTarget, SameDetail bool
+	DetailPrefix           string
+	AnyActor               bool
+	Also                   []AuditCap
 }
 
 type AuditFilter struct {

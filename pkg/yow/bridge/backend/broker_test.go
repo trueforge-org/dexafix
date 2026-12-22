@@ -599,7 +599,16 @@ func TestOnlyAnEnrolmentTheAdministratorAskedForAddsAScale(t *testing.T) {
 	r.enrol = errFault
 	ask("e4", "device.enroll", `{"approved":true}`)
 	br.send(event("result", "e4", "device.enroll", "result", good))
-	ui.next("error")
+	if e := ui.next("error")["error"].(map[string]any); e["message"] != "The server could not add the scale." || e["retryable"] != true {
+		t.Fatal(e)
+	}
+	// A refusal is shown as it is, and trying again does not help.
+	r.enrol = Refusal("Not yours.")
+	ask("e5", "device.enroll", `{"approved":true}`)
+	br.send(event("result", "e5", "device.enroll", "result", good))
+	if e := ui.next("error")["error"].(map[string]any); e["message"] != "Not yours." || e["retryable"] == true {
+		t.Fatal(e)
+	}
 	// The state of an update reaches the snapshot.
 	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "hello", "snapshot": map[string]any{"state": "connected"}})
 	ui.next("connection")

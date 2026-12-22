@@ -36,7 +36,7 @@ type person struct {
 
 type devRig struct {
 	*adminRig
-	scale int64
+	scale, house int64
 }
 
 // newDevRig is an adminRig with one enrolled scale.
@@ -62,9 +62,23 @@ func (r *devRig) person(name string) person {
 	return person{u, apiclient.WithRequest(ctx, apiclient.Request{Cookie: sessionCookie + "=" + token, ClientIP: "203.0.113.8", Host: "dexa.example.com", Secure: true})}
 }
 
+// join makes p an active member of the scale's household, without a slot. The first to join makes the
+// household, as its owner, and the scale is put in it.
 func (r *devRig) join(p person, owner bool) {
 	r.t.Helper()
-	if err := r.st.InviteDeviceMember(context.Background(), models.DeviceMember{DeviceID: r.scale, UserID: p.ID, Owner: owner, State: models.DeviceMemberActive}); err != nil {
+	ctx := context.Background()
+	if r.house == 0 {
+		h, err := r.st.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: p.ID}, p.ID)
+		if err == nil {
+			err = r.st.BindSharedDevice(ctx, r.scale, h.ID)
+		}
+		if err != nil || !owner {
+			r.t.Fatal(err, owner)
+		}
+		r.house = h.ID
+		return
+	}
+	if err := r.st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: r.house, UserID: p.ID, Owner: owner, State: models.HouseholdMemberActive}); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -156,7 +170,7 @@ func (r *devRig) events(action string) []models.AuditEvent {
 }
 
 func (r *devRig) state(p person) string {
-	m, err := r.st.GetDeviceMember(context.Background(), r.scale, p.ID)
+	m, err := r.st.GetHouseholdMember(context.Background(), r.house, p.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return "none"
 	}
@@ -193,139 +207,6 @@ func want(t *testing.T, what string, res apiclient.DeviceResult, err error, stat
 
 var devNow = time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
 
-func TestAnInvitationNeedsTheAnswerOfTheInvitedAndSaysNothingAboutWhoExists(t *testing.T) {
-	r := newDevRig(t)
-	alex, sam := r.person("alex"), r.person("sam")
-	r.join(alex, true)
-	invite := func(login string) (apiclient.DeviceResult, error) {
-		return r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: login})
-	}
-	existing, err1 := invite("SAM")
-	missing, err2 := invite("nobody")
-	mail, err3 := invite("nobody@example.com")
-	again, err4 := invite("sam")
-	member, err5 := invite("alex")
-	for _, x := range []struct {
-		res apiclient.DeviceResult
-		err error
-	}{{existing, err1}, {missing, err2}, {mail, err3}, {again, err4}, {member, err5}} {
-		if x.err != nil || x.res != (apiclient.DeviceResult{Message: inviteSent}) {
-			t.Errorf("invite: %+v %v", x.res, x.err)
-		}
-	}
-	// Nothing the owner can read differs: no pending member, and no target on their audit events.
-	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
-	if err != nil || len(view.Members) != 1 {
-		t.Fatalf("view: %+v %v", view, err)
-	}
-	for _, e := range r.events(auditDeviceInvite) {
-		if e.TargetID != nil {
-			t.Errorf("the owner's event names a target: %+v", e)
-		}
-	}
-	if n := r.events(auditDeviceInvited); len(n) != 1 || n[0].ActorID != nil || *n[0].TargetID != sam.ID {
-		t.Errorf("invitee events: %+v", n)
-	}
-	if r.state(sam) != models.DeviceMemberPending || len(r.notices(sam)) != 1 || r.slotOf(sam) != nil {
-		t.Errorf("sam: %s %v", r.state(sam), r.notices(sam))
-	}
-	// A pending member sees the invitation only, and can do nothing with the device.
-	page, err := r.api.Devices(sam.ctx, sam.ID)
-	if err != nil || len(page.Invites) != 1 || page.Invites[0].InvitedBy != "alex" || page.Invites[0].Label != "Bathroom" || len(page.Devices) != 0 || len(page.Notices) != 1 {
-		t.Fatalf("page: %+v %v", page, err)
-	}
-	res, err := r.api.DeviceLeave(sam.ctx, sam.ID, r.scale)
-	want(t, "leave while pending", res, err, 404, false)
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, "maybe")
-	want(t, "unknown action", res, err, 0, true)
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, apiclient.DeviceAccept)
-	want(t, "accept", res, err, 0, false)
-	if r.state(sam) != models.DeviceMemberActive || r.slotOf(sam) == nil || r.slotOf(sam).ShortName != "SAM" {
-		t.Fatalf("after accept: %s %+v", r.state(sam), r.slotOf(sam))
-	}
-	if e := r.events(auditDeviceAccept); len(e) != 1 || *e[0].ActorID != sam.ID || *e[0].TargetID != alex.ID {
-		t.Errorf("accept events: %+v", e)
-	}
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, apiclient.DeviceAccept)
-	want(t, "accept twice", res, err, 404, false)
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, apiclient.DeviceDecline)
-	want(t, "decline when active", res, err, 404, false)
-	page, err = r.api.Devices(sam.ctx, sam.ID)
-	if err != nil || len(page.Devices) != 1 || page.Devices[0].ShortName != "SAM" || page.Devices[0].Owner {
-		t.Errorf("page after: %+v %v", page, err)
-	}
-}
-
-func TestADeclinedInvitationLeavesNoMember(t *testing.T) {
-	r := newDevRig(t)
-	alex, sam := r.person("alex"), r.person("sam")
-	r.join(alex, true)
-	if _, err := r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: "sam"}); err != nil {
-		t.Fatal(err)
-	}
-	res, err := r.api.DeviceInviteAnswer(sam.ctx, sam.ID, r.scale, apiclient.DeviceDecline)
-	want(t, "decline", res, err, 0, false)
-	if r.state(sam) != models.DeviceMemberDeclined || r.slotOf(sam) != nil {
-		t.Errorf("state %s", r.state(sam))
-	}
-	if e := r.events(auditDeviceDecline); len(e) != 1 || e[0].TargetID != nil {
-		t.Errorf("events: %+v", e)
-	}
-	page, err := r.api.Devices(sam.ctx, sam.ID)
-	if err != nil || len(page.Invites) != 0 || len(page.Devices) != 0 {
-		t.Errorf("page: %+v %v", page, err)
-	}
-	res, err = r.api.DeviceInviteAnswer(sam.ctx, sam.ID, 999, apiclient.DeviceAccept)
-	want(t, "never invited", res, err, 404, false)
-}
-
-func TestInvitationsAreLimitedPerDayPerDeviceAndByEight(t *testing.T) {
-	t.Run("ten a day per owner", func(t *testing.T) {
-		r := newDevRig(t)
-		alex := r.person("alex")
-		r.join(alex, true)
-		for i := range maxInvitesPerDay {
-			res, err := r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: "nobody" + strconv.Itoa(i)})
-			want(t, "invite", res, err, 0, false)
-		}
-		res, err := r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: "one-more"})
-		want(t, "the eleventh", res, err, 429, false)
-		res, err = r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: strings.Repeat("x", 300)})
-		want(t, "too long", res, err, 0, true)
-	})
-	t.Run("twenty waiting per device", func(t *testing.T) {
-		r := newDevRig(t)
-		alex := r.person("alex")
-		r.join(alex, true)
-		for i := range maxPendingInvites {
-			u := r.user("p"+strconv.Itoa(i), false)
-			if err := r.st.InviteDeviceMember(context.Background(), models.DeviceMember{DeviceID: r.scale, UserID: u.ID, State: models.DeviceMemberPending}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		res, err := r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: "nobody"})
-		want(t, "the twenty-first", res, err, 0, true)
-	})
-	t.Run("eight active", func(t *testing.T) {
-		r := newDevRig(t)
-		alex := r.person("alex")
-		r.join(alex, true)
-		for i := range store.MaxActiveDeviceMembers - 1 {
-			u := r.person("m" + strconv.Itoa(i))
-			r.join(u, false)
-		}
-		late := r.person("late")
-		if _, err := r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Invite: "late"}); err != nil {
-			t.Fatal(err)
-		}
-		res, err := r.api.DeviceInviteAnswer(late.ctx, late.ID, r.scale, apiclient.DeviceAccept)
-		want(t, "the ninth", res, err, 0, true)
-		if r.state(late) != models.DeviceMemberPending {
-			t.Errorf("state %s", r.state(late))
-		}
-	})
-}
-
 func TestOnlyAnOwnerUsesTheOwnerRoutes(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam, _ := r.household()
@@ -341,8 +222,8 @@ func TestOnlyAnOwnerUsesTheOwnerRoutes(t *testing.T) {
 		"assign": func(p person, u, d int64) (apiclient.DeviceResult, error) {
 			return r.api.DeviceAssign(p.ctx, u, d, 1, alex.ID)
 		},
-		"members": func(p person, u, d int64) (apiclient.DeviceResult, error) {
-			return r.api.DeviceMembers(p.ctx, u, d, apiclient.DeviceMembersForm{Invite: "out"})
+		"slot": func(p person, u, d int64) (apiclient.DeviceResult, error) {
+			return r.api.DeviceSlot(p.ctx, u, d, apiclient.DeviceSlotForm{UserID: alex.ID, ShortName: "A"})
 		},
 	}
 	for name, call := range calls {
@@ -367,78 +248,11 @@ func TestOnlyAnOwnerUsesTheOwnerRoutes(t *testing.T) {
 	}
 }
 
-func TestTheLastOwnerCannotLeaveAndOwnersManageMembers(t *testing.T) {
-	r := newDevRig(t)
-	alex, sam, kim := r.household()
-	members := func(p person, f apiclient.DeviceMembersForm) (apiclient.DeviceResult, error) {
-		return r.api.DeviceMembers(p.ctx, p.ID, r.scale, f)
-	}
-	owner := func(p, target person, on bool) (apiclient.DeviceResult, error) {
-		return members(p, apiclient.DeviceMembersForm{Owner: &apiclient.DeviceOwnerForm{UserID: target.ID, Owner: on}})
-	}
-	res, err := r.api.DeviceLeave(alex.ctx, alex.ID, r.scale)
-	want(t, "the last owner leaves", res, err, 0, true)
-	res, err = owner(alex, alex, false)
-	want(t, "the last owner steps down", res, err, 0, true)
-	res, err = members(alex, apiclient.DeviceMembersForm{Remove: alex.ID})
-	want(t, "the last owner removes themselves", res, err, 0, true)
-	res, err = members(alex, apiclient.DeviceMembersForm{})
-	want(t, "no change", res, err, 0, true)
-	res, err = members(alex, apiclient.DeviceMembersForm{Invite: "x", Remove: sam.ID})
-	want(t, "two changes", res, err, 0, true)
-	res, err = members(alex, apiclient.DeviceMembersForm{Remove: 999})
-	want(t, "remove a stranger", res, err, 404, false)
-	res, err = owner(alex, person{User: models.User{ID: 999}}, true)
-	want(t, "promote a stranger", res, err, 404, false)
-	waiting := r.person("waiting")
-	if err := r.st.InviteDeviceMember(context.Background(), models.DeviceMember{DeviceID: r.scale, UserID: waiting.ID, State: models.DeviceMemberPending}); err != nil {
-		t.Fatal(err)
-	}
-	res, err = owner(alex, waiting, true)
-	want(t, "promote a pending invitation", res, err, 404, false)
-
-	res, err = owner(alex, sam, true)
-	want(t, "promote", res, err, 0, false)
-	res, err = owner(alex, alex, false)
-	want(t, "step down", res, err, 0, false)
-	res, err = owner(sam, alex, true)
-	want(t, "promote back", res, err, 0, false)
-	res, err = owner(sam, alex, false)
-	want(t, "demote", res, err, 0, false)
-	if got := r.notices(alex); len(got) != 2 || !strings.HasPrefix(got[0], "You are no longer an owner") || !strings.HasPrefix(got[1], "You are now an owner") {
-		t.Errorf("alex notices: %q", got)
-	}
-	res, err = r.api.DeviceLeave(alex.ctx, alex.ID, r.scale)
-	want(t, "leave", res, err, 0, false)
-	if r.state(alex) != "none" || !slices.ContainsFunc(r.notices(sam), func(s string) bool { return strings.HasPrefix(s, "alex left") }) {
-		t.Errorf("after leaving: %s %v", r.state(alex), r.notices(sam))
-	}
-
-	// Removing a member takes their place on the scale.
-	res, err = members(sam, apiclient.DeviceMembersForm{Slot: &apiclient.DeviceSlotForm{UserID: kim.ID, ShortName: "ki"}})
-	want(t, "slot", res, err, 0, false)
-	if r.slotOf(kim) == nil || r.slotOf(kim).ShortName != "KI" {
-		t.Fatalf("slot: %+v", r.slotOf(kim))
-	}
-	res, err = members(sam, apiclient.DeviceMembersForm{Remove: kim.ID})
-	want(t, "remove", res, err, 0, false)
-	if r.state(kim) != "none" || r.slotOf(kim) != nil || len(r.notices(kim)) != 1 {
-		t.Errorf("after removal: %s %+v %v", r.state(kim), r.slotOf(kim), r.notices(kim))
-	}
-	res, err = members(sam, apiclient.DeviceMembersForm{Slot: &apiclient.DeviceSlotForm{UserID: kim.ID, ShortName: "ki"}})
-	want(t, "slot of a former member", res, err, 404, false)
-	for _, a := range []string{auditDeviceOwner, auditDeviceRemove, auditDeviceLeave, auditDeviceSlot} {
-		if len(r.events(a)) == 0 {
-			t.Errorf("no %s event", a)
-		}
-	}
-}
-
 func TestOwnersEditSlotsWithinTheRulesOfTheScale(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam, kim := r.household()
 	slot := func(target person, short, screens string) (apiclient.DeviceResult, error) {
-		return r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, apiclient.DeviceMembersForm{Slot: &apiclient.DeviceSlotForm{UserID: target.ID, ShortName: short, Screens: screens}})
+		return r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: target.ID, ShortName: short, Screens: screens})
 	}
 	r.weigh(sam, devNow, 66, "s1")
 	res, err := slot(sam, "sa", "")
@@ -503,7 +317,7 @@ func TestAnOwnerSeesOnlyWeightAndFatOfReadingsOnTheirDevice(t *testing.T) {
 	}
 	r.park("p1", devNow, 70)
 	r.park("p2", devNow.Add(-100*24*time.Hour), 71)
-	res, err := r.api.DeviceLeave(kim.ctx, kim.ID, r.scale)
+	res, err := r.api.HouseholdLeave(kim.ctx, kim.ID, r.house)
 	want(t, "kim leaves", res, err, 0, false)
 
 	var raw map[string]any
@@ -636,7 +450,7 @@ func TestMovingAReadingNeedsEveryRuleAndTellsBothUsers(t *testing.T) {
 
 func (r *devRig) slot(t *testing.T, owner, target person, short string) {
 	t.Helper()
-	res, err := r.api.DeviceMembers(owner.ctx, owner.ID, r.scale, apiclient.DeviceMembersForm{Slot: &apiclient.DeviceSlotForm{UserID: target.ID, ShortName: short}})
+	res, err := r.api.DeviceSlot(owner.ctx, owner.ID, r.scale, apiclient.DeviceSlotForm{UserID: target.ID, ShortName: short})
 	want(t, "slot", res, err, 0, false)
 }
 
@@ -813,32 +627,6 @@ func TestAnUnassignedWeighInIsClaimedRejectedOrAssigned(t *testing.T) {
 	}
 }
 
-func TestAnAdministratorSetsAndRemovesOwners(t *testing.T) {
-	r := newDevRig(t)
-	sam, kim := r.person("sam"), r.person("kim")
-	r.join(sam, false)
-	r.join(kim, false)
-	set := func(target int64, on bool) (apiclient.DeviceResult, error) {
-		return r.api.AdminDeviceOwner(r.ctx(), r.scale, apiclient.DeviceOwnerForm{UserID: target, Owner: on})
-	}
-	res, err := set(sam.ID, true)
-	want(t, "set", res, err, 0, false)
-	if r.state(sam) != "owner-active" || len(r.notices(sam)) != 1 {
-		t.Errorf("sam: %s", r.state(sam))
-	}
-	res, err = set(sam.ID, false)
-	want(t, "the last owner", res, err, 0, true)
-	res, err = set(999, true)
-	want(t, "a stranger", res, err, 404, false)
-	res, err = r.api.AdminDeviceOwner(r.ctx(), 999, apiclient.DeviceOwnerForm{UserID: sam.ID})
-	want(t, "no device", res, err, 404, false)
-	res, err = r.api.AdminDeviceOwner(sam.ctx, r.scale, apiclient.DeviceOwnerForm{UserID: kim.ID, Owner: true})
-	want(t, "not an administrator", res, err, 403, false)
-	if err := r.api.Post(r.ctx(), "/admin/devices/x/owners", apiclient.DeviceOwnerForm{}, nil); apiclient.StatusOf(err) != 404 {
-		t.Errorf("bad id: %v", err)
-	}
-}
-
 func TestNoticesAreMarkedReadByTheirOwnerOnly(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam := r.person("alex"), r.person("sam")
@@ -870,21 +658,16 @@ func TestNoticesAreMarkedReadByTheirOwnerOnly(t *testing.T) {
 
 func TestEveryDeviceRouteRefusesABodyThatIsNotJSON(t *testing.T) {
 	r := newDevRig(t)
-	alex, sam, _ := r.household()
-	_ = sam
+	r.household()
 	base := "/users/" + strconv.FormatInt(r.admin.ID, 10) + "/devices"
-	_ = alex
 	r.join(person{User: r.admin}, true)
 	d := strconv.FormatInt(r.scale, 10)
-	for _, p := range []string{"/notices/read", "/invites/" + d, "/unassigned/1", "/scales/" + d + "/move", "/scales/" + d + "/unassigned/1/assign", "/scales/" + d + "/members"} {
+	for _, p := range []string{"/notices/read", "/unassigned/1", "/scales/" + d + "/move", "/scales/" + d + "/unassigned/1/assign", "/scales/" + d + "/slots"} {
 		if code, body, err := r.rawDo("POST", base+p, "{"); err != nil || code != 400 {
 			t.Errorf("%s: %d %s %v", p, code, body, err)
 		}
 	}
-	if code, _, _ := r.rawDo("POST", "/admin/devices/"+d+"/owners", "{"); code != 400 {
-		t.Errorf("admin: %d", code)
-	}
-	for _, p := range []string{"/invites/x", "/unassigned/x", "/scales/x/leave", "/scales/x/readings/1/reject", "/scales/" + d + "/readings/x/reject", "/scales/" + d + "/unassigned/x/assign"} {
+	for _, p := range []string{"/unassigned/x", "/scales/x/slots", "/scales/x/readings/1/reject", "/scales/" + d + "/readings/x/reject", "/scales/" + d + "/unassigned/x/assign"} {
 		if code, body, err := r.rawDo("POST", base+p, `{"action":"claim"}`); err != nil || code != 404 {
 			t.Errorf("%s: %d %s %v", p, code, body, err)
 		}
@@ -913,59 +696,143 @@ func (s devFaults) GetUser(ctx context.Context, id int64) (models.User, error) {
 	}
 	return s.Store.GetUser(ctx, id)
 }
-func (s devFaults) ListUserMemberships(ctx context.Context, id int64) ([]models.DeviceMember, error) {
-	if err := s.hit("ListUserMemberships"); err != nil {
-		return nil, err
-	}
-	return s.Store.ListUserMemberships(ctx, id)
-}
 func (s devFaults) GetSharedDevice(ctx context.Context, id int64) (models.SharedDevice, error) {
 	if err := s.hit("GetSharedDevice"); err != nil {
 		return models.SharedDevice{}, err
 	}
 	return s.Store.GetSharedDevice(ctx, id)
 }
-func (s devFaults) ListDeviceMembers(ctx context.Context, id int64) ([]models.DeviceMember, error) {
-	if err := s.hit("ListDeviceMembers"); err != nil {
-		return nil, err
+func (s devFaults) GetUserByEmail(ctx context.Context, e string) (out models.User, err error) {
+	if err := s.hit("GetUserByEmail"); err != nil {
+		return out, err
 	}
-	return s.Store.ListDeviceMembers(ctx, id)
+	return s.Store.GetUserByEmail(ctx, e)
 }
-func (s devFaults) GetDeviceMember(ctx context.Context, d, u int64) (models.DeviceMember, error) {
-	if err := s.hit("GetDeviceMember"); err != nil {
-		return models.DeviceMember{}, err
+func (s devFaults) CreateHousehold(ctx context.Context, h models.Household, o int64) (out models.Household, err error) {
+	if err := s.hit("CreateHousehold"); err != nil {
+		return out, err
 	}
-	return s.Store.GetDeviceMember(ctx, d, u)
+	return s.Store.CreateHousehold(ctx, h, o)
 }
-func (s devFaults) InviteDeviceMember(ctx context.Context, m models.DeviceMember) error {
-	if err := s.hit("InviteDeviceMember"); err != nil {
+func (s devFaults) GetHousehold(ctx context.Context, id int64) (out models.Household, err error) {
+	if err := s.hit("GetHousehold"); err != nil {
+		return out, err
+	}
+	return s.Store.GetHousehold(ctx, id)
+}
+func (s devFaults) ListHouseholds(ctx context.Context) (out []models.Household, err error) {
+	if err := s.hit("ListHouseholds"); err != nil {
+		return out, err
+	}
+	return s.Store.ListHouseholds(ctx)
+}
+func (s devFaults) RenameHousehold(ctx context.Context, id int64, n string) error {
+	if err := s.hit("RenameHousehold"); err != nil {
 		return err
 	}
-	return s.Store.InviteDeviceMember(ctx, m)
+	return s.Store.RenameHousehold(ctx, id, n)
 }
-func (s devFaults) DeclineDeviceInvite(ctx context.Context, d, u int64) error {
-	if err := s.hit("DeclineDeviceInvite"); err != nil {
+func (s devFaults) DeleteHousehold(ctx context.Context, id int64) error {
+	if err := s.hit("DeleteHousehold"); err != nil {
 		return err
 	}
-	return s.Store.DeclineDeviceInvite(ctx, d, u)
+	return s.Store.DeleteHousehold(ctx, id)
 }
-func (s devFaults) AcceptDeviceInvite(ctx context.Context, d, u int64) error {
-	if err := s.hit("AcceptDeviceInvite"); err != nil {
+func (s devFaults) InviteHouseholdMember(ctx context.Context, x models.HouseholdMember) error {
+	if err := s.hit("InviteHouseholdMember"); err != nil {
 		return err
 	}
-	return s.Store.AcceptDeviceInvite(ctx, d, u)
+	return s.Store.InviteHouseholdMember(ctx, x)
 }
-func (s devFaults) RemoveDeviceMember(ctx context.Context, d, u int64) error {
-	if err := s.hit("RemoveDeviceMember"); err != nil {
+func (s devFaults) AcceptHouseholdInvite(ctx context.Context, h, u int64) error {
+	if err := s.hit("AcceptHouseholdInvite"); err != nil {
 		return err
 	}
-	return s.Store.RemoveDeviceMember(ctx, d, u)
+	return s.Store.AcceptHouseholdInvite(ctx, h, u)
 }
-func (s devFaults) SetDeviceMemberOwner(ctx context.Context, d, u int64, o bool) error {
-	if err := s.hit("SetDeviceMemberOwner"); err != nil {
+func (s devFaults) DeclineHouseholdInvite(ctx context.Context, h, u int64) error {
+	if err := s.hit("DeclineHouseholdInvite"); err != nil {
 		return err
 	}
-	return s.Store.SetDeviceMemberOwner(ctx, d, u, o)
+	return s.Store.DeclineHouseholdInvite(ctx, h, u)
+}
+func (s devFaults) CancelHouseholdInvite(ctx context.Context, h, u int64) error {
+	if err := s.hit("CancelHouseholdInvite"); err != nil {
+		return err
+	}
+	return s.Store.CancelHouseholdInvite(ctx, h, u)
+}
+func (s devFaults) RemoveHouseholdMember(ctx context.Context, h, u int64) error {
+	if err := s.hit("RemoveHouseholdMember"); err != nil {
+		return err
+	}
+	return s.Store.RemoveHouseholdMember(ctx, h, u)
+}
+func (s devFaults) SetHouseholdMemberOwner(ctx context.Context, h, u int64, o bool) error {
+	if err := s.hit("SetHouseholdMemberOwner"); err != nil {
+		return err
+	}
+	return s.Store.SetHouseholdMemberOwner(ctx, h, u, o)
+}
+func (s devFaults) GetHouseholdMember(ctx context.Context, h, u int64) (out models.HouseholdMember, err error) {
+	if err := s.hit("GetHouseholdMember"); err != nil {
+		return out, err
+	}
+	return s.Store.GetHouseholdMember(ctx, h, u)
+}
+func (s devFaults) ListHouseholdMembers(ctx context.Context, h int64) (out []models.HouseholdMember, err error) {
+	if err := s.hit("ListHouseholdMembers"); err != nil {
+		return out, err
+	}
+	return s.Store.ListHouseholdMembers(ctx, h)
+}
+func (s devFaults) ListUserHouseholdMemberships(ctx context.Context, u int64) (out []models.HouseholdMember, err error) {
+	if err := s.hit("ListUserHouseholdMemberships"); err != nil {
+		return out, err
+	}
+	return s.Store.ListUserHouseholdMemberships(ctx, u)
+}
+func (s devFaults) ListHouseholdDevices(ctx context.Context, h int64) (out []models.SharedDevice, err error) {
+	if err := s.hit("ListHouseholdDevices"); err != nil {
+		return out, err
+	}
+	return s.Store.ListHouseholdDevices(ctx, h)
+}
+func (s devFaults) PutSetting(ctx context.Context, k, v string) error {
+	if err := s.hit("PutSetting"); err != nil {
+		return err
+	}
+	return s.Store.PutSetting(ctx, k, v)
+}
+func (s devFaults) GetSetting(ctx context.Context, k string) (out string, err error) {
+	if err := s.hit("GetSetting"); err != nil {
+		return out, err
+	}
+	return s.Store.GetSetting(ctx, k)
+}
+func (s devFaults) BindSharedDevice(ctx context.Context, d, h int64) error {
+	if err := s.hit("BindSharedDevice"); err != nil {
+		return err
+	}
+	return s.Store.BindSharedDevice(ctx, d, h)
+}
+func (s devFaults) UpdateSharedDevice(ctx context.Context, id int64, l, z string, on bool) error {
+	if err := s.hit("UpdateSharedDevice"); err != nil {
+		return err
+	}
+	return s.Store.UpdateSharedDevice(ctx, id, l, z, on)
+}
+func (s devFaults) CreateSharedDevice(ctx context.Context, d models.SharedDevice) (out models.SharedDevice, err error) {
+	if err := s.hit("CreateSharedDevice"); err != nil {
+		return out, err
+	}
+	return s.Store.CreateSharedDevice(ctx, d)
+}
+func (s devFaults) DeleteSharedDevice(ctx context.Context, id int64) error {
+	if err := s.hit("DeleteSharedDevice"); err != nil {
+		return err
+	}
+	return s.Store.DeleteSharedDevice(ctx, id)
 }
 func (s devFaults) ListUnattributedRefsForUser(ctx context.Context, u int64) ([]models.UnattributedRef, error) {
 	if err := s.hit("ListUnattributedRefsForUser"); err != nil {
@@ -1052,12 +919,6 @@ func (s devFaults) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent
 	return s.Store.AddAuditEventCapped(ctx, e, cp)
 }
 
-func (s devFaults) CancelDeviceInvite(ctx context.Context, d, u int64) error {
-	if err := s.hit("CancelDeviceInvite"); err != nil {
-		return err
-	}
-	return s.Store.CancelDeviceInvite(ctx, d, u)
-}
 func (s devFaults) ListUnattributedRefs(ctx context.Context, d int64) ([]models.UnattributedRef, error) {
 	if err := s.hit("ListUnattributedRefs"); err != nil {
 		return nil, err
@@ -1136,7 +997,6 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam, kim := r.household()
 	r.b.store = devFaults{r.b.store, r.faults}
-	inviteeless := r.person("new")
 	ids := r.weigh(sam, devNow, 66, "a", "b")
 	wid := r.park("p", devNow.Add(-96*time.Hour), 70, alex)
 	view := func() (apiclient.DeviceResult, error) {
@@ -1152,13 +1012,9 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	move := func() (apiclient.DeviceResult, error) {
 		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[:1], ToUserID: kim.ID, Current: testPassword})
 	}
-	members := func(f apiclient.DeviceMembersForm) func() (apiclient.DeviceResult, error) {
-		return func() (apiclient.DeviceResult, error) { return r.api.DeviceMembers(alex.ctx, alex.ID, r.scale, f) }
+	slot := func() (apiclient.DeviceResult, error) {
+		return r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: sam.ID, ShortName: "S"})
 	}
-	invite := members(apiclient.DeviceMembersForm{Invite: "new"})
-	owner := members(apiclient.DeviceMembersForm{Owner: &apiclient.DeviceOwnerForm{UserID: sam.ID, Owner: true}})
-	slot := members(apiclient.DeviceMembersForm{Slot: &apiclient.DeviceSlotForm{UserID: sam.ID, ShortName: "S"}})
-	remove := members(apiclient.DeviceMembersForm{Remove: kim.ID})
 	claim := func() (apiclient.DeviceResult, error) {
 		return r.api.DeviceWeighInAnswer(alex.ctx, alex.ID, wid, apiclient.DeviceClaim)
 	}
@@ -1168,10 +1024,9 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	assign := func() (apiclient.DeviceResult, error) {
 		return r.api.DeviceAssign(alex.ctx, alex.ID, r.scale, wid, sam.ID)
 	}
-	leave := func() (apiclient.DeviceResult, error) { return r.api.DeviceLeave(kim.ctx, kim.ID, r.scale) }
 	read := func() (apiclient.DeviceResult, error) { return r.api.DeviceNoticesMarkRead(alex.ctx, alex.ID, nil) }
 
-	for _, m := range []string{"ListUsers", "ListUserMemberships", "GetSharedDevice", "ListUnattributedRefsForUser", "ListUserDeviceMoves", "ListDeviceNotices"} {
+	for _, m := range []string{"ListUsers", "ListUserHouseholdMemberships", "ListHouseholdDevices", "ListUnattributedRefsForUser", "ListUserDeviceMoves", "ListDeviceNotices"} {
 		r.failing(m, 1, devices(alex))
 	}
 	r.failing("ListDeviceMoves", 1, move)
@@ -1182,61 +1037,31 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 		}
 	}
 	r.faults.set("", 0)
-	for _, m := range []string{"ListDeviceMembers", "ListUsers", "AddAuditEventCapped"} {
+	for _, m := range []string{"ListHouseholdMembers", "ListUsers", "AddAuditEventCapped"} {
 		r.failing(m, 1, view)
 	}
-	r.failing("GetDeviceMember", 1, view)
+	r.failing("GetHouseholdMember", 1, view)
 	r.failing("GetSharedDevice", 1, view)
-	for _, m := range []string{"ListDeviceMembers", "AddAuditEventCapped"} {
+	for _, m := range []string{"ListHouseholdMembers", "AddAuditEventCapped"} {
 		r.failing(m, 1, move)
 	}
 	r.failing("ScaleByDevice", 1, move)
-	r.failing("ListDeviceMembers", 1, invite)
-	r.failing("AddAuditEventCapped", 1, invite)
-	r.failing("ListUsers", 1, invite)
-	r.failing("InviteDeviceMember", 1, invite)
-	r.failing("GetDeviceMember", 2, owner)
-	r.failing("SetDeviceMemberOwner", 1, owner)
 	r.failing("GetUser", 1, slot)
+	r.failing("GetHouseholdMember", 2, slot)
 	r.failing("ScaleByDevice", 1, slot)
 	r.failing("UpdateSlots", 1, slot)
-	r.failing("RemoveDeviceMember", 1, remove)
-	r.failing("GetDeviceMember", 1, leave)
 	r.failing("GetUnattributedRef", 1, claim)
-	r.failing("GetDeviceMember", 1, claim)
+	r.failing("ListHouseholdMembers", 1, claim)
+	r.failing("GetSharedDevice", 1, claim)
 	r.failing("ScaleByDevice", 1, claim)
 	r.failing("RemoveUnattributedCandidate", 1, reject)
-	r.failing("ListDeviceMembers", 1, assign)
+	r.failing("ListHouseholdMembers", 1, assign)
 	r.failing("GetUser", 1, assign)
 	r.failing("MarkDeviceNoticesRead", 1, read)
-	r.failing("GetDeviceMember", 1, func() (apiclient.DeviceResult, error) {
-		return r.api.DeviceInviteAnswer(inviteeless.ctx, inviteeless.ID, r.scale, apiclient.DeviceAccept)
-	})
-	r.failing("GetSharedDevice", 1, func() (apiclient.DeviceResult, error) {
-		return r.api.AdminDeviceOwner(r.ctx(), r.scale, apiclient.DeviceOwnerForm{UserID: sam.ID, Owner: true})
-	})
-	res, err := invite()
-	want(t, "invite", res, err, 0, false)
-	for _, x := range []struct{ method, action string }{{"DeclineDeviceInvite", apiclient.DeviceDecline}, {"AcceptDeviceInvite", apiclient.DeviceAccept}} {
-		r.failing(x.method, 1, func() (apiclient.DeviceResult, error) {
-			return r.api.DeviceInviteAnswer(inviteeless.ctx, inviteeless.ID, r.scale, x.action)
-		})
-	}
-	// Failures that are only logged: the change still happens.
-	r.faults.set("UpdateSlots", 1)
-	res, err = r.api.DeviceInviteAnswer(inviteeless.ctx, inviteeless.ID, r.scale, apiclient.DeviceAccept)
-	want(t, "no slot", res, err, 0, false)
-	res, err = remove()
-	want(t, "remove with a broken slot table", res, err, 0, false)
-	r.faults.set("ListDeviceMembers", 1)
-	res, err = r.api.DeviceLeave(inviteeless.ctx, inviteeless.ID, r.scale)
-	want(t, "leave without telling", res, err, 0, false)
-	r.faults.set("AddDeviceNotice", 1)
-	res, err = owner()
-	want(t, "no notice", res, err, 0, false)
+	var res apiclient.DeviceResult
+	var err error
 
 	// The body service fails.
-	r.join(kim, false)
 	broken := r.breakBody()
 	for what, call := range map[string]func() (apiclient.DeviceResult, error){"/readings": view, "/unattributed": view, "GET /body/v1/devices": move, "/claim": claim} {
 		broken.set(what)
@@ -1270,7 +1095,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	}
 	got := latest()
 	back := func() (apiclient.DeviceResult, error) { return r.api.DeviceSendBack(kim.ctx, kim.ID, r.scale, got) }
-	for _, m := range []string{"ListDeviceMoves", "GetSharedDevice", "ListDeviceMembers"} {
+	for _, m := range []string{"ListDeviceMoves", "GetSharedDevice", "ListHouseholdMembers"} {
 		r.failing(m, 1, back)
 	}
 	r.failing("ScaleByDevice", 1, back)
@@ -1315,7 +1140,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	r.faults.set("ListUsers", 2) // the second is the one that names who to tell
 	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[len(ids)-1:], ToUserID: kim.ID, Current: testPassword})
 	want(t, "nobody to name", res, err, 0, false)
-	r.faults.set("GetSharedDevice", 3) // the label of the device of the moved reading (two layers count each call)
+	r.faults.set("GetSharedDevice", 1) // the label of the device of the moved reading
 	if _, err := r.api.Devices(kim.ctx, kim.ID); !errors.Is(err, apiclient.ErrUnavailable) {
 		t.Errorf("label of a move: %v", err)
 	}
@@ -1365,4 +1190,11 @@ func TestWithoutAFeatureThereAreNoDevicesToChange(t *testing.T) {
 	if got := deviceName(models.SharedDevice{}); got != "a shared scale" {
 		t.Error(got)
 	}
+}
+
+func (s devFaults) GetTOTP(ctx context.Context, id int64) (out models.TOTP, err error) {
+	if err := s.hit("GetTOTP"); err != nil {
+		return out, err
+	}
+	return s.Store.GetTOTP(ctx, id)
 }

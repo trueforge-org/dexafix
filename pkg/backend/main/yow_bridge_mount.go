@@ -99,7 +99,12 @@ func (s *Backend) yowBridgeEnrol(ctx context.Context, a bridgebackend.Actor, e b
 	if !validZone(zone) {
 		zone = ""
 	}
-	id, _, err := s.yowEnrol(ctx, e.Record, label, zone)
+	// The household is that of the pairing; what the person may do is asked again now.
+	u, err := s.store.GetUser(ctx, a.UserID)
+	if err != nil {
+		return err
+	}
+	id, _, err := s.yowEnrol(ctx, yowEnroller{UserID: u.ID, HouseholdID: e.HouseholdID, Admin: u.IsAdmin(), IP: a.IP}, e.Record, label, zone)
 	if err != nil {
 		return err
 	}

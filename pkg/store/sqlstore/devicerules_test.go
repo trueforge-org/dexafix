@@ -249,6 +249,36 @@ func TestACappedAuditEventIsRecordedOnlyWhileThereIsRoom(t *testing.T) {
 			t.Errorf("%+v: %v", e, err)
 		}
 	}
+	// Counts over every actor, over details with a prefix, and several caps at once.
+	if !add(0, "house=1 a", store.AuditCap{Max: 9}) {
+		t.Fatal("no room")
+	}
+	other := func(detail string, cp store.AuditCap) bool {
+		t.Helper()
+		cp.Since = since
+		ok, err := s.AddAuditEventCapped(ctx, &models.AuditEvent{ActorID: &b.ID, Action: "x", Detail: detail}, cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if other("house=1 b", store.AuditCap{Max: 1, DetailPrefix: "house=1 ", AnyActor: true}) {
+		t.Error("another actor passed the cap of the prefix")
+	}
+	if other("house=2 b", store.AuditCap{Max: 9, Also: []store.AuditCap{{Since: since, Max: 1, SameDetail: true}, {Since: since, Max: 1, AnyActor: true}}}) {
+		t.Error("the second of the other caps did not hold")
+	}
+	if !other("house=2 b", store.AuditCap{Max: 9, Also: []store.AuditCap{{Since: since, Max: 1, DetailPrefix: "house=2 ", AnyActor: true}}}) {
+		t.Error("caps with room refused")
+	}
+	if err := s.ExecForTests(ctx, `CREATE TRIGGER no_lock BEFORE UPDATE ON users WHEN old.id = `+strconv.FormatInt(a.ID, 10)+` BEGIN SELECT RAISE(ABORT, 'no'); END`); err == nil {
+		if _, err := s.AddAuditEventCapped(ctx, &models.AuditEvent{ActorID: &b.ID, Action: "x"}, store.AuditCap{Max: 99, AnyActor: true}); err == nil {
+			t.Error("counted without the lock over all actors")
+		}
+		if err := s.ExecForTests(ctx, "DROP TRIGGER no_lock"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := s.ExecForTests(ctx, `CREATE TRIGGER no_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'no'); END`); err != nil {
 		t.Skip("not SQLite: " + err.Error())
 	}

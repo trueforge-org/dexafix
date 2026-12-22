@@ -32,6 +32,11 @@ type Enrolment struct {
 	HouseholdID     int64
 }
 
+// Refusal is an error of Config.Enrol whose text the panel may show.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
 // Timings are the broker's clocks; a zero value is the default.
 type Timings struct {
 	Lease                 time.Duration // bridgeproto.Lease: a silent bridge is gone
@@ -511,8 +516,13 @@ func (b *Broker) enrol(l *line, e bridgeproto.Event, operation string, want enro
 	}
 	if err != nil {
 		log.Warn().Err(err).Msg("could not add the scale the bridge enrolled")
+		message, retryable := "The server could not add the scale.", true
+		var refused Refusal
+		if errors.As(err, &refused) {
+			message, retryable = string(refused), false
+		}
 		out.Kind, out.Result = bridgeproto.KindError, nil
-		out.Error = marshal(map[string]any{"code": "enrol_failed", "message": "The server could not add the scale.", "retryable": true})
+		out.Error = marshal(map[string]any{"code": "enrol_failed", "message": message, "retryable": retryable})
 	}
 	return out
 }

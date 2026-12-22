@@ -53,6 +53,7 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/server", s.internalAdmin(s.internalAdminSaveServer))
 	mux.HandleFunc("POST "+p+"/smtp", s.internalAdmin(s.internalAdminSaveSMTP))
 	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.internalAdminSaveYow))
+	mux.HandleFunc("POST "+p+"/yow/firmware/settings", s.internalAdmin(s.internalAdminSaveFirmware))
 	if s.yow != nil {
 		s.yowAdminRoutes(mux)
 	}
@@ -160,6 +161,7 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 	}
 	view.ResetByEmail = s.selfServiceReset(ctx)
 	view.YOW = s.yowView()
+	view.HouseholdCreation = s.householdCreation()
 	if view.TLS, err = s.tlsViewFor(r); err != nil {
 		internalError(w, err)
 		return

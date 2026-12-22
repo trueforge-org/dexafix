@@ -19,11 +19,12 @@ import (
 	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
-	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 )
 
 // The backend half of Admin -> Scales: enrolling a scale from a record, its label and time zone,
-// the people on it (slots), removing it and asking for a capture. The scale's secret is sealed by
+// the people on it (slots), removing it and asking for a capture. What the owners of its household
+// may do with it too is in yow_household.go. The scale's secret is sealed by
 // the YOW store and never leaves the backend.
 
 const (
@@ -58,11 +59,12 @@ func validZone(zone string) bool {
 }
 
 // yowScaleView builds what the page shows of a scale.
-func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.Slot, members []models.DeviceMember, names map[int64]models.User) apiclient.YOWScale {
+func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, slots []yowstore.Slot, members []models.HouseholdMember, names map[int64]models.User) apiclient.YOWScale {
 	v := apiclient.YOWScale{
 		ID: dev.ID, MAC: sc.MAC, Model: sc.Model, ModelLabel: sc.Model, Label: dev.Label, Firmware: sc.FirmwareVersion,
 		OwnerHost: sc.OwnerHost, TimeZone: dev.TimeZone, Battery: dev.BatteryLevel, Enabled: dev.Enabled, Slots: []apiclient.YOWSlot{},
-		Capture: apiclient.YOWCapture{State: sc.CaptureState, Error: sc.CaptureError},
+		Capture:     apiclient.YOWCapture{State: sc.CaptureState, Error: sc.CaptureError},
+		HouseholdID: dev.HouseholdID, Household: household,
 	}
 	for _, p := range scalebackend.CapturedPeople(sc.Captured) {
 		v.Captured = append(v.Captured, apiclient.YOWCaptured{YOWUserID: p.ID, ShortName: p.ShortName, Name: p.Name})
@@ -79,7 +81,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.S
 		v.Capture.At = sc.CapturedAt.UTC().Format("2006-01-02 15:04")
 	}
 	for _, m := range members {
-		if m.State != models.DeviceMemberActive {
+		if m.State != models.HouseholdMemberActive {
 			continue
 		}
 		u := names[m.UserID]
@@ -127,11 +129,11 @@ func (s *Backend) yowOneView(ctx context.Context, id int64) (apiclient.YOWScale,
 	if err != nil {
 		return apiclient.YOWScale{}, err
 	}
-	members, err := s.store.ListDeviceMembers(ctx, id)
+	household, members, err := s.yowHousehold(ctx, dev.HouseholdID)
 	if err != nil {
 		return apiclient.YOWScale{}, err
 	}
-	return yowScaleView(sc, dev, slots, members, names), nil
+	return yowScaleView(sc, dev, household, slots, members, names), nil
 }
 
 // yowNotFound maps the YOW store's missing row to the store's, so that internalError says 404.
@@ -178,12 +180,13 @@ func (s *Backend) yowAdminList(w http.ResponseWriter, r *http.Request, _ models.
 			internalError(w, err)
 			return
 		}
-		members, err := s.store.ListDeviceMembers(ctx, sc.DeviceID)
+		dev := byID[sc.DeviceID]
+		household, members, err := s.yowHousehold(ctx, dev.HouseholdID)
 		if err != nil {
 			internalError(w, err)
 			return
 		}
-		out = append(out, yowScaleView(sc, byID[sc.DeviceID], slots, members, names))
+		out = append(out, yowScaleView(sc, dev, household, slots, members, names))
 	}
 	internalJSON(w, http.StatusOK, out)
 }
@@ -209,7 +212,12 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 		refuse(err.Error() + ".")
 		return
 	}
-	id, known, err := s.yowEnrol(ctx, rec, label, zone)
+	id, known, err := s.yowEnrol(ctx, yowEnroller{UserID: u.ID, Admin: true, IP: clientIP(r)}, rec, label, zone)
+	var refused bridgebackend.Refusal
+	if errors.As(err, &refused) {
+		refuse(string(refused))
+		return
+	}
 	if err != nil {
 		internalError(w, err)
 		return
@@ -229,62 +237,6 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 
 func yowEnrolDetail(id int64, model string) string {
 	return "device=" + strconv.FormatInt(id, 10) + " model=" + model
-}
-
-// yowEnrol adds the scale of a checked record, or updates the one with its MAC; known says which.
-// An empty label or zone keeps what a known scale has.
-func (s *Backend) yowEnrol(ctx context.Context, rec yowprofile.Record, label, zone string) (id int64, known bool, err error) {
-	switch old, err := s.yow.stores.ScaleByMAC(ctx, rec.MAC); {
-	case err == nil:
-		id, known = old.DeviceID, true
-	case !errors.Is(err, yowstore.ErrNotFound):
-		return 0, false, err
-	}
-	if known {
-		dev, err := s.store.GetSharedDevice(ctx, id)
-		if err != nil {
-			return 0, false, err
-		}
-		if label == "" {
-			label = dev.Label
-		}
-		if zone == "" {
-			zone = dev.TimeZone
-		}
-		if err := s.store.UpdateSharedDevice(ctx, id, label, zone, dev.Enabled); err != nil {
-			return 0, false, err
-		}
-	} else {
-		if label == "" {
-			label = rec.Model.Label
-		}
-		dev, err := s.store.CreateSharedDevice(ctx, models.SharedDevice{Kind: yowDeviceKind, Label: label, TimeZone: zone, Enabled: true})
-		if err != nil {
-			return 0, false, err
-		}
-		id = dev.ID
-	}
-	err = s.yow.stores.UpsertScale(ctx, yowstore.Scale{
-		DeviceID: id, MAC: rec.MAC, Model: rec.Model.Name, Secret: rec.Secret, HardwareVersion: rec.HardwareVersion,
-		BootloaderVersion: rec.BootloaderVersion, FirmwareVersion: rec.FirmwareVersion, OwnerHost: rec.OwnerHost, OwnerTransport: rec.OwnerTransport,
-	})
-	if err != nil {
-		if !known {
-			_ = s.store.DeleteSharedDevice(context.WithoutCancel(ctx), id) // do not leave a device without a scale
-		}
-		return 0, false, err
-	}
-	// A new secret ends the sessions the old one opened.
-	if err := s.yow.stores.DeleteDeviceSessions(ctx, id); err != nil {
-		return 0, false, err
-	}
-	s.yow.svc.InvalidateRoster(id)
-	if model, _ := devicemodel.Lookup(rec.Model.Name); scalebackend.NeedsCapture(model) { // a parsed record has a known model
-		if _, err := s.yowQueueCapture(ctx, id, models.JobOriginAdmin); err != nil {
-			return 0, false, err
-		}
-	}
-	return id, known, nil
 }
 
 // yowTarget reads the scale id of the path and checks that the scale exists.
@@ -311,29 +263,15 @@ func (s *Backend) yowAdminSave(w http.ResponseWriter, r *http.Request, _ models.
 	if !internalDecode(w, r, &in) {
 		return
 	}
-	ctx := r.Context()
-	label, zone := strings.TrimSpace(in.Label), strings.TrimSpace(in.TimeZone)
+	refused, err := s.yowSaveScale(r, id, in)
 	switch {
-	case label == "" || !validScaleLabel(label):
-		adminMsg(w, "The label is required, with at most 64 characters and no control characters.")
-		return
-	case !validZone(zone):
-		adminMsg(w, "The time zone must be an IANA name like Europe/Amsterdam.")
-		return
-	}
-	if err := s.store.UpdateSharedDevice(ctx, id, label, zone, in.Enabled); err != nil {
+	case err != nil:
 		internalError(w, err)
-		return
+	case refused != "":
+		adminMsg(w, refused)
+	default:
+		adminMsg(w, "The scale was saved.")
 	}
-	if !in.Enabled { // a scale that is switched off keeps no session
-		if err := s.yow.stores.DeleteDeviceSessions(ctx, id); err != nil {
-			internalError(w, err)
-			return
-		}
-	}
-	s.yow.svc.InvalidateRoster(id)
-	s.audit(r, 0, auditYowScale, "device="+strconv.FormatInt(id, 10)+" enabled="+strconv.FormatBool(in.Enabled))
-	adminMsg(w, "The scale was saved.")
 }
 
 func (s *Backend) yowAdminDelete(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -345,25 +283,13 @@ func (s *Backend) yowAdminDelete(w http.ResponseWriter, r *http.Request, u model
 	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
 		return
 	}
-	ctx := r.Context()
-	// The weigh-ins nobody claimed go with the scale: nobody could reach them afterwards. The body
-	// service first, so that a failure leaves the scale to be removed again.
-	if err := s.deleteUnattributed(ctx, id); err != nil {
+	dev, err := s.removeScale(r.Context(), id)
+	if err != nil {
 		internalError(w, err)
 		return
 	}
-	// The YOW rows first (they refer to the device), then the device. The readings stay: they are in
-	// the body service and belong to the people.
-	if err := s.yow.stores.DeleteScale(ctx, id); err != nil {
-		internalError(w, yowNotFound(err))
-		return
-	}
-	if err := s.store.DeleteSharedDevice(ctx, id); err != nil {
-		internalError(w, err)
-		return
-	}
-	s.yow.svc.InvalidateRoster(id)
 	s.audit(r, 0, auditYowDeleted, "device="+strconv.FormatInt(id, 10))
+	s.tellScaleRemoved(r.Context(), u.ID, "An administrator", dev)
 	adminMsg(w, "The scale was removed. The readings it uploaded stay with their owners.")
 }
 
@@ -389,30 +315,14 @@ func (s *Backend) yowAdminCapture(w http.ResponseWriter, r *http.Request, _ mode
 	if !ok {
 		return
 	}
-	model, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
-	if model.LocalRoster {
-		adminMsg(w, "The "+model.Label+" uses its own list of people: there is nothing to capture.")
-		return
-	}
-	// A scale that is waiting may be asked for again: that makes no second job.
-	if sc.CaptureState != capturePending && !s.yow.quota.Allow(r.Context(), "capture:"+strconv.FormatInt(id, 10), 1, 1, captureEvery) {
-		adminMsg(w, "A capture was asked for a moment ago. Try again in 10 minutes.")
-		return
-	}
-	queued, err := s.yowQueueCapture(r.Context(), id, models.JobOriginAdmin)
-	switch {
-	case err != nil:
+	msg, err := s.yowAskCapture(r, id, sc, func() (bool, error) {
+		return s.yow.quota.Allow(r.Context(), "capture:"+strconv.FormatInt(id, 10), 1, 1, captureEvery), nil
+	})
+	if err != nil {
 		internalError(w, err)
 		return
-	case queued.refused != "":
-		adminMsg(w, "The capture was not queued: "+queued.refused+".")
-		return
-	case !queued.created:
-		adminMsg(w, "A capture is already waiting for this scale.")
-		return
 	}
-	s.audit(r, 0, auditYowCapture, "device="+strconv.FormatInt(id, 10))
-	adminMsg(w, "The capture is queued.")
+	adminMsg(w, msg.text)
 }
 
 // yowResolveUsers finds the person of each slot, by id or by username.
@@ -442,7 +352,7 @@ func (s *Backend) yowResolveUsers(ctx context.Context, in []apiclient.YOWSlot) (
 	return out, "", nil
 }
 
-func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin models.User) {
+func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, _ models.User) {
 	id, sc, ok := s.yowTarget(w, r)
 	if !ok {
 		return
@@ -486,36 +396,26 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 		refuse("This scale also keeps " + strconv.Itoa(kept) + " people from Withings who are on no slot, and has room for at most 8 people. Give a member the number of one of them, or use fewer slots.")
 		return
 	}
-	members, err := s.store.ListDeviceMembers(ctx, id)
+	dev, err := s.store.GetSharedDevice(ctx, id)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	state, haveOwner := map[int64]string{}, false
-	for _, m := range members {
-		state[m.UserID] = m.State
-		haveOwner = haveOwner || (m.Owner && m.State == models.DeviceMemberActive)
+	// The slot editor makes no members: a person is added to the household first.
+	members, err := s.activeHouseholdMembers(ctx, dev.HouseholdID)
+	if err != nil {
+		internalError(w, err)
+		return
 	}
-	var add []int64
+	if dev.HouseholdID == 0 && len(slots) > 0 {
+		refuse("Put the scale in a household first.")
+		return
+	}
 	for _, sl := range slots {
-		switch st, member := state[sl.UserID]; {
-		case !member:
-			add = append(add, sl.UserID)
-		case st != models.DeviceMemberActive:
-			refuse("A person on a slot must have accepted the scale first: " + strconv.FormatInt(sl.UserID, 10) + " is " + st + ".")
+		if _, member := members[sl.UserID]; !member {
+			refuse("A person on a slot must be a member of the scale's household first: " + strconv.FormatInt(sl.UserID, 10) + " is not.")
 			return
 		}
-	}
-	const full = "A scale has at most 8 members: remove one first."
-	active := 0
-	for _, m := range members {
-		if m.State == models.DeviceMemberActive {
-			active++
-		}
-	}
-	if len(add) > 0 && active+len(add) > store.MaxActiveDeviceMembers {
-		refuse(full)
-		return
 	}
 	for i := range slots {
 		for _, o := range old { // keep the recognition weight of a person who stays in their slot
@@ -523,29 +423,6 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 				slots[i].Reference = o.Reference
 			}
 		}
-	}
-	now := time.Now()
-	for _, uid := range add { // an administrator may add active members directly (audited)
-		m := models.DeviceMember{DeviceID: id, UserID: uid, Owner: !haveOwner, State: models.DeviceMemberActive, InvitedBy: &admin.ID, InvitedAt: now}
-		if err := s.store.InviteDeviceMember(ctx, m); errors.Is(err, store.ErrDeviceFull) {
-			refuse(full) // someone joined while this was being saved
-			return
-		} else if err != nil {
-			internalError(w, err)
-			return
-		}
-		haveOwner = true
-		label := "a shared scale"
-		if dev, err := s.store.GetSharedDevice(ctx, id); err == nil && dev.Label != "" {
-			label = "the scale " + strconv.Quote(dev.Label)
-		}
-		if _, err := s.store.AddDeviceNotice(ctx, models.DeviceNotice{
-			UserID: uid, DeviceID: id, Kind: auditYowMember, Text: "An administrator added you to " + label + ".",
-		}); err != nil {
-			internalError(w, err)
-			return
-		}
-		s.audit(r, uid, auditYowMember, "device="+strconv.FormatInt(id, 10))
 	}
 	// The scale recognises people by weight: a slot without one starts with the person's latest.
 	for i := range slots {
@@ -575,9 +452,6 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 		return
 	}
 	res := apiclient.YOWSlotsResult{Scale: &v, Message: "The people on the scale were saved."}
-	if len(add) > 0 {
-		res.Message += " " + strconv.Itoa(len(add)) + " of them were added as members of the scale."
-	}
 	for _, sl := range v.Slots {
 		if sl.Missing != "" {
 			res.Message += " Warning: " + sl.Name + " has no " + sl.Missing + ", so the scale cannot measure their body composition."

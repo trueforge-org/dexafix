@@ -51,6 +51,7 @@ func TestSavedSlotsStartWithTheLatestOrTheTypedWeightAndWarnAboutAnEmptyProfile(
 	if err := r.st.UpdateUserBirthDate(ctx, dan.ID, &birth); err != nil {
 		t.Fatal(err)
 	}
+	r.home(sc.ID, ana, ben, cat, dan)
 	res, err := r.api.AdminYOWSaveSlots(r.ctx(), sc.ID, []apiclient.YOWSlot{
 		{Username: "dan", ShortName: "DAN"}, {Username: "ana", ShortName: "ANA"}, {Username: "ben", ShortName: "BEN", ReferenceKg: 88}, {Username: "cat", ShortName: "CAT"},
 	})
@@ -78,11 +79,6 @@ func TestSavedSlotsStartWithTheLatestOrTheTypedWeightAndWarnAboutAnEmptyProfile(
 	if !strings.Contains(refs[ana.ID], `"kg":63.5`) || refs[ben.ID] != `{"kg":88,"at":0}` || refs[cat.ID] != "" {
 		t.Fatal(refs)
 	}
-	// Each person added by the administrator is told.
-	ns, err := r.st.ListDeviceNotices(ctx, ben.ID, true, 0)
-	if err != nil || len(ns) != 1 || !strings.Contains(ns[0].Text, `the scale "Bathroom"`) {
-		t.Fatal(ns, err)
-	}
 	// A typed weight out of range is refused.
 	res, err = r.api.AdminYOWSaveSlots(r.ctx(), sc.ID, []apiclient.YOWSlot{{Username: "ana", ShortName: "ANA", ReferenceKg: 900}})
 	if err != nil || res.Scale != nil || !strings.Contains(res.Message, "between 2 and 500") {
@@ -95,26 +91,6 @@ func TestSavedSlotsStartWithTheLatestOrTheTypedWeightAndWarnAboutAnEmptyProfile(
 	res, err = r.api.AdminYOWSaveSlots(r.ctx(), sc.ID, []apiclient.YOWSlot{{Username: "cat", YOWUserID: 9, ShortName: "CAT"}})
 	if err != nil || res.Scale == nil {
 		t.Fatal(res, err)
-	}
-}
-
-func TestANoticeThatCannotBeStoredFailsTheSave(t *testing.T) {
-	r := newYowRig(t, scalesim.WBS13)
-	ctx := context.Background()
-	admin, _ := r.st.CreateUser(ctx, "root")
-	if _, err := r.st.CreateUser(ctx, "ana"); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.st.ExecForTests(ctx, "ALTER TABLE device_notices RENAME TO gone"); err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest("POST", "/", strings.NewReader(`[{"username":"ana","short_name":"AN"}]`))
-	req.Header.Set("Content-Type", "application/json")
-	req.SetPathValue("id", yitoa(r.dev.ID))
-	w := httptest.NewRecorder()
-	r.b.yowAdminSlots(w, req, admin)
-	if w.Code != 500 {
-		t.Fatal(w.Code, w.Body)
 	}
 }
 

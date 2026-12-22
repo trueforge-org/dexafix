@@ -13,7 +13,12 @@ const (
 	auditYowScale   = "yow.scale_changed"
 	auditYowDeleted = "yow.scale_deleted"
 	auditYowSlots   = "yow.slots"
-	auditYowMember  = "yow.member_added"
+
+	auditYowBound      = "yow.scale_bound"
+	auditYowAttempt    = "yow.enroll_attempt"
+	auditYowNewScale   = "yow.scale_new"
+	auditYowElsewhere  = "yow.scale_elsewhere"
+	auditYowCaptureAsk = "yow.capture_asked"
 )
 
 func init() {
@@ -22,7 +27,11 @@ func init() {
 	auditLabels[auditYowScale] = "YOW scale changed"
 	auditLabels[auditYowDeleted] = "YOW scale deleted"
 	auditLabels[auditYowSlots] = "YOW scale slots changed"
-	auditLabels[auditYowMember] = "Member added to a scale by an administrator"
+	auditLabels[auditYowBound] = "YOW scale put in a household"
+	auditLabels[auditYowAttempt] = "YOW scale enrolment tried"
+	auditLabels[auditYowNewScale] = "New YOW scale for a household"
+	auditLabels[auditYowElsewhere] = "Enrolment of a YOW scale of another household refused"
+	auditLabels[auditYowCaptureAsk] = "YOW scale capture asked"
 }
 
 // yowAdminRoutes mounts the scale management routes (design section 8). They exist only where the
@@ -37,4 +46,5 @@ func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+p+"/{id}", s.internalAdmin(s.yowAdminDelete))
 	mux.HandleFunc("POST "+p+"/{id}/slots", s.internalAdmin(s.yowAdminSlots))
 	mux.HandleFunc("POST "+p+"/{id}/capture", s.internalAdmin(s.yowAdminCapture))
+	mux.HandleFunc("POST "+p+"/{id}/household", s.internalAdmin(s.yowAdminBind))
 }

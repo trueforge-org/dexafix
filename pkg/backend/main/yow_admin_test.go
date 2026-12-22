@@ -171,18 +171,18 @@ func (s faultStore) DeleteSharedDevice(ctx context.Context, id int64) error {
 	return s.Store.DeleteSharedDevice(ctx, id)
 }
 
-func (s faultStore) ListDeviceMembers(ctx context.Context, id int64) ([]models.DeviceMember, error) {
-	if err := s.f.hit("ListDeviceMembers"); err != nil {
+func (s faultStore) ListHouseholdMembers(ctx context.Context, id int64) ([]models.HouseholdMember, error) {
+	if err := s.f.hit("ListHouseholdMembers"); err != nil {
 		return nil, err
 	}
-	return s.Store.ListDeviceMembers(ctx, id)
+	return s.Store.ListHouseholdMembers(ctx, id)
 }
 
-func (s faultStore) InviteDeviceMember(ctx context.Context, m models.DeviceMember) error {
-	if err := s.f.hit("InviteDeviceMember"); err != nil {
-		return err
+func (s faultStore) GetHousehold(ctx context.Context, id int64) (models.Household, error) {
+	if err := s.f.hit("GetHousehold"); err != nil {
+		return models.Household{}, err
 	}
-	return s.Store.InviteDeviceMember(ctx, m)
+	return s.Store.GetHousehold(ctx, id)
 }
 
 // adminRig is a backend with the YOW tables, an administrator with a password and a session, and
@@ -256,6 +256,48 @@ func (r *adminRig) user(name string, admin bool) models.User {
 
 func (r *adminRig) ctx() context.Context {
 	return apiclient.WithRequest(context.Background(), apiclient.Request{Cookie: r.cookie, ClientIP: "203.0.113.7", Host: "dexa.example.com", Secure: true})
+}
+
+// home puts the scale in a household of these users, the first of them its owner.
+func (r *adminRig) home(scaleID int64, owner models.User, members ...models.User) int64 {
+	r.t.Helper()
+	ctx := context.Background()
+	h, err := r.st.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: owner.ID}, owner.ID)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, u := range members {
+		if err := r.st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: h.ID, UserID: u.ID, State: models.HouseholdMemberActive}); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	if err := r.st.BindSharedDevice(ctx, scaleID, h.ID); err != nil {
+		r.t.Fatal(err)
+	}
+	return h.ID
+}
+
+// houseMember gives the user a place in the household of the scale, which the first one makes and owns.
+func houseMember(t *testing.T, st *sqlstore.Store, scaleID, userID int64, state string) {
+	t.Helper()
+	ctx := context.Background()
+	d, err := st.GetSharedDevice(ctx, scaleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.HouseholdID == 0 {
+		h, err := st.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: userID}, userID)
+		if err == nil {
+			err = st.BindSharedDevice(ctx, scaleID, h.ID)
+		}
+		if err != nil || state != models.HouseholdMemberActive {
+			t.Fatal(err, state)
+		}
+		return
+	}
+	if err := st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: d.HouseholdID, UserID: userID, State: state}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // record makes an enrolment record for a model.

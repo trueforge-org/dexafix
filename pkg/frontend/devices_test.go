@@ -20,7 +20,6 @@ func recording(sent *[]string, status int, body string) faultFn {
 
 const myScalesJSON = `{
  "devices":[{"device_id":1,"label":"Bathroom","short_name":"RT","screens":"2,1","owner":true},{"device_id":2,"label":"Gym","owner":false}],
- "invites":[{"device_id":3,"label":"Attic","invited_by":"Alex","at":"2026-12-01T07:00:00Z"},{"device_id":4,"label":"Cellar","at":"2026-12-02T07:00:00Z"}],
  "unassigned":[{"id":11,"device_id":1,"label":"Bathroom","measured_at":"2026-12-03T07:12:00Z","weight_kg":72.34,"fat_ratio_pct":20.5},{"id":12,"device_id":2,"label":"Gym","measured_at":"2026-12-04T07:12:00Z"}],
  "received":[{"reading_id":21,"device_id":1,"label":"Bathroom","by":"Sam","at":"2026-12-05T07:00:00Z","measured_at":"2026-12-04T06:00:00Z","weight_kg":80}],
  "notices":[{"id":31,"device_id":1,"kind":"device.move","text":"Sam moved a reading to you","at":"2026-12-05T07:00:00Z","read":false},{"id":32,"device_id":1,"kind":"x","text":"An old notice","at":"2026-12-01T07:00:00Z","read":true}]}`
@@ -49,11 +48,9 @@ func TestThePersonsScalesPageShowsEverySection(t *testing.T) {
 	}
 	contains(t, res.body,
 		`href="/u/1/scales/1"`, "Owner</span>", "Gym", "2,1",
-		"the owners of the scale can see and move the readings taken on it", "Alex invited you", "You were invited", `action="/u/1/scales/3/answer"`, "Accept", "Decline",
 		`action="/u/1/scale-weighins/11"`, "This was me", "Not me", "72.3", "20.5",
 		`action="/u/1/scales/1/readings/21/reject"`, "Sam", "80.0",
-		"Sam moved a reading to you", "An old notice", `value="31"`, "Mark all as read",
-		`action="/u/1/scales/1/leave"`)
+		"Sam moved a reading to you", "An old notice", `value="31"`, "Mark all as read")
 	if strings.Contains(res.body, `value="32"`) || strings.Contains(res.body, `href="/u/1/scales/2"`) {
 		t.Error("a read notice can be marked again, or a member got the owner's link")
 	}
@@ -63,7 +60,7 @@ func TestAPersonWithoutScalesSeesSoAndIsLinkedThere(t *testing.T) {
 	fs := newFaultStack(t)
 	res := fs.get("/u/1/scales")
 	contains(t, res.body, "You are not on a shared scale", `href="/u/1/scales"`)
-	for _, absent := range []string{"Invitations", "Weigh-ins to claim", "Readings moved to you", "Mark all as read"} {
+	for _, absent := range []string{"Weigh-ins to claim", "Readings moved to you", "Mark all as read"} {
 		if strings.Contains(res.body, absent) {
 			t.Errorf("an empty page shows %q", absent)
 		}
@@ -85,11 +82,11 @@ func TestTheOwnersPageShowsMembersReadingsAndUnassignedWeighIns(t *testing.T) {
 	if res.code != 200 {
 		t.Fatalf("%d %s", res.code, res.body)
 	}
-	contains(t, res.body, "Bathroom", "Sam &lt;b&gt;", "Make owner", "Remove as owner", "Save slot", `name="login"`,
+	contains(t, res.body, "Bathroom", "Sam &lt;b&gt;", `action="/u/1/scales/1/slots"`, "Save slot",
 		`name="reading" value="41"`, "19.0", `value="41:1"`, "Move back", "root",
 		`action="/u/1/scales/1/assign/51"`, "65.5", `href="/u/1/scales/1?before=cur%20sor"`)
-	if strings.Contains(res.body, "Newest readings") || strings.Count(res.body, `value="remove"`) != 1 {
-		t.Error("the first page links to itself, or an owner can remove themselves here")
+	if strings.Contains(res.body, "Newest readings") {
+		t.Error("the first page links to itself")
 	}
 	res = fs.get("/u/1/scales/1?before=abc")
 	contains(t, res.body, "Newest readings")
@@ -119,21 +116,14 @@ func TestEveryScaleActionReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 		body       string // what the backend gets
 		back       string // the page it goes back to
 	}{
-		{"accept", "/u/1/scales/3/answer", v("action", "accept"), "/users/1/devices/invites/3", `{"action":"accept"}`, "/u/1/scales"},
 		{"claim", "/u/1/scale-weighins/11", v("action", "claim"), "/users/1/devices/unassigned/11", `{"action":"claim"}`, "/u/1/scales"},
 		{"send back", "/u/1/scales/1/readings/21/reject", nil, own + "/readings/21/reject", ``, "/u/1/scales"},
-		{"leave", "/u/1/scales/1/leave", nil, own + "/leave", ``, "/u/1/scales"},
 		{"mark one", "/u/1/scale-notices/read", v("notice", "31"), "/users/1/devices/notices/read", `{"ids":[31]}`, "/u/1/scales"},
 		{"mark all", "/u/1/scale-notices/read", nil, "/users/1/devices/notices/read", `{}`, "/u/1/scales"},
 		{"move checked", to + "/move", url.Values{"to": {"2"}, "reading": {"41", "42"}, "current": {"pw"}}, own + "/move", `{"reading_ids":[41,42],"to_user_id":2,"current":"pw"}`, to},
 		{"move back", to + "/move", url.Values{"to": {""}, "reading": {"42"}, "back": {"41:1"}}, own + "/move", `{"reading_ids":[41],"to_user_id":1}`, to},
 		{"assign", to + "/assign/51", v("to", "2"), own + "/unassigned/51/assign", `{"to_user_id":2}`, to},
-		{"invite", to + "/members", v("change", "invite", "login", " sam "), own + "/members", `{"invite":"sam"}`, to},
-		{"remove", to + "/members", v("change", "remove", "member", "2"), own + "/members", `{"remove":2}`, to},
-		{"slot", to + "/members", v("change", "slot", "member", "2", "short_name", "SM", "screens", "1,2"), own + "/members", `{"slot":{"user_id":2,"short_name":"SM","screens":"1,2"}}`, to},
-		{"make owner", to + "/members", v("change", "owner", "member", "2", "owner", "1"), own + "/members", `{"owner":{"user_id":2,"owner":true}}`, to},
-		{"unmake owner", to + "/members", v("change", "owner", "member", "2", "owner", "0"), own + "/members", `{"owner":{"user_id":2,"owner":false}}`, to},
-		{"no change", to + "/members", nil, own + "/members", `{}`, to},
+		{"slot", to + "/slots", v("member", "2", "short_name", "SM", "screens", "1,2"), own + "/slots", `{"user_id":2,"short_name":"SM","screens":"1,2"}`, to},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -217,8 +207,8 @@ func TestScaleFormsAreCheckedBeforeTheBackendIsAsked(t *testing.T) {
 		t.Errorf("assign without a member: %d", res.code)
 	}
 	for _, p := range []string{
-		"/u/1/scales/x/answer", "/u/1/scales/x/leave", "/u/1/scales/x/readings/1/reject", "/u/1/scales/1/readings/x/reject",
-		"/u/1/scale-weighins/x", "/u/1/scales/x/move", "/u/1/scales/x/assign/1", "/u/1/scales/1/assign/x", "/u/1/scales/x/members",
+		"/u/1/scales/x/readings/1/reject", "/u/1/scales/1/readings/x/reject",
+		"/u/1/scale-weighins/x", "/u/1/scales/x/move", "/u/1/scales/x/assign/1", "/u/1/scales/1/assign/x", "/u/1/scales/x/slots",
 	} {
 		if res := fs.post(p, nil); res.code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, res.code)
@@ -238,17 +228,15 @@ func TestScaleFormsAreCheckedBeforeTheBackendIsAsked(t *testing.T) {
 	}
 }
 
-// With a real backend: the person an administrator puts on a new scale owns it.
-func TestTheOwnerOfARealScaleSeesItAndCanLeaveItAlone(t *testing.T) {
+// With a real backend: an owner of the scale's household sees it and gives places on it.
+func TestTheOwnerOfARealScaleSeesItAndSetsItsSlots(t *testing.T) {
 	fs := newScalesStack(t)
 	fs.followed(fs.post("/admin/scales/enroll", enrolForm(strings.Replace(scaleRecord, "%d", strconv.FormatInt(nowUnix()-5, 10), 1))))
+	fs.household(1)
 	fs.followed(fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root"}, "slot_short": {"rt"}}))
 	contains(t, fs.get("/u/1/scales").body, "Bathroom", `href="/u/1/scales/1"`, "RT")
 	contains(t, fs.get("/u/1/scales/1").body, "Bathroom", "root", "No readings of members")
-	contains(t, fs.followed(fs.post("/u/1/scales/1/members", v("change", "invite", "login", "nobody"))).body, "If that user exists")
-	contains(t, fs.followed(fs.post("/u/1/scales/1/members", v("change", "slot", "member", "1", "short_name", "me"))).body, "Saved.", `value="ME"`)
-	// Nobody else is on the scale, so its only owner may go.
-	contains(t, fs.followed(fs.post("/u/1/scales/1/leave", nil)).body, "You left the scale.", "You are not on a shared scale")
+	contains(t, fs.followed(fs.post("/u/1/scales/1/slots", v("member", "1", "short_name", "me"))).body, "Saved.", `value="ME"`)
 }
 
 func TestReadingsOfAYowScaleAreNamedSo(t *testing.T) {
@@ -257,21 +245,16 @@ func TestReadingsOfAYowScaleAreNamedSo(t *testing.T) {
 	}
 }
 
-func TestTheOwnersPageWithdrawsInvitationsAndPagesWeighIns(t *testing.T) {
+func TestTheOwnersPagePagesWeighIns(t *testing.T) {
 	fs := newFaultStack(t)
 	var sent []string
 	body := strings.Replace(ownerScaleJSON, `"next":"cur sor",`, `"waiting_next":"w 1",`, 1)
 	fs.fail(recording(&sent, 200, body), "GET", "/users/1/devices/scales/1")
 	res := fs.get("/u/1/scales/1")
-	contains(t, res.body, "Withdraw invitation", `value="cancel"`, "Older weigh-ins", `?waiting=w%201#unassigned`)
+	contains(t, res.body, "Older weigh-ins", `?waiting=w%201#unassigned`)
 	res = fs.get("/u/1/scales/1?waiting=abc")
 	contains(t, res.body, "Newest weigh-ins")
 	if last := sent[len(sent)-1]; !strings.Contains(last, "waiting=abc") {
-		t.Errorf("sent %q", last)
-	}
-	fs.fail(recording(&sent, 200, `{"message":"done"}`), "POST", "/users/1/devices/scales/1/members")
-	fs.post("/u/1/scales/1/members", url.Values{"change": {"cancel"}, "login": {" pat "}})
-	if last := sent[len(sent)-1]; !strings.Contains(last, `{"cancel":"pat"}`) {
 		t.Errorf("sent %q", last)
 	}
 }
