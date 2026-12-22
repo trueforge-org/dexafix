@@ -39,6 +39,7 @@ type secretFile struct {
 var (
 	serviceSecretFile = secretFile{"service secret", "--service-secret-file", "DEXAFIX_SERVICE_SECRET_FILE", "dexafix secrets service-secret"}
 	workerSecretFile  = secretFile{"worker secret", "--worker-secret-file", "DEXAFIX_WORKER_SECRET_FILE", "dexafix secrets worker-secret"}
+	yowSecretFile     = secretFile{"yow secret", "--yow-secret-file", "DEXAFIX_YOW_SECRET_FILE", "dexafix secrets service-secret"}
 )
 
 // loadServiceSecrets reads the secrets in a file. Blank lines and lines starting with # are skipped.
@@ -46,6 +47,16 @@ func loadServiceSecrets(path string) ([]string, error) { return serviceSecretFil
 
 // loadWorkerSecrets reads the secrets the workers and the api process share, in the same format.
 func loadWorkerSecrets(path string) ([]string, error) { return workerSecretFile.load(path) }
+
+// loadYowSecrets reads the secrets the YOW gateway and the api process share, in the same format.
+func loadYowSecrets(path string) ([]string, error) { return yowSecretFile.load(path) }
+
+// addYowSecretFlag is the api process's side of the YOW gateway's door; empty leaves the door shut.
+func addYowSecretFlag(c *cobra.Command) {
+	c.Flags().String("yow-secret-file", envOr("DEXAFIX_YOW_SECRET_FILE", ""),
+		"file with the secret of the YOW gateway (dexafix serve yow), one per line (the first is the one it sends); empty: the gateway's door stays shut. "+
+			"It must differ from the service, worker and body secrets; create one with `dexafix secrets service-secret`")
+}
 
 func (k secretFile) load(path string) ([]string, error) {
 	if path == "" {

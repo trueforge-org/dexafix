@@ -1,0 +1,7 @@
+go test fuzz v1
+string("00:24:e4:aa:bb:cc")
+string("1")
+string("1")
+string("0")
+string("17")
+string("{\"measuregrps\":[{\"meastime\":1766000000,\"algo\":218300672,\"measures\":[{\"type\":1,\"value\":73250,\"unit\":-3},{\"type\":189,\"value\":500,\"unit\":0,\"position\":6}]}]}")

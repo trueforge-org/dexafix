@@ -106,6 +106,9 @@ func TestSecretsOfTheThreeDoorsMustDiffer(t *testing.T) {
 	if err := distinctSecrets(map[string][]string{"service": {"x"}, "worker": {"x"}}); err == nil {
 		t.Error("service = worker was accepted")
 	}
+	if err := distinctSecrets(map[string][]string{"service": {"s"}, "yow": {"y", "s"}}); err == nil || !strings.Contains(err.Error(), "yow") {
+		t.Errorf("a gateway secret that is the service's: %v", err)
+	}
 	// One door may list the same secret twice.
 	if err := distinctSecrets(map[string][]string{"body": {"x", "x"}}); err != nil {
 		t.Errorf("a repeated line of one door: %v", err)
@@ -205,6 +208,9 @@ func TestSecretsMTLSForTheBodyLinkHasItsOwnFilesAndCA(t *testing.T) {
 		if link == "body" && !strings.Contains(out.String(), "--body-tls-cert-file") {
 			t.Errorf("the instructions do not name the body flags: %s", out.String())
 		}
+		if link == "yow" && !strings.Contains(out.String(), "--backend-client-cert-file yow.pem") {
+			t.Errorf("the instructions do not name the gateway's flags: %s", out.String())
+		}
 		return dir
 	}
 	body, web := mk("body"), mk("web")
@@ -219,6 +225,13 @@ func TestSecretsMTLSForTheBodyLinkHasItsOwnFilesAndCA(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(web, "ca.pem"))
 	if bytes.Equal(a, b) {
 		t.Error("the two links share a CA")
+	}
+	yow := mk("yow")
+	for name, mode := range map[string]os.FileMode{"yow-ca.pem": 0o644, "yow.pem": 0o644, "yow.key": 0o600} {
+		fi, err := os.Stat(filepath.Join(yow, name))
+		if err != nil || fi.Mode().Perm() != mode {
+			t.Errorf("%s: %v %v", name, fi, err)
+		}
 	}
 	c := &cobra.Command{Use: "mtls"}
 	c.Flags().String("dir", t.TempDir(), "")

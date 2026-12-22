@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/mtls"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -65,9 +66,14 @@ func (s *Backend) InternalHandler() http.Handler {
 	}
 	pages := s.serviceAuth(s.visitorContext(h))
 	workers := s.workerHandler()
-	// Two doors with two secrets: the workers' endpoints take the worker secret only, everything else
-	// the frontend's service secret only.
+	yow := s.yowHandler()
+	// Three doors with three secrets: the workers' endpoints take the worker secret only, the
+	// gateway's the yow secret only, everything else the frontend's service secret only.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, yowapi.Prefix+"/") {
+			yow.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, workerapi.Prefix+"/") {
 			workers.ServeHTTP(w, r)
 			return
@@ -79,13 +85,21 @@ func (s *Backend) InternalHandler() http.Handler {
 // serviceAuth lets in only callers that present a service secret.
 func (s *Backend) serviceAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A certificate made for a worker does not open the web process's door.
-		if !s.validServiceSecret(r.Header.Get(apiclient.HeaderService)) || mtls.ClientRole(r) == mtls.RoleWorker {
+		// A certificate made for another role does not open the web process's door.
+		if !s.validServiceSecret(r.Header.Get(apiclient.HeaderService)) || !roleAllowed(r, mtls.RoleWeb) {
 			internalFail(w, http.StatusUnauthorized, apiclient.CodeUnauthorized, "service authentication required")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// roleAllowed reports whether the client certificate of r may open the door of role: it names that
+// role, or none (a set made without roles, or no TLS at all). Every door matches exactly, so a role
+// added later cannot slip through the doors that only know the older ones.
+func roleAllowed(r *http.Request, role string) bool {
+	got := mtls.ClientRole(r)
+	return got == "" || got == role
 }
 
 func (s *Backend) validServiceSecret(presented string) bool {

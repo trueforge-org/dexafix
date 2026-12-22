@@ -158,6 +158,12 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>serve api</code> only. Address of a <a href="/docs/admin/body-service">body service</a> in its own process, such as <code>http://body:8082</code>. Empty runs the body service inside the api process.</td>
 </tr>
 <tr>
+<td><code>--yow-secret-file</code></td>
+<td><code>DEXAFIX_YOW_SECRET_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code>, needs the internal listener. Secret of the YOW gateway, one per line (the first is the one it sends). Opens <code>/internal/v1/yow</code> only; must differ from the service, worker and body secrets. Empty: the door stays shut.</td>
+</tr>
+<tr>
 <td><code>--body-secret-file</code></td>
 <td><code>DEXAFIX_BODY_SECRET_FILE</code></td>
 <td>empty</td>

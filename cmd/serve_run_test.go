@@ -62,10 +62,11 @@ func TestServeAPIRunsUntilItIsStopped(t *testing.T) {
 	t.Setenv("DEXAFIX_TRUSTED_PROXIES", "10.0.0.0/8")
 	service := writeSecretFile(t, strings.Repeat("s", 40)+"\n")
 	worker := writeSecretFile(t, strings.Repeat("w", 40)+"\n")
+	yow := writeSecretFile(t, strings.Repeat("y", 40)+"\n")
 	health := freeAddr(t)
 	mtlsDir := makeSet(t)
 	args := append([]string{"serve", "api", "--listen", freeAddr(t), "--internal-listen", freeAddr(t),
-		"--service-secret-file", service, "--worker-secret-file", "withings=" + worker, "--health-listen", health,
+		"--service-secret-file", service, "--worker-secret-file", "withings=" + worker, "--yow-secret-file", yow, "--health-listen", health,
 		"--internal-tls-cert-file", filepath.Join(mtlsDir, "api.pem"), "--internal-tls-key-file", filepath.Join(mtlsDir, "api.key"),
 		"--internal-tls-client-ca-file", filepath.Join(mtlsDir, "ca.pem"),
 		"--maintenance=false", "--force-password-login"}, sqliteArgs(t)...)
@@ -116,6 +117,14 @@ func TestServeAPIStopsWithAnErrorWhenItCannotStart(t *testing.T) {
 			[]string{"--service-secret-file", service, "--worker-secret-file", "nosuch=" + service}, "nosuch"},
 		"one worker secret for two providers' entries": {
 			[]string{"--service-secret-file", service, "--worker-secret-file", "withings=" + worker, "--worker-secret-file", "strengthlevel=" + worker}, "already used"},
+		"a yow secret file that does not exist": {
+			[]string{"--service-secret-file", service, "--yow-secret-file", missing}, "yow secret"},
+		"the same secret for the service and the gateway": {
+			[]string{"--service-secret-file", service, "--yow-secret-file", service}, "yow"},
+		"the same secret for the workers and the gateway": {
+			[]string{"--service-secret-file", service, "--worker-secret-file", "withings=" + worker, "--yow-secret-file", worker}, "yow"},
+		"a yow secret without an internal listener": {
+			[]string{"--internal-listen", "", "--yow-secret-file", worker}, "--internal-listen"},
 		"a body url without its secret": {
 			[]string{"--service-secret-file", service, "--body-url", "http://127.0.0.1:1"}, "body-secret-file"},
 		"internal TLS files that cannot be read": {

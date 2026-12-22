@@ -186,7 +186,7 @@ func TestClientCertificatesNameTheirRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Roles) != 2 || b.Roles[RoleWeb].Cert == "" || b.Roles[RoleWorker].Cert == "" || b.Roles[RoleWeb].Cert == b.Roles[RoleWorker].Cert || b.Roles[RoleWeb].Key == b.Roles[RoleWorker].Key {
+	if len(b.Roles) != 3 || b.Roles[RoleYow].Cert == "" || b.Roles[RoleYow].Cert == b.Roles[RoleWeb].Cert || b.Roles[RoleWeb].Cert == "" || b.Roles[RoleWorker].Cert == "" || b.Roles[RoleWeb].Cert == b.Roles[RoleWorker].Cert || b.Roles[RoleWeb].Key == b.Roles[RoleWorker].Key {
 		t.Fatalf("roles %+v", b.Roles)
 	}
 	if b.ClientCert != b.Roles[RoleWeb].Cert {

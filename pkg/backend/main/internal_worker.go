@@ -140,7 +140,7 @@ func matchWorkerSecret(accepted []workerSecret, presented string) (map[string]bo
 func (s *Backend) workerAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		providers, ok := matchWorkerSecret(s.workerSecrets, r.Header.Get(workerapi.HeaderWorker))
-		if !ok || mtls.ClientRole(r) == mtls.RoleWeb { // the web process's certificate does not open the workers' door
+		if !ok || !roleAllowed(r, mtls.RoleWorker) { // only a worker's certificate opens the workers' door
 			internalFail(w, http.StatusUnauthorized, apiclient.CodeUnauthorized, "worker authentication required")
 			return
 		}

@@ -52,6 +52,19 @@ that faces visitors holds neither the database nor the keys.
 - The scale readings, DEXA scans and estimates are held by the
   [body service](08-body-service.md), which runs inside the api process unless
   you start `serve body` and give `serve api` a `--body-url`.
+- The YOW gateway (`serve yow`, optional) is a fourth door on the same listener:
+  `/internal/v1/yow`, opened by the yow secret (`--yow-secret-file` on `serve api`,
+  `DEXAFIX_YOW_SECRET_FILE`) and by nothing else. The service and worker secrets get
+  401 there, and the yow secret gets 401 everywhere else. The yow secret must differ
+  from the service, worker and body secrets, or `serve api` refuses to start; the
+  gateway's door has a load budget of its own, so a flood of scale requests cannot
+  starve the pages or the workers. Without the flag the door stays shut. The
+  gateway has no database and no key. In the Compose file it is the `yow` service
+  (profile `yow`), on the networks `yow-public` (publishes ports 80 and 443) and
+  `yowlink` (internal, shared with `api` only): it is never on `link`, `public`,
+  `data`, `bodylink`, `state` or `egress`. Start it with
+  `docker compose --profile yow up -d`; the `serve yow` command itself comes with
+  the YOW scale support.
 - The HTTPS and HTTP/3 listeners belong to web. See
   [TLS and HTTP/3](#tls-and-http3).
 
@@ -184,7 +197,7 @@ user:
 | Folder | Must be | Who makes it so |
 | --- | --- | --- |
 | `./secrets` on the host (mounted at `/secrets/host`) | Owned by `568:568`, mode `700` | You, once: `mkdir -m 700 secrets && sudo chown 568:568 secrets`. A folder that Docker makes by itself belongs to root. |
-| The volumes `secrets-api`, `-web`, `-worker`, `-body`, `-db`, `-dbsetup`, `-valkey` | Owned by `568:568` | The image: a new volume copies the owner of its mount point. A volume that an earlier version made may belong to root. |
+| The volumes `secrets-api`, `-web`, `-worker`, `-body`, `-yow`, `-db`, `-dbsetup`, `-valkey` | Owned by `568:568` | The image: a new volume copies the owner of its mount point. A volume that an earlier version made may belong to root. |
 
 If an owner or a mode would have to change and `init` is not allowed to change
 it, `init` stops with an error that says what to do, and nothing else starts:
@@ -219,8 +232,8 @@ What `init` makes, and where it keeps it:
 | Where | What | When it changes |
 | --- | --- | --- |
 | `./secrets/` on the host | The database passwords, the connection strings, the Valkey password and the two encryption keys (`encryption_key`, `body_encryption_key`) | Never: a file that exists is kept |
-| Volume `secrets-api` | The api's connection string and encryption key, the service, worker and body secrets, the body token signing key, the Valkey URL, the api's certificates | The secrets and the key are kept; the certificates are new at every run |
-| Volumes `secrets-web`, `secrets-worker-withings`, `secrets-worker-strengthlevel`, `secrets-worker-oidc`, `secrets-worker-mail`, `secrets-body` | Only what that container needs: its shared secret and its certificates (the body service also gets its connection string and encryption key, and the public half of the signing key) | As above |
+| Volume `secrets-api` | The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates | The secrets and the key are kept; the certificates are new at every run |
+| Volumes `secrets-web`, `secrets-worker-withings`, `secrets-worker-strengthlevel`, `secrets-worker-oidc`, `secrets-worker-mail`, `secrets-body`, `secrets-yow` | Only what that container needs: its shared secret and its certificates (`secrets-yow`: the yow secret, its client certificate and the CA of the api's certificate; the body service also gets its connection string and encryption key, and the public half of the signing key) | As above |
 | Volumes `secrets-db`, `secrets-dbsetup`, `secrets-valkey` | The superuser's password (the database), the administrator's connection string and the two role passwords (`db-setup`), the Valkey password | They follow the files in `./secrets` |
 
 **Back up `./secrets/encryption_key` and `./secrets/body_encryption_key`
@@ -240,7 +253,12 @@ process's certificate does not open the workers' door and a worker's does not op
 the web process's, and the service or worker secret proves the role as well.
 Certificates made without a role (`secrets mtls`, or an older set) open either door. The link to
 the body service has a CA of its own, so a certificate of one link opens nothing
-of the other.
+of the other. The YOW gateway's client certificate (role `yow`) also comes from a CA
+of its own; the api trusts it through `mtls_client_ca`, the web link's CA and the
+gateway link's CA in one file. Every door of the api matches the role exactly: a
+certificate with another role is refused (401) even with the right secret. The
+gateway checks the api's certificate against the web link's CA, which signed it.
+With `dexafix secrets mtls --link yow` you make that certificate by hand.
 
 The database image is `ghcr.io/trueforge-org/postgresql` (ContainerForge). It
 runs as uid 568 and keeps its data in `/config/18`, and so do the other images
@@ -306,6 +324,7 @@ household or a small team:
 | `web` | 256 MB | 1 | 256 | Pages and static files |
 | `worker-withings`, `worker-strengthlevel`, `worker-oidc`, `worker-mail` | 256 MB | 0.5 | 128 | Waiting for jobs and talking to the provider, the sign-in providers or the mail server |
 | `db` | 1 GB | 2 | 512 | PostgreSQL, with up to 20 connections each from `api` and `body` |
+| `yow` (profile `yow`) | 256 MB | 1 | 256 | The YOW gateway: parsing scale requests, no database |
 | `valkey` | 512 MB | 1 | 128 | At most 256 MB of data (`--maxmemory`), more while it rewrites its file |
 | `init`, `db-setup` | 128 MB | 0.5 | 64 | They run for a moment and exit |
 
