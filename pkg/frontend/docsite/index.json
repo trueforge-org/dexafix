@@ -1990,6 +1990,127 @@
               "level": 3
             }
           ]
+        },
+        {
+          "slug": "ui-structure-plan",
+          "title": "UI structure plan",
+          "toc": [
+            {
+              "id": "problems-today",
+              "title": "Problems today",
+              "level": 2
+            },
+            {
+              "id": "what-health-suite-can-rest-on",
+              "title": "What \"health suite\" can rest on",
+              "level": 2
+            },
+            {
+              "id": "new-structure",
+              "title": "New structure",
+              "level": 2
+            },
+            {
+              "id": "navigation-tree",
+              "title": "Navigation tree",
+              "level": 3
+            },
+            {
+              "id": "desktop",
+              "title": "Desktop",
+              "level": 3
+            },
+            {
+              "id": "phone",
+              "title": "Phone",
+              "level": 3
+            },
+            {
+              "id": "where-every-page-goes",
+              "title": "Where every page goes",
+              "level": 2
+            },
+            {
+              "id": "user-pages",
+              "title": "User pages",
+              "level": 3
+            },
+            {
+              "id": "settings",
+              "title": "Settings",
+              "level": 3
+            },
+            {
+              "id": "admin",
+              "title": "Admin",
+              "level": 3
+            },
+            {
+              "id": "wireframes",
+              "title": "Wireframes",
+              "level": 2
+            },
+            {
+              "id": "home",
+              "title": "Home",
+              "level": 3
+            },
+            {
+              "id": "home-for-a-new-user",
+              "title": "Home for a new user",
+              "level": 3
+            },
+            {
+              "id": "add-data",
+              "title": "Add data",
+              "level": 3
+            },
+            {
+              "id": "settings-1",
+              "title": "Settings",
+              "level": 3
+            },
+            {
+              "id": "household",
+              "title": "Household",
+              "level": 3
+            },
+            {
+              "id": "admin-1",
+              "title": "Admin",
+              "level": 3
+            },
+            {
+              "id": "naming",
+              "title": "Naming",
+              "level": 2
+            },
+            {
+              "id": "accessibility-and-phone-width",
+              "title": "Accessibility and phone width",
+              "level": 2
+            },
+            {
+              "id": "constraints",
+              "title": "Constraints",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "households-which-are-being-built-now",
+              "title": "Households, which are being built now",
+              "level": 3
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
         }
       ]
     }

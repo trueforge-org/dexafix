@@ -1,0 +1,668 @@
+<h1 id="ui-structure-plan">UI structure plan</h1>
+<p><strong>Status: proposal. Nothing on this page is implemented.</strong> It describes how the
+web pages could be reorganised so that DexaFix reads as a health app with an
+accurate body-composition core. The <a href="/docs/user/using-the-app">user guide</a>
+describes the pages as they are today.</p>
+<h2 id="problems-today">Problems today</h2>
+<ul>
+<li>The start page is &quot;Estimates&quot;. A user's blood pressure, ECG or temperature is
+not visible until they go looking for it.</li>
+<li>The top tabs mix levels. &quot;DEXA scans&quot; and &quot;Scale&quot; are data entry forms,
+&quot;Heart&quot; and &quot;General&quot; are results, and &quot;Estimates&quot; is the result of the first
+two.</li>
+<li>Data gets in through five places: the DEXA tab, the Scale tab, the buttons
+above the estimates table, the Withings card in Settings and the YOW scale
+pages.</li>
+<li>Settings is one long column: profile, estimate options, password, two-step,
+passkeys, tokens, linked accounts, Withings, Strength Level, export, activity.
+The only link to shared scales sits at its top.</li>
+<li>Admin is also one long page (status, users, audit log, network, YOW,
+analytics, e-mail, TLS, sign-in rules, providers, Withings). Workers, Scales,
+Scale setup and the Withings model are reached from different places.</li>
+<li>The user menu holds Settings, Scales, Withings details and three admin links
+in one flat list.</li>
+<li>&quot;General&quot; says nothing, and &quot;Other&quot; appears or disappears with a Withings
+switch.</li>
+<li>Households are about to add four more pages with no natural place to go.</li>
+</ul>
+<h2 id="what-health-suite-can-rest-on">What &quot;health suite&quot; can rest on</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Data that exists today</th>
+<th>Comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body composition</td>
+<td>weight, fat, fat-free, lean, bone, BMI, FMI, FFMI, DEXA regions</td>
+<td>scale readings, DEXA scans</td>
+</tr>
+<tr>
+<td>Heart and circulation</td>
+<td>blood pressure, pulse, daily and sleep heart rate, continuous heart rate, ECG, pulse wave velocity, vascular age, SpO2, VO2 max</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>Wellbeing</td>
+<td>body and skin temperature, breathing rate in sleep, nerve health</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>Other</td>
+<td>blood glucose, urine values and whatever has no section</td>
+<td>Withings, only with details on</td>
+</tr>
+</tbody>
+</table></div>
+<p>DexaFix does not import steps, workouts, sleep duration or lifts. Strength Level
+is <strong>send only</strong>: DexaFix writes weight and body fat to it. The plan shows no
+empty areas for data that does not exist.</p>
+<h2 id="new-structure">New structure</h2>
+<h3 id="navigation-tree">Navigation tree</h3>
+<pre><code class="language-text">Home                       /u/{id}
+Body                       /u/{id}/estimates
+  Daily estimates          /u/{id}/estimates
+  DEXA scans               /u/{id}/dexa
+  Scale readings           /u/{id}/scale
+Heart                      /u/{id}/heart
+Wellbeing                  /u/{id}/wellbeing
+  Temperature, sleep, nerves
+  Other measurements       /u/{id}/other          (Withings details on)
+Add data                   /u/{id}/add
+  Overview and connections
+  DEXA scan                /u/{id}/add/dexa
+  Scale reading            /u/{id}/add/reading
+[Avatar menu]
+  Settings                 /u/{id}/settings
+  Households               /u/{id}/households
+  My scales                /u/{id}/scales
+  Admin                    /admin                 (administrators)
+  Sign out
+Docs
+</code></pre>
+<h3 id="desktop">Desktop</h3>
+<pre><code class="language-text">+------------------------------------------------------------------------------+
+| DexaFix   Home  Body  Heart  Wellbeing  [+ Add data]   Docs   (K) Kim (1) v |
++------------------------------------------------------------------------------+
+|           Daily estimates | DEXA scans | Scale readings       &lt;- Body only   |
++------------------------------------------------------------------------------+
+</code></pre>
+<p>The number on the avatar counts things waiting for the user (invitations,
+weigh-ins to claim, unread notices).</p>
+<h3 id="phone">Phone</h3>
+<pre><code class="language-text">+--------------------------------------+
+| DexaFix                  Docs  (K) v |
++--------------------------------------+
+| Estimates | DEXA scans | Readings    |   sub-tabs, scroll sideways
+|                                      |
+|            page content              |
+|                                      |
++--------------------------------------+
+| Home   Body   Heart   Well.   + Add  |   fixed bottom bar
++--------------------------------------+
+</code></pre>
+<p>Settings and Admin use a side list on desktop. On a phone the list is its own
+screen and each entry opens a page with a &quot;Back to Settings&quot; link.</p>
+<h2 id="where-every-page-goes">Where every page goes</h2>
+<p>Existing addresses are kept unless the table says otherwise. All <code>POST</code> routes
+keep their addresses, so forms, the internal API and most tests do not move.
+&quot;Moved&quot; rows answer the old <code>GET</code> with <code>301</code>, keeping the query string (flash
+messages travel in it), in the way <code>movedPages</code> already does.</p>
+<h3 id="user-pages">User pages</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Today</th>
+<th>New place</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code> (visitor)</td>
+<td>unchanged</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td><code>/u/{id}</code> (redirects to estimates)</td>
+<td><strong>Home</strong></td>
+<td>same, now renders a page</td>
+</tr>
+<tr>
+<td><code>/u/{id}/estimates</code></td>
+<td>Body, Daily estimates</td>
+<td>same</td>
+</tr>
+<tr>
+<td>estimates columns, graphs, uncertainty</td>
+<td>same page</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/u/{id}/dexa</code> (form and list)</td>
+<td>list under Body; form under Add data</td>
+<td>list same; form <code>/u/{id}/add/dexa</code></td>
+</tr>
+<tr>
+<td><code>/u/{id}/scale</code> (form and list)</td>
+<td>list under Body; form under Add data</td>
+<td>list same; form <code>/u/{id}/add/reading</code></td>
+</tr>
+<tr>
+<td><code>/u/{id}/heart</code>, <code>/heart/ecg/{item}</code></td>
+<td>Heart</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/u/{id}/general</code></td>
+<td>Wellbeing</td>
+<td>moved to <code>/u/{id}/wellbeing</code></td>
+</tr>
+<tr>
+<td><code>/u/{id}/blood-pressure</code> (redirect)</td>
+<td>Heart</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td><code>/u/{id}/temperature</code> (redirect)</td>
+<td>Wellbeing</td>
+<td>points at <code>/wellbeing</code></td>
+</tr>
+<tr>
+<td><code>/u/{id}/other</code></td>
+<td>Wellbeing sub-tab</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/u/{id}/withings-details</code></td>
+<td>linked from the Withings card on Add data</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Import and disconnect buttons above the table</td>
+<td>Add data; &quot;Import now&quot; stays on Body</td>
+<td>same <code>POST</code></td>
+</tr>
+<tr>
+<td>Re-import day and send day buttons</td>
+<td>stay in the daily table</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/u/{id}/integrations/...</code>, <code>/integrations/{provider}/callback</code></td>
+<td>land on Add data</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/u/{id}/scales</code>, <code>/scales/{scale}</code></td>
+<td>My scales</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/u/{id}/export/profile</code>, <code>/export/data</code></td>
+<td>Settings, Your data</td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>/login/2fa</code>, <code>/password/*</code>, <code>/terms</code>, <code>/privacy</code>, <code>/status</code>, <code>/docs</code></td>
+<td>unchanged</td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="settings">Settings</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Card today</th>
+<th>New page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Profile</td>
+<td><code>/u/{id}/settings</code> (the default page)</td>
+</tr>
+<tr>
+<td>Athlete mode, method accuracy</td>
+<td><code>/u/{id}/settings/body</code></td>
+</tr>
+<tr>
+<td>Password, two-step, passkeys, linked accounts, tokens, activity</td>
+<td><code>/u/{id}/settings/security</code></td>
+</tr>
+<tr>
+<td>Withings, Strength Level (including details and sync)</td>
+<td><code>/u/{id}/add</code></td>
+</tr>
+<tr>
+<td>Your data (export)</td>
+<td><code>/u/{id}/settings/data</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A <code>#fragment</code> is never sent to the server, so <code>/settings#withings</code> cannot be
+redirected. Keep stub cards with the ids <code>withings</code>, <code>strengthlevel</code>,
+<code>password</code>, <code>passkeys</code> and <code>tokens</code> at the foot of the default settings page,
+each with one link to the new place. Remove them a release later.</p>
+<p>Redirects made by the server must move too: the flash after linking a provider
+or adding a passkey (<code>settingsPath</code> in the backend) goes to
+<code>/settings/security</code>, the Withings and Strength Level handlers go to <code>/add</code>, and
+the &quot;add your e-mail&quot; step stays on <code>/settings</code>.</p>
+<h3 id="admin">Admin</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Today</th>
+<th>New page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/admin</code>: server status figures</td>
+<td><code>/admin</code> (overview)</td>
+</tr>
+<tr>
+<td><code>/admin</code>: users, add user, reset link</td>
+<td><code>/admin/users</code></td>
+</tr>
+<tr>
+<td><code>/admin</code>: sign-in rules, providers (<code>?edit=</code> moves here)</td>
+<td><code>/admin/sign-in</code></td>
+</tr>
+<tr>
+<td><code>/admin</code>: network and retention, TLS, e-mail</td>
+<td><code>/admin/server</code></td>
+</tr>
+<tr>
+<td><code>/admin</code>: Withings application, YOW settings</td>
+<td><code>/admin/integrations</code></td>
+</tr>
+<tr>
+<td><code>/admin</code>: analytics and ads</td>
+<td><code>/admin/site</code></td>
+</tr>
+<tr>
+<td><code>/admin</code>: audit log</td>
+<td><code>/admin/audit</code></td>
+</tr>
+<tr>
+<td><code>/admin/workers</code></td>
+<td>same, in the side list</td>
+</tr>
+<tr>
+<td><code>/admin/status</code></td>
+<td>same, in the side list</td>
+</tr>
+<tr>
+<td><code>/admin/scales</code>, <code>/admin/scales/setup</code></td>
+<td>same, under &quot;Scales&quot;</td>
+</tr>
+<tr>
+<td><code>/admin/households</code>, <code>/admin/firmware</code> (new)</td>
+<td>under &quot;Scales&quot;</td>
+</tr>
+<tr>
+<td><code>/admin/withings-model</code></td>
+<td>same, its own side-list entry</td>
+</tr>
+<tr>
+<td><code>/admin/withings-versions</code> (hidden)</td>
+<td>stays hidden</td>
+</tr>
+<tr>
+<td><code>/admin/verify</code></td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table></div>
+<p>Everything stays below <code>/admin</code>, which is also the path of the step-up cookie.</p>
+<h2 id="wireframes">Wireframes</h2>
+<h3 id="home">Home</h3>
+<pre><code class="language-text">Good to see you, Kim                                      Today 22 Dec 2026
+
+Needs attention
+  ! 2 weigh-ins to claim                                        [ Review ]
+  ! Withings imports are paused                                 [ Fix ]
+
+Body composition                                             Open Body -&gt;
+  +------------+ +------------+ +------------+ +------------+
+  | Weight     | | Body fat   | | Fat mass   | | Fat-free   |
+  | 81.4 kg    | | 18.2 %     | | 14.8 kg    | | 66.6 kg    |
+  | v 0.8 /30d | | v 0.5 /30d | | v 0.6 /30d | | ^ 0.1 /30d |
+  +------------+ +------------+ +------------+ +------------+
+  [ the chosen estimate chart, 90 days ]
+
+Heart                        Open -&gt;    Wellbeing                  Open -&gt;
+  Blood pressure 121/78  yesterday        Temperature 36.6 C  3 days ago
+  Resting pulse    58 bpm  today          Sleep breathing 14  today
+  Last ECG: sinus rhythm   2 Dec
+</code></pre>
+<p>Rules:</p>
+<ul>
+<li>A card appears only when its area has data. Old values show their age.</li>
+<li>No advice, no colour judgement and no &quot;normal range&quot;. DexaFix shows numbers;
+it is not a medical device.</li>
+<li>&quot;Resting pulse&quot; uses the sleep minimum. If there is none, label it &quot;Pulse&quot;.</li>
+<li>One source per card header. The estimate chart keeps the user's saved choice.</li>
+</ul>
+<h3 id="home-for-a-new-user">Home for a new user</h3>
+<pre><code class="language-text">Welcome, Kim
+
+Three steps to your first corrected estimate
+  [ ] 1. Enter your height                 [ Open profile ]
+  [ ] 2. Add scale readings                [ Connect Withings ] [ Type one in ]
+  [ ] 3. Add a DEXA scan                   [ Add scan ]
+
+No DEXA scan yet? Your scale readings are shown and averaged, but not corrected.
+Heart and temperature appear here after a Withings import.      How it works -&gt;
+</code></pre>
+<p>A step gets a tick when done, and the list goes away when all three are. If the
+server has no Withings application, step 2 offers typing only (an administrator
+also sees a link to set it up). Someone with invitations sees &quot;Needs attention&quot;
+above the steps.</p>
+<h3 id="add-data">Add data</h3>
+<pre><code class="language-text">Add data                        Overview | DEXA scan | Scale reading
+
+By hand
+  +---------------------------+  +---------------------------+
+  | DEXA scan                 |  | Scale reading             |
+  | Last: 3 Oct      [ Add ]  |  | Last: today      [ Add ]  |
+  +---------------------------+  +---------------------------+
+
+Connections
+  Withings        (Connected)        brings data in
+    [ Import last 2 days ] [ Sync all history ]     Daily sync: on
+    Reconnect - Raw details - Disconnect
+  Strength Level  (Login saved)      sends weight and body fat out
+    Login, automatic send, sync of many days
+
+Scales that send by themselves
+  Bathroom scale (household Home), last seen today    [ My scales ]
+
+Scripts
+  Use the JSON API with an access token              [ Access tokens ]
+</code></pre>
+<p>The two forms are today's forms, unchanged. After saving, the user lands on the
+list under Body with a &quot;Saved&quot; message. A failed save re-renders the form.
+Admins must still enable Strength Level and the Withings extras; a card the user
+may not use is not shown.</p>
+<h3 id="settings-1">Settings</h3>
+<pre><code class="language-text">Settings
+
++--------------------+  Profile
+| &gt; Profile          |    Username  First name  Last name
+|   Body and method  |    E-mail    Time zone
+|   Security         |    Height    Birth date  Sex
+|   Your data        |                                   [ Save profile ]
+|                    |
+|   Households  -&gt;   |
++--------------------+
+</code></pre>
+<p>Security orders its cards: password, two-step, passkeys, linked accounts, access
+tokens, recent activity.</p>
+<h3 id="household">Household</h3>
+<p>The addresses and rights are those of
+<a href="/docs/developer/yow-design">section 24 of the YOW design</a>; only the layout is added here.</p>
+<pre><code class="language-text">Households                                              [ New household ]
+  Invitation: &quot;Gym&quot; by Sam, with the consent text     [ Decline ] [ Accept ]
+  Home        owner     3 members, 1 scale                        Open -&gt;
+
+Home                                        Members | Scales | Settings
+  Members            Role      State
+    Kim (you)        owner     active
+    Alex             member    invited          [ Withdraw ]
+    [ Invite by user name or e-mail ]
+  Scales
+    Bathroom         last seen today            [ Open ]
+    [ Add a scale ]  -&gt; setup wizard            (owners)
+</code></pre>
+<p>&quot;Members&quot;, &quot;Scales&quot; and &quot;Settings&quot; are anchors on one page
+(<code>/u/{id}/households/{hid}</code>). &quot;My scales&quot; stays about the person's own readings:
+weigh-ins to claim, readings moved to them, notices. With one household, the
+menu entry opens it directly.</p>
+<h3 id="admin-1">Admin</h3>
+<pre><code class="language-text">Admin
+
++--------------------+  Overview
+| &gt; Overview         |    Version  Database  Encryption  Users
+|   Users            |    Needs attention: key rotation due
+|   Sign-in          |
+|   Server           |
+|   Integrations     |
+|   Site             |
+|   Workers          |
+|   Scales           |
+|     Households     |
+|     Firmware       |
+|     Setup wizard   |
+|   Withings model   |
+|   Audit log        |
+|   Status           |
++--------------------+
+</code></pre>
+<p>The user table gets one row per user with a &quot;Manage&quot; disclosure (<code>&lt;details&gt;</code>)
+holding today's permission buttons, so the table fits on a phone.</p>
+<p>The Withings model keeps its own entry and page. It is not placed with Body,
+DEXA or calibration: they are different features and must stay apart.</p>
+<h2 id="naming">Naming</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Now</th>
+<th>Proposed</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Estimates (tab)</td>
+<td>Body, with &quot;Daily estimates&quot; below</td>
+<td>the area is body composition; &quot;estimate&quot; stays for the numbers</td>
+</tr>
+<tr>
+<td>(none)</td>
+<td>Home</td>
+<td>the overview</td>
+</tr>
+<tr>
+<td>Scale (tab)</td>
+<td>Scale readings</td>
+<td>&quot;Scale&quot; also means the device</td>
+</tr>
+<tr>
+<td>General</td>
+<td>Wellbeing</td>
+<td>says what kind of thing it is</td>
+</tr>
+<tr>
+<td>Heart</td>
+<td>Heart</td>
+<td>clear already</td>
+</tr>
+<tr>
+<td>Settings, &quot;Estimates&quot; card</td>
+<td>Body and method</td>
+<td>it configures the estimates</td>
+</tr>
+<tr>
+<td>Scales (menu)</td>
+<td>My scales</td>
+<td>personal, unlike Admin, Scales</td>
+</tr>
+<tr>
+<td>Import</td>
+<td>Add data</td>
+<td>covers typing, connecting and sending scales</td>
+</tr>
+</tbody>
+</table></div>
+<p>The product name and tagline stay. The landing page can add &quot;and keeps your
+heart and temperature data next to it&quot;. It now says it imports &quot;your lifts from
+Strength Level&quot;, which is not true and should be corrected in any case.</p>
+<h2 id="accessibility-and-phone-width">Accessibility and phone width</h2>
+<ul>
+<li>One <code>&lt;h1&gt;</code> per page. Each navigation is a <code>&lt;nav&gt;</code> with its own <code>aria-label</code>
+(&quot;Main&quot;, &quot;Body&quot;, &quot;Settings&quot;), with <code>aria-current=&quot;page&quot;</code> on the current entry.</li>
+<li>Add a &quot;Skip to content&quot; link as the first focusable element.</li>
+<li>Sub-tabs are ordinary links, not ARIA tabs.</li>
+<li>Menus stay <code>&lt;details&gt;</code>, so they work without JavaScript.</li>
+<li>The attention badge has text for screen readers (&quot;2 items need attention&quot;).</li>
+<li>State is never colour alone: &quot;Connected&quot;, &quot;Paused&quot;, arrows with a sign.</li>
+<li>Bottom bar: CSS only, text labels (icons are optional and <code>aria-hidden</code>), at
+least 44 px high, with bottom padding on <code>main</code> and footer so nothing is
+hidden.</li>
+<li>Test at 360 px: no sideways page scroll; wide tables scroll inside <code>.scroll</code>,
+which gets <code>tabindex=&quot;0&quot;</code> and a label.</li>
+</ul>
+<h2 id="constraints">Constraints</h2>
+<ul>
+<li>CSP: <code>script-src 'self'</code>, no inline scripts, handlers or <code>&lt;style&gt;</code> blocks, no
+CDN. Everything here is HTML, <code>app.css</code> and the htmx already used.</li>
+<li>The frontend has no database and decides nothing. Hiding a menu entry is
+convenience; the backend keeps enforcing owner, member, admin and step-up.</li>
+<li>Keep today's <code>404</code> for <code>/other</code> without details and for admin pages seen by a
+non-administrator. Keep user-visible error strings and status codes.</li>
+<li>Keep every <code>{{help}}</code> and <code>{{docsURL}}</code> id. New ids: <code>home-page</code>, <code>add-data</code>.
+<code>TestTemplateDocLinksResolve</code> checks them; run <code>go generate ./pkg/frontend</code>.</li>
+<li>Optional analytics stays on signed-out pages only. No new page sets <code>Track</code>.</li>
+<li>The sponsor note moves from the estimates page to Home.</li>
+<li>The YOW panel socket keeps its fixed path, which skips the request limits.</li>
+</ul>
+<h2 id="phases">Phases</h2>
+<p>Each phase can be released alone. Line up every phase with the split test run,
+and update <a href="/docs/user/using-the-app">the user guide</a> and admin pages with
+it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Phase</th>
+<th>Files mainly touched</th>
+<th>Tests affected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Navigation: new top bar, bottom bar, sub-tab and side-list partials, menu renames, skip link</td>
+<td><code>base.html</code>, <code>app.css</code>, <code>server.go</code> (<code>pageData</code>)</td>
+<td>page text checks in <code>pkg/frontend</code> and <code>pkg/backend/main/web_test.go</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Settings split, stubs for old anchors</td>
+<td><code>settings.html</code>, <code>handlers_settings.go</code>, <code>handlers_security.go</code>, backend <code>consts.go</code>, passkey and sign-in step redirects</td>
+<td>settings, passkey, two-factor, OIDC, birth date, sex, username tests</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Add data: forms move, connections move from Settings, import redirects</td>
+<td>new <code>add.html</code>, <code>dexa.html</code>, <code>scale.html</code>, <code>estimates.html</code>, <code>handlers_measure.go</code>, <code>handlers_import.go</code>, Strength Level and Withings handlers</td>
+<td>measure page, Strength Level status, Withings details tests</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Home</td>
+<td>new <code>home.html</code>, <code>handlers_home.go</code>, <code>overview.go</code>; maybe one <code>GET /pages/home</code> endpoint</td>
+<td>new tests: empty, partial, full; <code>/u/{id}</code> redirect expectations</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Wellbeing rename and redirects</td>
+<td><code>handlers_measurements.go</code>, <code>general.html</code></td>
+<td>measurement page tests</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Admin split</td>
+<td><code>admin.html</code>, <code>handlers_admin.go</code> and the other admin handlers (redirect targets)</td>
+<td>admin, step-up, server settings, TLS, analytics, key notice tests</td>
+</tr>
+</tbody>
+</table></div>
+<p>Phase 4 can start with the calls that exist (overview, measurement points,
+device page). Add a single backend endpoint only if Home is slow; it must return
+the signed-in user's own data only.</p>
+<p>Phases 2, 3 and 6 need no new internal API: a handler fetches the same page data
+as today and a smaller template shows part of it.</p>
+<h3 id="households-which-are-being-built-now">Households, which are being built now</h3>
+<ol>
+<li>Build <code>/u/{id}/households</code>, <code>/{hid}</code>, <code>/{hid}/setup</code>, <code>/admin/households</code> and
+<code>/admin/firmware</code> straight into this design. Their addresses already fit.</li>
+<li>Do the side-list and sub-tab partials of phase 1 first, or as part of the
+household work, so the new pages are not laid out twice.</li>
+<li>Add the &quot;Households&quot; menu entry with them. Do not put household controls on
+Settings; a link is enough.</li>
+<li>Remove members and invitations from the scale pages as section 24.9 says, and
+keep the <code>/u/{id}/scales</code> addresses.</li>
+<li>Do not split the Admin page in the same change as households. Add the two new
+admin links where Scales is linked today; phase 6 moves them to the side
+list.</li>
+<li>The wizard template is shared by admins and owners; change its layout once.</li>
+</ol>
+<h2 id="open-questions">Open questions</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Recommended answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Should Home replace estimates as the page after sign-in?</td>
+<td>Yes. Someone who only wants estimates is one click away.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Rename addresses too (<code>/body/...</code>)?</td>
+<td>No. Keep them; only <code>/general</code> changes. Renaming adds redirects and test churn that users do not see.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>&quot;Body&quot; or keep &quot;Estimates&quot; as the tab name?</td>
+<td>&quot;Body&quot;.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>&quot;Add data&quot; or &quot;Import&quot;?</td>
+<td>&quot;Add data&quot;. Typing a scan is not an import.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>May users hide areas they do not use, or order Home cards?</td>
+<td>Not at first. Empty areas already hide themselves.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Hide the Heart and Wellbeing tabs when there is no data?</td>
+<td>No. Stable navigation is easier; the empty page explains how to get data.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Show glucose and urine values to everyone, not only with Withings details on?</td>
+<td>Yes, as a later step, as sections under Wellbeing.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Add manual entry for blood pressure and temperature?</td>
+<td>Worth it for a health suite, but a separate feature with its own API work.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Import a file (CSV from other scales or apps)?</td>
+<td>Later, as another card on Add data.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>A new tagline and landing page?</td>
+<td>Small text change now; a redesign only once Home exists.</td>
+</tr>
+</tbody>
+</table></div>
