@@ -2113,6 +2113,127 @@
           ]
         },
         {
+          "slug": "bridge-alternatives-plan",
+          "title": "Alternatives to the YOW Bridge: a proposal",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-the-bridge-does-today",
+              "title": "What the bridge does today",
+              "level": 2
+            },
+            {
+              "id": "transport-per-model",
+              "title": "Transport per model",
+              "level": 3
+            },
+            {
+              "id": "facts-that-shape-every-option",
+              "title": "Facts that shape every option",
+              "level": 3
+            },
+            {
+              "id": "option-a-keep-yows-python-bridge",
+              "title": "Option A: keep YOW's Python bridge",
+              "level": 2
+            },
+            {
+              "id": "option-b-a-go-command-line-bridge",
+              "title": "Option B: a Go command-line bridge",
+              "level": 2
+            },
+            {
+              "id": "option-c-the-browser-does-the-bluetooth-part",
+              "title": "Option C: the browser does the Bluetooth part",
+              "level": 2
+            },
+            {
+              "id": "what-browsers-allow",
+              "title": "What browsers allow",
+              "level": 3
+            },
+            {
+              "id": "three-ways-to-build-it",
+              "title": "Three ways to build it",
+              "level": 3
+            },
+            {
+              "id": "c3-in-detail",
+              "title": "C3 in detail",
+              "level": 3
+            },
+            {
+              "id": "server-side-go-patcher",
+              "title": "Server-side Go patcher",
+              "level": 2
+            },
+            {
+              "id": "what-a-recipe-is",
+              "title": "What a recipe is",
+              "level": 3
+            },
+            {
+              "id": "what-checks-an-image",
+              "title": "What checks an image",
+              "level": 3
+            },
+            {
+              "id": "proposed-design",
+              "title": "Proposed design",
+              "level": 3
+            },
+            {
+              "id": "proving-it-is-byte-identical",
+              "title": "Proving it is byte-identical",
+              "level": 3
+            },
+            {
+              "id": "changes-beyond-yows-recipes",
+              "title": "Changes beyond YOW's recipes",
+              "level": 3
+            },
+            {
+              "id": "comparison",
+              "title": "Comparison",
+              "level": 2
+            },
+            {
+              "id": "risk-of-reimplementing",
+              "title": "Risk of reimplementing",
+              "level": 2
+            },
+            {
+              "id": "keeping-up-with-yow-and-licensing",
+              "title": "Keeping up with YOW and licensing",
+              "level": 2
+            },
+            {
+              "id": "phased-plan",
+              "title": "Phased plan",
+              "level": 2
+            },
+            {
+              "id": "what-only-real-hardware-can-show",
+              "title": "What only real hardware can show",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "yow-feature-parity",
           "title": "Feature parity: DexaFix and YourOwnWeigh",
           "toc": [

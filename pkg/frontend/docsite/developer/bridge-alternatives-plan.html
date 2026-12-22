@@ -1,0 +1,638 @@
+<h1 id="alternatives-to-the-yow-bridge-a-proposal">Alternatives to the YOW Bridge: a proposal</h1>
+<p>Status: <strong>proposal</strong>, investigated on 2026-12-22. Nothing here is built. It adds to the
+<a href="/docs/developer/yow-design">YOW design</a>, sections 7 and 24.</p>
+<p>YOW means <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a>, read at commit <code>d5dcefd</code>.
+Marks used below: <strong>code</strong> (read in the code or docs of YOW or DexaFix), <strong>web</strong> (read in a source
+listed at the end), <strong>inferred</strong> (our reasoning) and <strong>hardware</strong> (only a real scale can show it).
+No scale or Bluetooth hardware was available, and nothing from YOW was run.</p>
+<h2 id="summary">Summary</h2>
+<ol>
+<li><strong>Build the Go patcher first.</strong> It is small, needs no hardware and changes nothing on the bridge.
+It cannot silently produce a wrong image: every result must match YOW's pinned SHA-256.</li>
+<li><strong>Then try the browser</strong>, starting with a read-only probe page on a real scale.</li>
+<li><strong>If that works, build the browser bridge for Bluetooth LE scales with the protocol in Go on the
+server.</strong> The page only moves bytes between the scale and our server.</li>
+<li><strong>Keep YOW's Python bridge</strong> as the supported path until the new one has flashed real scales, and
+for what the browser cannot do.</li>
+<li><strong>Do not build a separate Go command-line bridge</strong> unless the browser experiment fails. The same
+Go core would make it possible later.</li>
+</ol>
+<h2 id="what-the-bridge-does-today">What the bridge does today</h2>
+<p>The server hands commands to a local Python program over an authenticated WebSocket
+(<code>yow.bridge</code> v1, <a href="/docs/developer/yow-design">section 7</a>). The program does the Bluetooth work (<strong>code</strong>).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Where in YOW's <code>bridge/src/yow_bridge/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pair with the server, keep the socket, reconnect</td>
+<td><code>__main__.py</code></td>
+</tr>
+<tr>
+<td>Command handling, one operation at a time, progress</td>
+<td><code>application.py</code></td>
+</tr>
+<tr>
+<td>Discovery, connection, Bluetooth pairing, write size</td>
+<td><code>transports/</code></td>
+</tr>
+<tr>
+<td>Message framing (WPP) and the serial layer for Classic</td>
+<td><code>models/protocol.py</code></td>
+</tr>
+<tr>
+<td>Identity probe, server, Wi-Fi, time, setup, enrolment record</td>
+<td><code>models/session.py</code></td>
+</tr>
+<tr>
+<td>Firmware transfer (start, batches, acknowledgments, completion)</td>
+<td><code>models/session.py</code></td>
+</tr>
+<tr>
+<td>Download the stock image, patch it, inspect any image</td>
+<td><code>firmware/</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The Python bridge without tests and recipes is about 3,400 lines.</p>
+<h3 id="transport-per-model">Transport per model</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Default transport</th>
+<th>Notes (<strong>code</strong>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13 (Body Smart)</td>
+<td>BLE GATT</td>
+<td>Characteristic needs encryption; OTA window of 15</td>
+</tr>
+<tr>
+<td>WBS05 (Body+)</td>
+<td>BLE GATT</td>
+<td>Also has a Classic update path in the registry</td>
+</tr>
+<tr>
+<td>WBS05S (later Body+)</td>
+<td>BLE GATT</td>
+<td>Own service UUID and container layout</td>
+</tr>
+<tr>
+<td>WBS04 (Body Cardio)</td>
+<td>BLE GATT</td>
+<td>Own service UUID</td>
+</tr>
+<tr>
+<td>WBS06 (Body)</td>
+<td>BLE GATT</td>
+<td>Stock v551 must be <strong>flashed over Classic</strong> (BLE drops after about 40 s)</td>
+</tr>
+<tr>
+<td>WBS03 (WS-30)</td>
+<td>Classic RFCOMM, serial port profile</td>
+<td>No BLE</td>
+</tr>
+<tr>
+<td>WBS02 (WS-50)</td>
+<td>Classic RFCOMM, serial port profile</td>
+<td>No BLE</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="facts-that-shape-every-option">Facts that shape every option</h3>
+<ul>
+<li><strong>Framing</strong> is simple: a 5-byte header, then type-length-value fields. Classic adds a 4-byte
+serial header and a reset exchange (<strong>code</strong>).</li>
+<li><strong>BLE services</strong> are five vendor UUIDs of the form <code>000000X0-5749-5448-....</code> (<strong>code</strong>).</li>
+<li><strong>Write size matters.</strong> Control frames go in one write. The session uses the smallest of the
+scale's own size hint and, for WBS13, the link's ATT MTU minus 3 (<strong>code</strong>).</li>
+<li><strong>The session secret</strong> comes back in the identity probe, except on a factory-new WBS13 (<strong>code</strong>).</li>
+<li><strong>OTA</strong> is: start (command <code>0x401</code>), raw chunks, an empty acknowledgment (<code>0x402</code>) after each
+batch of 1 to 32, then completion (<code>0x403</code>). It is never retried or resumed (<strong>code</strong>).</li>
+<li><strong>The scale picks the flash slot</strong>, and YOW's notes say it takes the one with the lower version.
+Startup selection and recovery differ per model and are only partly known (<strong>code</strong>).</li>
+<li><strong>The Python bridge keeps a running transfer going</strong> when the server or browser disconnects
+(<strong>code</strong>). A replacement should keep that property.</li>
+<li><strong>Platform quirks</strong> are where the work is: BlueZ picks Classic for the dual-mode WBS06 unless told
+otherwise; Windows needs explicit pairing, reports the MTU late and fails on a full service
+listing of WBS13; macOS needs a running Cocoa loop for Classic (<strong>code</strong>).</li>
+</ul>
+<h2 id="option-a-keep-yows-python-bridge">Option A: keep YOW's Python bridge</h2>
+<p><strong>Feasibility:</strong> built, and YOW reports hardware results on macOS, Linux and Windows. Our code has
+not been tested against real hardware.</p>
+<p><strong>Upsides</strong></p>
+<ul>
+<li>No new code, and no Bluetooth or flashing risk of our own.</li>
+<li>YOW maintains new models and fixes; we update a pinned commit.</li>
+<li>Covers Classic on macOS and Linux.</li>
+</ul>
+<p><strong>Downsides</strong></p>
+<ul>
+<li>The user installs Python 3.11+, makes a virtual environment and uses a terminal.</li>
+<li>No WS-30 or WS-50 on Windows, and nothing from a phone.</li>
+<li>It downloads the stock image itself, over plain HTTP with a pinned hash, unless our firmware
+store sends the patched image.</li>
+</ul>
+<p><strong>Size:</strong> none. A cheap improvement is one packaged install command in our user docs.</p>
+<h2 id="option-b-a-go-command-line-bridge">Option B: a Go command-line bridge</h2>
+<p>A <code>dexafix-bridge</code> program that speaks the existing contract, so the server does not change.</p>
+<p><strong>Feasibility:</strong> good on Linux, more work on macOS and Windows.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>State in Go</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BLE central</td>
+<td><code>tinygo.org/x/bluetooth</code> v0.17.0 (BSD): BlueZ, CoreBluetooth and WinRT (<strong>web</strong>)</td>
+</tr>
+<tr>
+<td>BLE pairing</td>
+<td>No desktop pairing call seen. macOS pairs by itself; on Linux we would call BlueZ; Windows needs work (<strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td>BLE write size</td>
+<td><code>GetMTU</code> exists, but its meaning on macOS differs between versions (<strong>web</strong>)</td>
+</tr>
+<tr>
+<td>macOS build</td>
+<td>Needs cgo and Xcode, and cannot be cross-compiled (<strong>web</strong>)</td>
+</tr>
+<tr>
+<td>Classic, Linux</td>
+<td>A BlueZ profile over D-Bus, as YOW does, or an RFCOMM socket (<strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td>Classic, macOS</td>
+<td>IOBluetooth through our own cgo code (<strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td>Classic, Windows</td>
+<td>Bluetooth sockets or the virtual COM port (<strong>inferred</strong>, not checked)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>tinygo.org/x/bluetooth</code> has no Classic support. Small Go libraries for Classic serial exist, but
+they are young or need an external helper (<strong>web</strong>), so we should not depend on them.</p>
+<p><strong>Upsides</strong></p>
+<ul>
+<li>One downloaded binary, no Python.</li>
+<li>Server, broker and setup pages stay as they are.</li>
+<li>Keeps a transfer running when the browser or network drops.</li>
+<li><code>pkg/yow/yowtest/bridgesim</code> already speaks this contract in Go, as a model (<strong>code</strong>). It stays
+test code, independent on purpose.</li>
+</ul>
+<p><strong>Downsides</strong></p>
+<ul>
+<li>Three operating systems of Bluetooth code that CI cannot exercise.</li>
+<li>A release pipeline for more binaries, plus signing on macOS and Windows to avoid warnings.</li>
+<li>The user still installs and runs a program.</li>
+<li>We own every bug that can happen during a flash.</li>
+</ul>
+<p><strong>Size:</strong> about 3,500 to 4,500 lines of Go plus tests. Linux BLE alone is about 2,000.</p>
+<h2 id="option-c-the-browser-does-the-bluetooth-part">Option C: the browser does the Bluetooth part</h2>
+<h3 id="what-browsers-allow">What browsers allow</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Browser and OS</th>
+<th>BLE (Web Bluetooth)</th>
+<th>Classic serial (Web Serial)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chrome, Edge on macOS, Windows, ChromeOS</td>
+<td>Yes</td>
+<td>Yes, from Chrome 117, paired devices</td>
+</tr>
+<tr>
+<td>Chrome on Android</td>
+<td>Yes</td>
+<td>RFCOMM planned for 137; sources differ on the exact version</td>
+</tr>
+<tr>
+<td>Chrome on Linux</td>
+<td>Behind a flag, &quot;not supported&quot;</td>
+<td>Yes, from Chrome 117; test it</td>
+</tr>
+<tr>
+<td>Firefox desktop</td>
+<td>No</td>
+<td>Web Serial from 151, but only ports the OS already made</td>
+</tr>
+<tr>
+<td>Safari, and every browser on iOS</td>
+<td>No, WebKit opposes it</td>
+<td>No, WebKit opposes it</td>
+</tr>
+</tbody>
+</table></div>
+<p>All rows are <strong>web</strong>. Rules that apply (<strong>web</strong>):</p>
+<ul>
+<li>HTTPS (or localhost) is required.</li>
+<li>A device chooser opens only after a click, and the user picks the device there.</li>
+<li>Every service used must be listed in <code>filters</code> or <code>optionalServices</code>. We would list all five.</li>
+<li>Chrome's GATT blocklist does not include the scales' UUIDs.</li>
+<li>A value written is at most 512 bytes, and the page <strong>cannot read the MTU</strong>.</li>
+<li>Keeping permission between visits is behind a flag, so expect to choose the scale each time.</li>
+<li>Classic serial is reachable through Web Serial: the Serial Port Profile needs no allow-list.</li>
+</ul>
+<p>iPhone and iPad users cannot do this. They need a computer today too.</p>
+<h3 id="three-ways-to-build-it">Three ways to build it</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Protocol logic</th>
+<th>Judgement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C1</td>
+<td>Written again in JavaScript</td>
+<td>Works, but the repository has no JavaScript test tooling, and this code can flash a device</td>
+</tr>
+<tr>
+<td>C2</td>
+<td>Go compiled to WebAssembly</td>
+<td>Testable in Go, but needs <code>'wasm-unsafe-eval'</code> in our CSP and ships a large binary</td>
+</tr>
+<tr>
+<td><strong>C3</strong></td>
+<td><strong>Go on the server; the page is a byte pipe</strong></td>
+<td><strong>Recommended</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="c3-in-detail">C3 in detail</h3>
+<pre><code class="language-text">panel ─&gt; broker ─&gt; virtual bridge in Go (same commands and events as YOW's)
+                        │ &quot;write these bytes&quot; / &quot;these bytes arrived&quot;
+                        v
+              page: a small script ──Web Bluetooth / Web Serial──&gt; scale
+</code></pre>
+<ul>
+<li>The api gets a Go <strong>virtual bridge</strong>: framing, session and command handling, with the transport
+behind an interface. To the broker and the setup pages it looks like another bridge.</li>
+<li>The page connects, subscribes, writes what it is told and returns what it receives, over a
+same-origin WebSocket. The CSP stays <code>script-src 'self'</code>, with no CDN and no build step.</li>
+<li><strong>Firmware transfer runs in the page.</strong> The server sends the image once over HTTPS with the packet
+size and batch size; the page does the chunk and acknowledgment loop. A lost server connection
+then does not stop a transfer. A closed tab, a sleeping computer or a reload does. Warn before
+leaving and hold a screen wake lock.</li>
+<li>The page checks the image's SHA-256 before the first byte is sent.</li>
+<li><strong>Patching stays on the server</strong> (the Go patcher below). No WebAssembly is needed.</li>
+</ul>
+<p><strong>What changes for secrets</strong> (<strong>inferred</strong>):</p>
+<ul>
+<li>The identity reply, with the scale's secret, passes through the browser's memory. Today the
+secret never reaches the browser. This is a real change to sections 7.4 and 15 of the design: a
+script injection on this page could read it. The server takes the secret from the bytes, stores it
+sealed and sends nothing back that contains it. Never log these frames.</li>
+<li>The Wi-Fi password goes to the server, which builds the frame. That is no worse than today's relay.
+Never store or log it. Building that one frame in the page would be a later improvement.</li>
+<li>The server must not believe that what the page reports is a real scale. It is the same trust as
+the paste form of section 7.3, so the same checks apply.</li>
+<li>Flashing and enrolling keep the password step-up. An owner would now fetch the image for their own
+flash, which section 24.7 does not allow yet.</li>
+</ul>
+<p><strong>Write size</strong> is the main open risk (<strong>hardware</strong>). WBS13 reports its usable size itself. Other
+models may answer with the requested 512. Writing with response above the MTU makes the system use a
+&quot;long write&quot;, and nobody has shown that the scale accepts that. Twenty-byte writes always fit, but
+would make a 1.2 MB flash take very many round trips. Test which fixed size works per model and
+system, and keep it in the model profile.</p>
+<p><strong>Upsides</strong></p>
+<ul>
+<li>Nothing to install; works on Android phones.</li>
+<li>All protocol logic in Go, tested against a simulated scale, once.</li>
+<li>May give WS-30 and WS-50 on Windows, which Python does not (<strong>hardware</strong>).</li>
+</ul>
+<p><strong>Downsides</strong></p>
+<ul>
+<li>No Safari, iOS or Firefox; Linux Chrome needs a flag.</li>
+<li>We own the protocol and its bugs, and follow YOW by hand.</li>
+<li>Pairing is done by the browser and system, with no control from the page. Windows pairing and the
+WBS13 service listing are known trouble in Python and may be in Chrome (<strong>hardware</strong>).</li>
+<li>WBS06 cannot be forced onto BLE from a page (<strong>inferred</strong> from the BlueZ quirk).</li>
+</ul>
+<p><strong>Size:</strong> about 1,500 to 2,000 lines of Go plus tests, 300 to 450 lines of JavaScript, and small
+changes to the panel. The secret handling, broker rules and audit can mostly be reused.</p>
+<h2 id="server-side-go-patcher">Server-side Go patcher</h2>
+<p>This is useful with every option, including A.</p>
+<h3 id="what-a-recipe-is">What a recipe is</h3>
+<p>YOW's end users need no compiler. A recipe is JSON (<strong>code</strong>): the stock address, size and SHA-256;
+one inserted block of zeros (4, 8 or 16 KiB); in some models one copy of a stock table of 84 or 156
+bytes into it; 128 to 302 byte replacements, each with the SHA-256 of what it replaces; and the
+output size and SHA-256. The seven files are about 345 KB, of which about 26 KB are changed bytes.
+YOW's <code>apply</code> function is about 40 lines.</p>
+<h3 id="what-checks-an-image">What checks an image</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Models</th>
+<th>Checks (<strong>code</strong>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Four sections</td>
+<td>WBS02, 03, 04, 05, 06</td>
+<td>CRC32 of header, section table, each section and the whole file</td>
+</tr>
+<tr>
+<td>TLV, 88-byte header</td>
+<td>WBS13</td>
+<td>CRC32 of header and each component</td>
+</tr>
+<tr>
+<td>Its own layout</td>
+<td>WBS05S</td>
+<td>CRC32 of header and each section</td>
+</tr>
+</tbody>
+</table></div>
+<p>In every model the radio and bootloader parts must equal the stock ones by SHA-256. The CRC is the
+one in Go's <code>hash/crc32</code> (IEEE).</p>
+<p><strong>No signature on the application was found.</strong> YOW ran WBS05's own bootloader in an emulator: a
+changed image with repaired CRCs was accepted. It also reports modified images booting on real
+WBS13, WBS06, WBS03 and other scales (<strong>code</strong>).</p>
+<h3 id="proposed-design">Proposed design</h3>
+<ul>
+<li>A pure package, <code>pkg/yow/patch</code>: <code>Apply(stock, model)</code> and <code>Inspect(image, model)</code>, standard
+library only. About 350 lines, mostly inspection, plus tests.</li>
+<li>The recipe files are copied unchanged into <code>pkg/yow/upstream/data/</code>, pinned to the upstream commit
+like the other copied files, and listed in <code>UPSTREAM.md</code> and <code>THIRD_PARTY_NOTICES</code>.</li>
+<li>The api runs it when a pinned stock image is stored and the patched one is missing. The existing
+store and <code>artifact.begin</code>, <code>chunk</code>, <code>finish</code> then deliver it, so <strong>the Python bridge needs no
+change</strong> and needs no download from Withings.</li>
+<li>This replaces the line in the design that says the server does not patch and that patch data is not
+copied (sections &quot;Current goals&quot; and 24.7).</li>
+</ul>
+<h3 id="proving-it-is-byte-identical">Proving it is byte-identical</h3>
+<ul>
+<li><code>Apply</code> fails unless the output has the pinned size and SHA-256. That holds in production, not only
+in tests, so a porting bug gives an error, not a different image.</li>
+<li>CI cannot hold vendor images. Test with synthetic containers and recipes, one failing case per
+check.</li>
+<li>An opt-in test reads real stock images from a directory named by an environment variable and
+patches all seven. YOW does the same with <code>YOW_TEST_FIRMWARE_DIR</code>. Not run in this investigation,
+because no firmware was downloaded.</li>
+<li>A test keeps recipe values equal to our pins in <code>pkg/yow/profile</code>.</li>
+</ul>
+<h3 id="changes-beyond-yows-recipes">Changes beyond YOW's recipes</h3>
+<p>Go can edit an image and repair its CRCs. Changing data, such as the startup bitmap, is practical.
+Changing code is not Go work: YOW writes ARM code in C and assembly, builds it with Apple Clang and
+checks it in an emulator (<strong>code</strong>). We should not take that over.</p>
+<p>Any image of our own has an unknown hash, so the bridge asks for <code>FLASH UNKNOWN</code>. Keep that. Allow
+it for administrators only, and only after it has run on a spare scale. A correct CRC says nothing
+about whether the code boots.</p>
+<h2 id="comparison">Comparison</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>A: Python</th>
+<th>B: Go program</th>
+<th>C3: browser</th>
+<th>Go patcher</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User installs</td>
+<td>Python and a terminal</td>
+<td>one program</td>
+<td>nothing</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>BLE scales</td>
+<td>macOS, Linux, Windows</td>
+<td>same, after work</td>
+<td>Chrome and Edge, Android</td>
+<td>any bridge</td>
+</tr>
+<tr>
+<td>Classic scales</td>
+<td>macOS, Linux</td>
+<td>macOS, Linux, maybe Windows</td>
+<td>Chrome desktop, maybe Android</td>
+<td>any bridge</td>
+</tr>
+<tr>
+<td>Phone</td>
+<td>no</td>
+<td>no</td>
+<td>Android</td>
+<td>not relevant</td>
+</tr>
+<tr>
+<td>Survives server loss during flash</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes, while the tab lives</td>
+<td>not relevant</td>
+</tr>
+<tr>
+<td>Server changes</td>
+<td>none</td>
+<td>none</td>
+<td>virtual bridge, page</td>
+<td>store fill</td>
+</tr>
+<tr>
+<td>New code (without tests)</td>
+<td>none</td>
+<td>3,500 to 4,500</td>
+<td>1,800 to 2,450</td>
+<td>about 350</td>
+</tr>
+<tr>
+<td>Risk of damaging a scale</td>
+<td>YOW's</td>
+<td>ours, new transports</td>
+<td>ours, new transports</td>
+<td>low: hash-bound</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="risk-of-reimplementing">Risk of reimplementing</h2>
+<ul>
+<li>A wrong image is prevented by the pinned hashes. A wrong <strong>transfer</strong> is not: chunk size,
+acknowledgment counting and aborting are ours.</li>
+<li>Copy YOW's limits exactly: never retry START or a chunk, require 15 packets per batch on WBS13 and
+512 bytes with 4 on the WBS06 Classic path, refuse unknown identities, and require a new probe
+after any transfer.</li>
+<li>An interrupted transfer probably leaves the running slot usable, but this is <strong>inferred</strong> and not
+guaranteed. YOW warns that it can leave an incomplete slot and has UART recovery notes for only
+some models. Treat every first flash on a new transport as able to brick the scale.</li>
+<li>Build the session against recorded command sequences from YOW's tests and our simulator, with
+faults: lost acknowledgment, early disconnect, wrong reply order.</li>
+</ul>
+<h2 id="keeping-up-with-yow-and-licensing">Keeping up with YOW and licensing</h2>
+<ul>
+<li>YOW changes often: new models, recipe versions and platform fixes. With the pin and the
+<code>// yow:mirror</code> comments in <code>pkg/yow/upstream</code>, an update means: change the commit, replace recipes
+and pins, and read the diff of every mirrored function.</li>
+<li>Never update a recipe without its pins; the test above enforces it.</li>
+<li>YOW is MIT. Translated code and copied data (recipes, schemas, vectors) need the copyright and
+licence notice. Facts the protocol itself dictates, such as UUIDs, command numbers and framing, do
+not.</li>
+</ul>
+<h2 id="phased-plan">Phased plan</h2>
+<p>Each step has a go or no-go check. The cheapest experiments come first.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Work</th>
+<th>Needs hardware</th>
+<th>Go on when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>On a real scale, one manual read-only run of YOW's bridge (<code>--probe</code>) to record model, firmware and write limit</td>
+<td>yes</td>
+<td>the scale is found and identified</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Go patcher and inspector, store fill</td>
+<td>no, needs stock images</td>
+<td>all pins that can be obtained match</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Static read-only probe page: choose, connect, subscribe, identity probe, show the reply without the secret</td>
+<td>yes</td>
+<td>BLE probe works on the systems users have; pairing needs no tricks</td>
+</tr>
+<tr>
+<td>3</td>
+<td>On the same page: read server and Wi-Fi name; try write sizes; try Web Serial on a WS-30 or WS-50</td>
+<td>yes</td>
+<td>a write size is found per model and system</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Go core and virtual bridge for reads and settings; simulator tests</td>
+<td>no</td>
+<td>tests pass; phase 3 results are in the profile</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Settings writes and enrolment from the browser</td>
+<td>yes</td>
+<td>a full set-up works on a scale already on YOW firmware</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Flash from the browser, one model at a time, on a spare scale with a recovery route</td>
+<td>yes</td>
+<td>repeated successful flashes; off by default until then</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Classic over Web Serial, if phase 3 allowed it</td>
+<td>yes</td>
+<td>same as phase 6</td>
+</tr>
+</tbody>
+</table></div>
+<p>If phase 2 or 3 fails, stop at phase 1 and keep Option A. Build Option B only if users cannot manage
+Python and the browser is not possible.</p>
+<h2 id="what-only-real-hardware-can-show">What only real hardware can show</h2>
+<ul>
+<li>Whether Chrome can pair with each model on macOS, Windows, Android and Linux, including WBS13's
+encrypted characteristic.</li>
+<li>Whether the advertisement carries the service UUIDs or only the name (the filter needs both ways).</li>
+<li>Whether Windows Chrome can list WBS13's services.</li>
+<li>Which write sizes work, whether long writes are accepted, and how long a flash takes.</li>
+<li>Whether a dual-mode WBS06 connects over BLE from a browser.</li>
+<li>Whether Web Serial can open the serial channel of a WS-30 or WS-50, per system.</li>
+<li>Behaviour when the tab is in the background or the screen locks.</li>
+<li>What each model does after an interrupted transfer.</li>
+<li>That a server-patched image flashes and boots. The bytes are equal to YOW's, so no difference is
+expected.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Recommended answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Which scales and systems are on hand for testing?</td>
+<td>Find out first; it decides what can be offered</td>
+</tr>
+<tr>
+<td>2</td>
+<td>May the server patch and keep patched images?</td>
+<td>Yes; it updates sections &quot;Current goals&quot; and 24.7</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Is it acceptable that the scale's secret passes through the browser in C3?</td>
+<td>Yes, on the setup page only, with no third-party scripts (turn analytics off there)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>May owners flash from the browser, which hands them the image?</td>
+<td>Yes, pinned images only, after the step-up</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Is iOS and Safari support needed?</td>
+<td>No; they keep the Python bridge on a computer</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Offer custom images?</td>
+<td>Not now</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Keep Python as a supported path for the long term?</td>
+<td>Yes, at least until phase 6 has passed on every model we offer</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sources">Sources</h2>
+<p>Read on 2026-12-22.</p>
+<ul>
+<li><a href="https://github.com/whatwg/bluetooth/blob/main/implementation-status.md">Web Bluetooth implementation status</a></li>
+<li><a href="https://bluetooth.spec.whatwg.org/">Web Bluetooth specification</a> (512-byte limit, seen through a
+search summary)</li>
+<li><a href="https://developer.chrome.com/docs/capabilities/bluetooth">Chrome: Web Bluetooth</a></li>
+<li><a href="https://github.com/WebBluetoothCG/registries/blob/master/gatt_blocklist.txt">GATT blocklist</a></li>
+<li><a href="https://developer.chrome.com/blog/serial-over-bluetooth">Chrome: serial over Bluetooth</a></li>
+<li><a href="https://groups.google.com/a/chromium.org/g/blink-dev/c/BqUGCcurReE">Intent to ship: Web Serial over Bluetooth on Android</a></li>
+<li><a href="https://hacks.mozilla.org/2026/05/web-serial-support-in-firefox/">Mozilla: Web Serial in Firefox</a></li>
+<li><a href="https://github.com/WebKit/standards-positions/issues/199">WebKit position on Web Serial</a></li>
+<li><a href="https://github.com/WebKit/standards-positions/issues/570">WebKit position on Web Bluetooth</a> (seen
+through secondary sources)</li>
+<li><a href="https://github.com/tinygo-org/bluetooth">tinygo-org/bluetooth</a> and
+<a href="https://pkg.go.dev/tinygo.org/x/bluetooth">its package page</a></li>
+<li><a href="https://github.com/bluetuith-org/bluetooth-classic">bluetuith-org/bluetooth-classic</a></li>
+<li>YOW at <code>d5dcefd</code>: <code>bridge/</code>, <code>contracts/bridge/v1/</code>, <code>firmware/</code>, <code>docs/hardware-acceptance.md</code>
+and <code>docs/wbs06-v551.md</code></li>
+</ul>
