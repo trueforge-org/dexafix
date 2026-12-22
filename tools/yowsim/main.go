@@ -26,8 +26,8 @@ import (
 	"os/signal"
 	"strings"
 
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 )
 
 var exit = os.Exit

@@ -1,9 +1,9 @@
 package builtin
 
 import (
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalecapture "github.com/trueforge-org/dexafix/pkg/withings/capture"
 	"github.com/trueforge-org/dexafix/pkg/workers/runner"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalecapture "github.com/trueforge-org/dexafix/pkg/yow/scale/capture"
 )
 
 func init() { EnableYOWCapture() }

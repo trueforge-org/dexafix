@@ -15,10 +15,10 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/app"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
 )
 
 // `serve yow` is the YOW gateway: the one process that faces the scales (plain HTTP on the LAN, and
@@ -26,7 +26,7 @@ import (
 // request to the api process over its internal address, with the yow secret (its own door,
 // /internal/v1/yow, which the service and worker secrets do not open), and frames the answer. Its
 // settings (on or off, the YOW host, the certificate) are pulled from the api every 30 seconds.
-// This file is a mount file for pkg/yow (design section 16.3).
+// This file is a mount file for pkg/yow and pkg/withings (design section 16.3).
 
 func addYowListenFlags(c *cobra.Command) {
 	c.Flags().String("yow-listen", envOr("DEXAFIX_YOW_LISTEN", ""), "address of the plain HTTP listener for YOW scales, such as :8090 (empty: off)")

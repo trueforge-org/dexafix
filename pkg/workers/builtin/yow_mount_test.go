@@ -3,7 +3,7 @@ package builtin
 import (
 	"testing"
 
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 )
 
 func TestTheYOWCaptureProviderIsBuiltIn(t *testing.T) {

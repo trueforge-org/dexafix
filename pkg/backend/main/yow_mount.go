@@ -28,16 +28,16 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/tlsutil"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
+	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
-	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	scaleproto "github.com/trueforge-org/dexafix/pkg/yow/scale/proto"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
 
 // This is the mount file of the YOW scale protocol in the main backend (design section 16.3): the
-// only file of this package that imports pkg/yow. It makes the adapters that the scale module needs
+// only file of this package that imports them. It makes the adapters that the scale module needs
 // (its ports), serves the gateway's endpoints behind the yow secret, and holds the YOW settings of
 // the Admin page.
 
@@ -304,7 +304,7 @@ func (s *Backend) yowScale(w http.ResponseWriter, r *http.Request) {
 // connections. A refusal is an answer for the scale, which tries again later.
 func (s *Backend) yowHandle(ctx context.Context, in scaleapi.ScaleCallRequest) scaleapi.ScaleCallResponse {
 	refused := func(status int, text string) scaleapi.ScaleCallResponse {
-		rep := scaleproto.BareErrorReply(yowcommon.Model{}, status, text)
+		rep := scaleproto.BareErrorReply(devicemodel.Model{}, status, text)
 		return scaleapi.ScaleCallResponse{Status: rep.Status, Body: rep.Body}
 	}
 	if !s.yow.rate.Allow(scalebackend.AddrKey(in.ClientAddr)) {
@@ -434,7 +434,7 @@ func slotNumbers(slots []yowstore.Slot) []int {
 }
 
 // full says whether the scale has no place for another slot: captured people who are on none count.
-func full(model yowcommon.Model, stored string, slots []yowstore.Slot) bool {
+func full(model devicemodel.Model, stored string, slots []yowstore.Slot) bool {
 	return len(slots)+len(scalebackend.KeptIDs(model, stored, slotNumbers(slots))) >= yowstore.MaxSlots
 }
 
@@ -486,7 +486,7 @@ func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User
 	if err != nil {
 		return yowNotFound(err)
 	}
-	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	model, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
 	reserved := scalebackend.KeptIDs(model, sc.Captured, nil)
 	if full(model, sc.Captured, slots) || hasSlot(slots, u.ID) >= 0 {
 		return nil
@@ -535,7 +535,7 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 	if hasSlot(slots, u.ID) < 0 {
 		reference = y.referenceFor(ctx, u)
 	}
-	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	model, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
 	var refusal string
 	err = y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
 		i := hasSlot(slots, u.ID)

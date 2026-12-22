@@ -12,14 +12,14 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
-	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	"github.com/trueforge-org/dexafix/pkg/yow/scale/capturecheck"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	"github.com/trueforge-org/dexafix/pkg/withings/capturecheck"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
-// The backend half of the yow-capture worker (pkg/yow/scale/capture), which reads once from
+// The backend half of the yow-capture worker (pkg/withings/capture), which reads once from
 // Withings what a scale had there. There is one queued or running job per scale; it carries no
 // payload, only the scale in its key. The scale's secret is read when the job is leased and is in
 // that lease only. The state shown on Admin -> Scales is yow_scales.capture_state: "pending" while
@@ -48,16 +48,16 @@ func yowCaptureProvider() workerProvider {
 }
 
 // yowCaptureScale loads the scale of a capture job.
-func (s *Backend) yowCaptureScale(ctx context.Context, j models.Job) (yowstore.Scale, yowcommon.Model, error) {
+func (s *Backend) yowCaptureScale(ctx context.Context, j models.Job) (yowstore.Scale, devicemodel.Model, error) {
 	id, err := strconv.ParseInt(strings.TrimPrefix(j.DedupeKey, captureKeyPrefix), 10, 64)
 	if err != nil || s.yow == nil {
-		return yowstore.Scale{}, yowcommon.Model{}, yowstore.ErrNotFound
+		return yowstore.Scale{}, devicemodel.Model{}, yowstore.ErrNotFound
 	}
 	sc, err := s.yow.stores.ScaleByDevice(ctx, id)
 	if err != nil {
-		return sc, yowcommon.Model{}, err
+		return sc, devicemodel.Model{}, err
 	}
-	m, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	m, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
 	return sc, m, nil
 }
 

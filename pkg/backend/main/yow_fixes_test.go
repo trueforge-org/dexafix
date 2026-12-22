@@ -15,9 +15,9 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/store"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 )
 
 func kgPtr(v float64) *float64 { return &v }

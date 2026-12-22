@@ -16,7 +16,7 @@ import (
 	"time"
 
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
 )
 
 // Store is the part of the YOW tables the bridge uses.
@@ -24,9 +24,9 @@ type Store interface {
 	CreateInvitation(ctx context.Context, tokenHash string, expiresAt time.Time) error
 	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) error
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
-	CreateBridge(ctx context.Context, b yowstore.Bridge) error
-	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (yowstore.Bridge, error)
-	ListBridges(ctx context.Context) ([]yowstore.Bridge, error)
+	CreateBridge(ctx context.Context, b bridgerecord.Bridge) error
+	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (bridgerecord.Bridge, error)
+	ListBridges(ctx context.Context) ([]bridgerecord.Bridge, error)
 	RevokeBridge(ctx context.Context, helperID string) error
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error
 	ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error)
@@ -39,8 +39,6 @@ var (
 )
 
 // Invite makes a new invitation for the server at origin; earlier ones stop working.
-//
-// yow:mirror server/ts/bridge.ts#invitation
 func (b *Broker) Invite(ctx context.Context, origin string) (bridgeproto.Invitation, error) {
 	now := time.Now()
 	// Past the longest life of one, so that this removes them all.
@@ -70,11 +68,11 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) 
 			return none, ErrBadInvitation
 		}
 		return bridgeproto.ExchangeResponse{Credential: credential, HelperID: old.HelperID, ExpiresAt: old.ExpiresAt.Unix()}, nil
-	case !errors.Is(err, yowstore.ErrNotFound):
+	case !errors.Is(err, bridgerecord.ErrNotFound):
 		return none, err
 	}
 	switch err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), now); {
-	case errors.Is(err, yowstore.ErrNotFound):
+	case errors.Is(err, bridgerecord.ErrNotFound):
 		return none, ErrBadInvitation
 	case err != nil:
 		return none, err
@@ -96,14 +94,14 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) 
 			}
 		}
 	}
-	br := yowstore.Bridge{HelperID: randomHex(16), CredentialHash: hash, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
+	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
 	if err := b.cfg.Store.CreateBridge(ctx, br); err != nil {
 		return none, err
 	}
 	return bridgeproto.ExchangeResponse{Credential: credential, HelperID: br.HelperID, ExpiresAt: br.ExpiresAt.Unix()}, nil
 }
 
-func connected(br yowstore.Bridge, now time.Time) bool {
+func connected(br bridgerecord.Bridge, now time.Time) bool {
 	return !br.Revoked && br.ExpiresAt.After(now) && br.RunID != "" && br.RunLeaseUntil.After(now)
 }
 
@@ -134,10 +132,8 @@ func (b *Broker) Status(ctx context.Context) (Status, error) {
 	return Status{}, nil
 }
 
-// Authorize finds the bridge of a credential: yowstore.ErrNotFound when unknown, expired or revoked.
-//
-// yow:mirror server/ts/bridge.ts#helperAuthorized
-func (b *Broker) Authorize(ctx context.Context, credential string) (yowstore.Bridge, error) {
+// Authorize finds the bridge of a credential: bridgerecord.ErrNotFound when unknown, expired or revoked.
+func (b *Broker) Authorize(ctx context.Context, credential string) (bridgerecord.Bridge, error) {
 	return b.cfg.Store.BridgeByCredential(ctx, bridgeproto.Hash(credential), time.Now())
 }
 

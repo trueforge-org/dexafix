@@ -16,9 +16,10 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
-	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 // The backend half of Admin -> Scales: enrolling a scale from a record, its label and time zone,
@@ -66,7 +67,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.S
 	for _, p := range scalebackend.CapturedPeople(sc.Captured) {
 		v.Captured = append(v.Captured, apiclient.YOWCaptured{YOWUserID: p.ID, ShortName: p.ShortName, Name: p.Name})
 	}
-	if m, ok := yowcommon.Lookup(sc.Model); ok {
+	if m, ok := devicemodel.Lookup(sc.Model); ok {
 		v.ModelLabel, v.Transport = m.Label, string(m.Transport)
 		v.NeedsCapture, v.CanChoose = scalebackend.NeedsCapture(m), len(m.Screens) > 0
 		v.CanCapture = !m.LocalRoster
@@ -232,7 +233,7 @@ func yowEnrolDetail(id int64, model string) string {
 
 // yowEnrol adds the scale of a checked record, or updates the one with its MAC; known says which.
 // An empty label or zone keeps what a known scale has.
-func (s *Backend) yowEnrol(ctx context.Context, rec yowcommon.Record, label, zone string) (id int64, known bool, err error) {
+func (s *Backend) yowEnrol(ctx context.Context, rec yowprofile.Record, label, zone string) (id int64, known bool, err error) {
 	switch old, err := s.yow.stores.ScaleByMAC(ctx, rec.MAC); {
 	case err == nil:
 		id, known = old.DeviceID, true
@@ -278,7 +279,7 @@ func (s *Backend) yowEnrol(ctx context.Context, rec yowcommon.Record, label, zon
 		return 0, false, err
 	}
 	s.yow.svc.InvalidateRoster(id)
-	if scalebackend.NeedsCapture(rec.Model) {
+	if model, _ := devicemodel.Lookup(rec.Model.Name); scalebackend.NeedsCapture(model) { // a parsed record has a known model
 		if _, err := s.yowQueueCapture(ctx, id, models.JobOriginAdmin); err != nil {
 			return 0, false, err
 		}
@@ -388,7 +389,7 @@ func (s *Backend) yowAdminCapture(w http.ResponseWriter, r *http.Request, _ mode
 	if !ok {
 		return
 	}
-	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	model, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
 	if model.LocalRoster {
 		adminMsg(w, "The "+model.Label+" uses its own list of people: there is nothing to capture.")
 		return
@@ -452,7 +453,7 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 	}
 	ctx := r.Context()
 	refuse := func(msg string) { internalJSON(w, http.StatusOK, apiclient.YOWSlotsResult{Message: msg}) }
-	model, _ := yowcommon.Lookup(sc.Model) // enrolment only stores a known model
+	model, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
 	inputs, msg, err := s.yowResolveUsers(ctx, in)
 	if err != nil {
 		internalError(w, err)

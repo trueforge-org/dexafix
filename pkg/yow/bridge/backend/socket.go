@@ -13,7 +13,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
 )
 
 type helperConn struct {
@@ -71,9 +71,7 @@ func clearDeadlines(w http.ResponseWriter) {
 
 // ServeBridge runs the socket of an authorised bridge until it ends. Before the upgrade it answers
 // 409 for a second run of a live bridge.
-//
-// yow:mirror server/ts/bridge.ts#prepareHelper
-func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br yowstore.Bridge, credential, run string) {
+func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgerecord.Bridge, credential, run string) {
 	b.mu.Lock()
 	full := b.helpers >= MaxBridgeSockets || b.closed
 	if !full {
@@ -91,10 +89,10 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br yowstore
 	}()
 	now := time.Now()
 	switch err := b.cfg.Store.AcquireRun(r.Context(), br.HelperID, run, now, now.Add(b.t.Lease)); {
-	case errors.Is(err, yowstore.ErrLeaseHeld):
+	case errors.Is(err, bridgerecord.ErrLeaseHeld):
 		http.Error(w, bridgeproto.MsgBridgeConnected, http.StatusConflict)
 		return
-	case errors.Is(err, yowstore.ErrNotFound):
+	case errors.Is(err, bridgerecord.ErrNotFound):
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	case err != nil:
@@ -199,7 +197,7 @@ func (b *Broker) renew(h *helperConn) bool {
 		h.until = now.Add(b.t.Lease)
 	}
 	// The pairing is read after the lease: one that was revoked in between looks like a held lease.
-	if err == nil || errors.Is(err, yowstore.ErrLeaseHeld) {
+	if err == nil || errors.Is(err, bridgerecord.ErrLeaseHeld) {
 		if _, gone := b.cfg.Store.BridgeByCredential(b.ctx, bridgeproto.Hash(h.credential), now); gone != nil {
 			err = gone
 		}
@@ -207,7 +205,7 @@ func (b *Broker) renew(h *helperConn) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, yowstore.ErrNotFound):
+	case errors.Is(err, bridgerecord.ErrNotFound):
 		h.close(bridgeproto.CloseRevoked, "Pairing revoked")
 	default:
 		log.Warn().Err(err).Msg("could not renew the run lease of the bridge")

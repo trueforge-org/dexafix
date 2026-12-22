@@ -15,9 +15,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 )
 
 // broker is a small bridge broker written from YOW's server/ts/bridge.ts for these tests: pairing,

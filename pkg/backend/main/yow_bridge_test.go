@@ -21,16 +21,16 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 )
 
 const (

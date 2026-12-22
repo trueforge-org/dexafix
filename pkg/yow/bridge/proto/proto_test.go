@@ -440,7 +440,7 @@ func TestTheProtocolPackageImportsOnlyPurePackages(t *testing.T) {
 		case !strings.Contains(first, "."):
 		case strings.HasPrefix(d, "github.com/trueforge-org/dexafix/pkg/yow/"):
 			rest := strings.TrimPrefix(d, "github.com/trueforge-org/dexafix/pkg/yow/")
-			if rest != "common" && rest != "upstream" && rest != "bridge/proto" {
+			if rest != "profile" && rest != "upstream" && rest != "bridge/proto" {
 				t.Error(d)
 			}
 		default:

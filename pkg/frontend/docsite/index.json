@@ -1630,8 +1630,8 @@
               "level": 2
             },
             {
-              "id": "11-yow-sources-this-design-follows",
-              "title": "1.1 YOW sources this design follows",
+              "id": "11-yow-sources-consulted",
+              "title": "1.1 YOW sources consulted",
               "level": 3
             },
             {
@@ -1810,13 +1810,13 @@
               "level": 3
             },
             {
-              "id": "16-code-layout-yow-code-kept-apart-from-ours",
-              "title": "16. Code layout: YOW code kept apart from ours",
+              "id": "16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours",
+              "title": "16. Code layout: the Withings protocol and YOW code kept apart from ours",
               "level": 2
             },
             {
-              "id": "161-the-yow-tree-only-code-that-speaks-yows-contracts",
-              "title": "16.1 The YOW tree: only code that speaks YOW's contracts",
+              "id": "161-the-two-trees",
+              "title": "16.1 The two trees",
               "level": 3
             },
             {
@@ -1825,8 +1825,8 @@
               "level": 3
             },
             {
-              "id": "163-mount-files-the-only-places-our-code-imports-pkgyow",
-              "title": "16.3 Mount files: the only places our code imports pkg/yow",
+              "id": "163-mount-files-the-only-places-our-code-imports-pkgyow-and-pkgwithings",
+              "title": "16.3 Mount files: the only places our code imports pkg/yow and pkg/withings",
               "level": 3
             },
             {

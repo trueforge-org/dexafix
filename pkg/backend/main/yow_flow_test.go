@@ -19,12 +19,12 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 const (

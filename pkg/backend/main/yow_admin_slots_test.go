@@ -12,7 +12,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 func TestAdminPutsPeopleOnASlotAndAddsThemAsMembers(t *testing.T) {

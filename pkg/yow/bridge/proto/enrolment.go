@@ -7,13 +7,13 @@ import (
 	"regexp"
 	"time"
 
-	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 // Enrolment is what device.enroll answers with: the checked record (with the secret) and the time
 // zone the command carried. It is never sent to a browser.
 type Enrolment struct {
-	Record   yowcommon.Record
+	Record   yowprofile.Record
 	TimeZone string
 }
 
@@ -48,9 +48,7 @@ func (e Event) Settles(operation string) bool {
 }
 
 // Enrolment returns the enrolment of a device.enroll result. ok is false for any other event; err
-// is set when the record fails the checks of section 7.3 (see yowcommon.ParseRecord).
-//
-// yow:mirror bridge/src/yow_bridge/application.py#execute
+// is set when the record fails the checks of section 7.3 (see yowprofile.ParseRecord).
 func (e Event) Enrolment(now time.Time) (Enrolment, bool, error) {
 	name, result := e.reply()
 	if name != CmdEnroll {
@@ -64,7 +62,7 @@ func (e Event) Enrolment(now time.Time) (Enrolment, bool, error) {
 	if json.Unmarshal(result, &in) != nil || json.Compact(&record, in.Device) != nil {
 		return Enrolment{}, true, errors.New("The bridge sent no device record")
 	}
-	rec, err := yowcommon.ParseRecord(record.Bytes(), now)
+	rec, err := yowprofile.ParseRecord(record.Bytes(), now)
 	if err != nil {
 		return Enrolment{}, true, err
 	}

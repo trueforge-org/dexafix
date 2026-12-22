@@ -25,8 +25,6 @@ func Pong() []byte {
 
 // ParseEvent reads a message of the bridge. ErrNotJSON and ErrProtocol close the socket; any other
 // error drops the message. Members it does not know are dropped.
-//
-// yow:mirror server/ts/bridge.ts#message
 func ParseEvent(raw []byte) (Event, error) {
 	m, err := decodeObject(raw)
 	if err != nil {

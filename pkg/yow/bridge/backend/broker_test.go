@@ -18,8 +18,8 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
 
 var errFault = errors.New("injected fault")

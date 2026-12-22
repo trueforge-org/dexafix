@@ -1,13 +1,14 @@
 // Package upstream holds what DexaFix copies unchanged from YourOwnWeigh (YOW): its licence, the
-// time-zone test vectors, the bridge command contract, and the machine-readable map of the Go symbols that mirror YOW code. It
-// imports the standard library only. UPSTREAM.md names the pinned commit and the mirrored files.
+// time-zone test vectors, the bridge command contract, and the machine-readable map of the Go symbols
+// that translate YOW code. It imports the standard library only. UPSTREAM.md names the pinned commit
+// and those files.
 package upstream
 
 import (
 	_ "embed"
 )
 
-// Repository is the YOW repository and Commit the commit every mirrored file was taken from.
+// Repository is the YOW repository and Commit the commit every copied or translated file was taken from.
 const (
 	Repository = "https://github.com/tomanthony/YourOwnWeigh"
 	Commit     = "d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5"

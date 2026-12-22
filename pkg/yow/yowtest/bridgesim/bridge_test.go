@@ -13,10 +13,10 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/upstream"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 )
 
 func TestTheSimulatorKnowsEveryCommandOfTheContract(t *testing.T) {

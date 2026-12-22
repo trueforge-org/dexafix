@@ -14,11 +14,11 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	scaleproto "github.com/trueforge-org/dexafix/pkg/yow/scale/proto"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
 
 // The mount of the YOW bridge (design sections 7, 8 and 21): who may call what. The protocol is

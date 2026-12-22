@@ -18,12 +18,12 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
 	"github.com/trueforge-org/dexafix/pkg/workers/runner"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 )
 
 // Two people Withings has on the scale: Zed, whom a member replaces, and Old, whom nobody does.

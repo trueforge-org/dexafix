@@ -18,8 +18,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
-	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 var errFault = errors.New("injected fault")
@@ -261,7 +261,7 @@ func (r *adminRig) ctx() context.Context {
 // record makes an enrolment record for a model.
 func yowRecord(t *testing.T, model, mac string, edit func(map[string]any)) json.RawMessage {
 	t.Helper()
-	m, ok := yowcommon.Lookup(model)
+	m, ok := devicemodel.Lookup(model)
 	if !ok {
 		t.Fatal(model)
 	}

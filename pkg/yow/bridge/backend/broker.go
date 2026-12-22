@@ -14,7 +14,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 // Actor is the administrator behind a command.
@@ -25,7 +25,7 @@ type Actor struct {
 
 // Enrolment is a scale record taken from the reply to a device.enroll the administrator asked for.
 type Enrolment struct {
-	Record          yowcommon.Record
+	Record          yowprofile.Record
 	Label, TimeZone string
 }
 
@@ -463,8 +463,6 @@ func (b *Broker) toPanels(to string, msg []byte) {
 }
 
 // Revoke ends the pairing and closes the bridge's socket, wherever it is.
-//
-// yow:mirror server/ts/bridge.ts#revoke
 func (b *Broker) Revoke(ctx context.Context, helperID string) error {
 	if err := b.cfg.Store.RevokeBridge(ctx, helperID); err != nil {
 		return err

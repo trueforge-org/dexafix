@@ -140,14 +140,15 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="11-yow-sources-this-design-follows">1.1 YOW sources this design follows</h3>
-<p>Every wire format below is taken from YOW's own code, not guessed. The links are pinned to commit <a href="https://github.com/tomanthony/YourOwnWeigh/tree/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5"><code>d5dcefd</code></a> (<code>main</code>, 2026-12-15). Short form below: <strong><code>YOW:&lt;path&gt;</code></strong> means <code>https://github.com/tomanthony/YourOwnWeigh/blob/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5/&lt;path&gt;</code>. When we implement, each Go file that mirrors YOW code carries a comment naming the YOW file and commit it follows, and <code>docs/developer/13-yow-protocol.md</code> keeps this table.</p>
+<h3 id="11-yow-sources-consulted">1.1 YOW sources consulted</h3>
+<p>The wire formats were checked against YOW's own code, not guessed. The links are pinned to commit <a href="https://github.com/tomanthony/YourOwnWeigh/tree/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5"><code>d5dcefd</code></a> (<code>main</code>, 2026-12-15). Short form below: <strong><code>YOW:&lt;path&gt;</code></strong> means <code>https://github.com/tomanthony/YourOwnWeigh/blob/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5/&lt;path&gt;</code>.</p>
+<p><strong>The table is a list of research references, not of derived code.</strong> What Withings' protocol dictates, and our own designs, are not credited to YOW. Only what is copied from YOW or directly translated from its code is: each such Go symbol carries a <code>// yow:mirror</code> comment, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/UPSTREAM.md"><code>UPSTREAM.md</code></a> lists the files, and <code>THIRD_PARTY_NOTICES</code> ships YOW's licence (section 16).</p>
 <div class="scroll"><table>
 <thead>
 <tr>
 <th>Topic</th>
 <th>YOW source</th>
-<th>What we take from it</th>
+<th>What it is the reference for</th>
 </tr>
 </thead>
 <tbody>
@@ -184,7 +185,7 @@
 <tr>
 <td>Model registry</td>
 <td><code>YOW:server/ts/models.ts</code> <code>SCALE_MODELS</code> (l.46), <code>ScaleModel</code>, <code>SessionHash</code>, <code>scaleModel</code>, <code>isBodyPlus</code>; <code>YOW:bridge/src/yow_bridge/models/registry.py</code></td>
-<td>section 2, <code>scaleproto.Models</code></td>
+<td>section 2, <code>devicemodel.Models</code></td>
 </tr>
 <tr>
 <td>MD5 for WS‑30 and WS‑50</td>
@@ -599,7 +600,7 @@ bridge ─wss──────────────┤                   │
 <li><code>--health-listen</code>;</li>
 <li>the two listener flags below.</li>
 </ul>
-<p>A boundary test (<code>go list -deps</code>, as for the frontend and the workers) keeps the backend, the store, database libraries, <code>pkg/frontend</code> and the workers out of <code>pkg/gateway</code>. It may import only <code>pkg/shared/...</code> (for example <code>edge</code>) and the gateway-layer and pure packages of <code>pkg/yow</code> (section 16).</p>
+<p>A boundary test (<code>go list -deps</code>, as for the frontend and the workers) keeps the backend, the store, database libraries, <code>pkg/frontend</code> and the workers out of <code>pkg/gateway</code>. It may import only <code>pkg/shared/...</code> (for example <code>edge</code>) and the gateway-layer and pure packages of <code>pkg/yow</code> and <code>pkg/withings</code> (section 16).</p>
 <p><strong>Secrets.</strong> <code>serve api</code> gets <code>--yow-secret-file</code>, and refuses to start if <code>yow_secret</code> equals the service secret, any worker secret or the body secret (the same check as today). <code>dexafix secrets init</code> (<code>cmd/secrets_init.go</code>) creates <code>yow_secret</code> and a mutual TLS client certificate for the gateway. They go only into a new volume, <code>secrets-yow</code>.</p>
 <div class="scroll"><table>
 <thead>
@@ -679,7 +680,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Certificate.</strong> TLS uses the <strong>YOW certificate</strong> setting, an ECDSA P‑256 certificate and key kept separately from the main certificate. A certificate that would push a handshake record over 4096 bytes is refused when the setting is saved.</li>
 </ul>
 <h2 id="6-scale-protocol-wire-format">6. Scale protocol: wire format</h2>
-<p>Mirrors <code>YOW:server/ts/scale_api.ts</code>. Every Go function gets a comment naming its YOW counterpart. <code>pkg/yow/scale/proto</code> is a new pure package with no I/O. It handles parsing, validation, hashing, building replies and the <code>ctp</code> time-zone maths. The gateway and the backend use it. The frontend and the web process never import it.</p>
+<p>This is Withings' scale protocol; <code>YOW:server/ts/scale_api.ts</code> is our main reference for it. Only functions that are a direct translation of YOW code carry a <code>// yow:mirror</code> comment (section 16). <code>pkg/withings/proto</code> is a pure package with no I/O. It handles parsing, validation, hashing, building replies and the <code>ctp</code> time-zone maths. The gateway and the backend use it. The frontend and the web process never import it.</p>
 <h3 id="61-common-rules">6.1 Common rules</h3>
 <ul>
 <li><strong>Requests</strong> (<code>parameters</code>, l.116). Every call is a <code>POST</code> with an <code>application/x-www-form-urlencoded</code> body of at most 128 KiB. The query string is merged into the form, because the WBS13 adds <code>?appliver=1311&amp;appname=WBS13&amp;apppfm=device</code>.</li>
@@ -1237,7 +1238,7 @@ bridge ─wss──────────────┤                   │
 <p>Each route follows the usual chain: a DTO and client method, then a guarded backend handler, then the caller, then a split test.</p>
 <p>There are <strong>two client packages, one per secret:</strong></p>
 <ul>
-<li><code>pkg/yow/scale/api</code> and <code>pkg/yow/bridge/api</code> are used by the gateway, with <code>yow_secret</code>, for the <code>/internal/v1/yow/*</code> routes only.</li>
+<li><code>pkg/withings/api</code> and <code>pkg/yow/bridge/api</code> are used by the gateway, with <code>yow_secret</code>, for the <code>/internal/v1/yow/*</code> routes only.</li>
 <li><code>pkg/shared/apiclient</code> is used by <code>serve web</code>, with the service secret, for the admin and user routes.</li>
 </ul>
 <p>The api process checks which secret was presented on every route. The service secret gets <strong>401</strong> (<code>CodeUnauthorized</code>, as a wrong secret gets today) on <code>/internal/v1/yow/*</code>, and <code>yow_secret</code> gets <strong>401 on everything else</strong>. The mutual TLS <strong>roles are matched exactly at each door</strong>: today <code>serviceAuth</code> only rejects the worker role and <code>workerAuth</code> only the web role, so a new <code>yow</code> role would slip through both. Each door becomes exact-match, <code>yow</code> is added to <code>GenerateRoles</code> and to <code>dexafix secrets mtls --link yow</code>, and a test presents each role at each door. The gateway's <code>X-Dexafix-*</code> headers (client address, TLS) are believed only after <code>yow_secret</code> checks out.</p>
@@ -1423,7 +1424,7 @@ bridge ─wss──────────────┤                   │
 </tbody>
 </table></div>
 <h2 id="9-workers">9. Workers</h2>
-<p>Each YOW part that calls out is its <strong>own provider</strong>, chosen with <code>serve worker --providers</code> (<code>cmd/worker.go:133</code>) and registered in <code>pkg/workers/builtin/builtin.go</code>. The backend descriptors live in <code>pkg/yow/scale/backend/captureprovider.go</code> and <code>pkg/yow/bridge/backend/firmwareprovider.go</code>, in the same pattern as <code>pkg/backend/main/workerprovider_withings.go</code>. They are registered through the mount file <code>pkg/backend/main/yow_mount.go</code>. The job kinds and payloads are in the <strong>contract packages</strong> <code>pkg/yow/scale/api</code> and <code>pkg/yow/bridge/api</code>, never in a worker package (the backend must not import workers; the <code>pkg/yow</code> boundary test forbids <code>*/capture</code>, <code>*/firmware</code> and <code>*/gateway</code> in the backend's dependencies), built on the generic <code>pkg/shared/workerapi</code> types. <code>pkg/workers/builtin/yow_mount.go</code> adds the two providers to the built-in list.</p>
+<p>Each YOW part that calls out is its <strong>own provider</strong>, chosen with <code>serve worker --providers</code> (<code>cmd/worker.go:133</code>) and registered in <code>pkg/workers/builtin/builtin.go</code>. The capture descriptor lives in <code>pkg/backend/main/yow_capture_mount.go</code> (a firmware one would live beside it), in the same pattern as <code>pkg/backend/main/workerprovider_withings.go</code>. They are registered through the mount file <code>pkg/backend/main/yow_mount.go</code>. The job kinds and payloads are in the <strong>contract packages</strong> <code>pkg/withings/api</code> and <code>pkg/yow/bridge/api</code>, never in a worker package (the backend must not import workers; the boundary test in <code>pkg/yow</code> forbids <code>*/capture</code>, <code>*/firmware</code> and <code>*/gateway</code> in the backend's dependencies), built on the generic <code>pkg/shared/workerapi</code> types. <code>pkg/workers/builtin/yow_mount.go</code> adds the two providers to the built-in list.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -1436,8 +1437,8 @@ bridge ─wss──────────────┤                   │
 </thead>
 <tbody>
 <tr>
-<td><code>yow-capture</code> / <code>yow.capture</code> (mirrors <code>YOW:server/ts/withings_protocol.ts</code> <code>captureWithingsSession</code> l.101 and <code>YOW:server/ts/withings_capture.ts</code> <code>withingsPost</code>; the result is checked as <code>parseCapture</code>, <code>validatedFixture</code> and <code>validatedRoster</code> do in <code>YOW:server/ts/app.ts</code> l.400–600)</td>
-<td><code>pkg/yow/scale/capture</code></td>
+<td><code>yow-capture</code> / <code>yow.capture</code> (reference: <code>YOW:server/ts/withings_protocol.ts</code> <code>captureWithingsSession</code> l.101, which the worker's exchange translates; the checks of the result translate <code>parseCapture</code>, <code>validatedFixture</code> and <code>validatedRoster</code> of <code>YOW:server/ts/app.ts</code> l.400–600)</td>
+<td><code>pkg/withings/capture</code></td>
 <td><code>{ScaleID, MAC, Secret, Model, CurrentFW (1181; 2231 for WBS04)}</code>, the secret only inside the lease</td>
 <td><code>{Ctp, Ind, Users json, Screen json, Summary json, CapturedAt}</code></td>
 <td><code>https://scalews.withings.net</code>: <code>/once</code>, then <code>/session</code> (SHA‑256), then <code>v2/screen</code>, then <code>v2/summary</code>, with certificate verification</td>
@@ -1476,10 +1477,10 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><strong>YOW (its own)</strong></td>
-<td><code>pkg/yow/store/migrations/{sqlite,postgres}/00001_init.sql</code>, then <code>00002_…</code> as YOW changes</td>
+<td><code>pkg/withings/store/migrations/{sqlite,postgres}/00001_init.sql</code>, then <code>00002_…</code> as YOW changes</td>
 <td><strong><code>goose_yow_version</code></strong></td>
 <td><code>yow_scales</code>, <code>yow_slots</code>, <code>yow_bridges</code>, <code>yow_bridge_invitations</code> (all prefixed <code>yow_</code>)</td>
-<td><code>pkg/yow/store</code></td>
+<td><code>pkg/withings/store</code></td>
 </tr>
 <tr>
 <td>Body (ours)</td>
@@ -1794,9 +1795,9 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p><strong>Other state:</strong></p>
 <ul>
-<li><strong>One-time codes and scale sessions have their own tables in the YOW set:</strong> <code>yow_login_codes(addr_key, code, issued_at)</code> and <code>yow_sessions(token_hash, device_id, addr_key, expires_at)</code>. The existing nonce and session state cannot hold them: <code>UseNonce</code> only records that a nonce was used (it cannot list or consume a live code value), <code>sessions.user_id</code> is <code>NOT NULL REFERENCES users</code>, and <code>valkeystate</code> has no such methods. With <code>--valkey-url</code>, <code>pkg/yow/store</code> has a Valkey implementation of the same interface (keys with a TTL, prefix <code>yow:</code>), using a client that <code>valkeystate</code> exposes through a small generic accessor (our change). They fail closed in both.</li>
+<li><strong>One-time codes and scale sessions have their own tables in the YOW set:</strong> <code>yow_login_codes(addr_key, code, issued_at)</code> and <code>yow_sessions(token_hash, device_id, addr_key, expires_at)</code>. The existing nonce and session state cannot hold them: <code>UseNonce</code> only records that a nonce was used (it cannot list or consume a live code value), <code>sessions.user_id</code> is <code>NOT NULL REFERENCES users</code>, and <code>valkeystate</code> has no such methods. With <code>--valkey-url</code>, <code>pkg/withings/store</code> has a Valkey implementation of the same interface (keys with a TTL, prefix <code>yow:</code>), using a client that <code>valkeystate</code> exposes through a small generic accessor (our change). They fail closed in both.</li>
 <li><strong>Failed logins.</strong> Scale logins and bridge exchanges use <code>auth_failures</code> with fixed-size keys (<code>yow-mac:&lt;hash&gt;</code>, client address).</li>
-<li><strong>Interface.</strong> The YOW tables are used through the <code>YOWStore</code> interface in <code>pkg/yow/store</code> (section 16), not through our <code>Store</code> interface. They are tested on SQLite and on PostgreSQL. Only the migration SQL is in our migrations folders.</li>
+<li><strong>Interface.</strong> The YOW tables are used through the <code>YOWStore</code> interface in <code>pkg/withings/store</code> (section 16), not through our <code>Store</code> interface. They are tested on SQLite and on PostgreSQL. Only the migration SQL is in our migrations folders.</li>
 </ul>
 <h3 id="admin-settings">Admin settings</h3>
 <p>Stored in the database and applied without a restart.</p>
@@ -2153,7 +2154,7 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <h3 id="125-agent-instructions">12.5 Agent instructions</h3>
 <ul>
-<li><code>AGENTS.md</code>: the repository table (a <code>pkg/yow/</code> row, the rule that only the mount files of section 16.2 import it, and how to sync with YOW); the dependency rules paragraph (the <code>pkg/yow</code> boundaries); the body-composition section (source <code>yow</code>, which inherits the Withings calibration; the impedance sentence); the architecture diagram (the YOW listener).</li>
+<li><code>AGENTS.md</code>: the repository table (a <code>pkg/yow/</code> and a <code>pkg/withings/</code> row, the rule that only the mount files of section 16.3 import them, and how to sync with YOW); the dependency rules paragraph (the <code>pkg/yow</code> and <code>pkg/withings</code> boundaries); the body-composition section (source <code>yow</code>, which inherits the Withings calibration; the impedance sentence); the architecture diagram (the YOW listener).</li>
 <li><code>.github/copilot-instructions.md</code> kept in sync.</li>
 <li>Scoped instructions:
 <ul>
@@ -2238,7 +2239,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li><strong>100 % unit test coverage, everywhere.</strong>
 <ul>
-<li>Every <strong>new</strong> package (all of <code>pkg/yow/...</code>, <code>pkg/gateway</code>, <code>tools/yowsync</code>) has <strong>100 % statement coverage from its own unit tests alone</strong> (<code>go test -cover ./&lt;pkg&gt;</code>, plain mode, SQLite). In <strong>existing</strong> packages, which are covered by the merged run of all test modes today (<code>tests.instructions.md</code>), the <strong>new and changed lines</strong> must be covered and the merged coverage stays at 100 %. This covers our new or changed code in <code>pkg/backend/main</code> (devices, relay, guard), <code>pkg/backend/body</code> (unattributed readings, move), <code>pkg/gateway</code>, <code>pkg/shared/tlsutil</code>, <code>pkg/shared/bodyapi</code>, <code>pkg/store/sqlstore</code> (the domain hook, the device methods), <code>pkg/models</code>, <code>pkg/frontend</code> (the new handlers), <code>cmd</code> (the new commands) and <code>tools/yowsync</code>.</li>
+<li>Every <strong>new</strong> package (all of <code>pkg/yow/...</code>, <code>pkg/withings/...</code>, <code>pkg/gateway</code>, <code>tools/yowsync</code>) has <strong>100 % statement coverage from its own unit tests alone</strong> (<code>go test -cover ./&lt;pkg&gt;</code>, plain mode, SQLite). In <strong>existing</strong> packages, which are covered by the merged run of all test modes today (<code>tests.instructions.md</code>), the <strong>new and changed lines</strong> must be covered and the merged coverage stays at 100 %. This covers our new or changed code in <code>pkg/backend/main</code> (devices, relay, guard), <code>pkg/backend/body</code> (unattributed readings, move), <code>pkg/gateway</code>, <code>pkg/shared/tlsutil</code>, <code>pkg/shared/bodyapi</code>, <code>pkg/store/sqlstore</code> (the domain hook, the device methods), <code>pkg/models</code>, <code>pkg/frontend</code> (the new handlers), <code>cmd</code> (the new commands) and <code>tools/yowsync</code>.</li>
 <li>The repository's merged coverage (<code>tests.instructions.md</code>) stays at <strong>100 %</strong>.</li>
 <li>Error branches are covered as <code>tests.instructions.md</code> says: fault-injection stores, <code>httptest</code> servers that fail, and timeouts. Nothing is excluded from coverage.</li>
 <li><strong>Every commit on the draft PR keeps both at 100 %.</strong> <code>haiku-triage</code> runs the per-package and merged coverage at each step and reports any line that is not covered. A step is not done until both are 100 %.</li>
@@ -2488,16 +2489,17 @@ bridge ─wss──────────────┤                   │
 <li><strong><code>deploy.instructions.md</code></strong> and the AGENTS.md security section: a fourth secret (<code>yow_secret</code>), and the rule that <code>yow</code> is never on the inner networks.</li>
 </ul>
 <p>The review is redone on the finished draft PR with <code>/security-review</code> before it is marked ready.</p>
-<h2 id="16-code-layout-yow-code-kept-apart-from-ours">16. Code layout: YOW code kept apart from ours</h2>
-<p><strong>Goal.</strong> Code that <strong>implements YOW's contracts</strong> (the Withings scale protocol &quot;internal API&quot; and the YOW bridge) lives in its <strong>own package tree, <code>pkg/yow/</code></strong>. Then a YOW change upstream is a change in <code>pkg/yow/</code> (usually only in its pure <code>proto</code> packages and data files), and never a hunt through our code.</p>
-<p><strong>The other way round matters just as much.</strong> Improvements to <strong>our</strong> code that YOW merely needs are ordinary DexaFix features: they live in our packages, named for what they do, and <strong>without</strong> YOW mirror comments. This covers shared devices, members and owners, readings to attribute and moving readings, the pages and wizard UI, the gateway process skeleton, user management, settings and the TLS check. They are written so any future device could use them, and they reach YOW only through small interfaces.</p>
-<p><strong>The test for each piece of code:</strong> would it change if YOW changed its wire format or bridge contract?</p>
+<h2 id="16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours">16. Code layout: the Withings protocol and YOW code kept apart from ours</h2>
+<p><strong>Goal.</strong> Two trees hold what speaks to the outside, so that a change upstream is a change there and never a hunt through our code:</p>
 <ul>
-<li><strong>Yes:</strong> it goes in <code>pkg/yow/</code>, and it may carry <code>// yow:mirror</code> comments.</li>
-<li><strong>No:</strong> it goes in our tree, with no YOW references in comments beyond naming YOW as one user of it.</li>
+<li><strong><code>pkg/yow/</code></strong> holds what is YOW's: the bridge communication, the firmware (the model profiles and the enrolment record) and the files copied from YOW.</li>
+<li><strong><code>pkg/withings/</code></strong> holds the Withings scale protocol and what serves it. Withings' protocol covers more than scales, so it has a tree of its own, kept separate from generic code.</li>
 </ul>
-<h3 id="161-the-yow-tree-only-code-that-speaks-yows-contracts">16.1 The YOW tree: only code that speaks YOW's contracts</h3>
-<p>The tree is split first by <strong>YOW contract</strong> (scale protocol vs bridge), then by <strong>our process layer</strong>, so the existing layer rules still apply inside it.</p>
+<p>Runtime names keep &quot;yow&quot;: the source <code>yow</code>, <code>serve yow</code>, the <code>yow_*</code> tables, settings, routes and strings.</p>
+<p><strong>The other way round matters just as much.</strong> Improvements to <strong>our</strong> code that these trees merely need are ordinary DexaFix features: they live in our packages, named for what they do. This covers shared devices, members and owners, readings to attribute and moving readings, the pages and wizard UI, the gateway process skeleton, user management, settings and the TLS check. They are written so any future device could use them, and they reach the two trees only through small interfaces.</p>
+<p><strong>What is credited to YOW.</strong> Only copied files and direct translations of its code: not what Withings' protocol dictates, and not our own designs. A translation carries <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code>; <code>THIRD_PARTY_NOTICES</code> ships YOW's licence with the image and the release archives.</p>
+<h3 id="161-the-two-trees">16.1 The two trees</h3>
+<p>Each tree is split by <strong>our process layer</strong>, so the existing layer rules apply inside it.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -2505,134 +2507,134 @@ bridge ─wss──────────────┤                   │
 <th>Go name</th>
 <th>Layer (same rules as)</th>
 <th>Contents</th>
-<th>Mirrors (YOW)</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td><strong>YOW</strong></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
 <td><code>pkg/yow/upstream</code></td>
 <td><code>upstream</code></td>
 <td>pure</td>
-<td><code>UPSTREAM.md</code> (the pinned commit, licence, what is mirrored); <code>data/</code> holds YOW files copied unchanged: <code>contracts/bridge/v1/command.schema.json</code>, <code>commands.json</code>, <code>contracts/time/v1/vectors.json</code>, <code>bridge/src/yow_bridge/firmware/recipes/*.json</code>; <code>LICENSE</code> (MIT); <code>mirror.go</code>, the machine-readable mirror map (Go symbol → YOW file#function)</td>
-<td><code>YOW:LICENSE</code>, the files listed</td>
+<td><code>UPSTREAM.md</code> (the pinned commit, licence, what is copied or translated); <code>data/</code> holds YOW files copied unchanged: <code>contracts/bridge/v1/command.schema.json</code>, <code>commands.json</code>, <code>contracts/time/v1/vectors.json</code>; <code>LICENSE</code> (MIT); <code>mirror.go</code>, the machine-readable map (Go symbol → YOW file#function)</td>
 </tr>
 <tr>
-<td><code>pkg/yow/common</code></td>
-<td><code>yowcommon</code></td>
+<td><code>pkg/yow/profile</code></td>
+<td><code>yowprofile</code></td>
 <td>pure</td>
-<td>the model registry (generated from YOW's <code>SCALE_MODELS</code>), MAC normalisation, the measure-type table (generated from <code>METRICS</code>)</td>
-<td><code>YOW:server/ts/models.ts</code>, <code>metrics.ts</code>, <code>scale_api.ts</code> <code>canonicalMac</code></td>
-</tr>
-<tr>
-<td><strong>Scale protocol (Withings internal API)</strong></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td><code>pkg/yow/scale/proto</code></td>
-<td><code>scaleproto</code></td>
-<td>pure (<code>pkg/shared</code> rules)</td>
-<td>the form parser, the login hash (SHA‑256/MD5), the reply builders per model, <code>measuregrps</code> parse/validate/canonicalise, <code>ZoneTriplet</code> (<code>ctp</code>)</td>
-<td><code>YOW:server/ts/scale_api.ts</code>, <code>ws30_md5.ts</code>, <code>metrics.ts</code>, <code>screens.ts</code></td>
-</tr>
-<tr>
-<td><code>pkg/yow/scale/api</code></td>
-<td><code>scaleapi</code></td>
-<td>shared contract</td>
-<td>gateway → api DTOs and client (<code>ScaleCall</code>)</td>
-<td>—</td>
-</tr>
-<tr>
-<td><code>pkg/yow/scale/gateway</code></td>
-<td><code>scalegateway</code></td>
-<td>frontend rules (no backend, store, db)</td>
-<td>the HTTP handlers for <code>/once</code>, <code>/session</code>, <code>/measure</code>, <code>/v2/*</code> on the gateway</td>
-<td><code>YOW:server/ts/local.ts</code> <code>SCALE_PATHS</code></td>
-</tr>
-<tr>
-<td><code>pkg/yow/scale/backend</code></td>
-<td><code>scalebackend</code></td>
-<td>backend rules</td>
-<td>the login, sessions, building the roster from our members (through an interface), the <code>measure</code> mapping into <code>bodyapi.Reconcile</code> or our unattributed readings, what a checked capture changes (<code>ApplyCapture</code>) and the captured people</td>
-<td><code>YOW:server/ts/scale_api.ts</code>, <code>recognition.ts</code>, <code>app.ts</code> <code>fetchAndApplyProfile</code></td>
-</tr>
-<tr>
-<td><code>pkg/yow/scale/capture</code></td>
-<td><code>scalecapture</code></td>
-<td>worker rules</td>
-<td>the <code>yow-capture</code> worker</td>
-<td><code>YOW:server/ts/withings_protocol.ts</code>, <code>withings_capture.ts</code></td>
-</tr>
-<tr>
-<td><code>pkg/yow/scale/capturecheck</code></td>
-<td><code>capturecheck</code></td>
-<td>pure</td>
-<td>the checks of a capture result before the backend stores it</td>
-<td><code>YOW:server/ts/app.ts</code> <code>parseCapture</code>, <code>captureSettings</code>, <code>validatedFixture</code>, <code>validatedRoster</code></td>
-</tr>
-<tr>
-<td><strong>Bridge</strong></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
+<td>the firmware profile of each model (names, transport, versions, enrolment format), the enrolment record and MAC normalisation</td>
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/proto</code></td>
 <td><code>bridgeproto</code></td>
 <td>pure</td>
-<td>envelopes, events, the command list and schema validation, the enrolment record (<code>YOW-BLE-device-v1</code>, <code>YOW-Classic-device-v1</code>)</td>
-<td><code>YOW:contracts/bridge/v1/*</code>, <code>YOW:server/ts/bridge.ts</code> constants, <code>app.ts</code> <code>parseDeviceRecord</code></td>
+<td>envelopes, events, the command list and parameter validation</td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/record</code></td>
+<td><code>bridgerecord</code></td>
+<td>pure</td>
+<td>the record of a registered bridge and the store errors the bridge tells apart</td>
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/api</code></td>
 <td><code>bridgeapi</code></td>
 <td>shared contract</td>
 <td>gateway → api DTOs and client (exchange, socket proxy target)</td>
-<td>—</td>
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/gateway</code></td>
 <td><code>bridgegateway</code></td>
 <td>frontend rules</td>
 <td><code>/api/bridge/exchange</code> and the socket proxy on the gateway</td>
-<td>—</td>
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/backend</code></td>
 <td><code>bridgebackend</code></td>
 <td>backend rules</td>
-<td>the YOW bridge protocol on the api side: invitations, exchange, credentials, run lock, translating envelopes and events, removing secrets from events, the firmware provider descriptor; the only user of <code>coder/websocket</code>. It plugs into our generic relay (16.2)</td>
-<td><code>YOW:server/ts/bridge.ts</code> <code>BridgeBroker</code>, <code>bridge_node.ts</code>, <code>cloudflare/bridge_do.ts</code></td>
+<td>the bridge protocol on the api side: invitations, exchange, credentials, run lock, translating envelopes and events, removing secrets from events; with the gateway the only user of <code>coder/websocket</code>. It plugs into our generic relay (16.2)</td>
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/firmware</code></td>
 <td><code>bridgefirmware</code></td>
 <td>worker rules</td>
 <td>the <code>yow-firmware</code> worker (later; not in the first PR)</td>
-<td><code>YOW:bridge/src/yow_bridge/firmware/</code></td>
 </tr>
 <tr>
-<td><code>pkg/yow/yowtest/scalesim</code>, <code>pkg/yow/yowtest/bridgesim</code></td>
-<td><code>scalesim</code>, <code>bridgesim</code></td>
+<td><code>pkg/yow/yowtest/bridgesim</code></td>
+<td><code>bridgesim</code></td>
 <td>test support</td>
-<td>the simulated scale and the simulated bridge (section 23); imported only from tests and <code>tools/yowsim</code></td>
-<td><code>YOW:bridge/src/yow_bridge/simulation.py</code>, <code>YOW:tools/check_worker_scale_api.py</code>, <code>YOW:server/ts/tests/*.test.ts</code> (behaviour only)</td>
+<td>the simulated bridge (section 23)</td>
 </tr>
 <tr>
-<td><code>pkg/yow/store</code></td>
+<td><strong>Withings</strong></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>pkg/withings/model</code></td>
+<td><code>devicemodel</code></td>
+<td>pure</td>
+<td>what each model speaks (it embeds the firmware profile) and the measure-type table</td>
+</tr>
+<tr>
+<td><code>pkg/withings/proto</code></td>
+<td><code>scaleproto</code></td>
+<td>pure (<code>pkg/shared</code> rules)</td>
+<td>the form parser, the login hash (SHA‑256/MD5), the reply builders per model, <code>measuregrps</code> parse/validate/canonicalise, <code>ZoneTriplet</code> (<code>ctp</code>)</td>
+</tr>
+<tr>
+<td><code>pkg/withings/api</code></td>
+<td><code>scaleapi</code></td>
+<td>shared contract</td>
+<td>gateway → api DTOs and client (<code>ScaleCall</code>)</td>
+</tr>
+<tr>
+<td><code>pkg/withings/gateway</code></td>
+<td><code>scalegateway</code></td>
+<td>frontend rules (no backend, store, db)</td>
+<td>the HTTP handlers for <code>/once</code>, <code>/session</code>, <code>/measure</code>, <code>/v2/*</code> on the gateway</td>
+</tr>
+<tr>
+<td><code>pkg/withings/backend</code></td>
+<td><code>scalebackend</code></td>
+<td>backend rules</td>
+<td>the login, sessions, building the roster from our members (through an interface), the <code>measure</code> mapping into <code>bodyapi.Reconcile</code> or our unattributed readings, what a checked capture changes (<code>ApplyCapture</code>) and the captured people</td>
+</tr>
+<tr>
+<td><code>pkg/withings/capture</code></td>
+<td><code>scalecapture</code></td>
+<td>worker rules</td>
+<td>the <code>yow-capture</code> worker</td>
+</tr>
+<tr>
+<td><code>pkg/withings/capturecheck</code></td>
+<td><code>capturecheck</code></td>
+<td>pure</td>
+<td>the checks of a capture result before the backend stores it</td>
+</tr>
+<tr>
+<td><code>pkg/withings/scalesim</code></td>
+<td><code>scalesim</code></td>
+<td>test support</td>
+<td>the simulated scale (section 23)</td>
+</tr>
+<tr>
+<td><code>pkg/withings/store</code></td>
 <td><code>yowstore</code></td>
 <td>store rules</td>
 <td>the <code>yow_scales</code>, <code>yow_slots</code> and <code>yow_bridge*</code> tables only, behind a <code>YOWStore</code> interface implemented with bun on the shared <code>*bun.DB</code></td>
-<td><code>YOW:server/migrations/0002_scale_core.sql</code>, <code>0005_integrated_setup.sql</code> (layout only)</td>
 </tr>
 </tbody>
 </table></div>
-<p>Only these packages may carry <code>// yow:mirror</code> comments.</p>
+<p>Only the packages of these two trees may carry <code>// yow:mirror</code> comments. The simulators are imported only from tests, from each other and from <code>tools/yowsim</code>.</p>
 <h3 id="162-our-code-improvements-yow-needs-kept-generic">16.2 Our code: improvements YOW needs, kept generic</h3>
-<p>These are DexaFix features. They live in our packages, are named for what they do, have <strong>no</strong> <code>yow:mirror</code> comments, and know YOW only as an implementation behind an interface.</p>
+<p>These are DexaFix features. They live in our packages, are named for what they do, have <strong>no</strong> <code>yow:mirror</code> comments, and know the two trees only as an implementation behind an interface.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -2665,7 +2667,7 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td>Device gateway process</td>
 <td><code>pkg/gateway</code> (skeleton), <code>cmd/serve_yow.go</code></td>
-<td>listeners, Host check, limits, mutual TLS, a secret-scoped internal client; <code>serve yow</code> composes it with <code>scale/gateway</code> and <code>bridge/gateway</code></td>
+<td>listeners, Host check, limits, mutual TLS, a secret-scoped internal client; <code>serve yow</code> composes it with <code>withings/gateway</code> and <code>bridge/gateway</code></td>
 </tr>
 <tr>
 <td>Secret-scoped guard</td>
@@ -2705,7 +2707,7 @@ bridge ─wss──────────────┤                   │
 </tbody>
 </table></div>
 <p>The generic hooks (a route registrar on the backends, a provider registrar, a relay endpoint registrar) are added to our packages where they are missing, named without &quot;yow&quot;.</p>
-<h3 id="163-mount-files-the-only-places-our-code-imports-pkgyow">16.3 Mount files: the only places our code imports <code>pkg/yow</code></h3>
+<h3 id="163-mount-files-the-only-places-our-code-imports-pkgyow-and-pkgwithings">16.3 Mount files: the only places our code imports <code>pkg/yow</code> and <code>pkg/withings</code></h3>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -2718,7 +2720,7 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td><code>cmd</code></td>
 <td><code>cmd/serve_yow.go</code></td>
-<td>builds the gateway from <code>pkg/gateway</code> plus <code>scale/gateway</code> and <code>bridge/gateway</code>; <code>cmd/serve.go</code> calls it for single-process mode</td>
+<td>builds the gateway from <code>pkg/gateway</code> plus <code>withings/gateway</code> and <code>bridge/gateway</code>; <code>cmd/serve.go</code> calls it for single-process mode</td>
 </tr>
 <tr>
 <td><code>pkg/backend/main</code></td>
@@ -2738,24 +2740,25 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td><code>cmd</code>, <code>pkg/app</code></td>
 <td><code>yow_mount.go</code> (the same files as above)</td>
-<td>pass <code>pkg/yow/store</code>'s embedded migrations to <code>sqlstore.WithMigrationDomain(&quot;yow&quot;, …, &quot;goose_yow_version&quot;)</code>. <code>pkg/store/sqlstore</code> itself never imports <code>pkg/yow</code>: the YOW migrations live in <code>pkg/yow/store/migrations/</code>, not in our migrations folder</td>
+<td>pass <code>pkg/withings/store</code>'s embedded migrations to <code>sqlstore.WithMigrationDomain(&quot;yow&quot;, …, &quot;goose_yow_version&quot;)</code>. <code>pkg/store/sqlstore</code> itself imports neither tree: the YOW migrations live in <code>pkg/withings/store/migrations/</code>, not in our migrations folder</td>
 </tr>
 </tbody>
 </table></div>
-<p><code>pkg/frontend</code> and <code>pkg/backend/body</code> <strong>do not import <code>pkg/yow</code> at all</strong>.</p>
+<p><code>pkg/frontend</code> and <code>pkg/backend/body</code> <strong>import neither tree at all</strong>.</p>
 <h3 id="164-enforced-by-tests">16.4 Enforced by tests</h3>
 <ul>
-<li><strong><code>pkg/yow/boundary_test.go</code></strong> (<code>go list -deps</code>, like the existing boundary tests):
+<li><strong><code>pkg/yow/boundary_test.go</code></strong> (<code>go list</code>, like the existing boundary tests):
 <ul>
 <li>the layer rules per row of 16.1;</li>
-<li>nothing in <code>pkg/yow</code> is imported by <code>pkg/frontend</code>, <code>pkg/backend/body</code>, <code>pkg/shared</code>, <code>pkg/store</code>, <code>pkg/estimate</code> or <code>pkg/models</code>;</li>
-<li>the <code>proto</code>, <code>common</code> and <code>upstream</code> packages import the standard library only;</li>
-<li><code>pkg/yow/scale/**</code> and <code>pkg/yow/bridge/**</code> never import each other (they share only <code>common</code> and <code>upstream</code>);</li>
-<li><code>coder/websocket</code> appears only in <code>bridge/backend</code>.</li>
+<li>outside the two trees only the mount files of 16.3 (and <code>tools/yowsim</code>) import them;</li>
+<li><code>pkg/yow</code> never imports <code>pkg/withings</code> (the bridge simulator, test support, uses the scale simulator);</li>
+<li><code>pkg/withings</code> never imports the bridge; of <code>pkg/yow/bridge</code> it takes <code>bridge/record</code> only, which its store keeps;</li>
+<li>the pure packages import the standard library and each other only, and those of <code>pkg/yow</code> nothing of <code>pkg/withings</code>;</li>
+<li>no production package imports a simulator;</li>
+<li><code>coder/websocket</code> appears only in <code>bridge/</code> and the bridge simulator.</li>
 </ul>
 </li>
-<li><strong>A mount test in our tree</strong> parses every <code>.go</code> file outside <code>pkg/yow/</code> with <code>go/parser</code>. Only the mount files of 16.3 may import <code>pkg/yow/...</code>. A new import anywhere else fails the test. The same test fails if production code imports <code>pkg/yow/yowtest/...</code>.</li>
-<li><strong>The mirror map test.</strong> Every Go symbol that mirrors YOW code carries a <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code> comment. A test checks that the comments and <code>upstream/mirror.go</code> agree, and that every path exists in <code>upstream/UPSTREAM.md</code>'s file list. It also <strong>fails if a <code>yow:mirror</code> comment appears outside <code>pkg/yow/</code></strong>, so our own code is never labelled as YOW code.</li>
+<li><strong>The mirror map test</strong> (<code>pkg/yow/upstream</code>). It walks both trees: the <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code> comments and <code>upstream/mirror.go</code> must agree, and every path must be in <code>upstream/UPSTREAM.md</code>'s file list. It also <strong>fails if a <code>yow:mirror</code> comment appears outside the two trees</strong>, so our own code is never labelled as YOW code. It checks that <code>THIRD_PARTY_NOTICES</code> holds YOW's licence and ships with the image and the release archives.</li>
 </ul>
 <h3 id="165-updating-from-yow">16.5 Updating from YOW</h3>
 <p>This is documented in <code>docs/developer/14-yow-internals.md</code>.</p>
@@ -2763,14 +2766,14 @@ bridge ─wss──────────────┤                   │
 <li><strong>Sync command.</strong> <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> (a dev tool in <code>tools/</code>, not in the binary; network access only when a developer runs it):
 <ul>
 <li>it downloads the pinned and the new commit's versions of every file in the mirror map and of the <code>upstream/data</code> files;</li>
-<li>it replaces <code>pkg/yow/upstream/data/*</code> and bumps the commit in <code>UPSTREAM.md</code>;</li>
-<li>it prints a <strong>per-symbol diff</strong> of the YOW functions we mirror (for example <code>scale_api.ts#newSession changed: +12 −3</code>), so the developer knows exactly which Go functions to revisit;</li>
+<li>it replaces <code>pkg/yow/upstream/data/*</code> (and the copied fixture in <code>pkg/withings/capturecheck/testdata/</code>) and bumps the commit in <code>UPSTREAM.md</code>;</li>
+<li>it prints a <strong>per-symbol diff</strong> of the YOW functions we translate (for example <code>scale_api.ts#newSession changed: +12 −3</code>), so the developer knows exactly which Go functions to revisit;</li>
 <li>it lists new or removed YOW files in mirrored folders (a new model folder under <code>firmware/</code>, a new migration, a new contract version).</li>
 </ul>
 </li>
-<li><strong>Hand-written tables, tested against the data.</strong> The model registry and the measure-type table are written by hand in <code>pkg/yow/common</code>, and a test compares them with the embedded YOW data (the model list and <code>METRICS</code>, as <code>yowsync</code> extracts them). A difference after a sync fails that test and shows exactly what to add. <code>command.schema.json</code> and the time vectors are embedded as they are. There is no TypeScript-to-Go generator.</li>
-<li><strong>Tests from upstream data.</strong> The time vectors, command schema and recipes are tested directly from <code>upstream/data</code>. The ported YOW test cases are kept as JSON fixtures in <code>pkg/yow/*/testdata/</code> with their YOW origin, so they can be compared with YOW's tests after a sync.</li>
-<li><strong>Commit.</strong> A sync lands as <code>chore(yow): sync with YourOwnWeigh &lt;short sha&gt;</code>. It contains <code>pkg/yow/</code> changes only, plus docs. A change outside <code>pkg/yow/</code> in such a commit is a sign the separation leaked.</li>
+<li><strong>Hand-written tables, tested against the data.</strong> The model profiles (<code>pkg/yow/profile</code>), the model traits and the measure-type table (<code>pkg/withings/model</code>) are written by hand, and a test compares them with the embedded YOW data (the model list and <code>METRICS</code>, as <code>yowsync</code> extracts them). A difference after a sync fails that test and shows exactly what to add. <code>command.schema.json</code> and the time vectors are embedded as they are. There is no TypeScript-to-Go generator.</li>
+<li><strong>Tests from upstream data.</strong> The time vectors, command schema and recipes are tested directly from <code>upstream/data</code>. The ported YOW test cases are kept as JSON fixtures in the <code>testdata/</code> of their package with their YOW origin, so they can be compared with YOW's tests after a sync.</li>
+<li><strong>Commit.</strong> A sync lands as <code>chore(yow): sync with YourOwnWeigh &lt;short sha&gt;</code>. It contains <code>pkg/yow/</code> and <code>pkg/withings/</code> changes only, plus docs. A change outside them in such a commit is a sign the separation leaked.</li>
 </ol>
 <h2 id="17-review-of-this-plan-security-and-performance">17. Review of this plan: security and performance</h2>
 <p>This is a second look at sections 5 to 11 against our code. Each finding has been applied to the section named in the last column. The findings that changed the design are marked <strong>design</strong>.</p>
@@ -3180,7 +3183,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li><strong>Round-trip tests.</strong> Every sealed or plain value above is read back in a test (secret → login; reference → roster; candidates → page).</li>
 <li><strong>Key rotation.</strong> The main rekey, <code>db copy</code> and their tests include the sealed YOW values (section 21), and a mixed-key state (some rows on the previous key) still logs in and finds readings.</li>
-<li><strong>Grep test.</strong> No code in <code>pkg/yow</code> or the device features calls a hash on a value listed as &quot;read back&quot;.</li>
+<li><strong>Grep test.</strong> No code in <code>pkg/yow</code>, <code>pkg/withings</code> or the device features calls a hash on a value listed as &quot;read back&quot;.</li>
 <li><strong>ID stability.</strong> A golden-file test pins the <code>ExternalID</code> of sample groups, so a future refactor cannot change identities and duplicate readings.</li>
 <li><strong>Docs.</strong> <code>docs/admin/10-encryption-key.md</code> and <code>docs/developer/06-key-rotation-design.md</code> list the new label and index.</li>
 </ul>
@@ -3204,7 +3207,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><strong>Contracts are explicit and versioned</strong></td>
-<td><code>/internal/v1/yow/*</code> DTOs in <code>pkg/yow/scale/api</code> and <code>bridge/api</code>; <code>bodyapi</code> gets new scopes and one new operation (<code>MoveReading</code>); workers use <code>workerapi</code>. Changes are additive within <code>v1</code>. During a rolling update the gateway is one version behind at most (the &quot;same version&quot; rule of <code>deploy.instructions.md</code> applies to all containers).</td>
+<td><code>/internal/v1/yow/*</code> DTOs in <code>pkg/withings/api</code> and <code>bridge/api</code>; <code>bodyapi</code> gets new scopes and one new operation (<code>MoveReading</code>); workers use <code>workerapi</code>. Changes are additive within <code>v1</code>. During a rolling update the gateway is one version behind at most (the &quot;same version&quot; rule of <code>deploy.instructions.md</code> applies to all containers).</td>
 </tr>
 <tr>
 <td><strong>Stateless processes, shared state in DB or Valkey</strong></td>
@@ -3282,7 +3285,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p><strong>Modules with ports, so a split stays possible.</strong> Inside the api process, YOW is a module (<code>pkg/yow/...</code>), not scattered code. It depends on <strong>interfaces</strong> that our code implements, so it could later run as its own service, as the body service did:</p>
+<p><strong>Modules with ports, so a split stays possible.</strong> Inside the api process, YOW is a module (<code>pkg/yow/...</code> and <code>pkg/withings/...</code>), not scattered code. It depends on <strong>interfaces</strong> that our code implements, so it could later run as its own service, as the body service did:</p>
 <ul>
 <li><code>YOWStore</code> (its own tables);</li>
 <li><code>Members</code> (the roster of a device, from the generic device feature);</li>
@@ -3300,7 +3303,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Test, lint, coverage and validation runs always go to <code>haiku-triage</code></strong> (per-package coverage and merged coverage included), with the exact command. It returns only failures and uncovered lines. The main agent never runs them.</li>
 <li><strong>Uncovered branches and repetitive table tests</strong> go to <code>haiku-test-scaffold</code>, with the coverage report and an existing test to copy.</li>
 <li><strong>Mechanical changes</strong> (renames, adding the same mount call in several places) go to <code>haiku-bulk-edit</code>.</li>
-<li><strong>Implementation goes to <code>general-purpose</code> agents, one per independent package</strong>, with a prompt that holds: the step, the design sections, the files they own, the layer rules (section 16), &quot;no <code>yow:mirror</code> outside <code>pkg/yow</code>&quot;, &quot;100 % coverage for your packages&quot;, and &quot;do not commit&quot;. The main agent reviews the summary and runs <code>haiku-triage</code>, then commits.</li>
+<li><strong>Implementation goes to <code>general-purpose</code> agents, one per independent package</strong>, with a prompt that holds: the step, the design sections, the files they own, the layer rules (section 16), &quot;<code>yow:mirror</code> only on copies and direct translations of YOW code, inside <code>pkg/yow</code> and <code>pkg/withings</code>&quot;, &quot;100 % coverage for your packages&quot;, and &quot;do not commit&quot;. The main agent reviews the summary and runs <code>haiku-triage</code>, then commits.</li>
 <li><strong>Parallel only on disjoint files.</strong> The mount files and shared types (<code>pkg/models</code>, <code>bodyapi</code>, <code>workerapi</code>) are done first by one agent, then the packages that use them in parallel.</li>
 <li><strong>Docs</strong> are drafted by agents from the design document and the code <strong>after</strong> the code for that step exists. The main agent checks every command and flag in them against <code>cmd/</code> (golden rule 9). Plain pages (user guide, proxy recipes' text) can go to <code>haiku-docs</code>; pages that depend on behaviour are written by a <code>general-purpose</code> agent that reads the code, and are spot-checked.</li>
 <li><strong>YOW sources</strong> are read by <code>haiku-web</code> or a research agent, which return a short summary and quote the lines that matter. This includes the sync tool's per-symbol diffs.</li>
@@ -3324,12 +3327,12 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>2</td>
-<td>A: <code>sqlstore</code> migration-domain hook, <code>db migrate</code>, <code>db copy</code> and <code>db rekey</code> hooks; B: <code>pkg/yow/store</code> with its migrations and the Valkey variant; C: our device tables and store methods; D: body migration <code>00005</code>, <code>MoveScaleReading</code>, <code>ClaimUnattributed</code>, the purge, and the <code>bodyapi</code> device-bound tokens</td>
+<td>A: <code>sqlstore</code> migration-domain hook, <code>db migrate</code>, <code>db copy</code> and <code>db rekey</code> hooks; B: <code>pkg/withings/store</code> with its migrations and the Valkey variant; C: our device tables and store methods; D: body migration <code>00005</code>, <code>MoveScaleReading</code>, <code>ClaimUnattributed</code>, the purge, and the <code>bodyapi</code> device-bound tokens</td>
 <td><code>haiku-triage</code> on SQLite, the split mode and PostgreSQL</td>
 </tr>
 <tr>
 <td>3</td>
-<td>A: <code>scale/proto</code> (fuzz included); B: <code>pkg/gateway</code> skeleton and <code>scale/gateway</code>; C: <code>scale/backend</code> and the secret-scoped guard with exact mTLS roles; D: <code>tls-check</code>; E: Compose, <code>secrets init</code> and <code>yowlink</code></td>
+<td>A: <code>withings/proto</code> (fuzz included); B: <code>pkg/gateway</code> skeleton and <code>withings/gateway</code>; C: <code>withings/backend</code> and the secret-scoped guard with exact mTLS roles; D: <code>tls-check</code>; E: Compose, <code>secrets init</code> and <code>yowlink</code></td>
 <td>integrate the mount files; <code>haiku-triage</code>; security review</td>
 </tr>
 <tr>
@@ -3344,7 +3347,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>5</td>
-<td>A: <code>scale/capture</code> and its provider descriptor</td>
+<td>A: <code>withings/capture</code> and its provider descriptor</td>
 <td>triage</td>
 </tr>
 <tr>
@@ -3377,7 +3380,7 @@ bridge ─wss──────────────┤                   │
 <p><strong>21.4 Our hooks that YOW's tables need</strong> (generic, no &quot;yow&quot; in their names)</p>
 <ul>
 <li><strong>Migrations:</strong> <code>sqlstore.WithMigrationDomain(name, fs, versionTable)</code>. <code>dexafix db migrate</code> and <code>db status</code> handle every domain. The Down command is <code>dexafix db migrate down</code> and gets a <code>--domain</code> flag. The Down order is <strong>YOW before our device tables</strong>, because of the foreign keys, and <code>Migrate</code> applies the reverse.</li>
-<li><strong>Sealing:</strong> <code>pkg/yow/store</code> needs to seal and open values, but the cipher is unexported in <code>sqlstore</code>. A small generic <code>Sealer</code> interface (<code>Seal(ctx, context, plaintext)</code>, <code>Open(...)</code>) is exposed to registered domains.</li>
+<li><strong>Sealing:</strong> <code>pkg/withings/store</code> needs to seal and open values, but the cipher is unexported in <code>sqlstore</code>. A small generic <code>Sealer</code> interface (<code>Seal(ctx, context, plaintext)</code>, <code>Open(...)</code>) is exposed to registered domains.</li>
 <li><strong><code>db rekey</code> and <code>db copy</code>:</strong> a domain registers its <strong>sealed columns</strong> (<code>table</code>, <code>column</code>, <code>row context</code>), and <code>Rekey</code> and <code>Copy</code> process them. Tests cover <code>yow_scales.secret</code>, <code>yow_scales.captured</code>, <code>yow_slots.reference</code> and the sealed candidates.</li>
 <li><strong>Valkey:</strong> a generic accessor for the client, used by the YOW Valkey store.</li>
 <li><strong>Maintenance:</strong> the main backend's maintenance purges <code>relay_messages</code>, <code>yow_login_codes</code>, <code>yow_sessions</code>, expired invitations, <code>unattributed_refs</code> and calls the body purge.</li>
@@ -3395,7 +3398,7 @@ bridge ─wss──────────────┤                   │
 <li>the gateway appears in <code>dexafix info</code> and on the Admin workers page (through its heartbeat);</li>
 <li>an internal route for the YOW settings (<code>/internal/v1/admin/yow/settings</code>), and the settings are saved with the existing settings code;</li>
 <li>new audit action names: <code>device.invite</code>, <code>device.accept</code>, <code>device.leave</code>, <code>device.owner</code>, <code>device.move</code>, <code>device.claim</code>, <code>yow.enroll</code>, <code>yow.capture</code>, <code>yow.bridge.pair</code>, <code>yow.bridge.command</code>, <code>yow.scale.login_failed</code>, <code>yow.scale.upload</code>;</li>
-<li>the scoped instruction file <code>yow.instructions.md</code> covers <code>pkg/yow/**</code> and <code>pkg/gateway/**</code>, and has a row in the AGENTS.md table (<code>guidance_test.go</code> checks it).</li>
+<li>the scoped instruction file <code>yow.instructions.md</code> covers <code>pkg/yow/**</code>, <code>pkg/withings/**</code> and <code>pkg/gateway/**</code>, and has a row in the AGENTS.md table (<code>guidance_test.go</code> checks it).</li>
 </ul>
 <h3 id="217-cut-or-reduced-from-the-first-pr">21.7 Cut or reduced from the first PR</h3>
 <ul>
@@ -3511,7 +3514,7 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p><strong>How compatibility is checked:</strong></p>
 <ol>
-<li><strong>Recorded exchanges as golden tests.</strong> Request and reply pairs from YOW's own tests and tools (<code>YOW:server/ts/tests/*.test.ts</code>, <code>YOW:tools/capture_wbs13_http.py</code>, <code>YOW:tools/capture_ws30_http.py</code>, <code>YOW:contracts/withings/ws30-baseline.sanitized.json</code>) become fixtures in <code>pkg/yow/*/testdata/</code>. Our replies must equal the recorded ones for the same inputs (after removing the values that differ by design, such as session ids).</li>
+<li><strong>Recorded exchanges as golden tests.</strong> Request and reply pairs from YOW's own tests and tools (<code>YOW:server/ts/tests/*.test.ts</code>, <code>YOW:tools/capture_wbs13_http.py</code>, <code>YOW:tools/capture_ws30_http.py</code>, <code>YOW:contracts/withings/ws30-baseline.sanitized.json</code>) become fixtures in the <code>testdata/</code> of the packages of section 16. Our replies must equal the recorded ones for the same inputs (after removing the values that differ by design, such as session ids).</li>
 <li><strong>A differential run against YOW's own server.</strong> During development, YOW's Node server (<code>YOW:server/ts</code>, run from a separate directory, never inside the workspace) and DexaFix are given the same scripted scale session and the same scripted bridge session. A dev tool compares the status codes, headers and JSON bodies. Every difference is either fixed or listed here with the reason.</li>
 <li><strong>YOW's conformance tools</strong> against our YOW listener: <code>YOW:tools/check_worker_scale_api.py</code> for a scale session, and the bridge in <code>--simulate</code> mode for pairing and the wizard (<code>YOW:bridge/src/yow_bridge/simulation.py</code>, <code>YOW:tools/check_bridge_integration.mjs</code>).</li>
 <li><strong>A firmware-like client test.</strong> A small Go test client sends the scale's requests in the scale's style (HTTP/1.1, <strong>chunked request bodies, duplicate headers and trailers</strong> as the capture tools record them, small writes, TLS 1.2 with the allowed suite only) against the TLS listener.</li>
@@ -3521,7 +3524,7 @@ bridge ─wss──────────────┤                   │
 <p><strong>Rule:</strong> any change that makes us deviate from YOW's observable behaviour is listed in this section, with a setting to turn it off when it could keep a scale from working.</p>
 <h2 id="23-simulators-in-our-own-tests">23. Simulators in our own tests</h2>
 <p>YOW has a simulated bridge (<code>--simulate</code>, <code>YOW:bridge/src/yow_bridge/simulation.py</code>) that runs the whole setup without Bluetooth. We build the same for <strong>both</strong> YOW clients, in Go, and use them in every test level. Then the scale protocol and the bridge flow are tested end to end without hardware, in CI, on every commit.</p>
-<p><strong>The packages</strong> (test support, in <code>pkg/yow/yowtest/</code>):</p>
+<p><strong>The packages</strong> (test support, <code>pkg/withings/scalesim</code> and <code>pkg/yow/yowtest/bridgesim</code>):</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -3532,7 +3535,7 @@ bridge ─wss──────────────┤                   │
 </thead>
 <tbody>
 <tr>
-<td><code>pkg/yow/yowtest/scalesim</code></td>
+<td><code>pkg/withings/scalesim</code></td>
 <td>A scale, per model (WBS13, WBS05, WBS05S, WBS04, WBS06, WS‑30, WS‑50)</td>
 <td>Holds a MAC, secret, firmware version, host and transport. Plays the <strong>model's real call order</strong> (<code>/once</code>, <code>/session</code>, <code>/v2/event</code>, <code>/v2/summary</code>, <code>/measure</code>, <code>/v2/measure</code>, <code>/v2/screen</code>, <code>/v2/feature</code>, <code>/session delete</code>), with SHA‑256 or MD5 as the model needs. Uploads weigh-ins that the test scripts: a known user, an unsure user (none or several <code>userid</code>), a bad clock, a resend, a WBS13 weigh-in with impedance and phase. Reads the roster and the time from the reply and checks that it fits (for example that the recognition weight and <code>ctp</code> are present). <strong>Behaves like firmware</strong>: HTTP/1.1 only, no chunked responses, small writes, no HTTP/2, TLS 1.2 with the allowed suite only, no certificate check, a 4096-byte handshake limit, and retries after a failure</td>
 </tr>
@@ -3561,7 +3564,7 @@ bridge ─wss──────────────┤                   │
 </thead>
 <tbody>
 <tr>
-<td>Unit tests of <code>scale/backend</code> and <code>bridge/backend</code></td>
+<td>Unit tests of <code>withings/backend</code> and <code>bridge/backend</code></td>
 <td>the simulators drive the handlers directly</td>
 </tr>
 <tr>
@@ -3660,7 +3663,7 @@ bridge ─wss──────────────┤                   │
 </tbody>
 </table></div>
 <p><code>unattributed_refs</code>, <code>relay_messages</code>, <code>device_moves</code> and the body schema do not change.</p>
-<p>YOW schema, in <code>pkg/yow/store/migrations/*/00001_init.sql</code>:</p>
+<p>YOW schema, in <code>pkg/withings/store/migrations/*/00001_init.sql</code>:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -3683,7 +3686,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p><strong>Rules</strong></p>
+<p><strong>Rules:</strong></p>
 <ul>
 <li>A household has at most <strong>8 active members</strong> (<code>MaxHouseholdMembers</code>, replacing <code>MaxActiveDeviceMembers</code>) and 8 devices. Every member therefore fits on every scale, unless people captured from Withings take the places.</li>
 <li>The invitation, 30-day cooldown, pending limit, neutral reply and last-owner rules stay as in 6.5. The lock is on the household row.</li>
@@ -3956,7 +3959,7 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p><code>windowQuota</code> counts in memory per instance. The new daily limits use <code>AddAuditEventCapped</code> instead.</p>
 <h3 id="247-firmware-store">24.7 Firmware store</h3>
-<p><strong>Pins.</strong> <code>pkg/yow/common/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.</p>
+<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.</p>
 <p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
 <ul>
 <li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>

@@ -8,11 +8,11 @@ import (
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
-	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
-	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
 
 // StartYow runs the YOW gateway in this process (design section 16.3, mount file). The gateway calls

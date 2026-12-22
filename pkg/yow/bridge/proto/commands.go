@@ -62,6 +62,8 @@ var (
 )
 
 // commands holds the parameters of every command; a test keeps it equal to YOW's commands.json.
+//
+// yow:mirror contracts/bridge/v1/commands.json#commands
 var commands = map[string]map[string]param{
 	CmdDescribe: none,
 	CmdScanStart: {"model": {kind: "enum", required: true, enum: wireModels},
@@ -94,8 +96,6 @@ var commands = map[string]map[string]param{
 }
 
 // Commands lists the command names, sorted.
-//
-// yow:mirror server/ts/bridge.ts#BRIDGE_COMMANDS
 func Commands() []string {
 	out := make([]string, 0, len(commands))
 	for name := range commands {
@@ -122,8 +122,6 @@ func Private(name string) bool {
 
 // ValidateParameters checks the parameters object of a command against YOW's schema: no unknown
 // member, every required one, and each of the right type and range.
-//
-// yow:mirror contracts/bridge/v1/command.schema.json#parameters
 func ValidateParameters(name string, raw json.RawMessage) error {
 	rules, ok := commands[name]
 	if !ok {

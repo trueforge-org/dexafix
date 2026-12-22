@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 )
 
 // profile is what the probe of a model reports.

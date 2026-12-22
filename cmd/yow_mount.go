@@ -4,7 +4,7 @@ import (
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	"github.com/trueforge-org/dexafix/pkg/store/valkeystate"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 // Mount file for the YOW tables (design section 16.3): the main store registers the YOW migration

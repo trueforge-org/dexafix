@@ -29,11 +29,11 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	"github.com/trueforge-org/dexafix/pkg/store/valkeystate"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 // yowCert makes a self-signed certificate: kind is "p256", "p384" or "rsa"; names are its DNS names.

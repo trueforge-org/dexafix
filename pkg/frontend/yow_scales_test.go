@@ -16,7 +16,7 @@ import (
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 const scaleRecord = `{"format":"YOW-BLE-device-v1","model":"WBS13","name":"Body Smart","mac":"02:00:00:00:00:21","session_secret":"0123456789abcdef",

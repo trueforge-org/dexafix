@@ -20,8 +20,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 	"github.com/trueforge-org/dexafix/pkg/shared/inproc"
 	"github.com/trueforge-org/dexafix/pkg/store"
-	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
-	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 // The tests of the owners and members of a shared device (design section 14, "owners"). They run

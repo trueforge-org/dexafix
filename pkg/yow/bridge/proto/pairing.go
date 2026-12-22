@@ -92,8 +92,6 @@ func NewToken() string {
 }
 
 // Hash is the form in which a token or credential is stored.
-//
-// yow:mirror server/ts/bridge.ts#bridgeHash
 func Hash(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
@@ -108,8 +106,6 @@ func DeriveCredential(token, attemptID string) string {
 }
 
 // BearerCredential takes the credential from the Authorization header.
-//
-// yow:mirror server/ts/bridge.ts#helperAuthorized
 func BearerCredential(header string) (string, bool) {
 	s, ok := strings.CutPrefix(header, "Bearer ")
 	if !ok || !ValidToken(s) {

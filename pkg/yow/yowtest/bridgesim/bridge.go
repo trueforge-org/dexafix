@@ -25,7 +25,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 )
 
 // maxMessage is the biggest message the bridge reads.

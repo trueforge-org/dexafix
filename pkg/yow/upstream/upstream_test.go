@@ -136,10 +136,10 @@ func receiverName(e ast.Expr) string {
 	return ""
 }
 
-func TestTheMirrorMapAgreesWithTheCommentsUnderPkgYOW(t *testing.T) {
+func TestTheMirrorMapAgreesWithTheCommentsUnderPkgYOWAndPkgWithings(t *testing.T) {
 	root := repoRoot(t)
 	found := map[string]string{}
-	err := filepath.WalkDir(filepath.Join(root, "pkg", "yow"), func(path string, d fs.DirEntry, err error) error {
+	walk := func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -190,9 +190,11 @@ func TestTheMirrorMapAgreesWithTheCommentsUnderPkgYOW(t *testing.T) {
 			}
 		}
 		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	}
+	for _, tree := range []string{"yow", "withings"} {
+		if err := filepath.WalkDir(filepath.Join(root, "pkg", tree), walk); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for key, target := range found {
 		if Mirror[key] != target {
@@ -222,9 +224,9 @@ func genName(d *ast.GenDecl) string {
 	return ""
 }
 
-func TestNoMirrorCommentAppearsOutsidePkgYOW(t *testing.T) {
+func TestNoMirrorCommentAppearsOutsidePkgYOWAndPkgWithings(t *testing.T) {
 	root := repoRoot(t)
-	yow := filepath.Join(root, "pkg", "yow")
+	yow, withings := filepath.Join(root, "pkg", "yow"), filepath.Join(root, "pkg", "withings")
 	parsed := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -235,7 +237,7 @@ func TestNoMirrorCommentAppearsOutsidePkgYOW(t *testing.T) {
 			case ".git", "node_modules", "vendor", "testdata":
 				return fs.SkipDir
 			}
-			if path == yow {
+			if path == yow || path == withings {
 				return fs.SkipDir
 			}
 			return nil
@@ -250,7 +252,7 @@ func TestNoMirrorCommentAppearsOutsidePkgYOW(t *testing.T) {
 		parsed++
 		for _, g := range file.Comments {
 			if len(mirrorLines(g)) > 0 {
-				t.Errorf("%s carries a yow:mirror comment outside pkg/yow", path)
+				t.Errorf("%s carries a yow:mirror comment outside pkg/yow and pkg/withings", path)
 			}
 		}
 		return nil
@@ -266,5 +268,24 @@ func TestNoMirrorCommentAppearsOutsidePkgYOW(t *testing.T) {
 func TestRepoRootFindsGoMod(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repoRoot(t), "go.mod")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The binary holds translated YOW code, so its notice ships with the image and the release archives.
+func TestTheNoticeShipsWithTheBinary(t *testing.T) {
+	root := repoRoot(t)
+	for file, want := range map[string]string{
+		"THIRD_PARTY_NOTICES": License(),
+		"Dockerfile.ci":       "\nCOPY THIRD_PARTY_NOTICES /THIRD_PARTY_NOTICES\n",
+		".dockerignore":       "\n!THIRD_PARTY_NOTICES\n",
+		".goreleaser.yaml":    "\n      - THIRD_PARTY_NOTICES\n",
+	} {
+		b, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s does not carry the notice", file)
+		}
 	}
 }

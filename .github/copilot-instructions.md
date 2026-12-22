@@ -13,6 +13,7 @@ DexaFix is one Go binary that corrects smart-scale readings with DEXA scans. It 
 - `pkg/shared`: what they need in common (`apiclient` is the web/api contract, `workerapi` the api/worker contract, `bodyapi` the api/body contract, `edge`, `mtls`, small helpers).
 - `pkg/store`: the `Store` interface and the SQL implementation for SQLite and PostgreSQL.
 - `pkg/app`, `cmd`: the single-process mode and the command line.
+- `pkg/yow` (YourOwnWeigh: bridge, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files import them; `// yow:mirror` marks copies and direct translations of YOW code only.
 
 ## Body composition: three separate topics
 
