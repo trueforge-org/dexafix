@@ -178,3 +178,32 @@ func TestTheUpgradeWriterReportsAConnectionThatIsGone(t *testing.T) {
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestTurningTheGatewayOffClosesItsSockets(t *testing.T) {
+	g, addr := upgradeRig(t, Options{}, takeover(true), Settings{Enabled: true})
+	status, _, br := ask(t, addr, "/ws")
+	if !strings.Contains(status, "101") {
+		t.Fatal(status)
+	}
+	for line := "x"; strings.TrimSpace(line) != ""; {
+		line, _ = br.ReadString('\n')
+	}
+	g.Apply(Settings{Enabled: true}) // still on: nothing happens
+	g.mu.Lock()
+	n := len(g.upgraded)
+	g.mu.Unlock()
+	if n != 1 {
+		t.Fatal(n)
+	}
+	g.Apply(Settings{})
+	if _, err := br.ReadByte(); err != io.EOF {
+		t.Fatal("not closed:", err)
+	}
+	// An upgrade that was checked just before gets no place.
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	if g.admitSocket("k", a) {
+		t.Fatal("admitted while off")
+	}
+}

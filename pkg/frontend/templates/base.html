@@ -36,6 +36,7 @@
         <a href="/u/{{.User.ID}}/scales"{{if eq .Tab "scales"}} class="active" aria-current="page"{{end}}>Scales</a>
         {{if .User.WithingsVerbose}}<a href="/u/{{.User.ID}}/withings-details"{{if eq .Tab "withings-details"}} class="active" aria-current="page"{{end}}>Withings details</a>{{end}}
         {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="page"{{end}}>Admin</a>
+        <a href="/admin/scales/setup"{{if eq .Tab "scale-setup"}} class="active" aria-current="page"{{end}}>Scale setup</a>
         <a href="/admin/withings-model"{{if eq .Tab "withings-model"}} class="active" aria-current="page"{{end}}>Withings model</a>{{end}}
         <form method="post" action="/logout"><button type="submit">Sign out</button></form>
       </div>

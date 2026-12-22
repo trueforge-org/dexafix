@@ -297,14 +297,18 @@ func TestBridgesCredentialsAndTheRunLease(t *testing.T) {
 	if err := y.AcquireRun(ctx, "h1", "runB", t0.Add(2*time.Minute), t0.Add(3*time.Minute)); err != nil {
 		t.Fatalf("after expiry: %v", err)
 	}
-	if err := y.ReleaseRun(ctx, "h1", "runA"); err != nil { // not the holder: no change
-		t.Fatal(err)
+	if ok, err := y.ReleaseRun(ctx, "h1", "runA", t0.Add(time.Hour)); ok || err != nil { // not the holder: no change
+		t.Fatal(ok, err)
 	}
 	if err := y.AcquireRun(ctx, "h1", "runC", t0.Add(2*time.Minute), t0.Add(3*time.Minute)); !errors.Is(err, ErrLeaseHeld) {
 		t.Fatalf("still held: %v", err)
 	}
-	if err := y.ReleaseRun(ctx, "h1", "runB"); err != nil {
-		t.Fatal(err)
+	// A lease renewed since it was last set belongs to whoever renewed it.
+	if ok, err := y.ReleaseRun(ctx, "h1", "runB", t0.Add(3*time.Minute-time.Second)); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := y.ReleaseRun(ctx, "h1", "runB", t0.Add(3*time.Minute)); !ok || err != nil {
+		t.Fatal(ok, err)
 	}
 	if err := y.AcquireRun(ctx, "h1", "runC", t0.Add(2*time.Minute), t0.Add(3*time.Minute)); err != nil {
 		t.Fatalf("after release: %v", err)

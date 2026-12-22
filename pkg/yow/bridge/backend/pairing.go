@@ -29,7 +29,7 @@ type Store interface {
 	ListBridges(ctx context.Context) ([]yowstore.Bridge, error)
 	RevokeBridge(ctx context.Context, helperID string) error
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error
-	ReleaseRun(ctx context.Context, helperID, runID string) error
+	ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error)
 }
 
 // The refusals of the pairing.

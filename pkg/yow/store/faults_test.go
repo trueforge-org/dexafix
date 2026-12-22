@@ -41,7 +41,7 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_bridges", "list bridges", func(y *SQL) error { _, err := y.ListBridges(ctx); return err }},
 		{"yow_bridges", "revoke", func(y *SQL) error { return y.RevokeBridge(ctx, "h") }},
 		{"yow_bridges", "acquire", func(y *SQL) error { return y.AcquireRun(ctx, "h", "r", t0, later) }},
-		{"yow_bridges", "release", func(y *SQL) error { return y.ReleaseRun(ctx, "h", "r") }},
+		{"yow_bridges", "release", func(y *SQL) error { _, err := y.ReleaseRun(ctx, "h", "r", later); return err }},
 		{"yow_login_codes", "issue", func(y *SQL) error { return y.IssueCode(ctx, "a", "c", t0, ttl, 5) }},
 		{"yow_login_codes", "live", func(y *SQL) error { _, err := y.LiveCodes(ctx, t0, ttl); return err }},
 		{"yow_login_codes", "consume", func(y *SQL) error { return y.ConsumeCode(ctx, "c", t0, ttl) }},

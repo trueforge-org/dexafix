@@ -5,12 +5,15 @@
 package socketproxy
 
 import (
+	"bufio"
 	"crypto/tls"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog/log"
 )
@@ -84,7 +87,7 @@ func Handler(o Options) http.Handler {
 			o.Direct.ServeHTTP(w, out)
 		})
 	}
-	return &httputil.ReverseProxy{
+	proxy := &httputil.ReverseProxy{
 		Transport: HTTP1(o.Transport),
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(o.Base)
@@ -95,4 +98,31 @@ func Handler(o Options) http.Handler {
 			http.Error(w, "the backend is not available", http.StatusBadGateway)
 		},
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { proxy.ServeHTTP(closing{w}, r) })
+}
+
+// writeTimeout bounds one write to the peer of a proxied socket; tests shorten it.
+var writeTimeout = 30 * time.Second
+
+// closing hands out a connection that cannot be half closed: when the api ends the socket, the proxy
+// then closes the peer's connection instead of waiting for a peer that may never close it.
+type closing struct{ http.ResponseWriter }
+
+// Unwrap lets http.ResponseController reach the rest of the writer.
+func (c closing) Unwrap() http.ResponseWriter { return c.ResponseWriter }
+
+func (c closing) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(c.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	return deadlined{conn}, rw, nil
+}
+
+// deadlined is a connection without CloseWrite whose writes to a peer that reads nothing end.
+type deadlined struct{ net.Conn }
+
+func (d deadlined) Write(p []byte) (int, error) {
+	_ = d.SetWriteDeadline(time.Now().Add(writeTimeout)) // a failure shows at the write
+	return d.Conn.Write(p)
 }

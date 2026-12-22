@@ -135,6 +135,7 @@ type Gateway struct {
 	conns     map[net.Conn]bool
 	sockets   int
 	sockAddr  map[string]int
+	upgraded  map[net.Conn]bool // closed when the gateway is turned off
 	closed    bool
 }
 
@@ -171,7 +172,7 @@ func New(o Options) *Gateway {
 		o.ReadyAge = 2 * time.Minute
 	}
 	g := &Gateway{o: o, limiter: &edge.Limiter{Rate: o.Rate, Burst: o.Burst},
-		perAddr: map[string]int{}, sockAddr: map[string]int{}, listeners: map[net.Listener]bool{}, conns: map[net.Conn]bool{}}
+		perAddr: map[string]int{}, sockAddr: map[string]int{}, listeners: map[net.Listener]bool{}, conns: map[net.Conn]bool{}, upgraded: map[net.Conn]bool{}}
 	g.tlsCfg = TLSConfig(func() *tls.Certificate {
 		if s := g.settings.Load(); s != nil {
 			return s.Cert
@@ -207,10 +208,18 @@ func TLSConfig(cert func() *tls.Certificate) *tls.Config {
 	}
 }
 
-// Apply swaps the settings in; requests already running keep the ones they started with.
+// Apply swaps the settings in; requests already running keep the ones they started with. Settings
+// that turn the gateway off close the upgraded connections.
 func (g *Gateway) Apply(s Settings) {
 	g.settings.Store(&s)
 	g.applied.Store(time.Now().UnixNano())
+	if !s.Enabled {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		for c := range g.upgraded {
+			c.Close()
+		}
+	}
 }
 
 // Ready says whether settings were applied lately, for the health check.
@@ -435,9 +444,12 @@ func (g *Gateway) upgrade(req *http.Request, raw net.Conn) (http.Handler, *Reply
 func (g *Gateway) admitSocket(key string, c net.Conn) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.sockets >= g.o.MaxSockets || g.sockAddr[key] >= g.o.MaxSockPerAddr || g.closed {
+	// Settings are read again under the lock: Apply may have turned the gateway off since the upgrade
+	// was checked.
+	if g.sockets >= g.o.MaxSockets || g.sockAddr[key] >= g.o.MaxSockPerAddr || g.closed || !g.settings.Load().Enabled {
 		return false
 	}
+	g.upgraded[c] = true
 	g.sockets++
 	g.sockAddr[key]++
 	g.total--
@@ -451,6 +463,7 @@ func (g *Gateway) releaseSocket(key string, c net.Conn) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	delete(g.conns, c)
+	delete(g.upgraded, c)
 	g.sockets--
 	if g.sockAddr[key]--; g.sockAddr[key] <= 0 {
 		delete(g.sockAddr, key)

@@ -25,6 +25,8 @@ const (
 	dirDown      = "down" // to the instance that has the bridge
 	dirUp        = "up"   // to the instances that have panels
 	relayBatch   = 64
+	// relayCap is how far back the rows of one direction are kept; older ones are trimmed.
+	relayCap = 256
 )
 
 // The types of a message to the instance of the bridge.
@@ -45,11 +47,45 @@ type relayRecord struct {
 }
 
 func (b *Broker) publish(ctx context.Context, direction string, r relayRecord) error {
+	_, err := b.publishID(ctx, direction, r)
+	return err
+}
+
+// publishID adds a row and trims those of the direction that fell too far behind.
+func (b *Broker) publishID(ctx context.Context, direction string, r relayRecord) (int64, error) {
 	r.Origin = b.instance
 	b.pubMu.Lock()
 	defer b.pubMu.Unlock()
-	_, err := b.cfg.Relay.AppendRelayMessage(ctx, relayChannel, direction, string(marshal(r)))
-	return err
+	id, err := b.cfg.Relay.AppendRelayMessage(ctx, relayChannel, direction, string(marshal(r)))
+	if err == nil && id > relayCap {
+		if _, err := b.cfg.Relay.DeleteRelayMessages(ctx, relayChannel, direction, id-relayCap); err != nil {
+			log.Debug().Err(err).Msg("could not trim the relay")
+		}
+	}
+	return id, err
+}
+
+// expireRelayed removes a relayed command that nobody took: it may hold a Wi-Fi password, and a
+// late one must not run.
+func (b *Broker) expireRelayed(id int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return
+	}
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		select {
+		case <-time.After(b.t.Stale):
+		case <-b.ctx.Done(): // a server that stops leaves nothing behind
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(b.ctx), writeTimeout)
+		defer cancel()
+		if err := b.cfg.Relay.DeleteRelayMessage(ctx, id); err != nil {
+			log.Warn().Err(err).Msg("could not remove a relay message")
+		}
+	}()
 }
 
 // dropCommands discards what waits for the bridge.
@@ -140,6 +176,7 @@ func (b *Broker) readDown(h *helperConn) {
 		}
 		switch r.Type {
 		case relayCommand:
+			b.heard() // it came from a panel there
 			c, err := bridgeproto.ParseCommand(r.Message)
 			if err == nil {
 				err = b.dispatch(h, r.Actor, c)
@@ -150,9 +187,7 @@ func (b *Broker) readDown(h *helperConn) {
 			}
 			b.touch()
 		case relaySync:
-			b.mu.Lock()
-			b.remote = time.Now().Add(3 * b.t.Sync)
-			b.mu.Unlock()
+			b.heard()
 			b.toPanels("", b.connection(bridgeproto.UIConnection, ""))
 			b.touch()
 		case relayRevoke:
@@ -189,6 +224,10 @@ func (b *Broker) readUp() {
 	for i, r := range records {
 		b.mu.Lock()
 		b.cursor = msgs[i].ID
+		// The bridge moved to another instance, which does not know of the panels here yet.
+		if r.Origin != "" && r.Origin != b.instance && r.Origin != b.origin {
+			b.origin, b.synced = r.Origin, time.Time{}
+		}
 		targets := []*uiConn{}
 		for id, u := range b.uis {
 			if r.To == "" || r.To == id {

@@ -43,7 +43,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>The detailed design of households and the firmware store (data model, permissions, routes, threats and order of work) is added here as its own section before it is built.</p>
+<p>The detailed design of households and the firmware store is <a href="#24-households-and-the-firmware-store">section 24</a>.</p>
 <h2 id="progress">Progress</h2>
 <div class="scroll"><table>
 <thead>
@@ -3611,3 +3611,594 @@ bridge ─wss──────────────┤                   │
 <p><strong>Server settings</strong> for the YOW listeners: HTTP/1.1 only (no h2c, no h2 and no HTTP/3; the TLS listener offers only the ALPN <code>http/1.1</code>), a read timeout and header timeout that leave room for a slow scale, and no <code>Server</code> header added by us.</p>
 <p><strong>Requests</strong> from real scales are untidy (<code>YOW:tools/capture_wbs13_http.py</code> saves &quot;chunk framing, duplicate headers and trailers&quot;). The listener accepts chunked request bodies, duplicate headers and trailers, rejects an ambiguous <code>Transfer-Encoding</code> plus <code>Content-Length</code> as YOW's tools do, and has the 128 KiB cap. Go's <code>net/http</code> is stricter than a tolerant parser in a few cases, so the <strong>recorded raw requests</strong> from YOW's capture fixtures and tests are replayed byte for byte against the listener in a test.</p>
 <p><strong>Header order.</strong> Go writes response headers in sorted order, and YOW's tools write <code>Date, Content-Type, Content-Length, Cache-Control, Connection</code>. A scale is unlikely to care, but it is not proven. The differential run (section 22, item 2) compares the <strong>raw bytes</strong> of both servers. If a real scale needs the exact order, the YOW listener writes the response bytes itself (a small writer over the hijacked connection with its own keep-alive loop) behind the same interface, and this section is updated.</p>
+<h2 id="24-households-and-the-firmware-store">24. Households and the firmware store</h2>
+<p>This section takes precedence over 6.5 (owners per scale), 7.1, 7.3 and 7.5 (one bridge, admin only), S7 in 17.1, <code>yow-firmware</code> in 9 and 21.7, and the firmware row in 18.</p>
+<h3 id="241-decisions">24.1 Decisions</h3>
+<ul>
+<li>A <strong>household</strong> is a group of users with <strong>owners</strong> and <strong>members</strong> who share devices. A device belongs to at most one household.</li>
+<li>Every household owner can register devices with their own bridge, and several owners can do so at the same time. The Python bridge is unchanged.</li>
+<li>An admin setting says who may create a household: administrators only (default) or any user.</li>
+<li>Risky owner actions need the password again, plus the second factor for a user who has one. Nobody is forced to turn 2FA on.</li>
+<li>Optionally, firmware goes through our server and is kept for a set time, both stock and patched.</li>
+</ul>
+<h3 id="242-data-model">24.2 Data model</h3>
+<p>Main schema, in <code>00014_shared_devices.sql</code> (SQLite and PostgreSQL):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Columns</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>households</code></td>
+<td><code>id</code>, <code>name</code>, <code>created_by</code> (plain number), <code>created_at</code>, <code>updated_at</code></td>
+<td>the name is plain, like a device label</td>
+</tr>
+<tr>
+<td><code>household_members</code></td>
+<td><code>household_id</code> and <code>user_id</code> (pk, both cascade), <code>owner</code>, <code>state</code> (<code>pending</code>, <code>active</code>, <code>declined</code>), <code>invited_by</code>, <code>invited_at</code>, <code>accepted_at</code>; index on <code>user_id</code></td>
+<td>the rules of <code>device_members</code>, moved up one level</td>
+</tr>
+<tr>
+<td><code>shared_devices</code></td>
+<td>plus <code>household_id NULL REFERENCES households(id) ON DELETE SET NULL</code>, indexed</td>
+<td>NULL is an unbound device: no members, no slots</td>
+</tr>
+<tr>
+<td><code>device_notices</code></td>
+<td><code>device_id</code> becomes nullable; plus <code>household_id NULL</code> (cascade)</td>
+<td>an invitation or a removed scale has no device</td>
+</tr>
+<tr>
+<td><code>device_members</code></td>
+<td><strong>removed</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>unattributed_refs</code>, <code>relay_messages</code>, <code>device_moves</code> and the body schema do not change.</p>
+<p>YOW schema, in <code>pkg/yow/store/migrations/*/00001_init.sql</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>yow_bridges</code></td>
+<td>plus <code>user_id</code>, <code>household_id</code>, <code>created_at</code>; partial unique index on <code>user_id</code> where not revoked</td>
+</tr>
+<tr>
+<td><code>yow_bridge_invitations</code></td>
+<td>plus <code>user_id</code>, <code>household_id</code></td>
+</tr>
+<tr>
+<td><code>yow_firmware</code></td>
+<td>new, see 24.7</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rules</strong></p>
+<ul>
+<li>A household has at most <strong>8 active members</strong> (<code>MaxHouseholdMembers</code>, replacing <code>MaxActiveDeviceMembers</code>) and 8 devices. Every member therefore fits on every scale, unless people captured from Withings take the places.</li>
+<li>The invitation, 30-day cooldown, pending limit, neutral reply and last-owner rules stay as in 6.5. The lock is on the household row.</li>
+<li><strong>Consent is for the household</strong>: all its scales, now and later. The invitation says that:
+<ul>
+<li>owners see and can move readings taken on its scales;</li>
+<li>the member's name, height, age, sex and latest weight are sent to those scales;</li>
+<li>an owner who set up a scale could technically read that list.</li>
+</ul>
+</li>
+<li><strong>Slots</strong> (<code>yow_slots</code>) stay per scale. Joining adds a slot on every scale of the household. Binding a scale adds a slot for every active member. Leaving removes them all. A slot user must be an active household member, so the slot editor no longer creates members.</li>
+<li><strong>Moves and assignments</strong> work as before. &quot;Active member of the scale&quot; now means active member of the scale's household, checked before each reading. Moves stay within one device, not between two scales of a household.</li>
+<li><strong>A bound device never changes household.</strong> To move it, remove it and enrol it again, which gives a new device id. The new household can then never reach old readings, moves or waiting weigh-ins. An admin can bind an unbound device.</li>
+<li><strong>Removing a scale</strong> (owner or admin) works as <code>yowAdminDelete</code> does today: unassigned weigh-ins go, readings stay with their people.</li>
+<li><strong>Deleting a household</strong> first removes its scales in that way.</li>
+<li><strong>The last owner</strong> cannot leave while there are other members. An owner who is alone deletes the household instead.</li>
+<li><strong>Deleting a user</strong> who was the last owner leaves the household without one. Nobody is promoted automatically, because ownership gives access to body data; the Admin page flags it. If nobody is left, the household is removed and its scales become unbound and disabled.</li>
+</ul>
+<h3 id="243-who-may-do-what">24.3 Who may do what</h3>
+<p>&quot;Step-up&quot; is the password again (<code>checkReauth</code>), plus a recent code when the user has a second factor.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Admin</th>
+<th>Owner</th>
+<th>Member</th>
+<th>Other user</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create a household</td>
+<td>yes</td>
+<td>setting</td>
+<td>setting</td>
+<td>setting</td>
+</tr>
+<tr>
+<td>Rename, invite, remove a member</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Give or take the owner role, delete the household</td>
+<td>step-up</td>
+<td>step-up</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Accept, decline, leave</td>
+<td>own</td>
+<td>own</td>
+<td>own</td>
+<td>own invitation</td>
+</tr>
+<tr>
+<td>Edit a scale's label, time zone, slots; switch it off</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>See readings taken on a scale</td>
+<td>only as an owner</td>
+<td>yes</td>
+<td>own</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Move readings</td>
+<td>only as an owner</td>
+<td>step-up</td>
+<td>send back own</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Pair a bridge for a household</td>
+<td>step-up</td>
+<td>step-up, own household</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Flash, set server, enrol</td>
+<td>step-up</td>
+<td>step-up</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Flash an unknown image, upload an image, reveal the secret</td>
+<td>step-up</td>
+<td><strong>no</strong></td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Remove a scale</td>
+<td>step-up</td>
+<td>step-up</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Recapture</td>
+<td>yes</td>
+<td>yes, limited</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Bind an unbound scale, list and revoke any bridge</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Firmware list, download, fetch, delete</td>
+<td>step-up</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+</tbody>
+</table></div>
+<p>A creator who is not an administrator becomes the first owner. An administrator may name another first owner, who is added directly, told by a notice and audited.</p>
+<p><code>needsAdminStepUp</code> and its cookie become generic (<code>needsSecondFactor</code>). Owner routes that need step-up use a guard that answers <code>CodeStepUp</code>, and the frontend shows the existing code page. The code is asked once per window, the password at each risky command.</p>
+<h3 id="244-one-bridge-per-owner">24.4 One bridge per owner</h3>
+<ul>
+<li><strong>Pairing.</strong> An invitation is made by a user for one household and stores both ids. A new invitation ends only that user's earlier ones. The exchange copies the ids to the bridge row and revokes only that user's earlier pairing, in one transaction. &quot;Another bridge is live&quot; (409) now means another live bridge of the <strong>same user</strong>.</li>
+<li><strong>Broker.</strong> <code>Broker</code> keeps the shared parts (store, relay, clocks). Everything now single moves to a <code>line</code> per <code>helper_id</code>: socket, snapshot, run, pending commands, wanted enrolments, relay cursor and pace. A panel belongs to a user and is attached to that user's line.</li>
+<li><strong>Relay.</strong> The channel is <code>yow-bridge:&lt;helper_id&gt;</code>. Trimming is by age or by count <strong>within the channel</strong>, not by <code>id - 256</code>, because ids are shared by all channels.</li>
+<li><strong>Isolation.</strong> An event goes only to panels of the user who paired that bridge. Snapshots and operations are broadcast per line, never to all panels. A command is accepted only when <code>Actor.UserID</code> is the bridge's user, checked when it is posted and again on the instance that holds the bridge. Administrators see that a bridge exists (user, household, last ping) and can revoke it, but do not see its events.</li>
+<li><strong>Loss of rights.</strong> On every ping (10 s) and every panel recheck (30 s) the api asks whether the user is still an active owner of the household, or an administrator, and whether YOW is on. If not, the pairing is revoked and both sockets close. Demoting, removing or deleting a user revokes at once.</li>
+<li><strong>Command list per role.</strong> Owners may not send <code>device.reveal_secret</code> or <code>artifact.*</code>, or use <code>FLASH UNKNOWN</code>. Their <code>firmware.install</code> must name a hash pinned as a patched release, and their <code>device.set_server</code> host must be that of the YOW public origin. These rules protect honest owners from mistakes: an owner with their own computer can do anything to their own scale.</li>
+<li><strong>Limits:</strong></li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bridge sockets per user</td>
+<td>2 (one plus a reconnect)</td>
+</tr>
+<tr>
+<td>Bridge sockets per instance</td>
+<td>32</td>
+</tr>
+<tr>
+<td>Panels</td>
+<td>4 per user, 128 per instance</td>
+</tr>
+<tr>
+<td>Commands</td>
+<td>20/s per bridge</td>
+</tr>
+<tr>
+<td>Events</td>
+<td>100/s per bridge, as today</td>
+</tr>
+<tr>
+<td>Invitations</td>
+<td>10 per user per day</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="245-enrolment-and-scale-takeover">24.5 Enrolment and scale takeover</h3>
+<p>The household comes from the <strong>bridge row</strong>, never from the browser or the bridge's message. The api checks again at that moment that the user is an owner. It accepts a record only as the reply to that user's own pending <code>device.enroll</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>The record's MAC is</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>unknown</td>
+<td>a new device bound to the household</td>
+</tr>
+<tr>
+<td>on a scale of the same household</td>
+<td>secret and versions are updated</td>
+</tr>
+<tr>
+<td>on a scale of another household</td>
+<td><strong>refused</strong>; nothing is written; its owners get a notice, at most one a day</td>
+</tr>
+<tr>
+<td>on an unbound scale</td>
+<td>refused for an owner; an administrator may continue</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>A MAC is broadcast over Bluetooth and a record can be forged, so knowing it proves nothing. Without this rule, enrolling a neighbour's MAC would replace the scale's secret.</li>
+<li>The refusal says only &quot;This scale is already registered on this server. Ask its owner or an administrator to remove it first.&quot;</li>
+<li>The unique MAC closes the race between two enrolments: <code>ErrDeviceMismatch</code> becomes the same refusal, and the empty device is removed.</li>
+<li>A forged record can also <strong>reserve</strong> somebody's MAC. An administrator removes such a scale.</li>
+<li>Limits per user per day: 5 new scales and 20 enrolment attempts.</li>
+<li>Pasting a record stays administrator only.</li>
+</ul>
+<h3 id="246-new-threats">24.6 New threats</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Threat</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1</td>
+<td>An owner logs in to the gateway as the scale with its secret: reads the roster, uploads readings</td>
+<td>Accepted inside a household and stated in the consent text. The secret opens that scale only. A removed owner still knows it and it cannot be changed, so the docs say to remove the scale if that person is not trusted</td>
+</tr>
+<tr>
+<td>H2</td>
+<td>A hostile bridge sends forged events</td>
+<td>Allow-list (21.2), per-line isolation, socket limits, <code>textContent</code> in the page</td>
+</tr>
+<tr>
+<td>H3</td>
+<td>A stolen owner session flashes or re-points a scale</td>
+<td>Step-up on pairing and on each risky command; audit; notice to the household's other owners</td>
+</tr>
+<tr>
+<td>H4</td>
+<td>Non-admins make our worker call Withings with forged records</td>
+<td>Captures: 1 per scale per 10 minutes, 3 per household per day, 20 per server per day for non-admins, all in the database</td>
+</tr>
+<tr>
+<td>H5</td>
+<td>A second-hand scale brings the previous owner's people from Withings</td>
+<td>Owners see only how many places are taken, never names or values</td>
+</tr>
+<tr>
+<td>H6</td>
+<td>An owner fills the server with scales or weigh-ins</td>
+<td>8 devices per household, plus S8 per scale. Gateway traffic keeps its own admission class</td>
+</tr>
+<tr>
+<td>H7</td>
+<td>A bridge plants a bad image in the shared store</td>
+<td>Only bytes whose SHA-256 is pinned are stored from a bridge</td>
+</tr>
+<tr>
+<td>H8</td>
+<td>The firmware worker is used to reach other addresses</td>
+<td>Host allow-list, <code>netguard</code>, no redirects, size cap, administrators only</td>
+</tr>
+<tr>
+<td>H9</td>
+<td>Household invitations are used for spam or to find accounts</td>
+<td>The neutral reply and 10 per user per day, now counted across all households</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>windowQuota</code> counts in memory per instance. The new daily limits use <code>AddAuditEventCapped</code> instead.</p>
+<h3 id="247-firmware-store">24.7 Firmware store</h3>
+<p><strong>Pins.</strong> <code>pkg/yow/common/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.</p>
+<p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
+<ul>
+<li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>
+<li><strong>Not sealed.</strong> Firmware is public vendor code, not personal data. The hash is checked on every read.</li>
+<li><strong>Limits.</strong> 2 MiB for an image a bridge can take, 4 MiB for one that is only stored, 64 images and 64 MiB in all. A full store refuses; it never deletes silently.</li>
+<li><strong>Retention.</strong> Maintenance deletes images whose <code>stored_at</code> is older than the setting; 0 keeps them. Storing the same image again renews the date.</li>
+</ul>
+<p><strong>Set-up flow with the store on.</strong> The browser still sends <code>firmware.generate</code>. The instance that holds the bridge decides:</p>
+<ol>
+<li><strong>The pinned patched image is stored:</strong> the api sends it with <code>artifact.begin</code>, <code>artifact.chunk</code> (32 KiB) and <code>artifact.finish</code>, then answers the panel as if <code>firmware.generate</code> had succeeded. The bridge downloads nothing from Withings.</li>
+<li><strong>It is not stored:</strong> the command goes to the bridge, which downloads and patches with its own recipe. When the result names a pinned hash, the api reads the image with <code>artifact.read</code>, checks size and hash, stores it, and only then passes the result on. The panel shows &quot;Saving a copy&quot;. If the copy fails or takes over 60 s, the result is passed on anyway.</li>
+<li>In both cases a <code>yow.firmware</code> job is queued when the pinned <strong>stock</strong> image is missing.</li>
+</ol>
+<ul>
+<li>The first patched image of a model and release therefore always comes from a bridge that can reach Withings.</li>
+<li>The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (<code>srv-…</code>), which never reaches a panel or the relay.</li>
+<li>An image whose hash is not pinned is flashed as before, but not stored.</li>
+<li>With the store off, everything works as today.</li>
+</ul>
+<p><strong>Worker provider <code>yow-firmware</code>, kind <code>yow.firmware</code></strong> (<code>pkg/yow/bridge/firmware</code>). The image returns in the job result as base64, well inside the 64 MiB worker body limit, so no chunk API is needed. It is written to <code>yow_firmware</code>; the stored job result holds only hash and size.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Input</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pinned</code></td>
+<td>model</td>
+<td>the pinned URL, size and SHA-256</td>
+</tr>
+<tr>
+<td><code>lookup</code></td>
+<td>a registered scale, or MAC, secret, model code, current version and manufacturer id typed by an administrator</td>
+<td>the SHA-1 that Withings sends over verified HTTPS</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>a <code>https://cdnfw.withings.net/…</code> address pasted by an administrator</td>
+<td>none; shown as &quot;not verified&quot;</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The worker tries HTTPS first. Plain HTTP is allowed only when a hash is known beforehand.</li>
+<li>A typed secret is only in the sealed job payload, which is cleared when the job ends.</li>
+</ul>
+<p><strong>What the lookup can and cannot do.</strong> It follows <code>lookupWithingsFirmware</code> (<code>YOW:server/ts/withings_protocol.ts</code>): log in at <code>scalews.withings.net</code> as the scale and read <code>syp.blc</code> (URL) and <code>syp.sha1</code> from the session reply.</p>
+<ul>
+<li>It needs the MAC and secret of a <strong>real scale of that type</strong>. There is no list of models or versions.</li>
+<li>Withings may answer without an offer, for example when the reported version is current. The page lets the administrator change the reported version; whether a lower one always gives an offer is <strong>not known</strong>.</li>
+<li>WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. The page reports this and suggests the URL mode.</li>
+<li>YOW's form accepts model codes of 2 to 4 letters and 2 digits, so WBS05S cannot be looked up.</li>
+<li>Images of a type without a recipe can be stored and downloaded, not flashed.</li>
+</ul>
+<p><strong>Audit.</strong> Store, download, send to a bridge, fetch and delete are audited with hash, model and version. The store has no public or owner download.</p>
+<h3 id="248-settings">24.8 Settings</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>household_creation</code></td>
+<td><code>admins</code></td>
+<td><code>admins</code> or <code>users</code>; a non-admin may own at most 3 households</td>
+</tr>
+<tr>
+<td><code>yow_firmware_store</code></td>
+<td>off</td>
+<td>firmware goes through the server and is kept</td>
+</tr>
+<tr>
+<td><code>yow_firmware_days</code></td>
+<td>90</td>
+<td>days to keep an image; 0 is without end</td>
+</tr>
+</tbody>
+</table></div>
+<p>Turning the store off stops storing and sending. Kept images stay available to administrators until they expire or are deleted.</p>
+<h3 id="249-routes-and-pages">24.9 Routes and pages</h3>
+<p>Internal API (<code>/internal/v1</code>), each authorised again in the api:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Guard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code>, <code>POST /users/{id}/households</code></td>
+<td>own data; creation by the setting</td>
+</tr>
+<tr>
+<td><code>GET</code>, <code>POST</code>, <code>DELETE /users/{id}/households/{hid}</code></td>
+<td>member; owner; owner with step-up</td>
+</tr>
+<tr>
+<td><code>POST …/{hid}/members</code>, <code>…/answer</code>, <code>…/leave</code></td>
+<td>owner; the invited user; member</td>
+</tr>
+<tr>
+<td><code>POST</code>, <code>DELETE …/{hid}/devices/{device}</code>, <code>POST …/capture</code></td>
+<td>owner (delete with step-up)</td>
+</tr>
+<tr>
+<td><code>POST /bridge/invitations</code>, <code>/commands</code>, <code>/revoke</code>; <code>GET /bridge/status</code>, <code>/bridge/ui-socket</code></td>
+<td>owner of the household, or administrator</td>
+</tr>
+<tr>
+<td><code>GET</code>, <code>POST</code>, <code>DELETE /admin/households…</code>; <code>POST /admin/yow/scales/{id}/household</code></td>
+<td>administrator</td>
+</tr>
+<tr>
+<td><code>GET /admin/yow/bridges</code>, <code>POST …/{helper}/revoke</code></td>
+<td>administrator</td>
+</tr>
+<tr>
+<td><code>GET /admin/yow/firmware</code>, <code>GET …/{sha256}</code>, <code>POST …/fetch</code>, <code>DELETE …/{sha256}</code></td>
+<td>administrator with step-up</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>/users/{id}/devices/…</code> keeps the slots, weigh-ins, readings and moves. Its <code>members</code>, <code>invites</code> and <code>leave</code> routes, <code>/admin/devices/{device}/owners</code> and <code>/admin/yow/bridge/*</code> are removed.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/u/{id}/households</code></td>
+<td>new: my households, invitations with the consent text, create</td>
+</tr>
+<tr>
+<td><code>/u/{id}/households/{hid}</code></td>
+<td>new: members, roles, scales, &quot;Add a scale&quot;</td>
+</tr>
+<tr>
+<td><code>/u/{id}/households/{hid}/setup</code></td>
+<td>the wizard for owners</td>
+</tr>
+<tr>
+<td><code>/admin/scales/setup</code></td>
+<td>the same wizard with a household to choose</td>
+</tr>
+<tr>
+<td><code>/u/{id}/scales</code>, <code>/u/{id}/scales/{scale}</code></td>
+<td>keep readings and slots; lose invitations and members</td>
+</tr>
+<tr>
+<td><code>/admin/households</code></td>
+<td>new: all households, owners, &quot;no owner&quot; warning</td>
+</tr>
+<tr>
+<td><code>/admin/scales</code></td>
+<td>household column, bind an unbound scale, live bridges</td>
+</tr>
+<tr>
+<td><code>/admin/firmware</code></td>
+<td>new: images, fetch forms, download, delete</td>
+</tr>
+</tbody>
+</table></div>
+<p>The panel's socket has one fixed browser path without an id (<code>/bridge/ui-socket</code>), because <code>server.go</code> routes it by exact path around the request limits.</p>
+<h3 id="2410-migration">24.10 Migration</h3>
+<p>Migrations 00014 and YOW 00001 are unreleased and are edited in place. A development database that already ran them must be made again, because goose does not run an edited migration twice. No released data is affected. The user export has <code>household_memberships</code> instead of <code>device_memberships</code>.</p>
+<h3 id="2411-tests">24.11 Tests</h3>
+<ul>
+<li><strong>Store:</strong> last owner, household full, cooldown and two owners leaving at once, on SQLite and PostgreSQL; migration parity; rekey; <code>db copy</code> with an image.</li>
+<li><strong>Authorisation:</strong> one table test of 24.3, with every route against admin, owner, member, owner of another household and stranger.</li>
+<li><strong>Broker:</strong> two owners with two <code>bridgesim</code> bridges at once, on one instance and on two; neither sees the other's events, secrets or snapshots; 1,000 messages on one channel delete none of the other's; demotion closes the sockets.</li>
+<li><strong>Enrolment:</strong> the four MAC cases and two owners racing for one MAC; a refused enrolment leaves scale, secret and sessions unchanged.</li>
+<li><strong>Firmware:</strong> first set-up stores and second one sends without a download; wrong hash, short or endless transfers, busy bridge, restart half-way; retention 0 and n; full store.</li>
+<li><strong>Worker:</strong> no offer, certificate required, redirect, wrong host, oversize; no secret in logs or errors.</li>
+<li><strong>Split mode</strong> for every new route, and the simulators through the gateway.</li>
+</ul>
+<h3 id="2412-open-questions-and-the-defaults-taken">24.12 Open questions and the defaults taken</h3>
+<p>The work goes on with these defaults until the user says otherwise.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Recommended default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>SSO-only users: 10 minutes since sign-in is too short for a whole set-up</td>
+<td>The check at pairing counts for that bridge for 60 minutes, for users without a password only</td>
+</tr>
+<tr>
+<td>2</td>
+<td>May a user be in several households?</td>
+<td>Yes, as with several scales today</td>
+</tr>
+<tr>
+<td>3</td>
+<td>More than 8 members, choosing who is on which scale?</td>
+<td>No; 8 per household for now</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Retention default, and counted from when?</td>
+<td>90 days from when the image was last stored</td>
+</tr>
+<tr>
+<td>5</td>
+<td>May owners flash Withings' own stock image back from the store?</td>
+<td>Not at first. Admins only, after a test on a real scale</td>
+</tr>
+<tr>
+<td>6</td>
+<td>May owners upload their own image?</td>
+<td>No, admins only</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Handing a scale to another household</td>
+<td>Remove and enrol again; no transfer button yet</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Should admins see readings of households they do not own?</td>
+<td>No, as today</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Own container for <code>yow-firmware</code>, or shared with <code>yow-capture</code>?</td>
+<td>Own container and secret, as for the other workers</td>
+</tr>
+</tbody>
+</table></div>

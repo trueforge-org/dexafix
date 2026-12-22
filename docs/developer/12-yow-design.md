@@ -28,7 +28,7 @@ What this replaces:
 | One bridge paired at a time (section 7) | one bridge per household owner, several at once |
 | Firmware is never stored by the server; `yow-firmware` not built (sections 9 and 17) | an optional firmware store with its own workers |
 
-The detailed design of households and the firmware store (data model, permissions, routes, threats and order of work) is added here as its own section before it is built.
+The detailed design of households and the firmware store is [section 24](#24-households-and-the-firmware-store).
 
 ## Progress
 
@@ -1373,3 +1373,244 @@ YOW has a simulated bridge (`--simulate`, `YOW:bridge/src/yow_bridge/simulation.
 **Requests** from real scales are untidy (`YOW:tools/capture_wbs13_http.py` saves "chunk framing, duplicate headers and trailers"). The listener accepts chunked request bodies, duplicate headers and trailers, rejects an ambiguous `Transfer-Encoding` plus `Content-Length` as YOW's tools do, and has the 128 KiB cap. Go's `net/http` is stricter than a tolerant parser in a few cases, so the **recorded raw requests** from YOW's capture fixtures and tests are replayed byte for byte against the listener in a test.
 
 **Header order.** Go writes response headers in sorted order, and YOW's tools write `Date, Content-Type, Content-Length, Cache-Control, Connection`. A scale is unlikely to care, but it is not proven. The differential run (section 22, item 2) compares the **raw bytes** of both servers. If a real scale needs the exact order, the YOW listener writes the response bytes itself (a small writer over the hijacked connection with its own keep-alive loop) behind the same interface, and this section is updated.
+
+## 24. Households and the firmware store
+
+This section takes precedence over 6.5 (owners per scale), 7.1, 7.3 and 7.5 (one bridge, admin only), S7 in 17.1, `yow-firmware` in 9 and 21.7, and the firmware row in 18.
+
+### 24.1 Decisions
+
+- A **household** is a group of users with **owners** and **members** who share devices. A device belongs to at most one household.
+- Every household owner can register devices with their own bridge, and several owners can do so at the same time. The Python bridge is unchanged.
+- An admin setting says who may create a household: administrators only (default) or any user.
+- Risky owner actions need the password again, plus the second factor for a user who has one. Nobody is forced to turn 2FA on.
+- Optionally, firmware goes through our server and is kept for a set time, both stock and patched.
+
+### 24.2 Data model
+
+Main schema, in `00014_shared_devices.sql` (SQLite and PostgreSQL):
+
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `households` | `id`, `name`, `created_by` (plain number), `created_at`, `updated_at` | the name is plain, like a device label |
+| `household_members` | `household_id` and `user_id` (pk, both cascade), `owner`, `state` (`pending`, `active`, `declined`), `invited_by`, `invited_at`, `accepted_at`; index on `user_id` | the rules of `device_members`, moved up one level |
+| `shared_devices` | plus `household_id NULL REFERENCES households(id) ON DELETE SET NULL`, indexed | NULL is an unbound device: no members, no slots |
+| `device_notices` | `device_id` becomes nullable; plus `household_id NULL` (cascade) | an invitation or a removed scale has no device |
+| `device_members` | **removed** | |
+
+`unattributed_refs`, `relay_messages`, `device_moves` and the body schema do not change.
+
+YOW schema, in `pkg/yow/store/migrations/*/00001_init.sql`:
+
+| Table | Change |
+| --- | --- |
+| `yow_bridges` | plus `user_id`, `household_id`, `created_at`; partial unique index on `user_id` where not revoked |
+| `yow_bridge_invitations` | plus `user_id`, `household_id` |
+| `yow_firmware` | new, see 24.7 |
+
+**Rules**
+
+- A household has at most **8 active members** (`MaxHouseholdMembers`, replacing `MaxActiveDeviceMembers`) and 8 devices. Every member therefore fits on every scale, unless people captured from Withings take the places.
+- The invitation, 30-day cooldown, pending limit, neutral reply and last-owner rules stay as in 6.5. The lock is on the household row.
+- **Consent is for the household**: all its scales, now and later. The invitation says that:
+  - owners see and can move readings taken on its scales;
+  - the member's name, height, age, sex and latest weight are sent to those scales;
+  - an owner who set up a scale could technically read that list.
+- **Slots** (`yow_slots`) stay per scale. Joining adds a slot on every scale of the household. Binding a scale adds a slot for every active member. Leaving removes them all. A slot user must be an active household member, so the slot editor no longer creates members.
+- **Moves and assignments** work as before. "Active member of the scale" now means active member of the scale's household, checked before each reading. Moves stay within one device, not between two scales of a household.
+- **A bound device never changes household.** To move it, remove it and enrol it again, which gives a new device id. The new household can then never reach old readings, moves or waiting weigh-ins. An admin can bind an unbound device.
+- **Removing a scale** (owner or admin) works as `yowAdminDelete` does today: unassigned weigh-ins go, readings stay with their people.
+- **Deleting a household** first removes its scales in that way.
+- **The last owner** cannot leave while there are other members. An owner who is alone deletes the household instead.
+- **Deleting a user** who was the last owner leaves the household without one. Nobody is promoted automatically, because ownership gives access to body data; the Admin page flags it. If nobody is left, the household is removed and its scales become unbound and disabled.
+
+### 24.3 Who may do what
+
+"Step-up" is the password again (`checkReauth`), plus a recent code when the user has a second factor.
+
+| Action | Admin | Owner | Member | Other user |
+| --- | --- | --- | --- | --- |
+| Create a household | yes | setting | setting | setting |
+| Rename, invite, remove a member | yes | yes | no | no |
+| Give or take the owner role, delete the household | step-up | step-up | no | no |
+| Accept, decline, leave | own | own | own | own invitation |
+| Edit a scale's label, time zone, slots; switch it off | yes | yes | no | no |
+| See readings taken on a scale | only as an owner | yes | own | no |
+| Move readings | only as an owner | step-up | send back own | no |
+| Pair a bridge for a household | step-up | step-up, own household | no | no |
+| Flash, set server, enrol | step-up | step-up | no | no |
+| Flash an unknown image, upload an image, reveal the secret | step-up | **no** | no | no |
+| Remove a scale | step-up | step-up | no | no |
+| Recapture | yes | yes, limited | no | no |
+| Bind an unbound scale, list and revoke any bridge | yes | no | no | no |
+| Firmware list, download, fetch, delete | step-up | no | no | no |
+
+A creator who is not an administrator becomes the first owner. An administrator may name another first owner, who is added directly, told by a notice and audited.
+
+`needsAdminStepUp` and its cookie become generic (`needsSecondFactor`). Owner routes that need step-up use a guard that answers `CodeStepUp`, and the frontend shows the existing code page. The code is asked once per window, the password at each risky command.
+
+### 24.4 One bridge per owner
+
+- **Pairing.** An invitation is made by a user for one household and stores both ids. A new invitation ends only that user's earlier ones. The exchange copies the ids to the bridge row and revokes only that user's earlier pairing, in one transaction. "Another bridge is live" (409) now means another live bridge of the **same user**.
+- **Broker.** `Broker` keeps the shared parts (store, relay, clocks). Everything now single moves to a `line` per `helper_id`: socket, snapshot, run, pending commands, wanted enrolments, relay cursor and pace. A panel belongs to a user and is attached to that user's line.
+- **Relay.** The channel is `yow-bridge:<helper_id>`. Trimming is by age or by count **within the channel**, not by `id - 256`, because ids are shared by all channels.
+- **Isolation.** An event goes only to panels of the user who paired that bridge. Snapshots and operations are broadcast per line, never to all panels. A command is accepted only when `Actor.UserID` is the bridge's user, checked when it is posted and again on the instance that holds the bridge. Administrators see that a bridge exists (user, household, last ping) and can revoke it, but do not see its events.
+- **Loss of rights.** On every ping (10 s) and every panel recheck (30 s) the api asks whether the user is still an active owner of the household, or an administrator, and whether YOW is on. If not, the pairing is revoked and both sockets close. Demoting, removing or deleting a user revokes at once.
+- **Command list per role.** Owners may not send `device.reveal_secret` or `artifact.*`, or use `FLASH UNKNOWN`. Their `firmware.install` must name a hash pinned as a patched release, and their `device.set_server` host must be that of the YOW public origin. These rules protect honest owners from mistakes: an owner with their own computer can do anything to their own scale.
+- **Limits:**
+
+| What | Limit |
+| --- | --- |
+| Bridge sockets per user | 2 (one plus a reconnect) |
+| Bridge sockets per instance | 32 |
+| Panels | 4 per user, 128 per instance |
+| Commands | 20/s per bridge |
+| Events | 100/s per bridge, as today |
+| Invitations | 10 per user per day |
+
+### 24.5 Enrolment and scale takeover
+
+The household comes from the **bridge row**, never from the browser or the bridge's message. The api checks again at that moment that the user is an owner. It accepts a record only as the reply to that user's own pending `device.enroll`.
+
+| The record's MAC is | Result |
+| --- | --- |
+| unknown | a new device bound to the household |
+| on a scale of the same household | secret and versions are updated |
+| on a scale of another household | **refused**; nothing is written; its owners get a notice, at most one a day |
+| on an unbound scale | refused for an owner; an administrator may continue |
+
+- A MAC is broadcast over Bluetooth and a record can be forged, so knowing it proves nothing. Without this rule, enrolling a neighbour's MAC would replace the scale's secret.
+- The refusal says only "This scale is already registered on this server. Ask its owner or an administrator to remove it first."
+- The unique MAC closes the race between two enrolments: `ErrDeviceMismatch` becomes the same refusal, and the empty device is removed.
+- A forged record can also **reserve** somebody's MAC. An administrator removes such a scale.
+- Limits per user per day: 5 new scales and 20 enrolment attempts.
+- Pasting a record stays administrator only.
+
+### 24.6 New threats
+
+| # | Threat | Control |
+| --- | --- | --- |
+| H1 | An owner logs in to the gateway as the scale with its secret: reads the roster, uploads readings | Accepted inside a household and stated in the consent text. The secret opens that scale only. A removed owner still knows it and it cannot be changed, so the docs say to remove the scale if that person is not trusted |
+| H2 | A hostile bridge sends forged events | Allow-list (21.2), per-line isolation, socket limits, `textContent` in the page |
+| H3 | A stolen owner session flashes or re-points a scale | Step-up on pairing and on each risky command; audit; notice to the household's other owners |
+| H4 | Non-admins make our worker call Withings with forged records | Captures: 1 per scale per 10 minutes, 3 per household per day, 20 per server per day for non-admins, all in the database |
+| H5 | A second-hand scale brings the previous owner's people from Withings | Owners see only how many places are taken, never names or values |
+| H6 | An owner fills the server with scales or weigh-ins | 8 devices per household, plus S8 per scale. Gateway traffic keeps its own admission class |
+| H7 | A bridge plants a bad image in the shared store | Only bytes whose SHA-256 is pinned are stored from a bridge |
+| H8 | The firmware worker is used to reach other addresses | Host allow-list, `netguard`, no redirects, size cap, administrators only |
+| H9 | Household invitations are used for spam or to find accounts | The neutral reply and 10 per user per day, now counted across all households |
+
+`windowQuota` counts in memory per instance. The new daily limits use `AddAuditEventCapped` instead.
+
+### 24.7 Firmware store
+
+**Pins.** `pkg/yow/common/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.
+
+**Table `yow_firmware`:** `sha256` (pk), `model`, `version`, `kind` (`stock`, `patched`), `origin` (`recipe`, `bridge`, `lookup`, `url`), `verified` (`pinned`, `sha1`, `none`), `size`, `source_url`, `stored_at`, `stored_by`, `data` (`BLOB`, `BYTEA`).
+
+- **In the database, not in files.** The api containers are read-only and may be several; backup and `db copy` then work as usual.
+- **Not sealed.** Firmware is public vendor code, not personal data. The hash is checked on every read.
+- **Limits.** 2 MiB for an image a bridge can take, 4 MiB for one that is only stored, 64 images and 64 MiB in all. A full store refuses; it never deletes silently.
+- **Retention.** Maintenance deletes images whose `stored_at` is older than the setting; 0 keeps them. Storing the same image again renews the date.
+
+**Set-up flow with the store on.** The browser still sends `firmware.generate`. The instance that holds the bridge decides:
+
+1. **The pinned patched image is stored:** the api sends it with `artifact.begin`, `artifact.chunk` (32 KiB) and `artifact.finish`, then answers the panel as if `firmware.generate` had succeeded. The bridge downloads nothing from Withings.
+2. **It is not stored:** the command goes to the bridge, which downloads and patches with its own recipe. When the result names a pinned hash, the api reads the image with `artifact.read`, checks size and hash, stores it, and only then passes the result on. The panel shows "Saving a copy". If the copy fails or takes over 60 s, the result is passed on anyway.
+3. In both cases a `yow.firmware` job is queued when the pinned **stock** image is missing.
+
+- The first patched image of a model and release therefore always comes from a bridge that can reach Withings.
+- The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (`srv-…`), which never reaches a panel or the relay.
+- An image whose hash is not pinned is flashed as before, but not stored.
+- With the store off, everything works as today.
+
+**Worker provider `yow-firmware`, kind `yow.firmware`** (`pkg/yow/bridge/firmware`). The image returns in the job result as base64, well inside the 64 MiB worker body limit, so no chunk API is needed. It is written to `yow_firmware`; the stored job result holds only hash and size.
+
+| Mode | Input | Check |
+| --- | --- | --- |
+| `pinned` | model | the pinned URL, size and SHA-256 |
+| `lookup` | a registered scale, or MAC, secret, model code, current version and manufacturer id typed by an administrator | the SHA-1 that Withings sends over verified HTTPS |
+| `url` | a `https://cdnfw.withings.net/…` address pasted by an administrator | none; shown as "not verified" |
+
+- The worker tries HTTPS first. Plain HTTP is allowed only when a hash is known beforehand.
+- A typed secret is only in the sealed job payload, which is cleared when the job ends.
+
+**What the lookup can and cannot do.** It follows `lookupWithingsFirmware` (`YOW:server/ts/withings_protocol.ts`): log in at `scalews.withings.net` as the scale and read `syp.blc` (URL) and `syp.sha1` from the session reply.
+
+- It needs the MAC and secret of a **real scale of that type**. There is no list of models or versions.
+- Withings may answer without an offer, for example when the reported version is current. The page lets the administrator change the reported version; whether a lower one always gives an offer is **not known**.
+- WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. The page reports this and suggests the URL mode.
+- YOW's form accepts model codes of 2 to 4 letters and 2 digits, so WBS05S cannot be looked up.
+- Images of a type without a recipe can be stored and downloaded, not flashed.
+
+**Audit.** Store, download, send to a bridge, fetch and delete are audited with hash, model and version. The store has no public or owner download.
+
+### 24.8 Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `household_creation` | `admins` | `admins` or `users`; a non-admin may own at most 3 households |
+| `yow_firmware_store` | off | firmware goes through the server and is kept |
+| `yow_firmware_days` | 90 | days to keep an image; 0 is without end |
+
+Turning the store off stops storing and sending. Kept images stay available to administrators until they expire or are deleted.
+
+### 24.9 Routes and pages
+
+Internal API (`/internal/v1`), each authorised again in the api:
+
+| Route | Guard |
+| --- | --- |
+| `GET`, `POST /users/{id}/households` | own data; creation by the setting |
+| `GET`, `POST`, `DELETE /users/{id}/households/{hid}` | member; owner; owner with step-up |
+| `POST …/{hid}/members`, `…/answer`, `…/leave` | owner; the invited user; member |
+| `POST`, `DELETE …/{hid}/devices/{device}`, `POST …/capture` | owner (delete with step-up) |
+| `POST /bridge/invitations`, `/commands`, `/revoke`; `GET /bridge/status`, `/bridge/ui-socket` | owner of the household, or administrator |
+| `GET`, `POST`, `DELETE /admin/households…`; `POST /admin/yow/scales/{id}/household` | administrator |
+| `GET /admin/yow/bridges`, `POST …/{helper}/revoke` | administrator |
+| `GET /admin/yow/firmware`, `GET …/{sha256}`, `POST …/fetch`, `DELETE …/{sha256}` | administrator with step-up |
+
+`/users/{id}/devices/…` keeps the slots, weigh-ins, readings and moves. Its `members`, `invites` and `leave` routes, `/admin/devices/{device}/owners` and `/admin/yow/bridge/*` are removed.
+
+| Page | Change |
+| --- | --- |
+| `/u/{id}/households` | new: my households, invitations with the consent text, create |
+| `/u/{id}/households/{hid}` | new: members, roles, scales, "Add a scale" |
+| `/u/{id}/households/{hid}/setup` | the wizard for owners |
+| `/admin/scales/setup` | the same wizard with a household to choose |
+| `/u/{id}/scales`, `/u/{id}/scales/{scale}` | keep readings and slots; lose invitations and members |
+| `/admin/households` | new: all households, owners, "no owner" warning |
+| `/admin/scales` | household column, bind an unbound scale, live bridges |
+| `/admin/firmware` | new: images, fetch forms, download, delete |
+
+The panel's socket has one fixed browser path without an id (`/bridge/ui-socket`), because `server.go` routes it by exact path around the request limits.
+
+### 24.10 Migration
+
+Migrations 00014 and YOW 00001 are unreleased and are edited in place. A development database that already ran them must be made again, because goose does not run an edited migration twice. No released data is affected. The user export has `household_memberships` instead of `device_memberships`.
+
+### 24.11 Tests
+
+- **Store:** last owner, household full, cooldown and two owners leaving at once, on SQLite and PostgreSQL; migration parity; rekey; `db copy` with an image.
+- **Authorisation:** one table test of 24.3, with every route against admin, owner, member, owner of another household and stranger.
+- **Broker:** two owners with two `bridgesim` bridges at once, on one instance and on two; neither sees the other's events, secrets or snapshots; 1,000 messages on one channel delete none of the other's; demotion closes the sockets.
+- **Enrolment:** the four MAC cases and two owners racing for one MAC; a refused enrolment leaves scale, secret and sessions unchanged.
+- **Firmware:** first set-up stores and second one sends without a download; wrong hash, short or endless transfers, busy bridge, restart half-way; retention 0 and n; full store.
+- **Worker:** no offer, certificate required, redirect, wrong host, oversize; no secret in logs or errors.
+- **Split mode** for every new route, and the simulators through the gateway.
+
+### 24.12 Open questions and the defaults taken
+
+The work goes on with these defaults until the user says otherwise.
+
+| # | Question | Recommended default |
+| --- | --- | --- |
+| 1 | SSO-only users: 10 minutes since sign-in is too short for a whole set-up | The check at pairing counts for that bridge for 60 minutes, for users without a password only |
+| 2 | May a user be in several households? | Yes, as with several scales today |
+| 3 | More than 8 members, choosing who is on which scale? | No; 8 per household for now |
+| 4 | Retention default, and counted from when? | 90 days from when the image was last stored |
+| 5 | May owners flash Withings' own stock image back from the store? | Not at first. Admins only, after a test on a real scale |
+| 6 | May owners upload their own image? | No, admins only |
+| 7 | Handing a scale to another household | Remove and enrol again; no transfer button yet |
+| 8 | Should admins see readings of households they do not own? | No, as today |
+| 9 | Own container for `yow-firmware`, or shared with `yow-capture`? | Own container and secret, as for the other workers |

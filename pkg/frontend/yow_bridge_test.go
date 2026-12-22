@@ -42,3 +42,25 @@ func TestTheBridgeCallsAnswerInJSONWhenTheyFail(t *testing.T) {
 		t.Error(w.Code)
 	}
 }
+
+// The panel's socket goes around the limits of requests, but not around the rate of an address.
+func TestThePanelSocketIsRateLimitedPerAddress(t *testing.T) {
+	s := &Frontend{}
+	h := s.bridgeSocket()
+	ask := func(addr string) int {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", yowBridgeSocketPath, nil)
+		r.RemoteAddr = addr
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for range frontendBurst {
+		ask("192.0.2.1:1")
+	}
+	if got := ask("192.0.2.1:2"); got != http.StatusTooManyRequests {
+		t.Fatal(got)
+	}
+	if got := ask("192.0.2.2:1"); got != http.StatusUpgradeRequired {
+		t.Fatal("another address:", got)
+	}
+}

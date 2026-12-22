@@ -876,6 +876,16 @@
               "level": 2
             },
             {
+              "id": "yow-setup",
+              "title": "Setting up a scale with the bridge",
+              "level": 2
+            },
+            {
+              "id": "yow-setup-errors",
+              "title": "When something fails",
+              "level": 3
+            },
+            {
               "id": "yow-enrol",
               "title": "Enrolling a scale by pasting its record",
               "level": 2
@@ -1913,6 +1923,71 @@
               "id": "221-response-and-request-framing",
               "title": "22.1 Response and request framing",
               "level": 3
+            },
+            {
+              "id": "24-households-and-the-firmware-store",
+              "title": "24. Households and the firmware store",
+              "level": 2
+            },
+            {
+              "id": "241-decisions",
+              "title": "24.1 Decisions",
+              "level": 3
+            },
+            {
+              "id": "242-data-model",
+              "title": "24.2 Data model",
+              "level": 3
+            },
+            {
+              "id": "243-who-may-do-what",
+              "title": "24.3 Who may do what",
+              "level": 3
+            },
+            {
+              "id": "244-one-bridge-per-owner",
+              "title": "24.4 One bridge per owner",
+              "level": 3
+            },
+            {
+              "id": "245-enrolment-and-scale-takeover",
+              "title": "24.5 Enrolment and scale takeover",
+              "level": 3
+            },
+            {
+              "id": "246-new-threats",
+              "title": "24.6 New threats",
+              "level": 3
+            },
+            {
+              "id": "247-firmware-store",
+              "title": "24.7 Firmware store",
+              "level": 3
+            },
+            {
+              "id": "248-settings",
+              "title": "24.8 Settings",
+              "level": 3
+            },
+            {
+              "id": "249-routes-and-pages",
+              "title": "24.9 Routes and pages",
+              "level": 3
+            },
+            {
+              "id": "2410-migration",
+              "title": "24.10 Migration",
+              "level": 3
+            },
+            {
+              "id": "2411-tests",
+              "title": "24.11 Tests",
+              "level": 3
+            },
+            {
+              "id": "2412-open-questions-and-the-defaults-taken",
+              "title": "24.12 Open questions and the defaults taken",
+              "level": 3
             }
           ]
         }
@@ -2052,6 +2127,8 @@
     "yow-scales-user": "user/yow-scales",
     "yow-security": "admin/yow-scales",
     "yow-settings": "admin/yow-scales",
+    "yow-setup": "admin/yow-scales",
+    "yow-setup-errors": "admin/yow-scales",
     "yow-slot": "user/yow-scales",
     "yow-slots": "admin/yow-scales",
     "yow-troubleshooting": "admin/yow-scales",

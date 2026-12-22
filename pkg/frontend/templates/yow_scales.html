@@ -1,6 +1,6 @@
 {{define "content"}}
 <div class="page-head"><h1>Scales</h1></div>
-<p><a href="/admin">&larr; Admin settings</a></p>
+<p><a href="/admin">&larr; Admin settings</a> · <a href="/admin/scales/setup">Set up a scale with the bridge</a></p>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .YOWScales}}
 {{if not .Available}}

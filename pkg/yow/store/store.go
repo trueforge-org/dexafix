@@ -188,7 +188,9 @@ type Registry interface {
 	RevokeBridge(ctx context.Context, helperID string) error
 	// AcquireRun takes or renews the run lease: ErrLeaseHeld (409) while another run holds it.
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error
-	ReleaseRun(ctx context.Context, helperID, runID string) error
+	// ReleaseRun gives the lease up if the run still holds it as it was set, until at most until: a
+	// later renewal, by another instance for the same run, stays.
+	ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error)
 }
 
 // State is the short-lived part, kept in the SQL database or, with Valkey, there: one-time login

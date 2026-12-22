@@ -1,0 +1,140 @@
+{{define "content"}}
+<div class="page-head"><h1>Scale setup {{help "yow-setup"}}</h1></div>
+<p><a href="/admin/scales">&larr; Scales</a></p>
+{{with .ScaleSetup}}
+{{if not .Available}}
+<section class="card">
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+</section>
+{{else}}
+{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">Turn YOW scales on and set the public origin on the <a href="/admin#yow-settings">Admin page</a> first: the bridge and the scale connect to it.</p>{{end}}
+<noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
+<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}">
+
+<section class="card" aria-labelledby="h-pair">
+  <div class="card-head"><h2 id="h-pair">1. Pair the bridge</h2><span id="bridge-status" class="badge" role="status">Connecting to the server</span></div>
+  <p class="help">The bridge is a small program of the YourOwnWeigh project that runs on a computer with Bluetooth near the scale. <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge" target="_blank" rel="noopener">How to install the bridge</a>. Make an invitation and paste it into the bridge. It is valid for 10 minutes and works once.</p>
+  <p id="bridge-detail" class="help"></p>
+  <form id="invite-form" method="post" class="stack">
+    <label>Your password <input type="password" id="invite-password" autocomplete="current-password"></label>
+    <div class="form-actions">
+      <button type="button" id="revoke" class="danger start" hidden>End the pairing</button>
+      <button type="submit" id="invite">Make invitation</button>
+    </div>
+  </form>
+  <div id="invitation" hidden class="stack">
+    <label>Invitation <textarea id="invitation-text" rows="4" readonly spellcheck="false"></textarea></label>
+    <div class="form-actions"><button type="button" id="copy" class="secondary">Copy invitation</button></div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="h-scan">
+  <div class="card-head"><h2 id="h-scan">2. Find and connect the scale</h2><span id="done-connect" class="badge"></span></div>
+  <p class="help">Put the scale in its setup mode, then scan.</p>
+  <label>Kind of scale <select id="scan-model">
+    <option value="WBS06">Any Bluetooth LE scale</option>
+    <option value="WBS03">WS-30 (Bluetooth Classic)</option>
+    <option value="WBS02">WS-50 (Bluetooth Classic)</option>
+  </select></label>
+  <div class="form-actions">
+    <button type="button" id="disconnect" class="secondary start">Disconnect</button>
+    <button type="button" id="scan">Scan</button>
+  </div>
+  <div class="scroll"><table id="candidates" hidden>
+    <thead><tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Signal</th><th scope="col"><span class="help">Action</span></th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<section class="card" aria-labelledby="h-probe">
+  <div class="card-head"><h2 id="h-probe">3. Check the scale</h2><span id="done-probe" class="badge"></span></div>
+  <p id="connection-warning" class="notice" role="alert" hidden></p>
+  <p id="no-identity" class="help">No scale has been identified yet.</p>
+  <dl id="identity"></dl>
+  <div class="form-actions">
+    <button type="button" id="read-configuration" class="secondary">Read configuration</button>
+    <button type="button" id="probe">Probe</button>
+  </div>
+  <p id="configuration" class="help"></p>
+</section>
+
+<section class="card" aria-labelledby="h-firmware">
+  <div class="card-head"><h2 id="h-firmware">4. Firmware</h2><span id="done-firmware" class="badge"></span></div>
+  <p class="help">Skip this step when the scale already runs YOW firmware. Flashing can make a scale unusable: keep it close, with good batteries, and do not interrupt it.</p>
+  <div class="form-actions"><button type="button" id="generate">Generate firmware</button></div>
+  <label>Or use your own image <input type="file" id="image"></label>
+  <p id="artifact" class="help digest" hidden></p>
+  <p id="artifact-warning" class="error" role="alert" hidden>This image does not match a known YOW release or stock firmware. Its application has not been verified and could leave the scale unable to start. Only continue if you trust the image and can recover the scale.</p>
+  <form id="flash-form" method="post" class="stack">
+    <label><span id="flash-prompt">Type FLASH to confirm</span> <input type="text" id="flash-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <label>Your password <input type="password" id="flash-password" autocomplete="current-password"></label>
+    <div class="form-actions"><button type="submit" id="flash" class="danger">Install firmware</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="h-server">
+  <div class="card-head"><h2 id="h-server">5. Server</h2><span id="done-server" class="badge"></span></div>
+  <p class="help">Where the scale sends its readings. The name must be one the scale can reach on your network, without a scheme, port or path.</p>
+  <form id="server-form" method="post" class="stack">
+    <label>Host <input type="text" id="server-host" value="{{.Host}}" autocomplete="off" spellcheck="false" required></label>
+    <label>Connection <select id="server-transport">
+      <option value="https"{{if eq .Transport "https"}} selected{{end}}>HTTPS (port 443)</option>
+      <option value="http"{{if eq .Transport "http"}} selected{{end}}>Plain HTTP (port 80)</option>
+    </select></label>
+    <label>Your password <input type="password" id="server-password" autocomplete="current-password"></label>
+    <div class="form-actions"><button type="submit" id="set-server">Set server</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="h-wifi">
+  <div class="card-head"><h2 id="h-wifi">6. Wi-Fi</h2><span id="done-wifi" class="badge"></span></div>
+  <p class="help">A 2.4 GHz WPA2 network. The password goes to the scale through the bridge and is not stored by DexaFix.</p>
+  <form id="wifi-form" method="post" class="stack">
+    <label>Network name <input type="text" id="wifi-ssid" autocomplete="off" spellcheck="false" maxlength="32" required></label>
+    <label>Network password <input type="password" id="wifi-password" autocomplete="new-password" maxlength="63"></label>
+    <div class="form-actions"><button type="submit" id="connect-wifi">Connect the scale to Wi-Fi</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="h-time">
+  <div class="card-head"><h2 id="h-time">7. Clock</h2><span id="done-time" class="badge"></span></div>
+  <form id="time-form" method="post" class="stack">
+    <label>Time zone <input type="text" id="time-zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false" required></label>
+    <div class="form-actions"><button type="submit" id="set-time">Set the clock</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="h-enroll">
+  <div class="card-head"><h2 id="h-enroll">8. Add the scale to DexaFix</h2><span id="done-enroll" class="badge"></span></div>
+  <p class="help">The server takes the scale's secret from the bridge; it is never shown here.</p>
+  <form id="enroll-form" method="post" class="stack">
+    <label>Label <input type="text" id="enroll-label" maxlength="64" autocomplete="off"></label>
+    <label>Time zone <input type="text" id="enroll-zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false"></label>
+    <label>Your password <input type="password" id="enroll-password" autocomplete="current-password"></label>
+    <div class="form-actions"><button type="submit" id="enroll">Add the scale</button></div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="h-finish">
+  <div class="card-head"><h2 id="h-finish">9. Finish</h2><span id="done-finish" class="badge"></span></div>
+  <p class="help">Completing setup lets the scale leave setup mode and sync over Wi-Fi. Then put people on it on the <a href="/admin/scales">Scales page</a>.</p>
+  <div class="form-actions">
+    <button type="button" id="finish-disconnect" class="secondary start">Disconnect</button>
+    <button type="button" id="complete">Complete setup</button>
+  </div>
+</section>
+
+<section class="card setup-activity" aria-label="Activity">
+  <p id="activity" role="status">Ready.</p>
+  <p id="activity-error" class="error" role="alert"></p>
+  <progress id="progress" max="1" aria-label="Progress" hidden></progress>
+  <div class="form-actions">
+    <button type="button" id="retry" class="secondary" hidden>Try again</button>
+    <button type="button" id="cancel" class="danger" hidden>Cancel</button>
+  </div>
+</section>
+</div>
+<script src="{{asset "device-setup.js"}}" defer></script>
+{{end}}
+{{end}}
+{{end}}

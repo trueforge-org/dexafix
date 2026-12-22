@@ -36,6 +36,17 @@ func (e Event) reply() (string, json.RawMessage) {
 	return inner.Name, inner.Result
 }
 
+// Settles reports whether this reply to operation.get ends what was asked about: it failed, or it
+// holds the final event of that operation.
+func (e Event) Settles(operation string) bool {
+	if e.Kind != KindResult {
+		return e.Kind == KindError
+	}
+	var inner struct{ Kind, OperationID string }
+	return json.Unmarshal(e.result, &inner) == nil && inner.OperationID == operation &&
+		(inner.Kind == KindResult || inner.Kind == KindError)
+}
+
 // Enrolment returns the enrolment of a device.enroll result. ok is false for any other event; err
 // is set when the record fails the checks of section 7.3 (see yowcommon.ParseRecord).
 //

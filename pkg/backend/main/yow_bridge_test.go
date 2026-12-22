@@ -555,6 +555,9 @@ func TestABridgeThatMovesToAnotherInstanceLeavesTheOldOne(t *testing.T) {
 	sim, _ := r.bridge()
 	r.pair(r.bridgeNode, sim)
 	first := r.serve(sim)
+	// Dial returns at the handshake; only a pong shows that the first instance has taken the socket. A
+	// notice it wrote after the second one connected would close that one.
+	r.wait("a pong", func() bool { return sim.Pongs() > 0 })
 	sim.Server = "http://" + other.gw
 	second := r.serve(sim)
 	if got := r.ended(first); got != bridgeproto.CloseReplaced {
@@ -1071,5 +1074,39 @@ func TestTheTimeOfAScaleComesFromTheServer(t *testing.T) {
 		if err := json.Unmarshal(cmd.Parameters, &p); err != nil || p["goff"] != tc.goff || p["utcSeconds"] != 1700000000 {
 			t.Error(name, p, err)
 		}
+	}
+}
+
+func TestTurningYowOffStopsTheBridge(t *testing.T) {
+	shortBridgeTimings(t, func(tm *bridgebackend.Timings) { tm.Recheck = 20 * time.Millisecond })
+	r := newBridgeRig(t)
+	sim, _ := r.bridge()
+	sim.PingInterval = 20 * time.Millisecond
+	r.pair(r.bridgeNode, sim)
+	p := r.panel(r.bridgeNode)
+	s := r.serve(sim)
+	p.connected()
+	if err := r.st.PutSetting(context.Background(), settingYowEnabled, valueDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.b.ReloadSettings(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ended(s); got != websocket.StatusGoingAway {
+		t.Fatalf("the bridge was closed with %d", got)
+	}
+	for range p.msgs {
+	}
+	if p.closedAs != websocket.StatusPolicyViolation {
+		t.Errorf("the panel was closed with %d", p.closedAs)
+	}
+	if _, code, out := p.command("bridge.describe", nil, nil); code != 400 || !strings.Contains(out["error"].(string), "Turn YOW scales on") {
+		t.Errorf("a command: %d %v", code, out)
+	}
+	if ws, resp, err := r.dialPanel(r.bridgeNode, panelHeader(r.bridgeNode)); err == nil {
+		ws.CloseNow()
+		t.Error("a panel opened")
+	} else if resp == nil || resp.StatusCode != 400 {
+		t.Error(resp, err)
 	}
 }

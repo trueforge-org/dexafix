@@ -58,6 +58,7 @@ var stepUpCommands = map[string]bool{
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Timings: yowBridgeTimings,
+		Enabled: func() bool { return s.cfg().yow.enabled },
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
 		},
@@ -245,7 +246,19 @@ func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeprot
 	return cmd, current, err
 }
 
+// yowOff refuses the administrator's calls while YOW scales are turned off.
+func (s *Backend) yowOff(w http.ResponseWriter) bool {
+	if s.cfg().yow.enabled {
+		return false
+	}
+	internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Turn YOW scales on first.")
+	return true
+}
+
 func (s *Backend) yowBridgeCommand(w http.ResponseWriter, r *http.Request, u models.User) {
+	if s.yowOff(w) {
+		return
+	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bridgeproto.MaxMessageBytes+4096))
 	if err != nil {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Invalid bridge command")
@@ -288,6 +301,9 @@ func (s *Backend) yowBridgeUI(w http.ResponseWriter, r *http.Request, u models.U
 		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "cross-origin request refused")
 		return
 	}
+	if s.yowOff(w) {
+		return
+	}
 	var token string
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		token = c.Value
@@ -295,7 +311,7 @@ func (s *Backend) yowBridgeUI(w http.ResponseWriter, r *http.Request, u models.U
 	s.yow.bridge.ServeUI(w, r, u.ID, func(ctx context.Context) bool {
 		// The session may be ended, or the role taken away, while the socket is open.
 		now, err := s.sessions.UserBySession(ctx, hashToken(token))
-		return err == nil && now.ID == u.ID && now.IsAdmin()
+		return err == nil && now.ID == u.ID && now.IsAdmin() && s.cfg().yow.enabled
 	})
 }
 

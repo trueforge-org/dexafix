@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/rs/zerolog/log"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
@@ -22,7 +23,9 @@ type helperConn struct {
 	nonce      string // of this socket
 	lease      *time.Timer
 	period     time.Duration
-	replaced   atomic.Bool // another socket of the same run took over: the lease stays
+	until      time.Time     // the run lease as this socket last set it; the reading goroutine's
+	in         *edge.Limiter // of the messages it sends
+	replaced   atomic.Bool   // another socket of the same run took over: the lease stays
 	gone       atomic.Bool
 	closed     chan struct{} // closed when the close frame is out
 	wg         *sync.WaitGroup
@@ -102,12 +105,12 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br yowstore
 	clearDeadlines(w)
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil { // Accept answered
-		_ = b.cfg.Store.ReleaseRun(context.WithoutCancel(r.Context()), br.HelperID, run)
+		_, _ = b.cfg.Store.ReleaseRun(context.WithoutCancel(r.Context()), br.HelperID, run, now.Add(b.t.Lease))
 		return
 	}
 	ws.SetReadLimit(readLimit)
 	h := &helperConn{ws: ws, id: br.HelperID, run: run, credential: credential, nonce: randomHex(8), period: b.t.Lease, wg: &b.wg,
-		closed: make(chan struct{})}
+		closed: make(chan struct{}), until: now.Add(b.t.Lease), in: &edge.Limiter{Rate: EventsPerSecond, Burst: EventBurst}}
 	defer func() {
 		if h.gone.Swap(true) {
 			<-h.closed // let a close with its code finish
@@ -141,11 +144,15 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br yowstore
 		log.Warn().Err(err).Msg("could not tell the other instances of the new connection")
 	}
 	b.touch()
-	b.announce()
+	b.announce(true)
 	defer b.detach(h)
 
 	for {
 		_, data, err := ws.Read(b.ctx)
+		if err == nil && !h.in.Allow("in") {
+			h.close(websocket.StatusTryAgainLater, "Too many messages")
+			return
+		}
 		if err != nil || !b.handle(h, data) {
 			return
 		}
@@ -164,19 +171,33 @@ func (b *Broker) detach(h *helperConn) {
 	if h.replaced.Load() {
 		return
 	}
-	if err := b.cfg.Store.ReleaseRun(ctx, h.id, h.run); err != nil {
+	// The same run may hold the lease again by now, through another instance: that one is left alone.
+	released, err := b.cfg.Store.ReleaseRun(ctx, h.id, h.run, h.until)
+	if err != nil {
 		log.Warn().Err(err).Msg("could not release the run lease of the bridge")
 	}
+	if released {
+		if err := b.dropCommands(ctx); err != nil {
+			log.Warn().Err(err).Msg("could not drop the waiting commands of the bridge")
+		}
+	}
 	if current && b.ctx.Err() == nil {
-		b.announce()
+		b.announce(released || err != nil)
 	}
 }
 
 // renew extends the run lease on a ping and ends a socket whose pairing is over. A database that
 // cannot say ends it too.
 func (b *Broker) renew(h *helperConn) bool {
+	if b.cfg.Enabled != nil && !b.cfg.Enabled() {
+		h.close(websocket.StatusGoingAway, "YOW scales are turned off")
+		return false
+	}
 	now := time.Now()
 	err := b.cfg.Store.AcquireRun(b.ctx, h.id, h.run, now, now.Add(b.t.Lease))
+	if err == nil {
+		h.until = now.Add(b.t.Lease)
+	}
 	// The pairing is read after the lease: one that was revoked in between looks like a held lease.
 	if err == nil || errors.Is(err, yowstore.ErrLeaseHeld) {
 		if _, gone := b.cfg.Store.BridgeByCredential(b.ctx, bridgeproto.Hash(h.credential), now); gone != nil {

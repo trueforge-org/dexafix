@@ -688,6 +688,13 @@ func (s *Backend) internalAdminSaveYow(w http.ResponseWriter, r *http.Request, _
 		}
 		origin = o
 	}
+	// The gateway answers only the YOW host; a bridge that connects to another origin gets 403.
+	if name, _, _ := strings.Cut(host, ":"); name != "" && origin != "" {
+		if u, err := url.Parse(origin); err == nil && !strings.EqualFold(u.Hostname(), name) {
+			adminMsg(w, "The public origin must use the same host name as the YOW host, or leave the YOW host empty.")
+			return
+		}
+	}
 	cert, key := strings.TrimSpace(in.CertPEM), strings.TrimSpace(in.KeyPEM)
 	change := cert != "" || key != ""
 	if change && !in.ClearCert {

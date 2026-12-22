@@ -35,6 +35,8 @@ type Timings struct {
 	Fast, Medium, Idle    time.Duration // the poll: 250 ms, 1 s, 5 s
 	FastFor, MediumFor    time.Duration // for 30 s after a message fast, up to 2 min medium, then idle
 	Sync, Recheck, UIPing time.Duration // 30 s each
+	Pending               time.Duration // 10 min: a command without any reply is forgotten
+	Stale                 time.Duration // 30 s: a command relayed to the bridge's instance and not taken is removed
 }
 
 func (t Timings) withDefaults() Timings {
@@ -52,6 +54,8 @@ func (t Timings) withDefaults() Timings {
 	def(&t.Sync, 30*time.Second)
 	def(&t.Recheck, 30*time.Second)
 	def(&t.UIPing, 30*time.Second)
+	def(&t.Pending, 10*time.Minute)
+	def(&t.Stale, 30*time.Second)
 	return t
 }
 
@@ -62,7 +66,10 @@ const (
 	// MaxBridgeSockets counts the bridge sockets of one instance, replaced ones that still close too.
 	MaxBridgeSockets  = 4
 	CommandsPerSecond = 20
-	uiQueue           = 64
+	// EventsPerSecond and EventBurst bound what a bridge may send; more closes its socket.
+	EventsPerSecond = 100
+	EventBurst      = 400
+	uiQueue         = 64
 	// readLimit is above the message cap, so that an oversize message is dropped and not fatal.
 	readLimit = 4 * bridgeproto.MaxMessageBytes
 )
@@ -77,7 +84,9 @@ type Config struct {
 	// Enrol adds the scale of a device.enroll reply.
 	Enrol func(ctx context.Context, actor Actor, e Enrolment) error
 	// Audit records a command; detail holds no secret.
-	Audit   func(ctx context.Context, actor Actor, detail string)
+	Audit func(ctx context.Context, actor Actor, detail string)
+	// Enabled, when set, is asked on every ping: false closes the bridge's socket.
+	Enabled func() bool
 	Timings Timings
 }
 
@@ -94,11 +103,14 @@ var (
 type pending struct {
 	fingerprint, replyTo, name string
 	target                     string // the operation that operation.get asks about
+	operation                  string
+	at                         time.Time // of the command or its latest reply
 }
 
 type enrolWanted struct {
 	actor           Actor
 	label, timeZone string
+	at              time.Time
 }
 
 // Broker routes between the bridge and the administrators' browsers.
@@ -125,6 +137,7 @@ type Broker struct {
 	enrols   map[string]enrolWanted // by operation id
 	remote   time.Time              // until when another instance has panels
 	cursor   int64                  // the last relay message for panels that was read
+	origin   string                 // the instance that last wrote for panels
 	synced   time.Time
 	active   time.Time // the last message, for the pace of the poll
 	closed   bool
@@ -201,7 +214,11 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	if h != nil {
 		return b.dispatch(h, actor, c)
 	}
-	return b.publish(ctx, dirDown, relayRecord{Type: relayCommand, Actor: actor, Message: c.Encode()})
+	id, err := b.publishID(ctx, dirDown, relayRecord{Type: relayCommand, Actor: actor, Message: c.Encode()})
+	if err == nil {
+		b.expireRelayed(id)
+	}
+	return err
 }
 
 // auditDetail describes a command without its secrets. The transfer of bytes is not recorded one
@@ -225,8 +242,10 @@ func auditDetail(c bridgeproto.Command) (string, bool) {
 func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) error {
 	var p struct{ Label, TimeZone, OperationID string }
 	_ = json.Unmarshal(c.Parameters, &p) // validated
-	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID}
+	now := time.Now()
+	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID, operation: c.OperationID, at: now}
 	b.mu.Lock()
+	b.expire(now)
 	if old, ok := b.pending[c.ID]; ok && old.fingerprint != want.fingerprint {
 		b.mu.Unlock()
 		return ErrReused
@@ -239,11 +258,26 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		if len(b.enrols) >= bridgeproto.MaxPendingCommands {
 			clear(b.enrols) // replies that never came
 		}
-		b.enrols[c.OperationID] = enrolWanted{actor: actor, label: p.Label, timeZone: p.TimeZone}
+		b.enrols[c.OperationID] = enrolWanted{actor: actor, label: p.Label, timeZone: p.TimeZone, at: now}
 	}
 	b.mu.Unlock()
 	h.write(b.ctx, c.Encode())
 	return nil
+}
+
+// expire forgets the commands whose replies never came: a bridge that reconnects drops the replies it
+// had queued. The caller holds mu.
+func (b *Broker) expire(now time.Time) {
+	for id, p := range b.pending {
+		if now.Sub(p.at) > b.t.Pending {
+			delete(b.pending, id)
+		}
+	}
+	for id, w := range b.enrols {
+		if now.Sub(w.at) > b.t.Pending {
+			delete(b.enrols, id)
+		}
+	}
 }
 
 // handle takes one message of the bridge. It reports whether the bridge is still to be listened to.
@@ -277,7 +311,7 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		b.mu.Lock()
 		b.snapshot = snap
 		b.mu.Unlock()
-		b.announce()
+		b.announce(b.listening())
 	}
 	if e.Kind == bridgeproto.KindHello || e.Kind == bridgeproto.KindSnapshot {
 		return true
@@ -292,7 +326,15 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	if known && route.name == bridgeproto.CmdOperationGet {
 		operation = route.target // a reply that was lost may be asked for again
 	}
+	if known { // a command that is heard of is not forgotten
+		route.at = time.Now()
+		b.pending[e.ID] = route
+	}
 	want, enrol := b.enrols[operation]
+	if enrol {
+		want.at = time.Now()
+		b.enrols[operation] = want
+	}
 	b.mu.Unlock()
 	to := e.ReplyTo
 	if known {
@@ -304,6 +346,13 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		}
 		b.mu.Lock()
 		delete(b.pending, e.ID)
+		if known && route.name == bridgeproto.CmdOperationGet && e.Settles(route.target) {
+			for id, p := range b.pending {
+				if p.operation == route.target {
+					delete(b.pending, id)
+				}
+			}
+		}
 		b.mu.Unlock()
 	}
 	if to != "" {
@@ -363,8 +412,25 @@ func (b *Broker) connection(kind, client string) []byte {
 	return marshal(m)
 }
 
-// announce tells every panel, on every instance, that the bridge or its snapshot changed.
-func (b *Broker) announce() { b.broadcast(b.connection(bridgeproto.UIConnection, ""), true) }
+// listening reports whether another instance is known to have panels.
+func (b *Broker) listening() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return time.Now().Before(b.remote)
+}
+
+// heard notes that another instance has panels.
+func (b *Broker) heard() {
+	b.mu.Lock()
+	b.remote = time.Now().Add(3 * b.t.Sync)
+	b.mu.Unlock()
+}
+
+// announce tells every panel that the bridge or its snapshot changed; remote also those of other
+// instances.
+func (b *Broker) announce(remote bool) {
+	b.broadcast(b.connection(bridgeproto.UIConnection, ""), remote)
+}
 
 func (b *Broker) broadcast(msg []byte, remote bool) {
 	b.mu.Lock()
@@ -385,7 +451,7 @@ func (b *Broker) send(client string, msg []byte) {
 		u.send(msg)
 	}
 	b.mu.Unlock()
-	if u == nil {
+	if u == nil && b.listening() {
 		b.toPanels(client, msg)
 	}
 }
@@ -403,24 +469,28 @@ func (b *Broker) Revoke(ctx context.Context, helperID string) error {
 	if err := b.cfg.Store.RevokeBridge(ctx, helperID); err != nil {
 		return err
 	}
-	b.revoked(helperID)
-	err := b.publish(ctx, dirDown, relayRecord{Type: relayRevoke, Helper: helperID})
+	local := b.revoked(helperID)
+	err := b.dropCommands(ctx) // what waits for the revoked bridge is never sent
+	if !local {                // another instance may hold its socket
+		err = errors.Join(err, b.publish(ctx, dirDown, relayRecord{Type: relayRevoke, Helper: helperID}))
+	}
 	b.touch()
 	return err
 }
 
 // revoked closes the socket of a revoked pairing on this instance.
-func (b *Broker) revoked(helperID string) {
+func (b *Broker) revoked(helperID string) (local bool) {
 	b.mu.Lock()
 	h := b.helper
-	if h != nil && h.id == helperID {
+	if local = h != nil && h.id == helperID; local {
 		b.helper, b.snapshot = nil, nil
 		clear(b.pending)
 		clear(b.enrols)
 		h.close(bridgeproto.CloseRevoked, "Pairing revoked")
 	}
 	b.mu.Unlock()
-	b.announce()
+	b.announce(true)
+	return local
 }
 
 func marshal(v any) []byte {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
 )
 
@@ -38,7 +39,14 @@ func (s *Frontend) bridgeSocket() http.Handler {
 	admin := s.withVisitor(s.frontAuth(s.admin(func(w http.ResponseWriter, r *http.Request, _ models.User) {
 		s.api.YOWBridgeSocket(s.socketHandler).ServeHTTP(w, r)
 	})))
+	// The rate per address still holds, before the api is asked who this is; no slot is held.
+	rate := &edge.Limiter{Rate: frontendRate, Burst: frontendBurst}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.unlimited && !rate.Allow(edge.IPKey(r)) {
+			w.Header().Set("Retry-After", "2")
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			return
+		}
 		if !socketproxy.Upgrade(r) {
 			http.Error(w, "a WebSocket upgrade is required", http.StatusUpgradeRequired)
 			return

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -121,11 +122,11 @@ func (f *faults) AcquireRun(ctx context.Context, id, run string, now, until time
 	return f.Store.AcquireRun(ctx, id, run, now, until)
 }
 
-func (f *faults) ReleaseRun(ctx context.Context, id, run string) error {
+func (f *faults) ReleaseRun(ctx context.Context, id, run string, until time.Time) (bool, error) {
 	if err := f.hit("ReleaseRun"); err != nil {
-		return err
+		return false, err
 	}
-	return f.Store.ReleaseRun(ctx, id, run)
+	return f.Store.ReleaseRun(ctx, id, run, until)
 }
 
 func (f *faults) AppendRelayMessage(ctx context.Context, c, d, p string) (int64, error) {
@@ -509,8 +510,8 @@ func TestCommandsAreRecordedAndBounded(t *testing.T) {
 	}
 	r.b.mu.Lock()
 	for i := range bridgeproto.MaxPendingCommands {
-		r.b.pending[strconv.Itoa(i)] = pending{}
-		r.b.enrols[strconv.Itoa(i)] = enrolWanted{}
+		r.b.pending[strconv.Itoa(i)] = pending{at: time.Now()}
+		r.b.enrols[strconv.Itoa(i)] = enrolWanted{at: time.Now()}
 	}
 	h := r.b.helper
 	r.b.mu.Unlock()
@@ -602,6 +603,7 @@ func TestMessagesForPanelsElsewhereGoThroughTheRelay(t *testing.T) {
 	br := r.bridge("a")
 	e := event("result", "r1", "device.probe", "result", map[string]any{})
 	e["replyTo"] = "u7-elsewhere"
+	r.b.heard()
 	br.send(e)
 	wait(t, func() bool { u := r.records(dirUp); return len(u) > 0 && u[len(u)-1].To == "u7-elsewhere" })
 	r.f.fail("Append", 1)
@@ -807,5 +809,264 @@ func TestDefaultTimings(t *testing.T) {
 	d := Timings{}.withDefaults()
 	if d.Lease != 45*time.Second || d.Fast != 250*time.Millisecond || d.Medium != time.Second || d.Idle != 5*time.Second || d.FastFor != 30*time.Second {
 		t.Fatalf("%+v", d)
+	}
+}
+
+// sync sends a ping and waits for the pong: what was sent before it has been handled.
+func (p *peer) sync() {
+	p.t.Helper()
+	p.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "ping"})
+	p.next("pong")
+}
+
+func TestNothingIsRelayedUntilAnotherInstanceIsKnownToListen(t *testing.T) {
+	r := newRig(t, slow)
+	br := r.bridge("a")
+	br.sync()
+	before := len(r.records(dirUp)) // the connection itself is announced
+	e := event("result", "r1", "device.probe", "result", map[string]any{})
+	e["replyTo"] = "u7-elsewhere"
+	hello := map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "hello", "snapshot": map[string]any{"state": "connected"}}
+	for range 3 {
+		br.send(hello)
+		br.send(e)
+	}
+	br.sync()
+	if got := r.records(dirUp); len(got) != before {
+		t.Fatalf("%d rows for nobody", len(got)-before)
+	}
+	// A command relayed from another instance shows that it has a panel.
+	if _, err := r.st.AppendRelayMessage(context.Background(), relayChannel, dirDown,
+		string(marshal(relayRecord{Origin: "other", Type: relayCommand, Message: command(t, "u7-x", "d1", "device.probe", `{}`).Encode()}))); err != nil {
+		t.Fatal(err)
+	}
+	r.b.readDown(r.b.helper)
+	br.send(e)
+	br.send(hello)
+	br.sync()
+	if got := r.records(dirUp); len(got) != before+2 {
+		t.Fatalf("%d rows", len(got)-before)
+	}
+}
+
+func TestAnInstanceWithPanelsAsksANewBridgeInstanceAtOnce(t *testing.T) {
+	r := newRig(t, slow)
+	r.panel()
+	r.b.readUp() // the first sync
+	syncs := len(r.records(dirDown))
+	if _, err := r.st.AppendRelayMessage(context.Background(), relayChannel, dirUp,
+		string(marshal(relayRecord{Origin: "other", Message: []byte(`{"kind":"connection"}`)}))); err != nil {
+		t.Fatal(err)
+	}
+	r.b.readUp()
+	r.b.readUp() // the next poll, long before the next sync is due
+	if got := len(r.records(dirDown)); got != syncs+1 {
+		t.Fatal(got, syncs)
+	}
+}
+
+func TestABridgeThatSaysTooMuchIsCutOff(t *testing.T) {
+	r := newRig(t, slow)
+	br := r.bridge("a")
+	ping := []byte(`{"protocol":"yow.bridge","version":1,"kind":"ping"}`)
+	go func() {
+		for range 4 * EventBurst {
+			if br.ws.Write(context.Background(), websocket.MessageText, []byte(`{"protocol":"yow.bridge","version":1,"kind":"x"}`)) != nil {
+				return
+			}
+		}
+		_ = br.ws.Write(context.Background(), websocket.MessageText, ping)
+	}()
+	if got := br.closed(); got != websocket.StatusTryAgainLater {
+		t.Fatal(got)
+	}
+}
+
+func TestTheRelayIsTrimmed(t *testing.T) {
+	r := newRig(t, slow)
+	ctx := context.Background()
+	for range relayCap + 20 {
+		if err := r.b.publish(ctx, dirUp, relayRecord{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(r.records(dirUp)); got != relayCap {
+		t.Fatal(got)
+	}
+	r.f.fail("DeleteAll", 1) // a trim that fails is only logged
+	if err := r.b.publish(ctx, dirUp, relayRecord{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestACommandNobodyTakesDoesNotStayInTheRelay(t *testing.T) {
+	ctx := context.Background()
+	elsewhere := func(r *rig) {
+		t.Helper()
+		now := time.Now()
+		if err := r.f.Store.AcquireRun(ctx, "h1", "elsewhere", now, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send := func(r *rig) {
+		t.Helper()
+		if err := r.b.Command(ctx, admin, command(t, "u7-x", "c1", "device.probe", `{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := slow
+	tm.Stale = 2 * time.Millisecond
+	r := newRig(t, tm)
+	elsewhere(r)
+	send(r)
+	wait(t, func() bool { return len(r.records(dirDown)) == 0 })
+	r.f.fail("Append", 1)
+	if err := r.b.Command(ctx, admin, command(t, "u7-x", "c2", "device.probe", `{}`)); !errors.Is(err, errFault) {
+		t.Fatal(err)
+	}
+	r.f.fail("Delete", 1) // a removal that fails is only logged
+	send(r)
+	r.b.Close()
+	// A server that stops removes it at once, and one that has stopped starts nothing.
+	q := newRig(t, slow)
+	elsewhere(q)
+	send(q)
+	q.b.Close()
+	if got := q.records(dirDown); len(got) != 0 {
+		t.Fatal(got)
+	}
+	q.b.expireRelayed(1)
+}
+
+func TestWhatWaitsForABridgeGoesWithItsSocket(t *testing.T) {
+	r := newRig(t, slow)
+	ctx := context.Background()
+	add := func() {
+		t.Helper()
+		if _, err := r.st.AppendRelayMessage(ctx, relayChannel, dirDown, string(marshal(relayRecord{Origin: "other", Type: relaySync}))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := func() {
+		t.Helper()
+		wait(t, func() bool { r.b.mu.Lock(); defer r.b.mu.Unlock(); return r.b.helpers == 0 })
+	}
+	br := r.bridge("a")
+	add()
+	br.ws.CloseNow()
+	gone()
+	if got := r.records(dirDown); len(got) != 0 {
+		t.Fatal("after the detach:", got)
+	}
+	br = r.bridge("a")
+	add()
+	if err := r.b.Revoke(ctx, "h1"); err != nil {
+		t.Fatal(err)
+	}
+	br.closed()
+	gone()
+	if got := r.records(dirDown); len(got) != 0 {
+		t.Fatal("after the revoke:", got) // nor is a revoke published for a socket of our own
+	}
+}
+
+func TestAnOldSocketLeavesTheLeaseThatWasRenewedElsewhere(t *testing.T) {
+	r := newRig(t, slow)
+	ctx := context.Background()
+	br := r.bridge("a")
+	// The same run connects to another instance, which this one has not heard of yet.
+	now := time.Now().Add(time.Second)
+	if err := r.f.Store.AcquireRun(ctx, "h1", "a", now, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.st.AppendRelayMessage(ctx, relayChannel, dirDown, "waiting for the new socket"); err != nil {
+		t.Fatal(err)
+	}
+	br.ws.CloseNow()
+	wait(t, func() bool { r.b.mu.Lock(); defer r.b.mu.Unlock(); return r.b.helpers == 0 })
+	if st, err := r.b.Status(ctx); err != nil || !st.Connected {
+		t.Fatal("the lease was released", st, err)
+	}
+	if got := r.records(dirDown); len(got) == 0 {
+		t.Fatal("dropped what waits for the other socket")
+	}
+}
+
+func TestABridgeIsCutOffOnItsPingOnceScalesAreOff(t *testing.T) {
+	r := newRig(t, slow)
+	var off atomic.Bool
+	r.b.cfg.Enabled = func() bool { return !off.Load() }
+	br := r.bridge("a")
+	br.sync()
+	off.Store(true)
+	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "ping"})
+	if got := br.closed(); got != websocket.StatusGoingAway {
+		t.Fatal(got)
+	}
+}
+
+func TestCommandsWithoutRepliesAreForgotten(t *testing.T) {
+	r := newRig(t, slow)
+	ctx := context.Background()
+	br := r.bridge("a")
+	ui, client := r.panel()
+	ask := func(id, name, params string) {
+		t.Helper()
+		if err := r.b.Command(ctx, admin, command(t, client, id, name, params)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waiting := func() (ids []string) {
+		r.b.mu.Lock()
+		defer r.b.mu.Unlock()
+		for id := range r.b.pending {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	ask("old", "device.probe", `{}`)
+	ask("e1", "device.enroll", `{"approved":true}`)
+	ask("busy", "device.probe", `{}`)
+	r.b.mu.Lock()
+	for id, p := range r.b.pending {
+		p.at = p.at.Add(-time.Hour)
+		r.b.pending[id] = p
+	}
+	for op, w := range r.b.enrols {
+		w.at = w.at.Add(-time.Hour)
+		r.b.enrols[op] = w
+	}
+	r.b.mu.Unlock()
+	br.send(event("progress", "busy", "device.probe", "progress", map[string]any{})) // heard of: kept
+	ui.next("progress")
+	ask("new", "device.probe", `{}`)
+	if got := waiting(); !slices.Equal(got, []string{"busy", "new"}) || len(r.b.enrols) != 0 {
+		t.Fatal(got, len(r.b.enrols))
+	}
+	// An enrolment that is heard of is kept too.
+	ask("e2", "device.enroll", `{"approved":true}`)
+	r.b.mu.Lock()
+	w := r.b.enrols["o-e2"]
+	w.at = w.at.Add(-time.Hour)
+	r.b.enrols["o-e2"] = w
+	r.b.mu.Unlock()
+	br.send(event("progress", "e2", "device.enroll", "progress", map[string]any{}))
+	ui.next("progress")
+	ask("g1", "operation.get", `{"operationId":"o-busy"}`)
+	if len(r.b.enrols) != 1 {
+		t.Fatal("forgot the enrolment")
+	}
+	// What is still running stays; a final event of the operation ends it.
+	br.send(event("result", "g1", "operation.get", "result", event("progress", "busy", "device.probe", "progress", map[string]any{})))
+	ui.next("result")
+	if got := waiting(); !slices.Contains(got, "busy") {
+		t.Fatal(got)
+	}
+	ask("g2", "operation.get", `{"operationId":"o-busy"}`)
+	br.send(event("result", "g2", "operation.get", "result", event("result", "busy", "device.probe", "result", map[string]any{})))
+	ui.next("result")
+	if got := waiting(); !slices.Equal(got, []string{"e2", "new"}) {
+		t.Fatal(got)
 	}
 }

@@ -383,8 +383,12 @@ func (s *SQL) AcquireRun(ctx context.Context, helperID, runID string, now, until
 	return nil
 }
 
-func (s *SQL) ReleaseRun(ctx context.Context, helperID, runID string) error {
-	_, err := s.db.NewUpdate().Model((*bridgeRow)(nil)).Set("run_id = ?", "").Set("run_lease_until = NULL").
-		Where("helper_id = ?", helperID).Where("run_id = ?", runID).Exec(ctx)
-	return err
+func (s *SQL) ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error) {
+	res, err := s.db.NewUpdate().Model((*bridgeRow)(nil)).Set("run_id = ?", "").Set("run_lease_until = NULL").
+		Where("helper_id = ?", helperID).Where("run_id = ?", runID).Where("run_lease_until <= ?", utc(until)).Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
 }

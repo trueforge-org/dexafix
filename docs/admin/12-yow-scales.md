@@ -2,7 +2,7 @@
 
 [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.
 
-This page covers running the server side and managing the scales on the **Scales** page of the Admin section. Flashing a scale is done with YOW's own tools and can make a scale unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
+This page covers running the server side, [setting up a scale](#yow-setup) and managing the scales on the **Scales** page of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
 
 ## Supported models {#yow-models}
 
@@ -62,11 +62,57 @@ All of these are on the **YOW scales** card of the Admin page and apply within 3
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| On | off | Accept scale traffic. While off, the scale route answers 404. |
+| On | off | Accept scale traffic. While off, the scale route answers 404, the bridge and the Scale setup page are disconnected, and no bridge command is accepted. |
 | Host name | empty | When set, the `Host` header of a scale request must match it. |
 | Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
-| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, for setting up a scale through the bridge. That comes in a later version: it is not used yet. |
+| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup). Its host name must be the **Host name** above, unless that is empty. |
 | Certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener. |
+
+## Setting up a scale with the bridge {#yow-setup}
+
+The **Scale setup** page (Admin menu, **Scale setup**) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. **Not tried against a real scale or YOW's bridge yet:** the page was run in a browser against a simulated bridge only.
+
+Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+
+Before you start:
+
+- Turn **On** and set the **Public origin** on the [YOW scales card](#yow-settings). Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the YOW listener answers the bridge with 404. The bridge connects to that address, so it must reach the YOW listener (`https`, or `http` on the same computer only).
+- Install the bridge as [YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge).
+
+Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, **Cancel** and, when the bridge says a failure can be retried, **Try again**.
+
+1. **Pair the bridge.** Enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. A new pairing ends the earlier one. A pairing lasts 7 days; **End the pairing** ends it at once.
+2. **Find and connect.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), **Scan**, then **Connect** on the scale in the list.
+3. **Check the scale.** The page probes it and shows the model, address and firmware. **Read configuration** shows the server and Wi-Fi network the scale has, where its firmware can tell.
+4. **Firmware.** **Generate firmware** lets the bridge build it, or choose your own image file (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose **Install firmware**.
+   - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware.
+   - `FLASH UNKNOWN` is asked for any other image. Its application has not been verified and could leave the scale unable to start.
+   - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
+   - Afterwards, **Probe** again (or scan and connect) to see the running version.
+5. **Server.** The name and connection come from the public origin. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself. This needs your password.
+6. **Wi-Fi.** A 2.4 GHz WPA2 network. The password goes through the server to the bridge and is not kept.
+7. **Clock.** Give the time zone; the server computes the clock values.
+8. **Add the scale.** Label, time zone and your password. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its [settings copied from Withings](#yow-capture).
+9. **Finish.** **Complete setup**, then **Disconnect**. Put people on the scale on the [Scales page](#yow-slots).
+
+### When something fails {#yow-setup-errors}
+
+| Message | Meaning and what to do |
+| --- | --- |
+| "Turn YOW scales on first.", "Turn YOW scales on and set the YOW public origin first." | Set both on the Admin page. |
+| "Enter your current password to make this change.", "Too many wrong passwords. Try again later." | The password of the step was missing or wrong. Accounts without a password leave it empty and must have signed in recently ("Sign in again to make this change."). |
+| "Local Python bridge is disconnected", "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
+| "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |
+| "Too many commands; slow down", "Too many pending commands" | Wait a moment and repeat the step. |
+| "No final answer. Check the bridge's terminal." | The page stopped waiting. The bridge may still be working. After a firmware update, probe the scale before anything else: **Install firmware** stays off until then. |
+| "The connection to the server was lost." | The page reconnects by itself. A running firmware update continues. |
+| "STALE_CONNECTION: …" | The scale disconnected. Scan and connect again. |
+| "DEVICE_BUSY: …" | The bridge is doing something else. Wait, or **Cancel** it. |
+| "The server could not add the scale." | The bridge's record was refused (for example a firmware version outside [the table](#yow-models)); the server log says why. |
+| "Unknown time zone." | Give an IANA name such as `Europe/Amsterdam`. |
+| "Invalid bridge command" | A value was refused before it reached the bridge; check the fields of the step. |
+| The bridge reports status 404 when pairing | The YOW listener has not picked up the settings yet (up to 30 seconds), or the public origin points elsewhere. |
+| Anything else | The bridge's own message. See its terminal. A firmware update cannot be cancelled once the transfer started. |
 
 ## Enrolling a scale by pasting its record {#yow-enrol}
 

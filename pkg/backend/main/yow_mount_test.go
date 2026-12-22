@@ -254,16 +254,16 @@ func TestTheYowSettingsAreSavedShownAndClearedAndABadValueChangesNothing(t *test
 	e := newYowEnv(t)
 	ctx := context.Background()
 	good, goodKey := yowCert(t, "p256", "yow.example")
-	form := apiclient.YOWForm{Enabled: true, BindAddress: true, Host: " yow.example:8443 ", PublicOrigin: "https://yow.example.com/", CertPEM: good, KeyPEM: goodKey}
+	form := apiclient.YOWForm{Enabled: true, BindAddress: true, Host: " yow.example:8443 ", PublicOrigin: "https://yow.example/", CertPEM: good, KeyPEM: goodKey}
 	if code, msg := yowSave(t, e.b, form); code != 200 || !strings.Contains(msg, "saved") {
 		t.Fatalf("a valid save: %d %q", code, msg)
 	}
 	y := e.b.cfg().yow
-	if !y.enabled || !y.bind || y.host != "yow.example:8443" || y.origin != "https://yow.example.com" || y.cert == "" || y.key == "" {
+	if !y.enabled || !y.bind || y.host != "yow.example:8443" || y.origin != "https://yow.example" || y.cert == "" || y.key == "" {
 		t.Fatalf("settings in force: %+v", y)
 	}
 	v := e.b.yowView()
-	if !v.Available || !v.CertSaved || !strings.Contains(v.CertInfo, "expires") || v.Host != "yow.example:8443" || v.PublicOrigin != "https://yow.example.com" {
+	if !v.Available || !v.CertSaved || !strings.Contains(v.CertInfo, "expires") || v.Host != "yow.example:8443" || v.PublicOrigin != "https://yow.example" {
 		t.Fatalf("view: %+v", v)
 	}
 
@@ -305,6 +305,7 @@ func TestTheYowSettingsAreSavedShownAndClearedAndABadValueChangesNothing(t *test
 		{"a host that is too long", apiclient.YOWForm{Host: strings.Repeat("a", 254)}, "YOW host"},
 		{"an origin that is not a URL", apiclient.YOWForm{PublicOrigin: "ftp://yow.example"}, "public origin"},
 		{"an origin with a path", apiclient.YOWForm{PublicOrigin: "https://yow.example/x"}, "public origin"},
+		{"an origin on another host than the YOW host", apiclient.YOWForm{Host: "yow.example:8443", PublicOrigin: "https://other.example"}, "same host name"},
 		{"a certificate without its key", apiclient.YOWForm{CertPEM: good}, "YOW certificate"},
 		{"a key without its certificate", apiclient.YOWForm{KeyPEM: goodKey}, "YOW certificate"},
 	}
