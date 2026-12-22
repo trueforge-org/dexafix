@@ -1,6 +1,50 @@
 # YourOwnWeigh scales and bridge: design
 
-Status: **proposed**. Nothing described here is implemented yet. This page is the plan for supporting scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware, and it is updated to "implemented" as each step lands. The work is tracked in a draft pull request.
+Status: **in progress**. This page is the plan for supporting scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware. The work is tracked in a draft pull request, and the status changes to "implemented" when it is complete.
+
+## Current goals (2026-12-22)
+
+These goals were added while the work was under way. **Where an older section below says otherwise, these apply.**
+
+1. **Households.** A household, kept in its own table, is a group of users with one or more household owners and household members, who share one or more devices.
+2. Every device can be bound to one household.
+3. Every household owner can register their own devices with a bridge.
+4. Several household owners can register devices with a bridge **at the same time**: each owner pairs their own bridge. YOW's Python bridge needs no change.
+5. **Firmware through the server (optional).** Images can go through DexaFix and be kept for a time the administrator sets, where 0 keeps them indefinitely.
+6. Administrators can download any stored image, and can try by hand to fetch firmware for new device types from Withings.
+
+Decisions that go with them:
+
+- **Who may create a household** is an administrator setting: administrators only by default, or any user.
+- **Risky owner actions** (pairing a bridge, flashing, setting the server, enrolling) need the password again, plus the second factor if the account has one. Two-factor sign-in is not required.
+- **What is stored:** both the stock and the patched images. A worker downloads the stock image from Withings with the address and hash pinned by YOW's recipe. The patched image is read from the bridge (`artifact.read`) and can be sent back to a bridge (`artifact.begin`, `chunk`, `finish`; at most 2 MiB, and only for models that have a recipe). The server does not patch images itself. The backend still makes no outgoing connection.
+
+What this replaces:
+
+| Older design | Now |
+| --- | --- |
+| Owners and members per device (section 6.5) | owners and members per household; devices are bound to a household |
+| Only an administrator registers scales (sections 7 and 11) | household owners register their own devices too |
+| One bridge paired at a time (section 7) | one bridge per household owner, several at once |
+| Firmware is never stored by the server; `yow-firmware` not built (sections 9 and 17) | an optional firmware store with its own workers |
+
+The detailed design of households and the firmware store (data model, permissions, routes, threats and order of work) is added here as its own section before it is built.
+
+## Progress
+
+| Step | Contents | State |
+| --- | --- | --- |
+| 1 | the `yow` source and impedance measure types | done |
+| 2 | stores, body attribution, device tables | done |
+| 3 | scale protocol, `serve yow` gateway, enrolment, `tls-check` | done |
+| 3b | device owners, members, moving readings | done, to be reworked into households |
+| 4 | device pages | done, to be reworked into households |
+| 5 | the `yow-capture` worker and captured rosters | done |
+| 6 | bridge protocol, broker, setup wizard | in progress |
+| new | households, a bridge per owner, the firmware store | to design and build |
+| 7 | final documentation and reverse-proxy recipes | to do |
+
+No real scale or Bluetooth hardware has been tested. Firmware image bytes currently pass through the message relay between the browser and the bridge, which differs from finding S7 in section 17.
 
 ## 1. Context
 
