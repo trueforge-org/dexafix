@@ -201,7 +201,7 @@ func TestDBMigrateRunsWithoutAContextFromTheRunner(t *testing.T) {
 func TestDBCopyMovesEveryRowAndSaysHowMany(t *testing.T) {
 	ctx := context.Background()
 	from, to := newDSN(t), newDSN(t)
-	src := openForTests(t, from)
+	src := openForTests(t, from, dbDomainOptions...)
 	if _, err := src.CreateUserWithIdentity(ctx, "alice", "alice@example.com", models.Identity{Provider: models.ProviderLocal, Secret: "h"}); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestDBCopyMovesEveryRowAndSaysHowMany(t *testing.T) {
 	if err != nil || !strings.Contains(out, "users:           1") || !strings.Contains(out, "audit events:") {
 		t.Fatalf("copy: %q %v", out, err)
 	}
-	dst := openForTests(t, to, sqlstore.RequireMigrated())
+	dst := openForTests(t, to, append([]sqlstore.Option{sqlstore.RequireMigrated()}, dbDomainOptions...)...)
 	if _, err := dst.GetUserByEmail(ctx, "alice@example.com"); err != nil {
 		t.Fatalf("the user did not arrive: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestDBCopyMovesEveryRowAndSaysHowMany(t *testing.T) {
 
 func TestDBCopyRefusesWhatItCannotDo(t *testing.T) {
 	migrated := newDSN(t)
-	openForTests(t, migrated)
+	openForTests(t, migrated, dbDomainOptions...)
 	cases := map[string]struct {
 		args []string
 		want string
@@ -252,7 +252,7 @@ func TestDBCopyRefusesWhatItCannotDo(t *testing.T) {
 func TestDBCopyRunsWithoutAContextFromTheRunner(t *testing.T) {
 	resetFlags(t)
 	from := newDSN(t)
-	openForTests(t, from)
+	openForTests(t, from, dbDomainOptions...)
 	dbCopyCmd.SetContext(nil)
 	dbCopyCmd.Flags().Set("from-dsn", from)
 	dbCopyCmd.Flags().Set("to-driver", "sqlite")
@@ -269,7 +269,7 @@ func TestDBRekeyRefusesWhatItCannotDo(t *testing.T) {
 	k, _ := sqlstore.ParseKey(oldKey)
 	c, _ := sqlstore.NewCipher(k)
 	encrypted := newDSN(t)
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, encrypted, sqlstore.WithCipher(c))
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, encrypted, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestDBRekeyBodyReportsValuesItCannotOpen(t *testing.T) {
 func TestDBRekeyRunsWithoutAContextFromTheRunner(t *testing.T) {
 	resetFlags(t)
 	dsn := newDSN(t)
-	openForTests(t, dsn)
+	openForTests(t, dsn, dbDomainOptions...)
 	dir := t.TempDir()
 	dbRekeyCmd.SetContext(nil)
 	dbRekeyCmd.Flags().Set("dsn", dsn)

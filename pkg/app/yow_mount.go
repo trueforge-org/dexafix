@@ -3,8 +3,14 @@ package app
 import (
 	"context"
 
+	"github.com/uptrace/bun"
+
+	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
+	"github.com/trueforge-org/dexafix/pkg/store"
+	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
+	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
 
 // StartYow runs the YOW gateway in this process (design section 16.3, mount file). The gateway calls
@@ -16,4 +22,18 @@ func (s *Server) StartYow(ctx context.Context, listen, tlsListen, version string
 	s.Backend.SetYowSecrets(secret)
 	return scalegateway.Start(ctx, scaleapi.InProcess(s.Backend.InternalHandler(), secret),
 		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version})
+}
+
+// yowBackendOptions gives the backend the YOW tables when the store keeps them (a store opened with
+// the YOW migration domain, see cmd/yow_mount.go); other stores get none.
+func yowBackendOptions(st store.Store) []mainbackend.Option {
+	db, ok := st.(interface {
+		DB() *bun.DB
+		Sealer() sqlstore.Sealer
+	})
+	if !ok {
+		return nil
+	}
+	reg := yowstore.NewSQL(db.DB(), db.Sealer())
+	return []mainbackend.Option{mainbackend.WithYOW(reg, reg)}
 }

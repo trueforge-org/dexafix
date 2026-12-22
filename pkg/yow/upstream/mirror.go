@@ -10,6 +10,7 @@ var Files = []string{
 	"LICENSE",
 	"contracts/time/v1/README.md",
 	"contracts/time/v1/vectors.json",
+	"server/ts/app.ts",
 	"server/ts/metrics.ts",
 	"server/ts/models.ts",
 	"server/ts/recognition.ts",
@@ -64,4 +65,11 @@ var Mirror = map[string]string{
 	"scaleproto.MeasureReply":     "server/ts/scale_api.ts#measure",
 	"scaleproto.Frame":            "tools/capture_wbs13_http.py#response_bytes",
 	"scaleproto.FrameAt":          "tools/capture_wbs13_http.py#response_bytes",
+
+	// pkg/yow/scale/backend (scalebackend)
+	"scalebackend.Service.Handle":      "server/ts/scale_api.ts#handleScaleRequest",
+	"scalebackend.call.newSession":     "server/ts/scale_api.ts#newSession",
+	"scalebackend.call.measure":        "server/ts/scale_api.ts#measure",
+	"scalebackend.call.requireSession": "server/ts/scale_api.ts#requireDeviceSession",
+	"scalebackend.ParseRecord":         "server/ts/app.ts#parseDeviceRecord",
 }

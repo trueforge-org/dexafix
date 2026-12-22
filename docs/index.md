@@ -28,6 +28,7 @@ For the person who installs, configures and runs DexaFix.
 9. [The Admin page](admin/09-the-admin-page.md): users, providers, network, e-mail, workers and the audit log.
 10. [The encryption key](admin/10-encryption-key.md): where the key comes from, backups and rotation.
 11. [Limitations and security](admin/11-limitations-and-security.md): read before you expose the app.
+12. [Scales that run YOW firmware](admin/12-yow-scales.md): the scale listeners, the certificate, enrolling scales and putting people on them.
 
 ## Developing DexaFix (`developer/`)
 

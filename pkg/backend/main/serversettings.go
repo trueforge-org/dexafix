@@ -42,6 +42,12 @@ const (
 	settingSMTPPassword          = "smtp.password" // stored encrypted like every setting
 	settingSMTPFrom              = "smtp.from"
 	settingSMTPTLS               = "smtp.tls"
+	settingYowEnabled            = "yow_enabled"
+	settingYowHost               = "yow_host"
+	settingYowBind               = "yow_bind_address"
+	settingYowOrigin             = "yow_public_origin"
+	settingYowCert               = "yow_tls_cert"
+	settingYowKey                = "yow_tls_key" // stored encrypted like every setting
 
 	defaultAuditDays        = 365
 	defaultUnattributedDays = 30
@@ -69,6 +75,7 @@ type liveSettings struct {
 	analytics             apiclient.Analytics // the optional measuring and ad services; the frontend loads them
 	adsTxt                string              // served at /ads.txt
 	generation            int64               // the settings generation this set was read at; workers compare it
+	yow                   yowSettings         // the YOW scales settings, see yow_mount.go
 }
 
 // smtpSettings is what the Admin page shows and saves for e-mail.
@@ -226,6 +233,9 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 		} else {
 			l.mailer = &jobMailer{s: s} // a worker sends it; the backend makes no connection
 		}
+	}
+	if l.yow, err = s.loadYowSettings(ctx); err != nil {
+		return err
 	}
 	if l.workers, err = s.loadWorkerSettings(ctx); err != nil {
 		return err

@@ -22,6 +22,7 @@ Files whose behaviour Go code mirrors (each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text):
 
 - `contracts/time/v1/README.md`
+- `server/ts/app.ts`
 - `server/ts/metrics.ts`
 - `server/ts/models.ts`
 - `server/ts/recognition.ts`

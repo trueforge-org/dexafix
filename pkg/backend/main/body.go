@@ -237,6 +237,7 @@ func (s *Backend) purgeSharedDevices(ctx context.Context) {
 			log.Error().Err(err).Msg(what)
 		}
 	}
+	s.purgeYow(ctx, now)
 	_, err := s.store.PurgeRelayMessages(ctx, now.Add(-relayMessageLife))
 	fail("purge relay messages", err)
 	_, err = s.store.PurgeDeviceNotices(ctx, now.Add(-deviceNoticeLife))

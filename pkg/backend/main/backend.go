@@ -94,6 +94,7 @@ type Backend struct {
 	leaseBudget   *edge.Limiter  // how often one worker secret may ask for a job; nil in the combined process
 	yowSecrets    [][32]byte     // accepted by the gateway's door, see internal_yow.go
 	yowBudget     *edge.Limiter  // load budget of the gateway's door; nil in the combined process
+	yow           *yowFeature    // the YOW scale protocol, see yow_mount.go; nil without WithYOW
 	leasePolls    chan struct{}  // worker requests waiting for a job
 	completing    sync.Map       // job ids whose result is being applied right now
 	lastSweep     atomic.Int64   // when this process last ended expired leases (UnixNano)
@@ -158,6 +159,7 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	if s.body.c == nil {
 		return nil, errors.New("a backend needs a body service for the scans, readings and estimates: pass WithBody")
 	}
+	s.initYow()
 	// The providers that ship with the program; their settings are read below.
 	s.addWorkerProvider(withingsProvider())
 	s.addWorkerProvider(strengthLevelProviderSpec())

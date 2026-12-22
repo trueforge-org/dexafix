@@ -234,7 +234,7 @@ dexafix serve --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 		if !autoMigrate {
 			opts = append(opts, sqlstore.RequireMigrated())
 		}
-		st, err := sqlstore.Open(ctx, driver, dsn, opts...)
+		st, err := sqlstore.Open(ctx, driver, dsn, append(opts, dbDomainOptions...)...)
 		if err != nil {
 			return err
 		}

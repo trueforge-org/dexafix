@@ -1,0 +1,153 @@
+package frontend
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+)
+
+// Admin -> Scales: the scales that run YOW firmware, enrolled by pasting a record, with the people
+// on each. The frontend parses the forms and renders; the backend (yow_admin.go) validates and
+// changes. The scale's secret is sent once, in the pasted record, and is never shown again.
+
+// maxScaleRecord is the biggest pasted record the page forwards (the backend refuses more than 4 KB).
+const maxScaleRecord = 8 << 10
+
+type yowScalesView struct {
+	Available bool // false when this server has no YOW support
+	Scales    []apiclient.YOWScale
+}
+
+func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /admin/scales", s.admin(s.adminScalesHome))
+	mux.HandleFunc("POST /admin/scales/enroll", s.admin(s.adminScaleEnroll))
+	mux.HandleFunc("POST /admin/scales/{id}", s.admin(s.adminScaleSave))
+	mux.HandleFunc("POST /admin/scales/{id}/delete", s.admin(s.adminScaleDelete))
+	mux.HandleFunc("POST /admin/scales/{id}/slots", s.admin(s.adminScaleSlots))
+	mux.HandleFunc("POST /admin/scales/{id}/capture", s.admin(s.adminScaleCapture))
+}
+
+func (s *Frontend) adminScalesHome(w http.ResponseWriter, r *http.Request, u models.User) {
+	v := &yowScalesView{Available: true}
+	scales, err := s.api.AdminYOWScales(r.Context())
+	switch {
+	case apiclient.IsCode(err, apiclient.CodeNotFound):
+		v.Available = false
+	case err != nil:
+		s.fail(w, err)
+		return
+	}
+	v.Scales = scales
+	s.render(w, "yow_scales.html", http.StatusOK, pageData{Title: "Scales · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), YOWScales: v})
+}
+
+// scalesDone shows a message on the scales page.
+func (s *Frontend) scalesDone(w http.ResponseWriter, r *http.Request, msg string, err error) {
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if len(msg) > maxFlashLen {
+		msg = msg[:maxFlashLen]
+	}
+	http.Redirect(w, r, "/admin/scales?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
+}
+
+func scaleID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *Frontend) adminScaleEnroll(w http.ResponseWriter, r *http.Request, _ models.User) {
+	record := strings.TrimSpace(r.PostFormValue("record"))
+	if len(record) > maxScaleRecord || !json.Valid([]byte(record)) {
+		s.scalesDone(w, r, "Paste the whole enrolment record: it is a text in JSON, at most 4 KB.", nil)
+		return
+	}
+	res, err := s.api.AdminYOWEnroll(r.Context(), apiclient.YOWEnrollForm{
+		Device: json.RawMessage(record), Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Current: r.PostFormValue("current"),
+	})
+	s.scalesDone(w, r, res.Message, err)
+}
+
+func (s *Frontend) adminScaleSave(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminYOWSaveScale(r.Context(), id, apiclient.YOWScaleForm{
+		Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
+	})
+	s.scalesDone(w, r, res.Message, err)
+}
+
+func (s *Frontend) adminScaleDelete(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminYOWDeleteScale(r.Context(), id, apiclient.YOWDeleteForm{Current: r.PostFormValue("current")})
+	s.scalesDone(w, r, res.Message, err)
+}
+
+func (s *Frontend) adminScaleCapture(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminYOWCapture(r.Context(), id)
+	s.scalesDone(w, r, res.Message, err)
+}
+
+// maxSlotRows bounds what the page reads: a scale has room for 8, the backend refuses more.
+const maxSlotRows = 16
+
+// parseSlots reads the rows of the slot editor: parallel lists of user, slot number, short name and
+// screens. A row without a user is an empty row of the form and is skipped.
+func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
+	users, ids, shorts, screens := r.PostForm["slot_user"], r.PostForm["slot_id"], r.PostForm["slot_short"], r.PostForm["slot_screens"]
+	at := func(l []string, i int) string {
+		if i < len(l) {
+			return strings.TrimSpace(l[i])
+		}
+		return ""
+	}
+	var out []apiclient.YOWSlot
+	for i := 0; i < len(users) && i < maxSlotRows; i++ {
+		if at(users, i) == "" {
+			continue
+		}
+		n := 0
+		if v := at(ids, i); v != "" {
+			var err error
+			if n, err = strconv.Atoi(v); err != nil {
+				return nil, "A slot number is a whole number."
+			}
+		}
+		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i)})
+	}
+	return out, ""
+}
+
+func (s *Frontend) adminScaleSlots(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
+	}
+	_ = r.ParseForm()
+	slots, msg := parseSlots(r)
+	if msg != "" {
+		s.scalesDone(w, r, msg, nil)
+		return
+	}
+	res, err := s.api.AdminYOWSaveSlots(r.Context(), id, slots)
+	s.scalesDone(w, r, res.Message, err)
+}

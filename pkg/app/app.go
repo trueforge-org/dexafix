@@ -58,7 +58,7 @@ func NewWithWorkers(st store.Store, wo builtin.Options) (*Server, error) {
 		return nil, errors.New("the combined server needs a store that holds the scans and readings too")
 	}
 	bodyClient, bodySvc := must.Value2(bodybackend.NewInProcess(bodyStore)) // cannot fail: a store, a secret and a key of its own
-	b, err := mainbackend.NewBackend(st, mainbackend.WithBody(bodyClient))
+	b, err := mainbackend.NewBackend(st, append([]mainbackend.Option{mainbackend.WithBody(bodyClient)}, yowBackendOptions(st)...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -23,7 +23,7 @@ func TestDBRekeyStopsWhenAValueCannotBeWritten(t *testing.T) {
 
 	t.Run("in the main database", func(t *testing.T) {
 		dsn := newDSN(t)
-		st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, sqlstore.WithCipher(c))
+		st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -749,6 +749,11 @@
               "level": 3
             },
             {
+              "id": "admin-yow",
+              "title": "YOW scales",
+              "level": 2
+            },
+            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -789,6 +794,57 @@
         {
           "slug": "limitations-and-security",
           "title": "Limitations and security"
+        },
+        {
+          "slug": "yow-scales",
+          "title": "Scales that run YOW firmware",
+          "toc": [
+            {
+              "id": "yow-models",
+              "title": "Supported models",
+              "level": 2
+            },
+            {
+              "id": "yow-listeners",
+              "title": "Listeners",
+              "level": 2
+            },
+            {
+              "id": "yow-certificate",
+              "title": "The TLS certificate",
+              "level": 2
+            },
+            {
+              "id": "yow-settings",
+              "title": "Settings",
+              "level": 2
+            },
+            {
+              "id": "yow-enrol",
+              "title": "Enrolling a scale by pasting its record",
+              "level": 2
+            },
+            {
+              "id": "yow-slots",
+              "title": "Putting people on a scale",
+              "level": 2
+            },
+            {
+              "id": "yow-manage",
+              "title": "Disabling, recapturing and removing",
+              "level": 2
+            },
+            {
+              "id": "yow-security",
+              "title": "Security",
+              "level": 2
+            },
+            {
+              "id": "yow-troubleshooting",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -1793,6 +1849,7 @@
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "admin-yow": "admin/the-admin-page",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
@@ -1889,6 +1946,16 @@
     "withings-model-admin-view": "developer/withings-model-design",
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
-    "withings-workers": "admin/the-admin-page"
+    "withings-workers": "admin/the-admin-page",
+    "yow-certificate": "admin/yow-scales",
+    "yow-enrol": "admin/yow-scales",
+    "yow-listeners": "admin/yow-scales",
+    "yow-manage": "admin/yow-scales",
+    "yow-models": "admin/yow-scales",
+    "yow-scales": "admin/yow-scales",
+    "yow-security": "admin/yow-scales",
+    "yow-settings": "admin/yow-scales",
+    "yow-slots": "admin/yow-scales",
+    "yow-troubleshooting": "admin/yow-scales"
   }
 }

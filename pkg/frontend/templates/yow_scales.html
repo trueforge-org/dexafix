@@ -1,0 +1,95 @@
+{{define "content"}}
+<div class="page-head"><h1>Scales</h1></div>
+<p><a href="/admin">&larr; Admin settings</a></p>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .YOWScales}}
+{{if not .Available}}
+<section class="card">
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+</section>
+{{else}}
+<section class="card flush" id="scales">
+  <div class="card-head"><h2>Enrolled scales</h2></div>
+  <p class="help">A scale that runs YOW firmware uploads its weigh-ins to this server. Add one below, then put people on its slots. See <a href="{{docsURL "yow-scales"}}">Scales that run YOW firmware</a> in the documentation.</p>
+  {{if .Scales}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Label</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Connection</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">Battery</th><th scope="col">Capture</th><th scope="col">State</th></tr></thead>
+    <tbody>{{range .Scales}}<tr>
+      <td><a href="#scale-{{.ID}}">{{.Label}}</a></td><td>{{.ModelLabel}}</td><td>{{.Firmware}}</td>
+      <td>{{if eq .Transport "classic"}}Classic (plain HTTP){{else if eq .Transport "ble"}}Bluetooth{{end}}</td>
+      <td>{{if .TimeZone}}{{.TimeZone}}{{else}}not set{{end}}</td>
+      <td>{{if .LastSeen}}{{.LastSeen}} UTC{{else}}never{{end}}</td>
+      <td>{{if .Battery}}{{.Battery}} %{{end}}</td>
+      <td>{{if .Capture.State}}{{.Capture.State}}{{if .Capture.At}} ({{.Capture.At}} UTC){{end}}{{else if .NeedsCapture}}needed{{else}}not needed{{end}}</td>
+      <td>{{if .Enabled}}On{{else}}Off{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="notice" role="status">No scale is enrolled yet.</p>{{end}}
+</section>
+
+{{range .Scales}}
+<section class="card" id="scale-{{.ID}}">
+  <h2>{{.Label}} <small>{{.ModelLabel}}, {{.MAC}}</small></h2>
+  {{if .Capture.Error}}<p class="notice" role="alert">The last capture failed: {{.Capture.Error}}</p>{{end}}
+  <form method="post" action="/admin/scales/{{.ID}}" class="stack">
+    <div class="form-row">
+      <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
+      <label>Time zone <input type="text" name="time_zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam"></label>
+      <label class="check"><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> The scale may sync</label>
+    </div>
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+
+  <h3>People on this scale</h3>
+  <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. A person who is not yet on the scale is added as a member.</p>
+  <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th></tr></thead>
+      <tbody>
+      {{range .Slots}}<tr>
+        <td><input type="text" name="slot_user" value="{{.Username}}" aria-label="User name" maxlength="64"></td>
+        <td><input type="number" name="slot_id" value="{{.YOWUserID}}" min="1" aria-label="Slot number" class="narrow"></td>
+        <td><input type="text" name="slot_short" value="{{.ShortName}}" maxlength="3" aria-label="Short name" class="narrow"></td>
+        <td><input type="text" name="slot_screens" value="{{.Screens}}" aria-label="Screens" maxlength="64"></td>
+      </tr>{{end}}
+      <tr>
+        <td><input type="text" name="slot_user" aria-label="User name of a new person" maxlength="64"></td>
+        <td><input type="number" name="slot_id" min="1" aria-label="Slot number" class="narrow"></td>
+        <td><input type="text" name="slot_short" maxlength="3" aria-label="Short name" class="narrow"></td>
+        <td><input type="text" name="slot_screens" aria-label="Screens" maxlength="64"></td>
+      </tr>
+      </tbody>
+    </table></div>
+    <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
+    <div class="form-actions"><button type="submit">Save people</button></div>
+  </form>
+
+  <div class="form-row">
+    <form method="post" action="/admin/scales/{{.ID}}/capture"><button class="secondary" type="submit">Recapture settings</button></form>
+  </div>
+  <details>
+    <summary>Remove this scale</summary>
+    <form method="post" action="/admin/scales/{{.ID}}/delete" class="stack">
+      <p class="help">The scale stops syncing and its slots go. The weigh-ins it uploaded stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+
+<section class="card" id="enroll">
+  <h2>Paste an enrolment record</h2>
+  <p class="help">The record is the text a scale was set up with, from the bridge or from YOW's own tools. It holds the scale's secret, so it is checked on the server, stored sealed and never shown again. Enrolling a scale that is already known replaces its secret and versions. Confirm with your password (leave it empty if you sign in without one).</p>
+  <form method="post" action="/admin/scales/enroll" class="stack">
+    <label>Record <textarea name="record" rows="8" maxlength="8192" required spellcheck="false" autocomplete="off"></textarea></label>
+    <div class="form-row">
+      <label>Label <input type="text" name="label" maxlength="64" placeholder="Bathroom"></label>
+      <label>Time zone <input type="text" name="time_zone" maxlength="64" placeholder="Europe/Amsterdam"></label>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    </div>
+    <div class="form-actions"><button type="submit">Enrol scale</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
+{{end}}

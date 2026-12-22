@@ -1,0 +1,107 @@
+# Scales that run YOW firmware {#yow-scales}
+
+[YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.
+
+This page covers running the server side and managing the scales on the **Scales** page of the Admin section. Flashing a scale is done with YOW's own tools and can make a scale unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
+
+## Supported models {#yow-models}
+
+| Model | Connection | Firmware versions accepted at enrolment | Copy from Withings |
+| --- | --- | --- | --- |
+| Body Smart (WBS13) | HTTP or HTTPS | 100, 101, 102, 103 | not needed |
+| Body+ (WBS05) | HTTP or HTTPS | 1651, 100 | not needed |
+| Body+ (WBS05S) | HTTP or HTTPS | 171, 100 | not needed |
+| Body Cardio (WBS04) | HTTP or HTTPS | 2231, 100, 101, 102 | on request |
+| Body (WBS06) | HTTP or HTTPS | 1181, 123 to 127 | required |
+| WS-30 (WBS03) | plain HTTP only | 921, 100, 101, 102 | not needed |
+| WS-50 (WBS02) | plain HTTP only | 1721, 1023 | on request |
+
+A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.
+
+## Listeners {#yow-listeners}
+
+The scales talk to `dexafix serve yow`, a small process without a database that passes their requests to the api (or, in the single process `dexafix serve`, the same listeners are part of it). It has two listeners, both off until you give an address:
+
+- `--yow-listen`: plain HTTP, such as `:8090`. The WS-30 and WS-50 can only use this one, and their login hash and readings then travel in clear text: keep it on your own network.
+- `--yow-tls-listen`: HTTPS, such as `:8443`: TLS 1.2 only, ECDSA P-256, no session tickets.
+
+A scale expects ports 80 and 443, so publish the listeners there (a second IP address, a Docker port map, or a rule of your reverse proxy for a dedicated host name). Nothing else is served on these listeners. The flags and the `--yow-secret-file` of `serve api` are in [Configuration](02-configuration.md), the process in [Split deployment](06-split-deployment.md#the-yow-gateway).
+
+## The TLS certificate {#yow-certificate}
+
+A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine. Make one:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out yow.key
+openssl req -new -x509 -key yow.key -out yow.crt -days 825 \
+  -subj "/CN=yow.example.com" -addext "subjectAltName=DNS:yow.example.com"
+```
+
+Paste the contents of both files in the **YOW scales** card of the [Admin page](09-the-admin-page.md#admin-yow). The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.
+
+To check any endpoint from outside, as a scale sees it, use `dexafix tls-check`. Against a test server with the certificate above it printed:
+
+```text
+address:         127.0.0.1:18443
+tls version:     TLS 1.2
+cipher suite:    TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+key:             ECDSA P-256
+chain length:    1
+certificates:    425 bytes
+largest record:  435 bytes (limit 4096)
+result:          ok
+```
+
+It exits non-zero when the key is not P-256, the chain is longer than `--max-chain` (default 2) or a record is bigger than `--max-record` (default 4096).
+
+## Settings {#yow-settings}
+
+All of these are on the **YOW scales** card of the Admin page and apply within 30 seconds, without a restart.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| On | off | Accept scale traffic. While off, the scale route answers 404. |
+| Host name | empty | When set, the `Host` header of a scale request must match it. |
+| Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
+| Public origin | empty | The address scales are told to use, such as `https://yow.example.com`. |
+| Certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener. |
+
+## Enrolling a scale by pasting its record {#yow-enrol}
+
+A scale that was set up with YOW's tools has an **enrolment record**: a small JSON text (`YOW-BLE-device-v1`, or `YOW-Classic-device-v1` for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.
+
+1. Open **Admin**, then **Scales**.
+2. Paste the record under **Paste an enrolment record**, give the scale a label and its time zone (an IANA name such as `Europe/Amsterdam`; the label defaults to the model).
+3. Enter your password (leave it empty if you sign in without one) and choose **Enrol scale**. If you have two-step verification you are asked for a code first, as on every Admin page.
+
+The server checks the record as YOW does: the format matches the model, the advertised name matches the model, the MAC address is valid, the secret is 16 hex digits, the versions are the ones reviewed for the model, and the host the scale was told to use is a valid host name. The secret is sealed in the database and never shown again. Enrolling a scale that is already known (same MAC address) replaces its secret and versions and keeps its label, time zone and people.
+
+## Putting people on a scale {#yow-slots}
+
+A scale knows people by a **slot**: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people.
+
+On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log. To take someone off a slot, empty their user name; they stay a member.
+
+## Disabling, recapturing and removing {#yow-manage}
+
+- **The scale may sync** off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.
+- **Recapture settings** marks the scale as waiting for a copy of its settings from Withings. A scale that needs one (the WBS06 always) is marked when it is enrolled. A capture can be asked for once in 10 minutes. The capture itself is done by a worker that is not part of this version, so the state stays `pending` for now.
+- **Remove this scale** (it asks for your password) deletes the scale, its slots and its sessions. The weigh-ins it uploaded stay with their owners.
+
+## Security {#yow-security}
+
+- A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.
+- Enrolling and removing a scale need an administrator who passed the second step, and the password again.
+- Failed scale logins are counted and limited, and the answer for an unknown or disabled scale looks like a wrong hash.
+- Enrolling, changing, recapturing, removing and the slots are written to the audit log (`yow.enroll`, `yow.scale_changed`, `yow.capture`, `yow.scale_deleted`, `yow.slots`, `yow.member_added`). The log never holds a secret.
+
+## Troubleshooting {#yow-troubleshooting}
+
+| Symptom | What to check |
+| --- | --- |
+| "Unsupported device enrollment record" | The format, the model and the name in the record must agree (see the table above). |
+| "BLE identity is outside the reviewed profile" | The firmware or bootloader version is not one of the versions in the table. |
+| "Invalid device capture time" | The record is dated in the future or is empty of a capture time. Export it again. |
+| The Admin page refuses the certificate | It must be ECDSA P-256 and small; run `dexafix tls-check` against the listener. |
+| A scale never shows **Last seen** | The scale cannot reach the listener on port 80 or 443, the **On** setting is off, or the host name differs from the one set. |
+| "A person on a slot must have accepted the scale first" | The person was invited but did not accept, or declined. Ask them to accept, or remove the invitation. |

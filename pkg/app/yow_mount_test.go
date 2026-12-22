@@ -30,3 +30,9 @@ func TestTheCombinedServerRunsTheGatewayThroughTheInProcessDoor(t *testing.T) {
 		t.Fatal("a bad address was accepted")
 	}
 }
+
+func TestAStoreWithoutTheYowTablesGetsNoYowOptions(t *testing.T) {
+	if opts := yowBackendOptions(nil); opts != nil {
+		t.Fatalf("%d options for a store that has no DB handle", len(opts))
+	}
+}

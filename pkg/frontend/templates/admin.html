@@ -24,6 +24,7 @@
     <div><dt>Access tokens</dt><dd>{{.Status.AccessTokens}}</dd></div>
     <div><dt>Withings</dt><dd>{{if .Withings.Configured}}Configured{{else}}Not set up{{end}}</dd></div>
     <div><dt>Workers</dt><dd><a href="/admin/workers">Settings, queue and priorities</a></dd></div>
+    <div><dt>Scales</dt><dd><a href="/admin/scales">Scales that run YOW firmware, and who is on them</a></dd></div>
     <div><dt>Withings model</dt><dd><a href="/admin/withings-model">How Withings calculates its numbers, per user</a></dd></div>
     <div><dt>Health</dt><dd><a href="/admin/status">Status of every part</a></dd></div>
   </dl>
@@ -101,6 +102,30 @@
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>
+
+{{if .YOW.Available}}
+<section class="card" id="yow-settings">
+  <div class="card-head">
+    <h2>YOW scales</h2>
+    {{if .YOW.Enabled}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
+  </div>
+  <p class="help">Scales that run YourOwnWeigh firmware upload to this server through the YOW gateway (<code>dexafix serve yow</code>), on ports of their own. The gateway picks these settings up within 30 seconds.</p>
+  <form method="post" action="/admin/yow" class="fields">
+    <label class="check"><input type="checkbox" name="yow_enabled" value="1"{{if .YOW.Enabled}} checked{{end}}> Accept scale traffic</label>
+    <label>YOW host <input type="text" name="yow_host" value="{{.YOW.Host}}" placeholder="yow.example.com" autocomplete="off" spellcheck="false">
+      <small>When set, a request whose Host header differs is refused with 403. Empty accepts any host.</small></label>
+    <label class="check"><input type="checkbox" name="yow_bind_address" value="1"{{if .YOW.BindAddress}} checked{{end}}> Bind logins and sessions to the scale's address
+      <small>Off by default, as in YourOwnWeigh: one scale may reach this server from several addresses. Turn it on only on a fixed network.</small></label>
+    <label>Public origin <input type="text" name="yow_public_origin" value="{{.YOW.PublicOrigin}}" placeholder="https://yow.example.com" autocomplete="off" spellcheck="false">
+      <small>The origin put in bridge invitations.</small></label>
+    <label>Certificate (PEM) <small>{{if .YOW.CertSaved}}Saved: {{.YOW.CertInfo}}. Leave both fields empty to keep it.{{else}}ECDSA P-256 only, with a short chain: the scale cannot take a handshake record over 4096 bytes. It does not verify the certificate, so a self-signed one is fine.{{end}}</small>
+      <textarea name="yow_tls_cert" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
+    <label>Private key (PEM) <textarea name="yow_tls_key" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
+    {{if .YOW.CertSaved}}<label class="check"><input type="checkbox" name="yow_clear_cert" value="1"> Remove the saved certificate and key</label>{{end}}
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+</section>
+{{end}}
 
 <section class="card" id="analytics-settings">
   <div class="card-head"><h2>Analytics and ads</h2></div>

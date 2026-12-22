@@ -1,0 +1,181 @@
+<h1 id="yow-scales">Scales that run YOW firmware</h1>
+<p><a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.</p>
+<p>This page covers running the server side and managing the scales on the <strong>Scales</strong> page of the Admin section. Flashing a scale is done with YOW's own tools and can make a scale unusable: read YOW's documentation first, and do it at your own risk. <strong>Not tried against a real scale yet:</strong> the scale protocol is tested with a simulator that follows YOW's code.</p>
+<h2 id="yow-models">Supported models</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Connection</th>
+<th>Firmware versions accepted at enrolment</th>
+<th>Copy from Withings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Smart (WBS13)</td>
+<td>HTTP or HTTPS</td>
+<td>100, 101, 102, 103</td>
+<td>not needed</td>
+</tr>
+<tr>
+<td>Body+ (WBS05)</td>
+<td>HTTP or HTTPS</td>
+<td>1651, 100</td>
+<td>not needed</td>
+</tr>
+<tr>
+<td>Body+ (WBS05S)</td>
+<td>HTTP or HTTPS</td>
+<td>171, 100</td>
+<td>not needed</td>
+</tr>
+<tr>
+<td>Body Cardio (WBS04)</td>
+<td>HTTP or HTTPS</td>
+<td>2231, 100, 101, 102</td>
+<td>on request</td>
+</tr>
+<tr>
+<td>Body (WBS06)</td>
+<td>HTTP or HTTPS</td>
+<td>1181, 123 to 127</td>
+<td>required</td>
+</tr>
+<tr>
+<td>WS-30 (WBS03)</td>
+<td>plain HTTP only</td>
+<td>921, 100, 101, 102</td>
+<td>not needed</td>
+</tr>
+<tr>
+<td>WS-50 (WBS02)</td>
+<td>plain HTTP only</td>
+<td>1721, 1023</td>
+<td>on request</td>
+</tr>
+</tbody>
+</table></div>
+<p>A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.</p>
+<h2 id="yow-listeners">Listeners</h2>
+<p>The scales talk to <code>dexafix serve yow</code>, a small process without a database that passes their requests to the api (or, in the single process <code>dexafix serve</code>, the same listeners are part of it). It has two listeners, both off until you give an address:</p>
+<ul>
+<li><code>--yow-listen</code>: plain HTTP, such as <code>:8090</code>. The WS-30 and WS-50 can only use this one, and their login hash and readings then travel in clear text: keep it on your own network.</li>
+<li><code>--yow-tls-listen</code>: HTTPS, such as <code>:8443</code>: TLS 1.2 only, ECDSA P-256, no session tickets.</li>
+</ul>
+<p>A scale expects ports 80 and 443, so publish the listeners there (a second IP address, a Docker port map, or a rule of your reverse proxy for a dedicated host name). Nothing else is served on these listeners. The flags and the <code>--yow-secret-file</code> of <code>serve api</code> are in <a href="/docs/admin/configuration">Configuration</a>, the process in <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</p>
+<h2 id="yow-certificate">The TLS certificate</h2>
+<p>A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine. Make one:</p>
+<pre><code class="language-bash">openssl ecparam -name prime256v1 -genkey -noout -out yow.key
+openssl req -new -x509 -key yow.key -out yow.crt -days 825 \
+  -subj &quot;/CN=yow.example.com&quot; -addext &quot;subjectAltName=DNS:yow.example.com&quot;
+</code></pre>
+<p>Paste the contents of both files in the <strong>YOW scales</strong> card of the <a href="/docs/admin/the-admin-page#admin-yow">Admin page</a>. The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.</p>
+<p>To check any endpoint from outside, as a scale sees it, use <code>dexafix tls-check</code>. Against a test server with the certificate above it printed:</p>
+<pre><code class="language-text">address:         127.0.0.1:18443
+tls version:     TLS 1.2
+cipher suite:    TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+key:             ECDSA P-256
+chain length:    1
+certificates:    425 bytes
+largest record:  435 bytes (limit 4096)
+result:          ok
+</code></pre>
+<p>It exits non-zero when the key is not P-256, the chain is longer than <code>--max-chain</code> (default 2) or a record is bigger than <code>--max-record</code> (default 4096).</p>
+<h2 id="yow-settings">Settings</h2>
+<p>All of these are on the <strong>YOW scales</strong> card of the Admin page and apply within 30 seconds, without a restart.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>On</td>
+<td>off</td>
+<td>Accept scale traffic. While off, the scale route answers 404.</td>
+</tr>
+<tr>
+<td>Host name</td>
+<td>empty</td>
+<td>When set, the <code>Host</code> header of a scale request must match it.</td>
+</tr>
+<tr>
+<td>Bind codes to the client address</td>
+<td>off</td>
+<td>Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network.</td>
+</tr>
+<tr>
+<td>Public origin</td>
+<td>empty</td>
+<td>The address scales are told to use, such as <code>https://yow.example.com</code>.</td>
+</tr>
+<tr>
+<td>Certificate and key</td>
+<td>empty</td>
+<td>The ECDSA P-256 pair of the HTTPS listener.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-enrol">Enrolling a scale by pasting its record</h2>
+<p>A scale that was set up with YOW's tools has an <strong>enrolment record</strong>: a small JSON text (<code>YOW-BLE-device-v1</code>, or <code>YOW-Classic-device-v1</code> for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.</p>
+<ol>
+<li>Open <strong>Admin</strong>, then <strong>Scales</strong>.</li>
+<li>Paste the record under <strong>Paste an enrolment record</strong>, give the scale a label and its time zone (an IANA name such as <code>Europe/Amsterdam</code>; the label defaults to the model).</li>
+<li>Enter your password (leave it empty if you sign in without one) and choose <strong>Enrol scale</strong>. If you have two-step verification you are asked for a code first, as on every Admin page.</li>
+</ol>
+<p>The server checks the record as YOW does: the format matches the model, the advertised name matches the model, the MAC address is valid, the secret is 16 hex digits, the versions are the ones reviewed for the model, and the host the scale was told to use is a valid host name. The secret is sealed in the database and never shown again. Enrolling a scale that is already known (same MAC address) replaces its secret and versions and keeps its label, time zone and people.</p>
+<h2 id="yow-slots">Putting people on a scale</h2>
+<p>A scale knows people by a <strong>slot</strong>: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people.</p>
+<p>On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as <code>2,1,3</code> (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log. To take someone off a slot, empty their user name; they stay a member.</p>
+<h2 id="yow-manage">Disabling, recapturing and removing</h2>
+<ul>
+<li><strong>The scale may sync</strong> off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.</li>
+<li><strong>Recapture settings</strong> marks the scale as waiting for a copy of its settings from Withings. A scale that needs one (the WBS06 always) is marked when it is enrolled. A capture can be asked for once in 10 minutes. The capture itself is done by a worker that is not part of this version, so the state stays <code>pending</code> for now.</li>
+<li><strong>Remove this scale</strong> (it asks for your password) deletes the scale, its slots and its sessions. The weigh-ins it uploaded stay with their owners.</li>
+</ul>
+<h2 id="yow-security">Security</h2>
+<ul>
+<li>A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.</li>
+<li>Enrolling and removing a scale need an administrator who passed the second step, and the password again.</li>
+<li>Failed scale logins are counted and limited, and the answer for an unknown or disabled scale looks like a wrong hash.</li>
+<li>Enrolling, changing, recapturing, removing and the slots are written to the audit log (<code>yow.enroll</code>, <code>yow.scale_changed</code>, <code>yow.capture</code>, <code>yow.scale_deleted</code>, <code>yow.slots</code>, <code>yow.member_added</code>). The log never holds a secret.</li>
+</ul>
+<h2 id="yow-troubleshooting">Troubleshooting</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;Unsupported device enrollment record&quot;</td>
+<td>The format, the model and the name in the record must agree (see the table above).</td>
+</tr>
+<tr>
+<td>&quot;BLE identity is outside the reviewed profile&quot;</td>
+<td>The firmware or bootloader version is not one of the versions in the table.</td>
+</tr>
+<tr>
+<td>&quot;Invalid device capture time&quot;</td>
+<td>The record is dated in the future or is empty of a capture time. Export it again.</td>
+</tr>
+<tr>
+<td>The Admin page refuses the certificate</td>
+<td>It must be ECDSA P-256 and small; run <code>dexafix tls-check</code> against the listener.</td>
+</tr>
+<tr>
+<td>A scale never shows <strong>Last seen</strong></td>
+<td>The scale cannot reach the listener on port 80 or 443, the <strong>On</strong> setting is off, or the host name differs from the one set.</td>
+</tr>
+<tr>
+<td>&quot;A person on a slot must have accepted the scale first&quot;</td>
+<td>The person was invited but did not accept, or declined. Ask them to accept, or remove the invitation.</td>
+</tr>
+</tbody>
+</table></div>

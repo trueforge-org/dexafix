@@ -11,7 +11,7 @@ const module = "github.com/trueforge-org/dexafix/"
 // mountFiles is the allow-list of packages outside pkg/yow that may import it: the mount files of
 // design section 16.3, and the manual simulator command tools/yowsim (design section 23). Add a
 // package here with its mount file.
-var mountFiles = map[string]bool{"tools/yowsim": true, "cmd": true, "pkg/app": true}
+var mountFiles = map[string]bool{"tools/yowsim": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true}
 
 func list(t *testing.T, format string, args ...string) string {
 	t.Helper()

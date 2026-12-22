@@ -255,7 +255,7 @@ API and another the internal one on the same database.`,
 		if remoteBody {
 			opts = append(opts, sqlstore.WithoutBody()) // the scans and readings are in the body service's database
 		}
-		st, err := sqlstore.Open(ctx, driver, dsn, opts...)
+		st, err := sqlstore.Open(ctx, driver, dsn, append(opts, dbDomainOptions...)...)
 		if err != nil {
 			return err
 		}
@@ -278,6 +278,7 @@ API and another the internal one on the same database.`,
 		if err != nil {
 			return err
 		}
+		var yowValkey *valkeystate.Client
 		if valkeyURL != "" {
 			// The failed-attempt counters, the single-use nonces and the sessions live in Valkey, so that a flood of
 			// wrong passwords costs the database nothing.
@@ -287,6 +288,7 @@ API and another the internal one on the same database.`,
 			}
 			defer vs.Close()
 			backendOpts = append(backendOpts, mainbackend.WithState(vs))
+			yowValkey = vs
 			log.Info().Msg("the sign-in counters, single-use values and sessions are kept in Valkey")
 		}
 		if !maintenance {
@@ -294,6 +296,7 @@ API and another the internal one on the same database.`,
 			// certificate; the others load what it stored.
 			backendOpts = append(backendOpts, mainbackend.WithoutCertificateGeneration())
 		}
+		backendOpts = append(backendOpts, yowBackendOptions(st, yowValkey)...)
 		srv, err := mainbackend.NewBackend(st, backendOpts...)
 		if err != nil {
 			return err

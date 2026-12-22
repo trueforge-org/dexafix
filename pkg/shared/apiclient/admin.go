@@ -157,6 +157,36 @@ type AdminPage struct {
 	SMTP            SMTPView
 	ResetByEmail    bool // users can ask for a reset e-mail
 	TLS             TLSView
+	YOW             YOWView
+}
+
+// YOWView is the YOW scales card of the Admin page. Available is false when this server was built
+// without the YOW tables (nothing to show).
+type YOWView struct {
+	Available    bool
+	Enabled      bool
+	Host         string
+	BindAddress  bool
+	PublicOrigin string
+	CertSaved    bool   // an ECDSA P-256 certificate and its key are stored
+	CertInfo     string // subject and expiry of the stored certificate, for people
+}
+
+// YOWForm is the YOW scales form as typed. A certificate is replaced only when CertPEM is not empty
+// (and KeyPEM must come with it); ClearCert removes both.
+type YOWForm struct {
+	Enabled      bool
+	Host         string
+	BindAddress  bool
+	PublicOrigin string
+	CertPEM      string
+	KeyPEM       string
+	ClearCert    bool
+}
+
+// AdminSaveYOW stores the YOW scales settings.
+func (c *Client) AdminSaveYOW(ctx context.Context, f YOWForm) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/yow/settings", f)
 }
 
 // AdminPage fetches the page; edit is the slug of the provider to edit, or empty.

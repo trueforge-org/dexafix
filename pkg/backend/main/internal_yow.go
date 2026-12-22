@@ -53,6 +53,9 @@ func (s *Backend) yowHandler() http.Handler {
 	mux.HandleFunc("GET "+p+"/ping", func(w http.ResponseWriter, r *http.Request) {
 		internalJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
+	if s.yow != nil {
+		s.yowMountRoutes(mux, p)
+	}
 	mux.HandleFunc(p+"/", func(w http.ResponseWriter, r *http.Request) {
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 	})

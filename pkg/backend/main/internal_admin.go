@@ -52,6 +52,10 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/withings", s.internalAdmin(s.internalAdminSaveWithings))
 	mux.HandleFunc("POST "+p+"/server", s.internalAdmin(s.internalAdminSaveServer))
 	mux.HandleFunc("POST "+p+"/smtp", s.internalAdmin(s.internalAdminSaveSMTP))
+	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.internalAdminSaveYow))
+	if s.yow != nil {
+		s.yowAdminRoutes(mux)
+	}
 	mux.HandleFunc("POST "+p+"/smtp/test", s.internalAdmin(s.internalAdminTestSMTP))
 	mux.HandleFunc("POST "+p+"/tls", s.internalAdmin(s.internalAdminSaveTLS))
 }
@@ -155,6 +159,7 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		return
 	}
 	view.ResetByEmail = s.selfServiceReset(ctx)
+	view.YOW = s.yowView()
 	if view.TLS, err = s.tlsViewFor(r); err != nil {
 		internalError(w, err)
 		return
@@ -462,6 +467,7 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 			log.Warn().Err(err).Int64("user", t.ID).Msg("could not end the sessions of a deleted user")
 		}
 		s.deleteBodyData(r.Context(), t.ID)
+		s.yowRemoveUser(r.Context(), t.ID)
 		s.audit(r, 0, auditUserDeleted, "user_id="+strconv.FormatInt(t.ID, 10))
 		adminMsg(w, t.Username+" and their data were deleted.")
 	}
