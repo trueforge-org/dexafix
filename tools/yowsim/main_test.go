@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 
 	"net/http"
 	"net/http/httptest"
+
+	"github.com/coder/websocket"
 )
 
 // server is a tiny YOW server for one WBS13: enough to log in and take an upload.
@@ -106,7 +109,6 @@ func TestUsageErrorsAreExitStatusTwo(t *testing.T) {
 	cases := map[string][]string{
 		"no command":       {},
 		"unknown command":  {"fly"},
-		"bridge":           {"bridge"},
 		"bad flag":         {"scale", "--nope"},
 		"no url":           {"scale"},
 		"ftp url":          {"scale", "--url", "ftp://x"},
@@ -127,6 +129,86 @@ func TestUsageErrorsAreExitStatusTwo(t *testing.T) {
 	}
 	t.Setenv("YOWSIM_SECRET", "")
 	if code, _, errs := call("scale", "--url", "http://x"); code != 2 || !strings.Contains(errs, "no secret") {
+		t.Fatalf("%d %s", code, errs)
+	}
+}
+
+// broker pairs any bridge and hands each socket to serve.
+func broker(t *testing.T, serve func(*websocket.Conn)) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/bridge/exchange" {
+			_, _ = w.Write([]byte(`{"credential":"c","helperId":"h"}`))
+			return
+		}
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.CloseNow() }()
+		if _, _, err := conn.Read(r.Context()); err == nil { // hello
+			serve(conn)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return `{"version":1,"server":"` + srv.URL + `","token":"t"}`
+}
+
+func TestTheBridgeRunsUntilInterrupted(t *testing.T) {
+	old := interrupt
+	defer func() { interrupt = old }()
+	ctx, cancel := context.WithCancel(context.Background())
+	interrupt = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	invitation := broker(t, func(conn *websocket.Conn) {
+		cancel()
+		_, _, _ = conn.Read(context.Background())
+	})
+	file := filepath.Join(t.TempDir(), "invitation.json")
+	if err := os.WriteFile(file, []byte(invitation), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YOWSIM_SECRET", "0123456789abcdef")
+	code, out, errs := call("bridge", "--invitation-file", file, "--flashed")
+	if code != 0 || !strings.Contains(out, `"Firmware": 103`) || !strings.Contains(errs, "connected to") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+}
+
+func TestABridgeThatTheServerRefusesIsExitStatusOne(t *testing.T) {
+	t.Setenv("YOWSIM_SECRET", "0123456789abcdef")
+	t.Setenv("YOWSIM_INVITATION", broker(t, func(conn *websocket.Conn) {
+		_ = conn.Close(websocket.StatusProtocolError, "Unsupported protocol")
+	}))
+	if code, out, errs := call("bridge"); code != 1 || !strings.Contains(out, `"Password": ""`) || !strings.Contains(errs, "yowsim:") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	t.Setenv("YOWSIM_INVITATION", `{"version":1,"server":"http://127.0.0.1:1","token":"t"}`)
+	if code, _, errs := call("bridge"); code != 1 || !strings.Contains(errs, "yowsim:") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	// the real interrupt context works
+	ctx, stop := interrupt()
+	stop()
+	<-ctx.Done()
+}
+
+func TestBridgeUsageErrorsAreExitStatusTwo(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "none")
+	t.Setenv("YOWSIM_SECRET", "s")
+	t.Setenv("YOWSIM_INVITATION", "x")
+	for name, args := range map[string][]string{
+		"bad flag":           {"bridge", "--nope"},
+		"bad model":          {"bridge", "--model", "WBS99"},
+		"missing invitation": {"bridge", "--invitation-file", missing},
+		"missing secret":     {"bridge", "--secret-file", missing},
+		"bad mac":            {"bridge", "--mac", "nope"},
+	} {
+		if code, _, errs := call(args...); code != 2 || errs == "" {
+			t.Errorf("%s: %d %q", name, code, errs)
+		}
+	}
+	t.Setenv("YOWSIM_INVITATION", "")
+	if code, _, errs := call("bridge"); code != 2 || !strings.Contains(errs, "no invitation") {
 		t.Fatalf("%d %s", code, errs)
 	}
 }

@@ -145,3 +145,59 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 		}
 	}
 }
+
+// The WebSocket library is the one new dependency: only the bridge tree and the bridge simulator
+// use it (tests may).
+func TestOnlyTheBridgeUsesTheWebSocketLibrary(t *testing.T) {
+	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"...")
+	n := 0
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		pkg, imports, _ := strings.Cut(line, " ")
+		rel := strings.TrimPrefix(pkg, module)
+		if !strings.Contains(","+imports+",", ",github.com/coder/websocket,") {
+			continue
+		}
+		n++
+		if !strings.HasPrefix(rel, "pkg/yow/bridge/") && rel != "pkg/yow/yowtest/bridgesim" {
+			t.Errorf("%s imports github.com/coder/websocket", pkg)
+		}
+	}
+	if n == 0 {
+		t.Fatal("nothing imports the WebSocket library: is the check still right?")
+	}
+}
+
+// The scale and bridge trees share only common and upstream, and the pure packages use the standard
+// library and each other only.
+func TestTheScaleAndBridgeTreesAreApartAndTheSharedPackagesPure(t *testing.T) {
+	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"pkg/yow/...")
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		pkg, imports, _ := strings.Cut(line, " ")
+		rel := strings.TrimPrefix(pkg, module+"pkg/yow/")
+		for _, imp := range strings.Split(imports, ",") {
+			to := strings.TrimPrefix(imp, module+"pkg/yow/")
+			if strings.HasPrefix(rel, "scale/") && strings.HasPrefix(to, "bridge/") || strings.HasPrefix(rel, "bridge/") && strings.HasPrefix(to, "scale/") {
+				t.Errorf("%s imports %s", pkg, imp)
+			}
+			first, _, _ := strings.Cut(imp, "/")
+			pure := rel == "common" || rel == "upstream" || rel == "bridge/proto" || rel == "scale/proto"
+			if pure && strings.Contains(first, ".") && to != "common" && to != "upstream" {
+				t.Errorf("the pure package %s imports %s", pkg, imp)
+			}
+		}
+	}
+}
+
+// The bridge simulator is independent of the code it tests: of the module it uses the scale
+// simulator only.
+func TestTheBridgeSimulatorImportsNoYOWProtocolCode(t *testing.T) {
+	deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/yow/yowtest/bridgesim"))
+	if len(deps) < 10 {
+		t.Fatalf("suspiciously few dependencies: %v", deps)
+	}
+	for _, d := range deps {
+		if strings.HasPrefix(d, module) && d != module+"pkg/yow/yowtest/scalesim" {
+			t.Errorf("bridgesim depends on %s", d)
+		}
+	}
+}

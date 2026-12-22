@@ -17,15 +17,25 @@ Files copied unchanged into `data/`:
 
 - `LICENSE`
 - `contracts/time/v1/vectors.json`
+- `contracts/bridge/v1/command.schema.json`
+- `contracts/bridge/v1/commands.json`
 
 Files whose behaviour Go code mirrors (each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text):
 
+- `bridge/src/yow_bridge/__main__.py`
+- `bridge/src/yow_bridge/application.py`
+- `bridge/src/yow_bridge/models/session.py`
+- `bridge/src/yow_bridge/simulation.py` (the bridge simulator follows its behaviour)
+- `contracts/bridge/v1/README.md`
 - `contracts/time/v1/README.md`
 - `contracts/withings/README.md`
 - `contracts/withings/ws30-baseline.sanitized.json` (copied unchanged to
   `../scale/capturecheck/testdata/` as a test fixture)
+- `server/static/firmware.js` (the order of the setup commands)
 - `server/ts/app.ts`
+- `server/ts/bridge.ts`
+- `server/ts/bridge_node.ts`
 - `server/ts/metrics.ts`
 - `server/ts/models.ts`
 - `server/ts/recognition.ts`

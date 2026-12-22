@@ -55,6 +55,20 @@ func TestTheEmbeddedDataIsYOWsOwn(t *testing.T) {
 	}
 }
 
+func TestTheBridgeContractIsEmbeddedUnchanged(t *testing.T) {
+	for name, get := range map[string]func() []byte{"command.schema.json": CommandSchema, "commands.json": Commands} {
+		onDisk, err := os.ReadFile("data/contracts/bridge/v1/" + name)
+		if err != nil || !bytes.Equal(onDisk, get()) || !json.Valid(get()) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		b := get()
+		b[0] = 'X'
+		if !json.Valid(get()) {
+			t.Fatalf("%s returned shared memory", name)
+		}
+	}
+}
+
 func TestUpstreamMDNamesTheCommitAndEveryFile(t *testing.T) {
 	b, err := os.ReadFile("UPSTREAM.md")
 	if err != nil {

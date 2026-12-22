@@ -2,6 +2,11 @@
 // (design section 23). It is not part of the dexafix binary.
 //
 //	go run ./tools/yowsim scale --url http://127.0.0.1:8080 --model WBS13 --secret-file scale.secret --scenario weighin.json
+//	go run ./tools/yowsim bridge --invitation-file invitation.json --model WBS13 --secret-file scale.secret
+//
+// bridge pairs with the invitation of the server's bridge page (also read from the environment
+// variable YOWSIM_INVITATION) and answers the server's commands until it is interrupted; then it
+// prints what was done to the simulated scale.
 //
 // The secret never goes on the command line: --secret-file names a file, or the environment
 // variable YOWSIM_SECRET holds it. The result is printed as JSON; the exit status is 0 when the run
@@ -18,16 +23,24 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
 
+	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/scalesim"
 )
 
 var exit = os.Exit
 
+// interrupt is the context of the bridge: it ends with Ctrl-C.
+var interrupt = func() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt)
+}
+
 func main() { exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
-const usage = "usage: yowsim scale --url URL --model MODEL [--scenario FILE] [--secret-file FILE] [flags]\n"
+const usage = "usage: yowsim scale --url URL --model MODEL [--scenario FILE] [--secret-file FILE] [flags]\n" +
+	"       yowsim bridge --invitation-file FILE [--model MODEL] [--secret-file FILE] [flags]\n"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -38,8 +51,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "scale":
 		return scale(args[1:], stdout, stderr)
 	case "bridge":
-		fmt.Fprintln(stderr, "yowsim: the bridge simulator comes with the bridge broker (step 6)")
-		return 2
+		return bridge(args[1:], stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "yowsim: unknown command %q\n%s", args[0], usage)
 	return 2
@@ -121,6 +133,65 @@ func scale(args []string, stdout, stderr io.Writer) int {
 	if res.Err() != nil {
 		fmt.Fprintf(stderr, "yowsim: %d problem(s)\n", len(res.Problems))
 		return 1
+	}
+	return 0
+}
+
+func bridge(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("bridge", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var (
+		invitationFile = fs.String("invitation-file", "", "file with the pairing invitation (else the environment variable YOWSIM_INVITATION)")
+		model          = fs.String("model", "WBS13", "scale model: WBS13, WBS05, WBS05S, WBS04, WBS06, WS30 or WS50")
+		mac            = fs.String("mac", "24:E4:2F:12:34:56", "MAC address of the scale")
+		secretFile     = fs.String("secret-file", "", "file with the scale secret, 16 hex digits (else the environment variable YOWSIM_SECRET)")
+		flashed        = fs.Bool("flashed", false, "the scale already runs YOW firmware")
+	)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	fail := func(code int, err error) int {
+		fmt.Fprintf(stderr, "yowsim: %v\n", err)
+		return code
+	}
+	m, err := scalesim.ParseModel(*model)
+	if err != nil {
+		return fail(2, err)
+	}
+	invitation := []byte(os.Getenv("YOWSIM_INVITATION"))
+	if *invitationFile != "" {
+		if invitation, err = os.ReadFile(*invitationFile); err != nil {
+			return fail(2, err)
+		}
+	}
+	if len(invitation) == 0 {
+		return fail(2, errors.New("no invitation: use --invitation-file or the environment variable YOWSIM_INVITATION"))
+	}
+	secret, err := readSecret(*secretFile)
+	if err != nil {
+		return fail(2, err)
+	}
+	s, err := scalesim.New(m, *mac, secret)
+	if err != nil {
+		return fail(2, err)
+	}
+	sim := bridgesim.New(s)
+	if *flashed {
+		sim.SetFirmware(s.Firmware)
+	}
+	sim.Logf = func(format string, args ...any) { fmt.Fprintf(stderr, format+"\n", args...) }
+	ctx, stop := interrupt()
+	defer stop()
+	if err := sim.Pair(ctx, invitation); err != nil {
+		return fail(1, err)
+	}
+	err = sim.Run(ctx)
+	device := sim.Device()
+	device.Password = "" // never printed
+	out, _ := json.MarshalIndent(device, "", "  ")
+	fmt.Fprintf(stdout, "%s\n", out)
+	if !errors.Is(err, context.Canceled) {
+		return fail(1, err)
 	}
 	return 0
 }

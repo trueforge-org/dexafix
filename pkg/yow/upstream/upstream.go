@@ -1,5 +1,5 @@
 // Package upstream holds what DexaFix copies unchanged from YourOwnWeigh (YOW): its licence, the
-// time-zone test vectors, and the machine-readable map of the Go symbols that mirror YOW code. It
+// time-zone test vectors, the bridge command contract, and the machine-readable map of the Go symbols that mirror YOW code. It
 // imports the standard library only. UPSTREAM.md names the pinned commit and the mirrored files.
 package upstream
 
@@ -18,6 +18,19 @@ var license string
 
 //go:embed data/contracts/time/v1/vectors.json
 var timeVectors []byte
+
+//go:embed data/contracts/bridge/v1/command.schema.json
+var commandSchema []byte
+
+//go:embed data/contracts/bridge/v1/commands.json
+var commandList []byte
+
+// CommandSchema is YOW's contracts/bridge/v1/command.schema.json, byte for byte. The slice is a copy.
+func CommandSchema() []byte { return append([]byte(nil), commandSchema...) }
+
+// Commands is YOW's contracts/bridge/v1/commands.json (the parameters of each bridge command), byte
+// for byte. The slice is a copy.
+func Commands() []byte { return append([]byte(nil), commandList...) }
 
 // License is the MIT licence text of YOW (YOW:LICENSE), to be shown wherever its data is embedded.
 func License() string { return license }

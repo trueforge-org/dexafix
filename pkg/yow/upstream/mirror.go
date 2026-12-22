@@ -8,11 +8,21 @@ const MirrorPrefix = "yow:mirror "
 // that this package copies. Every path of Mirror is in this list, and UPSTREAM.md names each one.
 var Files = []string{
 	"LICENSE",
+	"bridge/src/yow_bridge/__main__.py",
+	"bridge/src/yow_bridge/application.py",
+	"bridge/src/yow_bridge/models/session.py",
+	"bridge/src/yow_bridge/simulation.py",
+	"contracts/bridge/v1/README.md",
+	"contracts/bridge/v1/command.schema.json",
+	"contracts/bridge/v1/commands.json",
 	"contracts/time/v1/README.md",
 	"contracts/time/v1/vectors.json",
 	"contracts/withings/README.md",
 	"contracts/withings/ws30-baseline.sanitized.json",
+	"server/static/firmware.js",
 	"server/ts/app.ts",
+	"server/ts/bridge.ts",
+	"server/ts/bridge_node.ts",
 	"server/ts/metrics.ts",
 	"server/ts/models.ts",
 	"server/ts/recognition.ts",
@@ -38,6 +48,7 @@ var Mirror = map[string]string{
 	"yowcommon.MetricValue":       "server/ts/metrics.ts#metricValue",
 	"yowcommon.HasValue":          "server/ts/metrics.ts#hasValue",
 	"yowcommon.AppendsLocalUsers": "server/ts/scale_api.ts#APPENDS_LOCAL_USERS",
+	"yowcommon.ParseRecord":       "server/ts/app.ts#parseDeviceRecord",
 
 	// pkg/yow/scale/proto (scaleproto)
 	"scaleproto.ParseForm":        "server/ts/scale_api.ts#parameters",
@@ -77,7 +88,6 @@ var Mirror = map[string]string{
 	"scalebackend.call.newSession":          "server/ts/scale_api.ts#newSession",
 	"scalebackend.call.measure":             "server/ts/scale_api.ts#measure",
 	"scalebackend.call.requireSession":      "server/ts/scale_api.ts#requireDeviceSession",
-	"scalebackend.ParseRecord":              "server/ts/app.ts#parseDeviceRecord",
 	"scalebackend.ApplyCapture":             "server/ts/app.ts#fetchAndApplyProfile",
 	"scalebackend.ForgetCaptured":           "server/ts/scale_api.ts#rosterEntries",
 	"scaleproto.OverlayRoster":              "server/ts/scale_api.ts#rosterEntries",
@@ -93,4 +103,16 @@ var Mirror = map[string]string{
 	"capturecheck.Fixture":        "server/ts/app.ts#validatedFixture",
 	"capturecheck.Settings":       "server/ts/app.ts#captureSettings",
 	"capturecheck.Check":          "server/ts/app.ts#fetchAndApplyProfile",
+
+	// pkg/yow/bridge/proto (bridgeproto)
+	"bridgeproto.Commands":           "server/ts/bridge.ts#BRIDGE_COMMANDS",
+	"bridgeproto.Private":            "server/ts/bridge.ts#privateResults",
+	"bridgeproto.ValidateParameters": "contracts/bridge/v1/command.schema.json#parameters",
+	"bridgeproto.ParseEvent":         "server/ts/bridge.ts#message",
+	"bridgeproto.Event.Operation":    "server/ts/bridge.ts#message",
+	"bridgeproto.Event.Enrolment":    "bridge/src/yow_bridge/application.py#execute",
+	"bridgeproto.Hash":               "server/ts/bridge.ts#bridgeHash",
+	"bridgeproto.DeriveCredential":   "server/ts/bridge.ts#exchange",
+	"bridgeproto.BearerCredential":   "server/ts/bridge.ts#helperAuthorized",
+	"bridgeproto.RunID":              "server/ts/bridge.ts#bridgeRunId",
 }
