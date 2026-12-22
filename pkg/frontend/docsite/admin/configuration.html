@@ -77,7 +77,7 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>--backend-url</code></td>
 <td><code>DEXAFIX_BACKEND_URL</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. Required: the internal address of the api process, such as <code>http://api:8081</code>.</td>
+<td><code>serve web</code> and <code>serve yow</code>. Required: the internal address of the api process, such as <code>http://api:8081</code>.</td>
 </tr>
 <tr>
 <td><code>--service-secret-file</code></td>
@@ -131,19 +131,19 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>--backend-ca-file</code></td>
 <td><code>DEXAFIX_BACKEND_CA_FILE</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. CA that must have issued the certificate of the api process. Use with an <code>https://</code> <code>--backend-url</code>. See <a href="/docs/admin/split-deployment#mutual-tls-between-web-and-api">Mutual TLS</a>.</td>
+<td><code>serve web</code>, <code>serve worker</code> and <code>serve yow</code>. CA that must have issued the certificate of the api process. Use with an <code>https://</code> <code>--backend-url</code>. See <a href="/docs/admin/split-deployment#mutual-tls-between-web-and-api">Mutual TLS</a>.</td>
 </tr>
 <tr>
 <td><code>--backend-client-cert-file</code></td>
 <td><code>DEXAFIX_BACKEND_CLIENT_CERT_FILE</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. Client certificate that web presents to the api process.</td>
+<td><code>serve web</code>, <code>serve worker</code> and <code>serve yow</code>. Client certificate that web presents to the api process.</td>
 </tr>
 <tr>
 <td><code>--backend-client-key-file</code></td>
 <td><code>DEXAFIX_BACKEND_CLIENT_KEY_FILE</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. Private key of the client certificate above.</td>
+<td><code>serve web</code>, <code>serve worker</code> and <code>serve yow</code>. Private key of the client certificate above.</td>
 </tr>
 <tr>
 <td><code>--backend-server-name</code></td>
@@ -206,16 +206,28 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>serve body</code> only. Address of the body service; keep it on a private network.</td>
 </tr>
 <tr>
+<td><code>--yow-listen</code></td>
+<td><code>DEXAFIX_YOW_LISTEN</code></td>
+<td>empty (off)</td>
+<td><code>serve yow</code> and <code>serve</code>. Address of the plain HTTP listener for YOW scales, such as <code>:8090</code> (published as port 80 on the scales' address). The WS-30 and WS-50 need plain HTTP. See <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</td>
+</tr>
+<tr>
+<td><code>--yow-tls-listen</code></td>
+<td><code>DEXAFIX_YOW_TLS_LISTEN</code></td>
+<td>empty (off)</td>
+<td><code>serve yow</code> and <code>serve</code>. Address of the HTTPS listener for YOW scales, such as <code>:8443</code> (port 443). TLS 1.2 only, ECDSA P-256, no session tickets: the YOW certificate of the Admin page.</td>
+</tr>
+<tr>
 <td><code>--health-listen</code></td>
 <td><code>DEXAFIX_HEALTH_LISTEN</code></td>
 <td>empty (off)</td>
-<td><code>serve api</code>, <code>serve body</code> and <code>serve worker</code>. A listener that answers <code>/healthz</code> and <code>/readyz</code> only, for a container health check, such as <code>127.0.0.1:8083</code>. See <a href="/docs/admin/split-deployment#status-and-health-checks">Status and health checks</a>.</td>
+<td><code>serve api</code>, <code>serve body</code>, <code>serve worker</code> and <code>serve yow</code>. A listener that answers <code>/healthz</code> and <code>/readyz</code> only, for a container health check, such as <code>127.0.0.1:8083</code>. See <a href="/docs/admin/split-deployment#status-and-health-checks">Status and health checks</a>.</td>
 </tr>
 <tr>
 <td><code>--pprof</code></td>
 <td><code>DEXAFIX_PPROF</code></td>
 <td>off</td>
-<td><code>serve api</code>, <code>serve body</code> and <code>serve worker</code>. Also serves Go profiling data under <code>/debug/pprof/</code> on the <code>--health-listen</code> listener, which must then be a loopback address (the process refuses to start otherwise). See <a href="/docs/admin/split-deployment#profiling">Profiling</a>.</td>
+<td><code>serve api</code>, <code>serve body</code>, <code>serve worker</code> and <code>serve yow</code>. Also serves Go profiling data under <code>/debug/pprof/</code> on the <code>--health-listen</code> listener, which must then be a loopback address (the process refuses to start otherwise). See <a href="/docs/admin/split-deployment#profiling">Profiling</a>.</td>
 </tr>
 <tr>
 <td><code>--valkey-url</code></td>

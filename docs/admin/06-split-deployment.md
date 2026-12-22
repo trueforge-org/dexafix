@@ -63,8 +63,7 @@ that faces visitors holds neither the database nor the keys.
   (profile `yow`), on the networks `yow-public` (publishes ports 80 and 443) and
   `yowlink` (internal, shared with `api` only): it is never on `link`, `public`,
   `data`, `bodylink`, `state` or `egress`. Start it with
-  `docker compose --profile yow up -d`; the `serve yow` command itself comes with
-  the YOW scale support.
+  `docker compose --profile yow up -d`. See [The YOW gateway](#the-yow-gateway).
 - The HTTPS and HTTP/3 listeners belong to web. See
   [TLS and HTTP/3](#tls-and-http3).
 
@@ -352,6 +351,49 @@ limit then. Check the PostgreSQL side too: each of `api` and `body` opens up to
 20 connections, so the server's `max_connections` (100 by default) must cover
 every `api` and `body` container you run, plus some for yourself.
 
+## The YOW gateway
+
+`dexafix serve yow` is the process that faces YOW scales. It has no database and no
+key, and it decides nothing: it parses each scale request, keeps it within hard
+limits, passes it to the api process on `/internal/v1/yow` with the yow secret, and
+writes the api's answer back with the exact framing the scales expect. Flags (see
+[Configuration](02-configuration.md)): `--backend-url`, `--yow-secret-file`, the
+mutual TLS client files `--backend-ca-file`, `--backend-client-cert-file`,
+`--backend-client-key-file` and `--backend-server-name`, `--health-listen`,
+`--yow-listen` (plain HTTP) and `--yow-tls-listen` (HTTPS). The single-process
+`dexafix serve` takes the two listen flags too and runs the gateway inside the
+process.
+
+```bash
+dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/yow_secret \
+  --backend-ca-file mtls_ca --backend-client-cert-file mtls_cert --backend-client-key-file mtls_key \
+  --yow-listen :8090 --yow-tls-listen :8443 --health-listen 127.0.0.1:8083
+```
+
+- **Settings.** Whether YOW is on, the YOW host and the YOW certificate are Admin
+  settings. The gateway pulls them from the api process when it starts and every 30
+  seconds, and applies them without a restart (a new certificate is used by the next
+  handshake). Until the first pull it answers 503; with YOW off it answers 404 to
+  everything. A setting that does not parse (a broken certificate) is ignored and the
+  one in force stays.
+- **What it serves.** Only `POST` to `/once`, `/session`, `/measure`,
+  `/v2/{screen,summary,weather,event,measure,feature}` and `/cgi-bin/{once,session,measure}`.
+  Everything else gets a plain-text 404 (`Not Found`); a `Host` that is not the YOW
+  host (when one is set) gets 403 (`Unrecognized Host header`); a body over 128 KiB
+  gets 413 (`Request too large`). HTTP is never redirected to HTTPS.
+- **Protocol.** HTTP/1.1 only (no HTTP/2, no HTTP/3, no `Server` header). The HTTPS
+  listener speaks TLS 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20-Poly1305,
+  curve P-256 only, no session tickets, no renegotiation and the ALPN `http/1.1`
+  only; check it with `dexafix tls-check`. Chunked request bodies, repeated headers
+  and trailers are accepted. Replies are written byte for byte as YOW's capture
+  tools write them (`Date`, `Content-Type`, `Content-Length`, `Cache-Control`,
+  `Connection`), with `Connection: close` for the classic models.
+- **Limits.** 10 seconds for the request head, 60 seconds for a whole request, 256
+  connections in all and 8 per address (an IPv6 address counts by its /64), and 30
+  requests a second per address (a burst of 60; the rest get 429). The trusted proxy
+  and PROXY protocol settings of the Admin page apply to the gateway too.
+- **Not covered.** Real scales were not tested against this gateway.
+
 ## Status and health checks
 
 **The status page.** `/status` on the web process shows the health of each part:
@@ -382,20 +424,23 @@ part is down. It needs the same sign-in and second step as the rest of the Admin
 pages.
 
 **Health checks for containers.** The images are `scratch`: no shell, no curl.
-Three processes have an optional listener that answers `/healthz` and `/readyz`
+Four processes have an optional listener that answers `/healthz` and `/readyz`
 only:
 
 ```bash
 dexafix serve api --health-listen 127.0.0.1:8083 ...
 dexafix serve body --health-listen 127.0.0.1:8083 ...
 dexafix serve worker --health-listen 127.0.0.1:8083 ...
+dexafix serve yow --health-listen 127.0.0.1:8083 ...
 ```
 
 - `/healthz` answers `ok` while the process runs.
 - `/readyz` answers `ok` when it can do its work, and 503 `not ready` otherwise.
   For the api process and the body service that means the database answers. A
   worker is ready once it has registered and has heard from the api process in
-  the last 90 seconds. The reason is only in the log, at the debug level.
+  the last 90 seconds. The YOW gateway is ready once it has pulled its settings
+  from the api process in the last two minutes. The reason is only in the log, at
+  the debug level.
 
 The listener needs no secret or certificate, which is why it is a separate one,
 and it answers nothing else. Bind it to the loopback address. The web process

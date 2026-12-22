@@ -11,7 +11,7 @@ const module = "github.com/trueforge-org/dexafix/"
 // mountFiles is the allow-list of packages outside pkg/yow that may import it: the mount files of
 // design section 16.3, and the manual simulator command tools/yowsim (design section 23). Add a
 // package here with its mount file.
-var mountFiles = map[string]bool{"tools/yowsim": true}
+var mountFiles = map[string]bool{"tools/yowsim": true, "cmd": true, "pkg/app": true}
 
 func list(t *testing.T, format string, args ...string) string {
 	t.Helper()
@@ -89,6 +89,35 @@ func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
 	for _, d := range deps {
 		if strings.HasPrefix(d, module) {
 			t.Errorf("scalesim depends on %s", d)
+		}
+	}
+}
+
+// The gateway layers have no database, no keys and no decisions: pkg/gateway (generic) and the scale
+// gateway and contract packages import no backend, store, database library, frontend or worker, and
+// pkg/gateway no YOW code at all (design sections 5, 16.1 and 16.4).
+func TestTheGatewayPackagesImportNoBackendStoreOrDatabase(t *testing.T) {
+	forbidden := []string{module + "pkg/backend", module + "pkg/store", module + "pkg/frontend", module + "pkg/workers", module + "pkg/app",
+		module + "pkg/mailer", "github.com/uptrace/bun", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/pressly/goose", "database/sql"}
+	for _, pkg := range []string{"pkg/gateway", "pkg/yow/scale/gateway", "pkg/yow/scale/api"} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
+		}
+		for _, d := range deps {
+			for _, f := range forbidden {
+				if d == f || strings.HasPrefix(d, f+"/") {
+					t.Errorf("%s depends on %s", pkg, d)
+				}
+			}
+		}
+	}
+}
+
+func TestTheGenericGatewayKnowsNothingOfYOW(t *testing.T) {
+	for _, d := range strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/gateway")) {
+		if strings.HasPrefix(d, module+"pkg/yow") {
+			t.Errorf("pkg/gateway depends on %s", d)
 		}
 	}
 }

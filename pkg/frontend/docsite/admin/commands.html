@@ -25,6 +25,10 @@
 <td>Run a <a href="/docs/admin/workers">worker</a>: it talks to Withings, Strength Level, the sign-in providers and the mail server for the api process. No database.</td>
 </tr>
 <tr>
+<td><code>serve yow</code></td>
+<td>Run the YOW gateway: it listens for YOW scales (<code>--yow-listen</code>, <code>--yow-tls-listen</code>) and passes their requests to the api process with the yow secret. No database, no keys. See <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</td>
+</tr>
+<tr>
 <td><code>serve body</code></td>
 <td>Run the <a href="/docs/admin/body-service">body service</a>: scale readings, DEXA scans and estimates, in a database of its own.</td>
 </tr>

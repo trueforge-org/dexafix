@@ -1,0 +1,19 @@
+package app
+
+import (
+	"context"
+
+	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
+)
+
+// StartYow runs the YOW gateway in this process (design section 16.3, mount file). The gateway calls
+// the backend's gateway door through the in-process transport, with a random yow secret that the
+// backend accepts and nobody else knows, so the same guards apply as with two processes. The
+// listeners are real sockets. Stop it with Close of the returned service, before Close of the server.
+func (s *Server) StartYow(ctx context.Context, listen, tlsListen, version string) (*scalegateway.Service, error) {
+	secret := randomHex(32)
+	s.Backend.SetYowSecrets(secret)
+	return scalegateway.Start(ctx, scaleapi.InProcess(s.Backend.InternalHandler(), secret),
+		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version})
+}

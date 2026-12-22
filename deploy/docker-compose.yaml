@@ -486,7 +486,7 @@ services:
 
   # The YOW gateway: the one process that faces the scales (plain HTTP on the LAN) and the Bluetooth
   # bridge. It is off unless you start it with the profile: docker compose --profile yow up -d
-  # (the command `serve yow` ships in a later release; until then it exits). It has no database and no
+  # It has no database and no
   # encryption key; the yow secret opens /internal/v1/yow on the api and nothing else. It is on
   # "yowlink" (api only) and "yow-public", never on link, public, data, bodylink, state or egress.
   # Publish 80 and 443 only on the address your scales reach (DEXAFIX_YOW_BIND, this machine by default).
