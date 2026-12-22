@@ -208,19 +208,41 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 		refuse(err.Error() + ".")
 		return
 	}
-	id, known := int64(0), false
+	id, known, err := s.yowEnrol(ctx, rec, label, zone)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, 0, auditYowEnroll, yowEnrolDetail(id, rec.Model.Name))
+	v, err := s.yowOneView(ctx, id)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	msg := "The scale was added."
+	if known {
+		msg = "The scale was already known: its secret and versions were updated."
+	}
+	internalJSON(w, http.StatusOK, apiclient.YOWEnrollResult{Scale: &v, Message: msg})
+}
+
+func yowEnrolDetail(id int64, model string) string {
+	return "device=" + strconv.FormatInt(id, 10) + " model=" + model
+}
+
+// yowEnrol adds the scale of a checked record, or updates the one with its MAC; known says which.
+// An empty label or zone keeps what a known scale has.
+func (s *Backend) yowEnrol(ctx context.Context, rec yowcommon.Record, label, zone string) (id int64, known bool, err error) {
 	switch old, err := s.yow.stores.ScaleByMAC(ctx, rec.MAC); {
 	case err == nil:
 		id, known = old.DeviceID, true
 	case !errors.Is(err, yowstore.ErrNotFound):
-		internalError(w, err)
-		return
+		return 0, false, err
 	}
 	if known {
 		dev, err := s.store.GetSharedDevice(ctx, id)
 		if err != nil {
-			internalError(w, err)
-			return
+			return 0, false, err
 		}
 		if label == "" {
 			label = dev.Label
@@ -229,8 +251,7 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 			zone = dev.TimeZone
 		}
 		if err := s.store.UpdateSharedDevice(ctx, id, label, zone, dev.Enabled); err != nil {
-			internalError(w, err)
-			return
+			return 0, false, err
 		}
 	} else {
 		if label == "" {
@@ -238,8 +259,7 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 		}
 		dev, err := s.store.CreateSharedDevice(ctx, models.SharedDevice{Kind: yowDeviceKind, Label: label, TimeZone: zone, Enabled: true})
 		if err != nil {
-			internalError(w, err)
-			return
+			return 0, false, err
 		}
 		id = dev.ID
 	}
@@ -251,32 +271,19 @@ func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u model
 		if !known {
 			_ = s.store.DeleteSharedDevice(context.WithoutCancel(ctx), id) // do not leave a device without a scale
 		}
-		internalError(w, err)
-		return
+		return 0, false, err
 	}
 	// A new secret ends the sessions the old one opened.
 	if err := s.yow.stores.DeleteDeviceSessions(ctx, id); err != nil {
-		internalError(w, err)
-		return
+		return 0, false, err
 	}
 	s.yow.svc.InvalidateRoster(id)
 	if scalebackend.NeedsCapture(rec.Model) {
 		if _, err := s.yowQueueCapture(ctx, id, models.JobOriginAdmin); err != nil {
-			internalError(w, err)
-			return
+			return 0, false, err
 		}
 	}
-	s.audit(r, 0, auditYowEnroll, "device="+strconv.FormatInt(id, 10)+" model="+rec.Model.Name)
-	v, err := s.yowOneView(ctx, id)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	msg := "The scale was added."
-	if known {
-		msg = "The scale was already known: its secret and versions were updated."
-	}
-	internalJSON(w, http.StatusOK, apiclient.YOWEnrollResult{Scale: &v, Message: msg})
+	return id, known, nil
 }
 
 // yowTarget reads the scale id of the path and checks that the scale exists.

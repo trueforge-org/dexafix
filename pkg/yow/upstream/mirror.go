@@ -38,6 +38,15 @@ var Files = []string{
 // Mirror maps a Go symbol ("<package name>.<Symbol>", or "<package name>.<Type>.<Method>") to the YOW
 // function it follows ("<yow path>#<function>"). A test keeps it equal to the yow:mirror comments.
 var Mirror = map[string]string{
+	// pkg/yow/bridge/backend (bridgebackend)
+	"bridgebackend.Broker.Invite":      "server/ts/bridge.ts#invitation",
+	"bridgebackend.Broker.Exchange":    "server/ts/bridge.ts#exchange",
+	"bridgebackend.Broker.Authorize":   "server/ts/bridge.ts#helperAuthorized",
+	"bridgebackend.Broker.Command":     "server/ts/bridge.ts#command",
+	"bridgebackend.Broker.handle":      "server/ts/bridge.ts#message",
+	"bridgebackend.Broker.Revoke":      "server/ts/bridge.ts#revoke",
+	"bridgebackend.Broker.ServeBridge": "server/ts/bridge.ts#prepareHelper",
+
 	// pkg/yow/common (yowcommon)
 	"yowcommon.CanonicalMAC":      "server/ts/scale_api.ts#canonicalMac",
 	"yowcommon.SameHex":           "server/ts/scale_api.ts#sameHex",

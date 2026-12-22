@@ -101,13 +101,20 @@ type Service struct {
 type StartOptions struct {
 	Listen, TLSListen string
 	Version           string
+	// Wrap, when set, changes the options of the gateway before it starts: the mount adds the routes
+	// of another protocol with it.
+	Wrap func(gateway.Options) gateway.Options
 }
 
 // Start runs a gateway for the scale protocol against the api that c reaches: it listens, pulls the
 // settings (every ConfigEvery) and reports its heartbeat (every HeartbeatEvery). Stop it with Close.
 func Start(ctx context.Context, c *scaleapi.Client, o StartOptions) (*Service, error) {
 	h := NewHandlers(c)
-	g := gateway.New(h.Options())
+	opts := h.Options()
+	if o.Wrap != nil {
+		opts = o.Wrap(opts)
+	}
+	g := gateway.New(opts)
 	ctx, cancel := context.WithCancel(ctx)
 	s := &Service{G: g, cancel: cancel, errs: make(chan error, 2)}
 	for _, l := range []struct {

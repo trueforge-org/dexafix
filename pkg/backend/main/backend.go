@@ -186,14 +186,22 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	s.internalBudget = &edge.Limiter{
 		MaxInFlight: internalMaxInFlight, MaxQueue: internalMaxQueue, MaxWait: budgetMaxWait,
 		Rate: internalRate, Burst: internalBurst,
-		Skip: func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/healthz") },
+		// The YOW panel's socket stays open: it has a cap of its own and holds no slot of the budget.
+		Skip: func(r *http.Request) bool {
+			return strings.HasSuffix(r.URL.Path, "/healthz") || strings.HasSuffix(r.URL.Path, "/yow/bridge/ui-socket")
+		},
 	}
 	return s, nil
 }
 
 // Close cancels the background jobs and waits for them to stop. Call it after the HTTP servers
 // have been shut down.
-func (s *Backend) Close() { s.bg.Stop() }
+func (s *Backend) Close() {
+	if s.yow != nil {
+		s.yow.bridge.Close() // the sockets first: they use the store
+	}
+	s.bg.Stop()
+}
 
 // WrapListener makes ln understand the PROXY protocol according to the current settings. Wrap the
 // listener once at start; it costs nothing while the setting is off.

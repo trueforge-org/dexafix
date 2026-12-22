@@ -28,6 +28,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/tlsutil"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
 	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
@@ -59,6 +60,7 @@ type yowFeature struct {
 	svc    *scalebackend.Service
 	quota  *windowQuota
 	rate   *edge.Limiter // requests per scale address
+	bridge *bridgebackend.Broker
 }
 
 // WithYOW gives the backend the YOW tables: reg is the registry (SQL), state the one-time codes and
@@ -85,6 +87,7 @@ func (s *Backend) initYow() {
 		HashToken: hashToken, Keyed: s.yowKeyed,
 	})
 	s.devices = yowDevices{s}
+	s.initYowBridge()
 }
 
 func init() {
@@ -280,6 +283,7 @@ func (s *Backend) yowMountRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("POST "+p+"/scale", s.yowScale)
 	mux.HandleFunc("GET "+p+"/config", s.yowConfig)
 	mux.HandleFunc("POST "+p+"/heartbeat", s.yowHeartbeat)
+	s.yowBridgeDoor(mux)
 }
 
 func (s *Backend) yowScale(w http.ResponseWriter, r *http.Request) {

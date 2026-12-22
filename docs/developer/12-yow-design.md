@@ -458,6 +458,17 @@ The same form also takes a **pasted** record, for scales set up with YOW's own t
 - **Run lock.** Only one run per bridge is allowed: `yow_bridges.run_id`, with a lease renewed by the pings. A second run gets 409 while the lease is live.
 - **Library.** WebSockets use `github.com/coder/websocket`, the one new dependency. A boundary test allows it only in `pkg/yow/bridge/backend`. The gateway and web proxy sockets with `httputil.ReverseProxy`, which needs no WebSocket library.
 
+### 7.5 The broker as built
+
+Where it differs from 7.1 to 7.4:
+
+- **One bridge is paired at a time**, as in YOW. A new exchange revokes the earlier pairing, and a new invitation ends the earlier ones. So there is one bridge socket, not 16, and the relay has one channel, `yow-bridge`.
+- **A repeated exchange** (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.
+- **No Valkey notify** yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).
+- **A command that reaches the bridge's instance over the relay** and cannot be sent there comes back as an `error` event with code `refused`, not as an HTTP status.
+- **The audit log** has every command except `artifact.chunk` and `artifact.read`; the begin and the finish of a transfer are in it.
+- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends or the user is no longer an administrator.
+
 ## 8. Internal API (`/internal/v1`)
 
 Each route follows the usual chain: a DTO and client method, then a guarded backend handler, then the caller, then a split test.

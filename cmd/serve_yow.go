@@ -14,6 +14,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trueforge-org/dexafix/pkg/app"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
+	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
+	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
 )
@@ -75,9 +78,11 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 			log.Warn().Str("backend", backend).Msg("the backend is reached over plain HTTP at an address that is not private: " +
 				"use a private network or mutual TLS (dexafix secrets mtls --link yow)")
 		}
+		bridge := must.Value(bridgeapi.New(backend, hc, secrets[0])) // the URL was checked just above
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version})
+		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version,
+			Wrap: bridgegateway.NewHandlers(bridge).Wrap})
 		if err != nil {
 			return err
 		}

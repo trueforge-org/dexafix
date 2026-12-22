@@ -29,6 +29,7 @@ func init() {
 // YOW tables do (WithYOW); each is behind internalAdmin, the administrator's step-up. Enrolling
 // and deleting also ask for the password again (checkReauth), because a record holds a secret.
 func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
+	s.yowBridgeRoutes(mux)
 	p := apiclient.Prefix + "/admin/yow/scales"
 	mux.HandleFunc("GET "+p, s.internalAdmin(s.yowAdminList))
 	mux.HandleFunc("POST "+p+"/enroll", s.internalAdmin(s.yowAdminEnroll))

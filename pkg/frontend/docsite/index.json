@@ -1695,6 +1695,11 @@
               "level": 3
             },
             {
+              "id": "75-the-broker-as-built",
+              "title": "7.5 The broker as built",
+              "level": 3
+            },
+            {
               "id": "8-internal-api-internalv1",
               "title": "8. Internal API (/internal/v1)",
               "level": 2

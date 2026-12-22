@@ -13,21 +13,26 @@
 // address, a request rate per address (429), the Host check (403) and 404 for what is not a route.
 // A head (request line and headers, with the trailers) is at most 32 KiB and 100 fields (400), and a
 // reply sent without reading the request's body closes the connection.
+// A route may also take a WebSocket upgrade (Options.Upgrade): the connection then leaves these
+// limits for those of sockets (16, and 4 per address) and has no deadline.
 // Its settings (the Host, the certificate, the trusted proxies) are swapped at run time with Apply.
 package gateway
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +41,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
+	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
 )
 
 // HeaderRequestID is the header that carries the id the gateway made for the request. It is always
@@ -50,6 +56,10 @@ const (
 	budgetSlack    = 32 * 1024 // chunk framing and trailers
 	MaxConnections = 256
 	MaxPerAddress  = 8
+	// MaxSockets and MaxSocketsPerAddress limit the upgraded connections, which leave the limits
+	// above once they are upgraded.
+	MaxSockets           = 16
+	MaxSocketsPerAddress = 4
 )
 
 // Settings are what the gateway applies at run time.
@@ -90,6 +100,11 @@ type Options struct {
 	// PlainFrame builds the bytes of a reply the gateway answers itself (403, 404, 413, 429, 503, 400).
 	PlainFrame func(now time.Time, status int, closeConn bool) []byte
 
+	// Upgrade, when set, gives the handler of a WebSocket upgrade of a matched path, or nil. The
+	// handler gets the request (RemoteAddr is the settled client address) and a ResponseWriter that
+	// can be hijacked; the connection is its own until it returns.
+	Upgrade func(path, clientAddr string) http.Handler
+
 	// Limits; the zero value of each is the default.
 	HeaderTimeout  time.Duration // 10 s
 	RequestTimeout time.Duration // 60 s
@@ -98,6 +113,8 @@ type Options struct {
 	Burst          int           // 60
 	MaxConns       int           // MaxConnections
 	MaxPerAddr     int           // MaxPerAddress
+	MaxSockets     int           // MaxSockets
+	MaxSockPerAddr int           // MaxSocketsPerAddress
 	// ReadyAge is how old the last Apply may be for Ready (2 minutes).
 	ReadyAge time.Duration
 }
@@ -116,6 +133,8 @@ type Gateway struct {
 	perAddr   map[string]int
 	listeners map[net.Listener]bool
 	conns     map[net.Conn]bool
+	sockets   int
+	sockAddr  map[string]int
 	closed    bool
 }
 
@@ -142,11 +161,17 @@ func New(o Options) *Gateway {
 	if o.MaxPerAddr <= 0 {
 		o.MaxPerAddr = MaxPerAddress
 	}
+	if o.MaxSockets <= 0 {
+		o.MaxSockets = MaxSockets
+	}
+	if o.MaxSockPerAddr <= 0 {
+		o.MaxSockPerAddr = MaxSocketsPerAddress
+	}
 	if o.ReadyAge <= 0 {
 		o.ReadyAge = 2 * time.Minute
 	}
 	g := &Gateway{o: o, limiter: &edge.Limiter{Rate: o.Rate, Burst: o.Burst},
-		perAddr: map[string]int{}, listeners: map[net.Listener]bool{}, conns: map[net.Conn]bool{}}
+		perAddr: map[string]int{}, sockAddr: map[string]int{}, listeners: map[net.Listener]bool{}, conns: map[net.Conn]bool{}}
 	g.tlsCfg = TLSConfig(func() *tls.Certificate {
 		if s := g.settings.Load(); s != nil {
 			return s.Cert
@@ -324,7 +349,12 @@ func (g *Gateway) plain(status int, closeConn bool) []byte {
 func (g *Gateway) serveConn(raw net.Conn, tlsOn bool) {
 	key := edge.IPKey(&http.Request{RemoteAddr: raw.RemoteAddr().String()})
 	counted := g.admitAddr(key, raw)
-	defer g.release(key, counted, raw)
+	socket := false // an upgraded connection gave its place back already
+	defer func() {
+		if !socket {
+			g.release(key, counted, raw)
+		}
+	}()
 	defer raw.Close()
 	defer func() {
 		if v := recover(); v != nil {
@@ -363,12 +393,127 @@ func (g *Gateway) serveConn(raw net.Conn, tlsOn bool) {
 		}
 		_ = conn.SetDeadline(start.Add(g.o.RequestTimeout))
 		req.TLS = state
+		if h, rep := g.upgrade(req, raw); h != nil {
+			if !g.admitSocket(key, raw) {
+				_, _ = conn.Write(g.plain(http.StatusServiceUnavailable, true))
+				return
+			}
+			socket = true
+			defer g.releaseSocket(key, raw)
+			bc.left = math.MaxInt
+			serveUpgrade(h, req, conn, br)
+			return
+		} else if rep != nil {
+			_, _ = conn.Write(rep.Raw)
+			return
+		}
 		head := head{size: maxHeader - bc.left - br.Buffered(), fields: fields(req.Header)}
 		bc.left = MaxBody + 1 + budgetSlack
 		rep := g.answer(req, raw, head)
 		if _, err := conn.Write(rep.Raw); err != nil || rep.Close || req.Close {
 			return
 		}
+	}
+}
+
+// upgrade returns the handler of an upgrade request, or the refusal of one. Both are nil for a
+// request that is not an upgrade of a route that has a handler.
+func (g *Gateway) upgrade(req *http.Request, raw net.Conn) (http.Handler, *Reply) {
+	s := g.settings.Load()
+	if g.o.Upgrade == nil || s == nil || !s.Enabled || !socketproxy.Upgrade(req) || req.ContentLength != 0 || !g.o.Match(req.Method, req.URL.Path) {
+		return nil, nil
+	}
+	addr, _, refused := g.check(s, req, raw, true)
+	if refused != nil {
+		return nil, refused
+	}
+	req.RemoteAddr = net.JoinHostPort(addr, "0")
+	return g.o.Upgrade(req.URL.Path, addr), nil
+}
+
+// admitSocket moves a connection from the limits of requests to those of sockets.
+func (g *Gateway) admitSocket(key string, c net.Conn) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.sockets >= g.o.MaxSockets || g.sockAddr[key] >= g.o.MaxSockPerAddr || g.closed {
+		return false
+	}
+	g.sockets++
+	g.sockAddr[key]++
+	g.total--
+	if g.perAddr[key]--; g.perAddr[key] <= 0 {
+		delete(g.perAddr, key)
+	}
+	return true
+}
+
+func (g *Gateway) releaseSocket(key string, c net.Conn) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.conns, c)
+	g.sockets--
+	if g.sockAddr[key]--; g.sockAddr[key] <= 0 {
+		delete(g.sockAddr, key)
+	}
+}
+
+// upgradeWriter is the ResponseWriter of an upgrade: it hands the connection over on Hijack, and
+// writes a plain answer when the handler never does.
+type upgradeWriter struct {
+	conn     net.Conn
+	br       *bufio.Reader
+	header   http.Header
+	status   int
+	body     bytes.Buffer
+	hijacked bool
+}
+
+func (u *upgradeWriter) Header() http.Header { return u.header }
+
+func (u *upgradeWriter) WriteHeader(status int) {
+	if u.status == 0 {
+		u.status = status
+	}
+}
+
+func (u *upgradeWriter) Write(b []byte) (int, error) {
+	u.WriteHeader(http.StatusOK)
+	return u.body.Write(b)
+}
+
+func (u *upgradeWriter) head(w io.Writer) error {
+	if _, err := io.WriteString(w, "HTTP/1.1 "+strconv.Itoa(u.status)+" "+http.StatusText(u.status)+"\r\n"); err != nil {
+		return err
+	}
+	_ = u.header.Write(w)
+	_, err := io.WriteString(w, "\r\n")
+	return err
+}
+
+// Hijack gives the connection away, without deadlines. A status written before (101) goes first.
+func (u *upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	_ = u.conn.SetDeadline(time.Time{})
+	u.hijacked = true
+	rw := bufio.NewReadWriter(u.br, bufio.NewWriter(u.conn))
+	if u.status != 0 {
+		if err := errors.Join(u.head(rw.Writer), rw.Flush()); err != nil {
+			return nil, nil, err
+		}
+	}
+	return u.conn, rw, nil
+}
+
+func serveUpgrade(h http.Handler, req *http.Request, conn net.Conn, br *bufio.Reader) {
+	u := &upgradeWriter{conn: conn, br: br, header: http.Header{}}
+	h.ServeHTTP(u, req)
+	if u.hijacked {
+		return
+	}
+	u.WriteHeader(http.StatusBadGateway)
+	u.header.Set("Connection", "close")
+	u.header.Set("Content-Length", strconv.Itoa(u.body.Len()))
+	if u.head(conn) == nil {
+		_, _ = conn.Write(u.body.Bytes())
 	}
 }
 
@@ -405,21 +550,9 @@ func (g *Gateway) answer(req *http.Request, raw net.Conn, h head) Reply {
 	case !s.Enabled:
 		return Reply{g.plain(http.StatusNotFound, true), true}
 	}
-	// Who is asking, behind the trusted proxies; the connection's own address is the proxy's.
-	var addr string
-	var secure bool
-	req.RemoteAddr = raw.RemoteAddr().String()
-	g.proxy.Headers(func() (*url.URL, []netip.Prefix) { return nil, s.TrustedProxies }, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		addr, secure, req.Host = edge.ClientIP(r), edge.IsSecure(r), r.Host
-	})).ServeHTTP(nil, req)
-	if !g.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
-		return Reply{g.plain(http.StatusTooManyRequests, true), true}
-	}
-	if s.Host != "" && !sameHost(s.Host, req.Host) {
-		return Reply{g.plain(http.StatusForbidden, closeConn), closeConn}
-	}
-	if !g.o.Match(req.Method, req.URL.Path) {
-		return Reply{g.plain(http.StatusNotFound, closeConn), closeConn}
+	addr, secure, refused := g.check(s, req, raw, closeConn)
+	if refused != nil {
+		return *refused
 	}
 	// A request with both Transfer-Encoding: chunked and Content-Length is read as chunked: net/http
 	// drops the length (RFC 9112 6.3). No proxy follows the gateway, so there is nothing to smuggle.
@@ -440,6 +573,25 @@ func (g *Gateway) answer(req *http.Request, raw net.Conn, h head) Reply {
 	rep := g.o.Handle(&Request{Request: req, Body: body, ClientAddr: addr, Secure: secure, ID: id})
 	log.Debug().Str("id", id).Str("path", req.URL.Path).Str("client", addr).Bool("secure", secure).Msg("gateway request")
 	return rep
+}
+
+// check settles who is asking and applies the rate, the Host and the route check.
+func (g *Gateway) check(s *Settings, req *http.Request, raw net.Conn, closeConn bool) (addr string, secure bool, refused *Reply) {
+	// Who is asking, behind the trusted proxies; the connection's own address is the proxy's.
+	req.RemoteAddr = raw.RemoteAddr().String()
+	g.proxy.Headers(func() (*url.URL, []netip.Prefix) { return nil, s.TrustedProxies }, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		addr, secure, req.Host = edge.ClientIP(r), edge.IsSecure(r), r.Host
+	})).ServeHTTP(nil, req)
+	if !g.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
+		return "", false, &Reply{g.plain(http.StatusTooManyRequests, true), true}
+	}
+	if s.Host != "" && !sameHost(s.Host, req.Host) {
+		return "", false, &Reply{g.plain(http.StatusForbidden, closeConn), closeConn}
+	}
+	if !g.o.Match(req.Method, req.URL.Path) {
+		return "", false, &Reply{g.plain(http.StatusNotFound, closeConn), closeConn}
+	}
+	return addr, secure, nil
 }
 
 // sameHost compares a Host header with the configured host, ignoring a port and the case.

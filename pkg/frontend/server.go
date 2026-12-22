@@ -93,6 +93,15 @@ func (s *Frontend) Handler() http.Handler {
 	if !s.unlimited { // shed floods here, before they become calls to the backend
 		h = s.frontendLimiter()(h)
 	}
+	// The panel's socket stays open: it goes around the limits of requests, not around who may ask.
+	pages, socket := h, s.bridgeSocket()
+	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == yowBridgeSocketPath && r.Method == http.MethodGet {
+			socket.ServeHTTP(w, r)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})
 	return edge.LogRequests(s.proxyHeaders(h))
 }
 

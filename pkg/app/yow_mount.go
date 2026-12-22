@@ -8,6 +8,8 @@ import (
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
+	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
+	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/yow/scale/gateway"
 	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
@@ -20,8 +22,10 @@ import (
 func (s *Server) StartYow(ctx context.Context, listen, tlsListen, version string) (*scalegateway.Service, error) {
 	secret := randomHex(32)
 	s.Backend.SetYowSecrets(secret)
-	return scalegateway.Start(ctx, scaleapi.InProcess(s.Backend.InternalHandler(), secret),
-		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version})
+	h := s.Backend.InternalHandler()
+	bridge := bridgegateway.NewHandlers(bridgeapi.InProcess(h, secret))
+	return scalegateway.Start(ctx, scaleapi.InProcess(h, secret),
+		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version, Wrap: bridge.Wrap})
 }
 
 // yowBackendOptions gives the backend the YOW tables when the store keeps them (a store opened with

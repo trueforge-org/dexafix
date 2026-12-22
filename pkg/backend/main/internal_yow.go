@@ -67,5 +67,7 @@ func (s *Backend) yowHandler() http.Handler {
 }
 
 func newYowBudget() *edge.Limiter {
-	return &edge.Limiter{MaxInFlight: yowMaxInFlight, MaxQueue: yowMaxQueue, MaxWait: budgetMaxWait, Rate: yowRate, Burst: yowBurst}
+	// The bridge's socket stays open: it has a cap of its own and holds no slot of the budget.
+	return &edge.Limiter{MaxInFlight: yowMaxInFlight, MaxQueue: yowMaxQueue, MaxWait: budgetMaxWait, Rate: yowRate, Burst: yowBurst,
+		Skip: func(r *http.Request) bool { return r.URL.Path == yowapi.Prefix+"/bridge/socket" }}
 }

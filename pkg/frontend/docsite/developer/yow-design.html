@@ -1121,6 +1121,16 @@ bridge ─wss──────────────┤                   │
 <li><strong>Run lock.</strong> Only one run per bridge is allowed: <code>yow_bridges.run_id</code>, with a lease renewed by the pings. A second run gets 409 while the lease is live.</li>
 <li><strong>Library.</strong> WebSockets use <code>github.com/coder/websocket</code>, the one new dependency. A boundary test allows it only in <code>pkg/yow/bridge/backend</code>. The gateway and web proxy sockets with <code>httputil.ReverseProxy</code>, which needs no WebSocket library.</li>
 </ul>
+<h3 id="75-the-broker-as-built">7.5 The broker as built</h3>
+<p>Where it differs from 7.1 to 7.4:</p>
+<ul>
+<li><strong>One bridge is paired at a time</strong>, as in YOW. A new exchange revokes the earlier pairing, and a new invitation ends the earlier ones. So there is one bridge socket, not 16, and the relay has one channel, <code>yow-bridge</code>.</li>
+<li><strong>A repeated exchange</strong> (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.</li>
+<li><strong>No Valkey notify</strong> yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).</li>
+<li><strong>A command that reaches the bridge's instance over the relay</strong> and cannot be sent there comes back as an <code>error</code> event with code <code>refused</code>, not as an HTTP status.</li>
+<li><strong>The audit log</strong> has every command except <code>artifact.chunk</code> and <code>artifact.read</code>; the begin and the finish of a transfer are in it.</li>
+<li><strong>A panel's socket</strong> is checked again every 30 s: it closes (1008) when the session ends or the user is no longer an administrator.</li>
+</ul>
 <h2 id="8-internal-api-internalv1">8. Internal API (<code>/internal/v1</code>)</h2>
 <p>Each route follows the usual chain: a DTO and client method, then a guarded backend handler, then the caller, then a split test.</p>
 <p>There are <strong>two client packages, one per secret:</strong></p>

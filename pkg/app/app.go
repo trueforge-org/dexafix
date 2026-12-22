@@ -78,6 +78,7 @@ func NewWithWorkers(st store.Store, wo builtin.Options) (*Server, error) {
 	f := must.Value(frontend.NewFrontend(client))
 	f.DisableLimits()
 	f.SetAPIHandler(b.APIHandler())
+	f.SetSocketHandler(b.InternalHandler())
 	if err := f.RefreshConfig(context.Background()); err != nil {
 		f.Close()
 		b.Close()

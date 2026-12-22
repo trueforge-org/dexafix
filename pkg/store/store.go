@@ -485,6 +485,8 @@ type Store interface {
 	AppendRelayMessage(ctx context.Context, channel, direction, payload string) (int64, error)
 	ReadRelayMessages(ctx context.Context, channel, direction string, afterID int64, limit int) ([]models.RelayMessage, error)
 	DeleteRelayMessages(ctx context.Context, channel, direction string, upToID int64) (int64, error)
+	DeleteRelayMessage(ctx context.Context, id int64) error
+	LastRelayMessageID(ctx context.Context, channel, direction string) (int64, error)
 	PurgeRelayMessages(ctx context.Context, before time.Time) (int64, error)
 	AddDeviceNotice(ctx context.Context, n models.DeviceNotice) (models.DeviceNotice, error)
 	ListDeviceNotices(ctx context.Context, userID int64, unreadOnly bool, limit int) ([]models.DeviceNotice, error)

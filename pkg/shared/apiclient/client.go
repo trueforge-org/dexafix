@@ -233,20 +233,8 @@ func (c *Client) Raw(ctx context.Context, method, path string, body io.Reader, h
 	if body != nil && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set(HeaderService, c.secret)
 	rq := requestOf(ctx)
-	if rq.Cookie != "" {
-		req.Header.Set(HeaderCookie, rq.Cookie)
-	}
-	if rq.ClientIP != "" {
-		req.Header.Set(HeaderClientIP, rq.ClientIP)
-	}
-	if rq.Host != "" {
-		req.Header.Set(HeaderHost, rq.Host)
-	}
-	if rq.Secure {
-		req.Header.Set(HeaderSecure, "1")
-	}
+	c.visitor(req, rq)
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -260,6 +248,23 @@ func (c *Client) Raw(ctx context.Context, method, path string, body io.Reader, h
 		}
 	}
 	return resp, nil
+}
+
+// visitor adds the service secret and what is known of the visitor to a request to the backend.
+func (c *Client) visitor(req *http.Request, rq Request) {
+	req.Header.Set(HeaderService, c.secret)
+	if rq.Cookie != "" {
+		req.Header.Set(HeaderCookie, rq.Cookie)
+	}
+	if rq.ClientIP != "" {
+		req.Header.Set(HeaderClientIP, rq.ClientIP)
+	}
+	if rq.Host != "" {
+		req.Header.Set(HeaderHost, rq.Host)
+	}
+	if rq.Secure {
+		req.Header.Set(HeaderSecure, "1")
+	}
 }
 
 func errorFrom(resp *http.Response) error {

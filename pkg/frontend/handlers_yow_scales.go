@@ -23,6 +23,7 @@ type yowScalesView struct {
 }
 
 func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
+	s.yowBridgeRoutes(mux)
 	mux.HandleFunc("GET /admin/scales", s.admin(s.adminScalesHome))
 	mux.HandleFunc("POST /admin/scales/enroll", s.admin(s.adminScaleEnroll))
 	mux.HandleFunc("POST /admin/scales/{id}", s.admin(s.adminScaleSave))

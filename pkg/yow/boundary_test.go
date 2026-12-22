@@ -99,7 +99,8 @@ func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
 func TestTheGatewayPackagesImportNoBackendStoreOrDatabase(t *testing.T) {
 	forbidden := []string{module + "pkg/backend", module + "pkg/store", module + "pkg/frontend", module + "pkg/workers", module + "pkg/app",
 		module + "pkg/mailer", "github.com/uptrace/bun", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/pressly/goose", "database/sql"}
-	for _, pkg := range []string{"pkg/gateway", "pkg/yow/scale/gateway", "pkg/yow/scale/api"} {
+	for _, pkg := range []string{"pkg/gateway", "pkg/yow/scale/gateway", "pkg/yow/scale/api",
+		"pkg/yow/bridge/gateway", "pkg/yow/bridge/api"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
 		if len(deps) < 10 {
 			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)

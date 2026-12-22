@@ -616,6 +616,21 @@ func (s *Store) DeleteRelayMessages(ctx context.Context, channel, direction stri
 	return purged(s.db.NewDelete().Model((*relayRow)(nil)).Where("channel = ?", channel).Where("direction = ?", direction).Where("id <= ?", upToID).Exec(ctx))
 }
 
+// DeleteRelayMessage removes one delivered message; one that is gone already is no error.
+func (s *Store) DeleteRelayMessage(ctx context.Context, id int64) error {
+	_, err := s.db.NewDelete().Model((*relayRow)(nil)).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+// LastRelayMessageID returns the highest id of a channel and direction, 0 for none: where a reader
+// that wants only what comes next starts.
+func (s *Store) LastRelayMessageID(ctx context.Context, channel, direction string) (int64, error) {
+	var id int64
+	err := s.db.NewSelect().Model((*relayRow)(nil)).ColumnExpr("COALESCE(MAX(id), 0)").
+		Where("channel = ?", channel).Where("direction = ?", direction).Scan(ctx, &id)
+	return id, err
+}
+
 // PurgeRelayMessages deletes the messages created before the cutoff and returns how many.
 func (s *Store) PurgeRelayMessages(ctx context.Context, before time.Time) (int64, error) {
 	return purged(s.db.NewDelete().Model((*relayRow)(nil)).Where("created_at < ?", before.UTC()).Exec(ctx))
