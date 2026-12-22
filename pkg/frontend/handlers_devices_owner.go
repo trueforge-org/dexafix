@@ -1,0 +1,145 @@
+package frontend
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+)
+
+// Owner -> Scale: the members of a shared scale, the readings taken on it in the last 90 days and
+// the weigh-ins nobody owns. The backend refuses everyone who is not an owner.
+
+type ownerScaleView struct {
+	DeviceID   int64
+	Label      string
+	Members    []apiclient.DevicePerson
+	Readings   []ownerReadingRow
+	Unassigned []weighInRow
+	Pager      pager
+}
+
+type ownerReadingRow struct {
+	ID                      int64
+	When, Name, Weight, Fat string
+	MovedFrom               int64 // 0 when it was never moved, or its old owner left
+	MovedFromName           string
+}
+
+func (s *Frontend) deviceOwnerRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /u/{id}/scales/{scale}", s.user(s.ownerScalePage))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/move", s.user(s.ownerScaleMove))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/assign/{item}", s.user(s.ownerScaleAssign))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/members", s.user(s.ownerScaleMembers))
+}
+
+func ownerScalePath(userID, scale int64) string {
+	return userPath(userID, "scales") + "/" + strconv.FormatInt(scale, 10)
+}
+
+func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	before := r.URL.Query().Get("before")
+	p, err := s.api.OwnerDevice(r.Context(), u.ID, scale, before)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	v := &ownerScaleView{DeviceID: p.DeviceID, Label: p.Label, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next}}
+	names := map[int64]string{}
+	for _, m := range p.Members {
+		names[m.UserID] = m.Name
+	}
+	for _, x := range p.Readings {
+		v.Readings = append(v.Readings, ownerReadingRow{ID: x.ID, When: whenIn(x.MeasuredAt, u), Name: names[x.UserID],
+			Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct), MovedFrom: x.MovedFrom, MovedFromName: names[x.MovedFrom]})
+	}
+	for _, x := range p.Unassigned {
+		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, When: whenIn(x.MeasuredAt, u), Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct)})
+	}
+	s.render(w, "devices_owner.html", http.StatusOK, pageData{
+		Title: u.DisplayName() + " · " + p.Label, Tab: "scales", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), OwnerScale: v,
+	})
+}
+
+// parseMove reads the move form: the checked readings and the member to give them to, or the button
+// of one reading that moves it back ("reading:member").
+func parseMove(r *http.Request) (apiclient.DeviceMoveForm, bool) {
+	f := apiclient.DeviceMoveForm{Current: r.PostFormValue("current")}
+	ids, to := r.PostForm["reading"], r.PostFormValue("to")
+	if back := r.PostFormValue("back"); back != "" {
+		id, from, _ := strings.Cut(back, ":")
+		ids, to = []string{id}, from
+	}
+	var err error
+	if f.ToUserID, err = strconv.ParseInt(to, 10, 64); err != nil {
+		return f, false
+	}
+	for _, raw := range ids {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return f, false
+		}
+		f.ReadingIDs = append(f.ReadingIDs, id)
+	}
+	return f, true
+}
+
+func (s *Frontend) ownerScaleMove(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	f, ok := parseMove(r)
+	if !ok {
+		s.devicesDone(w, r, ownerScalePath(u.ID, scale), apiclient.DeviceResult{Message: "Choose the readings and who to move them to."}, nil)
+		return
+	}
+	res, err := s.api.DeviceMove(r.Context(), u.ID, scale, f)
+	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
+}
+
+func (s *Frontend) ownerScaleAssign(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	item, ok := pathNumber(w, r, "item")
+	if !ok {
+		return
+	}
+	to, err := strconv.ParseInt(r.PostFormValue("to"), 10, 64)
+	if err != nil {
+		s.devicesDone(w, r, ownerScalePath(u.ID, scale), apiclient.DeviceResult{Message: "Choose who the weigh-in belongs to."}, nil)
+		return
+	}
+	res, err := s.api.DeviceAssign(r.Context(), u.ID, scale, item, to)
+	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
+}
+
+// ownerScaleMembers makes one change of the members. The button or hidden field "change" says which.
+func (s *Frontend) ownerScaleMembers(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64)
+	var f apiclient.DeviceMembersForm
+	switch r.PostFormValue("change") {
+	case "invite":
+		f.Invite = strings.TrimSpace(r.PostFormValue("login"))
+	case "remove":
+		f.Remove = member
+	case "slot":
+		f.Slot = &apiclient.DeviceSlotForm{UserID: member, ShortName: r.PostFormValue("short_name"), Screens: r.PostFormValue("screens")}
+	case "owner":
+		f.Owner = &apiclient.DeviceOwnerForm{UserID: member, Owner: r.PostFormValue("owner") == "1"}
+	}
+	res, err := s.api.DeviceMembers(r.Context(), u.ID, scale, f)
+	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
+}

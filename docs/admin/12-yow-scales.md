@@ -82,13 +82,13 @@ The server checks the record as YOW does: the format matches the model, the adve
 
 A scale knows people by a **slot**: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people.
 
-On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log and stored as a notice for that person (no page shows notices yet). To take someone off a slot, empty their user name; they stay a member.
+On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log and stored as a notice for that person, which they see on their [Scales page](../user/07-yow-scales.md). To take someone off a slot, empty their user name; they stay a member.
 
 The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height and a birth date, and the page warns when one is missing.
 
 ## Owners and members {#yow-owners}
 
-A scale has **members** and at least one **owner** among them. The rules below are enforced by the server. **The pages for them come in a later version**; until then an administrator manages people on the Scales page.
+A scale has **members** and at least one **owner** among them. The rules below are enforced by the server. Members and owners use their [Scales pages](../user/07-yow-scales.md); an administrator manages people on the Scales page of the Admin section.
 
 - An owner, or an administrator, invites a person. An invitation must be accepted before the person is a member and gets a slot. The owner gets the same answer whether or not the account exists. An owner can send 10 invitations a day, 20 can wait per scale, and a scale takes 8 members through invitations. An unanswered invitation is removed after 30 days.
 - An owner sees only the readings taken on that scale in the last 90 days, by current members, with weight and fat percentage. Never other sources, DEXA scans, estimates or impedance. The member's audit log records, at most once a day, that an owner looked.
@@ -98,7 +98,7 @@ A scale has **members** and at least one **owner** among them. The rules below a
 
 ## Weigh-ins without an owner {#yow-unassigned}
 
-A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. **There is no page yet to see or claim unassigned weigh-ins**; that comes in a later version (see [Owners and members](#yow-owners) for who may claim them). They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, if you want to claim them later. A scale keeps at most 500.
+A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. The people the scale named claim them on their [Scales page](../user/07-yow-scales.md#yow-claim), and an owner assigns any of them on the scale's page (see [Owners and members](#yow-owners)). They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, to have more time. A scale keeps at most 500.
 
 ## Disabling, recapturing and removing {#yow-manage}
 
@@ -123,5 +123,5 @@ A weigh-in goes to a person only when the scale names exactly one person on it. 
 | "Invalid device capture time" | The record is dated in the future or is empty of a capture time. Export it again. |
 | The Admin page refuses the certificate | It must be ECDSA P-256 and small; run `dexafix tls-check` against the listener. |
 | A scale never shows **Last seen** | The scale cannot reach the listener on port 80 or 443, the **On** setting is off, or the host name differs from the one set. |
-| "A person on a slot must have accepted the scale first" | The person has a pending or declined invitation. There is no page to accept one yet. |
+| "A person on a slot must have accepted the scale first" | The person has a pending or declined invitation. They accept it on their Scales page. |
 | A WBS04 or WBS06 always gets 503 | Its settings are not copied yet; see [Supported models](#yow-models). |

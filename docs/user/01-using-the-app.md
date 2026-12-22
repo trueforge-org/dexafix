@@ -25,7 +25,7 @@ badges throughout the app link to the matching section of this documentation.
 
 ## The pages
 
-Settings and Admin are in a menu under your first name (or your username, when
+Settings, [Scales](07-yow-scales.md) and Admin are in a menu under your first name (or your username, when
 you have not set one) in the header, which also has **Sign out**.
 
 - `/`: the home page for visitors: a short introduction next to the sign-in
@@ -42,6 +42,8 @@ you have not set one) in the header, which also has **Sign out**.
   one measurement.
 - `/u/{id}/scale`: add and delete readings. Times are in your time zone (Settings). Choose the
   measurement method in the drop-down and tick **Athlete mode** if it applies.
+- `/u/{id}/scales`: the [shared scales](07-yow-scales.md) you are on, invitations, weigh-ins to
+  claim and notices. An owner opens a scale to manage it.
 - `/u/{id}/settings`: the athlete-mode default and the accuracy rank of each
   method. The ranking is a drag-to-reorder list, with up and down buttons for
   keyboard use. Without JavaScript it has rank number inputs instead. A Withings

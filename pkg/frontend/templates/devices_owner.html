@@ -1,0 +1,73 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+{{with .OwnerScale}}
+<div class="page-head"><h1>{{.Label}}</h1></div>
+<p><a href="/u/{{$uid}}/scales">&larr; Your scales</a></p>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+{{$base := printf "/u/%d/scales/%d" $uid .DeviceID}}
+{{$members := .Members}}
+
+<section class="card flush" id="members">
+  <div class="card-head"><h2>Members {{help "yow-scale-owners"}}</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Short name</th><th scope="col">Screens</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Members}}<tr>
+      <td>{{.Name}}{{if .Owner}} <span class="badge">Owner</span>{{end}}</td>
+      <td><input type="text" name="short_name" form="slot-{{.UserID}}" value="{{.ShortName}}" maxlength="3" aria-label="Short name of {{.Name}}" class="narrow"></td>
+      <td><input type="text" name="screens" form="slot-{{.UserID}}" value="{{.Screens}}" maxlength="64" aria-label="Screens of {{.Name}}"></td>
+      <td>
+        <form method="post" action="{{$base}}/members" id="slot-{{.UserID}}"><input type="hidden" name="change" value="slot"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Save slot</button></form>
+        <form method="post" action="{{$base}}/members"><input type="hidden" name="change" value="owner"><input type="hidden" name="member" value="{{.UserID}}"><input type="hidden" name="owner" value="{{if .Owner}}0{{else}}1{{end}}"><button class="link" type="submit">{{if .Owner}}Remove as owner{{else}}Make owner{{end}}</button></form>
+        {{if ne .UserID $uid}}<form method="post" action="{{$base}}/members" data-confirm="Remove {{.Name}} from this scale?"><input type="hidden" name="change" value="remove"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Remove</button></form>{{end}}
+      </td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  <form method="post" action="{{$base}}/members" class="stack">
+    <input type="hidden" name="change" value="invite">
+    <label>User name or e-mail address <input type="text" name="login" maxlength="254" required autocomplete="off"></label>
+    <p class="help">They have to accept before they are a member. The owners of a scale can see and move the readings taken on it.</p>
+    <div class="form-actions"><button type="submit">Invite</button></div>
+  </form>
+</section>
+
+<section class="card flush" id="readings">
+  <div class="card-head"><h2>Readings of the last 90 days</h2></div>
+  {{if .Readings}}
+  <form method="post" action="{{$base}}/move" class="stack">
+    <div class="form-row">
+      <label>Move to <select name="to" required><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select></label>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    </div>
+    <p class="help">Check the readings below. Confirm with your password (leave it empty if you sign in without one). Moving back a reading needs it too. Times are in {{$.Timezone}}.</p>
+    <div class="form-actions"><button type="submit">Move checked readings</button></div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col"><span class="sr-only">Select</span></th><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Moved from</th></tr></thead>
+      <tbody>{{range .Readings}}<tr>
+        <td><input type="checkbox" name="reading" value="{{.ID}}" aria-label="Select the reading of {{.When}}"></td>
+        <td>{{.When}}</td><td>{{.Name}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+        <td>{{if .MovedFrom}}{{.MovedFromName}} <button class="link" type="submit" name="back" value="{{.ID}}:{{.MovedFrom}}" formnovalidate>Move back</button>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table></div>
+  </form>
+  {{else}}<div class="empty"><p>No readings of members in this period.</p></div>{{end}}
+  {{if or .Pager.Next .Pager.Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Pager.Paged}}<a href="{{$base}}">Newest readings</a>{{end}}
+    {{if .Pager.Next}}<a href="{{$base}}?before={{.Pager.Next}}">Older readings</a>{{end}}
+  </nav>{{end}}
+</section>
+
+{{if .Unassigned}}<section class="card flush" id="unassigned">
+  <div class="card-head"><h2>Unassigned weigh-ins</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Assign to</th></tr></thead>
+    <tbody>{{range .Unassigned}}<tr>
+      <td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+      <td><form method="post" action="{{$base}}/assign/{{.ID}}" class="form-actions">
+        <select name="to" required aria-label="Member for the weigh-in of {{.When}}"><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select>
+        <button type="submit">Assign</button>
+      </form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+{{end}}
+{{end}}

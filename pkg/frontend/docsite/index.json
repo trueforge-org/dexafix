@@ -313,6 +313,57 @@
               "level": 3
             }
           ]
+        },
+        {
+          "slug": "yow-scales",
+          "title": "Shared scales that run YOW firmware",
+          "toc": [
+            {
+              "id": "yow-slot",
+              "title": "Your slot on the scale",
+              "level": 2
+            },
+            {
+              "id": "yow-invitations",
+              "title": "Invitations and consent",
+              "level": 2
+            },
+            {
+              "id": "yow-claim",
+              "title": "Weigh-ins to claim",
+              "level": 2
+            },
+            {
+              "id": "yow-received",
+              "title": "Readings moved to you",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-owners",
+              "title": "Scale owners",
+              "level": 2
+            },
+            {
+              "id": "yow-move",
+              "title": "Moving a reading to the right person",
+              "level": 3
+            },
+            {
+              "id": "yow-readings",
+              "title": "Where your readings show up",
+              "level": 2
+            },
+            {
+              "id": "yow-privacy",
+              "title": "Privacy",
+              "level": 2
+            },
+            {
+              "id": "yow-help",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -1958,14 +2009,24 @@
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
     "yow-certificate": "admin/yow-scales",
+    "yow-claim": "user/yow-scales",
     "yow-enrol": "admin/yow-scales",
+    "yow-help": "user/yow-scales",
+    "yow-invitations": "user/yow-scales",
     "yow-listeners": "admin/yow-scales",
     "yow-manage": "admin/yow-scales",
     "yow-models": "admin/yow-scales",
+    "yow-move": "user/yow-scales",
     "yow-owners": "admin/yow-scales",
+    "yow-privacy": "user/yow-scales",
+    "yow-readings": "user/yow-scales",
+    "yow-received": "user/yow-scales",
+    "yow-scale-owners": "user/yow-scales",
     "yow-scales": "admin/yow-scales",
+    "yow-scales-user": "user/yow-scales",
     "yow-security": "admin/yow-scales",
     "yow-settings": "admin/yow-scales",
+    "yow-slot": "user/yow-scales",
     "yow-slots": "admin/yow-scales",
     "yow-troubleshooting": "admin/yow-scales",
     "yow-unassigned": "admin/yow-scales"

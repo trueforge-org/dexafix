@@ -12,6 +12,7 @@ For people who use the web interface.
 4. [Withings and Strength Level](user/04-withings-and-strength-level.md): linking accounts and importing or sending data.
 5. [Encryption and privacy](user/05-privacy-and-encryption.md): what is encrypted.
 6. [DEXA scans and scale readings](user/06-scans-and-readings.md): every field of the two forms.
+7. [Shared scales that run YOW firmware](user/07-yow-scales.md): your Scales page, invitations, claiming weigh-ins and what an owner of a scale can do.
 
 ## Running a server (`admin/`)
 

@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -58,6 +58,7 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("POST /u/{id}/scale", s.user(s.scaleCreate))
 	mux.HandleFunc("POST /u/{id}/scale/{item}/delete", s.user(s.scaleDelete))
 	s.measurementsRoutes(mux)
+	s.deviceRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
@@ -156,6 +157,8 @@ type pageData struct {
 	Security      *securityView          // settings page: password, tokens and linked accounts
 	Workers       *apiclient.WorkersPage // the workers page of the Admin section
 	YOWScales     *yowScalesView         // the scales page of the Admin section
+	MyScales      *devicesView           // the person's own Scales page
+	OwnerScale    *ownerScaleView        // the page of one scale, for its owners
 	WithingsModel *wmView                // the Withings model page of the Admin section
 	Status        *statusView            // the status page
 	Admin         *adminView             // admin page

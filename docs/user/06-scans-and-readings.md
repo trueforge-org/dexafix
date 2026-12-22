@@ -55,7 +55,7 @@ Page: `/u/{id}/scale`. A reading is one measurement from a scale or another meth
 | Bone mass | `bone_mass_kg` | kg | Calculated by the scale from fat-free mass; replaced by DEXA bone mass in the estimates. |
 | Visceral fat | `visceral_fat_index` | index | The scale's unitless index. Never corrected. |
 | Notes | `notes` | text | Up to 500 characters. |
-| Source | `source` | text | Where the reading came from: `manual` (default), `withings` or any text you send by API. |
+| Source | `source` | text | Where the reading came from: `manual` (default), `withings`, `yow` (a [YOW scale](07-yow-scales.md), shown as `YOW scale`; reserved, the API refuses it) or any text you send by API. |
 | External id | `external_id` | text | Your own stable id. Readings with an external id are upserted on (source, external id), so repeated imports do not duplicate. |
 
 The gray calculated values (see [above](#auto-fill)) work on this form too. Deleting a reading cannot be undone.

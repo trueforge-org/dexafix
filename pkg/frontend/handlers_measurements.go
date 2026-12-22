@@ -92,7 +92,7 @@ func (s *Frontend) otherList(w http.ResponseWriter, r *http.Request, u models.Us
 	}
 	rows := make([]detailRow, 0, len(page.Measurements))
 	for _, m := range page.Measurements {
-		rows = append(rows, detailRow{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Source: m.Source,
+		rows = append(rows, detailRow{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Source: sourceName(m.Source),
 			Method: measurementMethod(m.Method), Device: deviceName(m.Device), Values: sortedValues(m.Values, m.Meta)})
 	}
 	s.render(w, otherPage.template, http.StatusOK, pageData{
@@ -128,7 +128,7 @@ func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.
 						cells[i] = models.AfibLabel(c.Key, v)
 					}
 				}
-				rows = append(rows, row{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells, Source: m.Source,
+				rows = append(rows, row{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells, Source: sourceName(m.Source),
 					Method: measurementMethod(m.Method), Keep: m.Kind == models.KindScale})
 			}
 			views = append(views, sectionView{Name: sec.name, Title: sec.title, Param: param, DeletePath: userPath(u.ID, p.tab), Fields: sec.columns, Rows: rows,

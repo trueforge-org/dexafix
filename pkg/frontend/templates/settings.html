@@ -1,5 +1,6 @@
 {{define "content"}}
 <div class="page-head"><h1>Settings</h1></div>
+<p><a href="/u/{{.User.ID}}/scales">Your shared scales, invitations and weigh-ins &rarr;</a></p>
 {{if .Saved}}<p class="notice" role="status">{{.Saved}}</p>{{end}}
 <form method="post" action="/u/{{.User.ID}}/profile" class="card" id="profile">
   <h2>Profile {{help "profile-settings"}}</h2>

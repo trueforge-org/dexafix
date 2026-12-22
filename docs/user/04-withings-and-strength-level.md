@@ -9,6 +9,9 @@ Settings. Every other value Withings measures is stored as a
 [Withings application](../admin/09-the-admin-page.md#withings-app) and
 [Withings workers and automatic imports](../admin/09-the-admin-page.md#withings-workers).
 
+A scale can instead run YOW firmware and send its weigh-ins straight to DexaFix: see
+[Shared scales that run YOW firmware](07-yow-scales.md). Such a scale no longer syncs to Withings, so it uses one way or the other.
+
 ### Connecting and importing {#withings-import}
 
 1. On the Settings or Estimates page choose **Connect Withings** and grant

@@ -1,0 +1,71 @@
+{{define "content"}}
+<div class="page-head"><h1>Scales</h1></div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{$uid := .User.ID}}
+{{with .MyScales}}
+{{if .Invites}}<section class="card" id="invitations">
+  <h2>Invitations</h2>
+  <p>If you accept, the owners of the scale can see and move the readings taken on it. They see nothing else: not your other readings, estimates or DEXA scans. You can leave the scale at any time.</p>
+  {{range .Invites}}<div class="section">
+    <h3>{{.Label}}</h3>
+    <p class="help">{{if .InvitedBy}}{{.InvitedBy}} invited you{{else}}You were invited{{end}} on {{.When}}.</p>
+    <form method="post" action="/u/{{$uid}}/scales/{{.DeviceID}}/answer" class="form-actions">
+      <button type="submit" name="action" value="decline" class="secondary">Decline</button>
+      <button type="submit" name="action" value="accept">Accept</button>
+    </form>
+  </div>{{end}}
+</section>{{end}}
+
+<section class="card flush" id="my-scales">
+  <div class="card-head"><h2>Your scales {{help "yow-scales-user"}}</h2></div>
+  {{if .Devices}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Scale</th><th scope="col">Short name</th><th scope="col">Screens</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Devices}}<tr>
+      <td>{{if .Owner}}<a href="/u/{{$uid}}/scales/{{.DeviceID}}">{{.Label}}</a> <span class="badge">Owner</span>{{else}}{{.Label}}{{end}}</td>
+      <td>{{.ShortName}}</td><td>{{.Screens}}</td>
+      <td><form method="post" action="/u/{{$uid}}/scales/{{.DeviceID}}/leave" data-confirm="Leave this scale?"><button class="link" type="submit">Leave scale</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>You are not on a shared scale. An administrator or an owner of a scale can add you.</p></div>{{end}}
+</section>
+
+{{if .Unassigned}}<section class="card flush" id="weigh-ins">
+  <div class="card-head"><h2>Weigh-ins to claim</h2></div>
+  <p class="help">The scale could not tell who stood on it. Times are in {{$.Timezone}}.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Unassigned}}<tr>
+      <td>{{.When}}</td><td>{{.Label}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+      <td><form method="post" action="/u/{{$uid}}/scale-weighins/{{.ID}}" class="form-actions">
+        <button type="submit" name="action" value="reject" class="secondary">Not me</button>
+        <button type="submit" name="action" value="claim">This was me</button>
+      </form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
+{{if .Received}}<section class="card flush" id="received">
+  <div class="card-head"><h2>Readings moved to you</h2></div>
+  <p class="help">Someone else gave you these. If one is not yours, send it back: it becomes unassigned again.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>kg</small></th><th scope="col">Moved by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Received}}<tr>
+      <td>{{.When}}</td><td>{{.Label}}</td><td class="num">{{.Weight}}</td><td>{{.By}}</td>
+      <td><form method="post" action="/u/{{$uid}}/scales/{{.DeviceID}}/readings/{{.ReadingID}}/reject"><button class="link" type="submit">Not me</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
+{{if .Notices}}<section class="card flush" id="notices">
+  <div class="card-head"><h2>Notices</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Notice</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Notices}}<tr>
+      <td>{{.When}}</td><td>{{if .Read}}{{.Text}}{{else}}<strong>{{.Text}}</strong> <span class="badge">New</span>{{end}}</td>
+      <td>{{if not .Read}}<form method="post" action="/u/{{$uid}}/scale-notices/read"><input type="hidden" name="notice" value="{{.ID}}"><button class="link" type="submit">Mark read</button></form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{if .Unread}}<form method="post" action="/u/{{$uid}}/scale-notices/read" class="form-actions"><button type="submit" class="secondary">Mark all as read</button></form>{{end}}
+</section>{{end}}
+{{end}}
+{{end}}
