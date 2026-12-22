@@ -258,3 +258,48 @@ func TestTheOwnersPagePagesWeighIns(t *testing.T) {
 		t.Errorf("sent %q", last)
 	}
 }
+
+func TestAMoveThatNeedsACodeAsksForItAndComesBackToTheScale(t *testing.T) {
+	fs := newFaultStack(t)
+	stepUp := answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`)
+	fs.fail(stepUp, "POST", "/users/1/devices/scales/1/move")
+	res := fs.post("/u/1/scales/1/move", url.Values{"to": {"2"}, "reading": {"41"}, "current": {"pw"}})
+	if res.code != http.StatusSeeOther || res.header.Get("Location") != "/u/1/scales/1/verify" {
+		t.Fatal(res.code, res.header.Get("Location"))
+	}
+	// Without two-step verification there is nothing to ask.
+	if res = fs.get("/u/1/scales/1/verify"); res.header.Get("Location") != "/u/1/scales/1" {
+		t.Error(res.code, res.header.Get("Location"))
+	}
+	fs.fail(answering(200, `{"needed":true}`), "GET", "/users/1/step-up")
+	contains(t, fs.get("/u/1/scales/1/verify").body, `action="/u/1/scales/1/verify"`, "Moving readings asks")
+
+	var sent []string
+	fs.fail(recording(&sent, 200, `{"mode":"admin","error":"That code is wrong.","status":401}`), "POST", "/users/1/step-up")
+	res = fs.post("/u/1/scales/1/verify", v("code", "123456"))
+	if res.code != http.StatusUnauthorized {
+		t.Error(res.code)
+	}
+	contains(t, res.body, `action="/u/1/scales/1/verify"`, "That code is wrong.")
+	if len(sent) != 1 || !strings.Contains(sent[0], `"123456"`) {
+		t.Error(sent)
+	}
+	fs.fail(answering(200, `{"redirect":"/u/1/households"}`), "POST", "/users/1/step-up")
+	res = fs.post("/u/1/scales/1/verify", v("code", "123456"))
+	if to := res.header.Get("Location"); !strings.HasPrefix(to, "/u/1/scales/1?") || !strings.Contains(to, "Code+accepted") {
+		t.Error(res.code, to)
+	}
+
+	fs.fail(serverError, "GET", "/users/1/step-up")
+	fs.fail(serverError, "POST", "/users/1/step-up")
+	for _, res := range []result{fs.get("/u/1/scales/1/verify"), fs.post("/u/1/scales/1/verify", nil)} {
+		if res.code != http.StatusServiceUnavailable {
+			t.Error(res.code)
+		}
+	}
+	for _, res := range []result{fs.get("/u/1/scales/x/verify"), fs.post("/u/1/scales/x/verify", nil)} {
+		if res.code != http.StatusNotFound {
+			t.Error(res.code)
+		}
+	}
+}

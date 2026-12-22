@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog/log"
 
@@ -27,6 +28,8 @@ const (
 	householdLastOwnerMsg = "This is the last owner of the household. Make another member an owner first, or delete the household."
 	householdNameMsg      = "The name is required, with at most 64 characters and no control characters."
 	householdSavedMsg     = "The household was saved."
+	householdNotOwnerMsg  = "Only an owner of this household can do that."
+	tooManyWaitingMsg     = "There are too many invitations waiting for this household."
 )
 
 var householdFullMsg = "This household already has " + strconv.Itoa(store.MaxHouseholdMembers) + " members."
@@ -103,7 +106,7 @@ func (s *Backend) memberHousehold(w http.ResponseWriter, r *http.Request, u mode
 func (s *Backend) ownerHousehold(w http.ResponseWriter, r *http.Request, u models.User) (models.Household, bool) {
 	h, m, ok := s.memberHousehold(w, r, u)
 	if ok && !m.Owner {
-		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "Only an owner of this household can do that.")
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, householdNotOwnerMsg)
 		return h, false
 	}
 	return h, ok
@@ -123,15 +126,26 @@ func (s *Backend) anyHousehold(w http.ResponseWriter, r *http.Request) (models.H
 	return h, true
 }
 
-func (s *Backend) ownedHouseholds(ctx context.Context, userID int64) (int, error) {
+// householdsHeld is what counts against maxOwnedHouseholds: the households the user owns or, when
+// that is more, those they made that still exist. Handing one over or leaving it frees no place.
+func (s *Backend) householdsHeld(ctx context.Context, userID int64) (int, error) {
 	all, err := s.store.ListUserHouseholdMemberships(ctx, userID)
-	n := 0
+	if err != nil {
+		return 0, err
+	}
+	households, err := s.store.ListHouseholds(ctx)
+	owned, created := 0, 0
 	for _, m := range all {
 		if m.Owner && m.State == models.HouseholdMemberActive {
-			n++
+			owned++
 		}
 	}
-	return n, err
+	for _, h := range households {
+		if h.CreatedBy == userID {
+			created++
+		}
+	}
+	return max(owned, created), err
 }
 
 // ---- the person's households ----
@@ -149,7 +163,6 @@ func (s *Backend) internalHouseholds(w http.ResponseWriter, r *http.Request, u m
 		internalError(w, err)
 		return
 	}
-	owned := 0
 	for _, m := range memberships {
 		if m.State == models.HouseholdMemberDeclined {
 			continue
@@ -169,12 +182,17 @@ func (s *Backend) internalHouseholds(w http.ResponseWriter, r *http.Request, u m
 			page.Invites = append(page.Invites, inv)
 			continue
 		}
-		if m.Owner {
-			owned++
-		}
 		page.Households = append(page.Households, apiclient.MyHousehold{ID: h.ID, Name: h.Name, Owner: m.Owner})
 	}
-	page.CanCreate = u.IsAdmin() || (s.cfg().usersMayMakeHouseholds && owned < maxOwnedHouseholds)
+	page.CanCreate = u.IsAdmin()
+	if !page.CanCreate && s.cfg().usersMayMakeHouseholds {
+		held, err := s.householdsHeld(ctx, u.ID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		page.CanCreate = held < maxOwnedHouseholds
+	}
 	internalJSON(w, http.StatusOK, page)
 }
 
@@ -209,7 +227,7 @@ func (s *Backend) internalHouseholdCreate(w http.ResponseWriter, r *http.Request
 	}
 	if !u.IsAdmin() {
 		// Counted after it was made, so that requests at once cannot pass the limit together.
-		n, err := s.ownedHouseholds(ctx, u.ID)
+		n, err := s.householdsHeld(ctx, u.ID)
 		if err != nil || n > maxOwnedHouseholds {
 			if derr := s.store.DeleteHousehold(context.WithoutCancel(ctx), h.ID); derr != nil {
 				log.Warn().Err(derr).Int64("household", h.ID).Msg("could not take back a household over the limit")
@@ -358,60 +376,77 @@ func (s *Backend) joinSlots(ctx context.Context, householdID, userID int64) {
 		return
 	}
 	for _, d := range devices {
-		if err := s.devices.AddMember(ctx, d.ID, u); err != nil {
+		err := s.withMemberSlotsOnly(ctx, d.ID, householdID, func() error { return s.devices.AddMember(ctx, d.ID, u) })
+		if err != nil {
 			log.Warn().Err(err).Int64("device", d.ID).Msg("could not give a new member a place on a device")
 		}
 	}
 }
 
-// leaveSlots takes the user off every scale of the household.
-func (s *Backend) leaveSlots(ctx context.Context, householdID, userID int64) error {
-	devices, err := s.store.ListHouseholdDevices(ctx, householdID)
+// dropStaleSlots takes away the places on the device of everyone who is not an active member of the
+// household.
+func (s *Backend) dropStaleSlots(ctx context.Context, deviceID, householdID int64) error {
+	slots, err := s.devices.Slots(ctx, deviceID)
 	if err != nil {
 		return err
 	}
-	for _, d := range devices {
-		if err := s.devices.RemoveMember(ctx, d.ID, userID); err != nil && !errors.Is(err, store.ErrNotFound) {
+	members, err := s.activeHouseholdMembers(ctx, householdID)
+	if err != nil {
+		return err
+	}
+	for id := range slots {
+		if _, member := members[id]; member {
+			continue
+		}
+		if err := s.devices.RemoveMember(ctx, deviceID, id); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// dropMember removes a member: first their places on the scales, then the membership, so that a
-// failure leaves a member who can be removed again.
-func (s *Backend) dropMember(w http.ResponseWriter, r *http.Request, householdID, userID int64) bool {
+// withMemberSlotsOnly runs add between two sweeps of the places of non-members: the first frees
+// places a failed removal left, the second takes back one that was added for somebody who was
+// removed while add ran.
+func (s *Backend) withMemberSlotsOnly(ctx context.Context, deviceID, householdID int64, add func() error) error {
+	if err := s.dropStaleSlots(ctx, deviceID, householdID); err != nil {
+		return err
+	}
+	if err := add(); err != nil {
+		return err
+	}
+	return s.dropStaleSlots(ctx, deviceID, householdID)
+}
+
+// dropMember removes a member: first the membership, which the store refuses for the last owner and
+// for an actor who is no owner any more, and then their places on the scales, so that a refusal
+// touches none. A place that stays behind is not sent to the scale, and the next filling of the
+// places drops it.
+func (s *Backend) dropMember(w http.ResponseWriter, r *http.Request, actorID, householdID, userID int64) bool {
 	ctx := context.WithoutCancel(r.Context())
-	all, err := s.store.ListHouseholdMembers(ctx, householdID)
+	// Before the removal: one that empties the household unbinds its scales.
+	devices, err := s.store.ListHouseholdDevices(ctx, householdID)
 	if err != nil {
 		internalError(w, err)
 		return false
 	}
-	leaving, otherOwner := false, false
-	for _, m := range all {
-		if m.Owner && m.State == models.HouseholdMemberActive {
-			leaving = leaving || m.UserID == userID
-			otherOwner = otherOwner || m.UserID != userID
-		}
-	}
-	if leaving && !otherOwner {
+	switch err := s.store.RemoveHouseholdMember(ctx, actorID, householdID, userID); {
+	case errors.Is(err, store.ErrLastOwner):
 		deviceRefused(w, householdLastOwnerMsg)
 		return false
-	}
-	if err := s.leaveSlots(ctx, householdID, userID); err != nil {
-		internalError(w, err)
-		return false
-	}
-	switch err := s.store.RemoveHouseholdMember(ctx, householdID, userID); {
-	case errors.Is(err, store.ErrLastOwner): // the other owner stepped down meanwhile
-		s.joinSlots(ctx, householdID, userID)
-		deviceRefused(w, householdLastOwnerMsg)
 	case err != nil:
 		internalError(w, err)
-	default:
-		return true
+		return false
 	}
-	return false
+	for _, d := range devices {
+		if err := s.devices.RemoveMember(ctx, d.ID, userID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			log.Warn().Err(err).Int64("device", d.ID).Msg("could not take the place of a removed member off a device")
+			if s.yow != nil {
+				s.yow.svc.InvalidateRoster(d.ID)
+			}
+		}
+	}
+	return true
 }
 
 // ---- leaving and answering ----
@@ -482,7 +517,7 @@ func (s *Backend) internalHouseholdAnswer(w http.ResponseWriter, r *http.Request
 
 func (s *Backend) internalHouseholdLeave(w http.ResponseWriter, r *http.Request, u models.User) {
 	h, _, ok := s.memberHousehold(w, r, u)
-	if !ok || !s.dropMember(w, r, h.ID, u.ID) {
+	if !ok || !s.dropMember(w, r, u.ID, h.ID, u.ID) {
 		return
 	}
 	s.audit(r, 0, auditHouseholdLeave, householdDetail(h.ID))
@@ -583,38 +618,15 @@ func (s *Backend) inviteMember(w http.ResponseWriter, r *http.Request, u models.
 		deviceRefused(w, enterLogin)
 		return
 	}
-	// Both limits are checked before the account is looked up, so they say nothing about it either.
-	members, err := s.store.ListHouseholdMembers(ctx, h.ID)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	pending := 0
-	for _, m := range members {
-		if m.State == models.HouseholdMemberPending {
-			pending++
-		}
-	}
-	if pending >= maxPendingInvites {
-		deviceRefused(w, "There are too many invitations waiting for this household.")
-		return
-	}
-	// The limit is per person across all households.
-	allowed, err := s.auditCapped(r, u.ID, 0, auditHouseholdInvite, householdDetail(h.ID), store.AuditCap{Max: maxInvitesPerDay})
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if !allowed {
-		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "You can send at most "+strconv.Itoa(maxInvitesPerDay)+" invitations a day.")
+	if !s.reserveInvite(w, r, u.ID, h.ID) {
 		return
 	}
 	x, err := s.userByLogin(ctx, login)
 	if err == nil {
-		err = s.store.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: h.ID, UserID: x.ID, State: models.HouseholdMemberPending, InvitedBy: &u.ID})
+		err = s.store.InviteHouseholdMember(ctx, u.ID, models.HouseholdMember{HouseholdID: h.ID, UserID: x.ID, State: models.HouseholdMemberPending, InvitedBy: &u.ID})
 		if err == nil {
 			s.auditAs(r, 0, x.ID, auditHouseholdInvited, householdDetail(h.ID))
-			s.notifyHousehold(ctx, x.ID, h.ID, auditHouseholdInvite, userDisplayName(u)+" invited you to "+householdQuoted(h)+consentText)
+			s.notifyHousehold(ctx, x.ID, h.ID, auditHouseholdInvite, invitationText(u, h))
 		}
 	}
 	if err != nil && !errors.Is(err, store.ErrNotFound) && !errors.Is(err, store.ErrExists) && !errors.Is(err, store.ErrTooManyInvites) {
@@ -622,6 +634,41 @@ func (s *Backend) inviteMember(w http.ResponseWriter, r *http.Request, u models.
 		return
 	}
 	deviceDone(w, inviteSent)
+}
+
+// invitationText names the inviter and the household, both clipped so that the consent is whole.
+func invitationText(u models.User, h models.Household) string {
+	return clipName(userDisplayName(u), maxNoticeInviter) + " invited you to the household " + clipName(strconv.Quote(h.Name), maxNoticeHousehold) + consentText
+}
+
+// reserveInvite counts an invitation against the daily limit of the person, across all households,
+// and the limit of the household. Every attempt counts, whether the account exists or not, so that
+// neither answer says anything about that.
+func (s *Backend) reserveInvite(w http.ResponseWriter, r *http.Request, userID, householdID int64) bool {
+	detail := householdDetail(householdID)
+	allowed, err := s.auditCapped(r, userID, 0, auditHouseholdInvite, detail, store.AuditCap{Max: maxInvitesPerDay, Also: []store.AuditCap{
+		{Since: time.Now().Add(-pendingInviteLife), Max: maxPendingInvites, SameDetail: true, AnyActor: true},
+	}})
+	if err == nil && allowed {
+		return true
+	}
+	// Which limit it was: the person's own has room if a record passes that one alone.
+	var own bool
+	var event models.AuditEvent
+	if err == nil {
+		event = models.AuditEvent{ActorID: &userID, Action: auditHouseholdInvite, Detail: detail, IP: clientIP(r)}
+		own, err = s.store.AddAuditEventCapped(r.Context(), &event, store.AuditCap{Since: time.Now().Add(-deviceDay), Max: maxInvitesPerDay})
+	}
+	switch {
+	case err != nil:
+		internalError(w, err)
+	case own:
+		s.unreserve(r.Context(), event.ID)
+		deviceRefused(w, tooManyWaitingMsg)
+	default:
+		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "You can send at most "+strconv.Itoa(maxInvitesPerDay)+" invitations a day.")
+	}
+	return false
 }
 
 func (s *Backend) cancelInvite(w http.ResponseWriter, r *http.Request, h models.Household, login string) {
@@ -658,7 +705,7 @@ func (s *Backend) addMember(w http.ResponseWriter, r *http.Request, admin models
 		return
 	}
 	if err == nil {
-		err = s.store.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: h.ID, UserID: x.ID, State: models.HouseholdMemberActive, InvitedBy: &admin.ID})
+		err = s.store.InviteHouseholdMember(ctx, admin.ID, models.HouseholdMember{HouseholdID: h.ID, UserID: x.ID, State: models.HouseholdMemberActive, InvitedBy: &admin.ID})
 	}
 	switch {
 	case errors.Is(err, store.ErrExists):
@@ -695,7 +742,7 @@ func (s *Backend) removeMember(w http.ResponseWriter, r *http.Request, by househ
 	if m.Owner && !s.stepUp(w, r, by.User, current) {
 		return
 	}
-	if !s.dropMember(w, r, h.ID, userID) {
+	if !s.dropMember(w, r, by.ID, h.ID, userID) {
 		return
 	}
 	s.audit(r, userID, auditHouseholdRemove, householdDetail(h.ID))
@@ -715,7 +762,7 @@ func (s *Backend) setOwner(w http.ResponseWriter, r *http.Request, by householdA
 	if !s.stepUp(w, r, by.User, current) {
 		return
 	}
-	switch err := s.store.SetHouseholdMemberOwner(ctx, h.ID, f.UserID, f.Owner); {
+	switch err := s.store.SetHouseholdMemberOwner(ctx, by.ID, h.ID, f.UserID, f.Owner); {
 	case errors.Is(err, store.ErrLastOwner):
 		deviceRefused(w, householdLastOwnerMsg)
 		return

@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,6 +33,8 @@ type ownerReadingRow struct {
 func (s *Frontend) deviceOwnerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/scales/{scale}", s.user(s.ownerScalePage))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/move", s.user(s.ownerScaleMove))
+	mux.HandleFunc("GET /u/{id}/scales/{scale}/verify", s.user(s.ownerScaleVerifyPage))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/verify", s.user(s.ownerScaleVerify))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/assign/{item}", s.user(s.ownerScaleAssign))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/slots", s.user(s.ownerScaleSlot))
 }
@@ -104,7 +107,47 @@ func (s *Frontend) ownerScaleMove(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	res, err := s.api.DeviceMove(r.Context(), u.ID, scale, f)
+	var apiErr *apiclient.Error
+	if errors.As(err, &apiErr) && apiErr.Code == apiclient.CodeStepUp {
+		http.Redirect(w, r, ownerScalePath(u.ID, scale)+"/verify", http.StatusSeeOther)
+		return
+	}
 	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
+}
+
+// ownerScaleVerifyPage asks for the two-step code that moving a reading needs.
+func (s *Frontend) ownerScaleVerifyPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	need, err := s.api.StepUp(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !need {
+		http.Redirect(w, r, ownerScalePath(u.ID, scale), http.StatusSeeOther)
+		return
+	}
+	s.renderSecondStep(w, twoFactorView{Mode: "admin", Action: ownerScalePath(u.ID, scale) + "/verify"}, http.StatusOK)
+}
+
+// ownerScaleVerify checks the code and goes back to the scale, where the move is made again.
+func (s *Frontend) ownerScaleVerify(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	o, err := s.api.StepUpVerify(r.Context(), u.ID, r.PostFormValue("code"))
+	switch {
+	case err != nil:
+		s.fail(w, err)
+	case o.Redirect != "": // the backend's own way back is for the household pages
+		s.devicesDone(w, r, ownerScalePath(u.ID, scale), apiclient.DeviceResult{Message: "Code accepted. Move the readings again."}, nil)
+	default:
+		s.renderSecondStep(w, twoFactorView{Mode: o.Mode, Error: o.Error, Action: ownerScalePath(u.ID, scale) + "/verify"}, o.Status)
+	}
 }
 
 func (s *Frontend) ownerScaleAssign(w http.ResponseWriter, r *http.Request, u models.User) {

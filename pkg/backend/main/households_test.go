@@ -210,18 +210,34 @@ func TestInvitationsAreLimitedPerDayPerHouseholdAndByEight(t *testing.T) {
 		res, err := r.members(alex, apiclient.HouseholdMembersForm{Invite: "one-more"})
 		want(t, "the eleventh", res, err, 429, false)
 	})
-	t.Run("twenty waiting per household", func(t *testing.T) {
-		r := newDevRig(t)
-		alex := r.person("alex")
-		r.join(alex, true)
-		for i := range maxPendingInvites {
-			u := r.user("p"+strconv.Itoa(i), false)
-			if err := r.st.InviteHouseholdMember(context.Background(), models.HouseholdMember{HouseholdID: r.house, UserID: u.ID, State: models.HouseholdMemberPending}); err != nil {
-				t.Fatal(err)
-			}
+	t.Run("twenty attempts per household, whether the account exists or not", func(t *testing.T) {
+		for _, login := range []string{"hit", "miss"} {
+			t.Run(login, func(t *testing.T) {
+				r := newDevRig(t)
+				alex, olga, max := r.person("alex"), r.person("olga"), r.person("max")
+				r.join(alex, true)
+				r.join(olga, true)
+				r.join(max, true)
+				name := func(i int) string {
+					if login == "hit" {
+						u := r.user("p"+strconv.Itoa(i), false)
+						return u.Username
+					}
+					return "nobody" + strconv.Itoa(i)
+				}
+				for i := range maxPendingInvites {
+					r.invite([]person{alex, olga}[i/maxInvitesPerDay], name(i))
+				}
+				res, err := r.members(max, apiclient.HouseholdMembersForm{Invite: name(maxPendingInvites)})
+				want(t, "the twenty-first", res, err, 0, true)
+				if res.Message != tooManyWaitingMsg || len(r.events(auditHouseholdInvite)) != maxPendingInvites {
+					t.Error(res.Message, len(r.events(auditHouseholdInvite)))
+				}
+				// The person's own limit is named first: it is theirs in every household.
+				res, err = r.members(alex, apiclient.HouseholdMembersForm{Invite: "again"})
+				want(t, "over both", res, err, 429, false)
+			})
 		}
-		res, err := r.members(alex, apiclient.HouseholdMembersForm{Invite: "nobody"})
-		want(t, "the twenty-first", res, err, 0, true)
 	})
 	t.Run("eight active", func(t *testing.T) {
 		r := newDevRig(t)

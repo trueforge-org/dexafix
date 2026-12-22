@@ -91,7 +91,7 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	home, err := s.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: admin.ID}, admin.ID)
 	must(err)
 	fx.household = home.ID
-	must(s.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: home.ID, UserID: user.ID, State: models.HouseholdMemberActive, InvitedBy: &admin.ID}))
+	must(s.InviteHouseholdMember(ctx, admin.ID, models.HouseholdMember{HouseholdID: home.ID, UserID: user.ID, State: models.HouseholdMemberActive, InvitedBy: &admin.ID}))
 	own, err := s.CreateHousehold(ctx, models.Household{Name: "Own", CreatedBy: user.ID}, user.ID)
 	must(err)
 	fx.ownHome = own.ID

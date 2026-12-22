@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -267,7 +268,7 @@ func (r *adminRig) home(scaleID int64, owner models.User, members ...models.User
 		r.t.Fatal(err)
 	}
 	for _, u := range members {
-		if err := r.st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: h.ID, UserID: u.ID, State: models.HouseholdMemberActive}); err != nil {
+		if err := r.st.InviteHouseholdMember(ctx, r.admin.ID, models.HouseholdMember{HouseholdID: h.ID, UserID: u.ID, State: models.HouseholdMemberActive}); err != nil {
 			r.t.Fatal(err)
 		}
 	}
@@ -295,7 +296,12 @@ func houseMember(t *testing.T, st *sqlstore.Store, scaleID, userID int64, state 
 		}
 		return
 	}
-	if err := st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: d.HouseholdID, UserID: userID, State: state}); err != nil {
+	members, err := st.ListHouseholdMembers(ctx, d.HouseholdID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := members[slices.IndexFunc(members, func(m models.HouseholdMember) bool { return m.Owner })].UserID
+	if err := st.InviteHouseholdMember(ctx, owner, models.HouseholdMember{HouseholdID: d.HouseholdID, UserID: userID, State: state}); err != nil {
 		t.Fatal(err)
 	}
 }

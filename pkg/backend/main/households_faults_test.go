@@ -11,7 +11,6 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
-	"github.com/trueforge-org/dexafix/pkg/store"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
@@ -115,7 +114,7 @@ func TestMembershipChangesFailCleanly(t *testing.T) {
 	}
 	pat := r.person("pat")
 	invite := members(apiclient.HouseholdMembersForm{Invite: "pat"})
-	for _, m := range []string{"ListHouseholdMembers", "AddAuditEventCapped", "ListUsers", "InviteHouseholdMember"} {
+	for _, m := range []string{"AddAuditEventCapped", "ListUsers", "InviteHouseholdMember"} {
 		r.breaks(m, 1, invite)
 	}
 	res, err := r.members(alex, apiclient.HouseholdMembersForm{Invite: "pat"})
@@ -134,10 +133,10 @@ func TestMembershipChangesFailCleanly(t *testing.T) {
 	r.survives("ListHouseholdDevices", 1, func() (apiclient.DeviceResult, error) { return r.answer(pat, apiclient.HouseholdAccept) })
 	again := func(method string, k int) {
 		t.Helper()
-		if err := r.st.RemoveHouseholdMember(context.Background(), r.house, pat.ID); err != nil {
+		if err := r.st.RemoveHouseholdMember(context.Background(), r.admin.ID, r.house, pat.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := r.st.InviteHouseholdMember(context.Background(), models.HouseholdMember{HouseholdID: r.house, UserID: pat.ID, State: models.HouseholdMemberPending}); err != nil {
+		if err := r.st.InviteHouseholdMember(context.Background(), r.admin.ID, models.HouseholdMember{HouseholdID: r.house, UserID: pat.ID, State: models.HouseholdMemberPending}); err != nil {
 			t.Fatal(err)
 		}
 		r.survives(method, k, func() (apiclient.DeviceResult, error) { return r.answer(pat, apiclient.HouseholdAccept) })
@@ -147,10 +146,14 @@ func TestMembershipChangesFailCleanly(t *testing.T) {
 	again("AddDeviceNotice", 1)
 
 	leave := func() error { return done(r.api.HouseholdLeave(sam.ctx, sam.ID, r.house)) }
-	for _, m := range []string{"ListHouseholdMembers", "ListHouseholdDevices", "UpdateSlots", "RemoveHouseholdMember"} {
+	for _, m := range []string{"ListHouseholdDevices", "RemoveHouseholdMember"} {
 		r.breaks(m, 1, leave)
 	}
-	r.survives("ListHouseholdMembers", 2, func() (apiclient.DeviceResult, error) { return r.api.HouseholdLeave(sam.ctx, sam.ID, r.house) })
+	// What follows the removal is only logged: a place left behind is not sent to the scale.
+	r.survives("UpdateSlots", 1, func() (apiclient.DeviceResult, error) { return r.api.HouseholdLeave(sam.ctx, sam.ID, r.house) })
+	if r.state(sam) != "none" {
+		t.Error("the membership should be gone", r.state(sam))
+	}
 
 	owner := members(apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: kim.ID, Owner: true}, Current: testPassword})
 	r.breaks("GetHouseholdMember", 2, owner)
@@ -164,19 +167,6 @@ func TestMembershipChangesFailCleanly(t *testing.T) {
 	r.breaks("ListUsers", 1, add)
 	r.breaks("InviteHouseholdMember", 1, add)
 
-	// The other owner stepped down between the look and the removal.
-	r.b.store = lastOwnerNow{r.st}
-	res, err = r.members(alex, apiclient.HouseholdMembersForm{Remove: kim.ID})
-	want(t, "the last owner meanwhile", res, err, 0, true)
-	if r.slotOf(kim) == nil {
-		t.Error("the places were not given back")
-	}
-}
-
-type lastOwnerNow struct{ store.Store }
-
-func (lastOwnerNow) RemoveHouseholdMember(context.Context, int64, int64) error {
-	return store.ErrLastOwner
 }
 
 func TestCreatingHouseholdsAndSettingsFailCleanly(t *testing.T) {
@@ -210,6 +200,9 @@ func TestCreatingHouseholdsAndSettingsFailCleanly(t *testing.T) {
 	mine := func() error { return done(r.api.CreateHousehold(pat.ctx, pat.ID, "Mine")) }
 	r.breaks("CreateHousehold", 1, mine)
 	r.breaks("ListUserHouseholdMemberships", 1, mine)
+	r.breaks("ListHouseholds", 1, mine)
+	r.usersMayCreate(t)
+	r.breaks("ListHouseholds", 1, func() error { return done(r.api.Households(pat.ctx, pat.ID)) })
 	// Taking it back fails too: only logged.
 	r.faults.set("ListUserHouseholdMemberships", 1)
 	r.faults.from["DeleteHousehold"] = 1

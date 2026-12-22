@@ -26,6 +26,9 @@ var (
 	ErrLastAdmin = errors.New("cannot remove the last administrator")
 	// ErrLastOwner is returned when a change would leave a shared device with members and no owner.
 	ErrLastOwner = errors.New("cannot remove the last owner of the device")
+	// ErrNotOwner refuses a change of a household's members by someone who, at the time of the write,
+	// is not an active owner of it (an administrator always may).
+	ErrNotOwner = errors.New("only an owner of this household can do that")
 	// ErrDeviceFull refuses an acceptance when the device has MaxActiveDeviceMembers already.
 	ErrDeviceFull = errors.New("the device has no room for another member")
 	// ErrHouseholdFull refuses a member when the household has MaxHouseholdMembers already.
@@ -500,13 +503,13 @@ type Store interface {
 	DeleteHousehold(ctx context.Context, id int64) error
 	// InviteHouseholdMember adds a pending (or, for an administrator, active) member; one who is
 	// pending or active, or declined within DeclinedInviteCooldown, is ErrExists.
-	InviteHouseholdMember(ctx context.Context, m models.HouseholdMember) error
+	InviteHouseholdMember(ctx context.Context, actorID int64, m models.HouseholdMember) error
 	AcceptHouseholdInvite(ctx context.Context, householdID, userID int64) error
 	DeclineHouseholdInvite(ctx context.Context, householdID, userID int64) error
 	CancelHouseholdInvite(ctx context.Context, householdID, userID int64) error
 	PurgeHouseholdInvites(ctx context.Context, before time.Time) (int64, error)
-	RemoveHouseholdMember(ctx context.Context, householdID, userID int64) error
-	SetHouseholdMemberOwner(ctx context.Context, householdID, userID int64, owner bool) error
+	RemoveHouseholdMember(ctx context.Context, actorID, householdID, userID int64) error
+	SetHouseholdMemberOwner(ctx context.Context, actorID, householdID, userID int64, owner bool) error
 	GetHouseholdMember(ctx context.Context, householdID, userID int64) (models.HouseholdMember, error)
 	ListHouseholdMembers(ctx context.Context, householdID int64) ([]models.HouseholdMember, error)
 	ListUserHouseholdMemberships(ctx context.Context, userID int64) ([]models.HouseholdMember, error)

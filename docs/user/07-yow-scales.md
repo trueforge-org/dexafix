@@ -46,7 +46,7 @@ An owner cannot see other readings, DEXA scans, estimates or other scales.
 2. Check the readings, choose the member under **Move to**, and enter your password (leave it empty if you sign in without one and signed in recently).
 3. Choose **Move checked readings**.
 
-At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows **Moved from** and a **Move back** button, which needs the password too.
+At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows **Moved from** and a **Move back** button, which needs the password too. With two-step verification on, moving also asks for a code; enter it and move the readings again.
 
 ## Where your readings show up {#yow-readings}
 

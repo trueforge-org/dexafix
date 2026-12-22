@@ -169,25 +169,25 @@ func deviceFaultOps() []faultOp {
 			return s.DeleteHousehold(c, f.ownHome)
 		}},
 		{"InviteHouseholdMember", func(c context.Context, s *Store, f faultData) error {
-			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+			if err := s.InviteHouseholdMember(c, f.admin, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
 				return err
 			}
 			return nil
 		}},
 		{"AcceptHouseholdInvite", func(c context.Context, s *Store, f faultData) error {
-			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+			if err := s.InviteHouseholdMember(c, f.admin, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
 				return err
 			}
 			return s.AcceptHouseholdInvite(c, f.household, f.other)
 		}},
 		{"DeclineHouseholdInvite", func(c context.Context, s *Store, f faultData) error {
-			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+			if err := s.InviteHouseholdMember(c, f.admin, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
 				return err
 			}
 			return s.DeclineHouseholdInvite(c, f.household, f.other)
 		}},
 		{"CancelHouseholdInvite", func(c context.Context, s *Store, f faultData) error {
-			if err := s.InviteHouseholdMember(c, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
+			if err := s.InviteHouseholdMember(c, f.admin, models.HouseholdMember{HouseholdID: f.household, UserID: f.other, State: models.HouseholdMemberPending}); err != nil {
 				return err
 			}
 			return s.CancelHouseholdInvite(c, f.household, f.other)
@@ -196,19 +196,19 @@ func deviceFaultOps() []faultOp {
 			return e1(s.PurgeHouseholdInvites(c, time.Now().Add(time.Hour)))
 		}},
 		{"RemoveHouseholdMember", func(c context.Context, s *Store, f faultData) error {
-			return s.RemoveHouseholdMember(c, f.household, f.user)
+			return s.RemoveHouseholdMember(c, f.admin, f.household, f.user)
 		}},
 		{"RemoveHouseholdMember of the last owner", func(c context.Context, s *Store, f faultData) error {
-			if err := s.RemoveHouseholdMember(c, f.household, f.admin); !errors.Is(err, store.ErrLastOwner) {
+			if err := s.RemoveHouseholdMember(c, f.admin, f.household, f.admin); !errors.Is(err, store.ErrLastOwner) {
 				return err
 			}
 			return nil
 		}},
 		{"SetHouseholdMemberOwner on", func(c context.Context, s *Store, f faultData) error {
-			return s.SetHouseholdMemberOwner(c, f.household, f.user, true)
+			return s.SetHouseholdMemberOwner(c, f.admin, f.household, f.user, true)
 		}},
 		{"SetHouseholdMemberOwner off", func(c context.Context, s *Store, f faultData) error {
-			return s.SetHouseholdMemberOwner(c, f.household, f.user, false)
+			return s.SetHouseholdMemberOwner(c, f.admin, f.household, f.user, false)
 		}},
 		{"GetHouseholdMember", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.GetHouseholdMember(c, f.household, f.user))

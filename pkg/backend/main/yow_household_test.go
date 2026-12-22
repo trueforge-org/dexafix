@@ -73,7 +73,7 @@ func TestEnrolmentNeverTakesAScaleAway(t *testing.T) {
 	ctx := context.Background()
 	alex, home := r.ownerOfAHome("alex")
 	sam := r.user("sam", false)
-	if err := r.st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: home, UserID: sam.ID, State: models.HouseholdMemberActive}); err != nil {
+	if err := r.st.InviteHouseholdMember(ctx, r.admin.ID, models.HouseholdMember{HouseholdID: home, UserID: sam.ID, State: models.HouseholdMemberActive}); err != nil {
 		t.Fatal(err)
 	}
 	bo, other := r.ownerOfAHome("bo")

@@ -66,7 +66,7 @@ func TestSlotRefusalsAreMessagesAndChangeNothing(t *testing.T) {
 	ctx := context.Background()
 	house := r.home(sc.ID, ana)
 	for _, u := range []models.User{pen, dec} {
-		if err := r.st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: house, UserID: u.ID, State: models.HouseholdMemberPending}); err != nil {
+		if err := r.st.InviteHouseholdMember(ctx, r.admin.ID, models.HouseholdMember{HouseholdID: house, UserID: u.ID, State: models.HouseholdMemberPending}); err != nil {
 			t.Fatal(err)
 		}
 	}

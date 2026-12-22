@@ -50,7 +50,7 @@ func newHomeFixture(t *testing.T) *homeFixture {
 
 func (f *homeFixture) add(t *testing.T, user int64, owner bool, state string) {
 	t.Helper()
-	if err := f.s.InviteHouseholdMember(f.ctx, models.HouseholdMember{HouseholdID: f.home, UserID: user, Owner: owner, State: state, InvitedBy: &f.a.ID}); err != nil {
+	if err := f.s.InviteHouseholdMember(f.ctx, f.root, models.HouseholdMember{HouseholdID: f.home, UserID: user, Owner: owner, State: state, InvitedBy: &f.a.ID}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -158,7 +158,7 @@ func TestHouseholdInvitationsAreAnsweredOnceAndCoolDownAfterADecline(t *testing.
 	f := newHomeFixture(t)
 	s, ctx := f.s, f.ctx
 	invite := func(home, user int64, state string) error {
-		return s.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: home, UserID: user, Owner: true, State: state})
+		return s.InviteHouseholdMember(ctx, f.root, models.HouseholdMember{HouseholdID: home, UserID: user, Owner: true, State: state})
 	}
 	if err := invite(f.home, f.b.ID, models.HouseholdMemberDeclined); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("a declined invitation: %v", err)
@@ -245,7 +245,7 @@ func TestAHouseholdTakesEightActiveMembersAndTwentyPendingInvitations(t *testing
 	errs := together(func() error { return s.AcceptHouseholdInvite(ctx, f.home, late) },
 		func() error { return s.AcceptHouseholdInvite(ctx, f.home, f.b.ID) })
 	oneRefused(t, errs, store.ErrHouseholdFull)
-	if err := s.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: f.home, UserID: f.c.ID, State: models.HouseholdMemberActive}); !errors.Is(err, store.ErrHouseholdFull) {
+	if err := s.InviteHouseholdMember(ctx, f.root, models.HouseholdMember{HouseholdID: f.home, UserID: f.c.ID, State: models.HouseholdMemberActive}); !errors.Is(err, store.ErrHouseholdFull) {
 		t.Fatalf("an administrator adds a ninth: %v", err)
 	}
 	if _, err := s.GetHouseholdMember(ctx, f.home, f.c.ID); !errors.Is(err, store.ErrNotFound) {
@@ -255,7 +255,7 @@ func TestAHouseholdTakesEightActiveMembersAndTwentyPendingInvitations(t *testing
 	for i := 1; i < store.MaxPendingHouseholdInvites; i++ {
 		f.add(t, f.user(t, "p"+strconv.Itoa(i)), false, models.HouseholdMemberPending)
 	}
-	if err := s.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: f.home, UserID: f.c.ID, State: models.HouseholdMemberPending}); !errors.Is(err, store.ErrTooManyInvites) {
+	if err := s.InviteHouseholdMember(ctx, f.root, models.HouseholdMember{HouseholdID: f.home, UserID: f.c.ID, State: models.HouseholdMemberPending}); !errors.Is(err, store.ErrTooManyInvites) {
 		t.Fatalf("one invitation too many: %v", err)
 	}
 }
@@ -265,10 +265,10 @@ func TestTheLastOwnerOfAHouseholdCannotLeaveOrStepDown(t *testing.T) {
 	s, ctx := f.s, f.ctx
 	// Alone or not: a lone owner deletes the household instead.
 	for range 2 {
-		if err := s.RemoveHouseholdMember(ctx, f.home, f.a.ID); !errors.Is(err, store.ErrLastOwner) {
+		if err := s.RemoveHouseholdMember(ctx, f.root, f.home, f.a.ID); !errors.Is(err, store.ErrLastOwner) {
 			t.Fatalf("the last owner leaving: %v", err)
 		}
-		if err := s.SetHouseholdMemberOwner(ctx, f.home, f.a.ID, false); !errors.Is(err, store.ErrLastOwner) {
+		if err := s.SetHouseholdMemberOwner(ctx, f.root, f.home, f.a.ID, false); !errors.Is(err, store.ErrLastOwner) {
 			t.Fatalf("the last owner stepping down: %v", err)
 		}
 		if _, err := s.GetHouseholdMember(ctx, f.home, f.b.ID); err != nil {
@@ -277,29 +277,29 @@ func TestTheLastOwnerOfAHouseholdCannotLeaveOrStepDown(t *testing.T) {
 	}
 	f.add(t, f.c.ID, true, models.HouseholdMemberPending)
 	for _, err := range []error{
-		s.SetHouseholdMemberOwner(ctx, f.home, f.c.ID, true), s.SetHouseholdMemberOwner(ctx, f.home, f.c.ID, false),
-		s.SetHouseholdMemberOwner(ctx, f.home, 12345, false), s.SetHouseholdMemberOwner(ctx, 999, f.a.ID, false),
-		s.SetHouseholdMemberOwner(ctx, 999, f.a.ID, true), s.RemoveHouseholdMember(ctx, f.home, 12345),
-		s.RemoveHouseholdMember(ctx, 999, f.a.ID),
+		s.SetHouseholdMemberOwner(ctx, f.root, f.home, f.c.ID, true), s.SetHouseholdMemberOwner(ctx, f.root, f.home, f.c.ID, false),
+		s.SetHouseholdMemberOwner(ctx, f.root, f.home, 12345, false), s.SetHouseholdMemberOwner(ctx, f.root, 999, f.a.ID, false),
+		s.SetHouseholdMemberOwner(ctx, f.root, 999, f.a.ID, true), s.RemoveHouseholdMember(ctx, f.root, f.home, 12345),
+		s.RemoveHouseholdMember(ctx, f.root, 999, f.a.ID),
 	} {
 		if !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("a member who is not there: %v", err)
 		}
 	}
-	if err := s.SetHouseholdMemberOwner(ctx, f.home, f.b.ID, false); err != nil {
+	if err := s.SetHouseholdMemberOwner(ctx, f.root, f.home, f.b.ID, false); err != nil {
 		t.Fatalf("demoting a plain member: %v", err)
 	}
 	// With a second owner the first may go, and their unanswered invitations go along.
-	if err := s.SetHouseholdMemberOwner(ctx, f.home, f.b.ID, true); err != nil {
+	if err := s.SetHouseholdMemberOwner(ctx, f.root, f.home, f.b.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetHouseholdMemberOwner(ctx, f.home, f.a.ID, false); err != nil {
+	if err := s.SetHouseholdMemberOwner(ctx, f.root, f.home, f.a.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.GetHouseholdMember(ctx, f.home, f.c.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the invitation of a demoted owner stayed: %v", err)
 	}
-	if err := s.RemoveHouseholdMember(ctx, f.home, f.a.ID); err != nil {
+	if err := s.RemoveHouseholdMember(ctx, f.root, f.home, f.a.ID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -336,9 +336,9 @@ func TestTwoHouseholdOwnersCannotBothLeaveAtOnce(t *testing.T) {
 				leave := func(id int64) func() error {
 					return func() error {
 						if step {
-							return f.s.SetHouseholdMemberOwner(f.ctx, f.home, id, false)
+							return f.s.SetHouseholdMemberOwner(f.ctx, f.root, f.home, id, false)
 						}
-						return f.s.RemoveHouseholdMember(f.ctx, f.home, id)
+						return f.s.RemoveHouseholdMember(f.ctx, f.root, f.home, id)
 					}
 				}
 				oneRefused(t, together(leave(f.a.ID), leave(f.b.ID)), store.ErrLastOwner)
@@ -362,7 +362,7 @@ func TestDeletingAUserLeavesTheirHouseholds(t *testing.T) {
 		}
 		// The last member of a household without an owner takes it with them.
 		d := f.device(t, f.home)
-		if err := s.RemoveHouseholdMember(ctx, f.home, f.b.ID); err != nil {
+		if err := s.RemoveHouseholdMember(ctx, f.root, f.home, f.b.ID); err != nil {
 			t.Fatal(err)
 		}
 		f.gone(t, d.ID)
@@ -381,7 +381,9 @@ func TestDeletingAUserLeavesTheirHouseholds(t *testing.T) {
 		if err := errors.Join(f.s.SetUserRole(f.ctx, f.a.ID, models.RoleAdmin), f.s.SetUserRole(f.ctx, f.root, models.RoleUser)); err != nil {
 			t.Fatal(err)
 		}
-		f.add(t, f.b.ID, false, models.HouseholdMemberPending)
+		if err := f.s.InviteHouseholdMember(f.ctx, f.a.ID, models.HouseholdMember{HouseholdID: f.home, UserID: f.b.ID, State: models.HouseholdMemberPending}); err != nil {
+			t.Fatal(err)
+		}
 		if err := f.s.DeleteUser(f.ctx, f.a.ID); !errors.Is(err, store.ErrLastAdmin) {
 			t.Fatal(err)
 		}
@@ -396,7 +398,7 @@ func TestDeletingAUserLeavesTheirHouseholds(t *testing.T) {
 				f.add(t, f.b.ID, true, models.HouseholdMemberActive)
 				f.add(t, f.c.ID, false, models.HouseholdMemberActive)
 				errs := together(func() error { return f.s.DeleteUser(f.ctx, f.a.ID) },
-					func() error { return f.s.RemoveHouseholdMember(f.ctx, f.home, f.b.ID) })
+					func() error { return f.s.RemoveHouseholdMember(f.ctx, f.root, f.home, f.b.ID) })
 				// Either bob left first, or he stayed as the only owner.
 				if errs[0] != nil || (errs[1] != nil && !errors.Is(errs[1], store.ErrLastOwner)) {
 					t.Fatalf("%v", errs)
@@ -485,5 +487,54 @@ func TestCopyTakesHouseholdsAlong(t *testing.T) {
 	}
 	if next, err := dst.CreateHousehold(ctx, models.Household{Name: "Next", CreatedBy: u.ID}, u.ID); err != nil || next.ID <= h.ID {
 		t.Errorf("a household after the copy: %+v %v", next, err)
+	}
+}
+
+func TestOnlyAnOwnerAtTheTimeOfTheWriteChangesMembers(t *testing.T) {
+	t.Run("a member, a demoted owner and a stranger are refused", func(t *testing.T) {
+		f := newHomeFixture(t)
+		s, ctx := f.s, f.ctx
+		f.add(t, f.b.ID, false, models.HouseholdMemberActive)
+		outsider := f.user(t, "dave")
+		for _, actor := range []int64{f.b.ID, f.c.ID, outsider} {
+			for i, err := range []error{
+				s.InviteHouseholdMember(ctx, actor, models.HouseholdMember{HouseholdID: f.home, UserID: f.c.ID, State: models.HouseholdMemberPending}),
+				s.RemoveHouseholdMember(ctx, actor, f.home, f.a.ID),
+				s.SetHouseholdMemberOwner(ctx, actor, f.home, f.b.ID, true),
+				s.SetHouseholdMemberOwner(ctx, actor, f.home, f.a.ID, false),
+			} {
+				if !errors.Is(err, store.ErrNotOwner) {
+					t.Errorf("actor %d, change %d: %v", actor, i, err)
+				}
+			}
+		}
+		if ms, err := s.ListHouseholdMembers(ctx, f.home); err != nil || len(ms) != 2 {
+			t.Errorf("changed: %+v %v", ms, err)
+		}
+		// Leaving needs no role, and an administrator needs no membership.
+		if err := s.RemoveHouseholdMember(ctx, f.b.ID, f.home, f.b.ID); err != nil {
+			t.Error(err)
+		}
+		if err := s.InviteHouseholdMember(ctx, f.root, models.HouseholdMember{HouseholdID: f.home, UserID: f.c.ID, State: models.HouseholdMemberPending}); err != nil {
+			t.Error(err)
+		}
+	})
+	// Two owners act against each other at once: the one who loses the role does nothing.
+	for name, change := range map[string]func(f *homeFixture, actor, other int64) error{
+		"demote": func(f *homeFixture, actor, other int64) error {
+			return f.s.SetHouseholdMemberOwner(f.ctx, actor, f.home, other, false)
+		},
+		"remove": func(f *homeFixture, actor, other int64) error {
+			return f.s.RemoveHouseholdMember(f.ctx, actor, f.home, other)
+		},
+	} {
+		for round := range 5 {
+			t.Run(fmt.Sprint(name, " each other ", round), func(t *testing.T) {
+				f := newHomeFixture(t)
+				f.add(t, f.b.ID, true, models.HouseholdMemberActive)
+				// The first user of a store is its administrator; these two are not.
+				oneRefused(t, together(func() error { return change(f, f.a.ID, f.b.ID) }, func() error { return change(f, f.b.ID, f.a.ID) }), store.ErrNotOwner)
+			})
+		}
 	}
 }

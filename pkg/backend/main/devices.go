@@ -56,14 +56,18 @@ func (noDeviceHooks) ReadingsChanged(context.Context, ...int64)           {}
 
 // The limits of the design (sections 6.5 and 17, S3 and S13).
 const (
-	maxInvitesPerDay    = 10
-	maxPendingInvites   = 20
-	maxMovesPerRequest  = 50
-	maxMovesPerDay      = 200
-	ownerWindow         = 90 * 24 * time.Hour
-	deviceDay           = 24 * time.Hour
-	maxShownNotices     = 50
-	maxNoticeBytes      = 500
+	maxInvitesPerDay   = 10
+	maxPendingInvites  = 20
+	maxMovesPerRequest = 50
+	maxMovesPerDay     = 200
+	ownerWindow        = 90 * 24 * time.Hour
+	deviceDay          = 24 * time.Hour
+	maxShownNotices    = 50
+	maxNoticeBytes     = 500
+	// The most of an inviter's and a household's name in an invitation: with these the consent text
+	// that follows them always fits in a notice.
+	maxNoticeInviter    = 100
+	maxNoticeHousehold  = 140
 	pendingInviteLife   = 30 * 24 * time.Hour
 	maxInviteNameLength = 254
 )
@@ -120,16 +124,27 @@ func (s *Backend) auditCapped(r *http.Request, actor, target int64, action, deta
 	return s.store.AddAuditEventCapped(r.Context(), &e, cp)
 }
 
-// clipNotice cuts a text to what a notice holds, between characters.
-func clipNotice(text string) string {
-	if len(text) <= maxNoticeBytes {
+// cutBytes cuts a text to at most n bytes, between characters.
+func cutBytes(text string, n int) string {
+	if len(text) <= n {
 		return text
 	}
-	n := maxNoticeBytes
 	for !utf8.RuneStart(text[n]) {
 		n--
 	}
 	return text[:n]
+}
+
+// clipNotice cuts a text to what a notice holds.
+func clipNotice(text string) string { return cutBytes(text, maxNoticeBytes) }
+
+// clipName cuts a name to at most n bytes and marks the cut, so that a long name cannot push the
+// text after it out of a notice.
+func clipName(name string, n int) string {
+	if len(name) <= n {
+		return name
+	}
+	return cutBytes(name, n-len("…")) + "…"
 }
 
 // notify tells a user something about a device. A notice that cannot be stored is only logged: the

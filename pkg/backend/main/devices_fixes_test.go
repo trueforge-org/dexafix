@@ -217,7 +217,7 @@ func TestABatchMoveStopsWhenItsMembersChange(t *testing.T) {
 			who := map[string]person{"the target": kim, "the source": sam}[leaver]
 			r.hookMoves(func(n int, _ *http.Request) {
 				if n == 1 {
-					if err := r.st.RemoveHouseholdMember(context.Background(), r.house, who.ID); err != nil {
+					if err := r.st.RemoveHouseholdMember(context.Background(), r.admin.ID, r.house, who.ID); err != nil {
 						t.Error(err)
 					}
 				}

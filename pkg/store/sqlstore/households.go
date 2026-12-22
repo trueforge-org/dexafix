@@ -182,13 +182,30 @@ func householdMembers(ctx context.Context, tx bun.Tx, householdID int64, state s
 	return tx.NewSelect().Model((*householdMemberRow)(nil)).Where("household_id = ?", householdID).Where("state = ?", state).Count(ctx)
 }
 
+// mayChangeMembers is ErrNotOwner unless the actor is an active owner of the household or an
+// administrator. It reads inside the transaction that holds the household's lock, so that an owner
+// who was demoted or removed a moment ago can change nothing any more.
+func mayChangeMembers(ctx context.Context, tx bun.Tx, householdID, actorID int64) error {
+	ok, err := tx.NewSelect().Model((*householdMemberRow)(nil)).Where("household_id = ?", householdID).Where("user_id = ?", actorID).
+		Where("owner = ?", true).Where("state = ?", models.HouseholdMemberActive).Exists(ctx)
+	if err != nil || ok {
+		return err
+	}
+	ok, err = tx.NewSelect().Model((*userRow)(nil)).Where("id = ?", actorID).Where("role = ?", models.RoleAdmin).Exists(ctx)
+	if err == nil && !ok {
+		err = store.ErrNotOwner
+	}
+	return err
+}
+
 // InviteHouseholdMember adds a user as pending (they must accept), or as active when m.State is
 // active (an administrator adds them). A user who is already pending or active is ErrExists, as is an
 // invitation within store.DeclinedInviteCooldown of the user declining one; after that one who
 // declined is invited again. An active member more than MaxHouseholdMembers is ErrHouseholdFull, an
 // invitation more than MaxPendingHouseholdInvites is ErrTooManyInvites. An unknown household or user
-// is ErrNotFound. InvitedAt and AcceptedAt are set here.
-func (s *Store) InviteHouseholdMember(ctx context.Context, m models.HouseholdMember) error {
+// is ErrNotFound. InvitedAt and AcceptedAt are set here. actorID must be an owner or an
+// administrator (ErrNotOwner).
+func (s *Store) InviteHouseholdMember(ctx context.Context, actorID int64, m models.HouseholdMember) error {
 	if m.State != models.HouseholdMemberPending && m.State != models.HouseholdMemberActive {
 		return fmt.Errorf("%w: a new member is pending or active", store.ErrInvalid)
 	}
@@ -202,6 +219,9 @@ func (s *Store) InviteHouseholdMember(ctx context.Context, m models.HouseholdMem
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockHousehold(ctx, tx, m.HouseholdID); err != nil {
+			return err
+		}
+		if err := mayChangeMembers(ctx, tx, m.HouseholdID, actorID); err != nil {
 			return err
 		}
 		n, err := householdMembers(ctx, tx, m.HouseholdID, m.State)
@@ -278,10 +298,15 @@ const otherHouseholdOwner = `EXISTS (SELECT 1 FROM household_members o WHERE o.h
 // away, and tells a missing member (none that matches exists) from a refused change. The statement
 // takes the role away, so the invitations the member sent and nobody answered are withdrawn with it,
 // and a household that has no active member left is removed.
-func (s *Store) guardedHouseholdChange(ctx context.Context, householdID, userID int64, exists func(*bun.SelectQuery) *bun.SelectQuery, query string, args ...any) error {
+func (s *Store) guardedHouseholdChange(ctx context.Context, actorID, householdID, userID int64, self bool, exists func(*bun.SelectQuery) *bun.SelectQuery, query string, args ...any) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockHousehold(ctx, tx, householdID); err != nil {
 			return err
+		}
+		if !self || actorID != userID {
+			if err := mayChangeMembers(ctx, tx, householdID, actorID); err != nil {
+				return err
+			}
 		}
 		res, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
@@ -307,18 +332,23 @@ func (s *Store) guardedHouseholdChange(ctx context.Context, householdID, userID 
 
 // RemoveHouseholdMember removes a member in any state. The last active owner cannot be removed
 // (ErrLastOwner): one who is alone deletes the household instead. A missing member is ErrNotFound.
-func (s *Store) RemoveHouseholdMember(ctx context.Context, householdID, userID int64) error {
-	return s.guardedHouseholdChange(ctx, householdID, userID, func(q *bun.SelectQuery) *bun.SelectQuery { return q },
+// Removing someone else needs actorID to be an owner or an administrator (ErrNotOwner).
+func (s *Store) RemoveHouseholdMember(ctx context.Context, actorID, householdID, userID int64) error {
+	return s.guardedHouseholdChange(ctx, actorID, householdID, userID, true, func(q *bun.SelectQuery) *bun.SelectQuery { return q },
 		`DELETE FROM household_members WHERE household_id = ? AND user_id = ? AND NOT (owner = ? AND state = 'active' AND NOT `+otherHouseholdOwner+`)`,
 		householdID, userID, true, householdID, userID, true)
 }
 
 // SetHouseholdMemberOwner makes an active member an owner, or takes the role away. Taking it from the
-// last owner is ErrLastOwner. A member who is not active is ErrNotFound.
-func (s *Store) SetHouseholdMemberOwner(ctx context.Context, householdID, userID int64, owner bool) error {
+// last owner is ErrLastOwner. A member who is not active is ErrNotFound. actorID must be an owner or
+// an administrator (ErrNotOwner).
+func (s *Store) SetHouseholdMemberOwner(ctx context.Context, actorID, householdID, userID int64, owner bool) error {
 	if owner {
 		return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 			if err := lockHousehold(ctx, tx, householdID); err != nil {
+				return err
+			}
+			if err := mayChangeMembers(ctx, tx, householdID, actorID); err != nil {
 				return err
 			}
 			return affected(tx.NewUpdate().Model((*householdMemberRow)(nil)).Set("owner = ?", true).
@@ -326,7 +356,7 @@ func (s *Store) SetHouseholdMemberOwner(ctx context.Context, householdID, userID
 		})
 	}
 	active := func(q *bun.SelectQuery) *bun.SelectQuery { return q.Where("state = ?", models.HouseholdMemberActive) }
-	return s.guardedHouseholdChange(ctx, householdID, userID, active,
+	return s.guardedHouseholdChange(ctx, actorID, householdID, userID, false, active,
 		`UPDATE household_members SET owner = ? WHERE household_id = ? AND user_id = ? AND state = 'active' AND (owner = ? OR `+otherHouseholdOwner+`)`,
 		false, householdID, userID, false, householdID, userID, true)
 }

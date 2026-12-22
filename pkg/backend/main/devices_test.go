@@ -78,7 +78,7 @@ func (r *devRig) join(p person, owner bool) {
 		r.house = h.ID
 		return
 	}
-	if err := r.st.InviteHouseholdMember(ctx, models.HouseholdMember{HouseholdID: r.house, UserID: p.ID, Owner: owner, State: models.HouseholdMemberActive}); err != nil {
+	if err := r.st.InviteHouseholdMember(ctx, r.admin.ID, models.HouseholdMember{HouseholdID: r.house, UserID: p.ID, Owner: owner, State: models.HouseholdMemberActive}); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -738,11 +738,11 @@ func (s devFaults) DeleteHousehold(ctx context.Context, id int64) error {
 	}
 	return s.Store.DeleteHousehold(ctx, id)
 }
-func (s devFaults) InviteHouseholdMember(ctx context.Context, x models.HouseholdMember) error {
+func (s devFaults) InviteHouseholdMember(ctx context.Context, a int64, x models.HouseholdMember) error {
 	if err := s.hit("InviteHouseholdMember"); err != nil {
 		return err
 	}
-	return s.Store.InviteHouseholdMember(ctx, x)
+	return s.Store.InviteHouseholdMember(ctx, a, x)
 }
 func (s devFaults) AcceptHouseholdInvite(ctx context.Context, h, u int64) error {
 	if err := s.hit("AcceptHouseholdInvite"); err != nil {
@@ -762,17 +762,17 @@ func (s devFaults) CancelHouseholdInvite(ctx context.Context, h, u int64) error 
 	}
 	return s.Store.CancelHouseholdInvite(ctx, h, u)
 }
-func (s devFaults) RemoveHouseholdMember(ctx context.Context, h, u int64) error {
+func (s devFaults) RemoveHouseholdMember(ctx context.Context, a, h, u int64) error {
 	if err := s.hit("RemoveHouseholdMember"); err != nil {
 		return err
 	}
-	return s.Store.RemoveHouseholdMember(ctx, h, u)
+	return s.Store.RemoveHouseholdMember(ctx, a, h, u)
 }
-func (s devFaults) SetHouseholdMemberOwner(ctx context.Context, h, u int64, o bool) error {
+func (s devFaults) SetHouseholdMemberOwner(ctx context.Context, a, h, u int64, o bool) error {
 	if err := s.hit("SetHouseholdMemberOwner"); err != nil {
 		return err
 	}
-	return s.Store.SetHouseholdMemberOwner(ctx, h, u, o)
+	return s.Store.SetHouseholdMemberOwner(ctx, a, h, u, o)
 }
 func (s devFaults) GetHouseholdMember(ctx context.Context, h, u int64) (out models.HouseholdMember, err error) {
 	if err := s.hit("GetHouseholdMember"); err != nil {

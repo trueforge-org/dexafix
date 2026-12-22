@@ -165,6 +165,8 @@ func internalError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+	case errors.Is(err, store.ErrNotOwner): // the role was lost since the request began
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, householdNotOwnerMsg)
 	case errors.Is(err, store.ErrExists):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
 	case errors.Is(err, store.ErrInvalid):

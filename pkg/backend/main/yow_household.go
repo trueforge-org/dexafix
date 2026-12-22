@@ -385,22 +385,25 @@ func (s *Backend) yowHousehold(ctx context.Context, id int64) (string, []models.
 	return h.Name, members, err
 }
 
-// yowFillSlots gives every active member of the household a place on the scale. It may be repeated.
+// yowFillSlots gives every active member of the household a place on the scale and takes away the
+// places of everyone else. It may be repeated.
 func (s *Backend) yowFillSlots(ctx context.Context, deviceID, householdID int64) error {
-	members, err := s.activeHouseholdMembers(ctx, householdID)
-	if err != nil {
-		return err
-	}
-	for id := range members {
-		u, err := s.store.GetUser(ctx, id)
+	return s.withMemberSlotsOnly(ctx, deviceID, householdID, func() error {
+		members, err := s.activeHouseholdMembers(ctx, householdID)
 		if err != nil {
 			return err
 		}
-		if err := s.devices.AddMember(ctx, deviceID, u); err != nil {
-			return err
+		for id := range members {
+			u, err := s.store.GetUser(ctx, id)
+			if err != nil {
+				return err
+			}
+			if err := s.devices.AddMember(ctx, deviceID, u); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // yowAdminBind puts an unbound scale in a household. A scale of a household never moves to another.
@@ -455,25 +458,11 @@ func (s *Backend) yowAdminBind(w http.ResponseWriter, r *http.Request, _ models.
 		}
 		s.audit(r, 0, auditYowBound, deviceDetail(id)+" "+householdDetail(h.ID))
 	}
-	// Places of people who are not in the household go. Binding the same household again repairs the
-	// places after a failure.
+	// Binding the same household again repairs the places after a failure.
 	members, err := s.activeHouseholdMembers(ctx, h.ID)
 	if err != nil {
 		internalError(w, err)
 		return
-	}
-	slots, err := s.yow.stores.ListSlots(ctx, id)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	for _, sl := range slots {
-		if _, member := members[sl.UserID]; !member {
-			if err := s.devices.RemoveMember(ctx, id, sl.UserID); err != nil {
-				internalError(w, err)
-				return
-			}
-		}
 	}
 	if err := s.yowFillSlots(ctx, id, h.ID); err != nil {
 		internalError(w, err)

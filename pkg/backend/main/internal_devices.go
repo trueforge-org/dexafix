@@ -404,7 +404,7 @@ func (s *Backend) internalDeviceMove(w http.ResponseWriter, r *http.Request, u m
 		deviceRefused(w, notAMemberMsg)
 		return
 	}
-	if !s.internalConfirmPassword(w, r, u, in.Current) {
+	if !s.stepUp(w, r, u, in.Current) {
 		return
 	}
 	found, err := s.deviceReadingsByID(ctx, d.ID, ids)
