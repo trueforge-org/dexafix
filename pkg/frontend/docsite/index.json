@@ -2288,6 +2288,132 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "languages-and-units-plan",
+          "title": "Languages and units plan",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "how-it-works-today",
+              "title": "How it works today",
+              "level": 2
+            },
+            {
+              "id": "how-much-text-there-is",
+              "title": "How much text there is",
+              "level": 3
+            },
+            {
+              "id": "units",
+              "title": "Units",
+              "level": 2
+            },
+            {
+              "id": "which-units",
+              "title": "Which units",
+              "level": 3
+            },
+            {
+              "id": "constants-and-rounding",
+              "title": "Constants and rounding",
+              "level": 3
+            },
+            {
+              "id": "entry",
+              "title": "Entry",
+              "level": 3
+            },
+            {
+              "id": "where-the-code-goes",
+              "title": "Where the code goes",
+              "level": 3
+            },
+            {
+              "id": "api-export-and-other-systems",
+              "title": "API, export and other systems",
+              "level": 3
+            },
+            {
+              "id": "languages",
+              "title": "Languages",
+              "level": 2
+            },
+            {
+              "id": "options",
+              "title": "Options",
+              "level": 3
+            },
+            {
+              "id": "message-ids-not-english-keys",
+              "title": "Message ids, not English keys",
+              "level": 3
+            },
+            {
+              "id": "who-translates-what",
+              "title": "Who translates what",
+              "level": 3
+            },
+            {
+              "id": "choosing-the-language",
+              "title": "Choosing the language",
+              "level": 3
+            },
+            {
+              "id": "dates-and-numbers",
+              "title": "Dates and numbers",
+              "level": 3
+            },
+            {
+              "id": "javascript-under-the-security-policy",
+              "title": "JavaScript under the security policy",
+              "level": 3
+            },
+            {
+              "id": "mail-documentation-and-legal-text",
+              "title": "Mail, documentation and legal text",
+              "level": 3
+            },
+            {
+              "id": "right-to-left",
+              "title": "Right to left",
+              "level": 3
+            },
+            {
+              "id": "translations-and-keeping-them-complete",
+              "title": "Translations and keeping them complete",
+              "level": 3
+            },
+            {
+              "id": "settings-and-storage",
+              "title": "Settings and storage",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "not-covered",
+              "title": "Not covered",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
         }
       ]
     }
