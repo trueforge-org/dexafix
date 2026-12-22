@@ -50,4 +50,5 @@ For people who change the code or write scripts against the API.
 15. [UI structure plan](developer/15-ui-structure-plan.md): a proposal to reorganise the pages around a Home overview, one page for adding data, and clearer settings, household and admin pages (not implemented).
 16. [Alternatives to the YOW bridge](developer/16-bridge-alternatives-plan.md): an investigation and proposal for patching firmware on the server and setting scales up from the browser (not implemented).
 17. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.
+18. [Mobile app plan](developer/18-mobile-app-plan.md): a proposal for iOS and Android, starting with an installable web app and then a small native companion (not implemented).
 19. [Languages and units plan](developer/19-languages-and-units-plan.md): a proposal for choosing units such as pounds and stone, and for translating the app (not implemented).

@@ -2290,6 +2290,122 @@
           ]
         },
         {
+          "slug": "mobile-app-plan",
+          "title": "A mobile app for DexaFix: a proposal",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-a-phone-app-adds",
+              "title": "What a phone app adds",
+              "level": 2
+            },
+            {
+              "id": "options",
+              "title": "Options",
+              "level": 2
+            },
+            {
+              "id": "why-not-a-shell-b",
+              "title": "Why not a shell (B)",
+              "level": 3
+            },
+            {
+              "id": "why-not-a-native-ui-c-d-e",
+              "title": "Why not a native UI (C, D, E)",
+              "level": 3
+            },
+            {
+              "id": "go",
+              "title": "Go",
+              "level": 3
+            },
+            {
+              "id": "what-the-server-lacks-today",
+              "title": "What the server lacks today",
+              "level": 2
+            },
+            {
+              "id": "connecting-the-app-to-a-server",
+              "title": "Connecting the app to a server",
+              "level": 2
+            },
+            {
+              "id": "security",
+              "title": "Security",
+              "level": 2
+            },
+            {
+              "id": "offline",
+              "title": "Offline",
+              "level": 2
+            },
+            {
+              "id": "health-platform-sync",
+              "title": "Health-platform sync",
+              "level": 2
+            },
+            {
+              "id": "scale-setup-over-bluetooth",
+              "title": "Scale setup over Bluetooth",
+              "level": 2
+            },
+            {
+              "id": "notifications",
+              "title": "Notifications",
+              "level": 2
+            },
+            {
+              "id": "stores-and-publishing",
+              "title": "Stores and publishing",
+              "level": 2
+            },
+            {
+              "id": "rules-that-apply",
+              "title": "Rules that apply",
+              "level": 3
+            },
+            {
+              "id": "licence",
+              "title": "Licence",
+              "level": 3
+            },
+            {
+              "id": "testing-and-ci",
+              "title": "Testing and CI",
+              "level": 2
+            },
+            {
+              "id": "repository-layout",
+              "title": "Repository layout",
+              "level": 2
+            },
+            {
+              "id": "maintenance-cost",
+              "title": "Maintenance cost",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "languages-and-units-plan",
           "title": "Languages and units plan",
           "toc": [
