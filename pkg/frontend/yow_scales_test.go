@@ -134,6 +134,16 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 	if !strings.Contains(page.body, "were saved") || !strings.Contains(page.body, `value="RT"`) || !strings.Contains(page.body, `value="3"`) {
 		t.Fatalf("%s", page.body)
 	}
+	// A typed reference weight goes along, with a comma or a point; nonsense is refused here.
+	page = fs.followed(fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root"}, "slot_id": {"3"}, "slot_short": {"rt"}, "slot_weight": {"72,5"}}))
+	if !strings.Contains(page.body, "were saved") || !strings.Contains(page.body, "has no height and birth date") {
+		t.Fatal(page.body)
+	}
+	for _, v := range []string{"heavy", "1"} {
+		if page = fs.followed(fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root"}, "slot_short": {"rt"}, "slot_weight": {v}})); !strings.Contains(page.body, "between 2 and 500") {
+			t.Fatal(v, page.body)
+		}
+	}
 	if page = fs.followed(fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root"}, "slot_id": {"x"}, "slot_short": {"rt"}})); !strings.Contains(page.body, "whole number") {
 		t.Fatal("a bad slot number was not reported")
 	}

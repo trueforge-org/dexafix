@@ -486,11 +486,6 @@ func TestAClaimThatDoesNotFitChangesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		"the user has its measurement": {g: devGroup("a", devMAC), ref: devRef, mac: devMAC, want: store.ErrExists, before: func(b *BodyStore) {
-			if _, err := b.UpsertMeasurements(ctx, 5, []models.Measurement{devMeasurement("a", t0, devMAC)}); err != nil {
-				t.Fatal(err)
-			}
-		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := devBody(t)

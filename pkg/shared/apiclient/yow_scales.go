@@ -26,6 +26,11 @@ type YOWSlot struct {
 	Name      string `json:"name,omitempty"`
 	ShortName string `json:"short_name"`
 	Screens   string `json:"screens,omitempty"`
+	// ReferenceKg (requests only) is the weight to recognise the person by until a reading of theirs
+	// replaces it. It is never returned: it is the person's body data.
+	ReferenceKg float64 `json:"reference_kg,omitempty"`
+	// Missing (answers only) names what the profile lacks for body composition on the scale.
+	Missing string `json:"missing,omitempty"`
 }
 
 // YOWScale is a scale as the Admin page shows it.

@@ -113,7 +113,7 @@ const maxSlotRows = 16
 // parseSlots reads the rows of the slot editor: parallel lists of user, slot number, short name and
 // screens. A row without a user is an empty row of the form and is skipped.
 func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
-	users, ids, shorts, screens := r.PostForm["slot_user"], r.PostForm["slot_id"], r.PostForm["slot_short"], r.PostForm["slot_screens"]
+	users, ids, shorts, screens, weights := r.PostForm["slot_user"], r.PostForm["slot_id"], r.PostForm["slot_short"], r.PostForm["slot_screens"], r.PostForm["slot_weight"]
 	at := func(l []string, i int) string {
 		if i < len(l) {
 			return strings.TrimSpace(l[i])
@@ -132,7 +132,14 @@ func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 				return nil, "A slot number is a whole number."
 			}
 		}
-		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i)})
+		kg := 0.0
+		if v := at(weights, i); v != "" {
+			var err error
+			if kg, err = strconv.ParseFloat(strings.ReplaceAll(v, ",", "."), 64); err != nil || !(kg >= 2 && kg <= 500) {
+				return nil, "A reference weight is between 2 and 500 kg."
+			}
+		}
+		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i), ReferenceKg: kg})
 	}
 	return out, ""
 }

@@ -456,6 +456,11 @@ func TestTheDailyQuotaCountsPerKeyAndStartsAgainAfterTheWindow(t *testing.T) {
 	if q.Allow(ctx, "c", 3, 2, time.Hour) {
 		t.Fatal("a batch over the quota was allowed")
 	}
+	// Giving back makes room again, and never goes below nothing.
+	q.Allow(ctx, "a", -10, 2, time.Hour)
+	if !q.Allow(ctx, "a", 2, 2, time.Hour) || q.Allow(ctx, "a", 1, 2, time.Hour) {
+		t.Fatal("what was given back is not the whole quota")
+	}
 	time.Sleep(3 * time.Millisecond)
 	if !q.Allow(ctx, "a", 1, 2, time.Millisecond) {
 		t.Fatal("the window did not start again")

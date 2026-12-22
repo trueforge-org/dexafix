@@ -502,3 +502,66 @@ func TestEveryRunsAtOnceAndOnATickUntilTheContextEnds(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// A reply sent before the body was read closes the connection: the bytes of the body must never be
+// read as the next request.
+func TestAnEarlyReplyWithAnUnreadBodyClosesTheConnection(t *testing.T) {
+	g := newGateway(t, Options{})
+	g.Apply(Settings{Enabled: true, Host: "scale.test"})
+	addr := listen(t, g, false)
+	smuggled := "POST /once HTTP/1.1\r\nHost: scale.test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+	for name, c := range map[string]struct{ line, status string }{
+		"wrong host": {"POST /once HTTP/1.1\r\nHost: other\r\n", "403"},
+		"no route":   {"POST /other HTTP/1.1\r\nHost: scale.test\r\n", "404"},
+	} {
+		for kind, rest := range map[string]string{
+			"length":  fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(smuggled), smuggled),
+			"chunked": fmt.Sprintf("Transfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n\r\n", len(smuggled), smuggled),
+		} {
+			got := send(t, addr, c.line+rest)
+			if !strings.HasPrefix(got, "HTTP/1.1 "+c.status) || !strings.Contains(got, "Connection: close") || strings.Count(got, "HTTP/1.1") != 1 {
+				t.Errorf("%s, %s: %q", name, kind, got)
+			}
+		}
+	}
+	// Without a body the connection is kept.
+	got := send(t, addr, "GET /none HTTP/1.1\r\nHost: scale.test\r\n\r\n"+smuggled)
+	if !strings.Contains(got, "Connection: keep-alive") || !strings.Contains(got, "200 OK") {
+		t.Errorf("no body: %q", got)
+	}
+}
+
+func TestTheHeadIsAtMost32KiBAnd100Fields(t *testing.T) {
+	g := newGateway(t, Options{})
+	g.Apply(on)
+	addr := listen(t, g, false)
+	const start = "POST /once HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 0\r\nX-Big: "
+	ofSize := func(n int) string { return start + strings.Repeat("a", n-len(start)-4) + "\r\n\r\n" }
+	if got := send(t, addr, ofSize(maxHeader)); !strings.Contains(got, "200 OK") {
+		t.Errorf("a head of exactly the cap: %.80q", got)
+	}
+	if got := send(t, addr, ofSize(maxHeader+1)); strings.Contains(got, "200 OK") {
+		t.Errorf("a head over the cap: %.80q", got)
+	}
+	// Connection and Content-Length are two of the fields (Host is not kept among them).
+	withFields := func(n int) string {
+		return "POST /once HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 0\r\n" + strings.Repeat("X-F: 1\r\n", n-2) + "\r\n"
+	}
+	if got := send(t, addr, withFields(maxHeaders)); !strings.Contains(got, "200 OK") {
+		t.Errorf("as many fields as allowed: %.80q", got)
+	}
+	if got := send(t, addr, withFields(maxHeaders+1)); !strings.HasPrefix(got, "HTTP/1.1 400 ") {
+		t.Errorf("too many fields: %.80q", got)
+	}
+	// Trailers count with the headers.
+	chunked := func(head, trailer string) string {
+		return "POST /once HTTP/1.1\r\nHost: x\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n" + head + "\r\n1\r\na\r\n0\r\n" + trailer + "\r\n"
+	}
+	if got := send(t, addr, chunked(strings.Repeat("X-F: 1\r\n", 60), strings.Repeat("X-T: 1\r\n", 60))); !strings.HasPrefix(got, "HTTP/1.1 400 ") {
+		t.Errorf("too many fields with the trailers: %.80q", got)
+	}
+	big := "X-Big: " + strings.Repeat("a", maxHeader-1000) + "\r\n"
+	if got := send(t, addr, chunked(big, "X-T: "+strings.Repeat("b", 2000)+"\r\n")); !strings.HasPrefix(got, "HTTP/1.1 400 ") {
+		t.Errorf("head and trailers over the cap: %.80q", got)
+	}
+}

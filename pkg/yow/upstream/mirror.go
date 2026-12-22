@@ -67,9 +67,11 @@ var Mirror = map[string]string{
 	"scaleproto.FrameAt":          "tools/capture_wbs13_http.py#response_bytes",
 
 	// pkg/yow/scale/backend (scalebackend)
-	"scalebackend.Service.Handle":      "server/ts/scale_api.ts#handleScaleRequest",
-	"scalebackend.call.newSession":     "server/ts/scale_api.ts#newSession",
-	"scalebackend.call.measure":        "server/ts/scale_api.ts#measure",
-	"scalebackend.call.requireSession": "server/ts/scale_api.ts#requireDeviceSession",
-	"scalebackend.ParseRecord":         "server/ts/app.ts#parseDeviceRecord",
+	"scalebackend.Service.RefreshReference": "server/ts/recognition.ts#refreshRecognitionWeight",
+	"scalebackend.call.closeSession":        "server/ts/scale_api.ts#deleteSession",
+	"scalebackend.Service.Handle":           "server/ts/scale_api.ts#handleScaleRequest",
+	"scalebackend.call.newSession":          "server/ts/scale_api.ts#newSession",
+	"scalebackend.call.measure":             "server/ts/scale_api.ts#measure",
+	"scalebackend.call.requireSession":      "server/ts/scale_api.ts#requireDeviceSession",
+	"scalebackend.ParseRecord":              "server/ts/app.ts#parseDeviceRecord",
 }

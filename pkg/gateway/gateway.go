@@ -11,6 +11,8 @@
 // suites and P-256 (the firmware's TLS stack is small), no session tickets, a header timeout of 10 s
 // and 60 s for a whole request, a body cap of 128 KiB (413), at most 256 connections and 8 per
 // address, a request rate per address (429), the Host check (403) and 404 for what is not a route.
+// A head (request line and headers, with the trailers) is at most 32 KiB and 100 fields (400), and a
+// reply sent without reading the request's body closes the connection.
 // Its settings (the Host, the certificate, the trusted proxies) are swapped at run time with Apply.
 package gateway
 
@@ -44,6 +46,7 @@ const HeaderRequestID = "X-Dexafix-Request-Id"
 const (
 	MaxBody        = 128 * 1024
 	maxHeader      = 32 * 1024
+	maxHeaders     = 100       // header and trailer fields together
 	budgetSlack    = 32 * 1024 // chunk framing and trailers
 	MaxConnections = 256
 	MaxPerAddress  = 8
@@ -345,7 +348,8 @@ func (g *Gateway) serveConn(raw net.Conn, tlsOn bool) {
 	bc := &budgetConn{Conn: conn}
 	br := bufio.NewReaderSize(bc, 4096)
 	for {
-		bc.left = maxHeader + MaxBody + 1 + budgetSlack
+		// The head may take maxHeader bytes, those already buffered included.
+		bc.left = maxHeader - br.Buffered()
 		_ = conn.SetReadDeadline(time.Now().Add(g.o.IdleTimeout))
 		if _, err := br.Peek(1); err != nil {
 			return
@@ -353,22 +357,47 @@ func (g *Gateway) serveConn(raw net.Conn, tlsOn bool) {
 		start := time.Now()
 		_ = conn.SetReadDeadline(start.Add(g.o.HeaderTimeout))
 		req, err := http.ReadRequest(br)
-		if err != nil {
+		if err != nil || fields(req.Header) > maxHeaders {
 			_, _ = conn.Write(g.plain(http.StatusBadRequest, true))
 			return
 		}
 		_ = conn.SetDeadline(start.Add(g.o.RequestTimeout))
 		req.TLS = state
-		rep := g.answer(req, raw)
+		head := head{size: maxHeader - bc.left - br.Buffered(), fields: fields(req.Header)}
+		bc.left = MaxBody + 1 + budgetSlack
+		rep := g.answer(req, raw, head)
 		if _, err := conn.Write(rep.Raw); err != nil || rep.Close || req.Close {
 			return
 		}
 	}
 }
 
+// head is what the request line and the headers took of the limits; trailers count on top of it.
+type head struct{ size, fields int }
+
+// fields counts the header lines that h was built from.
+func fields(h http.Header) (n int) {
+	for _, v := range h {
+		n += len(v)
+	}
+	return n
+}
+
+// size is what h took on the wire, at the least.
+func size(h http.Header) (n int) {
+	for k, vs := range h {
+		for _, v := range vs {
+			n += len(k) + len(v) + len(":\r\n")
+		}
+	}
+	return n
+}
+
 // answer runs one request through the checks and the handler.
-func (g *Gateway) answer(req *http.Request, raw net.Conn) Reply {
-	closeConn := req.Close
+func (g *Gateway) answer(req *http.Request, raw net.Conn, h head) Reply {
+	// An early reply leaves a body unread (a length of -1 is a chunked one), which must not be read
+	// as the next request.
+	closeConn := req.Close || req.ContentLength != 0
 	s := g.settings.Load()
 	switch {
 	case s == nil:
@@ -400,6 +429,8 @@ func (g *Gateway) answer(req *http.Request, raw net.Conn) Reply {
 	body, err := io.ReadAll(io.LimitReader(req.Body, MaxBody+1))
 	switch {
 	case err != nil:
+		return Reply{g.plain(http.StatusBadRequest, true), true}
+	case h.fields+fields(req.Trailer) > maxHeaders, h.size+size(req.Trailer) > maxHeader:
 		return Reply{g.plain(http.StatusBadRequest, true), true}
 	case len(body) > MaxBody:
 		return Reply{g.plain(http.StatusRequestEntityTooLarge, true), true}

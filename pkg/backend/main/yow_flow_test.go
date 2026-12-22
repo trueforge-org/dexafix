@@ -276,6 +276,7 @@ func TestAWeighInThatIsNotSurelyOneUsersGoesToTheUnassignedList(t *testing.T) {
 	r := newYowRig(t, scalesim.WBS13)
 	alex := r.member("alex", 17, "ALX")
 	bob := r.member("bob", 18, "BOB")
+	minutes := 0
 	for name, step := range map[string]scalesim.Step{
 		"two userids":     {Kind: scalesim.StepUpload, Users: []int{17, 18}, WeightKg: 70},
 		"no userid":       {Kind: scalesim.StepUpload, WeightKg: 71},
@@ -283,7 +284,15 @@ func TestAWeighInThatIsNotSurelyOneUsersGoesToTheUnassignedList(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := len(r.unassigned())
-			res := r.run(scalesim.WBS13, scalesim.Scenario{Steps: []scalesim.Step{{Kind: scalesim.StepLogin}, step}})
+			// Each at its own time: a group of the same second is the same weigh-in sent again.
+			sim, client := r.scale(scalesim.WBS13)
+			minutes++
+			at := time.Now().Add(time.Duration(-minutes) * time.Minute)
+			sim.Clock = func() time.Time { return at }
+			res, err := sim.Run(context.Background(), client, scalesim.Scenario{Steps: []scalesim.Step{{Kind: scalesim.StepLogin}, step}})
+			if err != nil {
+				t.Fatal(err)
+			}
 			if err := res.Err(); err != nil {
 				t.Fatal(err)
 			}

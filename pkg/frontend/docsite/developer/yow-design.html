@@ -599,7 +599,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li>One-time codes: 24 hex, 120 s, single use. <strong>Issuing</strong> is limited to 32 per client address per 120 s (IPv6 per /64), as in YOW. The pool of live codes is capped at <strong>1024</strong>, like YOW's newest 1024. A login compares against the live codes newest first and stops at the first match; when the pool is full, the oldest code of the busiest address is dropped first, so one address cannot lock the others out. Codes and sessions are <strong>not bound to the client address</strong>, as in YOW: one scale may reach us from several addresses (more than one egress address, a proxy). The setting <code>yow_bind_address</code> (default <strong>off</strong>) binds a code and a session to the address that received it, for a fixed network. Behind a reverse proxy the per-address issuing limit needs the real client address (trusted proxies or the PROXY protocol, section 5), otherwise all scales share one limit.</li>
 <li>Sessions: 24 hex, 3600 s.</li>
-<li>Failed logins: 10 in 5 minutes lock out that (MAC, client address) pair. A much higher count for one MAC alone (100 in 5 minutes) locks that scale out of every address until the window passes. Only known scales are counted per MAC; unknown MACs are counted per address only.</li>
+<li>Failed logins: 10 in 5 minutes lock out that (MAC, client address) pair; the attempt is counted before it is checked. A much higher count for one MAC alone (100 in 5 minutes) locks that scale out of every address until the window passes. Failures of a locked pair, and of an address that already failed 30 times (any MAC), do not count for the MAC. Unknown MACs never lock a known scale.</li>
 </ul>
 </li>
 </ul>
@@ -712,6 +712,7 @@ bridge ─wss──────────────┤                   │
 <li>
 <p><strong>Refuse to start a session (503)</strong> when:</p>
 <ul>
+<li>a WBS04 has no captured settings;</li>
 <li>a WBS06 has no captured settings (&quot;WBS06 settings and display responses are required before its sync session can complete&quot;);</li>
 <li>a WBS13, WBS05 or WBS05S has no users assigned.</li>
 </ul>
@@ -2765,7 +2766,7 @@ bridge ─wss──────────────┤                   │
 <td>P1</td>
 <td>A weigh-in is about 9 requests, and the login built the roster with a body-service call per member (up to 8 signed tokens and 8 calls)</td>
 <td>high (latency, load)</td>
-<td><strong>design:</strong> the recognition weight is kept in the sealed <code>yow_slots.reference</code> (section 18) and updated when readings change, so a login does no body call. The roster (members, names, heights, ages, <code>cs</code>) is cached in the api for 60 s per scale and invalidated by any change to members, slots or users. The <code>/v2/*</code> replies are static, but <strong>each call still checks the session</strong> (one indexed lookup or one Valkey get), as YOW does in <code>requireDeviceSession</code>. Only <code>/once</code>, <code>/session new</code>, <code>/measure</code> and <code>/session delete</code> touch state</td>
+<td><strong>design:</strong> the recognition weight is kept in the sealed <code>yow_slots.reference</code> (section 18) and updated when readings change, so a login does no body call (except while a slot has no weight yet; section 22). The roster (members, names, heights, ages, <code>cs</code>) is cached in the api for 60 s per scale and invalidated by any change to members, slots or users. The <code>/v2/*</code> replies are static, but <strong>each call still checks the session</strong> (one indexed lookup or one Valkey get), as YOW does in <code>requireDeviceSession</code>. Only <code>/once</code>, <code>/session new</code>, <code>/measure</code> and <code>/session delete</code> touch state</td>
 <td>6.3</td>
 </tr>
 <tr>
@@ -2807,7 +2808,7 @@ bridge ─wss──────────────┤                   │
 <td>P7</td>
 <td>YOW traffic could take database connections from the pages</td>
 <td>high</td>
-<td>YOW calls are counted as <strong>public traffic</strong> for the &quot;at most half of the connections&quot; rule (<code>AGENTS.md</code>, Security). The api's internal listener gets a separate admission class for <code>/internal/v1/yow/*</code> (its own concurrency and queue limits, and a per-client rate), so a scale flood cannot starve web or the workers</td>
+<td>YOW calls are counted as <strong>public traffic</strong> for the &quot;at most half of the connections&quot; rule (<code>AGENTS.md</code>, Security). The api's internal listener gets a separate admission class for <code>/internal/v1/yow/*</code> (its own concurrency and queue limits, and a rate per scale address, not per gateway; section 22), so a scale flood cannot starve web or the workers</td>
 <td>5, 8</td>
 </tr>
 <tr>
@@ -3301,12 +3302,37 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td>Lockout</td>
 <td><strong>deviation</strong></td>
-<td>Failures are counted per (MAC, address) and per MAC; YOW counts per scale only. Same limits for the normal case</td>
+<td>10 failures in 300 s as YOW, per (MAC, address) pair, plus 100 per MAC from all addresses (6.1)</td>
 </tr>
 <tr>
 <td>Roster refusals</td>
 <td>same as YOW</td>
-<td>503 for a WBS06 without captured settings, and for a WBS13/WBS05 without users</td>
+<td>503 for a WBS04 or WBS06 without captured settings, and for a WBS13/WBS05 without users. No <code>sp</code> for WBS04, WBS06 and WS‑50 without a captured roster</td>
+</tr>
+<tr>
+<td>One-shot roster</td>
+<td><strong>deviation</strong></td>
+<td>YOW sends <code>sp</code> to WBS04, WBS06 and WS‑50 once after a change (<code>roster_enabled</code>); we send it at every login when a roster was captured. The capture step must add this, and lay our members over the captured people (not done: only our members are listed)</td>
+</tr>
+<tr>
+<td><code>ind</code></td>
+<td>same as YOW</td>
+<td><code>fm</code>, <code>tmp</code>, <code>w</code> are stored values (3, 11, 1 for Body+, else 0) until captured; the reported <code>feature_mask</code> is not sent back</td>
+</tr>
+<tr>
+<td>Recognition weight</td>
+<td><strong>deviation</strong></td>
+<td>Seeded from the body service's latest weight when slots are saved, or at a login while a slot has none (the one body call a login can make); an administrator may type another. YOW asks for it in the profile form</td>
+</tr>
+<tr>
+<td>Invalid values in an upload</td>
+<td><strong>deviation</strong></td>
+<td>A value out of range is left out (the rest of the group is stored) and answered 200, so that the scale does not send it forever. A repeated group replaces its unassigned copy</td>
+</tr>
+<tr>
+<td>Load limits</td>
+<td><strong>addition</strong></td>
+<td>Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only</td>
 </tr>
 <tr>
 <td>Time zone and <code>ctp</code></td>

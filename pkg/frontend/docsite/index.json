@@ -830,6 +830,11 @@
               "level": 2
             },
             {
+              "id": "yow-unassigned",
+              "title": "Weigh-ins without an owner",
+              "level": 2
+            },
+            {
               "id": "yow-manage",
               "title": "Disabling, recapturing and removing",
               "level": 2
@@ -1956,6 +1961,7 @@
     "yow-security": "admin/yow-scales",
     "yow-settings": "admin/yow-scales",
     "yow-slots": "admin/yow-scales",
-    "yow-troubleshooting": "admin/yow-scales"
+    "yow-troubleshooting": "admin/yow-scales",
+    "yow-unassigned": "admin/yow-scales"
   }
 }

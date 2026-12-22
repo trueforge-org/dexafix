@@ -94,10 +94,12 @@ type Backend struct {
 	leaseBudget   *edge.Limiter  // how often one worker secret may ask for a job; nil in the combined process
 	yowSecrets    [][32]byte     // accepted by the gateway's door, see internal_yow.go
 	yowBudget     *edge.Limiter  // load budget of the gateway's door; nil in the combined process
-	yow           *yowFeature    // the YOW scale protocol, see yow_mount.go; nil without WithYOW
-	leasePolls    chan struct{}  // worker requests waiting for a job
-	completing    sync.Map       // job ids whose result is being applied right now
-	lastSweep     atomic.Int64   // when this process last ended expired leases (UnixNano)
+	publicOnce    sync.Once
+	publicLimiter *edge.Limiter // see publicGate
+	yow           *yowFeature   // the YOW scale protocol, see yow_mount.go; nil without WithYOW
+	leasePolls    chan struct{} // worker requests waiting for a job
+	completing    sync.Map      // job ids whose result is being applied right now
+	lastSweep     atomic.Int64  // when this process last ended expired leases (UnixNano)
 
 	auditNoise *auditNoise
 	proxy      edge.Proxy
@@ -223,11 +225,7 @@ func (s *Backend) PublicHandler() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
-	budget := &edge.Limiter{
-		MaxInFlight: s.publicInFlightOrDefault(), MaxQueue: publicMaxQueue, MaxWait: budgetMaxWait,
-		Rate: publicRate, Burst: publicBurst,
-		Skip: func(r *http.Request) bool { return r.URL.Path == "/healthz" },
-	}
+	budget := s.publicGate()
 	return edge.LogRequests(s.proxyHeaders(edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.withAuth(apiOnly)))))))
 }
 
@@ -323,6 +321,19 @@ func (s *Backend) StartSettingsPoll() {
 			seen = g
 		}
 	})
+}
+
+// publicGate is the load budget of outside traffic: the public API and, for their slots, the YOW
+// scales.
+func (s *Backend) publicGate() *edge.Limiter {
+	s.publicOnce.Do(func() {
+		s.publicLimiter = &edge.Limiter{
+			MaxInFlight: s.publicInFlightOrDefault(), MaxQueue: publicMaxQueue, MaxWait: budgetMaxWait,
+			Rate: publicRate, Burst: publicBurst,
+			Skip: func(r *http.Request) bool { return r.URL.Path == "/healthz" },
+		}
+	})
+	return s.publicLimiter
 }
 
 func (s *Backend) publicInFlightOrDefault() int {

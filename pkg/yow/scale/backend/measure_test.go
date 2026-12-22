@@ -213,8 +213,8 @@ func TestAnUploadIsRefusedBeforeAnythingIsStored(t *testing.T) {
 			many = append(many, fmt.Sprintf(`{"type":%d,"value":1,"unit":0}`, 1000+i))
 		}
 		g := fmt.Sprintf(`{"meastime":%d,"measures":[%s]}`, t0.Unix()-100, strings.Join(many, ","))
-		if got := r.upload(r.session("abc"), []string{"17"}, groups(g)); got != 400 {
-			t.Fatal(got)
+		if got := r.upload(r.session("abc"), []string{"17"}, groups(g)); got != 200 || len(r.rd.reconciles) != 0 || r.lim.used != 0 {
+			t.Fatal("left out, not refused: the scale would send it forever", got)
 		}
 	})
 }
@@ -229,14 +229,14 @@ func TestTouchFailureOfAnUploadIsOnlyLogged(t *testing.T) {
 
 func TestConvertRefusesWhatCannotBeStored(t *testing.T) {
 	sc := &sessionCtx{dev: Device{ID: 7}, model: model("WBS13")}
-	if _, err := convert(sc, scaleproto.Group{MeasTime: 1, Measures: []scaleproto.Measure{{Type: 1, Value: 1, Unit: 99}}, Weight: &scaleproto.Measure{}}); err == nil {
+	if _, _, err := convert(sc, scaleproto.Group{MeasTime: 1, Measures: []scaleproto.Measure{{Type: 1, Value: 1, Unit: 99}}, Weight: &scaleproto.Measure{}}); err == nil {
 		t.Fatal("a unit out of range")
 	}
 	types := make([]scaleproto.Measure, 0, 80)
 	for i := 0; i < 80; i++ {
 		types = append(types, scaleproto.Measure{Type: 2000 + i})
 	}
-	if _, err := convert(sc, scaleproto.Group{MeasTime: 1, Measures: types}); err == nil {
-		t.Fatal("an external id that is too long")
+	if _, ok, err := convert(sc, scaleproto.Group{MeasTime: 1, Measures: types}); err != nil || ok {
+		t.Fatal("an external id that is too long is left out, not refused: the scale would send it forever")
 	}
 }

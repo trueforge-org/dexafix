@@ -8,6 +8,7 @@ package scalebackend
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
@@ -57,6 +58,10 @@ type Members interface {
 	Touch(ctx context.Context, deviceID int64, battery *int, at time.Time) error
 }
 
+// ErrRejected is returned (wrapped) by Readings when the body service refuses the content itself:
+// sending it again cannot help.
+var ErrRejected = errors.New("the readings were refused")
+
 // Readings is a thin wrapper over the body service.
 type Readings interface {
 	// Healthy returns an error when the body service cannot take readings now.
@@ -70,15 +75,17 @@ type Readings interface {
 	LatestWeight(ctx context.Context, userID int64) (kg float64, at time.Time, ok bool, err error)
 }
 
-// Failures counts failed logins. An error from its state store must count as blocked (fail closed).
+// Failures counts failed logins over FailureWindow. An error from its state store must count as blocked (fail closed).
 type Failures interface {
 	Blocked(ctx context.Context, key string, max int) bool
+	// Attempt counts an attempt and reports whether it is within max, in one step.
+	Attempt(ctx context.Context, key string, max int) bool
 	Fail(ctx context.Context, key string)
 	Reset(ctx context.Context, key string)
 }
 
 // Limits is a counter for quotas: Allow adds n to the counter of key and reports whether it stays
-// within max for the window per.
+// within max for the window per. A negative n gives back what was not used.
 type Limits interface {
 	Allow(ctx context.Context, key string, n, max int, per time.Duration) bool
 }

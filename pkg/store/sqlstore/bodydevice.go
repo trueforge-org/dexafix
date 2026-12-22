@@ -24,6 +24,7 @@ type unattributedRow struct {
 
 	ID            int64     `bun:"id,pk,autoincrement"`
 	ScaleRef      string    `bun:"scale_ref"`
+	ExternalID    *string   `bun:"external_id"` // what a resend of the same group is known by
 	MeasuredAt    time.Time `bun:"measured_at"`
 	UntrustedTime bool      `bun:"untrusted_time"`
 	CreatedAt     time.Time `bun:"created_at"`
@@ -64,8 +65,14 @@ func (s *BodyStore) InsertUnattributed(ctx context.Context, scaleRef string, g m
 	}
 	row := unattributedRow{ScaleRef: scaleRef, MeasuredAt: measuredAt.UTC(), UntrustedTime: untrusted, CreatedAt: now(), RowUID: newRowUID()}
 	row.Data = sealWith(s.cipher, string(raw), unattributedContext(scaleRef, row.RowUID))
+	if ext := groupExternalID(g); ext != "" {
+		row.ExternalID = &ext
+	}
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
+		// The same group again (a resend) replaces what is there and keeps its id and age.
+		if _, err := tx.NewInsert().Model(&row).Returning("id").On("CONFLICT (scale_ref, external_id) DO UPDATE").
+			Set("measured_at = EXCLUDED.measured_at").Set("untrusted_time = EXCLUDED.untrusted_time").
+			Set("row_uid = EXCLUDED.row_uid").Set("data = EXCLUDED.data").Exec(ctx); err != nil {
 			return err
 		}
 		// The oldest beyond the cap go: everything up to the first id past the newest MaxUnattributed
@@ -76,6 +83,17 @@ func (s *BodyStore) InsertUnattributed(ctx context.Context, scaleRef string, g m
 		return err
 	})
 	return row.ID, err
+}
+
+// groupExternalID is the source's id of a group: the reading's, or of its first measurement.
+func groupExternalID(g models.UnattributedGroup) string {
+	if g.Reading != nil && g.Reading.ExternalID != nil {
+		return *g.Reading.ExternalID
+	}
+	if len(g.Measurements) > 0 {
+		return g.Measurements[0].ExternalID
+	}
+	return ""
 }
 
 // ListUnattributed lists the groups of one device, newest first.
@@ -225,15 +243,31 @@ func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id i
 				Vals: measurementValues{Values: x.Values, Meta: x.Meta, Device: x.Device, Timezone: x.Timezone, Attrib: x.Attrib, Raw: x.Raw},
 			}
 			must.Do(s.sealMeasurement(&mr))
-			if err := insertOnce(ctx, tx, &mr); err != nil {
+			// An import of the user may have stored it already (a weigh-in of a day that another source
+			// holds: the reading is kept here, the measurement is theirs): that one stays.
+			if err := insertOnce(ctx, tx, &mr); err != nil && !errors.Is(err, store.ErrExists) {
 				return err
 			}
 		}
-		if _, err := tx.NewDelete().Model((*unattributedRow)(nil)).Where("id = ?", id).Exec(ctx); err != nil {
+		if err := deleteOne(ctx, tx, (*unattributedRow)(nil), id); err != nil {
 			return err
 		}
 		return bumpBodyVersion(ctx, tx, toUserID)
 	})
+}
+
+// deleteOne deletes the row a claim or a move took its data from. When another transaction took it
+// first (PostgreSQL lets both read it), no row is deleted and ErrNotFound rolls this one back, so
+// that one weigh-in never ends up with two users.
+func deleteOne(ctx context.Context, tx bun.Tx, model any, id int64) error {
+	res, err := tx.NewDelete().Model(model).Where("id = ?", id).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 // insertOnce inserts a row of a table with the unique key (user, source, external id) and refuses
@@ -314,7 +348,7 @@ func (s *BodyStore) MoveScaleReading(ctx context.Context, deviceRef, deviceID st
 			return err
 		}
 		newID = moved.ID
-		if _, err := tx.NewDelete().Model((*scaleRow)(nil)).Where("id = ?", old.ID).Exec(ctx); err != nil {
+		if err := deleteOne(ctx, tx, (*scaleRow)(nil), old.ID); err != nil {
 			return err
 		}
 		// The measurement group of the same weigh-in goes with it.
@@ -337,7 +371,7 @@ func (s *BodyStore) MoveScaleReading(ctx context.Context, deviceRef, deviceID st
 			if err := insertOnce(ctx, tx, &mv); err != nil {
 				return err
 			}
-			if _, err := tx.NewDelete().Model((*measurementRow)(nil)).Where("id = ?", g.ID).Exec(ctx); err != nil {
+			if err := deleteOne(ctx, tx, (*measurementRow)(nil), g.ID); err != nil {
 				return err
 			}
 		}

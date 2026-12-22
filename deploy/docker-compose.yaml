@@ -334,7 +334,7 @@ services:
         condition: service_healthy
       body:
         condition: service_healthy
-    networks: [data, state, link, bodylink]
+    networks: [data, state, link, bodylink, yowlink]
 
   # The body service: scale readings, DEXA scans (encrypted with a key of its own) and the
   # estimates computed from them. It knows nothing about people: it trusts the signed tokens of the
@@ -366,7 +366,7 @@ services:
       <<: *after-init
       db-setup:
         condition: service_completed_successfully
-    networks: [data, bodylink, yowlink]
+    networks: [data, bodylink]
 
   web:
     <<: [*hardened, *limits-web, *logging]

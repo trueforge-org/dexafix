@@ -621,6 +621,16 @@ func (s *Store) encryptExisting(ctx context.Context) error {
 		if err := s.encryptDevices(ctx, tx, needs); err != nil {
 			return err
 		}
+		// The sealed columns of the registered domains, walked like Rekey does.
+		seal := func(_, value, sealCtx string) (string, error) {
+			if !needs(value) {
+				return "", nil
+			}
+			return s.cipher.seal(value, sealCtx), nil
+		}
+		if err := s.rekeyDomains(ctx, tx, false, seal, &RekeyStats{}); err != nil {
+			return err
+		}
 		return s.backfillEmails(ctx, tx)
 	})
 }

@@ -43,22 +43,26 @@
   <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. A person who is not yet on the scale is added as a member.</p>
   <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
     <div class="scroll"><table>
-      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th></tr></thead>
+      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th><th scope="col">Weight (kg)</th></tr></thead>
       <tbody>
       {{range .Slots}}<tr>
         <td><input type="text" name="slot_user" value="{{.Username}}" aria-label="User name" maxlength="64"></td>
         <td><input type="number" name="slot_id" value="{{.YOWUserID}}" min="1" aria-label="Slot number" class="narrow"></td>
         <td><input type="text" name="slot_short" value="{{.ShortName}}" maxlength="3" aria-label="Short name" class="narrow"></td>
         <td><input type="text" name="slot_screens" value="{{.Screens}}" aria-label="Screens" maxlength="64"></td>
+        <td><input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in kg" class="narrow"></td>
       </tr>{{end}}
       <tr>
         <td><input type="text" name="slot_user" aria-label="User name of a new person" maxlength="64"></td>
         <td><input type="number" name="slot_id" min="1" aria-label="Slot number" class="narrow"></td>
         <td><input type="text" name="slot_short" maxlength="3" aria-label="Short name" class="narrow"></td>
         <td><input type="text" name="slot_screens" aria-label="Screens" maxlength="64"></td>
+        <td><input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in kg" class="narrow"></td>
       </tr>
       </tbody>
     </table></div>
+    {{range .Slots}}{{if .Missing}}<p class="notice" role="alert">{{.Name}} has no {{.Missing}}, so the scale cannot measure their body composition.</p>{{end}}{{end}}
+    <p class="help">The scale recognises people by their weight. It starts from their latest reading; enter a weight only to set another one, or for someone without readings (their next reading replaces it).</p>
     <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
     <div class="form-actions"><button type="submit">Save people</button></div>
   </form>

@@ -16,6 +16,9 @@ type SlotInput struct {
 	UserID    int64
 	ShortName string
 	Screens   string
+	// ReferenceKg is the weight to recognise the person by until a reading of theirs replaces it;
+	// 0 leaves it to their latest weight.
+	ReferenceKg float64
 }
 
 var shortNameRE = regexp.MustCompile(`^[A-Za-z0-9]{1,3}$`)
@@ -70,7 +73,14 @@ func CheckSlots(m yowcommon.Model, deviceID int64, in []SlotInput) ([]yowstore.S
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, yowstore.Slot{DeviceID: deviceID, YOWUserID: id, UserID: s.UserID, ShortName: short, Screens: screens})
+		slot := yowstore.Slot{DeviceID: deviceID, YOWUserID: id, UserID: s.UserID, ShortName: short, Screens: screens}
+		if s.ReferenceKg != 0 {
+			if !(s.ReferenceKg >= 2 && s.ReferenceKg <= 500) {
+				return nil, errors.New("A reference weight is between 2 and 500 kg.")
+			}
+			slot.Reference = Reference(s.ReferenceKg, 0)
+		}
+		out = append(out, slot)
 	}
 	return out, nil
 }

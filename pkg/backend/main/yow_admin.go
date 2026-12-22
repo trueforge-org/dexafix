@@ -9,8 +9,11 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
 	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
@@ -79,9 +82,24 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, slots []yowstore.S
 		u := names[sl.UserID]
 		v.Slots = append(v.Slots, apiclient.YOWSlot{
 			YOWUserID: sl.YOWUserID, UserID: sl.UserID, Username: u.Username, Name: userDisplayName(u), ShortName: sl.ShortName, Screens: sl.Screens,
+			Missing: profileGap(u),
 		})
 	}
 	return v
+}
+
+// profileGap names what a person's profile lacks: without height and birth date a scale measures no
+// body composition.
+func profileGap(u models.User) string {
+	switch {
+	case u.HeightCm == nil && u.BirthDate == nil:
+		return "height and birth date"
+	case u.HeightCm == nil:
+		return "height"
+	case u.BirthDate == nil:
+		return "birth date"
+	}
+	return ""
 }
 
 func userDisplayName(u models.User) string {
@@ -316,6 +334,12 @@ func (s *Backend) yowAdminDelete(w http.ResponseWriter, r *http.Request, u model
 		return
 	}
 	ctx := r.Context()
+	// The weigh-ins nobody claimed go with the scale: nobody could reach them afterwards. The body
+	// service first, so that a failure leaves the scale to be removed again.
+	if err := s.deleteUnattributed(ctx, id); err != nil {
+		internalError(w, err)
+		return
+	}
 	// The YOW rows first (they refer to the device), then the device. The readings stay: they are in
 	// the body service and belong to the people.
 	if err := s.yow.stores.DeleteScale(ctx, id); err != nil {
@@ -329,6 +353,23 @@ func (s *Backend) yowAdminDelete(w http.ResponseWriter, r *http.Request, u model
 	s.yow.svc.InvalidateRoster(id)
 	s.audit(r, 0, auditYowDeleted, "device="+strconv.FormatInt(id, 10))
 	adminMsg(w, "The scale was removed. The readings it uploaded stay with their owners.")
+}
+
+// deleteUnattributed removes the unassigned weigh-ins of a device from the body service. The pointers
+// to them go with the device.
+func (s *Backend) deleteUnattributed(ctx context.Context, deviceID int64) error {
+	ref := scalebackend.DeviceRef(deviceID)
+	for {
+		items, _, err := s.body.c.Unattributed(ctx, ref, bodyapi.Page{})
+		if err != nil || len(items) == 0 {
+			return bodyErr(err)
+		}
+		for _, it := range items {
+			if err := s.body.c.DeleteUnattributed(ctx, ref, it.ID); err != nil {
+				return bodyErr(err)
+			}
+		}
+	}
 }
 
 func (s *Backend) yowAdminCapture(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -374,7 +415,7 @@ func (s *Backend) yowResolveUsers(ctx context.Context, in []apiclient.YOWSlot) (
 		} else if _, ok := names[uid]; !ok {
 			return nil, "There is no user with id " + strconv.FormatInt(uid, 10) + ".", nil
 		}
-		out = append(out, scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: uid, ShortName: sl.ShortName, Screens: sl.Screens})
+		out = append(out, scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: uid, ShortName: sl.ShortName, Screens: sl.Screens, ReferenceKg: sl.ReferenceKg})
 	}
 	return out, "", nil
 }
@@ -432,7 +473,7 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 	}
 	for i := range slots {
 		for _, o := range old { // keep the recognition weight of a person who stays in their slot
-			if o.UserID == slots[i].UserID && o.YOWUserID == slots[i].YOWUserID {
+			if slots[i].Reference == "" && o.UserID == slots[i].UserID && o.YOWUserID == slots[i].YOWUserID {
 				slots[i].Reference = o.Reference
 			}
 		}
@@ -445,7 +486,29 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 			return
 		}
 		haveOwner = true
+		label := "a shared scale"
+		if dev, err := s.store.GetSharedDevice(ctx, id); err == nil && dev.Label != "" {
+			label = "the scale " + strconv.Quote(dev.Label)
+		}
+		if _, err := s.store.AddDeviceNotice(ctx, models.DeviceNotice{
+			UserID: uid, DeviceID: id, Kind: auditYowMember, Text: "An administrator added you to " + label + ".",
+		}); err != nil {
+			internalError(w, err)
+			return
+		}
 		s.audit(r, uid, auditYowMember, "device="+strconv.FormatInt(id, 10))
+	}
+	// The scale recognises people by weight: a slot without one starts with the person's latest.
+	for i := range slots {
+		if slots[i].Reference != "" {
+			continue
+		}
+		kg, at, ok, err := yowReadings{s}.LatestWeight(ctx, slots[i].UserID)
+		if err != nil { // the next login tries again
+			log.Warn().Err(err).Int64("user", slots[i].UserID).Msg("could not read the latest weight of a person on a scale")
+		} else if ok {
+			slots[i].Reference = scalebackend.Reference(kg, at.Unix())
+		}
 	}
 	if err := s.yow.stores.ReplaceSlots(ctx, id, slots); err != nil {
 		internalError(w, err)
@@ -461,6 +524,11 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, admin mo
 	res := apiclient.YOWSlotsResult{Scale: &v, Message: "The people on the scale were saved."}
 	if len(add) > 0 {
 		res.Message += " " + strconv.Itoa(len(add)) + " of them were added as members of the scale."
+	}
+	for _, sl := range v.Slots {
+		if sl.Missing != "" {
+			res.Message += " Warning: " + sl.Name + " has no " + sl.Missing + ", so the scale cannot measure their body composition."
+		}
 	}
 	internalJSON(w, http.StatusOK, res)
 }

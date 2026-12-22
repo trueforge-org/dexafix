@@ -236,16 +236,17 @@ func TestRekeyReEncryptsTheSealedColumnsOfADomain(t *testing.T) {
 	}
 	s.Close()
 
+	// The start seals the plain row (under the current key); the rekey has the other 501 to do.
 	s = openFake(t, path, WithCipher(cipherWith(t, 2, 1)))
 	dry, err := s.Rekey(ctx, true)
-	if err != nil || dry.Domains != 502 || dry.Changed() < 502 {
+	if err != nil || dry.Domains != 501 || dry.Changed() < 501 {
 		t.Fatalf("dry run: %+v %v", dry, err)
 	}
 	if !strings.Contains(rawOf(t, s, 1), cipherWith(t, 1).current.id) {
 		t.Fatal("a dry run changed data")
 	}
 	done, err := s.Rekey(ctx, false)
-	if err != nil || done.Domains != 502 {
+	if err != nil || done.Domains != 501 {
 		t.Fatalf("rekey: %+v %v", done, err)
 	}
 	s.Close()
@@ -492,5 +493,41 @@ func TestStatusAndRollbackWorkWhenAParticularPartIsAlreadyGone(t *testing.T) {
 	}
 	if _, err := s.MigrationStatusAll(ctx); err == nil {
 		t.Fatal("a damaged main version table was not reported")
+	}
+}
+
+func TestADomainsSealedColumnsAreEncryptedWhenAKeyIsFirstSet(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "first.db")
+	s := openFake(t, path)
+	fakeRows(t, s, false, 501) // plain, more than one page
+	if err := s.ExecForTests(ctx, "INSERT INTO fake_items (id, owner, secret) VALUES (900, 'o', NULL), (901, 'o', '')"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s = openFake(t, path, WithCipher(cipherWith(t, 1)))
+	for _, id := range []int{1, 501} {
+		raw := rawOf(t, s, id)
+		if got, err := s.Sealer().Open(fmt.Sprintf("fake:%d", id), raw); err != nil || !strings.HasPrefix(raw, encV2) || got != "plain" {
+			t.Fatalf("row %d: %q %q %v", id, raw, got, err)
+		}
+	}
+	first := rawOf(t, s, 1)
+	if rawOf(t, s, 901) != "" {
+		t.Fatal("an empty value was sealed")
+	}
+	s.Close()
+	s = openFake(t, path, WithCipher(cipherWith(t, 1)))
+	if rawOf(t, s, 1) != first {
+		t.Fatal("sealed again at the next start")
+	}
+	s.Close()
+
+	// A failure stops the start.
+	_, err := Open(ctx, DriverSQLite, "file:"+path, fakeOptions(WithCipher(cipherWith(t, 1)),
+		WithSealedColumns("fake", SealedColumn{Table: "nowhere", Column: "c", Key: []string{"id"}, Context: fakeContext}))...)
+	if err == nil || !strings.Contains(err.Error(), "encrypt existing data: nowhere.c") {
+		t.Fatalf("got %v", err)
 	}
 }

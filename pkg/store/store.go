@@ -440,6 +440,7 @@ type Store interface {
 	ListUnattributedRefsForUser(ctx context.Context, userID int64) ([]models.UnattributedRef, error)
 	GetUnattributedRef(ctx context.Context, id int64) (models.UnattributedRef, error)
 	DeleteUnattributedRef(ctx context.Context, id int64) error
+	TrimUnattributedRefs(ctx context.Context, deviceID int64, keep int) error
 	PurgeUnattributedRefs(ctx context.Context, before time.Time) (int64, error)
 	// The relay: messages of a channel and direction, read after an id, deleted once delivered.
 	AppendRelayMessage(ctx context.Context, channel, direction, payload string) (int64, error)

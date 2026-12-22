@@ -255,15 +255,27 @@ type fakeFailures struct {
 func (f *fakeFailures) Blocked(_ context.Context, key string, max int) bool {
 	return f.blocked[key] || f.counts[key] >= max
 }
+func (f *fakeFailures) Attempt(_ context.Context, key string, max int) bool {
+	f.counts[key]++
+	return !f.blocked[key] && f.counts[key] <= max
+}
 func (f *fakeFailures) Fail(_ context.Context, key string) { f.counts[key]++ }
 func (f *fakeFailures) Reset(_ context.Context, key string) {
 	f.resets = append(f.resets, key)
 	delete(f.counts, key)
 }
 
-type fakeLimits struct{ deny bool }
+type fakeLimits struct {
+	deny bool
+	used int // what was taken and not given back
+}
 
-func (l *fakeLimits) Allow(context.Context, string, int, int, time.Duration) bool { return !l.deny }
+func (l *fakeLimits) Allow(_ context.Context, _ string, n, _ int, _ time.Duration) bool {
+	if !l.deny {
+		l.used += n
+	}
+	return !l.deny
+}
 
 type fakeAudit struct{ events []Event }
 

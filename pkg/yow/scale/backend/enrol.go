@@ -160,4 +160,4 @@ func checkOwner(m yowcommon.Model, firmware int, host string, transport *string)
 
 // NeedsCapture reports whether the model has to be captured from Withings before its first
 // session (a WBS06 replays captured settings).
-func NeedsCapture(m yowcommon.Model) bool { return m.ReplaysFixtures }
+func NeedsCapture(m yowcommon.Model) bool { return m.ReplaysFixtures || m.Name == "WBS04" }

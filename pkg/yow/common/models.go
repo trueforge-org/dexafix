@@ -67,6 +67,10 @@ type Model struct {
 	ReplaysFixtures bool
 	// Ind is the shape of "ind" in the session reply.
 	Ind Ind
+	// IndFM, IndTemp and IndWeight are what "ind" carries (fm, tmp and w) until settings are
+	// captured: YOW stores 3, 11 and 1 (ordinary features, Celsius, kilograms) when it enrols a
+	// Body+, and 0 for every other model. The mask a scale reports at login is not sent back.
+	IndFM, IndTemp, IndWeight int
 	// RosterFeatureMask is the "fm" of a local roster entry (3, or 131 on WBS04).
 	RosterFeatureMask int
 	// Rechargeable: a built-in battery.
@@ -99,13 +103,13 @@ var models = []Model{
 		TrailingNewline: true, ExportFormat: bleExport, NamePattern: "^Body Smart$",
 	},
 	{
-		Name: "WBS05", YOWKey: "WBS05", Label: "Body+ (WBS05)", Hash: SHA256, HashLength: 64, SendsHashMethod: true,
+		Name: "WBS05", YOWKey: "WBS05", IndFM: 3, IndTemp: 11, IndWeight: 1, Label: "Body+ (WBS05)", Hash: SHA256, HashLength: 64, SendsHashMethod: true,
 		Transport: BLE, HostnameLimit: 48, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3,
 		Bootloader: 6, EnrolledFirmware: []int{1651, 100}, OwnerFirmware: []int{100},
 		TrailingNewline: true, ExportFormat: bleExport, NamePattern: `^Body\+$`,
 	},
 	{
-		Name: "WBS05S", YOWKey: "WBS05S", Label: "Body+ (WBS05S)", Hash: SHA256, HashLength: 64, SendsHashMethod: true,
+		Name: "WBS05S", YOWKey: "WBS05S", IndFM: 3, IndTemp: 11, IndWeight: 1, Label: "Body+ (WBS05S)", Hash: SHA256, HashLength: 64, SendsHashMethod: true,
 		Transport: BLE, HostnameLimit: 48, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3,
 		Bootloader: 8, EnrolledFirmware: []int{171, 100}, OwnerFirmware: []int{100},
 		TrailingNewline: true, ExportFormat: bleExport, NamePattern: `^Body\+$`,

@@ -11,10 +11,12 @@ This page covers running the server side and managing the scales on the **Scales
 | Body Smart (WBS13) | HTTP or HTTPS | 100, 101, 102, 103 | not needed |
 | Body+ (WBS05) | HTTP or HTTPS | 1651, 100 | not needed |
 | Body+ (WBS05S) | HTTP or HTTPS | 171, 100 | not needed |
-| Body Cardio (WBS04) | HTTP or HTTPS | 2231, 100, 101, 102 | on request |
+| Body Cardio (WBS04) | HTTP or HTTPS | 2231, 100, 101, 102 | required |
 | Body (WBS06) | HTTP or HTTPS | 1181, 123 to 127 | required |
 | WS-30 (WBS03) | plain HTTP only | 921, 100, 101, 102 | not needed |
 | WS-50 (WBS02) | plain HTTP only | 1721, 1023 | on request |
+
+"Required" means that the scale's logins are refused until its settings are copied. **The copy is not part of this version**, so a WBS04 or WBS06 cannot sync yet. A WS-50 syncs, but is not sent the list of people until its settings are copied.
 
 A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.
 
@@ -63,7 +65,7 @@ All of these are on the **YOW scales** card of the Admin page and apply within 3
 | On | off | Accept scale traffic. While off, the scale route answers 404. |
 | Host name | empty | When set, the `Host` header of a scale request must match it. |
 | Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
-| Public origin | empty | The address scales are told to use, such as `https://yow.example.com`. |
+| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, for setting up a scale through the bridge. That comes in a later version: it is not used yet. |
 | Certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener. |
 
 ## Enrolling a scale by pasting its record {#yow-enrol}
@@ -80,19 +82,26 @@ The server checks the record as YOW does: the format matches the model, the adve
 
 A scale knows people by a **slot**: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people.
 
-On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log. To take someone off a slot, empty their user name; they stay a member.
+On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log and stored as a notice for that person (no page shows notices yet). To take someone off a slot, empty their user name; they stay a member.
+
+The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height and a birth date, and the page warns when one is missing.
+
+## Weigh-ins without an owner {#yow-unassigned}
+
+A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. **There is no page yet to see or claim unassigned weigh-ins**; that comes in a later version. They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, if you want to claim them later. A scale keeps at most 500.
 
 ## Disabling, recapturing and removing {#yow-manage}
 
 - **The scale may sync** off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.
 - **Recapture settings** marks the scale as waiting for a copy of its settings from Withings. A scale that needs one (the WBS06 always) is marked when it is enrolled. A capture can be asked for once in 10 minutes. The capture itself is done by a worker that is not part of this version, so the state stays `pending` for now.
-- **Remove this scale** (it asks for your password) deletes the scale, its slots and its sessions. The weigh-ins it uploaded stay with their owners.
+- **Remove this scale** (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.
 
 ## Security {#yow-security}
 
 - A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.
 - Enrolling and removing a scale need an administrator who passed the second step, and the password again.
-- Failed scale logins are counted and limited, and the answer for an unknown or disabled scale looks like a wrong hash.
+- Failed scale logins are counted over 5 minutes and limited, and the answer for an unknown or disabled scale looks like a wrong hash.
+- Scale requests are limited per scale address and share the load limit of the public API.
 - Enrolling, changing, recapturing, removing and the slots are written to the audit log (`yow.enroll`, `yow.scale_changed`, `yow.capture`, `yow.scale_deleted`, `yow.slots`, `yow.member_added`). The log never holds a secret.
 
 ## Troubleshooting {#yow-troubleshooting}
@@ -104,4 +113,5 @@ On the scale's card, fill one row per person: the user name, the slot number (le
 | "Invalid device capture time" | The record is dated in the future or is empty of a capture time. Export it again. |
 | The Admin page refuses the certificate | It must be ECDSA P-256 and small; run `dexafix tls-check` against the listener. |
 | A scale never shows **Last seen** | The scale cannot reach the listener on port 80 or 443, the **On** setting is off, or the host name differs from the one set. |
-| "A person on a slot must have accepted the scale first" | The person was invited but did not accept, or declined. Ask them to accept, or remove the invitation. |
+| "A person on a slot must have accepted the scale first" | The person has a pending or declined invitation. There is no page to accept one yet. |
+| A WBS04 or WBS06 always gets 503 | Its settings are not copied yet; see [Supported models](#yow-models). |

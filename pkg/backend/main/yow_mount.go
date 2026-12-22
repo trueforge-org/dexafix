@@ -22,11 +22,14 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/tlsutil"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	yowcommon "github.com/trueforge-org/dexafix/pkg/yow/common"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/yow/scale/api"
 	scalebackend "github.com/trueforge-org/dexafix/pkg/yow/scale/backend"
+	scaleproto "github.com/trueforge-org/dexafix/pkg/yow/scale/proto"
 	yowstore "github.com/trueforge-org/dexafix/pkg/yow/store"
 )
 
@@ -42,11 +45,18 @@ type yowStores struct {
 	yowstore.State
 }
 
+// The requests one scale address may make: a weigh-in is about nine.
+const (
+	yowScaleRate  = 10
+	yowScaleBurst = 60
+)
+
 // yowFeature is the YOW module inside the backend.
 type yowFeature struct {
 	stores yowStores
 	svc    *scalebackend.Service
 	quota  *windowQuota
+	rate   *edge.Limiter // requests per scale address
 }
 
 // WithYOW gives the backend the YOW tables: reg is the registry (SQL), state the one-time codes and
@@ -54,7 +64,7 @@ type yowFeature struct {
 // has no scale route.
 func WithYOW(reg yowstore.Registry, state yowstore.State) Option {
 	return func(s *Backend) {
-		s.yow = &yowFeature{stores: yowStores{reg, state}, quota: &windowQuota{counts: map[string]*windowCount{}}}
+		s.yow = &yowFeature{stores: yowStores{reg, state}, quota: &windowQuota{counts: map[string]*windowCount{}}, rate: &edge.Limiter{Rate: yowScaleRate, Burst: yowScaleBurst}}
 	}
 }
 
@@ -150,15 +160,30 @@ func (r yowReadings) Reconcile(ctx context.Context, userID int64, req bodyapi.Re
 	if err != nil {
 		return bodyapi.ImportResult{}, err
 	}
-	return r.s.body.Reconcile(ctx, u, req)
+	res, err := r.s.body.Reconcile(ctx, u, req)
+	return res, yowRejected(err)
+}
+
+// yowRejected marks a refusal of the content, which the scale module does not send again.
+func yowRejected(err error) error {
+	if errors.As(err, &bodyInvalid{}) {
+		return fmt.Errorf("%w: %w", scalebackend.ErrRejected, err)
+	}
+	return err
 }
 
 func (r yowReadings) Unattributed(ctx context.Context, deviceID int64, in bodyapi.UnattributedInput, candidates []int64) error {
 	id, err := r.s.body.c.AddUnattributed(ctx, scalebackend.DeviceRef(deviceID), in)
 	if err != nil {
-		return bodyErr(err)
+		return yowRejected(bodyErr(err))
 	}
-	return r.s.store.AddUnattributedRef(ctx, models.UnattributedRef{ID: id, DeviceID: deviceID, MeasuredAt: in.MeasuredAt, Candidates: candidates})
+	// A resend gets the id it got before, so the pointer may be there already.
+	err = r.s.store.AddUnattributedRef(ctx, models.UnattributedRef{ID: id, DeviceID: deviceID, MeasuredAt: in.MeasuredAt, Candidates: candidates})
+	if err != nil && !errors.Is(err, store.ErrExists) {
+		return err
+	}
+	// The body service keeps only the newest groups of a device; the pointers go with them.
+	return r.s.store.TrimUnattributedRefs(ctx, deviceID, store.MaxUnattributedPerScale)
 }
 
 func (r yowReadings) LatestWeight(ctx context.Context, userID int64) (float64, time.Time, bool, error) {
@@ -184,7 +209,10 @@ func (r yowReadings) LatestWeight(ctx context.Context, userID int64) (float64, t
 type yowFailures struct{ s *Backend }
 
 func (f yowFailures) Blocked(ctx context.Context, key string, max int) bool {
-	return f.s.limiter.Blocked(ctx, key, max)
+	return f.s.limiter.blockedWithin(ctx, key, max, scalebackend.FailureWindow)
+}
+func (f yowFailures) Attempt(ctx context.Context, key string, max int) bool {
+	return f.s.limiter.attemptWithin(ctx, key, max, scalebackend.FailureWindow)
 }
 func (f yowFailures) Fail(ctx context.Context, key string)  { f.s.limiter.Fail(ctx, key) }
 func (f yowFailures) Reset(ctx context.Context, key string) { f.s.limiter.Reset(ctx, key) }
@@ -227,11 +255,18 @@ func (q *windowQuota) Allow(_ context.Context, key string, n, max int, per time.
 		c = &windowCount{start: now}
 		q.counts[key] = c
 	}
-	if c.n+n > max {
+	if n > 0 && c.n+n > max {
 		return false
 	}
-	c.n += n
+	c.n = nonNegative(c.n + n)
 	return true
+}
+
+func nonNegative(n int) int {
+	if n < 0 {
+		return 0
+	}
+	return n
 }
 
 // ---- the gateway's endpoints ----
@@ -254,7 +289,26 @@ func (s *Backend) yowScale(w http.ResponseWriter, r *http.Request) {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid request")
 		return
 	}
-	internalJSON(w, http.StatusOK, s.yow.svc.Handle(r.Context(), in))
+	internalJSON(w, http.StatusOK, s.yowHandle(r.Context(), in))
+}
+
+// yowHandle admits a scale request as outside traffic (design P7): a rate per scale address, not per
+// gateway, and a place in the budget the public API has, which is at most half of the database
+// connections. A refusal is an answer for the scale, which tries again later.
+func (s *Backend) yowHandle(ctx context.Context, in scaleapi.ScaleCallRequest) scaleapi.ScaleCallResponse {
+	refused := func(status int, text string) scaleapi.ScaleCallResponse {
+		rep := scaleproto.BareErrorReply(yowcommon.Model{}, status, text)
+		return scaleapi.ScaleCallResponse{Status: rep.Status, Body: rep.Body}
+	}
+	if !s.yow.rate.Allow(scalebackend.AddrKey(in.ClientAddr)) {
+		return refused(http.StatusTooManyRequests, "too many requests")
+	}
+	release, ok := s.publicGate().Acquire(ctx)
+	if !ok {
+		return refused(http.StatusServiceUnavailable, "service unavailable")
+	}
+	defer release()
+	return s.yow.svc.Handle(ctx, in)
 }
 
 func (s *Backend) yowConfig(w http.ResponseWriter, r *http.Request) {

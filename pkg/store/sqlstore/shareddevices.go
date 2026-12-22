@@ -435,6 +435,15 @@ func (s *Store) DeleteUnattributedRef(ctx context.Context, id int64) error {
 	return affected(s.db.NewDelete().Model((*unattributedRefRow)(nil)).Where("id = ?", id).Exec(ctx))
 }
 
+// TrimUnattributedRefs keeps the newest keep pointers of a device (by id, as the body service keeps
+// its groups) and deletes the others.
+func (s *Store) TrimUnattributedRefs(ctx context.Context, deviceID int64, keep int) error {
+	// The subquery is NULL, and so nothing is deleted, while there are no more than keep.
+	_, err := s.db.ExecContext(ctx, `DELETE FROM unattributed_refs WHERE device_id = ? AND id <= (
+		SELECT id FROM unattributed_refs WHERE device_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`, deviceID, deviceID, keep)
+	return err
+}
+
 // PurgeUnattributedRefs deletes the pointers created before the cutoff and returns how many.
 func (s *Store) PurgeUnattributedRefs(ctx context.Context, before time.Time) (int64, error) {
 	return purged(s.db.NewDelete().Model((*unattributedRefRow)(nil)).Where("created_at < ?", before.UTC()).Exec(ctx))

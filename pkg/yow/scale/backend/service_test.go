@@ -223,7 +223,7 @@ func TestEveryFailedLoginLooksTheSameAndCounts(t *testing.T) {
 	if got := r.fl.counts["yow:pair:k:"+macKey+"|203.0.113.9"]; got != 4 {
 		t.Fatalf("pair failures %d", got)
 	}
-	if got := r.fl.counts["yow:addr:k:203.0.113.9"]; got != 3 {
+	if got := r.fl.counts["yow:addr:k:203.0.113.9"]; got != 7 {
 		t.Fatalf("address failures %d", got)
 	}
 	failed := 0
@@ -258,11 +258,10 @@ func TestADisabledOrMissingDeviceOrModelIsRefusedLikeAWrongHash(t *testing.T) {
 	}
 }
 
-func TestALockedOutPairMACOrAddressCannotLogInEvenWithTheRightHash(t *testing.T) {
+func TestALockedOutPairOrMACCannotLogInEvenWithTheRightHash(t *testing.T) {
 	for name, key := range map[string]string{
 		"pair": "yow:pair:k:" + macKey + "|203.0.113.9",
 		"mac":  "yow:mac:k:" + macKey,
-		"addr": "yow:addr:k:203.0.113.9",
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
@@ -434,7 +433,7 @@ func TestTheOtherCallsOfASession(t *testing.T) {
 	if got := call("/session", "action", "delete"); got != 200 {
 		t.Fatalf("delete: %d", got)
 	}
-	if _, ok := r.st.sessions["h:abc"]; ok {
+	if r.st.sessions["h:abc"].AddrKey != closedSession {
 		t.Fatal("the session is gone")
 	}
 	id = r.session("abc")
@@ -527,7 +526,7 @@ func TestAddrKey(t *testing.T) {
 		"nonsense":         "unknown",
 		"":                 "unknown",
 	} {
-		if got := addrKey(in); got != want {
+		if got := AddrKey(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}

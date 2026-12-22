@@ -34,7 +34,7 @@
 <td>Body Cardio (WBS04)</td>
 <td>HTTP or HTTPS</td>
 <td>2231, 100, 101, 102</td>
-<td>on request</td>
+<td>required</td>
 </tr>
 <tr>
 <td>Body (WBS06)</td>
@@ -56,6 +56,7 @@
 </tr>
 </tbody>
 </table></div>
+<p>&quot;Required&quot; means that the scale's logins are refused until its settings are copied. <strong>The copy is not part of this version</strong>, so a WBS04 or WBS06 cannot sync yet. A WS-50 syncs, but is not sent the list of people until its settings are copied.</p>
 <p>A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.</p>
 <h2 id="yow-listeners">Listeners</h2>
 <p>The scales talk to <code>dexafix serve yow</code>, a small process without a database that passes their requests to the api (or, in the single process <code>dexafix serve</code>, the same listeners are part of it). It has two listeners, both off until you give an address:</p>
@@ -111,7 +112,7 @@ result:          ok
 <tr>
 <td>Public origin</td>
 <td>empty</td>
-<td>The address scales are told to use, such as <code>https://yow.example.com</code>.</td>
+<td>The address of the YOW listener, such as <code>https://yow.example.com</code>, for setting up a scale through the bridge. That comes in a later version: it is not used yet.</td>
 </tr>
 <tr>
 <td>Certificate and key</td>
@@ -130,18 +131,22 @@ result:          ok
 <p>The server checks the record as YOW does: the format matches the model, the advertised name matches the model, the MAC address is valid, the secret is 16 hex digits, the versions are the ones reviewed for the model, and the host the scale was told to use is a valid host name. The secret is sealed in the database and never shown again. Enrolling a scale that is already known (same MAC address) replaces its secret and versions and keeps its label, time zone and people.</p>
 <h2 id="yow-slots">Putting people on a scale</h2>
 <p>A scale knows people by a <strong>slot</strong>: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people.</p>
-<p>On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as <code>2,1,3</code> (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log. To take someone off a slot, empty their user name; they stay a member.</p>
+<p>On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as <code>2,1,3</code> (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log and stored as a notice for that person (no page shows notices yet). To take someone off a slot, empty their user name; they stay a member.</p>
+<p>The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height and a birth date, and the page warns when one is missing.</p>
+<h2 id="yow-unassigned">Weigh-ins without an owner</h2>
+<p>A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as <strong>unassigned</strong>. <strong>There is no page yet to see or claim unassigned weigh-ins</strong>; that comes in a later version. They are deleted after 30 days, or as set in <strong>Keep unassigned weigh-ins for (days)</strong> on the <a href="/docs/admin/the-admin-page">Admin page</a>; raise it, or set 0 to keep them, if you want to claim them later. A scale keeps at most 500.</p>
 <h2 id="yow-manage">Disabling, recapturing and removing</h2>
 <ul>
 <li><strong>The scale may sync</strong> off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.</li>
 <li><strong>Recapture settings</strong> marks the scale as waiting for a copy of its settings from Withings. A scale that needs one (the WBS06 always) is marked when it is enrolled. A capture can be asked for once in 10 minutes. The capture itself is done by a worker that is not part of this version, so the state stays <code>pending</code> for now.</li>
-<li><strong>Remove this scale</strong> (it asks for your password) deletes the scale, its slots and its sessions. The weigh-ins it uploaded stay with their owners.</li>
+<li><strong>Remove this scale</strong> (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.</li>
 </ul>
 <h2 id="yow-security">Security</h2>
 <ul>
 <li>A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.</li>
 <li>Enrolling and removing a scale need an administrator who passed the second step, and the password again.</li>
-<li>Failed scale logins are counted and limited, and the answer for an unknown or disabled scale looks like a wrong hash.</li>
+<li>Failed scale logins are counted over 5 minutes and limited, and the answer for an unknown or disabled scale looks like a wrong hash.</li>
+<li>Scale requests are limited per scale address and share the load limit of the public API.</li>
 <li>Enrolling, changing, recapturing, removing and the slots are written to the audit log (<code>yow.enroll</code>, <code>yow.scale_changed</code>, <code>yow.capture</code>, <code>yow.scale_deleted</code>, <code>yow.slots</code>, <code>yow.member_added</code>). The log never holds a secret.</li>
 </ul>
 <h2 id="yow-troubleshooting">Troubleshooting</h2>
@@ -175,7 +180,11 @@ result:          ok
 </tr>
 <tr>
 <td>&quot;A person on a slot must have accepted the scale first&quot;</td>
-<td>The person was invited but did not accept, or declined. Ask them to accept, or remove the invitation.</td>
+<td>The person has a pending or declined invitation. There is no page to accept one yet.</td>
+</tr>
+<tr>
+<td>A WBS04 or WBS06 always gets 503</td>
+<td>Its settings are not copied yet; see <a href="#yow-models">Supported models</a>.</td>
 </tr>
 </tbody>
 </table></div>

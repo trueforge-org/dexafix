@@ -10,6 +10,7 @@ CREATE INDEX idx_measurements_device_time ON measurements(device_ref, measured_a
 CREATE TABLE unattributed_readings (
   id BIGSERIAL PRIMARY KEY,
   scale_ref TEXT NOT NULL,
+  external_id TEXT,
   measured_at TIMESTAMPTZ NOT NULL,
   untrusted_time BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL,
@@ -17,6 +18,7 @@ CREATE TABLE unattributed_readings (
   data TEXT NOT NULL
 );
 CREATE INDEX idx_unattributed_scale_time ON unattributed_readings(scale_ref, measured_at);
+CREATE UNIQUE INDEX idx_unattributed_scale_external ON unattributed_readings(scale_ref, external_id);
 
 -- +goose Down
 DROP TABLE unattributed_readings;

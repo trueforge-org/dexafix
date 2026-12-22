@@ -26,12 +26,17 @@ const (
 	OncePerAddr    = 32
 	PairMax        = 10  // failed logins of one (MAC, address) pair
 	MACMax         = 100 // failed logins of one known scale from every address
-	AddrMax        = 30  // failed logins of one address (the only count for an unknown MAC)
+	AddrMax        = 30  // failed logins of one address (any MAC) after which it no longer adds to a scale's count
 	GroupsPerDay   = 200
 	RosterCacheTTL = 60 * time.Second
-	dummySecret    = "0123456789abcdef"
-	textUnavail    = "service unavailable"
-	textQuota      = "upload quota reached"
+	// FailureWindow is how long a failed login counts (YOW's 300 seconds).
+	FailureWindow = 5 * time.Minute
+	// closedSession marks a session that was deleted: it opens nothing, and a second delete is
+	// answered like the first. No client address has this key.
+	closedSession = "closed"
+	dummySecret   = "0123456789abcdef"
+	textUnavail   = "service unavailable"
+	textQuota     = "upload quota reached"
 )
 
 // The audit actions of the service.
@@ -128,8 +133,8 @@ func (c *call) unavail(err error, m yowcommon.Model) scaleapi.ScaleCallResponse 
 	return fail(m, 503, textUnavail)
 }
 
-// addrKey is the key of a client address for the counters and the limit: an IPv6 address by its /64.
-func addrKey(addr string) string {
+// AddrKey is the key of a client address for the counters and the limit: an IPv6 address by its /64.
+func AddrKey(addr string) string {
 	a, err := netip.ParseAddr(strings.TrimSpace(addr))
 	if err != nil {
 		return "unknown"
@@ -146,11 +151,11 @@ func addrKey(addr string) string {
 //
 // yow:mirror server/ts/scale_api.ts#handleScaleRequest
 func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) scaleapi.ScaleCallResponse {
-	c := &call{s: s, ctx: ctx, now: s.c.Clock(), addr: addrKey(req.ClientAddr), req: req}
+	c := &call{s: s, ctx: ctx, now: s.c.Clock(), addr: AddrKey(req.ClientAddr), req: req}
 	none := yowcommon.Model{}
 	form, err := scaleproto.ParseForm(req.Query, req.Form)
 	if err != nil {
-		return fail(none, 413, scaleproto.TextBodyTooLarge)
+		return answer(none, scaleproto.BareErrorReply(none, 413, scaleproto.TextBodyTooLarge))
 	}
 	endpoint, ok := scaleproto.Route("POST", req.Path)
 	if !ok {
@@ -168,13 +173,13 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 	case scaleproto.CallNewSession:
 		return c.newSession(form)
 	}
-	sc, rep := c.requireSession(form)
+	sc, rep := c.requireSession(form, kind == scaleproto.CallDeleteSession)
 	if rep != nil {
 		return *rep
 	}
 	switch kind {
 	case scaleproto.CallDeleteSession:
-		if err := s.c.Store.DeleteSession(ctx, s.c.HashToken(form.Get("sessionid"))); err != nil {
+		if err := c.closeSession(sc, s.c.HashToken(form.Get("sessionid"))); err != nil {
 			return c.unavail(err, sc.model)
 		}
 		return answer(sc.model, scaleproto.DeleteReply(sc.model))
@@ -201,6 +206,22 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 	return answer(sc.model, scaleproto.QueryReply(sc.model, endpoint, form))
 }
 
+// closeSession ends a session and leaves a mark until it would have expired, so that a second
+// delete answers status 0 as YOW does.
+//
+// yow:mirror server/ts/scale_api.ts#deleteSession
+func (c *call) closeSession(sc *sessionCtx, hash string) error {
+	if sc.session.AddrKey == closedSession {
+		return nil
+	}
+	if err := c.s.c.Store.DeleteSession(c.ctx, hash); err != nil {
+		return err
+	}
+	mark := sc.session
+	mark.AddrKey = closedSession
+	return c.s.c.Store.CreateSession(c.ctx, mark, c.now)
+}
+
 // once issues a one-time code (design 6.1).
 func (c *call) once() scaleapi.ScaleCallResponse {
 	none := yowcommon.Model{}
@@ -211,7 +232,7 @@ func (c *call) once() scaleapi.ScaleCallResponse {
 	err = c.s.c.Store.IssueCode(c.ctx, c.addr, code, c.now, CodeTTL, OncePerAddr)
 	switch {
 	case errors.Is(err, yowstore.ErrTooManyCodes):
-		return fail(none, 429, scaleproto.TextTooManyCodes)
+		return answer(none, scaleproto.BareErrorReply(none, 429, scaleproto.TextTooManyCodes))
 	case err != nil:
 		return c.unavail(err, none)
 	}
@@ -220,7 +241,10 @@ func (c *call) once() scaleapi.ScaleCallResponse {
 
 // captured is the settings copied from Withings (yow_scales.captured).
 type captured struct {
-	Ind     *struct{ STP, FM, WS, TMP, W *int64 }
+	Ind *struct{ STP, FM, WS, TMP, W *int64 }
+	// Roster is the list of people copied from Withings: without it, a model that does not build
+	// its own roster is sent none.
+	Roster  json.RawMessage
 	Screen  json.RawMessage
 	Summary json.RawMessage
 }
@@ -239,6 +263,7 @@ type sessionCtx struct {
 	dev      Device
 	model    yowcommon.Model
 	captured captured
+	session  yowstore.Session
 }
 
 // dummyModel is the model an unknown scale is checked as: SHA-256 when the form carries a
@@ -297,9 +322,10 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		}
 	}
 	pair, byMAC, byAddr := c.failureKeys(mac)
-	blockedPair := s.c.Failures.Blocked(ctx, pair, PairMax)
-	blockedMAC := s.c.Failures.Blocked(ctx, byMAC, MACMax)
-	blockedAddr := s.c.Failures.Blocked(ctx, byAddr, AddrMax)
+	// The attempt is counted before it is checked, so that parallel ones cannot all pass the cap. A
+	// pair or a scale that is already locked out counts nothing more, so the lock ends.
+	allowed := known && !s.c.Failures.Blocked(ctx, pair, PairMax) && !s.c.Failures.Blocked(ctx, byMAC, MACMax) &&
+		s.c.Failures.Attempt(ctx, pair, PairMax)
 	codes, err := s.c.Store.LiveCodes(ctx, c.now, CodeTTL)
 	if err != nil {
 		return c.unavail(err, yowcommon.Model{})
@@ -318,7 +344,7 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		}
 	}
 	once, matched := s.c.Verify(checked, f, secret, texts)
-	if matched && known && !blockedPair && !blockedMAC && !blockedAddr {
+	if matched && allowed {
 		matched = false
 		for _, code := range codes {
 			if code.Code != once {
@@ -338,12 +364,16 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		matched = false
 	}
 	if !matched {
+		// Every failure counts for the address. Only one of a known scale whose pair was not locked
+		// counts for the scale, and not from an address that keeps failing: so neither a locked pair
+		// nor guessing at made-up scales from one address locks a scale out of every address.
+		noisy := s.c.Failures.Blocked(ctx, byAddr, AddrMax)
+		s.c.Failures.Fail(ctx, byAddr)
 		if known {
-			s.c.Failures.Fail(ctx, pair)
-			s.c.Failures.Fail(ctx, byMAC)
+			if allowed && !noisy {
+				s.c.Failures.Fail(ctx, byMAC)
+			}
 			s.c.Audit.Record(ctx, Event{Action: AuditLoginFailed, DeviceID: dev.ID, Addr: c.req.ClientAddr})
-		} else {
-			s.c.Failures.Fail(ctx, byAddr)
 		}
 		return fail(yowcommon.Model{}, 403, scaleproto.TextAuthFailed)
 	}
@@ -358,12 +388,12 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		return fail(model, 503, scaleproto.TextNotConfigured)
 	}
 	if rep, refused := scaleproto.SessionRefusal(model, scaleproto.SessionState{
-		SettingsReady: sc.Captured != "" || !model.ReplaysFixtures, HasScreenFixture: len(capt.Screen) > 0, HasSummaryFixture: len(capt.Summary) > 0,
+		SettingsReady: sc.Captured != "" || model.LocalRoster, HasScreenFixture: len(capt.Screen) > 0, HasSummaryFixture: len(capt.Summary) > 0,
 	}); refused {
 		return answer(model, rep)
 	}
 	in := scaleproto.SessionInput{UTC: c.now.Unix()}
-	if model.SendsRoster(len(users) > 0) {
+	if model.SendsRoster(len(capt.Roster) > 0 && len(users) > 0) {
 		in.Users = users
 	}
 	if model.SendsTimeZone(dev.TimeZone != "") {
@@ -377,7 +407,7 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		}
 		in.CTP = &ctp
 	}
-	in.FeatureMask, _ = scaleproto.ReportedInt(f.Get("feature_mask"))
+	in.FeatureMask, in.TempCode, in.WeightCode = int64(model.IndFM), int64(model.IndTemp), int64(model.IndWeight)
 	if capt.Ind != nil {
 		pick := func(dst *int64, v *int64) {
 			if v != nil {
@@ -414,7 +444,7 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 // requireSession checks the session of a call that follows the login; a failure is the reply to send.
 //
 // yow:mirror server/ts/scale_api.ts#requireDeviceSession
-func (c *call) requireSession(f scaleproto.Form) (*sessionCtx, *scaleapi.ScaleCallResponse) {
+func (c *call) requireSession(f scaleproto.Form, closedToo bool) (*sessionCtx, *scaleapi.ScaleCallResponse) {
 	none := yowcommon.Model{}
 	deny := func(r scaleapi.ScaleCallResponse) (*sessionCtx, *scaleapi.ScaleCallResponse) { return nil, &r }
 	id := f.Get("sessionid")
@@ -428,7 +458,7 @@ func (c *call) requireSession(f scaleproto.Form) (*sessionCtx, *scaleapi.ScaleCa
 	if err != nil {
 		return deny(c.unavail(err, none))
 	}
-	if sess.AddrKey != "" && sess.AddrKey != c.addr {
+	if sess.AddrKey != "" && sess.AddrKey != c.addr && !(closedToo && sess.AddrKey == closedSession) {
 		return deny(fail(none, 403, scaleproto.TextInvalidSession))
 	}
 	sc, err := c.s.c.Store.ScaleByDevice(c.ctx, sess.DeviceID)
@@ -449,5 +479,5 @@ func (c *call) requireSession(f scaleproto.Form) (*sessionCtx, *scaleapi.ScaleCa
 	if !ok || !dev.Enabled {
 		return deny(fail(none, 403, scaleproto.TextInvalidSession))
 	}
-	return &sessionCtx{scale: sc, dev: dev, model: model, captured: parseCaptured(sc.Captured)}, nil
+	return &sessionCtx{scale: sc, dev: dev, model: model, captured: parseCaptured(sc.Captured), session: sess}, nil
 }

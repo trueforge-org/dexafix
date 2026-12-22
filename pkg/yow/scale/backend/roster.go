@@ -63,6 +63,9 @@ func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) ([
 			ID: int64(a.slot.YOWUserID), ShortName: a.slot.ShortName, Name: a.member.Name, HeightCM: a.member.HeightCM,
 			Sex: a.member.Sex, Birth: a.member.Birth, CS: a.slot.Screens,
 		}
+		if a.slot.Reference == "" { // a slot that was saved before the person had a weight
+			a.slot.Reference = s.learnReference(ctx, dev.ID, a.slot.YOWUserID, a.member.UserID)
+		}
 		var ref reference
 		if a.slot.Reference != "" && json.Unmarshal([]byte(a.slot.Reference), &ref) == nil && ref.KG > 0 {
 			u.ReferenceKg, u.ReferenceAt, u.CreatedAt = ref.KG, ref.At, dev.CreatedAt.Unix() // no time: the device is the best guess
@@ -93,16 +96,34 @@ func (s *Service) rosterEntries(ctx context.Context, sc *sessionCtx, now time.Ti
 	return out, nil
 }
 
+// Reference is the value of yow_slots.reference for a weight and when it was measured (0: typed in,
+// so that any reading replaces it).
+func Reference(kg float64, at int64) string {
+	b, _ := json.Marshal(reference{KG: kg, At: at}) // two numbers always marshal
+	return string(b)
+}
+
 // RefreshReference recomputes the recognition weight of a member from the body service's latest
 // trusted weight, after readings were added, claimed or moved (design 6.5). Failures are only
 // logged: the login keeps working with the old value.
+//
+// yow:mirror server/ts/recognition.ts#refreshRecognitionWeight
 func (s *Service) RefreshReference(ctx context.Context, deviceID int64, yowUserID int, userID int64) {
-	kg, at, ok, err := s.c.Readings.LatestWeight(ctx, userID)
-	if err != nil || !ok {
-		return
-	}
-	b, _ := json.Marshal(reference{KG: kg, At: at.Unix()}) // two numbers always marshal
-	if err := s.c.Store.UpdateReference(ctx, deviceID, yowUserID, string(b)); err == nil {
+	if s.learnReference(ctx, deviceID, yowUserID, userID) != "" {
 		s.InvalidateRoster(deviceID)
 	}
+}
+
+// learnReference stores the member's latest weight in their slot and returns it, or "" when there is
+// none or it could not be read or stored.
+func (s *Service) learnReference(ctx context.Context, deviceID int64, yowUserID int, userID int64) string {
+	kg, at, ok, err := s.c.Readings.LatestWeight(ctx, userID)
+	if err != nil || !ok {
+		return ""
+	}
+	v := Reference(kg, at.Unix())
+	if err := s.c.Store.UpdateReference(ctx, deviceID, yowUserID, v); err != nil {
+		return ""
+	}
+	return v
 }

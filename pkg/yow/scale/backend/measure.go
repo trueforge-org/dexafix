@@ -1,6 +1,8 @@
 package scalebackend
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -14,6 +16,9 @@ import (
 	scaleproto "github.com/trueforge-org/dexafix/pkg/yow/scale/proto"
 )
 
+// minWeightKg is the smallest weight the body service takes.
+const minWeightKg = 0.1
+
 // DeviceRef is the reference a device's readings carry in the body service ("device:<id>").
 func DeviceRef(deviceID int64) string { return "device:" + strconv.FormatInt(deviceID, 10) }
 
@@ -25,33 +30,45 @@ type groupOut struct {
 }
 
 // convert maps a group (design 6.4, "Mapping each group").
-func convert(sc *sessionCtx, g scaleproto.Group) (groupOut, error) {
+// What the body service would refuse is left out here (the raw group keeps it): a refusal would make
+// the scale send the whole upload forever. ok is false for a group with nothing left to store.
+func convert(sc *sessionCtx, g scaleproto.Group) (out groupOut, ok bool, err error) {
 	id, err := scaleproto.ExternalID(sc.dev.ID, g.MeasTime, g.Types())
-	if err != nil {
-		return groupOut{}, err
+	if err != nil { // too many different types for an external id (at most 128 characters)
+		return groupOut{}, false, nil
 	}
 	at := time.Unix(g.MeasTime, 0).UTC()
 	ref := &models.DeviceRef{ID: sc.scale.MAC, Model: sc.model.Name}
 	values := map[string]float64{}
 	meta := map[string]models.ValueMeta{}
 	var r models.ScaleReading
-	hasWeight := g.Weight != nil
+	hasWeight, dropped := false, false
 	for _, m := range g.Measures {
 		if !yowcommon.HasValue(m.Type, m.Value) {
 			continue
 		}
 		v, err := yowcommon.MetricValue(m.Value, m.Unit)
 		if err != nil {
-			return groupOut{}, err
+			return groupOut{}, false, err
 		}
 		key, _ := models.MeasureKey(m.Type, m.Position) // a type of 1 to 65535 always has a key
+		if !models.ValidMeasureValue(key, v) || (m.Type == 1 && v < minWeightKg) {
+			dropped = true
+			continue
+		}
 		values[key] = v
 		if g.Algo != nil || m.Position != nil {
 			meta[key] = models.ValueMeta{Algo: g.Algo, Position: m.Position}
 		}
-		if hasWeight {
-			setReading(&r, m.Type, v)
-		}
+		setReading(&r, m.Type, v)
+		hasWeight = hasWeight || m.Type == 1
+	}
+	if dropped && len(values) == 0 {
+		return groupOut{}, false, nil
+	}
+	raw := g.Raw
+	if len(raw) > models.MaxMeasurementRaw {
+		raw = nil
 	}
 	method := models.MethodDevice
 	var reading *models.ScaleReading
@@ -69,8 +86,8 @@ func convert(sc *sessionCtx, g scaleproto.Group) (groupOut, error) {
 	}
 	return groupOut{group: g, reading: reading, meas: models.Measurement{
 		MeasuredAt: at, Source: models.SourceYOW, Method: method, ExternalID: id, Values: values, Meta: meta,
-		Device: ref, Raw: g.Raw,
-	}}, nil
+		Device: ref, Raw: raw,
+	}}, true, nil
 }
 
 // setReading puts a value of a weigh-in into the field of the scale reading it belongs to.
@@ -125,9 +142,15 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 	if batch.MAC != sc.scale.MAC {
 		return fail(m, 403, scaleproto.TextInvalidSession)
 	}
-	if !s.c.Limits.Allow(ctx, "yow:groups:"+strconv.FormatInt(sc.dev.ID, 10), len(batch.Groups), GroupsPerDay, 24*time.Hour) {
+	quota := "yow:groups:" + strconv.FormatInt(sc.dev.ID, 10)
+	if !s.c.Limits.Allow(ctx, quota, len(batch.Groups), GroupsPerDay, 24*time.Hour) {
 		return fail(m, 429, textQuota)
 	}
+	// Only what gets stored counts against the quota: a failed upload is sent again.
+	saved := 0
+	defer func() {
+		s.c.Limits.Allow(context.WithoutCancel(ctx), quota, saved-len(batch.Groups), GroupsPerDay, 24*time.Hour)
+	}()
 	// The body service must be there before anything is stored, so that the scale keeps the reading
 	// and sends it again (design 19).
 	if err := s.c.Readings.Healthy(ctx); err != nil {
@@ -167,9 +190,13 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 		ub.index = map[string]int{}
 	}
 	for _, g := range batch.Groups {
-		out, err := convert(sc, g)
+		out, ok, err := convert(sc, g)
 		if err != nil {
 			return fail(m, 400, scaleproto.TextInvalidMeasure)
+		}
+		if !ok {
+			log.Warn().Int64("device", sc.dev.ID).Msg("a group of a scale holds nothing that can be stored: left out")
+			continue
 		}
 		switch {
 		case owner == nil:
@@ -185,28 +212,23 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 			ub.outs = append(ub.outs, out)
 		}
 	}
-	stored := 0
+	stored, unassigned := 0, 0
 	if owner != nil && len(ub.outs) > 0 {
-		for _, o := range ub.outs {
-			if o.reading != nil {
-				ub.req.Fetched = append(ub.req.Fetched, *o.reading)
-			}
-			ub.req.Measurements = append(ub.req.Measurements, o.meas)
-		}
-		res, err := s.c.Readings.Reconcile(ctx, owner.member.UserID, ub.req)
+		done, res, err := s.reconcile(ctx, owner.member.UserID, ub)
 		if err != nil {
 			return c.unavail(err, m)
 		}
-		stored = len(ub.outs)
+		stored, saved = len(done), len(done)
 		skipped := map[string]bool{}
 		for _, d := range res.SkippedDays {
 			skipped[d] = true
 		}
 		loc := userLocation(owner.member.Timezone)
-		for _, o := range ub.outs {
+		for _, o := range done {
 			if o.reading != nil && skipped[o.reading.MeasuredAt.In(loc).Format("2006-01-02")] {
 				pend = append(pend, pending{o, ReasonDayTaken, candidates})
 				stored--
+				saved--
 			}
 		}
 		if res.Imported+res.Updated > 0 {
@@ -214,16 +236,58 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 		}
 	}
 	for _, p := range pend {
-		if err := s.c.Readings.Unattributed(ctx, sc.dev.ID, unattributedInput(p), p.candidates); err != nil {
+		err := s.c.Readings.Unattributed(ctx, sc.dev.ID, unattributedInput(p), p.candidates)
+		if errors.Is(err, ErrRejected) {
+			log.Warn().Err(err).Int64("device", sc.dev.ID).Msg("a group of a scale was refused: left out")
+			continue
+		}
+		if err != nil {
 			return c.unavail(err, m)
 		}
+		unassigned++
+		saved++
 	}
 	if err := s.c.Members.Touch(ctx, sc.dev.ID, nil, c.now); err != nil {
 		log.Warn().Err(err).Int64("device", sc.dev.ID).Msg("could not record that a scale was heard from")
 	}
 	s.c.Audit.Record(ctx, Event{Action: AuditUpload, DeviceID: sc.dev.ID, Addr: c.req.ClientAddr,
-		Detail: fmt.Sprintf("groups=%d stored=%d unassigned=%d", len(batch.Groups), stored, len(pend))})
+		Detail: fmt.Sprintf("groups=%d stored=%d unassigned=%d", len(batch.Groups), stored, unassigned)})
 	return answer(m, scaleproto.MeasureReply(m, c.now.Unix()))
+}
+
+// reconcile stores the groups of one user and returns those that were taken. When the body service
+// refuses the content, they are tried one by one, so that one bad group does not lose the others.
+func (s *Service) reconcile(ctx context.Context, userID int64, ub *userBatch) (done []groupOut, res bodyapi.ImportResult, err error) {
+	send := func(outs []groupOut) (bodyapi.ImportResult, error) {
+		req := ub.req
+		for _, o := range outs {
+			if o.reading != nil {
+				req.Fetched = append(req.Fetched, *o.reading)
+			}
+			req.Measurements = append(req.Measurements, o.meas)
+		}
+		return s.c.Readings.Reconcile(ctx, userID, req)
+	}
+	res, err = send(ub.outs)
+	if !errors.Is(err, ErrRejected) {
+		return ub.outs, res, err
+	}
+	res = bodyapi.ImportResult{}
+	for _, o := range ub.outs {
+		one, err := send([]groupOut{o})
+		if errors.Is(err, ErrRejected) {
+			log.Warn().Err(err).Msg("a group of a scale was refused: left out")
+			continue
+		}
+		if err != nil {
+			return nil, res, err
+		}
+		done = append(done, o)
+		res.Imported += one.Imported
+		res.Updated += one.Updated
+		res.SkippedDays = append(res.SkippedDays, one.SkippedDays...)
+	}
+	return done, res, nil
 }
 
 func unattributedInput(p pending) bodyapi.UnattributedInput {

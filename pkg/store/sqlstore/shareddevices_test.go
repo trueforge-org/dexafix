@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -523,6 +524,9 @@ func TestAPointerThatCannotBeReadIsAnErrorEverywhereItIsRead(t *testing.T) {
 func TestDeletingAUserWhoseCandidatesCannotBeRewrittenFailsAndKeepsTheUser(t *testing.T) {
 	f := newDeviceFixture(t)
 	s, ctx := f.s, f.ctx
+	if os.Getenv("DEXAFIX_TEST_POSTGRES_DSN") != "" {
+		t.Skip("the trigger is SQLite syntax; the code path does not depend on the dialect")
+	}
 	if err := s.AddUnattributedRef(ctx, models.UnattributedRef{ID: 1, DeviceID: f.deviceID, MeasuredAt: time.Now(), Candidates: []int64{f.aID}}); err != nil {
 		t.Fatal(err)
 	}

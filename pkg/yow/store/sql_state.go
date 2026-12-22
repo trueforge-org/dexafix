@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect"
 )
 
 type codeRow struct {
@@ -27,11 +28,22 @@ type sessionRow struct {
 func (s *SQL) IssueCode(ctx context.Context, addrKey, code string, now time.Time, ttl time.Duration, perAddr int) error {
 	cutoff := utc(now.Add(-ttl))
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The caps are counted and then filled, so issuing is serialised: SQLite has one writer (the
+		// delete below takes it first), PostgreSQL needs the table lock. Readers are not blocked.
+		if tx.Dialect().Name() == dialect.PG {
+			if _, err := tx.ExecContext(ctx, "LOCK TABLE yow_login_codes IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+				return err
+			}
+		}
+		// Expired codes go here, so that the table never holds more than the live ones.
+		if _, err := tx.NewDelete().Model((*codeRow)(nil)).Where("issued_at <= ?", cutoff).Exec(ctx); err != nil {
+			return err
+		}
 		var n struct{ Dup, Mine, Total int64 }
 		if err := tx.NewSelect().Model((*codeRow)(nil)).
 			ColumnExpr("COALESCE(SUM(CASE WHEN code = ? THEN 1 ELSE 0 END), 0) AS dup", code).
-			ColumnExpr("COALESCE(SUM(CASE WHEN addr_key = ? AND issued_at > ? THEN 1 ELSE 0 END), 0) AS mine", addrKey, cutoff).
-			ColumnExpr("COALESCE(SUM(CASE WHEN issued_at > ? THEN 1 ELSE 0 END), 0) AS total", cutoff).Scan(ctx, &n); err != nil {
+			ColumnExpr("COALESCE(SUM(CASE WHEN addr_key = ? THEN 1 ELSE 0 END), 0) AS mine", addrKey).
+			ColumnExpr("COUNT(*) AS total").Scan(ctx, &n); err != nil {
 			return err
 		}
 		switch {
@@ -41,9 +53,9 @@ func (s *SQL) IssueCode(ctx context.Context, addrKey, code string, now time.Time
 			return ErrTooManyCodes
 		case n.Total >= PoolCap:
 			// Drop the oldest code of the busiest address (ties: the one whose oldest code is oldest).
-			busiest := tx.NewSelect().Model((*codeRow)(nil)).Column("addr_key").Where("issued_at > ?", cutoff).
+			busiest := tx.NewSelect().Model((*codeRow)(nil)).Column("addr_key").
 				GroupExpr("addr_key").OrderExpr("COUNT(*) DESC, MIN(issued_at) ASC").Limit(1)
-			oldest := tx.NewSelect().Model((*codeRow)(nil)).Column("code").Where("issued_at > ?", cutoff).
+			oldest := tx.NewSelect().Model((*codeRow)(nil)).Column("code").
 				Where("addr_key = (?)", busiest).OrderExpr("issued_at ASC, code ASC").Limit(1)
 			if _, err := tx.NewDelete().Model((*codeRow)(nil)).Where("code = (?)", oldest).Exec(ctx); err != nil {
 				return err
