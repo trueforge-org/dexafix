@@ -2,7 +2,8 @@ package mainbackend
 
 // The import of a YourOwnWeigh backup (POST .../households/{hid}/import). It is a mount file of the
 // two trees (design section 16.3). Only an owner imports, only into the active members of the
-// household, with the password and a recent code. Scales and their secrets are not imported.
+// household, profiles among them, with the password and a recent code. Scales and their secrets are
+// not imported; a person's body type is, onto the member's slots.
 
 import (
 	"context"
@@ -52,9 +53,8 @@ func importSlot(w http.ResponseWriter) (release func(), ok bool) {
 	}
 }
 
-// importTargets are the users of a household that readings can be imported into: its active members.
-// A person who cannot sign in (a guest or child profile) belongs here too, once there are any: a
-// profile that is not an active member must be added to this map.
+// importTargets are the users of a household that readings can be imported into: its active members,
+// which include its guest and child profiles.
 func (s *Backend) importTargets(ctx context.Context, householdID int64) (map[int64]models.User, error) {
 	members, err := s.activeHouseholdMembers(ctx, householdID)
 	if err != nil {
@@ -225,6 +225,17 @@ func (s *Backend) internalYOWImport(w http.ResponseWriter, r *http.Request, u mo
 		if res.Skipped > 0 {
 			text += ", " + strconv.Itoa(res.Skipped) + " days left out because they have readings from elsewhere"
 		}
+		if i := slices.IndexFunc(e.Users, func(p yowbackup.User) bool { return p.ID == person }); e.Users[i].BodyType != "" {
+			kind := string(e.Users[i].BodyType)
+			scales, err := s.importBodyType(r, h.ID, to, kind)
+			if err != nil {
+				internalError(w, err)
+				return
+			}
+			if scales > 0 {
+				text += ", body type " + kind + " set on " + strconv.Itoa(scales) + " scale(s)"
+			}
+		}
 		parts = append(parts, text)
 		s.audit(r, to.ID, auditHouseholdImport, householdDetail(h.ID))
 		if to.ID != u.ID && res.Imported+res.Updated+res.MeasurementsImported+res.MeasurementsUpdated > 0 {
@@ -232,6 +243,42 @@ func (s *Backend) internalYOWImport(w http.ResponseWriter, r *http.Request, u mo
 		}
 	}
 	deviceDone(w, "Imported. "+strings.Join(parts, "; ")+".")
+}
+
+// importBodyType puts the body type of the backup on the person's slots of the household's scales
+// that have the choice and none made yet: a choice made here stays. It returns how many it set.
+func (s *Backend) importBodyType(r *http.Request, householdID int64, u models.User, bodyType string) (int, error) {
+	ctx := r.Context()
+	devices, err := s.store.ListHouseholdDevices(ctx, householdID)
+	if err != nil {
+		return 0, err
+	}
+	set := 0
+	for _, d := range devices {
+		can, err := s.devices.BodyTypes(ctx, d.ID)
+		if err != nil {
+			return set, err
+		}
+		if !can {
+			continue
+		}
+		slots, err := s.devices.Slots(ctx, d.ID)
+		if err != nil {
+			return set, err
+		}
+		sl, ok := slots[u.ID]
+		if !ok || sl.BodyType != "" {
+			continue
+		}
+		sl.BodyType = bodyType
+		refusal, err := s.devices.SetSlot(ctx, d.ID, u, sl)
+		if err != nil || refusal != "" {
+			return set, err
+		}
+		s.audit(r, u.ID, auditDeviceSlot, deviceDetail(d.ID))
+		set++
+	}
+	return set, nil
 }
 
 // importInto stores one person's readings as an import of the source yow, by the rules every import

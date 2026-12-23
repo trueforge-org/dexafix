@@ -53,9 +53,23 @@ const (
 
 // User is a person of the export.
 type User struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	ShortName string `json:"short_name"`
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	ShortName string   `json:"short_name"`
+	BodyType  BodyType `json:"body_type,omitempty"`
+}
+
+// BodyType is a person's choice of body-fat calculation: "standard", "athlete" or empty. Older
+// backups have none, and anything else reads as none.
+type BodyType string
+
+// UnmarshalJSON keeps the two known body types and drops the rest.
+func (b *BodyType) UnmarshalJSON(data []byte) error {
+	var s string
+	if json.Unmarshal(data, &s) == nil && (s == "standard" || s == "athlete") {
+		*b = BodyType(s)
+	}
+	return nil
 }
 
 // Scale is a scale of the export: only what says which device took a reading.

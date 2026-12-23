@@ -225,3 +225,17 @@ func TestANewerBackupIsAcceptedAndItsAccountsAreDropped(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A person's body type is kept through the preview; anything but the two known ones is none.
+func TestThePersonsBodyTypeIsRead(t *testing.T) {
+	for given, want := range map[string]BodyType{`"athlete"`: "athlete", `"standard"`: "standard", `null`: "", `"giant"`: "", `1`: ""} {
+		e, err := Parse([]byte(`{"format":"YOW-backup-v1","schemaVersion":1,"sections":{"users":[{"id":1,"body_type":` + given + `}],"readings":[]}}`))
+		if err != nil || e.Users[0].BodyType != want {
+			t.Error(given, e.Users, err)
+			continue
+		}
+		if back, err := Decode(e.Encode()); err != nil || back.Users[0].BodyType != want {
+			t.Error("after a preview", given, back.Users, err)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -415,5 +416,81 @@ func TestABackupIsImportedThroughThePages(t *testing.T) {
 	breakTable(t, r.st, "user_totp")
 	if code, _ := body(t, owner, ts.URL+base+"/import"); code < 500 {
 		t.Error(code)
+	}
+}
+
+func (s faultStore) ListHouseholdDevices(ctx context.Context, id int64) ([]models.SharedDevice, error) {
+	if err := s.f.hit("ListHouseholdDevices"); err != nil {
+		return nil, err
+	}
+	return s.Store.ListHouseholdDevices(ctx, id)
+}
+
+// A person of a backup can go to a guest or child profile, and their body type goes to that
+// person's slot, unless one was already chosen there.
+func TestABackupImportsIntoProfilesWithTheirBodyType(t *testing.T) {
+	admin := newAdminRig(t)
+	r := &devRig{adminRig: admin, scale: admin.enroll("WBS05", devScaleMAC, "Bathroom").ID}
+	alex, sam, kim := r.household()
+	kid := r.profile(alex, kidForm) // a profile gets a slot, a member who joined directly does not
+	done, err := r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: sam.ID, ShortName: "SA", BodyType: "standard"})
+	want(t, "a choice made here", done, err, 0, false)
+
+	file := bytes.ReplaceAll(yowExport(t), []byte(`"short_name":`), []byte(`"body_type":"athlete","short_name":`))
+	p, err := r.api.HouseholdImportPreview(alex.ctx, alex.ID, r.house, file)
+	if err != nil || !slices.ContainsFunc(p.Targets, func(x apiclient.ImportTarget) bool { return x.UserID == kid.ID && x.Name == "Robin" }) {
+		t.Fatal(p.Targets, err)
+	}
+	res, err := r.importAs(alex, p.Data, map[int64]int64{1: kid.ID, 2: sam.ID})
+	want(t, "import", res, err, 0, false)
+	if !strings.Contains(res.Message, "Robin: 2 new, 0 updated, 0 unchanged, body type athlete set on 1 scale(s)") || strings.Count(res.Message, "body type") != 1 {
+		t.Error(res.Message)
+	}
+	if len(r.bodyReadings(kid)) != 2 || len(r.readings(sam)) != 1 {
+		t.Error("the readings did not arrive")
+	}
+	if got := r.slotOf(person{User: kid}).BodyType; got != "athlete" {
+		t.Error("the profile's body type", got)
+	}
+	if got := r.slotOf(sam).BodyType; got != "standard" {
+		t.Error("the choice made here was replaced", got)
+	}
+	if len(r.notices(person{User: kid})) != 0 {
+		t.Error("a profile got a notice")
+	}
+	// Somebody without a slot gets the readings only.
+	res, err = r.importAs(alex, p.Data, map[int64]int64{2: kim.ID})
+	want(t, "no slot", res, err, 0, false)
+	if strings.Contains(res.Message, "body type") {
+		t.Error(res.Message)
+	}
+
+	// Each step of setting it can fail.
+	done, err = r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: kid.ID, ShortName: "RO"})
+	want(t, "clear the choice", done, err, 0, false)
+	for _, name := range []string{"ListHouseholdDevices", "ScaleByDevice", "ListSlots", "UpdateSlots"} {
+		r.faults.set(name, 1)
+		_, err := r.importAs(alex, p.Data, map[int64]int64{1: kid.ID})
+		r.faults.set("none", 1)
+		if err == nil {
+			t.Error(name, "was not reported")
+		}
+	}
+}
+
+// A scale without the choice of body type is left alone.
+func TestABackupsBodyTypeIsLeftOutForAScaleWithoutTheChoice(t *testing.T) {
+	r := newDevRig(t) // a WBS13
+	alex, _, _ := r.household()
+	kid := r.profile(alex, kidForm)
+	file := bytes.ReplaceAll(yowExport(t), []byte(`"short_name":`), []byte(`"body_type":"athlete","short_name":`))
+	p, err := r.api.HouseholdImportPreview(alex.ctx, alex.ID, r.house, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.importAs(alex, p.Data, map[int64]int64{1: kid.ID})
+	want(t, "import", res, err, 0, false)
+	if strings.Contains(res.Message, "body type") || r.slotOf(person{User: kid}).BodyType != "" {
+		t.Error(res.Message)
 	}
 }
