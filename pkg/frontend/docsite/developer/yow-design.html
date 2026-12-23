@@ -1,7 +1,7 @@
 <h1 id="yourownweigh-scales-and-bridge-design">YourOwnWeigh scales and bridge: design</h1>
 <p>Status: <strong>in progress</strong>. This page is the plan for supporting scales that run <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware. The work is tracked in a draft pull request. What is planned is built, but the status changes to &quot;implemented&quot; only when the final test run has passed (see <a href="#progress">Progress</a>).</p>
 <h2 id="current-goals-2026-12-23">Current goals (2026-12-23)</h2>
-<p>These goals were added while the work was under way. <strong>Where an older section below says otherwise, these apply.</strong></p>
+<p>These goals were added while the work was under way. <strong>Where an older section below says otherwise, these apply.</strong> Goals 7 to 11, and then 12 to 14, were added later the same day.</p>
 <ol>
 <li><strong>Households.</strong> A household, kept in its own table, is a group of users with one or more household owners and household members, who share one or more devices.</li>
 <li>Every device can be bound to one household.</li>
@@ -9,17 +9,11 @@
 <li>Several household owners can register devices with a bridge <strong>at the same time</strong>: each owner pairs their own bridge. YOW's Python bridge needs no change.</li>
 <li><strong>Firmware through the server (optional).</strong> Images can go through DexaFix and be kept for a time the administrator sets, where 0 keeps them indefinitely.</li>
 <li>Administrators can download any stored image, and can try by hand to fetch firmware for new device types from Withings.</li>
-</ol>
-<p>Added on 2026-12-23:</p>
-<ol start="7">
 <li><strong>One bridge per person and household.</strong> A person who owns several households keeps a paired bridge for each.</li>
 <li><strong>Unassigned weigh-ins can be deleted</strong>, so that a guest's weigh-in does not wait until it expires.</li>
 <li><strong>An importer for a YOW export</strong>, so that people who already run YOW keep their history.</li>
 <li><strong>Pounds and stone</strong> as units, besides kilograms. Built as the <a href="/docs/developer/languages-and-units-plan">languages and units plan</a> says: values stay stored in kg, cm, °C and mg/dL and are converted only where a person reads or types them.</li>
 <li><strong>Guest and child profiles</strong> per household: people who cannot sign in but can be on a scale and have readings assigned to them.</li>
-</ol>
-<p>Also added on 2026-12-23:</p>
-<ol start="12">
 <li><strong>Follow the newer YOW.</strong> The pin moved to <code>ae2e533867b6</code>, and Body+ and Body Cardio scales get the setup settings <code>imt</code>, <code>f</code> and <code>g</code>, without which a factory-reset scale measures weight only.</li>
 <li><strong>The fat method (<code>fm</code>) is the body type.</strong> It can be chosen for each person on a scale, is recorded for every imported reading (from Withings and from YOW), and sets the athlete mode of an imported reading.</li>
 <li><strong>Parity with YOW is checked</strong> against its commits and open pull requests; the findings are on the <a href="/docs/developer/yow-feature-parity#upstream-review-of-2026-12-23">feature parity page</a>.</li>
@@ -1952,7 +1946,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li>Each page is written for one reader: user, admin or developer.</li>
 <li>Only what was actually run is documented. Commands and examples are copied from real runs on this branch.</li>
-<li>Every flag, setting, route, header, status code and error message in the docs matches the code. A test (<code>guidance_test.go</code> style) checks that each YOW flag and setting name appears in the admin docs, and that each route appears in the API docs.</li>
+<li>Every flag, setting, route, header, status code and error message in the docs matches the code. A test (<code>yow_docs_test.go</code>) checks that each YOW flag and environment variable of the commands appears in the admin docs; settings and routes are checked by review.</li>
 <li>Each page links the YOW sources it relates to (section 1.1), pinned to the commit.</li>
 <li>The in-app copy is regenerated with <code>go generate ./pkg/frontend</code>, and <code>markdownlint</code> runs over <code>docs/</code> through <code>haiku-triage</code>.</li>
 <li>The writing is mine, not <code>haiku-docs</code>, because it depends on how the code behaves (<code>.claude/rules/dexafix.md</code>).</li>

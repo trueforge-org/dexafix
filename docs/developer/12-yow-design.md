@@ -4,7 +4,7 @@ Status: **in progress**. This page is the plan for supporting scales that run [Y
 
 ## Current goals (2026-12-23)
 
-These goals were added while the work was under way. **Where an older section below says otherwise, these apply.**
+These goals were added while the work was under way. **Where an older section below says otherwise, these apply.** Goals 7 to 11, and then 12 to 14, were added later the same day.
 
 1. **Households.** A household, kept in its own table, is a group of users with one or more household owners and household members, who share one or more devices.
 2. Every device can be bound to one household.
@@ -12,17 +12,11 @@ These goals were added while the work was under way. **Where an older section be
 4. Several household owners can register devices with a bridge **at the same time**: each owner pairs their own bridge. YOW's Python bridge needs no change.
 5. **Firmware through the server (optional).** Images can go through DexaFix and be kept for a time the administrator sets, where 0 keeps them indefinitely.
 6. Administrators can download any stored image, and can try by hand to fetch firmware for new device types from Withings.
-
-Added on 2026-12-23:
-
 7. **One bridge per person and household.** A person who owns several households keeps a paired bridge for each.
 8. **Unassigned weigh-ins can be deleted**, so that a guest's weigh-in does not wait until it expires.
 9. **An importer for a YOW export**, so that people who already run YOW keep their history.
 10. **Pounds and stone** as units, besides kilograms. Built as the [languages and units plan](19-languages-and-units-plan.md) says: values stay stored in kg, cm, °C and mg/dL and are converted only where a person reads or types them.
 11. **Guest and child profiles** per household: people who cannot sign in but can be on a scale and have readings assigned to them.
-
-Also added on 2026-12-23:
-
 12. **Follow the newer YOW.** The pin moved to `ae2e533867b6`, and Body+ and Body Cardio scales get the setup settings `imt`, `f` and `g`, without which a factory-reset scale measures weight only.
 13. **The fat method (`fm`) is the body type.** It can be chosen for each person on a scale, is recorded for every imported reading (from Withings and from YOW), and sets the athlete mode of an imported reading.
 14. **Parity with YOW is checked** against its commits and open pull requests; the findings are on the [feature parity page](17-yow-feature-parity.md#upstream-review-of-2026-12-23).
@@ -743,7 +737,7 @@ Documentation is a deliverable in its own right, not an afterthought. Every step
 
 - Each page is written for one reader: user, admin or developer.
 - Only what was actually run is documented. Commands and examples are copied from real runs on this branch.
-- Every flag, setting, route, header, status code and error message in the docs matches the code. A test (`guidance_test.go` style) checks that each YOW flag and setting name appears in the admin docs, and that each route appears in the API docs.
+- Every flag, setting, route, header, status code and error message in the docs matches the code. A test (`yow_docs_test.go`) checks that each YOW flag and environment variable of the commands appears in the admin docs; settings and routes are checked by review.
 - Each page links the YOW sources it relates to (section 1.1), pinned to the commit.
 - The in-app copy is regenerated with `go generate ./pkg/frontend`, and `markdownlint` runs over `docs/` through `haiku-triage`.
 - The writing is mine, not `haiku-docs`, because it depends on how the code behaves (`.claude/rules/dexafix.md`).
