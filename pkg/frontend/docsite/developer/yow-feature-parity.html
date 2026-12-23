@@ -8,8 +8,7 @@ in <a href="#upstream-review-of-2026-12-23">Upstream review of 2026-12-23</a>.</
 scale check run against DexaFix only in the CI job <code>yow</code> (<code>tools/yowcheck</code>), with a simulated scale.
 &quot;Done&quot; means &quot;implemented here&quot;, not &quot;proven compatible&quot;.</p>
 </blockquote>
-<p>Only committed code on this branch counts. &quot;In progress&quot; means that the work is under way and not yet on
-this branch.</p>
+<p>Only committed code on this branch counts.</p>
 <h2 id="how-to-read-the-tables">How to read the tables</h2>
 <div class="scroll"><table>
 <thead>
@@ -30,10 +29,6 @@ this branch.</p>
 <tr>
 <td>Planned</td>
 <td>In the <a href="/docs/developer/yow-design">design</a>, section given</td>
-</tr>
-<tr>
-<td>In progress</td>
-<td>Being built, not on this branch yet</td>
 </tr>
 <tr>
 <td>Not planned</td>
@@ -170,7 +165,7 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <td>Body type per person (WBS04, WBS05, WBS05S)</td>
 <td>Yes, one per person</td>
 <td>One per person and scale, in the slot editor</td>
-<td>Done; DexaFix does not preset &quot;athlete&quot; from a copied roster</td>
+<td>Done; DexaFix does not preset &quot;athlete&quot; from a copied roster. The backup import sets it</td>
 </tr>
 <tr>
 <td>Setup settings <code>imt</code>, <code>f</code>, <code>g</code></td>
@@ -181,7 +176,7 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Webhooks, OpenID Connect sign-in, accounts, units (added upstream)</td>
 <td>Yes</td>
-<td>Not taken from YOW; DexaFix has its own accounts and sign-in</td>
+<td>Not taken from YOW; DexaFix has its own accounts, sign-in and units (below)</td>
 <td>Not adopted</td>
 </tr>
 <tr>
@@ -266,8 +261,8 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Delete an unassigned weigh-in</td>
 <td>Yes</td>
-<td>Only expiry (30 days by default)</td>
-<td>In progress (design goal 8)</td>
+<td>Owners delete one; else it expires (30 days by default)</td>
+<td>Done (branch)</td>
 </tr>
 <tr>
 <td>Name a new person from a reading; their backlog follows</td>
@@ -278,8 +273,8 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Person without a login (child, guest)</td>
 <td>Yes, local profiles</td>
-<td>Needs an account (password optional for API-made ones)</td>
-<td>In progress: guest and child profiles per household (goal 11)</td>
+<td>Guest and child profiles per household, age 1 and up</td>
+<td>Done (branch)</td>
 </tr>
 <tr>
 <td>Put people on a scale, short names, slots</td>
@@ -314,8 +309,8 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Weight and height units (kg, lb, stone, ft/in)</td>
 <td>Yes</td>
-<td>kg and cm only</td>
-<td>In progress (goal 10, <a href="/docs/developer/languages-and-units-plan">units plan</a>)</td>
+<td>Per user, for what is read and typed on the pages; stored values and the API stay in kg and cm</td>
+<td>Done (branch; <a href="/docs/developer/languages-and-units-plan">units plan</a>)</td>
 </tr>
 <tr>
 <td>Interface languages</td>
@@ -375,8 +370,8 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Move a YOW server's history to DexaFix</td>
 <td>Not applicable</td>
-<td>Only by scripting <code>/api/v1</code></td>
-<td>In progress: importer (goal 9)</td>
+<td>A household owner imports a backup into members and profiles, with each person's body type</td>
+<td>Done (branch)</td>
 </tr>
 <tr>
 <td>Sync receipts and requeue</td>
@@ -612,9 +607,8 @@ treated like <code>withings</code> (this last part is on the branch).</p>
 </table></div>
 <h2 id="gaps-in-both-directions">Gaps in both directions</h2>
 <ul>
-<li><strong>YOW has, DexaFix lacks:</strong> proof on real hardware, Apple Health sync, login-free profiles (in
-progress), lb and stone (in progress), German, restore from an export, Cloudflare hosting, secret reveal
-and export, and what the <a href="#upstream-review-of-2026-12-23">upstream review</a> lists as new.</li>
+<li><strong>YOW has, DexaFix lacks:</strong> proof on real hardware, Apple Health sync, German, restore from an export,
+Cloudflare hosting, secret reveal and export, and what the <a href="#upstream-review-of-2026-12-23">upstream review</a> lists as new.</li>
 <li><strong>DexaFix has, YOW lacks:</strong> DEXA correction, per-person privacy, passkeys and two-step codes, households,
 moving readings, encrypted storage, more data sources.</li>
 </ul>
@@ -623,7 +617,6 @@ moving readings, encrypted storage, more data sources.</li>
 <li><strong>Test on real hardware with YOW's bridge</strong>: one WBS13 or WBS06, from pairing to a weigh-in over HTTPS.
 Without this, nothing above is proven.</li>
 <li><strong>The bugfixes in the upstream review below.</strong></li>
-<li><strong>Finish what is in progress</strong>: deleting unassigned weigh-ins, guest profiles, units and the importer.</li>
 <li><strong>Apple Health sync</strong>: often the reason to use YOW. It reverses a scope decision, so decide it first.</li>
 </ol>
 <h2 id="upstream-review-of-2026-12-23">Upstream review of 2026-12-23</h2>
@@ -634,8 +627,7 @@ issues. This was read, not run. &quot;Ours&quot; line numbers are those of commi
 <p>Moving the pin to <code>ae2e533</code>, the setup settings <code>imt</code>, <code>f</code> and <code>g</code>, and the body type (<code>fm</code>;
 <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/82">#82</a>,
 <a href="https://github.com/TomAnthony/YourOwnWeigh/pull/94">PR 94</a>,
-<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/70">PR 70</a>) are handled in separate work that is not on
-this branch yet.</p>
+<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/70">PR 70</a>) are done on this branch.</p>
 <h3 id="bugfixes-to-apply">Bugfixes to apply</h3>
 <p>By severity.</p>
 <div class="scroll"><table>
@@ -652,7 +644,7 @@ this branch yet.</p>
 <td>1</td>
 <td>A factory-reset Body+, or one never set up with Withings, uploads <strong>weight only</strong> and shows &quot;X&quot; for body fat, because the session reply lacks <code>imt</code>, <code>f</code> and <code>g</code> (<a href="https://github.com/TomAnthony/YourOwnWeigh/issues/82">#82</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/pull/85">PR 85</a>). Upstream sends them to WBS04, WBS05 and WBS05S</td>
 <td><code>pkg/withings/proto/reply.go</code> (<code>SessionReply</code>: <code>ind</code> has <code>stp</code>, <code>fm</code>, <code>ws</code>, <code>tmp</code>, <code>w</code>); <code>pkg/withings/capturecheck/check.go</code> and <code>pkg/withings/backend/captured.go</code> drop the three from a capture</td>
-<td>Handled elsewhere</td>
+<td>Done (branch); a capture made before needs <strong>Recapture settings</strong></td>
 </tr>
 <tr>
 <td>2</td>
@@ -662,11 +654,12 @@ this branch yet.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Not a bug in committed code, but the importer in progress has to cope with it: backups made by the next
+<p>Not a bug, but something the importer has to cope with: backups made by the next
 YOW release have readings with <code>attribution</code> <code>import</code>, users with <code>body_type</code>, and accounts, password
 hashes and the OpenID Connect client secret <strong>in plain text</strong> under <code>accessSettings</code>
 (<a href="https://github.com/TomAnthony/YourOwnWeigh/blob/main/contracts/backup/v1/README.md">backup contract</a>).
-The importer should accept the first two, and must not keep or log <code>accessSettings</code>.</p>
+The importer accepts the first two (a person's body type goes to their slots) and neither keeps nor logs
+<code>accessSettings</code>.</p>
 <h3 id="features-to-consider">Features to consider</h3>
 <div class="scroll"><table>
 <thead>
@@ -756,7 +749,7 @@ The importer should accept the first two, and must not keep or log <code>accessS
 <tr>
 <td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/70">70</a></td>
 <td>WS-50 body composition on the server</td>
-<td>Handled elsewhere; to be closed for PR 92</td>
+<td>Not taken: to be closed for PR 92</td>
 </tr>
 <tr>
 <td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/31">31</a> (draft)</td>

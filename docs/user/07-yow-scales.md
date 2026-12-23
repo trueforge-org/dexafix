@@ -128,10 +128,12 @@ With two-step verification on, the page asks for a code when a step needs one. E
 An owner of a household can bring over the readings of a YourOwnWeigh server. In YourOwnWeigh, export a household backup (a `.json` file). On the household's page, choose **Import its history**.
 
 1. Choose the file and **Preview**. Nothing is stored yet. The page lists each person in the file, how many weigh-ins and other measurements they have, the dates, and how many are left out.
-2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once.
+2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once. A [guest or child profile](#household-profiles) can be chosen too: add it first.
 3. Enter your password and choose **Import**. With two-step verification on, the page asks for a code first. Each member who got readings is told.
 
 The readings get the source `YOW scale`, with the impedance and the other values the backup holds. Importing the same file again adds nothing twice. A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.
+
+When the backup says a person's **body type** (standard or athlete), it is set for the chosen member on the household's scales that have the choice, where the member has a slot and no body type yet. A body type chosen in DexaFix stays. The result names how many scales got it. Without a slot, or on a scale without the choice, nothing is set.
 
 Left out are readings that YourOwnWeigh gave to nobody, and those taken while the scale's clock was wrong. **Scales are not imported**, nor are their secrets or any password: [set up each scale](#yow-owner-setup) again. The file may be at most 10 MiB, with at most 25,000 readings and 100 people.
 

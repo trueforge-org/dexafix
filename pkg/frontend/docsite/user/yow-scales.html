@@ -94,10 +94,11 @@
 <p>An owner of a household can bring over the readings of a YourOwnWeigh server. In YourOwnWeigh, export a household backup (a <code>.json</code> file). On the household's page, choose <strong>Import its history</strong>.</p>
 <ol>
 <li>Choose the file and <strong>Preview</strong>. Nothing is stored yet. The page lists each person in the file, how many weigh-ins and other measurements they have, the dates, and how many are left out.</li>
-<li>Under <strong>Import into</strong>, choose a member of the household for each person, or <strong>Skip</strong>. Choose each member once.</li>
+<li>Under <strong>Import into</strong>, choose a member of the household for each person, or <strong>Skip</strong>. Choose each member once. A <a href="#household-profiles">guest or child profile</a> can be chosen too: add it first.</li>
 <li>Enter your password and choose <strong>Import</strong>. With two-step verification on, the page asks for a code first. Each member who got readings is told.</li>
 </ol>
 <p>The readings get the source <code>YOW scale</code>, with the impedance and the other values the backup holds. Importing the same file again adds nothing twice. A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.</p>
+<p>When the backup says a person's <strong>body type</strong> (standard or athlete), it is set for the chosen member on the household's scales that have the choice, where the member has a slot and no body type yet. A body type chosen in DexaFix stays. The result names how many scales got it. Without a slot, or on a scale without the choice, nothing is set.</p>
 <p>Left out are readings that YourOwnWeigh gave to nobody, and those taken while the scale's clock was wrong. <strong>Scales are not imported</strong>, nor are their secrets or any password: <a href="#yow-owner-setup">set up each scale</a> again. The file may be at most 10 MiB, with at most 25,000 readings and 100 people.</p>
 <p>A backup holds your scales' secrets. Keep it safe, or delete it when you are done. DexaFix does not keep the file.</p>
 <h2 id="yow-readings">Where your readings show up</h2>

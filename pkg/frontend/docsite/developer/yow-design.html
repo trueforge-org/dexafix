@@ -4280,11 +4280,13 @@ bridge ─wss──────────────┤                   │
 <p><strong>Rules:</strong></p>
 <ul>
 <li>Only an active owner makes, changes or removes a profile, and sees its readings; an administrator who is no owner does not. The store checks this inside the transaction that holds the household's row.</li>
-<li>It counts towards the 8 members, gets slots like anybody, and needs a complete profile and a weight to be told to a scale. The birth date follows the rules of accounts (age 5 to 120).</li>
-<li>Removal is a step-up. It deletes the row, the moves and candidacies naming it, its slots and its body data.</li>
+<li>It counts towards the 8 members, gets slots like anybody, and needs a complete profile and a weight to be told to a scale. The birth date follows the rules of accounts, except that the youngest age is 1 (YOW's own minimum; an account needs 5).</li>
+<li>Removal is a step-up. It deletes the row, the moves to it and the candidacies naming it, its slots and its body data. A move that gave somebody else a reading of the profile stays, with <code>from_user</code> 0 as an assignment has it, so that they can still send it back.</li>
 <li>A household lives while it has an active member <strong>with an account</strong>. Deleting it, or losing the last account, removes its profiles with their data. An ownerless household with other accounts keeps them until it has an owner.</li>
 <li>Body data is deleted by the api after the store. What the body service could not delete then is found by the orphan sweep.</li>
 <li>A profile gets no notices and is no <code>device.view</code> audit target.</li>
 <li>The owner's user export does not include profiles.</li>
+<li>A profile has no schedules to resume (404).</li>
+<li>A YOW backup can be imported into a profile, which is an active member like any other (<code>importTargets</code>). The person's <code>body_type</code> in the backup is set on the member's slots of the household's scales that have the choice and none yet (<code>importBodyType</code>).</li>
 </ul>
 <p><strong>Routes</strong> (internal API, owners only): <code>POST /users/{id}/households/{hid}/profiles</code>, <code>GET</code>, <code>POST</code>, <code>DELETE …/profiles/{pid}</code>, <code>DELETE …/profiles/{pid}/readings/{rid}</code>. The page is <code>/u/{id}/households/{hid}/profiles/{pid}</code>.</p>

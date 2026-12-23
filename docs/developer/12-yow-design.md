@@ -1684,11 +1684,13 @@ A profile's username is `~` and its id, which no account can have, so it takes n
 **Rules:**
 
 - Only an active owner makes, changes or removes a profile, and sees its readings; an administrator who is no owner does not. The store checks this inside the transaction that holds the household's row.
-- It counts towards the 8 members, gets slots like anybody, and needs a complete profile and a weight to be told to a scale. The birth date follows the rules of accounts (age 5 to 120).
-- Removal is a step-up. It deletes the row, the moves and candidacies naming it, its slots and its body data.
+- It counts towards the 8 members, gets slots like anybody, and needs a complete profile and a weight to be told to a scale. The birth date follows the rules of accounts, except that the youngest age is 1 (YOW's own minimum; an account needs 5).
+- Removal is a step-up. It deletes the row, the moves to it and the candidacies naming it, its slots and its body data. A move that gave somebody else a reading of the profile stays, with `from_user` 0 as an assignment has it, so that they can still send it back.
 - A household lives while it has an active member **with an account**. Deleting it, or losing the last account, removes its profiles with their data. An ownerless household with other accounts keeps them until it has an owner.
 - Body data is deleted by the api after the store. What the body service could not delete then is found by the orphan sweep.
 - A profile gets no notices and is no `device.view` audit target.
 - The owner's user export does not include profiles.
+- A profile has no schedules to resume (404).
+- A YOW backup can be imported into a profile, which is an active member like any other (`importTargets`). The person's `body_type` in the backup is set on the member's slots of the household's scales that have the choice and none yet (`importBodyType`).
 
 **Routes** (internal API, owners only): `POST /users/{id}/households/{hid}/profiles`, `GET`, `POST`, `DELETE …/profiles/{pid}`, `DELETE …/profiles/{pid}/readings/{rid}`. The page is `/u/{id}/households/{hid}/profiles/{pid}`.
