@@ -354,6 +354,11 @@
               "level": 3
             },
             {
+              "id": "household-weigh-ins",
+              "title": "Weigh-ins without an owner",
+              "level": 3
+            },
+            {
               "id": "the-households-scales",
               "title": "The household's scales",
               "level": 3
@@ -2649,6 +2654,7 @@
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
     "household-roles": "user/yow-scales",
+    "household-weigh-ins": "user/yow-scales",
     "households": "user/yow-scales",
     "how-estimates-work": "user/estimates",
     "kalman-additions-together": "developer/kalman-smoother",

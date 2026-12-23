@@ -18,7 +18,7 @@
   {{if .Households}}<div class="scroll"><table>
     <thead><tr><th scope="col">Household</th><th scope="col">Your role</th></tr></thead>
     <tbody>{{range .Households}}<tr>
-      <td><a href="/u/{{$uid}}/households/{{.ID}}">{{.Name}}</a></td>
+      <td><a href="/u/{{$uid}}/households/{{.ID}}">{{.Name}}</a>{{if .Waiting}} <a href="/u/{{$uid}}/households/{{.ID}}#unassigned"><span class="badge">{{.Waiting}} to assign</span></a>{{end}}</td>
       <td>{{if .Owner}}<span class="badge">Owner</span>{{else}}Member{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>

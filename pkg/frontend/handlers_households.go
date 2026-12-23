@@ -31,6 +31,31 @@ type householdView struct {
 	Self    int64 // the person looking, who leaves with the Leave button and is not removed
 	Members []apiclient.HouseholdPerson
 	Scales  []householdScaleRow
+
+	// The unassigned weigh-ins of the scales, for owners.
+	Waiting      []householdWeighInRow
+	Unread       []string // scales whose weigh-ins could not be read
+	WaitingPager pager
+}
+
+type householdWeighInRow struct {
+	ID, DeviceID                  int64
+	Scale, When, Weight, Fat, Why string
+}
+
+// whyUnassigned says why a weigh-in has no owner.
+func whyUnassigned(reason string) string {
+	switch reason {
+	case "unsure_user":
+		return "The scale could not tell who it was"
+	case "untrusted_time":
+		return "The scale's clock was wrong"
+	case "day_taken":
+		return "That day already has a reading from another source"
+	case "rejected":
+		return "Sent back as not theirs"
+	}
+	return "Unknown"
 }
 
 type householdScaleRow struct {
@@ -52,6 +77,7 @@ func (s *Frontend) householdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}", s.user(s.householdAction(s.householdScaleSave)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/delete", s.user(s.householdAction(s.householdScaleDelete)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/capture", s.user(s.householdAction(s.householdCapture)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/assign/{item}", s.user(s.householdAction(s.householdAssign)))
 	mux.HandleFunc("GET /u/{id}/households/{hid}/verify", s.user(s.householdVerifyPage))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/verify", s.user(s.householdVerify))
 }
@@ -102,6 +128,19 @@ func (s *Frontend) householdPage(w http.ResponseWriter, r *http.Request, u model
 			row.LastSeen = whenIn(*x.LastSeenAt, u)
 		}
 		v.Scales = append(v.Scales, row)
+	}
+	if h.Owner {
+		before := r.URL.Query().Get("waiting")
+		p, err := s.api.HouseholdWaiting(r.Context(), u.ID, hid, before)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		v.Unread, v.WaitingPager = p.Unread, pager{Paged: before != "", Next: p.Next}
+		for _, x := range p.Weighins {
+			v.Waiting = append(v.Waiting, householdWeighInRow{ID: x.ID, DeviceID: x.DeviceID, Scale: x.Label, When: whenIn(x.MeasuredAt, u),
+				Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct), Why: whyUnassigned(x.Reason)})
+		}
 	}
 	s.render(w, "household.html", http.StatusOK, pageData{
 		Title: u.DisplayName() + " · " + h.Name, Tab: "households", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Household: v,
@@ -233,6 +272,21 @@ func (s *Frontend) householdScaleDelete(w http.ResponseWriter, r *http.Request, 
 func (s *Frontend) householdCapture(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
 	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdCapture(r.Context(), u.ID, hid, device)
+	})
+}
+
+// householdAssign gives an unassigned weigh-in of one of the household's scales to a member.
+func (s *Frontend) householdAssign(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+		item, ok := pathNumber(w, r, "item")
+		if !ok {
+			return apiclient.DeviceResult{}, errAnswered
+		}
+		to, err := strconv.ParseInt(r.PostFormValue("to"), 10, 64)
+		if err != nil {
+			return apiclient.DeviceResult{Message: "Choose who the weigh-in belongs to."}, nil
+		}
+		return s.api.HouseholdAssign(r.Context(), u.ID, hid, device, item, to)
 	})
 }
 

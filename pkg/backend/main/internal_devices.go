@@ -334,41 +334,60 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 }
 
 // ownerWaiting adds a page of the unassigned weigh-ins of the last 90 days to the owner's view,
-// starting at the cursor, and gives a pointer to any that lost theirs.
+// starting at the cursor.
 func (s *Backend) ownerWaiting(ctx context.Context, view *apiclient.OwnerDeviceView, since time.Time, cursor string) error {
-	refs, err := s.store.ListUnattributedRefs(ctx, view.DeviceID)
+	items, next, err := s.waitingOf(ctx, view.DeviceID, since, bodyapi.Page{Before: cursor}, 1)
 	if err != nil {
 		return err
+	}
+	for _, it := range items {
+		view.Unassigned = append(view.Unassigned, deviceWeighIn(view.DeviceID, it))
+	}
+	view.WaitingNext = next
+	return nil
+}
+
+// deviceWeighIn is an unassigned weigh-in as an owner sees it.
+func deviceWeighIn(deviceID int64, it models.UnattributedReading) apiclient.DeviceWeighIn {
+	x := apiclient.DeviceWeighIn{ID: it.ID, DeviceID: deviceID, MeasuredAt: it.MeasuredAt}
+	if it.Group.Reading != nil {
+		x.WeightKg, x.FatRatioPct = it.Group.Reading.WeightKg, it.Group.Reading.FatRatioPct
+	}
+	return x
+}
+
+// waitingOf reads the unassigned weigh-ins of a device that an owner sees, newest first, from the
+// page on until it has at least atLeast of them or there are no more, and gives a pointer to any that
+// lost theirs. next asks for what follows.
+func (s *Backend) waitingOf(ctx context.Context, deviceID int64, since time.Time, page bodyapi.Page, atLeast int) (out []models.UnattributedReading, next string, err error) {
+	refs, err := s.store.ListUnattributedRefs(ctx, deviceID)
+	if err != nil {
+		return nil, "", err
 	}
 	pointed := map[int64]bool{}
 	for _, ref := range refs {
 		pointed[ref.ID] = true
 	}
-	page := bodyapi.Page{Before: cursor}
 	for {
-		items, next, err := s.body.c.Unattributed(ctx, bodyapi.DeviceRef(view.DeviceID), page)
+		items, next, err := s.body.c.Unattributed(ctx, bodyapi.DeviceRef(deviceID), page)
 		if err != nil {
-			return bodyErr(err)
+			return nil, "", bodyErr(err)
 		}
 		for _, it := range items {
 			if !it.UntrustedTime && it.MeasuredAt.Before(since) {
 				continue
 			}
 			if !pointed[it.ID] {
-				err := s.store.AddUnattributedRef(context.WithoutCancel(ctx), models.UnattributedRef{ID: it.ID, DeviceID: view.DeviceID, MeasuredAt: it.MeasuredAt})
+				err := s.store.AddUnattributedRef(context.WithoutCancel(ctx), models.UnattributedRef{ID: it.ID, DeviceID: deviceID, MeasuredAt: it.MeasuredAt})
 				if err != nil && !errors.Is(err, store.ErrExists) {
-					return err
+					return nil, "", err
 				}
 			}
-			x := apiclient.DeviceWeighIn{ID: it.ID, DeviceID: view.DeviceID, MeasuredAt: it.MeasuredAt}
-			if it.Group.Reading != nil {
-				x.WeightKg, x.FatRatioPct = it.Group.Reading.WeightKg, it.Group.Reading.FatRatioPct
-			}
-			view.Unassigned = append(view.Unassigned, x)
+			out = append(out, it)
 		}
 		// A page of only old ones is skipped: an untrusted time may be older still.
-		if view.WaitingNext = next; len(view.Unassigned) > 0 || next == "" {
-			return nil
+		if len(out) >= atLeast || next == "" {
+			return out, next, nil
 		}
 		page.Before = next
 	}
@@ -652,6 +671,12 @@ func (s *Backend) internalDeviceAssign(w http.ResponseWriter, r *http.Request, u
 	if !ok {
 		return
 	}
+	s.assignWeighIn(w, r, u, d)
+}
+
+// assignWeighIn gives the unassigned weigh-in {uid} of the device to an active member of its
+// household. The caller has checked that u is an owner of it.
+func (s *Backend) assignWeighIn(w http.ResponseWriter, r *http.Request, u models.User, d models.SharedDevice) {
 	var in apiclient.DeviceAssignForm
 	if !internalDecode(w, r, &in) {
 		return

@@ -59,6 +59,16 @@ Changing who is an owner, removing an owner, deleting the household and removing
 
 The last owner cannot leave while other members remain. Make someone else an owner first, or delete the household.
 
+### Weigh-ins without an owner {#household-weigh-ins}
+
+A weigh-in that a scale could not give to one person waits for an owner of the household. Every owner can deal with it.
+
+- The **Households** page shows how many wait in each household you own, as **3 to assign**.
+- The household's page lists them for all its scales together, newest first, with the scale, the time, the weight and why it has no owner: the scale could not tell who it was, its clock was wrong, that day already has a reading from another source, or somebody sent it back.
+- Choose a member under **Assign to** and then **Assign**. The member is told and can send it back.
+
+The list holds the weigh-ins of the last 90 days that are still kept (see [Weigh-ins to claim](#yow-claim)), 50 to a page. If a scale's weigh-ins cannot be read, the page says so and shows those of the other scales. Members who are not owners do not see this list.
+
 ### The household's scales
 
 On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for [setting one up](#yow-owner-setup).

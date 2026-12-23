@@ -29,6 +29,8 @@ type DeviceWeighIn struct {
 	MeasuredAt  time.Time `json:"measured_at"`
 	WeightKg    *float64  `json:"weight_kg,omitempty"`
 	FatRatioPct *float64  `json:"fat_ratio_pct,omitempty"`
+	// Reason says why it has no owner; set in a household's list.
+	Reason string `json:"reason,omitempty"`
 }
 
 // ReceivedReading is a reading of the person that somebody else moved or assigned to them, and that

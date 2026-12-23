@@ -4063,6 +4063,10 @@ bridge ─wss──────────────┤                   │
 <td>member; owner; owner with step-up</td>
 </tr>
 <tr>
+<td><code>GET …/{hid}/unassigned</code>, <code>POST …/{hid}/devices/{device}/unassigned/{uid}/assign</code></td>
+<td>owner; the device must be bound to the household</td>
+</tr>
+<tr>
 <td><code>POST …/{hid}/members</code>, <code>…/answer</code>, <code>…/leave</code></td>
 <td>owner; the invited user; member</td>
 </tr>
@@ -4103,7 +4107,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>/u/{id}/households/{hid}</code></td>
-<td>new: members, roles, scales, &quot;Add a scale&quot;</td>
+<td>new: members, roles, scales, &quot;Add a scale&quot;; for owners the unassigned weigh-ins of all its scales</td>
 </tr>
 <tr>
 <td><code>/u/{id}/households/{hid}/setup</code></td>
@@ -4131,6 +4135,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
+<p><strong>Unassigned weigh-ins are a household matter.</strong> The list merges the newest first of each scale (at most 8) with one cursor, names a scale it could not read, and assigns by the same code and rules as the page of one scale (90 days, active member, no step-up). The households list counts the pointers, without asking the body service.</p>
 <p>The panel's socket has one fixed browser path without an id (<code>/bridge/ui-socket</code>), because <code>server.go</code> routes it by exact path around the request limits.</p>
 <h3 id="2410-migration">24.10 Migration</h3>
 <p>Migrations 00014 and YOW 00001 are unreleased and are edited in place. A development database that already ran them must be made again, because goose does not run an edited migration twice. No released data is affected. The user export has <code>household_memberships</code> instead of <code>device_memberships</code>.</p>

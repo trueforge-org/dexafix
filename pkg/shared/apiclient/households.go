@@ -3,6 +3,7 @@ package apiclient
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -28,6 +29,8 @@ type MyHousehold struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Owner bool   `json:"owner"`
+	// Waiting counts the unassigned weigh-ins of its scales; owners only.
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // HouseholdInvite is an invitation that waits for the person's answer.
@@ -78,6 +81,14 @@ type HouseholdView struct {
 	Owner   bool              `json:"owner"`
 	Members []HouseholdPerson `json:"members"`
 	Scales  []HouseholdScale  `json:"scales"`
+}
+
+// HouseholdWaiting is a page of the unassigned weigh-ins of all the scales of a household, newest
+// first. Next asks for the older ones. Unread names the scales that could not be read.
+type HouseholdWaiting struct {
+	Weighins []DeviceWeighIn `json:"weigh_ins"`
+	Next     string          `json:"next,omitempty"`
+	Unread   []string        `json:"unread,omitempty"`
 }
 
 // HouseholdForm names a new household, or renames one.
@@ -207,6 +218,24 @@ func (c *Client) Household(ctx context.Context, userID, householdID int64) (Hous
 	var out HouseholdView
 	err := c.Get(ctx, householdPath(userID, householdID, ""), &out)
 	return out, err
+}
+
+// HouseholdWaiting is the unassigned weigh-ins of the household's scales (owners). before is the
+// Next of the page before, or empty.
+func (c *Client) HouseholdWaiting(ctx context.Context, userID, householdID int64, before string) (HouseholdWaiting, error) {
+	var out HouseholdWaiting
+	tail := "/unassigned"
+	if before != "" {
+		tail += "?" + url.Values{"before": {before}}.Encode()
+	}
+	err := c.Get(ctx, householdPath(userID, householdID, tail), &out)
+	return out, err
+}
+
+// HouseholdAssign gives an unassigned weigh-in of a scale of the household to a member (owners).
+func (c *Client) HouseholdAssign(ctx context.Context, userID, householdID, deviceID, weighInID, toUserID int64) (DeviceResult, error) {
+	return c.householdDo(ctx, http.MethodPost, householdDevicePath(userID, householdID, deviceID, "/unassigned/"+strconv.FormatInt(weighInID, 10)+"/assign"),
+		DeviceAssignForm{ToUserID: toUserID})
 }
 
 // RenameHousehold changes the name (owners).

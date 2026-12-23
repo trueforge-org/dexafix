@@ -1588,6 +1588,7 @@ Internal API (`/internal/v1`), each authorised again in the api:
 | --- | --- |
 | `GET`, `POST /users/{id}/households` | own data; creation by the setting |
 | `GET`, `POST`, `DELETE /users/{id}/households/{hid}` | member; owner; owner with step-up |
+| `GET …/{hid}/unassigned`, `POST …/{hid}/devices/{device}/unassigned/{uid}/assign` | owner; the device must be bound to the household |
 | `POST …/{hid}/members`, `…/answer`, `…/leave` | owner; the invited user; member |
 | `POST`, `DELETE …/{hid}/devices/{device}`, `POST …/capture` | owner (delete with step-up) |
 | `POST /bridge/invitations`, `/commands`, `/revoke`; `GET /bridge/status`, `/bridge/ui-socket` | owner of the household, or administrator |
@@ -1600,13 +1601,15 @@ Internal API (`/internal/v1`), each authorised again in the api:
 | Page | Change |
 | --- | --- |
 | `/u/{id}/households` | new: my households, invitations with the consent text, create |
-| `/u/{id}/households/{hid}` | new: members, roles, scales, "Add a scale" |
+| `/u/{id}/households/{hid}` | new: members, roles, scales, "Add a scale"; for owners the unassigned weigh-ins of all its scales |
 | `/u/{id}/households/{hid}/setup` | the wizard for owners |
 | `/admin/scales/setup` | the same wizard with a household to choose |
 | `/u/{id}/scales`, `/u/{id}/scales/{scale}` | keep readings and slots; lose invitations and members |
 | `/admin/households` | new: all households, owners, "no owner" warning |
 | `/admin/scales` | household column, bind an unbound scale, live bridges |
 | `/admin/firmware` | new: images, fetch forms, download, delete |
+
+**Unassigned weigh-ins are a household matter.** The list merges the newest first of each scale (at most 8) with one cursor, names a scale it could not read, and assigns by the same code and rules as the page of one scale (90 days, active member, no step-up). The households list counts the pointers, without asking the body service.
 
 The panel's socket has one fixed browser path without an id (`/bridge/ui-socket`), because `server.go` routes it by exact path around the request limits.
 

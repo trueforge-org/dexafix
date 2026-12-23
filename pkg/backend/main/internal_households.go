@@ -47,6 +47,8 @@ func (s *Backend) internalHouseholdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}", s.internalUser(s.internalHouseholdScaleSave))
 	mux.HandleFunc("DELETE "+p+"/{hid}/devices/{device}", s.internalUser(s.internalHouseholdScaleDelete))
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}/capture", s.internalUser(s.internalHouseholdCapture))
+	mux.HandleFunc("GET "+p+"/{hid}/unassigned", s.internalUser(s.internalHouseholdWaiting))
+	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}/unassigned/{uid}/assign", s.internalUser(s.internalHouseholdAssign))
 	a := apiclient.Prefix + "/admin/households"
 	mux.HandleFunc("GET "+a, s.internalAdmin(s.internalAdminHouseholds))
 	mux.HandleFunc("POST "+a, s.internalAdmin(s.internalAdminHouseholdCreate))
@@ -187,7 +189,14 @@ func (s *Backend) internalHouseholds(w http.ResponseWriter, r *http.Request, u m
 			page.Invites = append(page.Invites, inv)
 			continue
 		}
-		page.Households = append(page.Households, apiclient.MyHousehold{ID: h.ID, Name: h.Name, Owner: m.Owner})
+		mine := apiclient.MyHousehold{ID: h.ID, Name: h.Name, Owner: m.Owner}
+		if m.Owner {
+			if mine.Waiting, err = s.countWaiting(ctx, h.ID); err != nil {
+				internalError(w, err)
+				return
+			}
+		}
+		page.Households = append(page.Households, mine)
 	}
 	page.CanCreate = u.IsAdmin()
 	if !page.CanCreate && s.cfg().usersMayMakeHouseholds {

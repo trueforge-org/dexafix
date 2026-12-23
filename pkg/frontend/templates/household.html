@@ -72,6 +72,24 @@
   {{else}}<div class="empty"><p>This household has no scale yet.</p></div>{{end}}
 </section>
 {{else}}
+{{if or .Waiting .Unread .WaitingPager.Paged}}<section class="card flush" id="unassigned">
+  <div class="card-head"><h2>Unassigned weigh-ins {{help "household-weigh-ins"}}</h2></div>
+  {{range .Unread}}<p class="notice" role="alert">The weigh-ins of {{.}} could not be read. Try again later.</p>{{end}}
+  {{if .Waiting}}{{$members := .Members}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Scale</th><th scope="col">Date</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Why</th><th scope="col">Assign to</th></tr></thead>
+    <tbody>{{range .Waiting}}<tr>
+      <td>{{.Scale}}</td><td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td><td>{{.Why}}</td>
+      <td><form method="post" action="{{$base}}/devices/{{.DeviceID}}/assign/{{.ID}}" class="form-actions">
+        <select name="to" required aria-label="Member for the weigh-in of {{.When}}"><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select>
+        <button type="submit">Assign</button>
+      </form></td>
+    </tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{if or .WaitingPager.Next .WaitingPager.Paged}}<nav class="pager" aria-label="Pages of unassigned weigh-ins">
+    {{if .WaitingPager.Paged}}<a href="{{$base}}">Newest weigh-ins</a>{{end}}
+    {{if .WaitingPager.Next}}<a href="{{$base}}?waiting={{.WaitingPager.Next}}#unassigned">Older weigh-ins</a>{{end}}
+  </nav>{{end}}
+</section>{{end}}
 <section class="card" id="scales">
   <div class="card-head"><h2>Scales</h2></div>
   {{if not .Scales}}<p class="help">This household has no scale yet.</p>{{end}}

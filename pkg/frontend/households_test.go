@@ -107,6 +107,7 @@ func TestTheHouseholdsPageShowsInvitationsWithWhatJoiningMeans(t *testing.T) {
 func TestAnOwnerSeesTheMembersAndScalesWithTheirControls(t *testing.T) {
 	fs := newFaultStack(t)
 	fs.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/7")
+	fs.fail(answering(200, `{"weigh_ins":[]}`), "GET", "/users/1/households/7/unassigned")
 	res := fs.get("/u/1/households/7")
 	contains(t, res.body, `name="member" value="2"><button class="link" type="submit">Remove`,
 		`value="invite"`, `value="cancel"`, `<option value="3">Kim (owner)</option>`, `value="not-owner"`,
@@ -134,7 +135,12 @@ func TestAMemberSeesTheHouseholdWithoutTheOwnersControls(t *testing.T) {
 	fs.fail(answering(200, `{"id":8,"name":"Gym","owner":false,"members":[],"scales":[]}`), "GET", "/users/1/households/8")
 	contains(t, fs.get("/u/1/households/8").body, "This household has no scale yet")
 	fs.fail(answering(200, `{"id":7,"name":"Home","owner":true,"members":[],"scales":[]}`), "GET", "/users/1/households/7")
-	contains(t, fs.get("/u/1/households/7").body, "This household has no scale yet", "Add a scale")
+	fs.fail(answering(200, `{"weigh_ins":[],"unread":["Hall"]}`), "GET", "/users/1/households/7/unassigned")
+	contains(t, fs.get("/u/1/households/7").body, "This household has no scale yet", "Add a scale", "The weigh-ins of Hall could not be read.")
+	fs.fail(serverError, "GET", "/users/1/households/7/unassigned")
+	if res := fs.get("/u/1/households/7"); res.code != http.StatusServiceUnavailable {
+		t.Errorf("%d", res.code)
+	}
 	fs.fail(answering(404, `{"code":"not_found","error":"not found"}`), "GET", "/users/1/households/8")
 	if res := fs.get("/u/1/households/8"); res.code != http.StatusNotFound {
 		t.Errorf("%d", res.code)
