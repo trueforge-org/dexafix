@@ -234,26 +234,26 @@ func TestASyncStopsOnARepositoryItDoesNotUnderstand(t *testing.T) {
 	old := pinned(t)
 	base := serve(t, map[string][]byte{upstream.Commit: archive(t, old), next: archive(t, old)})
 	for name, c := range map[string]struct {
-		spoil func(repo string) error
+		spoil func(t *testing.T, repo string) error
 		want  string
 	}{
-		"a copy is missing": {func(r string) error { return os.Remove(filepath.Join(r, copies["LICENSE"])) }, "-repo"},
-		"a file is a link": {func(r string) error {
+		"a copy is missing": {func(_ *testing.T, r string) error { return os.Remove(filepath.Join(r, copies["LICENSE"])) }, "-repo"},
+		"a file is a link": {func(_ *testing.T, r string) error {
 			p := filepath.Join(r, workflow)
 			if err := os.Remove(p); err != nil {
 				return err
 			}
 			return os.Symlink(filepath.Join(r, upstreamGo), p)
 		}, "not a regular file"},
-		"the commit is not named": {func(r string) error {
+		"the commit is not named": {func(_ *testing.T, r string) error {
 			return os.WriteFile(filepath.Join(r, workflow), []byte("nothing"), 0o644)
 		}, "does not name the pinned commit"},
-		"the pin fixture is missing": {func(r string) error { return os.Remove(filepath.Join(r, pinsJSON)) }, "-repo"},
-		"a file cannot be written":   {func(string) error { limitFileSize(t, 4); return nil }, "file too large"},
+		"the pin fixture is missing": {func(_ *testing.T, r string) error { return os.Remove(filepath.Join(r, pinsJSON)) }, "-repo"},
+		"a file cannot be written":   {func(t *testing.T, _ string) error { limitFileSize(t, 4); return nil }, "file too large"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := repository(t, old)
-			if err := c.spoil(repo); err != nil {
+			if err := c.spoil(t, repo); err != nil {
 				t.Fatal(err)
 			}
 			code, out := sh(t, base, repo, "-commit", next)
