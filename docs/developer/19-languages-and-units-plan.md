@@ -1,8 +1,9 @@
 # Languages and units plan
 
-**Status: proposal. Nothing on this page is implemented.** It describes how
-DexaFix could offer pounds, stone, feet and Fahrenheit, and later other
-languages than English.
+**Status: phase 1 is implemented** (weight, body masses, height and the decimal
+comma); see [Units](../user/01-using-the-app.md#units). The rest is a proposal:
+Fahrenheit, mmol/L and other languages than English. "How it works today"
+describes the code before phase 1.
 
 ## Summary
 

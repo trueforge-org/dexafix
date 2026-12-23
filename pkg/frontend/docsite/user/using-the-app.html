@@ -8,7 +8,8 @@ scale readings in between. You get one estimated value per day.</p>
 <li>Create the first account. On a new server it becomes the administrator.
 After that, new accounts are closed until an administrator allows sign-ups
 (see <a href="/docs/user/accounts-and-sign-in#registration">Signing up</a>).</li>
-<li>Enter your height under Settings (needed for BMI, FMI, LMI, FFMI and the Physique Score).</li>
+<li>Choose your <a href="#units">units</a> under Settings if you do not use kg and cm, and
+enter your height (needed for BMI, FMI, LMI, FFMI and the Physique Score).</li>
 <li>Add one or more <a href="/docs/user/scans-and-readings#dexa-page">DEXA scans</a>.</li>
 <li>Add <a href="/docs/user/scans-and-readings#scale-page">scale readings</a> by hand, by the
 <a href="/docs/developer/json-api">JSON API</a>, or by importing them from
@@ -51,12 +52,13 @@ says so when Withings credentials are missing, either on the Admin page or in
 the environment. Also:
 <ul>
 <li><strong>Profile</strong>: username, first name and last name (both optional, up to 64
-characters), e-mail, time zone and height in cm. The e-mail is
+characters), e-mail, time zone and height. The e-mail is
 required, because it is how you sign in; changing it asks for your current
 password. The time zone (an IANA name such as <code>Europe/Amsterdam</code>, default
 <code>UTC</code>) decides which calendar day a scale reading belongs to, how the date
 and time of a reading are read and shown, what &quot;today&quot; is and which day a
 Withings import covers. DEXA scans are plain dates and are not moved.</li>
+<li><strong>Units</strong>: the <a href="#units">units</a> you read and type weights and heights in.</li>
 <li><strong>Access tokens</strong>: create and revoke personal access tokens for the API.</li>
 <li><strong>Linked accounts</strong>: link or unlink sign-in providers (unlinking asks for your current password, or a recent sign-in when you have none).</li>
 <li><strong>Two-step verification</strong>: turn it on or off, and replace your recovery codes.
@@ -69,7 +71,8 @@ the other sessions and revokes all access tokens.</li>
 </li>
 <li><code>/admin</code>: administrators only. See <a href="/docs/admin/the-admin-page">The Admin page</a>.</li>
 </ul>
-<p>Numbers may use a decimal comma. Notes are limited to 500 characters.</p>
+<p>Numbers may use a decimal comma, but no thousands separators: <code>1.234,5</code> is
+refused. Notes are limited to 500 characters.</p>
 <p>While a scale reading or DEXA scan is being entered, an empty field shows a gray
 value when it can be calculated from what was typed. Weight, body fat %, fat
 mass and fat-free mass calculate from each other: any two give the rest. On the
@@ -91,14 +94,54 @@ and hides columns, and the choice is remembered per account.</p>
 <h2 id="settings">Settings</h2>
 <h3 id="profile-settings">Profile</h3>
 <p>Username (unique), first and last name (both optional), e-mail (required, it is
-how you sign in; changing it asks for your current password) and height in cm
-(50 to 280, optional). Height is needed for BMI, FMI, LMI, FFMI and the Physique Score.</p>
+how you sign in; changing it asks for your current password) and height
+(50 to 280 cm, optional). Height is needed for BMI, FMI, LMI, FFMI and the Physique Score.</p>
 <p>Birth date is optional. Pick a day that gives an age of 5 to 120 years; clear the
 field to remove it. Nothing uses it yet: it is stored (encrypted, see
 <a href="/docs/user/privacy-and-encryption">Encryption and privacy</a>) so that your age at the
 time of each reading can be used when the estimates learn to take it into account.</p>
 <p>Sex is optional too: male, female or intersex, or &quot;Not entered&quot; to remove it. It is
 stored (encrypted) for the same reason as the birth date, and nothing uses it yet.</p>
+<h3 id="units">Units</h3>
+<p><strong>Settings, Units</strong> sets what you read and type. It changes nothing that is
+stored.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Options</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weight</td>
+<td>kilograms, pounds, stone and pounds</td>
+<td>kilograms</td>
+</tr>
+<tr>
+<td>Height</td>
+<td>centimetres, feet and inches</td>
+<td>centimetres</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Use metric</strong> sets kg and cm. <strong>Use US units</strong> sets pounds and feet.</p>
+<ul>
+<li>Fat mass, lean mass and the other body masses follow the weight. With stone
+they are in pounds, and so are changes, <code>±</code> values and the chart axes.</li>
+<li>Stone and feet have two fields. An empty second field counts as 0.</li>
+<li>A <a href="/docs/user/scans-and-readings#dexa-page">DEXA scan</a> form can use other units
+than yours: pick them under <strong>Units on this report</strong>.</li>
+<li>Saving your profile without touching the height keeps the stored height, even
+where the shown value is rounded.</li>
+<li>Household owners see each other's weigh-ins in their own units.</li>
+<li>Temperature (°C), blood glucose (mg/dL), BMI and the other values per m² stay
+as they are. So does the administrator's Withings model page.</li>
+<li>The <a href="/docs/developer/json-api">API</a> and the exports stay in kg and cm,
+whatever you choose. Strength Level gets kilograms.</li>
+<li>DexaFix does not change the unit a scale shows on its own screen.</li>
+</ul>
 <h3 id="time-zone">Time zone</h3>
 <p>Your IANA time zone, such as <code>Europe/Amsterdam</code> (default <code>UTC</code>). It decides
 which calendar day a scale reading belongs to, how the date and time you type

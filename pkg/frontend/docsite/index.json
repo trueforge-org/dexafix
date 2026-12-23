@@ -30,6 +30,11 @@
               "level": 3
             },
             {
+              "id": "units",
+              "title": "Units",
+              "level": 3
+            },
+            {
               "id": "time-zone",
               "title": "Time zone",
               "level": 3
@@ -2954,6 +2959,7 @@
     "strengthlevel-permissions": "admin/the-admin-page",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
+    "units": "user/using-the-app",
     "where-we-are": "developer/calibration-ideas",
     "withings": "user/withings-and-strength-level",
     "withings-algorithm-grades": "developer/withings-algorithm",
