@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -740,7 +741,15 @@ func TestWhatTheBridgeSendsIsCheckedBeforeABrowserSeesIt(t *testing.T) {
 }
 
 func TestCommandsAreCheckedAndCounted(t *testing.T) {
-	shortBridgeTimings(t, nil)
+	var stopped atomic.Pointer[time.Time] // the clock of the command budget, once stopped
+	shortBridgeTimings(t, func(tm *bridgebackend.Timings) {
+		tm.Now = func() time.Time {
+			if at := stopped.Load(); at != nil {
+				return *at
+			}
+			return time.Now()
+		}
+	})
 	r := newBridgeRig(t)
 	sim, _ := r.bridge()
 	r.pair(r.bridgeNode, sim)
@@ -785,6 +794,9 @@ func TestCommandsAreCheckedAndCounted(t *testing.T) {
 	if m := p.run("device.set_time", nil); m["kind"] != "error" { // the scan is still running
 		t.Errorf("%v", m)
 	}
+	// Nothing refills from here on, however slow the machine is.
+	at := time.Now()
+	stopped.Store(&at)
 	throttled := false
 	for range 3 * bridgebackend.CommandsPerSecond {
 		if _, code, out := p.command("bridge.describe", nil, nil); code == 429 {

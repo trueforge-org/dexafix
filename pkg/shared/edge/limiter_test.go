@@ -55,7 +55,7 @@ func TestLimiterQueuedRequestRunsWhenSlotFrees(t *testing.T) {
 
 func TestLimiterTokenBucket(t *testing.T) {
 	now := time.Unix(1000, 0)
-	l := &Limiter{Rate: 2, Burst: 3, now: func() time.Time { return now }}
+	l := &Limiter{Rate: 2, Burst: 3, Now: func() time.Time { return now }}
 	for i := range 3 {
 		if !l.Allow("a") {
 			t.Fatalf("burst request %d refused", i)

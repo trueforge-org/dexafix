@@ -54,6 +54,8 @@ type Timings struct {
 	Stale                 time.Duration // 30 s: a command relayed to the bridge's instance and not taken is removed
 	Transfer              time.Duration // 60 s: a firmware image is moved to or from a bridge within this
 	Busy                  time.Duration // 250 ms: before a command a busy bridge refused is asked again
+	// Now is the clock of the command budget; nil means time.Now. Tests stop it.
+	Now func() time.Time
 }
 
 func (t Timings) withDefaults() Timings {
@@ -207,7 +209,7 @@ type line struct {
 func New(cfg Config) *Broker {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &Broker{cfg: cfg, t: cfg.Timings.withDefaults(), instance: randomHex(8),
-		rate: &edge.Limiter{Rate: CommandsPerSecond, Burst: CommandsPerSecond},
+		rate: &edge.Limiter{Rate: CommandsPerSecond, Burst: CommandsPerSecond, Now: cfg.Timings.Now},
 		ctx:  ctx, cancel: cancel, wake: make(chan struct{}, 1), sent: map[string][]int64{},
 		lines: map[string]*line{}, sockets: map[holder]int{}, uis: map[string]*uiConn{}}
 	b.wg.Add(1)
