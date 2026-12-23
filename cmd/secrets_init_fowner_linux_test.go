@@ -49,6 +49,9 @@ func withoutFOwner(t *testing.T, f func()) {
 // The first `docker compose run --rm --user 0:0 init` on a folder that belongs to root (or to anybody
 // else) works at once, not only when run again.
 func TestSecretsInitAsRootWithoutFOwnerMakesTheFolderPrivate(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root") // before the chown, which only root may do
+	}
 	for name, owner := range map[string]int{"of root": 0, "of the containers' user": 12345, "of somebody else": 65534} {
 		t.Run(name, func(t *testing.T) {
 			o, dirs := testInit(t)
