@@ -333,7 +333,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </tbody>
 </table></div>
 <h2 id="yow-setup">Setting up a scale with the bridge</h2>
-<p>Owners of a household set up their own scales from the household's page, with <a href="/docs/user/yow-scales#yow-owner-setup">fewer choices</a>. The <strong>Scale setup</strong> page (Admin menu, <strong>Scale setup</strong>) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's <strong>bridge</strong>, a small program that runs on a computer with Bluetooth near the scale. <strong>Not tried against a real scale or YOW's bridge yet:</strong> the page was run in a browser against a simulated bridge only.</p>
+<p>Owners of a household set up their own scales from the household's page, with <a href="/docs/user/yow-scales#yow-owner-setup">fewer choices</a>. The <strong>Scale setup</strong> page (Admin menu, <strong>Scale setup</strong>) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's <strong>bridge</strong>, a small program that runs on a computer with Bluetooth near the scale. <strong>Not tried against a real scale yet.</strong> The page was run in a headless browser against a simulated bridge. YOW's own bridge, in its simulation mode, is driven by an automated test that sends what the page sends, without the page itself.</p>
 <p>Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read <a href="https://github.com/tomanthony/YourOwnWeigh">YOW's documentation</a> first, use fresh batteries and do not interrupt an update.</p>
 <p>Before you start:</p>
 <ul>

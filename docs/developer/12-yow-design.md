@@ -1,6 +1,6 @@
 # YourOwnWeigh scales and bridge: design
 
-Status: **in progress**. This page is the plan for supporting scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware. The work is tracked in a draft pull request. What is planned is built, but the status changes to "implemented" only when the final test run has passed (see [Progress](#progress)).
+Status: **implemented, not tested on real hardware**. This page is the design for supporting scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware. What is planned is built and the final test run has passed (see [Progress](#progress)).
 
 ## Current goals (2026-12-23)
 
@@ -57,9 +57,9 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | new | import of a YOW backup into a household | done |
 | new | pounds, stone and feet ([units plan](19-languages-and-units-plan.md), phase 1) | done |
 | new | YOW `ae2e533867b6`, the setup settings `imt`, `f`, `g`, body type and fat method | done |
-| new | CI job `yow`: DexaFix against YOW's own tools (section 14) | built |
-| 7 | final documentation and reverse-proxy recipes | user and admin pages and the proxy recipes written; protocol and internals pages (13 and 14) done |
-| final | one test run of everything: all test modes, 100 % coverage, the YOW tools, Compose, code and security review | to do |
+| new | CI job `yow`: DexaFix against YOW's own tools (section 14) | done |
+| 7 | final documentation and reverse-proxy recipes | done |
+| final | one test run of everything: all test modes, 100 % coverage, the YOW tools, Compose, code and security review | done |
 
 No real scale or Bluetooth hardware has been tested. Firmware image bytes currently pass through the message relay between the browser and the bridge, which differs from finding S7 in section 17.
 
