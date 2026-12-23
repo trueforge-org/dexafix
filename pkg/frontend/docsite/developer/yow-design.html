@@ -827,7 +827,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li>a WBS04 has no captured settings;</li>
 <li>a WBS06 has no captured settings (&quot;WBS06 settings and display responses are required before its sync session can complete&quot;);</li>
-<li>a WBS13, WBS05 or WBS05S has no users assigned.</li>
+<li>a WBS13, WBS05 or WBS05S has no users assigned, or none with a complete profile (below).</li>
 </ul>
 </li>
 <li>
@@ -842,6 +842,7 @@ bridge ─wss──────────────┤                   │
   &quot;sp&quot;:{&quot;users&quot;:[{&quot;id&quot;:17,&quot;sn&quot;:&quot;ALX&quot;,&quot;fn&quot;:&quot;Alex&quot;,&quot;ht&quot;:1.80,&quot;agt&quot;:40.2,&quot;sx&quot;:0,&quot;wt&quot;:73.0,
                    &quot;fm&quot;:3,&quot;cr&quot;:1765000000,&quot;att&quot;:0,&quot;cs&quot;:&quot;2,1,3&quot;}]}}}
 </code></pre>
+<p><strong>Incomplete profiles.</strong> A person without a height, birth date or weight is not sent (<code>RosterUser.Missing</code>): the scale would take <code>ht</code>, <code>agt</code> or <code>wt</code> 0 as real values, and the WBS13 notes say nothing about what it does with them. YOW has no such case, because its profile form requires all of them. A person of a captured roster is still sent, with the captured values where ours are missing. The household page, the scale's page and the admin page say who is left out and why (<code>Service.LeftOut</code>). A new person therefore needs one reading (added by hand or imported) or a typed reference weight before a scale knows them.</p>
 <p><strong>How each part of the reply is built</strong> (from <code>rosterEntries</code> l.309, <code>roster</code> l.431, <code>zoneTriplet</code> l.241 and <code>timeSettings</code> l.270):</p>
 <div class="scroll"><table>
 <thead>

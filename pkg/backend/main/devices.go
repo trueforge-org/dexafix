@@ -28,6 +28,8 @@ type deviceHooks interface {
 	DeviceID(ctx context.Context, deviceID int64) (string, error)
 	// Slots returns the slots of the device by user.
 	Slots(ctx context.Context, deviceID int64) (map[int64]deviceSlot, error)
+	// LeftOut names by user what keeps a person with a slot from being sent to the device.
+	LeftOut(ctx context.Context, deviceID int64) (map[int64]string, error)
 	// SetSlot changes the slot of a member; refusal is a message for the person.
 	SetSlot(ctx context.Context, deviceID int64, u models.User, slot deviceSlot) (refusal string, err error)
 	// AddMember gives a new active member a slot, if the device has room.
@@ -45,6 +47,9 @@ type noDeviceHooks struct{}
 
 func (noDeviceHooks) DeviceID(context.Context, int64) (string, error) { return "", store.ErrNotFound }
 func (noDeviceHooks) Slots(context.Context, int64) (map[int64]deviceSlot, error) {
+	return nil, nil
+}
+func (noDeviceHooks) LeftOut(context.Context, int64) (map[int64]string, error) {
 	return nil, nil
 }
 func (noDeviceHooks) SetSlot(context.Context, int64, models.User, deviceSlot) (string, error) {

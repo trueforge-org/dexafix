@@ -47,9 +47,12 @@ func TestWhatWeDoNotKnowStaysAsCaptured(t *testing.T) {
 
 func TestCapturedPeopleAreKeptOrLeftOutAndOursAppendedUpToEight(t *testing.T) {
 	seed := `[{"id":1,"cs":"2,1"},{"id":2,"fn":"é"},{"id":3}]`
-	users := []RosterUser{{ID: 50, ShortName: "N", Name: "New"}}
+	users := []RosterUser{
+		{ID: 50, ShortName: "N", Name: "New", HeightCM: 170, Birth: "1990-01-01", ReferenceKg: 70},
+		{ID: 51, ShortName: "GAP", Name: "Gap", HeightCM: 170}, // an incomplete profile is not appended
+	}
 	got := overlaid(t, "WBS06", seed, users, 3)
-	if !strings.HasPrefix(got, `[{"id":1,"cs":"2,1"},{"id":2,"fn":"\u00e9"},{"id":50,`) || !strings.Contains(got, `"ft":[],"cs":"2,1"`) || strings.Contains(got, `"id":3`) {
+	if !strings.HasPrefix(got, `[{"id":1,"cs":"2,1"},{"id":2,"fn":"\u00e9"},{"id":50,`) || !strings.Contains(got, `"ft":[],"cs":"2,1"`) || strings.Contains(got, `"id":3`) || strings.Contains(got, `"id":51`) {
 		t.Fatal(got)
 	}
 	// The WS-50 has no people of its own beside the captured ones.
@@ -58,7 +61,7 @@ func TestCapturedPeopleAreKeptOrLeftOutAndOursAppendedUpToEight(t *testing.T) {
 	}
 	var many []RosterUser
 	for id := range 9 {
-		many = append(many, RosterUser{ID: int64(100 + id), ShortName: "M"})
+		many = append(many, RosterUser{ID: int64(100 + id), ShortName: "M", HeightCM: 170, AgeYears: 30, ReferenceKg: 70})
 	}
 	var list []any
 	if err := json.Unmarshal([]byte(overlaid(t, "WBS06", seed, many)), &list); err != nil || len(list) != MaxRosterUsers {
@@ -75,6 +78,27 @@ func TestAnUnreadableCapturedRosterIsRefused(t *testing.T) {
 	for _, raw := range []string{``, `[`, `{`, `{"a"`, `{"a":`} {
 		if _, err := object([]byte(raw)); !errors.Is(err, ErrBaseline) {
 			t.Errorf("object %q: %v", raw, err)
+		}
+	}
+}
+
+func TestMissingNamesWhatAProfileLacks(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		u    RosterUser
+		want string
+	}{
+		{RosterUser{}, "height, birth date and weight"},
+		{RosterUser{HeightCM: 180, Birth: "1990-01-01", ReferenceKg: 70}, ""},
+		{RosterUser{HeightCM: 180, AgeYears: 30, ReferenceKg: 70}, ""},
+		{RosterUser{HeightCM: 180, Birth: "bad", AgeYears: 30, ReferenceKg: 70}, "birth date"},
+		{RosterUser{HeightCM: 180, Birth: "2026-01-01", ReferenceKg: 70}, "birth date"},
+		{RosterUser{Birth: "1990-01-01", ReferenceKg: 70}, "height"},
+		{RosterUser{HeightCM: 180, Birth: "1990-01-01"}, "weight"},
+		{RosterUser{Birth: "1990-01-01"}, "height and weight"},
+	} {
+		if got := c.u.Missing(now); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.u, got, c.want)
 		}
 	}
 }

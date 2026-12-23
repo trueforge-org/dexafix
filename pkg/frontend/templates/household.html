@@ -14,7 +14,7 @@
   <div class="scroll"><table>
     <thead><tr><th scope="col">Name</th><th scope="col">Role</th>{{if $owner}}<th scope="col"><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range .Members}}<tr>
-      <td>{{.Name}}{{if eq .UserID $self}} <small>you</small>{{end}}</td>
+      <td>{{.Name}}{{if eq .UserID $self}} <small>you</small>{{end}}{{if .Missing}}<p class="help">Has no {{.Missing}}, so a scale of the household is not told about them.</p>{{end}}</td>
       <td>{{if .Owner}}<span class="badge">Owner</span>{{else}}Member{{end}}</td>
       {{if $owner}}<td>{{if and (not .Owner) (ne .UserID $self)}}<form method="post" action="{{$base}}/members"><input type="hidden" name="do" value="remove"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Remove</button></form>{{end}}</td>{{end}}
     </tr>{{end}}</tbody>

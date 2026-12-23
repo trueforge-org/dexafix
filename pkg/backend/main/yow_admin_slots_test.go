@@ -197,6 +197,7 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 		{"list users", "ListUsers", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"list slots", "ListSlots", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"list household", "GetHousehold", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
+		{"list left out", "ScaleByDevice", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"list members", "ListHouseholdMembers", 1, func() error { _, err := r.api.AdminYOWScales(r.ctx()); return err }},
 		{"enrol: find by mac", "ScaleByMAC", 1, enrolNew(good)},
 		{"enrol: known device", "GetSharedDevice", 1, enrolNew(known)},

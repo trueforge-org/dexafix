@@ -3,8 +3,10 @@ package scalebackend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
@@ -60,18 +62,10 @@ func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) (r
 	}
 	users := make([]scaleproto.RosterUser, 0, len(active))
 	for _, a := range active {
-		u := scaleproto.RosterUser{
-			ID: int64(a.slot.YOWUserID), ShortName: a.slot.ShortName, Name: a.member.Name, HeightCM: a.member.HeightCM,
-			Sex: a.member.Sex, Birth: a.member.Birth, CS: a.slot.Screens,
-		}
 		if a.slot.Reference == "" { // a slot that was saved before the person had a weight
 			a.slot.Reference = s.learnReference(ctx, dev.ID, a.slot.YOWUserID, a.member.UserID)
 		}
-		var ref reference
-		if a.slot.Reference != "" && json.Unmarshal([]byte(a.slot.Reference), &ref) == nil && ref.KG > 0 {
-			u.ReferenceKg, u.ReferenceAt, u.CreatedAt = ref.KG, ref.At, dev.CreatedAt.Unix() // no time: the device is the best guess
-		}
-		users = append(users, u)
+		users = append(users, rosterUser(a, dev.CreatedAt.Unix()))
 	}
 	e = rosterEntry{at: now, users: users}
 	s.mu.Lock()
@@ -80,8 +74,69 @@ func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) (r
 	return e, nil
 }
 
+// rosterUser is the person of a slot; createdAt stands in for a weight without a time.
+func rosterUser(a activeSlot, createdAt int64) scaleproto.RosterUser {
+	u := scaleproto.RosterUser{
+		ID: int64(a.slot.YOWUserID), ShortName: a.slot.ShortName, Name: a.member.Name, HeightCM: a.member.HeightCM,
+		Sex: a.member.Sex, Birth: a.member.Birth, CS: a.slot.Screens,
+	}
+	var ref reference
+	if a.slot.Reference != "" && json.Unmarshal([]byte(a.slot.Reference), &ref) == nil && ref.KG > 0 {
+		u.ReferenceKg, u.ReferenceAt, u.CreatedAt = ref.KG, ref.At, createdAt // no time: the device is the best guess
+	}
+	return u
+}
+
+// LeftOut lists the people with a slot on the scale who are not sent to it because their profile is
+// incomplete, by user, with what is missing. A person captured from Withings is always sent, with the
+// captured values where ours are missing. It stores nothing, and a weight that cannot be read now is
+// not reported as missing.
+func (s *Service) LeftOut(ctx context.Context, deviceID int64) (map[int64]string, error) {
+	sc, err := s.c.Store.ScaleByDevice(ctx, deviceID)
+	if errors.Is(err, yowstore.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	model, _ := devicemodel.Lookup(sc.Model) // enrolment only stores a known model
+	captured := map[int]bool{}
+	if !model.LocalRoster {
+		for _, p := range CapturedPeople(sc.Captured) {
+			captured[int(p.ID)] = true
+		}
+	}
+	active, err := s.activeSlots(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	out, now := map[int64]string{}, s.c.Clock()
+	for _, a := range active {
+		if captured[a.slot.YOWUserID] {
+			continue
+		}
+		unknown := false
+		if a.slot.Reference == "" {
+			kg, at, ok, err := s.c.Readings.LatestWeight(ctx, a.member.UserID)
+			unknown = err != nil
+			if ok && err == nil {
+				a.slot.Reference = Reference(kg, at.Unix())
+			}
+		}
+		u := rosterUser(a, 0)
+		if unknown {
+			u.ReferenceKg = 1
+		}
+		if missing := u.Missing(now); missing != "" {
+			out[a.member.UserID] = missing
+		}
+	}
+	return out, nil
+}
+
 // rosterEntries is the "sp.users" list of a scale for its model: our people, laid over the roster
-// captured from Withings where the model has one.
+// captured from Withings where the model has one. Somebody with an incomplete profile is left out
+// (scaleproto.RosterUser.Missing).
 func (s *Service) rosterEntries(ctx context.Context, sc *sessionCtx, now time.Time) ([]scaleproto.RosterEntry, error) {
 	r, err := s.rosterUsers(ctx, sc.dev, now)
 	if err != nil {
@@ -92,11 +147,10 @@ func (s *Service) rosterEntries(ctx context.Context, sc *sessionCtx, now time.Ti
 	}
 	out := make([]scaleproto.RosterEntry, 0, len(r.users))
 	for _, u := range r.users {
-		e, err := scaleproto.NewRosterEntry(sc.model, u, now)
-		if err != nil { // a birth date that does not parse: send the age as unknown
-			u.Birth = ""
-			e, _ = scaleproto.NewRosterEntry(sc.model, u, now)
+		if u.Missing(now) != "" {
+			continue
 		}
+		e, _ := scaleproto.NewRosterEntry(sc.model, u, now) // its only error is a birth date that does not parse, which is a gap
 		out = append(out, e)
 	}
 	return out, nil

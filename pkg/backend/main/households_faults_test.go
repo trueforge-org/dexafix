@@ -64,6 +64,8 @@ func TestTheHouseholdPagesFailCleanly(t *testing.T) {
 	for _, m := range []string{"GetHouseholdMember", "GetHousehold", "ListHouseholdMembers", "ListUsers", "ListHouseholdDevices", "ScaleByDevice", "ListSlots"} {
 		r.breaks(m, 1, view)
 	}
+	r.breaks("ScaleByDevice", 3, view) // after the two scales are listed, who is left off them
+	r.breaks("ScaleByDevice", 1, func() error { return done(r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")) })
 	list := func() error { return done(r.api.AdminHouseholds(r.ctx())) }
 	for _, m := range []string{"ListHouseholds", "ListUsers", "ListHouseholdMembers", "ListHouseholdDevices"} {
 		r.breaks(m, 1, list)

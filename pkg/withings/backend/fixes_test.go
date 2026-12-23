@@ -72,6 +72,7 @@ func TestARosterThatNeedsACapturedBaselineIsNotSentWithoutOne(t *testing.T) {
 
 func TestASlotWithoutAWeightLearnsItWhenTheRosterIsBuilt(t *testing.T) {
 	r := newRig(t)
+	r.st.slots[0].Reference = ""
 	r.rd.weight, r.rd.weightOK = 81.5, true
 	_, body := r.loginBody()
 	if !strings.Contains(body, `"wt":81.5`) || r.st.slots[0].Reference == "" {
@@ -79,8 +80,9 @@ func TestASlotWithoutAWeightLearnsItWhenTheRosterIsBuilt(t *testing.T) {
 	}
 	r = newRig(t)
 	r.rd.weight, r.rd.weightOK = 81.5, true
-	r.faults.set("UpdateReference") // nothing is learned, and the login still works
-	if status, body := r.loginBody(); status != 200 || !strings.Contains(body, `"wt":0`) {
+	r.st.slots[0].Reference = ""
+	r.faults.set("UpdateReference") // nothing is learned, so nobody can be sent: no zero goes to the scale
+	if status, body := r.loginBody(); status != 503 || strings.Contains(body, `"wt"`) {
 		t.Fatal(status, body)
 	}
 }

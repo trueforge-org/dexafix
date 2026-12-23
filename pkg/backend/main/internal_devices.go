@@ -285,9 +285,14 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 		internalError(w, err)
 		return
 	}
+	leftOut, err := s.devices.LeftOut(ctx, d.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
 	for id, m := range members {
-		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, Owner: m.Owner})
+		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, Owner: m.Owner, Missing: leftOut[id]})
 		if id == u.ID {
 			continue
 		}

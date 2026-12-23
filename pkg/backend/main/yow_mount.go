@@ -553,6 +553,13 @@ func (y yowDevices) RemoveMember(ctx context.Context, deviceID, userID int64) er
 	return y.s.yowForgetCaptured(ctx, deviceID, removed)
 }
 
+func (y yowDevices) LeftOut(ctx context.Context, deviceID int64) (map[int64]string, error) {
+	if y.s.yow == nil { // without the YOW tables there is no scale to be left off
+		return nil, nil
+	}
+	return y.s.yow.svc.LeftOut(ctx, deviceID)
+}
+
 // errSlotRefused stops a change of slots that has a message for the person.
 var errSlotRefused = errors.New("the slot is refused")
 

@@ -69,6 +69,8 @@ type DevicePerson struct {
 	ShortName string `json:"short_name,omitempty"`
 	Screens   string `json:"screens,omitempty"`
 	Owner     bool   `json:"owner"`
+	// Missing names what keeps the person from being sent to the device.
+	Missing string `json:"missing,omitempty"`
 }
 
 // DeviceOwnerReading is a reading taken on the device. It carries weight and fat percentage only.

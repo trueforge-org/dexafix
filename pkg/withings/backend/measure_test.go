@@ -90,6 +90,7 @@ func TestAnUploadOfOneKnownUserIsReconciledWithTheDeviceAndAudited(t *testing.T)
 
 func TestAnUploadThatChangesNothingKeepsTheReference(t *testing.T) {
 	r := newRig(t)
+	r.st.slots[0].Reference = ""
 	id := r.session("abc")
 	if got := r.upload(id, []string{"17"}, groups(weighIn(t0.Unix()-100))); got != 200 {
 		t.Fatal(got)
@@ -118,6 +119,7 @@ func TestGroupsNobodyOwnsOrNobodyCanTrustAreKeptApart(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
+			r.st.slots[0].Reference = ""
 			r.st.slots = append(r.st.slots, yowstore.Slot{DeviceID: 7, YOWUserID: 18, UserID: 101})
 			r.mem.members = append(r.mem.members, Member{UserID: 101, Name: "Bo"})
 			id := r.session("abc")

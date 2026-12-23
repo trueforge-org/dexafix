@@ -309,6 +309,12 @@ def run(args, stack):
     admin.signup("admin")
     admin.form("/admin/users", username="owner", email="owner@yowcheck.invalid", password=PASSWORD)
     owner.login("owner")
+    # A scale is told only about a person with a height, birth date and weight. The reading is days
+    # old, so that the weigh-in at the end is the only one of its day.
+    owner.form(f"/u/{owner.id}/profile", username="owner", email="owner@yowcheck.invalid", height_cm="180",
+               birth_date="1990-01-01", sex="male")
+    earlier = datetime.datetime.now() - datetime.timedelta(days=3)
+    owner.form(f"/u/{owner.id}/scale", measured_at=earlier.strftime("%Y-%m-%dT%H:%M"), method="scale", weight_kg="81")
     admin.form("/admin/yow", yow_enabled="1", yow_host="127.0.0.1", yow_public_origin=YOW)
     admin.form("/admin/households", name="Home", first_owner="owner")
     household = int(re.search(r"/admin/households/(\d+)", admin.get("/admin/households")).group(1))

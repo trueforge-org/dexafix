@@ -37,7 +37,7 @@ type YOWSlot struct {
 	// ReferenceKg (requests only) is the weight to recognise the person by until a reading of theirs
 	// replaces it. It is never returned: it is the person's body data.
 	ReferenceKg float64 `json:"reference_kg,omitempty"`
-	// Missing (answers only) names what the profile lacks for body composition on the scale.
+	// Missing (answers only) names what keeps the person from being sent to the scale.
 	Missing string `json:"missing,omitempty"`
 }
 

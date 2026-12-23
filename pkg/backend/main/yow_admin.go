@@ -91,24 +91,18 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 		u := names[sl.UserID]
 		v.Slots = append(v.Slots, apiclient.YOWSlot{
 			YOWUserID: sl.YOWUserID, UserID: sl.UserID, Username: u.Username, Name: userDisplayName(u), ShortName: sl.ShortName, Screens: sl.Screens,
-			Missing: profileGap(u),
 		})
 	}
 	return v
 }
 
-// profileGap names what a person's profile lacks: without height and birth date a scale measures no
-// body composition.
-func profileGap(u models.User) string {
-	switch {
-	case u.HeightCm == nil && u.BirthDate == nil:
-		return "height and birth date"
-	case u.HeightCm == nil:
-		return "height"
-	case u.BirthDate == nil:
-		return "birth date"
+// yowMarkLeftOut says on each slot what keeps its person from being sent to the scale.
+func (s *Backend) yowMarkLeftOut(ctx context.Context, v *apiclient.YOWScale) error {
+	leftOut, err := s.yow.svc.LeftOut(ctx, v.ID)
+	for i := range v.Slots {
+		v.Slots[i].Missing = leftOut[v.Slots[i].UserID]
 	}
-	return ""
+	return err
 }
 
 // yowOneView loads one scale as the page shows it.
@@ -133,7 +127,8 @@ func (s *Backend) yowOneView(ctx context.Context, id int64) (apiclient.YOWScale,
 	if err != nil {
 		return apiclient.YOWScale{}, err
 	}
-	return yowScaleView(sc, dev, household, slots, members, names), nil
+	v := yowScaleView(sc, dev, household, slots, members, names)
+	return v, s.yowMarkLeftOut(ctx, &v)
 }
 
 // yowNotFound maps the YOW store's missing row to the store's, so that internalError says 404.
@@ -186,7 +181,12 @@ func (s *Backend) yowAdminList(w http.ResponseWriter, r *http.Request, _ models.
 			internalError(w, err)
 			return
 		}
-		out = append(out, yowScaleView(sc, dev, household, slots, members, names))
+		v := yowScaleView(sc, dev, household, slots, members, names)
+		if err := s.yowMarkLeftOut(ctx, &v); err != nil {
+			internalError(w, err)
+			return
+		}
+		out = append(out, v)
 	}
 	internalJSON(w, http.StatusOK, out)
 }
@@ -454,7 +454,7 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, _ models
 	res := apiclient.YOWSlotsResult{Scale: &v, Message: "The people on the scale were saved."}
 	for _, sl := range v.Slots {
 		if sl.Missing != "" {
-			res.Message += " Warning: " + sl.Name + " has no " + sl.Missing + ", so the scale cannot measure their body composition."
+			res.Message += " Warning: " + sl.Name + " has no " + sl.Missing + ", so the scale is not told about them."
 		}
 	}
 	internalJSON(w, http.StatusOK, res)

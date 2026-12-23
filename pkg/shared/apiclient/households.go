@@ -51,6 +51,9 @@ type HouseholdPerson struct {
 	UserID int64  `json:"user_id"`
 	Name   string `json:"name"`
 	Owner  bool   `json:"owner"`
+	// Missing names what keeps the person from being sent to a scale of the household; owners see
+	// it for everyone, others for themselves.
+	Missing string `json:"missing,omitempty"`
 }
 
 // HouseholdScale is a scale of a household. The capture fields and PlacesTaken (how many of the

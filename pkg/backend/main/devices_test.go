@@ -1181,6 +1181,9 @@ func TestWithoutAFeatureThereAreNoDevicesToChange(t *testing.T) {
 		t.Error("changes of nothing failed")
 	}
 	h.ReadingsChanged(ctx, 1)
+	if left, err := h.LeftOut(ctx, 1); err != nil || len(left) != 0 {
+		t.Error(left, err)
+	}
 	if bodyapi.DeviceRef(3) != scalebackend.DeviceRef(3) {
 		t.Error("the device references differ")
 	}

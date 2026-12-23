@@ -489,7 +489,7 @@ func TestTheRosterOnlyHoldsActiveMembersAndTheirReferences(t *testing.T) {
 		t.Fatalf("%+v", users)
 	}
 	entries, err := r.svc.rosterEntries(t.Context(), &sessionCtx{dev: r.mem.devs[7], model: model("WBS13")}, r.now)
-	if err != nil || len(entries) != 2 {
+	if err != nil || len(entries) != 1 || entries[0].ID != 17 { // Bo has no height, birth date or weight
 		t.Fatalf("%v %+v", err, entries)
 	}
 	r.svc.InvalidateRoster(7)
@@ -501,6 +501,7 @@ func TestTheRosterOnlyHoldsActiveMembersAndTheirReferences(t *testing.T) {
 
 func TestRefreshReference(t *testing.T) {
 	r := newRig(t)
+	r.st.slots[0].Reference = ""
 	r.svc.RefreshReference(t.Context(), 7, 17, 100) // no weight yet
 	if r.st.slots[0].Reference != "" {
 		t.Fatal("nothing to store")
@@ -588,5 +589,66 @@ func TestNewDefaultsTheClockTheRandomSourceAndTheVerifier(t *testing.T) {
 	}
 	if resp := s.Handle(t.Context(), scaleapi.ScaleCallRequest{Path: "/once", Form: values("action", "get"), ClientAddr: "203.0.113.9"}); resp.Status != 200 {
 		t.Fatal(resp.Status)
+	}
+}
+
+func TestAPersonWithAnIncompleteProfileIsNotSentAndIsListed(t *testing.T) {
+	r := newRig(t)
+	r.mem.members = append(r.mem.members, Member{UserID: 101, Name: "Bo"})
+	r.st.slots = append(r.st.slots, yowstore.Slot{DeviceID: 7, YOWUserID: 18, UserID: 101, ShortName: "BO"})
+	if status, body := r.loginBody(); status != 200 || !strings.Contains(body, `"sn":"ALX"`) || strings.Contains(body, `"sn":"BO"`) {
+		t.Fatal(status, body)
+	}
+	leftOut := func() map[int64]string {
+		t.Helper()
+		got, err := r.svc.LeftOut(t.Context(), 7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := leftOut(); len(got) != 1 || got[101] != "height, birth date and weight" {
+		t.Fatalf("%v", got)
+	}
+	r.rd.weight, r.rd.weightOK = 70, true // a reading of theirs counts, and looking stores nothing
+	if got := leftOut(); got[101] != "height and birth date" || r.st.slots[1].Reference != "" {
+		t.Fatalf("%v %q", got, r.st.slots[1].Reference)
+	}
+	r.rd.weight, r.rd.weightOK = 0, false
+	r.faults.set("LatestWeight") // a weight that cannot be read is not reported as missing
+	if got := leftOut(); got[101] != "height and birth date" {
+		t.Fatalf("%v", got)
+	}
+	if got, err := r.svc.LeftOut(t.Context(), 8); err != nil || len(got) != 0 { // not a scale
+		t.Fatal(got, err)
+	}
+	r.faults.set("Active")
+	if _, err := r.svc.LeftOut(t.Context(), 7); err == nil {
+		t.Fatal("error expected")
+	}
+	r.faults.set("ScaleByDevice")
+	if _, err := r.svc.LeftOut(t.Context(), 7); err == nil {
+		t.Fatal("error expected")
+	}
+}
+
+func TestACapturedPersonIsNeverListedAsLeftOut(t *testing.T) {
+	r := newRig(t)
+	r.scaleOf("WBS06", `{"roster":[{"id":17,"sn":"ALX","ht":1.7,"agt":30,"wt":70}]}`)
+	r.mem.members[0] = Member{UserID: 100, Name: "Alex"}
+	if got, err := r.svc.LeftOut(t.Context(), 7); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+}
+
+func TestAScaleWithNobodyCompleteRefusesTheLoginLikeAScaleWithoutUsers(t *testing.T) {
+	r := newRig(t)
+	r.mem.members[0].HeightCM = 0
+	incomplete, body := r.loginBody()
+	r = newRig(t)
+	r.st.slots = nil
+	none, want := r.loginBody()
+	if incomplete != 503 || incomplete != none || body != want {
+		t.Fatal(incomplete, body, none, want)
 	}
 }

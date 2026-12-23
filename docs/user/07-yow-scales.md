@@ -24,7 +24,9 @@ The owners see nothing else: not your other readings, estimates or DEXA scans. Y
 
 ## Your slot on the scale {#yow-slot}
 
-Each scale knows you by a **slot**: a short name of up to three letters or digits that it shows, and, on some models, the screens you see. You get one on every scale of the household when you join. The scale recognises you by your weight, and needs your height, birth date and sex to compute body composition, so enter them in your profile. An owner or an administrator can change your short name and screens.
+Each scale knows you by a **slot**: a short name of up to three letters or digits that it shows, and, on some models, the screens you see. You get one on every scale of the household when you join. The scale recognises you by your weight, and needs your height, birth date and sex to compute body composition, so enter your height, birth date and sex in your profile. An owner or an administrator can change your short name and screens.
+
+**A scale is told about you only when it has your height, birth date and weight.** It would take a missing one as zero. Until then your name is not on the scale, and the household's page and the scale's page say what is missing. The weight comes from your latest reading: if you have none yet, [add one by hand](06-scans-and-readings.md#scale-page), or ask an administrator to type a weight on your slot. While this holds for everybody, a WBS13 or WBS05 cannot sync at all, as with no one on it. A person the scale already had from Withings stays on it, with the values captured there where yours are missing.
 
 ## Weigh-ins to claim {#yow-claim}
 
@@ -112,7 +114,7 @@ Readings are encrypted like your other readings (see [Encryption and privacy](05
 
 | Problem | What to check |
 | --- | --- |
-| The scale does not show your name | You must have accepted the household's invitation and have a slot. |
+| The scale does not show your name | You must have accepted the household's invitation and have a slot, and your height, birth date and weight must be known (see [Your slot on the scale](#yow-slot)). |
 | A weigh-in does not appear | Look under **Weigh-ins to claim**, or ask an owner to check the scale's page. |
 | The wrong person was picked | An owner moves the reading, or the person who got it uses **Not me** if it was moved or assigned to them. |
-| No body composition | Enter your height and birth date in your profile. |
+| No body composition | Check your height, birth date and sex in your profile. |

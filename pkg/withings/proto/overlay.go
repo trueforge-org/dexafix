@@ -82,8 +82,9 @@ func entryFor(m devicemodel.Model, u RosterUser, now time.Time) RosterEntry {
 // OverlayRoster lays our people over the roster captured from Withings, for the models that keep
 // one (WBS04, WBS06, WS-30, WS-50). A captured person whose id is the number of one of users gets
 // that person's fields; one whose id is in left (no longer on the scale) is left out; every other
-// one is sent as captured. The WBS04 and WBS06 also receive the users that are not captured, up to
-// eight people in all. CS of a user is their screen choice.
+// one is sent as captured. The WBS04 and WBS06 also receive the users that are not captured and
+// whose profile is complete (RosterUser.Missing), up to eight people in all. CS of a user is their
+// screen choice.
 //
 // yow:mirror server/ts/scale_api.ts#rosterEntries
 func OverlayRoster(m devicemodel.Model, baseline []byte, users []RosterUser, left []int64, now time.Time) ([]RosterEntry, error) {
@@ -150,7 +151,7 @@ func OverlayRoster(m devicemodel.Model, baseline []byte, users []RosterUser, lef
 		return out, nil
 	}
 	for _, u := range users {
-		if listed[u.ID] || len(out) >= MaxRosterUsers {
+		if listed[u.ID] || len(out) >= MaxRosterUsers || u.Missing(now) != "" {
 			continue
 		}
 		u.CS = screensFor(m, first, u.CS)

@@ -312,7 +312,7 @@ func newRig(t *testing.T) *rig {
 		lim: &fakeLimits{}, aud: &fakeAudit{},
 	}
 	r.mem.members = []Member{{UserID: 100, Name: "Alex", HeightCM: 180, Sex: 0, Birth: "1985-03-04", Timezone: "Europe/Amsterdam"}}
-	r.st.slots = []yowstore.Slot{{DeviceID: 7, YOWUserID: 17, UserID: 100, ShortName: "ALX", Screens: "2,1,3"}}
+	r.st.slots = []yowstore.Slot{{DeviceID: 7, YOWUserID: 17, UserID: 100, ShortName: "ALX", Screens: "2,1,3", Reference: Reference(80, 0)}}
 	r.build()
 	return r
 }

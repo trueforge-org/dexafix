@@ -13,6 +13,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
 // The tests of the households (design section 24). Like those of the devices they run over a real TCP
@@ -627,4 +628,40 @@ func TestAnOwnerWithTwoStepVerificationEntersACodeFirst(t *testing.T) {
 	alex.ctx = apiclient.WithRequest(ctx, req)
 	res, err := r.members(alex, promote)
 	want(t, "with the code", res, err, 0, false)
+}
+
+func TestThePagesSayWhoIsLeftOffAScaleForAnIncompleteProfile(t *testing.T) {
+	r, alex, sam, _ := home(t)
+	if err := r.reg.ReplaceSlots(context.Background(), r.scale, []yowstore.Slot{
+		{DeviceID: r.scale, YOWUserID: 1, UserID: alex.ID, ShortName: "A"}, {DeviceID: r.scale, YOWUserID: 2, UserID: sam.ID, ShortName: "S"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const gap = "height, birth date and weight"
+	missing := func(p person) map[int64]string {
+		t.Helper()
+		v, err := r.api.Household(p.ctx, p.ID, r.house)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[int64]string{}
+		for _, m := range v.Members {
+			out[m.UserID] = m.Missing
+		}
+		return out
+	}
+	if got := missing(alex); got[alex.ID] != gap || got[sam.ID] != gap {
+		t.Fatalf("the owner: %v", got)
+	}
+	if got := missing(sam); got[alex.ID] != "" || got[sam.ID] != gap { // a member is not told about others
+		t.Fatalf("a member: %v", got)
+	}
+	v, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
+	if err != nil || len(v.Members) != 3 || v.Members[0].Missing != gap || v.Members[1].Missing != "" || v.Members[2].Missing != gap { // kim has no slot
+		t.Fatal(v.Members, err)
+	}
+	scales, err := r.api.AdminYOWScales(r.ctx())
+	if err != nil || len(scales) != 1 || len(scales[0].Slots) != 2 || scales[0].Slots[0].Missing != gap {
+		t.Fatal(scales, err)
+	}
 }

@@ -306,7 +306,7 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 3. **Refuse to start a session (503)** when:
    - a WBS04 has no captured settings;
    - a WBS06 has no captured settings ("WBS06 settings and display responses are required before its sync session can complete");
-   - a WBS13, WBS05 or WBS05S has no users assigned.
+   - a WBS13, WBS05 or WBS05S has no users assigned, or none with a complete profile (below).
 4. **Reply:**
 
 ```json
@@ -318,6 +318,8 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
   "sp":{"users":[{"id":17,"sn":"ALX","fn":"Alex","ht":1.80,"agt":40.2,"sx":0,"wt":73.0,
                    "fm":3,"cr":1765000000,"att":0,"cs":"2,1,3"}]}}}
 ```
+
+**Incomplete profiles.** A person without a height, birth date or weight is not sent (`RosterUser.Missing`): the scale would take `ht`, `agt` or `wt` 0 as real values, and the WBS13 notes say nothing about what it does with them. YOW has no such case, because its profile form requires all of them. A person of a captured roster is still sent, with the captured values where ours are missing. The household page, the scale's page and the admin page say who is left out and why (`Service.LeftOut`). A new person therefore needs one reading (added by hand or imported) or a typed reference weight before a scale knows them.
 
 **How each part of the reply is built** (from `rosterEntries` l.309, `roster` l.431, `zoneTriplet` l.241 and `timeSettings` l.270):
 

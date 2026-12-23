@@ -298,6 +298,18 @@ func (s *Backend) internalHousehold(w http.ResponseWriter, r *http.Request, u mo
 		internalError(w, err)
 		return
 	}
+	for _, scale := range view.Scales {
+		leftOut, err := s.devices.LeftOut(ctx, scale.DeviceID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		for i, m := range view.Members {
+			if missing := leftOut[m.UserID]; missing != "" && (me.Owner || m.UserID == u.ID) {
+				view.Members[i].Missing = missing
+			}
+		}
+	}
 	internalJSON(w, http.StatusOK, view)
 }
 

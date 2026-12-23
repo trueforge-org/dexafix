@@ -56,6 +56,33 @@ type RosterUser struct {
 	CS string
 }
 
+// Missing names what the profile lacks for a scale to be told about the person ("height, birth date
+// and weight"), or "" when it is complete. A scale takes a zero as a real height, age or weight, so
+// somebody with a gap is not sent. YOW has no such case: its profile form requires all three.
+func (u RosterUser) Missing(now time.Time) string {
+	var gaps []string
+	if u.HeightCM <= 0 {
+		gaps = append(gaps, "height")
+	}
+	age := u.AgeYears
+	if u.Birth != "" {
+		age = 0
+		if born, err := BirthTime(u.Birth); err == nil {
+			age = AgeFromBirthDate(born, now)
+		}
+	}
+	if age <= 0 {
+		gaps = append(gaps, "birth date")
+	}
+	if u.ReferenceKg <= 0 {
+		gaps = append(gaps, "weight")
+	}
+	if n := len(gaps); n > 1 {
+		return strings.Join(gaps[:n-1], ", ") + " and " + gaps[n-1]
+	}
+	return strings.Join(gaps, "")
+}
+
 // RosterEntry is one person of "sp.users". It marshals in the order of the design: id, sn, fn, ht,
 // agt, sx, wt, cr, fm, att, ft, cs, bd.
 type RosterEntry struct {

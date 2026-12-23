@@ -78,7 +78,7 @@
       </tr>
       </tbody>
     </table></div>
-    {{range .Slots}}{{if .Missing}}<p class="notice" role="alert">{{.Name}} has no {{.Missing}}, so the scale cannot measure their body composition.</p>{{end}}{{end}}
+    {{range .Slots}}{{if .Missing}}<p class="notice" role="alert">{{.Name}} has no {{.Missing}}, so the scale is not told about them.</p>{{end}}{{end}}
     <p class="help">The scale recognises people by their weight. It starts from their latest reading; enter a weight only to set another one, or for someone without readings (their next reading replaces it).</p>
     <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
     <div class="form-actions"><button type="submit">Save people</button></div>

@@ -12,7 +12,7 @@
   <div class="scroll"><table>
     <thead><tr><th scope="col">Name</th><th scope="col">Short name</th><th scope="col">Screens</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Members}}<tr>
-      <td>{{.Name}}{{if .Owner}} <span class="badge">Owner</span>{{end}}</td>
+      <td>{{.Name}}{{if .Owner}} <span class="badge">Owner</span>{{end}}{{if .Missing}}<p class="help">Has no {{.Missing}}, so the scale is not told about them.</p>{{end}}</td>
       <td><input type="text" name="short_name" form="slot-{{.UserID}}" value="{{.ShortName}}" maxlength="3" aria-label="Short name of {{.Name}}" class="narrow"></td>
       <td><input type="text" name="screens" form="slot-{{.UserID}}" value="{{.Screens}}" maxlength="64" aria-label="Screens of {{.Name}}"></td>
       <td>

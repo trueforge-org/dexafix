@@ -134,7 +134,7 @@ func (r *yowRig) member(name string, slot int, short string) models.User {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	slots = append(slots, yowstore.Slot{DeviceID: r.dev.ID, YOWUserID: slot, UserID: u.ID, ShortName: short, Screens: "2,1,3"})
+	slots = append(slots, yowstore.Slot{DeviceID: r.dev.ID, YOWUserID: slot, UserID: u.ID, ShortName: short, Screens: "2,1,3", Reference: scalebackend.Reference(80, 0)})
 	if err := r.reg.ReplaceSlots(ctx, r.dev.ID, slots); err != nil {
 		r.t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestAWeighInWithABadClockIsKeptApartAsUntrusted(t *testing.T) {
 		t.Fatalf("unassigned: %+v", us)
 	}
 	slots, _ := r.reg.ListSlots(context.Background(), r.dev.ID)
-	if slots[0].Reference != "" {
+	if slots[0].Reference != scalebackend.Reference(80, 0) { // the one the rig typed
 		t.Fatal("an untrusted time must never become the recognition weight")
 	}
 }
