@@ -151,7 +151,7 @@
 <tr>
 <td>7</td>
 <td>final documentation and reverse-proxy recipes</td>
-<td>user and admin pages and the proxy recipes written; protocol and internals pages (13 and 14) being written</td>
+<td>user and admin pages and the proxy recipes written; protocol and internals pages (13 and 14) done</td>
 </tr>
 <tr>
 <td>final</td>
@@ -728,7 +728,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Mux:</strong> <code>pkg/gateway</code>, with its own <code>http.Server</code>. In single-process <code>serve</code> mode it runs in the same process. Plain requests use the in-process transport (<code>pkg/shared/inproc</code>), which still applies the <code>yow_secret</code> guard. <strong>The bridge socket cannot use it</strong>, because the in-process response writer has no <code>Hijack</code>; in that mode the gateway calls the api's bridge handler directly (a function call with the same checks).</li>
 <li><strong>Limits:</strong>
 <ul>
-<li>body cap 128 KiB (scale) and 16 KiB (bridge HTTP);</li>
+<li>body cap 128 KiB (scale) and 4 KiB (the bridge exchange);</li>
 <li>its own rate limiter per client address and its own connection cap, so a scale or bridge flood cannot starve the pages;</li>
 <li>no HTTP/3.</li>
 </ul>
@@ -829,7 +829,7 @@ bridge ─wss──────────────┤                   │
 <td><code>/v2/weather</code></td>
 <td><code>getforecast</code></td>
 <td><code>sessionid</code></td>
-<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;series&quot;:[]}}</code>; WBS13: <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code></td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;series&quot;:[]}}</code>; WBS13 and WBS04: <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code></td>
 </tr>
 <tr>
 <td><code>/v2/event</code></td>
@@ -907,7 +907,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>ctp.goff</code> / <code>ctp.dst</code> / <code>ctp.ngoff</code></td>
-<td>the scale's time zone (<code>yow_scales.time_zone</code>): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's <code>contracts/time/v1/vectors.json</code>, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone</td>
+<td>the scale's time zone (<code>shared_devices.time_zone</code>): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's <code>contracts/time/v1/vectors.json</code>, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone</td>
 </tr>
 <tr>
 <td><code>ind</code></td>
@@ -947,7 +947,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p>On WBS06, WBS04 and WS‑50, local slots are laid over the captured Withings list (<code>APPENDS_LOCAL_USERS</code>, l.47; <code>YOW:server/ts/tests/ws50_roster.test.ts</code>). On WS‑30, <code>sp</code> is left out when no slots are set.</p>
+<p>On WBS06, WBS04 and WS‑50, local slots are laid over the captured Withings list (<code>APPENDS_LOCAL_USERS</code>, l.47; <code>YOW:server/ts/tests/ws50_roster.test.ts</code>). A WS‑30 is never sent <code>sp</code>.</p>
 <h3 id="64-readings-measure-actionbatchstore">6.4 Readings (<code>/measure action=batchstore</code>)</h3>
 <p>Mirrors <code>parseGroups</code> (<code>YOW:server/ts/scale_api.ts</code> l.931), <code>invalidMeasure</code> (l.1020) and <code>measure</code> (l.1043–1238), plus <code>canonical</code>/<code>validateMetricJson</code> in <code>YOW:server/ts/metrics.ts</code>. The table layout YOW uses is <code>YOW:server/migrations/0008_measurement_groups.sql</code>.</p>
 <pre><code class="language-json">{&quot;measuregrps&quot;:[
@@ -1193,7 +1193,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>firmware.inspect</code></td>
-<td>—</td>
+<td><code>{artifactId}</code></td>
 <td>firmware</td>
 </tr>
 <tr>
@@ -1245,14 +1245,14 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p><strong>Browser routes</strong> (main listener, owner or admin, CSRF):</p>
 <ul>
-<li><code>POST /bridge/commands</code> (body: an envelope without <code>protocol</code> and <code>version</code>, which the server adds) returns <code>{&quot;id&quot;:…}</code>.</li>
+<li><code>POST /bridge/commands</code> (body: an envelope without <code>protocol</code> and <code>version</code>, which the server adds) returns 202 with <code>{&quot;accepted&quot;:true,&quot;id&quot;:…,&quot;operationId&quot;:…}</code>.</li>
 <li><code>GET /bridge/ui-socket</code> is a WebSocket with cookie and Origin check. It streams the events.</li>
 </ul>
 <h3 id="73-enrolment">7.3 Enrolment</h3>
 <p>In the wizard the api takes the record straight from the bridge's <code>device.enroll</code> result in the relay. The browser only confirms the label and time zone, and never sees the secret. The paste form below is the only way a browser sends a record. Checking it mirrors <code>parseDeviceRecord</code> (<code>YOW:server/ts/app.ts</code> l.472); see also <code>YOW:server/ts/tests/model_enrollment.test.ts</code>.</p>
 <ul>
 <li><strong>Route:</strong> <code>POST /admin/scales/enroll</code> (main, admin, CSRF).</li>
-<li><strong>Body:</strong> <code>{device, label, timeZone}</code>, at most 4 KB.</li>
+<li><strong>Form fields:</strong> <code>record</code> (the enrolment record, at most 4 KB), <code>label</code>, <code>time_zone</code> and <code>current</code> (the password).</li>
 <li><strong>Format:</strong> <code>YOW-BLE-device-v1</code>, or <code>YOW-Classic-device-v1</code> for classic models.</li>
 </ul>
 <pre><code class="language-json">{&quot;format&quot;:&quot;YOW-BLE-device-v1&quot;,&quot;model&quot;:&quot;WBS13&quot;,&quot;name&quot;:&quot;Body Smart&quot;,&quot;mac&quot;:&quot;…&quot;,&quot;session_secret&quot;:&quot;&lt;16 hex&gt;&quot;,
@@ -1264,7 +1264,7 @@ bridge ─wss──────────────┤                   │
 <li>checks the record;</li>
 <li>seals <code>session_secret</code>;</li>
 <li>upserts <code>yow_scales</code> by MAC;</li>
-<li>queues <code>yow.capture</code> when the model needs it (WBS06) or the admin asked for it (WBS04, WS‑50).</li>
+<li>queues <code>yow.capture</code> when the model needs it (WBS06, WBS04); an owner or admin can ask for it on the other models without their own list (WS‑30, WS‑50).</li>
 </ol>
 <p>The same form also takes a <strong>pasted</strong> record, for scales set up with YOW's own tools.</p>
 <h3 id="74-relay-across-processes">7.4 Relay across processes</h3>
@@ -1330,7 +1330,7 @@ bridge ─wss──────────────┤                   │
 <td><code>POST /internal/v1/yow/scale</code></td>
 <td>gateway</td>
 <td><code>ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}</code></td>
-<td><code>ScaleCallResponse{Status int, Body json.RawMessage}</code></td>
+<td><code>ScaleCallResponse{Status int, Body []byte, Close bool, Model string}</code></td>
 <td><code>yow_secret</code>; the YOW scales setting is on</td>
 </tr>
 <tr>
@@ -2200,7 +2200,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>Admin browser routes</td>
-<td><code>/admin/scales/bridge/*</code> and <code>/admin/scales/enroll</code>, with their JSON shapes, in <code>13-yow-protocol.md</code> (the wizard uses them; scripts may too, with a session).</td>
+<td><code>/bridge/*</code> (JSON) and the <code>/admin/scales</code> and <code>/admin/firmware</code> forms, in <code>13-yow-protocol.md</code> (the wizard uses them; scripts may too, with a session).</td>
 </tr>
 </tbody>
 </table></div>
@@ -3680,7 +3680,7 @@ bridge ─wss──────────────┤                   │
 </ul>
 <p><strong>Server settings</strong> for the YOW listeners: HTTP/1.1 only (no h2c, no h2 and no HTTP/3; the TLS listener offers only the ALPN <code>http/1.1</code>), a read timeout and header timeout that leave room for a slow scale, and no <code>Server</code> header added by us.</p>
 <p><strong>Requests</strong> from real scales are untidy (<code>YOW:tools/capture_wbs13_http.py</code> saves &quot;chunk framing, duplicate headers and trailers&quot;). The listener accepts chunked request bodies, duplicate headers and trailers, rejects an ambiguous <code>Transfer-Encoding</code> plus <code>Content-Length</code> as YOW's tools do, and has the 128 KiB cap. Go's <code>net/http</code> is stricter than a tolerant parser in a few cases, so the <strong>recorded raw requests</strong> from YOW's capture fixtures and tests are replayed byte for byte against the listener in a test.</p>
-<p><strong>Header order.</strong> Go writes response headers in sorted order, and YOW's tools write <code>Date, Content-Type, Content-Length, Cache-Control, Connection</code>. A scale is unlikely to care, but it is not proven. The differential run (section 22, item 2) compares the <strong>raw bytes</strong> of both servers. If a real scale needs the exact order, the YOW listener writes the response bytes itself (a small writer over the hijacked connection with its own keep-alive loop) behind the same interface, and this section is updated.</p>
+<p><strong>Header order.</strong> The gateway does not use Go's HTTP server to answer: it writes the response bytes itself, in the order <code>Date, Content-Type, Content-Length, Cache-Control, Connection</code> of YOW's tools.</p>
 <h2 id="24-households-and-the-firmware-store">24. Households and the firmware store</h2>
 <p>This section takes precedence over 6.5 (owners per scale), 7.1, 7.3 and 7.5 (one bridge, admin only), S7 in 17.1, <code>yow-firmware</code> in 9 and 21.7, and the firmware row in 18.</p>
 <h3 id="241-decisions">24.1 Decisions</h3>

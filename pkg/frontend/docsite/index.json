@@ -2117,6 +2117,228 @@
           ]
         },
         {
+          "slug": "yow-protocol",
+          "title": "YOW protocol reference",
+          "toc": [
+            {
+              "id": "yow-routes",
+              "title": "Where the routes are",
+              "level": 2
+            },
+            {
+              "id": "yow-listener-rules",
+              "title": "Rules of the YOW listeners",
+              "level": 2
+            },
+            {
+              "id": "yow-form",
+              "title": "Common form of a scale request",
+              "level": 2
+            },
+            {
+              "id": "yow-protocol-models",
+              "title": "Models",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-endpoints",
+              "title": "Scale endpoints",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-errors",
+              "title": "Errors of the scale routes",
+              "level": 3
+            },
+            {
+              "id": "yow-login",
+              "title": "Login",
+              "level": 2
+            },
+            {
+              "id": "yow-session-reply",
+              "title": "Session reply",
+              "level": 2
+            },
+            {
+              "id": "people-spusers",
+              "title": "People (sp.users)",
+              "level": 3
+            },
+            {
+              "id": "yow-setup-settings",
+              "title": "Setup settings (imt, f, g)",
+              "level": 3
+            },
+            {
+              "id": "yow-ctp",
+              "title": "Time zone (ctp)",
+              "level": 3
+            },
+            {
+              "id": "yow-upload",
+              "title": "Uploading readings",
+              "level": 2
+            },
+            {
+              "id": "yow-mapping",
+              "title": "What is stored",
+              "level": 3
+            },
+            {
+              "id": "yow-upload-example",
+              "title": "A worked example",
+              "level": 3
+            },
+            {
+              "id": "yow-fm",
+              "title": "Body type and the fm method",
+              "level": 2
+            },
+            {
+              "id": "device-settings-read-from-withings",
+              "title": "Device settings read from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-api",
+              "title": "Bridge API",
+              "level": 2
+            },
+            {
+              "id": "pairing",
+              "title": "Pairing",
+              "level": 3
+            },
+            {
+              "id": "post-apibridgeexchange",
+              "title": "POST /api/bridge/exchange",
+              "level": 3
+            },
+            {
+              "id": "get-apibridgesocket",
+              "title": "GET /api/bridge/socket",
+              "level": 3
+            },
+            {
+              "id": "envelopes",
+              "title": "Envelopes",
+              "level": 3
+            },
+            {
+              "id": "yow-commands",
+              "title": "Commands",
+              "level": 3
+            },
+            {
+              "id": "the-set-up-wizard",
+              "title": "The set-up wizard",
+              "level": 3
+            },
+            {
+              "id": "yow-record",
+              "title": "Enrolment record",
+              "level": 3
+            },
+            {
+              "id": "yow-browser-routes",
+              "title": "Browser routes",
+              "level": 2
+            },
+            {
+              "id": "the-bridge-owners-and-administrators",
+              "title": "The bridge (owners and administrators)",
+              "level": 3
+            },
+            {
+              "id": "admin-pages",
+              "title": "Admin pages",
+              "level": 3
+            },
+            {
+              "id": "household-and-scales-pages",
+              "title": "Household and Scales pages",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "yow-internals",
+          "title": "YOW internals",
+          "toc": [
+            {
+              "id": "yow-pieces",
+              "title": "The pieces",
+              "level": 2
+            },
+            {
+              "id": "yow-gateway-internals",
+              "title": "The gateway and its secret",
+              "level": 2
+            },
+            {
+              "id": "yow-login-internals",
+              "title": "Login and sessions",
+              "level": 2
+            },
+            {
+              "id": "yow-household-internals",
+              "title": "Households, owners and profiles",
+              "level": 2
+            },
+            {
+              "id": "yow-unassigned-internals",
+              "title": "Unassigned weigh-ins and moving readings",
+              "level": 2
+            },
+            {
+              "id": "yow-import-internals",
+              "title": "Readings and the importer",
+              "level": 2
+            },
+            {
+              "id": "yow-capture-internals",
+              "title": "Capture from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-internals",
+              "title": "Firmware store and worker",
+              "level": 2
+            },
+            {
+              "id": "yow-relay",
+              "title": "The relay across replicas",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-rights",
+              "title": "Pairing, rights and audit",
+              "level": 2
+            },
+            {
+              "id": "yow-stores",
+              "title": "Stores and migrations",
+              "level": 2
+            },
+            {
+              "id": "yow-simulators",
+              "title": "Simulators",
+              "level": 2
+            },
+            {
+              "id": "yow-check",
+              "title": "Checking against YOW",
+              "level": 2
+            },
+            {
+              "id": "yow-update",
+              "title": "Updating from YOW",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "ui-structure-plan",
           "title": "UI structure plan",
           "toc": [
@@ -2971,24 +3193,45 @@
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
     "yow-bind": "admin/yow-scales",
+    "yow-bridge-api": "developer/yow-protocol",
+    "yow-bridge-rights": "developer/yow-internals",
+    "yow-browser-routes": "developer/yow-protocol",
     "yow-capture": "admin/yow-scales",
+    "yow-capture-internals": "developer/yow-internals",
     "yow-certificate": "admin/yow-scales",
+    "yow-check": "developer/yow-internals",
     "yow-claim": "user/yow-scales",
+    "yow-commands": "developer/yow-protocol",
+    "yow-ctp": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
     "yow-firmware-images": "admin/yow-scales",
+    "yow-firmware-internals": "developer/yow-internals",
     "yow-firmware-store": "admin/yow-scales",
+    "yow-fm": "developer/yow-protocol",
+    "yow-form": "developer/yow-protocol",
+    "yow-gateway-internals": "developer/yow-internals",
     "yow-help": "user/yow-scales",
+    "yow-household-internals": "developer/yow-internals",
     "yow-households": "admin/yow-scales",
     "yow-import": "user/yow-scales",
+    "yow-import-internals": "developer/yow-internals",
+    "yow-internals": "developer/yow-internals",
     "yow-invitations": "user/yow-scales",
+    "yow-listener-rules": "developer/yow-protocol",
     "yow-listeners": "admin/yow-scales",
+    "yow-login": "developer/yow-protocol",
+    "yow-login-internals": "developer/yow-internals",
     "yow-manage": "admin/yow-scales",
+    "yow-mapping": "developer/yow-protocol",
     "yow-models": "admin/yow-scales",
     "yow-move": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
+    "yow-pieces": "developer/yow-internals",
     "yow-privacy": "user/yow-scales",
+    "yow-protocol": "developer/yow-protocol",
+    "yow-protocol-models": "developer/yow-protocol",
     "yow-proxy": "admin/yow-scales",
     "yow-proxy-caddy": "admin/yow-scales",
     "yow-proxy-check": "admin/yow-scales",
@@ -2998,16 +3241,29 @@
     "yow-proxy-traefik": "admin/yow-scales",
     "yow-readings": "user/yow-scales",
     "yow-received": "user/yow-scales",
+    "yow-record": "developer/yow-protocol",
+    "yow-relay": "developer/yow-internals",
+    "yow-routes": "developer/yow-protocol",
+    "yow-scale-endpoints": "developer/yow-protocol",
+    "yow-scale-errors": "developer/yow-protocol",
     "yow-scale-owners": "user/yow-scales",
     "yow-scales": "admin/yow-scales",
     "yow-scales-user": "user/yow-scales",
     "yow-security": "admin/yow-scales",
+    "yow-session-reply": "developer/yow-protocol",
     "yow-settings": "admin/yow-scales",
     "yow-setup": "admin/yow-scales",
     "yow-setup-errors": "admin/yow-scales",
+    "yow-setup-settings": "developer/yow-protocol",
+    "yow-simulators": "developer/yow-internals",
     "yow-slot": "user/yow-scales",
     "yow-slots": "admin/yow-scales",
+    "yow-stores": "developer/yow-internals",
     "yow-troubleshooting": "admin/yow-scales",
-    "yow-unassigned": "admin/yow-scales"
+    "yow-unassigned": "admin/yow-scales",
+    "yow-unassigned-internals": "developer/yow-internals",
+    "yow-update": "developer/yow-internals",
+    "yow-upload": "developer/yow-protocol",
+    "yow-upload-example": "developer/yow-protocol"
   }
 }

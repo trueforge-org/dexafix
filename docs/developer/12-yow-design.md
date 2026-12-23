@@ -64,7 +64,7 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | new | pounds, stone and feet ([units plan](19-languages-and-units-plan.md), phase 1) | done |
 | new | YOW `ae2e533867b6`, the setup settings `imt`, `f`, `g`, body type and fat method | done |
 | new | CI job `yow`: DexaFix against YOW's own tools (section 14) | built |
-| 7 | final documentation and reverse-proxy recipes | user and admin pages and the proxy recipes written; protocol and internals pages (13 and 14) being written |
+| 7 | final documentation and reverse-proxy recipes | user and admin pages and the proxy recipes written; protocol and internals pages (13 and 14) done |
 | final | one test run of everything: all test modes, 100 % coverage, the YOW tools, Compose, code and security review | to do |
 
 No real scale or Bluetooth hardware has been tested. Firmware image bytes currently pass through the message relay between the browser and the bridge, which differs from finding S7 in section 17.
@@ -263,7 +263,7 @@ YOW does the same: `YOW:server/ts/local.ts` `localListener(..., scaleOnly)` (l.9
 
 - **Mux:** `pkg/gateway`, with its own `http.Server`. In single-process `serve` mode it runs in the same process. Plain requests use the in-process transport (`pkg/shared/inproc`), which still applies the `yow_secret` guard. **The bridge socket cannot use it**, because the in-process response writer has no `Hijack`; in that mode the gateway calls the api's bridge handler directly (a function call with the same checks).
 - **Limits:**
-  - body cap 128 KiB (scale) and 16 KiB (bridge HTTP);
+  - body cap 128 KiB (scale) and 4 KiB (the bridge exchange);
   - its own rate limiter per client address and its own connection cap, so a scale or bridge flood cannot starve the pages;
   - no HTTP/3.
 - **Proxy headers.** The trusted-proxy and PROXY protocol settings apply as on the main listener (`pkg/shared/edge`).
@@ -308,7 +308,7 @@ Dispatch follows `handleScaleRequest` (`YOW:server/ts/scale_api.ts` l.1239). The
 | `/v2/summary` | `getforscale` | `sessionid`, `userid` | `{"status":0,"body":[]}`; WBS06: the captured reply replayed |
 | `/v2/screen` | `getbydeviceid` | `sessionid` | `{"status":0,"body":{"device":[],"user":[{"userid":<id>,"screens":[{"id":2,"src":1,"embid":2,"rk":1}]}]}}`; WBS06: captured |
 | `/v2/screen` | `getcontentbydeviceid` (WBS13) | `sessionid` | `{"status":0,"body":{"user_screens":[]}}` |
-| `/v2/weather` | `getforecast` | `sessionid` | `{"status":0,"body":{"series":[]}}`; WBS13: `{"status":0,"body":{}}` |
+| `/v2/weather` | `getforecast` | `sessionid` | `{"status":0,"body":{"series":[]}}`; WBS13 and WBS04: `{"status":0,"body":{}}` |
 | `/v2/event` | `fire` | `sessionid`, `type`, `epoch`, `userid`, `data` (JSON of at most 16,000 bytes) | `{"status":0}`. The event is logged at debug level and not stored |
 | `/v2/measure` | `getlastupdate`, `objects=devices` | `sessionid` | `{"status":0,"body":{"devices":[]}}` |
 | `/v2/feature` | `getbydevice` | `sessionid` | `{"status":0,"body":{"device_features":[],"user_features":[]}}` |
@@ -347,7 +347,7 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 | Field | Source |
 | --- | --- |
 | `syp.utc` | the server clock |
-| `ctp.goff` / `ctp.dst` / `ctp.ngoff` | the scale's time zone (`yow_scales.time_zone`): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's `contracts/time/v1/vectors.json`, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone |
+| `ctp.goff` / `ctp.dst` / `ctp.ngoff` | the scale's time zone (`shared_devices.time_zone`): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's `contracts/time/v1/vectors.json`, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone |
 | `ind` | WBS13: `{stp,fm,ws}` only. WBS06 and WBS04: captured. Others: defaults from YOW. For `imt`, `f` and `g` see the next row |
 | `imt`, `f`, `g` in `ind` | WBS04, WBS05 and WBS05S only: the captured values when the scale has a capture (none when it lacks one of the three), else `1`, `0`, `98067`. A factory reset clears them, and without them a Body+ stops measuring body composition (YOW issue 82) |
 | `sp.users[].id` | `yow_slots.yow_user_id` (a stable number per slot) |
@@ -358,7 +358,7 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 | `att`, `ft` | 0 and `[]`. `ptf` is never sent (a WBS06 rejects it) |
 | `bd` | WBS04 only: the birth date in Unix seconds |
 
-On WBS06, WBS04 and WS‑50, local slots are laid over the captured Withings list (`APPENDS_LOCAL_USERS`, l.47; `YOW:server/ts/tests/ws50_roster.test.ts`). On WS‑30, `sp` is left out when no slots are set.
+On WBS06, WBS04 and WS‑50, local slots are laid over the captured Withings list (`APPENDS_LOCAL_USERS`, l.47; `YOW:server/ts/tests/ws50_roster.test.ts`). A WS‑30 is never sent `sp`.
 
 ### 6.4 Readings (`/measure action=batchstore`)
 
@@ -477,7 +477,7 @@ The bridge requires `wss` except on loopback, and refuses server URLs with a pat
 | `device.probe` | — | probe |
 | `device.read_configuration` | — | probe |
 | `firmware.generate` | `{model}` | firmware |
-| `firmware.inspect` | — | firmware |
+| `firmware.inspect` | `{artifactId}` | firmware |
 | `firmware.install` | `{artifactId, sha256, confirmation:"FLASH"\|"FLASH UNKNOWN"}` | firmware (the user must type the confirmation) |
 | `artifact.begin` / `chunk` / `finish` / `discard` / `read` | as in the schema | firmware (also used for images from `yow-firmware`) |
 | `device.set_server` | `{host, transport:"http"\|"https"}` | server |
@@ -490,7 +490,7 @@ The bridge requires `wss` except on loopback, and refuses server URLs with a pat
 
 **Browser routes** (main listener, owner or admin, CSRF):
 
-- `POST /bridge/commands` (body: an envelope without `protocol` and `version`, which the server adds) returns `{"id":…}`.
+- `POST /bridge/commands` (body: an envelope without `protocol` and `version`, which the server adds) returns 202 with `{"accepted":true,"id":…,"operationId":…}`.
 - `GET /bridge/ui-socket` is a WebSocket with cookie and Origin check. It streams the events.
 
 ### 7.3 Enrolment
@@ -498,7 +498,7 @@ The bridge requires `wss` except on loopback, and refuses server URLs with a pat
 In the wizard the api takes the record straight from the bridge's `device.enroll` result in the relay. The browser only confirms the label and time zone, and never sees the secret. The paste form below is the only way a browser sends a record. Checking it mirrors `parseDeviceRecord` (`YOW:server/ts/app.ts` l.472); see also `YOW:server/ts/tests/model_enrollment.test.ts`.
 
 - **Route:** `POST /admin/scales/enroll` (main, admin, CSRF).
-- **Body:** `{device, label, timeZone}`, at most 4 KB.
+- **Form fields:** `record` (the enrolment record, at most 4 KB), `label`, `time_zone` and `current` (the password).
 - **Format:** `YOW-BLE-device-v1`, or `YOW-Classic-device-v1` for classic models.
 
 ```json
@@ -512,7 +512,7 @@ The backend:
 1. checks the record;
 2. seals `session_secret`;
 3. upserts `yow_scales` by MAC;
-4. queues `yow.capture` when the model needs it (WBS06) or the admin asked for it (WBS04, WS‑50).
+4. queues `yow.capture` when the model needs it (WBS06, WBS04); an owner or admin can ask for it on the other models without their own list (WS‑30, WS‑50).
 
 The same form also takes a **pasted** record, for scales set up with YOW's own tools.
 
@@ -564,7 +564,7 @@ The api process checks which secret was presented on every route. The service se
 
 | Method and route | Caller | Request DTO | Response DTO | Guard |
 | --- | --- | --- | --- | --- |
-| `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body json.RawMessage}` | `yow_secret`; the YOW scales setting is on |
+| `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body []byte, Close bool, Model string}` | `yow_secret`; the YOW scales setting is on |
 | `GET /internal/v1/yow/bridge/socket` | gateway (WebSocket proxy) | header `X-Dexafix-Yow-Bridge: <bearer>`, run id | upgrade | `yow_secret` plus the bridge credential |
 | `POST /internal/v1/yow/bridge/exchange` | gateway | `{Token, AttemptID, ClientAddr}` | `{Credential, HelperID, ExpiresAt}` | `yow_secret`; failures counted per client address |
 | `POST /internal/v1/bridge/invitations` | set-up page | `{HouseholdID, Current}` | `{Invitation json}` | owner of that household, or admin; password and second factor |
@@ -854,7 +854,7 @@ Also updated:
 | `docs/developer/02-json-api.md` | `yow` is a reserved source name in `POST /api/v1/users/{id}/scale-readings` (the exact error); the new measurement keys in `GET …/measurements`; the source value in `GET …/scale-readings`. |
 | `docs/developer/13-yow-protocol.md` | the **device API** (scale endpoints) and **bridge API** (exchange, socket, envelopes) as public contracts, each with a table of method, path, listener, auth, request, reply and errors, plus `curl` examples taken from the manual run. |
 | `docs/developer/14-yow-internals.md` | how the internal routes of section 8 are guarded and which process calls them, described as internals and not as an interface (`docs.instructions.md`: the internal API is not documented as an interface). |
-| Admin browser routes | `/admin/scales/bridge/*` and `/admin/scales/enroll`, with their JSON shapes, in `13-yow-protocol.md` (the wizard uses them; scripts may too, with a session). |
+| Admin browser routes | `/bridge/*` (JSON) and the `/admin/scales` and `/admin/firmware` forms, in `13-yow-protocol.md` (the wizard uses them; scripts may too, with a session). |
 
 ### 12.5 Agent instructions
 
@@ -1420,7 +1420,7 @@ YOW has a simulated bridge (`--simulate`, `YOW:bridge/src/yow_bridge/simulation.
 
 **Requests** from real scales are untidy (`YOW:tools/capture_wbs13_http.py` saves "chunk framing, duplicate headers and trailers"). The listener accepts chunked request bodies, duplicate headers and trailers, rejects an ambiguous `Transfer-Encoding` plus `Content-Length` as YOW's tools do, and has the 128 KiB cap. Go's `net/http` is stricter than a tolerant parser in a few cases, so the **recorded raw requests** from YOW's capture fixtures and tests are replayed byte for byte against the listener in a test.
 
-**Header order.** Go writes response headers in sorted order, and YOW's tools write `Date, Content-Type, Content-Length, Cache-Control, Connection`. A scale is unlikely to care, but it is not proven. The differential run (section 22, item 2) compares the **raw bytes** of both servers. If a real scale needs the exact order, the YOW listener writes the response bytes itself (a small writer over the hijacked connection with its own keep-alive loop) behind the same interface, and this section is updated.
+**Header order.** The gateway does not use Go's HTTP server to answer: it writes the response bytes itself, in the order `Date, Content-Type, Content-Length, Cache-Control, Connection` of YOW's tools.
 
 ## 24. Households and the firmware store
 

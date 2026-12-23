@@ -1,0 +1,275 @@
+<h1 id="yow-internals">YOW internals</h1>
+<p>This page is for people who change the YOW support. It says how the parts fit together. The wire formats are in the <a href="/docs/developer/yow-protocol">protocol reference</a>, the reasons in the <a href="/docs/developer/yow-design">design</a>, and running it in the <a href="/docs/admin/yow-scales">admin guide</a>.</p>
+<p><strong>Not tried on real hardware.</strong> Everything here is tested with simulators and, in <code>tools/yowcheck</code>, with YOW's own scale check and its bridge in <code>--simulate</code> mode. No scale or Bluetooth device has been used.</p>
+<p>The internal routes named here are not an interface. They may change with any commit.</p>
+<h2 id="yow-pieces">The pieces</h2>
+<pre><code class="language-text">scale ──HTTP/HTTPS──┐
+                    ├─&gt; serve yow (pkg/gateway) ──yow secret (+ mutual TLS)──&gt; api /internal/v1/yow/*
+bridge ──WebSocket──┘                                                             │
+browser ──&gt; serve web ──service secret──&gt; api /internal/v1/...                    ├─&gt; database (YOW tables,
+                                                                                  │   households, relay, jobs)
+worker (yow-capture, yow-firmware) ──worker secret──&gt; api /internal/v1/worker     └─&gt; body service
+      └─&gt; Withings
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/gateway</code></td>
+<td>listeners, limits, framing; knows no protocol</td>
+</tr>
+<tr>
+<td><code>pkg/withings/gateway</code>, <code>pkg/yow/bridge/gateway</code></td>
+<td>the scale routes and the bridge routes on that gateway</td>
+</tr>
+<tr>
+<td><code>pkg/withings/proto</code></td>
+<td>the pure protocol: forms, hash, replies, <code>ctp</code>, roster</td>
+</tr>
+<tr>
+<td><code>pkg/withings/model</code></td>
+<td>what differs per model, and the measure types</td>
+</tr>
+<tr>
+<td><code>pkg/withings/backend</code></td>
+<td>the api's side: login, sessions, roster, uploads</td>
+</tr>
+<tr>
+<td><code>pkg/withings/store</code></td>
+<td>the <code>yow_*</code> tables, and Valkey for codes and sessions</td>
+</tr>
+<tr>
+<td><code>pkg/withings/capture</code>, <code>capturecheck</code></td>
+<td>the worker that reads a scale's Withings settings, and the checks of its result</td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/{proto,backend,record,api,firmware}</code></td>
+<td>the bridge contract, broker, records and the firmware worker</td>
+</tr>
+<tr>
+<td><code>pkg/yow/profile</code>, <code>backup</code>, <code>upstream</code></td>
+<td>model profiles and firmware pins, the YOW backup reader, the files copied from YOW</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only <code>cmd</code>, <code>pkg/app</code>, <code>pkg/backend/main</code>, <code>pkg/workers/builtin</code>, <code>tools/yowsim</code> and <code>tools/yowsync</code> may import <code>pkg/yow</code> or <code>pkg/withings</code>. <code>pkg/yow/boundary_test.go</code> checks this and the other limits, such as that <code>pkg/yow</code> never imports <code>pkg/withings</code>.</p>
+<h2 id="yow-gateway-internals">The gateway and its secret</h2>
+<p><code>dexafix serve yow</code> has no database and no keys. It needs <code>--backend-url</code>, <code>--yow-secret-file</code> and at least one of <code>--yow-listen</code> and <code>--yow-tls-listen</code>. The mutual TLS client flags and <code>--health-listen</code> work as for <code>serve web</code>. <code>dexafix serve</code> accepts the two listen flags too, and then runs the gateway in the same process with a random secret.</p>
+<p>It polls its settings (on or off, host, certificate, trusted proxies, PROXY protocol) every 30 seconds and sends a heartbeat every 30 seconds. It answers 503 until it has settings, and <code>/readyz</code> fails when they are older than 2 minutes.</p>
+<p>The api's door <code>/internal/v1/yow/</code> takes the <code>yow</code> secret only (header <code>X-Dexafix-Yow</code>), and with mutual TLS only the <code>yow</code> certificate role. The service and worker secrets get 401 there, and the yow secret gets 401 elsewhere. <code>serve api</code> refuses to start if the secrets are not all different. The door has its own load budget: 64 requests in flight, 128 waiting, 200 a second. <code>dexafix secrets init</code> makes the secret, and <code>dexafix secrets mtls --link yow</code> the certificates.</p>
+<p>Internal routes behind the door:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST …/scale</code></td>
+<td>one scale request (path, query, body, client address, host, TLS); the reply is the status and the exact body</td>
+</tr>
+<tr>
+<td><code>GET …/config</code>, <code>POST …/heartbeat</code></td>
+<td>settings and liveness; the gateway is listed with the workers as <code>yow-gateway:&lt;address&gt;</code></td>
+</tr>
+<tr>
+<td><code>POST …/bridge/exchange</code>, <code>GET …/bridge/socket</code></td>
+<td>the bridge; the socket is proxied with its <code>Authorization</code> in <code>X-Dexafix-Yow-Bridge</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A scale call that the api cannot serve becomes a 503 at the gateway, so the scale keeps its reading.</p>
+<p>Inside the api a scale request is outside traffic: it passes a per-address limit (10 a second, burst 60) and then takes a slot of the public API's budget, which is at most half of the database connections.</p>
+<h2 id="yow-login-internals">Login and sessions</h2>
+<p><code>scalebackend.Service</code> in <code>pkg/withings/backend</code> answers. One-time codes and sessions are in <code>yow_login_codes</code> and <code>yow_sessions</code>, or in Valkey under <code>yow:</code> when <code>serve api</code> has <code>--valkey-url</code>. Failed logins use the server's failed-attempt counters, under keyed hashes. Session ids are stored hashed. The roster of a scale is cached for 60 seconds per process and dropped when slots, members or readings change.</p>
+<p>The device a scale is (label, time zone, enabled, battery, last seen) is a generic <code>shared_devices</code> row. The YOW tables link to it by id, in code, without a foreign key.</p>
+<h2 id="yow-household-internals">Households, owners and profiles</h2>
+<p>A household holds up to 8 members and 8 devices. A scale belongs to at most one household and never moves to another. An unbound scale can be put in one by an administrator.</p>
+<ul>
+<li>Membership is <code>pending</code>, <code>active</code> or <code>declined</code>. An invitation says what the owners will see. An owner can invite by name or address, and the answer never says whether the account exists.</li>
+<li>Every active member gets a slot on every scale of the household, while there is room (8 slots, counting captured people who are on no slot). Leaving removes them.</li>
+<li>The limits: 10 invitations a day per person, 20 waiting per household over 30 days, and a user who is not an administrator owns at most 3 households.</li>
+<li><strong>Guest and child profiles</strong> are <code>users</code> rows with <code>profile_household_id</code>. They cannot sign in and cannot have a role or an address. They can be on a scale, have readings assigned, and be an import target.</li>
+<li>Every rule is checked in the api (<code>internal_households.go</code>, <code>internal_devices.go</code>, <code>internal_profiles.go</code>).</li>
+</ul>
+<h2 id="yow-unassigned-internals">Unassigned weigh-ins and moving readings</h2>
+<p>A weigh-in without one clear owner is stored by the body service under the device reference <code>device:&lt;id&gt;</code>, sealed with the body key. The main store keeps a pointer (<code>unattributed_refs</code>) with the sealed list of candidates. The body service keeps the newest 500 per scale. Maintenance deletes both after the setting <strong>unassigned weigh-ins, days</strong> (30 by default, 0 keeps them).</p>
+<p>The api asks the body service with tokens bound to a device, not to a person:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Tokens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>store, list, delete</td>
+<td>one for the device</td>
+</tr>
+<tr>
+<td>claim or assign</td>
+<td>one for the device, one for the target user</td>
+</tr>
+<tr>
+<td>move a reading to another member</td>
+<td>source and target user</td>
+</tr>
+<tr>
+<td>send back (&quot;not me&quot;)</td>
+<td>the user whose reading it is</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>MoveScaleReading</code> and <code>ClaimUnattributed</code> each run in one transaction, do not go through <code>plan()</code> (so a day that already has a reading does not stop them), and seal the row again for the new user. A move is recorded in <code>device_moves</code> and audited, and both sides get a notice. Its source and target must be active members at that moment.</p>
+<h2 id="yow-import-internals">Readings and the importer</h2>
+<p>An upload is reconciled like any other import, with source <code>yow</code>. <code>models.WithingsFamily</code> is true for <code>yow</code> and <code>withings</code>, so YOW readings feed the Withings model fit and follow the same calibration. <code>yow</code> is a reserved source in the JSON API.</p>
+<p>The importer reads a <code>YOW-backup-v1</code> export (<code>pkg/yow/backup</code>). Its limits are 10 MiB, 25000 rows, 100 people and 100 scales. Device secrets and password hashes have no field, so they are never kept. Two imports run at a time. Only an owner imports, only into active members, with the password and a recent code. Each group is mapped as an upload is, with device number 0 in the external id, so importing twice adds nothing. A person's body type goes onto their slots that have none. Scales are not imported.</p>
+<h2 id="yow-capture-internals">Capture from Withings</h2>
+<p>The worker <code>yow-capture</code> (job <code>yow.capture</code>) logs in at <code>https://scalews.withings.net</code> as the scale, reads the session settings and people, <code>/v2/screen</code> and <code>/v2/summary</code>, and ends the session. It talks to that origin only, over verified HTTPS, and follows no redirect. The secret is in the job lease only.</p>
+<p>The api checks the result (<code>capturecheck.Check</code>) and seals it into <code>yow_scales.captured</code>. The first captured list is kept; settings and display replies are taken only while the scale has none; the WS-30 and WS-50 take the people only. The job is queued for a WBS06 and a WBS04 at enrolment, and on request for every model without its own list. A user who is not an administrator is limited to one per scale in 10 minutes, 3 per household and 20 in all per day.</p>
+<h2 id="yow-firmware-internals">Firmware store and worker</h2>
+<p>The store is off by default. It keeps stock and patched images in <code>yow_firmware</code>, at most 64 images and 64 MiB, 4 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.</p>
+<p>The worker <code>yow-firmware</code> (job <code>yow.firmware</code>) downloads only from <code>cdnfw.withings.net</code> and, to look up an offer, <code>scalews.withings.net</code>. There are three modes:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Checked against</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pinned</code></td>
+<td>size and SHA-256 of the pin from YOW's recipe (<code>pkg/yow/profile/firmware.go</code>)</td>
+</tr>
+<tr>
+<td><code>lookup</code></td>
+<td>the SHA-1 that Withings names with its offer</td>
+</tr>
+<tr>
+<td><code>url</code> (administrator)</td>
+<td>nothing</td>
+</tr>
+</tbody>
+</table></div>
+<p>The api computes size and hash again before storing. The server patches nothing.</p>
+<p>With the store on, <code>firmware.generate</code> from a panel is handled by the broker (<code>transfer.go</code>). If the patched image is stored, the server sends it to the bridge with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code> and answers the panel itself. If not, the bridge makes it, and the server reads it back with <code>artifact.read</code> and keeps it only if its size and hash are the pinned ones. The server's own commands have ids that start with <code>srv-</code>, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model.</p>
+<h2 id="yow-relay">The relay across replicas</h2>
+<p>A bridge socket and a browser's panel socket may be on different api processes.</p>
+<pre><code class="language-text">panel ──&gt; api A                                   api B &lt;── bridge
+            │  command ──&gt; relay_messages (down) ──┤
+            ├── events &lt;── relay_messages (up)  &lt;──┤
+</code></pre>
+<ul>
+<li>Each bridge has one channel, <code>yow-bridge:&lt;helper id&gt;</code>, with directions <code>down</code> (to the bridge) and <code>up</code> (to panels). Payloads are sealed.</li>
+<li>A process polls only while it has a socket of the line: every 250 ms for 30 seconds after a message, every second up to 2 minutes, then every 5 seconds.</li>
+<li>A command is deleted before it is acted on, so it is delivered at most once. One nobody takes within 30 seconds is removed.</li>
+<li>Sockets on the same process talk through memory.</li>
+<li>A channel keeps 256 rows per direction; maintenance deletes rows older than 1 hour.</li>
+<li>One run per bridge: <code>yow_bridges.run_id</code> with a lease of 45 seconds, renewed by the pings. A second run gets 409.</li>
+<li>There is no Valkey notification.</li>
+</ul>
+<h2 id="yow-bridge-rights">Pairing, rights and audit</h2>
+<p>A pairing belongs to a user and a household. <code>yowBridgeAllowed</code> (an administrator, or an active owner, and YOW on) is asked when the bridge connects, on every ping, every 30 seconds for each panel, and again before an enrolment. Losing the right revokes the pairing. A household's deletion ends its pairings. The other owners are told of a pairing, a <code>firmware.install</code>, a <code>device.set_server</code> and an enrolment. Every command except <code>artifact.chunk</code> and <code>artifact.read</code> is in the audit log, without passwords or secrets.</p>
+<h2 id="yow-stores">Stores and migrations</h2>
+<p>The YOW tables are a migration domain of their own, <code>yow</code>, with the goose table <code>goose_yow_version</code>, for SQLite and PostgreSQL in <code>pkg/withings/store/migrations/</code>. <code>dexafix db migrate</code> and <code>serve api</code> run it, and <code>db copy</code> and <code>db rekey</code> know its tables.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>yow_scales</code></td>
+<td>MAC, model, secret, versions, captured settings, capture state</td>
+</tr>
+<tr>
+<td><code>yow_slots</code></td>
+<td>slot number, user, short name, screens, body type, recognition weight</td>
+</tr>
+<tr>
+<td><code>yow_bridges</code>, <code>yow_bridge_invitations</code></td>
+<td>pairings and invitations</td>
+</tr>
+<tr>
+<td><code>yow_login_codes</code>, <code>yow_sessions</code></td>
+<td>short-lived login state (unused with Valkey)</td>
+</tr>
+<tr>
+<td><code>yow_firmware</code></td>
+<td>images and their hashes</td>
+</tr>
+</tbody>
+</table></div>
+<p>The household, device, pointer, relay, notice and move tables are in the main schema (migration <code>00014_shared_devices.sql</code>), and the unassigned groups are in the body database. Migrations are only ever added: see the store rules.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Stored as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>scale secret, captured settings, recognition weight</td>
+<td>sealed with the main key, bound to the row</td>
+</tr>
+<tr>
+<td>candidates of a waiting weigh-in, relay payloads</td>
+<td>sealed with the main key</td>
+</tr>
+<tr>
+<td>readings and waiting groups</td>
+<td>sealed with the body key</td>
+</tr>
+<tr>
+<td>YOW certificate key</td>
+<td>sealed, like every setting</td>
+</tr>
+<tr>
+<td>bridge credential, invitation token, session id</td>
+<td>hashed</td>
+</tr>
+<tr>
+<td>MAC address, model, short name, screens, body type</td>
+<td>plain</td>
+</tr>
+<tr>
+<td>one-time codes</td>
+<td>plain for their 120 seconds</td>
+</tr>
+<tr>
+<td>firmware images</td>
+<td>plain (public vendor code); the hash is checked on every read</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-simulators">Simulators</h2>
+<ul>
+<li><code>pkg/withings/scalesim</code> is a scale that logs in and uploads. <code>pkg/yow/yowtest/bridgesim</code> is a bridge that pairs and answers commands. Tests use both.</li>
+<li><code>tools/yowsim</code> runs them against a running server:</li>
+</ul>
+<pre><code class="language-bash">go run ./tools/yowsim scale --url http://127.0.0.1:8090 --model WBS13 --secret-file scale.secret
+go run ./tools/yowsim bridge --invitation-file invitation.json --model WBS13 --secret-file scale.secret
+</code></pre>
+<p>The URL is that of the YOW listener. The scale and its secret must be enrolled first, and YOW turned on. The secret comes from a file or <code>YOWSIM_SECRET</code>, never from the command line.</p>
+<h2 id="yow-check">Checking against YOW</h2>
+<p><code>tools/yowcheck/run.sh</code> (the CI job <code>yow</code>) checks out YOW at the pinned commit and builds DexaFix. It runs YOW's <code>tools/check_worker_scale_api.py</code> against the gateway, then pairs YOW's Python bridge with <code>--simulate</code> and walks the wizard with it. YOW's code runs only in a throwaway container without mounts or network. It needs Docker, git, curl, Go and Python 3. The one part the driver plays itself is the capture worker.</p>
+<p>Three differences from YOW's check are deliberate and listed in <code>check_scale_api.py</code>: the dummy secret, the captured list sent at every login, and <code>/v2/weather</code> answering 200.</p>
+<p><code>dexafix tls-check &lt;host[:port]&gt;</code> checks a YOW address for what a scale accepts. The reverse-proxy recipes are in the <a href="/docs/admin/yow-scales">admin guide</a>.</p>
+<h2 id="yow-update">Updating from YOW</h2>
+<p><code>pkg/yow/upstream</code> holds the pinned commit, the files copied unchanged (licence, time vectors, bridge command contract) and the map of Go symbols that translate YOW code, marked <code>// yow:mirror</code>.</p>
+<pre><code class="language-bash">go run ./tools/yowsync -commit &lt;40 hex digits&gt; -dry-run
+go run ./tools/yowsync -commit &lt;40 hex digits&gt;
+</code></pre>
+<p>Run it at the repository root. It downloads both archives from GitHub and runs nothing from them. It reports changed mirrored files and symbols, new or removed files, and firmware recipes that differ from the pins; replaces the copied files and <code>firmware-pins.json</code>; and moves the commit in <code>upstream.go</code>, <code>UPSTREAM.md</code> and the CI workflow. By hand: revisit the reported symbols, update the profiles, pins and model traits, update <code>THIRD_PARTY_NOTICES</code> if the licence changed, and run the tests and <code>tools/yowcheck</code>.</p>

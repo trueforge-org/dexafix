@@ -1,0 +1,1083 @@
+<h1 id="yow-protocol">YOW protocol reference</h1>
+<p>This page is the contract of what a scale on <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware and YOW's bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the <a href="/docs/developer/yow-design">design</a>. How the parts fit together is in <a href="/docs/developer/yow-internals">YOW internals</a>.</p>
+<p><strong>Not tried on real hardware.</strong> No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and <code>tools/yowcheck</code> runs YOW's own scale check and its bridge in <code>--simulate</code> mode. Where this page says what a scale does with a value, that is YOW's code, not something seen here.</p>
+<p>The YOW sources are pinned to the commit in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
+<h2 id="yow-routes">Where the routes are</h2>
+<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes and the two bridge routes, and nothing else.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Who calls</th>
+<th>Authentication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /once</code>, <code>/session</code>, <code>/measure</code>, each also under <code>/cgi-bin/</code></td>
+<td>scale</td>
+<td>one-time code, then a login hash, then a session id</td>
+</tr>
+<tr>
+<td><code>POST /v2/screen</code>, <code>/v2/summary</code>, <code>/v2/weather</code>, <code>/v2/event</code>, <code>/v2/measure</code>, <code>/v2/feature</code></td>
+<td>scale</td>
+<td>session id</td>
+</tr>
+<tr>
+<td><code>POST /api/bridge/exchange</code></td>
+<td>bridge</td>
+<td>invitation token in the body</td>
+</tr>
+<tr>
+<td><code>GET /api/bridge/socket</code> (WebSocket)</td>
+<td>bridge</td>
+<td><code>Authorization: Bearer &lt;credential&gt;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The browser routes (the wizard and the pages) are on the web listener. See <a href="#yow-browser-routes">Browser routes</a>.</p>
+<h2 id="yow-listener-rules">Rules of the YOW listeners</h2>
+<ul>
+<li>HTTP/1.1 only. TLS is 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20, P-256, ALPN <code>http/1.1</code>, no session tickets.</li>
+<li>A request body is at most 128 KiB (413). Chunked bodies, repeated headers and trailers are accepted. The head, with the trailers, is at most 32 KiB and 100 fields (400).</li>
+<li>10 seconds for the headers, 60 seconds for a whole request.</li>
+<li>At most 256 connections, and 8 for one address. A trusted proxy is not held to the per-address count. Upgraded sockets have their own limits: 16, and 4 for one address.</li>
+<li>30 requests a second for one client address, burst 60 (429). The client address is taken from <code>X-Forwarded-For</code> or the PROXY protocol only behind a trusted proxy.</li>
+<li>If the <strong>YOW host</strong> setting is set, another <code>Host</code> gets 403. A port is ignored and the case does not matter.</li>
+<li>No redirects.</li>
+</ul>
+<p>Replies that the gateway makes itself are plain text:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Body</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>403</td>
+<td><code>Unrecognized Host header</code></td>
+<td>the <code>Host</code> is not the YOW host</td>
+</tr>
+<tr>
+<td>404</td>
+<td><code>Not Found</code></td>
+<td>not a route, or YOW is off</td>
+</tr>
+<tr>
+<td>413</td>
+<td><code>Request too large</code></td>
+<td>body over 128 KiB</td>
+</tr>
+<tr>
+<td>400, 429, 503</td>
+<td>empty</td>
+<td>bad request, rate limit, or no settings from the api yet</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every scale reply has these headers, in this order: <code>Date</code>, <code>Content-Type</code>, <code>Content-Length</code>, <code>Cache-Control: no-store</code>, <code>Connection</code>. The WS-30 and WS-50 always get <code>Connection: close</code>. The other models get <code>close</code> only when they ask for it or speak HTTP/1.0.</p>
+<h2 id="yow-form">Common form of a scale request</h2>
+<p>Every call is a <code>POST</code> with an <code>application/x-www-form-urlencoded</code> body. The query string is merged in front of the body (the WBS13 adds <code>?appliver=1311&amp;appname=WBS13&amp;apppfm=device</code>). Parsing is lenient, like a browser's <code>URLSearchParams</code>.</p>
+<p>A success is HTTP 200 with <code>{&quot;status&quot;:0}</code> or <code>{&quot;status&quot;:0,&quot;body&quot;:…}</code>. A failure is <code>{&quot;status&quot;:&lt;code&gt;,&quot;error&quot;:&quot;&lt;text&gt;&quot;}</code> with the same HTTP status. Two replies have no <code>status</code> member: <code>{&quot;error&quot;:&quot;body too large&quot;}</code> (413) and the rate and capacity replies (429 and 503) marked below. JSON is compact, and non-ASCII characters are written as <code>\uXXXX</code>. The models WBS13, WBS05, WBS05S, WBS04 and WBS06 get a trailing newline once the server knows the model.</p>
+<h2 id="yow-protocol-models">Models</h2>
+<p>The model is the one stored for the scale's MAC address. It is never taken from the request.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>YOW key</th>
+<th>Login hash</th>
+<th><code>ind</code> in the session reply</th>
+<th>People sent from</th>
+<th>Accepted firmware at enrolment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13 (Body Smart)</td>
+<td>WBS13</td>
+<td>SHA-256</td>
+<td><code>stp</code>, <code>fm</code>, <code>ws</code></td>
+<td>our members</td>
+<td>100 to 103</td>
+</tr>
+<tr>
+<td>WBS05 (Body+)</td>
+<td>WBS05</td>
+<td>SHA-256</td>
+<td>full, with <code>imt</code>, <code>f</code>, <code>g</code></td>
+<td>our members</td>
+<td>1651, 100</td>
+</tr>
+<tr>
+<td>WBS05S (Body+)</td>
+<td>WBS05S</td>
+<td>SHA-256</td>
+<td>full, with <code>imt</code>, <code>f</code>, <code>g</code></td>
+<td>our members</td>
+<td>171, 100</td>
+</tr>
+<tr>
+<td>WBS04 (Body Cardio)</td>
+<td>WBS04</td>
+<td>SHA-256</td>
+<td>full, with <code>imt</code>, <code>f</code>, <code>g</code></td>
+<td>captured list and members</td>
+<td>2231, 100 to 102</td>
+</tr>
+<tr>
+<td>WBS06 (Body)</td>
+<td>WBS06</td>
+<td>SHA-256</td>
+<td>full</td>
+<td>captured list and members</td>
+<td>1181, 123 to 127</td>
+</tr>
+<tr>
+<td>WS-30</td>
+<td>WBS03</td>
+<td>MD5</td>
+<td>none</td>
+<td>no list</td>
+<td>921, 100 to 102</td>
+</tr>
+<tr>
+<td>WS-50</td>
+<td>WBS02</td>
+<td>MD5</td>
+<td>none</td>
+<td>captured list</td>
+<td>1721, 1023</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-scale-endpoints">Scale endpoints</h2>
+<p>A call that needs a session takes <code>sessionid</code>. Without a live one it gets 403 <code>invalid session</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th><code>action</code></th>
+<th>Fields</th>
+<th>Success reply</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/once</code></td>
+<td><code>get</code></td>
+<td>none</td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;once&quot;:&quot;&lt;24 hex&gt;&quot;}}</code></td>
+</tr>
+<tr>
+<td><code>/once</code></td>
+<td><code>probe</code></td>
+<td>none</td>
+<td><code>{&quot;status&quot;:0}</code></td>
+</tr>
+<tr>
+<td><code>/session</code></td>
+<td><code>new</code></td>
+<td><code>auth</code> (MAC), <code>hash</code>, <code>hashmethod=sha256</code> (SHA-256 models only), <code>batterylvl</code> (read if it is one number from 0 to 100)</td>
+<td><a href="#yow-session-reply">session reply</a></td>
+</tr>
+<tr>
+<td><code>/session</code></td>
+<td><code>delete</code></td>
+<td><code>sessionid</code></td>
+<td><code>{&quot;status&quot;:0}</code>, also when repeated</td>
+</tr>
+<tr>
+<td><code>/measure</code></td>
+<td><code>batchstore</code></td>
+<td><a href="#yow-upload">upload</a></td>
+<td><code>{&quot;status&quot;:0}</code>; WS-30 and WS-50: <code>{&quot;status&quot;:0,&quot;body&quot;:[{&quot;updatetime&quot;:&lt;now&gt;,&quot;measuregrps&quot;:[]}]}</code></td>
+</tr>
+<tr>
+<td><code>/v2/screen</code></td>
+<td><code>getbydeviceid</code></td>
+<td><code>sessionid</code></td>
+<td>screen lists, or the captured reply</td>
+</tr>
+<tr>
+<td><code>/v2/screen</code></td>
+<td><code>getcontentbydeviceid</code></td>
+<td><code>sessionid</code></td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;user_screens&quot;:[]}}</code> (WBS13)</td>
+</tr>
+<tr>
+<td><code>/v2/summary</code></td>
+<td><code>getforscale</code></td>
+<td><code>sessionid</code></td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:[]}</code>; WBS06: the captured reply</td>
+</tr>
+<tr>
+<td><code>/v2/weather</code></td>
+<td><code>getforecast</code></td>
+<td><code>sessionid</code></td>
+<td>WBS13 and WBS04: <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code>; others: <code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;series&quot;:[]}}</code></td>
+</tr>
+<tr>
+<td><code>/v2/event</code></td>
+<td><code>fire</code></td>
+<td><code>sessionid</code>, <code>type</code>, <code>epoch</code>, <code>userid</code>, <code>data</code></td>
+<td><code>{&quot;status&quot;:0}</code>; logged at debug level, not stored</td>
+</tr>
+<tr>
+<td><code>/v2/measure</code></td>
+<td><code>getlastupdate</code> with <code>objects=devices</code></td>
+<td><code>sessionid</code></td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;devices&quot;:[]}}</code> (WBS13)</td>
+</tr>
+<tr>
+<td><code>/v2/feature</code></td>
+<td><code>getbydevice</code></td>
+<td><code>sessionid</code></td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;device_features&quot;:[],&quot;user_features&quot;:[]}}</code> (WBS13)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The three calls marked WBS13 answer 403 <code>invalid session</code> to any other model.</p>
+<p><code>/v2/screen</code> <code>getbydeviceid</code> builds the lists from the roster on the WBS13, WBS05, WBS05S and WBS04: <code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;device&quot;:[],&quot;user&quot;:[{&quot;userid&quot;:1,&quot;screens&quot;:[{&quot;id&quot;:2,&quot;src&quot;:1,&quot;embid&quot;:2,&quot;rk&quot;:1}]}]}}</code>. The other models replay the captured reply, or get 503 <code>screen fixture not configured</code>. A missing captured summary is 503 <code>summary fixture not configured</code>.</p>
+<p><code>/v2/event</code> needs <code>type</code> (0 to 2^31-1), <code>epoch</code> (2000-01-01 to 2100-01-01) and, if sent, <code>userid</code> (1 to 2^31-1). <code>data</code> is valid JSON of at most 16000 bytes, <code>{}</code> if absent.</p>
+<h3 id="yow-scale-errors">Errors of the scale routes</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th><code>error</code></th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td><code>unsupported action</code></td>
+<td>unknown <code>action</code></td>
+</tr>
+<tr>
+<td>400</td>
+<td><code>invalid measurement payload</code></td>
+<td>the upload is refused</td>
+</tr>
+<tr>
+<td>400</td>
+<td><code>invalid event payload</code></td>
+<td>bad <code>/v2/event</code></td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>session authentication failed</code></td>
+<td>login refused, whatever the reason</td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>invalid session</code></td>
+<td>missing, expired or foreign session; MAC of an upload is not the session's</td>
+</tr>
+<tr>
+<td>404</td>
+<td><code>Not Found</code></td>
+<td>the path is not a scale route (seen by the api)</td>
+</tr>
+<tr>
+<td>413</td>
+<td><code>body too large</code> (no <code>status</code>)</td>
+<td>body over 128 KiB</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>too many challenges</code> (no <code>status</code>)</td>
+<td>too many live one-time codes for this address</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>too many requests</code> (no <code>status</code>)</td>
+<td>over 10 requests a second (burst 60) for one scale address</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>upload quota reached</code></td>
+<td>over 200 measure groups a day for one scale</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>service unavailable</code></td>
+<td>the api or the body service cannot serve it; the scale should send again</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>service unavailable</code> (no <code>status</code>)</td>
+<td>the api's budget for outside traffic is full</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>scale settings or display fixtures not configured</code></td>
+<td>a WBS04 or WBS06 without captured settings, a WBS06 without captured display replies, or a WBS13, WBS05 or WBS05S with nobody to send</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>scale time zone not configured</code></td>
+<td>the scale's zone name cannot be loaded</td>
+</tr>
+</tbody>
+</table></div>
+<p>The daily quota is counted in the api's memory, per process. Only groups that are stored count.</p>
+<h2 id="yow-login">Login</h2>
+<ol>
+<li><code>POST /once</code> <code>action=get</code> returns a one-time code: 24 hex digits, live for 120 seconds, usable once. One address may hold 32 live codes. The server keeps at most 1024; when full, the oldest code of the busiest address is dropped.</li>
+<li>The scale sends <code>hash = H(&quot;&lt;auth as sent&gt;:&lt;secret&gt;:&lt;once&gt;&quot;)</code> in lower-case hex. <code>&lt;auth as sent&gt;</code> is the text of <code>auth</code>, not the normalised MAC. <code>&lt;secret&gt;</code> is the scale's 16 hex digit secret. <code>H</code> is SHA-256, or MD5 on the WS-30 and WS-50.</li>
+<li>A SHA-256 model must send <code>hashmethod=sha256</code>. An MD5 model must not send <code>hashmethod</code>.</li>
+<li>The server compares with each live code, newest first, in constant time, and uses up the one that matches. An unknown or disabled scale is checked against a dummy secret, so it costs the same.</li>
+</ol>
+<p>Worked example, with a made-up scale:</p>
+<pre><code class="language-text">auth    24:e4:2f:12:34:56
+secret  0123456789abcdef
+once    000102030405060708090a0b
+
+material  24:e4:2f:12:34:56:0123456789abcdef:000102030405060708090a0b
+SHA-256   484503a1a6d12c6fbc05b38d9822aa7469ec1b5223bfc1797617669c33016747
+MD5       1be09b3e9a22b39b5243d1005c29ec09
+</code></pre>
+<p>The same material with <code>auth=24E42F123456</code> gives other hashes: <code>09b9a172e9f277dd408f8031bec99364b7c680067ba591aaee62e40eb6d058cc</code> (SHA-256) and <code>f9d4018a0c7667fe02c9289dcb6cd531</code> (MD5).</p>
+<p><strong>Lockouts.</strong> Failed logins are counted over 5 minutes. 10 for one (MAC, address) pair lock that pair out. 100 for one known scale lock it out from every address. An address with 30 failures (any MAC) no longer adds to a scale's count. IPv6 addresses count per /64.</p>
+<p><strong>Sessions.</strong> A session id is 24 hex digits and lives for 1 hour. With the setting <strong>bind to address</strong> on, a code and a session only work from the address that received them. It is off by default.</p>
+<h2 id="yow-session-reply">Session reply</h2>
+<pre><code class="language-json">{&quot;status&quot;:0,&quot;body&quot;:{
+  &quot;sessionid&quot;:&quot;&lt;24 hex&gt;&quot;,
+  &quot;syp&quot;:{&quot;utc&quot;:1766000000},
+  &quot;ctp&quot;:{&quot;goff&quot;:3600,&quot;dst&quot;:1774746000,&quot;ngoff&quot;:7200},
+  &quot;ind&quot;:{&quot;stp&quot;:0,&quot;fm&quot;:3,&quot;ws&quot;:0,&quot;tmp&quot;:11,&quot;w&quot;:1,&quot;imt&quot;:1,&quot;f&quot;:0,&quot;g&quot;:98067},
+  &quot;sp&quot;:{&quot;users&quot;:[{&quot;id&quot;:1,&quot;sn&quot;:&quot;ALX&quot;,&quot;fn&quot;:&quot;Alex&quot;,&quot;ht&quot;:1.8,&quot;agt&quot;:40.2,&quot;sx&quot;:0,
+                  &quot;wt&quot;:73,&quot;cr&quot;:1765000000,&quot;fm&quot;:3,&quot;att&quot;:0,&quot;cs&quot;:&quot;2,1&quot;}]}}}
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>syp.utc</code></td>
+<td>the server clock</td>
+</tr>
+<tr>
+<td><code>ctp</code></td>
+<td>the <a href="#yow-ctp">time zone</a>; a WS-30 or WS-50 without a zone gets none</td>
+</tr>
+<tr>
+<td><code>ind</code></td>
+<td>none for WS-30 and WS-50. <code>stp</code> is always 0</td>
+</tr>
+<tr>
+<td><code>ind.fm</code>, <code>ws</code>, <code>tmp</code>, <code>w</code></td>
+<td>captured values; without a capture, 3, 0, 11 and 1 on WBS05 and WBS05S, and 0 on the others. <code>ind.fm</code> is not the person's <code>fm</code></td>
+</tr>
+<tr>
+<td><code>ind.imt</code>, <code>f</code>, <code>g</code></td>
+<td>see <a href="#yow-setup-settings">setup settings</a></td>
+</tr>
+<tr>
+<td><code>sp</code></td>
+<td>the people, at most 8; see below</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="people-spusers">People (<code>sp.users</code>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>the number of the slot</td>
+</tr>
+<tr>
+<td><code>sn</code></td>
+<td>the short name, 1 to 3 letters or digits</td>
+</tr>
+<tr>
+<td><code>fn</code></td>
+<td>the name; on WBS13, WBS05 and WBS05S folded to printable ASCII, at most 16 bytes</td>
+</tr>
+<tr>
+<td><code>ht</code></td>
+<td>height in metres</td>
+</tr>
+<tr>
+<td><code>agt</code></td>
+<td>age in years to one decimal</td>
+</tr>
+<tr>
+<td><code>sx</code></td>
+<td>1 for female, else 0</td>
+</tr>
+<tr>
+<td><code>wt</code>, <code>cr</code></td>
+<td>the weight the scale recognises the person by, and its time</td>
+</tr>
+<tr>
+<td><code>fm</code></td>
+<td>the body-fat method: 3, or 131 on WBS04; see <a href="#yow-fm">body type</a></td>
+</tr>
+<tr>
+<td><code>att</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>ft</code></td>
+<td><code>[]</code> on WBS04 and WBS06</td>
+</tr>
+<tr>
+<td><code>cs</code></td>
+<td>the screen list. On WBS13, WBS05 and WBS05S it is <code>2</code>, <code>2,1</code> (Body+) or <code>2,1,3</code></td>
+</tr>
+<tr>
+<td><code>bd</code></td>
+<td>the birth date in Unix seconds, WBS04 only</td>
+</tr>
+</tbody>
+</table></div>
+<p>A member without a height, birth date, sex or weight is not sent, because a scale takes 0 as a real value. On a model with a captured list, a captured person is still sent, with the captured values where ours are missing, and keeps any field we do not know. The WBS04 and WBS06 also receive members who are not in the list. A WS-50 receives only the captured places. A WBS04, WBS06 or WS-50 without a captured list gets no <code>sp</code>. A WS-30 never gets one.</p>
+<h3 id="yow-setup-settings">Setup settings (<code>imt</code>, <code>f</code>, <code>g</code>)</h3>
+<p><code>imt</code> switches impedance measurement on, <code>g</code> is the local gravity in 1e-4 m/s2, and <code>f</code> is sent as YOW sends it. A factory reset clears them, and without them a Body+ stops measuring body composition (<a href="https://github.com/tomanthony/YourOwnWeigh/issues/82">YOW issue 82</a>).</p>
+<p>They go to the WBS04, WBS05 and WBS05S only. A scale without a capture gets <code>1</code>, <code>0</code>, <code>98067</code>. A scale with a capture gets the captured three, or none of them if one is missing or implausible (gravity must be 97600 to 98400).</p>
+<h3 id="yow-ctp">Time zone (<code>ctp</code>)</h3>
+<p><code>goff</code> is the current UTC offset in seconds. <code>dst</code> is the Unix time of the next change of offset (0 if there is none within 157 weeks). <code>ngoff</code> is the offset after that change. The zone is the scale's time zone setting. A scale without one gets UTC, or the captured <code>ctp</code>; the WS-30 and WS-50 get none.</p>
+<p>Examples from YOW's test vectors (<code>pkg/yow/upstream/data/contracts/time/v1/vectors.json</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Zone</th>
+<th>Time</th>
+<th><code>goff</code></th>
+<th><code>dst</code></th>
+<th><code>ngoff</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UTC</code></td>
+<td>1767225600</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>Europe/Berlin</code></td>
+<td>1774745999</td>
+<td>3600</td>
+<td>1774746000</td>
+<td>7200</td>
+</tr>
+<tr>
+<td><code>Europe/Berlin</code></td>
+<td>1774746000</td>
+<td>7200</td>
+<td>1792890000</td>
+<td>3600</td>
+</tr>
+<tr>
+<td><code>Asia/Kolkata</code></td>
+<td>1782864000</td>
+<td>19800</td>
+<td>0</td>
+<td>19800</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-upload">Uploading readings</h2>
+<p><code>/measure</code> <code>action=batchstore</code> takes:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sessionid</code></td>
+<td>the session</td>
+</tr>
+<tr>
+<td><code>macaddress</code></td>
+<td>must be the session's scale</td>
+</tr>
+<tr>
+<td><code>userid</code></td>
+<td>0 to 8 values, each 1 to 2^31-1: who the scale thinks stood on it</td>
+</tr>
+<tr>
+<td><code>devtype</code>, <code>category</code></td>
+<td>both must be <code>1</code></td>
+</tr>
+<tr>
+<td><code>attribstatus</code></td>
+<td>a 32-bit integer</td>
+</tr>
+<tr>
+<td><code>measuregrps</code></td>
+<td>JSON, below</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>measuregrps</code> holds 1 to 32 groups, nested at most 16 levels. A group has <code>meastime</code> (0 to 2^32-1), 1 to 32 <code>measures</code>, and optionally <code>algo</code> (0 to 2^32-1). A measure has <code>type</code> (1 to 65535), <code>value</code> (a 32-bit integer), <code>unit</code> (-12 to 12, a power of ten) and optionally <code>position</code> (0 to 65535). Integers may be sent as strings. A weight must be above 0. A refused upload stores nothing.</p>
+<p>The reply is sent only after the readings are stored. When the body service is down, the scale gets 503 and keeps the reading.</p>
+<h3 id="yow-mapping">What is stored</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Measurement key</th>
+<th>Field of the scale reading</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>weight_kg</code></td>
+<td><code>WeightKg</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>fat_free_mass_kg</code></td>
+<td><code>FatFreeMassKg</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>fat_ratio_pct</code></td>
+<td><code>FatRatioPct</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>fat_mass_kg</code></td>
+<td><code>FatMassKg</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>heart_pulse_bpm</code></td>
+<td></td>
+</tr>
+<tr>
+<td>76</td>
+<td><code>muscle_mass_kg</code></td>
+<td><code>MuscleMassKg</code></td>
+</tr>
+<tr>
+<td>77</td>
+<td><code>hydration_kg</code></td>
+<td><code>HydrationKg</code></td>
+</tr>
+<tr>
+<td>88</td>
+<td><code>bone_mass_kg</code></td>
+<td><code>BoneMassKg</code></td>
+</tr>
+<tr>
+<td>91</td>
+<td><code>pulse_wave_velocity_m_s</code></td>
+<td></td>
+</tr>
+<tr>
+<td>155</td>
+<td><code>vascular_age</code> (0 means none)</td>
+<td></td>
+</tr>
+<tr>
+<td>170</td>
+<td><code>visceral_fat_index</code></td>
+<td><code>VisceralFatIndex</code></td>
+</tr>
+<tr>
+<td>177, 178, 189</td>
+<td><code>impedance_50k_ohm</code>, <code>impedance_250k_ohm</code>, <code>impedance_6k_ohm</code></td>
+<td></td>
+</tr>
+<tr>
+<td>201, 202, 203</td>
+<td><code>phase_6k_mrad</code>, <code>phase_50k_mrad</code>, <code>phase_250k_mrad</code></td>
+<td></td>
+</tr>
+<tr>
+<td>207</td>
+<td><code>bodycomp_status</code></td>
+<td></td>
+</tr>
+<tr>
+<td>226, 227</td>
+<td><code>basal_metabolic_rate</code>, <code>metabolic_age</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Another type is stored under the same key the Withings import would give it.</p>
+<ul>
+<li>Every group becomes a <code>models.Measurement</code> with source <code>yow</code>, the values by key, <code>algo</code> and <code>position</code> in the metadata, and the group as sent in <code>Raw</code> (left out if it is too large for the body service).</li>
+<li>A group with type 1 also becomes a <code>models.ScaleReading</code> with source <code>yow</code> and method <code>scale</code>.</li>
+<li>A value outside its allowed range, and a weight under 0.1 kg, is left out. <code>Raw</code> keeps it. A group with nothing left is skipped.</li>
+<li>The same group twice in one upload: the later one wins.</li>
+</ul>
+<p><strong>External id.</strong> <code>v1:&lt;device id&gt;:&lt;meastime&gt;:&lt;kind&gt;</code>. The device id is DexaFix's number for the scale, never the MAC. <code>&lt;kind&gt;</code> is <code>w</code> for a group with a weight, else <code>m</code> and the sorted distinct types joined by <code>-</code> (<code>v1:4:1766000000:m11</code>). Values are not part of it: a resend makes no duplicate, and a resend with other values updates the reading. It is at most 128 characters.</p>
+<p><strong>Who gets it.</strong></p>
+<ul>
+<li>Exactly one <code>userid</code>, and it is the slot of an active member: the reading is imported for that user.</li>
+<li>Otherwise it waits without an owner, with the named people as candidates.</li>
+<li>A <code>meastime</code> before 2000-01-01 or more than a day ahead is <strong>untrusted</strong>: it is not refused, waits without an owner and is never the recognition weight.</li>
+<li>A day that already has a reading from another source keeps it, and the new reading waits without an owner.</li>
+</ul>
+<h3 id="yow-upload-example">A worked example</h3>
+<p>A WBS05 whose one user is set to athlete sends:</p>
+<pre><code class="language-json">{&quot;measuregrps&quot;:[{&quot;meastime&quot;:1766000000,&quot;algo&quot;:1,&quot;measures&quot;:[
+  {&quot;type&quot;:1,&quot;value&quot;:73250,&quot;unit&quot;:-3},
+  {&quot;type&quot;:6,&quot;value&quot;:1850,&quot;unit&quot;:-2}]}]}
+</code></pre>
+<p>The reading has <code>WeightKg</code> 73.25 and <code>FatRatioPct</code> 18.5, external id <code>v1:&lt;device id&gt;:1766000000:w</code>, and <code>fm</code> 4 on the reading and on both values, so it is counted as taken in athlete mode. The <code>algo</code> and <code>fm</code> numbers in this example are illustrative.</p>
+<h2 id="yow-fm">Body type and the <code>fm</code> method</h2>
+<p><code>fm</code> is the number that chooses the body-fat calculation. The low seven bits count: 3 (also 7, 8, 127) is standard, 4 is athlete, 5 is standard plus 5 points, 0, 1, 2 and 6 calculate none. So 131 is 3. See the <a href="/docs/developer/withings-api-notes">Withings API notes</a> for what is confirmed and what is read from firmware.</p>
+<ul>
+<li>A slot may have a <strong>body type</strong>, <code>standard</code> (3) or <code>athlete</code> (4). Only the WBS04, WBS05 and WBS05S take one. It replaces the low seven bits of the person's <code>fm</code> and keeps the rest, so athlete on a WBS04 is 132.</li>
+<li>With no choice, the captured <code>fm</code> or the model's default is sent.</li>
+<li>An upload does not say which method the scale used. DexaFix records the <code>fm</code> it sends for the owner of the reading, on the reading and on every value of the group, when the model takes a body type, the group is trusted with one known owner, and it holds fat, fat-free mass or muscle. Reading athlete mode from it is done by <code>ScaleReading.ApplyFatMethod</code>.</li>
+<li>A choice changed after the scale's last login is not on the scale yet, so the recorded <code>fm</code> can differ from what the scale used.</li>
+</ul>
+<h2 id="device-settings-read-from-withings">Device settings read from Withings</h2>
+<p>Some models need what the scale had at Withings. A worker reads it once: see <a href="/docs/developer/yow-internals#yow-capture-internals">YOW internals</a>.</p>
+<h2 id="yow-bridge-api">Bridge API</h2>
+<p>The bridge is YOW's program on a computer with Bluetooth. It connects out to the <strong>public origin</strong> of the YOW listeners.</p>
+<h3 id="pairing">Pairing</h3>
+<pre><code class="language-text">browser (web)              api                        bridge (YOW listener)
+  | POST /bridge/invitations |                               |
+  |-------------------------&gt;|                               |
+  |  {version,server,token}  |                               |
+  |&lt;-------------------------|                               |
+  |        the person copies it into the bridge              |
+  |                          |  POST /api/bridge/exchange    |
+  |                          |&lt;------------------------------|
+  |                          |  {credential,helperId,...}    |
+  |                          |------------------------------&gt;|
+  |                          |  GET /api/bridge/socket (ws)  |
+  |                          |&lt;------------------------------|
+  |  GET /bridge/ui-socket   |                               |
+  |-------------------------&gt;|        commands and events    |
+</code></pre>
+<ul>
+<li>An <strong>invitation</strong> is <code>{&quot;version&quot;:1,&quot;server&quot;:&quot;&lt;origin&gt;&quot;,&quot;token&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;expiresAt&quot;:&lt;unix&gt;}</code>. It lives 10 minutes. A new one ends the person's earlier ones for that household. One person makes at most 10 a day.</li>
+<li>A <strong>pairing</strong> lives 7 days. A person has one for each household, and a new exchange replaces it, unless it is connected.</li>
+</ul>
+<h3 id="post-apibridgeexchange"><code>POST /api/bridge/exchange</code></h3>
+<p>Request, at most 4096 bytes: <code>{&quot;token&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;attemptId&quot;:&quot;&lt;1 to 80 of a-z A-Z 0-9 _ -&gt;&quot;}</code>. Reply: <code>{&quot;credential&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;helperId&quot;:&quot;&lt;32 hex&gt;&quot;,&quot;expiresAt&quot;:&lt;unix&gt;}</code>.</p>
+<p>The credential is derived from the token and the attempt, so the same request may be repeated while the invitation would still have been valid. The server keeps only hashes.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th><code>error</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401</td>
+<td><code>Invalid, expired, or already used invitation</code> (also a malformed request)</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>Disconnect the current bridge before replacing it</code> (the invitation is used up)</td>
+</tr>
+<tr>
+<td>413</td>
+<td><code>request too large</code></td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>Too many attempts; try again later</code> (10 failures of one address in 10 minutes)</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>service unavailable</code></td>
+</tr>
+<tr>
+<td>404</td>
+<td><code>not found</code> (YOW is off)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Refusals are <code>{&quot;error&quot;:&quot;…&quot;}</code>.</p>
+<h3 id="get-apibridgesocket"><code>GET /api/bridge/socket</code></h3>
+<p>A WebSocket with the headers <code>Authorization: Bearer &lt;credential&gt;</code> and <code>X-YOW-Bridge-Run: &lt;id of this process&gt;</code>. Without an upgrade the gateway answers 426.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td><code>invalid run id</code></td>
+</tr>
+<tr>
+<td>401</td>
+<td><code>unauthorized</code>: unknown, expired or revoked credential, or the person may no longer have a bridge</td>
+</tr>
+<tr>
+<td>404</td>
+<td>YOW is off</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>Bridge already connected</code>: another run holds the bridge</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>Too many attempts; try again later</code></td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>Too many bridge connections</code> or <code>service unavailable</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Close code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1001</td>
+<td>the server is stopping</td>
+</tr>
+<tr>
+<td>1002</td>
+<td>unsupported protocol or version</td>
+</tr>
+<tr>
+<td>1003</td>
+<td>a message that is not JSON</td>
+</tr>
+<tr>
+<td>1008</td>
+<td>the pairing was revoked</td>
+</tr>
+<tr>
+<td>1013</td>
+<td>too many messages (over 100 a second, burst 400)</td>
+</tr>
+<tr>
+<td>4000</td>
+<td>no ping for 45 seconds, or replaced by a reconnect of the same run</td>
+</tr>
+</tbody>
+</table></div>
+<p>One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person.</p>
+<h3 id="envelopes">Envelopes</h3>
+<pre><code class="language-json">{&quot;protocol&quot;:&quot;yow.bridge&quot;,&quot;version&quot;:1,&quot;kind&quot;:&quot;command&quot;,&quot;id&quot;:&quot;&lt;id&gt;&quot;,&quot;operationId&quot;:&quot;&lt;id&gt;&quot;,
+ &quot;name&quot;:&quot;device.probe&quot;,&quot;parameters&quot;:{},&quot;deviceId&quot;:&quot;&lt;id&gt;&quot;,&quot;connectionGeneration&quot;:1,&quot;replyTo&quot;:&quot;&lt;ui id&gt;&quot;}
+</code></pre>
+<p>A message is at most 64 KiB and 12 levels deep. Ids are 1 to 80 of <code>a-z A-Z 0-9 _ -</code>.</p>
+<p>The bridge sends <code>ping</code> every 10 seconds and gets <code>pong</code>. Its other kinds are <code>hello</code>, <code>snapshot</code>, <code>accepted</code>, <code>candidate</code>, <code>progress</code>, <code>result</code> and <code>error</code> (<code>{code,message,retryable}</code>). An unknown kind is dropped.</p>
+<p>What a browser gets is filtered by an allow-list: a member the list does not name is dropped, an error message is cut at 240 characters, and <code>session_secret</code> never passes. <code>device.reveal_secret</code> answers only <code>{&quot;available&quot;:true}</code>.</p>
+<h3 id="yow-commands">Commands</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Parameters (a <code>?</code> marks an optional one)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bridge.describe</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>device.scan.start</code></td>
+<td><code>model</code>, <code>durationSeconds?</code> (1 to 60)</td>
+</tr>
+<tr>
+<td><code>device.scan.stop</code>, <code>device.connect</code>, <code>device.disconnect</code>, <code>device.probe</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>device.read_configuration</code>, <code>device.complete_setup</code>, <code>device.reveal_secret</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>device.enroll</code></td>
+<td><code>approved</code> (must be <code>true</code>), <code>label?</code>, <code>timeZone?</code></td>
+</tr>
+<tr>
+<td><code>device.set_server</code></td>
+<td><code>host</code>, <code>transport</code> (<code>http</code> or <code>https</code>)</td>
+</tr>
+<tr>
+<td><code>device.connect_wifi</code></td>
+<td><code>ssid</code>, <code>password</code></td>
+</tr>
+<tr>
+<td><code>device.set_time</code></td>
+<td><code>utcSeconds</code>, <code>goff</code>, <code>dst</code>, <code>ngoff</code></td>
+</tr>
+<tr>
+<td><code>firmware.generate</code></td>
+<td><code>model</code></td>
+</tr>
+<tr>
+<td><code>firmware.inspect</code></td>
+<td><code>artifactId</code></td>
+</tr>
+<tr>
+<td><code>firmware.install</code></td>
+<td><code>artifactId</code>, <code>sha256</code>, <code>confirmation</code> (<code>FLASH</code> or <code>FLASH UNKNOWN</code>)</td>
+</tr>
+<tr>
+<td><code>artifact.begin</code></td>
+<td><code>model</code>, <code>size</code> (100 to 2 MiB), <code>sha256</code>, <code>filename</code></td>
+</tr>
+<tr>
+<td><code>artifact.chunk</code></td>
+<td><code>transferId</code>, <code>offset</code>, <code>dataBase64</code></td>
+</tr>
+<tr>
+<td><code>artifact.finish</code></td>
+<td><code>transferId</code></td>
+</tr>
+<tr>
+<td><code>artifact.discard</code></td>
+<td><code>artifactId?</code></td>
+</tr>
+<tr>
+<td><code>artifact.read</code></td>
+<td><code>artifactId</code>, <code>offset?</code></td>
+</tr>
+<tr>
+<td><code>operation.get</code>, <code>operation.cancel</code></td>
+<td><code>operationId</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>model</code> is one of <code>WBS06</code>, <code>WBS03</code>, <code>WBS13</code>, <code>WBS04</code>, <code>WBS02</code>, <code>WBS05</code>, <code>WBS05S</code>. A test keeps this list equal to YOW's <code>contracts/bridge/v1/commands.json</code>.</p>
+<h3 id="the-set-up-wizard">The set-up wizard</h3>
+<p>The wizard of the web interface sends these, in this order for a full set-up (<code>tools/yowcheck/driver.py</code> walks the same):</p>
+<pre><code class="language-text">bridge.describe
+device.scan.start
+device.connect
+device.probe, device.read_configuration
+firmware.generate, firmware.install (FLASH), device.probe
+device.set_server
+device.connect_wifi
+device.set_time
+device.enroll
+device.complete_setup, device.disconnect
+</code></pre>
+<p>The server adds the scale itself from the bridge's <code>device.enroll</code> result. The browser never sees the secret.</p>
+<h3 id="yow-record">Enrolment record</h3>
+<p>The record of <code>device.enroll</code>, or one pasted from YOW's tools, is at most 4 KB:</p>
+<pre><code class="language-json">{&quot;format&quot;:&quot;YOW-BLE-device-v1&quot;,&quot;model&quot;:&quot;WBS13&quot;,&quot;name&quot;:&quot;Body Smart&quot;,&quot;mac&quot;:&quot;24:E4:2F:12:34:56&quot;,
+ &quot;session_secret&quot;:&quot;0123456789abcdef&quot;,&quot;hardware_version&quot;:16777215,&quot;bootloader_version&quot;:2,
+ &quot;firmware_version&quot;:103,&quot;rescue_version&quot;:0,&quot;captured_at&quot;:1766000000,
+ &quot;wifi_ssid&quot;:&quot;Home&quot;,&quot;owner_host&quot;:&quot;yow.example.com&quot;,&quot;owner_transport&quot;:&quot;https&quot;}
+</code></pre>
+<p>The format is <code>YOW-Classic-device-v1</code> for the WS-30 and WS-50. The model, format and advertised name must agree. The bootloader and firmware must be the ones reviewed for the model, and a BLE record needs hardware version 16777215. The capture time may be at most 5 minutes ahead. The host name is at most 48 bytes (59 on classic models), and a classic scale takes <code>http</code> only. The optional <code>probe_identifier</code> is ignored.</p>
+<h2 id="yow-browser-routes">Browser routes</h2>
+<p>These are on the web listener and use the session cookie. A visitor who is not signed in is redirected. A <code>POST</code> from another origin is refused. They are the routes of the pages: scripts may use them with a session, but they are not a versioned API like <a href="/docs/developer/json-api">the JSON API</a>.</p>
+<h3 id="the-bridge-owners-and-administrators">The bridge (owners and administrators)</h3>
+<p>The user must be an administrator or an owner of a household. The household is named in the query <code>?household=N</code> (0 or absent: none, administrators only), except for the invitation, which names it in the body.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Body</th>
+<th>Reply</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /bridge/invitations</code></td>
+<td><code>{&quot;household_id&quot;:1,&quot;current&quot;:&quot;&lt;password&gt;&quot;}</code></td>
+<td>the invitation</td>
+</tr>
+<tr>
+<td><code>POST /bridge/commands?household=1</code></td>
+<td>the envelope without <code>protocol</code> and <code>version</code>, with <code>current</code> for risky commands</td>
+<td>202 <code>{&quot;accepted&quot;:true,&quot;id&quot;:…,&quot;operationId&quot;:…}</code></td>
+</tr>
+<tr>
+<td><code>GET /bridge/status?household=1</code></td>
+<td></td>
+<td><code>{connected, helperId?, householdId?, run?, lastPing?, expiresAt?, enabled, origin?, paired?}</code></td>
+</tr>
+<tr>
+<td><code>POST /bridge/revoke?household=1</code></td>
+<td>none</td>
+<td><code>{&quot;revoked&quot;:true}</code></td>
+</tr>
+<tr>
+<td><code>GET /bridge/ui-socket?household=1</code></td>
+<td>WebSocket, <code>Origin</code> of this site</td>
+<td>events</td>
+</tr>
+</tbody>
+</table></div>
+<p>Errors are <code>{&quot;error&quot;:&quot;…&quot;,&quot;code&quot;:&quot;…&quot;}</code>. The command body is at most 72 KiB.</p>
+<p>On the socket the first message is <code>{&quot;kind&quot;:&quot;ready&quot;,&quot;clientId&quot;:…,&quot;connected&quot;:…}</code>. A command must carry that <code>clientId</code> as <code>replyTo</code>, so a script needs the socket open. Other messages are <code>connection</code>, <code>operation</code> and the bridge's filtered events. A person has at most 4 panels for one household and 8 in all; one process serves 128 (16 kept for administrators).</p>
+<p>A browser may send <code>device.set_time</code> with only <code>{&quot;timeZone&quot;:&quot;Europe/Berlin&quot;}</code> (or none, for the person's own zone); the server fills in the numbers.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command refusal</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Invalid bridge command</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>Local Python bridge is disconnected</code>, <code>Reconnect the browser's bridge panel</code>, <code>Command ID was reused</code>, <code>The server is moving a firmware image; wait until it is done</code></td>
+<td>409</td>
+</tr>
+<tr>
+<td><code>Too many pending commands</code> (128), <code>Too many commands; slow down</code> (20 a second), <code>The bridge is not keeping up; try again</code></td>
+<td>429</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Risky commands</strong> (<code>firmware.install</code>, <code>device.set_server</code>, <code>device.enroll</code>, <code>device.reveal_secret</code>, <code>artifact.begin</code>) and the invitation need the password in <code>current</code>, and a recent code from a person with two-step verification (403, code <code>step_up_required</code>). A person without a password is checked at pairing: for one hour the session that paired needs no new proof. The other <code>artifact.*</code> commands need the code only.</p>
+<p><strong>Owners who are not administrators</strong> get 403 for <code>device.reveal_secret</code> and <code>artifact.*</code>, for <code>FLASH UNKNOWN</code>, for an image that is not one of the pinned patched ones, and for a <code>device.set_server</code> that is not the public origin.</p>
+<h3 id="admin-pages">Admin pages</h3>
+<p>Administrators only, with a second-factor code when the account has two-step verification. These are HTML forms, not JSON.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Form fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /admin/scales</code>, <code>GET /admin/scales/setup</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/enroll</code></td>
+<td><code>record</code>, <code>label</code>, <code>time_zone</code>, <code>current</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/{id}</code></td>
+<td><code>label</code>, <code>time_zone</code>, <code>enabled</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/{id}/delete</code></td>
+<td><code>current</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/{id}/slots</code></td>
+<td>rows <code>slot_user</code>, <code>slot_id</code>, <code>slot_short</code>, <code>slot_screens</code>, <code>slot_body_type</code>, <code>slot_weight</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/{id}/capture</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/{id}/household</code></td>
+<td><code>household</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/scales/bridges/{helper}/revoke</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /admin/yow</code></td>
+<td><code>yow_enabled</code>, <code>yow_host</code>, <code>yow_bind_address</code>, <code>yow_public_origin</code>, <code>yow_tls_cert</code>, <code>yow_tls_key</code>, <code>yow_clear_cert</code></td>
+</tr>
+<tr>
+<td><code>GET /admin/firmware</code>, <code>GET /admin/firmware/{sha256}</code> (download)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>POST /admin/firmware/settings</code></td>
+<td><code>store</code>, <code>days</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/firmware/fetch</code></td>
+<td><code>current</code>, <code>mode</code>, <code>model</code>, <code>url</code>, <code>scale</code> or <code>mac</code>, <code>secret</code>, <code>model_code</code>, <code>version</code>, <code>manufacturer</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/firmware/{sha256}/delete</code></td>
+<td><code>current</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The settings and what they mean are in <a href="/docs/admin/yow-scales">the admin guide</a>.</p>
+<h3 id="household-and-scales-pages">Household and Scales pages</h3>
+<p>All under <code>/u/{id}</code>, which must be the signed-in user. What a person may do is decided by the api on every call.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Routes</th>
+<th>Who</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /households</code>, <code>POST /households</code></td>
+<td>anyone; creating depends on a setting</td>
+</tr>
+<tr>
+<td><code>GET /households/{hid}</code>, <code>POST …/answer</code>, <code>POST …/leave</code></td>
+<td>member or invited person</td>
+</tr>
+<tr>
+<td><code>POST /households/{hid}</code> (rename), <code>…/delete</code>, <code>…/members</code></td>
+<td>owner</td>
+</tr>
+<tr>
+<td><code>POST /households/{hid}/devices/{device}</code>, <code>…/delete</code>, <code>…/capture</code></td>
+<td>owner</td>
+</tr>
+<tr>
+<td><code>POST /households/{hid}/devices/{device}/assign/{item}</code>, <code>…/unassigned/{item}/delete</code></td>
+<td>owner</td>
+</tr>
+<tr>
+<td><code>GET</code>, <code>POST /households/{hid}/profiles…</code> (guest and child profiles)</td>
+<td>owner</td>
+</tr>
+<tr>
+<td><code>GET /households/{hid}/setup</code></td>
+<td>owner: the wizard</td>
+</tr>
+<tr>
+<td><code>GET</code>, <code>POST /households/{hid}/import</code>, <code>POST …/import/confirm</code></td>
+<td>owner: a <code>YOW-backup-v1</code> file, at most 10 MiB</td>
+</tr>
+<tr>
+<td><code>GET /scales</code>, <code>POST /scale-notices/read</code>, <code>POST /scale-weighins/{item}</code></td>
+<td>own weigh-ins: claim or reject</td>
+</tr>
+<tr>
+<td><code>GET /scales/{scale}</code>, <code>POST …/move</code>, <code>…/assign/{item}</code>, <code>…/unassigned/{item}/delete</code>, <code>…/slots</code></td>
+<td>owner of the scale's household</td>
+</tr>
+<tr>
+<td><code>POST /scales/{scale}/readings/{item}/reject</code></td>
+<td>the person a reading was moved to</td>
+</tr>
+</tbody>
+</table></div>
+<p>Moving readings: 1 to 50 per request and 200 a day, with the password and a recent code. Owners see the last 90 days.</p>
