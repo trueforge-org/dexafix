@@ -170,6 +170,7 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	s.addWorkerProvider(oidcProviderSpec())
 	s.addWorkerProvider(mailProviderSpec())
 	s.addWorkerProvider(yowCaptureProvider())
+	s.addWorkerProvider(yowFirmwareProvider())
 	s.authChain = []authStep{{methodSession, s.authSession}, {methodToken, s.authBearer}, {methodToken, s.authBasic}}
 	ctx := context.Background()
 	var err error

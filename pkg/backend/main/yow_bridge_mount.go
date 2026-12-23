@@ -64,7 +64,7 @@ var stepUpCommands = map[string]bool{
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Timings: yowBridgeTimings,
-		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired,
+		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
 		},
@@ -353,7 +353,8 @@ func yowSessionHash(r *http.Request) string {
 func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, cmd bridgeproto.Command) {
 	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, IP: clientIP(r)}, cmd)
 	switch {
-	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused):
+	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused),
+		errors.Is(err, bridgebackend.ErrTransferring):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
 	case errors.Is(err, bridgebackend.ErrPendingFull), errors.Is(err, bridgebackend.ErrRate), errors.Is(err, bridgebackend.ErrSlowBridge):
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, err.Error())

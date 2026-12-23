@@ -643,6 +643,11 @@
               "level": 2
             },
             {
+              "id": "downloading-yow-firmware",
+              "title": "Downloading YOW firmware",
+              "level": 2
+            },
+            {
               "id": "settings-on-the-admin-page",
               "title": "Settings on the Admin page",
               "level": 2
@@ -884,6 +889,11 @@
               "id": "yow-setup-errors",
               "title": "When something fails",
               "level": 3
+            },
+            {
+              "id": "yow-firmware-store",
+              "title": "The firmware store",
+              "level": 2
             },
             {
               "id": "yow-enrol",
@@ -2652,6 +2662,7 @@
     "yow-certificate": "admin/yow-scales",
     "yow-claim": "user/yow-scales",
     "yow-enrol": "admin/yow-scales",
+    "yow-firmware-store": "admin/yow-scales",
     "yow-help": "user/yow-scales",
     "yow-invitations": "user/yow-scales",
     "yow-listeners": "admin/yow-scales",

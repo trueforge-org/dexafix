@@ -232,7 +232,7 @@ What `init` makes, and where it keeps it:
 | --- | --- | --- |
 | `./secrets/` on the host | The database passwords, the connection strings, the Valkey password and the two encryption keys (`encryption_key`, `body_encryption_key`) | Never: a file that exists is kept |
 | Volume `secrets-api` | The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates | The secrets and the key are kept; the certificates are new at every run |
-| Volumes `secrets-web`, `secrets-worker-withings`, `secrets-worker-strengthlevel`, `secrets-worker-oidc`, `secrets-worker-mail`, `secrets-worker-yow-capture`, `secrets-body`, `secrets-yow` | Only what that container needs: its shared secret and its certificates (`secrets-yow`: the yow secret, its client certificate and the CA of the api's certificate; the body service also gets its connection string and encryption key, and the public half of the signing key) | As above |
+| Volumes `secrets-web`, `secrets-worker-withings`, `secrets-worker-strengthlevel`, `secrets-worker-oidc`, `secrets-worker-mail`, `secrets-worker-yow-capture`, `secrets-worker-yow-firmware`, `secrets-body`, `secrets-yow` | Only what that container needs: its shared secret and its certificates (`secrets-yow`: the yow secret, its client certificate and the CA of the api's certificate; the body service also gets its connection string and encryption key, and the public half of the signing key) | As above |
 | Volumes `secrets-db`, `secrets-dbsetup`, `secrets-valkey` | The superuser's password (the database), the administrator's connection string and the two role passwords (`db-setup`), the Valkey password | They follow the files in `./secrets` |
 
 **Back up `./secrets/encryption_key` and `./secrets/body_encryption_key`
@@ -321,7 +321,7 @@ household or a small team:
 | `api` | 512 MB | 2 | 256 | Sign-in work (bcrypt) and the pages' data |
 | `body` | 768 MB | 2 | 256 | The estimates: CPU heavy, and it keeps the results of up to 32 users in memory (about 160 MB at most) |
 | `web` | 256 MB | 1 | 256 | Pages and static files |
-| `worker-withings`, `worker-strengthlevel`, `worker-oidc`, `worker-mail`, `worker-yow-capture` | 256 MB | 0.5 | 128 | Waiting for jobs and talking to the provider, the sign-in providers or the mail server |
+| `worker-withings`, `worker-strengthlevel`, `worker-oidc`, `worker-mail`, `worker-yow-capture`, `worker-yow-firmware` | 256 MB | 0.5 | 128 | Waiting for jobs and talking to the provider, the sign-in providers or the mail server |
 | `db` | 1 GB | 2 | 512 | PostgreSQL, with up to 20 connections each from `api` and `body` |
 | `yow` (profile `yow`) | 256 MB | 1 | 256 | The YOW gateway: parsing scale requests, no database |
 | `valkey` | 512 MB | 1 | 128 | At most 256 MB of data (`--maxmemory`), more while it rewrites its file |

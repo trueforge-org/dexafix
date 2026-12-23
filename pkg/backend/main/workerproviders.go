@@ -148,6 +148,11 @@ var (
 	errTooManyJobs = errors.New("too many jobs")
 )
 
+// refusedResult is a result that cannot be applied, with what the job's error says of it.
+type refusedResult string
+
+func (r refusedResult) Error() string { return string(r) }
+
 // permanentError marks a failure no retry can fix.
 type permanentError struct{ error }
 

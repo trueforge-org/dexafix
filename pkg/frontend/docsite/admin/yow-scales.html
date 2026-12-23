@@ -215,6 +215,15 @@ result:          ok
 </tr>
 </tbody>
 </table></div>
+<h2 id="yow-firmware-store">The firmware store</h2>
+<p>The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is <strong>off</strong> until the setting <code>yow_firmware_store</code> is on. <strong>There is no page for the store yet</strong>, neither for the setting nor for the images.</p>
+<p>With the store on, when <strong>Generate firmware</strong> is chosen for a scale whose firmware version DexaFix has reviewed (pinned):</p>
+<ul>
+<li>If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.</li>
+<li>If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.</li>
+<li>If the stock image is missing, the server queues a download of it.</li>
+</ul>
+<p>The <code>yow-firmware</code> worker downloads images from <code>cdnfw.withings.net</code> only. <code>dexafix serve</code> starts it, a split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). An image is at most 4 MiB, and the store holds at most 64 images and 64 MiB. Images are deleted after <code>yow_firmware_days</code> days (90 by default); <code>0</code> keeps them. Storing, sending, fetching, downloading and deleting an image are written to the audit log.</p>
 <h2 id="yow-enrol">Enrolling a scale by pasting its record</h2>
 <p>A scale that was set up with YOW's tools has an <strong>enrolment record</strong>: a small JSON text (<code>YOW-BLE-device-v1</code>, or <code>YOW-Classic-device-v1</code> for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.</p>
 <ol>

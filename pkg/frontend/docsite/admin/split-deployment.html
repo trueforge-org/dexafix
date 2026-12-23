@@ -230,7 +230,7 @@ it, and run the other containers as it), but then the same rule holds.</p>
 <td>The secrets and the key are kept; the certificates are new at every run</td>
 </tr>
 <tr>
-<td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-worker-yow-capture</code>, <code>secrets-body</code>, <code>secrets-yow</code></td>
+<td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-worker-yow-capture</code>, <code>secrets-worker-yow-firmware</code>, <code>secrets-body</code>, <code>secrets-yow</code></td>
 <td>Only what that container needs: its shared secret and its certificates (<code>secrets-yow</code>: the yow secret, its client certificate and the CA of the api's certificate; the body service also gets its connection string and encryption key, and the public half of the signing key)</td>
 <td>As above</td>
 </tr>
@@ -344,7 +344,7 @@ household or a small team:</p>
 <td>Pages and static files</td>
 </tr>
 <tr>
-<td><code>worker-withings</code>, <code>worker-strengthlevel</code>, <code>worker-oidc</code>, <code>worker-mail</code>, <code>worker-yow-capture</code></td>
+<td><code>worker-withings</code>, <code>worker-strengthlevel</code>, <code>worker-oidc</code>, <code>worker-mail</code>, <code>worker-yow-capture</code>, <code>worker-yow-firmware</code></td>
 <td>256 MB</td>
 <td>0.5</td>
 <td>128</td>

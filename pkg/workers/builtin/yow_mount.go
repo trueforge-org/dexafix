@@ -8,7 +8,10 @@ import (
 	bridgefirmware "github.com/trueforge-org/dexafix/pkg/yow/bridge/firmware"
 )
 
-func init() { EnableYOWCapture() }
+func init() {
+	EnableYOWCapture()
+	EnableYOWFirmware()
+}
 
 // EnableYOWCapture adds the yow-capture provider to the built-in list.
 func EnableYOWCapture() {
@@ -17,9 +20,7 @@ func EnableYOWCapture() {
 	}
 }
 
-// EnableYOWFirmware adds the yow-firmware provider to the built-in list. Nothing calls it yet: the
-// backend refuses a worker secret for a provider it has no descriptor of, so the call belongs in
-// init, together with that descriptor.
+// EnableYOWFirmware adds the yow-firmware provider to the built-in list.
 func EnableYOWFirmware() {
 	providers[bridgeapi.ProviderFirmware] = func(o Options) map[string]runner.Handler {
 		return bridgefirmware.New(o.HTTPClient).Handlers()

@@ -100,7 +100,7 @@ workers' door only to a certificate that is not the web process's. See
 <td><code>--providers</code></td>
 <td><code>DEXAFIX_WORKER_PROVIDERS</code></td>
 <td>empty</td>
-<td>Comma-separated: <code>mail</code>, <code>oidc</code>, <code>strengthlevel</code>, <code>withings</code>, <code>yow-capture</code>. Empty runs all.</td>
+<td>Comma-separated: <code>mail</code>, <code>oidc</code>, <code>strengthlevel</code>, <code>withings</code>, <code>yow-capture</code>, <code>yow-firmware</code>. Empty runs all.</td>
 </tr>
 <tr>
 <td><code>--concurrency</code></td>
@@ -175,6 +175,13 @@ tried once.</li>
 <p>The <code>yow-capture</code> provider has one kind of job, <code>yow.capture</code>. It reads once, from
 <code>https://scalews.withings.net</code>, what a <a href="/docs/admin/yow-scales#yow-capture">YOW scale</a> had there.
 The job gets the scale's secret inside its lease only. It has its own worker secret,
+like every provider.</p>
+<h2 id="downloading-yow-firmware">Downloading YOW firmware</h2>
+<p>The <code>yow-firmware</code> provider has one kind of job, <code>yow.firmware</code>. It downloads scale firmware
+for the <a href="/docs/admin/yow-scales#yow-firmware-store">store of images</a> from <code>cdnfw.withings.net</code> and
+no other host: a reviewed (pinned) version, the newest version Withings offers a scale, or an
+address an administrator gave. For the lookup the job gets the scale's secret inside its lease
+only. The api process checks what comes back before it stores it. It has its own worker secret,
 like every provider.</p>
 <h2 id="settings-on-the-admin-page">Settings on the Admin page</h2>
 <p>Which providers a worker runs is decided when it starts. Everything else is on

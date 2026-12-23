@@ -45,6 +45,8 @@ type Timings struct {
 	Sync, Recheck, UIPing time.Duration // 30 s each
 	Pending               time.Duration // 10 min: a command without any reply is forgotten
 	Stale                 time.Duration // 30 s: a command relayed to the bridge's instance and not taken is removed
+	Transfer              time.Duration // 60 s: a firmware image is moved to or from a bridge within this
+	Busy                  time.Duration // 250 ms: before a command a busy bridge refused is asked again
 }
 
 func (t Timings) withDefaults() Timings {
@@ -64,6 +66,8 @@ func (t Timings) withDefaults() Timings {
 	def(&t.UIPing, 30*time.Second)
 	def(&t.Pending, 10*time.Minute)
 	def(&t.Stale, 30*time.Second)
+	def(&t.Transfer, time.Minute)
+	def(&t.Busy, 250*time.Millisecond)
 	return t
 }
 
@@ -109,8 +113,10 @@ type Config struct {
 	// Reserved, when set, says whether a user may use the sockets kept back; without it anybody may.
 	Reserved func(ctx context.Context, userID int64) bool
 	// Paired, when set, is told of a new pairing.
-	Paired  func(ctx context.Context, userID, householdID int64)
-	Timings Timings
+	Paired func(ctx context.Context, userID, householdID int64)
+	// Firmware, when set, is the server's firmware store (transfer.go).
+	Firmware Firmware
+	Timings  Timings
 }
 
 // The refusals of a command; their texts are YOW's where it has one.
@@ -131,6 +137,7 @@ type pending struct {
 	operation                  string
 	at                         time.Time   // of the command or its latest reply
 	conn                       *helperConn // the socket it was queued for
+	save                       *saveWanted // for a firmware.generate whose image is to be kept
 }
 
 type enrolWanted struct {
@@ -180,6 +187,7 @@ type line struct {
 	synced   time.Time
 	active   time.Time // the last message, for the pace of the poll
 	polled   time.Time
+	transfer *transfer // the firmware image that moves to or from the bridge
 }
 
 // New returns a broker; Close ends it.
@@ -379,17 +387,34 @@ func auditDetail(c bridgeproto.Command) (string, bool) {
 
 // dispatch sends a command to the bridge of this instance, if it is the actor's own.
 func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) error {
-	var p struct{ Label, TimeZone, OperationID string }
+	var p struct{ Label, TimeZone, OperationID, Model string }
 	_ = json.Unmarshal(c.Parameters, &p) // validated
+	l := h.line
+	if l.user != actor.UserID { // a line's user never changes
+		return ErrDisconnected
+	}
+	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
+		return ErrReused // those are the server's own
+	}
+	var plan FirmwarePlan
+	var store bool
+	if c.Name == bridgeproto.CmdFirmwareGenerate && b.cfg.Firmware != nil {
+		plan, store = b.cfg.Firmware.Plan(b.ctx, p.Model)
+	}
 	now := time.Now()
 	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID, operation: c.OperationID, at: now}
 	b.mu.Lock()
-	l := h.line
-	if l.user != actor.UserID {
-		b.mu.Unlock()
-		return ErrDisconnected
-	}
 	l.expire(now, b.t.Pending)
+	if l.transfer != nil {
+		if handled, stopped, err := b.duringTransfer(l, c, p.OperationID); handled {
+			b.mu.Unlock()
+			if stopped {
+				b.send(l, c.ReplyTo, marshal(bridgeproto.BrowserEvent{Protocol: bridgeproto.Protocol, Version: bridgeproto.Version,
+					Kind: bridgeproto.KindResult, ID: c.ID, OperationID: c.OperationID, Name: c.Name, Result: marshal(map[string]bool{"stopped": true})}))
+			}
+			return err
+		}
+	}
 	if old, ok := l.pending[c.ID]; ok && old.fingerprint != want.fingerprint {
 		b.mu.Unlock()
 		return ErrReused
@@ -402,12 +427,20 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		b.mu.Unlock()
 		return nil
 	}
+	if store && plan.Image != nil && !b.closed {
+		b.startTransfer(h, c, func(t *transfer) { b.sendImage(t, actor, p.Model, plan) })
+		b.mu.Unlock()
+		return nil
+	}
 	// Queueing never waits, so it is done under the lock: nothing is pending that was not queued.
 	if err := h.write(c.Encode()); err != nil {
 		b.mu.Unlock()
 		return err
 	}
 	want.conn = h
+	if store && plan.Image == nil {
+		want.save = &saveWanted{actor: actor, model: p.Model, pin: plan.Pin}
+	}
 	l.pending[c.ID] = want
 	if c.Name == bridgeproto.CmdEnroll {
 		if len(l.enrols) >= bridgeproto.MaxPendingCommands {
@@ -462,11 +495,18 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	}
 	l := h.line
 	b.touch(l.user)
+	if strings.HasPrefix(e.ID, serverPrefix) {
+		b.reply(l, e)
+		return true
+	}
 	if snap, ok := e.Snapshot(); ok {
 		b.mu.Lock()
-		l.snapshot = snap
+		l.snapshot = withoutServerOperation(snap)
+		moving := l.transfer != nil // its many snapshots would drown a slow panel: one follows
 		b.mu.Unlock()
-		b.announce(l, b.listening(l))
+		if !moving {
+			b.announce(l, b.listening(l))
+		}
 	}
 	if e.Kind == bridgeproto.KindHello || e.Kind == bridgeproto.KindSnapshot {
 		return true
@@ -475,6 +515,9 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		b.operation(l, op)
 	}
 	out, _ := e.Browser() // every other kind is relayed
+	if e.Kind == bridgeproto.KindResult && e.Name == bridgeproto.CmdDescribe {
+		out.Result = withoutServerOperation(out.Result)
+	}
 	b.mu.Lock()
 	route, known := l.pending[e.ID]
 	operation := e.OperationID
@@ -501,6 +544,10 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		}
 		b.mu.Lock()
 		delete(l.pending, e.ID)
+		if known && route.save != nil && b.keep(h, e, route, *route.save, out) {
+			b.mu.Unlock()
+			return true
+		}
 		if known && route.name == bridgeproto.CmdOperationGet && e.Settles(route.target) {
 			for id, p := range l.pending {
 				if p.operation == route.target {
@@ -513,6 +560,23 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	if to != "" {
 		b.send(l, to, marshal(out))
 	}
+	return true
+}
+
+// keep starts to read back the image of a firmware.generate that made the pinned one; the panel gets
+// the result once that is done. The caller holds mu.
+func (b *Broker) keep(h *helperConn, e bridgeproto.Event, route pending, want saveWanted, out bridgeproto.BrowserEvent) bool {
+	var made struct {
+		ArtifactID string `json:"artifactId"`
+		SHA256     string `json:"sha256"`
+		Size       int    `json:"size"`
+	}
+	if e.Kind != bridgeproto.KindResult || h.line.transfer != nil || b.closed || json.Unmarshal(e.RawResult(), &made) != nil ||
+		made.ArtifactID == "" || made.SHA256 != want.pin.SHA256 || made.Size != want.pin.Size {
+		return false
+	}
+	c := bridgeproto.Command{ID: e.ID, OperationID: e.OperationID, Name: route.name, ReplyTo: route.replyTo}
+	b.startTransfer(h, c, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out, route.replyTo) })
 	return true
 }
 

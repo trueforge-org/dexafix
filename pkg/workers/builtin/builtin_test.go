@@ -28,7 +28,7 @@ func handled(r *runner.Runner) bool {
 }
 
 func TestTheBuiltInProvidersAreListedSorted(t *testing.T) {
-	want := []string{workerapi.ProviderMail, workerapi.ProviderOIDC, workerapi.ProviderStrengthLevel, workerapi.ProviderWithings, "yow-capture"}
+	want := []string{workerapi.ProviderMail, workerapi.ProviderOIDC, workerapi.ProviderStrengthLevel, workerapi.ProviderWithings, "yow-capture", "yow-firmware"}
 	if got := Names(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Names = %v, want %v", got, want)
 	}
@@ -54,7 +54,7 @@ func TestRegisterGivesTheRunnerTheHandlersOfTheNamedProviders(t *testing.T) {
 func TestRegisterRefusesAnUnknownProviderAndNamesTheKnownOnes(t *testing.T) {
 	r := newRunner(t)
 	err := Register(r, []string{"fitbit"}, Options{})
-	if err == nil || !strings.Contains(err.Error(), `unknown worker provider "fitbit"`) || !strings.Contains(err.Error(), "strengthlevel, withings, yow-capture") {
+	if err == nil || !strings.Contains(err.Error(), `unknown worker provider "fitbit"`) || !strings.Contains(err.Error(), "strengthlevel, withings, yow-capture, yow-firmware") {
 		t.Fatalf("got %v", err)
 	}
 	if handled(r) {

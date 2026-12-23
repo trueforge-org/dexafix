@@ -30,7 +30,9 @@ type helperConn struct {
 	replaced   atomic.Bool   // another socket of the same run took over: the lease stays
 	gone       atomic.Bool
 	closed     chan struct{} // closed when the close frame is out
-	wg         *sync.WaitGroup
+	// ctx ends when the socket is served no more: a transfer to it ends then.
+	ctx context.Context
+	wg  *sync.WaitGroup
 }
 
 // close closes the socket with a code, without waiting for the other side. A nil socket is closed.
@@ -163,6 +165,9 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		stopWriting()
 		<-written
 	}()
+	served, end := context.WithCancel(b.ctx)
+	defer end()
+	h.ctx = served
 	defer func() {
 		if h.gone.Swap(true) {
 			<-h.closed // let a close with its code finish
@@ -199,6 +204,10 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	}
 	h.line = l
 	l.helper, l.snapshot = h, nil
+	if l.transfer != nil { // to the earlier socket: that ends it, and the new one starts free
+		l.transfer.cancel()
+		l.transfer = nil
+	}
 	b.mu.Unlock()
 	if err := b.publish(b.ctx, l.id, dirDown, relayRecord{Type: relayTakeover, Helper: h.nonce}); err != nil {
 		log.Warn().Err(err).Msg("could not tell the other instances of the new connection")

@@ -498,7 +498,10 @@ func (s *Backend) workerComplete(w http.ResponseWriter, r *http.Request) {
 	switch in.Outcome {
 	case models.OutcomeOK:
 		stored, err := spec.Apply(ctx, s, job, in.Result)
+		var refused refusedResult
 		switch {
+		case errors.As(err, &refused):
+			comp = models.Completion{Outcome: models.OutcomeFail, Error: refused.Error()}
 		case errors.Is(err, errStaleKeys):
 			comp = models.Completion{Outcome: models.OutcomeFail, Error: errStaleKeys.Error()}
 		case errors.Is(err, errBadResult):

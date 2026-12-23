@@ -69,6 +69,10 @@ func ParseEvent(raw []byte) (Event, error) {
 	return e, nil
 }
 
+// RawResult is the result of a result event as the bridge sent it, unfiltered. It is for the
+// server's own commands: a panel gets what Browser lets through.
+func (e Event) RawResult() json.RawMessage { return e.result }
+
 // Final reports whether the event ends its command.
 func (e Event) Final() bool { return e.Kind == KindResult || e.Kind == KindError }
 

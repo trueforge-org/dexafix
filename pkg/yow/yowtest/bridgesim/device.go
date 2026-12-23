@@ -271,8 +271,7 @@ func (d *device) execute(c command, scale *scalesim.Scale, now time.Time) (any, 
 		if !slices.Contains(wireModels, model) {
 			return nil, errors.New("Unknown firmware model")
 		}
-		data := make([]byte, 4096)
-		copy(data, fmt.Sprintf("simulated %s %d", model, d.target))
+		data := Image(model, d.target)
 		return d.add(data, model, fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), d.target), "known_release"), nil
 	case "artifact.begin":
 		size, ok := number(p, "size")
@@ -303,7 +302,12 @@ func (d *device) execute(c command, scale *scalesim.Scale, now time.Time) (any, 
 		if len(u.data) != u.size || digest(u.data) != u.sha {
 			return nil, errors.New("Firmware upload length/hash mismatch")
 		}
-		return d.add(u.data, u.model, u.filename, "custom"), nil
+		// As the real bridge, an image is known by its hash, however it got there.
+		classification := "custom"
+		if u.sha == digest(Image(u.model, d.target)) {
+			classification = "known_release"
+		}
+		return d.add(u.data, u.model, u.filename, classification), nil
 	case "artifact.discard":
 		d.upload = nil
 		d.artifacts = slices.DeleteFunc(d.artifacts, func(a artifact) bool { return a.meta["artifactId"] == text(p, "artifactId") })
@@ -398,6 +402,14 @@ func (d *device) provision(c command, scale *scalesim.Scale, now time.Time) (any
 	}
 	d.SetupComplete = true // device.complete_setup
 	return map[string]any{"acknowledged": true, "expectedDisconnect": true}, nil
+}
+
+// Image is the patched image firmware.generate makes of a model (by the code on the bridge contract)
+// and a release.
+func Image(model string, version int) []byte {
+	data := make([]byte, 4096)
+	copy(data, fmt.Sprintf("simulated %s %d", model, version))
+	return data
 }
 
 func digest(data []byte) string {

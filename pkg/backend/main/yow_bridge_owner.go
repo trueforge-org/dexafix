@@ -16,9 +16,9 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 // The bridge of a household owner (design sections 24.3, 24.4 and 24.9): each pairs their own. An
@@ -145,7 +145,7 @@ func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
 	case c.Name == bridgeproto.CmdFirmwareInstall && p.Confirmation == bridgeproto.FlashUnknown:
 		return bridgeUnknownMsg
 	case c.Name == bridgeproto.CmdFirmwareInstall:
-		if _, _, patched, ok := yowprofile.PinnedImage(p.SHA256); !ok || !patched {
+		if _, _, kind, ok := firmwarePinned(p.SHA256); !ok || kind != yowstore.FirmwarePatched {
 			return bridgeUnpinnedMsg
 		}
 	case c.Name == bridgeproto.CmdSetServer && !yowOriginServer(origin, p.Host, p.Transport):

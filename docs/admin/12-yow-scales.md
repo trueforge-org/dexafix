@@ -114,6 +114,18 @@ Every step needs the one before it. A button stays off while the bridge or the s
 | The bridge reports status 404 when pairing | The YOW listener has not picked up the settings yet (up to 30 seconds), or the public origin points elsewhere. |
 | Anything else | The bridge's own message. See its terminal. A firmware update cannot be cancelled once the transfer started. |
 
+## The firmware store {#yow-firmware-store}
+
+The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **off** until the setting `yow_firmware_store` is on. **There is no page for the store yet**, neither for the setting nor for the images.
+
+With the store on, when **Generate firmware** is chosen for a scale whose firmware version DexaFix has reviewed (pinned):
+
+- If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.
+- If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.
+- If the stock image is missing, the server queues a download of it.
+
+The `yow-firmware` worker downloads images from `cdnfw.withings.net` only. `dexafix serve` starts it, a split deployment runs `serve worker --providers yow-firmware` (in the Compose file the `worker-yow-firmware` service, started by the `yow` profile). An image is at most 4 MiB, and the store holds at most 64 images and 64 MiB. Images are deleted after `yow_firmware_days` days (90 by default); `0` keeps them. Storing, sending, fetching, downloading and deleting an image are written to the audit log.
+
 ## Enrolling a scale by pasting its record {#yow-enrol}
 
 A scale that was set up with YOW's tools has an **enrolment record**: a small JSON text (`YOW-BLE-device-v1`, or `YOW-Classic-device-v1` for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.

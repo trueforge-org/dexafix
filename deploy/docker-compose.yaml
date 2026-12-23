@@ -15,8 +15,9 @@
 #                  |                  |                    |  + mutual TLS                |
 #                  |                  v                    v                              |
 #                  |               valkey (failed sign-ins,  body (scale readings, DEXA   worker-withings, -strengthlevel,
-#                  |               single-use values,        scans, estimates; own role,  -oidc, -mail, -yow-capture
-#                  |               sessions)                 schema, key)                 |  network "egress" (outbound only)
+#                  |               single-use values,        scans, estimates; own role,  -oidc, -mail, -yow-capture,
+#                  |               sessions)                 schema, key)                 |  -yow-firmware
+#                  |                                         |                            |  network "egress" (outbound only)
 #                  v                                         |                            v
 #                db (PostgreSQL) <---------------------------+  "data"          Withings, Strength Level,
 #                                                                                            sign-in providers, SMTP
@@ -185,6 +186,7 @@ services:
       - --worker-dir=oidc=/secrets/worker-oidc
       - --worker-dir=mail=/secrets/worker-mail
       - --worker-dir=yow-capture=/secrets/worker-yow-capture
+      - --worker-dir=yow-firmware=/secrets/worker-yow-firmware
       - --body-dir=/secrets/body
       - --yow-dir=/secrets/yow
       - --db-dir=/secrets/db
@@ -200,6 +202,7 @@ services:
       - secrets-worker-oidc:/secrets/worker-oidc
       - secrets-worker-mail:/secrets/worker-mail
       - secrets-worker-yow-capture:/secrets/worker-yow-capture
+      - secrets-worker-yow-firmware:/secrets/worker-yow-firmware
       - secrets-body:/secrets/body
       - secrets-yow:/secrets/yow
       - secrets-db:/secrets/db
@@ -301,7 +304,7 @@ services:
       DEXAFIX_VALKEY_URL_FILE: /secrets/api/valkey_url
       DEXAFIX_SERVICE_SECRET_FILE: /secrets/api/service_secret
       # One secret per provider: the workers of one provider cannot lease the jobs of another.
-      DEXAFIX_WORKER_SECRET_FILES: "withings=/secrets/api/worker_secret_withings;strengthlevel=/secrets/api/worker_secret_strengthlevel;oidc=/secrets/api/worker_secret_oidc;mail=/secrets/api/worker_secret_mail;yow-capture=/secrets/api/worker_secret_yow-capture"
+      DEXAFIX_WORKER_SECRET_FILES: "withings=/secrets/api/worker_secret_withings;strengthlevel=/secrets/api/worker_secret_strengthlevel;oidc=/secrets/api/worker_secret_oidc;mail=/secrets/api/worker_secret_mail;yow-capture=/secrets/api/worker_secret_yow-capture;yow-firmware=/secrets/api/worker_secret_yow-firmware"
       # The gateway's secret (a fourth door, /internal/v1/yow only; it differs from the others). The
       # gateway itself is the optional "yow" service below.
       DEXAFIX_YOW_SECRET_FILE: /secrets/api/yow_secret
@@ -506,6 +509,26 @@ services:
         condition: service_healthy
     networks: [link, egress]
 
+  # Downloads scale firmware from Withings (cdnfw.withings.net only) when the set-up of a YOW scale
+  # or an administrator asks for an image that is not stored yet. It starts with the profile of the
+  # gateway.
+  worker-yow-firmware:
+    <<: [*hardened, *limits-worker, *logging]
+    profiles: [yow]
+    image: *image
+    command: ["serve", "worker", "--providers", "yow-firmware"]
+    environment: *worker-env
+    volumes:
+      - secrets-worker-yow-firmware:/secrets/worker:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/dexafix", "healthcheck", "http://127.0.0.1:8083/readyz"]
+    depends_on:
+      <<: *after-init
+      api:
+        condition: service_healthy
+    networks: [link, egress]
+
   # The YOW gateway: the one process that faces the scales (plain HTTP on the LAN) and the Bluetooth
   # bridge. It is off unless you start it with the profile: docker compose --profile yow up -d
   # It has no database and no
@@ -567,6 +590,7 @@ volumes:
   secrets-worker-oidc: {}
   secrets-worker-mail: {}
   secrets-worker-yow-capture: {}
+  secrets-worker-yow-firmware: {}
   secrets-body: {}
   secrets-yow: {}
   secrets-db: {}

@@ -1,0 +1,559 @@
+package mainbackend
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
+	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+)
+
+// The firmware store in the api (design sections 24.7 to 24.9): the backend half of the yow-firmware
+// worker, the store behind the bridge's set-up flow, and the administrator's routes. The server
+// makes no outgoing connection and patches nothing: a worker downloads stock images from Withings,
+// and patched ones are read from a bridge. Whatever brings the bytes, their size and hash are checked
+// here again.
+
+const (
+	firmwarePath = apiclient.Prefix + "/admin/yow/firmware"
+
+	auditYowFirmwareStore    = "yow.firmware.store"
+	auditYowFirmwareSend     = "yow.firmware.send"
+	auditYowFirmwareFetch    = "yow.firmware.fetch"
+	auditYowFirmwareDownload = "yow.firmware.download"
+	auditYowFirmwareDelete   = "yow.firmware.delete"
+
+	firmwareKeyPrefix  = bridgeapi.KindFirmware + ":"
+	firmwareRunning    = 1
+	firmwareAttempts   = 3
+	firmwareRetryBase  = time.Minute
+	firmwareJobTimeout = 10 * time.Minute // a slow download of a few MiB, tried over HTTPS and HTTP
+	// firmwareAsked is how long an administrator's fetch waits for a worker, firmwareWanted a
+	// download the server asked for by itself.
+	firmwareAsked  = 10 * time.Minute
+	firmwareWanted = time.Hour
+	// firmwareJobsShown are the latest downloads of the page.
+	firmwareJobsShown = 20
+)
+
+func init() {
+	auditLabels[auditYowFirmwareStore] = "YOW firmware stored"
+	auditLabels[auditYowFirmwareSend] = "YOW firmware sent to a bridge"
+	auditLabels[auditYowFirmwareFetch] = "YOW firmware download asked"
+	auditLabels[auditYowFirmwareDownload] = "YOW firmware downloaded"
+	auditLabels[auditYowFirmwareDelete] = "YOW firmware deleted"
+}
+
+// yowFirmwarePins are the pinned images; tests pin images of their own.
+var yowFirmwarePins = yowprofile.Firmwares
+
+// firmwarePin finds the pins of a model by our name or YOW's key.
+func firmwarePin(model string) (yowprofile.Firmware, bool) {
+	p, ok := yowprofile.Lookup(model)
+	if ok {
+		for _, f := range yowFirmwarePins() {
+			if f.Model == p.Name {
+				return f, true
+			}
+		}
+	}
+	return yowprofile.Firmware{}, false
+}
+
+// firmwarePinned finds the pinned image with a hash.
+func firmwarePinned(sha string) (yowprofile.Firmware, yowprofile.Image, string, bool) {
+	for _, f := range yowFirmwarePins() {
+		if f.Stock.SHA256 == sha {
+			return f, f.Stock, yowstore.FirmwareStock, true
+		}
+		if f.Patched.SHA256 == sha {
+			return f, f.Patched, yowstore.FirmwarePatched, true
+		}
+	}
+	return yowprofile.Firmware{}, yowprofile.Image{}, "", false
+}
+
+func yowFirmwareProvider() workerProvider {
+	return workerProvider{
+		Name: bridgeapi.ProviderFirmware, Label: "YOW firmware download",
+		Kinds: []kindSpec{{
+			Kind: bridgeapi.KindFirmware, Label: "YOW firmware download",
+			Defaults: kindDefaults{MaxRunning: firmwareRunning, MaxAttempts: firmwareAttempts, RetryBase: firmwareRetryBase, Timeout: firmwareJobTimeout},
+			Lease:    leaseYowFirmware,
+			Apply:    applyYowFirmware,
+		}},
+	}
+}
+
+// firmwareJob is the payload of a queued download, sealed with the job and cleared when it ends.
+type firmwareJob struct {
+	Mode  string `json:"mode"`
+	Model string `json:"model,omitempty"`
+	URL   string `json:"url,omitempty"`
+	By    int64  `json:"by,omitempty"` // the administrator who asked
+	// A lookup is made as the registered scale ScaleID, whose secret is read at the lease, or as the
+	// typed Identity. CurrentFirmware, when set, is reported instead of the registered scale's.
+	ScaleID         int64                       `json:"scale_id,omitempty"`
+	CurrentFirmware int                         `json:"current_firmware,omitempty"`
+	ManufacturerID  int                         `json:"manufacturer_id,omitempty"`
+	Identity        *bridgeapi.FirmwareIdentity `json:"identity,omitempty"`
+}
+
+func firmwareJobOf(j models.Job) (firmwareJob, error) {
+	var p firmwareJob
+	err := json.Unmarshal([]byte(j.Payload), &p)
+	return p, err
+}
+
+func leaseYowFirmware(ctx context.Context, s *Backend, j models.Job) (any, error) {
+	p, err := firmwareJobOf(j)
+	if err != nil || s.yow == nil {
+		return nil, permanent(errors.New("unreadable job"))
+	}
+	out := bridgeapi.FirmwarePayload{Mode: p.Mode, Model: p.Model, URL: p.URL}
+	if p.Mode != bridgeapi.FirmwareLookup {
+		return out, nil
+	}
+	id := p.Identity
+	if p.ScaleID != 0 {
+		sc, err := s.yow.stores.ScaleByDevice(ctx, p.ScaleID)
+		if errors.Is(err, yowstore.ErrNotFound) {
+			return nil, permanent(errors.New("the scale no longer exists"))
+		}
+		if err != nil {
+			return nil, err
+		}
+		id = scaleIdentity(sc, p)
+	}
+	if id == nil || id.Valid() != nil {
+		return nil, permanent(errors.New("this scale cannot be looked up; give the firmware address instead"))
+	}
+	out.Identity = id
+	return out, nil
+}
+
+// scaleIdentity is a registered scale as Withings knows it.
+func scaleIdentity(sc yowstore.Scale, p firmwareJob) *bridgeapi.FirmwareIdentity {
+	profile, _ := yowprofile.Lookup(sc.Model) // enrolment only stores a known model
+	current := p.CurrentFirmware
+	if current == 0 {
+		current = sc.FirmwareVersion
+	}
+	return &bridgeapi.FirmwareIdentity{MAC: sc.MAC, Secret: sc.Secret, ModelCode: profile.YOWKey,
+		CurrentFirmware: current, ManufacturerID: p.ManufacturerID}
+}
+
+var firmwareHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// applyYowFirmware checks what a worker downloaded and stores it. The job keeps the hash and the size.
+func applyYowFirmware(ctx context.Context, s *Backend, j models.Job, result json.RawMessage) (string, error) {
+	var got bridgeapi.FirmwareResult
+	p, err := firmwareJobOf(j)
+	if err != nil || s.yow == nil || json.Unmarshal(result, &got) != nil {
+		return "", errBadResult
+	}
+	if !got.Offered {
+		if p.Mode != bridgeapi.FirmwareLookup {
+			return "", errBadResult
+		}
+		return "", refusedResult("Withings offered no firmware for this scale; try another reported version")
+	}
+	if !s.cfg().yow.firmwareStore {
+		return "", refusedResult("the firmware store is off; the image was not kept")
+	}
+	f, err := checkFirmwareResult(p, got)
+	if err != nil {
+		return "", err
+	}
+	f.StoredAt, f.StoredBy = time.Now(), p.By
+	switch err := s.yow.stores.PutFirmware(ctx, f); {
+	case errors.Is(err, yowstore.ErrFirmwareFull):
+		return "", refusedResult("the firmware store is full; delete an image first")
+	case errors.Is(err, yowstore.ErrBadFirmware), errors.Is(err, yowstore.ErrFirmwareHash):
+		return "", errBadResult
+	case err != nil:
+		return "", err
+	}
+	s.auditBackground(0, auditYowFirmwareStore, firmwareDetail(f))
+	out, _ := json.Marshal(map[string]any{"sha256": f.SHA256, "size": len(f.Data)}) // a string and a number
+	return string(out), nil
+}
+
+// checkFirmwareResult makes the row of a downloaded image: the size and the hash are computed here,
+// and a pinned download must be the pinned image.
+func checkFirmwareResult(p firmwareJob, got bridgeapi.FirmwareResult) (yowstore.Firmware, error) {
+	var none yowstore.Firmware
+	sum := sha256.Sum256(got.Image)
+	sha := hex.EncodeToString(sum[:])
+	if len(got.Image) == 0 || len(got.Image) > bridgeapi.MaxFirmwareBytes || len(got.Image) != got.Size || sha != got.SHA256 {
+		return none, errBadResult
+	}
+	source, err := bridgeapi.ParseFirmwareURL(got.SourceURL, "https", "http")
+	if err != nil {
+		return none, errBadResult
+	}
+	f := yowstore.Firmware{SHA256: sha, Model: p.Model, Kind: yowstore.FirmwareStock, SourceURL: source.String(), Data: got.Image}
+	switch p.Mode {
+	case bridgeapi.FirmwarePinned:
+		pin, ok := firmwarePin(p.Model)
+		if !ok || sha != pin.Stock.SHA256 || len(got.Image) != pin.Stock.Size {
+			return none, errBadResult
+		}
+		f.Origin = yowstore.OriginRecipe
+	case bridgeapi.FirmwareLookup:
+		f.Origin, f.Verified = yowstore.OriginLookup, yowstore.VerifiedSHA1
+	case bridgeapi.FirmwareURL:
+		f.Origin, f.Verified = yowstore.OriginURL, yowstore.VerifiedNone
+	default:
+		return none, errBadResult
+	}
+	if pin, image, kind, ok := firmwarePinned(sha); ok { // whatever the way, a known image
+		f.Model, f.Version, f.Kind, f.Verified = pin.Model, image.Version, kind, yowstore.VerifiedPinned
+	}
+	return f, nil
+}
+
+func firmwareDetail(f yowstore.Firmware) string {
+	return "sha256=" + f.SHA256 + " model=" + strconv.Quote(f.Model) + " version=" + strconv.Itoa(f.Version) + " kind=" + f.Kind
+}
+
+// ---- the set-up flow ----
+
+// yowFirmware is the firmware store as the bridge's broker uses it.
+type yowFirmware struct{ s *Backend }
+
+// Plan sends the stored patched image of a model when there is one, and asks a worker for the stock
+// image when that is missing.
+func (y yowFirmware) Plan(ctx context.Context, model string) (bridgebackend.FirmwarePlan, bool) {
+	s := y.s
+	pin, ok := firmwarePin(model)
+	if !ok || !s.cfg().yow.firmwareStore {
+		return bridgebackend.FirmwarePlan{}, false
+	}
+	all, err := s.yow.stores.ListFirmware(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("could not read the firmware store")
+		return bridgebackend.FirmwarePlan{}, false
+	}
+	plan := bridgebackend.FirmwarePlan{Pin: pin.Patched}
+	stock := false
+	for _, f := range all {
+		stock = stock || f.SHA256 == pin.Stock.SHA256
+		if f.SHA256 != pin.Patched.SHA256 {
+			continue
+		}
+		full, err := s.yow.stores.Firmware(ctx, f.SHA256)
+		switch {
+		case errors.Is(err, yowstore.ErrFirmwareHash):
+			// Damaged: it goes, so that the next copy from a bridge replaces it.
+			if err := s.yow.stores.DeleteFirmware(ctx, f.SHA256); err != nil {
+				log.Warn().Err(err).Msg("could not remove a damaged firmware image")
+			}
+		case err != nil:
+			log.Error().Err(err).Msg("could not read a firmware image")
+		case len(full.Data) == pin.Patched.Size:
+			plan.Image = full.Data
+		}
+	}
+	if !stock {
+		job := firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: pin.Model}
+		if _, _, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginSystem,
+			Dedupe: firmwareKey(job), Payload: job, Expires: firmwareWanted}); err != nil {
+			log.Warn().Err(err).Str("model", pin.Model).Msg("could not ask for the stock firmware")
+		}
+	}
+	return plan, true
+}
+
+// Save keeps a patched image read from a bridge.
+func (y yowFirmware) Save(ctx context.Context, a bridgebackend.Actor, model string, image []byte) error {
+	s := y.s
+	sum := sha256.Sum256(image)
+	sha := hex.EncodeToString(sum[:])
+	pin, ok := firmwarePin(model)
+	if !ok || sha != pin.Patched.SHA256 || len(image) != pin.Patched.Size || len(image) > yowstore.MaxBridgeFirmwareBytes {
+		return yowstore.ErrFirmwareHash
+	}
+	f := yowstore.Firmware{SHA256: sha, Model: pin.Model, Version: pin.Patched.Version, Kind: yowstore.FirmwarePatched,
+		Origin: yowstore.OriginBridge, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), StoredBy: a.UserID, Data: image}
+	if err := s.yow.stores.PutFirmware(ctx, f); err != nil {
+		return err
+	}
+	s.yowActorAudit(ctx, a, auditYowFirmwareStore, firmwareDetail(f))
+	return nil
+}
+
+// Sent records a stored image that went to a bridge.
+func (y yowFirmware) Sent(ctx context.Context, a bridgebackend.Actor, model string, pin yowprofile.Image) {
+	p, _ := yowprofile.Lookup(model) // Plan found its pin
+	y.s.yowActorAudit(ctx, a, auditYowFirmwareSend, firmwareDetail(yowstore.Firmware{SHA256: pin.SHA256, Model: p.Name,
+		Version: pin.Version, Kind: yowstore.FirmwarePatched}))
+}
+
+// purgeFirmware removes the images that are older than the retention setting; 0 keeps them.
+func (s *Backend) purgeFirmware(ctx context.Context) {
+	if s.yow == nil {
+		return
+	}
+	days := s.cfg().yow.firmwareDays
+	if days <= 0 {
+		return
+	}
+	n, err := s.yow.stores.PurgeFirmware(ctx, time.Now().AddDate(0, 0, -days))
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error().Err(err).Msg("purge old firmware")
+	case n > 0:
+		log.Info().Int64("deleted", n).Msg("purged old firmware images")
+	}
+}
+
+// ---- the administrator's routes ----
+
+func (s *Backend) yowFirmwareRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+firmwarePath, s.internalAdmin(s.yowFirmwareList))
+	mux.HandleFunc("GET "+firmwarePath+"/{sha256}", s.internalAdmin(s.yowFirmwareDownload))
+	mux.HandleFunc("POST "+firmwarePath+"/fetch", s.internalAdmin(s.yowFirmwareFetch))
+	mux.HandleFunc("DELETE "+firmwarePath+"/{sha256}", s.internalAdmin(s.yowFirmwareDelete))
+}
+
+func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ models.User) {
+	ctx := r.Context()
+	all, err := s.yow.stores.ListFirmware(ctx)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	names, err := s.userNames(ctx)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	jobs, err := s.store.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}, Limit: firmwareJobsShown})
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	y := s.cfg().yow
+	out := apiclient.AdminYOWFirmware{Store: y.firmwareStore, Days: y.firmwareDays, Images: []apiclient.YOWFirmwareImage{},
+		Models: []apiclient.YOWFirmwareModel{}, Jobs: []apiclient.YOWFirmwareJob{}}
+	stored := map[string]bool{}
+	for _, f := range all {
+		stored[f.SHA256] = true
+		x := apiclient.YOWFirmwareImage{SHA256: f.SHA256, Model: f.Model, Version: f.Version, Kind: f.Kind, Origin: f.Origin,
+			Verified: f.Verified, Size: f.Size, SourceURL: f.SourceURL, StoredAt: f.StoredAt.Unix(), StoredBy: f.StoredBy}
+		if u, ok := names[f.StoredBy]; ok {
+			x.User = userDisplayName(u)
+		}
+		out.Images = append(out.Images, x)
+	}
+	for _, f := range yowFirmwarePins() {
+		p, _ := yowprofile.Lookup(f.Model) // a test holds the pins to the profiles
+		lookup := bridgeapi.FirmwareIdentity{MAC: "000000000000", Secret: "0000000000000000", ModelCode: p.YOWKey}.Valid() == nil
+		out.Models = append(out.Models, apiclient.YOWFirmwareModel{Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
+			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,
+			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256]})
+	}
+	for _, j := range jobs {
+		mode, what, _ := strings.Cut(strings.TrimPrefix(j.DedupeKey, firmwareKeyPrefix), ":")
+		out.Jobs = append(out.Jobs, apiclient.YOWFirmwareJob{ID: j.PublicID, Mode: mode, What: what, State: j.State,
+			Error: j.Error, CreatedAt: j.CreatedAt.Unix()})
+	}
+	internalJSON(w, http.StatusOK, out)
+}
+
+// firmwarePathImage loads the image the path names.
+func (s *Backend) firmwarePathImage(w http.ResponseWriter, r *http.Request) (yowstore.Firmware, bool) {
+	sha := r.PathValue("sha256")
+	err := yowstore.ErrNotFound
+	var f yowstore.Firmware
+	if firmwareHashRE.MatchString(sha) {
+		f, err = s.yow.stores.Firmware(r.Context(), sha)
+	}
+	if err != nil {
+		internalError(w, yowNotFound(err))
+		return f, false
+	}
+	return f, true
+}
+
+func (s *Backend) yowFirmwareDownload(w http.ResponseWriter, r *http.Request, _ models.User) {
+	f, ok := s.firmwarePathImage(w, r)
+	if !ok {
+		return
+	}
+	s.audit(r, 0, auditYowFirmwareDownload, firmwareDetail(f))
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Length", strconv.Itoa(len(f.Data)))
+	h.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q",
+		strings.ReplaceAll(strings.ToLower(f.Model), " ", "-")+"_"+strconv.Itoa(f.Version)+"_"+f.Kind+"_"+f.SHA256[:8]+".bin"))
+	h.Set("Cache-Control", "no-store")
+	_, _ = w.Write(f.Data)
+}
+
+func (s *Backend) yowFirmwareDelete(w http.ResponseWriter, r *http.Request, u models.User) {
+	var in apiclient.YOWFirmwareDelete
+	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
+		return
+	}
+	// A damaged image must be deletable too, so it is not loaded first.
+	sha := r.PathValue("sha256")
+	if err := s.yow.stores.DeleteFirmware(r.Context(), sha); err != nil {
+		internalError(w, yowNotFound(err))
+		return
+	}
+	s.audit(r, 0, auditYowFirmwareDelete, "sha256="+sha)
+	adminMsg(w, "The firmware image was deleted.")
+}
+
+// firmwareKey keeps one download of the same thing waiting at a time.
+func firmwareKey(p firmwareJob) string {
+	what := p.Model
+	switch p.Mode {
+	case bridgeapi.FirmwareURL:
+		sum := sha256.Sum256([]byte(p.URL))
+		what = hex.EncodeToString(sum[:8])
+	case bridgeapi.FirmwareLookup:
+		if p.Identity != nil {
+			what = p.Identity.MAC
+		} else {
+			what = "scale " + strconv.FormatInt(p.ScaleID, 10)
+		}
+	}
+	return firmwareKeyPrefix + p.Mode + ":" + what
+}
+
+var firmwareModelNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 +_-]{0,23}$`)
+
+const (
+	firmwareBadValues = "Give a MAC address, a secret of 16 hexadecimal characters, a model code of 2 to 4 letters and 2 digits, and the reported firmware version."
+	firmwareNoCode    = "Withings cannot be asked for this model: its form takes codes of 2 to 4 letters and 2 digits. Give the firmware address instead."
+)
+
+// firmwareRequest checks what an administrator typed and makes the job of it; refused is what to say.
+func (s *Backend) firmwareRequest(ctx context.Context, in apiclient.YOWFirmwareFetch) (job firmwareJob, refused string, err error) {
+	job.Mode = in.Mode
+	name := strings.TrimSpace(in.Model)
+	if p, ok := yowprofile.Lookup(name); ok {
+		name = p.Name
+	}
+	switch in.Mode {
+	case bridgeapi.FirmwarePinned:
+		pin, ok := firmwarePin(name)
+		if !ok {
+			return job, "Choose a model with a recipe.", nil
+		}
+		job.Model = pin.Model
+	case bridgeapi.FirmwareURL:
+		if !firmwareModelNameRE.MatchString(name) {
+			return job, "Give the model a name of at most 24 letters, digits, spaces, '+', '_' and '-'.", nil
+		}
+		u, err := bridgeapi.ParseFirmwareURL(strings.TrimSpace(in.URL), "https")
+		if err != nil {
+			return job, "The address must be an https address on " + bridgeapi.FirmwareHost + ".", nil
+		}
+		job.Model, job.URL = name, u.String()
+	case bridgeapi.FirmwareLookup:
+		return s.firmwareLookupRequest(ctx, in)
+	default:
+		return job, "Choose how to fetch the firmware.", nil
+	}
+	return job, "", nil
+}
+
+func (s *Backend) firmwareLookupRequest(ctx context.Context, in apiclient.YOWFirmwareFetch) (job firmwareJob, refused string, err error) {
+	job = firmwareJob{Mode: bridgeapi.FirmwareLookup, ManufacturerID: in.ManufacturerID}
+	var id *bridgeapi.FirmwareIdentity
+	if in.ScaleID != 0 {
+		sc, err := s.yow.stores.ScaleByDevice(ctx, in.ScaleID)
+		if errors.Is(err, yowstore.ErrNotFound) {
+			return job, "That scale does not exist.", nil
+		}
+		if err != nil {
+			return job, "", err
+		}
+		job.ScaleID, job.CurrentFirmware, job.Model = sc.DeviceID, in.CurrentFirmware, sc.Model
+		id = scaleIdentity(sc, job)
+	} else {
+		mac, _ := yowprofile.CanonicalMAC(in.MAC) // one that is none is empty, which Valid refuses
+		id = &bridgeapi.FirmwareIdentity{MAC: mac, Secret: strings.TrimSpace(in.Secret), ModelCode: strings.ToUpper(strings.TrimSpace(in.ModelCode)),
+			CurrentFirmware: in.CurrentFirmware, ManufacturerID: in.ManufacturerID}
+		job.Identity, job.Model = id, id.ModelCode
+		if p, ok := yowprofile.Lookup(id.ModelCode); ok {
+			job.Model = p.Name
+		}
+	}
+	if err := id.Valid(); err != nil {
+		if p, ok := yowprofile.Lookup(id.ModelCode); ok && (bridgeapi.FirmwareIdentity{MAC: "000000000000", Secret: "0000000000000000", ModelCode: p.YOWKey}).Valid() != nil {
+			return job, firmwareNoCode, nil
+		}
+		return job, firmwareBadValues, nil
+	}
+	return job, "", nil
+}
+
+func (s *Backend) yowFirmwareFetch(w http.ResponseWriter, r *http.Request, u models.User) {
+	if s.yowOff(w) {
+		return
+	}
+	var in apiclient.YOWFirmwareFetch
+	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
+		return
+	}
+	invalid := func(msg string) { internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msg) }
+	if !s.cfg().yow.firmwareStore {
+		invalid("Turn the firmware store on first.")
+		return
+	}
+	ctx := r.Context()
+	job, refused, err := s.firmwareRequest(ctx, in)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if refused != "" {
+		invalid(refused)
+		return
+	}
+	job.By = u.ID
+	key := firmwareKey(job)
+	queued, created, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginAdmin, Interactive: true,
+		Dedupe: key, Payload: job, Expires: firmwareAsked})
+	switch {
+	case errors.Is(err, errNoWorker):
+		invalid("No yow-firmware worker is running.") // a 5xx would not carry the reason
+		return
+	case errors.Is(err, errKindPaused):
+		invalid("Firmware downloads are paused on the Workers page.")
+		return
+	case errors.Is(err, errTooManyJobs):
+		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many downloads are waiting; try again later.")
+		return
+	case err != nil:
+		internalError(w, err)
+		return
+	}
+	mode, what, _ := strings.Cut(strings.TrimPrefix(key, firmwareKeyPrefix), ":")
+	s.audit(r, 0, auditYowFirmwareFetch, "mode="+mode+" what="+strconv.Quote(what)+" model="+strconv.Quote(job.Model))
+	out := apiclient.YOWFirmwareFetched{Message: "The download was queued.", JobID: queued.PublicID}
+	if !created {
+		out.Message = "A download of this is already waiting."
+	}
+	internalJSON(w, http.StatusOK, out)
+}

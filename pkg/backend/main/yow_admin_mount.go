@@ -39,6 +39,7 @@ func init() {
 // and deleting also ask for the password again (checkReauth), because a record holds a secret.
 func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
 	s.yowBridgeRoutes(mux)
+	s.yowFirmwareRoutes(mux)
 	p := apiclient.Prefix + "/admin/yow/scales"
 	mux.HandleFunc("GET "+p, s.internalAdmin(s.yowAdminList))
 	mux.HandleFunc("POST "+p+"/enroll", s.internalAdmin(s.yowAdminEnroll))

@@ -1,0 +1,837 @@
+package mainbackend
+
+import (
+	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
+	"github.com/trueforge-org/dexafix/pkg/store"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
+	"github.com/trueforge-org/dexafix/pkg/workers/runner"
+	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
+	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
+)
+
+var testStock = []byte("the stock image of a test scale")
+
+const fwSource = "https://cdnfw.withings.net/test/image.bin"
+
+func hashOf(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func testImageOf(version int, data []byte) yowprofile.Image {
+	return yowprofile.Image{Version: version, Size: len(data), SHA256: hashOf(data)}
+}
+
+// testPins pins testStock and the image the simulated bridge makes, for the WBS13. It is called
+// before the rig, so that the pins are restored after the servers stopped.
+func testPins(t *testing.T) (patched []byte) {
+	t.Helper()
+	scale, err := scalesim.New(scalesim.WBS13, flowMAC, flowSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patched = bridgesim.Image("WBS13", scale.Firmware)
+	pins := []yowprofile.Firmware{{Model: "WBS13", StockURL: "http://cdnfw.withings.net/test/stock.bin",
+		Stock: testImageOf(1311, testStock), Patched: testImageOf(scale.Firmware, patched)}}
+	old := yowFirmwarePins
+	t.Cleanup(func() { yowFirmwarePins = old })
+	yowFirmwarePins = func() []yowprofile.Firmware { return pins }
+	return patched
+}
+
+func storeOn(t *testing.T, b *Backend, on bool, days string) {
+	t.Helper()
+	v := valueDisabled
+	if on {
+		v = valueEnabled
+	}
+	ctx := context.Background()
+	for name, value := range map[string]string{settingYowEnabled: valueEnabled, settingFirmwareStore: v, settingFirmwareDays: days} {
+		if err := b.store.PutSetting(ctx, name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.ReloadSettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func listFirmware(t *testing.T, reg *yowstore.SQL) map[string]yowstore.Firmware {
+	t.Helper()
+	all, err := reg.ListFirmware(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]yowstore.Firmware{}
+	for _, f := range all {
+		out[f.SHA256] = f
+	}
+	return out
+}
+
+func auditText(t *testing.T, b *Backend) string {
+	t.Helper()
+	events, err := b.store.ListAuditEvents(context.Background(), store.AuditFilter{Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	for _, e := range events {
+		out.WriteString(e.Action + " " + e.Detail + "\n")
+	}
+	return out.String()
+}
+
+// The first set-up stores the image the bridge made and asks a worker for the stock one; the next
+// is sent the stored image, also when the bridge is at another instance than the panel.
+func TestTheSetUpKeepsTheImageAndTheNextSetUpGetsItFromTheServer(t *testing.T) {
+	patched := testPins(t)
+	r := newOwnerRig(t, nil)
+	storeOn(t, r.b, true, "90")
+	other := r.node()
+	ann := r.person("ann", true)
+	home := r.household("Home", ann)
+	sim, _ := r.bridge()
+	panel := ann.panel(r.bridgeNode)
+	ann.pair(other, sim, home.ID)
+	s := r.serve(sim)
+	panel.connected()
+	generate := func() map[string]any {
+		t.Helper()
+		m := panel.run("firmware.generate", map[string]any{"model": "WBS13"})
+		if m["kind"] != "result" {
+			t.Fatalf("%v", m)
+		}
+		res, _ := m["result"].(map[string]any)
+		if res["sha256"] != hashOf(patched) || res["classification"] != "known_release" {
+			t.Fatalf("%v", res)
+		}
+		return res
+	}
+	generate()
+	got := listFirmware(t, r.reg)[hashOf(patched)]
+	if got.Kind != yowstore.FirmwarePatched || got.Origin != yowstore.OriginBridge || got.Verified != yowstore.VerifiedPinned ||
+		got.Model != "WBS13" || got.StoredBy != ann.u.ID {
+		t.Fatalf("%+v", got)
+	}
+	jobs, err := r.st.ListJobs(context.Background(), models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
+	if err != nil || len(jobs) != 1 || jobs[0].DedupeKey != "yow.firmware:pinned:WBS13" || jobs[0].UserID != 0 || jobs[0].Interactive {
+		t.Fatalf("%+v %v", jobs, err)
+	}
+	if strings.Contains(panel.all(), `"stage":"downloading"`) == false {
+		t.Fatal("the first image was not made by the bridge")
+	}
+	before := strings.Count(panel.all(), `"stage":"downloading"`)
+	generate()
+	if strings.Count(panel.all(), `"stage":"downloading"`) != before || !strings.Contains(panel.all(), "Sending the stored image") {
+		t.Fatal("the second image was not sent by the server")
+	}
+	if strings.Contains(panel.all(), "srv-") {
+		t.Fatal("the panel heard of the server's commands")
+	}
+	log := auditText(t, r.b)
+	for _, want := range []string{auditYowFirmwareStore + " sha256=" + hashOf(patched), auditYowFirmwareSend + " sha256=" + hashOf(patched)} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("no %q in %s", want, log)
+		}
+	}
+	if strings.Contains(log, "name=artifact.") {
+		t.Fatal("the server's commands are not the owner's")
+	}
+
+	// The owner installs what the server sent, as a known release.
+	found := panel.run("device.scan.start", map[string]any{"model": "WBS06"})["result"].(map[string]any)["candidates"].([]any)
+	panel.device = found[0].(map[string]any)["deviceId"].(string)
+	panel.gen = panel.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
+	panel.run("device.probe", nil)
+	image := generate()
+	if m := panel.run("firmware.install", map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"}, withPassword); m["kind"] != "result" {
+		t.Fatalf("%v", m)
+	}
+	s.s.Close()
+}
+
+func TestTheSetUpSurvivesABridgeThatFails(t *testing.T) {
+	patched := testPins(t)
+	slowly := func(tm *bridgebackend.Timings) { tm.Busy = time.Millisecond }
+	setup := func(t *testing.T, edit func(*bridgebackend.Timings)) (*bridgeRig, *bridgesim.Bridge, *panel, *served) {
+		r := newOwnerRig(t, func(tm *bridgebackend.Timings) {
+			slowly(tm)
+			if edit != nil {
+				edit(tm)
+			}
+		})
+		storeOn(t, r.b, true, "90")
+		ann := r.person("ann", true)
+		home := r.household("Home", ann)
+		sim, _ := r.bridge()
+		p := ann.panel(r.bridgeNode)
+		ann.pair(r.bridgeNode, sim, home.ID)
+		s := r.serve(sim)
+		p.connected()
+		return r, sim, p, s
+	}
+	generate := map[string]any{"model": "WBS13"}
+	stored := func(t *testing.T, r *bridgeRig) bool {
+		_, ok := listFirmware(t, r.reg)[hashOf(patched)]
+		return ok
+	}
+	t.Run("the read fails", func(t *testing.T) {
+		r, sim, p, _ := setup(t, nil)
+		sim.Inject("artifact.read", bridgesim.Fault{Kind: bridgesim.Fail})
+		if m := p.run("firmware.generate", generate); m["kind"] != "result" || stored(t, r) {
+			t.Fatalf("%v", m)
+		}
+	})
+	t.Run("the read never ends", func(t *testing.T) {
+		r, sim, p, _ := setup(t, func(tm *bridgebackend.Timings) { tm.Transfer = 200 * time.Millisecond })
+		sim.Inject("artifact.read", bridgesim.Fault{Kind: bridgesim.Silent})
+		if m := p.run("firmware.generate", generate); m["kind"] != "result" || stored(t, r) {
+			t.Fatalf("%v", m)
+		}
+	})
+	t.Run("the bridge is busy", func(t *testing.T) {
+		r, sim, p, _ := setup(t, nil)
+		if m := p.run("firmware.generate", generate); m["kind"] != "result" || !stored(t, r) {
+			t.Fatalf("%v", m)
+		}
+		release := make(chan struct{})
+		defer close(release)
+		sim.Inject("device.scan.start", bridgesim.Fault{Kind: bridgesim.Slow, Release: release})
+		p.command("device.scan.start", map[string]any{"model": "WBS06"}, nil)
+		m := p.run("firmware.generate", generate)
+		if m["kind"] != "error" || !strings.Contains(m["error"].(map[string]any)["message"].(string), "DEVICE_BUSY") {
+			t.Fatalf("%v", m)
+		}
+	})
+	t.Run("the bridge drops half-way and comes back", func(t *testing.T) {
+		r, sim, p, s := setup(t, nil)
+		if m := p.run("firmware.generate", generate); m["kind"] != "result" {
+			t.Fatalf("%v", m)
+		}
+		sim.Inject("artifact.chunk", bridgesim.Fault{Kind: bridgesim.Drop})
+		m := p.run("firmware.generate", generate)
+		if m["kind"] != "error" || m["error"].(map[string]any)["code"] != "BRIDGE_DISCONNECTED" {
+			t.Fatalf("%v", m)
+		}
+		r.ended(s)
+		r.serve(sim)
+		p.connected()
+		if m := p.run("firmware.generate", generate); m["kind"] != "result" || !stored(t, r) {
+			t.Fatalf("%v", m)
+		}
+	})
+	t.Run("with the store off nothing is kept or sent", func(t *testing.T) {
+		r, _, p, _ := setup(t, nil)
+		storeOn(t, r.b, false, "90")
+		p.run("firmware.generate", generate)
+		p.run("firmware.generate", generate)
+		if stored(t, r) || strings.Contains(p.all(), "Sending the stored image") || strings.Contains(p.all(), "Saving a copy") {
+			t.Fatal("the store is off")
+		}
+	})
+}
+
+// firmwareFaults lets chosen calls of the firmware tables fail.
+func (y faultYow) Firmware(ctx context.Context, sha string) (yowstore.Firmware, error) {
+	if err := y.f.hit("Firmware"); err != nil {
+		return yowstore.Firmware{}, err
+	}
+	return y.YOWStore.Firmware(ctx, sha)
+}
+
+func (y faultYow) PutFirmware(ctx context.Context, f yowstore.Firmware) error {
+	if err := y.f.hit("PutFirmware"); err != nil {
+		return err
+	}
+	return y.YOWStore.PutFirmware(ctx, f)
+}
+
+func (y faultYow) DeleteFirmware(ctx context.Context, sha string) error {
+	if err := y.f.hit("DeleteFirmware"); err != nil {
+		return err
+	}
+	return y.YOWStore.DeleteFirmware(ctx, sha)
+}
+
+func (y faultYow) PurgeFirmware(ctx context.Context, before time.Time) (int64, error) {
+	if err := y.f.hit("PurgeFirmware"); err != nil {
+		return 0, err
+	}
+	return y.YOWStore.PurgeFirmware(ctx, before)
+}
+
+func putImage(t *testing.T, reg *yowstore.SQL, data []byte, at time.Time) yowstore.Firmware {
+	t.Helper()
+	f := yowstore.Firmware{SHA256: hashOf(data), Model: "WBS13", Version: 1, Kind: yowstore.FirmwareStock, Origin: yowstore.OriginURL,
+		Verified: yowstore.VerifiedNone, SourceURL: fwSource, StoredAt: at, Data: data}
+	if err := reg.PutFirmware(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestTheStoreInTheSetUpFlow(t *testing.T) {
+	patched := testPins(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	y := yowFirmware{r.b}
+	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
+	if _, on := y.Plan(ctx, "WBS13"); on {
+		t.Fatal("the store is off")
+	}
+	storeOn(t, r.b, true, "90")
+	if _, on := y.Plan(ctx, "WBS06"); on {
+		t.Fatal("no pin")
+	}
+	if _, on := y.Plan(ctx, "nothing"); on {
+		t.Fatal("no model")
+	}
+	if err := y.Save(ctx, actor, "WBS13", []byte("another")); !errors.Is(err, yowstore.ErrFirmwareHash) {
+		t.Fatal(err)
+	}
+	r.faults.set("PutFirmware", 1)
+	if err := y.Save(ctx, actor, "WBS13", patched); !errors.Is(err, errFault) {
+		t.Fatal(err)
+	}
+	r.faults.set("", 0)
+	if err := y.Save(ctx, actor, "WBS13", patched); err != nil {
+		t.Fatal(err)
+	}
+	putImage(t, r.reg, testStock, time.Now())
+	if plan, on := y.Plan(ctx, "WBS13"); !on || string(plan.Image) != string(patched) {
+		t.Fatal(on, len(plan.Image))
+	}
+	if jobs, _ := r.st.ListJobs(ctx, models.JobFilter{}); len(jobs) != 0 {
+		t.Fatal("the stock image is there", jobs)
+	}
+	r.faults.set("Firmware", 1)
+	if plan, on := y.Plan(ctx, "WBS13"); !on || plan.Image != nil {
+		t.Fatal("unreadable")
+	}
+	r.faults.set("", 0)
+
+	// A damaged image is removed, so that a bridge's copy replaces it.
+	if err := r.st.ExecForTests(ctx, "UPDATE yow_firmware SET data = X'00' WHERE kind = 'patched'"); err != nil {
+		t.Fatal(err)
+	}
+	r.faults.set("DeleteFirmware", 1)
+	if plan, _ := y.Plan(ctx, "WBS13"); plan.Image != nil {
+		t.Fatal("damaged")
+	}
+	r.faults.set("", 0)
+	y.Plan(ctx, "WBS13")
+	if _, ok := listFirmware(t, r.reg)[hashOf(patched)]; ok {
+		t.Fatal("kept")
+	}
+
+	// A queue that cannot take the job does not stop the set-up.
+	if err := r.reg.DeleteFirmware(ctx, hashOf(testStock)); err != nil {
+		t.Fatal(err)
+	}
+	breakTable(t, r.st, "worker_jobs")
+	if _, on := y.Plan(ctx, "WBS13"); !on {
+		t.Fatal("off")
+	}
+	breakTable(t, r.st, "yow_firmware")
+	if _, on := y.Plan(ctx, "WBS13"); on {
+		t.Fatal("on")
+	}
+}
+
+func TestOldImagesAreRemovedByMaintenance(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := context.Background()
+	old, fresh := putImage(t, r.reg, []byte("old"), time.Now().AddDate(0, 0, -8)), putImage(t, r.reg, []byte("new"), time.Now())
+	storeOn(t, r.b, true, "0")
+	r.b.purgeFirmware(ctx)
+	if len(listFirmware(t, r.reg)) != 2 {
+		t.Fatal("0 keeps them")
+	}
+	storeOn(t, r.b, false, "7")
+	r.faults.set("PurgeFirmware", 1)
+	r.b.purgeFirmware(ctx)
+	r.faults.set("", 0)
+	r.b.StartMaintenance()
+	deadline := time.Now().Add(5 * time.Second)
+	for listFirmware(t, r.reg)[old.SHA256].SHA256 != "" {
+		if time.Now().After(deadline) {
+			t.Fatal("not purged")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if listFirmware(t, r.reg)[fresh.SHA256].SHA256 == "" {
+		t.Fatal("the fresh one went")
+	}
+	(&Backend{}).purgeFirmware(ctx) // without YOW there is nothing
+}
+
+func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
+	testPins(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	f := putImage(t, r.reg, testStock, time.Now())
+	kept := yowstore.Firmware{SHA256: hashOf([]byte("kept by a person")), Model: "WBS13", Kind: yowstore.FirmwarePatched, Origin: yowstore.OriginBridge,
+		Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), StoredBy: r.admin.ID, Data: []byte("kept by a person")}
+	if err := r.reg.PutFirmware(ctx, kept); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	fetch := apiclient.YOWFirmwareFetch{Current: testPassword, Mode: "pinned", Model: "WBS13"}
+
+	list, err := r.api.AdminYOWFirmware(r.ctx())
+	// By model and version: the one a person keeps has version 0.
+	if err != nil || !list.Store || list.Days != 90 || len(list.Images) != 2 || list.Images[0].User == "" || list.Images[1].SHA256 != f.SHA256 || list.Images[1].Size != int64(len(testStock)) ||
+		len(list.Models) != 1 || !list.Models[0].StockStored || list.Models[0].PatchedStored || !list.Models[0].Lookup || len(list.Jobs) != 0 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	resp, err := r.api.AdminYOWFirmwareDownload(r.ctx(), f.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != string(testStock) || !strings.Contains(resp.Header.Get("Content-Disposition"), "wbs13_1_stock_"+f.SHA256[:8]+".bin") {
+		t.Fatal(resp.Header)
+	}
+	for _, sha := range []string{"nothing", strings.Repeat("0", 64)} {
+		if _, err := r.api.AdminYOWFirmwareDownload(r.ctx(), sha); !apiclient.IsCode(err, apiclient.CodeNotFound) {
+			t.Fatal(sha, err)
+		}
+	}
+	queued, err := r.api.AdminYOWFirmwareFetch(r.ctx(), fetch)
+	if err != nil || queued.JobID == "" || queued.Message != "The download was queued." {
+		t.Fatal(queued, err)
+	}
+	if again, err := r.api.AdminYOWFirmwareFetch(r.ctx(), fetch); err != nil || again.JobID != queued.JobID || !strings.Contains(again.Message, "already") {
+		t.Fatal(again, err)
+	}
+	if list, err = r.api.AdminYOWFirmware(r.ctx()); err != nil || len(list.Jobs) != 1 || list.Jobs[0].Mode != "pinned" || list.Jobs[0].What != "WBS13" || list.Jobs[0].State != models.JobQueued {
+		t.Fatalf("%+v %v", list.Jobs, err)
+	}
+	if _, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: "wrong password"}); err == nil {
+		t.Fatal("deleted with a wrong password")
+	}
+	wrong := fetch
+	wrong.Current = "wrong password"
+	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), wrong); err == nil {
+		t.Fatal("fetched with a wrong password")
+	}
+	if res, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword}); err != nil || res.Message == "" {
+		t.Fatal(res, err)
+	}
+	if _, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword}); !apiclient.IsCode(err, apiclient.CodeNotFound) {
+		t.Fatal(err)
+	}
+	log := auditText(t, r.b)
+	for _, want := range []string{auditYowFirmwareDownload + " sha256=" + f.SHA256, auditYowFirmwareFetch + ` mode=pinned what="WBS13"`, auditYowFirmwareDelete + " sha256=" + f.SHA256} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("no %q in %s", want, log)
+		}
+	}
+
+	t.Run("who may", func(t *testing.T) {
+		person := &bridgeRig{t: t, st: r.st}
+		ann := person.person("ann", true)
+		client := r.api
+		calls := map[string]func(context.Context) error{
+			"list": func(c context.Context) error { _, err := client.AdminYOWFirmware(c); return err },
+			"download": func(c context.Context) error {
+				_, err := client.AdminYOWFirmwareDownload(c, f.SHA256)
+				return err
+			},
+			"fetch": func(c context.Context) error { _, err := client.AdminYOWFirmwareFetch(c, fetch); return err },
+			"delete": func(c context.Context) error {
+				_, err := client.AdminYOWFirmwareDelete(c, f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword})
+				return err
+			},
+		}
+		for name, call := range calls {
+			if err := call(ann.ctx()); !apiclient.IsCode(err, apiclient.CodeForbidden) {
+				t.Errorf("%s as a user: %v", name, err)
+			}
+			if err := call(context.Background()); !apiclient.IsCode(err, apiclient.CodeUnauthorized) {
+				t.Errorf("%s signed out: %v", name, err)
+			}
+		}
+		if err := r.st.PutPendingTOTP(ctx, r.admin.ID, "JBSWY3DPEHPK3PXP"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.st.ConfirmTOTP(ctx, r.admin.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+		for name, call := range calls {
+			if err := call(r.ctx()); !apiclient.IsCode(err, apiclient.CodeStepUp) {
+				t.Errorf("%s without a code: %v", name, err)
+			}
+		}
+	})
+}
+
+func TestWhatAFetchRefuses(t *testing.T) {
+	testPins(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
+	typed := apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:02", Secret: flowSecret, ModelCode: "wbs06", CurrentFirmware: 1181}
+	try := func(f apiclient.YOWFirmwareFetch) error {
+		f.Current = testPassword
+		_, err := r.api.AdminYOWFirmwareFetch(r.ctx(), f)
+		return err
+	}
+	refused := func(f apiclient.YOWFirmwareFetch, say string) {
+		t.Helper()
+		err := try(f)
+		var e *apiclient.Error
+		if !errors.As(err, &e) || !strings.Contains(e.Message, say) {
+			t.Fatalf("%+v: %v, want %q", f, err, say)
+		}
+	}
+	bad := typed
+	bad.Secret = "short"
+	noCode := typed
+	noCode.ModelCode = "WBS05S"
+	refused(apiclient.YOWFirmwareFetch{Mode: "magic"}, "Choose how")
+	refused(apiclient.YOWFirmwareFetch{Mode: "pinned", Model: "WBS06"}, "with a recipe")
+	refused(apiclient.YOWFirmwareFetch{Mode: "url", Model: "../x", URL: fwSource}, "name of at most")
+	refused(apiclient.YOWFirmwareFetch{Mode: "url", Model: "New scale", URL: "https://example.com/x.bin"}, "cdnfw.withings.net")
+	refused(apiclient.YOWFirmwareFetch{Mode: "lookup", ScaleID: 999}, "does not exist")
+	refused(bad, "16 hexadecimal")
+	refused(noCode, "cannot be asked")
+	if strings.Contains(auditText(t, r.b), flowSecret) {
+		t.Fatal("a secret in the audit log")
+	}
+	// Nobody to do it, paused, and a store that cannot say.
+	refused(typed, "No yow-firmware worker")
+	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r.faults.set("ScaleByDevice", 1)
+	if err := try(apiclient.YOWFirmwareFetch{Mode: "lookup", ScaleID: sc.ID}); !errors.Is(err, apiclient.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	r.faults.set("", 0)
+	if err := try(typed); err != nil {
+		t.Fatal(err)
+	}
+	if err := try(apiclient.YOWFirmwareFetch{Mode: "lookup", ScaleID: sc.ID, CurrentFirmware: 100}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxQueuedAnonymousJobs {
+		if _, _, err := r.b.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginAdmin, Dedupe: "x" + strconv.Itoa(i)}); err != nil {
+			if !errors.Is(err, errTooManyJobs) {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	other := typed
+	other.MAC = "02:00:00:00:00:03"
+	other.ModelCode = "ABC12"
+	refused(other, "Too many downloads")
+	if err := r.st.PutSetting(ctx, kindSettingName(bridgeapi.KindFirmware, fieldEnabled), "false"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.b.ReloadSettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	refused(other, "paused")
+	storeOn(t, r.b, false, "90")
+	refused(typed, "Turn the firmware store on")
+	if err := r.st.PutSetting(ctx, settingYowEnabled, valueDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.b.ReloadSettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	refused(typed, "Turn YOW scales on")
+}
+
+func TestTheFirmwareRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
+	testPins(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	f := putImage(t, r.reg, testStock, time.Now())
+	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	unavailable := func(name string, err error) {
+		t.Helper()
+		if !errors.Is(err, apiclient.ErrUnavailable) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	r.faults.set("ListUsers", 1)
+	_, err := r.api.AdminYOWFirmware(r.ctx())
+	unavailable("names", err)
+	r.faults.set("Firmware", 1)
+	_, err = r.api.AdminYOWFirmwareDownload(r.ctx(), f.SHA256)
+	unavailable("download", err)
+	r.faults.set("DeleteFirmware", 1)
+	_, err = r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword})
+	unavailable("delete", err)
+	r.faults.set("", 0)
+	breakTable(t, r.st, "worker_jobs")
+	_, err = r.api.AdminYOWFirmware(r.ctx())
+	unavailable("jobs", err)
+	_, err = r.api.AdminYOWFirmwareFetch(r.ctx(), apiclient.YOWFirmwareFetch{Current: testPassword, Mode: "pinned", Model: "WBS13"})
+	unavailable("queue", err)
+	breakTable(t, r.st, "yow_firmware")
+	_, err = r.api.AdminYOWFirmware(r.ctx())
+	unavailable("list", err)
+}
+
+func firmwarePayload(t *testing.T, p firmwareJob) models.Job {
+	t.Helper()
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return models.Job{Kind: bridgeapi.KindFirmware, Payload: string(raw)}
+}
+
+func TestTheFirmwareLeaseHoldsTheSecretOfALookupOnly(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := context.Background()
+	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
+	lease := func(p firmwareJob) (bridgeapi.FirmwarePayload, error) {
+		out, err := leaseYowFirmware(ctx, r.b, firmwarePayload(t, p))
+		x, _ := out.(bridgeapi.FirmwarePayload)
+		return x, err
+	}
+	if p, err := lease(firmwareJob{Mode: "pinned", Model: "WBS13"}); err != nil || p.Model != "WBS13" || p.Identity != nil {
+		t.Fatal(p, err)
+	}
+	p, err := lease(firmwareJob{Mode: "lookup", ScaleID: sc.ID, ManufacturerID: 3})
+	if err != nil || p.Identity == nil || p.Identity.Secret != flowSecret || p.Identity.ModelCode != "WBS13" || p.Identity.CurrentFirmware != sc.Firmware || p.Identity.ManufacturerID != 3 {
+		t.Fatalf("%+v %v", p.Identity, err)
+	}
+	if p, err = lease(firmwareJob{Mode: "lookup", ScaleID: sc.ID, CurrentFirmware: 7}); err != nil || p.Identity.CurrentFirmware != 7 {
+		t.Fatal(p, err)
+	}
+	typed := &bridgeapi.FirmwareIdentity{MAC: "020000000002", Secret: flowSecret, ModelCode: "WBS06"}
+	if p, err = lease(firmwareJob{Mode: "lookup", Identity: typed}); err != nil || *p.Identity != *typed {
+		t.Fatal(p, err)
+	}
+	var gone permanentError
+	for name, j := range map[string]firmwareJob{"no scale": {Mode: "lookup", ScaleID: 999}, "no identity": {Mode: "lookup"}} {
+		if _, err := lease(j); !errors.As(err, &gone) {
+			t.Error(name, err)
+		}
+	}
+	if _, err := leaseYowFirmware(ctx, r.b, models.Job{Payload: "["}); !errors.As(err, &gone) {
+		t.Fatal(err)
+	}
+	r.faults.set("ScaleByDevice", 1)
+	if _, err := lease(firmwareJob{Mode: "lookup", ScaleID: sc.ID}); !errors.Is(err, errFault) || errors.As(err, &gone) {
+		t.Fatal(err)
+	}
+}
+
+func resultOf(t *testing.T, data []byte, edit func(*bridgeapi.FirmwareResult)) json.RawMessage {
+	t.Helper()
+	res := bridgeapi.FirmwareResult{Offered: true, SourceURL: fwSource, SHA256: hashOf(data), Size: len(data), Image: data}
+	if edit != nil {
+		edit(&res)
+	}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestAFirmwareResultIsCheckedBeforeItIsStored(t *testing.T) {
+	patched := testPins(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	url := firmwarePayload(t, firmwareJob{Mode: "url", Model: "New scale", URL: fwSource, By: r.admin.ID})
+	pinned := firmwarePayload(t, firmwareJob{Mode: "pinned", Model: "WBS13"})
+	apply := func(j models.Job, result json.RawMessage) (string, error) {
+		return applyYowFirmware(ctx, r.b, j, result)
+	}
+	image := []byte("an image of its own")
+	for name, c := range map[string]struct {
+		job    models.Job
+		result json.RawMessage
+	}{
+		"unreadable":      {url, json.RawMessage(`[`)},
+		"no payload":      {models.Job{}, resultOf(t, image, nil)},
+		"nothing offered": {url, json.RawMessage(`{"offered":false}`)},
+		"empty":           {url, resultOf(t, nil, nil)},
+		"size":            {url, resultOf(t, image, func(x *bridgeapi.FirmwareResult) { x.Size++ })},
+		"hash":            {url, resultOf(t, image, func(x *bridgeapi.FirmwareResult) { x.SHA256 = hashOf(nil) })},
+		"source":          {url, resultOf(t, image, func(x *bridgeapi.FirmwareResult) { x.SourceURL = "https://example.com/a" })},
+		"not the pinned":  {pinned, resultOf(t, image, nil)},
+		"the patched one": {pinned, resultOf(t, patched, nil)},
+		"no pin":          {firmwarePayload(t, firmwareJob{Mode: "pinned", Model: "WBS06"}), resultOf(t, testStock, nil)},
+		"mode":            {firmwarePayload(t, firmwareJob{Mode: "magic", Model: "x"}), resultOf(t, image, nil)},
+		"no model":        {firmwarePayload(t, firmwareJob{Mode: "url"}), resultOf(t, image, nil)},
+	} {
+		if _, err := apply(c.job, c.result); !errors.Is(err, errBadResult) {
+			t.Error(name, err)
+		}
+	}
+	var refused refusedResult
+	lookup := firmwarePayload(t, firmwareJob{Mode: "lookup", Model: "WBS06"})
+	if _, err := apply(lookup, json.RawMessage(`{"offered":false}`)); !errors.As(err, &refused) {
+		t.Fatal(err)
+	}
+	if len(listFirmware(t, r.reg)) != 0 {
+		t.Fatal("stored")
+	}
+	stored, err := apply(url, resultOf(t, image, nil))
+	if err != nil || strings.Contains(stored, "image") || !strings.Contains(stored, hashOf(image)) {
+		t.Fatal(stored, err)
+	}
+	if _, err := apply(lookup, resultOf(t, []byte("offered"), nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apply(pinned, resultOf(t, testStock, nil)); err != nil {
+		t.Fatal(err)
+	}
+	// A pasted address that gives a known image is stored as what it is.
+	if _, err := apply(url, resultOf(t, patched, nil)); err != nil {
+		t.Fatal(err)
+	}
+	all := listFirmware(t, r.reg)
+	for _, c := range []struct {
+		data                          []byte
+		model, kind, origin, verified string
+	}{
+		{image, "New scale", "stock", "url", "none"},
+		{[]byte("offered"), "WBS06", "stock", "lookup", "sha1"},
+		{testStock, "WBS13", "stock", "recipe", "pinned"},
+		{patched, "WBS13", "patched", "url", "pinned"},
+	} {
+		f := all[hashOf(c.data)]
+		if f.Model != c.model || f.Kind != c.kind || f.Origin != c.origin || f.Verified != c.verified || f.SourceURL != fwSource {
+			t.Errorf("%+v", f)
+		}
+	}
+	r.faults.set("PutFirmware", 1)
+	if _, err := apply(url, resultOf(t, image, nil)); !errors.Is(err, errFault) {
+		t.Fatal(err)
+	}
+	r.faults.set("", 0)
+	for i := len(all); i < yowstore.MaxFirmwareImages; i++ {
+		putImage(t, r.reg, []byte("filler "+strconv.Itoa(i)), time.Now())
+	}
+	if _, err := apply(url, resultOf(t, []byte("one too many"), nil)); !errors.As(err, &refused) || !strings.Contains(err.Error(), "full") {
+		t.Fatal(err)
+	}
+	storeOn(t, r.b, false, "90")
+	if _, err := apply(url, resultOf(t, image, nil)); !errors.As(err, &refused) || !strings.Contains(err.Error(), "off") {
+		t.Fatal(err)
+	}
+	if strings.Count(auditText(t, r.b), auditYowFirmwareStore) != 4 {
+		t.Fatal(auditText(t, r.b))
+	}
+}
+
+// The real worker, over the worker API, against a server that stands for Withings.
+func TestAFetchByAddressAndALookupGoThroughTheWorker(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	image := []byte("what withings offers this scale")
+	sum := sha1.Sum(image)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		_ = q.ParseForm()
+		switch {
+		case q.URL.Path == "/once":
+			io.WriteString(w, `{"status":0,"body":{"once":"challenge"}}`)
+		case q.URL.Path == "/session" && q.PostForm.Get("action") == "new":
+			offer := `,"syp":{"blc":"https://cdnfw.withings.net/offer.bin","sha1":"` + hex.EncodeToString(sum[:]) + `"}`
+			if q.PostForm.Get("auth") == "02:00:00:00:00:03" {
+				offer = ""
+			}
+			io.WriteString(w, `{"status":0,"body":{"sessionid":"s1"`+offer+`}}`)
+		case q.URL.Path == "/session":
+			io.WriteString(w, `{"status":0}`)
+		default:
+			_, _ = w.Write(image)
+		}
+	}))
+	t.Cleanup(fake.Close)
+	const secret = "firmware-worker-secret-0123456789"
+	if err := r.b.SetWorkerSecrets(WorkerSecrets{Providers: []string{bridgeapi.ProviderFirmware}, Secrets: []string{secret}}); err != nil {
+		t.Fatal(err)
+	}
+	wc, err := workerapi.New(r.url, nil, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := runner.New(wc, runner.Options{ID: "firmware-test", Concurrency: 1})
+	client := &http.Client{Transport: elsewhere{strings.TrimPrefix(fake.URL, "http://")}}
+	if err := builtin.Register(run, []string{bridgeapi.ProviderFirmware}, builtin.Options{HTTPClient: client}); err != nil {
+		t.Fatal(err)
+	}
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- run.Run(wctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	deadline := time.Now().Add(10 * time.Second)
+	wait := func(ok func() bool) {
+		t.Helper()
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatal("timed out")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	wait(func() bool { ok, _ := r.b.workerOnline(ctx, bridgeapi.KindFirmware); return ok })
+	finish := func(f apiclient.YOWFirmwareFetch) models.Job {
+		t.Helper()
+		f.Current = testPassword
+		out, err := r.api.AdminYOWFirmwareFetch(r.ctx(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var j models.Job
+		wait(func() bool { j, err = r.st.GetJob(ctx, out.JobID); return err == nil && !models.JobActive(j.State) })
+		return j
+	}
+	j := finish(apiclient.YOWFirmwareFetch{Mode: "url", Model: "New scale", URL: "https://cdnfw.withings.net/new.bin"})
+	if j.State != models.JobSucceeded || j.Payload != "" || strings.Contains(j.Result, "image") {
+		t.Fatalf("%+v", j)
+	}
+	if f := listFirmware(t, r.reg)[hashOf(image)]; f.Model != "New scale" || f.Verified != "none" || f.StoredBy != r.admin.ID {
+		t.Fatalf("%+v", f)
+	}
+	j = finish(apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:02", Secret: flowSecret, ModelCode: "WBS06", CurrentFirmware: 1181})
+	if j.State != models.JobSucceeded || j.Payload != "" || strings.Contains(j.Result+j.Error, flowSecret) {
+		t.Fatalf("%+v", j)
+	}
+	j = finish(apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:03", Secret: flowSecret, ModelCode: "WBS06", CurrentFirmware: 1181})
+	if j.State != models.JobFailed || !strings.Contains(j.Error, "offered no firmware") {
+		t.Fatalf("%+v", j)
+	}
+}
