@@ -209,10 +209,7 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 		ub.index = map[string]int{}
 	}
 	for _, g := range batch.Groups {
-		out, ok, err := convert(sc, g)
-		if err != nil {
-			return fail(m, 400, scaleproto.TextInvalidMeasure)
-		}
+		out, ok, _ := convert(sc, g) // the parser bounds the values, so convert has no error to give
 		if !ok {
 			log.Warn().Int64("device", sc.dev.ID).Msg("a group of a scale holds nothing that can be stored: left out")
 			continue

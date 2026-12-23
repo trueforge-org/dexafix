@@ -330,6 +330,7 @@ func TestBindingAndTheAdministratorsViewFailCleanly(t *testing.T) {
 		}
 		r.breaks(m, k, bind)
 	}
+	r.breaks("ListHouseholdMembers", 2, bind) // the read that fills the places
 	if err := bind(); err != nil {
 		t.Fatal(err)
 	}

@@ -33,7 +33,8 @@ func newStore(t *testing.T) *Store {
 	return s
 }
 
-func newPostgresStore(t *testing.T, dsn string) *Store {
+// newPostgresSchema makes a schema of the test's own and returns the DSN that works in it.
+func newPostgresSchema(t *testing.T, dsn string) string {
 	t.Helper()
 	ctx := context.Background()
 	admin, err := sql.Open("pgx", dsn)
@@ -56,7 +57,13 @@ func newPostgresStore(t *testing.T, dsn string) *Store {
 	if strings.Contains(dsn, "?") {
 		sep = "&"
 	}
-	s, err := Open(ctx, DriverPostgres, dsn+sep+"search_path="+schema)
+	return dsn + sep + "search_path=" + schema
+}
+
+func newPostgresStore(t *testing.T, dsn string) *Store {
+	t.Helper()
+	ctx := context.Background()
+	s, err := Open(ctx, DriverPostgres, newPostgresSchema(t, dsn))
 	if err != nil {
 		t.Fatal(err)
 	}

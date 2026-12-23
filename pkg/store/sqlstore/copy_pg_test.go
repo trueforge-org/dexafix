@@ -2,9 +2,11 @@ package sqlstore
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
@@ -37,6 +39,47 @@ func TestCopyFailsWhenASequenceCannotBeReset(t *testing.T) {
 	// The copy is one transaction: nothing of it stays.
 	if n, err := dst.db.NewSelect().Model((*auditRow)(nil)).Count(ctx); err != nil || n != 0 {
 		t.Fatalf("rows left after the failed copy: %d, %v", n, err)
+	}
+}
+
+// A domain table with a serial column goes on numbering after the copied rows, and a sequence that
+// cannot be realigned fails the copy.
+func TestCopyToPostgreSQLRealignsTheSequencesOfADomain(t *testing.T) {
+	pg := os.Getenv("DEXAFIX_TEST_POSTGRES_DSN")
+	if pg == "" {
+		t.Skip("needs PostgreSQL: DEXAFIX_TEST_POSTGRES_DSN is not set")
+	}
+	ctx := context.Background()
+	migration := func(id string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE numbered (id " + id + " PRIMARY KEY, note TEXT NOT NULL);\n-- +goose Down\nDROP TABLE numbered;\n")}
+	}
+	files := fstest.MapFS{"sqlite/00001_numbered.sql": migration("INTEGER"), "postgres/00001_numbered.sql": migration("BIGSERIAL")}
+	open := func(driver, dsn, serial string) *Store {
+		s, err := Open(ctx, driver, dsn, WithMigrationDomain("numbers", files, "goose_numbers_version"),
+			WithDomainTables("numbers", DomainTable{Name: "numbered", OrderBy: "id", Serial: serial}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	src := open(DriverSQLite, "file:"+filepath.Join(t.TempDir(), "s.db"), "id")
+	if err := src.ExecForTests(ctx, "INSERT INTO numbered (id, note) VALUES (7, 'seven')"); err != nil {
+		t.Fatal(err)
+	}
+
+	dst := open(DriverPostgres, newPostgresSchema(t, pg), "id")
+	if stats, err := Copy(ctx, src, dst); err != nil || stats.Domains != 1 {
+		t.Fatalf("copy: %+v %v", stats, err)
+	}
+	var next int
+	if err := dst.db.QueryRowContext(ctx, "INSERT INTO numbered (note) VALUES ('eight') RETURNING id").Scan(&next); err != nil || next != 8 {
+		t.Fatalf("the next id: %d %v", next, err)
+	}
+
+	broken := open(DriverPostgres, newPostgresSchema(t, pg), "no_such_column")
+	if _, err := Copy(ctx, src, broken); err == nil || !strings.Contains(err.Error(), "reset sequence numbered") {
+		t.Fatalf("want the failed sequence reset, got %v", err)
 	}
 }
 
