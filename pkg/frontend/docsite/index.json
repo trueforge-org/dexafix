@@ -2595,6 +2595,62 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "ota-firmware-plan",
+          "title": "Pushing firmware updates to YOW scales from our server: a plan",
+          "toc": [
+            {
+              "id": "1-what-ota-means-here-and-why-today-we-never-offer-one",
+              "title": "1. What \"OTA\" means here, and why today we never offer one",
+              "level": 2
+            },
+            {
+              "id": "2-what-would-have-to-be-true-for-it-to-work-afterwards",
+              "title": "2. What would have to be true for it to work afterwards",
+              "level": 2
+            },
+            {
+              "id": "3-per-model-feasibility",
+              "title": "3. Per-model feasibility",
+              "level": 2
+            },
+            {
+              "id": "4-where-images-would-come-from-and-how-the-existing-firmware-store-fits",
+              "title": "4. Where images would come from, and how the existing firmware store fits",
+              "level": 2
+            },
+            {
+              "id": "5-who-may-trigger-it-staging-and-safety",
+              "title": "5. Who may trigger it, staging and safety",
+              "level": 2
+            },
+            {
+              "id": "6-the-security-question-this-plan-is-really-about",
+              "title": "6. The security question this plan is really about",
+              "level": 2
+            },
+            {
+              "id": "7-code-store-and-api-changes-this-would-need",
+              "title": "7. Code, store and API changes this would need",
+              "level": 2
+            },
+            {
+              "id": "8-test-strategy-and-what-only-real-hardware-can-show",
+              "title": "8. Test strategy, and what only real hardware can show",
+              "level": 2
+            },
+            {
+              "id": "9-open-questions",
+              "title": "9. Open questions",
+              "level": 2
+            },
+            {
+              "id": "10-feasibility-verdict",
+              "title": "10. Feasibility verdict",
+              "level": 2
+            }
+          ]
         }
       ]
     }

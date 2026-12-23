@@ -52,3 +52,4 @@ For people who change the code or write scripts against the API.
 15. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.
 16. [Mobile app plan](developer/18-mobile-app-plan.md): a proposal for iOS and Android, starting with an installable web app and then a small native companion (not implemented).
 17. [Languages and units plan](developer/19-languages-and-units-plan.md): a proposal for choosing units such as pounds and stone, and for translating the app (not implemented).
+18. [Pushing firmware updates to YOW scales](developer/20-ota-firmware-plan.md): a plan for offering a modified firmware over Wi-Fi, the same way Withings offers its own updates, instead of only through the Bluetooth bridge (not implemented).
