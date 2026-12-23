@@ -228,6 +228,22 @@ init runs as %d:%d and may not change the owner or the permissions of this folde
 		err, initEuid(), os.Getegid(), owner, owner, owner)
 }
 
+// private gives a directory mode 0700. Root in the Compose container has no FOWNER capability, so it
+// may change the mode of its own folders only: it takes a folder that somebody else owns first, and
+// adopt gives it away again. Without --chown the folder keeps its owner.
+func (o initOptions) private(dir string) error {
+	info, err := os.Stat(dir)
+	if err != nil || info.Mode().Perm() == 0o700 {
+		return err
+	}
+	if o.uid >= 0 && initEuid() == 0 {
+		if err := os.Chown(dir, 0, -1); err != nil {
+			return fmt.Errorf("take %s to change its mode: %w", dir, err)
+		}
+	}
+	return os.Chmod(dir, 0o700)
+}
+
 // adopt hands a directory and the files in it to the --chown owner, when init is root. Without it, a
 // later run as that owner could not write there: a bind-mounted ./secrets belongs to root, and so does
 // a volume that an earlier version made. Not root, it does nothing: whatever is wrong shows up as a
@@ -268,16 +284,17 @@ func (o initOptions) makeAll() error {
 		// As root: give the folder to the owner the containers run as, so that init itself can run as
 		// that owner from now on. (The files that are made later are given to it one by one.)
 		err := os.MkdirAll(d, 0o700)
+		// The files in the host directory can be read by anybody (see keep), so the directory is what
+		// keeps them private. Before it is given away: see private.
+		if err == nil && d == o.hostDir {
+			err = o.private(d)
+		}
 		if err == nil {
 			err = o.adopt(d)
 		}
 		if err != nil {
 			return err
 		}
-	}
-	// The files in it can be read by anybody (see keep), so the directory is what keeps them private.
-	if err := os.Chmod(o.hostDir, 0o700); err != nil {
-		return err
 	}
 
 	// ---- kept for good: the host directory ----
