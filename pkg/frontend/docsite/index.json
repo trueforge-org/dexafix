@@ -2351,6 +2351,31 @@
               "id": "gaps-worth-closing-by-value",
               "title": "Gaps worth closing, by value",
               "level": 2
+            },
+            {
+              "id": "upstream-review-of-2026-12-23",
+              "title": "Upstream review of 2026-12-23",
+              "level": 2
+            },
+            {
+              "id": "bugfixes-to-apply",
+              "title": "Bugfixes to apply",
+              "level": 3
+            },
+            {
+              "id": "features-to-consider",
+              "title": "Features to consider",
+              "level": 3
+            },
+            {
+              "id": "pull-requests-to-watch",
+              "title": "Pull requests to watch",
+              "level": 3
+            },
+            {
+              "id": "looked-at-nothing-to-do",
+              "title": "Looked at, nothing to do",
+              "level": 3
             }
           ]
         },

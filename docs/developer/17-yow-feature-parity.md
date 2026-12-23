@@ -1,14 +1,16 @@
 # Feature parity: DexaFix and YourOwnWeigh
 
-Dated 2026-12-22. It compares DexaFix at commit `5bcd963` (branch `feat/yow`) with
-[YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) at commit `d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5`.
+Dated 2026-12-23. The tables compare DexaFix on branch `feat/yow` (at commit `54033ee`) with
+[YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) at commit
+`d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5`, the commit DexaFix is pinned to. What YOW has added since is
+in [Upstream review of 2026-12-23](#upstream-review-of-2026-12-23).
 
-> **Nothing here has been tried with a real scale or Bluetooth hardware, and YOW's real Python bridge has
-> never been run against DexaFix.** The scale protocol and the bridge flow were built from YOW's code and
-> are tested with our own simulators. "Done" means "implemented here", not "proven compatible".
+> **Nothing here has been tried with a real scale or Bluetooth hardware.** YOW's real Python bridge and
+> scale check run against DexaFix only in the CI job `yow` (`tools/yowcheck`), with a simulated scale.
+> "Done" means "implemented here", not "proven compatible".
 
-Only committed code counts. The rows on households, the firmware store and a bridge per owner were
-updated on 2026-12-23, after that work was committed.
+Only committed code on this branch counts. "In progress" means that the work is under way and not yet on
+this branch.
 
 ## How to read the tables
 
@@ -17,6 +19,7 @@ updated on 2026-12-23, after that work was committed.
 | Done | Implemented on this branch (see the note above) |
 | Partial | Something is missing |
 | Planned | In the [design](12-yow-design.md), section given |
+| In progress | Being built, not on this branch yet |
 | Not planned | Left out, with the reason |
 | DexaFix only | YOW has no such thing |
 
@@ -67,16 +70,16 @@ Enrolment accepts the firmware versions listed in [Scales that run YOW firmware]
 | Impedance and phase (WBS13) | Kept raw | Stored by name | Done: not used in any calculation |
 | Weigh-in without a clear owner | Unassigned list | Claim, "Not me", owner assigns | Done |
 | Move a reading already given to someone | No | Owner moves it; can move back | DexaFix only (branch) |
-| Delete an unassigned weigh-in | Yes | Only expiry (30 days by default) | Partial: no delete button |
+| Delete an unassigned weigh-in | Yes | Only expiry (30 days by default) | In progress (design goal 8) |
 | Name a new person from a reading; their backlog follows | Yes | No | Not planned: people are accounts; invite them |
-| Person without a login (child, guest) | Yes, local profiles | Needs an account (password optional for API-made ones) | Partial: no login-free profile |
+| Person without a login (child, guest) | Yes, local profiles | Needs an account (password optional for API-made ones) | In progress: guest and child profiles per household (goal 11) |
 | Put people on a scale, short names, slots | Yes | Admin and owner pages | Done |
 | Invitations and consent | No (one admin) | Per household | DexaFix only (branch) |
 | Scale owners | No | Household owners | DexaFix only (branch) |
 | Households shared over several scales | One household per server | Yes | Done |
 | Several households on one server | No | Yes | DexaFix only (branch) |
-| Weight units kg, lb, stone | Yes | kg only | Not planned: not in the design |
-| Interface languages | English, German | English | Not planned: not in the design |
+| Weight and height units (kg, lb, stone, ft/in) | Yes | kg and cm only | In progress (goal 10, [units plan](19-languages-and-units-plan.md)) |
+| Interface languages | English, German | English | Planned: [languages and units plan](19-languages-and-units-plan.md), a proposal |
 
 ## APIs, sync and backups
 
@@ -87,8 +90,8 @@ Enrolment accepts the firmware versions listed in [Scales that run YOW firmware]
 | Add readings by API | No | Yes | DexaFix only |
 | Apple Health sync and iOS Shortcut | Yes, weight only | No | Not planned: left out of scope (section 1) |
 | Download your data as JSON | Household export | Per user: profile and data | Done |
-| Restore from that file (merge or replace) | Yes | No import | Partial: admins use database backups or `db copy` |
-| Move a YOW server's history to DexaFix | Not applicable | No importer | Partial: only by scripting `/api/v1` |
+| Restore from that file (merge or replace) | Yes | No import of the per-user download | Partial: admins use database backups or `db copy` |
+| Move a YOW server's history to DexaFix | Not applicable | Only by scripting `/api/v1` | In progress: importer (goal 9) |
 | Sync receipts and requeue | Yes | No | Not planned: belongs to Apple Health sync |
 
 ## Bridge and firmware
@@ -107,7 +110,7 @@ The bridge is YOW's program. "Done" here means DexaFix's side of it.
 | Download the generated image | Yes | Firmware page, administrators, with the store on | Partial: simulated only |
 | Reveal the secret, export the device record | Yes | No page for it | Partial: protocol knows the command, wizard does not |
 | Owners set up their own scale | Not applicable | Household owners | Partial: simulated only |
-| One bridge per owner, several at once | One bridge | One per owner and administrator | DexaFix only (branch) |
+| One bridge per owner, several at once | One bridge | One per person and household, and per administrator | DexaFix only (branch) |
 | Keep firmware on the server, send it to a bridge | No | Optional firmware store | DexaFix only (branch); simulated only |
 | Look up Withings' firmware for an unknown scale | Yes | Firmware page, administrators | Partial: not tried against Withings |
 | Build or patch firmware | Python recipes | Uses the bridge | Not planned: the server does not patch images |
@@ -146,16 +149,85 @@ treated like `withings` (this last part is on the branch).
 
 ## Gaps in both directions
 
-- **YOW has, DexaFix lacks:** proof on real hardware, Apple Health sync, login-free profiles, lb and stone,
-  German, restore from an export, Cloudflare hosting, secret reveal and export.
-- **DexaFix has, YOW lacks:** DEXA correction, per-person accounts and privacy, strong sign-in, moving
-  readings, encrypted storage, more data sources.
+- **YOW has, DexaFix lacks:** proof on real hardware, Apple Health sync, login-free profiles (in
+  progress), lb and stone (in progress), German, restore from an export, Cloudflare hosting, secret reveal
+  and export, and what the [upstream review](#upstream-review-of-2026-12-23) lists as new.
+- **DexaFix has, YOW lacks:** DEXA correction, per-person privacy, passkeys and two-step codes, households,
+  moving readings, encrypted storage, more data sources.
 
 ## Gaps worth closing, by value
 
 1. **Test on real hardware with YOW's bridge**: one WBS13 or WBS06, from pairing to a weigh-in over HTTPS.
-   Without this, nothing above is proven. Run the real bridge with `--simulate` first.
-2. **Delete button for unassigned weigh-ins**: small, and guests otherwise linger until they expire.
-3. **An importer for a YOW export**: people who already run YOW keep their history.
-4. **Pounds and stone**: needed for many scale owners.
-5. **Apple Health sync**: often the reason to use YOW. It reverses a scope decision, so decide it first.
+   Without this, nothing above is proven.
+2. **The bugfixes in the upstream review below.**
+3. **Finish what is in progress**: deleting unassigned weigh-ins, guest profiles, units and the importer.
+4. **Apple Health sync**: often the reason to use YOW. It reverses a scope decision, so decide it first.
+
+## Upstream review of 2026-12-23
+
+Read: all commits from the pinned `d5dcefd` to `main` at
+[`ae2e533`](https://github.com/TomAnthony/YourOwnWeigh/commit/ae2e533867b6bdecddf050fd435c175dee791e78)
+(releases v0.6.0, v0.6.1 and what follows them), the open pull requests, and recently closed or active
+issues. This was read, not run. "Ours" line numbers are those of commit `54033ee`.
+
+Moving the pin to `ae2e533`, the setup settings `imt`, `f` and `g`, and the body type (`fm`;
+[#82](https://github.com/TomAnthony/YourOwnWeigh/issues/82),
+[PR 94](https://github.com/TomAnthony/YourOwnWeigh/pull/94),
+[PR 70](https://github.com/TomAnthony/YourOwnWeigh/pull/70)) are handled in separate work that is not on
+this branch yet.
+
+### Bugfixes to apply
+
+By severity.
+
+| # | Problem | Where ours is | State |
+| --- | --- | --- | --- |
+| 1 | A factory-reset Body+, or one never set up with Withings, uploads **weight only** and shows "X" for body fat, because the session reply lacks `imt`, `f` and `g` ([#82](https://github.com/TomAnthony/YourOwnWeigh/issues/82), [PR 85](https://github.com/TomAnthony/YourOwnWeigh/pull/85)). Upstream sends them to WBS04, WBS05 and WBS05S | `pkg/withings/proto/reply.go` (`SessionReply`: `ind` has `stp`, `fm`, `ws`, `tmp`, `w`); `pkg/withings/capturecheck/check.go` and `pkg/withings/backend/captured.go` drop the three from a capture | Handled elsewhere |
+| 2 | The scale's weight trend is out of date or missing: the summary is never built from our own readings. A WBS06 gets the captured reply for ever, the roster models and the WBS04 an empty list ([#68](https://github.com/TomAnthony/YourOwnWeigh/issues/68), [#69](https://github.com/TomAnthony/YourOwnWeigh/issues/69)). Affects the scale's screen only, not stored data | `pkg/withings/proto/reply.go:264` (`SummaryReply`) | Open upstream too: the fix was invited, no pull request yet |
+
+Not a bug in committed code, but the importer in progress has to cope with it: backups made by the next
+YOW release have readings with `attribution` `import`, users with `body_type`, and accounts, password
+hashes and the OpenID Connect client secret **in plain text** under `accessSettings`
+([backup contract](https://github.com/TomAnthony/YourOwnWeigh/blob/main/contracts/backup/v1/README.md)).
+The importer should accept the first two, and must not keep or log `accessSettings`.
+
+### Features to consider
+
+| Feature | Upstream | DexaFix today | Note |
+| --- | --- | --- | --- |
+| Screen choice on the Body+ (WBS05), a warning when no body composition screen is left (the scale then measures weight only), no choice for people without body composition | [PR 81](https://github.com/TomAnthony/YourOwnWeigh/pull/81), open, tested on two scales | Choice on WBS04 and WS-50 only | Take over once merged. The warning may also apply to the WBS04 (unconfirmed) |
+| Import of a person's Withings "Download my data" ZIP | [PR 75](https://github.com/TomAnthony/YourOwnWeigh/pull/75) | Cloud import only | Useful without API access. Its CSV mapping is MIT, from a third project |
+| Scales in the API: battery, firmware, last sync | [PR 95](https://github.com/TomAnthony/YourOwnWeigh/pull/95), [PR 96](https://github.com/TomAnthony/YourOwnWeigh/pull/96) | `/api/v1` has no devices route | Small. Helps Home Assistant |
+| Webhook on a new or assigned reading, without values | [PR 62](https://github.com/TomAnthony/YourOwnWeigh/pull/62) | None | Would be a worker job: the backend makes no outgoing connection |
+| Administrator role from a sign-in provider group | [PR 76](https://github.com/TomAnthony/YourOwnWeigh/pull/76) | OpenID Connect without groups | Its other parts (accounts, scoped view, API tokens) we have |
+| More body metrics to Apple Health, sending again | [PR 80](https://github.com/TomAnthony/YourOwnWeigh/pull/80), [#97](https://github.com/TomAnthony/YourOwnWeigh/issues/97) | No Apple Health sync | Only with the Apple Health decision |
+| Trend summary from our readings, live weather, custom screens | [#69](https://github.com/TomAnthony/YourOwnWeigh/issues/69), [#52](https://github.com/TomAnthony/YourOwnWeigh/issues/52), [#53](https://github.com/TomAnthony/YourOwnWeigh/issues/53) | Empty or replayed replies | Ideas upstream, no code yet |
+| Check of the scale's choice of person against large weight jumps | [#67](https://github.com/TomAnthony/YourOwnWeigh/issues/67) | We trust the scale's single candidate | Idea upstream |
+
+### Pull requests to watch
+
+| Pull request | What | What it would need here |
+| --- | --- | --- |
+| [92](https://github.com/TomAnthony/YourOwnWeigh/pull/92) (draft) | WS-50 firmware v1024 uploads the scale's own body fat, fat mass and fat-free mass. Replaces PR 70. Not tried on a scale | Add 1024 to the pins and profile (`pkg/yow/profile/firmware.go` has 1023), or enrolment and flashing of 1024 are not possible. Check the three types are stored |
+| [81](https://github.com/TomAnthony/YourOwnWeigh/pull/81) | Body+ screens, see above | Model screens and the slot editor |
+| [80](https://github.com/TomAnthony/YourOwnWeigh/pull/80) | Apple Health metrics | Nothing, unless we add the sync. Changes the backup (receipts per metric) |
+| [70](https://github.com/TomAnthony/YourOwnWeigh/pull/70) | WS-50 body composition on the server | Handled elsewhere; to be closed for PR 92 |
+| [31](https://github.com/TomAnthony/YourOwnWeigh/pull/31) (draft) | WS-30 backup Wi-Fi: firmware and new bridge commands | New commands in the copied contract and the setup wizard. Unlikely to merge soon |
+| [30](https://github.com/TomAnthony/YourOwnWeigh/pull/30) | WS-30 over Bluetooth Classic on Windows | Nothing on the server |
+
+### Looked at, nothing to do
+
+- Accounts and OpenID Connect ([PR 74](https://github.com/TomAnthony/YourOwnWeigh/pull/74),
+  [PR 76](https://github.com/TomAnthony/YourOwnWeigh/pull/76)): DexaFix has its own.
+- [PR 93](https://github.com/TomAnthony/YourOwnWeigh/pull/93) (redirects on Cloudflare): our
+  `yow-capture` worker already refuses redirects.
+- [PR 89](https://github.com/TomAnthony/YourOwnWeigh/pull/89) and
+  [#86](https://github.com/TomAnthony/YourOwnWeigh/issues/86) (which profile field is wrong), [PR 79](https://github.com/TomAnthony/YourOwnWeigh/pull/79)
+  (Shortcut date), release automation and documentation changes.
+- [#87](https://github.com/TomAnthony/YourOwnWeigh/issues/87) (a Safari date field): browser behaviour, not
+  tried here.
+- [#91](https://github.com/TomAnthony/YourOwnWeigh/issues/91) (other Withings devices: declined upstream; we
+  have [our own plan](21-more-withings-devices-plan.md)), [#39](https://github.com/TomAnthony/YourOwnWeigh/issues/39)
+  and [#41](https://github.com/TomAnthony/YourOwnWeigh/issues/41) (newer scales).
+- The bridge changed its version number only; `contracts/bridge/v1`, the setup page's `firmware.js`,
+  `screens.ts` and the wire protocol file did not change.
