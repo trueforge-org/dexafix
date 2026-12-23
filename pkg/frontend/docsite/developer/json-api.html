@@ -237,6 +237,10 @@ without any of them has no entry. <code>device</code> is the device that made th
 <code>model</code>, <code>model_id</code>), <code>timezone</code> the one the source recorded and <code>attrib</code> its attribution code.
 The fields are described in <a href="/docs/developer/withings-api-notes">Withings API notes</a>. A scale reading
 carries <code>device</code> and the <code>meta</code> of its weight too.</li>
+<li><code>meta.&lt;key&gt;.fm</code> is the fat method, the body-fat calculation selected for the person, and <code>fat_method</code>
+names it (<code>none</code>, <code>standard</code>, <code>athlete</code>, <code>standard_plus_5</code>; absent for an unknown number). The server
+works <code>fat_method</code> out from <code>fm</code> and ignores one that is sent. See
+<a href="/docs/developer/withings-api-notes#fm">the API notes</a> for how sure this is.</li>
 <li><code>raw</code> is the group as the source sent it, with every field and every measure, including the
 undocumented ones, and is left out when it is larger than 16 KiB. <code>meta</code>, <code>device</code>, <code>timezone</code>
 and <code>attrib</code> are read from the whole group, so they are there when <code>raw</code> is not.</li>

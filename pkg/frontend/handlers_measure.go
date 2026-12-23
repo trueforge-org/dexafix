@@ -161,7 +161,7 @@ func (s *Frontend) scalePage(w http.ResponseWriter, r *http.Request, u models.Us
 	rows := make([]row, 0, len(page.Readings))
 	for i := range page.Readings {
 		rd := &page.Readings[i]
-		rows = append(rows, row{ID: rd.ID, When: rd.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells(scaleTargets(rd)), Source: sourceName(rd.Source), Method: methodLabel(rd.Method), Athlete: rd.AthleteMode, Context: conditionsLine(nil, rd.Fasted, rd.LoadedLastDay, rd.Phase), Notes: rd.Notes})
+		rows = append(rows, row{ID: rd.ID, When: rd.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells(scaleTargets(rd)), Source: sourceName(rd.Source), Method: methodLabel(rd.Method), Athlete: rd.AthleteMode, FatMethod: readingFatMethod(rd.Meta), Context: conditionsLine(nil, rd.Fasted, rd.LoadedLastDay, rd.Phase), Notes: rd.Notes})
 	}
 	s.render(w, "scale.html", status, pageData{
 		Title: u.DisplayName() + " · scale readings", Tab: "scale", User: &u, Error: errMsg,

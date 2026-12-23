@@ -73,11 +73,14 @@ closest thing to an input. Fat-free mass (5), fat mass (8), fat % (6), muscle (7
 5 % of fat-free mass), visceral fat (170), the segmental values (173 to 175), BMR and metabolic age
 (226, 227) are all calculated by Withings; they carry no new measurement. The codes and keys are in
 `pkg/models/measuretypes.go`. Athlete mode, a setting of the person, changes Withings' fat and muscle
-formulas, and the API does not say which mode a reading was taken in.
+formulas. The undocumented `fm` of a value is the fat method selected for the person (3/131 standard,
+4 athlete; `models.FatMethodOf`, written as `fat_method`); that the cloud API's `fm` is this code is
+inferred from scale firmware and YOW, not proven, so nothing is separated by it yet. It is not the
+`athlete_mode` flag of a reading, nor the login reply's `ind.fm` (a device feature mask).
 
 **Where the values live.** A reading's scale fields are a `models.ScaleReading`; every value a
 Withings group returns is a `models.Measurement`: `Values` by key, the metadata of each value in
-`Meta` (the version of the algorithm that calculated it, the undocumented `fm` flag, the body
+`Meta` (the version of the algorithm that calculated it, the `fm` fat method, the body
 position, the relaying app), the `Device` and `Raw`, the group as sent. A reading carries its `Device`
 and the `Meta` of its weight. The devices Withings lists are `models.Device`. All of it is in the body
 service, encrypted with the body key. What each Withings field means, and what is only observed, is in

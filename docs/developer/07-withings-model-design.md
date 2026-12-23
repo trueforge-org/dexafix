@@ -186,22 +186,23 @@ Athlete mode is a setting of the person in the Withings app that switches the fa
 formulas. It takes effect after two or three weigh-ins or 24 hours. Today every Withings import gets
 the user's default athlete mode in DexaFix, not the mode the scale used.
 
-The public API does not say which mode a reading was taken in: no field of a getmeas group or measure
-is documented for it, and no user or device call returns the setting. Each measure does carry the
-undocumented fields `algo` and `fm`. `algo` is the version of the algorithm (see
-[Withings API notes](09-withings-api-notes.md)), which says nothing about the mode; `fm` takes the
-values 3, 131, 4 and 0 and might encode it. DexaFix keeps both with each value, and a user can read
-them on their [Withings details](../user/04-withings-and-strength-level.md#withings-details) page.
+The public API documents no field for the mode. Each measure does carry the undocumented fields `algo`
+(the version of the algorithm, see [Withings API notes](09-withings-api-notes.md)) and `fm`, the fat
+method: 4 is the athlete calculation, 3 and 131 the standard one. That reading comes from scale
+firmware and YourOwnWeigh, and applying it to the cloud API is an inference (see
+[`fm`](09-withings-api-notes.md#fm)). DexaFix keeps both with each value and names the method; a user
+reads it on their [Withings details](../user/04-withings-and-strength-level.md#withings-details) page.
 
-So, in this order:
+Proposed, not built, until the inference is checked:
 
-1. **Experiment.** A user switches athlete mode on for a few days, then off, and imports again. An
-   aggregate check of `fm` per day (the admin page shows it per month) shows whether it follows the mode.
-2. **If one does,** the Withings worker reads it and sets the athlete mode of each imported reading.
-   The user's default is then used only when the field is missing.
-3. **If none does,** the mode is inferred from the user's own history: the eras of the admin page
-   already separate the stretches with different formulas, and a second set of coefficients (form 3)
-   would say which era is which mode.
+1. **Experiment.** A user switches athlete mode on for a week or two, then off, and imports again. It
+   shows whether `fm` becomes 4 and whether the fat values move.
+2. **If both do,** an import sets the athlete mode of a reading with `fm` 4, so that DEXA calibration
+   keeps it apart, and the model fits `fm` 4 and 5 separately from 3. Readings with 3 and 131 stay
+   together. Until then nothing is separated: a wrong split would leave a calibration group with a
+   handful of readings, and the athlete mode of a stored reading is the user's to keep.
+3. **If they do not,** the mode is inferred from the user's own history: the eras of the admin page
+   already separate the stretches with different formulas.
 
 ## Admin view {#withings-model-admin-view}
 

@@ -54,6 +54,9 @@ Enrolment accepts the firmware versions listed in [Scales that run YOW firmware]
 | Resends and queued readings stored once | Yes | Yes | Done |
 | Roster, recognition weight | Yes | Sent at every login, not once per change | Done |
 | Screens per person (WBS04, WS-50) | Yes | Slot editor | Done |
+| Body type per person (WBS04, WBS05, WBS05S) | Yes, one per person | One per person and scale, in the slot editor | Done; DexaFix does not preset "athlete" from a copied roster |
+| Setup settings `imt`, `f`, `g` | Yes | Same | Done; a capture made before DexaFix kept them sends none (**Recapture settings**) |
+| Webhooks, OpenID Connect sign-in, accounts, units (added upstream) | Yes | Not taken from YOW; DexaFix has its own accounts and sign-in | Not adopted |
 | Time zone and clock changes | Yes | Yes | Done |
 | Weather, screen, summary replies | Minimal or replayed | Same | Done: no live forecast in either |
 | Battery level | Shown | Stored and shown | Done |

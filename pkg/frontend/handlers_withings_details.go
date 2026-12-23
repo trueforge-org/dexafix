@@ -38,14 +38,18 @@ type deviceView struct {
 }
 
 // metaText is what Withings says about a value, as a short line: the version of the algorithm that
-// calculated it, the undocumented fm flag, the body position and the app that relayed it.
+// calculated it, the fm flag (the body-fat calculation), the body position and the app that relayed it.
 func metaText(m models.ValueMeta) string {
 	var parts []string
 	if v := m.AlgoVersion(); v != "" {
 		parts = append(parts, "algorithm "+v)
 	}
 	if m.FM != nil {
-		parts = append(parts, "fm "+strconv.Itoa(*m.FM))
+		fm := "fm " + strconv.Itoa(*m.FM)
+		if name := fatMethodName(m.FatMethod()); name != "" {
+			fm += " (" + name + " fat method)"
+		}
+		parts = append(parts, fm)
 	}
 	if m.Position != nil {
 		parts = append(parts, "position "+strconv.Itoa(*m.Position))
@@ -54,6 +58,26 @@ func metaText(m models.ValueMeta) string {
 		parts = append(parts, "app "+strconv.Itoa(*m.AppPlatform)+"/"+strconv.Itoa(*m.AppVersion))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// fatMethodName is a fat method for people; "" when nothing is known about the number.
+func fatMethodName(m models.FatMethod) string {
+	if m == models.FatMethodStandardPlus5 {
+		return "standard +5"
+	}
+	return string(m) // "none", "standard" and "athlete" read as they are
+}
+
+// readingFatMethod is the fat method of a scale reading when it is not the usual one, for the list
+// of readings; a weight without body composition and a standard one are not remarked on.
+func readingFatMethod(m *models.ValueMeta) string {
+	if m == nil {
+		return ""
+	}
+	if f := m.FatMethod(); f == models.FatMethodAthlete || f == models.FatMethodStandardPlus5 {
+		return fatMethodName(f)
+	}
+	return ""
 }
 
 // deviceName is the model of the device that made a measurement.

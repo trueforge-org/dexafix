@@ -337,11 +337,12 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 | `syp.utc` | the server clock |
 | `ctp.goff` / `ctp.dst` / `ctp.ngoff` | the scale's time zone (`yow_scales.time_zone`): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's `contracts/time/v1/vectors.json`, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone |
 | `ind` | WBS13: `{stp,fm,ws}` only. WBS06 and WBS04: captured. Others: defaults from YOW |
+| `imt`, `f`, `g` in `ind` | WBS04, WBS05 and WBS05S only: the captured values when the scale has a capture (none when it lacks one of the three), else `1`, `0`, `98067`. A factory reset clears them, and without them a Body+ stops measuring body composition (YOW issue 82) |
 | `sp.users[].id` | `yow_slots.yow_user_id` (a stable number per slot) |
 | `sn`, `fn`, `cs` | the slot's short name (1 to 3 letters or digits, as YOW's `SHORT` rule allows; not padded), the user's display name, the slot's screens |
 | `ht`, `agt`, `sx` | the user's height, age from the birth date, sex (main store, opened in the backend) |
 | `wt`, `cr` | the latest weight with a trusted time, and that time, **from the sealed `yow_slots.reference`** (no body-service call at login; sections 17 and 18), so the scale can recognise the person. `cr` is the measurement time, not the time the profile was edited, as in `YOW:server/ts/recognition.ts` `refreshRecognitionWeight` |
-| `fm` | 3, or 131 on WBS04 |
+| `fm` | the fat method: 3, or 131 on WBS04; a chosen body type replaces the low seven bits (standard 3, athlete 4) on WBS04, WBS05 and WBS05S |
 | `att`, `ft` | 0 and `[]`. `ptf` is never sent (a WBS06 rejects it) |
 | `bd` | WBS04 only: the birth date in Unix seconds |
 
@@ -647,6 +648,7 @@ The tables are split the same way as the code (section 16).
 | | | `user_id` | the member's user id (a plain number) | |
 | | | `short_name` | text | 1 to 3 letters or digits |
 | | | `screens` | text | e.g. `2,1,3` |
+| | | `body_type` | text | `standard`, `athlete` or empty (migration `00002_body_type`) |
 | | | `reference` | text | **sealed** (main key) JSON `{kg, at}`: the recognition weight `wt`/`cr` sent at login, kept here so a login needs **no body-service call**. It is a derived copy of one value and the body service stays the source of truth: it is recomputed after each reconcile, claim or move that adds or removes a trusted reading for that member, and dropped when the member leaves. It is sealed, not plain, because it is health data held outside the body layer, and not hashed, because it must be read at every login (section 18) |
 
 The battery level comes from `batterylvl` at login; the YOW code reports it through the generic device update.

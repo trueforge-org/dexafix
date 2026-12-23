@@ -27,9 +27,11 @@ type row struct {
 	Source  string
 	Method  string // label of the measurement method (scale readings)
 	Athlete bool
-	Context string // the conditions and, for a scan, the scanner and facility
-	Notes   string
-	Keep    bool // the row cannot be deleted here (a weigh-in group, which belongs to the scale page)
+	// FatMethod names an unusual body-fat calculation of the scale (scale readings).
+	FatMethod string
+	Context   string // the conditions and, for a scan, the scanner and facility
+	Notes     string
+	Keep      bool // the row cannot be deleted here (a weigh-in group, which belongs to the scale page)
 }
 
 // methodLabel returns the display label for a method key.

@@ -110,6 +110,7 @@ Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and
 
 - **What:** many scales have an athlete setting that changes their estimate. A reading in athlete mode is a different kind of reading from a normal one.
 - **Setting:** *Athlete mode by default* in Settings. It presets the checkbox for new readings, is applied to API readings that leave `athlete_mode` out, and to Withings imports. Default: off.
+- **Not the scale's setting:** what the scale itself calculated with is shown separately as the *fat method* of an imported reading (standard or athlete), in the reading's details. It does not change this flag.
 - **Effect:** each reading keeps its own flag. DEXA calibration is kept separately for normal and athlete readings. If the normal and athlete group of one method both have a value on a day, the one matching your default wins.
 - **Gotcha:** changing the default does not change stored readings.
 

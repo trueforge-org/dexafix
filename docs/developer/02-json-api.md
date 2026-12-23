@@ -186,6 +186,10 @@ and `other`; another value is a 400.
   `model`, `model_id`), `timezone` the one the source recorded and `attrib` its attribution code.
   The fields are described in [Withings API notes](09-withings-api-notes.md). A scale reading
   carries `device` and the `meta` of its weight too.
+- `meta.<key>.fm` is the fat method, the body-fat calculation selected for the person, and `fat_method`
+  names it (`none`, `standard`, `athlete`, `standard_plus_5`; absent for an unknown number). The server
+  works `fat_method` out from `fm` and ignores one that is sent. See
+  [the API notes](09-withings-api-notes.md#fm) for how sure this is.
 - `raw` is the group as the source sent it, with every field and every measure, including the
   undocumented ones, and is left out when it is larger than 16 KiB. `meta`, `device`, `timezone`
   and `attrib` are read from the whole group, so they are there when `raw` is not.

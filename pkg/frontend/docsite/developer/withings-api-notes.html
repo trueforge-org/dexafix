@@ -205,7 +205,7 @@ counts 2 and 4 as typed in.</p>
 <tr>
 <td><code>fm</code></td>
 <td>observed</td>
-<td>a flag field; <strong>meaning unknown</strong>; see below</td>
+<td>the &quot;fat method&quot;: which body-fat calculation was selected for the person. Inferred, see below</td>
 </tr>
 <tr>
 <td><code>algo_params</code></td>
@@ -302,8 +302,68 @@ that the statistics of <a href="/docs/developer/withings-model-design">the Withi
 checked against the version, and a version change can be taken as a boundary without any statistics.
 Whether a version change changes the <em>numbers</em> is a question for that model.</p>
 <h3 id="fm"><code>fm</code></h3>
-<p>Values seen on weight and composition values: 3, 131, 4 and 0. 131 is 3 with the top bit (128) set. By
-device and year:</p>
+<p><code>fm</code> names the body-fat calculation (&quot;fat method&quot;) selected for the person. DexaFix keeps the number
+with each value and names it (<code>models.FatMethodOf</code>, <code>fat_method</code> beside <code>fm</code> in the JSON):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th><code>fm</code> (low seven bits)</th>
+<th><code>fat_method</code></th>
+<th>Calculation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, 1, 2, 6</td>
+<td><code>none</code></td>
+<td>no body fat is calculated</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>standard</code></td>
+<td>the standard one</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>athlete</code></td>
+<td>the athlete one</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>standard_plus_5</code></td>
+<td>standard plus 5 percentage points</td>
+</tr>
+<tr>
+<td>7, 8, 127</td>
+<td><code>standard</code></td>
+<td>the firmware treats them as 3</td>
+</tr>
+<tr>
+<td>anything else</td>
+<td>(none)</td>
+<td>unknown</td>
+</tr>
+</tbody>
+</table></div>
+<p>The top bit changes nothing: 131 is 3.</p>
+<p><strong>Where this comes from, and how sure it is.</strong></p>
+<ul>
+<li>The table is a reading of the <strong>WS-50 stock firmware</strong> (v1721) by a YourOwnWeigh contributor
+(<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/70#issuecomment-7956015256">pull request 70, comment</a>).
+The names are the contributor's. Only 3 and 131 were confirmed on hardware.</li>
+<li>YourOwnWeigh (<a href="https://github.com/TomAnthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/body_type.ts"><code>server/ts/body_type.ts</code></a>)
+offers 3 and 4 as the body types &quot;Standard&quot; and &quot;Athlete&quot; of a person on a Body+ or Body Cardio, and
+reads a roster copied from Withings with <code>fm</code> 4 as an athlete. So this is the athlete mode.</li>
+<li>That the <strong>cloud API's</strong> <code>fm</code> is this same code is <strong>our inference</strong>: the name is the same, the
+values seen are 0, 3, 4 and 131, and in the export every reading with <code>fm</code> 0 was a weight without
+body composition. It is not proven: the few readings with <code>fm</code> 4 (one day on a Body+) had body fat
+values that did not visibly differ from the days around them.</li>
+<li>It is the <em>selected</em> method, not proof of a formula. Blood pressure and heart rate values carry it
+too, and a Body Scan (WBS13) does not choose its own calculation by <code>fm</code>
+(<a href="https://github.com/TomAnthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/firmware/wbs13/v1311/BODY_COMPOSITION.md">YOW's notes</a>).</li>
+<li>The login reply's <code>ind.fm</code> is something else, a feature mask of the device. It is not decoded.</li>
+</ul>
+<p>Seen on weight and composition values, by device and year:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -331,14 +391,15 @@ device and year:</p>
 </tr>
 </tbody>
 </table></div>
-<p>What we ruled out: it does not follow how the measurement reached Withings. The delay between measuring
-and Withings receiving it (<code>created − date</code>) is the same for 3 and for 131 (median 31 s and 29 s on the
-Body+; 77 s for both on the Body Scan). The owner does not recall a setting that changed at the times it
-changed. It may be the athlete mode, a profile setting or an internal state; no one has tested it. The
-experiment in <a href="/docs/developer/withings-model-design#athlete-mode">the Withings model design</a> would settle it.
-Until then <code>fm</code> is kept and shown as a number, and nothing uses it. It changes in long runs, not at
-random, but the formulas fitted per run differ only about as much as the fit error, so nothing shows
-that it changes a formula; see <a href="/docs/developer/withings-algorithm#what-changed-with-the-algorithm-version-and-with-fm">Withings algorithm findings</a>.</p>
+<p>It does not follow how the measurement reached Withings: the delay between measuring and receiving it
+(<code>created − date</code>) is the same for 3 and for 131. See also
+<a href="/docs/developer/withings-algorithm#what-changed-with-the-algorithm-version-and-with-fm">Withings algorithm findings</a>.</p>
+<p>A reading imported before DexaFix kept <code>meta</code>, whose raw group was not kept either, has no <code>fm</code>; it
+stays unknown. Every other stored reading gets <code>fat_method</code> from its stored <code>fm</code> without a migration.</p>
+<p>A scale on YourOwnWeigh firmware does not send <code>fm</code> with an upload. For a Body+ and a Body Cardio
+DexaFix records, on a weigh-in with body composition of a known person, the <code>fm</code> it sends that person in
+the roster. The scale measures before it asks for the roster, so the first weigh-in after a change of
+body type is recorded with the new value although the scale used the old one.</p>
 <h3 id="algo-params"><code>algo_params</code></h3>
 <p>Only seen as <code>{&quot;1&quot;: 0}</code>, on heart rate (type 11) and AFib result (type 130) values of the Body Scan and
 the ScanWatch, together with an <code>algo</code> of <code>1.x.x.x</code>. The meaning of the key is unknown.</p>
@@ -470,7 +531,7 @@ have a hidden research page, <code>/admin/withings-versions</code>, that sums th
 model of device. Nothing links to it, and it names no user.</p>
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li>What <code>fm</code> encodes, and whether it follows the athlete mode.</li>
+<li>Whether a cloud <code>fm</code> of 4 means the values were calculated with the athlete formula.</li>
 <li>Whether <code>attrib</code> 8 means &quot;vascular sub-measurement&quot; or something else.</li>
 <li>What position 7 means on whole-body values.</li>
 <li>Why <code>getmeas</code> does not return type 229 for this account, and whether it appears when asked for by

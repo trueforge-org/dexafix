@@ -878,6 +878,10 @@ bridge ─wss──────────────┤                   │
 <td>WBS13: <code>{stp,fm,ws}</code> only. WBS06 and WBS04: captured. Others: defaults from YOW</td>
 </tr>
 <tr>
+<td><code>imt</code>, <code>f</code>, <code>g</code> in <code>ind</code></td>
+<td>WBS04, WBS05 and WBS05S only: the captured values when the scale has a capture (none when it lacks one of the three), else <code>1</code>, <code>0</code>, <code>98067</code>. A factory reset clears them, and without them a Body+ stops measuring body composition (YOW issue 82)</td>
+</tr>
+<tr>
 <td><code>sp.users[].id</code></td>
 <td><code>yow_slots.yow_user_id</code> (a stable number per slot)</td>
 </tr>
@@ -895,7 +899,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>fm</code></td>
-<td>3, or 131 on WBS04</td>
+<td>the fat method: 3, or 131 on WBS04; a chosen body type replaces the low seven bits (standard 3, athlete 4) on WBS04, WBS05 and WBS05S</td>
 </tr>
 <tr>
 <td><code>att</code>, <code>ft</code></td>
@@ -1690,6 +1694,13 @@ bridge ─wss──────────────┤                   │
 <td><code>screens</code></td>
 <td>text</td>
 <td>e.g. <code>2,1,3</code></td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><code>body_type</code></td>
+<td>text</td>
+<td><code>standard</code>, <code>athlete</code> or empty (migration <code>00002_body_type</code>)</td>
 </tr>
 <tr>
 <td></td>

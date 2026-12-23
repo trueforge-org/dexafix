@@ -195,7 +195,7 @@ func wmColumns() []string {
 }
 
 // wmVariantText lists the scales and algorithm versions of a month with their readings, and the
-// values of the fm flag: "Body Scan 13.3.1.0 (12), Body Scan 13.3.0.0 (3); fm 131 (14), 3 (1)".
+// values of the fm flag: "Body Scan 13.3.1.0 (12), Body Scan 13.3.0.0 (3); fm 131 standard (14), 4 athlete (1)".
 func wmVariantText(vs []estimate.WithingsVariant, fm map[string]int) string {
 	var parts []string
 	for _, v := range vs {
@@ -219,7 +219,9 @@ func wmVariantText(vs []estimate.WithingsVariant, fm map[string]int) string {
 		})
 		var fms []string
 		for _, k := range keys {
-			fms = append(fms, k+" ("+strconv.Itoa(fm[k])+")")
+			n, _ := strconv.Atoi(k) // the keys are numbers
+			label := strings.TrimSpace(k + " " + fatMethodName(models.FatMethodOf(n)))
+			fms = append(fms, label+" ("+strconv.Itoa(fm[k])+")")
 		}
 		if text != "" {
 			text += "; "
