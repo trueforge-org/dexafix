@@ -180,9 +180,10 @@ A reading imported before DexaFix kept `meta`, whose raw group was not kept eith
 stays unknown. Every other stored reading gets `fat_method` from its stored `fm` without a migration.
 
 A scale on YourOwnWeigh firmware does not send `fm` with an upload. For a Body+ and a Body Cardio
-DexaFix records, on a weigh-in with body composition of a known person, the `fm` it sends that person in
-the roster. The scale measures before it asks for the roster, so the first weigh-in after a change of
-body type is recorded with the new value although the scale used the old one.
+DexaFix records, on a weigh-in with body composition of a known person, the `fm` the scale had for that
+person when it weighed. The scale measures before it asks for the roster, so DexaFix notes when each
+session reply brought a new value and labels only weigh-ins measured after that with it. An older one
+gets the previous value, or none when DexaFix never sent one. A group that is sent again keeps its label.
 
 ### `algo_params`
 

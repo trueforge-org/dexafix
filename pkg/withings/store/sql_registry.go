@@ -51,6 +51,7 @@ type slotRow struct {
 	Screens   string `bun:"screens"`
 	BodyType  string `bun:"body_type"`
 	Reference string `bun:"reference"`
+	FMSent    string `bun:"fm_sent"`
 }
 
 type bridgeRow struct {
@@ -270,12 +271,24 @@ func (s *SQL) slotRows(deviceID int64, slots []Slot) ([]slotRow, error) {
 		}
 		seen[sl.YOWUserID] = true
 		rows[i] = slotRow{DeviceID: deviceID, YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName,
-			Screens: sl.Screens, BodyType: sl.BodyType, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
+			Screens: sl.Screens, BodyType: sl.BodyType, FMSent: sl.FMSent, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
 	}
 	return rows, nil
 }
 
 func writeSlots(ctx context.Context, tx bun.Tx, deviceID int64, rows []slotRow) error {
+	// What the scale was sent for a person who stays in their slot is not the writer's to forget.
+	var old []slotRow
+	if err := tx.NewSelect().Model(&old).Column("yow_user_id", "user_id", "fm_sent").Where("device_id = ?", deviceID).Scan(ctx); err != nil {
+		return err
+	}
+	for i := range rows {
+		for _, o := range old {
+			if o.YOWUserID == rows[i].YOWUserID && o.UserID == rows[i].UserID {
+				rows[i].FMSent = o.FMSent
+			}
+		}
+	}
 	if _, err := tx.NewDelete().Model((*slotRow)(nil)).Where("device_id = ?", deviceID).Exec(ctx); err != nil {
 		return err
 	}
@@ -297,7 +310,7 @@ func (s *SQL) slots(ctx context.Context, db bun.IDB, col string, v any) ([]Slot,
 		if err != nil {
 			return nil, err
 		}
-		out[i] = Slot{DeviceID: r.DeviceID, YOWUserID: r.YOWUserID, UserID: r.UserID, ShortName: r.ShortName, Screens: r.Screens, BodyType: r.BodyType, Reference: ref}
+		out[i] = Slot{DeviceID: r.DeviceID, YOWUserID: r.YOWUserID, UserID: r.UserID, ShortName: r.ShortName, Screens: r.Screens, BodyType: r.BodyType, Reference: ref, FMSent: r.FMSent}
 	}
 	return out, nil
 }
@@ -312,6 +325,11 @@ func (s *SQL) SlotsOfUser(ctx context.Context, userID int64) ([]Slot, error) {
 
 func (s *SQL) UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error {
 	return one(s.db.NewUpdate().Model((*slotRow)(nil)).Set("reference = ?", s.seal(referenceContext(deviceID, yowUserID), reference)).
+		Where("device_id = ?", deviceID).Where("yow_user_id = ?", yowUserID).Exec(ctx))
+}
+
+func (s *SQL) UpdateFMSent(ctx context.Context, deviceID int64, yowUserID int, history string) error {
+	return one(s.db.NewUpdate().Model((*slotRow)(nil)).Set("fm_sent = ?", history).
 		Where("device_id = ?", deviceID).Where("yow_user_id = ?", yowUserID).Exec(ctx))
 }
 

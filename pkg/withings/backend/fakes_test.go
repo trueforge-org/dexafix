@@ -85,6 +85,19 @@ func (s *fakeStore) ListSlots(context.Context, int64) ([]yowstore.Slot, error) {
 	return s.slots, nil
 }
 
+func (s *fakeStore) UpdateFMSent(_ context.Context, _ int64, id int, history string) error {
+	if err := s.err("UpdateFMSent"); err != nil {
+		return err
+	}
+	for i := range s.slots {
+		if s.slots[i].YOWUserID == id {
+			s.slots[i].FMSent = history
+			return nil
+		}
+	}
+	return yowstore.ErrNotFound
+}
+
 func (s *fakeStore) UpdateReference(_ context.Context, _ int64, id int, ref string) error {
 	if err := s.err("UpdateReference"); err != nil {
 		return err

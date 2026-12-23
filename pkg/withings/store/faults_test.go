@@ -33,6 +33,7 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_slots", "update slots", func(y *SQL) error { return y.UpdateSlots(ctx, 1, keep) }},
 		{"yow_slots", "list slots", func(y *SQL) error { _, err := y.ListSlots(ctx, 1); return err }},
 		{"yow_slots", "reference", func(y *SQL) error { return y.UpdateReference(ctx, 1, 1, "x") }},
+		{"yow_slots", "fm sent", func(y *SQL) error { return y.UpdateFMSent(ctx, 1, 1, "x") }},
 		{"yow_bridge_invitations", "create invitation", func(y *SQL) error { return y.CreateInvitation(ctx, Invitation{TokenHash: "x", ExpiresAt: later}) }},
 		{"yow_bridge_invitations", "consume invitation", func(y *SQL) error { _, err := y.ConsumeInvitation(ctx, "x", t0); return err }},
 		{"yow_bridge_invitations", "purge invitations", func(y *SQL) error { _, err := y.PurgeInvitations(ctx, t0); return err }},

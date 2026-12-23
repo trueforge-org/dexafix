@@ -158,6 +158,10 @@ type Slot struct {
 	// BodyType is the person's body type on the scale ("standard", "athlete"), or empty.
 	BodyType  string
 	Reference string // sealed JSON in the database
+	// FMSent is the history of the "fm" numbers the scale was sent for the person (JSON, oldest
+	// first). Only UpdateFMSent changes it: writing the slots keeps it for a person who stays in
+	// their slot.
+	FMSent string
 }
 
 // Bridge is a registered bridge helper.
@@ -216,6 +220,7 @@ type Registry interface {
 	ListSlots(ctx context.Context, deviceID int64) ([]Slot, error)
 	SlotsOfUser(ctx context.Context, userID int64) ([]Slot, error)
 	UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error
+	UpdateFMSent(ctx context.Context, deviceID int64, yowUserID int, history string) error
 
 	// CreateInvitation adds an invitation and ends the earlier ones of the same user.
 	CreateInvitation(ctx context.Context, inv Invitation) error

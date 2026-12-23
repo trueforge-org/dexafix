@@ -411,6 +411,11 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		return c.unavail(err, model)
 	}
 	in.SessionID = token
+	if model.BodyTypes && in.Users != nil { // a reply that could not be noted would mislabel weigh-ins
+		if err := s.recordFM(ctx, dev.ID, in.Users, c.now.Unix()); err != nil {
+			return c.unavail(err, model)
+		}
+	}
 	var battery *int
 	if n, ok := scaleproto.BatteryLevel(f); ok {
 		battery = &n

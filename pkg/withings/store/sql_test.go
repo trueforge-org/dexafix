@@ -163,6 +163,27 @@ func TestSlotsAreReplacedAsASetAndTheReferenceIsSealed(t *testing.T) {
 	if err := y.UpdateReference(ctx, 7, 1, `{"kg":70}`); err != nil {
 		t.Fatal(err)
 	}
+	// What the scale was sent survives a write of the slots, and only for the same person.
+	if err := y.UpdateFMSent(ctx, 7, 1, "[1]"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.UpdateFMSent(ctx, 7, 2, "[2]"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.UpdateFMSent(ctx, 7, 3, "[3]"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if err := y.UpdateSlots(ctx, 7, func([]Slot) ([]Slot, error) {
+		return []Slot{{YOWUserID: 1, UserID: 10, ShortName: "ANN"}, {YOWUserID: 2, UserID: 99, ShortName: "NEW"}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := y.ListSlots(ctx, 7); err != nil || kept[0].FMSent != "[1]" || kept[1].FMSent != "" {
+		t.Fatalf("%+v %v", kept, err)
+	}
+	if err := y.UpdateReference(ctx, 7, 1, `{"kg":70}`); err != nil {
+		t.Fatal(err)
+	}
 	of, err := y.SlotsOfUser(ctx, 10)
 	if err != nil || len(of) != 2 || of[0].DeviceID != 7 || of[0].Reference != `{"kg":70}` || of[1].DeviceID != 8 {
 		t.Fatalf("slots of user: %+v %v", of, err)

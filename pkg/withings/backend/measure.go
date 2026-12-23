@@ -2,7 +2,6 @@ package scalebackend
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -89,26 +88,6 @@ func convert(sc *sessionCtx, g scaleproto.Group) (out groupOut, ok bool, err err
 		MeasuredAt: at, Source: models.SourceYOW, Method: method, ExternalID: id, Values: values, Meta: meta,
 		Device: ref, Raw: raw,
 	}}, true, nil
-}
-
-// rosterFM is the "fm" that the roster of the scale carries for one of its people, nil when they are
-// not in it or it cannot be built. An upload does not say which calculation the scale used.
-func (s *Service) rosterFM(ctx context.Context, sc *sessionCtx, yowUserID int, now time.Time) *int {
-	entries, _ := s.rosterEntries(ctx, sc, now) // on an error there are none
-	for _, e := range entries {
-		if e.ID != int64(yowUserID) {
-			continue
-		}
-		b, _ := e.MarshalJSON() // the entry as sent, ours or copied
-		var sent struct {
-			FM *int `json:"fm"`
-		}
-		if json.Unmarshal(b, &sent) != nil || sent.FM == nil || *sent.FM < 0 {
-			return nil
-		}
-		return sent.FM
-	}
-	return nil
 }
 
 // setFM records the fm on a weigh-in in which the scale calculated body composition: on every value
@@ -229,10 +208,6 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 		}
 		ub.index = map[string]int{}
 	}
-	var fm *int // what the scale was told to calculate the owner's body fat by
-	if owner != nil && m.BodyTypes {
-		fm = s.rosterFM(ctx, sc, owner.slot.YOWUserID, c.now)
-	}
 	for _, g := range batch.Groups {
 		out, ok, err := convert(sc, g)
 		if err != nil {
@@ -248,7 +223,9 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 		case !g.Trusted:
 			pend = append(pend, pending{out, ReasonUntrusted, candidates})
 		default:
-			setFM(&out, fm)
+			if m.BodyTypes { // what the scale had for the owner when it weighed
+				setFM(&out, fmAt(owner.slot.FMSent, g.MeasTime))
+			}
 			if i, dup := ub.index[out.meas.ExternalID]; dup { // the same group twice in one upload: the later wins
 				ub.outs[i] = out
 				continue

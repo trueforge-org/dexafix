@@ -21,6 +21,7 @@ type Store interface {
 	ScaleByDevice(ctx context.Context, deviceID int64) (yowstore.Scale, error)
 	ListSlots(ctx context.Context, deviceID int64) ([]yowstore.Slot, error)
 	UpdateReference(ctx context.Context, deviceID int64, yowUserID int, reference string) error
+	UpdateFMSent(ctx context.Context, deviceID int64, yowUserID int, history string) error
 	IssueCode(ctx context.Context, addrKey, code string, now time.Time, ttl time.Duration, perAddr int) error
 	LiveCodes(ctx context.Context, now time.Time, ttl time.Duration) ([]yowstore.Code, error)
 	ConsumeCode(ctx context.Context, code string, now time.Time, ttl time.Duration) error

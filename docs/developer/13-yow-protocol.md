@@ -261,7 +261,7 @@ The reading has `WeightKg` 73.25 and `FatRatioPct` 18.5, external id `v1:<device
 
 - A slot may have a **body type**, `standard` (3) or `athlete` (4). Only the WBS04, WBS05 and WBS05S take one. It replaces the low seven bits of the person's `fm` and keeps the rest, so athlete on a WBS04 is 132.
 - With no choice, the captured `fm` or the model's default is sent.
-- An upload does not say which method the scale used. DexaFix records the `fm` it sends for the owner of the reading, on the reading and on every value of the group, when the model takes a body type, the group is trusted with one known owner, and it holds fat, fat-free mass or muscle. Reading athlete mode from it is done by `ScaleReading.ApplyFatMethod`.
+- An upload does not say which method the scale used. DexaFix keeps, per slot, which `fm` each session reply brought and when (`yow_slots.fm_sent`), and records the one the scale had when it weighed (the last delivered before the measurement time; none when unknown) for the owner of the reading, on the reading and on every value of the group, when the model takes a body type, the group is trusted with one known owner, and it holds fat, fat-free mass or muscle. Reading athlete mode from it is done by `ScaleReading.ApplyFatMethod`.
 - A choice changed after the scale's last login is not on the scale yet, so the recorded `fm` can differ from what the scale used.
 
 ## Device settings read from Withings

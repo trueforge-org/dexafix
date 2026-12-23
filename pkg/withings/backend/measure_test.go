@@ -1,6 +1,7 @@
 package scalebackend
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -265,6 +266,7 @@ func TestAWeighInRecordsTheFatMethodTheScaleWasTold(t *testing.T) {
 			r.scaleOf(c.model, c.captured)
 			r.st.slots[0].BodyType = c.body
 			r.rd.result, r.rd.weight, r.rd.weightOK = bodyapi.ImportResult{Imported: 1}, 73.25, true
+			r.delivered(t0.Unix() - 1000)
 			at := t0.Unix() - 100
 			weightOnly := fmt.Sprintf(`{"meastime":%d,"measures":[{"type":1,"value":73250,"unit":-3}]}`, at-60)
 			// A group without "algo" has no metadata of its own to add the fm to.
@@ -293,4 +295,19 @@ func TestAWeighInRecordsTheFatMethodTheScaleWasTold(t *testing.T) {
 			}
 		})
 	}
+}
+
+// delivered notes what a session at the given time would have sent the scale.
+func (r *rig) delivered(at int64) {
+	r.t.Helper()
+	sc := r.st.scales[macKey]
+	ctx := &sessionCtx{scale: sc, dev: r.mem.devs[7], model: model(sc.Model), captured: parseCaptured(sc.Captured)}
+	entries, err := r.svc.rosterEntries(context.Background(), ctx, r.now)
+	if err != nil {
+		return // an unreadable roster delivers nothing
+	}
+	if err := r.svc.recordFM(context.Background(), 7, entries, at); err != nil {
+		r.t.Fatal(err)
+	}
+	r.svc.InvalidateRoster(7)
 }
