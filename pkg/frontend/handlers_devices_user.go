@@ -103,10 +103,10 @@ func (s *Frontend) devicesPage(w http.ResponseWriter, r *http.Request, u models.
 	}
 	v := &devicesView{Devices: p.Devices}
 	for _, x := range p.Unassigned {
-		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, Label: x.Label, When: whenIn(x.MeasuredAt, u), Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct)})
+		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, Label: x.Label, When: whenIn(x.MeasuredAt, u), Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct)})
 	}
 	for _, x := range p.Received {
-		v.Received = append(v.Received, receivedRow{ReadingID: x.ReadingID, DeviceID: x.DeviceID, Label: x.Label, By: x.By, When: whenIn(x.MeasuredAt, u), Weight: optionalNumber(x.WeightKg)})
+		v.Received = append(v.Received, receivedRow{ReadingID: x.ReadingID, DeviceID: x.DeviceID, Label: x.Label, By: x.By, When: whenIn(x.MeasuredAt, u), Weight: weighInWeight(x.WeightKg, u)})
 	}
 	for _, n := range p.Notices {
 		v.Notices = append(v.Notices, noticeRow{ID: n.ID, Text: n.Text, When: whenIn(n.At, u), Read: n.Read,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 // rankRow is one method on the settings page with its 1-based rank.
@@ -54,6 +55,22 @@ func (s *Frontend) renderSettingsPage(w http.ResponseWriter, u models.User, pg a
 		StrengthLevel: pg.StrengthLevel,
 		Security:      sec,
 	})
+}
+
+// unitsSave stores the units the user reads and types in. The preset buttons set both at once.
+func (s *Frontend) unitsSave(w http.ResponseWriter, r *http.Request, u models.User) {
+	in := apiclient.Units{Weight: r.PostFormValue("weight_unit"), Height: r.PostFormValue("height_unit")}
+	switch r.PostFormValue("preset") {
+	case "metric":
+		in = apiclient.Units{Weight: string(units.Kilogram), Height: string(units.Centimetre)}
+	case "us":
+		in = apiclient.Units{Weight: string(units.Pound), Height: string(units.FootInch)}
+	}
+	if err := s.api.SaveUnits(r.Context(), u.ID, in); err != nil {
+		s.settingsError(w, r, u, err)
+		return
+	}
+	settingsRedirect(w, r, u.ID, "Units saved.")
 }
 
 func (s *Frontend) settingsSave(w http.ResponseWriter, r *http.Request, u models.User) {

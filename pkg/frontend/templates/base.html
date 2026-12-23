@@ -145,6 +145,14 @@
 </section>
 {{end}}
 
+{{define "measureinputs"}}<input type="hidden" name="units" value="{{.Units}}">
+    <div class="grid">
+      {{range .Fields}}{{if eq .Unit "st"}}<label>{{.Label}} (st)
+        <input type="text" inputmode="numeric" name="weight_st"></label><label>{{.Label}} (lb)
+        <input type="text" inputmode="decimal" name="weight_lb"></label>{{else}}<label>{{.Label}}{{if .Unit}} ({{.Unit}}){{end}}
+        <input type="text" inputmode="decimal" name="{{.Key}}"></label>{{end}}{{end}}
+    </div>{{end}}
+
 {{define "table"}}
 {{if .Rows}}
 <div class="scroll"><table>

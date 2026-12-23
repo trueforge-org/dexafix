@@ -68,10 +68,10 @@ func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u mode
 	}
 	for _, x := range p.Readings {
 		v.Readings = append(v.Readings, ownerReadingRow{ID: x.ID, When: whenIn(x.MeasuredAt, u), Name: names[x.UserID],
-			Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct), MovedFrom: x.MovedFrom, MovedFromName: names[x.MovedFrom]})
+			Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct), MovedFrom: x.MovedFrom, MovedFromName: names[x.MovedFrom]})
 	}
 	for _, x := range p.Unassigned {
-		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, When: whenIn(x.MeasuredAt, u), Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct)})
+		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, When: whenIn(x.MeasuredAt, u), Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct)})
 	}
 	s.render(w, "devices_owner.html", http.StatusOK, pageData{
 		Title: u.DisplayName() + " · " + p.Label, Tab: "scales", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), OwnerScale: v,

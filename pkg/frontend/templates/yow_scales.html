@@ -59,8 +59,9 @@
   <h3>People on this scale</h3>
   <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. Only an active member of the scale's household can have a slot.</p>
   <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
+    <input type="hidden" name="units" value="{{weightUnit $.User}}">
     <div class="scroll"><table>
-      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}<th scope="col">Weight (kg)</th></tr></thead>
+      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}<th scope="col">Weight ({{if eq (weightUnit $.User) "st"}}st, lb{{else}}{{weightUnit $.User}}{{end}})</th></tr></thead>
       <tbody>
       {{$bodies := .CanBodyType}}{{range .Slots}}<tr>
         <td><input type="text" name="slot_user" value="{{.Username}}" aria-label="User name" maxlength="64"></td>
@@ -68,7 +69,7 @@
         <td><input type="text" name="slot_short" value="{{.ShortName}}" maxlength="3" aria-label="Short name" class="narrow"></td>
         <td><input type="text" name="slot_screens" value="{{.Screens}}" aria-label="Screens" maxlength="64"></td>
         {{if $bodies}}<td><select name="slot_body_type" aria-label="Body type"><option value="">Not set</option><option value="standard"{{if eq .BodyType "standard"}} selected{{end}}>Standard</option><option value="athlete"{{if eq .BodyType "athlete"}} selected{{end}}>Athlete</option></select></td>{{end}}
-        <td><input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in kg" class="narrow"></td>
+        <td>{{template "slotweight" $.User}}</td>
       </tr>{{end}}
       <tr>
         <td><input type="text" name="slot_user" aria-label="User name of a new person" maxlength="64"></td>
@@ -76,7 +77,7 @@
         <td><input type="text" name="slot_short" maxlength="3" aria-label="Short name" class="narrow"></td>
         <td><input type="text" name="slot_screens" aria-label="Screens" maxlength="64"></td>
         {{if .CanBodyType}}<td><select name="slot_body_type" aria-label="Body type"><option value="">Not set</option><option value="standard">Standard</option><option value="athlete">Athlete</option></select></td>{{end}}
-        <td><input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in kg" class="narrow"></td>
+        <td>{{template "slotweight" $.User}}</td>
       </tr>
       </tbody>
     </table></div>
@@ -133,3 +134,4 @@
 {{end}}
 {{end}}
 {{end}}
+{{define "slotweight"}}{{if eq (weightUnit .) "st"}}<input type="text" name="slot_weight_st" inputmode="numeric" maxlength="3" aria-label="Reference weight, stones" class="narrow"> <input type="text" name="slot_weight_lb" inputmode="decimal" maxlength="8" aria-label="Reference weight, pounds" class="narrow">{{else}}<input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in {{weightUnit .}}" class="narrow">{{end}}{{end}}

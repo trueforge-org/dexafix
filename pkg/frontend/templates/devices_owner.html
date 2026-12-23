@@ -35,7 +35,7 @@
     <p class="help">Check the readings below. Confirm with your password (leave it empty if you sign in without one). Moving back a reading needs it too. Times are in {{$.Timezone}}.</p>
     <div class="form-actions"><button type="submit">Move checked readings</button></div>
     <div class="scroll"><table>
-      <thead><tr><th scope="col"><span class="sr-only">Select</span></th><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Moved from</th></tr></thead>
+      <thead><tr><th scope="col"><span class="sr-only">Select</span></th><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Moved from</th></tr></thead>
       <tbody>{{range .Readings}}<tr>
         <td><input type="checkbox" name="reading" value="{{.ID}}" aria-label="Select the reading of {{.When}}"></td>
         <td>{{.When}}</td><td>{{.Name}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
@@ -53,7 +53,7 @@
 {{if or .Unassigned .Waiting.Paged}}<section class="card flush" id="unassigned">
   <div class="card-head"><h2>Unassigned weigh-ins</h2></div>
   <div class="scroll"><table>
-    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Assign to</th></tr></thead>
+    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Assign to</th></tr></thead>
     <tbody>{{range .Unassigned}}<tr>
       <td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
       <td><form method="post" action="{{$base}}/assign/{{.ID}}" class="form-actions">

@@ -5,9 +5,11 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 type estCell struct {
@@ -98,7 +100,7 @@ func (s *Frontend) uncertaintySave(w http.ResponseWriter, r *http.Request, u mod
 // So each scale's bias against DEXA is given in points of that share (which is the opposite of body fat
 // %), and, when the newest weight is known, in kilograms at that weight. The first line is the lead,
 // the others one scale each.
-func smootherLines(sm *estimate.SmootherFit, weight *float64) []string {
+func smootherLines(sm *estimate.SmootherFit, weight *float64, w units.Weight) []string {
 	lines := []string{fmt.Sprintf("The Kalman smoother (%d scans, %d fitting rounds) makes the estimates; the factors are shown for information and are not used. It estimates your fat-free mass as a share of your weight; fat mass, body fat %% and lean mass are calculated from it. Each scale has a bias against DEXA of its own:", sm.Scans, sm.Iterations)}
 	for _, g := range sm.Groups {
 		// A bias in the fat-free share is the opposite of a bias in fat mass and body fat %.
@@ -109,9 +111,10 @@ func smootherLines(sm *estimate.SmootherFit, weight *float64) []string {
 		points, spread := math.Abs(g.Bias)*100, g.BiasSD*100
 		in, noise := "", ""
 		if weight != nil && *weight > 0 {
-			kg := math.Abs(g.Bias) * *weight
-			in = fmt.Sprintf(": fat-free mass %.1f ± %.1f kg %s at %.1f kg, so fat mass %.1f kg and body fat %.1f points %s", kg, g.BiasSD**weight, dir, *weight, kg, points, opp)
-			noise = fmt.Sprintf(" (%.1f kg)", g.Noise**weight)
+			mass, unit := w.FromKg(math.Abs(g.Bias)**weight), w.Mass()
+			at := strings.TrimSpace(w.Body(*weight, 1) + " " + w.BodyUnit())
+			in = fmt.Sprintf(": fat-free mass %.1f ± %.1f %s %s at %s, so fat mass %.1f %s and body fat %.1f points %s", mass, w.FromKg(g.BiasSD**weight), unit, dir, at, mass, unit, points, opp)
+			noise = fmt.Sprintf(" (%.1f %s)", w.FromKg(g.Noise**weight), unit)
 		}
 		lines = append(lines, fmt.Sprintf("%s reads the fat-free share of the weight %.1f ± %.1f points %s than DEXA%s, and one reading varies by about %.1f points%s from day to day.",
 			groupLabel(g.Method, g.AthleteMode), points, spread, dir, in, g.Noise*100, noise))
@@ -145,14 +148,15 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 		return
 	}
 	res := pg.Result
-	visible := daysInRange(res.Days, window.Days)
+	weights := weightUnit(u)
+	visible := daysIn(daysInRange(res.Days, window.Days), weights)
 	hidden := make(map[string]bool, len(u.HiddenColumns))
 	for _, key := range u.HiddenColumns {
 		hidden[key] = true
 	}
 	var shown []estimate.Field
 	columns := make([]estColumn, 0, len(estimate.Fields))
-	for _, f := range estimate.Fields {
+	for _, f := range estimateFields(weights) {
 		columns = append(columns, estColumn{Key: f.Key, Label: f.Label, Visible: !hidden[f.Key]})
 		if !hidden[f.Key] {
 			shown = append(shown, f)
@@ -167,18 +171,22 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 				er.Cells = append(er.Cells, estCell{Text: "–"})
 				continue
 			}
-			c := estCell{Text: fmt.Sprintf("%.2f", v.V), Title: string(v.Origin)}
+			text := cellText(f.Key, weights)
+			c := estCell{Text: text.write(v.V), Title: string(v.Origin)}
 			if v.Method != "" {
 				c.Title += " · " + groupLabel(v.Method, v.AthleteMode)
 			}
 			if v.Raw != nil {
-				c.Title += fmt.Sprintf(" · raw %.2f", *v.Raw)
+				c.Title += " · raw " + text.write(*v.Raw)
 			}
 			if v.SD != nil {
 				c.Title += fmt.Sprintf(" · ± %.2f", *v.SD)
+				if f.Key == weightKey && weights.Mass() == units.Pound {
+					c.Title += " " + string(units.Pound)
+				}
 			}
 			if v.Scan != nil {
-				c.Title += fmt.Sprintf(" · the scan said %.2f", *v.Scan)
+				c.Title += " · the scan said " + text.write(*v.Scan)
 			}
 			switch {
 			case v.Origin == estimate.OriginDexa:
@@ -209,7 +217,7 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 	data := pageData{
 		Title: u.DisplayName() + " · estimates", Tab: "estimates", User: &u,
 		EstFields: shown, EstColumns: columns, EstRows: rows, EstRange: window.Desc, EstRangeKey: window.Key, Cals: cals, Msg: msg,
-		Overview: buildOverviewWith(res, u.ID, u.ChartFields, r.URL.Query().Get("range"), uncertaintyView{Chart: !u.HideSDChart, Tiles: !u.HideSDTiles}),
+		Overview: buildOverviewWith(res, u.ID, u.ChartFields, r.URL.Query().Get("range"), uncertaintyView{Chart: !u.HideSDChart, Tiles: !u.HideSDTiles, Weight: weights}),
 	}
 	if res.Smoother != nil {
 		var weight *float64
@@ -218,7 +226,7 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 				weight = &w.V
 			}
 		}
-		data.Smoother = smootherLines(res.Smoother, weight)
+		data.Smoother = smootherLines(res.Smoother, weight, weights)
 	}
 	data.SLSend = pg.SLReady
 	data.Withings = pg.Withings

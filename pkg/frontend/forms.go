@@ -3,13 +3,12 @@ package frontend
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 // field describes one numeric form input / table column.
@@ -80,11 +79,16 @@ func dexaTargets(d *models.DexaScan) []**float64 {
 	return []**float64{&d.WeightKg, &d.FatRatioPct, &d.FatMassKg, &d.FatFreeMassKg, &d.LeanMassKg, &d.BoneMassKg, &d.VisceralFatMassKg, &d.BMDGCm2, &d.TScore, &d.ZScore, &d.AndroidFatPct, &d.GynoidFatPct, &d.AndroidFatMassKg, &d.GynoidFatMassKg}
 }
 
-func cells(targets []**float64) []string {
+// cells writes the values of a row of the scale or DEXA table, in the units the user reads.
+func cells(fields []field, targets []**float64, w units.Weight) []string {
 	out := make([]string, len(targets))
 	for i, t := range targets {
-		out[i] = "–"
-		if *t != nil {
+		switch {
+		case *t == nil:
+			out[i] = "–"
+		case fields[i].Unit == kgUnit:
+			out[i] = massText(fields[i].Key, **t, 2, w)
+		default:
 			out[i] = fmt.Sprintf("%.2f", **t)
 		}
 	}
@@ -93,21 +97,18 @@ func cells(targets []**float64) []string {
 
 var errNoValues = errors.New("Enter at least one measurement.")
 
-// parseMeasures fills targets from the form. Empty inputs stay nil; a decimal comma is accepted.
+// parseMeasures fills targets, in kg, from the form, whose "units" field says what was typed. Empty
+// inputs stay nil; a decimal comma is accepted.
 func parseMeasures(r *http.Request, fields []field, targets []**float64) error {
 	any := false
+	w := parseUnits(r)
 	for i, f := range fields {
-		raw := strings.TrimSpace(strings.ReplaceAll(r.PostFormValue(f.Key), ",", "."))
-		if raw == "" {
-			*targets[i] = nil
-			continue
+		v, err := typedMass(r, f, w)
+		if err != nil {
+			return err
 		}
-		v, err := strconv.ParseFloat(raw, 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < -1000 || v > 10000 {
-			return fmt.Errorf("%s is not a valid number.", f.Label)
-		}
-		*targets[i] = &v
-		any = true
+		*targets[i] = v
+		any = any || v != nil
 	}
 	if !any {
 		return errNoValues

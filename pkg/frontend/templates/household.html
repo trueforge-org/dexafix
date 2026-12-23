@@ -96,7 +96,7 @@
   <div class="card-head"><h2>Unassigned weigh-ins {{help "household-weigh-ins"}}</h2></div>
   {{range .Unread}}<p class="notice" role="alert">The weigh-ins of {{.}} could not be read. Try again later.</p>{{end}}
   {{if .Waiting}}{{$members := .Members}}<div class="scroll"><table>
-    <thead><tr><th scope="col">Scale</th><th scope="col">Date</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Why</th><th scope="col">Assign to</th></tr></thead>
+    <thead><tr><th scope="col">Scale</th><th scope="col">Date</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Why</th><th scope="col">Assign to</th></tr></thead>
     <tbody>{{range .Waiting}}<tr>
       <td>{{.Scale}}</td><td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td><td>{{.Why}}</td>
       <td><form method="post" action="{{$base}}/devices/{{.DeviceID}}/assign/{{.ID}}" class="form-actions">

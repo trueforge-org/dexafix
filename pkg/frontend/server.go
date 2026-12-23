@@ -17,6 +17,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 //go:embed templates static
@@ -72,6 +73,7 @@ func (s *Frontend) Handler() http.Handler {
 		s.settingsPage(w, r, u, "", flashParam(r), http.StatusOK)
 	}))
 	mux.HandleFunc("POST /u/{id}/settings", s.user(s.settingsSave))
+	mux.HandleFunc("POST /u/{id}/units", s.user(s.unitsSave))
 	mux.HandleFunc("POST /u/{id}/withings/auto", s.user(s.withingsAuto))
 	mux.HandleFunc("POST /u/{id}/withings/verbose", s.user(s.withingsVerbose))
 	mux.HandleFunc("GET /u/{id}/withings-details", s.user(s.withingsDetailsPage))
@@ -133,6 +135,8 @@ type pageData struct {
 	Error  string
 	Fields []field
 	Rows   []row
+	// Units are those of the weight inputs of the scale or DEXA form.
+	Units units.Weight
 	// Details are the rows of the Withings details page.
 	Details []detailRow
 	// Sections are the lists of the Heart and General pages.

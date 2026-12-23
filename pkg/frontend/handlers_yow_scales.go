@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 // Admin -> Scales: the scales that run YOW firmware, enrolled by pasting a record, with the people
@@ -172,6 +174,10 @@ const maxSlotRows = 16
 func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 	users, ids, shorts, screens, weights := r.PostForm["slot_user"], r.PostForm["slot_id"], r.PostForm["slot_short"], r.PostForm["slot_screens"], r.PostForm["slot_weight"]
 	bodies := r.PostForm["slot_body_type"] // only on a scale that uses body types
+	var pounds []string
+	if parseUnits(r) == units.Stone {
+		weights, pounds = r.PostForm["slot_weight_st"], r.PostForm["slot_weight_lb"]
+	}
 	at := func(l []string, i int) string {
 		if i < len(l) {
 			return strings.TrimSpace(l[i])
@@ -190,16 +196,42 @@ func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 				return nil, "A slot number is a whole number."
 			}
 		}
-		kg := 0.0
-		if v := at(weights, i); v != "" {
-			var err error
-			if kg, err = strconv.ParseFloat(strings.ReplaceAll(v, ",", "."), 64); err != nil || !(kg >= 2 && kg <= 500) {
-				return nil, "A reference weight is between 2 and 500 kg."
-			}
+		kg, msg := referenceKg(parseUnits(r), at(weights, i), at(pounds, i))
+		if msg != "" {
+			return nil, msg
 		}
 		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i), BodyType: at(bodies, i), ReferenceKg: kg})
 	}
 	return out, ""
+}
+
+// referenceKg reads the reference weight of a slot, typed in w, as kg: 0 when it is empty, and a
+// message for one that is not a weight a scale can have.
+func referenceKg(w units.Weight, value, pounds string) (float64, string) {
+	const lo, hi = 2.0, 500.0
+	var v *float64
+	var err error
+	if w == units.Stone {
+		v, err = stoneWeight(value, pounds, "Weight")
+	} else if v, err = typedNumber(value, "Weight"); v != nil {
+		kg := w.ToKg(*v)
+		v = &kg
+	}
+	if err == nil {
+		if v == nil {
+			return 0, ""
+		}
+		if *v >= lo && *v <= hi {
+			return *v, ""
+		}
+	}
+	// Rounded inwards, so that the limits as written are accepted.
+	say := func(kg float64) string { return strings.TrimSpace(w.Body(kg, 0) + " " + w.BodyUnit()) }
+	low, high := lo, hi
+	if w.Mass() == units.Pound {
+		low, high = w.ToKg(math.Ceil(w.FromKg(lo)*10)/10), w.ToKg(math.Floor(w.FromKg(hi)*10)/10)
+	}
+	return 0, "A reference weight is between " + say(low) + " and " + say(high) + "."
 }
 
 func (s *Frontend) adminScaleSlots(w http.ResponseWriter, r *http.Request, _ models.User) {

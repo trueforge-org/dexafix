@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 func fp(v float64) *float64 { return &v }
@@ -136,7 +137,7 @@ func TestTheSmootherCardWordsTheBiasOfEachScale(t *testing.T) {
 		{Method: "scale", Bias: 0.027, BiasSD: 0.004, Noise: 0.0045},
 		{Method: "scale", AthleteMode: true, Bias: -0.01, BiasSD: 0.006, Noise: 0.005},
 	}}
-	lines := smootherLines(fit, nil)
+	lines := smootherLines(fit, nil, units.Kilogram)
 	if len(lines) != 3 || !strings.Contains(lines[0], "2 scans, 9 fitting rounds") || !strings.Contains(lines[0], "fat-free mass as a share of your weight") {
 		t.Fatalf("lines: %q", lines)
 	}
@@ -147,7 +148,7 @@ func TestTheSmootherCardWordsTheBiasOfEachScale(t *testing.T) {
 		t.Errorf("athlete scale: %q", lines[2])
 	}
 	w := 80.0
-	lines = smootherLines(fit, &w)
+	lines = smootherLines(fit, &w, units.Kilogram)
 	if !strings.Contains(lines[1], "higher than DEXA: fat-free mass 2.2 ± 0.3 kg higher at 80.0 kg, so fat mass 2.2 kg and body fat 2.7 points lower, and one reading varies by about 0.4 points (0.4 kg) from day to day") {
 		t.Errorf("a scale that reads the share high reads fat mass and body fat low: %q", lines[1])
 	}
@@ -155,7 +156,7 @@ func TestTheSmootherCardWordsTheBiasOfEachScale(t *testing.T) {
 		t.Errorf("athlete scale in kilograms: %q", lines[2])
 	}
 	zero := 0.0
-	if got := smootherLines(fit, &zero); strings.Contains(got[1], " kg") {
+	if got := smootherLines(fit, &zero, units.Kilogram); strings.Contains(got[1], " kg") {
 		t.Errorf("a weight of zero is no weight: %q", got[1])
 	}
 }

@@ -20,7 +20,7 @@
   <div class="card-head"><h2>Weigh-ins to claim</h2></div>
   <p class="help">The scale could not tell who stood on it. Times are in {{$.Timezone}}.</p>
   <div class="scroll"><table>
-    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Unassigned}}<tr>
       <td>{{.When}}</td><td>{{.Label}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
       <td><form method="post" action="/u/{{$uid}}/scale-weighins/{{.ID}}" class="form-actions">
@@ -35,7 +35,7 @@
   <div class="card-head"><h2>Readings moved to you</h2></div>
   <p class="help">Someone else gave you these. If one is not yours, send it back: it becomes unassigned again.</p>
   <div class="scroll"><table>
-    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>kg</small></th><th scope="col">Moved by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Moved by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Received}}<tr>
       <td>{{.When}}</td><td>{{.Label}}</td><td class="num">{{.Weight}}</td><td>{{.By}}</td>
       <td><form method="post" action="/u/{{$uid}}/scales/{{.DeviceID}}/readings/{{.ReadingID}}/reject"><button class="link" type="submit">Not me</button></form></td>

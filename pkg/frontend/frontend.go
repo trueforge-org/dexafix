@@ -100,6 +100,9 @@ func NewFrontend(api *apiclient.Client) (*Frontend, error) {
 	s.assetVer = staticVersions(static)
 	funcs := template.FuncMap{
 		"initial":    initial,
+		"weightUnit": weightUnit,
+		"heightUnit": heightUnit,
+		"heightForm": heightForm,
 		"help":       s.docs.help,
 		"docsURL":    s.docs.url,
 		"timezones":  func() []string { return timezones.Common },

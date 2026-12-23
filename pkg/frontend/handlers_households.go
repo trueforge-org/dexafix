@@ -141,7 +141,7 @@ func (s *Frontend) householdPage(w http.ResponseWriter, r *http.Request, u model
 		v.Unread, v.WaitingPager = p.Unread, pager{Paged: before != "", Next: p.Next}
 		for _, x := range p.Weighins {
 			v.Waiting = append(v.Waiting, householdWeighInRow{ID: x.ID, DeviceID: x.DeviceID, Scale: x.Label, When: whenIn(x.MeasuredAt, u),
-				Weight: optionalNumber(x.WeightKg), Fat: optionalNumber(x.FatRatioPct), Why: whyUnassigned(x.Reason)})
+				Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct), Why: whyUnassigned(x.Reason)})
 		}
 	}
 	s.render(w, "household.html", http.StatusOK, pageData{
