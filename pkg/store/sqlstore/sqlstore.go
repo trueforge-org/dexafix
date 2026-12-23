@@ -471,6 +471,22 @@ func (s *Store) UpdateUserUncertaintyDisplay(ctx context.Context, userID int64, 
 	return nil
 }
 
+// UpdateUserUnits stores the units the user reads and types weights and heights in; empty means
+// the default.
+func (s *Store) UpdateUserUnits(ctx context.Context, userID int64, weight, height string) error {
+	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("weight_unit = ?", weight).
+		Set("height_unit = ?", height).
+		Where("id = ?", userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // UpdateUserHiddenColumns stores which daily table columns the user has hidden.
 func (s *Store) UpdateUserHiddenColumns(ctx context.Context, userID int64, keys []string) error {
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).

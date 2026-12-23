@@ -324,6 +324,9 @@ type Store interface {
 	// UpdateUserUncertaintyDisplay stores whether the user sees the band around the graphs of the
 	// estimates chart and the ± on its tiles.
 	UpdateUserUncertaintyDisplay(ctx context.Context, userID int64, chart, tiles bool) error
+	// UpdateUserUnits stores the units the user reads and types weights and heights in; empty
+	// means the default (kg and cm).
+	UpdateUserUnits(ctx context.Context, userID int64, weight, height string) error
 
 	// GetIntegration returns the provider data (e.g. OAuth tokens) stored for a user, or ErrNotFound.
 	GetIntegration(ctx context.Context, userID int64, provider string) ([]byte, error)

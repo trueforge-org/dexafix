@@ -34,6 +34,8 @@ type userRow struct {
 	ChartFields              string    `bun:"chart_fields"`
 	HideSDChart              bool      `bun:"hide_sd_chart"`
 	HideSDTiles              bool      `bun:"hide_sd_tiles"`
+	WeightUnit               string    `bun:"weight_unit"`
+	HeightUnit               string    `bun:"height_unit"`
 	StrengthLevelAuto        bool      `bun:"strengthlevel_auto"`
 	StrengthLevelBulk        bool      `bun:"strengthlevel_bulk"`
 	WithingsAutoAllowed      bool      `bun:"withings_auto_allowed"`
@@ -90,6 +92,8 @@ func (r *userRow) toModel() models.User {
 		ChartFields:              charts,
 		HideSDChart:              r.HideSDChart,
 		HideSDTiles:              r.HideSDTiles,
+		WeightUnit:               r.WeightUnit,
+		HeightUnit:               r.HeightUnit,
 		StrengthLevelAuto:        r.StrengthLevelAuto,
 		StrengthLevelBulk:        r.StrengthLevelBulk,
 		WithingsAutoAllowed:      r.WithingsAutoAllowed,

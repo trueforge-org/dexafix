@@ -229,6 +229,9 @@ func faultOps() []faultOp {
 		{"UpdateUserUncertaintyDisplay", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserUncertaintyDisplay(c, f.user, false, true)
 		}},
+		{"UpdateUserUnits", func(c context.Context, s *Store, f faultData) error {
+			return s.UpdateUserUnits(c, f.user, "st", "ft")
+		}},
 		{"GetIntegration", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.GetIntegration(c, f.user, "withings"))
 		}},

@@ -245,6 +245,9 @@ type User struct {
 	// smoother gives): the band around the graphs and the ± on the tiles. Both are shown until the
 	// user hides them.
 	HideSDChart, HideSDTiles bool `json:"-"`
+	// WeightUnit and HeightUnit are the units the user reads and types in (see pkg/shared/units);
+	// empty means kg and cm. Stored values are always in kg and cm.
+	WeightUnit, HeightUnit string `json:"-"`
 	// StrengthLevelAuto is set by an administrator. It lets the user store their Strength Level
 	// login and sync body readings to it automatically.
 	StrengthLevelAuto bool `json:"-"`
