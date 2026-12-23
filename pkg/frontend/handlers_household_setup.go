@@ -40,7 +40,7 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 	}
 	v := &scaleSetupView{TimeZone: u.Timezone, HouseholdID: h.ID, HouseholdName: h.Name,
 		Back: householdPath(u.ID, hid), Verify: householdVerifyPath(u.ID, hid, true)}
-	st, err := s.api.BridgeStatus(r.Context())
+	st, err := s.api.BridgeStatus(r.Context(), h.ID)
 	switch {
 	case apiclient.IsCode(err, apiclient.CodeNotFound): // no YOW support: the api has no such route
 	case err != nil:

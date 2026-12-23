@@ -3,6 +3,7 @@ package yowstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -338,6 +339,43 @@ func TestBridgesCredentialsAndTheRunLease(t *testing.T) {
 	}
 }
 
+// A user keeps a pairing for each household, no household included: inviting, pairing and the live
+// check of one leave the others alone.
+func TestAUserHasOnePairingForEachHousehold(t *testing.T) {
+	_, y := open(t)
+	bridge := func(id string, household int64) Bridge {
+		return Bridge{HelperID: id, CredentialHash: "c" + id, UserID: 1, HouseholdID: household, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}
+	}
+	for _, household := range []int64{0, 3, 4} {
+		if err := y.CreateInvitation(ctx, Invitation{TokenHash: fmt.Sprintf("t%d", household), UserID: 1, HouseholdID: household, ExpiresAt: t0.Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.PairBridge(ctx, bridge(fmt.Sprintf("h%d", household), household), t0); err != nil {
+			t.Fatal(err)
+		}
+		if err := y.AcquireRun(ctx, fmt.Sprintf("h%d", household), "run", t0, t0.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, household := range []int64{0, 3, 4} {
+		if got, err := y.BridgeOfUser(ctx, 1, household, t0); err != nil || got.HelperID != fmt.Sprintf("h%d", household) || !got.Connected(t0) {
+			t.Fatal(household, got, err)
+		}
+		if _, err := y.ConsumeInvitation(ctx, fmt.Sprintf("t%d", household), t0); err != nil {
+			t.Fatal(household, err)
+		}
+	}
+	if err := y.PairBridge(ctx, bridge("again", 3), t0); !errors.Is(err, ErrLive) {
+		t.Fatal(err)
+	}
+	if err := y.CreateBridge(ctx, bridge("x", 4)); err == nil {
+		t.Fatal("a second pairing of one household was stored")
+	}
+	if _, err := y.BridgeOfUser(ctx, 1, 5, t0); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
 func TestANewInvitationEndsOnlyTheEarlierOnesOfTheSameUser(t *testing.T) {
 	_, y := open(t)
 	for user, token := range []string{"a1", "b1"} {
@@ -375,7 +413,7 @@ func TestPairingReplacesOnlyTheUsersOwnBridgeUnlessItIsLive(t *testing.T) {
 	if err := y.PairBridge(ctx, bridge("a2", 1), t0); !errors.Is(err, ErrLive) {
 		t.Fatal("replaced a connected bridge:", err)
 	}
-	if got, err := y.BridgeOfUser(ctx, 1, t0); err != nil || got.HelperID != "a" || !got.Connected(t0) || got.HouseholdID != 3 || !got.CreatedAt.Equal(t0) {
+	if got, err := y.BridgeOfUser(ctx, 1, 3, t0); err != nil || got.HelperID != "a" || !got.Connected(t0) || got.HouseholdID != 3 || !got.CreatedAt.Equal(t0) {
 		t.Fatal(got, err)
 	}
 	// Another user's live bridge is no hindrance; an expired lease is none either.
@@ -386,7 +424,7 @@ func TestPairingReplacesOnlyTheUsersOwnBridgeUnlessItIsLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	for user, want := range map[int64]string{1: "a2", 2: "b2"} {
-		if got, err := y.BridgeOfUser(ctx, user, t0); err != nil || got.HelperID != want {
+		if got, err := y.BridgeOfUser(ctx, user, 3, t0); err != nil || got.HelperID != want {
 			t.Fatal(user, got, err)
 		}
 	}
@@ -394,7 +432,7 @@ func TestPairingReplacesOnlyTheUsersOwnBridgeUnlessItIsLive(t *testing.T) {
 		t.Fatal("the replaced pairing still works:", err)
 	}
 	for user, now := range map[int64]time.Time{1: later, 3: t0} {
-		if _, err := y.BridgeOfUser(ctx, user, now); !errors.Is(err, ErrNotFound) {
+		if _, err := y.BridgeOfUser(ctx, user, 3, now); !errors.Is(err, ErrNotFound) {
 			t.Fatal(user, err)
 		}
 	}
@@ -402,7 +440,7 @@ func TestPairingReplacesOnlyTheUsersOwnBridgeUnlessItIsLive(t *testing.T) {
 	if err := y.PairBridge(ctx, bridge("b2", 1), t0); err == nil {
 		t.Fatal("a helper id was used twice")
 	}
-	if got, err := y.BridgeOfUser(ctx, 1, t0); err != nil || got.HelperID != "a2" {
+	if got, err := y.BridgeOfUser(ctx, 1, 3, t0); err != nil || got.HelperID != "a2" {
 		t.Fatal(got, err)
 	}
 }

@@ -40,7 +40,7 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_bridges", "bridge by credential", func(y *SQL) error { _, err := y.BridgeByCredential(ctx, "c", t0); return err }},
 		{"yow_bridges", "list bridges", func(y *SQL) error { _, err := y.ListBridges(ctx); return err }},
 		{"yow_bridges", "pair", func(y *SQL) error { return y.PairBridge(ctx, Bridge{HelperID: "z"}, t0) }},
-		{"yow_bridges", "bridge of user", func(y *SQL) error { _, err := y.BridgeOfUser(ctx, 0, t0); return err }},
+		{"yow_bridges", "bridge of user", func(y *SQL) error { _, err := y.BridgeOfUser(ctx, 0, 0, t0); return err }},
 		{"yow_firmware", "put", func(y *SQL) error { return y.PutFirmware(ctx, image(1, 4)) }},
 		{"yow_firmware", "get", func(y *SQL) error { _, err := y.Firmware(ctx, "x"); return err }},
 		{"yow_firmware", "list", func(y *SQL) error { _, err := y.ListFirmware(ctx); return err }},

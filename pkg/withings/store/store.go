@@ -220,13 +220,14 @@ type Registry interface {
 	// ConsumeInvitation uses an invitation once: ErrNotFound when unknown, used or expired.
 	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
-	// CreateBridge adds a bridge; a user has one that is not revoked.
+	// CreateBridge adds a bridge; a user has one that is not revoked for each household.
 	CreateBridge(ctx context.Context, b Bridge) error
-	// PairBridge revokes the user's earlier pairing and adds b, in one transaction: ErrLive while
+	// PairBridge revokes the user's earlier pairing for b's household and adds b, in one transaction: ErrLive while
 	// the earlier one is connected.
 	PairBridge(ctx context.Context, b Bridge, now time.Time) error
-	// BridgeOfUser finds the user's pairing that is neither revoked nor expired.
-	BridgeOfUser(ctx context.Context, userID int64, now time.Time) (Bridge, error)
+	// BridgeOfUser finds the user's pairing for a household (0: none) that is neither revoked nor
+	// expired.
+	BridgeOfUser(ctx context.Context, userID, householdID int64, now time.Time) (Bridge, error)
 	// BridgeByCredential finds a bridge that is neither revoked nor expired.
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (Bridge, error)
 	ListBridges(ctx context.Context) ([]Bridge, error)

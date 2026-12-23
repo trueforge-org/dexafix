@@ -328,7 +328,7 @@ Before you start:
 
 Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, **Cancel** and, when the bridge says a failure can be retried, **Try again**.
 
-1. **Pair the bridge.** Choose the household the scales are for (or none), enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. A new pairing ends your own earlier one and nobody else's. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
+1. **Pair the bridge.** Choose the household the scales are for (or none), enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
 2. **Find and connect.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), **Scan**, then **Connect** on the scale in the list.
 3. **Check the scale.** The page probes it and shows the model, address and firmware. **Read configuration** shows the server and Wi-Fi network the scale has, where its firmware can tell.
 4. **Firmware.** **Generate firmware** lets the bridge build it, or choose your own image file, enter your password and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose **Install firmware**.
@@ -344,7 +344,11 @@ Every step needs the one before it. A button stays off while the bridge or the s
 
 ### Bridges of household owners {#yow-owner-bridges}
 
-The server lets every owner of a household pair a bridge of their own, and several can be paired at the same time. Each person sees only their own bridge. An owner who is not an administrator:
+The server lets every owner of a household pair a bridge of their own for that household, and several can be paired at the same time. A person who owns several households keeps one for each, all connected at once. Each person sees only their own bridges.
+
+One running copy of YOW's bridge pairs once. For a second household, start a second copy with its own `--state-dir`. That has not been tried with YOW's bridge.
+
+On one api process a person has at most 4 bridge connections (2 for one pairing, so that it can reconnect) and 8 open wizard pages (4 for one household), and 10 invitations a day over all households. An owner who is not an administrator:
 
 - enrols scales into the household of their pairing only, at most 5 new scales and 20 attempts a day. A scale of another household, or one without a household, is refused, and the owners of the other household get a notice (at most one a day);
 - may only install a patched release that DexaFix knows, and only set the public origin as the scale's server. They cannot flash an unknown image, upload an image or reveal the secret;

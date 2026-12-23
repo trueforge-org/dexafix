@@ -15,9 +15,9 @@
   // what an owner may not do, whatever the page shows.
   var admin = root.getAttribute("data-admin") === "true";
   var household = Number(root.getAttribute("data-household")) || 0;
+  var of = "?household=" + household;
   var originTransport = $("server-transport").value;
   var HTTP_ONLY = { WBS02: true, WBS03: true };
-  var paired = null; // the household of the pairing, null while there is none
   var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
   var NAMES = { WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
 
@@ -42,11 +42,12 @@
     if (value !== null) { $("progress").value = value; }
   }
 
-  // request calls a route of the wizard. A 429 means the request was not taken (the page's own
-  // limit or the bridge's), so a command without a password is sent again, a few times.
+  // request calls a route of the wizard, for the bridge of the page's household. A 429 means the
+  // request was not taken (the page's own limit or the bridge's), so a command without a password is
+  // sent again, a few times.
   async function request(path, data) {
     for (var attempt = 0; ; attempt++) {
-      var response = await fetch(base + path, data === undefined ? { headers: { Accept: "application/json" } } : {
+      var response = await fetch(base + path + of, data === undefined ? { headers: { Accept: "application/json" } } : {
         method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(data),
       });
       if (response.status === 429 && data && data.current === undefined && attempt < 20) {
@@ -176,9 +177,7 @@
     $("set-server").disabled = !idle || !supported || !caps.serverWrite || !!refusal || !$("server-host").value;
     $("connect-wifi").disabled = !idle || !supported || !caps.wifiWrite;
     $("set-time").disabled = !idle || !supported || caps.setTime === false;
-    // An owner's scales land in the household of the pairing, which must be that of the page.
-    var elsewhere = !admin && paired !== null && paired !== household;
-    $("enroll").disabled = !idle || !supported || caps.enrollment === false || elsewhere;
+    $("enroll").disabled = !idle || !supported || caps.enrollment === false;
     $("complete").disabled = !idle || !supported || !caps.completeSetup;
 
     var transports = caps.serverTransports;
@@ -325,7 +324,7 @@
   }
 
   function open() {
-    socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + base + "ui-socket");
+    socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + base + "ui-socket" + of);
     socket.onmessage = function (event) {
       var data;
       try { data = JSON.parse(event.data); } catch (e) { return; }
@@ -349,29 +348,21 @@
     try {
       var s = await request("status");
       helperId = s.helperId || "";
-      paired = helperId ? s.householdId || 0 : null;
-      showHousehold();
       var time = function (t) { return new Date(t * 1000).toLocaleString(); };
-      $("bridge-detail").textContent = helperId ? "Paired. " + (s.lastPing ? "Last heard " + time(s.lastPing) + ". " : "") +
-        (s.expiresAt ? "The pairing ends " + time(s.expiresAt) + "." : "") : "No bridge is paired.";
+      $("bridge-detail").textContent = (helperId ? "Paired. " + (s.lastPing ? "Last heard " + time(s.lastPing) + ". " : "") +
+        (s.expiresAt ? "The pairing ends " + time(s.expiresAt) + "." : "") : "No bridge is paired.") + others(s.paired);
       update();
     } catch (error) {
       $("bridge-detail").textContent = error.message;
     }
   }
 
-  // showHousehold says where the scales that are added with this pairing go.
-  function showHousehold() {
-    var note = $("bridge-household"), text = "";
-    if (paired !== null && admin) {
-      var option = $("invite-household").querySelector('option[value="' + paired + '"]');
-      text = paired ? "Scales added with this pairing go to " + (option ? option.textContent : "a household") + "." : "Scales added with this pairing go to no household.";
-      text += " Make a new invitation to change that.";
-    } else if (paired !== null && paired !== household) {
-      text = "The bridge is paired for another household. Make a new invitation to add scales to this one.";
-    }
-    note.textContent = text;
-    note.hidden = !text;
+  // others names the other households the person has a bridge paired for.
+  function others(list) {
+    var names = (list || []).filter(function (p) { return (p.householdId || 0) !== household; }).map(function (p) {
+      return (p.householdId ? p.household || "a household" : "no household") + (p.connected ? " (connected)" : "");
+    });
+    return names.length ? " You also have a bridge paired for: " + names.join(", ") + "." : "";
   }
 
   async function probe() {
@@ -421,13 +412,19 @@
   submit("invite-form", function () {
     var current = take("invite-password");
     action("Making an invitation.", async function () {
-      var invitation = await request("invitations", { household_id: admin ? Number($("invite-household").value) : household, current: current });
+      var invitation = await request("invitations", { household_id: household, current: current });
       current = "";
       $("invitation-text").value = JSON.stringify(invitation);
       $("invitation").hidden = false;
       return "Paste the invitation into the bridge.";
     });
   });
+  // An administrator's wizard is about one household at a time: choosing another opens its own.
+  if (admin) {
+    $("invite-household").addEventListener("change", function () {
+      location.assign(location.pathname + "?household=" + encodeURIComponent($("invite-household").value));
+    });
+  }
   $("copy").addEventListener("click", function () {
     var fallback = function () {
       $("invitation-text").select();

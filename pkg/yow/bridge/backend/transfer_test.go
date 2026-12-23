@@ -211,7 +211,7 @@ func (f *flow) idle() {
 	wait(f.t, func() bool {
 		f.r.b.mu.Lock()
 		defer f.r.b.mu.Unlock()
-		l := f.r.b.userLine(admin.UserID)
+		l := f.r.b.lineOf(admin.holder())
 		return l == nil || l.transfer == nil
 	})
 }
@@ -549,8 +549,8 @@ func TestATransferThatCannotBeQueuedEnds(t *testing.T) {
 	r := newRig(t, patient)
 	s := &shelf{pin: pinOf(testImage, 103), image: testImage, on: true}
 	r.b.cfg.Firmware = s
-	h := &helperConn{out: make(chan []byte), line: newLine("h", admin.UserID, 0), ctx: context.Background()}
-	if err := r.b.dispatch(h, admin, command(t, clientPrefix(admin.UserID)+"x", "g", "firmware.generate", `{"model":"WBS13"}`)); err != nil {
+	h := &helperConn{out: make(chan []byte), line: newLine("h", admin.holder()), ctx: context.Background()}
+	if err := r.b.dispatch(h, admin, command(t, clientPrefix(admin.holder())+"x", "g", "firmware.generate", `{"model":"WBS13"}`)); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, func() bool {
@@ -563,7 +563,7 @@ func TestATransferThatCannotBeQueuedEnds(t *testing.T) {
 	}
 	// A broker that stops starts none.
 	r.b.Close()
-	if err := r.b.dispatch(h, admin, command(t, clientPrefix(admin.UserID)+"x", "g2", "firmware.generate", `{"model":"WBS13"}`)); !errors.Is(err, ErrSlowBridge) {
+	if err := r.b.dispatch(h, admin, command(t, clientPrefix(admin.holder())+"x", "g2", "firmware.generate", `{"model":"WBS13"}`)); !errors.Is(err, ErrSlowBridge) {
 		t.Fatal(err)
 	}
 }
@@ -610,7 +610,7 @@ func TestTheSimulatorTakesAndGivesAnImage(t *testing.T) {
 		done := make(chan struct{})
 		go func() { defer close(done); _ = sock.Serve(ctx) }()
 		f := &flow{t: t, r: r, shelf: s}
-		wait(t, func() bool { return r.b.localHelper(admin.UserID) != nil })
+		wait(t, func() bool { return r.b.localHelper(admin.holder()) != nil })
 		f.panel, f.client = r.panel()
 		f.generate()
 		last := f.end("g")
@@ -633,7 +633,7 @@ func TestATransferThatIsOverAsksNothing(t *testing.T) {
 	r := newRig(t, Timings{Busy: time.Hour})
 	over, cancel := context.WithCancel(context.Background())
 	cancel()
-	h := &helperConn{out: make(chan []byte, 1), line: newLine("h", admin.UserID, 0)}
+	h := &helperConn{out: make(chan []byte, 1), line: newLine("h", admin.holder())}
 	tr := &transfer{h: h, ctx: over}
 	if _, err := r.b.ask(tr, bridgeproto.CmdArtifactRead, nil); !errors.Is(err, context.Canceled) || len(h.out) != 0 {
 		t.Fatal(err)
@@ -720,7 +720,7 @@ func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
 	} {
 		t.Run(code, func(t *testing.T) {
 			f := newFlow(t, patient, true)
-			h := f.r.b.localHelper(admin.UserID)
+			h := f.r.b.localHelper(admin.holder())
 			g := command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`)
 			f.r.b.mu.Lock()
 			f.r.b.startTransfer(h, g, func(tr *transfer) {

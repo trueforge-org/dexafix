@@ -195,9 +195,10 @@ def capture(worker_secret):
 class Panel:
     """The wizard of the set-up page: commands over HTTP, events on the socket."""
 
-    def __init__(self, person):
+    def __init__(self, person, household):
+        self.of = f"?household={household}"
         self.person, self.snapshot, self.connected, self.client = person, {}, False, ""
-        self.socket = connect(WEB.replace("http:", "ws:") + "/bridge/ui-socket", origin=WEB,
+        self.socket = connect(WEB.replace("http:", "ws:") + "/bridge/ui-socket" + self.of, origin=WEB,
                               additional_headers={"Cookie": person.cookies()}, open_timeout=20, max_size=1 << 20)
         self.until(lambda m: self.connected, "the bridge to connect")
 
@@ -222,7 +223,7 @@ class Panel:
                 "connectionGeneration": self.snapshot.get("connectionGeneration")}
         if current is not None:
             body["current"] = current
-        self.person.api("/bridge/commands", body)
+        self.person.api("/bridge/commands" + self.of, body)
         reply = self.until(lambda m: m.get("id") == ident and m["kind"] in ("result", "error"), name, timeout)
         check(reply["kind"] == "result", f"{name}: {reply.get('error')}")
         print(f"    {name}: ok", flush=True)
@@ -230,7 +231,7 @@ class Panel:
 
 
 def wizard(owner, household):
-    panel = Panel(owner)
+    panel = Panel(owner, household)
     check(panel.command("bridge.describe")["simulated"], "the bridge is not the simulated one")
     scan = panel.command("device.scan.start", {"model": "WBS13", "durationSeconds": 1})
     device = scan["candidates"][0]["deviceId"]
@@ -358,7 +359,7 @@ def run(args, stack):
                          env={"HOME": str(stack.state), "PYTHONPATH": str(args.yow / "bridge/src")})
     bridge.stdin.write((json.dumps(invitation) + "\n").encode())
     bridge.stdin.close()
-    wait_for("the bridge to pair", lambda: owner.api("/bridge/status").get("connected") or check(bridge.poll() is None, "the bridge stopped"))
+    wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped"))
 
     step("the set-up wizard with the simulated scale")
     wizard(owner, household)
@@ -369,7 +370,7 @@ def run(args, stack):
     weigh_in("020000000013", "0123456789abcdef", "owner", 81400)
     check("81.4" in owner.get(f"/u/{owner.id}/scale"), "the reading is not on the owner's page")
 
-    owner.api("/bridge/revoke", {})
+    owner.api(f"/bridge/revoke?household={household}", {})
     check(bridge.wait(60) is not None, "the bridge did not stop after its pairing ended")
 
 

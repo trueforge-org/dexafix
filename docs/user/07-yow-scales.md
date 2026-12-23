@@ -109,7 +109,7 @@ An owner can set up a scale for their household: **Add a scale** on the househol
 
 The steps, in the order of the page:
 
-1. **Pair the bridge.** Enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. To set up a scale of another household, make a new invitation on that household's page. A pairing lasts 7 days; **End the pairing** ends it at once.
+1. **Pair the bridge.** Enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried with YOW's bridge). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once.
 2. **Find and connect** the scale. Put it in setup mode, choose its kind, **Scan**, then **Connect**.
 3. **Check the scale.** The page shows its model, address and firmware.
 4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH`, enter your password and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done.

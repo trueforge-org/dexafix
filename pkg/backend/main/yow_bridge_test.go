@@ -758,7 +758,7 @@ func TestCommandsAreCheckedAndCounted(t *testing.T) {
 	}{
 		"a reused id":           {`{"id":"` + id + `","operationId":"x","name":"device.probe","parameters":{},"replyTo":"` + p.id + `"}`, 409},
 		"no panel":              {`{"id":"a","operationId":"b","name":"device.probe","parameters":{}}`, 409},
-		"another admin's panel": {`{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u999-x"}`, 409},
+		"another admin's panel": {`{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u999-h0-x"}`, 409},
 		"an unknown command":    {`{"id":"a","operationId":"b","name":"device.brick","parameters":{}}`, 400},
 		"a protocol":            {`{"protocol":"yow.bridge","id":"a","operationId":"b","name":"device.probe","parameters":{}}`, 400},
 		"no object":             {`[]`, 400},
@@ -840,7 +840,7 @@ func TestAPanelNeedsTheSameOriginAndALiveSession(t *testing.T) {
 		t.Errorf("no upgrade: %v %v", res, err)
 	}
 	var open []*panel
-	for range bridgebackend.MaxUIPerUser {
+	for range bridgebackend.MaxUIPerPairing {
 		open = append(open, r.panel(r.bridgeNode))
 	}
 	refused("one panel too many", panelHeader(r.bridgeNode), 429)
@@ -934,11 +934,11 @@ func (b bridgeFaults) BridgeByCredential(ctx context.Context, h string, now time
 	return b.Registry.BridgeByCredential(ctx, h, now)
 }
 
-func (b bridgeFaults) BridgeOfUser(ctx context.Context, user int64, now time.Time) (yowstore.Bridge, error) {
+func (b bridgeFaults) BridgeOfUser(ctx context.Context, user, household int64, now time.Time) (yowstore.Bridge, error) {
 	if err := b.f.hit("BridgeOfUser"); err != nil {
 		return yowstore.Bridge{}, err
 	}
-	return b.Registry.BridgeOfUser(ctx, user, now)
+	return b.Registry.BridgeOfUser(ctx, user, household, now)
 }
 
 func (b bridgeFaults) CreateInvitation(ctx context.Context, inv yowstore.Invitation) error {
@@ -1160,7 +1160,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 	for _, tc := range []struct{ fail, method, path, body string }{
 		{"CreateInvitation", "POST", "/bridge/invitations", `{"current":"` + testPassword + `"}`},
 		{"BridgeOfUser", "GET", "/bridge/status", ""},
-		{"BridgeOfUser", "POST", "/bridge/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u` + strconv.FormatInt(r.admin.ID, 10) + `-x"}`},
+		{"BridgeOfUser", "POST", "/bridge/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u` + strconv.FormatInt(r.admin.ID, 10) + `-h0-x"}`},
 		{"BridgeOfUser", "POST", "/bridge/revoke", ""},
 		{"RevokeBridge", "POST", "/admin/yow/bridges/x/revoke", ""},
 	} {

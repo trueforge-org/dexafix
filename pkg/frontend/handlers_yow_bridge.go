@@ -49,7 +49,11 @@ func (s *Frontend) signedIn(h http.HandlerFunc) http.HandlerFunc {
 // may open it.
 func (s *Frontend) ownerBridgeSocket() http.Handler {
 	return s.socketChain(s.signedIn(func(w http.ResponseWriter, r *http.Request) {
-		s.api.BridgeSocket(s.socketHandler).ServeHTTP(w, r)
+		household, ok := bridgeHousehold(w, r)
+		if !ok {
+			return
+		}
+		s.api.BridgeSocket(s.socketHandler, household).ServeHTTP(w, r)
 	}))
 }
 
@@ -97,6 +101,15 @@ func bridgeError(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "DexaFix is temporarily unavailable, try again in a moment", "code": apiclient.CodeUnavailable})
 }
 
+// bridgeHousehold reads which household's bridge a call is about. The backend checks who may.
+func bridgeHousehold(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	household, ok := apiclient.BridgeHousehold(r.URL.Query())
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request", "code": apiclient.CodeInvalid})
+	}
+	return household, ok
+}
+
 func bridgeBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBridgeBody))
 	if err != nil || !json.Valid(raw) {
@@ -122,11 +135,15 @@ func (s *Frontend) bridgeInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Frontend) bridgeCommand(w http.ResponseWriter, r *http.Request) {
+	household, ok := bridgeHousehold(w, r)
+	if !ok {
+		return
+	}
 	raw, ok := bridgeBody(w, r)
 	if !ok {
 		return
 	}
-	res, err := s.api.BridgeCommand(r.Context(), raw)
+	res, err := s.api.BridgeCommand(r.Context(), household, raw)
 	if err != nil {
 		bridgeError(w, err)
 		return
@@ -134,9 +151,13 @@ func (s *Frontend) bridgeCommand(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, res)
 }
 
-// bridgeRevoke ends one's own pairing: the request names nothing.
+// bridgeRevoke ends one's own pairing: the request names the household only.
 func (s *Frontend) bridgeRevoke(w http.ResponseWriter, r *http.Request) {
-	if err := s.api.BridgeRevoke(r.Context()); err != nil {
+	household, ok := bridgeHousehold(w, r)
+	if !ok {
+		return
+	}
+	if err := s.api.BridgeRevoke(r.Context(), household); err != nil {
 		bridgeError(w, err)
 		return
 	}
@@ -144,7 +165,11 @@ func (s *Frontend) bridgeRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Frontend) bridgeStatus(w http.ResponseWriter, r *http.Request) {
-	st, err := s.api.BridgeStatus(r.Context())
+	household, ok := bridgeHousehold(w, r)
+	if !ok {
+		return
+	}
+	st, err := s.api.BridgeStatus(r.Context(), household)
 	if err != nil {
 		bridgeError(w, err)
 		return

@@ -343,7 +343,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </ul>
 <p>Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, <strong>Cancel</strong> and, when the bridge says a failure can be retried, <strong>Try again</strong>.</p>
 <ol>
-<li><strong>Pair the bridge.</strong> Choose the household the scales are for (or none), enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says <strong>Bridge connected</strong> when it worked. A new pairing ends your own earlier one and nobody else's. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once. You can make 10 invitations a day.</li>
+<li><strong>Pair the bridge.</strong> Choose the household the scales are for (or none), enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says <strong>Bridge connected</strong> when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once. You can make 10 invitations a day.</li>
 <li><strong>Find and connect.</strong> Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), <strong>Scan</strong>, then <strong>Connect</strong> on the scale in the list.</li>
 <li><strong>Check the scale.</strong> The page probes it and shows the model, address and firmware. <strong>Read configuration</strong> shows the server and Wi-Fi network the scale has, where its firmware can tell.</li>
 <li><strong>Firmware.</strong> <strong>Generate firmware</strong> lets the bridge build it, or choose your own image file, enter your password and choose <strong>Send image</strong> (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose <strong>Install firmware</strong>.
@@ -361,7 +361,9 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <li><strong>Finish.</strong> <strong>Complete setup</strong>, then <strong>Disconnect</strong>. <a href="#yow-bind">Put the scale in a household</a>, then put people on it on the <a href="#yow-slots">Scales page</a>.</li>
 </ol>
 <h3 id="yow-owner-bridges">Bridges of household owners</h3>
-<p>The server lets every owner of a household pair a bridge of their own, and several can be paired at the same time. Each person sees only their own bridge. An owner who is not an administrator:</p>
+<p>The server lets every owner of a household pair a bridge of their own for that household, and several can be paired at the same time. A person who owns several households keeps one for each, all connected at once. Each person sees only their own bridges.</p>
+<p>One running copy of YOW's bridge pairs once. For a second household, start a second copy with its own <code>--state-dir</code>. That has not been tried with YOW's bridge.</p>
+<p>On one api process a person has at most 4 bridge connections (2 for one pairing, so that it can reconnect) and 8 open wizard pages (4 for one household), and 10 invitations a day over all households. An owner who is not an administrator:</p>
 <ul>
 <li>enrols scales into the household of their pairing only, at most 5 new scales and 20 attempts a day. A scale of another household, or one without a household, is refused, and the owners of the other household get a notice (at most one a day);</li>
 <li>may only install a patched release that DexaFix knows, and only set the public origin as the scale's server. They cannot flash an unknown image, upload an image or reveal the secret;</li>

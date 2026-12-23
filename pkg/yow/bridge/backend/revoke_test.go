@@ -108,8 +108,8 @@ func TestASocketThatWasTakenOverNoLongerStandsForTheBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ws.CloseNow() })
-	wait(t, func() bool { return r.b.localHelper(admin.UserID) != nil })
-	client := clientPrefix(admin.UserID) + "x"
+	wait(t, func() bool { return r.b.localHelper(admin.holder()) != nil })
+	client := clientPrefix(admin.holder()) + "x"
 	// The commands for the bridge that still wait, apart from the notices of the instances.
 	waiting := func() (ids []string) {
 		for _, rec := range r.records(dirDown) {
@@ -132,12 +132,68 @@ func TestASocketThatWasTakenOverNoLongerStandsForTheBridge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wait(t, func() bool { return r.b.localHelper(admin.UserID) == nil })
+	wait(t, func() bool { return r.b.localHelper(admin.holder()) == nil })
 	if err := r.b.Command(ctx, admin, command(t, client, "d2", "device.probe", `{}`)); err != nil {
 		t.Fatalf("a command for the bridge on the other instance: %v", err)
 	}
 	// Both are left for the instance that has the bridge now.
 	if got := waiting(); !slices.Equal(got, []string{"d1", "d2"}) {
 		t.Fatal(got)
+	}
+}
+
+// Revoking one of a person's two pairings while its bridge connects leaves the other alone, and the
+// other's waiting commands too.
+func TestRevokingOneHouseholdsBridgeLeavesThePersonsOther(t *testing.T) {
+	for name, another := range map[string]bool{"on this instance": false, "on another instance": true} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, quick)
+			ctx := context.Background()
+			cred, kept := bridgeproto.NewToken(), r.br
+			kept.HelperID, kept.HouseholdID = "h2", 5
+			kept.CredentialHash = bridgeproto.Hash(cred)
+			if err := r.reg.CreateBridge(ctx, kept); err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+				r.b.ServeBridge(w, q, kept, cred, q.URL.Query().Get("run"))
+			}))
+			t.Cleanup(srv.Close)
+			// The gate is in place before anything runs that reads it, and armed for the first bridge only.
+			gate := &held{Relay: r.f, reached: make(chan struct{}), release: make(chan struct{})}
+			gate.first.Store(true)
+			r.b.cfg.Relay = gate
+			other := &rig{t: t, b: r.b, srv: srv}
+			second, code := other.dial("/bridge?run=b")
+			if second == nil {
+				t.Fatal(code)
+			}
+			second.sync()
+			gate.first.Store(false)
+			revoker := r.b
+			if another {
+				revoker = New(r.config(quick))
+				t.Cleanup(revoker.Close)
+			}
+			first, code := r.dial("/bridge?run=a")
+			if first == nil {
+				t.Fatal(code)
+			}
+			<-gate.reached
+			if err := revoker.Revoke(ctx, "h1"); err != nil {
+				t.Fatal(err)
+			}
+			close(gate.release)
+			if got := first.closed(); got != bridgeproto.CloseRevoked {
+				t.Fatalf("closed with %d", got)
+			}
+			second.sync()
+			if st, err := r.b.Status(ctx, admin.UserID, 5); err != nil || !st.Connected || st.HelperID != "h2" {
+				t.Fatalf("%+v %v", st, err)
+			}
+			if st, err := r.b.Status(ctx, admin.UserID, 0); err != nil || st.HelperID != "" {
+				t.Fatalf("%+v %v", st, err)
+			}
+		})
 	}
 }

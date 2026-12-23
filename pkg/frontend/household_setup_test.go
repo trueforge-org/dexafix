@@ -99,6 +99,9 @@ func TestTheAdministratorsWizardChoosesAHousehold(t *testing.T) {
 	res := fs.get("/admin/scales/setup")
 	contains(t, res.body, `data-admin="true"`, `data-household="0"`, `data-verify="/admin/verify"`, `<option value="0">No household</option>`,
 		">Home</option>", `id="upload-form"`, `id="image"`, `<select id="server-transport">`)
+	// The address names the household whose bridge the wizard is about; an unknown one is none.
+	contains(t, fs.get("/admin/scales/setup?household=1").body, `data-household="1"`, `<option value="1" selected>Home</option>`)
+	contains(t, fs.get("/admin/scales/setup?household=99").body, `data-household="0"`)
 	fs.fail(serverError, "GET", "/admin/households")
 	if res := fs.get("/admin/scales/setup"); res.code != http.StatusServiceUnavailable {
 		t.Fatalf("%d %s", res.code, res.body)
@@ -139,6 +142,18 @@ func TestTheWizardsCallsReachTheOwnBridge(t *testing.T) {
 	fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), "POST", "/bridge/commands")
 	if res := fs.postJSON("/bridge/commands", `{}`); res.code != http.StatusForbidden || !strings.Contains(res.body, `"code":"step_up_required"`) {
 		t.Fatalf("step-up: %d %s", res.code, res.body)
+	}
+
+	// Every route of one bridge takes the household from the query, and nothing else for one.
+	for _, q := range []string{"?household=x", "?household=-1", "?household=1&household=2"} {
+		if res := fs.get("/bridge/status" + q); res.code != http.StatusBadRequest {
+			t.Errorf("status %s: %d", q, res.code)
+		}
+		for _, p := range []string{"/bridge/commands", "/bridge/revoke"} {
+			if res := fs.postJSON(p+q, `{}`); res.code != http.StatusBadRequest {
+				t.Errorf("%s%s: %d", p, q, res.code)
+			}
+		}
 	}
 
 	for _, p := range []string{"/bridge/invitations", "/bridge/commands", "/bridge/revoke"} {

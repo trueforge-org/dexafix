@@ -110,7 +110,7 @@ The bridge is YOW's program. "Done" here means DexaFix's side of it.
 | Download the generated image | Yes | Firmware page, administrators, with the store on | Partial: simulated only |
 | Reveal the secret, export the device record | Yes | No page for it | Partial: protocol knows the command, wizard does not |
 | Owners set up their own scale | Not applicable | Household owners | Partial: simulated only |
-| One bridge per owner, several at once | One bridge | One per person and household, and per administrator | DexaFix only (branch) |
+| One bridge per owner and household, several at once | One bridge | One per owner or administrator and household | DexaFix only (branch) |
 | Keep firmware on the server, send it to a bridge | No | Optional firmware store | DexaFix only (branch); simulated only |
 | Look up Withings' firmware for an unknown scale | Yes | Firmware page, administrators | Partial: not tried against Withings |
 | Build or patch firmware | Python recipes | Uses the bridge | Not planned: the server does not patch images |

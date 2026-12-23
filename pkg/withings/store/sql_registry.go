@@ -316,7 +316,8 @@ func (s *SQL) UpdateReference(ctx context.Context, deviceID int64, yowUserID int
 
 func (s *SQL) CreateInvitation(ctx context.Context, inv Invitation) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewDelete().Model((*invitationRow)(nil)).Where("user_id = ?", inv.UserID).Exec(ctx); err != nil {
+		if _, err := tx.NewDelete().Model((*invitationRow)(nil)).Where("user_id = ?", inv.UserID).
+			Where("household_id = ?", inv.HouseholdID).Exec(ctx); err != nil {
 			return err
 		}
 		_, err := tx.NewInsert().Model(&invitationRow{TokenHash: inv.TokenHash, UserID: inv.UserID,
@@ -369,11 +370,11 @@ func (s *SQL) PairBridge(ctx context.Context, b Bridge, now time.Time) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// The update comes first: it locks the user's pairing, so that it cannot connect in between.
 		if _, err := tx.NewUpdate().Model((*bridgeRow)(nil)).Set("revoked = revoked").
-			Where("user_id = ?", b.UserID).Where("revoked = ?", false).Exec(ctx); err != nil {
+			Where("user_id = ?", b.UserID).Where("household_id = ?", b.HouseholdID).Where("revoked = ?", false).Exec(ctx); err != nil {
 			return err
 		}
-		live, err := tx.NewSelect().Model((*bridgeRow)(nil)).Where("user_id = ?", b.UserID).Where("revoked = ?", false).
-			Where("run_id <> ''").Where("run_lease_until > ?", utc(now)).Where("expires_at > ?", utc(now)).Exists(ctx)
+		live, err := tx.NewSelect().Model((*bridgeRow)(nil)).Where("user_id = ?", b.UserID).Where("household_id = ?", b.HouseholdID).
+			Where("revoked = ?", false).Where("run_id <> ''").Where("run_lease_until > ?", utc(now)).Where("expires_at > ?", utc(now)).Exists(ctx)
 		if err != nil {
 			return err
 		}
@@ -381,16 +382,17 @@ func (s *SQL) PairBridge(ctx context.Context, b Bridge, now time.Time) error {
 			return ErrLive
 		}
 		if _, err := tx.NewUpdate().Model((*bridgeRow)(nil)).Set("revoked = ?", true).Set("run_id = ?", "").
-			Set("run_lease_until = NULL").Where("user_id = ?", b.UserID).Where("revoked = ?", false).Exec(ctx); err != nil {
+			Set("run_lease_until = NULL").Where("user_id = ?", b.UserID).Where("household_id = ?", b.HouseholdID).
+			Where("revoked = ?", false).Exec(ctx); err != nil {
 			return err
 		}
 		return insertBridge(ctx, tx, b)
 	})
 }
 
-func (s *SQL) BridgeOfUser(ctx context.Context, userID int64, now time.Time) (Bridge, error) {
+func (s *SQL) BridgeOfUser(ctx context.Context, userID, householdID int64, now time.Time) (Bridge, error) {
 	var r bridgeRow
-	if err := s.db.NewSelect().Model(&r).Where("user_id = ?", userID).
+	if err := s.db.NewSelect().Model(&r).Where("user_id = ?", userID).Where("household_id = ?", householdID).
 		Where("revoked = ?", false).Where("expires_at > ?", utc(now)).Scan(ctx); err != nil {
 		return Bridge{}, notFound(err)
 	}

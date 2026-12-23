@@ -11,11 +11,11 @@ import (
 var (
 	ErrNotFound  = errors.New("yow: not found")
 	ErrLeaseHeld = errors.New("yow: the bridge is already running elsewhere")
-	ErrLive      = errors.New("yow: the user has a bridge that is connected")
+	ErrLive      = errors.New("yow: the user has a bridge for the household that is connected")
 )
 
 // Bridge is a registered bridge helper. Only the hash of its credential is kept. It belongs to the
-// user who paired it, for one household (0: none).
+// user who paired it, for one household (0: none); a user has one for each.
 type Bridge struct {
 	HelperID, CredentialHash string
 	UserID, HouseholdID      int64

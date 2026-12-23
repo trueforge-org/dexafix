@@ -18,11 +18,18 @@ import (
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
-// Actor is the user behind a command.
+// Actor is the user behind a command, and the household whose bridge it is for (0: none).
 type Actor struct {
-	UserID int64  `json:"user"`
-	IP     string `json:"ip"`
+	UserID    int64  `json:"user"`
+	Household int64  `json:"household,omitempty"`
+	IP        string `json:"ip"`
 }
+
+func (a Actor) holder() holder { return holder{a.UserID, a.Household} }
+
+// holder names one bridge's owner: a person, for one household (0: none). A person pairs one bridge
+// for each, and nothing of one reaches the panels of another, not even the same person's.
+type holder struct{ user, household int64 }
 
 // Enrolment is a scale record taken from the reply to a device.enroll the user asked for. The
 // household is that of the bridge's pairing, never what the browser or the bridge says.
@@ -73,19 +80,24 @@ func (t Timings) withDefaults() Timings {
 
 // The caps of sockets and commands.
 const (
-	MaxUIPerUser = 4
-	MaxUI        = 128
-	// MaxBridgeSockets counts the bridge sockets of one instance, replaced ones that still close too;
-	// a user has one and, for a reconnect, a second.
-	MaxBridgeSockets        = 32
-	MaxBridgeSocketsPerUser = 2
+	// MaxUIPerPairing counts the panels of one person for one household, MaxUIPerUser those of the
+	// person for all of them.
+	MaxUIPerPairing = 4
+	MaxUIPerUser    = 8
+	MaxUI           = 128
+	// MaxBridgeSockets counts the bridge sockets of one instance, replaced ones that still close too.
+	// A pairing has one and, for a reconnect, a second; a person, over all households, has no more than
+	// MaxBridgeSocketsPerUser, so that one with many cannot take the instance's.
+	MaxBridgeSockets           = 32
+	MaxBridgeSocketsPerPairing = 2
+	MaxBridgeSocketsPerUser    = 4
 	// ReservedBridgeSockets and ReservedUI of the caps of the instance are kept for those Config.Reserved
 	// names, so that others cannot fill them all.
 	ReservedBridgeSockets = 4
 	ReservedUI            = 16
 	// outQueue is how many messages may wait for a bridge that reads slowly.
 	outQueue = 32
-	// CommandsPerSecond is per user, who has one bridge.
+	// CommandsPerSecond is per pairing.
 	CommandsPerSecond = 20
 	// EventsPerSecond and EventBurst bound what a bridge may send; more closes its socket.
 	EventsPerSecond = 100
@@ -147,7 +159,8 @@ type enrolWanted struct {
 }
 
 // Broker routes between the bridges and the browsers of the users who paired them. Nothing of one
-// user's bridge reaches another user: what is about one bridge is in its line.
+// bridge reaches another user, or the panels of the same user for another household: what is about
+// one bridge is in its line.
 type Broker struct {
 	cfg      Config
 	t        Timings
@@ -163,18 +176,18 @@ type Broker struct {
 	sent  map[string][]int64 // the ids of the rows written per channel and direction, to trim them
 
 	mu      sync.Mutex
-	lines   map[string]*line // by helper id, or noBridge(user)
+	lines   map[string]*line // by helper id, or noBridge(holder)
 	helpers int              // bridge sockets still open
-	sockets map[int64]int    // those of one user
+	sockets map[holder]int   // those of one pairing
 	uis     map[string]*uiConn
 	closed  bool
 }
 
-// line is what this instance knows of one bridge. A user with panels and no bridge has one without
+// line is what this instance knows of one bridge. A holder with panels and no bridge has one without
 // an id.
 type line struct {
-	id              string // the helper id
-	user, household int64
+	id string // the helper id
+	holder
 
 	helper   *helperConn
 	run      string // the bridge process that connected last
@@ -196,40 +209,42 @@ func New(cfg Config) *Broker {
 	b := &Broker{cfg: cfg, t: cfg.Timings.withDefaults(), instance: randomHex(8),
 		rate: &edge.Limiter{Rate: CommandsPerSecond, Burst: CommandsPerSecond},
 		ctx:  ctx, cancel: cancel, wake: make(chan struct{}, 1), sent: map[string][]int64{},
-		lines: map[string]*line{}, sockets: map[int64]int{}, uis: map[string]*uiConn{}}
+		lines: map[string]*line{}, sockets: map[holder]int{}, uis: map[string]*uiConn{}}
 	b.wg.Add(1)
 	go b.poll()
 	return b
 }
 
-func noBridge(user int64) string { return "user " + strconv.FormatInt(user, 10) }
-
-func newLine(id string, user, household int64) *line {
-	return &line{id: id, user: user, household: household, pending: map[string]pending{}, enrols: map[string]enrolWanted{}}
+func noBridge(h holder) string {
+	return "user " + strconv.FormatInt(h.user, 10) + " household " + strconv.FormatInt(h.household, 10)
 }
 
-// userLine is the line of the user: the one with the bridge's socket if there is one. The caller
+func newLine(id string, h holder) *line {
+	return &line{id: id, holder: h, pending: map[string]pending{}, enrols: map[string]enrolWanted{}}
+}
+
+// lineOf is the line of the holder: the one with the bridge's socket if there is one. The caller
 // holds mu.
-func (b *Broker) userLine(user int64) *line {
+func (b *Broker) lineOf(h holder) *line {
 	var found *line
 	for _, l := range b.lines {
-		if l.user == user && (found == nil || l.helper != nil) {
+		if l.holder == h && (found == nil || l.helper != nil) {
 			found = l
 		}
 	}
 	return found
 }
 
-// lineFor is the line of a pairing. It takes the place of the user's other lines without a socket.
+// lineFor is the line of a pairing. It takes the place of the holder's other lines without a socket.
 // The caller holds mu.
 func (b *Broker) lineFor(br bridgerecord.Bridge) *line {
 	l := b.lines[br.HelperID]
 	if l == nil {
-		l = newLine(br.HelperID, br.UserID, br.HouseholdID)
+		l = newLine(br.HelperID, holder{br.UserID, br.HouseholdID})
 		b.lines[l.id] = l
 	}
 	for key, old := range b.lines {
-		if old != l && old.user == l.user && old.helper == nil {
+		if old != l && old.holder == l.holder && old.helper == nil {
 			if old.active.After(l.active) {
 				l.active = old.active
 			}
@@ -239,11 +254,11 @@ func (b *Broker) lineFor(br bridgerecord.Bridge) *line {
 	return l
 }
 
-// localHelper is the socket of the user's bridge when this instance has it.
-func (b *Broker) localHelper(user int64) *helperConn {
+// localHelper is the socket of the holder's bridge when this instance has it.
+func (b *Broker) localHelper(h holder) *helperConn {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if l := b.userLine(user); l != nil {
+	if l := b.lineOf(h); l != nil {
 		return l.helper
 	}
 	return nil
@@ -264,9 +279,9 @@ func (b *Broker) allowed(ctx context.Context, user, household int64) (bool, erro
 	return b.cfg.Allowed(ctx, user, household)
 }
 
-// checkRights revokes the user's pairing once the user may no longer have it.
-func (b *Broker) checkRights(ctx context.Context, user int64) {
-	br, err := b.cfg.Store.BridgeOfUser(ctx, user, time.Now())
+// checkRights revokes the holder's pairing once the user may no longer have it.
+func (b *Broker) checkRights(ctx context.Context, h holder) {
+	br, err := b.cfg.Store.BridgeOfUser(ctx, h.user, h.household, time.Now())
 	if errors.Is(err, bridgerecord.ErrNotFound) {
 		return
 	}
@@ -280,19 +295,6 @@ func (b *Broker) checkRights(ctx context.Context, user int64) {
 	if err != nil {
 		log.Warn().Err(err).Msg("could not check who may have the bridge")
 	}
-}
-
-// RevokeUser ends the pairing of a user, if there is one: for a user who was demoted, removed from a
-// household or deleted.
-func (b *Broker) RevokeUser(ctx context.Context, userID int64) error {
-	br, err := b.cfg.Store.BridgeOfUser(ctx, userID, time.Now())
-	if errors.Is(err, bridgerecord.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return b.Revoke(ctx, br.HelperID)
 }
 
 // Close closes every socket and stops the poll.
@@ -312,12 +314,12 @@ func (b *Broker) Close() {
 	b.wg.Wait()
 }
 
-// touch notes a message of a user's bridge or panel, so that the poll is fast for a while.
-func (b *Broker) touch(user int64) {
+// touch notes a message of a holder's bridge or panel, so that the poll is fast for a while.
+func (b *Broker) touch(h holder) {
 	now := time.Now()
 	b.mu.Lock()
 	for _, l := range b.lines {
-		if l.user == user {
+		if l.holder == h {
 			l.active = now
 		}
 	}
@@ -328,23 +330,25 @@ func (b *Broker) touch(user int64) {
 	}
 }
 
-// ClientPrefix starts the ids of the panels of one user.
-func clientPrefix(user int64) string { return "u" + strconv.FormatInt(user, 10) + "-" }
+// clientPrefix starts the ids of the panels of one holder.
+func clientPrefix(h holder) string {
+	return "u" + strconv.FormatInt(h.user, 10) + "-h" + strconv.FormatInt(h.household, 10) + "-"
+}
 
 // Command takes a command of a panel to the bridge, on this instance or another.
 //
 // yow:mirror server/ts/bridge.ts#command
 func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command) error {
-	if !strings.HasPrefix(c.ReplyTo, clientPrefix(actor.UserID)) {
+	if !strings.HasPrefix(c.ReplyTo, clientPrefix(actor.holder())) {
 		return ErrNoPanel
 	}
-	if !b.rate.Allow(clientPrefix(actor.UserID)) {
+	if !b.rate.Allow(clientPrefix(actor.holder())) {
 		return ErrRate
 	}
-	h := b.localHelper(actor.UserID)
+	h := b.localHelper(actor.holder())
 	var helperID string // of a bridge on another instance
 	if h == nil {
-		st, err := b.Status(ctx, actor.UserID)
+		st, err := b.Status(ctx, actor.UserID, actor.Household)
 		if err != nil {
 			return err
 		}
@@ -357,7 +361,7 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	if detail, ok := auditDetail(c); ok {
 		b.cfg.Audit(ctx, actor, detail)
 	}
-	defer b.touch(actor.UserID)
+	defer b.touch(actor.holder())
 	if h != nil {
 		return b.dispatch(h, actor, c)
 	}
@@ -390,7 +394,7 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	var p struct{ Label, TimeZone, OperationID, Model string }
 	_ = json.Unmarshal(c.Parameters, &p) // validated
 	l := h.line
-	if l.user != actor.UserID { // a line's user never changes
+	if l.holder != actor.holder() { // a line's holder never changes
 		return ErrDisconnected
 	}
 	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
@@ -507,7 +511,7 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		return true
 	}
 	l := h.line
-	b.touch(l.user)
+	b.touch(l.holder)
 	if strings.HasPrefix(e.ID, serverPrefix) {
 		b.reply(l, e)
 		return true
@@ -644,12 +648,12 @@ func (b *Broker) operation(l *line, op json.RawMessage) {
 	b.broadcast(l, marshal(bridgeproto.UIMessage{Kind: bridgeproto.UIOperation, Connected: true, Operation: op}), remote)
 }
 
-// connection describes the user's bridge to a panel.
-func (b *Broker) connection(user int64, kind, client string) []byte {
+// connection describes the holder's bridge to a panel.
+func (b *Broker) connection(h holder, kind, client string) []byte {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	m := bridgeproto.UIMessage{Kind: kind, ClientID: client}
-	if l := b.userLine(user); l != nil && l.helper != nil {
+	if l := b.lineOf(h); l != nil && l.helper != nil {
 		m.Connected, m.HelperID, m.Snapshot = true, l.id, l.snapshot
 	}
 	return marshal(m)
@@ -669,16 +673,16 @@ func (b *Broker) heard(l *line) {
 	b.mu.Unlock()
 }
 
-// announce tells the user's panels that the bridge or its snapshot changed; remote also those of
+// announce tells the holder's panels that the bridge or its snapshot changed; remote also those of
 // other instances.
 func (b *Broker) announce(l *line, remote bool) {
-	b.broadcast(l, b.connection(l.user, bridgeproto.UIConnection, ""), remote)
+	b.broadcast(l, b.connection(l.holder, bridgeproto.UIConnection, ""), remote)
 }
 
 func (b *Broker) broadcast(l *line, msg []byte, remote bool) {
 	b.mu.Lock()
 	for _, u := range b.uis {
-		if u.user == l.user {
+		if u.holder == l.holder {
 			u.send(msg)
 		}
 	}
@@ -689,9 +693,9 @@ func (b *Broker) broadcast(l *line, msg []byte, remote bool) {
 }
 
 // send gives a message to one panel, wherever it is. The bridge names the panel, so it is only ever
-// one of the user's own.
+// one of the holder's own.
 func (b *Broker) send(l *line, client string, msg []byte) {
-	if !strings.HasPrefix(client, clientPrefix(l.user)) {
+	if !strings.HasPrefix(client, clientPrefix(l.holder)) {
 		return
 	}
 	b.mu.Lock()
@@ -722,7 +726,7 @@ func (b *Broker) Revoke(ctx context.Context, helperID string) error {
 	// there without this instance having read that yet.
 	err = errors.Join(err, b.publish(ctx, helperID, dirDown, relayRecord{Type: relayRevoke, Helper: helperID}))
 	if l != nil {
-		b.touch(l.user)
+		b.touch(l.holder)
 	}
 	return err
 }

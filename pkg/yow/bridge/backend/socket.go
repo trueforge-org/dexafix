@@ -101,11 +101,18 @@ func clearDeadlines(w http.ResponseWriter) {
 // 409 for a second run of a live bridge.
 func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgerecord.Bridge, credential, run string) {
 	limit := b.limit(r.Context(), br.UserID, MaxBridgeSockets, ReservedBridgeSockets)
+	who := holder{br.UserID, br.HouseholdID}
 	b.mu.Lock()
-	full := b.helpers >= limit || b.sockets[br.UserID] >= MaxBridgeSocketsPerUser || b.closed
+	mine := 0 // over all the person's households
+	for other, n := range b.sockets {
+		if other.user == who.user {
+			mine += n
+		}
+	}
+	full := b.helpers >= limit || b.sockets[who] >= MaxBridgeSocketsPerPairing || mine >= MaxBridgeSocketsPerUser || b.closed
 	if !full {
 		b.helpers++
-		b.sockets[br.UserID]++
+		b.sockets[who]++
 	}
 	b.mu.Unlock()
 	if full {
@@ -115,8 +122,8 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	defer func() {
 		b.mu.Lock()
 		b.helpers--
-		if b.sockets[br.UserID]--; b.sockets[br.UserID] == 0 {
-			delete(b.sockets, br.UserID)
+		if b.sockets[who]--; b.sockets[who] == 0 {
+			delete(b.sockets, who)
 		}
 		b.mu.Unlock()
 	}()
@@ -188,7 +195,7 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	}
 	l := b.lineFor(br)
 	for key, other := range b.lines {
-		if other != l && other.user == l.user { // a socket of an earlier pairing, which was not live
+		if other != l && other.holder == l.holder { // a socket of an earlier pairing, which was not live
 			other.helper.close(bridgeproto.CloseRevoked, "Pairing revoked")
 			delete(b.lines, key)
 		}
@@ -220,7 +227,7 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	if !b.renew(h) {
 		return
 	}
-	b.touch(l.user)
+	b.touch(l.holder)
 	b.announce(l, true)
 
 	for {
@@ -301,7 +308,7 @@ func (b *Broker) renew(h *helperConn) bool {
 // ---- the users' panels ----
 
 type uiConn struct {
-	user int64
+	holder
 	out  chan []byte
 	done chan struct{}
 	once sync.Once
@@ -318,16 +325,18 @@ func (u *uiConn) send(msg []byte) {
 	}
 }
 
-// ServeUI runs the socket of a user's panel until it ends. The caller checked who asks and the
-// Origin; allowed is asked again from time to time, and ends the socket when false.
-func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, allowed func(context.Context) bool) {
-	id := clientPrefix(user) + randomHex(16)
-	u := &uiConn{user: user, out: make(chan []byte, uiQueue), done: make(chan struct{})}
+// ServeUI runs the socket of a user's panel for the bridge of a household (0: none) until it ends.
+// The caller checked who asks, that they may for this household, and the Origin; allowed is asked
+// again from time to time, and ends the socket when false.
+func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user, household int64, allowed func(context.Context) bool) {
+	who := holder{user, household}
+	id := clientPrefix(who) + randomHex(16)
+	u := &uiConn{holder: who, out: make(chan []byte, uiQueue), done: make(chan struct{})}
 	unavailable := func(err error) {
 		log.Error().Err(err).Msg("could not read the relay")
 		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 	}
-	br, err := b.cfg.Store.BridgeOfUser(r.Context(), user, time.Now())
+	br, err := b.cfg.Store.BridgeOfUser(r.Context(), user, household, time.Now())
 	paired := err == nil
 	if err != nil && !errors.Is(err, bridgerecord.ErrNotFound) {
 		unavailable(err)
@@ -343,28 +352,31 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, all
 	}
 	limit := b.limit(r.Context(), user, MaxUI, ReservedUI)
 	b.mu.Lock()
-	mine := 0
+	mine, same := 0, 0 // panels of the person, and of this pairing
 	for _, o := range b.uis {
 		if o.user == user {
 			mine++
 		}
+		if o.holder == who {
+			same++
+		}
 	}
-	if mine >= MaxUIPerUser || len(b.uis) >= limit || b.closed {
+	if same >= MaxUIPerPairing || mine >= MaxUIPerUser || len(b.uis) >= limit || b.closed {
 		b.mu.Unlock()
 		http.Error(w, ErrTooMany.Error(), http.StatusTooManyRequests)
 		return
 	}
 	switch {
 	case paired:
-		if l := b.lineFor(br); mine == 0 {
+		if l := b.lineFor(br); same == 0 {
 			l.cursor, l.synced = last, time.Time{}
 		}
-	case b.userLine(user) == nil:
-		b.lines[noBridge(user)] = newLine("", user, 0)
+	case b.lineOf(who) == nil:
+		b.lines[noBridge(who)] = newLine("", who)
 	}
 	b.uis[id] = u // the place is taken before the upgrade
 	b.mu.Unlock()
-	defer b.leave(id, user)
+	defer b.leave(id, who)
 	clearDeadlines(w)
 	// The Origin was checked by the caller, against the address the visitor used.
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -378,16 +390,16 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, all
 		defer cancel()
 		return ws.Write(wctx, websocket.MessageText, msg) == nil
 	}
-	ready := b.connection(user, bridgeproto.UIReady, id)
-	if st, err := b.Status(ctx, user); err == nil && st.Connected {
-		if b.localHelper(user) == nil { // the snapshot follows from the instance that has the bridge
+	ready := b.connection(who, bridgeproto.UIReady, id)
+	if st, err := b.Status(ctx, user, household); err == nil && st.Connected {
+		if b.localHelper(who) == nil { // the snapshot follows from the instance that has the bridge
 			ready = marshal(bridgeproto.UIMessage{Kind: bridgeproto.UIReady, ClientID: id, Connected: true, HelperID: st.HelperID})
 		}
 	}
 	if !write(ready) {
 		return
 	}
-	b.touch(user)
+	b.touch(who)
 	recheck, ping := time.NewTicker(b.t.Recheck), time.NewTicker(b.t.UIPing)
 	defer recheck.Stop()
 	defer ping.Stop()
@@ -403,7 +415,7 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, all
 				return
 			}
 		case <-recheck.C:
-			b.checkRights(ctx, user)
+			b.checkRights(ctx, who)
 			if !allowed(ctx) {
 				_ = ws.Close(websocket.StatusPolicyViolation, "Sign in again")
 				return
@@ -419,15 +431,15 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, all
 	}
 }
 
-// leave removes a panel, and the line of a user who has neither a panel nor a bridge any more.
-func (b *Broker) leave(id string, user int64) {
+// leave removes a panel, and the line of a holder who has neither a panel nor a bridge any more.
+func (b *Broker) leave(id string, who holder) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.uis, id)
 	for _, u := range b.uis {
-		if u.user == user {
+		if u.holder == who {
 			return
 		}
 	}
-	delete(b.lines, noBridge(user))
+	delete(b.lines, noBridge(who))
 }

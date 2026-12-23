@@ -5,14 +5,34 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
 )
 
-// The setup bridge of the YOW scales. Each person pairs their own: an owner of a household, or an
-// administrator.
+// The setup bridge of the YOW scales. Each person pairs their own, one for each household: an owner
+// of the household, or an administrator, who may also pair one for no household. The routes of a
+// bridge say which in the query parameter household; 0 or none is no household.
 
 const ownerBridge = "/bridge"
+
+// householdQuery is the query parameter of the household of a bridge.
+const householdQuery = "household"
+
+// BridgeHousehold reads the household of a bridge from a query: 0 when none is named, and false for
+// a value that is not one household.
+func BridgeHousehold(q url.Values) (int64, bool) {
+	all := q[householdQuery]
+	if len(all) == 0 {
+		return 0, true
+	}
+	id, err := strconv.ParseInt(all[0], 10, 64)
+	return id, err == nil && id >= 0 && len(all) == 1
+}
+
+func bridgeQuery(household int64) string {
+	return "?" + householdQuery + "=" + strconv.FormatInt(household, 10)
+}
 
 // BridgeInviteForm asks for an invitation of one's own bridge for a household; HouseholdID 0 (no
 // household) is for administrators only. Current is the password.
@@ -63,6 +83,15 @@ type YOWBridgeStatus struct {
 	// public origin a bridge and a scale connect to.
 	Enabled bool   `json:"enabled"`
 	Origin  string `json:"origin,omitempty"`
+	// Paired are all the households the person has a bridge paired for, this one too.
+	Paired []YOWPairedBridge `json:"paired,omitempty"`
+}
+
+// YOWPairedBridge says that the person has a bridge for a household. HouseholdID 0 is none.
+type YOWPairedBridge struct {
+	HouseholdID int64  `json:"householdId,omitempty"`
+	Household   string `json:"household,omitempty"`
+	Connected   bool   `json:"connected"`
 }
 
 // YOWCommandResult answers a command that was taken.
@@ -79,24 +108,24 @@ func (c *Client) BridgeInvite(ctx context.Context, f BridgeInviteForm) (YOWInvit
 	return out, err
 }
 
-// BridgeCommand sends a command to one's own bridge: the envelope as the browser made it, with
-// "current" (the password) for the commands that need it.
-func (c *Client) BridgeCommand(ctx context.Context, command json.RawMessage) (YOWCommandResult, error) {
+// BridgeCommand sends a command to one's own bridge of a household: the envelope as the browser made
+// it, with "current" (the password) for the commands that need it.
+func (c *Client) BridgeCommand(ctx context.Context, household int64, command json.RawMessage) (YOWCommandResult, error) {
 	var out YOWCommandResult
-	err := c.Post(ctx, ownerBridge+"/commands", command, &out)
+	err := c.Post(ctx, ownerBridge+"/commands"+bridgeQuery(household), command, &out)
 	return out, err
 }
 
-// BridgeStatus returns the state of one's own pairing.
-func (c *Client) BridgeStatus(ctx context.Context) (YOWBridgeStatus, error) {
+// BridgeStatus returns the state of one's own pairing for a household.
+func (c *Client) BridgeStatus(ctx context.Context, household int64) (YOWBridgeStatus, error) {
 	var out YOWBridgeStatus
-	err := c.Get(ctx, ownerBridge+"/status", &out)
+	err := c.Get(ctx, ownerBridge+"/status"+bridgeQuery(household), &out)
 	return out, err
 }
 
-// BridgeRevoke ends one's own pairing; not found when there is none.
-func (c *Client) BridgeRevoke(ctx context.Context) error {
-	return c.Post(ctx, ownerBridge+"/revoke", nil, nil)
+// BridgeRevoke ends one's own pairing for a household; not found when there is none.
+func (c *Client) BridgeRevoke(ctx context.Context, household int64) error {
+	return c.Post(ctx, ownerBridge+"/revoke"+bridgeQuery(household), nil, nil)
 }
 
 // AdminYOWBridges lists every pairing.
@@ -111,14 +140,15 @@ func (c *Client) AdminRevokeYOWBridge(ctx context.Context, helperID string) erro
 	return c.Post(ctx, "/admin/yow/bridges/"+url.PathEscape(helperID)+"/revoke", nil, nil)
 }
 
-// BridgeSocket returns the handler that proxies the panel socket of one's own bridge to the backend.
-// The request must carry the visitor (WithRequest). direct is the backend's handler in the same
+// BridgeSocket returns the handler that proxies the panel socket of one's own bridge of a household
+// to the backend. The request must carry the visitor (WithRequest). direct is the backend's handler in the same
 // process, which is called instead of the network; nil for a backend elsewhere.
-func (c *Client) BridgeSocket(direct http.Handler) http.Handler {
+func (c *Client) BridgeSocket(direct http.Handler, household int64) http.Handler {
 	var rt http.RoundTripper = c.hc.Transport
 	return socketproxy.Handler(socketproxy.Options{
 		Base: c.base, Path: Prefix + ownerBridge + "/ui-socket", Transport: rt, Direct: direct,
 		Prepare: func(in, out *http.Request) {
+			out.URL.RawQuery = householdQuery + "=" + strconv.FormatInt(household, 10)
 			c.visitor(out, requestOf(in.Context()))
 		},
 	})

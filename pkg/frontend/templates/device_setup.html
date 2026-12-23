@@ -16,11 +16,11 @@
   <div class="card-head"><h2 id="h-pair">1. Pair the bridge</h2><span id="bridge-status" class="badge" role="status">Connecting to the server</span></div>
   <p class="help">The bridge is a small program of the YourOwnWeigh project that runs on a computer with Bluetooth near the scale. <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge" target="_blank" rel="noopener">How to install the bridge</a>. Make an invitation and paste it into the bridge. It is valid for 10 minutes and works once.</p>
   <p id="bridge-detail" class="help"></p>
-  <p id="bridge-household" class="notice" role="alert" hidden></p>
+  <p class="help">Each household has its own pairing: you can keep a bridge paired for every household you set scales up for, each with its own running copy of the bridge. {{if .Admin}}The pairing here is that of the household chosen below.{{else}}The pairing here adds scales to {{.HouseholdName}}.{{end}}</p>
   <form id="invite-form" method="post" class="stack">
-    {{if .Admin}}<label>Household for the scales <select id="invite-household">
+    {{if .Admin}}{{$chosen := .HouseholdID}}<label>Household for the scales <select id="invite-household">
       <option value="0">No household</option>
-      {{range .Households}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      {{range .Households}}<option value="{{.ID}}"{{if eq .ID $chosen}} selected{{end}}>{{.Name}}</option>{{end}}
     </select></label>{{end}}
     <label>Your password <input type="password" id="invite-password" autocomplete="current-password"></label>
     <div class="form-actions">

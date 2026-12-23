@@ -124,15 +124,15 @@ func (b *Broker) period(l *line) time.Duration {
 }
 
 // polledLines are the lines this instance reads the relay for: those with a bridge socket, and that
-// of every user with a panel. The caller holds mu.
+// of every holder with a panel. The caller holds mu.
 func (b *Broker) polledLines() []*line {
 	var out []*line
-	panels := map[int64]bool{}
+	panels := map[holder]bool{}
 	for _, u := range b.uis {
-		panels[u.user] = true
+		panels[u.holder] = true
 	}
-	for user := range panels {
-		if l := b.userLine(user); l != nil && l.helper == nil {
+	for who := range panels {
+		if l := b.lineOf(who); l != nil && l.helper == nil {
 			out = append(out, l)
 		}
 	}
@@ -171,15 +171,15 @@ func (b *Broker) poll() {
 		case <-timer.C:
 		}
 		type job struct {
-			h    *helperConn
-			user int64
+			h   *helperConn
+			who holder
 		}
 		var due []job
 		b.mu.Lock()
 		for _, l := range b.polledLines() {
 			if time.Since(l.polled) >= b.period(l) {
 				l.polled = time.Now()
-				due = append(due, job{l.helper, l.user})
+				due = append(due, job{l.helper, l.holder})
 			}
 		}
 		b.mu.Unlock()
@@ -187,7 +187,7 @@ func (b *Broker) poll() {
 			if j.h != nil {
 				b.readDown(j.h)
 			} else {
-				b.readUp(j.user)
+				b.readUp(j.who)
 			}
 		}
 		timer.Reset(b.next())
@@ -237,11 +237,11 @@ func (b *Broker) readDown(h *helperConn) {
 				log.Warn().Err(err).Msg("dropped a relayed command")
 				b.send(l, c.ReplyTo, refused(c, err))
 			}
-			b.touch(l.user)
+			b.touch(l.holder)
 		case relaySync:
 			b.heard(l)
-			b.toPanels(l.id, "", b.connection(l.user, bridgeproto.UIConnection, ""))
-			b.touch(l.user)
+			b.toPanels(l.id, "", b.connection(l.holder, bridgeproto.UIConnection, ""))
+			b.touch(l.holder)
 		case relayRevoke:
 			b.revoked(l.id)
 		case relayTakeover:
@@ -270,11 +270,11 @@ func refused(c bridgeproto.Command, err error) []byte {
 		Error: marshal(map[string]any{"code": "refused", "message": err.Error(), "retryable": false})})
 }
 
-// readUp gives the user's panels of this instance what the instance of the bridge sent, and tells it
+// readUp gives the holder's panels of this instance what the instance of the bridge sent, and tells it
 // from time to time that there are panels here.
-func (b *Broker) readUp(user int64) {
-	// Which bridge is the user's: one may have been paired since the panel opened.
-	br, err := b.cfg.Store.BridgeOfUser(b.ctx, user, time.Now())
+func (b *Broker) readUp(who holder) {
+	// Which bridge is the holder's: one may have been paired since the panel opened.
+	br, err := b.cfg.Store.BridgeOfUser(b.ctx, who.user, who.household, time.Now())
 	if err != nil && !errors.Is(err, bridgerecord.ErrNotFound) && b.ctx.Err() == nil {
 		log.Warn().Err(err).Msg("could not look up the bridge of a panel")
 	}
@@ -283,7 +283,7 @@ func (b *Broker) readUp(user int64) {
 	if err == nil {
 		l = b.lineFor(br)
 	} else {
-		l = b.userLine(user) // a revoked one still has its last words to say
+		l = b.lineOf(who) // a revoked one still has its last words to say
 	}
 	if l == nil || l.helper != nil || l.id == "" {
 		b.mu.Unlock()
@@ -310,7 +310,7 @@ func (b *Broker) readUp(user int64) {
 		}
 		targets := []*uiConn{}
 		for id, u := range b.uis {
-			if u.user == l.user && (r.To == "" || r.To == id) {
+			if u.holder == l.holder && (r.To == "" || r.To == id) {
 				targets = append(targets, u)
 			}
 		}
@@ -326,6 +326,6 @@ func (b *Broker) readUp(user int64) {
 				log.Warn().Err(err).Msg("could not remove a relay message")
 			}
 		}
-		b.touch(l.user)
+		b.touch(l.holder)
 	}
 }

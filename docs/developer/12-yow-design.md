@@ -33,7 +33,7 @@ What this replaces:
 | --- | --- |
 | Owners and members per device (section 6.5) | owners and members per household; devices are bound to a household |
 | Only an administrator registers scales (sections 7 and 11) | household owners register their own devices too |
-| One bridge paired at a time (section 7) | one bridge per household owner, several at once |
+| One bridge paired at a time (section 7) | one bridge per person and household, several at once |
 | Firmware is never stored by the server; `yow-firmware` not built (sections 9 and 17) | an optional firmware store with its own workers |
 
 The detailed design of households and the firmware store is [section 24](#24-households-and-the-firmware-store).
@@ -49,7 +49,7 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | 4 | device pages | done, then reworked for households |
 | 5 | the `yow-capture` worker and captured rosters | done |
 | 6 | bridge protocol, broker, setup wizard | done; tried with the simulated bridge only |
-| new | households, a bridge per owner, the household and admin pages | done |
+| new | households, a bridge per owner and household, the household and admin pages | done |
 | new | the firmware store, its page and the `yow-firmware` worker | done |
 | new | deleting unassigned weigh-ins, and guest and child profiles (section 24.13) | done |
 | new | the Withings protocol moved out of `pkg/yow` to `pkg/withings` (section 16) | done |
@@ -523,12 +523,12 @@ The same form also takes a **pasted** record, for scales set up with YOW's own t
 
 Where it differs from 7.1 to 7.4:
 
-- **One bridge per owner**, several at once (section 24.4). Each person who is an owner of a household, or an administrator, pairs their own. A new exchange revokes that user's earlier pairing, a new invitation ends that user's earlier ones, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The api and the web process serve the routes under `/bridge/`, which the set-up wizard of the household and admin pages uses; Admin → Scales lists all pairings and can end them.
+- **One bridge per person and household**, several at once (section 24.4). Each person who is an owner of a household, or an administrator, pairs their own for each household. A new exchange revokes that user's earlier pairing for that household only, a new invitation ends that user's earlier ones for it, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The api and the web process serve the routes under `/bridge/`, which the set-up wizard of the household and admin pages uses; all but the invitation name the household in the query (`?household=N`, 0 for none). Admin → Scales lists all pairings and can end them.
 - **Turning YOW off ends the pairings** at the next ping or panel recheck, like any other loss of the right.
 - **The hour after pairing** (question 1 of 24.12) counts only for the session that asked for the invitation; its hash is kept with the invitation and the bridge.
 - **The other owners are told** (24.6, H3) of a pairing, of an accepted `firmware.install` or `device.set_server` (the same one at most once in 10 minutes) and of an enrolment.
 - **A bridge that reads slowly** has a queue of 32 messages and one writer; a full queue refuses the command (429), and a command already queued on that socket is not queued again.
-- **4 of the 32 bridge sockets and 16 of the 128 panels** of an instance are kept for administrators.
+- **4 of the 32 bridge sockets and 16 of the 128 panels** of an instance are kept for administrators. One person has at most 4 bridge sockets and 8 panels on an instance, over all households (section 24.4).
 - **An owner's `device.set_server`** takes the transport of the public origin too, and an ASCII host only. The host is the name of the origin without its port: the scale uses 80 or 443, and YOW's bridge refuses a name with a port. So with an `https` origin, a model that only speaks `http` is set up by an administrator.
 - **The rest of a transfer** (`artifact.chunk`, `finish`, `read`, `discard`) asks for the second factor's code, not the password, which each chunk would ask again.
 - **Uploading an image** (`artifact.begin`) asks for the password.
@@ -536,7 +536,7 @@ Where it differs from 7.1 to 7.4:
 - **No Valkey notify** yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).
 - **A command that reaches the bridge's instance over the relay** and cannot be sent there comes back as an `error` event with code `refused`, not as an HTTP status.
 - **The audit log** has every command except `artifact.chunk` and `artifact.read`; the begin and the finish of a transfer are in it.
-- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends, or the user is neither an administrator nor an owner of any household.
+- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends, or the user is neither an administrator nor an owner of the panel's household.
 
 ## 8. Internal API (`/internal/v1`)
 
@@ -1437,7 +1437,7 @@ YOW schema, in `pkg/withings/store/migrations/*/00001_init.sql`:
 
 | Table | Change |
 | --- | --- |
-| `yow_bridges` | plus `user_id`, `household_id`, `created_at`; partial unique index on `user_id` where not revoked |
+| `yow_bridges` | plus `user_id`, `household_id`, `created_at`; partial unique index on `(user_id, household_id)` where not revoked. `household_id` 0 (an administrator's pairing for no household) is a slot of its own |
 | `yow_bridge_invitations` | plus `user_id`, `household_id` |
 | `yow_firmware` | new, see 24.7 |
 
@@ -1484,24 +1484,29 @@ A creator who is not an administrator becomes the first owner. An administrator 
 
 **Deviation, firmware list and download:** as built, the two `GET` routes of the firmware store need an administrator who passed the second-factor step-up, and not the password again, because a `GET` has no body to carry it. Fetch and delete need both.
 
-### 24.4 One bridge per owner
+### 24.4 One bridge per person and household
 
-- **Pairing.** An invitation is made by a user for one household and stores both ids. A new invitation ends only that user's earlier ones. The exchange copies the ids to the bridge row and revokes only that user's earlier pairing, in one transaction. "Another bridge is live" (409) now means another live bridge of the **same user**.
-- **Broker.** `Broker` keeps the shared parts (store, relay, clocks). Everything now single moves to a `line` per `helper_id`: socket, snapshot, run, pending commands, wanted enrolments, relay cursor and pace. A panel belongs to a user and is attached to that user's line.
+A person who owns several households keeps a paired bridge for each, all connected at once. YOW's Python bridge is unchanged: one running copy pairs once, so each household needs its own copy.
+
+- **Pairing.** An invitation is made by a user for one household and stores both ids. A new invitation ends only that user's earlier ones for the same household. The exchange copies the ids to the bridge row and revokes only that user's earlier pairing for that household, in one transaction. "Another bridge is live" (409) means another live bridge of the **same user and household**. An administrator's pairing for no household (0) is a slot of its own.
+- **Broker.** `Broker` keeps the shared parts (store, relay, clocks). Everything now single moves to a `line` per `helper_id`: socket, snapshot, run, pending commands, wanted enrolments, relay cursor and pace. A panel belongs to a user and a household and is attached to that line. Its client id starts with both, so that a command cannot name a panel of another household.
+- **Routes.** `commands`, `revoke`, `status` and `ui-socket` take `?household=N` (0 or none: no household). The api checks on every call that the user is an administrator (and the household exists, or is 0) or an active owner of it. A refused user has any pairing they may no longer have revoked. The bridge never names a household.
 - **Relay.** The channel is `yow-bridge:<helper_id>`. Trimming is by age or by count **within the channel**, not by `id - 256`, because ids are shared by all channels.
-- **Isolation.** An event goes only to panels of the user who paired that bridge. Snapshots and operations are broadcast per line, never to all panels. A command is accepted only when `Actor.UserID` is the bridge's user, checked when it is posted and again on the instance that holds the bridge. Administrators see that a bridge exists (user, household, last ping) and can revoke it, but do not see its events.
-- **Loss of rights.** On every ping (10 s) and every panel recheck (30 s) the api asks whether the user is still an active owner of the household, or an administrator, and whether YOW is on. If not, the pairing is revoked and both sockets close. Demoting, removing or deleting a user revokes at once.
+- **Isolation.** An event goes only to panels of the user and household that paired that bridge, also when both households are the same person's. Snapshots and operations are broadcast per line, never to all panels. A command is accepted only when its user and household are the bridge's, checked when it is posted and again on the instance that holds the bridge. Administrators see that a bridge exists (user, household, last ping) and can revoke it, but do not see its events.
+- **Status.** `status` also lists every household the user has a pairing for, and whether it is connected; the wizard shows it.
+- **Loss of rights.** On every ping (10 s) and every panel recheck (30 s) the api asks whether the user is still an active owner of the household, or an administrator, and whether YOW is on. If not, the pairing is revoked and both sockets close. Demoting or removing a user revokes at once, for that household only; deleting the user revokes all their pairings.
 - **Command list per role.** Owners may not send `device.reveal_secret` or `artifact.*`, or use `FLASH UNKNOWN`. Their `firmware.install` must name a hash pinned as a patched release, and their `device.set_server` host must be that of the YOW public origin. These rules protect honest owners from mistakes: an owner with their own computer can do anything to their own scale.
 - **Limits:**
 
 | What | Limit |
 | --- | --- |
-| Bridge sockets per user | 2 (one plus a reconnect) |
+| Bridge sockets per pairing | 2 (one plus a reconnect) |
+| Bridge sockets per user, per instance | 4, over all households |
 | Bridge sockets per instance | 32 |
-| Panels | 4 per user, 128 per instance |
-| Commands | 20/s per bridge |
+| Panels | 4 per pairing, 8 per user, 128 per instance |
+| Commands | 20/s per pairing |
 | Events | 100/s per bridge, as today |
-| Invitations | 10 per user per day |
+| Invitations | 10 per user per day, over all households |
 
 ### 24.5 Enrolment and scale takeover
 
@@ -1601,7 +1606,7 @@ Internal API (`/internal/v1`), each authorised again in the api:
 | `GET …/{hid}/unassigned`, `POST …/{hid}/devices/{device}/unassigned/{uid}/assign` | owner; the device must be bound to the household |
 | `POST …/{hid}/members`, `…/answer`, `…/leave` | owner; the invited user; member |
 | `POST`, `DELETE …/{hid}/devices/{device}`, `POST …/capture` | owner (delete with step-up) |
-| `POST /bridge/invitations`, `/commands`, `/revoke`; `GET /bridge/status`, `/bridge/ui-socket` | owner of the household, or administrator |
+| `POST /bridge/invitations` (household in the body), `/commands`, `/revoke`; `GET /bridge/status`, `/bridge/ui-socket` (household in `?household=N`) | owner of the household, or administrator |
 | `GET`, `POST`, `DELETE /admin/households…`; `POST /admin/yow/scales/{id}/household` | administrator |
 | `GET /admin/yow/bridges`, `POST …/{helper}/revoke` | administrator |
 | `GET /admin/yow/firmware`, `GET …/{sha256}`, `POST …/fetch`, `DELETE …/{sha256}` | administrator with step-up |
@@ -1621,7 +1626,7 @@ Internal API (`/internal/v1`), each authorised again in the api:
 
 **Unassigned weigh-ins are a household matter.** The list merges the newest first of each scale (at most 8) with one cursor, names a scale it could not read, and assigns by the same code and rules as the page of one scale (90 days, active member, no step-up). The households list counts the pointers, without asking the body service.
 
-The panel's socket has one fixed browser path without an id (`/bridge/ui-socket`), because `server.go` routes it by exact path around the request limits.
+The panel's socket has one fixed browser path without an id (`/bridge/ui-socket`), because `server.go` routes it by exact path around the request limits. The household is therefore a query parameter.
 
 ### 24.10 Migration
 
@@ -1631,7 +1636,7 @@ Migrations 00014 and YOW 00001 are unreleased and are edited in place. A develop
 
 - **Store:** last owner, household full, cooldown and two owners leaving at once, on SQLite and PostgreSQL; migration parity; rekey; `db copy` with an image.
 - **Authorisation:** one table test of 24.3, with every route against admin, owner, member, owner of another household and stranger.
-- **Broker:** two owners with two `bridgesim` bridges at once, on one instance and on two; neither sees the other's events, secrets or snapshots; 1,000 messages on one channel delete none of the other's; demotion closes the sockets.
+- **Broker:** two owners with two `bridgesim` bridges at once, and one owner with two households, on one instance and on two; neither sees the other's events, secrets or snapshots; 1,000 messages on one channel delete none of the other's; demotion closes the sockets.
 - **Enrolment:** the four MAC cases and two owners racing for one MAC; a refused enrolment leaves scale, secret and sessions unchanged.
 - **Firmware:** first set-up stores and second one sends without a download; wrong hash, short or endless transfers, busy bridge, restart half-way; retention 0 and n; full store.
 - **Worker:** no offer, certificate required, redirect, wrong host, oversize; no secret in logs or errors.

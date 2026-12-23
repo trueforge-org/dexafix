@@ -3,8 +3,8 @@
 // revocation. Who may call what is decided by the mount file of the main backend; this package
 // knows the protocol.
 //
-// Each user pairs at most one bridge, and several users can at once; a bridge's messages reach only
-// that user's panels. Sockets of one api instance talk through memory. Across instances the messages
+// A user pairs at most one bridge for each household, and several bridges can be live at once; a
+// bridge's messages reach only the panels of that user for that household. Sockets of one api instance talk through memory. Across instances the messages
 // go through the relay table (sealed), one channel per bridge, which an instance polls only while it
 // has a socket of it.
 package bridgebackend
@@ -27,7 +27,7 @@ type Store interface {
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
 	PairBridge(ctx context.Context, b bridgerecord.Bridge, now time.Time) error
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (bridgerecord.Bridge, error)
-	BridgeOfUser(ctx context.Context, userID int64, now time.Time) (bridgerecord.Bridge, error)
+	BridgeOfUser(ctx context.Context, userID, householdID int64, now time.Time) (bridgerecord.Bridge, error)
 	RevokeBridge(ctx context.Context, helperID string) error
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error
 	ReleaseRun(ctx context.Context, helperID, runID string, until time.Time) (bool, error)
@@ -40,7 +40,7 @@ var (
 )
 
 // Invite makes a new invitation of a user, for a household (0: none), to the server at origin; the
-// user's earlier ones stop working. sessionHash is that of the session that asks, kept with the
+// user's earlier ones for that household stop working. sessionHash is that of the session that asks, kept with the
 // pairing.
 func (b *Broker) Invite(ctx context.Context, userID, householdID int64, sessionHash, origin string) (bridgeproto.Invitation, error) {
 	now := time.Now()
@@ -81,7 +81,7 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) 
 	case err != nil:
 		return none, err
 	}
-	// The new pairing replaces the user's earlier one, unless that is connected. That is asked after
+	// The new pairing replaces the user's earlier one for the household, unless that is connected. That is asked after
 	// the invitation, so that only somebody who holds one learns that a bridge is live.
 	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, UserID: inv.UserID, HouseholdID: inv.HouseholdID, SessionHash: inv.SessionHash,
 		CreatedAt: now, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
@@ -106,10 +106,10 @@ type Status struct {
 	LastPing, ExpiresAt time.Time
 }
 
-// Status returns the user's pairing; the zero value when there is none.
-func (b *Broker) Status(ctx context.Context, userID int64) (Status, error) {
+// Status returns the user's pairing for a household (0: none); the zero value when there is none.
+func (b *Broker) Status(ctx context.Context, userID, householdID int64) (Status, error) {
 	now := time.Now()
-	br, err := b.cfg.Store.BridgeOfUser(ctx, userID, now)
+	br, err := b.cfg.Store.BridgeOfUser(ctx, userID, householdID, now)
 	if errors.Is(err, bridgerecord.ErrNotFound) {
 		return Status{}, nil
 	}

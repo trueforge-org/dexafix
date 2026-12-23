@@ -316,9 +316,10 @@ func yowSessionHash(r *http.Request) string {
 	return hashToken(token)
 }
 
-// yowSendCommand gives a command of a person to their bridge and answers what became of it.
-func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, cmd bridgeproto.Command) {
-	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, IP: clientIP(r)}, cmd)
+// yowSendCommand gives a command of a person to their bridge of a household and answers what became
+// of it.
+func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64, cmd bridgeproto.Command) {
+	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, Household: household, IP: clientIP(r)}, cmd)
 	switch {
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused),
 		errors.Is(err, bridgebackend.ErrTransferring):
@@ -328,7 +329,7 @@ func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u model
 	case err != nil:
 		internalError(w, err)
 	default:
-		s.yowTellOfCommand(r, u, cmd)
+		s.yowTellOfCommand(r, u, household, cmd)
 		internalJSON(w, http.StatusAccepted, apiclient.YOWCommandResult{Accepted: true, ID: cmd.ID, OperationID: cmd.OperationID})
 	}
 }
@@ -344,12 +345,36 @@ func (s *Backend) socketOrigin(r *http.Request) bool {
 	return strings.EqualFold(o.Host, r.Host) || (base != nil && strings.EqualFold(o.Host, base.Host))
 }
 
-// yowBridgeState is the pairing of a person as the pages see it.
-func (s *Backend) yowBridgeState(ctx context.Context, userID int64) (apiclient.YOWBridgeStatus, error) {
-	st, err := s.yow.bridge.Status(ctx, userID)
+// yowBridgeState is the pairing of a person for a household as the pages see it, with the households
+// they have a bridge paired for.
+func (s *Backend) yowBridgeState(ctx context.Context, userID, householdID int64) (apiclient.YOWBridgeStatus, error) {
+	st, err := s.yow.bridge.Status(ctx, userID, householdID)
 	y := s.cfg().yow
-	return apiclient.YOWBridgeStatus{Enabled: y.enabled, Origin: y.origin, Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
-		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt)}, err
+	out := apiclient.YOWBridgeStatus{Enabled: y.enabled, Origin: y.origin, Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
+		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt)}
+	if err != nil {
+		return out, err
+	}
+	all, err := s.yow.stores.ListBridges(ctx)
+	if err != nil {
+		return out, err
+	}
+	now := time.Now()
+	for _, b := range all {
+		if b.UserID != userID || b.Revoked || !b.ExpiresAt.After(now) {
+			continue
+		}
+		p := apiclient.YOWPairedBridge{HouseholdID: b.HouseholdID, Connected: b.Connected(now)}
+		if b.HouseholdID != 0 {
+			h, err := s.store.GetHousehold(ctx, b.HouseholdID)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return out, err
+			}
+			p.Household = h.Name
+		}
+		out.Paired = append(out.Paired, p)
+	}
+	return out, nil
 }
 
 func unixOrZero(t time.Time) int64 {
@@ -359,8 +384,8 @@ func unixOrZero(t time.Time) int64 {
 	return t.Unix()
 }
 
-func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, u models.User) {
-	st, err := s.yowBridgeState(r.Context(), u.ID)
+func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, u models.User, household int64) {
+	st, err := s.yowBridgeState(r.Context(), u.ID, household)
 	if err != nil {
 		internalError(w, err)
 		return

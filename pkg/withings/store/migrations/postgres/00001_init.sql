@@ -49,8 +49,8 @@ CREATE TABLE yow_bridges (
   run_lease_until TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX idx_yow_bridges_credential ON yow_bridges (credential_hash);
--- One pairing per user.
-CREATE UNIQUE INDEX idx_yow_bridges_live_user ON yow_bridges (user_id) WHERE NOT revoked;
+-- One pairing per user and household.
+CREATE UNIQUE INDEX idx_yow_bridges_live_user ON yow_bridges (user_id, household_id) WHERE NOT revoked;
 
 CREATE TABLE yow_bridge_invitations (
   token_hash TEXT PRIMARY KEY,

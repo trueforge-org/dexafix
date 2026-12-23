@@ -95,6 +95,9 @@ func (p *bridgePerson) ctx() context.Context {
 	return apiclient.WithRequest(context.Background(), apiclient.Request{Cookie: sessionCookie + "=" + p.token, ClientIP: "203.0.113.9"})
 }
 
+// of is the query of the routes of one bridge.
+func of(household int64) string { return "?household=" + strconv.FormatInt(household, 10) }
+
 // call sends a request to the internal API of node n and answers the status and the JSON.
 func (p *bridgePerson) call(n bridgeNode, method, path, body string) (int, map[string]any) {
 	t := p.r.t
@@ -141,26 +144,28 @@ func (p *bridgePerson) header(n bridgeNode) http.Header {
 	return http.Header{"Cookie": {sessionCookie + "=" + p.token}, "Origin": {n.web.URL}}
 }
 
-func (p *bridgePerson) dial(n bridgeNode, h http.Header) (*websocket.Conn, *http.Response, error) {
-	return websocket.Dial(context.Background(), n.web.URL+"/bridge/ui-socket", &websocket.DialOptions{HTTPHeader: h, HTTPClient: noRedirectClient()})
+func (p *bridgePerson) dial(n bridgeNode, household int64, h http.Header) (*websocket.Conn, *http.Response, error) {
+	return websocket.Dial(context.Background(), n.web.URL+"/bridge/ui-socket"+of(household), &websocket.DialOptions{HTTPHeader: h, HTTPClient: noRedirectClient()})
 }
 
-// panel opens the person's panel through the web process of n.
-func (p *bridgePerson) panel(n bridgeNode) *panel {
+// panel opens the person's panel for a household through the web process of n.
+func (p *bridgePerson) panel(n bridgeNode, household int64) *panel {
 	t := p.r.t
 	t.Helper()
-	ws, _, err := p.dial(n, p.header(n))
+	ws, _, err := p.dial(n, household, p.header(n))
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := p.r.readPanel(n, ws)
-	out.send = func(body string) (int, map[string]any) { return p.call(n, "POST", "/bridge/commands", body) }
+	out.send = func(body string) (int, map[string]any) {
+		return p.call(n, "POST", "/bridge/commands"+of(household), body)
+	}
 	return out
 }
 
-func (p *bridgePerson) connected(n bridgeNode) bool {
+func (p *bridgePerson) connected(n bridgeNode, household int64) bool {
 	p.r.t.Helper()
-	st, err := n.client.BridgeStatus(p.ctx())
+	st, err := n.client.BridgeStatus(p.ctx(), household)
 	if err != nil {
 		p.r.t.Fatal(err)
 	}
@@ -178,7 +183,7 @@ func (r *bridgeRig) quietBridge(p *bridgePerson, householdID int64) (*bridgesim.
 	// that the api is done taking it, so that what a test changes next is not seen by that.
 	s.s.Ping()
 	r.wait("a pong", func() bool { return sim.Pongs() > 0 })
-	if !p.connected(r.bridgeNode) {
+	if !p.connected(r.bridgeNode, householdID) {
 		r.t.Fatal("the bridge is not connected")
 	}
 	return sim, s
@@ -226,7 +231,7 @@ func TestTwoOwnersSetUpTheirScalesAndSeeNothingOfEachOther(t *testing.T) {
 		s.sim = bridgesim.New(scale)
 		s.sim.PingInterval = 250 * time.Millisecond // as in bridgeRig.bridge
 		s.sim.SetFirmware(103)                      // flashed before
-		s.p = s.who.panel(s.panelAt)
+		s.p = s.who.panel(s.panelAt, s.house.ID)
 		s.who.pair(s.bridgeAt, s.sim, s.house.ID)
 		r.serve(s.sim)
 		s.p.connected()
@@ -264,7 +269,7 @@ func TestTwoOwnersSetUpTheirScalesAndSeeNothingOfEachOther(t *testing.T) {
 				t.Errorf("%s was told %q", s.who.u.Username, foreign)
 			}
 		}
-		st, err := s.panelAt.client.BridgeStatus(s.who.ctx())
+		st, err := s.panelAt.client.BridgeStatus(s.who.ctx(), s.house.ID)
 		if err != nil || st.HelperID != s.sim.HelperID || st.HouseholdID != s.house.ID {
 			t.Errorf("status: %+v %v", st, err)
 		}
@@ -288,14 +293,14 @@ func TestTwoOwnersSetUpTheirScalesAndSeeNothingOfEachOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	sets[0].p.next("connection", func(m map[string]any) bool { return m["connected"] == false })
-	if !ben.connected(r.bridgeNode) {
+	if !ben.connected(r.bridgeNode, hb.ID) {
 		t.Error("the other bridge went too")
 	}
 	// An owner ends their own, once.
-	if err := r.client.BridgeRevoke(ben.ctx()); err != nil {
+	if err := r.client.BridgeRevoke(ben.ctx(), hb.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.client.BridgeRevoke(ben.ctx()); !errors.As(err, &apiErr) || apiErr.Status != 404 {
+	if err := r.client.BridgeRevoke(ben.ctx(), hb.ID); !errors.As(err, &apiErr) || apiErr.Status != 404 {
 		t.Fatal(err)
 	}
 	if list, err = r.client.AdminYOWBridges(root.ctx()); err != nil || len(list.Bridges) != 0 {
@@ -309,12 +314,12 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 	h := r.household("Ann's", ann)
 
 	// Without a bridge there is nothing to send to.
-	if _, err := r.client.BridgeCommand(ann.ctx(), json.RawMessage(`{"id":"a","operationId":"b","name":"device.probe","parameters":{}}`)); !apiclient.IsCode(err, apiclient.CodeExists) {
+	if _, err := r.client.BridgeCommand(ann.ctx(), h.ID, json.RawMessage(`{"id":"a","operationId":"b","name":"device.probe","parameters":{}}`)); !apiclient.IsCode(err, apiclient.CodeExists) {
 		t.Fatal(err)
 	}
 	r.quietBridge(ann, h.ID)
 	r.quietBridge(root, h.ID)
-	p, pr := ann.panel(r.bridgeNode), root.panel(r.bridgeNode)
+	p, pr := ann.panel(r.bridgeNode, h.ID), root.panel(r.bridgeNode, h.ID)
 
 	var pinned yowprofile.Firmware
 	for _, f := range yowprofile.Firmwares() {
@@ -381,7 +386,7 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 		}
 	}
 	for name, body := range map[string]string{"not JSON": `{`, "too big": `{"x":"` + strings.Repeat("x", 100<<10) + `"}`} {
-		if code, out := ann.call(r.bridgeNode, "POST", "/bridge/commands", body); code != 400 {
+		if code, out := ann.call(r.bridgeNode, "POST", "/bridge/commands"+of(h.ID), body); code != 400 {
 			t.Error(name, code, out)
 		}
 	}
@@ -395,7 +400,7 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 	if err := r.b.ReloadSettings(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := ann.call(r.bridgeNode, "POST", "/bridge/commands", `{}`); code != 400 || !strings.Contains(errorText(out), "Turn YOW scales on") {
+	if code, out := ann.call(r.bridgeNode, "POST", "/bridge/commands"+of(h.ID), `{}`); code != 400 || !strings.Contains(errorText(out), "Turn YOW scales on") {
 		t.Error("switched off:", code, out)
 	}
 }
@@ -470,8 +475,36 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 		{"POST", "/admin/yow/bridges/x/revoke", 401, 403, 403, 403, 404},
 	} {
 		for who, want := range map[*bridgePerson]int{nobody: tc.nobody, stranger: tc.stranger, member: tc.member, owner: tc.ownerIs, root: tc.adminIs} {
-			if code, out := who.call(r.bridgeNode, tc.method, tc.path, ""); code != want {
+			path := tc.path
+			if !strings.HasPrefix(path, "/admin/") {
+				path += of(h.ID)
+			}
+			if code, out := who.call(r.bridgeNode, tc.method, path, ""); code != want {
 				t.Errorf("%s %s by %q: %d %v, want %d", tc.method, tc.path, who.u.Username, code, out, want)
+			}
+		}
+	}
+	// The household of every other route is checked too, on its own.
+	for _, path := range []string{"/bridge/status", "/bridge/revoke", "/bridge/commands"} {
+		method := "POST"
+		if path == "/bridge/status" {
+			method = "GET"
+		}
+		for _, tc := range []struct {
+			name, query string
+			who         *bridgePerson
+			code        int
+		}{
+			{"a member who owns another", of(h.ID), elsewhere, 403},
+			{"an owner naming none", "", owner, 404},
+			{"an owner of none of it", of(h.ID + 1), owner, 404},
+			{"an administrator naming an unknown one", of(999), root, 404},
+			{"not a number", "?household=x", owner, 400},
+			{"negative", "?household=-1", root, 400},
+			{"two", of(h.ID) + "&household=0", root, 400},
+		} {
+			if code, out := tc.who.call(r.bridgeNode, method, path+tc.query, ""); code != tc.code {
+				t.Errorf("%s %s by %s: %d %v, want %d", method, path, tc.name, code, out, tc.code)
 			}
 		}
 	}
@@ -485,7 +518,7 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 	// The socket, through the web process.
 	refused := func(name string, p *bridgePerson, hdr http.Header, want int) {
 		t.Helper()
-		ws, resp, err := p.dial(r.bridgeNode, hdr)
+		ws, resp, err := p.dial(r.bridgeNode, h.ID, hdr)
 		if err == nil {
 			ws.CloseNow()
 			t.Errorf("%s: accepted", name)
@@ -501,11 +534,15 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 	refused("nobody", owner, other, 303)
 	refused("a session that is over", owner, http.Header{"Cookie": {sessionCookie + "=gone"}, "Origin": {r.web.URL}}, 303)
 	refused("a member", member, member.header(r.bridgeNode), 403)
+	if ws, resp, err := owner.dial(r.bridgeNode, -1, owner.header(r.bridgeNode)); err == nil || resp == nil || resp.StatusCode != 400 {
+		t.Error("a household that is none:", ws, resp, err)
+	}
+	refused("the owner of another household", elsewhere, elsewhere.header(r.bridgeNode), 403)
 	if res, err := http.Get(r.web.URL + "/bridge/ui-socket"); err != nil || res.StatusCode != 426 {
 		t.Errorf("no upgrade: %v %v", res, err)
 	}
 	// The api checks on its own.
-	req, _ := http.NewRequest("GET", r.api.URL+ownerBridgeUISocket, nil)
+	req, _ := http.NewRequest("GET", r.api.URL+ownerBridgeUISocket+of(h.ID), nil)
 	req.Header.Set(apiclient.HeaderService, bridgeSecret)
 	req.Header.Set(apiclient.HeaderCookie, sessionCookie+"="+owner.token)
 	req.Header.Set("Origin", "https://evil.example")
@@ -541,7 +578,7 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 	ann, sso := r.person("ann", true), r.person("sso", false)
 	h := r.household("Home", ann)
 	r.join(h, ann, sso, true)
-	enroll := json.RawMessage(`{"id":"a","operationId":"b","name":"device.enroll","parameters":{"approved":true},"replyTo":"u` + strconv.FormatInt(sso.u.ID, 10) + `-x"}`)
+	enroll := json.RawMessage(`{"id":"a","operationId":"b","name":"device.enroll","parameters":{"approved":true},"replyTo":"u` + strconv.FormatInt(sso.u.ID, 10) + `-h` + strconv.FormatInt(h.ID, 10) + `-x"}`)
 
 	// Someone without a password signed in a moment ago pairs; an hour of commands follows.
 	if _, err := r.client.BridgeInvite(sso.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID}); err != nil {
@@ -564,7 +601,7 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 		}
 	}
 	pairing("fresh", 59*time.Minute)
-	if _, err := r.client.BridgeCommand(sso.ctx(), enroll); err != nil {
+	if _, err := r.client.BridgeCommand(sso.ctx(), h.ID, enroll); err != nil {
 		t.Fatal("within the hour:", err)
 	}
 	// Another session of the same person, a stolen one say, gets nothing from that pairing.
@@ -575,14 +612,14 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 	if err := r.st.ExecForTests(ctx, "UPDATE sessions SET created_at = ?", time.Now().Add(-time.Hour).UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.client.BridgeCommand(stolen.ctx(), enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
+	if _, err := r.client.BridgeCommand(stolen.ctx(), h.ID, enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
 		t.Fatal("another session:", err)
 	}
-	if err := r.client.BridgeRevoke(sso.ctx()); err != nil {
+	if err := r.client.BridgeRevoke(sso.ctx(), h.ID); err != nil {
 		t.Fatal(err)
 	}
 	pairing("old", 61*time.Minute)
-	if _, err := r.client.BridgeCommand(sso.ctx(), enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
+	if _, err := r.client.BridgeCommand(sso.ctx(), h.ID, enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
 		t.Fatal("after the hour:", err)
 	}
 
@@ -598,11 +635,11 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := r.client.BridgeRevoke(sso.ctx()); err != nil {
+	if err := r.client.BridgeRevoke(sso.ctx(), h.ID); err != nil {
 		t.Fatal(err)
 	}
 	pairing("fresh-2", time.Minute)
-	if _, err := r.client.BridgeCommand(sso.ctx(), enroll); !apiclient.IsCode(err, apiclient.CodeStepUp) {
+	if _, err := r.client.BridgeCommand(sso.ctx(), h.ID, enroll); !apiclient.IsCode(err, apiclient.CodeStepUp) {
 		t.Fatal(err)
 	}
 }
@@ -658,7 +695,7 @@ func TestLosingTheRightEndsTheBridgeAtOnce(t *testing.T) {
 				if got := r.ended(ann); got != bridgeproto.CloseRevoked {
 					t.Fatalf("closed with %d", got)
 				}
-			} else if !w.ann.connected(r.bridgeNode) {
+			} else if !w.ann.connected(r.bridgeNode, w.home.ID) {
 				t.Error("the other owner's bridge went too")
 			}
 		})
@@ -675,7 +712,7 @@ func TestLosingTheRightEndsTheBridgeAtOnce(t *testing.T) {
 		if _, err := r.client.HouseholdLeave(second.ctx(), second.u.ID, home.ID); err != nil {
 			t.Fatal(err)
 		}
-		if !second.connected(r.bridgeNode) {
+		if !second.connected(r.bridgeNode, home.ID) {
 			t.Fatal("an administrator lost the pairing by leaving")
 		}
 		root := r.root()
@@ -697,7 +734,7 @@ func TestLosingTheRightEndsTheBridgeAtOnce(t *testing.T) {
 		if err := r.st.SetHouseholdMemberOwner(ctx, ann.u.ID, home.ID, ben.u.ID, false); err != nil {
 			t.Fatal(err)
 		}
-		if code, out := ben.call(r.bridgeNode, "POST", "/bridge/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{}}`); code != 403 || errorText(out) != householdNotOwnerMsg {
+		if code, out := ben.call(r.bridgeNode, "POST", "/bridge/commands"+of(home.ID), `{"id":"a","operationId":"b","name":"device.probe","parameters":{}}`); code != 403 || errorText(out) != householdNotOwnerMsg {
 			t.Fatal(code, out)
 		}
 		if got := r.ended(s); got != bridgeproto.CloseRevoked {
@@ -712,7 +749,7 @@ func TestAnOwnersPanelClosesWithTheRight(t *testing.T) {
 	ann, ben := r.person("ann", true), r.person("ben", true)
 	home := r.household("Home", ann)
 	r.join(home, ann, ben, true)
-	p := ben.panel(r.bridgeNode)
+	p := ben.panel(r.bridgeNode, home.ID)
 	if err := r.st.SetHouseholdMemberOwner(context.Background(), ann.u.ID, home.ID, ben.u.ID, false); err != nil {
 		t.Fatal(err)
 	}
@@ -727,7 +764,7 @@ func TestAnOwnersPanelClosesWithTheRight(t *testing.T) {
 func TestTheSingleProcessCarriesTheOwnersSocket(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ann := r.person("ann", true)
-	r.household("Home", ann)
+	home := r.household("Home", ann)
 	h := r.b.InternalHandler()
 	client, err := apiclient.New("http://backend.internal", &http.Client{Transport: apiclient.InProcess(h)}, bridgeSecret)
 	if err != nil {
@@ -742,7 +779,7 @@ func TestTheSingleProcessCarriesTheOwnersSocket(t *testing.T) {
 	n := r.bridgeNode
 	n.web = httptest.NewServer(f.Handler())
 	t.Cleanup(n.web.Close)
-	ann.panel(n)
+	ann.panel(n, home.ID)
 }
 
 // The sockets of the panels hold no slot of the api's budget.
@@ -831,13 +868,16 @@ func TestTheOwnersRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 		at                 int
 		method, path, body string
 	}{
-		{ann, "ListUserHouseholdMemberships", 1, "GET", "/bridge/status", ""},
+		{ann, "ListUserHouseholdMemberships", 1, "GET", "/bridge/status" + of(home.ID), ""},
 		{ann, "GetHouseholdMember", 1, "POST", "/bridge/invitations", invite},
 		{root, "GetHousehold", 1, "POST", "/bridge/invitations", invite},
-		{ann, "BridgeOfUser", 1, "POST", "/bridge/commands", probe},
-		{ann, "GetHouseholdMember", 1, "POST", "/bridge/commands", probe},
-		{root, "GetIdentity", 1, "POST", "/bridge/commands", enroll},
-		{ann, "BridgeOfUser", 1, "POST", "/bridge/revoke", ""},
+		{ann, "BridgeOfUser", 1, "POST", "/bridge/commands" + of(home.ID),
+			strings.Replace(probe, `{}`, `{},"replyTo":"u`+strconv.FormatInt(ann.u.ID, 10)+`-h`+strconv.FormatInt(home.ID, 10)+`-x"`, 1)},
+		{ann, "GetHouseholdMember", 1, "POST", "/bridge/commands" + of(home.ID), probe},
+		{root, "GetIdentity", 1, "POST", "/bridge/commands" + of(home.ID), enroll},
+		{ann, "BridgeOfUser", 1, "POST", "/bridge/revoke" + of(home.ID), ""},
+		{ann, "ListBridges", 1, "GET", "/bridge/status" + of(home.ID), ""},
+		{ann, "GetHousehold", 1, "GET", "/bridge/status" + of(home.ID), ""},
 		{root, "ListBridges", 1, "GET", "/admin/yow/bridges", ""},
 		{root, "ListUsers", 1, "GET", "/admin/yow/bridges", ""},
 		{root, "ListHouseholds", 1, "GET", "/admin/yow/bridges", ""},
@@ -849,18 +889,18 @@ func TestTheOwnersRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 		}
 	}
 	// What ends a pairing only logs a failure: the next ping asks again.
-	for _, fail := range []string{"BridgeOfUser", "GetUser"} {
+	for _, fail := range []string{"ListBridges", "GetUser"} {
 		f.set(fail, 1)
 		b.yowDropBridge(ctx, ann.u.ID)
 	}
-	f.set("BridgeOfUser", 1)
+	f.set("ListBridges", 1)
 	b.yowRevokeUserBridge(ctx, ann.u.ID)
 	for _, fail := range []string{"ListBridges", "RevokeBridge"} {
 		f.set(fail, 1)
 		b.yowDropHouseholdBridges(ctx, home.ID)
 	}
 	f.set("", 0)
-	if _, err := r.reg.BridgeOfUser(ctx, ann.u.ID, time.Now()); err != nil {
+	if _, err := r.reg.BridgeOfUser(ctx, ann.u.ID, home.ID, time.Now()); err != nil {
 		t.Fatal("the pairing went despite the failures:", err)
 	}
 	// Without the YOW tables there is nothing to end.
@@ -962,7 +1002,7 @@ func TestAPairingRemembersTheSessionThatAskedForIt(t *testing.T) {
 	h := r.household("Home", ann)
 	sim, _ := r.bridge()
 	ann.pair(r.bridgeNode, sim, h.ID)
-	br, err := r.reg.BridgeOfUser(context.Background(), ann.u.ID, time.Now())
+	br, err := r.reg.BridgeOfUser(context.Background(), ann.u.ID, h.ID, time.Now())
 	if err != nil || br.SessionHash != hashToken(ann.token) {
 		t.Fatal(br.SessionHash, err)
 	}
@@ -990,7 +1030,7 @@ func TestTheOtherOwnersAreToldWhatABridgeDoes(t *testing.T) {
 	count := func(p *bridgePerson, text string) int { return strings.Count(notices(p), text) }
 	sim, _ := r.bridge()
 	sim.SetFirmware(103)
-	p := ann.panel(r.bridgeNode)
+	p := ann.panel(r.bridgeNode, home.ID)
 	ann.pair(r.bridgeNode, sim, home.ID)
 	r.serve(sim)
 	p.connected()
@@ -1064,7 +1104,7 @@ func TestTheRestOfATransferAsksForTheCode(t *testing.T) {
 		"artifact.finish":  `{"transferId":"t"}`,
 		"artifact.discard": `{}`,
 	} {
-		_, err := r.client.BridgeCommand(root.ctx(), json.RawMessage(`{"id":"a","operationId":"b","name":"`+name+`","parameters":`+params+`}`))
+		_, err := r.client.BridgeCommand(root.ctx(), 0, json.RawMessage(`{"id":"a","operationId":"b","name":"`+name+`","parameters":`+params+`}`))
 		if !apiclient.IsCode(err, apiclient.CodeStepUp) {
 			t.Error(name, err)
 		}
@@ -1090,15 +1130,13 @@ func TestTellingTheOwnersSurvivesAFailingStore(t *testing.T) {
 	}
 	req := httptest.NewRequest("POST", "/", nil)
 	cmd := bridgeproto.Command{Name: bridgeproto.CmdSetServer, Parameters: json.RawMessage(`{}`)}
-	f.set("BridgeOfUser", 1)
-	b.yowTellOfCommand(req, ann.u, cmd)
 	now := time.Now()
 	if err := r.reg.PairBridge(ctx, yowstore.Bridge{HelperID: "h", CredentialHash: "h", UserID: ann.u.ID, HouseholdID: home.ID,
 		CreatedAt: now, ExpiresAt: now.Add(time.Hour)}, now); err != nil {
 		t.Fatal(err)
 	}
 	f.set("AddAuditEventCapped", 1)
-	b.yowTellOfCommand(req, ann.u, cmd) // told when in doubt
+	b.yowTellOfCommand(req, ann.u, home.ID, cmd) // told when in doubt
 }
 
 // web makes a call of the set-up wizard, through the web process of n.
@@ -1130,8 +1168,10 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 	n := r.bridgeNode
 	sim, _ := r.bridge()
 	sim.SetFirmware(103) // flashed before
-	p := ann.panel(n)
-	p.send = func(body string) (int, map[string]any) { return ann.web(n, "POST", "/bridge/commands", body) }
+	p := ann.panel(n, home.ID)
+	p.send = func(body string) (int, map[string]any) {
+		return ann.web(n, "POST", "/bridge/commands"+of(home.ID), body)
+	}
 
 	code, inv := ann.web(n, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(home.ID, 10)+`,"current":"`+testPassword+`"}`)
 	if code != 200 {
@@ -1144,7 +1184,7 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 	}
 	r.serve(sim)
 	p.connected()
-	if code, st := ann.web(n, "GET", "/bridge/status", ""); code != 200 || st["helperId"] != sim.HelperID ||
+	if code, st := ann.web(n, "GET", "/bridge/status"+of(home.ID), ""); code != 200 || st["helperId"] != sim.HelperID ||
 		st["householdId"] != float64(home.ID) || st["origin"] != ownerOrigin || st["enabled"] != true {
 		t.Fatalf("status: %d %v", code, st)
 	}
@@ -1164,7 +1204,126 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 	} else if dev, err := r.st.GetSharedDevice(context.Background(), scales[0].DeviceID); err != nil || dev.HouseholdID != home.ID {
 		t.Fatalf("%+v %v", dev, err)
 	}
-	if code, out := ann.web(n, "POST", "/bridge/revoke", `{}`); code != 200 {
+	if code, out := ann.web(n, "POST", "/bridge/revoke"+of(home.ID), `{}`); code != 200 {
 		t.Fatalf("revoke: %d %v", code, out)
+	}
+}
+
+// One person who owns two households keeps a bridge for each, both connected, on two instances:
+// each sets up its own scale, and nothing of one reaches the panel of the other. Losing one
+// household ends its bridge and panel only; deleting the account ends all.
+func TestOnePersonKeepsABridgeForEachHousehold(t *testing.T) {
+	r := newOwnerRig(t, func(tm *bridgebackend.Timings) { tm.Recheck = 20 * time.Millisecond })
+	other := r.node()
+	ann, ben := r.person("ann", true), r.person("ben", true)
+	home, cabin := r.household("Home", ben, ann), r.household("Cabin", ann)
+	if err := r.st.SetHouseholdMemberOwner(context.Background(), ben.u.ID, home.ID, ann.u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	type setup struct {
+		house     models.Household
+		at        bridgeNode // of the bridge
+		mac, ssid string
+		sim       *bridgesim.Bridge
+		served    *served
+		p         *panel
+	}
+	sets := []*setup{
+		{house: home, at: r.bridgeNode, mac: "24:E4:2F:AA:00:01", ssid: "home-network"},
+		{house: cabin, at: other, mac: "24:E4:2F:BB:00:02", ssid: "cabin-network"},
+	}
+	for _, s := range sets {
+		scale, err := scalesim.New(scalesim.WBS13, s.mac, flowSecret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.sim = bridgesim.New(scale)
+		s.sim.PingInterval = 250 * time.Millisecond
+		s.sim.SetFirmware(103)
+		s.p = ann.panel(r.bridgeNode, s.house.ID)
+		ann.pair(s.at, s.sim, s.house.ID)
+		s.served = r.serve(s.sim)
+		s.p.connected()
+	}
+	result := func(p *panel, name string, params map[string]any, extra ...map[string]any) map[string]any {
+		t.Helper()
+		m := p.run(name, params, extra...)
+		if m["kind"] != "result" {
+			t.Fatalf("%s: %v", name, m)
+		}
+		res, _ := m["result"].(map[string]any)
+		return res
+	}
+	for _, s := range sets {
+		found := result(s.p, "device.scan.start", map[string]any{"model": "WBS06"})["candidates"].([]any)
+		s.p.device = found[0].(map[string]any)["deviceId"].(string)
+		s.p.gen = result(s.p, "device.connect", nil)["connectionGeneration"]
+		result(s.p, "device.probe", nil)
+		result(s.p, "device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, withPassword)
+		result(s.p, "device.connect_wifi", map[string]any{"ssid": s.ssid, "password": "wifi-battery-staple"})
+		result(s.p, "device.enroll", map[string]any{"approved": true, "label": s.house.Name + " scale"}, withPassword)
+	}
+	for i, s := range sets {
+		sc, err := r.reg.ScaleByMAC(context.Background(), strings.ReplaceAll(s.mac, ":", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dev, err := r.st.GetSharedDevice(context.Background(), sc.DeviceID)
+		if err != nil || dev.HouseholdID != s.house.ID {
+			t.Fatalf("%+v %v", dev, err)
+		}
+		not := sets[1-i]
+		for _, foreign := range []string{not.sim.HelperID, strings.ReplaceAll(not.mac, ":", ""), not.ssid, not.house.Name + " scale", not.p.id} {
+			if strings.Contains(s.p.all(), foreign) {
+				t.Errorf("%s was told %q", s.house.Name, foreign)
+			}
+		}
+		st, err := r.client.BridgeStatus(ann.ctx(), s.house.ID)
+		if err != nil || st.HelperID != s.sim.HelperID || st.HouseholdID != s.house.ID || len(st.Paired) != 2 {
+			t.Fatalf("status: %+v %v", st, err)
+		}
+		for _, x := range st.Paired {
+			if !x.Connected || (x.HouseholdID != home.ID || x.Household != "Home") && (x.HouseholdID != cabin.ID || x.Household != "Cabin") {
+				t.Errorf("paired: %+v", x)
+			}
+		}
+		// The panel of one household commands nothing of the other's.
+		body := `{"id":"x","operationId":"y","name":"device.probe","parameters":{},"replyTo":"` + not.p.id + `"}`
+		if code, out := ann.call(r.bridgeNode, "POST", "/bridge/commands"+of(s.house.ID), body); code != 409 {
+			t.Error("with the other panel:", code, out)
+		}
+	}
+
+	// Demoted in Home: that bridge and panel go, those of the cabin stay.
+	if err := r.st.SetHouseholdMemberOwner(context.Background(), ben.u.ID, home.ID, ann.u.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ended(sets[0].served); got != bridgeproto.CloseRevoked {
+		t.Fatalf("closed with %d", got)
+	}
+	for range sets[0].p.msgs {
+	}
+	if !ann.connected(r.bridgeNode, cabin.ID) {
+		t.Fatal("the cabin's bridge went too")
+	}
+	result(sets[1].p, "bridge.describe", nil)
+	if br, err := r.reg.ListBridges(context.Background()); err != nil || len(br) != 2 {
+		t.Fatal(br, err)
+	}
+
+	// A new pairing for the cabin ends nothing of another household; deleting the account ends all.
+	third := r.household("Third", ann)
+	_, s := r.quietBridge(ann, third.ID)
+	if !ann.connected(r.bridgeNode, cabin.ID) {
+		t.Fatal("pairing a third ended the cabin's")
+	}
+	if code, out := r.root().call(r.bridgeNode, "DELETE", "/admin/users/"+strconv.FormatInt(ann.u.ID, 10), ""); code != 200 {
+		t.Fatal(code, out)
+	}
+	for _, s := range []*served{sets[1].served, s} {
+		if got := r.ended(s); got != bridgeproto.CloseRevoked {
+			t.Fatalf("closed with %d", got)
+		}
 	}
 }

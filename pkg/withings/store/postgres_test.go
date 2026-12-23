@@ -71,7 +71,7 @@ func TestPairingAndInvitationsOnPostgreSQL(t *testing.T) {
 	if used.Load() != 1 || paired.Load() == 0 {
 		t.Fatal(used.Load(), paired.Load())
 	}
-	b, err := y.BridgeOfUser(ctx, 1, t0)
+	b, err := y.BridgeOfUser(ctx, 1, 0, t0)
 	if err != nil {
 		t.Fatal(err)
 	}

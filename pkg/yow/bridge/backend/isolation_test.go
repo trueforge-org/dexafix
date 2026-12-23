@@ -42,16 +42,17 @@ type halls struct {
 	mu    sync.Mutex
 	got   []enrolled
 	gone  map[int64]bool // users who lost their rights
+	left  map[int64]bool // households whose owner no longer is one
 	broke bool           // the rights cannot be read
 }
 
-func (h *halls) allow(_ context.Context, user, _ int64) (bool, error) {
+func (h *halls) allow(_ context.Context, user, household int64) (bool, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.broke {
 		return false, errFault
 	}
-	return !h.gone[user], nil
+	return !h.gone[user] && !h.left[household], nil
 }
 
 func (h *halls) set(user int64, gone, broke bool) {
@@ -67,7 +68,7 @@ func newHalls(t *testing.T, instances int, tm Timings) *halls {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	h := &halls{t: t, blind: -1, st: st, reg: yowstore.NewSQL(st.DB(), st.Sealer()), gone: map[int64]bool{}}
+	h := &halls{t: t, blind: -1, st: st, reg: yowstore.NewSQL(st.DB(), st.Sealer()), gone: map[int64]bool{}, left: map[int64]bool{}}
 	for i := range instances {
 		b := New(Config{Store: h.reg, Relay: st, Timings: tm, Allowed: func(ctx context.Context, user, household int64) (bool, error) {
 			h.mu.Lock()
@@ -107,7 +108,8 @@ func newHalls(t *testing.T, instances int, tm Timings) *halls {
 		})
 		mux.HandleFunc("GET /ui", func(w http.ResponseWriter, r *http.Request) {
 			user, _ := strconv.ParseInt(r.URL.Query().Get("user"), 10, 64)
-			b.ServeUI(w, r, user, func(context.Context) bool { return true })
+			household, _ := strconv.ParseInt(r.URL.Query().Get("household"), 10, 64)
+			b.ServeUI(w, r, user, household, func(context.Context) bool { return true })
 		})
 		srv := httptest.NewServer(mux)
 		t.Cleanup(srv.Close)
@@ -134,10 +136,16 @@ type guest struct {
 }
 
 func (h *halls) guest(at int, user int64, mac, secret string) *guest {
+	h.t.Helper()
+	return h.guestIn(at, user, 10*user, mac, secret)
+}
+
+// guestIn is a guest for one household of a user.
+func (h *halls) guestIn(at int, user, household int64, mac, secret string) *guest {
 	t := h.t
 	t.Helper()
-	g := &guest{h: h, user: user, household: 10 * user, mac: mac, secret: secret, at: h.at[at]}
-	ws, _, err := websocket.Dial(context.Background(), g.at.srv.URL+"/ui?user="+strconv.FormatInt(user, 10), nil)
+	g := &guest{h: h, user: user, household: household, mac: mac, secret: secret, at: h.at[at]}
+	ws, _, err := websocket.Dial(context.Background(), g.at.srv.URL+"/ui?user="+strconv.FormatInt(user, 10)+"&household="+strconv.FormatInt(household, 10), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +240,7 @@ func (g *guest) run(name string, params map[string]any) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := g.at.b.Command(context.Background(), Actor{UserID: g.user}, cmd); err != nil {
+	if err := g.at.b.Command(context.Background(), Actor{UserID: g.user, Household: g.household}, cmd); err != nil {
 		t.Fatal(name, err)
 	}
 	deadline := time.After(10 * time.Second)
@@ -328,21 +336,21 @@ func TestTwoUsersWithTheirOwnBridgesNeverSeeEachOthers(t *testing.T) {
 				if strings.Contains(seen, g.secret) {
 					t.Errorf("user %d was shown a secret", g.user)
 				}
-				st, err := g.at.b.Status(context.Background(), g.user)
+				st, err := g.at.b.Status(context.Background(), g.user, g.household)
 				if err != nil || !st.Connected || st.HelperID != g.sim.HelperID || st.UserID != g.user || st.HouseholdID != g.household {
 					t.Errorf("status of user %d: %+v %v", g.user, st, err)
 				}
 			}
 			// Somebody without a bridge reaches neither, nor does a panel id of another user.
-			cmd := command(t, "u3-x", "c", "device.probe", `{}`)
+			cmd := command(t, "u3-h0-x", "c", "device.probe", `{}`)
 			if err := h.at[0].b.Command(context.Background(), Actor{UserID: 3}, cmd); !errors.Is(err, ErrDisconnected) {
 				t.Error(err)
 			}
-			if err := h.at[0].b.Command(context.Background(), Actor{UserID: 1}, command(t, bob.client, "c", "device.probe", `{}`)); !errors.Is(err, ErrNoPanel) {
+			if err := h.at[0].b.Command(context.Background(), Actor{UserID: 1, Household: 10}, command(t, bob.client, "c", "device.probe", `{}`)); !errors.Is(err, ErrNoPanel) {
 				t.Error(err)
 			}
 			// Revoking one leaves the other.
-			if err := h.at[0].b.RevokeUser(context.Background(), 2); err != nil {
+			if err := h.at[0].b.Revoke(context.Background(), bob.sim.HelperID); err != nil {
 				t.Fatal(err)
 			}
 			for bob.panel.next("connection")["connected"] != false {
@@ -356,8 +364,81 @@ func TestTwoUsersWithTheirOwnBridgesNeverSeeEachOthers(t *testing.T) {
 				t.Fatal("still connected")
 			}
 			ann.run("bridge.describe", nil)
-			if err := h.at[0].b.RevokeUser(context.Background(), 2); err != nil {
-				t.Error("nothing to revoke:", err)
+		})
+	}
+}
+
+// One person with two households has a bridge for each, live at once, and they are as far apart as
+// two people's: commands, events, snapshots and enrolments stay with their household.
+func TestOneUsersBridgesForTwoHouseholdsNeverSeeEachOthers(t *testing.T) {
+	for _, instances := range []int{1, 2} {
+		t.Run(strconv.Itoa(instances)+" instances", func(t *testing.T) {
+			h := newHalls(t, instances, short)
+			home := h.guestIn(0, 1, 10, "02:00:00:00:00:01", "1111111111111111")
+			cabin := h.guestIn(0, 1, 11, "02:00:00:00:00:02", "2222222222222222")
+			home.pair(0)
+			cabin.pair(instances - 1)
+			home.connected()
+			cabin.connected()
+			// Pairing the second ended nothing of the first, and neither does pairing it again.
+			var wg sync.WaitGroup
+			for _, g := range []*guest{home, cabin} {
+				wg.Go(g.setUp)
+			}
+			wg.Wait()
+			if t.Failed() {
+				t.FailNow()
+			}
+			h.mu.Lock()
+			got := h.got
+			h.mu.Unlock()
+			if len(got) != 2 {
+				t.Fatal(got)
+			}
+			for _, e := range got {
+				g := map[int64]*guest{10: home, 11: cabin}[e.household]
+				if g == nil || e.user != 1 || e.mac != strings.ReplaceAll(g.mac, ":", "") || e.secret != g.secret {
+					t.Errorf("enrolled %+v", e)
+				}
+			}
+			for g, other := range map[*guest]*guest{home: cabin, cabin: home} {
+				seen := g.seen()
+				for _, what := range []string{other.mac, strings.ReplaceAll(other.mac, ":", ""), other.secret, other.sim.HelperID, other.client} {
+					if strings.Contains(seen, what) {
+						t.Errorf("household %d saw %q of household %d", g.household, what, other.household)
+					}
+				}
+				st, err := g.at.b.Status(context.Background(), 1, g.household)
+				if err != nil || !st.Connected || st.HelperID != g.sim.HelperID || st.HouseholdID != g.household {
+					t.Errorf("status of household %d: %+v %v", g.household, st, err)
+				}
+			}
+			// A panel of one household does not command the other's bridge, nor is there one for a third.
+			for household, want := range map[int64]error{10: ErrNoPanel, 12: ErrNoPanel, 0: ErrNoPanel} {
+				err := h.at[0].b.Command(context.Background(), Actor{UserID: 1, Household: household}, command(t, cabin.client, "x", "device.probe", `{}`))
+				if !errors.Is(err, want) {
+					t.Error(household, err)
+				}
+			}
+			none := command(t, clientPrefix(holder{1, 12})+"x", "y", "device.probe", `{}`)
+			if err := h.at[0].b.Command(context.Background(), Actor{UserID: 1, Household: 12}, none); !errors.Is(err, ErrDisconnected) {
+				t.Error(err)
+			}
+			// Losing one household ends its bridge only.
+			h.mu.Lock()
+			h.left[11] = true
+			h.mu.Unlock()
+			select {
+			case err := <-cabin.served:
+				if websocket.CloseStatus(err) != bridgeproto.CloseRevoked {
+					t.Error(err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("still connected")
+			}
+			home.run("bridge.describe", nil)
+			if st, err := h.at[0].b.Status(context.Background(), 1, 11); err != nil || st.HelperID != "" {
+				t.Errorf("%+v %v", st, err)
 			}
 		})
 	}
@@ -378,7 +459,7 @@ func TestAUserWhoLosesTheRightLosesTheBridge(t *testing.T) {
 	}
 	paired := func(t *testing.T, h *halls, user int64) bool {
 		t.Helper()
-		st, err := h.at[0].b.Status(context.Background(), user)
+		st, err := h.at[0].b.Status(context.Background(), user, 10*user)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -418,7 +499,7 @@ func TestAUserWhoLosesTheRightLosesTheBridge(t *testing.T) {
 		if _, err := ann.sim.Dial(context.Background()); !errors.As(err, &status) || status.Code != http.StatusServiceUnavailable {
 			t.Fatal(err)
 		}
-		h.at[0].b.checkRights(context.Background(), 1) // only logged
+		h.at[0].b.checkRights(context.Background(), holder{1, 10}) // only logged
 		if !paired(t, h, 1) {
 			t.Fatal("revoked without knowing")
 		}
@@ -456,7 +537,7 @@ func TestABridgeCannotWriteIntoAnotherUsersPanel(t *testing.T) {
 	r := newRig(t, slow)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ui", func(w http.ResponseWriter, q *http.Request) {
-		r.b.ServeUI(w, q, 8, func(context.Context) bool { return true })
+		r.b.ServeUI(w, q, 8, 0, func(context.Context) bool { return true })
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -478,7 +559,7 @@ func TestABridgeCannotWriteIntoAnotherUsersPanel(t *testing.T) {
 	other := ready["clientId"].(string)
 	r.b.heard(r.line())
 	before := len(r.records(dirUp))
-	for _, to := range []string{other, "u8-elsewhere"} {
+	for _, to := range []string{other, "u8-h0-elsewhere"} {
 		e := event("result", "r1", "device.probe", "result", map[string]any{})
 		e["replyTo"] = to
 		br.send(e)
@@ -499,7 +580,7 @@ func TestABridgeCannotWriteIntoAnotherUsersPanel(t *testing.T) {
 		}
 	}
 	// A relayed command of somebody else is not sent to this bridge.
-	h := r.b.localHelper(admin.UserID)
+	h := r.b.localHelper(admin.holder())
 	if err := r.b.dispatch(h, Actor{UserID: 8}, command(t, other, "c", "device.probe", `{}`)); !errors.Is(err, ErrDisconnected) {
 		t.Fatal(err)
 	}
@@ -528,7 +609,7 @@ func TestOneBusyChannelTrimsNothingOfAnother(t *testing.T) {
 func TestAUserHasTwoBridgeSocketsAtMost(t *testing.T) {
 	r := newRig(t, slow)
 	r.b.mu.Lock()
-	r.b.sockets[admin.UserID] = MaxBridgeSocketsPerUser
+	r.b.sockets[admin.holder()] = MaxBridgeSocketsPerPairing
 	r.b.mu.Unlock()
 	if p, got := r.dial("/bridge?run=a"); p != nil || got != http.StatusServiceUnavailable {
 		t.Fatal(got)
@@ -547,9 +628,6 @@ func TestTheRightsAndThePairingFailSafely(t *testing.T) {
 	}
 
 	r.f.fail("BridgeOfUser", 1)
-	if err := r.b.RevokeUser(ctx, admin.UserID); !errors.Is(err, errFault) {
-		t.Fatal(err)
-	}
 	if p, code := r.dial("/ui"); p != nil || code != http.StatusServiceUnavailable {
 		t.Fatal(code)
 	}
@@ -558,7 +636,7 @@ func TestTheRightsAndThePairingFailSafely(t *testing.T) {
 	// A panel whose lookup fails keeps what it knows.
 	ui, client := r.panel()
 	r.f.fail("BridgeOfUser", 1)
-	r.b.readUp(admin.UserID)
+	r.b.readUp(admin.holder())
 	r.f.heal()
 
 	// An enrolment of a user who lost the right in between adds nothing.
@@ -604,7 +682,7 @@ func TestANewPairingClosesASocketOfTheEarlierOne(t *testing.T) {
 		t.Fatal(got)
 	}
 	// The id of a line never changes; its socket is read under the lock.
-	if l := r.line(); l.id != "h2" || r.b.localHelper(admin.UserID) == nil {
+	if l := r.line(); l.id != "h2" || r.b.localHelper(admin.holder()) == nil {
 		t.Fatal(l.id)
 	}
 }
@@ -613,7 +691,7 @@ func TestANewPairingClosesASocketOfTheEarlierOne(t *testing.T) {
 func TestARevocationFromAnotherInstanceIsRead(t *testing.T) {
 	r := newRig(t, slow)
 	br := r.bridge("a")
-	h := r.b.localHelper(admin.UserID)
+	h := r.b.localHelper(admin.holder())
 	if _, err := r.st.AppendRelayMessage(context.Background(), relayChannel("h1"), dirDown,
 		string(marshal(relayRecord{Origin: "other", Type: relayRevoke, Helper: "h1"}))); err != nil {
 		t.Fatal(err)
