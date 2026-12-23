@@ -72,13 +72,13 @@ The Python bridge without tests and recipes is about 3,400 lines.
 **Feasibility:** built, and YOW reports hardware results on macOS, Linux and Windows. Our code has
 not been tested against real hardware.
 
-**Upsides**
+**Upsides:**
 
 - No new code, and no Bluetooth or flashing risk of our own.
 - YOW maintains new models and fixes; we update a pinned commit.
 - Covers Classic on macOS and Linux.
 
-**Downsides**
+**Downsides:**
 
 - The user installs Python 3.11+, makes a virtual environment and uses a terminal.
 - No WS-30 or WS-50 on Windows, and nothing from a phone.
@@ -106,7 +106,7 @@ A `dexafix-bridge` program that speaks the existing contract, so the server does
 `tinygo.org/x/bluetooth` has no Classic support. Small Go libraries for Classic serial exist, but
 they are young or need an external helper (**web**), so we should not depend on them.
 
-**Upsides**
+**Upsides:**
 
 - One downloaded binary, no Python.
 - Server, broker and setup pages stay as they are.
@@ -114,7 +114,7 @@ they are young or need an external helper (**web**), so we should not depend on 
 - `pkg/yow/yowtest/bridgesim` already speaks this contract in Go, as a model (**code**). It stays
   test code, independent on purpose.
 
-**Downsides**
+**Downsides:**
 
 - Three operating systems of Bluetooth code that CI cannot exercise.
 - A release pipeline for more binaries, plus signing on macOS and Windows to avoid warnings.
@@ -194,13 +194,13 @@ models may answer with the requested 512. Writing with response above the MTU ma
 would make a 1.2 MB flash take very many round trips. Test which fixed size works per model and
 system, and keep it in the model profile.
 
-**Upsides**
+**Upsides:**
 
 - Nothing to install; works on Android phones.
 - All protocol logic in Go, tested against a simulated scale, once.
 - May give WS-30 and WS-50 on Windows, which Python does not (**hardware**).
 
-**Downsides**
+**Downsides:**
 
 - No Safari, iOS or Firefox; Linux Chrome needs a flag.
 - We own the protocol and its bugs, and follow YOW by hand.

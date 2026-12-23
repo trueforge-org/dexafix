@@ -251,7 +251,7 @@ list under Body with a "Saved" message. A failed save re-renders the form.
 Admins must still enable Strength Level and the Withings extras; a card the user
 may not use is not shown.
 
-### Settings
+### Settings wireframe
 
 ```text
 Settings
@@ -294,7 +294,7 @@ Home                                        Members | Scales | Settings
 weigh-ins to claim, readings moved to them, notices. With one household, the
 menu entry opens it directly.
 
-### Admin
+### Admin wireframe
 
 ```text
 Admin

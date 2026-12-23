@@ -47,8 +47,8 @@ For people who change the code or write scripts against the API.
 10. [Withings algorithm findings](developer/10-withings-algorithm.md): the likely formulas from the water values to fat-free mass, bone, muscle, BMR and the visceral fat index, per scale and algorithm version, with how far off each is.
 11. [The Kalman smoother](developer/11-kalman-smoother.md): calibration idea 7, the method that estimates the fat-free mass: a state-space model of the fat-free share that still calibrates against DEXA, what it replaces and does not replace, how it was fitted and tested.
 12. [YourOwnWeigh scales and bridge design](developer/12-yow-design.md): the plan for scales that send readings straight to DexaFix, the bridge that sets them up, shared devices with owners, and the security, storage and testing rules for it (proposed).
-15. [UI structure plan](developer/15-ui-structure-plan.md): a proposal to reorganise the pages around a Home overview, one page for adding data, and clearer settings, household and admin pages (not implemented).
-16. [Alternatives to the YOW bridge](developer/16-bridge-alternatives-plan.md): an investigation and proposal for patching firmware on the server and setting scales up from the browser (not implemented).
-17. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.
-18. [Mobile app plan](developer/18-mobile-app-plan.md): a proposal for iOS and Android, starting with an installable web app and then a small native companion (not implemented).
-19. [Languages and units plan](developer/19-languages-and-units-plan.md): a proposal for choosing units such as pounds and stone, and for translating the app (not implemented).
+13. [UI structure plan](developer/15-ui-structure-plan.md): a proposal to reorganise the pages around a Home overview, one page for adding data, and clearer settings, household and admin pages (not implemented).
+14. [Alternatives to the YOW bridge](developer/16-bridge-alternatives-plan.md): an investigation and proposal for patching firmware on the server and setting scales up from the browser (not implemented).
+15. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.
+16. [Mobile app plan](developer/18-mobile-app-plan.md): a proposal for iOS and Android, starting with an installable web app and then a small native companion (not implemented).
+17. [Languages and units plan](developer/19-languages-and-units-plan.md): a proposal for choosing units such as pounds and stone, and for translating the app (not implemented).

@@ -127,13 +127,13 @@ listing of WBS13; macOS needs a running Cocoa loop for Classic (<strong>code</st
 <h2 id="option-a-keep-yows-python-bridge">Option A: keep YOW's Python bridge</h2>
 <p><strong>Feasibility:</strong> built, and YOW reports hardware results on macOS, Linux and Windows. Our code has
 not been tested against real hardware.</p>
-<p><strong>Upsides</strong></p>
+<p><strong>Upsides:</strong></p>
 <ul>
 <li>No new code, and no Bluetooth or flashing risk of our own.</li>
 <li>YOW maintains new models and fixes; we update a pinned commit.</li>
 <li>Covers Classic on macOS and Linux.</li>
 </ul>
-<p><strong>Downsides</strong></p>
+<p><strong>Downsides:</strong></p>
 <ul>
 <li>The user installs Python 3.11+, makes a virtual environment and uses a terminal.</li>
 <li>No WS-30 or WS-50 on Windows, and nothing from a phone.</li>
@@ -184,7 +184,7 @@ store sends the patched image.</li>
 </table></div>
 <p><code>tinygo.org/x/bluetooth</code> has no Classic support. Small Go libraries for Classic serial exist, but
 they are young or need an external helper (<strong>web</strong>), so we should not depend on them.</p>
-<p><strong>Upsides</strong></p>
+<p><strong>Upsides:</strong></p>
 <ul>
 <li>One downloaded binary, no Python.</li>
 <li>Server, broker and setup pages stay as they are.</li>
@@ -192,7 +192,7 @@ they are young or need an external helper (<strong>web</strong>), so we should n
 <li><code>pkg/yow/yowtest/bridgesim</code> already speaks this contract in Go, as a model (<strong>code</strong>). It stays
 test code, independent on purpose.</li>
 </ul>
-<p><strong>Downsides</strong></p>
+<p><strong>Downsides:</strong></p>
 <ul>
 <li>Three operating systems of Bluetooth code that CI cannot exercise.</li>
 <li>A release pipeline for more binaries, plus signing on macOS and Windows to avoid warnings.</li>
@@ -312,13 +312,13 @@ models may answer with the requested 512. Writing with response above the MTU ma
 &quot;long write&quot;, and nobody has shown that the scale accepts that. Twenty-byte writes always fit, but
 would make a 1.2 MB flash take very many round trips. Test which fixed size works per model and
 system, and keep it in the model profile.</p>
-<p><strong>Upsides</strong></p>
+<p><strong>Upsides:</strong></p>
 <ul>
 <li>Nothing to install; works on Android phones.</li>
 <li>All protocol logic in Go, tested against a simulated scale, once.</li>
 <li>May give WS-30 and WS-50 on Windows, which Python does not (<strong>hardware</strong>).</li>
 </ul>
-<p><strong>Downsides</strong></p>
+<p><strong>Downsides:</strong></p>
 <ul>
 <li>No Safari, iOS or Firefox; Linux Chrome needs a flag.</li>
 <li>We own the protocol and its bugs, and follow YOW by hand.</li>
