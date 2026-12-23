@@ -2727,6 +2727,36 @@
               "level": 2
             },
             {
+              "id": "10-security-withings-apidexafix-changes-firmware-patches-limits-and-known-firmware-files-per-device",
+              "title": "10. Security, Withings-API/DexaFix changes, firmware patches, limits and known firmware files, per device",
+              "level": 2
+            },
+            {
+              "id": "101-already-supported-scale-models-no-new-withings-apidexafix-work-firmware-already-patched",
+              "title": "10.1 Already-supported scale models (no new Withings-API/DexaFix work; firmware already patched)",
+              "level": 3
+            },
+            {
+              "id": "102-scales-not-yet-supported",
+              "title": "10.2 Scales not yet supported",
+              "level": 3
+            },
+            {
+              "id": "103-blood-pressure-monitors",
+              "title": "10.3 Blood pressure monitors",
+              "level": 3
+            },
+            {
+              "id": "104-sleep-trackers",
+              "title": "10.4 Sleep trackers",
+              "level": 3
+            },
+            {
+              "id": "105-other-wi-fi-products-not-a-priority-see-section-1",
+              "title": "10.5 Other Wi-Fi products (not a priority; see section 1)",
+              "level": 3
+            },
+            {
               "id": "sources-consulted",
               "title": "Sources consulted",
               "level": 2

@@ -662,6 +662,632 @@ or are they too far from body composition to be worth tracking here?</li>
 <li>Which WSM02 BLE hardware variant (per the two profiles <code>nphil/openthings</code>' issue tracker reports) is
 more common among currently-sold units, if either has stopped shipping?</li>
 </ul>
+<h2 id="10-security-withings-apidexafix-changes-firmware-patches-limits-and-known-firmware-files-per-device">10. Security, Withings-API/DexaFix changes, firmware patches, limits and known firmware files, per device</h2>
+<p>This section goes device by device, for every row of section 1's tables, and adds: the wire security
+(HTTP/HTTPS, TLS, certificates, authentication, firmware signing, OTA), what <code>pkg/withings</code> or
+<code>pkg/yow</code> would need, what a firmware patch would need, limits unique to that device, and every known
+firmware-file URL found, with version, size and hash where known. Marks: <strong>code</strong> (read in YOW's or our
+own code), <strong>doc</strong> (this repository's own design pages), <strong>web</strong> (a public page, issue or repository
+read for this page — second-hand unless a direct quote is given, and several of the <code>web</code> findings below
+were retrieved through an automated page-summarising tool rather than the raw page text, so exact
+numbers from them should be treated as provisional until re-read directly; flagged inline as
+<strong>web, summarised</strong>), and <strong>unknown</strong> where nothing was found. Nothing here was probed against a live
+Withings server; every URL is one someone else already published.</p>
+<p><strong>The single most important cross-device finding of this section</strong>: Withings' firmware signing is not
+one scheme. The scale generation YOW has disassembled (WBS13, WBS06, WBS04, WBS05, WBS05S, WBS03/WS‑30,
+WBS02/WS‑50) checks a firmware image's <strong>container structure and CRCs, not a cryptographic signature</strong>
+(<code>docs/developer/20-ota-firmware-plan.md</code> section 2, from YOW's own bootloader emulation). A newer
+generation does not: <a href="https://github.com/rworne/withings-ble-protocol-study">rworne/withings-ble-protocol-study</a>
+(<strong>web, summarised</strong>) reports that Body Scan 2, BodyFit (WBS16), BeamO and BPM Vision use a
+<strong>challenge-bound, Ed25519-signed</strong> update flow — the scale completes a challenge/response with a key
+provisioned at the factory, the server then returns a download URL plus a signature and hash set, and
+the scale &quot;will refuse to accept any firmware that is not properly signed with that key&quot; (quoted from
+<a href="https://github.com/TomAnthony/YourOwnWeigh/issues/36"><code>TomAnthony/YourOwnWeigh</code> issue #36</a>,
+<strong>web, summarised</strong>) — and that BPM Connect's <em>older</em> firmware package is independently confirmed
+Ed25519-signed too, while its newer challenge-bound flow is not yet confirmed either way. <strong>This means
+the OTA mechanism <a href="/docs/developer/ota-firmware-plan"><code>20-ota-firmware-plan.md</code></a> describes — an unsigned,
+CRC-checked image accepted from whatever server completed the session — is a property of the older scale
+generation specifically, and must not be assumed for any device below that this research could not
+disassemble.</strong> Where a device's generation is unknown, that is stated as unknown, not assumed either way.</p>
+<h3 id="101-already-supported-scale-models-no-new-withings-apidexafix-work-firmware-already-patched">10.1 Already-supported scale models (no new Withings-API/DexaFix work; firmware already patched)</h3>
+<p>These seven models are already supported by YOW and by <code>pkg/withings</code>/<code>pkg/yow</code>
+(<a href="#2-what-yow-has-per-model-it-already-supports">section 2</a> above, <a href="/docs/developer/yow-design#2-supported-models">the YOW
+design</a> and <a href="/docs/developer/ota-firmware-plan">the OTA plan</a>), so this
+subsection only adds detail those pages do not already spell out per model, plus the full set of known
+firmware URLs. No further <code>pkg/withings/proto</code> or body-service change is needed for any of them; the
+only open DexaFix work for this group is the optional OTA-push feature <code>20-ota-firmware-plan.md</code> itself
+plans, not covered again here.</p>
+<h4 id="wbs13-body-smart">WBS13 Body Smart</h4>
+<ul>
+<li><strong>Security.</strong> HTTP or HTTPS, fixed ports 80/443; login hash SHA‑256 of <code>&lt;auth&gt;:&lt;secret&gt;:&lt;once&gt;</code>
+(<strong>code</strong>, <code>12-yow-design.md</code> section 6.3). The patched TLS does not authenticate the server
+certificate (<a href="/docs/developer/yow-design#2-supported-models">section 2 of the design doc</a>); a certificate must
+keep the handshake at or under 4096 bytes and be ECDSA P‑256. The <strong>factory</strong> firmware additionally
+carries a device TLS <strong>client</strong> certificate (self-issued, <code>CN=WBS13</code>, Ed25519, 230-byte DER, valid
+2022‑11‑03 to 2122‑11‑02) that one of Withings' own hosts (<code>wbs13-ws.withings.net</code>) demands with a
+<code>CertificateRequest</code>, while the ordinary sync host (<code>scalews.withings.net</code>) does not — so the client
+certificate matters only for the vendor path YOW bypasses, never for an owner server (<strong>code</strong>, YOW's
+<code>firmware/wbs13/v1311/README.md</code>, read directly in this repository's checkout of the YOW source).
+Firmware is <strong>checksummed, not signed</strong>: the bootloader accepts any image whose container CRCs,
+component sizes and version words are internally consistent (<code>20-ota-firmware-plan.md</code> section 2).
+<strong>Vendor Wi-Fi OTA is present in stock firmware</strong> (<code>body.syp.blc</code>/<code>body.syp.sha1</code>, chunked download)
+and is <strong>conditionally suppressed</strong> by YOW's patch: passed through only when no owner record is set,
+cleared to <code>(0,0)</code> once one is (<code>20-ota-firmware-plan.md</code> section 1).</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> None; fully supported.</li>
+<li><strong>Firmware patches already made.</strong> TLS/host redirect, startup-screen swap, the conditional OTA-offer
+gate above (<code>patch_tls.py</code>, <code>patch_startup.py</code>, <code>patch_owner_target.py</code> in YOW's tree).</li>
+<li><strong>Unique limits.</strong> Hostname ≤48 bytes; handshake ≤4096 bytes; the richest offer/retry implementation
+of any model (<code>20-ota-firmware-plan.md</code> section 3), which is also why it is that plan's first
+candidate.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stock</td>
+<td>1311</td>
+<td>1,213,984 B</td>
+<td><code>e9a98ceb50f18b5dc2e439296b6133fec9f33ae5362785763da232b9e92b6217</code></td>
+<td><code>http://cdnfw.withings.net/wbs13/wbs13_1311_lb2w93.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code> (<code>// yow:mirror</code> of <code>WBS13.json</code>); same file, byte-identical, also served from <code>https://wbs13-fw.withings.net/wbs13/wbs13_1311_lb2w93.bin</code> under the vendor client-certificate path (<strong>code</strong>, YOW's <code>wbs13/v1311/README.md</code>)</td>
+</tr>
+<tr>
+<td>Patched (YOW)</td>
+<td>103</td>
+<td>1,222,176 B</td>
+<td><code>c04427e3ce4278334ae8ef34874c4e69b8936917add8f6f5dc0255df6edf45e4</code></td>
+<td>n/a (built locally by the bridge from the stock image)</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h4 id="wbs06-body">WBS06 Body</h4>
+<ul>
+<li><strong>Security.</strong> HTTP or HTTPS, SHA‑256 login hash, same unauthenticated-TLS and 4096-byte handshake
+limit as WBS13 (&quot;The TLS patch does not authenticate the server certificate or CertificateVerify
+signature... an active impersonator can establish a connection,&quot; <strong>code</strong>, YOW's
+<code>firmware/wbs06/v1181/README.md</code>, quoted directly). Firmware is checksummed, not signed (same bootloader
+family as WBS13, inferred by analogy; not independently disassembled for this page). Vendor Wi-Fi OTA
+is present and <strong>unconditionally</strong> disabled by the patch, unlike WBS13's conditional gate
+(<code>20-ota-firmware-plan.md</code> section 1's table).</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> None; fully supported. It needs captured settings/screen
+fixtures before a session completes (<code>12-yow-design.md</code> section 6.3), already implemented.</li>
+<li><strong>Firmware patches already made.</strong> TLS/host redirect, startup-screen swap, OTA-offer no-op, captured
+<code>/v2/screen</code> and <code>/v2/summary</code> replays.</li>
+<li><strong>Unique limits.</strong> Hostname ≤48 bytes. <code>20-ota-firmware-plan.md</code> section 3 flags this model's
+Bluetooth radio as &quot;the least settled of the set&quot; from YOW's own v551 instability notes — a caution on
+the <em>bootstrap</em> flash, not on the Wi-Fi mechanism.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stock</td>
+<td>1181</td>
+<td>897,172 B</td>
+<td><code>3502d5fd5ac1f06bbba144bd74db8576f5a0da4cb92de6323875e67c990b01e3</code></td>
+<td><code>http://cdnfw.withings.net/wbs06/wbs06_1181_XFUxfc.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code>; same URL independently quoted in YOW's <code>wbs06/v1181/README.md</code></td>
+</tr>
+<tr>
+<td>Patched (YOW)</td>
+<td>127</td>
+<td>905,364 B</td>
+<td><code>419aeafa0ab3a60197dfc6909b27381477498ac3688cd147ae0d675cf5a6b808</code></td>
+<td>n/a</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h4 id="wbs04-body-cardio">WBS04 Body Cardio</h4>
+<ul>
+<li><strong>Security.</strong> HTTP or HTTPS, SHA‑256 login hash. TLS behaviour not independently quoted in its own
+README the way WBS06's and WBS05S's are, but is the same patch family (<code>patch_tls.py</code>,
+<code>patch_tls_http_read.py</code>, <code>patch_tls_fragments.py</code> all present in <code>firmware/wbs04/v2231/</code>, <strong>code</strong>) —
+treat the &quot;no server authentication&quot; finding as applying here too, by construction, not independently
+confirmed in prose. OTA offer unconditionally disabled, as WBS06 (<code>20-ota-firmware-plan.md</code> section 1).</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> None; fully supported. The user list is <strong>optionally</strong> copied
+from Withings first (<code>12-yow-design.md</code> section 2), the only model with that choice among the
+supported set.</li>
+<li><strong>Firmware patches already made.</strong> TLS/host redirect, startup-screen swap, URL-target patch
+(<code>patch_owner_target.py</code>), OTA-offer no-op.</li>
+<li><strong>Unique limits.</strong> Hostname ≤48 bytes; sends the birth date (<code>bd</code>) in the roster, which no other model
+does (<code>12-yow-design.md</code> section 6.3); carries pulse wave velocity and vascular age, which no other
+supported model measures.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stock</td>
+<td>2231</td>
+<td>973,212 B</td>
+<td><code>9668a637640bc031019148a8259c1f740d1517cc61eabbf66a88c549c97d58e1</code></td>
+<td><code>http://cdnfw.withings.net/wbs04/wbs04_2231_1xHtQN.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+<tr>
+<td>Patched (YOW)</td>
+<td>101</td>
+<td>981,404 B</td>
+<td><code>1596278ebdf4ba09bc22e7b519087add8f2e5548f630fad235cbdb2f24681a6d</code></td>
+<td>n/a</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h4 id="wbs05--wbs05s-body">WBS05 / WBS05S Body+</h4>
+<ul>
+<li><strong>Security.</strong> HTTP or HTTPS, SHA‑256 login hash. <strong>WBS05</strong> (v1651) stock firmware carries a factory
+client certificate and Ed25519 signature-scheme negotiation against <code>wbs05-ws.withings.net/cgi-bin</code>,
+needed only for that vendor path, not for an owner server (<strong>code</strong>, YOW's <code>firmware/wbs05/v1651/README.md</code>,
+which also records the login material as &quot;SHA-256 over <code>MAC:secret:nonce</code>&quot; and the offer fields as
+&quot;<code>syp.blc</code> / <code>syp.sha1</code>&quot;, quoted directly). <strong>WBS05S</strong> (v171) stock firmware is stricter still before
+patching: Ed25519-only <code>ClientHello</code>, a built-in root-CA chain check, a 534-byte HTTP-reader limit and
+<code>max_fragment_length</code> 512 (<strong>code</strong>, <code>firmware/wbs05s/v171/README.md</code>); the patch removes the chain
+check for the owner path only (&quot;Owner HTTPS only&quot; rows in that README) and, unlike every other model
+documented in this repository, <strong>raises its TLS record limit to 8192 bytes, not 4096</strong> — the general
+4096-byte figure in <code>12-yow-design.md</code> section 2 does not hold for WBS05S once patched, because a real
+CA-issued chain (tested against a live Let's Encrypt/Traefik deployment) did not fit under 4096
+(<strong>code</strong>, same README, &quot;Limits&quot; section, confirmed on hardware). Both models' firmware is checksummed,
+not signed, and OTA is unconditionally disabled.</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> None; both fully supported.</li>
+<li><strong>Firmware patches already made.</strong> TLS/host redirect (model-specific hooks per README), startup-screen
+swap, OTA-offer no-op; WBS05S additionally needed the fragment/record-size rework above.</li>
+<li><strong>Unique limits.</strong> WBS05S's 8192-byte handshake-record ceiling (above) is unique among the documented
+models; a server whose TLS chain or reply exceeds that for this model specifically will fail where it
+would not on WBS13/WBS06/WBS04.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS05</td>
+<td>Stock</td>
+<td>1651</td>
+<td>919,180 B</td>
+<td><code>6bb1e5a6e70853886144b2b73c15450aae0077c60fc243b957dc291c8600efcc</code></td>
+<td><code>http://cdnfw.withings.net/wbs05/wbs05_1651_LJ24pf.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code>; same URL quoted in YOW's <code>wbs05/v1651/README.md</code></td>
+</tr>
+<tr>
+<td>WBS05</td>
+<td>Patched (YOW)</td>
+<td>100</td>
+<td>923,276 B</td>
+<td><code>0fb9543739ca4c17eadcb2225ae3b1ee0d48b136bdf57507b1f9c2206ed1b483</code></td>
+<td>n/a</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+<tr>
+<td>WBS05S</td>
+<td>Stock</td>
+<td>171</td>
+<td>983,600 B</td>
+<td><code>70cba1120995f65ff2d2efb7a7b2aae397b759632fd16ec666403a1de917df2a</code></td>
+<td><code>http://cdnfw.withings.net/wbs05s/wbs05s_171_jm1oTs.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code>; same URL quoted in YOW's <code>wbs05s/v171/README.md</code></td>
+</tr>
+<tr>
+<td>WBS05S</td>
+<td>Patched (YOW)</td>
+<td>100</td>
+<td>987,696 B</td>
+<td><code>09522bfa560739ce43d976076562f1324046948540092dc92830e73a38b4751e</code></td>
+<td>n/a</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h4 id="wbs03--ws-30">WBS03 / WS-30</h4>
+<ul>
+<li><strong>Security. HTTP only, no TLS at all.</strong> Login hash is <strong>MD5</strong>, not SHA‑256, of <code>&lt;auth&gt;:&lt;secret&gt;:&lt;once&gt;</code>
+with no <code>hashmethod</code> marker on the wire (<strong>code</strong>, <code>12-yow-design.md</code> section 6.3). Every sync,
+including the one-time code and the reply, is plain text on the LAN. Firmware is checksummed, not
+signed (YOW's own disassembly; <code>20-ota-firmware-plan.md</code> section 2 names WS‑30/WBS03 explicitly as
+disassembled alongside WBS13). Vendor OTA offer present; <code>20-ota-firmware-plan.md</code> section 3 rates this
+model &quot;plausible&quot; for a pushed OTA but flags that, being HTTP-only, both the offer and the download
+travel in clear text, so the MITM concern in that plan's section 6 is immediate here, not conditional
+on DNS or routing control.</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> None; fully supported.</li>
+<li><strong>Firmware patches already made.</strong> WPP command <code>0x170</code> owner-hostname write, startup bitmap swap
+(<code>patch.py</code>, <code>owner_patch.c</code> in YOW's tree).</li>
+<li><strong>Unique limits.</strong> Hostname ≤59 bytes (longer than the SHA‑256 models' 48); HTTP-only, so no HTTPS
+option exists at all, unlike every scale above.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stock</td>
+<td>921</td>
+<td>742,812 B</td>
+<td><code>4eb3f9a5390faae2c11421ac388e5450bddc31449f3153f59daca1b10b0eaf48</code></td>
+<td><code>http://cdnfw.withings.net/wbs03/wbs03_921_dR7wKb.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code>; same URL quoted in YOW's <code>ws30/v921/README.md</code></td>
+</tr>
+<tr>
+<td>Patched (YOW)</td>
+<td>102</td>
+<td>746,908 B</td>
+<td><code>97d0bbd2cbbdfb81872f05aa6a395d2c3c856553ec3ecf89e679a1fc6dabb34a</code></td>
+<td>n/a</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h4 id="wbs02--ws-50">WBS02 / WS-50</h4>
+<ul>
+<li><strong>Security.</strong> HTTP only, MD5 login hash, same shape as WS‑30 (<strong>code</strong>, <code>12-yow-design.md</code> section
+6.3). Firmware checksummed, not signed. OTA offer present.</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> None; fully supported.</li>
+<li><strong>Firmware patches already made.</strong> WPP <code>0x170</code> owner-hostname write, startup bitmap swap, same pattern
+as WS‑30 (<code>ws50/v1721/patch.py</code>, <code>owner_patch.c</code>).</li>
+<li><strong>Unique limits.</strong> Hostname ≤59 bytes; HTTP-only.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>SHA-1</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stock</td>
+<td>1721</td>
+<td>752,448 B</td>
+<td><code>4aa0d7548c5e093c1740b28101686908f6005d038f4b11a213595704bb690d86</code></td>
+<td><code>6f3af68e8a9b063322eb0ff45245fa2e8c5357bc</code> (matches the vendor firmware offer)</td>
+<td><code>http://cdnfw.withings.net/wbs02/wbs02_1721_qrH14m.bin</code></td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code> (SHA-256) and YOW's <code>ws50/v1721/README.md</code> (URL and SHA-1)</td>
+</tr>
+<tr>
+<td>Patched (YOW)</td>
+<td>1023</td>
+<td>756,544 B</td>
+<td><code>3ed6bcf5d282f84d022644a21d78f577650bd55e9f354607fcdcd5d3938dff4e</code></td>
+<td>unknown</td>
+<td>n/a</td>
+<td><strong>code</strong>, <code>pkg/yow/profile/firmware.go</code></td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h3 id="102-scales-not-yet-supported">10.2 Scales not yet supported</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Security</th>
+<th>Withings-API/DexaFix changes needed</th>
+<th>Firmware patches needed</th>
+<th>Unique limits</th>
+<th>Known firmware files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS01</td>
+<td><strong>unknown</strong> — too old for any source read here to cover; no FCC exhibit or teardown found</td>
+<td>a new <code>pkg/withings/model</code> entry and a from-scratch YOW model, if ever pursued; nothing planned</td>
+<td>unknown; would start from zero, no prior firmware analysis exists</td>
+<td>unknown</td>
+<td>none found</td>
+</tr>
+<tr>
+<td>WS-40</td>
+<td><strong>unknown</strong>; even Wi-Fi itself is only presumed (same generation as WBS01/WS-30)</td>
+<td>same as WBS01</td>
+<td>unknown</td>
+<td>child-specific UI; otherwise unknown</td>
+<td>none found</td>
+</tr>
+<tr>
+<td>WBS09 Body Pro</td>
+<td><strong>unknown</strong>; connectivity itself only presumed</td>
+<td>unknown</td>
+<td>unknown</td>
+<td>professional/clinic scale; unknown if it differs from WBS13's generation</td>
+<td>none found</td>
+</tr>
+<tr>
+<td>WBS08 Body Scan</td>
+<td>DexaFix already reaches it, but <strong>only over the public cloud API</strong> (<code>POST /measure action=getmeas</code>, OAuth2, ordinary public-CA HTTPS — a different, already-authenticated channel from the scale wire protocol this page is about; <code>docs/developer/09-withings-api-notes.md</code> &quot;What DexaFix asks for&quot;). Its <strong>wire</strong> protocol to a server (if any, as opposed to only the cloud sync this scale is known to use) is unconfirmed</td>
+<td>none for the cloud importer (already implemented); a wire-protocol importer would need the same per-model work as section 2's table, starting from zero</td>
+<td>unknown; no firmware obtained or disassembled for this page</td>
+<td>sends segmental values, nerve-health score, ECG/AFib — richer than any YOW-supported model, all only via the cloud path today</td>
+<td>none found</td>
+</tr>
+<tr>
+<td>WBS12 Body Comp</td>
+<td><strong>unknown</strong>; may share hardware with WBS13 by name/number but not confirmed (section 1)</td>
+<td>unknown</td>
+<td>unknown</td>
+<td>unknown</td>
+<td>none found</td>
+</tr>
+<tr>
+<td>WBS14 Body Pro 2</td>
+<td><strong>unknown</strong>; presumed same line as WBS09</td>
+<td>unknown</td>
+<td>unknown</td>
+<td>unknown</td>
+<td>none found</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="wbs15-bodyscan-2">WBS15 BodyScan 2</h4>
+<ul>
+<li><strong>Security.</strong> Materially different from every YOW-supported model.
+<a href="https://github.com/rworne/withings-ble-protocol-study">rworne/withings-ble-protocol-study</a> reports
+(<strong>web, summarised</strong>) that &quot;Body Scan 2 uses <strong>TLS 1.3 over BLE</strong>, with the scale acting as the TLS
+client and the local application acting as the TLS server,&quot; negotiating
+<code>TLS_CHACHA20_POLY1305_SHA256</code>, and that communication succeeds only &quot;using a valid, existing
+account-specific <strong>Ed25519 certificate</strong>&quot; issued by Withings; a self-signed certificate is rejected
+with <code>bad_certificate</code>, the same rejection reported for WBS16 below. The certificate reportedly
+survives a factory reset until the device is re-paired to an account. <strong>Firmware updates are
+challenge-bound and signed</strong> (see the cross-device finding above), not CRC-only. None of this was
+independently confirmed by this page; it is a second-hand reading of someone else's BLE capture work,
+on a device this research could not test.</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> A wire-protocol import, if pursued, would need an entirely new
+transport (BLE with TLS 1.3, not the scale's HTTP(S) sync protocol <code>pkg/withings/proto</code> implements) and
+is not a fit for the gateway's current HTTP-only model at all; this is new ground, not an extension.</li>
+<li><strong>Firmware patches needed.</strong> None are known to exist, and the signed/challenge-bound update flow above
+is reported as the reason no patch exists for this device's siblings (WBS16; see below) — the same
+blocker very likely applies here, unconfirmed.</li>
+<li><strong>Unique limits.</strong> TLS over BLE (not Wi-Fi HTTP) is itself the unique property; nothing about a
+Wi-Fi-side limit was found.</li>
+<li><strong>Known firmware files.</strong> None found; <code>rworne</code>'s notes mention verified firmware <strong>packages</strong> 1831
+(bank 0) and 1811 (bank 1) by number only, with no file, size or hash published in what this page
+could reach (<strong>web, summarised</strong>).</li>
+</ul>
+<h4 id="wbs16-bodyfit">WBS16 BodyFit</h4>
+<ul>
+<li><strong>Security.</strong> The most thoroughly documented of the unsupported devices, from
+<a href="https://github.com/rworne/withings-ble-protocol-study/issues/5"><code>rworne/withings-ble-protocol-study</code> issue #5</a>
+and <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/36"><code>TomAnthony/YourOwnWeigh</code> issue #36</a>
+(<strong>web, summarised</strong> for both — quotes below are as extracted by an automated page summary, not a
+direct read of the raw issue text, so treat exact wording as approximate):
+<ul>
+<li>BLE pairing uses &quot;the proprietary Withings GATT service and communication characteristic
+<code>00000005</code>&quot;, then a WPP probe that returns a valid TLS <code>ClientHello</code> for <strong>TLS 1.3</strong>, with
+<strong>X25519</strong> key exchange, <strong>Ed25519</strong> certificates and <strong><code>TLS_CHACHA20_POLY1305_SHA256</code></strong>.</li>
+<li>A self-signed Ed25519 certificate is rejected with a <code>bad_certificate</code> alert; only &quot;the
+Withings-issued private key and cert&quot; are accepted. That credential is &quot;assigned during initial
+pairing of the scale&quot; and &quot;requires a live Internet connection&quot; the first time; Withings reportedly
+&quot;never seem to rotate the cert or keys&quot; afterwards.</li>
+<li>It has a <strong>BLE-only mode</strong> (no Wi-Fi configured at setup) in which local measurements still reach
+the official app with the phone in airplane mode, Bluetooth only.</li>
+<li><strong>Firmware is Ed25519-signed and challenge-bound, not CRC-only</strong>: &quot;You cannot request firmware
+without having a scale in your possession to generate the secrets,&quot; the scale completes a
+challenge/response against a key &quot;stored on the scale during factory provisioning&quot; that &quot;is not in
+the firmware images,&quot; the server then returns &quot;a download URL, a digital signature, and a series of
+hashes,&quot; and the scale validates the signature and hash before flashing. This blocked YOW from
+adding support: the feature request was closed &quot;not planned&quot; for exactly this reason.</li>
+<li>A firmware string &quot;441&quot; was reported for one unit in BLE-only mode, but no corresponding image,
+size or hash was found in what this page could read.</li>
+</ul>
+</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> Same conclusion as WBS15: a BLE+TLS-1.3 transport is not an
+extension of <code>pkg/withings/proto</code>'s HTTP(S) scale protocol; it is a different kind of device
+integration altogether, and the signed/challenge-bound firmware above means the firmware side of a
+YOW-style approach (TLS/host redirect by re-flashing) has no known path in, as of this research.</li>
+<li><strong>Firmware patches needed.</strong> None known to be possible with public information; the maintainers of
+the issue above treat this as blocked pending a debug-console or other hardware entry point, not a
+firmware-analysis task.</li>
+<li><strong>Unique limits.</strong> The Ed25519/challenge-response firmware gate is itself the limiting factor; no
+Wi-Fi-side limit (hostname length, record size) was found because no one has reached that layer yet.</li>
+<li><strong>Known firmware files.</strong> None found. No image, URL or hash was published in either source read for
+this page.</li>
+</ul>
+<h3 id="103-blood-pressure-monitors">10.3 Blood pressure monitors</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WPM02 (original BPM)</td>
+<td><strong>unknown</strong>; even Wi-Fi vs. Bluetooth-only is unconfirmed (section 1). No security, firmware or OTA information found. No firmware files found.</td>
+</tr>
+<tr>
+<td>WPM06 BPM Connect Pro</td>
+<td>presumed Wi-Fi + BLE (section 1); no reverse-engineering source found for this specific SKU. No firmware files found.</td>
+</tr>
+<tr>
+<td>WPM07 BPM Pro 2</td>
+<td>2024 filing, no public teardown found at all (section 1, section 6). No firmware files found.</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="wpm05-bpm-connect">WPM05 BPM Connect</h4>
+<ul>
+<li><strong>Security.</strong> Wi-Fi 2.4 GHz plus BLE, confirmed by Withings' own marketing (section 1). Withings'
+<strong>own support site</strong>, not a reverse-engineering source, documents firmware delivered <strong>wirelessly
+through the Health Mate app</strong> rather than a direct download — see &quot;BPM Connect – New firmware release
+1501&quot; and the &quot;1581 Release Note (U.S. Only)&quot; at <code>support.withings.com</code> (<strong>web</strong>, official Withings
+pages, found by search; fetched only as search-result summaries, not read in full for this page).
+<a href="https://github.com/rworne/withings-ble-protocol-study"><code>rworne/withings-ble-protocol-study</code></a> reports
+(<strong>web, summarised</strong>) an unresolved &quot;existing-association <code>0x0128</code> authentication exchange that
+returned error <code>−6</code> during repeated pairing attempts,&quot; and, separately, that its <strong>older firmware
+package is independently verified Ed25519-signed</strong> — i.e. this device, unlike the YOW-supported
+scales, is <strong>not</strong> a CRC-only-checked image even on its older firmware; &quot;the newer challenge-bound
+update flow is not assumed&quot; to apply yet. No TLS version or cipher suite was reported for this device
+specifically.</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> A new, from-scratch wire-protocol parser in <code>pkg/withings</code>
+(nothing today speaks to a BPM over Wi-Fi) or, more likely given Ed25519 signing, no wire-protocol
+path at all; and resolution of the <code>model_id</code> ambiguity already flagged in section 1 (42, observed by
+our own cloud importer, vs 45, quoted from Withings' SDK docs) before any cloud-side work either.</li>
+<li><strong>Firmware patches needed.</strong> Given the Ed25519-signed firmware reported above, <strong>a YOW-style
+unsigned-rebuild patch is not known to be possible</strong> for this device; this differs from every
+YOW-supported scale and should not be assumed solvable the same way.</li>
+<li><strong>Unique limits.</strong> None found beyond the signing gate above.</li>
+<li><strong>Known firmware files.</strong> None found with a URL or hash; Withings' support articles name only version
+numbers (1501, 1581; an earlier report mentions 1261) delivered through the app, never a direct file.</li>
+</ul>
+<h4 id="wpm04-bpm-core">WPM04 BPM Core</h4>
+<ul>
+<li><strong>Security.</strong> Dual Wi-Fi/BLE, setup needs a phone (section 1). No reverse-engineering project or
+protocol study was found that covers this model specifically (the <code>rworne</code> study and the web search
+for this page both came up empty for BPM Core).</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> Unknown; closer in shape to BPM Connect than to the sleep
+mat (one reading, plus ECG and stethoscope channels), per section 3's reasoning, but nothing confirms
+whether its firmware-signing story matches BPM Connect's or a newer, fully challenge-bound one.</li>
+<li><strong>Firmware patches needed.</strong> Unknown; no firmware obtained or analysed for this page.</li>
+<li><strong>Unique limits.</strong> Adds ECG and digital-stethoscope channels, richer than BPM Connect; no protocol-level
+limit found.</li>
+<li><strong>Known firmware files.</strong> None found.</li>
+</ul>
+<h3 id="104-sleep-trackers">10.4 Sleep trackers</h3>
+<h4 id="wsm02-sleep--sleep-analyzer">WSM02 Sleep / Sleep Analyzer</h4>
+<ul>
+<li><strong>Security.</strong> The richest source for this family is
+<a href="https://github.com/nphil/openthings">nphil/openthings</a> (<strong>web</strong>, its own <code>README.md</code>, re-read
+directly for this page, and <strong>web, summarised</strong> for the issue tracker quotes below). Its <code>README.md</code>
+states the mat is reached over &quot;HTTPS on port <code>8445</code>, HTTP on <code>8085</code>, live data on UDP <code>8446</code>&quot; — more
+specific than, and a refinement of, this page's earlier &quot;daily local HTTPS telemetry&quot; wording in
+section 3, which did not have the exact ports. The project's firmware is &quot;configured so the mat will
+accept that server's certificate instead of Withings' cloud,&quot; but no exact certificate-validation
+policy (full chain check vs. host-only vs. accept-any) was stated in what this page could read, and no
+BLE GATT characteristic UUID for onboarding was found in the README text itself (only in
+<code>rworne/withings-ble-protocol-study</code>, which names &quot;the proprietary Withings GATT service and
+communication characteristic <code>00000005</code>&quot; for the newer TLS-over-BLE devices — whether the same
+characteristic number applies to this older, non-TLS-over-BLE mat is <strong>unconfirmed</strong>). Firmware
+signing was not discussed for this device by any source read for this page; treat as unknown, not as
+&quot;CRC-only&quot; by assumption, since WSM02 (bootloader 6) is a different hardware generation from the
+disassembled scales (bootloaders 2–15 per section 6 of the earlier revision of this page) and from the
+newer BLE-TLS devices alike.</li>
+<li><strong>Withings-API/DexaFix changes needed.</strong> As section 4 already describes: a new sleep-report endpoint
+and parser in <code>pkg/withings</code>, a new series-shaped storage model in the body service, a per-side
+(not per-user) recognition rule, and, if the UDP channel is ever supported, an entirely new listener
+kind under <code>serve yow</code>. Nothing in this new research changes that conclusion; the port numbers above
+refine it, they do not simplify it.</li>
+<li><strong>Firmware patches needed.</strong> <code>nphil/openthings</code> reports a working, custom patched firmware at version
+<strong>104</strong> (superseded by <strong>105</strong>, &quot;v104 still works&quot;) built from a <strong>stock v6201</strong> image, on
+<strong>bootloader 6</strong> (<strong>web</strong>; the version numbers are a direct quote from the issue thread, see the
+firmware-file table below). The project explicitly ships no proprietary binaries, only patch recipes
+a user applies to their own dumped image — the same shape as YOW's own approach, but a different
+codebase and licence, consistent with what this page already said in section 6.</li>
+<li><strong>Unique limits.</strong> Two reported BLE hardware variants of the same model code (section 1; unconfirmed
+which is more common); the UDP 8446 channel, which no scale this repository supports has an equivalent
+of.</li>
+<li><strong>Known firmware files:</strong>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Build</th>
+<th>Version</th>
+<th>Size</th>
+<th>SHA-256</th>
+<th>URL</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stock</td>
+<td>6201</td>
+<td>914,360 B</td>
+<td><code>d33481f3a0f6987c8e3f28182ccd5eeb87c6cea471e8ae21e6baf22716a413a3</code> (quoted twice in the same thread with a one-character discrepancy in the extracted text — <code>eeb</code> vs <code>ecb</code> at one position — so treat the exact digits as <strong>unverified</strong> until the raw page is read directly, not through a summarising tool)</td>
+<td><code>https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin</code></td>
+<td><strong>web, summarised</strong>, <a href="https://github.com/nphil/openthings/issues/1"><code>nphil/openthings</code> issue #1</a>, quoting the maintainer's own reply</td>
+</tr>
+<tr>
+<td>Patched (openthings)</td>
+<td>104 (superseded by 105)</td>
+<td>unknown</td>
+<td>unknown</td>
+<td>not published (built locally from the stock image, per the project's own policy)</td>
+<td><strong>web, summarised</strong>, same issue</td>
+</tr>
+</tbody>
+</table></div>
+</li>
+</ul>
+<h4 id="sleep-rx">Sleep Rx</h4>
+<ul>
+<li><strong>Security, API/DexaFix and firmware needs.</strong> No source read for this page — including the new web
+research done for this section — found anything specific to the Rx SKU beyond what section 1 and its
+caution paragraph already say: it is <strong>unconfirmed</strong> whether it is hardware- or firmware-identical to
+the consumer WSM02 above. Until that is confirmed, treat every finding in the WSM02 subsection as
+<strong>inapplicable</strong> to Sleep Rx, not merely unconfirmed for it.</li>
+<li><strong>Unique limits.</strong> The FDA 510(k) clearance (K231667) and prescription/clinician-only distribution
+(section 1) are the only confirmed unique facts.</li>
+<li><strong>Known firmware files.</strong> None found.</li>
+</ul>
+<h3 id="105-other-wi-fi-products-not-a-priority-see-section-1">10.5 Other Wi-Fi products (not a priority; see section 1)</h3>
+<p>No new security, API, firmware-patch or firmware-file information was found for any of these beyond
+what section 1 already states, and none was specifically searched for in depth given their stated low
+priority for body composition work: Smart Baby Monitor (WBP01), IP CAM (WBP02), Thermo (SCT01/SCT02,
+whose Wi-Fi-or-Bluetooth choice is already documented via Withings' own support page in section 1),
+U-Scan Station (SWPA01), U-Scan Reader (WPA02) and Data Hub (WUP01). No firmware URL, hash or
+OTA/signature detail was found for any of them.</p>
 <h2 id="sources-consulted">Sources consulted</h2>
 <ul>
 <li><a href="https://fccid.io/xna">fccid.io/XNA</a> (Withings SA's FCC grantee-code listing)</li>
@@ -669,9 +1295,16 @@ more common among currently-sold units, if either has stopped shipping?</li>
 <li><code>tomanthony/YourOwnWeigh</code> at commit <code>d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5</code> (<code>README.md</code>,
 <code>firmware/README.md</code>, <code>firmware/wbs13/v1311/README.md</code>, <code>docs/architecture.md</code>,
 <code>bridge/src/yow_bridge/models/registry.py</code>, <code>contracts/withings/README.md</code>)</li>
-<li><a href="https://github.com/nphil/openthings">nphil/openthings</a> and its issue tracker</li>
+<li><a href="https://github.com/nphil/openthings">nphil/openthings</a> and its issue tracker, including
+<a href="https://github.com/nphil/openthings/issues/1">issue #1</a> (stock WSM02 v6201 firmware URL/size/hash)</li>
 <li><a href="https://github.com/rworne/withings-ble-protocol-study">rworne/withings-ble-protocol-study</a> (named by
-<code>openthings</code> as a protocol source)</li>
+<code>openthings</code> as a protocol source) and its
+<a href="https://github.com/rworne/withings-ble-protocol-study/issues/5">issue #5</a> (WBS16 BLE/TLS findings)</li>
+<li><a href="https://github.com/TomAnthony/YourOwnWeigh/issues/36"><code>TomAnthony/YourOwnWeigh</code> issue #36</a> (WBS16
+firmware-signing discussion, cross-referencing <code>rworne</code>'s research)</li>
+<li>Withings' own support site: &quot;<a href="https://support.withings.com/hc/en-us/articles/4483012382609-BPM-Connect-New-firmware-release-1501">BPM Connect – New firmware release
+1501</a>&quot;
+and the BPM Connect 1581 (U.S.) release note, found by search and read as search-result summaries</li>
 <li>Withings product/spec pages and retailer-quoted spec sheets for BPM Connect, BPM Core, Sleep
 Analyzer, Thermo (cited inline per row above)</li>
 <li><a href="https://aasm.org/fda-clears-sleep-rx-mat-for-osa-diagnosis/">AASM: FDA clears Sleep Rx mat for OSA diagnosis</a>;
@@ -680,6 +1313,14 @@ FDA 510(k) number K231667</li>
 #910, and issue #864 (community-maintained Python client, used here only for <code>model_id</code> values it
 quotes from captured data or Withings' own documentation, not for its code)</li>
 <li>This repository: <code>docs/developer/09-withings-api-notes.md</code>, <code>docs/developer/12-yow-design.md</code>
-(sections 2, 6, 16), <code>docs/developer/17-yow-feature-parity.md</code>, <code>pkg/models/measuretypes.go</code>,
-<code>pkg/models/device.go</code>, <code>pkg/withings/model/models.go</code>, <code>pkg/yow/profile/*.go</code>, <code>AGENTS.md</code></li>
+(sections 2, 6, 16), <code>docs/developer/17-yow-feature-parity.md</code>, <code>docs/developer/20-ota-firmware-plan.md</code>,
+<code>pkg/models/measuretypes.go</code>, <code>pkg/models/device.go</code>, <code>pkg/withings/model/models.go</code>,
+<code>pkg/yow/profile/*.go</code> (including <code>pkg/yow/profile/firmware.go</code>'s pinned hashes), <code>AGENTS.md</code>, and the
+<code>tomanthony/YourOwnWeigh</code> firmware-model READMEs read directly in the checkout at commit
+<code>d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5</code> (<code>firmware/README.md</code> and each
+<code>firmware/&lt;model&gt;/&lt;version&gt;/README.md</code>)</li>
 </ul>
+<p><strong>Section 10 marks</strong> reused from this page's section headers: <strong>code</strong> (read in YOW's or our own
+code/docs), <strong>doc</strong> (this repository's own design pages), <strong>web</strong> (a page read directly for this page),
+<strong>web, summarised</strong> (a page read through an automated summarising fetch rather than its raw text — treat
+exact numbers and quotes from these as provisional), <strong>unknown</strong> (nothing found).</p>
