@@ -13,6 +13,14 @@ These goals were added while the work was under way. **Where an older section be
 5. **Firmware through the server (optional).** Images can go through DexaFix and be kept for a time the administrator sets, where 0 keeps them indefinitely.
 6. Administrators can download any stored image, and can try by hand to fetch firmware for new device types from Withings.
 
+Added on 2026-12-23:
+
+7. **One bridge per person and household.** A person who owns several households keeps a paired bridge for each.
+8. **Unassigned weigh-ins can be deleted**, so that a guest's weigh-in does not wait until it expires.
+9. **An importer for a YOW export**, so that people who already run YOW keep their history.
+10. **Pounds and stone** as units, besides kilograms.
+11. **Guest and child profiles** per household: people who cannot sign in but can be on a scale and have readings assigned to them.
+
 Decisions that go with them:
 
 - **Who may create a household** is an administrator setting: administrators only by default, or any user.
