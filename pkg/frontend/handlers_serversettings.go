@@ -24,7 +24,7 @@ func (s *Frontend) adminSaveYOW(w http.ResponseWriter, r *http.Request, _ models
 		BindAddress: r.PostFormValue("yow_bind_address") != "", PublicOrigin: r.PostFormValue("yow_public_origin"),
 		CertPEM: r.PostFormValue("yow_tls_cert"), KeyPEM: r.PostFormValue("yow_tls_key"), ClearCert: r.PostFormValue("yow_clear_cert") != "",
 	})
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }
 
 func (s *Frontend) adminSaveServerSettings(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -33,7 +33,7 @@ func (s *Frontend) adminSaveServerSettings(w http.ResponseWriter, r *http.Reques
 		ProxyProtocol: r.PostFormValue("proxy_protocol") != "", AllowPrivateProviders: r.PostFormValue("allow_private_providers") != "", AllowPrivateMail: r.PostFormValue("allow_private_mail") != "",
 		AuditDays: r.PostFormValue("audit_retention_days"), KeyReminderDays: r.PostFormValue("key_reminder_days"), UnattributedDays: r.PostFormValue("unattributed_days"),
 	})
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminServerPath, res, err)
 }
 
 func (s *Frontend) adminSaveAnalytics(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -41,12 +41,12 @@ func (s *Frontend) adminSaveAnalytics(w http.ResponseWriter, r *http.Request, _ 
 		ScarfPixelID: r.PostFormValue("scarf_pixel_id"), GoogleAnalyticsID: r.PostFormValue("google_analytics_id"),
 		AdSensePublisher: r.PostFormValue("adsense_publisher"),
 	})
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSitePath, res, err)
 }
 
 func (s *Frontend) adminSaveAdsTxt(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminSaveAdsTxt(r.Context(), r.PostFormValue("ads_txt"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSitePath, res, err)
 }
 
 // adsTxt serves the administrator's ads.txt at the site root. It is public and needs no consent:
@@ -68,10 +68,10 @@ func (s *Frontend) adminSaveSMTP(w http.ResponseWriter, r *http.Request, _ model
 		Password: r.PostFormValue("password"), From: r.PostFormValue("from"), TLS: r.PostFormValue("tls"),
 		RemovePassword: r.PostFormValue("remove_password") != "",
 	})
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminServerPath, res, err)
 }
 
 func (s *Frontend) adminTestSMTP(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminTestSMTP(r.Context())
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminServerPath, res, err)
 }

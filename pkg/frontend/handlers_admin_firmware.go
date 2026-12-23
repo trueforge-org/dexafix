@@ -74,7 +74,7 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 	for _, x := range page.Jobs {
 		v.Jobs = append(v.Jobs, firmwareJobRow{YOWFirmwareJob: x, At: at(x.CreatedAt)})
 	}
-	s.render(w, "admin_firmware.html", http.StatusOK, pageData{Title: "Firmware · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Firmware: v})
+	s.render(w, "admin_firmware.html", http.StatusOK, pageData{Title: "Firmware · DexaFix", Tab: "admin", Section: "firmware", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Firmware: v})
 }
 
 // formNumber reads a whole number of a form; an empty field is 0.

@@ -1,8 +1,13 @@
 {{define "content"}}
-<div class="page-head"><h1>General {{help "general-page"}}</h1></div>
+<div class="page-head"><h1>Sleep {{help "sleep-page"}}</h1></div>
 <p><small>Times are in {{.Timezone}}.</small></p>
 <div id="sections-data">
+{{$data := false}}{{range .Sections}}{{if or .Rows .Pager.Paged}}{{$data = true}}{{end}}{{end}}
+{{if $data}}
 <div class="pills" role="group" aria-label="Time range of the graphs" hx-target="#sections-data" hx-select="#sections-data" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
 {{range .Sections}}{{template "sectiontable" .}}{{end}}
+{{else}}
+<section class="card"><div class="empty"><p>No sleep measurements yet. Your heart rate and breathing rate in sleep arrive with an import from Withings. <a href="/u/{{.User.ID}}/add">Connect or import under Add data</a>.</p></div></section>
+{{end}}
 </div>
 {{end}}

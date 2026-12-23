@@ -2,7 +2,7 @@
 
 A scale that runs [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. An owner of the household, or your administrator, [sets the scale up](#yow-owner-setup); to use it you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.
 
-Both pages are under your name in the header: **Households** for the members and the scales, and **Scales** for your slots, weigh-ins and notices.
+Both pages are under your name in the header: **Households** for the members and the scales, and **My scales** for your slots, weigh-ins and notices.
 
 ## Households {#households}
 
@@ -42,7 +42,7 @@ Only an owner of the household sees the weight of such a weigh-in. They are dele
 
 An owner can give you a reading that the scale assigned to the wrong person. It is listed under **Readings moved to you** for 90 days. **Not me** sends it back to the weigh-ins without an owner.
 
-The **Notices** list on your Scales page tells you about such changes, invitations and role changes. Mark them read one by one or all at once.
+The **Notices** list on your **My scales** page tells you about such changes, invitations and role changes. Mark them read one by one or all at once.
 
 ## Household owners {#yow-scale-owners}
 
@@ -85,7 +85,7 @@ A profile is a person of the household who cannot sign in, such as a child or a 
 
 On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for [setting one up](#yow-owner-setup).
 
-The name of a scale you own, on your Scales page, opens its page, also reached by **Slots and readings** on the household's page. There an owner can:
+The name of a scale you own, on your **My scales** page, opens its page, also reached by **Slots and readings** on the household's page. There an owner can:
 
 - see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;
 - change a member's short name, screens or body type;

@@ -67,7 +67,7 @@ func TestAdminStepUp(t *testing.T) {
 	}
 	session := sessionCookieOf(t, r)
 	proof := adminCookieOf(t, r)
-	if r, page := tfRequest(t, fresh, "GET", ts.URL+"/admin", nil, session, proof); r.StatusCode != 200 || !strings.Contains(page, "Network and retention") {
+	if r, page := tfRequest(t, fresh, "GET", ts.URL+"/admin/server", nil, session, proof); r.StatusCode != 200 || !strings.Contains(page, "Network and retention") {
 		t.Fatalf("admin page right after the second step: %d", r.StatusCode)
 	}
 

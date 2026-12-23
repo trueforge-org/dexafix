@@ -13,7 +13,8 @@
 <script src="{{asset "site.js"}}" defer></script>
 {{if .Track}}<script src="{{asset "consent.js"}}" defer></script>{{end}}
 </head>
-<body>
+<body{{if .User}} class="signed-in"{{end}}>
+<a class="skip" href="#content">Skip to content</a>
 <header>
   <div class="bar">
     <a class="brand" href="/">
@@ -21,24 +22,17 @@
       DexaFix
     </a>
     {{if .User}}
-    <nav class="tabs" aria-label="Sections">
-      <a href="/u/{{.User.ID}}/estimates"{{if eq .Tab "estimates"}} class="active" aria-current="page"{{end}}>Estimates</a>
-      <a href="/u/{{.User.ID}}/dexa"{{if eq .Tab "dexa"}} class="active" aria-current="page"{{end}}>DEXA scans</a>
-      <a href="/u/{{.User.ID}}/scale"{{if eq .Tab "scale"}} class="active" aria-current="page"{{end}}>Scale</a>
-      <a href="/u/{{.User.ID}}/heart"{{if eq .Tab "heart"}} class="active" aria-current="page"{{end}}>Heart</a>
-      <a href="/u/{{.User.ID}}/general"{{if eq .Tab "general"}} class="active" aria-current="page"{{end}}>General</a>
-      {{if .User.WithingsVerbose}}<a href="/u/{{.User.ID}}/other"{{if eq .Tab "other"}} class="active" aria-current="page"{{end}}>Other</a>{{end}}
+    <nav class="tabs" aria-label="Main">
+      {{range .Nav}}<a href="{{.Href}}"{{if or .Add .Current}} class="{{if .Add}}add{{end}}{{if and .Add .Current}} {{end}}{{if .Current}}active{{end}}"{{end}}{{if .Current}} aria-current="{{.Current}}"{{end}}>{{if .Add}}<span aria-hidden="true">+ </span>Add<span class="add-more"> data</span>{{else}}{{.Label}}{{end}}</a>
+      {{end}}
     </nav>
     <details class="user-menu">
-      <summary><span class="avatar" aria-hidden="true">{{initial .User.DisplayName}}</span><span class="user-name">{{.User.DisplayName}}</span><span class="caret" aria-hidden="true"></span></summary>
+      <summary><span class="avatar" aria-hidden="true">{{initial .User.DisplayName}}</span><span class="attention" hx-get="/u/{{.User.ID}}/attention" hx-trigger="load"></span><span class="user-name">{{.User.DisplayName}}</span><span class="caret" aria-hidden="true"></span></summary>
       <div class="menu">
-        <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="page"{{end}}>Settings</a>
-        <a href="/u/{{.User.ID}}/households"{{if eq .Tab "households"}} class="active" aria-current="page"{{end}}>Households</a>
-        <a href="/u/{{.User.ID}}/scales"{{if eq .Tab "scales"}} class="active" aria-current="page"{{end}}>Scales</a>
-        {{if .User.WithingsVerbose}}<a href="/u/{{.User.ID}}/withings-details"{{if eq .Tab "withings-details"}} class="active" aria-current="page"{{end}}>Withings details</a>{{end}}
-        {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="page"{{end}}>Admin</a>
-        <a href="/admin/scales/setup"{{if eq .Tab "scale-setup"}} class="active" aria-current="page"{{end}}>Scale setup</a>
-        <a href="/admin/withings-model"{{if eq .Tab "withings-model"}} class="active" aria-current="page"{{end}}>Withings model</a>{{end}}
+        <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="{{if .Section}}true{{else}}page{{end}}"{{end}}>Settings</a>
+        <a href="/u/{{.User.ID}}/households?open=1"{{if eq .Tab "households"}} class="active" aria-current="page"{{end}}>Households</a>
+        <a href="/u/{{.User.ID}}/scales"{{if eq .Tab "scales"}} class="active" aria-current="page"{{end}}>My scales</a>
+        {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="{{if .Section}}true{{else}}page{{end}}"{{end}}>Admin</a>{{end}}
         <form method="post" action="/logout"><button type="submit">Sign out</button></form>
       </div>
     </details>
@@ -46,15 +40,25 @@
     <a class="docs-link{{if not .User}} solo{{end}}{{if eq .Tab "docs"}} active{{end}}" href="/docs"{{if eq .Tab "docs"}} aria-current="page"{{end}}>Docs</a>
   </div>
 </header>
-{{if and .User (eq .Tab "estimates")}}
+{{with .SubNav}}<nav class="subtabs" aria-label="{{.Label}}">
+  {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} class="active" aria-current="{{.Current}}"{{end}}>{{.Label}}</a>
+  {{end}}
+</nav>{{end}}
+{{if and .User (eq .Tab "home")}}
 <aside class="sponsor-note" data-dismiss-cookie="dexafix_sponsor" aria-label="Support DexaFix">
   <p><span class="heart" aria-hidden="true">♥</span> DexaFix is free and open source. If it helps you, please consider <a href="{{sponsorURL}}" target="_blank" rel="noopener">supporting it on Open Collective</a>.</p>
   <button type="button" class="link" data-dismiss>Not now</button>
 </aside>
 {{end}}
-<main id="content">
+<main id="content" tabindex="-1">
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{if eq .Tab "admin"}}<div class="side-layout{{if .Section}} sub{{end}}">
+{{template "sidelist" .AdminList}}
+<div class="side-main">
+{{if .Section}}<p class="back-link"><a href="/admin">&larr; Back to Admin</a></p>{{end}}
 {{template "content" .}}
+</div>
+</div>{{else}}{{template "content" .}}{{end}}
 </main>
 {{with .Track}}
 <div id="consent" class="consent" role="region" aria-label="Privacy choices" hidden data-scarf="{{.Scarf}}" data-ga="{{.GA}}" data-adsense="{{.AdSense}}">
@@ -82,6 +86,22 @@
 </footer>
 </body>
 </html>{{end}}
+
+{{define "sidelist"}}<nav class="side" aria-label="{{.Label}}">
+  {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} class="active" aria-current="{{.Current}}"{{end}}{{if .Apart}} class="apart"{{end}}{{if .Sub}} data-sub{{end}}>{{.Label}}{{if .Apart}} <span aria-hidden="true">&rarr;</span>{{end}}</a>
+  {{end}}
+</nav>{{end}}
+
+{{define "attention"}}<span class="attention-count" aria-hidden="true">{{.}}</span><span class="sr-only">{{.}} {{if eq . 1}}item needs{{else}}items need{{end}} attention</span>{{end}}
+
+{{define "tiles"}}{{if .}}<div class="tiles">
+    {{range .}}<div class="tile">
+      <div class="tile-label">{{.Label}}</div>
+      <div class="tile-value">{{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}{{if .PlusMinus}} <small class="tile-sd" title="One standard deviation: the true value is within it about two days in three">± {{.PlusMinus}}</small>{{end}}</div>
+      {{if .Arrow}}<div class="tile-delta"><span aria-hidden="true">{{.Arrow}}</span> {{.Delta}}</div>{{end}}
+      <div class="tile-origin">{{.Origin}}</div>
+    </div>{{end}}
+  </div>{{end}}{{end}}
 
 {{define "linechart"}}
 <div class="chart">

@@ -19,7 +19,7 @@ import (
 
 // Strength Level: an exporter. A user with the administrator's permission keeps their own Strength
 // Level login (encrypted, in user_integrations) and sends the daily estimates of weight and body
-// fat to it: a single day from the Estimates page, many days from Settings, or on a schedule. The
+// fat to it: a single day from the Estimates page, many days from Add data, or on a schedule. The
 // worker (pkg/workers/strengthlevel) does the talking; this is what the backend does around it:
 // it checks the permission, reads the login and computes the estimates when a job is leased, and
 // keeps what comes back.
@@ -151,7 +151,7 @@ func (s *Backend) strengthLevelUser(ctx context.Context, userID int64) (models.U
 func (s *Backend) strengthLevelLoginOf(ctx context.Context, userID int64) (workerapi.Login, error) {
 	data, err := s.store.GetIntegration(ctx, userID, strengthLevelProvider)
 	if errors.Is(err, store.ErrNotFound) {
-		return workerapi.Login{}, permanent(errors.New("Save your Strength Level login in Settings first."))
+		return workerapi.Login{}, permanent(errors.New("Save your Strength Level login on the Add data page first."))
 	}
 	if err != nil {
 		return workerapi.Login{}, err

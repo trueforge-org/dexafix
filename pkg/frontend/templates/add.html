@@ -1,0 +1,202 @@
+{{define "content"}}
+<div class="page-head"><h1>Add data {{help "add-data"}}</h1></div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{if eq .Tab "add-dexa"}}{{template "add-dexa" .}}
+{{else if eq .Tab "add-reading"}}{{template "add-reading" .}}
+{{else}}{{template "add-overview" .}}{{end}}
+{{end}}
+
+{{define "add-overview"}}
+<h2>By hand</h2>
+<div class="add-grid">
+  <section class="card" id="by-dexa">
+    <h3>DEXA scan</h3>
+    <p>{{if .LastScan}}Last: {{.LastScan}}{{else}}Nothing yet{{end}}</p>
+    <div class="form-actions"><a class="button" href="/u/{{.User.ID}}/add/dexa">Add<span class="sr-only"> a DEXA scan</span></a></div>
+  </section>
+  <section class="card" id="by-reading">
+    <h3>Scale reading</h3>
+    <p>{{if .LastReading}}Last: {{.LastReading}}{{else}}Nothing yet{{end}}</p>
+    <div class="form-actions"><a class="button" href="/u/{{.User.ID}}/add/reading">Add<span class="sr-only"> a scale reading</span></a></div>
+  </section>
+</div>
+{{if or .Withings .StrengthLevel}}<h2>Connections</h2>{{end}}
+{{with .Withings}}
+<section class="card" id="withings">
+  <div class="card-head">
+    <h2>Withings {{help "withings"}}</h2>
+    {{if .Connected}}<span class="status on">Connected</span>{{else if .Configured}}<span class="status">Not connected</span>{{else}}<span class="status">Not set up</span>{{end}}
+  </div>
+  {{if .Connected}}
+  <p class="help">Your Withings account is linked. Import fetches the last two days; Sync all history fetches every measurement, which is heavy on Withings, so use it once after connecting. Both fill days without readings and leave days with manual readings alone. Reconnect Withings sends you to Withings again to renew the permissions, for example after DexaFix asks for more, and keeps everything already imported. Disconnecting keeps the readings already imported.</p>
+  {{if .NeedsReconnect}}<p class="notice" role="status">Withings was connected before heart data was asked for. Use Reconnect Withings to also import your daily heart rate, sleep and the heart rate through the day.</p>{{end}}
+  {{if .AutoPaused}}<p class="notice" role="status">{{.AutoPaused}} They start again when you disconnect and connect Withings again, or when an administrator resumes them.</p>{{end}}
+  <div class="form-actions">
+    <form method="post" action="/u/{{$.User.ID}}/integrations/withings/disconnect" class="start"><button type="submit" class="danger">Disconnect Withings</button></form>
+    <a class="button secondary" href="/u/{{$.User.ID}}/integrations/withings/connect">Reconnect Withings</a>
+    <form method="post" action="/u/{{$.User.ID}}/import/withings"><button type="submit">Import last 2 days</button></form>
+    <form method="post" action="/u/{{$.User.ID}}/import/withings"><input type="hidden" name="all" value="1"><button type="submit" class="secondary">Sync all history</button></form>
+  </div>
+  <div class="section">
+    <h3>Daily sync</h3>
+    {{if .AutoAllowed}}
+    <p class="help">Fetches your last two days from Withings once a day, so new weigh-ins show up without clicking. It is {{if .AutoOn}}<strong>on</strong>{{else}}<strong>off</strong>{{end}}.</p>
+    <form method="post" action="/u/{{$.User.ID}}/withings/auto"><input type="hidden" name="enabled" value="{{if .AutoOn}}0{{else}}1{{end}}"><button type="submit" class="secondary">{{if .AutoOn}}Switch off daily sync{{else}}Switch on daily sync{{end}}</button></form>
+    {{else}}<p class="help">The daily sync is not enabled for your account. An administrator can allow it.</p>{{end}}
+  </div>
+  {{else if .Configured}}
+  <p class="help">Link your Withings account to import your scale measurements instead of typing them in. You will be sent to Withings to grant access.</p>
+  <div class="form-actions"><a class="button" href="/u/{{$.User.ID}}/integrations/withings/connect">Connect Withings</a></div>
+  {{else}}
+  <p class="help">Withings import is not set up on this server yet. An administrator needs to create a Withings application and add its credentials on the {{if $.User.IsAdmin}}<a href="/admin/integrations#withings">Admin page</a>{{else}}Admin page{{end}}.</p>
+  <div class="form-actions"><button type="button" disabled>Connect Withings</button></div>
+  {{end}}
+  {{if .VerboseAllowed}}
+  <div class="section">
+    <h3>Withings details {{help "withings-details"}}</h3>
+    <p class="help">Shows every value and the raw data of each measurement Withings sent, including the fields Withings does not document. They are {{if .VerboseOn}}<strong>on</strong>{{else}}<strong>off</strong>{{end}}.</p>
+    <div class="form-actions">
+      <form method="post" action="/u/{{$.User.ID}}/withings/verbose"><input type="hidden" name="enabled" value="{{if .VerboseOn}}0{{else}}1{{end}}"><button type="submit" class="secondary">{{if .VerboseOn}}Switch off Withings details{{else}}Switch on Withings details{{end}}</button></form>
+      {{if .VerboseOn}}<a class="button secondary" href="/u/{{$.User.ID}}/withings-details">Open Withings details</a>{{end}}
+    </div>
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{with .StrengthLevel}}
+<section class="card" id="strengthlevel">
+  <div class="card-head">
+    <h2>Strength Level {{help "strengthlevel"}}</h2>
+    {{if .Saved}}<span class="status on">Login saved</span>{{else}}<span class="status">No login</span>{{end}}
+  </div>
+  <p class="help">Your Strength Level e-mail and password are stored encrypted and used to add your weight and body fat to days that have none there. Only e-mail and password accounts work, not Google, Apple or Facebook sign-in.{{if .Saved}} Saved for <strong>{{.Email}}</strong>; the password is never shown.{{end}}</p>
+  {{if .AutoPaused}}<p class="notice" role="status">{{.AutoPaused}} They start again when you save your login again, or when an administrator resumes them.</p>{{end}}
+  <form method="post" action="/u/{{$.User.ID}}/strengthlevel/login" class="section">
+    <h3>Login</h3>
+    <div class="form-row">
+      <label>Strength Level e-mail <input type="email" name="email" maxlength="254" required autocomplete="off" value="{{.Email}}"></label>
+      <label>Password <input type="password" name="password" maxlength="200" required autocomplete="new-password"></label>
+    </div>
+    <div class="form-actions">
+      {{if .Saved}}<button type="submit" form="sl-remove" class="danger start">Remove login</button>{{end}}
+      <button type="submit">{{if .Saved}}Replace login{{else}}Save login{{end}}</button>
+    </div>
+  </form>
+  <div class="section">
+    <h3>Automatic send</h3>
+    {{if .PushAllowed}}
+    <p class="help">Whenever new scale data arrives (from Withings, the API or a manual entry), your last 7 days are sent to Strength Level, overwriting the days that exist there. It is {{if .PushOn}}<strong>on</strong>{{else}}<strong>off</strong>{{end}}.</p>
+    <form method="post" action="/u/{{$.User.ID}}/strengthlevel/push"><input type="hidden" name="enabled" value="{{if .PushOn}}0{{else}}1{{end}}"><button type="submit" class="secondary">{{if .PushOn}}Switch off automatic send{{else}}Switch on automatic send{{end}}</button></form>
+    {{else}}<p class="help">The automatic send is not enabled for your account. An administrator can allow it.</p>{{end}}
+  </div>
+  {{if .Saved}}
+  <form id="sl-remove" method="post" action="/u/{{$.User.ID}}/strengthlevel/login/delete"></form>
+  {{if .Bulk}}
+  <div class="section">
+    <h3>Sync</h3>
+    <p class="help">Sync sends the daily estimates of your weight and body fat, including interpolated days and days held after your last reading. Days missing on Strength Level are added. With the box ticked, days that exist there with other values are overwritten too; nothing is ever deleted. It runs in the background, one day at a time, so long periods take a while. You can also send a single day from the Estimates page.</p>
+    {{template "slstatus" .}}
+    <form method="post" action="/u/{{$.User.ID}}/strengthlevel/sync" class="stack">
+      <div class="form-row">
+        <label class="inline">Last <input type="number" name="days" value="90" min="1" max="3650" step="1" required class="narrow"> days</label>
+        <label class="check"><input type="checkbox" name="update" value="1"> Also update days that already exist</label>
+      </div>
+      <div class="form-actions"><button type="submit"{{if .Job}}{{if .Job.Running}} disabled{{end}}{{end}}>Sync in the background</button></div>
+    </form>
+  </div>
+  {{else}}
+  <p class="help">You can send single days from the Estimates page. An administrator can also allow syncing many days at once.</p>
+  {{end}}
+  {{end}}
+</section>
+{{end}}
+{{with .SendingScales}}
+<section class="card" id="sending-scales">
+  <h2>Scales that send by themselves</h2>
+  <ul class="link-list">{{range .}}<li><span>{{.Label}}{{if .HouseholdID}} <small><a href="/u/{{$.User.ID}}/households/{{.HouseholdID}}">Household</a></small>{{end}}</span></li>{{end}}</ul>
+  <div class="form-actions"><a class="button secondary" href="/u/{{$.User.ID}}/scales">My scales</a></div>
+</section>
+{{end}}
+<section class="card" id="scripts">
+  <h2>Scripts</h2>
+  <p class="help">Use the JSON API with an access token.</p>
+  <div class="form-actions"><a class="button secondary" href="/u/{{.User.ID}}/settings/security#tokens">Access tokens</a></div>
+</section>
+{{end}}
+
+{{define "add-dexa"}}
+<form method="post" action="/u/{{.User.ID}}/dexa" class="measure card" data-calc
+      hx-post="/u/{{.User.ID}}/dexa" hx-target="#content" hx-select="#content" hx-swap="outerHTML">
+  <h2>Add a DEXA scan</h2>
+  <p class="help">Units on this report {{help "units"}}: {{if eq .Units "kg"}}<strong>kg</strong>{{else}}<a href="?units=kg">kg</a>{{end}} · {{if eq .Units "lb"}}<strong>lb</strong>{{else}}<a href="?units=lb">lb</a>{{end}} · {{if eq .Units "st"}}<strong>st</strong>{{else}}<a href="?units=st">st</a>{{end}}</p>
+  <div class="section">
+    <h3>When</h3>
+    <div class="form-row">
+      <label>Date <input type="date" name="measured_at" value="{{.Today}}" required></label>
+      <label>Time (optional) <input type="time" name="taken_at"></label>
+    </div>
+    <p class="help">The time lets the estimates compare the scan with the weigh-in nearest to it. Weigh yourself on your scale just before the scan.</p>
+  </div>
+  <div class="section">
+    <h3>How and where (optional)</h3>
+    <div class="form-row">
+      <label>Facility <input type="text" name="facility" maxlength="100" placeholder="Clinic or gym"></label>
+      <label>Scanner <input type="text" name="scanner" maxlength="100" placeholder="For example Hologic Horizon W"></label>
+    </div>
+    <div class="form-row">
+      <label>Fasted <select name="fasted"><option value="">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label>Phase <select name="phase"><option value="">None</option>{{range .Phases}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="loaded_last_day" value="1"> Exercise or carbohydrate loading in the last 24 hours</label>
+    </div>
+    <p class="help">A change of scanner can look like a change of your body, and a meal or loading changes the lean mass a scan reads.</p>
+  </div>
+  <div class="section">
+    <h3>Measurements {{help "auto-fill"}}</h3>
+    <p class="help">Gray values are calculated from what you entered. They are saved unless you type your own.</p>
+    {{template "measureinputs" .}}
+  </div>
+  <div class="section">
+    <h3>Notes</h3>
+    <label>Notes <input type="text" name="notes" maxlength="500"></label>
+  </div>
+  <div class="form-actions"><button type="submit">Add DEXA scan</button></div>
+</form>
+{{end}}
+
+{{define "add-reading"}}
+<form method="post" action="/u/{{.User.ID}}/scale" class="measure card" data-calc
+      hx-post="/u/{{.User.ID}}/scale" hx-target="#content" hx-select="#content" hx-swap="outerHTML">
+  <h2>Add a reading</h2>
+  <div class="section">
+    <h3>When and how</h3>
+    <div class="form-row">
+      <label>Date &amp; time ({{.Timezone}}) <input type="datetime-local" name="measured_at" value="{{.Now}}" required></label>
+      <label>Method {{help "measurement-method"}} <select name="method">{{range .Methods}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="athlete_mode" value="1"{{if .AthleteDefault}} checked{{end}}> Athlete mode {{help "scale-athlete"}}</label>
+    </div>
+  </div>
+  <div class="section">
+    <h3>Conditions (optional)</h3>
+    <div class="form-row">
+      <label>Fasted <select name="fasted"><option value="">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label>Phase <select name="phase"><option value="">None</option>{{range .Phases}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="loaded_last_day" value="1"> Exercise or carbohydrate loading in the last 24 hours</label>
+    </div>
+    <p class="help">Fasting, loading and the phases change the water and glycogen a scale reads. They are recorded with the reading and not used in the estimates yet.</p>
+  </div>
+  <div class="section">
+    <h3>Measurements {{help "auto-fill"}}</h3>
+    <p class="help">Gray values are calculated from what you entered. They are saved unless you type your own.</p>
+    {{template "measureinputs" .}}
+  </div>
+  <div class="section">
+    <h3>Notes</h3>
+    <label>Notes <input type="text" name="notes" maxlength="500"></label>
+  </div>
+  <div class="form-actions"><button type="submit">Add reading</button></div>
+</form>
+{{end}}
+
+{{define "slstatus"}}<div id="sl-status"{{if .Job}}{{if .Job.Running}} hx-get="/u/{{.UserID}}/strengthlevel/status" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}{{end}}>
+    {{with .Job}}{{if .Running}}<progress value="{{.Done}}" max="{{if .Total}}{{.Total}}{{else}}1{{end}}"></progress>{{end}}<p class="notice" role="status">{{.Text}}</p>{{end}}
+  </div>{{end}}

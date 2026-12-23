@@ -38,6 +38,7 @@ func (b bodyService) health(ctx context.Context) error { return b.c.Health(ctx) 
 func (b bodyService) subject(u models.User) bodyapi.Subject {
 	return bodyapi.Subject{ID: u.ID, Params: bodyapi.EstimateParams{
 		Timezone: u.Timezone, Ranking: u.MethodRanking, AthleteDefault: u.AthleteDefault, HeightCm: u.HeightCm,
+		WeightSmoothingOff: u.WeightSmoothingOff, DexaCalibrationOff: u.DexaCalibrationOff,
 	}}
 }
 

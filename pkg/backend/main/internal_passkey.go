@@ -275,7 +275,7 @@ func (s *Backend) internalPasskeyRegisterFinish(w http.ResponseWriter, r *http.R
 	}
 	clearPasskeyCookie(w, r)
 	s.audit(r, u.ID, auditPasskeyAdded, "")
-	signInRedirect(w, settingsPath(u.ID, "Passkey added. You can sign in with it from now on."))
+	signInRedirect(w, securityPath(u.ID, "Passkey added. You can sign in with it from now on."))
 }
 
 // ---- managing passkeys ----

@@ -26,6 +26,7 @@ func v(kv ...string) url.Values {
 // callsThatNeedTheBackend are the requests of a signed-in administrator, each with the form that
 // gets past the frontend's own checks to the one call it makes to the backend.
 var callsThatNeedTheBackend = []pageCall{
+	{"the Add data page", "GET", "/u/1/add", nil},
 	{"the DEXA page", "GET", "/u/1/dexa", nil},
 	{"saving a DEXA scan", "POST", "/u/1/dexa", v("measured_at", "2026-01-02", "weight_kg", "80")},
 	{"the scale page", "GET", "/u/1/scale", nil},
@@ -34,6 +35,9 @@ var callsThatNeedTheBackend = []pageCall{
 	{"the estimates page", "GET", "/u/1/estimates", nil},
 	{"saving the hidden columns", "POST", "/u/1/estimates/columns", v("column", "weight_kg")},
 	{"the settings page", "GET", "/u/1/settings", nil},
+	{"the body and method settings", "GET", "/u/1/settings/body", nil},
+	{"the security settings", "GET", "/u/1/settings/security", nil},
+	{"the data settings", "GET", "/u/1/settings/data", nil},
 	{"saving the settings", "POST", "/u/1/settings", v("athlete_default", "1")},
 	{"saving the profile", "POST", "/u/1/profile", v("name", "Root")},
 	{"changing the password", "POST", "/u/1/password", v("current", testPassword, "password", "another one", "confirm", "another one")},
@@ -57,6 +61,12 @@ var callsThatNeedTheBackend = []pageCall{
 	{"saving the graphs", "POST", "/u/1/estimates/charts", v("chart", "weight_kg")},
 	{"saving the uncertainty options", "POST", "/u/1/estimates/uncertainty", v("chart", "1")},
 	{"the Admin page", "GET", "/admin", nil},
+	{"the Admin users page", "GET", "/admin/users", nil},
+	{"the Admin sign-in page", "GET", "/admin/sign-in", nil},
+	{"the Admin server page", "GET", "/admin/server", nil},
+	{"the Admin integrations page", "GET", "/admin/integrations", nil},
+	{"the Admin site page", "GET", "/admin/site", nil},
+	{"the audit log page", "GET", "/admin/audit", nil},
 	{"allowing the daily Withings sync", "POST", "/admin/users/2/withings-auto", v("enabled", "1")},
 	{"allowing the Withings details", "POST", "/admin/users/2/withings-verbose", v("enabled", "1")},
 	{"allowing the automatic send to Strength Level", "POST", "/admin/users/2/strengthlevel-push", v("enabled", "1")},

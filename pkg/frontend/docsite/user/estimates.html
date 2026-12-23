@@ -62,6 +62,26 @@ every day. The factor is 0.82 / 0.80 = 1.025, so the scale's 64.0 kg becomes
 not. The scale's own fat mass and body fat % are used only when they cannot be
 calculated, for example on a day without a weight.</p>
 <p>The full rules are in <a href="/docs/developer/estimation-details">Estimation details</a>.</p>
+<h2 id="estimate-switches">Estimate switches</h2>
+<p><strong>Settings → Body and method</strong> has two switches, both on until you turn them off.
+They are saved with <strong>Save estimate settings</strong> and change only what is
+calculated; your readings and scans stay as they are. The rest of this page
+describes the estimates with both on.</p>
+<ul>
+<li><strong>Weight smoothing.</strong> Off: no value is averaged over 7 days (weight,
+hydration, visceral fat and the others). A day with a reading shows its
+morning reading. Days without one are still on a straight line between
+readings, and the last is held. It does not switch off the Kalman smoother of
+the fat-free mass, which belongs to the next switch.</li>
+<li><strong>DEXA-based body composition calibration.</strong> Off: no value is corrected from
+your scans. Fat-free mass, fat mass, body fat % and lean mass come from your
+scale's readings (averaged when weight smoothing is on), and the bone mass is
+the scale's. A day with a scan still shows the scan's own values, and the A/G
+ratio, which only a scan has, is still held. No calibration factors are
+listed, and only the bone mass has a standard deviation.</li>
+</ul>
+<p>In the API these are <code>weight_smoothing</code> and <code>dexa_calibration</code> of
+<code>/api/v1/users/{id}/settings</code>.</p>
 <h2 id="how-estimates-work">The daily estimates step by step</h2>
 <p>Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score, the A/G ratio and the pulse wave velocity (PWV).</p>
 <ol>
@@ -109,7 +129,7 @@ calculated, for example on a day without a weight.</p>
 <p>Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and 4 March only. On 2 and 3 March the weight is in the normal color, while body fat, fat mass and fat-free mass are gray; there is no <strong>est</strong> tag, because the weight is measured. If you skip 3 March completely, that row is gray in every cell and has the <strong>est</strong> tag.</p>
 <h2 id="method-accuracy">Method accuracy</h2>
 <ul>
-<li><strong>What:</strong> a ranking of the measurement methods, most accurate first. Page: Settings.</li>
+<li><strong>What:</strong> a ranking of the measurement methods, most accurate first. Page: <strong>Settings → Body and method</strong>.</li>
 <li><strong>Default:</strong> hydrostatic, BodPod, caliper, smart scale, tape, visual AI.</li>
 <li><strong>Effect:</strong> when several methods have a reading for the same field on a day, the highest-ranked wins.</li>
 <li><strong>How to change:</strong> drag the rows (or use the up and down buttons); without JavaScript there are rank number inputs. In the API: <code>PUT /api/v1/users/{id}/settings</code> with <code>&quot;method_ranking&quot;: [&quot;bodpod&quot;, &quot;scale&quot;]</code>; methods you leave out follow in default order.</li>
@@ -118,7 +138,7 @@ calculated, for example on a day without a weight.</p>
 <h2 id="athlete-mode">Athlete mode</h2>
 <ul>
 <li><strong>What:</strong> many scales have an athlete setting that changes their estimate. A reading in athlete mode is a different kind of reading from a normal one.</li>
-<li><strong>Setting:</strong> <em>Athlete mode by default</em> in Settings. It presets the checkbox for new readings, is applied to API readings that leave <code>athlete_mode</code> out, and to Withings imports. Default: off.</li>
+<li><strong>Setting:</strong> <em>Athlete mode by default</em> under <strong>Settings → Body and method</strong>. It presets the checkbox for new readings, is applied to API readings that leave <code>athlete_mode</code> out, and to Withings imports. Default: off.</li>
 <li><strong>Imported readings:</strong> a reading from Withings or a YourOwnWeigh scale takes its mode from the <em>fat method</em> the source names: athlete or standard. Your default applies only when there is none. A mode you gave a reading yourself is kept. This also applies to readings imported before. With a Withings account, right after you switch athlete mode, a few readings can already carry the new mode while the scale still calculated them the old way; DexaFix cannot tell which. A weigh-in of a YourOwnWeigh scale keeps the mode the scale had when it weighed.</li>
 <li><strong>Effect:</strong> each reading keeps its own flag. DEXA calibration is kept separately for normal and athlete readings, and for readings to which the scale added 5 points of body fat. A new group is not calibrated until a scan falls in it. If the normal and athlete group of one method both have a value on a day, the one matching your default wins.</li>
 <li><strong>Gotcha:</strong> changing the default does not change stored readings.</li>

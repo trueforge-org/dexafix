@@ -1,7 +1,7 @@
 # UI structure plan
 
-**Status: proposal. Nothing on this page is implemented.** It describes how the
-web pages could be reorganised so that DexaFix reads as a health app with an
+**Status: in progress.** It describes how the
+web pages are reorganised so that DexaFix reads as a health app with an
 accurate body-composition core. The [user guide](../user/01-using-the-app.md)
 describes the pages as they are today.
 
@@ -50,9 +50,10 @@ Body                       /u/{id}/estimates
   Daily estimates          /u/{id}/estimates
   DEXA scans               /u/{id}/dexa
   Scale readings           /u/{id}/scale
-Heart                      /u/{id}/heart
-Wellbeing                  /u/{id}/wellbeing
-  Temperature, sleep, nerves
+Health                     /u/{id}/heart
+  Heart                    /u/{id}/heart
+  Sleep                    /u/{id}/sleep
+  Wellbeing                /u/{id}/wellbeing
   Other measurements       /u/{id}/other          (Withings details on)
 Add data                   /u/{id}/add
   Overview and connections
@@ -67,13 +68,30 @@ Add data                   /u/{id}/add
 Docs
 ```
 
+The areas and their sub-tabs are one table in the frontend, which draws the top
+bar, the phone bar and the sub-tabs.
+
+### Room for later data
+
+The top level does not grow when a new kind of data arrives.
+
+| Later data | Place |
+| --- | --- |
+| Sleep stages and duration, sleep apnea | Health, Sleep |
+| Stethoscope recordings | Health, Heart, next to the ECG recordings |
+| Basal metabolic rate, energy expenditure | Body, a new "Energy" sub-tab |
+
+"Energy" is not built until there is something to show. Sleep exists from the
+start, with the sleep heart rate and the breathing rate in sleep that are
+imported today.
+
 ### Desktop
 
 ```text
 +------------------------------------------------------------------------------+
-| DexaFix   Home  Body  Heart  Wellbeing  [+ Add data]   Docs   (K) Kim (1) v |
+| DexaFix   Home  Body  Health  [+ Add data]          Docs   (K) Kim (1) v     |
 +------------------------------------------------------------------------------+
-|           Daily estimates | DEXA scans | Scale readings       <- Body only   |
+|           Heart | Sleep | Wellbeing                <- sub-tabs of the area   |
 +------------------------------------------------------------------------------+
 ```
 
@@ -86,12 +104,12 @@ weigh-ins to claim, unread notices).
 +--------------------------------------+
 | DexaFix                  Docs  (K) v |
 +--------------------------------------+
-| Estimates | DEXA scans | Readings    |   sub-tabs, scroll sideways
+| Heart | Sleep | Wellbeing            |   sub-tabs, scroll sideways
 |                                      |
 |            page content              |
 |                                      |
 +--------------------------------------+
-| Home   Body   Heart   Well.   + Add  |   fixed bottom bar
+| Home     Body     Health     + Add   |   fixed bottom bar
 +--------------------------------------+
 ```
 
@@ -115,11 +133,12 @@ messages travel in it), in the way `movedPages` already does.
 | estimates columns, graphs, uncertainty | same page | same |
 | `/u/{id}/dexa` (form and list) | list under Body; form under Add data | list same; form `/u/{id}/add/dexa` |
 | `/u/{id}/scale` (form and list) | list under Body; form under Add data | list same; form `/u/{id}/add/reading` |
-| `/u/{id}/heart`, `/heart/ecg/{item}` | Heart | same |
-| `/u/{id}/general` | Wellbeing | moved to `/u/{id}/wellbeing` |
+| `/u/{id}/heart`, `/heart/ecg/{item}` | Health, Heart | same |
+| heart rate in sleep (on Heart), breathing rate in sleep (on General) | Health, Sleep | `/u/{id}/sleep` |
+| `/u/{id}/general` | Health, Wellbeing | moved to `/u/{id}/wellbeing` |
 | `/u/{id}/blood-pressure` (redirect) | Heart | unchanged |
 | `/u/{id}/temperature` (redirect) | Wellbeing | points at `/wellbeing` |
-| `/u/{id}/other` | Wellbeing sub-tab | same |
+| `/u/{id}/other` | Health sub-tab | same |
 | `/u/{id}/withings-details` | linked from the Withings card on Add data | same |
 | Import and disconnect buttons above the table | Add data; "Import now" stays on Body | same `POST` |
 | Re-import day and send day buttons | stay in the daily table | same |
@@ -188,10 +207,10 @@ Body composition                                             Open Body ->
   +------------+ +------------+ +------------+ +------------+
   [ the chosen estimate chart, 90 days ]
 
-Heart                        Open ->    Wellbeing                  Open ->
-  Blood pressure 121/78  yesterday        Temperature 36.6 C  3 days ago
-  Resting pulse    58 bpm  today          Sleep breathing 14  today
-  Last ECG: sinus rhythm   2 Dec
+Heart                Open ->   Sleep               Open ->   Wellbeing     Open ->
+  Blood pressure 121/78         Breathing 14   today          Temperature 36.6 C
+  Resting pulse    58 bpm       Heart rate 58  today            3 days ago
+  Last ECG: sinus rhythm
 ```
 
 Rules:
@@ -331,6 +350,8 @@ DEXA or calibration: they are different features and must stay apart.
 | (none) | Home | the overview |
 | Scale (tab) | Scale readings | "Scale" also means the device |
 | General | Wellbeing | says what kind of thing it is |
+| (none) | Health | groups Heart, Sleep and Wellbeing, so the bar does not fill up |
+| (none) | Sleep | sleep data has a place of its own |
 | Heart | Heart | clear already |
 | Settings, "Estimates" card | Body and method | it configures the estimates |
 | Scales (menu) | My scales | personal, unlike Admin, Scales |
@@ -343,7 +364,7 @@ Strength Level", which is not true and should be corrected in any case.
 ## Accessibility and phone width
 
 - One `<h1>` per page. Each navigation is a `<nav>` with its own `aria-label`
-  ("Main", "Body", "Settings"), with `aria-current="page"` on the current entry.
+  ("Main", "Body", "Health", "Settings"), with `aria-current="page"` on the current entry.
 - Add a "Skip to content" link as the first focusable element.
 - Sub-tabs are ordinary links, not ARIA tabs.
 - Menus stay `<details>`, so they work without JavaScript.
@@ -381,7 +402,7 @@ it.
 | 2 | Settings split, stubs for old anchors | `settings.html`, `handlers_settings.go`, `handlers_security.go`, backend `consts.go`, passkey and sign-in step redirects | settings, passkey, two-factor, OIDC, birth date, sex, username tests |
 | 3 | Add data: forms move, connections move from Settings, import redirects | new `add.html`, `dexa.html`, `scale.html`, `estimates.html`, `handlers_measure.go`, `handlers_import.go`, Strength Level and Withings handlers | measure page, Strength Level status, Withings details tests |
 | 4 | Home | new `home.html`, `handlers_home.go`, `overview.go`; maybe one `GET /pages/home` endpoint | new tests: empty, partial, full; `/u/{id}` redirect expectations |
-| 5 | Wellbeing rename and redirects | `handlers_measurements.go`, `general.html` | measurement page tests |
+| 5 | Wellbeing rename and redirects, Sleep page | `handlers_measurements.go`, `general.html`, `sleep.html` | measurement page tests |
 | 6 | Admin split | `admin.html`, `handlers_admin.go` and the other admin handlers (redirect targets) | admin, step-up, server settings, TLS, analytics, key notice tests |
 
 Phase 4 can start with the calls that exist (overview, measurement points,
@@ -415,7 +436,7 @@ as today and a smaller template shows part of it.
 | 3 | "Body" or keep "Estimates" as the tab name? | "Body". |
 | 4 | "Add data" or "Import"? | "Add data". Typing a scan is not an import. |
 | 5 | May users hide areas they do not use, or order Home cards? | Not at first. Empty areas already hide themselves. |
-| 6 | Hide the Heart and Wellbeing tabs when there is no data? | No. Stable navigation is easier; the empty page explains how to get data. |
+| 6 | Hide the Heart, Sleep and Wellbeing tabs when there is no data? | No. Stable navigation is easier; the empty page explains how to get data. |
 | 7 | Show glucose and urine values to everyone, not only with Withings details on? | Yes, as a later step, as sections under Wellbeing. |
 | 8 | Add manual entry for blood pressure and temperature? | Worth it for a health suite, but a separate feature with its own API work. |
 | 9 | Import a file (CSV from other scales or apps)? | Later, as another card on Add data. |

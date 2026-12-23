@@ -3,10 +3,8 @@
   <h1>Estimated results {{help "how-estimates-work"}}</h1>
   {{with .Withings}}<div class="integration">
   {{if .Connected}}
-    <form method="post" action="/u/{{$.User.ID}}/import/withings"><button type="submit" title="Fetch the Withings measurements of today and yesterday. The Withings card in Settings fetches the whole history.">Import last 2 days from Withings</button></form>
-    <form method="post" action="/u/{{$.User.ID}}/integrations/withings/disconnect"><button type="submit" class="secondary">Disconnect Withings</button></form>
-  {{else if .Configured}}<a class="button" href="/u/{{$.User.ID}}/integrations/withings/connect">Connect Withings</a>
-  {{else}}<a class="button secondary" href="/u/{{$.User.ID}}/settings#withings">Set up Withings</a>{{end}}
+    <form method="post" action="/u/{{$.User.ID}}/import/withings"><input type="hidden" name="back" value="body"><button type="submit" title="Fetch the Withings measurements of today and yesterday. The Withings card on Add data fetches the whole history.">Import last 2 days from Withings</button></form>
+  {{else}}<a class="button secondary" href="/u/{{$.User.ID}}/add#withings">Set up Withings</a>{{end}}
   {{help "withings"}}
   </div>{{end}}
 </div>
@@ -25,7 +23,7 @@
     </details>{{help "estimate-columns"}}{{end}}</div>
   <details class="help">
     <summary>How this is calculated</summary>
-    <p>One row per day. Each day uses the most accurate reading (see <a href="/u/{{.User.ID}}/settings">Settings</a>); a day with at least 3 real readings within 3 days either side gets their average, and interpolated days never count towards it. Other days with a reading keep that reading, the rest are interpolated between those days, and the last result is held. A DEXA value is used when there is one; otherwise the fat-free mass comes from a Kalman smoother that learns each scale's bias against your DEXA scans and smooths the readings, and the other values are averaged as described. Only fat-free mass is calibrated. Bone mass is taken from your DEXA scans that have it (a straight line between two scans, and the nearest scan's value before the first and after the last); without such a scan the scale's value is used. Fat mass is the weight minus the fat-free mass, and body fat % is the fat mass over the weight, so they add up to the weight. Lean mass is the fat-free mass minus the bone mass. BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared, and need your height in <a href="/u/{{.User.ID}}/settings">Settings</a>. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; between scans the latest ratio is held. Weight itself is never corrected. Stored readings are never changed. Gray values have no reading of their own that day (interpolated or held, or calculated from such a value); an <em>est</em> tag marks a day where every value is estimated.</p>
+    <p>One row per day. Each day uses the most accurate reading (see <a href="/u/{{.User.ID}}/settings/body">Settings</a>); {{if .User.WeightSmoothingOff}}a day with a reading shows that reading (weight smoothing is off), the rest are interpolated between those days, and the last result is held. {{else}}a day with at least 3 real readings within 3 days either side gets their average, and interpolated days never count towards it. Other days with a reading keep that reading, the rest are interpolated between those days, and the last result is held. {{end}}{{if .User.DexaCalibrationOff}}A DEXA value is used when there is one. DEXA calibration is off, so no other value is corrected from your scans: fat-free mass and bone mass are the scale's. {{else}}A DEXA value is used when there is one; otherwise the fat-free mass comes from a Kalman smoother that learns each scale's bias against your DEXA scans and smooths the readings{{if .User.WeightSmoothingOff}}{{else}}, and the other values are averaged as described{{end}}. Only fat-free mass is calibrated. Bone mass is taken from your DEXA scans that have it (a straight line between two scans, and the nearest scan's value before the first and after the last); without such a scan the scale's value is used. {{end}}Fat mass is the weight minus the fat-free mass, and body fat % is the fat mass over the weight, so they add up to the weight. Lean mass is the fat-free mass minus the bone mass. BMI, FMI and LMI are weight, fat mass and lean mass divided by height squared, and need your height in <a href="/u/{{.User.ID}}/settings">Settings</a>. The A/G ratio is android fat % divided by gynoid fat %, from DEXA scans; between scans the latest ratio is held. Weight itself is never corrected. Stored readings are never changed. Gray values have no reading of their own that day (interpolated or held, or calculated from such a value); an <em>est</em> tag marks a day where every value is estimated.</p>
   </details>
   <div id="daily-table">
   {{if .EstRows}}
@@ -34,38 +32,32 @@
     <tbody>
     {{range .EstRows}}<tr><td>{{if .Estimated}}<span class="badge" title="No reading or scan this day: every value is estimated">est</span> {{end}}{{.Date}}</td>
       {{range .Cells}}<td class="num {{.Class}}" title="{{.Title}}">{{.Text}}{{if .Badge}} <span class="badge {{.Class}}">{{.Badge}}</span>{{end}}</td>{{end}}
-      {{if $.Resync}}<td><form method="post" action="/u/{{$.User.ID}}/import/withings" data-confirm="Re-import {{.Date}} from Withings? Withings readings for this day are replaced."><input type="hidden" name="day" value="{{.Date}}"><button class="icon" type="submit" title="Re-import this day from Withings" aria-label="Re-import {{.Date}} from Withings">↻</button></form></td>{{end}}
+      {{if $.Resync}}<td><form method="post" action="/u/{{$.User.ID}}/import/withings" data-confirm="Re-import {{.Date}} from Withings? Withings readings for this day are replaced."><input type="hidden" name="back" value="body"><input type="hidden" name="day" value="{{.Date}}"><button class="icon" type="submit" title="Re-import this day from Withings" aria-label="Re-import {{.Date}} from Withings">↻</button></form></td>{{end}}
       {{if $.SLSend}}<td><form method="post" action="/u/{{$.User.ID}}/strengthlevel/day"><input type="hidden" name="day" value="{{.Date}}"><button class="icon" type="submit" title="Send this day to Strength Level (replaces an entry that is already there)" aria-label="Send {{.Date}} to Strength Level">⇪</button></form></td>{{end}}
     </tr>{{end}}
     </tbody>
   </table></div>
-  {{else}}<div class="empty"><p>No data yet. Add <a href="/u/{{.User.ID}}/scale">scale readings</a> or a <a href="/u/{{.User.ID}}/dexa">DEXA scan</a>.</p></div>{{end}}
+  {{else}}<div class="empty"><p>No data yet. Add <a href="/u/{{.User.ID}}/add/reading">scale readings</a> or a <a href="/u/{{.User.ID}}/add/dexa">DEXA scan</a>.</p></div>{{end}}
   </div>
 </section>
 </div>
 
 <section class="card">
   <h2>Calibrations in use {{help "calibration"}}</h2>
+  {{if .User.DexaCalibrationOff}}<p class="help">None: DEXA calibration is switched off in <a href="/u/{{.User.ID}}/settings/body">Settings</a>.</p>{{else}}
   {{if .Smoother}}<p class="help">{{index .Smoother 0}}</p>
   <ul class="cal-list">{{range slice .Smoother 1}}<li>{{.}}</li>{{end}}</ul>
   <p class="help">The ± of a value is one standard deviation. The weight is exact, so fat mass is the weight minus the fat-free mass and has the same ± in {{if eq (weightUnit .User) "kg"}}kilograms{{else}}pounds{{end}}; it is a smaller number, so relative to itself it is less certain. Body fat % is 100 minus the fat-free share, so its ± is the share's, in points.</p>{{end}}
   {{if .Cals}}
   <p class="help">For information, not applied: factor = DEXA fat-free mass ÷ the fat-free mass reading on the scan day, not the 7-day average. Each method and mode needs its own reading that day to get a factor.</p>
   <ul class="cal-list">{{range .Cals}}<li><strong>{{.Date}}</strong> ({{.Group}}): {{range $i, $it := .Items}}{{if $i}}; {{end}}{{$it}}{{end}}</li>{{end}}</ul>
-  {{else}}<p class="help">None: a factor needs a reading on the same day as a DEXA scan, for each method and mode.</p>{{end}}
+  {{else}}<p class="help">None: a factor needs a reading on the same day as a DEXA scan, for each method and mode.</p>{{end}}{{end}}
 </section>
 {{end}}
 
 {{define "overview"}}
 <section id="overview" aria-label="Overview">
-  {{if .Tiles}}<div class="tiles">
-    {{range .Tiles}}<div class="tile">
-      <div class="tile-label">{{.Label}}</div>
-      <div class="tile-value">{{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}{{if .PlusMinus}} <small class="tile-sd" title="One standard deviation: the true value is within it about two days in three">± {{.PlusMinus}}</small>{{end}}</div>
-      {{if .Arrow}}<div class="tile-delta"><span aria-hidden="true">{{.Arrow}}</span> {{.Delta}}</div>{{end}}
-      <div class="tile-origin">{{.Origin}}</div>
-    </div>{{end}}
-  </div>{{end}}
+  {{template "tiles" .Tiles}}
   <div class="card">
     <div class="chart-controls">
       <details class="columns graphs"><summary>Graphs</summary>

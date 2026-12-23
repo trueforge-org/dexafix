@@ -104,6 +104,11 @@ func (s *Frontend) householdsPage(w http.ResponseWriter, r *http.Request, u mode
 		s.fail(w, err)
 		return
 	}
+	// The menu's link (?open=1) goes straight to the only household, unless an invitation waits.
+	if r.URL.Query().Get("open") == "1" && len(p.Households) == 1 && len(p.Invites) == 0 {
+		http.Redirect(w, r, householdPath(u.ID, p.Households[0].ID), http.StatusSeeOther)
+		return
+	}
 	v := &householdsView{Households: p.Households, CanCreate: p.CanCreate}
 	for _, x := range p.Invites {
 		v.Invites = append(v.Invites, householdInviteRow{ID: x.HouseholdID, Name: x.Name, InvitedBy: x.InvitedBy, At: whenIn(x.At, u)})

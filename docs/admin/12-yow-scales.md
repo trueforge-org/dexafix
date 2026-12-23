@@ -316,7 +316,7 @@ All of these are on the **YOW scales** card of the Admin page and apply within 3
 
 ## Setting up a scale with the bridge {#yow-setup}
 
-Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (Admin menu, **Scale setup**) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. **Not tried against a real scale yet.** The page was run in a headless browser against a simulated bridge. YOW's own bridge, in its simulation mode, is driven by an automated test that sends what the page sends, without the page itself.
+Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (**Admin**, then **Setup wizard**) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. **Not tried against a real scale yet.** The page was run in a headless browser against a simulated bridge. YOW's own bridge, in its simulation mode, is driven by an automated test that sends what the page sends, without the page itself.
 
 Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
 
@@ -486,7 +486,7 @@ The scale recognises people by weight. A new slot starts with the person's lates
 
 ## Weigh-ins without an owner {#yow-unassigned}
 
-A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. The people the scale named claim them on their [Scales page](../user/07-yow-scales.md#yow-claim), and an owner assigns or deletes any of them on the scale's page or the household's page (see [Households](#yow-households)). They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, to have more time. A scale keeps at most 500.
+A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. The people the scale named claim them on their [My scales page](../user/07-yow-scales.md#yow-claim), and an owner assigns or deletes any of them on the scale's page or the household's page (see [Households](#yow-households)). They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, to have more time. A scale keeps at most 500.
 
 ## Disabling, recapturing and removing {#yow-manage}
 

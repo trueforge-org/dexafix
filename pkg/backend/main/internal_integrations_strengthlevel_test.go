@@ -293,7 +293,7 @@ func TestSendingOneDayToStrengthLevelTellsThePersonHowItEnded(t *testing.T) {
 		r := newJobRig(t)
 		r.allowStrengthLevel(false)
 		f, err := send(r)
-		wantFlash(t, f, err, "Save your Strength Level login in Settings first.")
+		wantFlash(t, f, err, "Save your Strength Level login on the Add data page first.")
 	})
 	t.Run("without a worker the person is told so", func(t *testing.T) {
 		f, err := send(ready(t))

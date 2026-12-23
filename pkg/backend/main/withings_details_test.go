@@ -122,7 +122,7 @@ func TestTheWithingsDetailsFailCleanly(t *testing.T) {
 	}
 }
 
-// The pages: the admin button, the switch in Settings and the details page with every value and the
+// The pages: the admin button, the switch on Add data and the details page with every value and the
 // raw group.
 func TestTheWithingsDetailsPagesInTheBrowser(t *testing.T) {
 	ts, c, st := newServerAndStore(t, builtin.Options{})
@@ -140,14 +140,14 @@ func TestTheWithingsDetailsPagesInTheBrowser(t *testing.T) {
 	if err := st.SetUserWithingsVerboseAllowed(ctx, 1, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Switch on Withings details") || strings.Contains(b, "Open Withings details") {
-		t.Fatal("the settings page does not offer the switch")
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "Switch on Withings details") || strings.Contains(b, "Open Withings details") {
+		t.Fatal("Add data does not offer the switch")
 	}
-	if r := post(t, c, ts.URL+"/u/1/withings/verbose", url.Values{"enabled": {"1"}}); r.StatusCode != 303 || !strings.Contains(r.Header.Get("Location"), "#withings") {
+	if r := post(t, c, ts.URL+"/u/1/withings/verbose", url.Values{"enabled": {"1"}}); r.StatusCode != 303 || !strings.HasPrefix(r.Header.Get("Location"), "/u/1/add?") {
 		t.Fatalf("switching on: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, `href="/u/1/withings-details"`) {
-		t.Fatal("the settings page does not link the details")
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, `href="/u/1/withings-details"`) {
+		t.Fatal("Add data does not link the details")
 	}
 	code, b := body(t, c, ts.URL+"/u/1/withings-details")
 	if code != 200 {
@@ -161,7 +161,7 @@ func TestTheWithingsDetailsPagesInTheBrowser(t *testing.T) {
 	if code, _ := body(t, c, ts.URL+"/u/1/withings-details?before=garbage"); code != 400 {
 		t.Errorf("a bad cursor: %d", code)
 	}
-	if _, b := body(t, c, ts.URL+"/admin"); !strings.Contains(b, "Disallow Withings details") {
+	if _, b := body(t, c, ts.URL+"/admin/users"); !strings.Contains(b, "Disallow Withings details") {
 		t.Error("the admin page does not show the permission")
 	}
 }

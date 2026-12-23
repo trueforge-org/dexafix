@@ -8,6 +8,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/units"
+	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
 // Internal endpoints for the estimates and settings pages and the HTML exports.
@@ -168,7 +169,10 @@ func (s *Backend) internalSettingsSave(w http.ResponseWriter, r *http.Request, u
 	if !internalDecode(w, r, &in) {
 		return
 	}
-	if err := s.store.UpdateUserSettings(r.Context(), u.ID, in.AthleteDefault, models.NormalizeRanking(in.MethodRanking)); err != nil {
+	if err := s.store.UpdateUserSettings(r.Context(), u.ID, store.UserSettings{
+		AthleteDefault: in.AthleteDefault, MethodRanking: models.NormalizeRanking(in.MethodRanking),
+		WeightSmoothingOff: in.WeightSmoothingOff, DexaCalibrationOff: in.DexaCalibrationOff,
+	}); err != nil {
 		internalError(w, err)
 		return
 	}

@@ -1,6 +1,6 @@
 <h1 id="ui-structure-plan">UI structure plan</h1>
-<p><strong>Status: proposal. Nothing on this page is implemented.</strong> It describes how the
-web pages could be reorganised so that DexaFix reads as a health app with an
+<p><strong>Status: in progress.</strong> It describes how the
+web pages are reorganised so that DexaFix reads as a health app with an
 accurate body-composition core. The <a href="/docs/user/using-the-app">user guide</a>
 describes the pages as they are today.</p>
 <h2 id="problems-today">Problems today</h2>
@@ -67,9 +67,10 @@ Body                       /u/{id}/estimates
   Daily estimates          /u/{id}/estimates
   DEXA scans               /u/{id}/dexa
   Scale readings           /u/{id}/scale
-Heart                      /u/{id}/heart
-Wellbeing                  /u/{id}/wellbeing
-  Temperature, sleep, nerves
+Health                     /u/{id}/heart
+  Heart                    /u/{id}/heart
+  Sleep                    /u/{id}/sleep
+  Wellbeing                /u/{id}/wellbeing
   Other measurements       /u/{id}/other          (Withings details on)
 Add data                   /u/{id}/add
   Overview and connections
@@ -83,11 +84,40 @@ Add data                   /u/{id}/add
   Sign out
 Docs
 </code></pre>
+<p>The areas and their sub-tabs are one table in the frontend, which draws the top
+bar, the phone bar and the sub-tabs.</p>
+<h3 id="room-for-later-data">Room for later data</h3>
+<p>The top level does not grow when a new kind of data arrives.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Later data</th>
+<th>Place</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sleep stages and duration, sleep apnea</td>
+<td>Health, Sleep</td>
+</tr>
+<tr>
+<td>Stethoscope recordings</td>
+<td>Health, Heart, next to the ECG recordings</td>
+</tr>
+<tr>
+<td>Basal metabolic rate, energy expenditure</td>
+<td>Body, a new &quot;Energy&quot; sub-tab</td>
+</tr>
+</tbody>
+</table></div>
+<p>&quot;Energy&quot; is not built until there is something to show. Sleep exists from the
+start, with the sleep heart rate and the breathing rate in sleep that are
+imported today.</p>
 <h3 id="desktop">Desktop</h3>
 <pre><code class="language-text">+------------------------------------------------------------------------------+
-| DexaFix   Home  Body  Heart  Wellbeing  [+ Add data]   Docs   (K) Kim (1) v |
+| DexaFix   Home  Body  Health  [+ Add data]          Docs   (K) Kim (1) v     |
 +------------------------------------------------------------------------------+
-|           Daily estimates | DEXA scans | Scale readings       &lt;- Body only   |
+|           Heart | Sleep | Wellbeing                &lt;- sub-tabs of the area   |
 +------------------------------------------------------------------------------+
 </code></pre>
 <p>The number on the avatar counts things waiting for the user (invitations,
@@ -96,12 +126,12 @@ weigh-ins to claim, unread notices).</p>
 <pre><code class="language-text">+--------------------------------------+
 | DexaFix                  Docs  (K) v |
 +--------------------------------------+
-| Estimates | DEXA scans | Readings    |   sub-tabs, scroll sideways
+| Heart | Sleep | Wellbeing            |   sub-tabs, scroll sideways
 |                                      |
 |            page content              |
 |                                      |
 +--------------------------------------+
-| Home   Body   Heart   Well.   + Add  |   fixed bottom bar
+| Home     Body     Health     + Add   |   fixed bottom bar
 +--------------------------------------+
 </code></pre>
 <p>Settings and Admin use a side list on desktop. On a phone the list is its own
@@ -153,12 +183,17 @@ messages travel in it), in the way <code>movedPages</code> already does.</p>
 </tr>
 <tr>
 <td><code>/u/{id}/heart</code>, <code>/heart/ecg/{item}</code></td>
-<td>Heart</td>
+<td>Health, Heart</td>
 <td>same</td>
 </tr>
 <tr>
+<td>heart rate in sleep (on Heart), breathing rate in sleep (on General)</td>
+<td>Health, Sleep</td>
+<td><code>/u/{id}/sleep</code></td>
+</tr>
+<tr>
 <td><code>/u/{id}/general</code></td>
-<td>Wellbeing</td>
+<td>Health, Wellbeing</td>
 <td>moved to <code>/u/{id}/wellbeing</code></td>
 </tr>
 <tr>
@@ -173,7 +208,7 @@ messages travel in it), in the way <code>movedPages</code> already does.</p>
 </tr>
 <tr>
 <td><code>/u/{id}/other</code></td>
-<td>Wellbeing sub-tab</td>
+<td>Health sub-tab</td>
 <td>same</td>
 </tr>
 <tr>
@@ -336,10 +371,10 @@ Body composition                                             Open Body -&gt;
   +------------+ +------------+ +------------+ +------------+
   [ the chosen estimate chart, 90 days ]
 
-Heart                        Open -&gt;    Wellbeing                  Open -&gt;
-  Blood pressure 121/78  yesterday        Temperature 36.6 C  3 days ago
-  Resting pulse    58 bpm  today          Sleep breathing 14  today
-  Last ECG: sinus rhythm   2 Dec
+Heart                Open -&gt;   Sleep               Open -&gt;   Wellbeing     Open -&gt;
+  Blood pressure 121/78         Breathing 14   today          Temperature 36.6 C
+  Resting pulse    58 bpm       Heart rate 58  today            3 days ago
+  Last ECG: sinus rhythm
 </code></pre>
 <p>Rules:</p>
 <ul>
@@ -479,6 +514,16 @@ DEXA or calibration: they are different features and must stay apart.</p>
 <td>says what kind of thing it is</td>
 </tr>
 <tr>
+<td>(none)</td>
+<td>Health</td>
+<td>groups Heart, Sleep and Wellbeing, so the bar does not fill up</td>
+</tr>
+<tr>
+<td>(none)</td>
+<td>Sleep</td>
+<td>sleep data has a place of its own</td>
+</tr>
+<tr>
 <td>Heart</td>
 <td>Heart</td>
 <td>clear already</td>
@@ -506,7 +551,7 @@ Strength Level&quot;, which is not true and should be corrected in any case.</p>
 <h2 id="accessibility-and-phone-width">Accessibility and phone width</h2>
 <ul>
 <li>One <code>&lt;h1&gt;</code> per page. Each navigation is a <code>&lt;nav&gt;</code> with its own <code>aria-label</code>
-(&quot;Main&quot;, &quot;Body&quot;, &quot;Settings&quot;), with <code>aria-current=&quot;page&quot;</code> on the current entry.</li>
+(&quot;Main&quot;, &quot;Body&quot;, &quot;Health&quot;, &quot;Settings&quot;), with <code>aria-current=&quot;page&quot;</code> on the current entry.</li>
 <li>Add a &quot;Skip to content&quot; link as the first focusable element.</li>
 <li>Sub-tabs are ordinary links, not ARIA tabs.</li>
 <li>Menus stay <code>&lt;details&gt;</code>, so they work without JavaScript.</li>
@@ -572,8 +617,8 @@ it.</p>
 </tr>
 <tr>
 <td>5</td>
-<td>Wellbeing rename and redirects</td>
-<td><code>handlers_measurements.go</code>, <code>general.html</code></td>
+<td>Wellbeing rename and redirects, Sleep page</td>
+<td><code>handlers_measurements.go</code>, <code>general.html</code>, <code>sleep.html</code></td>
 <td>measurement page tests</td>
 </tr>
 <tr>
@@ -641,7 +686,7 @@ list.</li>
 </tr>
 <tr>
 <td>6</td>
-<td>Hide the Heart and Wellbeing tabs when there is no data?</td>
+<td>Hide the Heart, Sleep and Wellbeing tabs when there is no data?</td>
 <td>No. Stable navigation is easier; the empty page explains how to get data.</td>
 </tr>
 <tr>

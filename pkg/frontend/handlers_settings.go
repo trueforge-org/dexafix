@@ -18,42 +18,46 @@ type rankRow struct {
 	Rank  int
 }
 
-func (s *Frontend) settingsPage(w http.ResponseWriter, r *http.Request, u models.User, errMsg, saved string, status int) {
-	s.renderSettings(w, r, u, errMsg, saved, "", status)
-}
+// The Settings pages (pageData.Section); the default page, Profile, is "".
+const (
+	sectionProfile  = ""
+	sectionBody     = "body"
+	sectionSecurity = "security"
+)
 
-func (s *Frontend) renderSettings(w http.ResponseWriter, r *http.Request, u models.User, errMsg, saved, newToken string, status int) {
-	s.renderSettingsWith(w, r, u, errMsg, saved, newToken, status, nil)
-}
-
-// renderSettingsWith is renderSettings with a chance to add to the sign-in section, for values
-// that are shown once (a QR code, recovery codes).
-func (s *Frontend) renderSettingsWith(w http.ResponseWriter, r *http.Request, u models.User, errMsg, saved, newToken string, status int, extra func(*securityView)) {
+func (s *Frontend) settingsPage(w http.ResponseWriter, r *http.Request, u models.User, section, errMsg, saved string, status int) {
 	pg, err := s.api.SettingsPage(r.Context(), u.ID, flashParam(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.renderSettingsPage(w, u, pg, errMsg, saved, newToken, status, extra)
+	s.renderSettingsPage(w, u, pg, section, errMsg, saved, status)
 }
 
-// renderSettingsPage shows the settings page from data the caller already has.
-func (s *Frontend) renderSettingsPage(w http.ResponseWriter, u models.User, pg apiclient.SettingsPage, errMsg, saved, newToken string, status int, extra func(*securityView)) {
+// securityPage is the Security page with a chance to add to what it shows, for values that are
+// shown once (a new token, a QR code, recovery codes).
+func (s *Frontend) securityPage(w http.ResponseWriter, r *http.Request, u models.User, errMsg, saved string, status int, extra func(*securityView)) {
+	pg, err := s.api.SettingsPage(r.Context(), u.ID, flashParam(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	extra(pg.Security)
+	s.renderSettingsPage(w, u, pg, sectionSecurity, errMsg, saved, status)
+}
+
+// renderSettingsPage shows a settings page from data the caller already has.
+func (s *Frontend) renderSettingsPage(w http.ResponseWriter, u models.User, pg apiclient.SettingsPage, section, errMsg, saved string, status int) {
 	rows := make([]rankRow, len(u.MethodRanking))
 	for i, k := range u.MethodRanking {
 		rows[i] = rankRow{Key: k, Label: methodLabel(k), Rank: i + 1}
 	}
-	sec := pg.Security
-	sec.NewToken = newToken
-	if extra != nil {
-		extra(sec)
-	}
 	s.render(w, "settings.html", status, pageData{
-		Title: u.DisplayName() + " · settings", Tab: "settings", User: &u, Error: errMsg,
+		Title: u.DisplayName() + " · settings", Tab: "settings", Section: section, User: &u, Error: errMsg,
 		AthleteDefault: u.AthleteDefault, Ranking: rows, Saved: saved,
 		Withings:      pg.Withings,
 		StrengthLevel: pg.StrengthLevel,
-		Security:      sec,
+		Security:      pg.Security,
 	})
 }
 
@@ -67,7 +71,7 @@ func (s *Frontend) unitsSave(w http.ResponseWriter, r *http.Request, u models.Us
 		in = apiclient.Units{Weight: string(units.Pound), Height: string(units.FootInch)}
 	}
 	if err := s.api.SaveUnits(r.Context(), u.ID, in); err != nil {
-		s.settingsError(w, r, u, err)
+		s.settingsError(w, r, u, sectionProfile, err)
 		return
 	}
 	settingsRedirect(w, r, u.ID, "Units saved.")
@@ -86,7 +90,8 @@ func (s *Frontend) settingsSave(w http.ResponseWriter, r *http.Request, u models
 			n, err := strconv.Atoi(raw)
 			if err != nil || n < 1 || n > 100 {
 				u.AthleteDefault = r.PostFormValue("athlete_default") != ""
-				s.settingsPage(w, r, u, "Ranks must be whole numbers from 1 to 100.", "", http.StatusUnprocessableEntity)
+				u.WeightSmoothingOff, u.DexaCalibrationOff = estimateSwitchesOff(r)
+				s.settingsPage(w, r, u, sectionBody, "Ranks must be whole numbers from 1 to 100.", "", http.StatusUnprocessableEntity)
 				return
 			}
 			rank = n
@@ -100,10 +105,19 @@ func (s *Frontend) settingsSave(w http.ResponseWriter, r *http.Request, u models
 		keys[i] = x.key
 	}
 	athlete := r.PostFormValue("athlete_default") != ""
-	if err := s.api.SaveSettings(r.Context(), u.ID, apiclient.Settings{AthleteDefault: athlete, MethodRanking: keys}); err != nil {
+	smoothingOff, calibrationOff := estimateSwitchesOff(r)
+	if err := s.api.SaveSettings(r.Context(), u.ID, apiclient.Settings{AthleteDefault: athlete, MethodRanking: keys,
+		WeightSmoothingOff: smoothingOff, DexaCalibrationOff: calibrationOff}); err != nil {
 		s.fail(w, err)
 		return
 	}
 	u.AthleteDefault, u.MethodRanking = athlete, models.NormalizeRanking(keys)
-	s.settingsPage(w, r, u, "", "Settings saved.", http.StatusOK)
+	u.WeightSmoothingOff, u.DexaCalibrationOff = smoothingOff, calibrationOff
+	s.settingsPage(w, r, u, sectionBody, "", "Settings saved.", http.StatusOK)
+}
+
+// estimateSwitchesOff reads the two checkboxes of the estimate settings: an unchecked one is left
+// out of the form, and that part of the estimates is off.
+func estimateSwitchesOff(r *http.Request) (smoothing, calibration bool) {
+	return r.PostFormValue("weight_smoothing") == "", r.PostFormValue("dexa_calibration") == ""
 }

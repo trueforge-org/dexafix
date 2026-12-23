@@ -83,7 +83,7 @@ func (s *Backend) internalImport(w http.ResponseWriter, r *http.Request, u model
 	}
 	if in.Day == "" && !in.All {
 		// The button asks for the last days only, so a click does not pull the whole history from the
-		// provider; "Sync all" in the settings asks for everything.
+		// provider; "Sync all" on Add data asks for everything.
 		opts.Since = buttonImportSince(time.Now(), u.Timezone)
 	}
 	if _, msg := s.importBlocker(r, p, u.ID); msg != "" {
@@ -369,7 +369,7 @@ func (s *Backend) internalSLDeleteLogin(w http.ResponseWriter, r *http.Request, 
 	flashed(w, "Strength Level login removed.")
 }
 
-// internalSLSync queues the multi-day sync and returns at once; the settings page shows its
+// internalSLSync queues the multi-day sync and returns at once; the Add data page shows its
 // progress. It is allowed only for users an administrator permitted to run it.
 func (s *Backend) internalSLSync(w http.ResponseWriter, r *http.Request, u models.User) {
 	if !u.StrengthLevelAuto || !u.StrengthLevelBulk {
@@ -417,7 +417,7 @@ func (s *Backend) internalSLSync(w http.ResponseWriter, r *http.Request, u model
 	flashed(w, "Sync started in the background.")
 }
 
-// internalSLStatus answers with the progress of the latest sync. The settings page polls it, which
+// internalSLStatus answers with the progress of the latest sync. The Add data page polls it, which
 // is far cheaper than rendering the whole page every two seconds.
 func (s *Backend) internalSLStatus(w http.ResponseWriter, r *http.Request, u models.User) {
 	if !u.StrengthLevelAuto || !u.StrengthLevelBulk {
@@ -449,7 +449,7 @@ func (s *Backend) internalSLDay(w http.ResponseWriter, r *http.Request, u models
 		return
 	}
 	if _, err := s.strengthLevelLogin(r, u); err != nil {
-		flashed(w, "Save your Strength Level login in Settings first.")
+		flashed(w, "Save your Strength Level login on the Add data page first.")
 		return
 	}
 	job, _, err := s.enqueueJob(r.Context(), enqueueSpec{

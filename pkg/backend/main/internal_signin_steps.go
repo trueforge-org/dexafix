@@ -519,7 +519,7 @@ func providerFailureMessage(p models.AuthProvider, err error) string {
 
 func (s *Backend) internalProviderFailed(w http.ResponseWriter, st providerState, msg string) {
 	if st.Link != 0 {
-		signInRedirect(w, settingsPath(st.Link, msg))
+		signInRedirect(w, securityPath(st.Link, msg))
 		return
 	}
 	signInFail(w, msg, http.StatusBadGateway)
@@ -527,7 +527,7 @@ func (s *Backend) internalProviderFailed(w http.ResponseWriter, st providerState
 
 func (s *Backend) internalLinkIdentity(w http.ResponseWriter, r *http.Request, p models.AuthProvider, userID int64, subject string, existing models.Identity, found bool) {
 	if found && existing.UserID != userID {
-		signInRedirect(w, settingsPath(userID, "That "+p.Label+" login is already linked to another account."))
+		signInRedirect(w, securityPath(userID, "That "+p.Label+" login is already linked to another account."))
 		return
 	}
 	err := s.store.PutIdentity(r.Context(), models.Identity{UserID: userID, Provider: p.Slug, Subject: subject})
@@ -536,7 +536,7 @@ func (s *Backend) internalLinkIdentity(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	s.audit(r, userID, auditIdentityLinked, p.Slug)
-	signInRedirect(w, settingsPath(userID, p.Label+" linked."))
+	signInRedirect(w, securityPath(userID, p.Label+" linked."))
 }
 
 // ---- reset helpers ----

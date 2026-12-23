@@ -112,8 +112,8 @@ header {
 .logo rect { fill: var(--accent); }
 .logo path { stroke: var(--on-accent); }
 
-.tabs { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
-.tabs a {
+.tabs, .subtabs { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
+.tabs a, .subtabs a {
   padding: .35rem .8rem;
   border-radius: 999px;
   color: var(--muted);
@@ -122,8 +122,22 @@ header {
   text-decoration: none;
   white-space: nowrap;
 }
-.tabs a:hover { background: var(--surface-2); color: var(--fg); }
-.tabs a.active { background: var(--accent-soft); color: var(--accent); }
+.tabs a:hover, .subtabs a:hover { background: var(--surface-2); color: var(--fg); }
+.tabs a.active, .subtabs a.active { background: var(--accent-soft); color: var(--accent); }
+.tabs a.add { border: 1px solid var(--accent); color: var(--accent); }
+.add-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.add-grid > .card { margin: 0; }
+.home-cards { margin-top: 1.25rem; }
+.home-steps, .home-values { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.home-steps li, .home-values li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; }
+.home-steps li { justify-content: space-between; }
+.home-steps li.done { color: var(--muted); }
+.home-step-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.home-values small { color: var(--muted); }
+.subtabs { max-width: 72rem; margin: 0 auto; padding: .75rem 1rem 0; }
+
+.skip { position: absolute; left: .5rem; top: -10rem; z-index: 40; padding: .5rem .9rem; border-radius: var(--radius-sm); background: var(--surface); }
+.skip:focus { top: .5rem; }
 
 .user-menu { position: relative; margin-left: auto; font-size: .9rem; }
 .user-menu summary {
@@ -201,6 +215,10 @@ header {
   font-size: .8rem;
   font-weight: 700;
 }
+
+.attention:empty { display: none; }
+.attention { margin-left: -.9rem; align-self: flex-start; }
+.attention-count { display: inline-block; min-width: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--err); color: var(--surface); font-size: .7rem; font-weight: 700; line-height: 1.1rem; text-align: center; }
 
 main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 main > * + * { margin-top: 1rem; }
@@ -529,6 +547,12 @@ code { padding: .05rem .3rem; border-radius: 5px; background: var(--surface-2); 
 .row-actions form { display: flex; gap: .35rem; margin: 0; }
 .row-actions input { width: 9rem; min-height: 0; padding: .2rem .45rem; font-size: .825rem; }
 .row-actions button { padding: .2rem .55rem; font-size: .825rem; }
+/* The buttons of a user in the Admin table, one under the other behind "Manage". */
+.manage summary { cursor: pointer; }
+.manage { white-space: normal; }
+.manage .row-actions { flex-direction: column; align-items: flex-start; margin-top: .5rem; }
+.manage .row-actions form { flex-wrap: wrap; align-items: center; }
+.phone-only { display: none; }
 .provider-form:has(option[value="oidc"]:checked) .not-oidc,
 .provider-form:has(option[value="apple"]:checked) .not-apple,
 .provider-form:has(option[value="oauth2"]:checked) .not-oauth2 { display: none; }
@@ -577,6 +601,20 @@ form.fields.card > * + * { margin-top: 0; }
 }
 .users a:hover { border-color: var(--accent); background: var(--accent-soft); }
 
+/* A side list beside its pages (Settings). On a phone the list is above the default page only; the
+   other pages link back to it. */
+.side-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.side { display: grid; gap: .1rem; }
+.side a { padding: .45rem .75rem; border-radius: var(--radius-sm); color: var(--muted); font-size: .925rem; font-weight: 500; text-decoration: none; }
+.side a:hover { background: var(--surface-2); color: var(--fg); }
+.side a.active { background: var(--accent-soft); color: var(--accent); }
+.side a.apart { margin-top: .75rem; }
+.side a[data-sub] { margin-left: .75rem; }
+.side-main > .back-link + * { margin-top: 0; }
+.side-main > * + * { margin-top: 1rem; }
+.side-main > :first-child { margin-top: 0; }
+.back-link { display: none; }
+
 @media (max-width: 52rem) {
   .landing { grid-template-columns: minmax(0, 1fr); gap: 2rem; margin-top: 1rem; }
   .landing-auth { order: -1; }
@@ -589,13 +627,29 @@ form.fields.card > * + * { margin-top: 0; }
 @media (max-width: 640px) {
   main { padding-top: 1rem; }
   .chart svg { min-width: 30rem; font-size: 22px; }
-  .tabs { order: 3; width: 100%; }
+  /* The areas become a bar at the bottom. A filtered header would hold the fixed bar inside it. */
+  header { background: var(--surface); backdrop-filter: none; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; gap: 0; padding: .25rem; border-top: 1px solid var(--line); background: var(--surface); }
+  .tabs a { display: grid; flex: 1; place-items: center; min-height: 3rem; }
+  .tabs a.add { display: flex; justify-content: center; white-space: pre; }
+  .add-more { display: none; }
+  .signed-in .site-footer { padding-bottom: 3.6rem; }
+  html { scroll-padding-bottom: 4rem; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .tile-value { font-size: 1.5rem; }
   .card { padding: 1rem; }
   .flush { padding: 0; }
   .login-stack { margin-top: 1rem; }
   .steps { grid-template-columns: minmax(0, 1fr); }
+  .side-layout { grid-template-columns: minmax(0, 1fr); }
+  .side a { display: flex; align-items: center; gap: .35rem; min-height: 2.75rem; }
+  .side-layout.sub .side { display: none; }
+  .back-link { display: block; margin: 0; }
+  .side-main > .back-link + * { margin-top: 1rem; }
+  /* The users table keeps name, role and "Manage"; the rest moves into the latter. */
+  #users :is(th, td):nth-child(n+2):not(:nth-child(4), :last-child) { display: none; }
+  #users :is(th, td) { padding-inline: .5rem; }
+  .manage .phone-only { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: .5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

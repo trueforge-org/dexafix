@@ -46,6 +46,15 @@
 //     body fat %, lean mass, FMI, LMI, FFMI and Physique Score have one too; BMI never does.
 //
 // For every field a DEXA value on its own day wins over the calibrated series.
+//
+// Two options, both off by default, take a step out:
+//
+//   - Options.NoWeightSmoothing: no 7-day average in step 5 for any field; a day with a reading keeps
+//     it, and the rest is as in step 6. The Kalman smoother is not a 7-day average and is not affected.
+//   - Options.NoDexaCalibration: nothing is corrected from DEXA scans. No Kalman smoother and no
+//     Forbes prior (step 3), so the fat-free mass is the series of steps 5 and 6 like the other
+//     fields; no factors (step 4); bone is the scale's (step 8). A day with a scan still shows the
+//     scan's own values, and the A/G ratio, which only a scan has, is still held.
 package estimate
 
 import (
@@ -139,6 +148,12 @@ type Options struct {
 	// KeepOutliers keeps readings that are far from the other readings of their group (see
 	// dropOutliers). By default they are left out. It exists for the backtest.
 	KeepOutliers bool
+	// NoWeightSmoothing leaves out the 7-day average: a day with a reading shows that reading (see
+	// buildSeries). The zero value averages.
+	NoWeightSmoothing bool
+	// NoDexaCalibration corrects no value from DEXA scans: no Kalman smoother, no calibration
+	// factors and the scale's bone mass. The zero value calibrates.
+	NoDexaCalibration bool
 	// noCovariates leaves out the correction of readings to the conditions of a morning reading,
 	// a small per-group regression on the hour, the weekday and the water (see adjustForCovariates).
 	// The correction is always on; the field exists for the backtests and the tests of the plain
@@ -503,8 +518,9 @@ func (s *series) at(d time.Time) (*seriesDay, bool) {
 // MaxSeriesDays is the longest series of days one field is computed over: about 50 years.
 const MaxSeriesDays = 50 * 366
 
-// buildSeries selects the best reading per day, fills missing days and smooths the result.
-func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Time) *series {
+// buildSeries selects the best reading per day, fills missing days and, unless average is false,
+// smooths the result.
+func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Time, average bool) *series {
 	if len(byDay) == 0 {
 		return nil
 	}
@@ -583,7 +599,7 @@ func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Ti
 				count++
 			}
 		}
-		if count >= MinWindowReadings {
+		if average && count >= MinWindowReadings {
 			s.days[i].smooth = sum / float64(count)
 		} else {
 			s.days[i].smooth = s.days[i].raw
@@ -992,7 +1008,12 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	}
 	sort.Slice(dexaDays, func(i, j int) bool { return dexaDays[i].Before(dexaDays[j]) })
 	dayWeight := dayWeights(readings, o.Location)
-	for _, d := range dexaDays {
+	// Without calibration there are no factors and no smoother.
+	calibrated := dexaDays
+	if o.NoDexaCalibration {
+		calibrated = nil
+	}
+	for _, d := range calibrated {
 		target, ok := dexaFFM(dexaDay[d])
 		if !ok {
 			continue
@@ -1034,7 +1055,10 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			in.weights[d] = *w
 		}
 	}
-	sm := smoothShare(in)
+	var sm *shareSmoother // nil means not smoothed; its methods take that
+	if !o.NoDexaCalibration {
+		sm = smoothShare(in)
+	}
 	var cals []Calibration
 	for id, factor := range calFactors {
 		cals = append(cals, Calibration{
@@ -1055,13 +1079,13 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 
 	all := map[string]*series{}
 	for _, f := range Fields {
-		all[f.Key] = buildSeries(byField[f.Key], rk, today)
+		all[f.Key] = buildSeries(byField[f.Key], rk, today, !o.NoWeightSmoothing)
 	}
 	sm.claim(all[ffmKey])
 
 	// Bone mass comes from the scans that have it, not from the scale (see boneAt).
 	var boneDays []time.Time
-	for _, d := range dexaDays {
+	for _, d := range calibrated {
 		if _, ok := dexaDay[d]["bone_mass_kg"]; ok {
 			boneDays = append(boneDays, d)
 		}
@@ -1110,7 +1134,8 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			}
 			est.Values[f.Key] = v
 		}
-		if len(boneDays) == 0 {
+		// A scan's own bone mass (only possible here without calibration) keeps the scan's sd.
+		if len(boneDays) == 0 && est.Values["bone_mass_kg"].Origin != OriginDexa {
 			boneFormulaSD(est.Values)
 		}
 		deriveFromFFM(est.Values)

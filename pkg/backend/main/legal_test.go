@@ -58,7 +58,7 @@ func TestEveryPageHasTheFooter(t *testing.T) {
 	}
 	check("signed out")
 	signup(t, ts, c, "alice")
-	paths = []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/dexa", "/u/1/settings"} // "/" sends a signed-in person on
+	paths = []string{"/docs", "/status", "/terms", "/privacy", "/u/1", "/u/1/estimates", "/u/1/scale", "/u/1/dexa", "/u/1/add", "/u/1/add/dexa", "/u/1/settings", "/u/1/settings/security"} // "/" sends a signed-in person on
 	check("signed in")
 }
 
@@ -69,13 +69,13 @@ func TestSponsorNoteIsOnlyOnTheLandingPageOfSignedInPeople(t *testing.T) {
 		t.Error("a visitor who is not signed in gets the sponsor note")
 	}
 	signup(t, ts, c, "alice")
-	_, page := body(t, c, ts.URL+"/u/1/estimates")
+	_, page := body(t, c, ts.URL+"/u/1")
 	for _, want := range []string{note, "data-dismiss", `href="https://opencollective.com/dexafix"`, "Not now"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("estimates page lacks %q", want)
+			t.Errorf("Home lacks %q", want)
 		}
 	}
-	for _, p := range []string{"/u/1/scale", "/u/1/dexa", "/u/1/settings", "/docs"} {
+	for _, p := range []string{"/u/1/estimates", "/u/1/scale", "/u/1/dexa", "/u/1/settings", "/docs"} {
 		if _, other := body(t, c, ts.URL+p); strings.Contains(other, note) {
 			t.Errorf("%s has the sponsor note", p)
 		}

@@ -27,8 +27,8 @@ the API. Such an administrator uses an access token (403 otherwise).
 | GET    | `/users/{id}/scale-readings`    | List scale readings.                                                                                                                                    |
 | POST   | `/users/{id}/scale-readings`    | Add a batch: a JSON array of up to 5000 readings.                                                                                                       |
 | GET    | `/users/{id}/measurements`      | List measurements: every value an integration returned. Optional `kind`. See [Measurements](#api-measurements).                                             |
-| GET    | `/users/{id}/settings`          | Athlete-mode default and method ranking.                                                                                                                |
-| PUT    | `/users/{id}/settings`          | Replace them. Body: `{"athlete_default": true, "method_ranking": [...]}`.                                                                               |
+| GET    | `/users/{id}/settings`          | Athlete-mode default, method ranking and the two [estimate switches](../user/03-estimates.md#estimate-switches).                                        |
+| PUT    | `/users/{id}/settings`          | Replace them. Body: `{"athlete_default": true, "method_ranking": [...], "weight_smoothing": true, "dexa_calibration": true}`. A switch left out keeps its value. |
 | GET    | `/users/{id}/export/profile`    | Download settings and personal details (JSON file). See [Your data](../user/02-accounts-and-sign-in.md#data-export).                                                                        |
 | GET    | `/users/{id}/export/data`       | Download all scans, readings and measurements (JSON file).                                                                                                            |
 | GET    | `/users/{id}/audit`             | Events about your account, newest first.                                                                                                                |
@@ -78,7 +78,7 @@ not), unless a person gave the mode: then `athlete_set` is true. In `method_rank
 the default order.
 
 ```bash
-export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings
+export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings, Security
 export DEXAFIX_USER=...        # your user id: the number in the address of your pages, /u/<id>/
 
 curl -s -X POST localhost:8080/api/v1/users \
@@ -102,7 +102,9 @@ curl -s -H "Authorization: Bearer $DEXAFIX_TOKEN" \
 
 ## Estimates and their uncertainty {#api-estimates-smoother}
 
-The fat-free mass is estimated by the [Kalman smoother](11-kalman-smoother.md), so `GET /users/{id}/estimates` has
+The fat-free mass is estimated by the [Kalman smoother](11-kalman-smoother.md) (unless the user switched
+`dexa_calibration` off: then there is no `smoother`, `calibrations` is empty and only the bone mass has an `sd`), so
+`GET /users/{id}/estimates` has
 three things besides the values (they are missing only for a user with no reading that has a weight and a fat-free mass, and no scan).
 
 - **`sd`** on a day's `bone_mass_kg` is always sent, scan or not (see [the bone mass](03-estimation-details.md)). `sd` on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
@@ -126,7 +128,7 @@ three things besides the values (they are missing only for a user with no readin
 Send one of these with each request:
 
 - `Authorization: Bearer <personal access token>`. Tokens start with `dxf_`.
-  Create them in Settings. A token is shown once and stored only as a hash.
+  Create them under Settings, Security. A token is shown once and stored only as a hash.
   It works for the API only.
 - `Authorization: Bearer <ID token>` from an OpenID Connect or Sign in with
   Apple provider, for an account linked to that provider. The token must be a

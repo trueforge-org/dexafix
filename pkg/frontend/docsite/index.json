@@ -20,6 +20,16 @@
               "level": 2
             },
             {
+              "id": "home-page",
+              "title": "Home",
+              "level": 2
+            },
+            {
+              "id": "add-data",
+              "title": "Add data",
+              "level": 2
+            },
+            {
               "id": "settings",
               "title": "Settings",
               "level": 2
@@ -154,6 +164,11 @@
             {
               "id": "how-it-works",
               "title": "How it works",
+              "level": 2
+            },
+            {
+              "id": "estimate-switches",
+              "title": "Estimate switches",
               "level": 2
             },
             {
@@ -308,8 +323,13 @@
               "level": 3
             },
             {
+              "id": "sleep-page",
+              "title": "Sleep",
+              "level": 3
+            },
+            {
               "id": "general-page",
-              "title": "General",
+              "title": "Wellbeing",
               "level": 3
             },
             {
@@ -790,6 +810,11 @@
           "title": "The Admin page",
           "toc": [
             {
+              "id": "admin-pages",
+              "title": "The pages",
+              "level": 2
+            },
+            {
               "id": "admin-status",
               "title": "Server status",
               "level": 2
@@ -1133,6 +1158,11 @@
             {
               "id": "forbes-prior",
               "title": "Forbes prior",
+              "level": 2
+            },
+            {
+              "id": "switches",
+              "title": "Estimate switches",
               "level": 2
             },
             {
@@ -2363,6 +2393,11 @@
               "level": 3
             },
             {
+              "id": "room-for-later-data",
+              "title": "Room for later data",
+              "level": 3
+            },
+            {
               "id": "desktop",
               "title": "Desktop",
               "level": 3
@@ -3076,11 +3111,13 @@
   "anchors": {
     "access-tokens": "user/accounts-and-sign-in",
     "accounts": "user/accounts-and-sign-in",
+    "add-data": "user/using-the-app",
     "admin-analytics": "admin/the-admin-page",
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
     "admin-forbes": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
+    "admin-pages": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
     "admin-signup": "admin/the-admin-page",
@@ -3129,6 +3166,7 @@
     "estimate-graphs": "user/estimates",
     "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
+    "estimate-switches": "user/estimates",
     "estimate-uncertainty": "user/estimates",
     "forbes-prior": "developer/estimation-details",
     "general-page": "user/scans-and-readings",
@@ -3137,6 +3175,7 @@
     "heart-graphs": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
+    "home-page": "user/using-the-app",
     "household-profiles": "user/yow-scales",
     "household-roles": "user/yow-scales",
     "household-weigh-ins": "user/yow-scales",
@@ -3176,9 +3215,11 @@
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",
+    "sleep-page": "user/scans-and-readings",
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",
     "strengthlevel-permissions": "admin/the-admin-page",
+    "switches": "developer/estimation-details",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
     "units": "user/using-the-app",

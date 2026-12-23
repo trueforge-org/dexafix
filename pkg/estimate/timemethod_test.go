@@ -180,7 +180,7 @@ func computeTimeMethod(scans []models.DexaScan, readings []models.ScaleReading, 
 				}
 			}
 		}
-		all[f.Key] = buildSeries(byDay, rk, today)
+		all[f.Key] = buildSeries(byDay, rk, today, true)
 	}
 
 	// Bone mass comes from the scans that have it, not from the scale (see boneAt).

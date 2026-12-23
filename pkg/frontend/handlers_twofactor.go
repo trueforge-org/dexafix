@@ -94,7 +94,7 @@ func (s *Frontend) loginSetup(w http.ResponseWriter, r *http.Request) {
 
 func (s *Frontend) adminTwoFactorPolicy(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminTwoFactorPolicy(r.Context(), r.PostFormValue("require"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSignInPath, res, err)
 }
 
 // adminRemoveTwoFactor lets an administrator remove the second step of a user who lost their
@@ -105,23 +105,23 @@ func (s *Frontend) adminRemoveTwoFactor(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	res, err := s.api.AdminRemoveTwoFactor(r.Context(), id)
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 // ---- settings ----
 
-// twoFactorChange shows the outcome of a change on the settings page. A refusal that carries the setup
+// twoFactorChange shows the outcome of a change on the Security page. A refusal that carries the setup
 // (the QR code is shown again) comes as a TwoFactorChange.
 func (s *Frontend) twoFactorChange(w http.ResponseWriter, r *http.Request, u models.User, ch apiclient.TwoFactorChange, err error, saved string) {
 	if err != nil {
-		s.settingsError(w, r, u, err)
+		s.settingsError(w, r, u, sectionSecurity, err)
 		return
 	}
 	if ch.Error != "" {
-		s.renderSettingsWith(w, r, u, ch.Error, "", "", ch.Status, func(v *securityView) { v.TwoFactor.Setup = ch.Setup })
+		s.securityPage(w, r, u, ch.Error, "", ch.Status, func(v *securityView) { v.TwoFactor.Setup = ch.Setup })
 		return
 	}
-	s.renderSettingsWith(w, r, u, "", saved, "", http.StatusOK, func(v *securityView) {
+	s.securityPage(w, r, u, "", saved, http.StatusOK, func(v *securityView) {
 		v.TwoFactor.Setup = ch.Setup
 		v.TwoFactor.NewCodes = ch.Codes // shown once, never in a URL
 	})
@@ -139,10 +139,10 @@ func (s *Frontend) twoFactorConfirm(w http.ResponseWriter, r *http.Request, u mo
 
 func (s *Frontend) twoFactorDisable(w http.ResponseWriter, r *http.Request, u models.User) {
 	if err := s.api.TwoFactorDisable(r.Context(), u.ID, r.PostFormValue("current"), r.PostFormValue("code")); err != nil {
-		s.settingsError(w, r, u, err)
+		s.settingsError(w, r, u, sectionSecurity, err)
 		return
 	}
-	settingsRedirect(w, r, u.ID, "Two-step verification is off.")
+	securityRedirect(w, r, u.ID, "Two-step verification is off.")
 }
 
 func (s *Frontend) twoFactorRecovery(w http.ResponseWriter, r *http.Request, u models.User) {

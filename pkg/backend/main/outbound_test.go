@@ -72,7 +72,7 @@ func TestThePrivateNetworkSettingsAreSeparateSavedViewedAndAppliedAtOnce(t *test
 	srv := serverOf(ts)
 	signup(t, ts, root, "root")
 	checked := func(name string) bool {
-		return strings.Contains(string(mustGet(t, root, ts.URL+"/admin")), `name="`+name+`" value="1" checked`)
+		return strings.Contains(string(mustGet(t, root, ts.URL+"/admin/server")), `name="`+name+`" value="1" checked`)
 	}
 	save := func(form url.Values) {
 		t.Helper()

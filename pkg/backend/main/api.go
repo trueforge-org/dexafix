@@ -26,6 +26,17 @@ const (
 type userSettings struct {
 	AthleteDefault bool     `json:"athlete_default"`
 	MethodRanking  []string `json:"method_ranking"`
+	// WeightSmoothing and DexaCalibration are nil in a PUT that leaves them out; they then stay
+	// as they are.
+	WeightSmoothing *bool `json:"weight_smoothing"`
+	DexaCalibration *bool `json:"dexa_calibration"`
+}
+
+// userSettingsOf is the settings of a user as the API shows them.
+func userSettingsOf(u models.User) userSettings {
+	smoothing, calibration := !u.WeightSmoothingOff, !u.DexaCalibrationOff
+	return userSettings{AthleteDefault: u.AthleteDefault, MethodRanking: u.MethodRanking,
+		WeightSmoothing: &smoothing, DexaCalibration: &calibration}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -355,9 +366,10 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("GET /api/v1/users/{id}/settings", s.apiUser(func(w http.ResponseWriter, r *http.Request, u models.User) {
-		writeJSON(w, http.StatusOK, userSettings{AthleteDefault: u.AthleteDefault, MethodRanking: u.MethodRanking})
+		writeJSON(w, http.StatusOK, userSettingsOf(u))
 	}))
 	// PUT replaces the settings; a ranking may list only some methods, the rest follow in default order.
+	// The two switches are the exception: one that is left out keeps its value.
 	mux.HandleFunc("PUT /api/v1/users/{id}/settings", s.apiUser(func(w http.ResponseWriter, r *http.Request, u models.User) {
 		var in userSettings
 		if !decode(w, r, &in) {
@@ -370,11 +382,21 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 			}
 		}
 		in.MethodRanking = models.NormalizeRanking(in.MethodRanking)
-		if err := s.store.UpdateUserSettings(r.Context(), u.ID, in.AthleteDefault, in.MethodRanking); err != nil {
+		u.AthleteDefault, u.MethodRanking = in.AthleteDefault, in.MethodRanking
+		if in.WeightSmoothing != nil {
+			u.WeightSmoothingOff = !*in.WeightSmoothing
+		}
+		if in.DexaCalibration != nil {
+			u.DexaCalibrationOff = !*in.DexaCalibration
+		}
+		if err := s.store.UpdateUserSettings(r.Context(), u.ID, store.UserSettings{
+			AthleteDefault: u.AthleteDefault, MethodRanking: u.MethodRanking,
+			WeightSmoothingOff: u.WeightSmoothingOff, DexaCalibrationOff: u.DexaCalibrationOff,
+		}); err != nil {
 			apiError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, in)
+		writeJSON(w, http.StatusOK, userSettingsOf(u))
 	}))
 
 	mux.HandleFunc("GET /api/v1/users/{id}/estimates", s.apiUser(func(w http.ResponseWriter, r *http.Request, u models.User) {

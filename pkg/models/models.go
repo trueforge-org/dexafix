@@ -234,6 +234,10 @@ type User struct {
 	Timezone string `json:"timezone"`
 	// AthleteDefault presets athlete mode for new readings and imports.
 	AthleteDefault bool `json:"athlete_default"`
+	// WeightSmoothingOff and DexaCalibrationOff are the user's switches for the estimates: without
+	// the 7-day average, and without any correction from DEXA scans. Both are on by default, so the
+	// fields say what is off. The public API shows them in the user's settings.
+	WeightSmoothingOff, DexaCalibrationOff bool `json:"-"`
 	// MethodRanking lists methods most accurate first. Always contains every method.
 	MethodRanking []string `json:"method_ranking"`
 	// HiddenColumns lists the daily table columns the user has hidden.

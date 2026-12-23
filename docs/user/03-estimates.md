@@ -43,6 +43,28 @@ calculated, for example on a day without a weight.
 
 The full rules are in [Estimation details](../developer/03-estimation-details.md).
 
+## Estimate switches {#estimate-switches}
+
+**Settings → Body and method** has two switches, both on until you turn them off.
+They are saved with **Save estimate settings** and change only what is
+calculated; your readings and scans stay as they are. The rest of this page
+describes the estimates with both on.
+
+- **Weight smoothing.** Off: no value is averaged over 7 days (weight,
+  hydration, visceral fat and the others). A day with a reading shows its
+  morning reading. Days without one are still on a straight line between
+  readings, and the last is held. It does not switch off the Kalman smoother of
+  the fat-free mass, which belongs to the next switch.
+- **DEXA-based body composition calibration.** Off: no value is corrected from
+  your scans. Fat-free mass, fat mass, body fat % and lean mass come from your
+  scale's readings (averaged when weight smoothing is on), and the bone mass is
+  the scale's. A day with a scan still shows the scan's own values, and the A/G
+  ratio, which only a scan has, is still held. No calibration factors are
+  listed, and only the bone mass has a standard deviation.
+
+In the API these are `weight_smoothing` and `dexa_calibration` of
+`/api/v1/users/{id}/settings`.
+
 ## The daily estimates step by step {#how-estimates-work}
 
 Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score, the A/G ratio and the pulse wave velocity (PWV).
@@ -100,7 +122,7 @@ Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and
 
 ## Method accuracy {#method-accuracy}
 
-- **What:** a ranking of the measurement methods, most accurate first. Page: Settings.
+- **What:** a ranking of the measurement methods, most accurate first. Page: **Settings → Body and method**.
 - **Default:** hydrostatic, BodPod, caliper, smart scale, tape, visual AI.
 - **Effect:** when several methods have a reading for the same field on a day, the highest-ranked wins.
 - **How to change:** drag the rows (or use the up and down buttons); without JavaScript there are rank number inputs. In the API: `PUT /api/v1/users/{id}/settings` with `"method_ranking": ["bodpod", "scale"]`; methods you leave out follow in default order.
@@ -109,7 +131,7 @@ Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and
 ## Athlete mode {#athlete-mode}
 
 - **What:** many scales have an athlete setting that changes their estimate. A reading in athlete mode is a different kind of reading from a normal one.
-- **Setting:** *Athlete mode by default* in Settings. It presets the checkbox for new readings, is applied to API readings that leave `athlete_mode` out, and to Withings imports. Default: off.
+- **Setting:** *Athlete mode by default* under **Settings → Body and method**. It presets the checkbox for new readings, is applied to API readings that leave `athlete_mode` out, and to Withings imports. Default: off.
 - **Imported readings:** a reading from Withings or a YourOwnWeigh scale takes its mode from the *fat method* the source names: athlete or standard. Your default applies only when there is none. A mode you gave a reading yourself is kept. This also applies to readings imported before. With a Withings account, right after you switch athlete mode, a few readings can already carry the new mode while the scale still calculated them the old way; DexaFix cannot tell which. A weigh-in of a YourOwnWeigh scale keeps the mode the scale had when it weighed.
 - **Effect:** each reading keeps its own flag. DEXA calibration is kept separately for normal and athlete readings, and for readings to which the scale added 5 points of body fat. A new group is not calibrated until a scan falls in it. If the normal and athlete group of one method both have a value on a day, the one matching your default wins.
 - **Gotcha:** changing the default does not change stored readings.

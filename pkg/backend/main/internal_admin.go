@@ -338,7 +338,7 @@ func (s *Backend) internalAdminSetStrengthLevelBulk(w http.ResponseWriter, r *ht
 	}
 	s.audit(r, t.ID, auditStrengthLevelBlk, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now run the multi-day Strength Level sync from Settings.")
+		adminMsg(w, t.Username+" may now run the multi-day Strength Level sync on the Add data page.")
 		return
 	}
 	s.stopStrengthLevel(r.Context(), t.ID, kindStrengthLevelSync)
@@ -362,7 +362,7 @@ func (s *Backend) internalAdminSetWithingsAuto(w http.ResponseWriter, r *http.Re
 	}
 	s.audit(r, t.ID, auditWithingsAuto, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now switch on the daily Withings sync in Settings.")
+		adminMsg(w, t.Username+" may now switch on the daily Withings sync on the Add data page.")
 		return
 	}
 	adminMsg(w, "The daily Withings sync is off for "+t.Username+".")
@@ -385,7 +385,7 @@ func (s *Backend) internalAdminSetWithingsVerbose(w http.ResponseWriter, r *http
 	}
 	s.audit(r, t.ID, auditWithingsVerbose, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now switch on the Withings details in Settings.")
+		adminMsg(w, t.Username+" may now switch on the Withings details on the Add data page.")
 		return
 	}
 	adminMsg(w, "The Withings details are off for "+t.Username+".")
@@ -412,7 +412,7 @@ func (s *Backend) internalAdminSetStrengthLevelPush(w http.ResponseWriter, r *ht
 	}
 	s.audit(r, t.ID, auditStrengthLevelPsh, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now switch on the automatic send to Strength Level in Settings.")
+		adminMsg(w, t.Username+" may now switch on the automatic send to Strength Level on the Add data page.")
 		return
 	}
 	adminMsg(w, "The automatic send to Strength Level is off for "+t.Username+".")

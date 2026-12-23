@@ -57,7 +57,7 @@ func TestChosenUnitsAreReadAndTypedAndStoredInMetric(t *testing.T) {
 
 	// The defaults are what there was: kg and cm.
 	has(get("/u/1/settings"), `name="height_cm"`, `<option value="kg" selected>`, `<option value="cm" selected>`)
-	has(get("/u/1/scale"), `name="units" value="kg"`, "Weight (kg)")
+	has(get("/u/1/add/reading"), `name="units" value="kg"`, "Weight (kg)")
 
 	// The preset sets both, a selection sets each, and an unknown unit is refused.
 	if r := post(t, c, ts.URL+"/u/1/units", url.Values{"preset": {"us"}, "weight_unit": {"kg"}}); r.StatusCode != 303 {
@@ -117,7 +117,7 @@ func TestChosenUnitsAreReadAndTypedAndStoredInMetric(t *testing.T) {
 		}
 		return resp.StatusCode, bodyOf(t, resp)
 	}
-	has(get("/u/1/scale"), `name="units" value="st"`, `name="weight_st"`, `name="weight_lb"`, "Fat mass (lb)")
+	has(get("/u/1/add/reading"), `name="units" value="st"`, `name="weight_st"`, `name="weight_lb"`, "Fat mass (lb)")
 	if status, _ := add(url.Values{"units": {"st"}, "weight_st": {"12"}, "weight_lb": {"12"}, "fat_mass_kg": {"36"}}); status != 303 {
 		t.Fatal(status)
 	}
@@ -135,8 +135,8 @@ func TestChosenUnitsAreReadAndTypedAndStoredInMetric(t *testing.T) {
 	}
 
 	// A DEXA report in other units than the person reads in.
-	has(get("/u/1/dexa"), `name="units" value="st"`, `href="?units=kg"`)
-	has(get("/u/1/dexa?units=lb"), `name="units" value="lb"`, "Weight (lb)", "<strong>lb</strong>")
+	has(get("/u/1/add/dexa"), `name="units" value="st"`, `href="?units=kg"`)
+	has(get("/u/1/add/dexa?units=lb"), `name="units" value="lb"`, "Weight (lb)", "<strong>lb</strong>")
 	resp, err := c.PostForm(ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-01"}, "units": {"kg"}, "weight_kg": {"2000"}})
 	if err != nil {
 		t.Fatal(err)

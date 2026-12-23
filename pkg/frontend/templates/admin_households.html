@@ -1,6 +1,5 @@
 {{define "content"}}
 <div class="page-head"><h1>Households</h1></div>
-<p><a href="/admin">&larr; Admin settings</a></p>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .AllHouseholds}}
 {{range .Ownerless}}<p class="notice error" role="alert"><a href="#household-{{.ID}}">{{.Name}}</a> has no owner. Nobody can manage it until you make a member an owner.</p>{{end}}
@@ -31,7 +30,7 @@
 
 <section class="card flush" id="households">
   <div class="card-head"><h2>All households</h2></div>
-  {{if .Households}}<div class="scroll"><table>
+  {{if .Households}}<div class="scroll" tabindex="0" role="region" aria-label="All households"><table>
     <thead><tr><th scope="col">Household</th><th scope="col">Owners</th><th scope="col">Scales</th></tr></thead>
     <tbody>{{range .Households}}<tr>
       <td><a href="#household-{{.ID}}">{{.Name}}</a></td>
@@ -50,7 +49,7 @@
 
   <div class="section">
     <h3>Members</h3>
-    {{if .Members}}<div class="scroll"><table>
+    {{if .Members}}<div class="scroll" tabindex="0" role="region" aria-label="Members of {{.Name}}"><table>
       <thead><tr><th scope="col">Name</th><th scope="col">User name</th><th scope="col">Role</th><th scope="col">State</th></tr></thead>
       <tbody>{{range .Members}}<tr>
         <td>{{.Name}}</td><td>{{.Username}}</td><td>{{if .Profile}}Profile, cannot sign in{{else if .Owner}}Owner{{else}}Member{{end}}</td><td>{{.State}}</td>

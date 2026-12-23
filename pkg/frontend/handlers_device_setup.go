@@ -71,5 +71,5 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 			}
 		}
 	}
-	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "scale-setup", User: &u, ScaleSetup: v})
+	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "admin", Section: "setup", User: &u, ScaleSetup: v})
 }

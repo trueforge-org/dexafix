@@ -93,6 +93,10 @@ type EstimateParams struct {
 	Ranking        []string `json:"ranking"`
 	AthleteDefault bool     `json:"athlete_default"`
 	HeightCm       *float64 `json:"height_cm,omitempty"`
+	// WeightSmoothingOff and DexaCalibrationOff switch off parts of the estimates (see
+	// estimate.Options). They are named so that a token without them means on.
+	WeightSmoothingOff bool `json:"weight_smoothing_off,omitempty"`
+	DexaCalibrationOff bool `json:"dexa_calibration_off,omitempty"`
 }
 
 // Location is the user's time zone; an empty or unknown name is UTC, as for a user.

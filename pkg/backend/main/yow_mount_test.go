@@ -722,7 +722,7 @@ func TestTheAdminPageSavesTheYowSettingsThroughTheFrontendAndRefusesWithoutTheTa
 	if v, _ := st.GetSetting(context.Background(), settingYowHost); v != "yow.example" {
 		t.Fatalf("host %q", v)
 	}
-	if _, page := body(t, root, ts.URL+"/admin"); !strings.Contains(page, "YOW scales") || !strings.Contains(page, "Saved:") {
+	if _, page := body(t, root, ts.URL+"/admin/integrations"); !strings.Contains(page, "YOW scales") || !strings.Contains(page, "Saved:") {
 		t.Fatal("the Admin page does not show the YOW card with the saved certificate")
 	}
 	post(t, root, ts.URL+"/admin/yow", url.Values{"yow_host": {"https://bad"}})

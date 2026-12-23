@@ -74,13 +74,17 @@ func TestAdminPageShowsWhatIsOddAboutTheData(t *testing.T) {
 	if err := e.st.PutAuthProvider(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	code, page := e.do(t, "GET", "/admin?edit=gh", nil)
-	if code != 200 {
-		t.Fatalf("page: %d", code)
-	}
-	for _, want := range []string{"ghost", ">None<", "deleted user", `value="gh"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the Admin page lacks %q", want)
+	for path, wants := range map[string][]string{
+		"/admin/users": {"ghost", ">None<"}, "/admin/audit": {"deleted user"}, "/admin/sign-in?edit=gh": {`value="gh"`},
+	} {
+		code, page := e.do(t, "GET", path, nil)
+		if code != 200 {
+			t.Fatalf("%s: %d", path, code)
+		}
+		for _, want := range wants {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
 		}
 	}
 }
