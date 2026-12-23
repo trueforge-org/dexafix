@@ -12,6 +12,8 @@ import (
 // indSettings are the captured device settings. STP is read for settings entered by hand.
 type indSettings struct {
 	STP, FM, WS, TMP, W *int64
+	// IMT, F and G are the setup settings, all three or none.
+	IMT, F, G *int64 `json:",omitempty"`
 }
 
 // captured is the settings copied from Withings (yow_scales.captured, sealed).
@@ -25,6 +27,20 @@ type captured struct {
 	Left    []int64         `json:"left,omitempty"`
 	Screen  json.RawMessage `json:"screen,omitempty"`
 	Summary json.RawMessage `json:"summary,omitempty"`
+}
+
+// setup is what a session of this model sends as "imt", "f" and "g": the captured values when the
+// scale has a capture (none when the capture lacks one of the three), else the model's defaults.
+//
+// yow:mirror server/ts/scale_api.ts#setupSettings
+func (c captured) setup(m devicemodel.Model) *devicemodel.SetupSettings {
+	if m.SetupSettings == nil || (c.Ind == nil && len(c.Roster) == 0) {
+		return m.SetupSettings
+	}
+	if c.Ind == nil || c.Ind.IMT == nil || c.Ind.F == nil || c.Ind.G == nil {
+		return nil
+	}
+	return &devicemodel.SetupSettings{IMT: *c.Ind.IMT, F: *c.Ind.F, G: *c.Ind.G}
 }
 
 func parseCaptured(text string) captured {
@@ -104,7 +120,8 @@ func ApplyCapture(m devicemodel.Model, stored string, got capturecheck.Capture) 
 		c.Roster = got.Roster
 	}
 	if !m.ClassicGates && c.Ind == nil && got.Ind != nil {
-		c.Ind = &indSettings{FM: &got.Ind.FM, WS: &got.Ind.WS, TMP: &got.Ind.TMP, W: &got.Ind.W}
+		c.Ind = &indSettings{FM: &got.Ind.FM, WS: &got.Ind.WS, TMP: &got.Ind.TMP, W: &got.Ind.W,
+			IMT: got.Ind.IMT, F: got.Ind.F, G: got.Ind.G}
 		c.CTP, c.Screen, c.Summary = got.CTP, got.Screen, got.Summary
 	}
 	return c.text()

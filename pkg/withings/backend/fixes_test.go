@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
@@ -33,8 +34,8 @@ func (r *rig) loginBody(extra ...string) (int, string) {
 
 func TestIndFollowsTheModelDefaultsAndNotTheReportedMask(t *testing.T) {
 	for _, c := range []struct{ model, want string }{
-		{"WBS05", `"ind":{"stp":0,"fm":3,"ws":0,"tmp":11,"w":1}`},
-		{"WBS05S", `"ind":{"stp":0,"fm":3,"ws":0,"tmp":11,"w":1}`},
+		{"WBS05", `"ind":{"stp":0,"fm":3,"ws":0,"tmp":11,"w":1,"imt":1,"f":0,"g":98067}`},
+		{"WBS05S", `"ind":{"stp":0,"fm":3,"ws":0,"tmp":11,"w":1,"imt":1,"f":0,"g":98067}`},
 		{"WBS13", `"ind":{"stp":0,"fm":0,"ws":0}`},
 	} {
 		r := newRig(t)
@@ -221,5 +222,40 @@ func TestValuesOutOfRangeAreDroppedAndAGroupWithNothingLeftIsNotStored(t *testin
 	m := req.Measurements[0]
 	if *req.Fetched[0].WeightKg != 70 || req.Fetched[0].BoneMassKg != nil || len(m.Values) != 1 || m.Raw != nil {
 		t.Fatal(m.Values, len(m.Raw))
+	}
+}
+
+// A factory reset clears imt, f and g, and without them a Body+ stops measuring body composition: a
+// scale without a capture gets the defaults, one with a capture its own values or none.
+func TestSetupSettingsComeFromTheCaptureElseTheModel(t *testing.T) {
+	const roster = `"roster":[{"id":99,"sn":"X","fn":"Kept","cs":"2"}]`
+	for name, c := range map[string]struct{ model, captured, want string }{
+		"no capture":          {"WBS05", "", `"w":1,"imt":1,"f":0,"g":98067}`},
+		"captured values":     {"WBS04", `{"ind":{"FM":3,"TMP":11,"W":1,"IMT":0,"F":2,"G":98100},` + roster + `}`, `"imt":0,"f":2,"g":98100}`},
+		"capture lacks one":   {"WBS04", `{"ind":{"FM":3,"TMP":11,"W":1,"IMT":1,"F":0},` + roster + `}`, ""},
+		"capture without ind": {"WBS04", `{` + roster + `}`, ""},
+		"a model without":     {"WBS13", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.scaleOf(c.model, c.captured)
+			status, body := r.loginBody()
+			if status != 200 {
+				t.Fatal(status, body)
+			}
+			if c.want == "" && strings.Contains(body, `"imt"`) || !strings.Contains(body, c.want) {
+				t.Fatal(body)
+			}
+		})
+	}
+}
+
+func TestACaptureKeepsItsSetupSettings(t *testing.T) {
+	got := capture(`[{"id":1}]`)
+	one, two, g := int64(1), int64(2), int64(98100)
+	got.Ind.IMT, got.Ind.F, got.Ind.G = &one, &two, &g
+	want := devicemodel.SetupSettings{IMT: 1, F: 2, G: 98100}
+	if s := parseCaptured(ApplyCapture(model("WBS04"), "", got)).setup(model("WBS04")); s == nil || *s != want {
+		t.Fatalf("%+v", s)
 	}
 }

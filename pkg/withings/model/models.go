@@ -28,6 +28,13 @@ const (
 	IndFull  Ind = "full"
 )
 
+// SetupSettings are what a scale gets when it is first set up: whether it measures impedance
+// ("imt"), "f", and the local gravity "g" in 1e-4 m/s².
+type SetupSettings struct{ IMT, F, G int64 }
+
+// defaultSetup is what YOW sends: impedance on and standard gravity.
+var defaultSetup = SetupSettings{IMT: 1, F: 0, G: 98067}
+
 // Model is one supported scale model: its firmware profile and how it speaks.
 type Model struct {
 	yowprofile.Profile
@@ -55,8 +62,17 @@ type Model struct {
 	// captured: YOW stores 3, 11 and 1 (ordinary features, Celsius, kilograms) when it enrols a
 	// Body+, and 0 for every other model. The mask a scale reports at login is not sent back.
 	IndFM, IndTemp, IndWeight int
-	// RosterFeatureMask is the "fm" of a local roster entry (3, or 131 on WBS04).
+	// RosterFeatureMask is the "fm" of a local roster entry (3, or 131 on WBS04): the body-fat
+	// calculation the scale uses for the person (models.FatMethodOf), despite the name.
 	RosterFeatureMask int
+	// BodyTypes: the scale picks its body-fat calculation from each person's "fm", so a body type
+	// can be chosen per person.
+	BodyTypes bool
+	// SetupSettings are the scale-wide settings ("imt", "f", "g" of "ind") sent to a scale with no
+	// capture of its own; a capture supplies its own values. Nil sends none and leaves what the scale
+	// stored. A factory reset clears them, and without them a Body+ stops measuring body composition
+	// (YOW issue 82).
+	SetupSettings *SetupSettings
 	// Rechargeable: a built-in battery.
 	Rechargeable bool
 	// Screens are the screens a person can choose on top of the base list; nil turns the choice off.
@@ -70,11 +86,12 @@ type Model struct {
 var traits = map[string]Model{
 	"WBS13": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true},
 	"WBS05": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
-		IndFM: 3, IndTemp: 11, IndWeight: 1},
+		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
 	"WBS05S": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
-		IndFM: 3, IndTemp: 11, IndWeight: 1},
+		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
 	"WBS04": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, AppendsLocalUsers: true, SendsBirthDate: true, Ind: IndFull,
-		RosterFeatureMask: 131, Rechargeable: true, Screens: []int{3, 12, 6, 1, 14, 15, 16, 10, 2, 8, 18}, TrailingNewline: true},
+		RosterFeatureMask: 131, Rechargeable: true, Screens: []int{3, 12, 6, 1, 14, 15, 16, 10, 2, 8, 18}, TrailingNewline: true,
+		BodyTypes: true, SetupSettings: &defaultSetup},
 	"WBS06": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, AppendsLocalUsers: true, ReplaysFixtures: true, Ind: IndFull,
 		RosterFeatureMask: 3, TrailingNewline: true},
 	"WS30": {Hash: MD5, HashLength: 32, ClassicGates: true, Ind: IndNone, RosterFeatureMask: 3},
@@ -99,6 +116,10 @@ func withTraits(p yowprofile.Profile) Model {
 	m := traits[p.Name]
 	m.Profile = p
 	m.Screens = append([]int(nil), m.Screens...)
+	if m.SetupSettings != nil {
+		c := *m.SetupSettings
+		m.SetupSettings = &c
+	}
 	return m
 }
 

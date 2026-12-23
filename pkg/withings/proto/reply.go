@@ -129,6 +129,8 @@ type SessionInput struct {
 	// FeatureMask, BetaWS, TempCode and WeightCode fill "ind" (the last two only on models with the
 	// full shape).
 	FeatureMask, BetaWS, TempCode, WeightCode int64
+	// Setup adds "imt", "f" and "g" to "ind"; nil leaves them out.
+	Setup *devicemodel.SetupSettings
 }
 
 type sessionBody struct {
@@ -143,6 +145,9 @@ type sessionBody struct {
 		WS  int64  `json:"ws"`
 		TMP *int64 `json:"tmp,omitempty"`
 		W   *int64 `json:"w,omitempty"`
+		IMT *int64 `json:"imt,omitempty"`
+		F   *int64 `json:"f,omitempty"`
+		G   *int64 `json:"g,omitempty"`
 	} `json:"ind,omitempty"`
 	SP *struct {
 		Users []RosterEntry `json:"users"`
@@ -163,9 +168,15 @@ func SessionReply(m devicemodel.Model, in SessionInput) Reply {
 			WS  int64  `json:"ws"`
 			TMP *int64 `json:"tmp,omitempty"`
 			W   *int64 `json:"w,omitempty"`
+			IMT *int64 `json:"imt,omitempty"`
+			F   *int64 `json:"f,omitempty"`
+			G   *int64 `json:"g,omitempty"`
 		}{FM: in.FeatureMask, WS: in.BetaWS}
 		if m.Ind == devicemodel.IndFull {
 			b.Ind.TMP, b.Ind.W = &in.TempCode, &in.WeightCode
+		}
+		if in.Setup != nil {
+			b.Ind.IMT, b.Ind.F, b.Ind.G = &in.Setup.IMT, &in.Setup.F, &in.Setup.G
 		}
 	}
 	if in.Users != nil {

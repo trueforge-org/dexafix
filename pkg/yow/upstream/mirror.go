@@ -74,8 +74,9 @@ var Mirror = map[string]string{
 	"scaleproto.ParseMeasure":       "server/ts/scale_api.ts#parseGroups",
 
 	// pkg/withings/backend (scalebackend)
-	"scalebackend.ApplyCapture": "server/ts/app.ts#fetchAndApplyProfile",
-	"scaleproto.OverlayRoster":  "server/ts/scale_api.ts#rosterEntries",
+	"scalebackend.ApplyCapture":   "server/ts/app.ts#fetchAndApplyProfile",
+	"scalebackend.captured.setup": "server/ts/scale_api.ts#setupSettings",
+	"scaleproto.OverlayRoster":    "server/ts/scale_api.ts#rosterEntries",
 
 	// pkg/withings/api, capture and capturecheck: the yow-capture worker and its checks
 	"scalecapture.Worker.capture": "server/ts/withings_protocol.ts#captureWithingsSession",

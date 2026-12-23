@@ -180,6 +180,15 @@ func TestSettings(t *testing.T) {
 	if err != nil || zone.Goff != -3600 || zone.Dst != 5 || set.FM != 3 || set.TMP != 11 || set.W != 1 {
 		t.Fatal(zone, set, err)
 	}
+	// The setup settings are taken together or not at all.
+	if _, set, err = Settings([]byte(ctp), []byte(`{"fm":3,"ws":0,"tmp":11,"w":1,"imt":1,"f":0,"g":98067}`)); err != nil || *set.IMT != 1 || *set.F != 0 || *set.G != 98067 {
+		t.Fatal(set, err)
+	}
+	for _, partial := range []string{`"imt":1,"f":0`, `"imt":1,"f":0,"g":1`, `"imt":-1,"f":0,"g":98067`, `"imt":1,"f":0.5,"g":98067`} {
+		if _, set, err = Settings([]byte(ctp), []byte(`{"fm":3,"ws":0,"tmp":11,"w":1,`+partial+`}`)); err != nil || set.IMT != nil || set.F != nil || set.G != nil {
+			t.Fatal(partial, set, err)
+		}
+	}
 	for name, c := range map[string]struct{ ctp, ind, want string }{
 		"null":     {"null", ind, "no time or device settings"},
 		"no ind":   {ctp, "", "no time or device settings"},

@@ -29,6 +29,9 @@ const (
 	maxFixture = 16000
 	maxSeries  = 8
 	maxID      = math.MaxInt32
+	// The plausible range of a local gravity in 1e-4 m/s².
+	minGravity = 97600
+	maxGravity = 98400
 )
 
 var (
@@ -52,7 +55,12 @@ type User struct {
 }
 
 // Ind are the device settings of a capture.
-type Ind struct{ FM, WS, TMP, W int64 }
+type Ind struct {
+	FM, WS, TMP, W int64
+	// IMT, F and G are the setup settings, all three or none: a capture without three usable values
+	// has none, and the scale keeps what it stored.
+	IMT, F, G *int64
+}
 
 // Capture is a checked capture. The byte members are compact JSON; what the model has no use for is
 // nil.
@@ -238,6 +246,12 @@ func Settings(ctp, ind []byte) (scaleproto.CTP, Ind, error) {
 	}
 	if set.WS != 0 {
 		return zone, Ind{}, errors.New("the captured routing selector points to a Withings beta host")
+	}
+	imt, okIMT := integer(i["imt"], 0, maxID)
+	f, okF := integer(i["f"], 0, maxID)
+	g, okG := integer(i["g"], minGravity, maxGravity)
+	if okIMT && okF && okG {
+		set.IMT, set.F, set.G = &imt, &f, &g
 	}
 	zone = scaleproto.CTP{Goff: int(goff), Dst: dst, Ngoff: int(ngoff)}
 	return zone, set, nil

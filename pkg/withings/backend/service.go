@@ -398,6 +398,7 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		pick(&in.TempCode, capt.Ind.TMP)
 		pick(&in.WeightCode, capt.Ind.W)
 	}
+	in.Setup = capt.setup(model)
 	token, err := scaleproto.NewCode(s.c.Rand)
 	if err != nil {
 		return c.unavail(err, model)
