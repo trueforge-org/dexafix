@@ -901,6 +901,11 @@
               "level": 2
             },
             {
+              "id": "yow-owner-bridges",
+              "title": "Bridges of household owners",
+              "level": 3
+            },
+            {
               "id": "yow-setup-errors",
               "title": "When something fails",
               "level": 3
@@ -911,18 +916,33 @@
               "level": 2
             },
             {
+              "id": "yow-firmware-images",
+              "title": "Images",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-fetch",
+              "title": "Fetching firmware",
+              "level": 3
+            },
+            {
               "id": "yow-enrol",
               "title": "Enrolling a scale by pasting its record",
               "level": 2
             },
             {
-              "id": "yow-slots",
-              "title": "Putting people on a scale",
+              "id": "yow-households",
+              "title": "Households",
               "level": 2
             },
             {
-              "id": "yow-owners",
-              "title": "Owners and members",
+              "id": "yow-bind",
+              "title": "Putting a scale in a household",
+              "level": 2
+            },
+            {
+              "id": "yow-slots",
+              "title": "Putting people on a scale",
               "level": 2
             },
             {
@@ -2675,18 +2695,22 @@
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
+    "yow-bind": "admin/yow-scales",
     "yow-capture": "admin/yow-scales",
     "yow-certificate": "admin/yow-scales",
     "yow-claim": "user/yow-scales",
     "yow-enrol": "admin/yow-scales",
+    "yow-firmware-fetch": "admin/yow-scales",
+    "yow-firmware-images": "admin/yow-scales",
     "yow-firmware-store": "admin/yow-scales",
     "yow-help": "user/yow-scales",
+    "yow-households": "admin/yow-scales",
     "yow-invitations": "user/yow-scales",
     "yow-listeners": "admin/yow-scales",
     "yow-manage": "admin/yow-scales",
     "yow-models": "admin/yow-scales",
     "yow-move": "user/yow-scales",
-    "yow-owners": "admin/yow-scales",
+    "yow-owner-bridges": "admin/yow-scales",
     "yow-privacy": "user/yow-scales",
     "yow-readings": "user/yow-scales",
     "yow-received": "user/yow-scales",

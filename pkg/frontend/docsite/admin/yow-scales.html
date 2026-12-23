@@ -1,6 +1,6 @@
 <h1 id="yow-scales">Scales that run YOW firmware</h1>
 <p><a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.</p>
-<p>This page covers running the server side, <a href="#yow-setup">setting up a scale</a> and managing the scales on the <strong>Scales</strong> page of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. <strong>Not tried against a real scale yet:</strong> the scale protocol is tested with a simulator that follows YOW's code.</p>
+<p>This page covers running the server side, <a href="#yow-setup">setting up a scale</a>, <a href="#yow-households">households</a>, and the <strong>Scales</strong>, <strong>Households</strong> and <strong>Firmware</strong> pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. <strong>Not tried against a real scale yet:</strong> the scale protocol is tested with a simulator that follows YOW's code.</p>
 <h2 id="yow-models">Supported models</h2>
 <div class="scroll"><table>
 <thead>
@@ -126,12 +126,13 @@ result:          ok
 <p>Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read <a href="https://github.com/tomanthony/YourOwnWeigh">YOW's documentation</a> first, use fresh batteries and do not interrupt an update.</p>
 <p>Before you start:</p>
 <ul>
+<li>A scale belongs to one <a href="#yow-households">household</a>. The wizard pairs a bridge for no household, so a scale added here starts unbound: <a href="#yow-bind">put it in a household</a> afterwards.</li>
 <li>Turn <strong>On</strong> and set the <strong>Public origin</strong> on the <a href="#yow-settings">YOW scales card</a>. Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the YOW listener answers the bridge with 404. The bridge connects to that address, so it must reach the YOW listener (<code>https</code>, or <code>http</code> on the same computer only).</li>
 <li>Install the bridge as <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge">YOW describes</a>.</li>
 </ul>
 <p>Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, <strong>Cancel</strong> and, when the bridge says a failure can be retried, <strong>Try again</strong>.</p>
 <ol>
-<li><strong>Pair the bridge.</strong> Enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says <strong>Bridge connected</strong> when it worked. A new pairing ends the earlier one. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once.</li>
+<li><strong>Pair the bridge.</strong> Enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says <strong>Bridge connected</strong> when it worked. A new pairing ends your own earlier one and nobody else's. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once. You can make 10 invitations a day.</li>
 <li><strong>Find and connect.</strong> Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), <strong>Scan</strong>, then <strong>Connect</strong> on the scale in the list.</li>
 <li><strong>Check the scale.</strong> The page probes it and shows the model, address and firmware. <strong>Read configuration</strong> shows the server and Wi-Fi network the scale has, where its firmware can tell.</li>
 <li><strong>Firmware.</strong> <strong>Generate firmware</strong> lets the bridge build it, or choose your own image file (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose <strong>Install firmware</strong>.
@@ -146,8 +147,17 @@ result:          ok
 <li><strong>Wi-Fi.</strong> A 2.4 GHz WPA2 network. The password goes through the server to the bridge and is not kept.</li>
 <li><strong>Clock.</strong> Give the time zone; the server computes the clock values.</li>
 <li><strong>Add the scale.</strong> Label, time zone and your password. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its <a href="#yow-capture">settings copied from Withings</a>.</li>
-<li><strong>Finish.</strong> <strong>Complete setup</strong>, then <strong>Disconnect</strong>. Put people on the scale on the <a href="#yow-slots">Scales page</a>.</li>
+<li><strong>Finish.</strong> <strong>Complete setup</strong>, then <strong>Disconnect</strong>. <a href="#yow-bind">Put the scale in a household</a>, then put people on it on the <a href="#yow-slots">Scales page</a>.</li>
 </ol>
+<h3 id="yow-owner-bridges">Bridges of household owners</h3>
+<p>The server lets every owner of a household pair a bridge of their own, and several can be paired at the same time. Each person sees only their own bridge. An owner who is not an administrator:</p>
+<ul>
+<li>enrols scales into the household of their pairing only, at most 5 new scales and 20 attempts a day. A scale of another household, or one without a household, is refused, and the owners of the other household get a notice (at most one a day);</li>
+<li>may only install a patched release that DexaFix knows, and only set the public origin as the scale's server. They cannot flash an unknown image, upload an image or reveal the secret;</li>
+<li>gives the password again for risky steps, and a two-step code if their account has one.</li>
+</ul>
+<p>These limits protect an honest owner from a mistake. Someone with their own computer can do anything to their own scale. The pairing ends when the owner stops being an owner, or YOW is turned off.</p>
+<p><strong>Admin</strong>, then <strong>Scales</strong>, lists the live pairings under <strong>Paired bridges</strong>: the user, the household, whether the bridge is connected, and when it was paired and ends. <strong>Revoke</strong> ends one at once. You do not see what another person's bridge says.</p>
 <h3 id="yow-setup-errors">When something fails</h3>
 <div class="scroll"><table>
 <thead>
@@ -194,6 +204,10 @@ result:          ok
 <td>The bridge is doing something else. Wait, or <strong>Cancel</strong> it.</td>
 </tr>
 <tr>
+<td>&quot;This scale is already registered on this server. Ask its owner or an administrator to remove it first.&quot;</td>
+<td>The scale is in another household, or unbound and the person is not an administrator.</td>
+</tr>
+<tr>
 <td>&quot;The server could not add the scale.&quot;</td>
 <td>The bridge's record was refused (for example a firmware version outside <a href="#yow-models">the table</a>); the server log says why.</td>
 </tr>
@@ -216,41 +230,123 @@ result:          ok
 </tbody>
 </table></div>
 <h2 id="yow-firmware-store">The firmware store</h2>
-<p>The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is <strong>off</strong> until the setting <code>yow_firmware_store</code> is on. <strong>There is no page for the store yet</strong>, neither for the setting nor for the images.</p>
+<p>The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is <strong>off</strong> until you turn it on. <strong>Admin</strong>, then <strong>Firmware</strong>, has the setting, the images and the downloads. If you have two-step verification you are asked for a code first.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Keep firmware on this server and send it to bridges</td>
+<td>off</td>
+<td>Store images and send them. Turning it off stops both; kept images stay.</td>
+</tr>
+<tr>
+<td>Days to keep an image</td>
+<td>90</td>
+<td>Counted from when the image was last stored. <code>0</code> keeps images without end.</td>
+</tr>
+</tbody>
+</table></div>
 <p>With the store on, when <strong>Generate firmware</strong> is chosen for a scale whose firmware version DexaFix has reviewed (pinned):</p>
 <ul>
 <li>If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.</li>
 <li>If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.</li>
 <li>If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.</li>
 </ul>
-<p>The <code>yow-firmware</code> worker downloads images from <code>cdnfw.withings.net</code> only. <code>dexafix serve</code> starts it, a split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). An image is at most 4 MiB, and the store holds at most 64 images and 64 MiB. Images are deleted after <code>yow_firmware_days</code> days (90 by default); <code>0</code> keeps them. Storing, sending, fetching, downloading and deleting an image are written to the audit log.</p>
+<p>The store holds at most 64 images and 64 MiB, and an image is at most 4 MiB. A full store refuses new images; it never deletes one to make room.</p>
+<h3 id="yow-firmware-images">Images</h3>
+<p>Each image shows its model, version, kind (stock or patched), origin, size, when and by whom it was stored, and what its bytes were checked against:</p>
+<ul>
+<li><strong>pinned</strong>: the size and SHA-256 hash that DexaFix knows.</li>
+<li><strong>sha1</strong>: the SHA-1 hash that Withings sent over HTTPS.</li>
+<li><strong>none</strong>: shown as <strong>Not verified</strong>.</li>
+</ul>
+<p><strong>Download</strong> saves the file to your computer. <strong>Delete</strong> asks for your password (leave it empty if you sign in without one). There is no download for owners.</p>
+<h3 id="yow-firmware-fetch">Fetching firmware</h3>
+<p>A fetch needs the store on, YOW scales <strong>On</strong>, and a running <code>yow-firmware</code> worker. It asks for your password. The worker downloads from <code>cdnfw.withings.net</code> only. There are three ways:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>What you give</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The stock image of a recipe</td>
+<td>a model</td>
+<td>the known address, size and SHA-256</td>
+</tr>
+<tr>
+<td>Ask Withings what it offers a scale</td>
+<td>a registered scale, or MAC address, secret, model code, reported version and manufacturer id</td>
+<td>the SHA-1 that Withings sends</td>
+</tr>
+<tr>
+<td>A firmware address</td>
+<td>a model name and an <code>https://cdnfw.withings.net/</code> address</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<p>The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type. There is no list of models or versions.</p>
+<ul>
+<li>Withings may offer nothing, for example when the reported version is current. Whether a lower reported version always gives an offer is not known.</li>
+<li>A WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. Use the address way then.</li>
+<li>A WBS05S cannot be looked up: Withings' form takes model codes of 2 to 4 letters and 2 digits.</li>
+<li>An image of a model without a recipe can be stored and downloaded, not flashed.</li>
+</ul>
+<p>A secret that you type is kept sealed with the queued download, cleared when the download ends, and not shown again. <strong>Downloads</strong> lists the latest ones with their state and the reason of a failure; reload the page to see a new state.</p>
+<p><code>dexafix serve</code> starts the worker. A split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log.</p>
 <h2 id="yow-enrol">Enrolling a scale by pasting its record</h2>
 <p>A scale that was set up with YOW's tools has an <strong>enrolment record</strong>: a small JSON text (<code>YOW-BLE-device-v1</code>, or <code>YOW-Classic-device-v1</code> for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.</p>
 <ol>
 <li>Open <strong>Admin</strong>, then <strong>Scales</strong>.</li>
 <li>Paste the record under <strong>Paste an enrolment record</strong>, give the scale a label and its time zone (an IANA name such as <code>Europe/Amsterdam</code>; the label defaults to the model).</li>
 <li>Enter your password (leave it empty if you sign in without one) and choose <strong>Enrol scale</strong>. If you have two-step verification you are asked for a code first, as on every Admin page.</li>
+<li><a href="#yow-bind">Put the new scale in a household</a>. A pasted scale is in none, and nobody can be on it until then.</li>
 </ol>
-<p>The server checks the record as YOW does: the format matches the model, the advertised name matches the model, the MAC address is valid, the secret is 16 hex digits, the versions are the ones reviewed for the model, and the host the scale was told to use is a valid host name. The secret is sealed in the database and never shown again. Enrolling a scale that is already known (same MAC address) replaces its secret and versions and keeps its label, time zone and people.</p>
-<h2 id="yow-slots">Putting people on a scale</h2>
-<p>A scale knows people by a <strong>slot</strong>: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people.</p>
-<p>On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as <code>2,1,3</code> (empty is the model's default). A person who is not yet a member of the scale is added as an active member, and the first member becomes its owner. Every such addition is written to the audit log and stored as a notice for that person, which they see on their <a href="/docs/user/yow-scales">Scales page</a>. To take someone off a slot, empty their user name; they stay a member.</p>
-<p>The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height and a birth date, and the page warns when one is missing.</p>
-<h2 id="yow-owners">Owners and members</h2>
-<p>A scale has <strong>members</strong> and at least one <strong>owner</strong> among them. The rules below are enforced by the server. Members and owners use their <a href="/docs/user/yow-scales">Scales pages</a>; an administrator manages people on the Scales page of the Admin section.</p>
+<p>Only administrators can paste a record.</p>
+<p>The server checks the record as YOW does: the format matches the model, the advertised name matches the model, the MAC address is valid, the secret is 16 hex digits, the versions are the ones reviewed for the model, and the host the scale was told to use is a valid host name. The secret is sealed in the database and never shown again. Enrolling a scale that is already known (same MAC address) replaces its secret and versions and keeps its household, label, time zone and people.</p>
+<h2 id="yow-households">Households</h2>
+<p>People share scales through a <strong>household</strong>: a group of users with at least one <strong>owner</strong>. A scale belongs to at most one household, and a household has at most 8 active members and 8 scales. Members and owners use their <strong>Households</strong> page, described in <a href="/docs/user/yow-scales#households">Households</a>.</p>
+<p><strong>Admin</strong>, then <strong>Households</strong>, lists every household with its owners and scales. There you can:</p>
 <ul>
-<li>An owner, or an administrator, invites a person. An invitation must be accepted before the person is a member and gets a slot. The owner gets the same answer whether or not the account exists. An owner can send 10 invitations a day, 20 can wait per scale, and a scale takes 8 members through invitations. An unanswered invitation is removed after 30 days, and at once when the owner who sent it leaves, is removed or stops being an owner. An owner can withdraw one. A person who declined cannot be invited again for 30 days. Every owner is told when someone accepts. A scale takes no more than 8 members, also when an administrator puts people on slots.</li>
-<li>An owner sees only the readings taken on that scale in the last 90 days, by current members, with weight and fat percentage. Never other sources, DEXA scans, estimates or impedance. The member's audit log records, at most once a day, that an owner looked.</li>
-<li>An owner can move such a reading to another member, after confirming their password (or a recent sign-in) and, when they use two-step verification, a recent code: at most 50 at a time and 200 a day. Both people are told, and it can be moved back. The person who received it can send it back to the unassigned list.</li>
-<li>An owner can assign an unassigned weigh-in of the last 90 days to a member. A member can claim or reject one that the scale named them for; only an owner sees its weight.</li>
-<li>A member can leave. The last owner cannot leave, step down or be removed while others remain. An administrator can give or take the owner role on any scale, under <strong>Members and owners</strong> on the scale's card.</li>
+<li>choose who may create one: <strong>Administrators only</strong> (the default) or <strong>Any user</strong>. A user who is not an administrator can make at most 3;</li>
+<li>create a household, naming the first owner by user name or e-mail address, or leaving the field empty to own it yourself;</li>
+<li>add a person at once (<strong>Add now</strong>), invite them, or withdraw an invitation;</li>
+<li>make a member an owner, take the role away, or remove a person;</li>
+<li>rename a household, or delete it.</li>
 </ul>
+<p>Changing who is an owner, removing an owner and deleting a household ask for your password. Deleting a household removes its scales; the readings stay with their people. The person added, removed or given a role is told by a notice.</p>
+<p>A household <strong>without an owner</strong> is flagged on the page. This happens when the account of its last owner is deleted. Nobody is promoted by itself, because owners see body data: make a member an owner. A household with no active member left is removed, and its scales become unbound and disabled.</p>
+<p>What a member agrees to by joining, and what owners may do, is in <a href="/docs/user/yow-scales#household-roles">Members and roles</a>. The server enforces these rules:</p>
+<ul>
+<li>An invitation must be accepted before the person is a member. The inviter gets the same answer whether or not the account exists. One person can send 10 invitations a day, and 20 can wait per household. An unanswered invitation is removed after 30 days, and at once when its sender stops being an owner or leaves. A person who declined cannot be invited again for 30 days.</li>
+<li>An owner sees only the readings taken on the household's scales in the last 90 days, by current members, with weight and fat percentage. Never other sources, DEXA scans, estimates or impedance.</li>
+<li>An owner can move such a reading to another member, after confirming their password and, with two-step verification, a recent code: at most 50 at a time and 200 a day. Both people are told.</li>
+<li>A member can leave. The last owner cannot leave while other members remain.</li>
+</ul>
+<p>An owner who has set up a scale knows its secret or could read it from the scale. A removed owner still knows it and it cannot be changed: if you do not trust that person, remove the scale and set it up again.</p>
+<h2 id="yow-bind">Putting a scale in a household</h2>
+<p>An unbound scale (one added by pasting a record or by the admin wizard) has <strong>None</strong> in the Household column of <strong>Admin</strong>, then <strong>Scales</strong>. On its card, choose a household and <strong>Put in household</strong>. Every active member gets a slot, and the weigh-ins that nobody owned are deleted, because they were weighed before the household had the scale.</p>
+<p>A scale never changes household. To move one, remove it and add it again: it gets a new identity, so the new household cannot reach old readings.</p>
+<h2 id="yow-slots">Putting people on a scale</h2>
+<p>A scale knows people by a <strong>slot</strong>: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people. Members of the household get a slot by themselves, when there is room.</p>
+<p>On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as <code>2,1,3</code> (empty is the model's default). Only an active member of the scale's household can have a slot. To take someone off a slot, empty their user name; they stay a member of the household.</p>
+<p>The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height and a birth date, and the page warns when one is missing.</p>
 <h2 id="yow-unassigned">Weigh-ins without an owner</h2>
-<p>A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as <strong>unassigned</strong>. The people the scale named claim them on their <a href="/docs/user/yow-scales#yow-claim">Scales page</a>, and an owner assigns any of them on the scale's page (see <a href="#yow-owners">Owners and members</a>). They are deleted after 30 days, or as set in <strong>Keep unassigned weigh-ins for (days)</strong> on the <a href="/docs/admin/the-admin-page">Admin page</a>; raise it, or set 0 to keep them, to have more time. A scale keeps at most 500.</p>
+<p>A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as <strong>unassigned</strong>. The people the scale named claim them on their <a href="/docs/user/yow-scales#yow-claim">Scales page</a>, and an owner assigns any of them on the scale's page (see <a href="#yow-households">Households</a>). They are deleted after 30 days, or as set in <strong>Keep unassigned weigh-ins for (days)</strong> on the <a href="/docs/admin/the-admin-page">Admin page</a>; raise it, or set 0 to keep them, to have more time. A scale keeps at most 500.</p>
 <h2 id="yow-manage">Disabling, recapturing and removing</h2>
 <ul>
 <li><strong>The scale may sync</strong> off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.</li>
-<li><strong>Recapture settings</strong> asks for a new <a href="#yow-capture">copy from Withings</a>. It can be pressed once in 10 minutes per scale. The models that keep their own list of people (WBS13, WBS05, WBS05S) have no such button.</li>
+<li><strong>Recapture settings</strong> asks for a new <a href="#yow-capture">copy from Withings</a>. It can be pressed once in 10 minutes per scale, by an administrator or by an owner. Owners have further limits: 3 copies a day for a household and 20 a day for the server. The models that keep their own list of people (WBS13, WBS05, WBS05S) have no such button.</li>
 <li><strong>Remove this scale</strong> (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.</li>
 </ul>
 <h2 id="yow-capture">Copying settings from Withings</h2>
@@ -305,10 +401,11 @@ result:          ok
 <h2 id="yow-security">Security</h2>
 <ul>
 <li>A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.</li>
-<li>Enrolling and removing a scale need an administrator who passed the second step, and the password again.</li>
+<li>Enrolling by pasting a record needs an administrator. Removing a scale needs an administrator or an owner of its household, and the password again, with a two-step code for an account that has one.</li>
+<li>The Admin pages ask an administrator with two-step verification for a code.</li>
 <li>Failed scale logins are counted over 5 minutes and limited, and the answer for an unknown or disabled scale looks like a wrong hash.</li>
 <li>Scale requests are limited per scale address and share the load limit of the public API.</li>
-<li>Enrolling, changing, recapturing, removing and the slots are written to the audit log (<code>yow.enroll</code>, <code>yow.scale_changed</code>, <code>yow.capture</code>, <code>yow.scale_deleted</code>, <code>yow.slots</code>, <code>yow.member_added</code>). The log never holds a secret.</li>
+<li>Enrolling, changing, recapturing, removing and the slots are written to the audit log (<code>yow.enroll</code>, <code>yow.scale_changed</code>, <code>yow.capture</code>, <code>yow.scale_deleted</code>, <code>yow.scale_bound</code>, <code>yow.slots</code>), as are the changes of households (<code>household.*</code>). The log never holds a secret.</li>
 </ul>
 <h2 id="yow-troubleshooting">Troubleshooting</h2>
 <div class="scroll"><table>
@@ -340,8 +437,12 @@ result:          ok
 <td>The scale cannot reach the listener on port 80 or 443, the <strong>On</strong> setting is off, or the host name differs from the one set.</td>
 </tr>
 <tr>
-<td>&quot;A person on a slot must have accepted the scale first&quot;</td>
-<td>The person has a pending or declined invitation. They accept it on their Scales page.</td>
+<td>&quot;A person on a slot must be a member of the scale's household first&quot;</td>
+<td>Add the person to the household, or wait until they accept the invitation on their Households page.</td>
+</tr>
+<tr>
+<td>&quot;Put the scale in a household first.&quot;</td>
+<td>The scale is unbound: see <a href="#yow-bind">Putting a scale in a household</a>.</td>
 </tr>
 <tr>
 <td>A WBS04 or WBS06 always gets 503</td>

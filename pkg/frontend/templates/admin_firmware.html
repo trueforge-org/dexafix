@@ -1,4 +1,133 @@
 {{define "content"}}
 <div class="page-head"><h1>Firmware</h1></div>
 <p><a href="/admin">&larr; Admin settings</a></p>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .Firmware}}
+{{if not .Available}}
+<section class="card">
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+</section>
+{{else}}
+<section class="card" id="store">
+  <h2>Firmware store {{help "yow-firmware-store"}}</h2>
+  <form method="post" action="/admin/firmware/settings" class="stack">
+    <label class="check"><input type="checkbox" name="store" value="1"{{if .Store}} checked{{end}}> Keep firmware on this server and send it to bridges</label>
+    <label>Days to keep an image <input type="number" name="days" value="{{.Days}}" min="0" max="36500" class="narrow" required></label>
+    <p class="help">0 keeps images without end. Turning the store off stops storing and sending; kept images stay here until they expire or are deleted.</p>
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card flush" id="images">
+  <div class="card-head"><h2>Stored images</h2></div>
+  <p class="help">Times are in {{$.Timezone}}. "Verified" says what the bytes were checked against: "pinned" is the size and SHA-256 that DexaFix knows, "sha1" is the hash Withings sent, "none" is not verified.</p>
+  {{if .Images}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Model</th><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Came from</th><th scope="col">Verified</th><th scope="col">Size</th><th scope="col">Stored</th><th scope="col">SHA-256</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Images}}<tr>
+      <td>{{.Model}}</td><td>{{if .Version}}{{.Version}}{{end}}</td><td>{{.Kind}}</td>
+      <td>{{.Origin}}{{if .SourceURL}}<br><small>{{.SourceURL}}</small>{{end}}</td>
+      <td>{{if eq .Verified "none"}}<span class="badge">Not verified</span>{{else}}{{.Verified}}{{end}}</td>
+      <td>{{.KiB}} KiB</td>
+      <td>{{.At}}{{if .User}}<br><small>{{.User}}</small>{{end}}</td>
+      <td><code title="{{.SHA256}}">{{.Short}}</code></td>
+      <td><a href="/admin/firmware/{{.SHA256}}" download>Download</a>
+        <details><summary>Delete</summary>
+          <form method="post" action="/admin/firmware/{{.SHA256}}/delete" class="stack">
+            <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+            <div class="form-actions"><button class="danger" type="submit">Delete image</button></div>
+          </form>
+        </details></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No image is stored.</p></div>{{end}}
+</section>
+
+<section class="card flush" id="models">
+  <div class="card-head"><h2>Models with a recipe</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patched</th><th scope="col">Lookup</th></tr></thead>
+    <tbody>{{range .Models}}<tr>
+      <td>{{.Label}}</td>
+      <td>{{.StockVersion}}: {{if .StockStored}}stored{{else}}not stored{{end}}</td>
+      <td>{{.PatchedVersion}}: {{if .PatchedStored}}stored{{else}}not stored{{end}}</td>
+      <td>{{if .Lookup}}possible{{else}}not possible{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>
+
+<section class="card" id="fetch">
+  <h2>Fetch firmware</h2>
+  {{if not .Store}}<p class="notice" role="status">Turn the store on before you fetch anything.</p>{{end}}
+  <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on and the store on; follow it under Downloads below. Every fetch asks for your password (leave it empty if you sign in without one).</p>
+
+  <div class="section">
+    <h3>The stock image of a recipe</h3>
+    <form method="post" action="/admin/firmware/fetch" class="stack">
+      <input type="hidden" name="mode" value="pinned">
+      <div class="form-row">
+        <label>Model <select name="model" required><option value="">Choose a model</option>{{range .Models}}<option value="{{.Model}}">{{.Label}}</option>{{end}}</select></label>
+        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      </div>
+      <div class="form-actions"><button type="submit">Fetch stock image</button></div>
+    </form>
+  </div>
+
+  <div class="section">
+    <h3>Ask Withings what it offers a scale</h3>
+    <p class="help">The worker logs in at Withings as a real scale and takes the firmware address from the reply. You need the MAC address and secret of a real scale of that type; there is no list of models or versions. Withings may offer nothing, for example when the reported version is current. A lower reported version may help, but that is not known.</p>
+    <p class="help">A WBS13 needs a certificate from inside the scale, and newer models may too: the download then says so, and the address form below is the way. A WBS05S cannot be looked up, because Withings' form takes model codes of 2 to 4 letters and 2 digits. An image of a model without a recipe can be stored and downloaded, not flashed.</p>
+    {{if .Scales}}<form method="post" action="/admin/firmware/fetch" class="stack">
+      <input type="hidden" name="mode" value="lookup">
+      <div class="form-row">
+        <label>Registered scale <select name="scale" required><option value="">Choose a scale</option>{{range .Scales}}<option value="{{.ID}}">{{.Label}} ({{.ModelLabel}}, {{.MAC}})</option>{{end}}</select></label>
+        <label>Reported version <input type="number" name="version" min="0" max="65535" class="narrow" placeholder="its own"></label>
+        <label>Manufacturer id <input type="number" name="manufacturer" min="0" class="narrow" placeholder="0"></label>
+        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      </div>
+      <div class="form-actions"><button type="submit">Ask for this scale</button></div>
+    </form>{{end}}
+    <details>
+      <summary>Type in a scale that is not registered</summary>
+      <form method="post" action="/admin/firmware/fetch" class="stack">
+        <input type="hidden" name="mode" value="lookup">
+        <div class="form-row">
+          <label>MAC address <input type="text" name="mac" maxlength="17" autocomplete="off" required></label>
+          <label>Secret <input type="password" name="secret" maxlength="16" autocomplete="new-password" required></label>
+          <label>Model code <input type="text" name="model_code" maxlength="6" placeholder="WBS06" autocomplete="off" required></label>
+          <label>Reported version <input type="number" name="version" min="0" max="65535" class="narrow" required></label>
+          <label>Manufacturer id <input type="number" name="manufacturer" min="0" class="narrow" placeholder="0"></label>
+          <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+        </div>
+        <p class="help">The secret is kept sealed with the download and cleared when it ends. It is not shown again.</p>
+        <div class="form-actions"><button type="submit">Ask Withings</button></div>
+      </form>
+    </details>
+  </div>
+
+  <div class="section">
+    <h3>A firmware address</h3>
+    <p class="help">An <code>https://cdnfw.withings.net/</code> address. Nothing checks the bytes: the image is shown as not verified.</p>
+    <form method="post" action="/admin/firmware/fetch" class="stack">
+      <input type="hidden" name="mode" value="url">
+      <div class="form-row">
+        <label>Model name <input type="text" name="model" maxlength="24" required></label>
+        <label>Address <input type="url" name="url" maxlength="1024" placeholder="https://cdnfw.withings.net/..." autocomplete="off" required></label>
+        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      </div>
+      <div class="form-actions"><button type="submit">Fetch from address</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="card flush" id="downloads">
+  <div class="card-head"><h2>Downloads</h2></div>
+  <p class="help">The latest first. What is the model, the MAC address or a short hash of the address. Reload the page to see a new state.</p>
+  {{if .Jobs}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Asked</th><th scope="col">How</th><th scope="col">What</th><th scope="col">State</th><th scope="col">Reason</th></tr></thead>
+    <tbody>{{range .Jobs}}<tr><td>{{.At}}</td><td>{{.Mode}}</td><td>{{.What}}</td><td>{{.State}}</td><td>{{.Error}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No download was asked for.</p></div>{{end}}
+</section>
+{{end}}
+{{end}}
 {{end}}

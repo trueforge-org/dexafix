@@ -101,3 +101,16 @@ func TestAnOwnerKeepsAScaleThroughTheHouseholdPage(t *testing.T) {
 	}
 	shows(t, visitor(t, owner, ts.URL, scale+"/delete", url.Values{"current": {testPassword}}), "The scale was removed.", "This household has no scale yet")
 }
+
+func TestAnAdministratorMakesAndDeletesAHouseholdThroughTheAdminPage(t *testing.T) {
+	ts, root, _ := newAuthServer(t)
+	signup(t, ts, root, "root")
+	sam := noRedirectClient()
+	signup(t, ts, sam, "sam")
+
+	shows(t, visitor(t, root, ts.URL, "/admin/households", url.Values{"name": {"Home"}, "first_owner": {"sam"}}), "The household was created.", "<h2>Home</h2>")
+	shows(t, visitor(t, root, ts.URL, "/admin/households/1/delete", url.Values{"current": {testPassword}}), "The household was deleted.", "There is no household yet")
+	if code, _ := body(t, sam, ts.URL+"/admin/households"); code != http.StatusNotFound {
+		t.Error("a user saw the admin page", code)
+	}
+}

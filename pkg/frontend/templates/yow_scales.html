@@ -10,11 +10,11 @@
 {{else}}
 <section class="card flush" id="scales">
   <div class="card-head"><h2>Enrolled scales</h2></div>
-  <p class="help">A scale that runs YOW firmware uploads its weigh-ins to this server. Add one below, then put people on its slots. See <a href="{{docsURL "yow-scales"}}">Scales that run YOW firmware</a> in the documentation.</p>
+  <p class="help">A scale that runs YOW firmware uploads its weigh-ins to this server and belongs to one <a href="/admin/households">household</a>. Add one below, then put members of its household on its slots. See <a href="{{docsURL "yow-scales"}}">Scales that run YOW firmware</a> in the documentation.</p>
   {{if .Scales}}<div class="scroll"><table>
-    <thead><tr><th scope="col">Label</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Connection</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">Battery</th><th scope="col">Capture</th><th scope="col">State</th></tr></thead>
+    <thead><tr><th scope="col">Label</th><th scope="col">Household</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Connection</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">Battery</th><th scope="col">Capture</th><th scope="col">State</th></tr></thead>
     <tbody>{{range .Scales}}<tr>
-      <td><a href="#scale-{{.ID}}">{{.Label}}</a></td><td>{{.ModelLabel}}</td><td>{{.Firmware}}</td>
+      <td><a href="#scale-{{.ID}}">{{.Label}}</a></td><td>{{if .HouseholdID}}<a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}}</td><td>{{.ModelLabel}}</td><td>{{.Firmware}}</td>
       <td>{{if eq .Transport "classic"}}Classic (plain HTTP){{else if eq .Transport "ble"}}Bluetooth{{end}}</td>
       <td>{{if .TimeZone}}{{.TimeZone}}{{else}}not set{{end}}</td>
       <td>{{if .LastSeen}}{{.LastSeen}} UTC{{else}}never{{end}}</td>
@@ -30,6 +30,15 @@
 <section class="card" id="scale-{{.ID}}">
   <h2>{{.Label}} <small>{{.ModelLabel}}, {{.MAC}}</small></h2>
   {{if .Capture.Error}}<p class="notice" role="alert">The last capture failed: {{.Capture.Error}}</p>{{end}}
+  {{if .HouseholdID}}<p class="help">Household: <a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>. A scale never changes household: remove it and add it again.</p>
+  {{else}}<div class="section">
+    <h3>Household</h3>
+    <p class="help">This scale is in no household, so nobody can be on it. Waiting weigh-ins that nobody owns are deleted when you put it in one.</p>
+    {{if $.YOWScales.Households}}<form method="post" action="/admin/scales/{{.ID}}/household" class="stack">
+      <label>Household <select name="household" required><option value="">Choose a household</option>{{range $.YOWScales.Households}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+      <div class="form-actions"><button type="submit">Put in household</button></div>
+    </form>{{else}}<p class="notice" role="status">There is no household yet. <a href="/admin/households">Create one</a> first.</p>{{end}}
+  </div>{{end}}
   <form method="post" action="/admin/scales/{{.ID}}" class="stack">
     <div class="form-row">
       <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
@@ -46,8 +55,9 @@
     <tbody>{{range .Captured}}<tr><td>{{.YOWUserID}}</td><td>{{.ShortName}}</td><td>{{.Name}}</td></tr>{{end}}</tbody>
   </table></div>{{end}}
 
+  {{if .HouseholdID}}
   <h3>People on this scale</h3>
-  <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. A person who is not yet on the scale is added as a member.</p>
+  <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. Only an active member of the scale's household can have a slot.</p>
   <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
     <div class="scroll"><table>
       <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th><th scope="col">Weight (kg)</th></tr></thead>
@@ -73,6 +83,7 @@
     <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
     <div class="form-actions"><button type="submit">Save people</button></div>
   </form>
+  {{end}}
 
   {{if .CanCapture}}<div class="form-row">
     <form method="post" action="/admin/scales/{{.ID}}/capture"><button class="secondary" type="submit">Recapture settings</button></form>
@@ -87,6 +98,21 @@
   </details>
 </section>
 {{end}}
+
+<section class="card flush" id="bridges">
+  <div class="card-head"><h2>Paired bridges</h2></div>
+  <p class="help">Each owner of a household, and each administrator, can pair one bridge of their own. You see that it exists, not what it says. Ending a pairing closes it at once.</p>
+  {{if .Bridges}}<div class="scroll"><table>
+    <thead><tr><th scope="col">User</th><th scope="col">Household</th><th scope="col">State</th><th scope="col">Last ping</th><th scope="col">Paired</th><th scope="col">Ends</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Bridges}}<tr>
+      <td>{{.User}}</td><td>{{if .HouseholdID}}{{.Household}}{{else}}none{{end}}</td>
+      <td>{{if .Connected}}Connected{{else}}Not connected{{end}}</td>
+      <td>{{.LastSeen}}</td><td>{{.Paired}}</td><td>{{.Expires}}</td>
+      <td><form method="post" action="/admin/scales/bridges/{{.HelperID}}/revoke"><button class="link" type="submit">Revoke</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No bridge is paired.</p></div>{{end}}
+</section>
 
 <section class="card" id="enroll">
   <h2>Paste an enrolment record</h2>

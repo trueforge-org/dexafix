@@ -1,19 +1,176 @@
 package frontend
 
 import (
+	"io"
+	"mime"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// Admin -> Firmware. Not built yet: the page holds its place.
+// Admin -> Firmware: the store of YOW firmware images, its settings and the downloads a worker does
+// for it. The backend (yow_firmware_mount.go) checks and does everything. A secret typed into the
+// lookup form goes to the backend in the body of one request, and every answer is a redirect, so it
+// is never shown again.
 
-type firmwareView struct{}
+type firmwareView struct {
+	Available bool // false when this server has no YOW support
+	Store     bool
+	Days      int
+	Images    []firmwareImageRow
+	Models    []apiclient.YOWFirmwareModel
+	Jobs      []firmwareJobRow
+	Scales    []apiclient.YOWScale // the registered scales a lookup can be made as
+}
+
+type firmwareImageRow struct {
+	apiclient.YOWFirmwareImage
+	KiB       int64
+	Short, At string
+}
+
+type firmwareJobRow struct {
+	apiclient.YOWFirmwareJob
+	At string
+}
+
+const adminFirmwarePath = "/admin/firmware"
 
 func (s *Frontend) adminFirmwareRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/firmware", s.admin(s.adminFirmwarePage))
+	mux.HandleFunc("POST /admin/firmware/settings", s.admin(s.adminFirmwareSettings))
+	mux.HandleFunc("POST /admin/firmware/fetch", s.admin(s.adminFirmwareFetch))
+	mux.HandleFunc("GET /admin/firmware/{sha256}", s.admin(s.adminFirmwareDownload))
+	mux.HandleFunc("POST /admin/firmware/{sha256}/delete", s.admin(s.adminFirmwareDelete))
 }
 
 func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u models.User) {
-	s.render(w, "admin_firmware.html", http.StatusOK, pageData{Title: "Firmware · DexaFix", Tab: "admin", User: &u, Firmware: &firmwareView{}})
+	v := &firmwareView{Available: true}
+	page, err := s.api.AdminYOWFirmware(r.Context())
+	switch {
+	case apiclient.IsCode(err, apiclient.CodeNotFound):
+		v.Available = false
+	case err != nil:
+		s.fail(w, err)
+		return
+	default:
+		if v.Scales, err = s.api.AdminYOWScales(r.Context()); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	v.Store, v.Days, v.Models = page.Store, page.Days, page.Models
+	at := func(unix int64) string { return whenIn(time.Unix(unix, 0), u) }
+	for _, x := range page.Images {
+		v.Images = append(v.Images, firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: x.SHA256[:min(8, len(x.SHA256))], At: at(x.StoredAt)})
+	}
+	for _, x := range page.Jobs {
+		v.Jobs = append(v.Jobs, firmwareJobRow{YOWFirmwareJob: x, At: at(x.CreatedAt)})
+	}
+	s.render(w, "admin_firmware.html", http.StatusOK, pageData{Title: "Firmware · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Firmware: v})
+}
+
+// formNumber reads a whole number of a form; an empty field is 0.
+func formNumber(r *http.Request, name string) (int64, bool) {
+	v := strings.TrimSpace(r.PostFormValue(name))
+	if v == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseInt(v, 10, 32)
+	return n, err == nil
+}
+
+func (s *Frontend) adminFirmwareSettings(w http.ResponseWriter, r *http.Request, _ models.User) {
+	days, ok := formNumber(r, "days")
+	if !ok || strings.TrimSpace(r.PostFormValue("days")) == "" {
+		s.adminSaid(w, r, adminFirmwarePath, "The number of days is a whole number.", nil)
+		return
+	}
+	res, err := s.api.AdminFirmwareSettings(r.Context(), apiclient.FirmwareSettingsForm{Store: r.PostFormValue("store") == "1", Days: int(days)})
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+func (s *Frontend) adminFirmwareFetch(w http.ResponseWriter, r *http.Request, _ models.User) {
+	scale, ok1 := formNumber(r, "scale")
+	version, ok2 := formNumber(r, "version")
+	maker, ok3 := formNumber(r, "manufacturer")
+	if !ok1 || !ok2 || !ok3 {
+		s.adminSaid(w, r, adminFirmwarePath, "The firmware version and the manufacturer id are whole numbers.", nil)
+		return
+	}
+	res, err := s.api.AdminYOWFirmwareFetch(r.Context(), apiclient.YOWFirmwareFetch{
+		Current: r.PostFormValue("current"), Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), URL: r.PostFormValue("url"),
+		ScaleID: scale, MAC: strings.TrimSpace(r.PostFormValue("mac")), Secret: strings.TrimSpace(r.PostFormValue("secret")),
+		ModelCode: strings.TrimSpace(r.PostFormValue("model_code")), CurrentFirmware: int(version), ManufacturerID: int(maker),
+	})
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+var (
+	firmwareSHA = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// firmwareFile is a name that is safe to save a download under.
+	firmwareFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$`)
+)
+
+// firmwareHash is the image of the path; anything that is no SHA-256 is not found.
+func firmwareHash(w http.ResponseWriter, r *http.Request) (string, bool) {
+	sha := r.PathValue("sha256")
+	if !firmwareSHA.MatchString(sha) {
+		http.NotFound(w, r)
+		return "", false
+	}
+	return sha, true
+}
+
+// downloadName takes the file name the backend proposes, if it is a harmless one.
+func downloadName(disposition, sha string) string {
+	_, params, err := mime.ParseMediaType(disposition)
+	if name := params["filename"]; err == nil && firmwareFile.MatchString(name) {
+		return name
+	}
+	return "firmware_" + sha[:8] + ".bin"
+}
+
+// adminFirmwareDownload streams an image through. Only the file name is taken from the backend's
+// headers, and it is always saved, never shown.
+func (s *Frontend) adminFirmwareDownload(w http.ResponseWriter, r *http.Request, _ models.User) {
+	sha, ok := firmwareHash(w, r)
+	if !ok {
+		return
+	}
+	resp, err := s.api.AdminYOWFirmwareDownload(r.Context(), sha)
+	if apiclient.IsCode(err, apiclient.CodeStepUp) {
+		http.Redirect(w, r, "/admin/verify", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": downloadName(resp.Header.Get("Content-Disposition"), sha)}))
+	if resp.ContentLength >= 0 {
+		h.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		log.Warn().Err(err).Msg("the firmware download was cut off")
+	}
+}
+
+func (s *Frontend) adminFirmwareDelete(w http.ResponseWriter, r *http.Request, _ models.User) {
+	sha, ok := firmwareHash(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminYOWFirmwareDelete(r.Context(), sha, apiclient.YOWFirmwareDelete{Current: r.PostFormValue("current")})
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }

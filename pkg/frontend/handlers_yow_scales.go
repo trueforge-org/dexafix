@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -18,8 +19,16 @@ import (
 const maxScaleRecord = 8 << 10
 
 type yowScalesView struct {
-	Available bool // false when this server has no YOW support
-	Scales    []apiclient.YOWScale
+	Available  bool // false when this server has no YOW support
+	Scales     []apiclient.YOWScale
+	Households []apiclient.AdminHousehold // where an unbound scale can go
+	Bridges    []bridgeRow
+}
+
+// bridgeRow is a live pairing of somebody's setup bridge.
+type bridgeRow struct {
+	apiclient.AdminYOWBridge
+	LastSeen, Paired, Expires string
 }
 
 func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
@@ -31,6 +40,8 @@ func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/scales/{id}/delete", s.admin(s.adminScaleDelete))
 	mux.HandleFunc("POST /admin/scales/{id}/slots", s.admin(s.adminScaleSlots))
 	mux.HandleFunc("POST /admin/scales/{id}/capture", s.admin(s.adminScaleCapture))
+	mux.HandleFunc("POST /admin/scales/{id}/household", s.admin(s.adminScaleBind))
+	mux.HandleFunc("POST /admin/scales/bridges/{helper}/revoke", s.admin(s.adminScaleBridgeRevoke))
 }
 
 func (s *Frontend) adminScalesHome(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -44,7 +55,51 @@ func (s *Frontend) adminScalesHome(w http.ResponseWriter, r *http.Request, u mod
 		return
 	}
 	v.Scales = scales
+	if v.Available {
+		if err := s.scaleExtras(r, u, v); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	s.render(w, "yow_scales.html", http.StatusOK, pageData{Title: "Scales · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), YOWScales: v})
+}
+
+// scaleExtras adds the households a scale can go in and the paired bridges.
+func (s *Frontend) scaleExtras(r *http.Request, u models.User, v *yowScalesView) error {
+	households, err := s.api.AdminHouseholds(r.Context())
+	if err != nil {
+		return err
+	}
+	v.Households = households.Households
+	bridges, err := s.api.AdminYOWBridges(r.Context())
+	if err != nil {
+		return err
+	}
+	at := func(unix int64) string {
+		if unix == 0 {
+			return ""
+		}
+		return whenIn(time.Unix(unix, 0), u)
+	}
+	for _, b := range bridges.Bridges {
+		v.Bridges = append(v.Bridges, bridgeRow{AdminYOWBridge: b, LastSeen: at(b.LastPing), Paired: at(b.CreatedAt), Expires: at(b.ExpiresAt)})
+	}
+	return nil
+}
+
+func (s *Frontend) adminScaleBind(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
+	}
+	household, _ := strconv.ParseInt(r.PostFormValue("household"), 10, 64) // 0 is none, which is not found
+	res, err := s.api.AdminYOWBind(r.Context(), id, household)
+	s.adminSaid(w, r, "/admin/scales", res.Message, err)
+}
+
+func (s *Frontend) adminScaleBridgeRevoke(w http.ResponseWriter, r *http.Request, _ models.User) {
+	err := s.api.AdminRevokeYOWBridge(r.Context(), r.PathValue("helper"))
+	s.adminSaid(w, r, "/admin/scales", "The pairing was ended.", err)
 }
 
 // scalesDone shows a message on the scales page.

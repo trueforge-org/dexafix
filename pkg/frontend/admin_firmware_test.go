@@ -1,0 +1,180 @@
+package frontend
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+)
+
+// storeImage puts an image in the store of a stack with YOW tables and returns its hash.
+func (f *faultStack) storeImage(data string) string {
+	f.t.Helper()
+	sum := sha256.Sum256([]byte(data))
+	sha := hex.EncodeToString(sum[:])
+	err := yowstore.NewSQL(f.store.DB(), f.store.Sealer()).PutFirmware(context.Background(), yowstore.Firmware{
+		SHA256: sha, Model: "WBS06", Version: 1181, Kind: yowstore.FirmwareStock, Origin: yowstore.OriginURL, Verified: "none",
+		SourceURL: "https://cdnfw.withings.net/a.bin", StoredAt: time.Now(), StoredBy: 1, Data: []byte(data),
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return sha
+}
+
+func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
+	fs := newScalesStack(t)
+	page := fs.get("/admin/firmware")
+	contains(t, page.body, "No image is stored", "No download was asked for", "Turn the store on before", "Body Smart (WBS13)", "not possible",
+		"Type in a scale that is not registered")
+	if strings.Contains(page.body, "Ask for this scale") {
+		t.Error("there is no scale to ask for")
+	}
+
+	page = fs.followed(fs.post("/admin/firmware/settings", v("store", "1", "days", "30")))
+	contains(t, page.body, "The firmware settings were saved.", `value="1" checked`, `value="30"`)
+	for _, days := range []string{"", "soon"} {
+		contains(t, fs.followed(fs.post("/admin/firmware/settings", v("days", days))).body, "The number of days is a whole number.")
+	}
+
+	sha := fs.storeImage("an image")
+	fs.followed(fs.post("/admin/scales/enroll", enrolForm(strings.Replace(scaleRecord, "%d", itoa(nowUnix()-5), 1))))
+	page = fs.get("/admin/firmware")
+	contains(t, page.body, "WBS06", "1181", "Not verified</span>", "1 KiB", sha[:8], "https://cdnfw.withings.net/a.bin", "root",
+		`href="/admin/firmware/`+sha+`"`, "Ask for this scale", "Bathroom (Body Smart (WBS13), 020000000021)")
+
+	res := fs.get("/admin/firmware/" + sha)
+	if res.code != http.StatusOK || res.body != "an image" || res.header.Get("Content-Type") != "application/octet-stream" ||
+		res.header.Get("Content-Disposition") != `attachment; filename=wbs06_1181_stock_`+sha[:8]+".bin" ||
+		res.header.Get("Content-Length") != "8" || !strings.Contains(res.header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("%d %q %v", res.code, res.body, res.header)
+	}
+	for _, p := range []string{"/admin/firmware/nope", "/admin/firmware/" + strings.Repeat("0", 64)} {
+		if res := fs.get(p); res.code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.code)
+		}
+	}
+	if res := fs.anonymous("GET", "/admin/firmware/"+sha, nil); res.code == http.StatusOK {
+		t.Fatal("an anonymous visitor got an image")
+	}
+
+	contains(t, fs.followed(fs.post("/admin/firmware/fetch", v("mode", "pinned", "model", "WBS06", "current", testPassword))).body, "Turn YOW scales on first.")
+	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1")))
+	// Without a worker a fetch is refused with a reason; the secret that was typed is nowhere after.
+	const secret = "feedfacefeedface"
+	lookup := v("mode", "lookup", "mac", "02:00:00:00:00:22", "secret", secret, "model_code", "WBS06", "version", "1", "current", testPassword)
+	res = fs.post("/admin/firmware/fetch", lookup)
+	if strings.Contains(res.header.Get("Location"), secret) {
+		t.Fatal("the secret is in the address")
+	}
+	page = fs.followed(res)
+	contains(t, page.body, "No yow-firmware worker is running.")
+	if strings.Contains(page.body, secret) {
+		t.Fatal("the secret is on the page")
+	}
+	for _, field := range []string{"scale", "version", "manufacturer"} {
+		contains(t, fs.followed(fs.post("/admin/firmware/fetch", v(field, "x"))).body, "are whole numbers")
+	}
+
+	del := "/admin/firmware/" + sha + "/delete"
+	contains(t, fs.followed(fs.post(del, v("current", "wrong"))).body, sha[:8])
+	contains(t, fs.followed(fs.post(del, v("current", testPassword))).body, "The firmware image was deleted.", "No image is stored")
+	if res := fs.post("/admin/firmware/nope/delete", nil); res.code != http.StatusNotFound {
+		t.Errorf("%d", res.code)
+	}
+}
+
+func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
+	fs := newScalesStack(t)
+	var sent []string
+	fs.fail(recording(&sent, 200, `{"message":"The download was queued.","jobId":"j"}`), "POST", "/admin/yow/firmware/fetch")
+	for _, c := range []struct {
+		form url.Values
+		body string
+	}{
+		{v("mode", "pinned", "model", "WBS06", "current", "pw"), `{"current":"pw","mode":"pinned","model":"WBS06"}`},
+		{v("mode", "url", "model", "New", "url", "https://cdnfw.withings.net/x"), `{"current":"","mode":"url","model":"New","url":"https://cdnfw.withings.net/x"}`},
+		{v("mode", "lookup", "scale", "3", "version", "7", "manufacturer", "9"), `{"current":"","mode":"lookup","scaleId":3,"currentFirmware":7,"manufacturerId":9}`},
+		{v("mode", "lookup", "mac", " aa ", "secret", " bb ", "model_code", " cc "), `{"current":"","mode":"lookup","mac":"aa","secret":"bb","modelCode":"cc"}`},
+	} {
+		sent = nil
+		if res := fs.post("/admin/firmware/fetch", c.form); !flashed(res, "/admin/firmware", "The+download+was+queued.") {
+			t.Fatalf("%q", res.header.Get("Location"))
+		}
+		if want := "/internal/v1/admin/yow/firmware/fetch " + c.body; len(sent) != 1 || sent[0] != want {
+			t.Errorf("sent %q, want %q", sent, want)
+		}
+	}
+	fs.fail(answering(200, `{"store":true,"days":0,"images":[{"sha256":"ab","model":"X","kind":"patched","origin":"bridge","verified":"pinned","size":2048,"storedAt":1}],
+	 "models":[],"jobs":[{"id":"j","mode":"pinned","what":"WBS06","state":"failed","error":"no such host","createdAt":1}]}`), "GET", "/admin/yow/firmware")
+	res := fs.get("/admin/firmware")
+	contains(t, res.body, "no such host", "failed", "2 KiB", "patched")
+	if strings.Contains(res.body, "Turn the store on before") {
+		t.Error("the store is on")
+	}
+}
+
+func TestTheFirmwareDownloadTakesOnlyAHarmlessFileNameFromTheBackend(t *testing.T) {
+	sha := strings.Repeat("a", 64)
+	for name, disposition := range map[string]string{
+		"a path":   `attachment; filename="../../etc/passwd"`,
+		"markup":   `attachment; filename="<script>.bin"`,
+		"nothing":  "",
+		"no name":  "inline",
+		"nonsense": ";;;",
+	} {
+		if got := downloadName(disposition, sha); got != "firmware_aaaaaaaa.bin" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	fs := newFaultStack(t)
+	fs.fail(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Disposition", `inline; filename="x.html"`)
+		w.Header().Set("Content-Length", "10")
+		_, _ = w.Write([]byte("<b>")) // cut off
+	}, "GET", "/admin/yow/firmware/"+sha)
+	req, _ := http.NewRequest("GET", fs.web.URL+"/admin/firmware/"+sha, nil)
+	resp, err := fs.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.Header.Get("Content-Type") != "application/octet-stream" || resp.Header.Get("Content-Disposition") != "attachment; filename=x.html" {
+		t.Errorf("%v", resp.Header)
+	}
+}
+
+func TestTheFirmwarePageSaysSoWhenTheServerHasNoYowSupport(t *testing.T) {
+	contains(t, newFaultStack(t).get("/admin/firmware").body, "without support for scales")
+}
+
+func TestEveryFirmwareCallReportsABrokenBackend(t *testing.T) {
+	fs := newScalesStack(t)
+	sha := strings.Repeat("a", 64)
+	fs.failAll(serverError, guards...)
+	for _, res := range []result{
+		fs.get("/admin/firmware"), fs.get("/admin/firmware/" + sha), fs.post("/admin/firmware/settings", v("days", "1")),
+		fs.post("/admin/firmware/fetch", nil), fs.post("/admin/firmware/"+sha+"/delete", nil),
+	} {
+		if res.code != http.StatusServiceUnavailable && res.code != http.StatusInternalServerError {
+			t.Errorf("%d %s", res.code, res.body)
+		}
+	}
+	fs.heal()
+	fs.fail(serverError, "GET", "/admin/yow/scales")
+	if res := fs.get("/admin/firmware"); res.code == http.StatusOK {
+		t.Error("the page hid a failure")
+	}
+	fs.heal()
+	fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), "GET", "/admin/yow/firmware/"+sha)
+	if res := fs.get("/admin/firmware/" + sha); res.header.Get("Location") != "/admin/verify" {
+		t.Errorf("%d %q", res.code, res.header.Get("Location"))
+	}
+}
