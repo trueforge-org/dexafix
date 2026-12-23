@@ -716,11 +716,11 @@ func (b *Broker) Revoke(ctx context.Context, helperID string) error {
 	if err := b.cfg.Store.RevokeBridge(ctx, helperID); err != nil {
 		return err
 	}
-	l, local := b.revoked(helperID)
+	l := b.revoked(helperID)
 	err := b.dropCommands(ctx, helperID) // what waits for the revoked bridge is never sent
-	if !local {                          // another instance may hold its socket
-		err = errors.Join(err, b.publish(ctx, helperID, dirDown, relayRecord{Type: relayRevoke, Helper: helperID}))
-	}
+	// Another instance may hold its socket, also when this one had one: the bridge may have moved
+	// there without this instance having read that yet.
+	err = errors.Join(err, b.publish(ctx, helperID, dirDown, relayRecord{Type: relayRevoke, Helper: helperID}))
 	if l != nil {
 		b.touch(l.user)
 	}
@@ -729,11 +729,11 @@ func (b *Broker) Revoke(ctx context.Context, helperID string) error {
 
 // revoked closes the socket of a revoked pairing on this instance, and tells the panels. The line is
 // nil when this instance knows nothing of the bridge.
-func (b *Broker) revoked(helperID string) (l *line, local bool) {
+func (b *Broker) revoked(helperID string) (l *line) {
 	b.mu.Lock()
 	if l = b.lines[helperID]; l != nil && l.helper != nil {
 		l.helper.close(bridgeproto.CloseRevoked, "Pairing revoked")
-		l.helper, l.snapshot, local = nil, nil, true
+		l.helper, l.snapshot = nil, nil
 		clear(l.pending)
 		clear(l.enrols)
 	}
@@ -743,7 +743,7 @@ func (b *Broker) revoked(helperID string) (l *line, local bool) {
 	} else {
 		b.toPanels(helperID, "", marshal(bridgeproto.UIMessage{Kind: bridgeproto.UIConnection}))
 	}
-	return l, local
+	return l
 }
 
 func marshal(v any) []byte {

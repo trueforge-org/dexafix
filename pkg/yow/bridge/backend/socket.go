@@ -212,9 +212,16 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 	if err := b.publish(b.ctx, l.id, dirDown, relayRecord{Type: relayTakeover, Helper: h.nonce}); err != nil {
 		log.Warn().Err(err).Msg("could not tell the other instances of the new connection")
 	}
+	defer b.detach(h)
+	// The pairing or the right to it may have ended since it was checked, before a revocation could
+	// find this socket: here, or through a relay message the drop above removed. So it is asked again
+	// now that the socket is known, and after the takeover notice, so that an earlier socket elsewhere
+	// is closed whatever happens to this one.
+	if !b.renew(h) {
+		return
+	}
 	b.touch(l.user)
 	b.announce(l, true)
-	defer b.detach(h)
 
 	for {
 		_, data, err := ws.Read(b.ctx)

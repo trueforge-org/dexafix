@@ -174,7 +174,13 @@ func (r *bridgeRig) quietBridge(p *bridgePerson, householdID int64) (*bridgesim.
 	sim.PingInterval = -1
 	p.pair(r.bridgeNode, sim, householdID)
 	s := r.serve(sim)
-	r.wait("the bridge", func() bool { return p.connected(r.bridgeNode) })
+	// The lease, which says connected, is taken before the socket is. The pong of this one ping shows
+	// that the api is done taking it, so that what a test changes next is not seen by that.
+	s.s.Ping()
+	r.wait("a pong", func() bool { return sim.Pongs() > 0 })
+	if !p.connected(r.bridgeNode) {
+		r.t.Fatal("the bridge is not connected")
+	}
 	return sim, s
 }
 
@@ -218,8 +224,8 @@ func TestTwoOwnersSetUpTheirScalesAndSeeNothingOfEachOther(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.sim = bridgesim.New(scale)
-		s.sim.PingInterval = 20 * time.Millisecond
-		s.sim.SetFirmware(103) // flashed before
+		s.sim.PingInterval = 250 * time.Millisecond // as in bridgeRig.bridge
+		s.sim.SetFirmware(103)                      // flashed before
 		s.p = s.who.panel(s.panelAt)
 		s.who.pair(s.bridgeAt, s.sim, s.house.ID)
 		r.serve(s.sim)

@@ -603,7 +603,8 @@ func TestANewPairingClosesASocketOfTheEarlierOne(t *testing.T) {
 	if got := old.closed(); got != bridgeproto.CloseRevoked {
 		t.Fatal(got)
 	}
-	if l := r.line(); l.id != "h2" || l.helper == nil {
+	// The id of a line never changes; its socket is read under the lock.
+	if l := r.line(); l.id != "h2" || r.b.localHelper(admin.UserID) == nil {
 		t.Fatal(l.id)
 	}
 }

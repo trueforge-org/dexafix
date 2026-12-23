@@ -38,12 +38,14 @@ const (
 	bridgeSession = "root-session-token-0123456789abcdef"
 )
 
-// shortBridgeTimings makes the broker's clocks fast enough for a test.
+// shortBridgeTimings makes the broker's clocks fast enough for a test. The bridge's instance forgets
+// the panels of another after three Syncs without word, and drops their replies then, so Sync stays
+// long enough for a loaded machine.
 func shortBridgeTimings(t *testing.T, edit func(*bridgebackend.Timings)) {
 	t.Helper()
 	old := yowBridgeTimings
 	t.Cleanup(func() { yowBridgeTimings = old })
-	yowBridgeTimings = bridgebackend.Timings{Fast: 5 * time.Millisecond, Medium: 10 * time.Millisecond, Idle: 20 * time.Millisecond, Sync: 30 * time.Millisecond}
+	yowBridgeTimings = bridgebackend.Timings{Fast: 5 * time.Millisecond, Medium: 10 * time.Millisecond, Idle: 20 * time.Millisecond, Sync: time.Second}
 	if edit != nil {
 		edit(&yowBridgeTimings)
 	}
@@ -203,7 +205,9 @@ func (r *bridgeRig) bridge() (*bridgesim.Bridge, *scalesim.Scale) {
 		r.t.Fatal(err)
 	}
 	b := bridgesim.New(scale)
-	b.PingInterval = 20 * time.Millisecond
+	// A ping costs the api a few queries. Pings that come faster than a loaded machine answers them
+	// queue up in front of the replies to the commands, without end.
+	b.PingInterval = 250 * time.Millisecond
 	return b, scale
 }
 
@@ -1065,7 +1069,6 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 		t.Fatal(err)
 	}
 	sim, _ := r.bridge()
-	sim.PingInterval = 200 * time.Millisecond
 	r.pair(r.bridgeNode, sim)
 	p := r.panel(r.bridgeNode)
 	r.serve(sim)
@@ -1077,7 +1080,6 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 	}
 	raw, _ := json.Marshal(inv)
 	sim2, _ := r.bridge()
-	sim2.PingInterval = 200 * time.Millisecond
 	if err := sim2.Pair(ctx, raw); err != nil {
 		t.Fatal(err)
 	}
@@ -1228,7 +1230,6 @@ func TestTurningYowOffStopsTheBridge(t *testing.T) {
 	shortBridgeTimings(t, func(tm *bridgebackend.Timings) { tm.Recheck = 20 * time.Millisecond })
 	r := newBridgeRig(t)
 	sim, _ := r.bridge()
-	sim.PingInterval = 20 * time.Millisecond
 	r.pair(r.bridgeNode, sim)
 	p := r.panel(r.bridgeNode)
 	s := r.serve(sim)

@@ -245,9 +245,21 @@ func (b *Broker) readDown(h *helperConn) {
 		case relayRevoke:
 			b.revoked(l.id)
 		case relayTakeover:
-			h.replaced.Store(true)
-			h.close(bridgeproto.CloseReplaced, "Replaced by reconnect")
+			b.takenOver(h)
+			return // what follows is for the instance that has the bridge now
 		}
+	}
+}
+
+// takenOver closes a socket whose bridge connected to another instance. It stops standing for the
+// bridge at once, not only when its close handshake is over: commands go to the other instance.
+func (b *Broker) takenOver(h *helperConn) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	h.replaced.Store(true)
+	h.close(bridgeproto.CloseReplaced, "Replaced by reconnect")
+	if l := h.line; l.helper == h {
+		l.helper, l.snapshot = nil, nil
 	}
 }
 

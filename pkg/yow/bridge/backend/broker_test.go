@@ -278,6 +278,8 @@ func (r *rig) bridge(run string) *peer {
 		l := r.b.userLine(admin.UserID)
 		return l != nil && l.helper != nil && l.helper.run == run
 	})
+	// The socket is read once it was checked again, so that a test can fail what comes after.
+	p.sync()
 	return p
 }
 
@@ -989,8 +991,9 @@ func TestWhatWaitsForABridgeGoesWithItsSocket(t *testing.T) {
 	}
 	br.closed()
 	gone()
-	if got := r.records(dirDown); len(got) != 0 {
-		t.Fatal("after the revoke:", got) // nor is a revoke published for a socket of our own
+	// Only the notice for another instance, which may have the bridge by now, is left.
+	if got := r.records(dirDown); len(got) != 1 || got[0].Type != relayRevoke {
+		t.Fatal("after the revoke:", got)
 	}
 }
 
