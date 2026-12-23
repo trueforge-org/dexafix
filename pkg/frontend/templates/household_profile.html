@@ -14,7 +14,10 @@
   <form method="post" action="{{$base}}" class="stack">
     <div class="form-row">
       <label>Name <input type="text" name="name" value="{{.Name}}" maxlength="64" required autocomplete="off"></label>
-      <label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"{{with .HeightCm}} value="{{.}}"{{end}}></label>
+      {{with .Height}}<input type="hidden" name="height_units" value="{{.Unit}}"><input type="hidden" name="height_shown" value="{{.Shown}}">
+      {{if eq .Unit "ft"}}<label>Height (ft) <input type="text" name="height_ft" inputmode="numeric" value="{{.Ft}}"></label>
+      <label>Height (in) <input type="text" name="height_in" inputmode="decimal" value="{{.In}}"></label>
+      {{else}}<label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal" value="{{.Cm}}"></label>{{end}}{{end}}
       <label>Birth date <input type="date" name="birth_date" value="{{.BirthDate}}"></label>
       <label>Sex <select name="sex"><option value=""{{if eq .Sex ""}} selected{{end}}>Not entered</option><option value="male"{{if eq .Sex "male"}} selected{{end}}>Male</option><option value="female"{{if eq .Sex "female"}} selected{{end}}>Female</option><option value="intersex"{{if eq .Sex "intersex"}} selected{{end}}>Intersex</option></select></label>
     </div>
@@ -25,7 +28,7 @@
 <section class="card flush" id="readings">
   <div class="card-head"><h2>Readings</h2></div>
   {{if .Readings}}<div class="scroll"><table>
-    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>kg</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Readings}}<tr>
       <td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
       <td><form method="post" action="{{$base}}/readings/{{.ID}}/delete" data-confirm="Delete the reading of {{.When}}? This cannot be undone."><button class="link" type="submit">Delete</button></form></td>

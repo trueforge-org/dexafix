@@ -70,7 +70,10 @@
     <form method="post" action="{{$base}}/profiles" class="stack">
       <div class="form-row">
         <label>Name <input type="text" name="name" maxlength="64" required autocomplete="off"></label>
-        <label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"></label>
+        <input type="hidden" name="height_units" value="{{heightUnit $.User}}">
+        {{if eq (heightUnit $.User) "ft"}}<label>Height (ft) <input type="text" name="height_ft" inputmode="numeric"></label>
+        <label>Height (in) <input type="text" name="height_in" inputmode="decimal"></label>
+        {{else}}<label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"></label>{{end}}
         <label>Birth date <input type="date" name="birth_date"></label>
         <label>Sex <select name="sex"><option value="">Not entered</option><option value="male">Male</option><option value="female">Female</option><option value="intersex">Intersex</option></select></label>
       </div>

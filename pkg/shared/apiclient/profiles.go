@@ -11,6 +11,10 @@ import (
 // Guest and child profiles of a household (design section 24.13): people who cannot sign in. Only the
 // household's owners may call these.
 
+// ProfileHeightRefused is the message for a profile height outside the limits, in cm. The pages say
+// it in feet to an owner who types in feet.
+const ProfileHeightRefused = "Height must be between 50 and 280 cm."
+
 // HouseholdProfileForm is what an owner enters about a profile. Height, birth date and sex may be
 // empty; a scale is told about the person only once all three and a weight are known.
 type HouseholdProfileForm struct {

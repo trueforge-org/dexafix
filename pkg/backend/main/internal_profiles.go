@@ -25,7 +25,7 @@ const (
 	auditProfileReadingDelete = "household.profile_reading_delete"
 
 	profileNameMsg   = "The name is required, with at most 64 characters and no control characters."
-	profileHeightMsg = "Height must be between 50 and 280 cm."
+	profileHeightMsg = apiclient.ProfileHeightRefused
 )
 
 // profileReadingsPageSize is how many readings the page of a profile shows at once.

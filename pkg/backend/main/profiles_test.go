@@ -3,6 +3,7 @@ package mainbackend
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -639,5 +640,58 @@ func TestAReadingOfARemovedProfileCanStillBeSentBack(t *testing.T) {
 	refs, err := r.st.ListUnattributedRefs(context.Background(), r.scale)
 	if err != nil || len(refs) != 1 || len(refs[0].Candidates) != 0 || len(r.readings(kim)) != 0 {
 		t.Fatalf("%+v %v", refs, err)
+	}
+}
+
+// An owner who reads pounds and feet reads and types a profile's weight and height in them.
+func TestAProfileIsShownAndTypedInTheOwnersUnits(t *testing.T) {
+	r, alex, _, _ := home(t)
+	ctx := context.Background()
+	if err := r.st.UpdateUserUnits(ctx, alex.ID, "lb", "ft"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := frontend.NewFrontend(r.api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.Close)
+	f.DisableLimits()
+	ts := httptest.NewServer(f.Handler())
+	t.Cleanup(ts.Close)
+	owner := noRedirectClient()
+	owner.Transport = cookieTransport{&http.Cookie{Name: sessionCookie, Value: "session-of-alex-0123456789abcdef"}}
+	house := "/u/" + strconv.FormatInt(alex.ID, 10) + "/households/" + strconv.FormatInt(r.house, 10)
+	_, page := body(t, owner, ts.URL+house)
+	shows(t, page, `name="height_ft"`, `name="height_in"`)
+	form := url.Values{"name": {"Robin"}, "height_units": {"ft"}, "height_ft": {"4"}, "height_in": {"0"}}
+	shows(t, visitor(t, owner, ts.URL, house+"/profiles", form), "The profile was added.")
+	all, err := r.st.ListProfiles(ctx, r.house)
+	if err != nil || len(all) != 1 || all[0].HeightCm == nil || math.Abs(*all[0].HeightCm-121.92) > 1e-9 {
+		t.Fatal(all, err)
+	}
+	kid := all[0]
+	base := house + "/profiles/" + strconv.FormatInt(kid.ID, 10)
+	r.weigh(person{User: kid}, devNow, 25, "k")
+	_, page = body(t, owner, ts.URL+base)
+	shows(t, page, `value="4"`, `value="4|0"`, "55.1", "<small>lb</small>")
+
+	// Untouched keeps the stored number; letters and a height out of range are refused.
+	form.Set("height_shown", "4|0")
+	shows(t, visitor(t, owner, ts.URL, base, form), "The profile was saved.")
+	if u, err := r.st.GetUser(ctx, kid.ID); err != nil || math.Abs(*u.HeightCm-121.92) > 1e-9 {
+		t.Fatal(u, err)
+	}
+	form.Del("height_shown")
+	form.Set("height_ft", "x")
+	shows(t, visitor(t, owner, ts.URL, base, form), "Height is not a valid number.")
+	shows(t, visitor(t, owner, ts.URL, house+"/profiles", form), "Height is not a valid number.")
+	form.Set("height_ft", "1")
+	shows(t, visitor(t, owner, ts.URL, base, form), "Height must be between 1 ft", "and 9 ft")
+
+	// The stored height cannot be read for a profile that is gone.
+	form.Set("height_shown", "4|0")
+	gone := house + "/profiles/1234567"
+	if resp := post(t, owner, ts.URL+gone, form); resp.StatusCode != http.StatusNotFound {
+		t.Error(resp.StatusCode)
 	}
 }
