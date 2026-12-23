@@ -516,7 +516,9 @@ func TestABackupsBodyTypeIsLeftOutForAScaleWithoutTheChoice(t *testing.T) {
 
 // A body type that cannot be set does not hide the readings that were already stored.
 func TestAnImportWhoseBodyTypeFailsIsStillAuditedAndTold(t *testing.T) {
-	r, alex, sam, _ := home(t)
+	admin := newAdminRig(t)
+	r := &devRig{adminRig: admin, scale: admin.enroll("WBS05", devScaleMAC, "Bathroom").ID} // a scale with body types
+	alex, sam, _ := r.household()
 	file := bytes.ReplaceAll(yowExport(t), []byte(`"short_name":`), []byte(`"body_type":"athlete","short_name":`))
 	p, err := r.api.HouseholdImportPreview(alex.ctx, alex.ID, r.house, file)
 	if err != nil {

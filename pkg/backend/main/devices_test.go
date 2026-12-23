@@ -635,7 +635,7 @@ func TestNoticesAreMarkedReadByTheirOwnerOnly(t *testing.T) {
 	r.b.notify(context.Background(), sam.ID, r.scale, "k", "a"+strings.Repeat("é", 400))
 	r.b.notify(context.Background(), sam.ID, r.scale, "k", "two")
 	page, err := r.api.Devices(sam.ctx, sam.ID)
-	if err != nil || len(page.Notices) != 2 || page.Notices[0].Read || len(page.Notices[1].Text) != 499 {
+	if err != nil || len(page.Notices) != 2 || page.Notices[0].Read || len(page.Notices[1].Text) != maxNoticeBytes-1 {
 		t.Fatalf("page: %+v %v", page.Notices, err)
 	}
 	res, err := r.api.DeviceNoticesMarkRead(alex.ctx, alex.ID, []int64{page.Notices[0].ID})

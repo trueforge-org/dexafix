@@ -89,7 +89,7 @@ const (
 	maxDeviceKind   = 40
 	maxDeviceLabel  = 100
 	maxNoticeKind   = 40
-	maxNoticeText   = 500
+	maxNoticeText   = 600
 	maxRelayChannel = 100
 )
 

@@ -150,7 +150,10 @@ func TestTheConsentOfAnInvitationIsNeverCutOff(t *testing.T) {
 	}
 	r.invite(alex, "pat")
 	n := r.notices(pat)
-	if len(n) != 1 || !strings.HasSuffix(n[0], consentText) || !strings.Contains(n[0], "é… invited you to") || len(n[0]) > maxNoticeBytes {
+	if len(n) != 1 {
+		t.Fatalf("the invitation was not told: %q", n)
+	}
+	if !strings.HasSuffix(n[0], consentText) || !strings.Contains(n[0], "é… invited you to") || len(n[0]) > maxNoticeBytes {
 		t.Errorf("%d %q", len(n[0]), n)
 	}
 }
