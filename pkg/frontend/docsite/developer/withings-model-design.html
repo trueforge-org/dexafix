@@ -1,6 +1,6 @@
 <h1 id="withings-model-design">Withings model design</h1>
 <p>Status: the admin page and its monthly fit are implemented (see <a href="#withings-model-admin-view">Admin view</a>).
-The rest, such as reading the athlete mode and comparing users, is proposed. This note is about one
+The rest, such as comparing users, is proposed. This note is about one
 thing: <strong>how a Withings scale turns what it measures into the body-composition numbers it reports,
 and when that changes</strong>. It uses the scale's own readings and nothing else. It has nothing to do with
 DEXA scans or with correcting the scale; that is a separate topic, see
@@ -93,8 +93,7 @@ from <code>pkg/models/measuretypes.go</code>):</p>
 <p>The water values are the closest we get to the impedance, so they are the inputs of the model.
 Withings also knows the height, sex, age and athlete mode of the person. DexaFix stores the height,
 the sex and the birth date of a user (from it, the age on the day of each reading) and an
-athlete-mode flag per reading. That flag is the user's default, not what the scale used: the API does
-not say (see <a href="#athlete-mode">Athlete mode</a>).</p>
+athlete-mode flag per reading, which an import takes from <code>fm</code> (see <a href="#athlete-mode">Athlete mode</a>).</p>
 <h2 id="what-the-data-already-shows">What the data already shows</h2>
 <p>A check on one real export (933 Withings readings over four years, athlete mode off, aggregates
 only):</p>
@@ -252,25 +251,20 @@ reported as such. Measuring the residual per era against the rounding, and holdi
 built yet.</p>
 <h2 id="athlete-mode">Athlete mode</h2>
 <p>Athlete mode is a setting of the person in the Withings app that switches the fat and muscle
-formulas. It takes effect after two or three weigh-ins or 24 hours. Today every Withings import gets
-the user's default athlete mode in DexaFix, not the mode the scale used.</p>
-<p>The public API documents no field for the mode. Each measure does carry the undocumented fields <code>algo</code>
-(the version of the algorithm, see <a href="/docs/developer/withings-api-notes">Withings API notes</a>) and <code>fm</code>, the fat
-method: 4 is the athlete calculation, 3 and 131 the standard one. That reading comes from scale
-firmware and YourOwnWeigh, and applying it to the cloud API is an inference (see
-<a href="/docs/developer/withings-api-notes#fm"><code>fm</code></a>). DexaFix keeps both with each value and names the method; a user
-reads it on their <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a> page.</p>
-<p>Proposed, not built, until the inference is checked:</p>
-<ol>
-<li><strong>Experiment.</strong> A user switches athlete mode on for a week or two, then off, and imports again. It
-shows whether <code>fm</code> becomes 4 and whether the fat values move.</li>
-<li><strong>If both do,</strong> an import sets the athlete mode of a reading with <code>fm</code> 4, so that DEXA calibration
-keeps it apart, and the model fits <code>fm</code> 4 and 5 separately from 3. Readings with 3 and 131 stay
-together. Until then nothing is separated: a wrong split would leave a calibration group with a
-handful of readings, and the athlete mode of a stored reading is the user's to keep.</li>
-<li><strong>If they do not,</strong> the mode is inferred from the user's own history: the eras of the admin page
-already separate the stretches with different formulas.</li>
-</ol>
+formulas. It takes effect after two or three weigh-ins or 24 hours, says Withings.</p>
+<p>The public API documents no field for the mode, but each measure carries the undocumented <code>fm</code>, the
+fat method: 4 is athlete mode, 3 and 131 are standard, 5 is standard plus 5 points (see
+<a href="/docs/developer/withings-api-notes#fm"><code>fm</code></a>; the user confirmed that the cloud's <code>fm</code> is this code). A reading
+gets its athlete mode from it.</p>
+<p>The model fits each fat method on its own:</p>
+<ul>
+<li>a scale, algorithm version and fat method together are one set of formulas of the chain;</li>
+<li>the overall fit and the fit of each month and era use the readings of one fat method only, the one
+with most readings there; the overall fits of the other methods are listed beside the overall one;</li>
+<li>a month in which the method with most readings changes starts an era, like a change of version.</li>
+</ul>
+<p>Readings without a known <code>fm</code> count as standard. Around a change of mode, values may still be
+calculated the old way (see <a href="/docs/developer/withings-api-notes#fm">the lag</a>); they are not moved.</p>
 <h2 id="withings-model-admin-view">Admin view</h2>
 <p>The <strong>Withings model</strong> page of the <a href="/docs/admin/the-admin-page#withings-model-page">Admin page</a>
 shows the result, one user at a time.</p>
@@ -319,7 +313,7 @@ than a pooled one would be. That is the price of not pooling.</li>
 <ol>
 <li>Merge eras whose coefficients agree again.</li>
 <li>Validate: the residual per era against the rounding, and months held out.</li>
-<li>The athlete-mode experiment, then reading or inferring the mode.</li>
+<li>Measuring how long a change of athlete mode takes to reach the values.</li>
 <li>Compare the fitted constants between users, without pooling their readings.</li>
 <li>Separate models per scale model of one user.</li>
 </ol>

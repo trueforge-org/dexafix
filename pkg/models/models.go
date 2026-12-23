@@ -293,7 +293,10 @@ type ScaleReading struct {
 	Source           string    `json:"source"`
 	Method           string    `json:"method"`
 	AthleteMode      bool      `json:"athlete_mode"`
-	ExternalID       *string   `json:"external_id,omitempty"`
+	// AthleteSet says that a person gave AthleteMode, so that the fat method of an import does not
+	// replace it (ApplyFatMethod).
+	AthleteSet bool    `json:"athlete_set,omitempty"`
+	ExternalID *string `json:"external_id,omitempty"`
 	// Device and Meta say which device produced an imported reading and with which version of its
 	// algorithm (the metadata of its weight value); both are empty for a reading typed in.
 	Device *DeviceRef `json:"device,omitempty"`

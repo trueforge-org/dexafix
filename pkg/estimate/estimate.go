@@ -3,7 +3,7 @@
 //
 // Per field, the estimate is built in these steps:
 //
-//  1. Per day and per group (measurement method + athlete mode) the first reading at or after
+//  1. Per day and per group (measurement method + athlete mode, and fat method 5 apart) the first reading at or after
 //     MorningHour (04:00) is used, not the average of the day: food, drink and exercise move the
 //     impedance, so the morning's readings speak about the same conditions as each other and as a
 //     scan (a scan with a time is compared with the reading nearest to it instead, within PairWindow,
@@ -162,6 +162,7 @@ type Value struct {
 	// Method and AthleteMode name the reading group the value is based on (empty for DEXA).
 	Method      string `json:"method,omitempty"`
 	AthleteMode bool   `json:"athlete_mode,omitempty"`
+	FatPlus5    bool   `json:"fat_plus5,omitempty"`
 	// Corrected is set only on a fat-free mass the smoother estimated from scans. Values calculated
 	// from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
@@ -187,6 +188,7 @@ type Calibration struct {
 	Date        time.Time          `json:"date"`
 	Method      string             `json:"method"`
 	AthleteMode bool               `json:"athlete_mode"`
+	FatPlus5    bool               `json:"fat_plus5,omitempty"`
 	Factors     map[string]float64 `json:"factors"`
 	// Offsets is deprecated: calibrations used to be an offset on body fat %. It is always empty
 	// and only kept so that clients reading it keep working.
@@ -292,10 +294,24 @@ func dexaGet(d *models.DexaScan, key string) *float64 {
 	return nil
 }
 
-// group is a measurement method combined with athlete mode.
+// group is a measurement method combined with athlete mode and, for a scale that adds 5 points to
+// the body fat (fat method 5), that method.
 type group struct {
 	method  string
 	athlete bool
+	plus5   bool
+}
+
+func groupOf(r models.ScaleReading) group {
+	return group{r.Method, r.AthleteMode, r.StandardPlus5()}
+}
+
+// before orders the groups of one method: normal before athlete, and standard before plus 5.
+func (g group) before(o group) bool {
+	if g.athlete != o.athlete {
+		return o.athlete
+	}
+	return !g.plus5 && o.plus5
 }
 
 // ranker orders groups by accuracy.
@@ -332,7 +348,7 @@ func (r ranker) better(a, b group) bool {
 	if a.athlete != b.athlete {
 		return a.athlete == r.athleteDefault
 	}
-	return false
+	return !a.plus5 && b.plus5
 }
 
 // MorningHour is the hour (local time) from which a reading counts as the morning's. Food, drink
@@ -408,7 +424,7 @@ func daily(readings []models.ScaleReading, measurements []models.Measurement, lo
 	for i := range readings {
 		r := &readings[i]
 		d := localDay(r.MeasuredAt, loc)
-		g := group{r.Method, r.AthleteMode}
+		g := groupOf(*r)
 		if g.method == "" {
 			g.method = models.MethodScale
 		}
@@ -651,7 +667,7 @@ func nearestReading(readings []models.ScaleReading, g group, at time.Time, dayWe
 	found := false
 	for i := range readings {
 		r := &readings[i]
-		rg := group{r.Method, r.AthleteMode}
+		rg := groupOf(*r)
 		if rg.method == "" {
 			rg.method = models.MethodScale
 		}
@@ -912,7 +928,7 @@ func calculatedValue(source Value, value float64) Value {
 	// The number is calculated from source, so its origin, group and raw reading are source's too:
 	// an own reading of the same field (a scale's fat mass) would otherwise be shown next to a
 	// value it did not produce.
-	v := Value{Origin: source.Origin, Method: source.Method, AthleteMode: source.AthleteMode}
+	v := Value{Origin: source.Origin, Method: source.Method, AthleteMode: source.AthleteMode, FatPlus5: source.FatPlus5}
 	if v.Origin == OriginDexa {
 		v.Origin = OriginMeasured // calculated, not a value of the scan itself
 	}
@@ -1022,7 +1038,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	var cals []Calibration
 	for id, factor := range calFactors {
 		cals = append(cals, Calibration{
-			Date: id.date, Method: id.grp.method, AthleteMode: id.grp.athlete,
+			Date: id.date, Method: id.grp.method, AthleteMode: id.grp.athlete, FatPlus5: id.grp.plus5,
 			Factors: map[string]float64{ffmKey: factor}, Offsets: map[string]float64{},
 		})
 	}
@@ -1034,7 +1050,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		if a.Method != b.Method {
 			return a.Method < b.Method
 		}
-		return !a.AthleteMode && b.AthleteMode
+		return group{a.Method, a.AthleteMode, a.FatPlus5}.before(group{b.Method, b.AthleteMode, b.FatPlus5})
 	})
 
 	all := map[string]*series{}
@@ -1083,7 +1099,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			if !ok {
 				continue
 			}
-			v := Value{V: sd.smooth, Origin: sd.origin, Method: sd.grp.method, AthleteMode: sd.grp.athlete}
+			v := Value{V: sd.smooth, Origin: sd.origin, Method: sd.grp.method, AthleteMode: sd.grp.athlete, FatPlus5: sd.grp.plus5}
 			if sd.origin == OriginMeasured {
 				raw := sd.raw
 				v.Raw = &raw

@@ -53,6 +53,7 @@ type WithingsRule struct {
 type WithingsCombination struct {
 	Device   string         `json:"device,omitempty"`
 	Algo     string         `json:"algo,omitempty"`
+	Mode     string         `json:"mode,omitempty"` // as WithingsVariant.Mode
 	Readings int            `json:"readings"`
 	First    string         `json:"first"` // the day of the first reading, 2026-01-25
 	Last     string         `json:"last"`
@@ -315,7 +316,7 @@ func fitRule(rows []*WithingsPoint, sp fitSpec) (WithingsRule, *WithingsFit, boo
 }
 
 // variantKey names the combination of scale and algorithm version of a reading.
-func variantKey(p *WithingsPoint) string { return p.Device + "|" + p.Algo }
+func variantKey(p *WithingsPoint) string { return p.Device + "|" + p.Algo + "|" + p.Mode() }
 
 // buildChain measures the chain for every scale and algorithm version among the points. It also
 // returns the fitted lines by combination and step id, for the monthly residuals.
@@ -341,7 +342,7 @@ func buildChain(points []WithingsPoint) ([]WithingsCombination, map[string]map[s
 	for _, k := range keys {
 		rows := groups[k]
 		c := WithingsCombination{
-			Device: rows[0].Device, Algo: rows[0].Algo, Readings: len(rows),
+			Device: rows[0].Device, Algo: rows[0].Algo, Mode: rows[0].Mode(), Readings: len(rows),
 			First: rows[0].At.UTC().Format("2006-01-02"), Last: rows[len(rows)-1].At.UTC().Format("2006-01-02"),
 			Rules: []WithingsRule{},
 		}

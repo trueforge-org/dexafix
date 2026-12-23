@@ -156,6 +156,7 @@ func wmComboText(c estimate.WithingsCombination) wmCombo {
 	if name == "" {
 		name = "Scale and version unknown"
 	}
+	name += wmModeText(c.Mode)
 	out := wmCombo{Title: name + " · " + strconv.Itoa(c.Readings) + " readings · " + c.First + " to " + c.Last}
 	for _, r := range c.Rules {
 		out.Rules = append(out.Rules, wmRuleText(r))
@@ -194,6 +195,14 @@ func wmColumns() []string {
 	return cols
 }
 
+// wmModeText names a fat method that is not the standard one, after the scale and version.
+func wmModeText(mode string) string {
+	if mode == "" {
+		return ""
+	}
+	return ", " + fatMethodName(models.FatMethod(mode))
+}
+
 // wmVariantText lists the scales and algorithm versions of a month with their readings, and the
 // values of the fm flag: "Body Scan 13.3.1.0 (12), Body Scan 13.3.0.0 (3); fm 131 standard (14), 4 athlete (1)".
 func wmVariantText(vs []estimate.WithingsVariant, fm map[string]int) string {
@@ -203,7 +212,7 @@ func wmVariantText(vs []estimate.WithingsVariant, fm map[string]int) string {
 		if name == "" {
 			name = "unknown"
 		}
-		parts = append(parts, name+" ("+strconv.Itoa(v.N)+")")
+		parts = append(parts, name+wmModeText(v.Mode)+" ("+strconv.Itoa(v.N)+")")
 	}
 	text := strings.Join(parts, ", ")
 	if len(fm) > 0 {
@@ -264,7 +273,18 @@ func wmOverallText(m estimate.WithingsModel) string {
 	for i := 1; i < len(m.Overall.Terms); i++ {
 		parts = append(parts, wmNum(m.Overall.Coef[i], 4)+" × "+m.Overall.Terms[i])
 	}
-	return strings.Join(parts, " + ") + " (residual SD " + wmNum(m.Overall.ResidualSD, 3) + " kg, " + strconv.Itoa(m.Overall.N) + " readings)"
+	text := strings.Join(parts, " + ") + " (residual SD " + wmNum(m.Overall.ResidualSD, 3) + " kg, " + strconv.Itoa(m.Overall.N) + " readings)"
+	for _, o := range m.Modes {
+		name := "standard"
+		if o.Mode != "" {
+			name = fatMethodName(models.FatMethod(o.Mode))
+		}
+		text += "; " + strconv.Itoa(o.Readings) + " readings of the " + name + " fat method are fitted apart"
+		if o.Fit != nil {
+			text += " (residual SD " + wmNum(o.Fit.ResidualSD, 3) + " kg)"
+		}
+	}
+	return text
 }
 
 func wmModelTable(m estimate.WithingsModel) wmTable {

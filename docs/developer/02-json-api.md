@@ -72,7 +72,9 @@ with a 400; before that the name is still accepted, as it always was.
 Readings also take `method` (`scale` by default, or `hydrostatic`, `bodpod`,
 `caliper`, `tape`, `visual-ai`, `manual-entry`) and `athlete_mode`. When `athlete_mode` is left
 out, the user's default applies. A re-import never changes the method or athlete
-mode of a stored reading. In `method_ranking`, methods you leave out follow in
+mode column of a stored reading. For a `withings` or `yow` reading with a known
+`meta.fm`, the `athlete_mode` returned follows it (4 is athlete mode, 3 and 5 are
+not), unless a person gave the mode: then `athlete_set` is true. In `method_ranking`, methods you leave out follow in
 the default order.
 
 ```bash
@@ -111,7 +113,7 @@ three things besides the values (they are missing only for a user with no readin
   weight, bone mass and the other values of the scan are the scan's own and have no `scan`.
 - **`smoother`** beside `days` and `calibrations`: `iterations` (fitting rounds), `scans` (scans that were
   observations), `share_drift`, `bias_drift` and `dexa_noise` (standard deviations, as a fat-free share: 0.01 is one
-  point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `readings`, `noise`, and `bias` and
+  point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `fat_plus5` (only on the group of fat method 5), `readings`, `noise`, and `bias` and
   `bias_sd` on the last day. A scale that reads body fat 2.7 points too low has a `bias` of +0.027. With the administrator's [Forbes prior](11-kalman-smoother.md#kalman-forbes) on, `forbes_strength` (0 to 1) is how much weight the rule got for this user, fitted on their own data; it is absent otherwise. The `calibrations`
   are returned for information only: nothing is multiplied by them.
 

@@ -25,8 +25,8 @@ observed is in [Withings API notes](09-withings-api-notes.md).
 - **The update of the Body Scan algorithm from 13.3.0.0 to 13.3.1.0 left no clear mark** on FFM and
   bone, and a small one on BMR.
 - The `fm` field changes in long runs, not at random. It selects a body-fat calculation (see
-  [the API notes](09-withings-api-notes.md#fm)); it is not the fat mass. The export does not show
-  whether the cloud's values follow it: it has almost only 3 and 131, which are the same calculation.
+  [the API notes](09-withings-api-notes.md#fm)); it is not the fat mass. The export has almost only 3
+  and 131, which are the same calculation, so these findings are about the standard formulas.
 
 ## What the values mean
 

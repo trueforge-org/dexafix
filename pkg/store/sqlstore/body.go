@@ -80,14 +80,17 @@ func (s *BodyStore) scaleModel(r *scaleRow) (models.ScaleReading, error) {
 		return models.ScaleReading{}, err
 	}
 	v := r.Vals
-	return models.ScaleReading{
+	out := models.ScaleReading{
 		ID: r.ID, UserID: r.UserID, MeasuredAt: r.MeasuredAt.UTC(),
 		WeightKg: v.WeightKg, FatRatioPct: v.FatRatioPct, FatMassKg: v.FatMassKg, FatFreeMassKg: v.FatFreeMassKg,
 		MuscleMassKg: v.MuscleMassKg, HydrationKg: v.HydrationKg, BoneMassKg: v.BoneMassKg, VisceralFatIndex: v.VisceralFatIndex,
 		Device: v.Device, Meta: v.Meta, Fasted: v.Fasted, LoadedLastDay: v.LoadedLastDay, Phase: v.Phase,
 		Source: r.Source, Method: r.Method, AthleteMode: r.AthleteMode, ExternalID: r.ExternalID,
-		Notes: v.Notes, CreatedAt: r.CreatedAt,
-	}, nil
+		AthleteSet: v.AthleteSet, Notes: v.Notes, CreatedAt: r.CreatedAt,
+	}
+	// Worked out on every read, so that readings stored before this follow their fat method too.
+	out.ApplyFatMethod()
+	return out, nil
 }
 
 func (s *BodyStore) dexaModel(r *dexaRow) (models.DexaScan, error) {
@@ -256,6 +259,7 @@ func (s *BodyStore) UpsertScaleReadingsOnDevice(ctx context.Context, userID int6
 		if !models.ValidMethod(r.Method) {
 			return 0, fmt.Errorf("%w: unknown method %q", store.ErrInvalid, r.Method)
 		}
+		r.ApplyFatMethod()
 		rows = append(rows, scaleRow{
 			UserID: userID, MeasuredAt: r.MeasuredAt.UTC(),
 			Source: r.Source, Method: r.Method, AthleteMode: r.AthleteMode, ExternalID: r.ExternalID,
@@ -264,6 +268,7 @@ func (s *BodyStore) UpsertScaleReadingsOnDevice(ctx context.Context, userID int6
 				WeightKg: r.WeightKg, FatRatioPct: r.FatRatioPct, FatMassKg: r.FatMassKg, FatFreeMassKg: r.FatFreeMassKg,
 				MuscleMassKg: r.MuscleMassKg, HydrationKg: r.HydrationKg, BoneMassKg: r.BoneMassKg, VisceralFatIndex: r.VisceralFatIndex,
 				Device: r.Device, Meta: r.Meta, Fasted: r.Fasted, LoadedLastDay: r.LoadedLastDay, Phase: r.Phase, Notes: r.Notes,
+				AthleteSet: r.AthleteSet,
 			},
 		})
 	}
@@ -305,11 +310,12 @@ func (s *BodyStore) UpsertScaleReadingsOnDevice(ctx context.Context, userID int6
 // keepNotes gives a re-delivered reading that carries no notes (every Withings import) the note the
 // user added in the app, which would otherwise be wiped. The notes are inside the encrypted
 // document, so this reads the existing rows instead of leaving a column out of the update. A
-// delivery that does carry notes replaces them.
+// delivery that does carry notes replaces them. It also keeps AthleteSet of the stored reading: it
+// describes the athlete mode column, which an update leaves as it is.
 func (s *BodyStore) keepNotes(ctx context.Context, tx bun.Tx, userID int64, rows []scaleRow) error {
 	bySource := map[string][]string{}
 	for _, r := range rows {
-		if r.ExternalID != nil && r.Vals.Notes == "" {
+		if r.ExternalID != nil {
 			bySource[r.Source] = append(bySource[r.Source], *r.ExternalID)
 		}
 	}
@@ -317,7 +323,7 @@ func (s *BodyStore) keepNotes(ctx context.Context, tx bun.Tx, userID int64, rows
 		return nil
 	}
 	type key struct{ source, id string }
-	notes := map[key]string{}
+	notes, set := map[key]string{}, map[key]bool{} // set has an entry for every stored reading
 	for source, ids := range bySource {
 		for start := 0; start < len(ids); start += upsertChunk {
 			var existing []scaleRow
@@ -329,15 +335,23 @@ func (s *BodyStore) keepNotes(ctx context.Context, tx bun.Tx, userID int64, rows
 				if err := s.openScale(&existing[i]); err != nil {
 					return err
 				}
-				if n := existing[i].Vals.Notes; n != "" && existing[i].ExternalID != nil {
-					notes[key{source, *existing[i].ExternalID}] = n
+				if id := existing[i].ExternalID; id != nil {
+					notes[key{source, *id}], set[key{source, *id}] = existing[i].Vals.Notes, existing[i].Vals.AthleteSet
 				}
 			}
 		}
 	}
 	for i := range rows {
-		if r := &rows[i]; r.ExternalID != nil && r.Vals.Notes == "" {
-			r.Vals.Notes = notes[key{r.Source, *r.ExternalID}]
+		r := &rows[i]
+		if r.ExternalID == nil {
+			continue
+		}
+		k := key{r.Source, *r.ExternalID}
+		if r.Vals.Notes == "" {
+			r.Vals.Notes = notes[k]
+		}
+		if was, stored := set[k]; stored {
+			r.Vals.AthleteSet = was
 		}
 	}
 	return nil

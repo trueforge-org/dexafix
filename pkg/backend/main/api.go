@@ -338,7 +338,7 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 				badRequest(w, fmt.Sprintf("item %d: %s", i, err))
 				return
 			}
-			batch[i].AthleteMode = u.AthleteDefault
+			batch[i].AthleteMode, batch[i].AthleteSet = u.AthleteDefault, in[i].AthleteMode != nil
 			if in[i].AthleteMode != nil {
 				batch[i].AthleteMode = *in[i].AthleteMode
 			}

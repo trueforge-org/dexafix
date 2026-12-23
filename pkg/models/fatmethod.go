@@ -6,8 +6,8 @@ import "encoding/json"
 // each value and as a scale takes it for each person in its roster. The low seven bits choose the
 // calculation; the top bit changes nothing (131 is 3). The names come from reading the WS-50 stock
 // firmware (YOW pull request 70); YourOwnWeigh uses 3 and 4 as the standard and athlete body type.
-// Only 3 is confirmed on hardware, and that the cloud API's "fm" is this same code is inferred (see
-// docs/developer/09-withings-api-notes.md).
+// On a scale only 3 is confirmed on hardware; that the cloud API's "fm" is this same code was
+// confirmed by the user of DexaFix (see docs/developer/09-withings-api-notes.md).
 type FatMethod string
 
 const (
@@ -45,6 +45,28 @@ func (m ValueMeta) FatMethod() FatMethod {
 		return ""
 	}
 	return FatMethodOf(*m.FM)
+}
+
+// ApplyFatMethod sets the athlete mode of an imported reading from its fat method: athlete is
+// athlete mode, the standard methods (also with 5 points added) are not. A reading a person gave an
+// athlete mode (AthleteSet), one they typed in or posted under another source, and one without a
+// known method keep what they have.
+func (r *ScaleReading) ApplyFatMethod() {
+	if r.AthleteSet || !WithingsFamily(r.Source) || r.Meta == nil {
+		return
+	}
+	switch r.Meta.FatMethod() {
+	case FatMethodAthlete:
+		r.AthleteMode = true
+	case FatMethodStandard, FatMethodStandardPlus5:
+		r.AthleteMode = false
+	}
+}
+
+// StandardPlus5 says that the scale added 5 points to the body fat of an imported reading, which the
+// estimates keep apart from the standard method.
+func (r ScaleReading) StandardPlus5() bool {
+	return WithingsFamily(r.Source) && r.Meta != nil && r.Meta.FatMethod() == FatMethodStandardPlus5
 }
 
 // derivedField takes a member that MarshalJSON writes from another one: it is read and dropped, so

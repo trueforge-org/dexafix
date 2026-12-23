@@ -3,8 +3,9 @@
 ## Withings {#withings}
 
 Each user links their own Withings account. Body composition values are stored
-as scale readings with the source `withings` and the athlete-mode default from
-Settings. Every other value Withings measures is stored as a
+as scale readings with the source `withings`, in the athlete mode Withings
+selected for them (see [Athlete mode](03-estimates.md#athlete-mode)), else your
+default. Every other value Withings measures is stored as a
 [measurement](06-scans-and-readings.md#measurements). An administrator sets Withings up first: see
 [Withings application](../admin/09-the-admin-page.md#withings-app) and
 [Withings workers and automatic imports](../admin/09-the-admin-page.md#withings-workers).

@@ -163,6 +163,8 @@ type scaleValues struct {
 	LoadedLastDay *bool  `json:"loaded_last_day,omitempty"`
 	Phase         string `json:"phase,omitempty"`
 	Notes         string `json:"notes,omitempty"`
+	// AthleteSet: a person gave the row's athlete mode (see models.ScaleReading).
+	AthleteSet bool `json:"athlete_set,omitempty"`
 }
 
 // measurementRow is one measure group of a source, laid out like scaleRow.

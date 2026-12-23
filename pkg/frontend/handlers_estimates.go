@@ -117,7 +117,7 @@ func smootherLines(sm *estimate.SmootherFit, weight *float64, w units.Weight) []
 			noise = fmt.Sprintf(" (%.1f %s)", w.FromKg(g.Noise**weight), unit)
 		}
 		lines = append(lines, fmt.Sprintf("%s reads the fat-free share of the weight %.1f ± %.1f points %s than DEXA%s, and one reading varies by about %.1f points%s from day to day.",
-			groupLabel(g.Method, g.AthleteMode), points, spread, dir, in, g.Noise*100, noise))
+			groupLabel(g.Method, g.AthleteMode, g.FatPlus5), points, spread, dir, in, g.Noise*100, noise))
 	}
 	return lines
 }
@@ -174,7 +174,7 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 			text := cellText(f.Key, weights)
 			c := estCell{Text: text.write(v.V), Title: string(v.Origin)}
 			if v.Method != "" {
-				c.Title += " · " + groupLabel(v.Method, v.AthleteMode)
+				c.Title += " · " + groupLabel(v.Method, v.AthleteMode, v.FatPlus5)
 			}
 			if v.Raw != nil {
 				c.Title += " · raw " + text.write(*v.Raw)
@@ -202,7 +202,7 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 	var cals []calRow
 	for i := len(res.Calibrations) - 1; i >= 0; i-- {
 		c := res.Calibrations[i]
-		cr := calRow{Date: c.Date.Format(dateLayout), Group: groupLabel(c.Method, c.AthleteMode)}
+		cr := calRow{Date: c.Date.Format(dateLayout), Group: groupLabel(c.Method, c.AthleteMode, c.FatPlus5)}
 		for _, f := range estimate.Fields {
 			if factor, ok := c.Factors[f.Key]; ok {
 				cr.Items = append(cr.Items, fmt.Sprintf("%s ×%.3f", f.Label, factor))
@@ -232,10 +232,13 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 }
 
 // groupLabel names a reading group, e.g. "Smart scale (Withings, manual), athlete".
-func groupLabel(method string, athlete bool) string {
+func groupLabel(method string, athlete, plus5 bool) string {
 	l := methodLabel(method)
 	if athlete {
 		l += ", athlete"
+	}
+	if plus5 {
+		l += ", standard +5 fat method"
 	}
 	return l
 }

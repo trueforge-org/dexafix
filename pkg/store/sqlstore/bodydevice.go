@@ -233,6 +233,7 @@ func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id i
 					WeightKg: r.WeightKg, FatRatioPct: r.FatRatioPct, FatMassKg: r.FatMassKg, FatFreeMassKg: r.FatFreeMassKg,
 					MuscleMassKg: r.MuscleMassKg, HydrationKg: r.HydrationKg, BoneMassKg: r.BoneMassKg, VisceralFatIndex: r.VisceralFatIndex,
 					Device: r.Device, Meta: r.Meta, Fasted: r.Fasted, LoadedLastDay: r.LoadedLastDay, Phase: r.Phase, Notes: r.Notes,
+					AthleteSet: r.AthleteSet,
 				},
 			}
 			must.Do(s.sealScale(&sr)) // the document came from JSON: it encodes again

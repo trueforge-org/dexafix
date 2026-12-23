@@ -74,9 +74,11 @@ closest thing to an input. Fat-free mass (5), fat mass (8), fat % (6), muscle (7
 (226, 227) are all calculated by Withings; they carry no new measurement. The codes and keys are in
 `pkg/models/measuretypes.go`. Athlete mode, a setting of the person, changes Withings' fat and muscle
 formulas. The undocumented `fm` of a value is the fat method selected for the person (3/131 standard,
-4 athlete; `models.FatMethodOf`, written as `fat_method`); that the cloud API's `fm` is this code is
-inferred from scale firmware and YOW, not proven, so nothing is separated by it yet. It is not the
-`athlete_mode` flag of a reading, nor the login reply's `ind.fm` (a device feature mask).
+4 athlete, 5 standard plus 5; `models.FatMethodOf`, written as `fat_method`; the user confirmed this
+for the cloud API). An imported reading's `athlete_mode` follows it (`ApplyFatMethod`, on every read
+and write) unless a person gave it (`athlete_set`); the estimates and the Withings model keep 4 and 5
+apart from 3. A change of mode reaches the values late, by an unknown time: assume no delay. It is not
+the login reply's `ind.fm` (a device feature mask).
 
 **Where the values live.** A reading's scale fields are a `models.ScaleReading`; every value a
 Withings group returns is a `models.Measurement`: `Values` by key, the metadata of each value in

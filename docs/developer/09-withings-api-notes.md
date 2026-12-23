@@ -138,6 +138,16 @@ with each value and names it (`models.FatMethodOf`, `fat_method` beside `fm` in 
 
 The top bit changes nothing: 131 is 3.
 
+**What DexaFix does with it.** The athlete mode of an imported reading (`withings` and `yow`) follows
+`fm`: 4 is athlete mode, 3 and 5 are not; 0, an unknown number or no `fm` leave your default. A mode a
+person gave (`athlete_set`) is never replaced. It is worked out when a reading is read as well as when
+it is stored, so readings stored before follow it too, without a migration. The estimates and the
+[Withings model](07-withings-model-design.md#athlete-mode) keep 4 and 5 apart from 3.
+
+**The lag.** A change of athlete mode takes time to reach the values, so readings around a change can
+carry the new `fm` while their values were still calculated the old way. DexaFix takes `fm` as it is
+and assumes no delay, because nothing shows how long it is. Such readings count in the new group.
+
 **Where this comes from, and how sure it is.**
 
 - The table is a reading of the **WS-50 stock firmware** (v1721) by a YourOwnWeigh contributor
@@ -146,10 +156,10 @@ The top bit changes nothing: 131 is 3.
 - YourOwnWeigh ([`server/ts/body_type.ts`](https://github.com/TomAnthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/body_type.ts))
   offers 3 and 4 as the body types "Standard" and "Athlete" of a person on a Body+ or Body Cardio, and
   reads a roster copied from Withings with `fm` 4 as an athlete. So this is the athlete mode.
-- That the **cloud API's** `fm` is this same code is **our inference**: the name is the same, the
-  values seen are 0, 3, 4 and 131, and in the export every reading with `fm` 0 was a weight without
-  body composition. It is not proven: the few readings with `fm` 4 (one day on a Body+) had body fat
-  values that did not visibly differ from the days around them.
+- That the **cloud API's** `fm` is this same code is **confirmed by the user of DexaFix** (2026-12-23).
+  The name and the values (0, 3, 4, 131) agree, and in the export every reading with `fm` 0 was a
+  weight without body composition. The few readings with `fm` 4 (one day on a Body+) had body fat
+  values like the days around them, which the user explains by the setting taking time to be applied.
 - It is the *selected* method, not proof of a formula. Blood pressure and heart rate values carry it
   too, and a Body Scan (WBS13) does not choose its own calculation by `fm`
   ([YOW's notes](https://github.com/TomAnthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/firmware/wbs13/v1311/BODY_COMPOSITION.md)).
@@ -270,7 +280,7 @@ model of device. Nothing links to it, and it names no user.
 
 ## Open questions
 
-- Whether a cloud `fm` of 4 means the values were calculated with the athlete formula.
+- How long after a change of athlete mode the values follow the new formula. Nothing we have shows it.
 - Whether `attrib` 8 means "vascular sub-measurement" or something else.
 - What position 7 means on whole-body values.
 - Why `getmeas` does not return type 229 for this account, and whether it appears when asked for by
