@@ -45,15 +45,18 @@ var ErrTransferring = errors.New("The server is moving a firmware image; wait un
 
 // FirmwarePlan is what the firmware store wants for a firmware.generate.
 type FirmwarePlan struct {
-	Pin   yowprofile.Image // the patched image pinned for the model
-	Image []byte           // that image when it is stored, else nil
+	Pin    yowprofile.Image // the patched image pinned for the model
+	Stored bool             // that image is in the store
 }
 
 // Firmware is the firmware store as the broker uses it. model is YOW's key of a model.
 type Firmware interface {
 	// Plan is asked at every firmware.generate; false leaves it to the bridge (the store is off, or
-	// there is no pin for the model).
-	Plan(ctx context.Context, model string) (FirmwarePlan, bool)
+	// there is no pin for the model). It is asked on the path of the bridge's messages, so it reads
+	// no image.
+	Plan(ctx context.Context, actor Actor, model string) (FirmwarePlan, bool)
+	// Load reads the stored image that Plan told of.
+	Load(ctx context.Context, model string) ([]byte, error)
 	// Save keeps an image read from a bridge. Its size and hash are the pinned ones.
 	Save(ctx context.Context, actor Actor, model string, image []byte) error
 	// Sent records that a stored image went to a bridge.
@@ -62,9 +65,10 @@ type Firmware interface {
 
 // saveWanted is kept with a forwarded firmware.generate whose image is not stored yet.
 type saveWanted struct {
-	actor Actor
-	model string
-	pin   yowprofile.Image
+	actor   Actor
+	model   string
+	pin     yowprofile.Image
+	command bridgeproto.Command // as it came, so that a repeat of it is known while the copy is read
 }
 
 // transfer is the one image that moves to or from the bridge of a line.
@@ -203,10 +207,17 @@ func (b *Broker) toPanelError(t *transfer, code, message string, retryable bool)
 }
 
 // sendImage gives the bridge the stored image and answers the panel as firmware.generate would. When
-// the bridge does not take it, the command goes to the bridge as it came.
-func (b *Broker) sendImage(t *transfer, actor Actor, model string, plan FirmwarePlan) {
-	b.progress(t, bridgeproto.KindAccepted, stageSending, 0, len(plan.Image))
-	artifact, err := b.upload(t, model, plan)
+// the image cannot be read or the bridge does not take it, the command goes to the bridge as it came.
+func (b *Broker) sendImage(t *transfer, want saveWanted) {
+	b.progress(t, bridgeproto.KindAccepted, stageSending, 0, want.pin.Size)
+	image, err := b.cfg.Firmware.Load(t.ctx, want.model)
+	var save *saveWanted
+	var artifact json.RawMessage
+	if err != nil {
+		save = &want // what the bridge makes replaces it
+	} else {
+		artifact, err = b.upload(t, want.model, want.pin, image)
+	}
 	b.mu.Lock()
 	canceled := t.canceled
 	b.mu.Unlock()
@@ -214,42 +225,63 @@ func (b *Broker) sendImage(t *transfer, actor Actor, model string, plan Firmware
 	case b.ctx.Err() != nil: // the server stops
 	case canceled:
 		b.endTransfer(t)
-		b.toPanelError(t, "CANCELLED", "The operation was cancelled.", true)
+		b.cancelled(t)
 	case t.h.gone.Load() || t.h.ctx.Err() != nil:
 		b.endTransfer(t)
-		b.toPanelError(t, "BRIDGE_DISCONNECTED", "The bridge was disconnected while the image was sent; try again.", true)
+		b.disconnected(t)
 	case err != nil:
 		log.Warn().Err(err).Msg("could not send the stored image; the bridge makes it itself")
-		b.handOver(t)
+		b.handOver(t, save)
 	default:
-		b.cfg.Firmware.Sent(b.ctx, actor, model, plan.Pin)
+		b.cfg.Firmware.Sent(b.ctx, want.actor, want.model, want.pin)
 		b.endTransfer(t)
 		b.toPanel(t, bridgeproto.BrowserEvent{Kind: bridgeproto.KindResult, Result: artifact})
 	}
 }
 
-// handOver sends the panel's command to the bridge after all.
-func (b *Broker) handOver(t *transfer) {
+func (b *Broker) cancelled(t *transfer) {
+	b.toPanelError(t, "CANCELLED", "The operation was cancelled.", true)
+}
+
+func (b *Broker) disconnected(t *transfer) {
+	b.toPanelError(t, "BRIDGE_DISCONNECTED", "The bridge was disconnected while the image was sent; try again.", true)
+}
+
+// handOver sends the panel's command to the bridge after all, unless the person stopped it or the
+// bridge was replaced in the meantime: both are looked at in the step that sends it.
+func (b *Broker) handOver(t *transfer, save *saveWanted) {
 	l, c := t.h.line, t.command
+	var err error
 	b.mu.Lock()
-	if l.transfer == t {
+	current, canceled := l.transfer == t, t.canceled
+	if current {
 		l.transfer = nil
-	}
-	err := t.h.write(c.Encode())
-	if err == nil {
-		l.pending[c.ID] = pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, operation: c.OperationID, at: time.Now(), conn: t.h}
+		if !canceled {
+			if err = t.h.write(c.Encode()); err == nil {
+				l.pending[c.ID] = pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, operation: c.OperationID,
+					at: time.Now(), conn: t.h, save: save}
+			}
+		}
 	}
 	b.mu.Unlock()
-	if err != nil {
+	switch {
+	case canceled:
+		if current {
+			b.announce(l, b.listening(l))
+		}
+		b.cancelled(t)
+	case !current:
+		b.disconnected(t)
+	case err != nil:
 		b.toPanelError(t, "refused", err.Error(), true)
 	}
 }
 
 // upload is artifact.begin, the chunks and artifact.finish; it returns what the panel may see of the
 // artifact.
-func (b *Broker) upload(t *transfer, model string, plan FirmwarePlan) (json.RawMessage, error) {
-	e, err := b.ask(t, bridgeproto.CmdArtifactBegin, map[string]any{"model": model, "size": plan.Pin.Size, "sha256": plan.Pin.SHA256,
-		"filename": fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), plan.Pin.Version)})
+func (b *Broker) upload(t *transfer, model string, pin yowprofile.Image, image []byte) (json.RawMessage, error) {
+	e, err := b.ask(t, bridgeproto.CmdArtifactBegin, map[string]any{"model": model, "size": pin.Size, "sha256": pin.SHA256,
+		"filename": fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), pin.Version)})
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +291,8 @@ func (b *Broker) upload(t *transfer, model string, plan FirmwarePlan) (json.RawM
 	if json.Unmarshal(e.RawResult(), &begun) != nil || begun.TransferID == "" {
 		return nil, errors.New("the bridge began no transfer")
 	}
-	for offset := 0; offset < len(plan.Image); {
-		part := plan.Image[offset:min(offset+chunkBytes, len(plan.Image))]
+	for offset := 0; offset < len(image); {
+		part := image[offset:min(offset+chunkBytes, len(image))]
 		e, err := b.ask(t, bridgeproto.CmdArtifactChunk, map[string]any{"transferId": begun.TransferID, "offset": offset,
 			"dataBase64": base64.StdEncoding.EncodeToString(part)})
 		if err != nil {
@@ -273,7 +305,7 @@ func (b *Broker) upload(t *transfer, model string, plan FirmwarePlan) (json.RawM
 		if json.Unmarshal(e.RawResult(), &got) != nil || got.NextOffset != offset {
 			return nil, errors.New("the bridge lost its place in the transfer")
 		}
-		b.progress(t, bridgeproto.KindProgress, stageSending, offset, len(plan.Image))
+		b.progress(t, bridgeproto.KindProgress, stageSending, offset, len(image))
 	}
 	e, err = b.ask(t, bridgeproto.CmdArtifactFinish, map[string]any{"transferId": begun.TransferID})
 	if err != nil {
@@ -283,7 +315,7 @@ func (b *Broker) upload(t *transfer, model string, plan FirmwarePlan) (json.RawM
 		ArtifactID string `json:"artifactId"`
 		SHA256     string `json:"sha256"`
 	}
-	if json.Unmarshal(e.RawResult(), &done) != nil || done.ArtifactID == "" || done.SHA256 != plan.Pin.SHA256 {
+	if json.Unmarshal(e.RawResult(), &done) != nil || done.ArtifactID == "" || done.SHA256 != pin.SHA256 {
 		return nil, errors.New("the bridge did not take the image")
 	}
 	out, _ := e.Browser()

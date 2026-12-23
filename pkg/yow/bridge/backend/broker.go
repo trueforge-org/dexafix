@@ -396,39 +396,32 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
 		return ErrReused // those are the server's own
 	}
-	var plan FirmwarePlan
-	var store bool
-	if c.Name == bridgeproto.CmdFirmwareGenerate && b.cfg.Firmware != nil {
-		plan, store = b.cfg.Firmware.Plan(b.ctx, p.Model)
-	}
 	now := time.Now()
 	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID, operation: c.OperationID, at: now}
+	var plan FirmwarePlan
+	var store bool
 	b.mu.Lock()
 	l.expire(now, b.t.Pending)
-	if l.transfer != nil {
-		if handled, stopped, err := b.duringTransfer(l, c, p.OperationID); handled {
-			b.mu.Unlock()
-			if stopped {
-				b.send(l, c.ReplyTo, marshal(bridgeproto.BrowserEvent{Protocol: bridgeproto.Protocol, Version: bridgeproto.Version,
-					Kind: bridgeproto.KindResult, ID: c.ID, OperationID: c.OperationID, Name: c.Name, Result: marshal(map[string]bool{"stopped": true})}))
-			}
-			return err
+	done, stopped, err := b.admit(h, c, want)
+	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && b.cfg.Firmware != nil {
+		// The store is asked only about a command that will be taken, and without the lock, so what
+		// held before is looked at again.
+		b.mu.Unlock()
+		plan, store = b.cfg.Firmware.Plan(b.ctx, actor, p.Model)
+		b.mu.Lock()
+		done, stopped, err = b.admit(h, c, want)
+	}
+	if done {
+		b.mu.Unlock()
+		if stopped {
+			b.send(l, c.ReplyTo, marshal(bridgeproto.BrowserEvent{Protocol: bridgeproto.Protocol, Version: bridgeproto.Version,
+				Kind: bridgeproto.KindResult, ID: c.ID, OperationID: c.OperationID, Name: c.Name, Result: marshal(map[string]bool{"stopped": true})}))
 		}
+		return err
 	}
-	if old, ok := l.pending[c.ID]; ok && old.fingerprint != want.fingerprint {
-		b.mu.Unlock()
-		return ErrReused
-	} else if !ok && len(l.pending) >= bridgeproto.MaxPendingCommands {
-		b.mu.Unlock()
-		return ErrPendingFull
-	}
-	// The same command again, while the socket it went to is still there, is not sent twice.
-	if old, ok := l.pending[c.ID]; ok && old.conn == h {
-		b.mu.Unlock()
-		return nil
-	}
-	if store && plan.Image != nil && !b.closed {
-		b.startTransfer(h, c, func(t *transfer) { b.sendImage(t, actor, p.Model, plan) })
+	wanted := saveWanted{actor: actor, model: p.Model, pin: plan.Pin, command: c}
+	if store && plan.Stored && !b.closed {
+		b.startTransfer(h, c, func(t *transfer) { b.sendImage(t, wanted) })
 		b.mu.Unlock()
 		return nil
 	}
@@ -438,8 +431,8 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		return err
 	}
 	want.conn = h
-	if store && plan.Image == nil {
-		want.save = &saveWanted{actor: actor, model: p.Model, pin: plan.Pin}
+	if store && !plan.Stored {
+		want.save = &wanted
 	}
 	l.pending[c.ID] = want
 	if c.Name == bridgeproto.CmdEnroll {
@@ -450,6 +443,26 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	}
 	b.mu.Unlock()
 	return nil
+}
+
+// admit settles the commands that do not go to the bridge: done is true for those, refused with err
+// or already taken care of. The caller holds mu.
+func (b *Broker) admit(h *helperConn, c bridgeproto.Command, want pending) (done, stopped bool, err error) {
+	l := h.line
+	if l.transfer != nil {
+		if handled, stopped, err := b.duringTransfer(l, c, want.target); handled {
+			return true, stopped, err
+		}
+	}
+	old, ok := l.pending[c.ID]
+	switch {
+	case ok && old.fingerprint != want.fingerprint:
+		return true, false, ErrReused
+	case !ok && len(l.pending) >= bridgeproto.MaxPendingCommands:
+		return true, false, ErrPendingFull
+	}
+	// The same command again, while the socket it went to is still there, is not sent twice.
+	return ok && old.conn == h, false, nil
 }
 
 // expire forgets the commands whose replies never came: a bridge that reconnects drops the replies it
@@ -575,8 +588,7 @@ func (b *Broker) keep(h *helperConn, e bridgeproto.Event, route pending, want sa
 		made.ArtifactID == "" || made.SHA256 != want.pin.SHA256 || made.Size != want.pin.Size {
 		return false
 	}
-	c := bridgeproto.Command{ID: e.ID, OperationID: e.OperationID, Name: route.name, ReplyTo: route.replyTo}
-	b.startTransfer(h, c, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out, route.replyTo) })
+	b.startTransfer(h, want.command, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out, route.replyTo) })
 	return true
 }
 

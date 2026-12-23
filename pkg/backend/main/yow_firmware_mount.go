@@ -17,6 +17,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/store"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
@@ -47,6 +48,9 @@ const (
 	// download the server asked for by itself.
 	firmwareAsked  = 10 * time.Minute
 	firmwareWanted = time.Hour
+	// maxStockDownloadsPerDay is how often a day a set-up may make the server download the stock
+	// image of one model.
+	maxStockDownloadsPerDay = 4
 	// firmwareJobsShown are the latest downloads of the page.
 	firmwareJobsShown = 20
 )
@@ -237,9 +241,9 @@ func firmwareDetail(f yowstore.Firmware) string {
 // yowFirmware is the firmware store as the bridge's broker uses it.
 type yowFirmware struct{ s *Backend }
 
-// Plan sends the stored patched image of a model when there is one, and asks a worker for the stock
-// image when that is missing.
-func (y yowFirmware) Plan(ctx context.Context, model string) (bridgebackend.FirmwarePlan, bool) {
+// Plan tells whether the patched image of a model is stored, and asks a worker for the stock image
+// when that is missing. It reads no image.
+func (y yowFirmware) Plan(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, bool) {
 	s := y.s
 	pin, ok := firmwarePin(model)
 	if !ok || !s.cfg().yow.firmwareStore {
@@ -251,33 +255,63 @@ func (y yowFirmware) Plan(ctx context.Context, model string) (bridgebackend.Firm
 		return bridgebackend.FirmwarePlan{}, false
 	}
 	plan := bridgebackend.FirmwarePlan{Pin: pin.Patched}
-	stock := false
+	stock, total := false, int64(0)
 	for _, f := range all {
 		stock = stock || f.SHA256 == pin.Stock.SHA256
-		if f.SHA256 != pin.Patched.SHA256 {
-			continue
-		}
-		full, err := s.yow.stores.Firmware(ctx, f.SHA256)
-		switch {
-		case errors.Is(err, yowstore.ErrFirmwareHash):
-			// Damaged: it goes, so that the next copy from a bridge replaces it.
-			if err := s.yow.stores.DeleteFirmware(ctx, f.SHA256); err != nil {
-				log.Warn().Err(err).Msg("could not remove a damaged firmware image")
-			}
-		case err != nil:
-			log.Error().Err(err).Msg("could not read a firmware image")
-		case len(full.Data) == pin.Patched.Size:
-			plan.Image = full.Data
-		}
+		plan.Stored = plan.Stored || f.SHA256 == pin.Patched.SHA256
+		total += f.Size
 	}
-	if !stock {
-		job := firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: pin.Model}
-		if _, _, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginSystem,
-			Dedupe: firmwareKey(job), Payload: job, Expires: firmwareWanted}); err != nil {
-			log.Warn().Err(err).Str("model", pin.Model).Msg("could not ask for the stock firmware")
-		}
+	if !stock && len(all) < yowstore.MaxFirmwareImages && total+int64(pin.Stock.Size) <= yowstore.MaxFirmwareTotal {
+		s.wantStockFirmware(ctx, a, pin.Model)
 	}
 	return plan, true
+}
+
+// wantStockFirmware queues the download of a stock image. Anybody who may flash causes it, and it
+// makes a worker call Withings, so it is counted in the database: per model, whoever asked, at most
+// once an hour and a few times a day, however the earlier downloads ended.
+func (s *Backend) wantStockFirmware(ctx context.Context, a bridgebackend.Actor, model string) {
+	job := firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: model}
+	detail := "mode=" + job.Mode + " model=" + strconv.Quote(model) + " for a set-up"
+	now := time.Now()
+	id, ok, err := s.reserve(ctx, yowEnroller{UserID: a.UserID, IP: a.IP}, auditYowFirmwareFetch, detail, store.AuditCap{
+		Since: now.Add(-time.Hour), Max: 1, AnyActor: true, SameDetail: true,
+		Also: []store.AuditCap{{Since: now.Add(-24 * time.Hour), Max: maxStockDownloadsPerDay, AnyActor: true, SameDetail: true}}})
+	if err != nil {
+		log.Error().Err(err).Msg("could not count the firmware downloads")
+		return
+	}
+	if !ok {
+		return
+	}
+	_, created, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginSystem,
+		Dedupe: firmwareKey(job), Payload: job, Expires: firmwareWanted})
+	if err != nil {
+		log.Warn().Err(err).Str("model", model).Msg("could not ask for the stock firmware")
+	}
+	if !created {
+		s.unreserve(ctx, id) // nothing new will call Withings
+	}
+}
+
+// Load reads the stored patched image of a model. A damaged one goes, so that the next copy from a
+// bridge replaces it.
+func (y yowFirmware) Load(ctx context.Context, model string) ([]byte, error) {
+	s := y.s
+	pin, _ := firmwarePin(model) // Plan found it
+	full, err := s.yow.stores.Firmware(ctx, pin.Patched.SHA256)
+	if errors.Is(err, yowstore.ErrFirmwareHash) {
+		if derr := s.yow.stores.DeleteFirmware(ctx, pin.Patched.SHA256); derr != nil {
+			log.Warn().Err(derr).Msg("could not remove a damaged firmware image")
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the stored firmware image: %w", err)
+	}
+	if len(full.Data) != pin.Patched.Size {
+		return nil, errors.New("the stored firmware image has another size than the pinned one")
+	}
+	return full.Data, nil
 }
 
 // Save keeps a patched image read from a bridge.

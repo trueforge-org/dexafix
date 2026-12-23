@@ -221,7 +221,7 @@ result:          ok
 <ul>
 <li>If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.</li>
 <li>If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.</li>
-<li>If the stock image is missing, the server queues a download of it.</li>
+<li>If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.</li>
 </ul>
 <p>The <code>yow-firmware</code> worker downloads images from <code>cdnfw.withings.net</code> only. <code>dexafix serve</code> starts it, a split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). An image is at most 4 MiB, and the store holds at most 64 images and 64 MiB. Images are deleted after <code>yow_firmware_days</code> days (90 by default); <code>0</code> keeps them. Storing, sending, fetching, downloading and deleting an image are written to the audit log.</p>
 <h2 id="yow-enrol">Enrolling a scale by pasting its record</h2>

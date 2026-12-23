@@ -122,7 +122,7 @@ With the store on, when **Generate firmware** is chosen for a scale whose firmwa
 
 - If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.
 - If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.
-- If the stock image is missing, the server queues a download of it.
+- If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.
 
 The `yow-firmware` worker downloads images from `cdnfw.withings.net` only. `dexafix serve` starts it, a split deployment runs `serve worker --providers yow-firmware` (in the Compose file the `worker-yow-firmware` service, started by the `yow` profile). An image is at most 4 MiB, and the store holds at most 64 images and 64 MiB. Images are deleted after `yow_firmware_days` days (90 by default); `0` keeps them. Storing, sending, fetching, downloading and deleting an image are written to the audit log.
 

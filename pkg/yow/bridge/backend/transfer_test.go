@@ -28,7 +28,11 @@ type shelf struct {
 	on      bool
 	saved   [][]byte
 	sent    int
-	failure error // of Save
+	planned int
+	during  func() // runs once within the next Plan
+	// unreadable: Load fails
+	unreadable bool
+	failure    error // of Save
 }
 
 func pinOf(data []byte, version int) yowprofile.Image {
@@ -36,10 +40,26 @@ func pinOf(data []byte, version int) yowprofile.Image {
 	return yowprofile.Image{Version: version, Size: len(data), SHA256: hex.EncodeToString(sum[:])}
 }
 
-func (s *shelf) Plan(_ context.Context, model string) (FirmwarePlan, bool) {
+func (s *shelf) Plan(_ context.Context, _ Actor, model string) (FirmwarePlan, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return FirmwarePlan{Pin: s.pin, Image: s.image}, s.on && model == "WBS13"
+	s.planned++
+	if during := s.during; during != nil {
+		s.during = nil
+		s.mu.Unlock()
+		during()
+		s.mu.Lock()
+	}
+	return FirmwarePlan{Pin: s.pin, Stored: s.image != nil}, s.on && model == "WBS13"
+}
+
+func (s *shelf) Load(context.Context, string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.unreadable {
+		return nil, errors.New("no image")
+	}
+	return s.image, nil
 }
 
 func (s *shelf) Save(_ context.Context, _ Actor, _ string, image []byte) error {
@@ -389,6 +409,7 @@ func TestAnImageTheBridgeMadeIsKeptBeforeThePanelHearsOfIt(t *testing.T) {
 	gen := f.take("firmware.generate")
 	f.made(gen, f.shelf.pin.SHA256, len(testImage))
 	read := f.take("artifact.read")
+	f.generate() // a retransmission is the command being answered
 	if err := f.command("other", "device.probe", `{}`); !errors.Is(err, ErrTransferring) {
 		t.Fatal(err)
 	}
@@ -627,5 +648,94 @@ func TestATransferThatIsOverAsksNothing(t *testing.T) {
 	tr.replies <- busy
 	if _, err := r.b.ask(tr, bridgeproto.CmdArtifactRead, nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
+	}
+}
+
+func (s *shelf) plans() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.planned
+}
+
+// A command that is refused or already sent does not make the store be asked, which would queue a
+// download and read its tables on the path of the bridge's messages.
+func TestTheStoreIsOnlyAskedAboutACommandThatWillBeTaken(t *testing.T) {
+	f := newFlow(t, patient, false)
+	f.generate()
+	f.take("firmware.generate")
+	f.generate() // the same again
+	if err := f.command("g", "firmware.generate", `{"model":"WBS06"}`); !errors.Is(err, ErrReused) {
+		t.Fatal(err)
+	}
+	if n := f.shelf.plans(); n != 1 {
+		t.Fatal("asked", n)
+	}
+
+	f = newFlow(t, patient, true)
+	f.generate()
+	f.take("artifact.begin")
+	f.generate()
+	if err := f.command("g2", "firmware.generate", `{"model":"WBS13"}`); !errors.Is(err, ErrTransferring) {
+		t.Fatal(err)
+	}
+	if n := f.shelf.plans(); n != 1 {
+		t.Fatal("asked", n)
+	}
+}
+
+// The store is asked without the lock, so what another command did meanwhile still counts.
+func TestACommandIsLookedAtAgainAfterTheStore(t *testing.T) {
+	f := newFlow(t, patient, true)
+	var first error
+	f.shelf.during = func() {
+		first = f.r.b.Command(context.Background(), admin, command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`))
+	}
+	if err := f.command("g2", "firmware.generate", `{"model":"WBS13"}`); !errors.Is(err, ErrTransferring) || first != nil {
+		t.Fatal(first, err)
+	}
+}
+
+func TestAStoredImageThatCannotBeReadIsMadeByTheBridgeAndKept(t *testing.T) {
+	f := newFlow(t, patient, true)
+	f.shelf.unreadable = true
+	f.generate()
+	f.made(f.take("firmware.generate"), f.shelf.pin.SHA256, len(testImage))
+	f.take("artifact.read")
+}
+
+// A stop or a new bridge that comes after the send failed, and before the command is handed over,
+// keeps it from the bridge.
+func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
+	for code, happen := range map[string]func(*flow, *transfer){
+		"CANCELLED": func(f *flow, _ *transfer) {
+			if err := f.command("c", "operation.cancel", `{"operationId":"o-g"}`); err != nil {
+				t.Error(err)
+			}
+		},
+		"BRIDGE_DISCONNECTED": func(f *flow, tr *transfer) {
+			f.r.b.mu.Lock()
+			defer f.r.b.mu.Unlock()
+			tr.h.line.transfer = nil
+		},
+	} {
+		t.Run(code, func(t *testing.T) {
+			f := newFlow(t, patient, true)
+			h := f.r.b.localHelper(admin.UserID)
+			g := command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`)
+			f.r.b.mu.Lock()
+			f.r.b.startTransfer(h, g, func(tr *transfer) {
+				happen(f, tr)
+				f.r.b.handOver(tr, nil)
+			})
+			f.r.b.mu.Unlock()
+			if e, _ := f.end("g")["error"].(map[string]any); e["code"] != code {
+				t.Fatalf("%v", e)
+			}
+			f.idle()
+			if err := f.command("after", "device.probe", `{}`); err != nil {
+				t.Fatal(err)
+			}
+			f.take("device.probe") // the first thing the bridge gets
+		})
 	}
 }

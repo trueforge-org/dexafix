@@ -297,14 +297,15 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	ctx := context.Background()
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
-	if _, on := y.Plan(ctx, "WBS13"); on {
+	plan := func(model string) (bridgebackend.FirmwarePlan, bool) { return y.Plan(ctx, actor, model) }
+	if _, on := plan("WBS13"); on {
 		t.Fatal("the store is off")
 	}
 	storeOn(t, r.b, true, "90")
-	if _, on := y.Plan(ctx, "WBS06"); on {
+	if _, on := plan("WBS06"); on {
 		t.Fatal("no pin")
 	}
-	if _, on := y.Plan(ctx, "nothing"); on {
+	if _, on := plan("nothing"); on {
 		t.Fatal("no model")
 	}
 	if err := y.Save(ctx, actor, "WBS13", []byte("another")); !errors.Is(err, yowstore.ErrFirmwareHash) {
@@ -319,43 +320,144 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	putImage(t, r.reg, testStock, time.Now())
-	if plan, on := y.Plan(ctx, "WBS13"); !on || string(plan.Image) != string(patched) {
-		t.Fatal(on, len(plan.Image))
+	if p, on := plan("WBS13"); !on || !p.Stored {
+		t.Fatal(on, p)
+	}
+	if got, err := y.Load(ctx, "WBS13"); err != nil || string(got) != string(patched) {
+		t.Fatal(len(got), err)
 	}
 	if jobs, _ := r.st.ListJobs(ctx, models.JobFilter{}); len(jobs) != 0 {
 		t.Fatal("the stock image is there", jobs)
 	}
 	r.faults.set("Firmware", 1)
-	if plan, on := y.Plan(ctx, "WBS13"); !on || plan.Image != nil {
-		t.Fatal("unreadable")
+	if _, err := y.Load(ctx, "WBS13"); !errors.Is(err, errFault) {
+		t.Fatal(err)
 	}
 	r.faults.set("", 0)
 
-	// A damaged image is removed, so that a bridge's copy replaces it.
+	// A damaged image is removed, so that a bridge's copy replaces it. One of another size than
+	// the pin is not sent either.
 	if err := r.st.ExecForTests(ctx, "UPDATE yow_firmware SET data = X'00' WHERE kind = 'patched'"); err != nil {
 		t.Fatal(err)
 	}
 	r.faults.set("DeleteFirmware", 1)
-	if plan, _ := y.Plan(ctx, "WBS13"); plan.Image != nil {
-		t.Fatal("damaged")
+	if _, err := y.Load(ctx, "WBS13"); !errors.Is(err, yowstore.ErrFirmwareHash) {
+		t.Fatal("damaged", err)
 	}
 	r.faults.set("", 0)
-	y.Plan(ctx, "WBS13")
+	if _, err := y.Load(ctx, "WBS13"); err == nil {
+		t.Fatal("damaged")
+	}
 	if _, ok := listFirmware(t, r.reg)[hashOf(patched)]; ok {
 		t.Fatal("kept")
 	}
+	if err := y.Save(ctx, actor, "WBS13", patched); err != nil {
+		t.Fatal(err)
+	}
+	pins := yowFirmwarePins()
+	pins[0].Patched.Size++
+	if _, err := y.Load(ctx, "WBS13"); err == nil || !strings.Contains(err.Error(), "size") {
+		t.Fatal(err)
+	}
+	pins[0].Patched.Size--
 
 	// A queue that cannot take the job does not stop the set-up.
 	if err := r.reg.DeleteFirmware(ctx, hashOf(testStock)); err != nil {
 		t.Fatal(err)
 	}
+	clear := func(table string) {
+		t.Helper()
+		if err := r.st.ExecForTests(ctx, "DELETE FROM "+table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clear("audit_log")
 	breakTable(t, r.st, "worker_jobs")
-	if _, on := y.Plan(ctx, "WBS13"); !on {
+	if _, on := plan("WBS13"); !on {
+		t.Fatal("off")
+	}
+	breakTable(t, r.st, "audit_log") // the count of the downloads
+	if _, on := plan("WBS13"); !on {
 		t.Fatal("off")
 	}
 	breakTable(t, r.st, "yow_firmware")
-	if _, on := y.Plan(ctx, "WBS13"); on {
+	if _, on := plan("WBS13"); on {
 		t.Fatal("on")
+	}
+}
+
+// A set-up makes a worker call Withings only so often, however the earlier downloads ended, and
+// not for an image there is no room for.
+func TestSetUpsCannotMakeTheWorkerFetchInALoop(t *testing.T) {
+	testPins(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	y := yowFirmware{r.b}
+	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if err := r.st.ExecForTests(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued := func() int {
+		t.Helper()
+		if _, on := y.Plan(ctx, actor, "WBS13"); !on {
+			t.Fatal("off")
+		}
+		jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(jobs)
+	}
+	later := func(d time.Duration) { // the job ended, and the count of it is older
+		t.Helper()
+		exec("DELETE FROM worker_jobs")
+		exec("UPDATE audit_log SET created_at = ? WHERE action = ?", time.Now().Add(-d).UTC(), auditYowFirmwareFetch)
+	}
+	if queued() != 1 || queued() != 1 {
+		t.Fatal("one download")
+	}
+	later(time.Minute)
+	if n := queued(); n != 0 {
+		t.Fatal("asked again within the hour", n)
+	}
+	// Four times a day at most.
+	for i := range maxStockDownloadsPerDay - 1 {
+		later(2 * time.Hour)
+		if n := queued(); n != 1 {
+			t.Fatal(i, n)
+		}
+	}
+	later(2 * time.Hour)
+	if n := queued(); n != 0 {
+		t.Fatal("more than a day allows", n)
+	}
+
+	// A download that was already waiting, or could not be queued, is not counted.
+	exec("DELETE FROM audit_log")
+	queued()
+	exec("DELETE FROM audit_log")
+	queued()
+	if strings.Contains(auditText(t, r.b), auditYowFirmwareFetch) {
+		t.Fatal("counted a download that was not made")
+	}
+
+	// A full store would refuse the image.
+	exec("DELETE FROM worker_jobs")
+	for i := range yowstore.MaxFirmwareImages {
+		putImage(t, r.reg, []byte("image "+strconv.Itoa(i)), time.Now())
+	}
+	if n := queued(); n != 0 {
+		t.Fatal("no room", n)
+	}
+	exec("DELETE FROM yow_firmware")
+	exec("INSERT INTO yow_firmware (sha256, model, version, kind, origin, verified, size, source_url, stored_at, stored_by, data) "+
+		"VALUES ('x', 'WBS13', 1, 'stock', 'url', 'none', ?, '', ?, 0, X'00')", yowstore.MaxFirmwareTotal, time.Now().UTC())
+	if n := queued(); n != 0 {
+		t.Fatal("no room by size", n)
 	}
 }
 

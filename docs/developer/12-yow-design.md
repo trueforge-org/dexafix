@@ -1466,6 +1466,8 @@ A creator who is not an administrator becomes the first owner. An administrator 
 
 `needsAdminStepUp` and its cookie become generic (`needsSecondFactor`). Owner routes that need step-up use a guard that answers `CodeStepUp`, and the frontend shows the existing code page. The code is asked once per window, the password at each risky command.
 
+**Deviation, firmware list and download:** as built, the two `GET` routes of the firmware store need an administrator who passed the second-factor step-up, and not the password again, because a `GET` has no body to carry it. Fetch and delete need both.
+
 ### 24.4 One bridge per owner
 
 - **Pairing.** An invitation is made by a user for one household and stores both ids. A new invitation ends only that user's earlier ones. The exchange copies the ids to the bridge row and revokes only that user's earlier pairing, in one transaction. "Another bridge is live" (409) now means another live bridge of the **same user**.
@@ -1534,7 +1536,7 @@ The household comes from the **bridge row**, never from the browser or the bridg
 
 1. **The pinned patched image is stored:** the api sends it with `artifact.begin`, `artifact.chunk` (32 KiB) and `artifact.finish`, then answers the panel as if `firmware.generate` had succeeded. The bridge downloads nothing from Withings.
 2. **It is not stored:** the command goes to the bridge, which downloads and patches with its own recipe. When the result names a pinned hash, the api reads the image with `artifact.read`, checks size and hash, stores it, and only then passes the result on. The panel shows "Saving a copy". If the copy fails or takes over 60 s, the result is passed on anyway.
-3. In both cases a `yow.firmware` job is queued when the pinned **stock** image is missing.
+3. In both cases a `yow.firmware` job is queued when the pinned **stock** image is missing and the store has room, at most once an hour and 4 times a day for each model, counted in the database whoever asked and however earlier jobs ended.
 
 - The first patched image of a model and release therefore always comes from a bridge that can reach Withings.
 - The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (`srv-…`), which never reaches a panel or the relay.

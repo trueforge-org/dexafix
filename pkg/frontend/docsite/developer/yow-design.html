@@ -3829,6 +3829,7 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p>A creator who is not an administrator becomes the first owner. An administrator may name another first owner, who is added directly, told by a notice and audited.</p>
 <p><code>needsAdminStepUp</code> and its cookie become generic (<code>needsSecondFactor</code>). Owner routes that need step-up use a guard that answers <code>CodeStepUp</code>, and the frontend shows the existing code page. The code is asked once per window, the password at each risky command.</p>
+<p><strong>Deviation, firmware list and download:</strong> as built, the two <code>GET</code> routes of the firmware store need an administrator who passed the second-factor step-up, and not the password again, because a <code>GET</code> has no body to carry it. Fetch and delete need both.</p>
 <h3 id="244-one-bridge-per-owner">24.4 One bridge per owner</h3>
 <ul>
 <li><strong>Pairing.</strong> An invitation is made by a user for one household and stores both ids. A new invitation ends only that user's earlier ones. The exchange copies the ids to the bridge row and revokes only that user's earlier pairing, in one transaction. &quot;Another bridge is live&quot; (409) now means another live bridge of the <strong>same user</strong>.</li>
@@ -3980,7 +3981,7 @@ bridge ─wss──────────────┤                   │
 <ol>
 <li><strong>The pinned patched image is stored:</strong> the api sends it with <code>artifact.begin</code>, <code>artifact.chunk</code> (32 KiB) and <code>artifact.finish</code>, then answers the panel as if <code>firmware.generate</code> had succeeded. The bridge downloads nothing from Withings.</li>
 <li><strong>It is not stored:</strong> the command goes to the bridge, which downloads and patches with its own recipe. When the result names a pinned hash, the api reads the image with <code>artifact.read</code>, checks size and hash, stores it, and only then passes the result on. The panel shows &quot;Saving a copy&quot;. If the copy fails or takes over 60 s, the result is passed on anyway.</li>
-<li>In both cases a <code>yow.firmware</code> job is queued when the pinned <strong>stock</strong> image is missing.</li>
+<li>In both cases a <code>yow.firmware</code> job is queued when the pinned <strong>stock</strong> image is missing and the store has room, at most once an hour and 4 times a day for each model, counted in the database whoever asked and however earlier jobs ended.</li>
 </ol>
 <ul>
 <li>The first patched image of a model and release therefore always comes from a bridge that can reach Withings.</li>
