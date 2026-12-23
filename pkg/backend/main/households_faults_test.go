@@ -330,7 +330,9 @@ func TestBindingAndTheAdministratorsViewFailCleanly(t *testing.T) {
 		}
 		r.breaks(m, k, bind)
 	}
-	r.breaks("ListHouseholdMembers", 2, bind) // the read that fills the places
+	for k := 2; k <= 3; k++ { // the reads of the sweep before the places are filled, and of the filling
+		r.breaks("ListHouseholdMembers", k, bind)
+	}
 	if err := bind(); err != nil {
 		t.Fatal(err)
 	}

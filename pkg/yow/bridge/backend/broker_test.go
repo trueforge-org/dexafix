@@ -472,6 +472,9 @@ func TestTheBridgeSocketIsRefusedOrEndedWhenTheStoreSaysSo(t *testing.T) {
 	if h.alive() || r.b.handle(h, []byte(`{"protocol":"yow.bridge","version":1,"kind":"ping"}`)) {
 		t.Error("a closed socket listened")
 	}
+	// Closing what is closed already, or was never there, does nothing (h has no socket to touch).
+	h.close(bridgeproto.CloseRevoked, "again")
+	(*helperConn)(nil).close(bridgeproto.CloseRevoked, "none")
 	// A pairing revoked while the lease is renewed closes as revoked, not as replaced.
 	last := r.bridge("a")
 	r.f.fail("RevokedMidway", 1)
