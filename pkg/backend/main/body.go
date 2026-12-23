@@ -201,7 +201,7 @@ func (s *Backend) sweepBodyOrphans(ctx context.Context) error {
 	if err != nil || len(withData) == 0 {
 		return err
 	}
-	users, err := s.store.ListUsers(ctx)
+	users, err := s.everyone(ctx)
 	if err != nil {
 		return err
 	}

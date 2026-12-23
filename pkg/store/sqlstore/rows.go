@@ -45,6 +45,8 @@ type userRow struct {
 	DataVersion              int64     `bun:"data_version"`
 	PasskeyHandle            *string   `bun:"passkey_handle"`
 	JobPriority              int       `bun:"job_priority"`
+	// ProfileHouseholdID is set for a guest or child profile (see profiles.go), nil for an account.
+	ProfileHouseholdID *int64 `bun:"profile_household_id"`
 }
 
 func (r *userRow) toModel() models.User {
@@ -67,7 +69,12 @@ func (r *userRow) toModel() models.User {
 	if tz == "" {
 		tz = "UTC"
 	}
+	var profile int64
+	if r.ProfileHouseholdID != nil {
+		profile = *r.ProfileHouseholdID
+	}
 	return models.User{
+		ProfileHousehold:         profile,
 		ID:                       r.ID,
 		Username:                 r.Username,
 		FirstName:                r.FirstName,

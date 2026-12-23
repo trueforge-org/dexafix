@@ -23,6 +23,13 @@ CREATE TABLE household_members (
 );
 CREATE INDEX idx_household_members_user ON household_members(user_id);
 
+-- A guest or child profile of a household: a row in users that nobody can sign in to. It belongs to
+-- the household in profile_household_id (the store removes it with the household). It can never have
+-- a role, an address or a passkey handle.
+ALTER TABLE users ADD COLUMN profile_household_id INTEGER
+  CHECK (profile_household_id IS NULL OR (role = 'user' AND email = '' AND email_lookup IS NULL AND passkey_handle IS NULL));
+CREATE INDEX idx_users_profile ON users(profile_household_id) WHERE profile_household_id IS NOT NULL;
+
 CREATE TABLE shared_devices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL,
@@ -96,3 +103,6 @@ DROP TABLE unattributed_refs;
 DROP TABLE shared_devices;
 DROP TABLE household_members;
 DROP TABLE households;
+DELETE FROM users WHERE profile_household_id IS NOT NULL;
+DROP INDEX idx_users_profile;
+ALTER TABLE users DROP COLUMN profile_household_id;

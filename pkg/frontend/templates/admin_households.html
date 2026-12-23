@@ -53,12 +53,12 @@
     {{if .Members}}<div class="scroll"><table>
       <thead><tr><th scope="col">Name</th><th scope="col">User name</th><th scope="col">Role</th><th scope="col">State</th></tr></thead>
       <tbody>{{range .Members}}<tr>
-        <td>{{.Name}}</td><td>{{.Username}}</td><td>{{if .Owner}}Owner{{else}}Member{{end}}</td><td>{{.State}}</td>
+        <td>{{.Name}}</td><td>{{.Username}}</td><td>{{if .Profile}}Profile, cannot sign in{{else if .Owner}}Owner{{else}}Member{{end}}</td><td>{{.State}}</td>
       </tr>{{end}}</tbody>
     </table></div>
     <form method="post" action="{{$base}}/members" class="stack">
       <div class="form-row">
-        <label>Member <select name="member" required><option value="">Choose a member</option>{{range .Members}}<option value="{{.UserID}}">{{.Name}}{{if ne .State "active"}} ({{.State}}){{else if .Owner}} (owner){{end}}</option>{{end}}</select></label>
+        <label>Member <select name="member" required><option value="">Choose a member</option>{{range .Members}}{{if not .Profile}}<option value="{{.UserID}}">{{.Name}}{{if ne .State "active"}} ({{.State}}){{else if .Owner}} (owner){{end}}</option>{{end}}{{end}}</select></label>
         <label>Change <select name="do" required>
           <option value="owner">Make an owner</option>
           <option value="not-owner">Take the owner role away</option>

@@ -294,7 +294,7 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
 	for id, m := range members {
 		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, Owner: m.Owner, Missing: leftOut[id]})
-		if id == u.ID {
+		if id == u.ID || names[id].IsProfile() {
 			continue
 		}
 		// The member can see that an owner looked at their readings, once a day.

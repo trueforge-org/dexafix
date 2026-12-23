@@ -79,6 +79,9 @@ func (s *Backend) internalTarget(w http.ResponseWriter, r *http.Request) (models
 		return models.User{}, false
 	}
 	t, err := s.store.GetUser(r.Context(), id)
+	if err == nil && t.IsProfile() { // not an account: the Admin page does not have it
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		internalError(w, err)
 		return models.User{}, false
@@ -460,6 +463,12 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 		adminMsg(w, "You cannot delete your own account.")
 		return
 	}
+	// The last account of a household takes its profiles with it.
+	profiles, err := s.store.ListProfiles(r.Context(), 0)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	switch err := s.store.DeleteUser(r.Context(), t.ID); {
 	case errors.Is(err, store.ErrLastAdmin):
 		adminMsg(w, "There must be at least one administrator.")
@@ -473,6 +482,7 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 		}
 		s.deleteBodyData(r.Context(), t.ID)
 		s.yowRemoveUser(r.Context(), t.ID)
+		s.forgetGoneProfiles(r.Context(), profiles)
 		s.yowRevokeUserBridge(r.Context(), t.ID)
 		s.audit(r, 0, auditUserDeleted, "user_id="+strconv.FormatInt(t.ID, 10))
 		adminMsg(w, t.Username+" and their data were deleted.")

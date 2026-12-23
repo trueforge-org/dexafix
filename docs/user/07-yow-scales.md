@@ -70,6 +70,16 @@ A weigh-in that a scale could not give to one person waits for an owner of the h
 
 The list holds the weigh-ins of the last 90 days that are still kept (see [Weigh-ins to claim](#yow-claim)), 50 to a page. If a scale's weigh-ins cannot be read, the page says so and shows those of the other scales. Members who are not owners do not see this list.
 
+### Guest and child profiles {#household-profiles}
+
+A profile is a person of the household who cannot sign in, such as a child or a regular guest. An owner adds one under **Guest and child profiles** on the household's page, with a name and, for the scales, a height, birth date and sex. A birth date must give an age of at least 5.
+
+- A profile counts among the household's 8 members and gets a slot on its scales, under the same rules as anybody: **a scale is told about it only when it has a height, birth date, sex and weight.** The weight comes from a weigh-in, so let the person step on the scale once and assign that [weigh-in](#household-weigh-ins) to them.
+- Owners assign and move weigh-ins to a profile as to a member.
+- Only the household's owners see its readings, on the profile's page, and they can delete a wrong one there. Administrators see that the profile exists, not its readings.
+- A profile has no password, passkey, e-mail address or API access. It cannot be invited, made an owner or moved to another household. It is not part of an owner's data export.
+- **Remove** deletes the profile and all its readings for good, and asks for your password again. Deleting the household does the same. So does deleting the account of the last person in the household who can sign in.
+
 ### The household's scales
 
 On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for [setting one up](#yow-owner-setup).

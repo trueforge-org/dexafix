@@ -119,6 +119,9 @@ func (s *Store) GetUserByEmail(ctx context.Context, email string) (models.User, 
 }
 
 func (s *Store) UpdateUserProfile(ctx context.Context, userID int64, username, firstName, lastName, email string, heightCm *float64) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	username = strings.TrimSpace(username)
 	// A NaN would be stored as it is, and then no page of the user could be answered as JSON.
 	if heightCm != nil && (math.IsNaN(*heightCm) || math.IsInf(*heightCm, 0)) {
@@ -260,6 +263,9 @@ func (s *Store) SetUserRole(ctx context.Context, userID int64, role string) erro
 	if role != models.RoleUser && role != models.RoleAdmin {
 		return store.ErrInvalid
 	}
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	if role == models.RoleAdmin {
 		return s.guarded(ctx, userID, `UPDATE users SET role = ? WHERE id = ?`, role, userID)
 	}
@@ -267,8 +273,12 @@ func (s *Store) SetUserRole(ctx context.Context, userID int64, role string) erro
 }
 
 // DeleteUser removes the user and, with them, the IP addresses in the audit events about them. The
-// events themselves stay, without a reference to the person (ON DELETE SET NULL).
+// events themselves stay, without a reference to the person (ON DELETE SET NULL). A profile is not
+// removed here but by its household's owners (DeleteProfile): ErrNotFound.
 func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	refused := errors.New("delete refused")
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := s.lockAdmins(ctx, tx); err != nil {
@@ -303,7 +313,7 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 			return refused // roll back the IP clearing too
 		}
 		// A household left with nobody is removed.
-		return dropEmptyHouseholds(ctx, tx, households)
+		return s.dropEmptyHouseholds(ctx, tx, households)
 	})
 	if errors.Is(err, refused) {
 		if _, err := s.GetUser(ctx, userID); err != nil {
@@ -337,6 +347,9 @@ func (s *Store) ListUserIdentities(ctx context.Context, userID int64) ([]models.
 }
 
 func (s *Store) PutIdentity(ctx context.Context, id models.Identity) error {
+	if err := accountOnly(ctx, s.db, id.UserID); err != nil {
+		return err
+	}
 	row := identityRow{Provider: id.Provider, Subject: id.Subject, UserID: id.UserID, Secret: id.Secret, CreatedAt: now()}
 	// An existing identity is updated only when it is this user's: a subject that belongs to another
 	// user is not theirs to change (before, the secret of that identity was overwritten).
@@ -398,6 +411,9 @@ func (s *Store) IdentityProviders(ctx context.Context) (map[int64][]string, erro
 // ---- sessions ----
 
 func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, method string, expires time.Time) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	if _, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("expires_at < ?", now()).Exec(ctx); err != nil {
 		return err
 	}
@@ -409,7 +425,7 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int6
 func (s *Store) UserBySession(ctx context.Context, tokenHash string) (models.User, error) {
 	var row userRow
 	err := s.db.NewSelect().Model(&row).
-		Where("id = (SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?)", tokenHash, now()).
+		Where("id = (SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?)", tokenHash, now()).Where(isAccount).
 		Scan(ctx)
 	if err != nil {
 		return models.User{}, notFound(err)
@@ -439,6 +455,9 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID int64) error {
 // ---- access tokens ----
 
 func (s *Store) CreateAccessToken(ctx context.Context, t *models.AccessToken) error {
+	if err := accountOnly(ctx, s.db, t.UserID); err != nil {
+		return err
+	}
 	t.CreatedAt = now()
 	row := tokenRow{UserID: t.UserID, Name: t.Name, Prefix: t.Prefix, TokenHash: t.Hash, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt}
 	if _, err := s.db.NewInsert().Model(&row).Exec(ctx); err != nil {
@@ -491,7 +510,11 @@ func (s *Store) UserByTokenHash(ctx context.Context, tokenHash string) (models.U
 		Where("last_used_at IS NULL OR last_used_at < ?", t.Add(-tokenTouchInterval)).Exec(ctx); err != nil {
 		return models.User{}, err
 	}
-	return s.GetUser(ctx, tok.UserID)
+	u, err := s.GetUser(ctx, tok.UserID)
+	if err == nil && u.IsProfile() {
+		return models.User{}, store.ErrNotFound
+	}
+	return u, err
 }
 
 // ---- settings ----
@@ -615,7 +638,7 @@ func (s *Store) Stats(ctx context.Context) (store.Stats, error) {
 		model any
 		where string
 	}{
-		{&st.Users, (*userRow)(nil), ""},
+		{&st.Users, (*userRow)(nil), isAccount},
 		{&st.Admins, (*userRow)(nil), "role = 'admin'"},
 		{&st.AccessTokens, (*tokenRow)(nil), ""},
 		{&st.TwoFactorUsers, (*totpRow)(nil), "confirmed_at IS NOT NULL"},

@@ -115,6 +115,12 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	return fx
 }
 
+// faultKid adds a profile to the household of the user alone.
+func faultKid(ctx context.Context, s *Store, f faultData) (int64, error) {
+	kid, err := s.CreateProfile(ctx, f.user, store.Profile{HouseholdID: f.ownHome, Name: "Kid", Sex: "male", Timezone: "UTC"})
+	return kid.ID, err
+}
+
 type faultOp struct {
 	name string
 	do   func(ctx context.Context, s *Store, fx faultData) error
@@ -145,6 +151,30 @@ func faultOps() []faultOp {
 			sequentialUserIDs.Store(false)
 			defer sequentialUserIDs.Store(true)
 			return e1(s.CreateUser(c, "new"))
+		}},
+		{"CreateProfile", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.CreateProfile(c, f.user, store.Profile{HouseholdID: f.ownHome, Name: "Guest", Timezone: "UTC"}))
+		}},
+		{"UpdateProfile", func(c context.Context, s *Store, f faultData) error {
+			kid, err := faultKid(c, s, f)
+			if err != nil {
+				return err
+			}
+			return s.UpdateProfile(c, f.user, kid, store.Profile{HouseholdID: f.ownHome, Name: "Guest"})
+		}},
+		{"DeleteProfile", func(c context.Context, s *Store, f faultData) error {
+			kid, err := faultKid(c, s, f)
+			if err != nil {
+				return err
+			}
+			return s.DeleteProfile(c, f.user, f.ownHome, kid)
+		}},
+		{"ListProfiles", func(c context.Context, s *Store, f faultData) error { return e1(s.ListProfiles(c, f.ownHome)) }},
+		{"DeleteHousehold with a profile", func(c context.Context, s *Store, f faultData) error {
+			if _, err := faultKid(c, s, f); err != nil {
+				return err
+			}
+			return s.DeleteHousehold(c, f.ownHome)
 		}},
 		{"ListUsers", func(c context.Context, s *Store, f faultData) error { return e1(s.ListUsers(c)) }},
 		{"HasUsers", func(c context.Context, s *Store, f faultData) error { return e1(s.HasUsers(c)) }},

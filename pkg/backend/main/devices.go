@@ -166,6 +166,10 @@ func (s *Backend) notifyHousehold(ctx context.Context, userID, householdID int64
 }
 
 func (s *Backend) addNotice(ctx context.Context, n models.DeviceNotice) {
+	// A profile reads nothing.
+	if u, err := s.store.GetUser(context.WithoutCancel(ctx), n.UserID); err == nil && u.IsProfile() {
+		return
+	}
 	n.Text = clipNotice(n.Text)
 	if _, err := s.store.AddDeviceNotice(context.WithoutCancel(ctx), n); err != nil {
 		log.Warn().Err(err).Int64("user", n.UserID).Str("kind", n.Kind).Msg("could not store a device notice")
@@ -187,8 +191,9 @@ func userDisplayName(u models.User) string {
 	return u.Username
 }
 
+// userNames are the people a page may have to name: the accounts and the profiles.
 func (s *Backend) userNames(ctx context.Context) (map[int64]models.User, error) {
-	us, err := s.store.ListUsers(ctx)
+	us, err := s.everyone(ctx)
 	if err != nil {
 		return nil, err
 	}

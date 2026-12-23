@@ -51,6 +51,7 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | 6 | bridge protocol, broker, setup wizard | done; tried with the simulated bridge only |
 | new | households, a bridge per owner, the household and admin pages | done |
 | new | the firmware store, its page and the `yow-firmware` worker | done |
+| new | deleting unassigned weigh-ins, and guest and child profiles (section 24.13) | done |
 | new | the Withings protocol moved out of `pkg/yow` to `pkg/withings` (section 16) | done |
 | 7 | final documentation and reverse-proxy recipes | to do |
 
@@ -1651,3 +1652,36 @@ The work goes on with these defaults until the user says otherwise.
 | 7 | Handing a scale to another household | Remove and enrol again; no transfer button yet |
 | 8 | Should admins see readings of households they do not own? | No, as today |
 | 9 | Own container for `yow-firmware`, or shared with `yow-capture`? | Own container and secret, as for the other workers |
+
+### 24.13 Deleting weigh-ins, and guest and child profiles
+
+**Deleting an unassigned weigh-in** (goal 8). An owner deletes one from the household's page or the scale's page: `DELETE /users/{id}/households/{hid}/devices/{device}/unassigned/{uid}` and `DELETE /users/{id}/devices/scales/{device}/unassigned/{uid}`. The body service only finds a weigh-in of the device in the path, the pointer is removed with it, the 90-day window of assigning applies, and it is audited. There is no step-up, as for assigning.
+
+**Profiles** (goal 11) are people of one household who cannot sign in.
+
+**Storage: a row of `users` with `profile_household_id` set** (migration 00014), not a table of their own. Slots, household membership, readings, moves, candidates and the body service all know a person by a user id. A second table would have needed a second kind of id through every one of them, and ids that cannot collide across two tables. With a row, assigning, moving, recognising, rekeying and `db copy` work unchanged.
+
+The risk is a place that takes a profile for an account. It is met in layers:
+
+| Layer | Rule |
+| --- | --- |
+| Database | a `CHECK` refuses a profile with a role other than `user`, an address, an address lookup or a passkey handle |
+| Store, adding | identity, session, access token, TOTP, passkey, password reset, role, address, stored provider login, sync permissions, job priority, a household of its own, another membership, the owner role, account deletion: all `ErrNotFound` |
+| Store, finding | the lookups by session, token, passkey handle and reset link skip profiles; `ListUsers`, `HasUsers`, the first-administrator count and `Stats` count accounts only |
+| Api | `foundUser` (every authenticator) and the Valkey session store refuse a profile; the Admin routes that name a user answer 404 |
+
+A row is an account or a profile for its whole life, so a check before a write needs no lock. **A new query over `users` must decide which of the two it means**, and `ListProfiles` is only for naming people and for finding orphaned body data.
+
+A profile's username is `~` and its id, which no account can have, so it takes no name from anybody. Its name is `first_name`. Its time zone is the creating owner's.
+
+**Rules:**
+
+- Only an active owner makes, changes or removes a profile, and sees its readings; an administrator who is no owner does not. The store checks this inside the transaction that holds the household's row.
+- It counts towards the 8 members, gets slots like anybody, and needs a complete profile and a weight to be told to a scale. The birth date follows the rules of accounts (age 5 to 120).
+- Removal is a step-up. It deletes the row, the moves and candidacies naming it, its slots and its body data.
+- A household lives while it has an active member **with an account**. Deleting it, or losing the last account, removes its profiles with their data. An ownerless household with other accounts keeps them until it has an owner.
+- Body data is deleted by the api after the store. What the body service could not delete then is found by the orphan sweep.
+- A profile gets no notices and is no `device.view` audit target.
+- The owner's user export does not include profiles.
+
+**Routes** (internal API, owners only): `POST /users/{id}/households/{hid}/profiles`, `GET`, `POST`, `DELETE …/profiles/{pid}`, `DELETE …/profiles/{pid}/readings/{rid}`. The page is `/u/{id}/households/{hid}/profiles/{pid}`.

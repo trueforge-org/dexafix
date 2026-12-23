@@ -47,6 +47,7 @@ func (s *Backend) internalHouseholdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}", s.internalUser(s.internalHouseholdScaleSave))
 	mux.HandleFunc("DELETE "+p+"/{hid}/devices/{device}", s.internalUser(s.internalHouseholdScaleDelete))
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}/capture", s.internalUser(s.internalHouseholdCapture))
+	s.internalProfileRoutes(mux)
 	mux.HandleFunc("GET "+p+"/{hid}/unassigned", s.internalUser(s.internalHouseholdWaiting))
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}/unassigned/{uid}/assign", s.internalUser(s.internalHouseholdAssign))
 	s.internalImportRoutes(mux, p)
@@ -299,7 +300,7 @@ func (s *Backend) internalHousehold(w http.ResponseWriter, r *http.Request, u mo
 	view := apiclient.HouseholdView{ID: h.ID, Name: h.Name, Owner: me.Owner, Members: []apiclient.HouseholdPerson{}}
 	for id, m := range members {
 		if me.Owner || m.Owner || id == u.ID {
-			view.Members = append(view.Members, apiclient.HouseholdPerson{UserID: id, Name: userDisplayName(names[id]), Owner: m.Owner})
+			view.Members = append(view.Members, apiclient.HouseholdPerson{UserID: id, Name: userDisplayName(names[id]), Owner: m.Owner, Profile: names[id].IsProfile()})
 		}
 	}
 	slices.SortFunc(view.Members, func(a, b apiclient.HouseholdPerson) int {
@@ -367,6 +368,11 @@ func (s *Backend) deleteHousehold(w http.ResponseWriter, r *http.Request, u mode
 		internalError(w, err)
 		return
 	}
+	profiles, err := s.store.ListProfiles(ctx, h.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	// The scales go first, so that a failure leaves the household to be deleted again.
 	for _, d := range devices {
 		if _, err := s.removeScale(ctx, d.ID); err != nil {
@@ -380,6 +386,7 @@ func (s *Backend) deleteHousehold(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	s.audit(r, 0, auditHouseholdDelete, householdDetail(h.ID))
+	s.forgetGoneProfiles(ctx, profiles)
 	s.yowDropHouseholdBridges(ctx, h.ID)
 	for id := range members {
 		if id != u.ID {
@@ -459,6 +466,12 @@ func (s *Backend) dropMember(w http.ResponseWriter, r *http.Request, actorID, ho
 		internalError(w, err)
 		return false
 	}
+	// One that empties the household takes its profiles with it.
+	profiles, err := s.store.ListProfiles(ctx, householdID)
+	if err != nil {
+		internalError(w, err)
+		return false
+	}
 	switch err := s.store.RemoveHouseholdMember(ctx, actorID, householdID, userID); {
 	case errors.Is(err, store.ErrLastOwner):
 		deviceRefused(w, householdLastOwnerMsg)
@@ -475,6 +488,7 @@ func (s *Backend) dropMember(w http.ResponseWriter, r *http.Request, actorID, ho
 			}
 		}
 	}
+	s.forgetGoneProfiles(ctx, profiles)
 	s.yowDropBridge(ctx, userID)
 	return true
 }
@@ -615,11 +629,11 @@ func (s *Backend) userByLogin(ctx context.Context, login string) (models.User, e
 	if strings.Contains(login, "@") {
 		return s.store.GetUserByEmail(ctx, login)
 	}
-	names, err := s.userNames(ctx)
+	accounts, err := s.store.ListUsers(ctx) // never a profile
 	if err != nil {
 		return models.User{}, err
 	}
-	for _, x := range names {
+	for _, x := range accounts {
 		if strings.EqualFold(x.Username, login) {
 			return x, nil
 		}
@@ -910,7 +924,11 @@ func (s *Backend) internalAdminHouseholds(w http.ResponseWriter, r *http.Request
 		for _, m := range members {
 			x.NoOwner = x.NoOwner && !(m.Owner && m.State == models.HouseholdMemberActive)
 			n := names[m.UserID]
-			x.Members = append(x.Members, apiclient.AdminHouseholdPerson{UserID: m.UserID, Username: n.Username, Name: userDisplayName(n), Owner: m.Owner, State: m.State})
+			p := apiclient.AdminHouseholdPerson{UserID: m.UserID, Username: n.Username, Name: userDisplayName(n), Owner: m.Owner, State: m.State, Profile: n.IsProfile()}
+			if p.Profile {
+				p.Username = "" // it has none that means anything
+			}
+			x.Members = append(x.Members, p)
 		}
 		if x.Scales, err = s.householdScales(ctx, h.ID, true); err != nil {
 			internalError(w, err)

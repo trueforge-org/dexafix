@@ -69,6 +69,9 @@ func (s *Store) CreateHousehold(ctx context.Context, h models.Household, ownerID
 	if err != nil {
 		return h, err
 	}
+	if err := accountOnly(ctx, s.db, ownerID); err != nil {
+		return h, err
+	}
 	t := now()
 	row := householdRow{Name: name, CreatedBy: h.CreatedBy, CreatedAt: t, UpdatedAt: t}
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -129,13 +132,22 @@ func (s *Store) DeleteHousehold(ctx context.Context, id int64) error {
 		if err := lockHousehold(ctx, tx, id); err != nil {
 			return err
 		}
-		return removeHousehold(ctx, tx, id)
+		return s.removeHousehold(ctx, tx, id)
 	})
 }
 
-// removeHousehold disables the devices (their references are set to NULL by the database) and deletes
-// the household.
-func removeHousehold(ctx context.Context, tx bun.Tx, id int64) error {
+// removeHousehold disables the devices (their references are set to NULL by the database), removes the
+// household's profiles and deletes the household.
+func (s *Store) removeHousehold(ctx context.Context, tx bun.Tx, id int64) error {
+	var profiles []int64
+	if err := tx.NewSelect().Model((*userRow)(nil)).Column("id").Where("profile_household_id = ?", id).Scan(ctx, &profiles); err != nil {
+		return err
+	}
+	for _, p := range profiles {
+		if err := s.removeProfile(ctx, tx, p); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.NewUpdate().Model((*sharedDeviceRow)(nil)).Set("enabled = ?", false).Set("updated_at = ?", now()).Where("household_id = ?", id).Exec(ctx); err != nil {
 		return err
 	}
@@ -143,17 +155,19 @@ func removeHousehold(ctx context.Context, tx bun.Tx, id int64) error {
 	return err
 }
 
-// dropEmptyHouseholds removes those of the households that have no active member left.
-func dropEmptyHouseholds(ctx context.Context, tx bun.Tx, ids []int64) error {
+// dropEmptyHouseholds removes those of the households that have no active member with an account
+// left: a household of profiles only could be looked after by nobody.
+func (s *Store) dropEmptyHouseholds(ctx context.Context, tx bun.Tx, ids []int64) error {
 	for _, id := range ids {
-		n, err := householdMembers(ctx, tx, id, models.HouseholdMemberActive)
+		n, err := tx.NewSelect().Model((*householdMemberRow)(nil)).Where("household_id = ?", id).Where("state = ?", models.HouseholdMemberActive).
+			Where("user_id IN (SELECT id FROM users WHERE " + isAccount + ")").Count(ctx)
 		if err != nil {
 			return err
 		}
 		if n > 0 {
 			continue
 		}
-		if err := removeHousehold(ctx, tx, id); err != nil {
+		if err := s.removeHousehold(ctx, tx, id); err != nil {
 			return err
 		}
 	}
@@ -208,6 +222,9 @@ func mayChangeMembers(ctx context.Context, tx bun.Tx, householdID, actorID int64
 func (s *Store) InviteHouseholdMember(ctx context.Context, actorID int64, m models.HouseholdMember) error {
 	if m.State != models.HouseholdMemberPending && m.State != models.HouseholdMemberActive {
 		return fmt.Errorf("%w: a new member is pending or active", store.ErrInvalid)
+	}
+	if err := accountOnly(ctx, s.db, m.UserID); err != nil { // a profile is in one household, from its start
+		return err
 	}
 	t := now()
 	row := householdMemberRow{HouseholdID: m.HouseholdID, UserID: m.UserID, Owner: m.Owner, State: m.State, InvitedBy: m.InvitedBy, InvitedAt: t}
@@ -326,7 +343,7 @@ func (s *Store) guardedHouseholdChange(ctx context.Context, actorID, householdID
 			Where("state = ?", models.HouseholdMemberPending).Exec(ctx); err != nil {
 			return err
 		}
-		return dropEmptyHouseholds(ctx, tx, []int64{householdID})
+		return s.dropEmptyHouseholds(ctx, tx, []int64{householdID})
 	})
 }
 
@@ -334,6 +351,9 @@ func (s *Store) guardedHouseholdChange(ctx context.Context, actorID, householdID
 // (ErrLastOwner): one who is alone deletes the household instead. A missing member is ErrNotFound.
 // Removing someone else needs actorID to be an owner or an administrator (ErrNotOwner).
 func (s *Store) RemoveHouseholdMember(ctx context.Context, actorID, householdID, userID int64) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil { // a profile goes with DeleteProfile
+		return err
+	}
 	return s.guardedHouseholdChange(ctx, actorID, householdID, userID, true, func(q *bun.SelectQuery) *bun.SelectQuery { return q },
 		`DELETE FROM household_members WHERE household_id = ? AND user_id = ? AND NOT (owner = ? AND state = 'active' AND NOT `+otherHouseholdOwner+`)`,
 		householdID, userID, true, householdID, userID, true)
@@ -343,6 +363,9 @@ func (s *Store) RemoveHouseholdMember(ctx context.Context, actorID, householdID,
 // last owner is ErrLastOwner. A member who is not active is ErrNotFound. actorID must be an owner or
 // an administrator (ErrNotOwner).
 func (s *Store) SetHouseholdMemberOwner(ctx context.Context, actorID, householdID, userID int64, owner bool) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	if owner {
 		return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 			if err := lockHousehold(ctx, tx, householdID); err != nil {

@@ -852,6 +852,30 @@ func (s devFaults) AddUnattributedRef(ctx context.Context, ref models.Unattribut
 	}
 	return s.Store.AddUnattributedRef(ctx, ref)
 }
+func (s devFaults) CreateProfile(ctx context.Context, a int64, p store.Profile) (out models.User, err error) {
+	if err := s.hit("CreateProfile"); err != nil {
+		return out, err
+	}
+	return s.Store.CreateProfile(ctx, a, p)
+}
+func (s devFaults) UpdateProfile(ctx context.Context, a, u int64, p store.Profile) error {
+	if err := s.hit("UpdateProfile"); err != nil {
+		return err
+	}
+	return s.Store.UpdateProfile(ctx, a, u, p)
+}
+func (s devFaults) DeleteProfile(ctx context.Context, a, h, u int64) error {
+	if err := s.hit("DeleteProfile"); err != nil {
+		return err
+	}
+	return s.Store.DeleteProfile(ctx, a, h, u)
+}
+func (s devFaults) ListProfiles(ctx context.Context, h int64) (out []models.User, err error) {
+	if err := s.hit("ListProfiles"); err != nil {
+		return nil, err
+	}
+	return s.Store.ListProfiles(ctx, h)
+}
 func (s devFaults) DeleteUnattributedRef(ctx context.Context, id int64) error {
 	if err := s.hit("DeleteUnattributedRef"); err != nil {
 		return err

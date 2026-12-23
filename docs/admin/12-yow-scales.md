@@ -449,6 +449,8 @@ People share scales through a **household**: a group of users with at least one 
 
 Changing who is an owner, removing an owner and deleting a household ask for your password. Deleting a household removes its scales; the readings stay with their people. The person added, removed or given a role is told by a notice.
 
+Owners can add [guest and child profiles](../user/07-yow-scales.md#household-profiles) to their household: people who cannot sign in. The page lists them as members marked **Profile, cannot sign in**. They are not accounts: they are not in the user list or the user counts, you cannot set a password, role or anything else for them, and you do not see their readings. A household that loses its last account is removed with its profiles and their readings. An ownerless household keeps its profiles until an owner is set.
+
 A household **without an owner** is flagged on the page. This happens when the account of its last owner is deleted. Nobody is promoted by itself, because owners see body data: make a member an owner. A household with no active member left is removed, and its scales become unbound and disabled.
 
 What a member agrees to by joining, and what owners may do, is in [Members and roles](../user/07-yow-scales.md#household-roles). The server enforces these rules:

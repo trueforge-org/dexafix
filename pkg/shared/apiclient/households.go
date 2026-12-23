@@ -57,6 +57,8 @@ type HouseholdPerson struct {
 	// Missing names what keeps the person from being sent to a scale of the household; owners see
 	// it for everyone, others for themselves.
 	Missing string `json:"missing,omitempty"`
+	// Profile marks a guest or child profile, which only owners see.
+	Profile bool `json:"profile,omitempty"`
 }
 
 // HouseholdScale is a scale of a household. The capture fields and PlacesTaken (how many of the
@@ -142,6 +144,8 @@ type AdminHouseholdPerson struct {
 	Name     string `json:"name"`
 	Owner    bool   `json:"owner"`
 	State    string `json:"state"`
+	// Profile marks a guest or child profile: a person who cannot sign in, with no username.
+	Profile bool `json:"profile,omitempty"`
 }
 
 // AdminHousehold is a household on the Admin page. NoOwner flags one whose last owner's account was

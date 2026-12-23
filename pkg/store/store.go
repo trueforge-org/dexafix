@@ -120,6 +120,17 @@ type AuditFilter struct {
 // more drops the oldest.
 const MaxUnattributedPerScale = 500
 
+// Profile is what an owner enters about a guest or child of a household.
+type Profile struct {
+	HouseholdID int64
+	Name        string
+	HeightCm    *float64
+	BirthDate   *time.Time
+	Sex         string
+	// Timezone decides which day a reading belongs to; it is the owner's when the profile is made.
+	Timezone string
+}
+
 // The limits of a household: active members, devices and unanswered invitations.
 const (
 	MaxHouseholdMembers        = 8
@@ -493,6 +504,17 @@ type Store interface {
 	ListHouseholdMembers(ctx context.Context, householdID int64) ([]models.HouseholdMember, error)
 	ListUserHouseholdMemberships(ctx context.Context, userID int64) ([]models.HouseholdMember, error)
 	ListHouseholdDevices(ctx context.Context, householdID int64) ([]models.SharedDevice, error)
+	// Guest and child profiles: people of one household who cannot sign in. They are users rows (so
+	// that slots, readings and moves know them like anybody) that no way of signing in accepts: every
+	// method that would add one (identity, session, token, passkey, reset, role, address, membership
+	// of another household) answers ErrNotFound for a profile, as do the lookups by credential.
+	// ListUsers, HasUsers and Stats count accounts only. Only an active owner of the household may
+	// make, change or delete one (ErrNotOwner).
+	CreateProfile(ctx context.Context, actorID int64, p Profile) (models.User, error)
+	UpdateProfile(ctx context.Context, actorID, userID int64, p Profile) error
+	DeleteProfile(ctx context.Context, actorID, householdID, userID int64) error
+	// ListProfiles lists the profiles of a household, by name; 0 lists those of every household.
+	ListProfiles(ctx context.Context, householdID int64) ([]models.User, error)
 	// BindSharedDevice puts an unbound device in a household. A bound one is ErrExists: a device
 	// never changes household.
 	BindSharedDevice(ctx context.Context, deviceID, householdID int64) error

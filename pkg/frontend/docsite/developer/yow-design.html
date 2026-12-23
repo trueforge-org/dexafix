@@ -109,6 +109,11 @@
 </tr>
 <tr>
 <td>new</td>
+<td>deleting unassigned weigh-ins, and guest and child profiles (section 24.13)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>new</td>
 <td>the Withings protocol moved out of <code>pkg/yow</code> to <code>pkg/withings</code> (section 16)</td>
 <td>done</td>
 </tr>
@@ -4221,3 +4226,47 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
+<h3 id="2413-deleting-weigh-ins-and-guest-and-child-profiles">24.13 Deleting weigh-ins, and guest and child profiles</h3>
+<p><strong>Deleting an unassigned weigh-in</strong> (goal 8). An owner deletes one from the household's page or the scale's page: <code>DELETE /users/{id}/households/{hid}/devices/{device}/unassigned/{uid}</code> and <code>DELETE /users/{id}/devices/scales/{device}/unassigned/{uid}</code>. The body service only finds a weigh-in of the device in the path, the pointer is removed with it, the 90-day window of assigning applies, and it is audited. There is no step-up, as for assigning.</p>
+<p><strong>Profiles</strong> (goal 11) are people of one household who cannot sign in.</p>
+<p><strong>Storage: a row of <code>users</code> with <code>profile_household_id</code> set</strong> (migration 00014), not a table of their own. Slots, household membership, readings, moves, candidates and the body service all know a person by a user id. A second table would have needed a second kind of id through every one of them, and ids that cannot collide across two tables. With a row, assigning, moving, recognising, rekeying and <code>db copy</code> work unchanged.</p>
+<p>The risk is a place that takes a profile for an account. It is met in layers:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Database</td>
+<td>a <code>CHECK</code> refuses a profile with a role other than <code>user</code>, an address, an address lookup or a passkey handle</td>
+</tr>
+<tr>
+<td>Store, adding</td>
+<td>identity, session, access token, TOTP, passkey, password reset, role, address, stored provider login, sync permissions, job priority, a household of its own, another membership, the owner role, account deletion: all <code>ErrNotFound</code></td>
+</tr>
+<tr>
+<td>Store, finding</td>
+<td>the lookups by session, token, passkey handle and reset link skip profiles; <code>ListUsers</code>, <code>HasUsers</code>, the first-administrator count and <code>Stats</code> count accounts only</td>
+</tr>
+<tr>
+<td>Api</td>
+<td><code>foundUser</code> (every authenticator) and the Valkey session store refuse a profile; the Admin routes that name a user answer 404</td>
+</tr>
+</tbody>
+</table></div>
+<p>A row is an account or a profile for its whole life, so a check before a write needs no lock. <strong>A new query over <code>users</code> must decide which of the two it means</strong>, and <code>ListProfiles</code> is only for naming people and for finding orphaned body data.</p>
+<p>A profile's username is <code>~</code> and its id, which no account can have, so it takes no name from anybody. Its name is <code>first_name</code>. Its time zone is the creating owner's.</p>
+<p><strong>Rules:</strong></p>
+<ul>
+<li>Only an active owner makes, changes or removes a profile, and sees its readings; an administrator who is no owner does not. The store checks this inside the transaction that holds the household's row.</li>
+<li>It counts towards the 8 members, gets slots like anybody, and needs a complete profile and a weight to be told to a scale. The birth date follows the rules of accounts (age 5 to 120).</li>
+<li>Removal is a step-up. It deletes the row, the moves and candidacies naming it, its slots and its body data.</li>
+<li>A household lives while it has an active member <strong>with an account</strong>. Deleting it, or losing the last account, removes its profiles with their data. An ownerless household with other accounts keeps them until it has an owner.</li>
+<li>Body data is deleted by the api after the store. What the body service could not delete then is found by the orphan sweep.</li>
+<li>A profile gets no notices and is no <code>device.view</code> audit target.</li>
+<li>The owner's user export does not include profiles.</li>
+</ul>
+<p><strong>Routes</strong> (internal API, owners only): <code>POST /users/{id}/households/{hid}/profiles</code>, <code>GET</code>, <code>POST</code>, <code>DELETE …/profiles/{pid}</code>, <code>DELETE …/profiles/{pid}/readings/{rid}</code>. The page is <code>/u/{id}/households/{hid}/profiles/{pid}</code>.</p>

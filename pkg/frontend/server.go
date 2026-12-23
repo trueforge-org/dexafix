@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "admin_households.html", "admin_firmware.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -60,6 +60,7 @@ func (s *Frontend) Handler() http.Handler {
 	s.measurementsRoutes(mux)
 	s.deviceRoutes(mux)
 	s.householdRoutes(mux)
+	s.householdProfileRoutes(mux)
 	s.householdSetupRoutes(mux)
 	s.adminHouseholdRoutes(mux)
 	s.adminFirmwareRoutes(mux)
@@ -192,7 +193,9 @@ type pageData struct {
 	Households    *householdsView        // the person's Households page
 	Household     *householdView         // the page of one household
 	// Import is the import of a YourOwnWeigh backup into a household.
-	Import        *importView
+	Import *importView
+	// Profile is a guest or child profile of a household.
+	Profile       *profileView
 	AllHouseholds *adminHouseholdsView // the households page of the Admin section
 	Firmware      *firmwareView        // the firmware page of the Admin section
 	Admin         *adminView           // admin page

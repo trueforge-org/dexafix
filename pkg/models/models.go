@@ -215,6 +215,9 @@ type User struct {
 	LastName  string    `json:"last_name"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
+	// ProfileHousehold is the household a guest or child profile belongs to, and 0 for an account.
+	// A profile has no way of signing in; its household's owners look after it.
+	ProfileHousehold int64 `json:"-"`
 	// Email signs the user in and identifies them, unique per user. It is empty for accounts that
 	// only sign in through a provider that did not vouch for an address. External providers never
 	// match accounts by it.
@@ -413,6 +416,9 @@ func (u User) FullName() string {
 	}
 	return u.Username
 }
+
+// IsProfile reports whether the user is a guest or child profile of a household, not an account.
+func (u User) IsProfile() bool { return u.ProfileHousehold != 0 }
 
 // IsAdmin reports whether the user has the administrator role.
 func (u User) IsAdmin() bool { return u.Role == RoleAdmin }

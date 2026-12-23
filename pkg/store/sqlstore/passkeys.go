@@ -29,6 +29,9 @@ type passkeyRow struct {
 // EnsurePasskeyHandle returns the random user handle that identifies the user to their passkeys,
 // creating it the first time. It is 64 random bytes and says nothing about the person.
 func (s *Store) EnsurePasskeyHandle(ctx context.Context, userID int64) (string, error) {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return "", err
+	}
 	var row userRow
 	if err := s.db.NewSelect().Model(&row).Column("id", "passkey_handle").Where("id = ?", userID).Scan(ctx); err != nil {
 		return "", notFound(err)
@@ -55,7 +58,7 @@ func (s *Store) UserByPasskeyHandle(ctx context.Context, handle string) (models.
 		return models.User{}, store.ErrNotFound
 	}
 	var row userRow
-	if err := s.db.NewSelect().Model(&row).Where("passkey_handle = ?", handle).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&row).Where("passkey_handle = ?", handle).Where(isAccount).Scan(ctx); err != nil {
 		return models.User{}, notFound(err)
 	}
 	return s.userModel(&row)
@@ -86,6 +89,9 @@ func (s *Store) ListPasskeys(ctx context.Context, userID int64) ([]models.Passke
 // AddPasskey stores a new credential. A credential id belongs to one user: a second registration of
 // the same authenticator credential fails with ErrExists.
 func (s *Store) AddPasskey(ctx context.Context, p models.Passkey) error {
+	if err := accountOnly(ctx, s.db, p.UserID); err != nil {
+		return err
+	}
 	row := passkeyRow{CredentialID: p.CredentialID, UserID: p.UserID, Name: p.Name, Credential: p.Credential,
 		SignCount: int64(p.SignCount), CreatedAt: now()}
 	_, err := s.db.NewInsert().Model(&row).Exec(ctx)
