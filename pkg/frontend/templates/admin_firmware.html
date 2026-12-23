@@ -1,6 +1,5 @@
 {{define "content"}}
 <div class="page-head"><h1>Firmware</h1></div>
-<p><a href="/admin">&larr; Admin settings</a></p>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .Firmware}}
 {{if not .Available}}
@@ -21,7 +20,7 @@
 <section class="card flush" id="images">
   <div class="card-head"><h2>Stored images</h2></div>
   <p class="help">Times are in {{$.Timezone}}. "Verified" says what the bytes were checked against: "pinned" is the size and SHA-256 that DexaFix knows, "sha1" is the hash Withings sent, "none" is not verified.</p>
-  {{if .Images}}<div class="scroll"><table>
+  {{if .Images}}<div class="scroll" tabindex="0" role="region" aria-label="Stored images"><table>
     <thead><tr><th scope="col">Model</th><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Came from</th><th scope="col">Verified</th><th scope="col">Size</th><th scope="col">Stored</th><th scope="col">SHA-256</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Images}}<tr>
       <td>{{.Model}}</td><td>{{if .Version}}{{.Version}}{{end}}</td><td>{{.Kind}}</td>
@@ -44,7 +43,7 @@
 
 <section class="card flush" id="models">
   <div class="card-head"><h2>Models with a recipe</h2></div>
-  <div class="scroll"><table>
+  <div class="scroll" tabindex="0" role="region" aria-label="Models with a recipe"><table>
     <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patched</th><th scope="col">Lookup</th></tr></thead>
     <tbody>{{range .Models}}<tr>
       <td>{{.Label}}</td>
@@ -122,7 +121,7 @@
 <section class="card flush" id="downloads">
   <div class="card-head"><h2>Downloads</h2></div>
   <p class="help">The latest first. What is the model, the MAC address or a short hash of the address. Reload the page to see a new state.</p>
-  {{if .Jobs}}<div class="scroll"><table>
+  {{if .Jobs}}<div class="scroll" tabindex="0" role="region" aria-label="Downloads"><table>
     <thead><tr><th scope="col">Asked</th><th scope="col">How</th><th scope="col">What</th><th scope="col">State</th><th scope="col">Reason</th></tr></thead>
     <tbody>{{range .Jobs}}<tr><td>{{.At}}</td><td>{{.Mode}}</td><td>{{.What}}</td><td>{{.State}}</td><td>{{.Error}}</td></tr>{{end}}</tbody>
   </table></div>

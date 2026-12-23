@@ -201,7 +201,7 @@ func TestAdminResetLinkLifecycle(t *testing.T) {
 	}
 	r, _ = tfRequest(t, admin, "POST", ts.URL+"/admin/users/3/reset-link", url.Values{})
 	loc, _ := url.Parse(r.Header.Get("Location"))
-	if r.StatusCode != 303 || loc.Path != "/admin" || !strings.Contains(loc.Query().Get("msg"), "nothing to reset") {
+	if r.StatusCode != 303 || loc.Path != "/admin/users" || !strings.Contains(loc.Query().Get("msg"), "nothing to reset") {
 		t.Fatalf("admin link with password sign-in off: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	if r, _ := tfRequest(t, noRedirectClient(), "GET", ts.URL+"/password/reset?t="+token, nil); r.StatusCode != 403 {

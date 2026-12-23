@@ -161,7 +161,7 @@ func TestTheWithingsDetailsPagesInTheBrowser(t *testing.T) {
 	if code, _ := body(t, c, ts.URL+"/u/1/withings-details?before=garbage"); code != 400 {
 		t.Errorf("a bad cursor: %d", code)
 	}
-	if _, b := body(t, c, ts.URL+"/admin"); !strings.Contains(b, "Disallow Withings details") {
+	if _, b := body(t, c, ts.URL+"/admin/users"); !strings.Contains(b, "Disallow Withings details") {
 		t.Error("the admin page does not show the permission")
 	}
 }

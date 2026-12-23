@@ -1,13 +1,83 @@
 <h1 id="the-admin-page">The Admin page</h1>
-<p>The Admin page is at <code>/admin</code> and is for administrators only (menu under your name). It holds the users, the sign-in settings, the provider credentials, the network and retention settings, e-mail, HTTPS, the workers and the audit log. The settings on it are stored encrypted in the database and take effect at once, without a restart. There are no flags or environment variables for them, except where a section says otherwise. For what must be known before the database opens (listen addresses, key and secret files), see <a href="/docs/admin/configuration">Configuration</a>.</p>
+<p>The Admin pages are at <code>/admin</code> and are for administrators only (<strong>Admin</strong> in the menu under your name). They hold the users, the sign-in settings, the provider credentials, the network and retention settings, e-mail, HTTPS, the workers and the audit log. The settings on them are stored encrypted in the database and take effect at once, without a restart. There are no flags or environment variables for them, except where a section says otherwise. For what must be known before the database opens (listen addresses, key and secret files), see <a href="/docs/admin/configuration">Configuration</a>.</p>
+<h2 id="admin-pages">The pages</h2>
+<p>A list beside every Admin page leads to the others. On a phone the list is above the overview, and the other pages have a <strong>Back to Admin</strong> link.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Address</th>
+<th>What is on it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Overview</td>
+<td><code>/admin</code></td>
+<td><a href="#admin-status">Server status</a> and what needs attention</td>
+</tr>
+<tr>
+<td>Users</td>
+<td><code>/admin/users</code></td>
+<td><a href="#admin-users">Users</a>, their permissions and reset links</td>
+</tr>
+<tr>
+<td>Sign-in</td>
+<td><code>/admin/sign-in</code></td>
+<td><a href="#admin-signup">New accounts</a>, <a href="#admin-two-step">two-step</a>, <a href="#admin-password-login">password sign-in</a> and <a href="#providers">providers</a></td>
+</tr>
+<tr>
+<td>Server</td>
+<td><code>/admin/server</code></td>
+<td><a href="#admin-network">Network and retention</a>, <a href="#admin-email">e-mail</a> and <a href="#admin-tls">HTTPS</a></td>
+</tr>
+<tr>
+<td>Integrations</td>
+<td><code>/admin/integrations</code></td>
+<td><a href="#withings-app">Withings application</a> and <a href="#admin-yow">YOW settings</a></td>
+</tr>
+<tr>
+<td>Site</td>
+<td><code>/admin/site</code></td>
+<td><a href="#admin-analytics">Analytics and ads</a></td>
+</tr>
+<tr>
+<td>Workers</td>
+<td><code>/admin/workers</code></td>
+<td><a href="#admin-workers">Workers</a></td>
+</tr>
+<tr>
+<td>Scales</td>
+<td><code>/admin/scales</code></td>
+<td><a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>, with <strong>Households</strong>, <strong>Firmware</strong> and <strong>Setup wizard</strong> below it</td>
+</tr>
+<tr>
+<td>Withings model</td>
+<td><code>/admin/withings-model</code></td>
+<td><a href="#withings-model-page">The Withings model</a></td>
+</tr>
+<tr>
+<td>Audit log</td>
+<td><code>/admin/audit</code></td>
+<td><a href="#audit-log">Audit log</a></td>
+</tr>
+<tr>
+<td>Status</td>
+<td><code>/admin/status</code></td>
+<td>The state of every part, with the workers</td>
+</tr>
+</tbody>
+</table></div>
+<p>A form answers on the page it is on. The old address <code>/admin?edit=...</code> of a provider leads to the Sign-in page.</p>
 <h2 id="admin-status">Server status</h2>
-<p>Version, Go version, database driver and schema version, whether encryption is on, counts of users, scans, readings, active sessions and access tokens, and whether Withings is configured.</p>
+<p>Version, Go version, database driver and schema version, whether encryption is on, counts of users, scans, readings, active sessions and access tokens, and whether Withings is configured. The overview also says when the encryption key is due for rotation or HTTPS could not start.</p>
 <h2 id="admin-users">Users</h2>
+<p>The table has one row per user. <strong>Manage</strong> opens the buttons of that user; on a narrow screen it also shows the name, e-mail, sign-in methods, two-step state and creation date.</p>
 <ul>
 <li><strong>Add user:</strong> name, e-mail and password. Works even when sign-up is closed.</li>
 <li><strong>Make admin / Remove admin:</strong> the last administrator cannot be removed.</li>
 <li><strong>Set password:</strong> sets a new password for a user (8 to 72 bytes). The user is signed out everywhere and their access tokens are revoked.</li>
-<li><strong>Reset link:</strong> makes a one-time password reset link, valid for 24 hours and shown once here (see <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>). <em>E-mail it</em> sends it instead, when e-mail is set up.</li>
+<li><strong>Reset link:</strong> makes a one-time password reset link, valid for 24 hours and shown once on the Users page (see <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>). <em>E-mail it</em> sends it instead, when e-mail is set up.</li>
 <li><strong>Remove two-step:</strong> turns off a user's two-step verification and deletes their recovery codes. Use it for a user who lost their device and their recovery codes.</li>
 <li><strong>Delete:</strong> deletes the user with all their data, immediately and without undo. You cannot delete yourself.</li>
 </ul>
@@ -20,7 +90,7 @@
 <h2 id="admin-two-step">Two-step verification</h2>
 <p>Choose who must use it: <em>Nobody</em> (default), <em>Administrators</em> or <em>Everyone</em>. Administrators with it on are asked for a code again before any Admin page. See <a href="/docs/user/accounts-and-sign-in#two-step">Two-step verification</a>.</p>
 <h2 id="providers">Sign-in providers</h2>
-<p>Administrators add providers on the Admin page. There are three types:</p>
+<p>Administrators add providers on the Sign-in page. There are three types:</p>
 <ul>
 <li><strong>OpenID Connect</strong>, for example Google, with the issuer
 <code>https://accounts.google.com</code>.</li>
@@ -32,14 +102,14 @@ generates Apple's short-lived client secret from these. Apple requires HTTPS.</l
 <p>Register this callback URL with the provider:</p>
 <pre><code class="language-text">https://your-host/auth/&lt;short name&gt;/callback
 </code></pre>
-<p>The Admin page shows the callback URL for each provider. Replace <code>&lt;short name&gt;</code>
+<p>The Sign-in page shows the callback URL for each provider. Replace <code>&lt;short name&gt;</code>
 with the provider's short name.</p>
 <p>DexaFix connects to a provider from the <code>oidc</code> <a href="/docs/admin/workers">worker</a>, never from the api process, so that process needs no route to the internet. A provider on a private
 network address (Authentik or Keycloak on your own LAN, say) is refused until
 you turn on <strong>Allow sign-in providers on private network addresses</strong> under
 <strong>Network and retention</strong>. Cloud metadata and other
 link-local addresses are always refused, and so are redirects to them. When a
-provider cannot be reached, the Admin page says so and, for a refused address,
+provider cannot be reached, the Sign-in page says so and, for a refused address,
 how to allow it; what the provider answered is only in the server log. See
 <a href="/docs/admin/limitations-and-security">Outgoing connections</a>.</p>
 <p>Behind a reverse proxy, forward the <code>Host</code> header and set <code>X-Forwarded-Proto</code>.
@@ -83,12 +153,12 @@ Removing a provider also removes its links.</p>
 callback URL, for example
 <code>https://dexa.example.com/integrations/withings/callback</code>.</li>
 <li>As an administrator, enter the application's client id and secret in the
-Withings application section of the Admin page. They are stored encrypted in
+Withings application card of the Integrations page. They are stored encrypted in
 the database. The redirect URL defaults to this server's own callback
 address, so set it explicitly only if the address Withings must use differs
-(for example behind a proxy without a base URL on the Admin page). Connecting is possible
+(for example behind a proxy without a base URL on the Server page). Connecting is possible
 only when all three are set; until then the Add data page shows Withings as
-not set up. Withings is configured only on the Admin page: the old
+not set up. Withings is configured only on the Integrations page: the old
 <code>DEXAFIX_WITHINGS_*</code> variables and flags no longer exist and are ignored with
 a warning.</li>
 <li>Under <strong>+ Add data</strong>, choose <strong>Connect Withings</strong> and grant
@@ -105,8 +175,8 @@ user's time zone.</p>
 api process. Connecting and importing are jobs in a queue. Without a running
 worker for the <code>withings</code> provider (in a split deployment, <code>serve worker --providers withings</code>) they wait there and nothing is imported. An
 administrator sets limits, retries and time limits per kind of job on the
-Workers page of the Admin section.</p>
-<p><strong>Allow Withings details</strong> in the Users table lets one user switch on the
+Workers page of Admin.</p>
+<p><strong>Allow Withings details</strong> under <strong>Manage</strong> on the Users page lets one user switch on the
 <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a>
 page: every value and the raw data of each Withings measurement. It stays off
 until the user switches it on under Add data. <strong>Disallow</strong> also switches it off.</p>
@@ -118,7 +188,7 @@ one firmware each. It names no user. It reads every user's measurements, so it i
 database. Versions are never compared across models of device. See
 <a href="/docs/developer/withings-api-notes#a-guess-at-the-firmware">A guess at the firmware</a>.</p>
 <h3 id="withings-model-page">The Withings model</h3>
-<p>The <strong>Withings model</strong> page (an administrator's entry in the user menu, below Admin) guesses how a Withings scale turns what
+<p>The <strong>Withings model</strong> page (its own entry in the Admin list) guesses how a Withings scale turns what
 it measures into body composition, month by month, from the values the scale reported. It is about
 the scale's own numbers: DEXA scans play no part in it. See
 <a href="/docs/developer/withings-model-design">Withings model design</a> for the method.</p>
@@ -181,14 +251,14 @@ administrator resumes them.</p>
 <h2 id="admin-tls">HTTPS, HTTP/2 and HTTP/3</h2>
 <p>An optional HTTPS listener on its own port, with an uploaded certificate or a generated self-signed one. The page shows the certificate names, expiry, SHA-256 fingerprint and any bind error. See <a href="/docs/admin/reverse-proxy#https-http2-and-http3">HTTPS, HTTP/2 and HTTP/3</a>.</p>
 <h2 id="admin-workers">Workers</h2>
-<p>Imports and syncs with Withings and Strength Level, the connections to sign-in providers and the sending of e-mail run as jobs in a queue. The api process itself makes no outgoing connection; <a href="/docs/admin/workers">workers</a> do it. Without a worker for a kind of job, those jobs stay queued. The <strong>Workers</strong> page of the Admin section holds the settings, applied without a restart:</p>
+<p>Imports and syncs with Withings and Strength Level, the connections to sign-in providers and the sending of e-mail run as jobs in a queue. The api process itself makes no outgoing connection; <a href="/docs/admin/workers">workers</a> do it. Without a worker for a kind of job, those jobs stay queued. The <strong>Workers</strong> page of Admin holds the settings, applied without a restart:</p>
 <ul>
 <li>per kind of job: whether it is on, the jobs at once, attempts, retry delay, time limit and the automatic run interval in hours (<code>0</code> is off)</li>
 <li>when to pause: after a number of failed runs in a row for one user's schedule, and after a number in a row for the whole kind (the circuit breaker). A paused schedule starts again when the user reconnects or imports by hand, or when an administrator resumes it.</li>
 <li>the priority of new accounts and how long finished jobs are kept</li>
 <li>the list of running workers and the queue</li>
 </ul>
-<p>An administrator sets each account's job priority on the Users list. The worker flags, the secrets and the providers are described in <a href="/docs/admin/workers">Workers</a>.</p>
+<p>An administrator sets each account's job priority on the Users page. The worker flags, the secrets and the providers are described in <a href="/docs/admin/workers">Workers</a>.</p>
 <h2 id="audit-log">Audit log</h2>
 <p>Security-relevant events are recorded in the database: sign-ins (successful,
 failed and blocked), sign-outs, account creation, profile, password, token and
@@ -198,13 +268,13 @@ and every administrator action (users, roles, permissions, providers, server
 settings). Each event has a time, who did it, whom it concerned, a short detail
 and the client's IP address. Details never hold passwords, tokens, e-mail
 addresses or login names.</p>
-<p>Administrators see the latest 100 events on the Admin page and can read the
+<p>Administrators see the latest 100 events on the Audit log page and can read the
 whole log at <code>GET /api/v1/audit</code> (<code>limit</code>, <code>before_id</code> and <code>user_id</code> query
 parameters; an administrator with two-step verification on uses an access token
 there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account under
 <strong>Settings → Security</strong>, and at <code>GET /api/v1/users/{id}/audit</code>.</p>
 <p>Events are deleted after the <strong>Keep the audit log for N days</strong> setting on the
-Admin page (365 by default; <code>0</code> keeps them forever). When a user
+Server page (365 by default; <code>0</code> keeps them forever). When a user
 is deleted, the IP addresses in the events about them are cleared and the
 events no longer refer to them. Recording an event never fails the request
 that caused it; a failed write is logged.</p>

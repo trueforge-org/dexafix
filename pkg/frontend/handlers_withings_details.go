@@ -219,5 +219,5 @@ func (s *Frontend) adminSetWithingsVerbose(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	res, err := s.api.AdminSetWithingsVerbose(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }

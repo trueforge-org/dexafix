@@ -316,7 +316,7 @@ All of these are on the **YOW scales** card of the Admin page and apply within 3
 
 ## Setting up a scale with the bridge {#yow-setup}
 
-Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (Admin menu, **Scale setup**) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. **Not tried against a real scale yet.** The page was run in a headless browser against a simulated bridge. YOW's own bridge, in its simulation mode, is driven by an automated test that sends what the page sends, without the page itself.
+Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (**Admin**, then **Setup wizard**) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. **Not tried against a real scale yet.** The page was run in a headless browser against a simulated bridge. YOW's own bridge, in its simulation mode, is driven by an automated test that sends what the page sends, without the page itself.
 
 Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
 

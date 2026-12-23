@@ -94,7 +94,7 @@ func (s *Frontend) loginSetup(w http.ResponseWriter, r *http.Request) {
 
 func (s *Frontend) adminTwoFactorPolicy(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminTwoFactorPolicy(r.Context(), r.PostFormValue("require"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSignInPath, res, err)
 }
 
 // adminRemoveTwoFactor lets an administrator remove the second step of a user who lost their
@@ -105,7 +105,7 @@ func (s *Frontend) adminRemoveTwoFactor(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	res, err := s.api.AdminRemoveTwoFactor(r.Context(), id)
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 // ---- settings ----

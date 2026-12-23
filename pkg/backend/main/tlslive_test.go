@@ -144,8 +144,8 @@ func tlsFlash(t *testing.T, resp *http.Response) string {
 		t.Fatalf("status %d, want 303", resp.StatusCode)
 	}
 	loc, err := url.Parse(resp.Header.Get("Location"))
-	if err != nil || loc.Path != "/admin" {
-		t.Fatalf("redirect to %q, want /admin", resp.Header.Get("Location"))
+	if err != nil || loc.Path != "/admin/server" {
+		t.Fatalf("redirect to %q, want /admin/server", resp.Header.Get("Location"))
 	}
 	return loc.Query().Get("msg")
 }
@@ -490,7 +490,7 @@ func TestTLSSettingsValidation(t *testing.T) {
 	}
 
 	// The Admin page has the section.
-	if code, text := body(t, rig.admin, rig.base+"/admin"); code != http.StatusOK || !strings.Contains(text, "HTTPS, HTTP/2 and HTTP/3") {
+	if code, text := body(t, rig.admin, rig.base+"/admin/server"); code != http.StatusOK || !strings.Contains(text, "HTTPS, HTTP/2 and HTTP/3") {
 		t.Errorf("Admin page: %d, section missing", code)
 	}
 
@@ -505,7 +505,7 @@ func TestTLSSettingsValidation(t *testing.T) {
 	if !strings.Contains(msg, "could not listen") {
 		t.Errorf("busy port: flash %q, want the bind error", msg)
 	}
-	if code, text := body(t, rig.admin, rig.base+"/admin"); code != http.StatusOK || !strings.Contains(text, "could not listen") {
+	if code, text := body(t, rig.admin, rig.base+"/admin/server"); code != http.StatusOK || !strings.Contains(text, "could not listen") {
 		t.Errorf("Admin page after a bind error: %d, bind error not shown", code)
 	}
 }

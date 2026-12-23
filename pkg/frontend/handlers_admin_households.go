@@ -48,7 +48,7 @@ func (s *Frontend) adminHouseholdsPage(w http.ResponseWriter, r *http.Request, u
 			v.Ownerless = append(v.Ownerless, h)
 		}
 	}
-	s.render(w, "admin_households.html", http.StatusOK, pageData{Title: "Households · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), AllHouseholds: v})
+	s.render(w, "admin_households.html", http.StatusOK, pageData{Title: "Households · DexaFix", Tab: "admin", Section: "households", User: &u, Msg: flashParam(r), AllHouseholds: v})
 }
 
 const adminHouseholdsPath = "/admin/households"

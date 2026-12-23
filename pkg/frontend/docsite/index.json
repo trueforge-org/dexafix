@@ -810,6 +810,11 @@
           "title": "The Admin page",
           "toc": [
             {
+              "id": "admin-pages",
+              "title": "The pages",
+              "level": 2
+            },
+            {
               "id": "admin-status",
               "title": "Server status",
               "level": 2
@@ -3112,6 +3117,7 @@
     "admin-email": "admin/the-admin-page",
     "admin-forbes": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
+    "admin-pages": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
     "admin-signup": "admin/the-admin-page",

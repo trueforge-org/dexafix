@@ -11,15 +11,25 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// The Admin pages. The frontend parses the forms and renders the page; the backend (internal_admin.go)
-// does every check and change. The page's data comes from one call, and the frontend adds only what
-// it alone knows: its own version and whether its listener could bind.
+// The Admin pages. The frontend parses the forms and renders the pages; the backend (internal_admin.go)
+// does every check and change. Their data comes from one call, of which each page shows its part, and
+// the frontend adds only what it alone knows: its own version and whether its listener could bind.
+
+// The pages that admin.html draws besides the overview at /admin. A change is answered on the page
+// its form is on.
+const (
+	adminUsersPath        = "/admin/users"
+	adminSignInPath       = "/admin/sign-in"
+	adminServerPath       = "/admin/server"
+	adminIntegrationsPath = "/admin/integrations"
+	adminSitePath         = "/admin/site"
+)
 
 type (
 	resetLinkView = apiclient.ResetLink
 )
 
-// adminView is the data of the Admin page: the backend's page plus the frontend's own parts.
+// adminView is the data of the Admin pages: the backend's page plus the frontend's own parts.
 type adminView struct {
 	apiclient.AdminPage
 	Version   string
@@ -30,6 +40,11 @@ type adminView struct {
 
 func (s *Frontend) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin", s.admin(s.adminHome))
+	for _, section := range []string{"users", "sign-in", "server", "integrations", "site", "audit"} {
+		mux.HandleFunc("GET /admin/"+section, s.admin(func(w http.ResponseWriter, r *http.Request, u models.User) {
+			s.renderAdmin(w, r, u, section, nil)
+		}))
+	}
 	mux.HandleFunc("POST /admin/users", s.admin(s.adminAddUser))
 	mux.HandleFunc("POST /admin/users/{id}/role", s.admin(s.adminSetRole))
 	mux.HandleFunc("POST /admin/users/{id}/strengthlevel", s.admin(s.adminSetStrengthLevel))
@@ -91,23 +106,24 @@ func (s *Frontend) adminBasic(h func(http.ResponseWriter, *http.Request, models.
 	}
 }
 
-func adminRedirect(w http.ResponseWriter, r *http.Request, msg string) {
+// adminRedirect leads back to the Admin page at to, which shows msg.
+func adminRedirect(w http.ResponseWriter, r *http.Request, to, msg string) {
 	if len(msg) > maxFlashLen {
 		msg = msg[:maxFlashLen]
 	}
-	http.Redirect(w, r, "/admin?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
+	http.Redirect(w, r, to+"?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
 }
 
-// adminDone answers a change: it shows the backend's message on the Admin page. A change of the
-// settings this process acts on (base URL, proxies, TLS) is fetched first, so it applies before
+// adminDone answers a change: it shows the backend's message on the Admin page at to. A change of
+// the settings this process acts on (base URL, proxies, TLS) is fetched first, so it applies before
 // the redirect.
-func (s *Frontend) adminDone(w http.ResponseWriter, r *http.Request, res apiclient.AdminResult, err error) {
+func (s *Frontend) adminDone(w http.ResponseWriter, r *http.Request, to string, res apiclient.AdminResult, err error) {
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.afterAdminChange(r, res)
-	adminRedirect(w, r, res.Message)
+	adminRedirect(w, r, to, res.Message)
 }
 
 func (s *Frontend) afterAdminChange(r *http.Request, res apiclient.AdminResult) {
@@ -119,13 +135,24 @@ func (s *Frontend) afterAdminChange(r *http.Request, res apiclient.AdminResult) 
 	}
 }
 
+// adminHome is the overview. The providers were edited on /admin before the pages were split, so an
+// old ?edit= link leads on to the sign-in page.
 func (s *Frontend) adminHome(w http.ResponseWriter, r *http.Request, u models.User) {
-	s.renderAdmin(w, r, u, nil)
+	if r.URL.Query().Has("edit") {
+		http.Redirect(w, r, adminSignInPath+"?"+r.URL.RawQuery, http.StatusMovedPermanently)
+		return
+	}
+	s.renderAdmin(w, r, u, "", nil)
 }
 
-// renderAdmin shows the Admin page; link is a reset link that is shown once.
-func (s *Frontend) renderAdmin(w http.ResponseWriter, r *http.Request, u models.User, link *resetLinkView) {
-	page, err := s.api.AdminPage(r.Context(), r.URL.Query().Get("edit"))
+// renderAdmin shows the Admin page of section (the overview has none); link is a reset link that is
+// shown once.
+func (s *Frontend) renderAdmin(w http.ResponseWriter, r *http.Request, u models.User, section string, link *resetLinkView) {
+	edit := ""
+	if section == "sign-in" {
+		edit = r.URL.Query().Get("edit")
+	}
+	page, err := s.api.AdminPage(r.Context(), edit)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -135,7 +162,7 @@ func (s *Frontend) renderAdmin(w http.ResponseWriter, r *http.Request, u models.
 	if view.Version == "" {
 		view.Version = "dev"
 	}
-	s.render(w, "admin.html", http.StatusOK, pageData{Title: "Admin · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), Admin: view})
+	s.render(w, "admin.html", http.StatusOK, pageData{Title: "Admin · DexaFix", Tab: "admin", Section: section, User: &u, Msg: flashParam(r), Admin: view})
 }
 
 // targetID reads the user id of the path; it answers 404 when it is not a number.
@@ -150,12 +177,12 @@ func targetID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 
 func (s *Frontend) adminAddUser(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminAddUser(r.Context(), r.PostFormValue("username"), r.PostFormValue("email"), r.PostFormValue("password"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminSignup(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminSignup(r.Context(), r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSignInPath, res, err)
 }
 
 func (s *Frontend) adminSetRole(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -164,7 +191,7 @@ func (s *Frontend) adminSetRole(w http.ResponseWriter, r *http.Request, _ models
 		return
 	}
 	res, err := s.api.AdminSetRole(r.Context(), id, r.PostFormValue("role"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminSetStrengthLevel(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -173,7 +200,7 @@ func (s *Frontend) adminSetStrengthLevel(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	res, err := s.api.AdminSetStrengthLevel(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminSetStrengthLevelBulk(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -182,7 +209,7 @@ func (s *Frontend) adminSetStrengthLevelBulk(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	res, err := s.api.AdminSetStrengthLevelBulk(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminSetWithingsAuto(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -191,7 +218,7 @@ func (s *Frontend) adminSetWithingsAuto(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	res, err := s.api.AdminSetWithingsAuto(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminSetStrengthLevelPush(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -200,7 +227,7 @@ func (s *Frontend) adminSetStrengthLevelPush(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	res, err := s.api.AdminSetStrengthLevelPush(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminSetPassword(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -209,7 +236,7 @@ func (s *Frontend) adminSetPassword(w http.ResponseWriter, r *http.Request, _ mo
 		return
 	}
 	res, err := s.api.AdminSetPassword(r.Context(), id, r.PostFormValue("password"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminDeleteUser(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -218,12 +245,12 @@ func (s *Frontend) adminDeleteUser(w http.ResponseWriter, r *http.Request, _ mod
 		return
 	}
 	res, err := s.api.AdminDeleteUser(r.Context(), id)
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminUsersPath, res, err)
 }
 
 func (s *Frontend) adminPasswordLogin(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminPasswordLogin(r.Context(), r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSignInPath, res, err)
 }
 
 func (s *Frontend) adminSaveProvider(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -236,12 +263,12 @@ func (s *Frontend) adminSaveProvider(w http.ResponseWriter, r *http.Request, _ m
 		Scopes: f("scopes"), SubjectClaim: f("subject_claim"), NameClaim: f("name_claim"),
 		AllowSignup: f("allow_signup") != "",
 	})
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSignInPath, res, err)
 }
 
 func (s *Frontend) adminDeleteProvider(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminDeleteProvider(r.Context(), r.PathValue("slug"))
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminSignInPath, res, err)
 }
 
 func (s *Frontend) adminSaveWithings(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -249,10 +276,10 @@ func (s *Frontend) adminSaveWithings(w http.ResponseWriter, r *http.Request, _ m
 		ClientID: r.PostFormValue("client_id"), RedirectURL: r.PostFormValue("redirect_url"),
 		ClientSecret: r.PostFormValue("client_secret"), ClearSecret: r.PostFormValue("clear_secret") != "",
 	})
-	s.adminDone(w, r, res, err)
+	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }
 
-// adminResetLink makes a one-time reset link and shows it on the Admin page.
+// adminResetLink makes a one-time reset link and shows it on the Users page.
 func (s *Frontend) adminResetLink(w http.ResponseWriter, r *http.Request, admin models.User) {
 	id, ok := targetID(w, r)
 	if !ok {
@@ -264,8 +291,8 @@ func (s *Frontend) adminResetLink(w http.ResponseWriter, r *http.Request, admin 
 		return
 	}
 	if res.ResetLink == nil {
-		adminRedirect(w, r, res.Message)
+		adminRedirect(w, r, adminUsersPath, res.Message)
 		return
 	}
-	s.renderAdmin(w, r, admin, res.ResetLink)
+	s.renderAdmin(w, r, admin, "users", res.ResetLink)
 }

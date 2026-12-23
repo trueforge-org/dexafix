@@ -709,7 +709,7 @@ func TestPasskeyManage(t *testing.T) {
 	})
 
 	t.Run("the admin page shows passkey sign-in", func(t *testing.T) {
-		resp, body := site.get(t, "/admin", aliceSess)
+		resp, body := site.get(t, "/admin/users", aliceSess)
 		if resp.StatusCode != 200 {
 			t.Fatalf("admin page: %d", resp.StatusCode)
 		}

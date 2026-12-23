@@ -28,7 +28,7 @@ func TestHomeGuidesANewUserThroughThreeSteps(t *testing.T) {
 	}
 	contains(t, res.body, "Welcome, root", `<a href="/u/1" class="active" aria-current="page">Home</a>`,
 		"Three steps to your first corrected estimate", "Enter your height", `href="/u/1/settings">Open profile`,
-		`href="/u/1/add/reading">Type one in`, `href="/admin#withings">Set up Withings`, `href="/u/1/add/dexa">Add scan`,
+		`href="/u/1/add/reading">Type one in`, `href="/admin/integrations#withings">Set up Withings`, `href="/u/1/add/dexa">Add scan`,
 		"No DEXA scan yet? Your scale readings are shown and averaged, but not corrected.",
 		"Heart and temperature appear here after a Withings import.", "How it works")
 	lacks(t, res.body, `class="subtabs"`, "Needs attention", "Body composition", "home-cards", "(done)", "Connect Withings", "data-consent-open")

@@ -95,7 +95,9 @@ on it leads to the list.
     - **Recent account activity**.
   - **Your data** (`/u/{id}/settings/data`):
     [download what is kept about you](02-accounts-and-sign-in.md#data-export).
-- `/admin`: administrators only. See [The Admin page](../admin/09-the-admin-page.md).
+- `/admin` and the pages below it (users, sign-in, server, integrations, site,
+  workers, scales, the Withings model, audit log and status), with a list beside
+  them: administrators only. See [The Admin page](../admin/09-the-admin-page.md#admin-pages).
 
 Numbers may use a decimal comma, but no thousands separators: `1.234,5` is
 refused. Notes are limited to 500 characters.
@@ -156,7 +158,7 @@ Everything that brings data in, or sends it out, is under **+ Add data**.
     administrator enabled it for you, the
     [Strength Level](04-withings-and-strength-level.md#strengthlevel) card.
     The Withings card says so when the Withings credentials are missing on the
-    Admin page.
+    Integrations page of Admin.
   - **Scales that send by themselves**: the shared scales you are on, if any,
     with a link to [My scales](07-yow-scales.md).
   - **Scripts**: a link to your access tokens for the

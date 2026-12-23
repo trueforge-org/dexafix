@@ -63,7 +63,7 @@ func (s *Frontend) adminScalesHome(w http.ResponseWriter, r *http.Request, u mod
 			return
 		}
 	}
-	s.render(w, "yow_scales.html", http.StatusOK, pageData{Title: "Scales · DexaFix", Tab: "admin", User: &u, Msg: flashParam(r), YOWScales: v})
+	s.render(w, "yow_scales.html", http.StatusOK, pageData{Title: "Scales · DexaFix", Tab: "admin", Section: "scales", User: &u, Msg: flashParam(r), YOWScales: v})
 }
 
 // scaleExtras adds the households a scale can go in and the paired bridges.

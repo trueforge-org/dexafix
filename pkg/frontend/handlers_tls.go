@@ -29,7 +29,7 @@ func (s *Frontend) adminSaveTLS(w http.ResponseWriter, r *http.Request, _ models
 	}
 	if n, err := strconv.Atoi(port); err == nil && n >= 1 && n <= 65535 {
 		if _, plain, err := net.SplitHostPort(s.listenAddr); err == nil && plain == port {
-			adminRedirect(w, r, "The HTTPS port must differ from the port of plain HTTP ("+plain+"): they are separate listeners.")
+			adminRedirect(w, r, adminServerPath, "The HTTPS port must differ from the port of plain HTTP ("+plain+"): they are separate listeners.")
 			return
 		}
 	}
@@ -47,5 +47,5 @@ func (s *Frontend) adminSaveTLS(w http.ResponseWriter, r *http.Request, _ models
 			res.Message = msg
 		}
 	}
-	adminRedirect(w, r, res.Message)
+	adminRedirect(w, r, adminServerPath, res.Message)
 }

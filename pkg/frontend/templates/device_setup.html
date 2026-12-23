@@ -7,7 +7,7 @@
   <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
 </section>
 {{else}}
-{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}Turn YOW scales on and set the public origin on the <a href="/admin#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}</p>{{end}}
+{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}Turn YOW scales on and set the public origin on the <a href="/admin/integrations#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}</p>{{end}}
 {{if and (not .Admin) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
 <div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}">
@@ -46,7 +46,7 @@
     <button type="button" id="disconnect" class="secondary start">Disconnect</button>
     <button type="button" id="scan">Scan</button>
   </div>
-  <div class="scroll"><table id="candidates" hidden>
+  <div class="scroll" tabindex="0" role="region" aria-label="Scales found"><table id="candidates" hidden>
     <thead><tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Signal</th><th scope="col"><span class="help">Action</span></th></tr></thead>
     <tbody></tbody>
   </table></div>

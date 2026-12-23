@@ -102,14 +102,14 @@ func TestAdminWorkersPage(t *testing.T) {
 		t.Fatalf("unknown kind: %d", r.StatusCode)
 	}
 
-	// Priorities, on the users table of the main Admin page.
-	if got := flash(post(t, c, ts.URL+"/admin/users/2/priority", url.Values{"priority": {"77"}})); !strings.HasPrefix(got, "/admin?") || !strings.Contains(got, "77") {
+	// Priorities, on the table of the Users page.
+	if got := flash(post(t, c, ts.URL+"/admin/users/2/priority", url.Values{"priority": {"77"}})); !strings.HasPrefix(got, "/admin/users?") || !strings.Contains(got, "77") {
 		t.Fatalf("priority: %q", got)
 	}
 	if u, _ := serverOf(ts).store.GetUser(context.Background(), 2); u.JobPriority != 77 {
 		t.Fatalf("stored priority %d", u.JobPriority)
 	}
-	if _, page := body(t, c, ts.URL+"/admin"); !strings.Contains(page, `name="priority" value="77"`) || !strings.Contains(page, `/admin/workers`) {
+	if _, page := body(t, c, ts.URL+"/admin/users"); !strings.Contains(page, `name="priority" value="77"`) || !strings.Contains(page, `/admin/workers`) {
 		t.Error("the Admin page shows no priority field or no link to the workers")
 	}
 	if got := flash(post(t, c, ts.URL+"/admin/users/2/priority", url.Values{"priority": {"101"}})); !strings.Contains(got, "from 1 to 100") {

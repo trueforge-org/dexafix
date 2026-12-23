@@ -48,6 +48,7 @@ type navLink struct {
 	Label, Href, Current string
 	Apart                bool // in a side list: leads out of the section, set apart from the rest
 	Add                  bool // the "Add data" button of the bar
+	Sub                  bool // in a side list: a page below the entry above it
 }
 
 type subNav struct {
@@ -118,5 +119,40 @@ func (d pageData) SideList() subNav {
 		v.Tabs = append(v.Tabs, l)
 	}
 	v.Tabs = append(v.Tabs, navLink{Label: "Households", Href: userPath(d.User.ID, "households") + "?open=1", Apart: true})
+	return v
+}
+
+// adminSections are the pages of Admin, in the order of the side list. Section is pageData.Section;
+// the overview has none. The Withings model is a page of its own, apart from Body and calibration.
+var adminSections = []struct {
+	Section, Label, Path string
+	Sub                  bool
+}{
+	{Label: "Overview", Path: "/admin"},
+	{Section: "users", Label: "Users", Path: adminUsersPath},
+	{Section: "sign-in", Label: "Sign-in", Path: adminSignInPath},
+	{Section: "server", Label: "Server", Path: adminServerPath},
+	{Section: "integrations", Label: "Integrations", Path: adminIntegrationsPath},
+	{Section: "site", Label: "Site", Path: adminSitePath},
+	{Section: "workers", Label: "Workers", Path: "/admin/workers"},
+	{Section: "scales", Label: "Scales", Path: "/admin/scales"},
+	{Section: "households", Label: "Households", Path: adminHouseholdsPath, Sub: true},
+	{Section: "firmware", Label: "Firmware", Path: adminFirmwarePath, Sub: true},
+	{Section: "setup", Label: "Setup wizard", Path: "/admin/scales/setup", Sub: true},
+	{Section: "withings-model", Label: "Withings model", Path: "/admin/withings-model"},
+	{Section: "audit", Label: "Audit log", Path: "/admin/audit"},
+	{Section: "status", Label: "Status", Path: "/admin/status"},
+}
+
+// AdminList is the side list of the Admin pages.
+func (d pageData) AdminList() subNav {
+	v := subNav{Label: "Admin"}
+	for _, s := range adminSections {
+		l := navLink{Label: s.Label, Href: s.Path, Sub: s.Sub}
+		if d.Section == s.Section {
+			l.Current = "page"
+		}
+		v.Tabs = append(v.Tabs, l)
+	}
 	return v
 }

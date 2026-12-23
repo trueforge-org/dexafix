@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,7 @@ import (
 func adminFlash(t *testing.T, location string) string {
 	t.Helper()
 	u, err := url.Parse(location)
-	if err != nil || (u.Path != "/admin" && u.Path != "/admin/workers") {
+	if err != nil || !slices.Contains([]string{"/admin/users", "/admin/sign-in", "/admin/server", "/admin/integrations", "/admin/site", "/admin/workers"}, u.Path) {
 		t.Fatalf("not a redirect to an Admin page: %q", location)
 	}
 	return u.Query().Get("msg")
@@ -48,6 +49,9 @@ func runAdminChanges(t *testing.T, scenarios []adminChange) {
 			}
 			if code != http.StatusSeeOther {
 				t.Fatalf("POST %s: %d %.80q, want a redirect with %q", sc.path, code, out, sc.wantFlash)
+			}
+			if want := adminPageOf(sc.path); !strings.HasPrefix(out, want+"?") {
+				t.Errorf("POST %s: answered on %q, want %s", sc.path, out, want)
 			}
 			if got := adminFlash(t, out); !strings.Contains(got, sc.wantFlash) {
 				t.Fatalf("POST %s: message %q, want it to contain %q", sc.path, got, sc.wantFlash)

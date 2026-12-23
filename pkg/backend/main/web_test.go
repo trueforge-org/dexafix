@@ -808,7 +808,7 @@ func TestStrengthLevel(t *testing.T) {
 		t.Fatalf("non-admin enable: %d", r.StatusCode)
 	}
 	admin("strengthlevel-bulk", "1")
-	if _, b := body(t, c, ts.URL+"/admin"); strings.Contains(b, "Disallow multi-day sync") {
+	if _, b := body(t, c, ts.URL+"/admin/users"); strings.Contains(b, "Disallow multi-day sync") {
 		t.Fatal("bulk switch set without the first switch")
 	}
 	if r := admin("strengthlevel", "1"); r.StatusCode != 303 {

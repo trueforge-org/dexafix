@@ -48,7 +48,7 @@ removes all their measurements and settings.
 The very first account on an empty server can always be created. After that
 sign-up is closed by default. While it is closed nobody can create their own
 account, neither with a password nor on first sign-in through a provider. An
-administrator adds people from the Users list on the Admin page, or opens
+administrator adds people on the Users page of Admin, or opens
 **New accounts** (see [New accounts](../admin/09-the-admin-page.md#admin-signup)).
 The sign-up form on the home page only appears when sign-up is open and
 password sign-in is on.
@@ -102,13 +102,13 @@ Users who forget their password can get a reset link. See
 There are two ways to set a new password without the old one. Both make a link
 that works once.
 
-**An administrator** opens the Users list on the Admin page and chooses **Reset
-link** for the user. The link is shown once on the Admin page and is valid for
+**An administrator** opens the Users page of Admin and chooses **Reset link**
+under **Manage** for the user. The link is shown once on that page and is valid for
 24 hours. Tick **E-mail it** to send it by e-mail instead, when e-mail is set
 up.
 
 **The user** can ask for the link when an SMTP server and a base URL are set on
-the Admin page, under **E-mail** and **Network and retention**, and password
+the Server page of Admin, under **E-mail** and **Network and retention**, and password
 sign-in is on. The sign-in page then shows **Forgot your password?**. The user
 enters their e-mail address, and the page always gives the same answer, whether
 or not an account with a password uses that address. If one does, a link valid

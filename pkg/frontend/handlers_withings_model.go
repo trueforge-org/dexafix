@@ -323,7 +323,7 @@ func (s *Frontend) withingsModelPage(w http.ResponseWriter, r *http.Request, u m
 		t := wmModelTable(page.Users[pick].Model)
 		v.Name, v.Table = page.Users[pick].Username, &t
 	}
-	s.render(w, "adminwithingsmodel.html", http.StatusOK, pageData{Title: "Withings model · DexaFix", Tab: "withings-model", User: &u, Msg: flashParam(r), WithingsModel: v})
+	s.render(w, "adminwithingsmodel.html", http.StatusOK, pageData{Title: "Withings model · DexaFix", Tab: "admin", Section: "withings-model", User: &u, Msg: flashParam(r), WithingsModel: v})
 }
 
 func (s *Frontend) withingsModelRefit(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -343,5 +343,5 @@ func (s *Frontend) withingsVersionsPage(w http.ResponseWriter, r *http.Request, 
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "adminwithingsversions.html", http.StatusOK, pageData{Title: "Withings versions · DexaFix", Tab: "withings-versions", User: &u, Versions: versionViews(page.Devices, time.UTC)})
+	s.render(w, "adminwithingsversions.html", http.StatusOK, pageData{Title: "Withings versions · DexaFix", Tab: "admin", Section: "withings-versions", User: &u, Versions: versionViews(page.Devices, time.UTC)})
 }

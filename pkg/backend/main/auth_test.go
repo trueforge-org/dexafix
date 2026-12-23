@@ -85,7 +85,10 @@ func TestAccessIsPerUser(t *testing.T) {
 	if _, b := body(t, bob, ts.URL+"/u/2/settings"); strings.Contains(b, `href="/admin"`) {
 		t.Error("admin link shown to a non-admin")
 	}
-	if code, b := body(t, alice, ts.URL+"/admin"); code != 200 || !strings.Contains(b, "Server status") || !strings.Contains(b, "bob") {
+	if code, b := body(t, alice, ts.URL+"/admin"); code != 200 || !strings.Contains(b, "Server status") {
+		t.Fatalf("admin page for admin: %d", code)
+	}
+	if code, b := body(t, alice, ts.URL+"/admin/users"); code != 200 || !strings.Contains(b, "bob") {
 		t.Errorf("admin page: %d", code)
 	}
 }
@@ -375,7 +378,7 @@ func TestAdminManagesUsers(t *testing.T) {
 	msg := func(r *http.Response) string {
 		t.Helper()
 		loc, _ := url.Parse(r.Header.Get("Location"))
-		if r.StatusCode != 303 || loc.Path != "/admin" {
+		if r.StatusCode != 303 || loc.Path != adminPageOf(r.Request.URL.Path) {
 			t.Fatalf("redirect: %d %s", r.StatusCode, r.Header.Get("Location"))
 		}
 		return loc.Query().Get("msg")
@@ -432,7 +435,7 @@ func TestAdminSavesWithingsCredentials(t *testing.T) {
 	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "/u/1/integrations/withings/connect") {
 		t.Fatalf("connect link missing after saving:\n%s", b)
 	}
-	if _, b := body(t, c, ts.URL+"/admin"); strings.Contains(b, secret) {
+	if _, b := body(t, c, ts.URL+"/admin/integrations"); strings.Contains(b, secret) {
 		t.Fatal("the secret must never be sent back")
 	}
 	// keeps the secret when left empty
@@ -442,7 +445,7 @@ func TestAdminSavesWithingsCredentials(t *testing.T) {
 	}
 	// an empty redirect URL defaults to this server's own callback
 	post(t, c, ts.URL+"/admin/withings", url.Values{"client_id": {"cid3"}})
-	if _, b := body(t, c, ts.URL+"/admin"); !strings.Contains(b, ts.URL+"/integrations/withings/callback") {
+	if _, b := body(t, c, ts.URL+"/admin/integrations"); !strings.Contains(b, ts.URL+"/integrations/withings/callback") {
 		t.Fatalf("default redirect URL missing:\n%s", b)
 	}
 }
@@ -572,7 +575,7 @@ func TestProviderSignIn(t *testing.T) {
 		t.Fatalf("plain http issuer: %s", m.Header.Get("Location"))
 	}
 	addProvider(t, ts, admin, idp, false)
-	if _, b := body(t, admin, ts.URL+"/admin"); strings.Contains(b, "s3cret-value") || !strings.Contains(b, "/auth/idp/callback") {
+	if _, b := body(t, admin, ts.URL+"/admin/sign-in"); strings.Contains(b, "s3cret-value") || !strings.Contains(b, "/auth/idp/callback") {
 		t.Fatal("admin page must show the callback URL and hide the secret")
 	}
 	if _, b := body(t, noRedirectClient(), ts.URL+"/"); !strings.Contains(b, "Continue with Test IdP") {

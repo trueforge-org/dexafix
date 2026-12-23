@@ -32,9 +32,7 @@
         <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="{{if .Section}}true{{else}}page{{end}}"{{end}}>Settings</a>
         <a href="/u/{{.User.ID}}/households?open=1"{{if eq .Tab "households"}} class="active" aria-current="page"{{end}}>Households</a>
         <a href="/u/{{.User.ID}}/scales"{{if eq .Tab "scales"}} class="active" aria-current="page"{{end}}>My scales</a>
-        {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="page"{{end}}>Admin</a>
-        <a href="/admin/scales/setup"{{if eq .Tab "scale-setup"}} class="active" aria-current="page"{{end}}>Scale setup</a>
-        <a href="/admin/withings-model"{{if eq .Tab "withings-model"}} class="active" aria-current="page"{{end}}>Withings model</a>{{end}}
+        {{if .User.IsAdmin}}<a href="/admin"{{if eq .Tab "admin"}} class="active" aria-current="{{if .Section}}true{{else}}page{{end}}"{{end}}>Admin</a>{{end}}
         <form method="post" action="/logout"><button type="submit">Sign out</button></form>
       </div>
     </details>
@@ -54,7 +52,13 @@
 {{end}}
 <main id="content" tabindex="-1">
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{if eq .Tab "admin"}}<div class="side-layout{{if .Section}} sub{{end}}">
+{{template "sidelist" .AdminList}}
+<div class="side-main">
+{{if .Section}}<p class="back-link"><a href="/admin">&larr; Back to Admin</a></p>{{end}}
 {{template "content" .}}
+</div>
+</div>{{else}}{{template "content" .}}{{end}}
 </main>
 {{with .Track}}
 <div id="consent" class="consent" role="region" aria-label="Privacy choices" hidden data-scarf="{{.Scarf}}" data-ga="{{.GA}}" data-adsense="{{.AdSense}}">
@@ -84,7 +88,7 @@
 </html>{{end}}
 
 {{define "sidelist"}}<nav class="side" aria-label="{{.Label}}">
-  {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} class="active" aria-current="{{.Current}}"{{end}}{{if .Apart}} class="apart"{{end}}>{{.Label}}{{if .Apart}} <span aria-hidden="true">&rarr;</span>{{end}}</a>
+  {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} class="active" aria-current="{{.Current}}"{{end}}{{if .Apart}} class="apart"{{end}}{{if .Sub}} data-sub{{end}}>{{.Label}}{{if .Apart}} <span aria-hidden="true">&rarr;</span>{{end}}</a>
   {{end}}
 </nav>{{end}}
 
