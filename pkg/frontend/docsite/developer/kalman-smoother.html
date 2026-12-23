@@ -1,6 +1,7 @@
 <h1 id="the-kalman-smoother">The Kalman smoother</h1>
-<p>Status: implemented, and <strong>the only way the fat-free mass is estimated</strong> (it used to be an administrator's
-setting, off by default; the setting is gone and a migration deleted its stored value). This page describes calibration <a href="/docs/developer/calibration-ideas#calibration-idea-kalman">idea 7</a>
+<p>Status: implemented, and <strong>the only way the fat-free mass is calibrated</strong> (it used to be an administrator's
+setting, off by default; that setting is gone and a migration deleted its stored value). A user can switch DEXA
+calibration off, and then the smoother does not run (<a href="/docs/developer/estimation-details#switches">Estimate switches</a>). This page describes calibration <a href="/docs/developer/calibration-ideas#calibration-idea-kalman">idea 7</a>
 as it was built, what it replaces, what it does not replace, how it was tested and where it falls short.
 Like the rest of the calibration it is only about correcting scale readings with DEXA scans. How a Withings
 scale calculates its numbers is another topic (<a href="/docs/developer/withings-model-design">Withings model design</a>) and is
@@ -248,7 +249,7 @@ That is why its prior is strong. If the data tell it nothing, the default stays.
 <p>None of these is a published constant. They were chosen to be reasonable and checked on the simulated
 histories; with more real scans they should be revisited.</p>
 <h2 id="from-the-share-to-the-estimates">From the share to the estimates</h2>
-<p>Compute (in <code>estimate.go</code>) uses the smoother like this when <code>Options.Kalman</code> is set:</p>
+<p>Compute (in <code>estimate.go</code>) uses the smoother like this, unless <code>Options.NoDexaCalibration</code> is set:</p>
 <ol>
 <li>The usual steps 1 (morning reading, outliers, covariates) and the weight series run first. The readings
 of the fat-free mass are <strong>not</strong> multiplied by a factor.</li>

@@ -131,11 +131,13 @@ func (c *Client) SettingsPage(ctx context.Context, userID int64, msg string) (Se
 	return p, err
 }
 
-// Settings is the estimation settings a user can save: whether new readings default to athlete mode
-// and the method ranking, best first.
+// Settings is the estimation settings a user can save: whether new readings default to athlete mode,
+// the method ranking, best first, and the switches that turn parts of the estimates off.
 type Settings struct {
-	AthleteDefault bool     `json:"athlete_default"`
-	MethodRanking  []string `json:"method_ranking"`
+	AthleteDefault     bool     `json:"athlete_default"`
+	MethodRanking      []string `json:"method_ranking"`
+	WeightSmoothingOff bool     `json:"weight_smoothing_off"`
+	DexaCalibrationOff bool     `json:"dexa_calibration_off"`
 }
 
 // SaveSettings stores the estimation settings.

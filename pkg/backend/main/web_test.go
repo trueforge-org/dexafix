@@ -555,7 +555,7 @@ func TestMethodsAthleteModeAndSettings(t *testing.T) {
 	if code, b := api("GET", "/api/v1/users/1/settings", ""); code != 200 || !strings.Contains(b, `"athlete_default":false`) || !strings.Contains(b, `"method_ranking":["hydrostatic","bodpod","caliper","scale","tape","visual-ai","manual-entry"]`) {
 		t.Fatalf("default settings: %d %s", code, b)
 	}
-	if r := post(t, c, ts.URL+"/u/1/settings", url.Values{"athlete_default": {"1"}, "rank_visual-ai": {"1"}, "rank_hydrostatic": {"2"}}); r.StatusCode != 200 {
+	if r := post(t, c, ts.URL+"/u/1/settings", url.Values{"athlete_default": {"1"}, "weight_smoothing": {"1"}, "dexa_calibration": {"1"}, "rank_visual-ai": {"1"}, "rank_hydrostatic": {"2"}}); r.StatusCode != 200 {
 		t.Fatalf("save settings: %d", r.StatusCode)
 	}
 	if code, b := api("GET", "/api/v1/users/1/settings", ""); code != 200 || !strings.Contains(b, `"athlete_default":true`) || !strings.Contains(b, `"method_ranking":["visual-ai","hydrostatic"`) {

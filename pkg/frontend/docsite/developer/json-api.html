@@ -60,12 +60,12 @@ the API. Such an administrator uses an access token (403 otherwise).</p>
 <tr>
 <td>GET</td>
 <td><code>/users/{id}/settings</code></td>
-<td>Athlete-mode default and method ranking.</td>
+<td>Athlete-mode default, method ranking and the two <a href="/docs/user/estimates#estimate-switches">estimate switches</a>.</td>
 </tr>
 <tr>
 <td>PUT</td>
 <td><code>/users/{id}/settings</code></td>
-<td>Replace them. Body: <code>{&quot;athlete_default&quot;: true, &quot;method_ranking&quot;: [...]}</code>.</td>
+<td>Replace them. Body: <code>{&quot;athlete_default&quot;: true, &quot;method_ranking&quot;: [...], &quot;weight_smoothing&quot;: true, &quot;dexa_calibration&quot;: true}</code>. A switch left out keeps its value.</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -157,7 +157,9 @@ curl -s -H &quot;Authorization: Bearer $DEXAFIX_TOKEN&quot; \
   localhost:8080/api/v1/users/$DEXAFIX_USER/estimates
 </code></pre>
 <h2 id="api-estimates-smoother">Estimates and their uncertainty</h2>
-<p>The fat-free mass is estimated by the <a href="/docs/developer/kalman-smoother">Kalman smoother</a>, so <code>GET /users/{id}/estimates</code> has
+<p>The fat-free mass is estimated by the <a href="/docs/developer/kalman-smoother">Kalman smoother</a> (unless the user switched
+<code>dexa_calibration</code> off: then there is no <code>smoother</code>, <code>calibrations</code> is empty and only the bone mass has an <code>sd</code>), so
+<code>GET /users/{id}/estimates</code> has
 three things besides the values (they are missing only for a user with no reading that has a weight and a fat-free mass, and no scan).</p>
 <ul>
 <li><strong><code>sd</code></strong> on a day's <code>bone_mass_kg</code> is always sent, scan or not (see <a href="/docs/developer/estimation-details">the bone mass</a>). <code>sd</code> on a day's <code>fat_free_mass_kg</code>, <code>fat_mass_kg</code>, <code>fat_ratio_pct</code> and <code>lean_mass_kg</code>: the standard

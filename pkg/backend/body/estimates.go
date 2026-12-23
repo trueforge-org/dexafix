@@ -29,7 +29,8 @@ func paramsHash(p bodyapi.EstimateParams) string {
 	if p.HeightCm != nil {
 		height = fmt.Sprint(*p.HeightCm)
 	}
-	return digest(fmt.Sprintf("%s|%s|%t|%s", p.Timezone, strings.Join(p.Ranking, ","), p.AthleteDefault, height), 12)
+	return digest(fmt.Sprintf("%s|%s|%t|%s|%t|%t", p.Timezone, strings.Join(p.Ranking, ","), p.AthleteDefault, height,
+		p.WeightSmoothingOff, p.DexaCalibrationOff), 12)
 }
 
 // estimateETag identifies the estimates answer for a user: it changes with their data and settings,
@@ -88,6 +89,9 @@ func (s *Service) estimates(r *http.Request, userID int64, p bodyapi.EstimatePar
 			AthleteDefault: p.AthleteDefault,
 			HeightCm:       p.HeightCm,
 			Water:          water,
+
+			NoWeightSmoothing: p.WeightSmoothingOff,
+			NoDexaCalibration: p.DexaCalibrationOff,
 		}), nil
 	})
 }

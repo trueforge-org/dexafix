@@ -1,7 +1,8 @@
 # The Kalman smoother
 
-Status: implemented, and **the only way the fat-free mass is estimated** (it used to be an administrator's
-setting, off by default; the setting is gone and a migration deleted its stored value). This page describes calibration [idea 7](08-calibration-ideas.md#calibration-idea-kalman)
+Status: implemented, and **the only way the fat-free mass is calibrated** (it used to be an administrator's
+setting, off by default; that setting is gone and a migration deleted its stored value). A user can switch DEXA
+calibration off, and then the smoother does not run ([Estimate switches](03-estimation-details.md#switches)). This page describes calibration [idea 7](08-calibration-ideas.md#calibration-idea-kalman)
 as it was built, what it replaces, what it does not replace, how it was tested and where it falls short.
 Like the rest of the calibration it is only about correcting scale readings with DEXA scans. How a Withings
 scale calculates its numbers is another topic ([Withings model design](07-withings-model-design.md)) and is
@@ -194,7 +195,7 @@ histories; with more real scans they should be revisited.
 
 ## From the share to the estimates
 
-Compute (in `estimate.go`) uses the smoother like this when `Options.Kalman` is set:
+Compute (in `estimate.go`) uses the smoother like this, unless `Options.NoDexaCalibration` is set:
 
 1. The usual steps 1 (morning reading, outliers, covariates) and the weight series run first. The readings
    of the fat-free mass are **not** multiplied by a factor.

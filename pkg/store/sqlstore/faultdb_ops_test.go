@@ -206,7 +206,7 @@ func faultOps() []faultOp {
 		}},
 		{"DeleteUser", func(c context.Context, s *Store, f faultData) error { return s.DeleteUser(c, f.user) }},
 		{"UpdateUserSettings", func(c context.Context, s *Store, f faultData) error {
-			return s.UpdateUserSettings(c, f.user, true, []string{"a"})
+			return s.UpdateUserSettings(c, f.user, store.UserSettings{AthleteDefault: true, MethodRanking: []string{"a"}})
 		}},
 		{"SetUserStrengthLevelAuto", func(c context.Context, s *Store, f faultData) error {
 			return s.SetUserStrengthLevelAuto(c, f.user, true)

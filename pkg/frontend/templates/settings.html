@@ -171,6 +171,13 @@
     </ol>
     <p class="sr-only" data-rank-status role="status"></p>
   </div>
+  <div class="section">
+    <h3>Estimates {{help "estimate-switches"}}</h3>
+    <label class="check"><input type="checkbox" name="weight_smoothing" value="1"{{if not .User.WeightSmoothingOff}} checked{{end}}> Weight smoothing</label>
+    <p class="help">Averages a day's readings over the 7 days around it, for weight, hydration, visceral fat and the other values. Off: a day with a reading shows that reading.</p>
+    <label class="check"><input type="checkbox" name="dexa_calibration" value="1"{{if not .User.DexaCalibrationOff}} checked{{end}}> DEXA-based body composition calibration</label>
+    <p class="help">Corrects fat-free mass, fat mass, body fat %, lean mass and bone mass with your DEXA scans. Off: they come from your scale's readings. A scan day still shows the scan's values.</p>
+  </div>
   <div class="form-actions"><button type="submit">Save estimate settings</button></div>
 </form>
 <script src="{{asset "rank.js"}}" defer></script>

@@ -76,8 +76,9 @@ on it leads to the list.
     type weights and heights in, and the Withings and Strength Level cards. A
     Withings card connects, imports from and disconnects your Withings account,
     and says so when the Withings credentials are missing on the Admin page.
-  - **Body and method** (`/u/{id}/settings/body`): the athlete-mode default and
-    the accuracy rank of each method. The ranking is a drag-to-reorder list,
+  - **Body and method** (`/u/{id}/settings/body`): the athlete-mode default,
+    the accuracy rank of each method and the two
+    [estimate switches](03-estimates.md#estimate-switches). The ranking is a drag-to-reorder list,
     with up and down buttons for keyboard use. Without JavaScript it has rank
     number inputs instead.
   - **Security** (`/u/{id}/settings/security`), in this order:

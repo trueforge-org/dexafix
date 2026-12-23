@@ -260,6 +260,15 @@ type BodyStore interface {
 	BodyStats(ctx context.Context) (BodyStats, error)
 }
 
+// UserSettings are the estimation settings of a user: the athlete-mode default, the method accuracy
+// ranking and the switches that turn parts of the estimates off (the zero value leaves them on).
+type UserSettings struct {
+	AthleteDefault     bool
+	MethodRanking      []string
+	WeightSmoothingOff bool
+	DexaCalibrationOff bool
+}
+
 // Store persists users, per-user integration data and everything else the main backend holds,
 // and, through BodyStore, DEXA scans and scale readings.
 //
@@ -292,8 +301,8 @@ type Store interface {
 	SetUserRole(ctx context.Context, userID int64, role string) error
 	// DeleteUser removes a user and all their data; removing the last administrator returns ErrLastAdmin.
 	DeleteUser(ctx context.Context, userID int64) error
-	// UpdateUserSettings stores the athlete-mode default and the method accuracy ranking.
-	UpdateUserSettings(ctx context.Context, userID int64, athleteDefault bool, ranking []string) error
+	// UpdateUserSettings stores the user's estimation settings, all of them at once.
+	UpdateUserSettings(ctx context.Context, userID int64, settings UserSettings) error
 	// SetUserStrengthLevelAuto lets an administrator allow or forbid Strength Level sync. Forbidding
 	// it also clears the multi-day permission and deletes the user's stored Strength Level login.
 	SetUserStrengthLevelAuto(ctx context.Context, userID int64, enabled bool) error

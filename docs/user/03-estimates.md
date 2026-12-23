@@ -43,6 +43,28 @@ calculated, for example on a day without a weight.
 
 The full rules are in [Estimation details](../developer/03-estimation-details.md).
 
+## Estimate switches {#estimate-switches}
+
+**Settings → Body and method** has two switches, both on until you turn them off.
+They are saved with **Save estimate settings** and change only what is
+calculated; your readings and scans stay as they are. The rest of this page
+describes the estimates with both on.
+
+- **Weight smoothing.** Off: no value is averaged over 7 days (weight,
+  hydration, visceral fat and the others). A day with a reading shows its
+  morning reading. Days without one are still on a straight line between
+  readings, and the last is held. It does not switch off the Kalman smoother of
+  the fat-free mass, which belongs to the next switch.
+- **DEXA-based body composition calibration.** Off: no value is corrected from
+  your scans. Fat-free mass, fat mass, body fat % and lean mass come from your
+  scale's readings (averaged when weight smoothing is on), and the bone mass is
+  the scale's. A day with a scan still shows the scan's own values, and the A/G
+  ratio, which only a scan has, is still held. No calibration factors are
+  listed, and only the bone mass has a standard deviation.
+
+In the API these are `weight_smoothing` and `dexa_calibration` of
+`/api/v1/users/{id}/settings`.
+
 ## The daily estimates step by step {#how-estimates-work}
 
 Each field is handled on its own. The estimated fields are weight, body fat, fat mass, fat-free mass, bone mass, lean mass, hydration, visceral fat index, BMI, FMI, LMI, FFMI, the Physique Score, the A/G ratio and the pulse wave velocity (PWV).

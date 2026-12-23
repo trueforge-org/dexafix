@@ -328,7 +328,7 @@ func TestMethodOrderList(t *testing.T) {
 	if code, _ := body(t, c, ts.URL+"/static/rank.js"); code != 200 {
 		t.Fatalf("rank.js: %d", code)
 	}
-	post(t, c, ts.URL+"/u/1/settings", url.Values{"rank_scale": {"1"}, "rank_hydrostatic": {"2"}, "rank_bodpod": {"3"}, "rank_caliper": {"4"}, "rank_tape": {"5"}, "rank_visual-ai": {"6"}})
+	post(t, c, ts.URL+"/u/1/settings", url.Values{"weight_smoothing": {"1"}, "dexa_calibration": {"1"}, "rank_scale": {"1"}, "rank_hydrostatic": {"2"}, "rank_bodpod": {"3"}, "rank_caliper": {"4"}, "rank_tape": {"5"}, "rank_visual-ai": {"6"}})
 	u, _ := st.GetUser(context.Background(), 1)
 	if u.MethodRanking[0] != "scale" || u.MethodRanking[1] != "hydrostatic" {
 		t.Fatalf("order: %v", u.MethodRanking)

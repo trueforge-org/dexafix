@@ -418,11 +418,13 @@ func (s *Store) createUser(ctx context.Context, username, email string, id *mode
 	return u, nil
 }
 
-// UpdateUserSettings stores the athlete-mode default and the method accuracy ranking.
-func (s *Store) UpdateUserSettings(ctx context.Context, userID int64, athleteDefault bool, ranking []string) error {
+// UpdateUserSettings stores the user's estimation settings.
+func (s *Store) UpdateUserSettings(ctx context.Context, userID int64, settings store.UserSettings) error {
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
-		Set("athlete_default = ?", athleteDefault).
-		Set("method_ranking = ?", strings.Join(models.NormalizeRanking(ranking), ",")).
+		Set("athlete_default = ?", settings.AthleteDefault).
+		Set("method_ranking = ?", strings.Join(models.NormalizeRanking(settings.MethodRanking), ",")).
+		Set("weight_smoothing_off = ?", settings.WeightSmoothingOff).
+		Set("dexa_calibration_off = ?", settings.DexaCalibrationOff).
 		Set("data_version = data_version + 1").
 		Where("id = ?", userID).Exec(ctx)
 	if err != nil {

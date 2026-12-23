@@ -157,6 +157,11 @@
               "level": 2
             },
             {
+              "id": "estimate-switches",
+              "title": "Estimate switches",
+              "level": 2
+            },
+            {
               "id": "how-estimates-work",
               "title": "The daily estimates step by step",
               "level": 2
@@ -1133,6 +1138,11 @@
             {
               "id": "forbes-prior",
               "title": "Forbes prior",
+              "level": 2
+            },
+            {
+              "id": "switches",
+              "title": "Estimate switches",
               "level": 2
             },
             {
@@ -3134,6 +3144,7 @@
     "estimate-graphs": "user/estimates",
     "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
+    "estimate-switches": "user/estimates",
     "estimate-uncertainty": "user/estimates",
     "forbes-prior": "developer/estimation-details",
     "general-page": "user/scans-and-readings",
@@ -3184,6 +3195,7 @@
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",
     "strengthlevel-permissions": "admin/the-admin-page",
+    "switches": "developer/estimation-details",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
     "units": "user/using-the-app",

@@ -90,6 +90,7 @@ func (s *Frontend) settingsSave(w http.ResponseWriter, r *http.Request, u models
 			n, err := strconv.Atoi(raw)
 			if err != nil || n < 1 || n > 100 {
 				u.AthleteDefault = r.PostFormValue("athlete_default") != ""
+				u.WeightSmoothingOff, u.DexaCalibrationOff = estimateSwitchesOff(r)
 				s.settingsPage(w, r, u, sectionBody, "Ranks must be whole numbers from 1 to 100.", "", http.StatusUnprocessableEntity)
 				return
 			}
@@ -104,10 +105,19 @@ func (s *Frontend) settingsSave(w http.ResponseWriter, r *http.Request, u models
 		keys[i] = x.key
 	}
 	athlete := r.PostFormValue("athlete_default") != ""
-	if err := s.api.SaveSettings(r.Context(), u.ID, apiclient.Settings{AthleteDefault: athlete, MethodRanking: keys}); err != nil {
+	smoothingOff, calibrationOff := estimateSwitchesOff(r)
+	if err := s.api.SaveSettings(r.Context(), u.ID, apiclient.Settings{AthleteDefault: athlete, MethodRanking: keys,
+		WeightSmoothingOff: smoothingOff, DexaCalibrationOff: calibrationOff}); err != nil {
 		s.fail(w, err)
 		return
 	}
 	u.AthleteDefault, u.MethodRanking = athlete, models.NormalizeRanking(keys)
+	u.WeightSmoothingOff, u.DexaCalibrationOff = smoothingOff, calibrationOff
 	s.settingsPage(w, r, u, sectionBody, "", "Settings saved.", http.StatusOK)
+}
+
+// estimateSwitchesOff reads the two checkboxes of the estimate settings: an unchecked one is left
+// out of the form, and that part of the estimates is off.
+func estimateSwitchesOff(r *http.Request) (smoothing, calibration bool) {
+	return r.PostFormValue("weight_smoothing") == "", r.PostFormValue("dexa_calibration") == ""
 }
