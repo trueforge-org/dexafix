@@ -5,7 +5,7 @@ firmware. The bridge communication and firmware code is in `pkg/yow/`; the Withi
 in `pkg/withings/`. This file records what of YOW's both copy or translate. The notice that ships
 with releases is `THIRD_PARTY_NOTICES` at the repository root.
 
-- **Pinned commit:** `d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5` (`main`, 2026-12-15). The constant
+- **Pinned commit:** `ae2e533867b6bdecddf050fd435c175dee791e78` (committed 2026-12-22). The constant
   `upstream.Commit` holds the same value; a test keeps the two equal.
 - **Licence:** MIT, Copyright (c) 2026 Tom Anthony and YourOwnWeigh contributors. The notice is
   `data/LICENSE`, embedded and returned by `upstream.License()`. Every file under `data/` is copied

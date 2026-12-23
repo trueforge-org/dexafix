@@ -156,7 +156,7 @@ jobs:
       # The commit of YourOwnWeigh that DexaFix follows; a test keeps it equal to
       # pkg/yow/upstream/UPSTREAM.md. Its code is third-party: tools/yowcheck runs it only inside a
       # container without mounts, variables of this job or, while it runs, a network.
-      YOW_COMMIT: d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5
+      YOW_COMMIT: ae2e533867b6bdecddf050fd435c175dee791e78
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

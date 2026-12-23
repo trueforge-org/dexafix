@@ -11,7 +11,7 @@ import (
 // Repository is the YOW repository and Commit the commit every copied or translated file was taken from.
 const (
 	Repository = "https://github.com/tomanthony/YourOwnWeigh"
-	Commit     = "d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5"
+	Commit     = "ae2e533867b6bdecddf050fd435c175dee791e78"
 )
 
 //go:embed data/LICENSE
