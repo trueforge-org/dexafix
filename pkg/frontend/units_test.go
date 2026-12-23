@@ -159,7 +159,7 @@ func TestSlotReferenceWeightsAreReadInTheUnitsOfTheForm(t *testing.T) {
 		{units.Pound, "180", "", units.Pound.ToKg(180), ""},
 		{units.Kilogram, "80,5", "", 80.5, ""},
 		{units.Pound, "", "", 0, ""},
-		{units.Kilogram, "1", "", 0, "A reference weight is between 2 kg and 500 kg."},
+		{units.Kilogram, "1", "", 0, "A reference weight is between 2 and 500 kg."},
 		{units.Pound, "4", "", 0, "A reference weight is between 4.5 lb and 1102.3 lb."},
 		{units.Stone, "0", "1", 0, "A reference weight is between 0 st 4.5 lb and 78 st 10.3 lb."},
 		{units.Stone, "1.5", "", 0, "A reference weight is between 0 st 4.5 lb and 78 st 10.3 lb."},

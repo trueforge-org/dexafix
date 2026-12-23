@@ -158,4 +158,6 @@ func TestChosenUnitsAreReadAndTypedAndStoredInMetric(t *testing.T) {
 	if strings.Contains(p, " kg ") || strings.Contains(p, "<small>kg</small>") {
 		t.Error("the estimates page still writes kg")
 	}
+	post(t, c, ts.URL+"/u/1/units", url.Values{"weight_unit": {"lb"}})
+	has(get("/u/1/estimates?range=all"), ">181.0<", "<small>lb</small>")
 }

@@ -181,9 +181,6 @@ func (s *Frontend) estimatesPage(w http.ResponseWriter, r *http.Request, u model
 			}
 			if v.SD != nil {
 				c.Title += fmt.Sprintf(" · ± %.2f", *v.SD)
-				if f.Key == weightKey && weights.Mass() == units.Pound {
-					c.Title += " " + string(units.Pound)
-				}
 			}
 			if v.Scan != nil {
 				c.Title += " · the scan said " + text.write(*v.Scan)

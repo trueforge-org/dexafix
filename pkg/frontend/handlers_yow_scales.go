@@ -225,12 +225,12 @@ func referenceKg(w units.Weight, value, pounds string) (float64, string) {
 			return *v, ""
 		}
 	}
-	// Rounded inwards, so that the limits as written are accepted.
-	say := func(kg float64) string { return strings.TrimSpace(w.Body(kg, 0) + " " + w.BodyUnit()) }
-	low, high := lo, hi
-	if w.Mass() == units.Pound {
-		low, high = w.ToKg(math.Ceil(w.FromKg(lo)*10)/10), w.ToKg(math.Floor(w.FromKg(hi)*10)/10)
+	if w.Mass() == units.Kilogram {
+		return 0, "A reference weight is between 2 and 500 kg."
 	}
+	// Rounded inwards, so that the limits as written are accepted.
+	say := func(kg float64) string { return strings.TrimSpace(w.Body(kg, 1) + " " + w.BodyUnit()) }
+	low, high := w.ToKg(math.Ceil(w.FromKg(lo)*10)/10), w.ToKg(math.Floor(w.FromKg(hi)*10)/10)
 	return 0, "A reference weight is between " + say(low) + " and " + say(high) + "."
 }
 
