@@ -1,0 +1,11 @@
+# The Python dependencies of YOW's bridge (bridge/pyproject.toml), pinned with their hashes for
+# tools/yowcheck (Linux, Python 3.13). --require-hashes keeps pip from installing anything else.
+bleak==2.1.1 \
+    --hash=sha256:61ac1925073b580c896a92a8c404088c5e5ec9dc3c5bd6fc17554a15779d83de
+dbus-fast==5.2.0 \
+    --hash=sha256:da7835ccc6e8cb2b54516558097156da6dbf6636c27033b427135bad693317fb \
+    --hash=sha256:f0c3d3f153fbcdaae27409afe7ac42654ed768c8de2da35aa929ba4143935455
+websockets==16.1.1 \
+    --hash=sha256:6abbd3e82c731c8e531714466acd5d87b5e88ac3243465337ba71d68e23ae7e3 \
+    --hash=sha256:bae954c382e013d5ea5b190d2830526bfa45ad121c326da0049b8c769f185db6 \
+    --hash=sha256:f5d497865f05bb222cab7016c6034542e84e5f29f49c6fd3f4939cda7197b5b8

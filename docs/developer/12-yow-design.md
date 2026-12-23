@@ -518,7 +518,7 @@ Where it differs from 7.1 to 7.4:
 - **The other owners are told** (24.6, H3) of a pairing, of an accepted `firmware.install` or `device.set_server` (the same one at most once in 10 minutes) and of an enrolment.
 - **A bridge that reads slowly** has a queue of 32 messages and one writer; a full queue refuses the command (429), and a command already queued on that socket is not queued again.
 - **4 of the 32 bridge sockets and 16 of the 128 panels** of an instance are kept for administrators.
-- **An owner's `device.set_server`** takes the transport of the public origin too, and an ASCII host only. So with an `https` origin, a model that only speaks `http` is set up by an administrator.
+- **An owner's `device.set_server`** takes the transport of the public origin too, and an ASCII host only. The host is the name of the origin without its port: the scale uses 80 or 443, and YOW's bridge refuses a name with a port. So with an `https` origin, a model that only speaks `http` is set up by an administrator.
 - **The rest of a transfer** (`artifact.chunk`, `finish`, `read`, `discard`) asks for the second factor's code, not the password, which each chunk would ask again.
 - **Uploading an image** (`artifact.begin`) asks for the password.
 - **A repeated exchange** (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.
@@ -917,7 +917,12 @@ Each of steps 1–6 already carries the docs for what it adds (the source and ke
   - coverage at 100 % per new or changed package (unit tests alone), and 100 % merged
   - `go mod tidy` with no diff
   - `govulncheck`
-- **To add: YOW's own simulation tools in the GitHub workflows.** Our simulators already run with `go test`, but they are ours and can share our misreadings. A workflow job should also start DexaFix and run YOW's Python bridge with `--simulate` through pairing and the whole set-up, and `YOW:tools/check_worker_scale_api.py` against the scale listener. It checks out YOW at the pinned commit, gets no repository secrets and a read-only token, and runs as part of this work, not after it.
+- **YOW's own simulation tools in CI.** Our simulators run with `go test`, but they are ours and can share our misreadings. The job `yow` of `ci.yaml` (`tools/yowcheck/run.sh`, which also runs on a developer's machine with Docker) starts `serve body`, `api`, `web` and `yow`, sets YOW up through the pages, runs `YOW:tools/check_worker_scale_api.py` against the plain HTTP listener, and pairs YOW's Python bridge with `--simulate` and walks the whole set-up with a simulated Body Smart as a household owner: probe, generate and install the firmware, server, Wi-Fi, time, enroll, complete. YOW is checked out at the pinned commit and runs only in a throwaway container without mounts, secrets or, while it runs, a network. What is adapted, without changing YOW's code:
+  - Three things of the check script (`tools/yowcheck/check_scale_api.py`): the secret of its WBS06 is not one a scale can have; it expects the roster once (section 22, "One-shot roster"); and it expects 503 from `/v2/weather`, which YOW's own server at that commit answers 200.
+  - The driver plays the `yow-capture` worker, which would ask Withings, to give the WBS06 the settings the script expects.
+  - The stock firmware the bridge patches is fetched from Withings' CDN before the network is cut, with the address and hash of YOW's recipe, into the bridge's cache.
+  - `YOW:tools/check_bridge_integration.mjs` is not run: it logs in to YOW's own server. The driver sends what our wizard (`static/device-setup.js`) sends.
+  - Not covered: the TLS listener, the browser's JavaScript, the other models' wizards, and anything that needs hardware.
 - **Manual run.**
   1. Build, then start `serve body`, `serve api --body-url`, `serve web`, `serve yow --yow-listen :8090 --yow-tls-listen :8443` and `serve worker --providers yow-capture`, with generated secrets. Then run the Compose file the same way: `docker compose config -q`, and a fresh `up` with the new `yow` and `worker-yow-capture` containers, checking network isolation (`yow` cannot reach `db`, `body` or `valkey`; it can reach only api's internal port).
   2. Turn on YOW in the admin page, and paste an enrolment record.

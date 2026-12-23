@@ -289,3 +289,21 @@ func TestTheNoticeShipsWithTheBinary(t *testing.T) {
 		}
 	}
 }
+
+// The workflow that runs YOW's own tools against DexaFix checks out the commit we follow.
+func TestTheWorkflowTestsThePinnedCommit(t *testing.T) {
+	root := repoRoot(t)
+	read := func(path string) string {
+		b, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if !strings.Contains(read(".github/workflows/ci.yaml"), "YOW_COMMIT: "+Commit+"\n") {
+		t.Errorf("the yow job of ci.yaml does not set YOW_COMMIT to %s", Commit)
+	}
+	if !strings.Contains(read("pkg/yow/upstream/UPSTREAM.md"), "**Pinned commit:** `"+Commit+"`") {
+		t.Errorf("UPSTREAM.md does not pin %s", Commit)
+	}
+}

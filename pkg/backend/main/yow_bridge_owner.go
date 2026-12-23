@@ -123,8 +123,9 @@ func (s *Backend) yowOwnerInvite(w http.ResponseWriter, r *http.Request, u model
 }
 
 // yowOriginServer reports whether a scale set to host and transport would reach the YOW public
-// origin: its transport, and its host, with its port when that is not the one of the scheme, which may
-// be named or left out. Only ASCII hosts: case folding takes some other letters for ASCII ones.
+// origin: its transport and its host name. The port may be left out (a scale has its own, and YOW's
+// bridge refuses one); a port that is named must be that of the origin. Only ASCII hosts: case folding
+// takes some other letters for ASCII ones.
 func yowOriginServer(origin, host, transport string) bool {
 	o, err := url.Parse(origin)
 	if err != nil || o.Host == "" || transport != o.Scheme || strings.IndexFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
@@ -132,7 +133,7 @@ func yowOriginServer(origin, host, transport string) bool {
 	}
 	usual := map[string]string{"http": "80", "https": "443"}[o.Scheme]
 	bare := func(h string) string { return strings.TrimSuffix(h, ":"+usual) }
-	return strings.EqualFold(bare(host), bare(o.Host))
+	return strings.EqualFold(host, o.Hostname()) || strings.EqualFold(bare(host), bare(o.Host))
 }
 
 // yowOwnerRefusal says why an owner who is not an administrator may not send a command, or "". The

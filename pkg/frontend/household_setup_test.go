@@ -42,7 +42,7 @@ func TestAnOwnersWizardTakesTheServerFromTheOriginAndOffersNothingTheyMayNotDo(t
 
 	fs.withOrigin("http://yow.example.com:8090")
 	res = fs.get(setupPage)
-	contains(t, res.body, `value="yow.example.com:8090"`, `value="http" selected`)
+	contains(t, res.body, `id="server-host" value="yow.example.com"`, `value="http" selected`)
 	if strings.Contains(res.body, "speak only plain HTTP") || strings.Contains(res.body, "Scales cannot be set up now") {
 		t.Error("a warning for an http origin")
 	}
@@ -79,9 +79,10 @@ func TestAnOwnersWizardIsForTheOwnersOfThatHousehold(t *testing.T) {
 
 func TestTheOwnersServerIsTheOrigin(t *testing.T) {
 	for origin, want := range map[string][2]string{
-		"https://yow.example.com":      {"yow.example.com", "https"},
-		"https://yow.example.com:443":  {"yow.example.com", "https"},
-		"https://yow.example.com:8443": {"yow.example.com:8443", "https"},
+		"https://yow.example.com":     {"yow.example.com", "https"},
+		"https://yow.example.com:443": {"yow.example.com", "https"},
+		// The bridge refuses a server with a port, and a scale has its own (443 or 80).
+		"https://yow.example.com:8443": {"yow.example.com", "https"},
 		"http://203.0.113.5:80":        {"203.0.113.5", "http"},
 		"":                             {"", ""},
 		"nonsense":                     {"", ""},

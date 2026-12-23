@@ -404,7 +404,9 @@ func TestTheServerAnOwnerMaySet(t *testing.T) {
 		{"http://yow.example:80", "yow.example", "http", true},
 		{"https://yow.example", "yow.example:443", "https", true},
 		{"https://yow.example:8443", "yow.example:8443", "https", true},
-		{"https://yow.example:8443", "yow.example", "https", false},
+		// YOW's bridge takes a host without a port only.
+		{"https://yow.example:8443", "yow.example", "https", true},
+		{"https://yow.example:8443", "yow.example:9443", "https", false},
 		{"https://yow.example", "yow.example", "http", false},
 		{"http://yow.example", "yow.example", "https", false},
 		{"https://yow.example", "evil.yow.example", "https", false},

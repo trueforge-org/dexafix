@@ -10,8 +10,10 @@ with releases is `THIRD_PARTY_NOTICES` at the repository root.
 - **Licence:** MIT, Copyright (c) 2026 Tom Anthony and YourOwnWeigh contributors. The notice is
   `data/LICENSE`, embedded and returned by `upstream.License()`. Every file under `data/` is copied
   unchanged from YOW, and the notice must travel with it.
-- **Untrusted data:** YOW sources are fetched as text for reading and comparison only. Nothing from
-  YOW is executed or built.
+- **Untrusted data:** YOW sources are third-party code. To write ours they are fetched as text for
+  reading and comparison only, and nothing from YOW is built into DexaFix. The one place YOW's code
+  runs is `tools/yowcheck` (the CI job `yow`): YOW's scale check and bridge (`--simulate`) against
+  DexaFix, inside a throwaway container without mounts, variables of the caller or a network.
 
 ## Files
 
@@ -52,5 +54,5 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
 
 ## Updating
 
-Change `Commit`, replace the files under `data/` and the pins taken from the recipes, and read the diff of every mirrored function named
+Change `Commit`, `YOW_COMMIT` in `.github/workflows/ci.yaml`, replace the files under `data/` and the pins taken from the recipes, and read the diff of every mirrored function named
 in `mirror.go`. See `docs/developer/12-yow-design.md`, section 16.5.

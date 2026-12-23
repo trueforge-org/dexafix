@@ -3,7 +3,6 @@ package frontend
 import (
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -16,14 +15,13 @@ func (s *Frontend) householdSetupRoutes(mux *http.ServeMux) {
 }
 
 // ownerServer is the server an owner's scale is set to, which is the YOW public origin and nothing
-// else: its host, with the port only when that is not the one of the scheme.
+// else: its host name. Never a port: a scale has its own (443 or 80), and YOW's bridge refuses one.
 func ownerServer(origin string) (host, transport string) {
 	o, err := url.Parse(origin)
 	if err != nil || o.Host == "" {
 		return "", ""
 	}
-	usual := map[string]string{"http": ":80", "https": ":443"}[o.Scheme]
-	return strings.TrimSuffix(o.Host, usual), o.Scheme
+	return o.Hostname(), o.Scheme
 }
 
 func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u models.User) {
