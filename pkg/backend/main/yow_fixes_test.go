@@ -51,6 +51,9 @@ func TestSavedSlotsStartWithTheLatestOrTheTypedWeightAndWarnAboutAnEmptyProfile(
 	if err := r.st.UpdateUserBirthDate(ctx, dan.ID, &birth); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.st.UpdateUserSex(ctx, dan.ID, models.SexIntersex); err != nil {
+		t.Fatal(err)
+	}
 	manualReading(t, r.b, dan, 70, time.Now().Add(-time.Hour))
 	r.home(sc.ID, ana, ben, cat, dan)
 	res, err := r.api.AdminYOWSaveSlots(r.ctx(), sc.ID, []apiclient.YOWSlot{
@@ -59,7 +62,7 @@ func TestSavedSlotsStartWithTheLatestOrTheTypedWeightAndWarnAboutAnEmptyProfile(
 	if err != nil || res.Scale == nil {
 		t.Fatal(res, err)
 	}
-	for _, want := range []string{"ana has no height and birth date", "Ben has no birth date", "cat has no height and weight"} {
+	for _, want := range []string{"ana has no height, birth date and sex", "Ben has no birth date and sex", "cat has no height, sex and weight"} {
 		if !strings.Contains(res.Message, want) {
 			t.Errorf("message without %q: %s", want, res.Message)
 		}

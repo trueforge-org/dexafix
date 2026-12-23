@@ -137,7 +137,7 @@ func (r *adminRig) scaleRow(id int64) yowstore.Scale {
 	return sc
 }
 
-// profile gives a user the height and birth date a scale needs.
+// profile gives a user the height, birth date and sex a scale needs.
 func (r *adminRig) profile(u models.User) {
 	r.t.Helper()
 	ctx := context.Background()
@@ -147,6 +147,9 @@ func (r *adminRig) profile(u models.User) {
 		r.t.Fatal(err)
 	}
 	if err := r.st.UpdateUserBirthDate(ctx, u.ID, &birth); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.st.UpdateUserSex(ctx, u.ID, models.SexMale); err != nil {
 		r.t.Fatal(err)
 	}
 }

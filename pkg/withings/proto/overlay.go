@@ -131,7 +131,9 @@ func OverlayRoster(m devicemodel.Model, baseline []byte, users []RosterUser, lef
 		if e.AGT > 0 {
 			fields = set(fields, "agt", e.AGT)
 		}
-		fields = set(fields, "sx", e.SX)
+		if !u.NoSex {
+			fields = set(fields, "sx", e.SX)
+		}
 		if u.ReferenceKg > 0 {
 			fields = set(fields, "wt", e.WT)
 		}

@@ -44,6 +44,7 @@ type Member struct {
 	Name     string
 	HeightCM float64
 	Sex      int    // 0 male, 1 female (what the scale takes)
+	NoSex    bool   // the profile has no sex
 	Birth    string // YYYY-MM-DD, or empty
 	Timezone string // the user's IANA time zone, or empty (UTC)
 }

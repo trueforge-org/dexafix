@@ -44,6 +44,8 @@ type RosterUser struct {
 	Name      string
 	HeightCM  float64
 	Sex       int
+	// NoSex marks a profile without a sex; Sex then says nothing.
+	NoSex bool
 	// Birth is "YYYY-MM-DD", or empty to use AgeYears.
 	Birth    string
 	AgeYears float64
@@ -58,7 +60,7 @@ type RosterUser struct {
 
 // Missing names what the profile lacks for a scale to be told about the person ("height, birth date
 // and weight"), or "" when it is complete. A scale takes a zero as a real height, age or weight, so
-// somebody with a gap is not sent. YOW has no such case: its profile form requires all three.
+// somebody with a gap is not sent. YOW has no such case: its profile form requires all of them.
 func (u RosterUser) Missing(now time.Time) string {
 	var gaps []string
 	if u.HeightCM <= 0 {
@@ -73,6 +75,9 @@ func (u RosterUser) Missing(now time.Time) string {
 	}
 	if age <= 0 {
 		gaps = append(gaps, "birth date")
+	}
+	if u.NoSex {
+		gaps = append(gaps, "sex")
 	}
 	if u.ReferenceKg <= 0 {
 		gaps = append(gaps, "weight")

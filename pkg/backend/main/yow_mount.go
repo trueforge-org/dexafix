@@ -179,6 +179,7 @@ func (m yowMembers) Active(ctx context.Context, deviceID int64) ([]scalebackend.
 		if u.BirthDate != nil {
 			x.Birth = u.BirthDate.UTC().Format("2006-01-02")
 		}
+		x.NoSex = u.Sex == ""
 		if u.Sex == models.SexFemale {
 			x.Sex = 1
 		}

@@ -89,6 +89,8 @@ func TestMissingNamesWhatAProfileLacks(t *testing.T) {
 		want string
 	}{
 		{RosterUser{}, "height, birth date and weight"},
+		{RosterUser{HeightCM: 180, Birth: "1990-01-01", NoSex: true, ReferenceKg: 70}, "sex"},
+		{RosterUser{NoSex: true}, "height, birth date, sex and weight"},
 		{RosterUser{HeightCM: 180, Birth: "1990-01-01", ReferenceKg: 70}, ""},
 		{RosterUser{HeightCM: 180, AgeYears: 30, ReferenceKg: 70}, ""},
 		{RosterUser{HeightCM: 180, Birth: "bad", AgeYears: 30, ReferenceKg: 70}, "birth date"},

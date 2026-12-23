@@ -637,7 +637,7 @@ func TestThePagesSayWhoIsLeftOffAScaleForAnIncompleteProfile(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	const gap = "height, birth date and weight"
+	const gap = "height, birth date, sex and weight"
 	missing := func(p person) map[int64]string {
 		t.Helper()
 		v, err := r.api.Household(p.ctx, p.ID, r.house)

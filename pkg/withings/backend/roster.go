@@ -78,7 +78,7 @@ func (s *Service) rosterUsers(ctx context.Context, dev Device, now time.Time) (r
 func rosterUser(a activeSlot, createdAt int64) scaleproto.RosterUser {
 	u := scaleproto.RosterUser{
 		ID: int64(a.slot.YOWUserID), ShortName: a.slot.ShortName, Name: a.member.Name, HeightCM: a.member.HeightCM,
-		Sex: a.member.Sex, Birth: a.member.Birth, CS: a.slot.Screens,
+		Sex: a.member.Sex, NoSex: a.member.NoSex, Birth: a.member.Birth, CS: a.slot.Screens,
 	}
 	var ref reference
 	if a.slot.Reference != "" && json.Unmarshal([]byte(a.slot.Reference), &ref) == nil && ref.KG > 0 {
