@@ -18,7 +18,7 @@ Added on 2026-12-23:
 7. **One bridge per person and household.** A person who owns several households keeps a paired bridge for each.
 8. **Unassigned weigh-ins can be deleted**, so that a guest's weigh-in does not wait until it expires.
 9. **An importer for a YOW export**, so that people who already run YOW keep their history.
-10. **Pounds and stone** as units, besides kilograms.
+10. **Pounds and stone** as units, besides kilograms. Built as the [languages and units plan](19-languages-and-units-plan.md) says: values stay stored in kg, cm, °C and mg/dL and are converted only where a person reads or types them.
 11. **Guest and child profiles** per household: people who cannot sign in but can be on a scale and have readings assigned to them.
 
 Decisions that go with them:
