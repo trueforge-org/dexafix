@@ -98,6 +98,7 @@ const (
 	auditDeviceAssign     = "device.assign"
 	auditDeviceClaim      = "device.claim"
 	auditDeviceReject     = "device.reject"
+	auditDeviceDiscard    = "device.discard"
 )
 
 func init() {
@@ -111,6 +112,7 @@ func init() {
 		auditDeviceView: "Readings of a shared device viewed by an owner", auditDeviceMove: "Reading moved on a shared device",
 		auditDeviceReceived: "Reading moved to you on a shared device", auditDeviceAssign: "Weigh-in of a shared device assigned",
 		auditDeviceClaim: "Weigh-in of a shared device claimed", auditDeviceReject: "Reading of a shared device sent back",
+		auditDeviceDiscard: "Unassigned weigh-in of a shared device deleted",
 	} {
 		auditLabels[k] = v
 	}

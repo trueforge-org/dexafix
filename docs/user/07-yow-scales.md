@@ -66,6 +66,7 @@ A weigh-in that a scale could not give to one person waits for an owner of the h
 - The **Households** page shows how many wait in each household you own, as **3 to assign**.
 - The household's page lists them for all its scales together, newest first, with the scale, the time, the weight and why it has no owner: the scale could not tell who it was, its clock was wrong, that day already has a reading from another source, or somebody sent it back.
 - Choose a member under **Assign to** and then **Assign**. The member is told and can send it back.
+- **Delete** removes a weigh-in that nobody should keep, such as a guest's, without waiting for it to expire. The page asks first. A deleted weigh-in cannot be brought back.
 
 The list holds the weigh-ins of the last 90 days that are still kept (see [Weigh-ins to claim](#yow-claim)), 50 to a page. If a scale's weigh-ins cannot be read, the page says so and shows those of the other scales. Members who are not owners do not see this list.
 
@@ -77,7 +78,7 @@ The name of a scale you own, on your Scales page, opens its page, also reached b
 
 - see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;
 - change a member's short name or screens;
-- assign a weigh-in without an owner, of the last 90 days, to a member;
+- assign a weigh-in without an owner, of the last 90 days, to a member, or delete it;
 - move readings between members.
 
 An owner cannot see other readings, DEXA scans, estimates or other households.

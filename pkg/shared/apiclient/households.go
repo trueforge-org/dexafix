@@ -238,6 +238,11 @@ func (c *Client) HouseholdAssign(ctx context.Context, userID, householdID, devic
 		DeviceAssignForm{ToUserID: toUserID})
 }
 
+// HouseholdDiscard deletes an unassigned weigh-in of a scale of the household (owners).
+func (c *Client) HouseholdDiscard(ctx context.Context, userID, householdID, deviceID, weighInID int64) (DeviceResult, error) {
+	return c.householdDo(ctx, http.MethodDelete, householdDevicePath(userID, householdID, deviceID, "/unassigned/"+strconv.FormatInt(weighInID, 10)), nil)
+}
+
 // RenameHousehold changes the name (owners).
 func (c *Client) RenameHousehold(ctx context.Context, userID, householdID int64, name string) (DeviceResult, error) {
 	return c.householdDo(ctx, http.MethodPost, householdPath(userID, householdID, ""), HouseholdForm{Name: name})

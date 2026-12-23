@@ -92,16 +92,17 @@ func (s *Backend) internalHouseholdWaiting(w http.ResponseWriter, r *http.Reques
 	internalJSON(w, http.StatusOK, view)
 }
 
-// internalHouseholdAssign is internalDeviceAssign from the household's page: the device of the path
-// must be bound to the household.
-func (s *Backend) internalHouseholdAssign(w http.ResponseWriter, r *http.Request, u models.User) {
+// householdScale loads the scale of the path for an owner of the household of the path: the device
+// must be bound to that household.
+func (s *Backend) householdScale(w http.ResponseWriter, r *http.Request, u models.User) (models.SharedDevice, bool) {
+	var d models.SharedDevice
 	h, ok := s.ownerHousehold(w, r, u)
 	if !ok {
-		return
+		return d, false
 	}
 	id, ok := pathID(w, r, "device")
 	if !ok {
-		return
+		return d, false
 	}
 	d, err := s.store.GetSharedDevice(r.Context(), id)
 	if err == nil && d.HouseholdID != h.ID {
@@ -109,7 +110,21 @@ func (s *Backend) internalHouseholdAssign(w http.ResponseWriter, r *http.Request
 	}
 	if err != nil {
 		internalError(w, err)
-		return
+		return d, false
 	}
-	s.assignWeighIn(w, r, u, d)
+	return d, true
+}
+
+// internalHouseholdAssign is internalDeviceAssign from the household's page.
+func (s *Backend) internalHouseholdAssign(w http.ResponseWriter, r *http.Request, u models.User) {
+	if d, ok := s.householdScale(w, r, u); ok {
+		s.assignWeighIn(w, r, u, d)
+	}
+}
+
+// internalHouseholdDiscard is internalDeviceDiscard from the household's page.
+func (s *Backend) internalHouseholdDiscard(w http.ResponseWriter, r *http.Request, u models.User) {
+	if d, ok := s.householdScale(w, r, u); ok {
+		s.discardWeighIn(w, r, d)
+	}
 }

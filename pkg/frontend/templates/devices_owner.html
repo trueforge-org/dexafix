@@ -57,7 +57,8 @@
       <td><form method="post" action="{{$base}}/assign/{{.ID}}" class="form-actions">
         <select name="to" required aria-label="Member for the weigh-in of {{.When}}"><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select>
         <button type="submit">Assign</button>
-      </form></td>
+      </form>
+      <form method="post" action="{{$base}}/unassigned/{{.ID}}/delete" data-confirm="Delete the weigh-in of {{.When}}? This cannot be undone."><button class="link" type="submit">Delete</button></form></td>
     </tr>{{end}}</tbody>
   </table></div>
   {{if or .Waiting.Next .Waiting.Paged}}<nav class="pager" aria-label="Pages of unassigned weigh-ins">

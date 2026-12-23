@@ -79,6 +79,7 @@ func (s *Frontend) householdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/capture", s.user(s.householdAction(s.householdCapture)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/assign/{item}", s.user(s.householdAction(s.householdAssign)))
 	s.importRoutes(mux)
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/unassigned/{item}/delete", s.user(s.householdAction(s.householdDiscard)))
 	mux.HandleFunc("GET /u/{id}/households/{hid}/verify", s.user(s.householdVerifyPage))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/verify", s.user(s.householdVerify))
 }
@@ -288,6 +289,17 @@ func (s *Frontend) householdAssign(w http.ResponseWriter, r *http.Request, u mod
 			return apiclient.DeviceResult{Message: "Choose who the weigh-in belongs to."}, nil
 		}
 		return s.api.HouseholdAssign(r.Context(), u.ID, hid, device, item, to)
+	})
+}
+
+// householdDiscard deletes an unassigned weigh-in of one of the household's scales.
+func (s *Frontend) householdDiscard(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+		item, ok := pathNumber(w, r, "item")
+		if !ok {
+			return apiclient.DeviceResult{}, errAnswered
+		}
+		return s.api.HouseholdDiscard(r.Context(), u.ID, hid, device, item)
 	})
 }
 

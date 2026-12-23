@@ -2,6 +2,7 @@ package apiclient
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -206,6 +207,13 @@ func (c *Client) DeviceSendBack(ctx context.Context, userID, deviceID, readingID
 // DeviceAssign gives an unassigned weigh-in to a member.
 func (c *Client) DeviceAssign(ctx context.Context, userID, deviceID, weighInID, toUserID int64) (DeviceResult, error) {
 	return c.deviceDo(ctx, ownedDevicePath(userID, deviceID, "/unassigned/"+strconv.FormatInt(weighInID, 10)+"/assign"), DeviceAssignForm{ToUserID: toUserID})
+}
+
+// DeviceDiscard deletes an unassigned weigh-in (owners).
+func (c *Client) DeviceDiscard(ctx context.Context, userID, deviceID, weighInID int64) (DeviceResult, error) {
+	var out DeviceResult
+	_, err := c.Do(ctx, http.MethodDelete, ownedDevicePath(userID, deviceID, "/unassigned/"+strconv.FormatInt(weighInID, 10)), nil, &out)
+	return out, err
 }
 
 // DeviceSlot changes the slot of a member on a scale (owners).

@@ -38,6 +38,7 @@ func (s *Frontend) deviceOwnerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/scales/{scale}/verify", s.user(s.ownerScaleVerifyPage))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/verify", s.user(s.ownerScaleVerify))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/assign/{item}", s.user(s.ownerScaleAssign))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/unassigned/{item}/delete", s.user(s.ownerScaleDiscard))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/slots", s.user(s.ownerScaleSlot))
 }
 
@@ -167,6 +168,20 @@ func (s *Frontend) ownerScaleAssign(w http.ResponseWriter, r *http.Request, u mo
 		return
 	}
 	res, err := s.api.DeviceAssign(r.Context(), u.ID, scale, item, to)
+	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
+}
+
+// ownerScaleDiscard deletes an unassigned weigh-in.
+func (s *Frontend) ownerScaleDiscard(w http.ResponseWriter, r *http.Request, u models.User) {
+	scale, ok := pathNumber(w, r, "scale")
+	if !ok {
+		return
+	}
+	item, ok := pathNumber(w, r, "item")
+	if !ok {
+		return
+	}
+	res, err := s.api.DeviceDiscard(r.Context(), u.ID, scale, item)
 	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
 }
 

@@ -30,6 +30,7 @@ func (s *Backend) internalDeviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/scales/{device}/move", s.internalUser(s.internalDeviceMove))
 	mux.HandleFunc("POST "+p+"/scales/{device}/readings/{rid}/reject", s.internalUser(s.internalDeviceSendBack))
 	mux.HandleFunc("POST "+p+"/scales/{device}/unassigned/{uid}/assign", s.internalUser(s.internalDeviceAssign))
+	mux.HandleFunc("DELETE "+p+"/scales/{device}/unassigned/{uid}", s.internalUser(s.internalDeviceDiscard))
 	mux.HandleFunc("POST "+p+"/scales/{device}/slots", s.internalUser(s.internalDeviceSlot))
 }
 
@@ -727,6 +728,44 @@ func (s *Backend) assignWeighIn(w http.ResponseWriter, r *http.Request, u models
 	}
 	s.devices.ReadingsChanged(done, to.ID)
 	deviceDone(w, "The weigh-in was assigned.")
+}
+
+func (s *Backend) internalDeviceDiscard(w http.ResponseWriter, r *http.Request, u models.User) {
+	d, ok := s.ownerOf(w, r, u)
+	if !ok {
+		return
+	}
+	s.discardWeighIn(w, r, d)
+}
+
+// discardWeighIn deletes the unassigned weigh-in {uid} of the device and the pointer to it. The
+// caller has checked that the person is an owner of the device's household; the body service only
+// finds a weigh-in of this device. The 90 days of the owner's view apply, as for assigning.
+func (s *Backend) discardWeighIn(w http.ResponseWriter, r *http.Request, d models.SharedDevice) {
+	uid, ok := pathID(w, r, "uid")
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	it, err := s.body.c.GetUnattributed(ctx, bodyapi.DeviceRef(d.ID), uid)
+	if err != nil {
+		internalError(w, bodyErr(err))
+		return
+	}
+	if !it.UntrustedTime && it.MeasuredAt.Before(time.Now().Add(-ownerWindow)) {
+		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+		return
+	}
+	if err := s.body.c.DeleteUnattributed(ctx, bodyapi.DeviceRef(d.ID), uid); err != nil {
+		internalError(w, bodyErr(err))
+		return
+	}
+	s.audit(r, 0, auditDeviceDiscard, deviceDetail(d.ID))
+	// A pointer that stays behind is harmless (nothing can be assigned through it) and expires.
+	if err := s.store.DeleteUnattributedRef(context.WithoutCancel(ctx), uid); err != nil && !errors.Is(err, store.ErrNotFound) {
+		log.Warn().Err(err).Int64("device", d.ID).Msg("could not remove the pointer of a deleted weigh-in")
+	}
+	deviceDone(w, "The weigh-in was deleted.")
 }
 
 // ---- slots ----
