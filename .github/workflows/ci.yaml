@@ -67,7 +67,16 @@ jobs:
       - name: go test
         # -coverpkg=./... counts a line as covered when a test of any package runs it, which is how
         # the browser-level tests in pkg/backend/main cover the frontend and the shared packages.
-        run: go test -race -count=1 -timeout 60m -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+        # pkg/estimate is left to the two steps after this one: -race makes its arithmetic take an
+        # hour, and it starts no goroutines of its own.
+        shell: bash
+        run: |
+          pkgs="$(go list ./... | grep -v '/pkg/estimate$')"
+          go test -race -count=1 -timeout 60m -covermode=atomic -coverpkg=./... -coverprofile=coverage.out $pkgs
+      - name: go test (estimates, without the race detector)
+        run: go test -count=1 -timeout 60m -covermode=atomic -coverpkg=./... -coverprofile=coverage-estimate.out ./pkg/estimate
+      - name: go test (concurrent use of the estimates, with the race detector)
+        run: go test -race -count=1 -run '^TestConcurrentCalls$' ./pkg/estimate
       - name: go test (frontend and main backend as two processes)
         # Every browser-level test again, with a frontend that has no database talking over TCP to a
         # separate backend.
@@ -88,7 +97,7 @@ jobs:
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: coverage.out
+          files: coverage.out,coverage-estimate.out
           flags: unit
           fail_ci_if_error: false
       - name: Upload split coverage to Codecov
@@ -129,7 +138,11 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: go test
-        run: go test -race -count=1 -timeout 60m -covermode=atomic -coverpkg=./... -coverprofile=coverage-postgres.out ./...
+        # pkg/estimate uses no database: the SQLite job tests it.
+        shell: bash
+        run: |
+          pkgs="$(go list ./... | grep -v '/pkg/estimate$')"
+          go test -race -count=1 -timeout 60m -covermode=atomic -coverpkg=./... -coverprofile=coverage-postgres.out $pkgs
       - name: Coverage summary
         if: always() && hashFiles('coverage-postgres.out') != ''
         run: |
