@@ -215,7 +215,7 @@ func TestAnImportLeavesTheOldHistoryAloneAndStillFindsAReadingTheSourceMoved(t *
 
 	// An insert-only import leaves what is stored alone, whatever it says, and adds what is new.
 	only := bodyapi.ReconcileRequest{
-		Source: "demo-scale", InsertOnly: true, DayMode: true,
+		Source: "demo-scale", InsertOnly: true, DayMode: true, Day: day(0).Format("2006-01-02"),
 		Fetched:      []models.ScaleReading{ext("h5", 0, 99), ext("added", 0, 74)},
 		Measurements: []models.Measurement{{MeasuredAt: day(0), Source: "demo-scale", Method: models.MethodScale, ExternalID: "m1", Values: map[string]float64{"weight_kg": 74}}},
 	}

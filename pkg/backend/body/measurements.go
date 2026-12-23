@@ -41,6 +41,22 @@ func sameMeasurement(a, b models.Measurement) bool {
 		reflect.DeepEqual(a.Meta, b.Meta) && string(normRaw(a.Raw)) == string(normRaw(b.Raw))
 }
 
+// storedAt says whether one of the stored measurements was taken at the time of f and has one of its
+// values.
+func storedAt(stored []models.Measurement, f models.Measurement) bool {
+	return slices.ContainsFunc(stored, func(m models.Measurement) bool {
+		if !m.MeasuredAt.Equal(f.MeasuredAt) {
+			return false
+		}
+		for k := range f.Values {
+			if _, ok := m.Values[k]; ok {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // measurementWindow is the time window that holds every measurement an import touches and the day
 // of a re-import, with the same margin as the readings', and the external ids of the fetched ones.
 // It is only asked for when there is at least one measurement or a day.
@@ -88,7 +104,8 @@ func (s *Service) reconcileMeasurements(ctx context.Context, userID int64, p bod
 	for _, f := range req.Measurements {
 		f.Kind = models.MeasurementKind(f.Values)
 		old, ok := byExt[f.ExternalID]
-		if ok && req.InsertOnly {
+		// As for the readings (keepStored): a YOW backup's external ids are not those of an upload.
+		if req.InsertOnly && (ok || (req.Source == models.SourceYOW && storedAt(existing, f))) {
 			continue
 		}
 		if ok && req.Source == models.SourceYOW {

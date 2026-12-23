@@ -138,17 +138,23 @@ func plan(source string, existing, fetched []models.ScaleReading, seen map[strin
 }
 
 // keepStored protects what is stored from a source that sends it again. For an insert-only import the
-// stored reading stands in for the fetched one, so plan counts it as unchanged. A YOW scale does not
-// say which fm it used, so a group it sends again never takes a stored fm away.
+// stored reading stands in for the fetched one, so plan counts it as unchanged. A YOW backup does not
+// know the number a scale's uploads carry in their external ids, so there a stored reading of the
+// same time is the same weigh-in too. A YOW scale does not say which fm it used, so a group it sends
+// again never takes a stored fm away.
 func keepStored(existing, fetched []models.ScaleReading, source string, insertOnly bool) []models.ScaleReading {
-	byExt := map[string]models.ScaleReading{}
+	byExt, byTime := map[string]models.ScaleReading{}, map[int64]models.ScaleReading{}
 	for _, r := range existing {
 		if r.Source == source && r.ExternalID != nil {
 			byExt[*r.ExternalID] = r
+			byTime[r.MeasuredAt.Unix()] = r
 		}
 	}
 	for i, f := range fetched {
 		old, ok := byExt[*f.ExternalID]
+		if !ok && insertOnly && source == models.SourceYOW {
+			old, ok = byTime[f.MeasuredAt.Unix()]
+		}
 		switch {
 		case !ok:
 		case insertOnly:
