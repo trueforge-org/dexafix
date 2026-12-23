@@ -3248,6 +3248,7 @@
     "yow-firmware-fetch": "admin/yow-scales",
     "yow-firmware-images": "admin/yow-scales",
     "yow-firmware-internals": "developer/yow-internals",
+    "yow-firmware-known": "admin/yow-scales",
     "yow-firmware-store": "admin/yow-scales",
     "yow-fm": "developer/yow-protocol",
     "yow-form": "developer/yow-protocol",

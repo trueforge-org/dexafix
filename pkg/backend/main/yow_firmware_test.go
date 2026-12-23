@@ -1,6 +1,7 @@
 package mainbackend
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -19,6 +20,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
@@ -935,5 +937,126 @@ func TestAFetchByAddressAndALookupGoThroughTheWorker(t *testing.T) {
 	j = finish(apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:03", Secret: flowSecret, ModelCode: "WBS06", CurrentFirmware: 1181})
 	if j.State != models.JobFailed || !strings.Contains(j.Error, "offered no firmware") {
 		t.Fatalf("%+v", j)
+	}
+}
+
+// testCatalogue replaces the list of known images: one with a hash, over 4 MiB, and one without.
+func testCatalogue(t *testing.T) (big, loose []byte) {
+	t.Helper()
+	big, loose = bytes.Repeat([]byte("fw"), 3<<20), []byte("an image nobody published a hash of")
+	list := []devicemodel.FirmwareImage{
+		{Device: "WSD01", Label: "Dock", Version: 1008, URL: "http://cdnfw.withings.net/wsd01/big.bin", Size: len(big), SHA256: hashOf(big)},
+		{Device: "WS50", Label: "WS-50", Version: 1701, URL: "https://cdnfw.withings.net/wbs02/loose.bin"},
+	}
+	old := yowFirmwareCatalogue
+	t.Cleanup(func() { yowFirmwareCatalogue = old })
+	yowFirmwareCatalogue = func() []devicemodel.FirmwareImage { return list }
+	return big, loose
+}
+
+func TestKnownImagesAreFetchedOneByOneOrAllAtOnce(t *testing.T) {
+	big, loose := testCatalogue(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if strings.HasSuffix(q.URL.Path, "big.bin") {
+			_, _ = w.Write(big)
+			return
+		}
+		_, _ = w.Write(loose)
+	}))
+	t.Cleanup(fake.Close)
+	fetch := func(f apiclient.YOWFirmwareFetch) (apiclient.YOWFirmwareFetched, error) {
+		f.Current = testPassword
+		return r.api.AdminYOWFirmwareFetch(r.ctx(), f)
+	}
+	says := func(f apiclient.YOWFirmwareFetch, say string) {
+		t.Helper()
+		out, err := fetch(f)
+		var e *apiclient.Error
+		if errors.As(err, &e) {
+			out.Message = e.Message
+		}
+		if !strings.Contains(out.Message, say) {
+			t.Fatalf("%+v: %q %v, want %q", f, out.Message, err, say)
+		}
+	}
+	all := apiclient.YOWFirmwareFetch{Mode: "known-all"}
+	says(apiclient.YOWFirmwareFetch{Mode: "known", Model: "WSD01", Version: 1}, "Choose a device")
+	says(all, "No yow-firmware worker")
+
+	const secret = "firmware-worker-secret-0123456789"
+	if err := r.b.SetWorkerSecrets(WorkerSecrets{Providers: []string{bridgeapi.ProviderFirmware}, Secrets: []string{secret}}); err != nil {
+		t.Fatal(err)
+	}
+	// The worker is seen, but has not started: the jobs wait.
+	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	says(all, "2 downloads were queued.")
+	says(all, "already waiting")
+	says(apiclient.YOWFirmwareFetch{Mode: "known", Model: "WSD01", Version: 1008}, "already waiting")
+
+	wc, err := workerapi.New(r.url, nil, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := runner.New(wc, runner.Options{ID: "firmware-test", Concurrency: 1})
+	client := &http.Client{Transport: elsewhere{strings.TrimPrefix(fake.URL, "http://")}}
+	if err := builtin.Register(run, []string{bridgeapi.ProviderFirmware}, builtin.Options{HTTPClient: client}); err != nil {
+		t.Fatal(err)
+	}
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- run.Run(wctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	deadline := time.Now().Add(30 * time.Second)
+	for len(listFirmware(t, r.reg)) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got := listFirmware(t, r.reg)
+	if f := got[hashOf(big)]; f.Model != "WSD01" || f.Version != 1008 || f.Origin != yowstore.OriginCatalogue || f.Verified != "pinned" || f.StoredBy != r.admin.ID {
+		t.Fatalf("%s %d %s %s", f.Model, f.Version, f.Origin, f.Verified)
+	}
+	if f := got[hashOf(loose)]; f.Model != "WS50" || f.Version != 1701 || f.Verified != "none" {
+		t.Fatalf("%s %d %s", f.Model, f.Version, f.Verified)
+	}
+	says(all, "Every known image is stored.")
+	page, err := r.api.AdminYOWFirmware(r.ctx())
+	if err != nil || len(page.Known) != 2 || !page.Known[0].Stored || !page.Known[0].Verified || !page.Known[1].Stored || page.Known[1].Verified {
+		t.Fatalf("%+v %v", page.Known, err)
+	}
+	if !strings.Contains(auditText(t, r.b), `mode=known what="WSD01 1008"`) {
+		t.Error("the fetch is not in the audit log")
+	}
+	breakTable(t, r.st, "yow_firmware")
+	if _, err := fetch(all); !errors.Is(err, apiclient.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+func TestAKnownImageThatLeftTheListIsRefused(t *testing.T) {
+	big, _ := testCatalogue(t)
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, true, "90")
+	gone := firmwareJob{Mode: "known", Model: "WSD01", Version: 1}
+	if _, err := leaseYowFirmware(ctx, r.b, firmwarePayload(t, gone)); err == nil || !strings.Contains(err.Error(), "no longer") {
+		t.Fatal(err)
+	}
+	there := firmwareJob{Mode: "known", Model: "WSD01", Version: 1008}
+	for _, job := range []firmwareJob{gone, there} {
+		data := []byte("not the known image")
+		if job == gone {
+			data = big
+		}
+		raw := resultOf(t, data, func(x *bridgeapi.FirmwareResult) { x.SourceURL = fwSource })
+		if _, err := applyYowFirmware(ctx, r.b, firmwarePayload(t, job), raw); !errors.Is(err, errBadResult) {
+			t.Fatalf("%+v: %v", job, err)
+		}
 	}
 }

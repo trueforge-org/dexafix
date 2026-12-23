@@ -19,7 +19,7 @@ type YOWFirmwareImage struct {
 	Model     string `json:"model"`
 	Version   int    `json:"version,omitempty"`
 	Kind      string `json:"kind"`   // "stock" or "patched"
-	Origin    string `json:"origin"` // "recipe", "bridge", "lookup" or "url"
+	Origin    string `json:"origin"` // "recipe", "bridge", "lookup", "url" or "catalogue"
 	Verified  string `json:"verified"`
 	Size      int64  `json:"size"`
 	SourceURL string `json:"sourceUrl,omitempty"`
@@ -41,8 +41,18 @@ type YOWFirmwareModel struct {
 	PatchedStored  bool   `json:"patchedStored"`
 }
 
+// YOWFirmwareKnown is a stock image whose address is known. Verified is false when no hash of it was
+// ever published.
+type YOWFirmwareKnown struct {
+	Device   string `json:"device"`
+	Label    string `json:"label"`
+	Version  int    `json:"version"`
+	Verified bool   `json:"verified"`
+	Stored   bool   `json:"stored"`
+}
+
 // YOWFirmwareJob is a download, queued, running or ended. What is the model ("pinned"), the MAC
-// address ("lookup") or a short hash of the address ("url").
+// address ("lookup"), a short hash of the address ("url") or the device and version ("known").
 type YOWFirmwareJob struct {
 	ID        string `json:"id"`
 	Mode      string `json:"mode"`
@@ -59,6 +69,7 @@ type AdminYOWFirmware struct {
 	Days   int                `json:"days"`
 	Images []YOWFirmwareImage `json:"images"`
 	Models []YOWFirmwareModel `json:"models"`
+	Known  []YOWFirmwareKnown `json:"known"`
 	Jobs   []YOWFirmwareJob   `json:"jobs"`
 }
 
@@ -67,7 +78,8 @@ type AdminYOWFirmware struct {
 // Mode "pinned" needs Model. Mode "url" needs URL (an https address on cdnfw.withings.net) and Model,
 // the name to keep it under. Mode "lookup" asks Withings as a real scale: a registered one (ScaleID),
 // or one typed in with MAC, Secret, ModelCode, CurrentFirmware and ManufacturerID. CurrentFirmware 0
-// means the registered scale's version.
+// means the registered scale's version. Mode "known" needs Model (the device) and Version of one known
+// image; mode "known-all" asks for every known image that is not stored.
 type YOWFirmwareFetch struct {
 	Current         string `json:"current"`
 	Mode            string `json:"mode"`
@@ -79,6 +91,7 @@ type YOWFirmwareFetch struct {
 	ModelCode       string `json:"modelCode,omitempty"`
 	CurrentFirmware int    `json:"currentFirmware,omitempty"`
 	ManufacturerID  int    `json:"manufacturerId,omitempty"`
+	Version         int    `json:"version,omitempty"`
 }
 
 // YOWFirmwareFetched says what became of a fetch. JobID is the download to follow in Jobs.

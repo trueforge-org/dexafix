@@ -16,7 +16,7 @@ const (
 	KindFirmware     = "yow.firmware"
 )
 
-// The three ways to say which image is wanted.
+// The ways to say which image is wanted.
 const (
 	// FirmwarePinned is the stock image that the recipe of Model pins.
 	FirmwarePinned = "pinned"
@@ -24,6 +24,9 @@ const (
 	FirmwareLookup = "lookup"
 	// FirmwareURL is the address URL, pasted by an administrator. Nothing checks the bytes.
 	FirmwareURL = "url"
+	// FirmwareKnown is an image of the server's list of known ones: the lease has its address, and its
+	// size and hash when they are known.
+	FirmwareKnown = "known"
 )
 
 // What a downloaded image was checked against (yow_firmware.verified).
@@ -37,7 +40,7 @@ const (
 	// FirmwareHost is the only host an image is downloaded from.
 	FirmwareHost = "cdnfw.withings.net"
 	// MaxFirmwareBytes is the biggest image that is downloaded and stored.
-	MaxFirmwareBytes = 4 << 20
+	MaxFirmwareBytes = 32 << 20
 	// maxFirmwareURL bounds an address.
 	maxFirmwareURL = 1024
 )
@@ -47,8 +50,14 @@ type FirmwarePayload struct {
 	Mode string `json:"mode"`
 	// Model is our name of the model: required for FirmwarePinned, else only echoed in the result.
 	Model string `json:"model,omitempty"`
-	// URL is the address of FirmwareURL, an https address on FirmwareHost.
+	// URL is the address of FirmwareURL, an https address on FirmwareHost, or of FirmwareKnown, which
+	// may be http when SHA256 is set.
 	URL string `json:"url,omitempty"`
+	// Version, Size and SHA256 describe the image of FirmwareKnown. Size and SHA256 are empty when no
+	// hash of it is known.
+	Version int    `json:"version,omitempty"`
+	Size    int    `json:"size,omitempty"`
+	SHA256  string `json:"sha256,omitempty"`
 	// Identity is the scale of FirmwareLookup.
 	Identity *FirmwareIdentity `json:"identity,omitempty"`
 }
@@ -102,7 +111,7 @@ type FirmwareResult struct {
 	// is then empty.
 	Offered bool   `json:"offered"`
 	Model   string `json:"model,omitempty"`
-	// Version is the stock version, known for FirmwarePinned only.
+	// Version is the stock version, known for FirmwarePinned and FirmwareKnown only.
 	Version int `json:"version,omitempty"`
 	// SourceURL is the address the bytes came from.
 	SourceURL string `json:"source_url,omitempty"`

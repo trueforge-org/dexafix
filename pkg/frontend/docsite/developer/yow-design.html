@@ -4046,11 +4046,11 @@ bridge ─wss──────────────┤                   │
 <p><code>windowQuota</code> counts in memory per instance. The new daily limits use <code>AddAuditEventCapped</code> instead.</p>
 <h3 id="247-firmware-store">24.7 Firmware store</h3>
 <p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.</p>
-<p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
+<p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>, <code>catalogue</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
 <ul>
 <li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>
 <li><strong>Not sealed.</strong> Firmware is public vendor code, not personal data. The hash is checked on every read.</li>
-<li><strong>Limits.</strong> 2 MiB for an image a bridge can take, 4 MiB for one that is only stored, 64 images and 64 MiB in all. A full store refuses; it never deletes silently.</li>
+<li><strong>Limits.</strong> 2 MiB for an image a bridge can take, 32 MiB for one that is only stored (the largest known image is about 21 MB), 64 images and 64 MiB in all. A full store refuses; it never deletes silently.</li>
 <li><strong>Retention.</strong> Maintenance deletes images whose <code>stored_at</code> is older than the setting; 0 keeps them. Storing the same image again renews the date.</li>
 </ul>
 <p><strong>Set-up flow with the store on.</strong> The browser still sends <code>firmware.generate</code>. The instance that holds the bridge decides:</p>
@@ -4089,6 +4089,11 @@ bridge ─wss──────────────┤                   │
 <td><code>url</code></td>
 <td>a <code>https://cdnfw.withings.net/…</code> address pasted by an administrator</td>
 <td>none; shown as &quot;not verified&quot;</td>
+</tr>
+<tr>
+<td><code>known</code></td>
+<td>a device and version of the list in <code>pkg/withings/model/firmware.go</code> (our own, not a YOW copy), or all that are not stored</td>
+<td>the listed size and SHA-256; without them HTTPS only, shown as &quot;not verified&quot;</td>
 </tr>
 </tbody>
 </table></div>

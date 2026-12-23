@@ -97,17 +97,18 @@ The api checks the result (`capturecheck.Check`) and seals it into `yow_scales.c
 
 ## Firmware store and worker {#yow-firmware-internals}
 
-The store is off by default. It keeps stock and patched images in `yow_firmware`, at most 64 images and 64 MiB, 4 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.
+The store is off by default. It keeps stock and patched images in `yow_firmware`, at most 64 images and 64 MiB, 32 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.
 
-The worker `yow-firmware` (job `yow.firmware`) downloads only from `cdnfw.withings.net` and, to look up an offer, `scalews.withings.net`. There are three modes:
+The worker `yow-firmware` (job `yow.firmware`) downloads only from `cdnfw.withings.net` and, to look up an offer, `scalews.withings.net`. There are four modes:
 
 | Mode | Checked against |
 | --- | --- |
 | `pinned` | size and SHA-256 of the pin from YOW's recipe (`pkg/yow/profile/firmware.go`) |
 | `lookup` | the SHA-1 that Withings names with its offer |
 | `url` (administrator) | nothing |
+| `known` (administrator) | size and SHA-256 of `devicemodel.KnownFirmware` (`pkg/withings/model/firmware.go`), when it has them |
 
-The api computes size and hash again before storing. The server patches nothing.
+A `known` job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. `known-all` queues one job for every image that is not stored. The api computes size and hash again before storing. The server patches nothing.
 
 With the store on, `firmware.generate` from a panel is handled by the broker (`transfer.go`). If the patched image is stored, the server sends it to the bridge with `artifact.begin`, `chunk` and `finish` and answers the panel itself. If not, the bridge makes it, and the server reads it back with `artifact.read` and keeps it only if its size and hash are the pinned ones. The server's own commands have ids that start with `srv-`, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model.
 

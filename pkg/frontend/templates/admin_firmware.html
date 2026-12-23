@@ -59,15 +59,19 @@
   {{if not .Store}}<p class="notice" role="status">Turn the store on before you fetch anything.</p>{{end}}
   <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on and the store on; follow it under Downloads below. Every fetch asks for your password (leave it empty if you sign in without one).</p>
 
-  <div class="section">
-    <h3>The stock image of a recipe</h3>
+  <div class="section" id="known">
+    <h3>Known firmware</h3>
+    <p class="help">Stock images whose address at Withings is publicly known. Fetch them now, while Withings still serves them. They are kept as long as any other image: set the days above to 0 to keep them. An image marked "not verified" has no published hash, so nothing checks its bytes.</p>
     <form method="post" action="/admin/firmware/fetch" class="stack">
-      <input type="hidden" name="mode" value="pinned">
       <div class="form-row">
-        <label>Model <select name="model" required><option value="">Choose a model</option>{{range .Models}}<option value="{{.Model}}">{{.Label}}</option>{{end}}</select></label>
+        <label>Device <select name="model" required data-firmware-device><option value="">Choose a device</option>{{range .Devices}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select></label>
+        <label>Version <select name="known_version" required data-firmware-version><option value="">Choose a version</option>{{range .Known}}<option value="{{.Version}}" data-device="{{.Device}}" data-short="{{.Version}}{{if .Stored}}, stored{{end}}{{if not .Verified}}, not verified{{end}}">{{.Label}} {{.Version}}{{if .Stored}}, stored{{end}}{{if not .Verified}}, not verified{{end}}</option>{{end}}</select></label>
         <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
       </div>
-      <div class="form-actions"><button type="submit">Fetch stock image</button></div>
+      <div class="form-actions">
+        <button type="submit" name="mode" value="known">Download</button>
+        <button type="submit" name="mode" value="known-all" formnovalidate class="secondary">Download all missing</button>
+      </div>
     </form>
   </div>
 
@@ -127,6 +131,7 @@
   </table></div>
   {{else}}<div class="empty"><p>No download was asked for.</p></div>{{end}}
 </section>
+<script src="{{asset "firmware.js"}}" defer></script>
 {{end}}
 {{end}}
 {{end}}

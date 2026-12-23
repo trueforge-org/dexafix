@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
@@ -66,6 +67,36 @@ func init() {
 // yowFirmwarePins are the pinned images; tests pin images of their own.
 var yowFirmwarePins = yowprofile.Firmwares
 
+// yowFirmwareCatalogue is the list of known images; tests list images of their own.
+var yowFirmwareCatalogue = devicemodel.KnownFirmware
+
+// The modes of a fetch of known images: one, or all that are not stored.
+const fetchAllKnown = "known-all"
+
+// knownImage finds a known image by device and version.
+func knownImage(device string, version int) (devicemodel.FirmwareImage, bool) {
+	for _, f := range yowFirmwareCatalogue() {
+		if f.Device == device && f.Version == version {
+			return f, true
+		}
+	}
+	return devicemodel.FirmwareImage{}, false
+}
+
+// knownStored tells whether a known image is in the store. One without a hash is told by where it came
+// from.
+func knownStored(k devicemodel.FirmwareImage, all []yowstore.Firmware) bool {
+	for _, f := range all {
+		if k.SHA256 != "" && f.SHA256 == k.SHA256 {
+			return true
+		}
+		if k.SHA256 == "" && f.Origin == yowstore.OriginCatalogue && f.Model == k.Device && f.Version == k.Version {
+			return true
+		}
+	}
+	return false
+}
+
 // firmwarePin finds the pins of a model by our name or YOW's key.
 func firmwarePin(model string) (yowprofile.Firmware, bool) {
 	p, ok := yowprofile.Lookup(model)
@@ -106,10 +137,11 @@ func yowFirmwareProvider() workerProvider {
 
 // firmwareJob is the payload of a queued download, sealed with the job and cleared when it ends.
 type firmwareJob struct {
-	Mode  string `json:"mode"`
-	Model string `json:"model,omitempty"`
-	URL   string `json:"url,omitempty"`
-	By    int64  `json:"by,omitempty"` // the administrator who asked
+	Mode    string `json:"mode"`
+	Model   string `json:"model,omitempty"`
+	Version int    `json:"version,omitempty"` // of a known image
+	URL     string `json:"url,omitempty"`
+	By      int64  `json:"by,omitempty"` // the administrator who asked
 	// A lookup is made as the registered scale ScaleID, whose secret is read at the lease, or as the
 	// typed Identity. CurrentFirmware, when set, is reported instead of the registered scale's.
 	ScaleID         int64                       `json:"scale_id,omitempty"`
@@ -130,6 +162,14 @@ func leaseYowFirmware(ctx context.Context, s *Backend, j models.Job) (any, error
 		return nil, permanent(errors.New("unreadable job"))
 	}
 	out := bridgeapi.FirmwarePayload{Mode: p.Mode, Model: p.Model, URL: p.URL}
+	if p.Mode == bridgeapi.FirmwareKnown {
+		k, ok := knownImage(p.Model, p.Version)
+		if !ok {
+			return nil, permanent(errors.New("this image is no longer in the list of known ones"))
+		}
+		out.Version, out.URL, out.Size, out.SHA256 = k.Version, k.URL, k.Size, k.SHA256
+		return out, nil
+	}
 	if p.Mode != bridgeapi.FirmwareLookup {
 		return out, nil
 	}
@@ -223,6 +263,15 @@ func checkFirmwareResult(p firmwareJob, got bridgeapi.FirmwareResult) (yowstore.
 		f.Origin, f.Verified = yowstore.OriginLookup, yowstore.VerifiedSHA1
 	case bridgeapi.FirmwareURL:
 		f.Origin, f.Verified = yowstore.OriginURL, yowstore.VerifiedNone
+	case bridgeapi.FirmwareKnown:
+		k, ok := knownImage(p.Model, p.Version)
+		if !ok || (k.SHA256 != "" && (sha != k.SHA256 || len(got.Image) != k.Size)) {
+			return none, errBadResult
+		}
+		f.Origin, f.Version, f.Verified = yowstore.OriginCatalogue, k.Version, yowstore.VerifiedNone
+		if k.SHA256 != "" {
+			f.Verified = yowstore.VerifiedPinned
+		}
 	default:
 		return none, errBadResult
 	}
@@ -385,7 +434,7 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 	}
 	y := s.cfg().yow
 	out := apiclient.AdminYOWFirmware{Store: y.firmwareStore, Days: y.firmwareDays, Images: []apiclient.YOWFirmwareImage{},
-		Models: []apiclient.YOWFirmwareModel{}, Jobs: []apiclient.YOWFirmwareJob{}}
+		Models: []apiclient.YOWFirmwareModel{}, Known: []apiclient.YOWFirmwareKnown{}, Jobs: []apiclient.YOWFirmwareJob{}}
 	stored := map[string]bool{}
 	for _, f := range all {
 		stored[f.SHA256] = true
@@ -402,6 +451,10 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		out.Models = append(out.Models, apiclient.YOWFirmwareModel{Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
 			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,
 			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256]})
+	}
+	for _, k := range yowFirmwareCatalogue() {
+		out.Known = append(out.Known, apiclient.YOWFirmwareKnown{Device: k.Device, Label: k.Label, Version: k.Version,
+			Verified: k.SHA256 != "", Stored: knownStored(k, all)})
 	}
 	for _, j := range jobs {
 		mode, what, _ := strings.Cut(strings.TrimPrefix(j.DedupeKey, firmwareKeyPrefix), ":")
@@ -460,6 +513,8 @@ func (s *Backend) yowFirmwareDelete(w http.ResponseWriter, r *http.Request, u mo
 func firmwareKey(p firmwareJob) string {
 	what := p.Model
 	switch p.Mode {
+	case bridgeapi.FirmwareKnown:
+		what = p.Model + " " + strconv.Itoa(p.Version)
 	case bridgeapi.FirmwareURL:
 		sum := sha256.Sum256([]byte(p.URL))
 		what = hex.EncodeToString(sum[:8])
@@ -488,6 +543,12 @@ func (s *Backend) firmwareRequest(ctx context.Context, in apiclient.YOWFirmwareF
 		name = p.Name
 	}
 	switch in.Mode {
+	case bridgeapi.FirmwareKnown:
+		k, ok := knownImage(name, in.Version)
+		if !ok {
+			return job, "Choose a device and one of its versions.", nil
+		}
+		job.Model, job.Version = k.Device, k.Version
 	case bridgeapi.FirmwarePinned:
 		pin, ok := firmwarePin(name)
 		if !ok {
@@ -556,6 +617,10 @@ func (s *Backend) yowFirmwareFetch(w http.ResponseWriter, r *http.Request, u mod
 		return
 	}
 	ctx := r.Context()
+	if in.Mode == fetchAllKnown {
+		s.fetchKnownFirmware(w, r, u)
+		return
+	}
 	job, refused, err := s.firmwareRequest(ctx, in)
 	if err != nil {
 		internalError(w, err)
@@ -566,28 +631,79 @@ func (s *Backend) yowFirmwareFetch(w http.ResponseWriter, r *http.Request, u mod
 		return
 	}
 	job.By = u.ID
-	key := firmwareKey(job)
-	queued, created, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginAdmin, Interactive: true,
-		Dedupe: key, Payload: job, Expires: firmwareAsked})
-	switch {
-	case errors.Is(err, errNoWorker):
-		invalid("No yow-firmware worker is running.") // a 5xx would not carry the reason
-		return
-	case errors.Is(err, errKindPaused):
-		invalid("Firmware downloads are paused on the Workers page.")
-		return
-	case errors.Is(err, errTooManyJobs):
-		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many downloads are waiting; try again later.")
-		return
-	case err != nil:
-		internalError(w, err)
+	queued, created, err := s.queueFirmware(r, job)
+	if err != nil {
+		firmwareQueueFailed(w, err)
 		return
 	}
-	mode, what, _ := strings.Cut(strings.TrimPrefix(key, firmwareKeyPrefix), ":")
-	s.audit(r, 0, auditYowFirmwareFetch, "mode="+mode+" what="+strconv.Quote(what)+" model="+strconv.Quote(job.Model))
 	out := apiclient.YOWFirmwareFetched{Message: "The download was queued.", JobID: queued.PublicID}
 	if !created {
 		out.Message = "A download of this is already waiting."
+	}
+	internalJSON(w, http.StatusOK, out)
+}
+
+// queueFirmware queues the download an administrator asked for and audits it. A known image may wait
+// for the others ahead of it.
+func (s *Backend) queueFirmware(r *http.Request, job firmwareJob) (models.Job, bool, error) {
+	key, wait := firmwareKey(job), firmwareAsked
+	if job.Mode == bridgeapi.FirmwareKnown {
+		wait = firmwareWanted
+	}
+	queued, created, err := s.enqueueJob(r.Context(), enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginAdmin, Interactive: true,
+		Dedupe: key, Payload: job, Expires: wait})
+	if err != nil {
+		return queued, false, err
+	}
+	mode, what, _ := strings.Cut(strings.TrimPrefix(key, firmwareKeyPrefix), ":")
+	s.audit(r, 0, auditYowFirmwareFetch, "mode="+mode+" what="+strconv.Quote(what)+" model="+strconv.Quote(job.Model))
+	return queued, created, nil
+}
+
+func firmwareQueueFailed(w http.ResponseWriter, err error) {
+	invalid := func(msg string) { internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msg) }
+	switch {
+	case errors.Is(err, errNoWorker):
+		invalid("No yow-firmware worker is running.") // a 5xx would not carry the reason
+	case errors.Is(err, errKindPaused):
+		invalid("Firmware downloads are paused on the Workers page.")
+	case errors.Is(err, errTooManyJobs):
+		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many downloads are waiting; try again later.")
+	default:
+		internalError(w, err)
+	}
+}
+
+// fetchKnownFirmware queues every known image that is not stored.
+func (s *Backend) fetchKnownFirmware(w http.ResponseWriter, r *http.Request, u models.User) {
+	all, err := s.yow.stores.ListFirmware(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := apiclient.YOWFirmwareFetched{Message: "Every known image is stored."}
+	n := 0
+	for _, k := range yowFirmwareCatalogue() {
+		if knownStored(k, all) {
+			continue
+		}
+		queued, created, err := s.queueFirmware(r, firmwareJob{Mode: bridgeapi.FirmwareKnown, Model: k.Device, Version: k.Version, By: u.ID})
+		if err != nil {
+			firmwareQueueFailed(w, err)
+			return
+		}
+		if n == 0 {
+			out.JobID = queued.PublicID
+		}
+		if created {
+			n++
+		}
+	}
+	switch {
+	case n > 0:
+		out.Message = fmt.Sprintf("%d downloads were queued.", n)
+	case out.JobID != "":
+		out.Message = "The missing images are already waiting."
 	}
 	internalJSON(w, http.StatusOK, out)
 }

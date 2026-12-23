@@ -42,7 +42,7 @@ const (
 // timeout limits each request, and closeTimeout ending the session (variables so that tests can
 // shorten them).
 var (
-	timeout      = 60 * time.Second
+	timeout      = 4 * time.Minute // the largest known image is over 20 MiB
 	closeTimeout = 5 * time.Second
 )
 
@@ -152,6 +152,29 @@ func (w *Worker) run(ctx context.Context, p bridgeapi.FirmwarePayload) (bridgeap
 			return none, runner.Permanent(errors.New("the downloaded firmware does not match the hash of Withings"))
 		}
 		res.Verified = bridgeapi.VerifiedSHA1
+		return filled(res, image, source), nil
+
+	case bridgeapi.FirmwareKnown:
+		known := p.SHA256 != ""
+		schemes, limit := []string{"https"}, bridgeapi.MaxFirmwareBytes
+		if known {
+			schemes, limit = append(schemes, "http"), min(p.Size, limit)
+		}
+		u, err := bridgeapi.ParseFirmwareURL(p.URL, schemes...)
+		if err != nil {
+			return none, runner.Permanent(err)
+		}
+		image, source, err := w.download(ctx, u, known, limit)
+		if err != nil {
+			return none, err
+		}
+		if known && (len(image) != p.Size || sum256(image) != p.SHA256) {
+			return none, runner.Permanent(errors.New("the downloaded firmware is not the known one"))
+		}
+		res.Version, res.Verified = p.Version, bridgeapi.VerifiedNone
+		if known {
+			res.Verified = bridgeapi.VerifiedPinned
+		}
 		return filled(res, image, source), nil
 
 	case bridgeapi.FirmwareURL:

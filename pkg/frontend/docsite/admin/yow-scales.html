@@ -471,7 +471,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <li>If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.</li>
 <li>If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.</li>
 </ul>
-<p>The store holds at most 64 images and 64 MiB, and an image is at most 4 MiB. A full store refuses new images; it never deletes one to make room.</p>
+<p>The store holds at most 64 images and 64 MiB, and an image is at most 32 MiB. A full store refuses new images; it never deletes one to make room.</p>
 <h3 id="yow-firmware-images">Images</h3>
 <p>Each image shows its model, version, kind (stock or patched), origin, size, when and by whom it was stored, and what its bytes were checked against:</p>
 <ul>
@@ -481,7 +481,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </ul>
 <p><strong>Download</strong> saves the file to your computer. <strong>Delete</strong> asks for your password (leave it empty if you sign in without one). There is no download for owners.</p>
 <h3 id="yow-firmware-fetch">Fetching firmware</h3>
-<p>A fetch needs the store on, YOW scales <strong>On</strong>, and a running <code>yow-firmware</code> worker. It asks for your password. The worker downloads from <code>cdnfw.withings.net</code> only. There are three ways:</p>
+<p>A fetch needs the store on, YOW scales <strong>On</strong>, and a running <code>yow-firmware</code> worker. It asks for your password. The worker downloads from <code>cdnfw.withings.net</code> only. There are these ways:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -492,9 +492,9 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </thead>
 <tbody>
 <tr>
-<td>The stock image of a recipe</td>
-<td>a model</td>
-<td>the known address, size and SHA-256</td>
+<td><a href="#yow-firmware-known">Known firmware</a></td>
+<td>a device and a version, or <strong>Download all missing</strong></td>
+<td>the known size and SHA-256, where one was published</td>
 </tr>
 <tr>
 <td>Ask Withings what it offers a scale</td>
@@ -508,6 +508,18 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </tr>
 </tbody>
 </table></div>
+<h4 id="yow-firmware-known">Known firmware</h4>
+<p>DexaFix has a list of stock images whose address at Withings is publicly known: the scales above, an older Body (WBS06) and WS-50 version, the Sleep Analyzer (WSM02) and the Aura sleep dock (WSD01). Fetch them while Withings still serves them.</p>
+<ul>
+<li>Choose a device and a version and press <strong>Download</strong>, or press <strong>Download all missing</strong> to queue every image you do not have yet.</li>
+<li>The list is stored with the server. Newer versions are not found by themselves.</li>
+<li>The WS-50 version 1701 has no published hash. It is downloaded over HTTPS only and shown as <strong>Not verified</strong>.</li>
+<li>The addresses of devices other than the scales come from third-party research. Whether Withings still serves them was not tried.</li>
+<li>Only scale images with a recipe can be flashed. The others can be stored and downloaded.</li>
+<li>The days setting applies to these images too. Set it to <code>0</code> to keep them.</li>
+<li>All known images together are about 35 MB of the store's 64 MiB.</li>
+</ul>
+<h4 id="asking-withings-for-a-scale">Asking Withings for a scale</h4>
 <p>The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type. There is no list of models or versions.</p>
 <ul>
 <li>Withings may offer nothing, for example when the reported version is current. Whether a lower reported version always gives an offer is not known.</li>
