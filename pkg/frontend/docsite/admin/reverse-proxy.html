@@ -84,6 +84,11 @@ proxies can send from.</p>
 <code>example.com/dexa/</code> is not supported. If you use Withings, the redirect URL on the Admin page
 has to be the public callback address, for example
 <code>https://dexa.example.com/integrations/withings/callback</code>.</p>
+<h2 id="yow-scales">YOW scales</h2>
+<p>Scales that run YOW firmware talk to a gateway of their own, on a host name of
+their own, with limits on the certificate that the usual recipes do not meet.
+See <a href="/docs/admin/yow-scales#yow-proxy">Behind a reverse proxy</a> for Caddy, Traefik,
+Nginx Proxy Manager and TCP passthrough.</p>
 <h2 id="proxy-protocol">PROXY protocol</h2>
 <p>The PROXY protocol (HAProxy versions 1 and 2) passes the visitor's address on
 the TCP connection itself, before any HTTP. Use it with a balancer that works at

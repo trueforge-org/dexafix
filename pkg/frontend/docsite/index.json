@@ -476,6 +476,11 @@
               "level": 2
             },
             {
+              "id": "yow-scales",
+              "title": "YOW scales",
+              "level": 2
+            },
+            {
               "id": "proxy-protocol",
               "title": "PROXY protocol",
               "level": 2
@@ -909,6 +914,41 @@
               "id": "yow-certificate",
               "title": "The TLS certificate",
               "level": 2
+            },
+            {
+              "id": "yow-proxy",
+              "title": "Behind a reverse proxy",
+              "level": 2
+            },
+            {
+              "id": "yow-proxy-network",
+              "title": "The Compose network",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-caddy",
+              "title": "Caddy",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-traefik",
+              "title": "Traefik",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-npm",
+              "title": "Nginx Proxy Manager",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-passthrough",
+              "title": "TCP passthrough",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-check",
+              "title": "Check the result",
+              "level": 3
             },
             {
               "id": "yow-settings",
@@ -2926,6 +2966,13 @@
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
     "yow-privacy": "user/yow-scales",
+    "yow-proxy": "admin/yow-scales",
+    "yow-proxy-caddy": "admin/yow-scales",
+    "yow-proxy-check": "admin/yow-scales",
+    "yow-proxy-network": "admin/yow-scales",
+    "yow-proxy-npm": "admin/yow-scales",
+    "yow-proxy-passthrough": "admin/yow-scales",
+    "yow-proxy-traefik": "admin/yow-scales",
     "yow-readings": "user/yow-scales",
     "yow-received": "user/yow-scales",
     "yow-scale-owners": "user/yow-scales",

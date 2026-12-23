@@ -86,6 +86,13 @@ DexaFix must be served from the root of its host. A sub-path such as
 has to be the public callback address, for example
 `https://dexa.example.com/integrations/withings/callback`.
 
+## YOW scales
+
+Scales that run YOW firmware talk to a gateway of their own, on a host name of
+their own, with limits on the certificate that the usual recipes do not meet.
+See [Behind a reverse proxy](12-yow-scales.md#yow-proxy) for Caddy, Traefik,
+Nginx Proxy Manager and TCP passthrough.
+
 ## PROXY protocol
 
 The PROXY protocol (HAProxy versions 1 and 2) passes the visitor's address on

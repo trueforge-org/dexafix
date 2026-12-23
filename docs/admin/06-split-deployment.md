@@ -400,7 +400,8 @@ dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/
   tools write them (`Date`, `Content-Type`, `Content-Length`, `Cache-Control`,
   `Connection`), with `Connection: close` for the classic models.
 - **Limits.** 10 seconds for the request head, 60 seconds for a whole request, 256
-  connections in all and 8 per address (an IPv6 address counts by its /64), and 30
+  connections in all and 8 per address (an IPv6 address counts by its /64; a trusted
+  proxy, which carries every scale, is not held to the 8), and 30
   requests a second per address (a burst of 60; the rest get 429). The trusted proxy
   and PROXY protocol settings of the Admin page apply to the gateway too.
 - **Not covered.** Real scales were not tested against this gateway.

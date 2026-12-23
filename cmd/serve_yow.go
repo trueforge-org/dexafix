@@ -38,7 +38,8 @@ var serveYowCmd = &cobra.Command{
 	Short: "Run the YOW gateway: it faces the scales and has no database",
 	Long: `Run the YOW gateway. It listens for the requests of YOW scales (--yow-listen for plain HTTP,
 --yow-tls-listen for HTTPS), keeps them within hard limits (body 128 KiB, 10 s for the headers,
-60 s a request, 256 connections and 8 per address, a rate per address) and passes each to the api
+60 s a request, 256 connections and 8 per address (not counted for a trusted proxy), a rate per
+address) and passes each to the api
 process (dexafix serve api) over its internal address, authenticated with the yow secret. It has
 no database and no encryption key and decides nothing.
 

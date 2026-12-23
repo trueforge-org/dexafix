@@ -64,7 +64,7 @@
 <li><code>--yow-listen</code>: plain HTTP, such as <code>:8090</code>. The WS-30 and WS-50 can only use this one, and their login hash and readings then travel in clear text: keep it on your own network.</li>
 <li><code>--yow-tls-listen</code>: HTTPS, such as <code>:8443</code>: TLS 1.2 only, ECDSA P-256, no session tickets.</li>
 </ul>
-<p>A scale expects ports 80 and 443, so publish the listeners there (a second IP address, a Docker port map, or a rule of your reverse proxy for a dedicated host name). Nothing else is served on these listeners. The flags and the <code>--yow-secret-file</code> of <code>serve api</code> are in <a href="/docs/admin/configuration">Configuration</a>, the process in <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</p>
+<p>A scale expects ports 80 and 443, so publish the listeners there (a second IP address, a Docker port map, or a <a href="#yow-proxy">reverse proxy</a> for a dedicated host name). Nothing else is served on these listeners. The flags and the <code>--yow-secret-file</code> of <code>serve api</code> are in <a href="/docs/admin/configuration">Configuration</a>, the process in <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</p>
 <h2 id="yow-certificate">The TLS certificate</h2>
 <p>A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine. Make one:</p>
 <pre><code class="language-bash">openssl ecparam -name prime256v1 -genkey -noout -out yow.key
@@ -83,6 +83,217 @@ largest record:  435 bytes (limit 4096)
 result:          ok
 </code></pre>
 <p>It exits non-zero when the key is not P-256, the chain is longer than <code>--max-chain</code> (default 2) or a record is bigger than <code>--max-record</code> (default 4096).</p>
+<h2 id="yow-proxy">Behind a reverse proxy</h2>
+<p>A reverse proxy can stand in front of the YOW gateway in two ways:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>Who has the certificate</th>
+<th>What it needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TCP passthrough on 443 (recommended for HTTPS scales)</td>
+<td>DexaFix: the <a href="#yow-certificate">YOW certificate</a></td>
+<td>the PROXY protocol for the client address</td>
+</tr>
+<tr>
+<td>TLS ends at the proxy</td>
+<td>the proxy: the scale sees the proxy's certificate</td>
+<td>an ECDSA P-256 key, a short chain, and a trusted proxy setting</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each recipe needs the same things:</p>
+<ul>
+<li>A host name of its own, such as <code>yow.example.com</code>, with the proxy forwarding to port 8090 (plain) or 8443 (HTTPS) of the gateway.</li>
+<li>No redirect from HTTP to HTTPS on that name: the WS-30 and WS-50 only speak plain HTTP.</li>
+<li><strong>Trusted proxies</strong> (Admin page, <strong>Network and retention</strong>) set to the proxy's address or network. DexaFix then takes the scale's address from the proxy, and does not hold the proxy to the gateway's 8 connections per address. The setting is for the whole server, so list only a range that nothing but your proxies can send from.</li>
+<li>A certificate that the <strong>bridge's computer trusts</strong>, if you <a href="#yow-setup">set up scales with the bridge</a> through this name. A scale does not check the certificate, but the simulated bridge used here does.</li>
+</ul>
+<p><strong>What was run.</strong> Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the <code>yow</code> profile. It was checked with <code>dexafix tls-check</code>, a simulated WBS13 (<code>tools/yowsim</code>) over HTTP and HTTPS, and a simulated bridge that paired and held its WebSocket. ACME ran against <a href="https://github.com/letsencrypt/pebble">Pebble</a>, a test server. <strong>Not run:</strong> real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; YOW's own bridge; publishing the proxy's ports on a host (the test reached the proxy over a Docker network).</p>
+<h3 id="yow-proxy-network">The Compose network</h3>
+<p>Put this in a <code>docker-compose.override.yaml</code>. The proxy reaches the gateway on a network of its own, and the gateway no longer publishes ports:</p>
+<pre><code class="language-yaml">services:
+  yow:
+    ports: !reset []
+    networks: [yowproxy]   # added to yow-public and yowlink
+  proxy:                   # your proxy: add its image, files and ports 80 and 443
+    networks: [yowproxy, public]
+networks:
+  yowproxy:
+    internal: true
+    ipam:
+      config: [{subnet: 172.31.241.0/24}]
+</code></pre>
+<p>Set <strong>Trusted proxies</strong> to <code>172.31.241.0/24</code>. Pick another subnet if that one is taken. Traffic on this network is plain HTTP when the proxy ends TLS.</p>
+<h3 id="yow-proxy-caddy">Caddy</h3>
+<pre><code class="language-text">{
+    auto_https disable_redirects
+    default_sni yow.example.com
+}
+
+yow.example.com {
+    tls /certs/yow.crt /certs/yow.key
+    reverse_proxy yow:8090
+}
+
+http://yow.example.com {
+    reverse_proxy yow:8090
+}
+</code></pre>
+<ul>
+<li><code>default_sni</code> is needed for a client that sends no server name. Without it the handshake failed with <code>tls: internal error</code>. Whether a scale sends one is not known.</li>
+<li><code>yow.crt</code> holds the certificate and its intermediate. A <a href="#yow-certificate">self-signed one</a> goes in the same place.</li>
+<li>WebSockets, <code>Host</code> and <code>X-Forwarded-For</code> need no options. Caddy replaces an <code>X-Forwarded-For</code> sent by the client.</li>
+</ul>
+<p>For a certificate from Let's Encrypt, remove the <code>tls</code> line and add to the global block:</p>
+<pre><code class="language-text">    key_type p256
+    preferred_chains {
+        root_common_name &quot;ISRG Root X2&quot;
+    }
+</code></pre>
+<p><code>p256</code> is Caddy's default, stated to keep it so. The test added <code>acme_ca</code> and <code>acme_ca_root</code> to use Pebble.</p>
+<h3 id="yow-proxy-traefik">Traefik</h3>
+<p>Traefik v3 with the file provider. Docker labels were not run. The static file, <code>traefik.yml</code>:</p>
+<pre><code class="language-yaml">entryPoints:
+  web:
+    address: &quot;:80&quot;
+  websecure:
+    address: &quot;:443&quot;
+providers:
+  file:
+    filename: /cfg/dynamic.yml
+</code></pre>
+<p><code>dynamic.yml</code>, with your own certificate:</p>
+<pre><code class="language-yaml">http:
+  routers:
+    yow-http:
+      rule: &quot;Host(`yow.example.com`)&quot;
+      entryPoints: [web]
+      service: yow
+    yow-https:
+      rule: &quot;Host(`yow.example.com`)&quot;
+      entryPoints: [websecure]
+      service: yow
+      tls: {}
+  services:
+    yow:
+      loadBalancer:
+        servers:
+          - url: &quot;http://yow:8090&quot;
+tls:
+  certificates:
+    - certFile: /certs/yow.crt
+      keyFile: /certs/yow.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/yow.crt
+        keyFile: /certs/yow.key
+</code></pre>
+<p><code>defaultCertificate</code> is needed for a client that sends no server name. Without it Traefik answered with its own RSA certificate, which a scale cannot use.</p>
+<p>For Let's Encrypt, add to <code>traefik.yml</code>:</p>
+<pre><code class="language-yaml">certificatesResolvers:
+  yow:
+    acme:
+      email: admin@example.com
+      storage: /data/acme.json
+      keyType: EC256
+      preferredChain: &quot;ISRG Root X2&quot;
+      httpChallenge:
+        entryPoint: web
+</code></pre>
+<p>In <code>dynamic.yml</code>, use <code>tls: {certResolver: yow}</code> on <code>yow-https</code>, and replace the whole <code>tls</code> block at the end with:</p>
+<pre><code class="language-yaml">tls:
+  stores:
+    default:
+      defaultGeneratedCert:
+        resolver: yow
+        domain:
+          main: yow.example.com
+</code></pre>
+<p>The test added <code>caServer</code> to use Pebble. Until the first certificate arrives, Traefik logs that it uses its own.</p>
+<h3 id="yow-proxy-npm">Nginx Proxy Manager</h3>
+<p>The settings below were applied through the manager's API; the screens were not clicked through.</p>
+<p><strong>Read this first.</strong> A Proxy Host answers only a client that sends the server name: the manager refuses any other handshake (<code>tls: unrecognized name</code>). Whether a scale sends it is not known. Use a <a href="#yow-proxy-passthrough">Stream</a> for HTTPS scales unless you have tried yours.</p>
+<p>Add a <strong>Proxy Host</strong> for <code>yow.example.com</code>: scheme <code>http</code>, forward host <code>yow</code>, port <code>8090</code>, <strong>Websockets Support</strong> on. Then:</p>
+<ul>
+<li>
+<p>For HTTPS, choose a certificate, and leave <strong>Force SSL</strong> and <strong>HSTS Enabled</strong> off.</p>
+</li>
+<li>
+<p>Add this line to the custom Nginx configuration of the host:</p>
+<pre><code class="language-text">real_ip_header X-Real-IP-Not-Used;
+</code></pre>
+<p>Without it, a client on a private network address could send <code>X-Real-IP</code> and DexaFix would record that as its address.</p>
+</li>
+</ul>
+<p>For your own certificate, add a <strong>Custom Certificate</strong> with the <strong>Certificate Key</strong>, the <strong>Certificate</strong> and the <strong>Intermediate Certificate</strong>.</p>
+<p><strong>Let's Encrypt in the manager needs a fix.</strong> <strong>Key Type</strong> <code>ECDSA 256</code> produced a <strong>P-384</strong> key, because the image's <code>/etc/letsencrypt.ini</code> sets <code>elliptic-curve = secp384r1</code>. A scale's handshake fails with it. Replace the file before you request the certificate:</p>
+<pre><code class="language-yaml">services:
+  proxy:
+    configs:
+      - source: certbot
+        target: /etc/letsencrypt.ini
+configs:
+  certbot:
+    content: |
+      text = True
+      non-interactive = True
+      webroot-path = /data/letsencrypt-acme-challenge
+      key-type = ecdsa
+      elliptic-curve = secp256r1
+      preferred-chain = ISRG Root X2
+</code></pre>
+<p>This is the file of version 2.17.1 with the curve and the chain changed. It applies to every certificate the manager requests. A certificate that already exists keeps its old curve, so request it again. The test added a <code>server =</code> line to use Pebble.</p>
+<h3 id="yow-proxy-passthrough">TCP passthrough</h3>
+<p>The proxy forwards the TCP connection on 443, so DexaFix uses its own <a href="#yow-certificate">YOW certificate</a>, and its replies reach the scale byte for byte. A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.</p>
+<p>Without the PROXY protocol every scale appears with the proxy's address, and they share the per-address limits. So turn on <strong>Accept the PROXY protocol from the trusted proxies</strong> and make the proxy send it.</p>
+<p><strong>Traefik.</strong> <code>dynamic.yml</code>, with the same <code>traefik.yml</code> and no certificates:</p>
+<pre><code class="language-yaml">http:
+  routers:
+    yow-http:
+      rule: &quot;Host(`yow.example.com`)&quot;
+      entryPoints: [web]
+      service: yow
+  services:
+    yow:
+      loadBalancer:
+        servers:
+          - url: &quot;http://yow:8090&quot;
+tcp:
+  routers:
+    yow-tls:
+      rule: &quot;HostSNI(`*`)&quot;
+      entryPoints: [websecure]
+      service: yow-tls
+      tls:
+        passthrough: true
+  services:
+    yow-tls:
+      loadBalancer:
+        serversTransport: proxyprotocol
+        servers:
+          - address: &quot;yow:8443&quot;
+  serversTransports:
+    proxyprotocol:
+      proxyProtocol:
+        version: 2
+</code></pre>
+<p><code>HostSNI(`*`)</code> takes every connection on 443, also without a server name. So that port cannot serve other HTTPS sites: give the scales an IP address of their own if you have some.</p>
+<p><strong>Nginx Proxy Manager.</strong> The manager's own default site listens on 443, so a Stream with incoming port 443 does not start; the error is only in <code>/data/logs/fallback_error.log</code>. Add a <strong>Stream</strong> with <strong>Incoming Port</strong> <code>8443</code>, <strong>Forward Host</strong> <code>yow</code>, port <code>8443</code>, TCP, and map port 443 of an IP address of its own to the container's 8443 (<code>&quot;192.0.2.10:443:8443&quot;</code>). Keep the Proxy Host, without a certificate, for port 80. For the PROXY protocol, put this line in <code>/data/nginx/custom/server_stream_tcp.conf</code> in the manager's data volume and reload Nginx (<code>nginx -s reload</code>). It applies to <strong>every</strong> TCP stream of that manager:</p>
+<pre><code class="language-text">proxy_protocol on;
+</code></pre>
+<p><strong>nginx</strong> passes TCP with its <code>stream</code> module; see <a href="/docs/admin/reverse-proxy#proxy-protocol">PROXY protocol</a>. That recipe and Caddy's layer 4 plugin were not run with scales.</p>
+<h3 id="yow-proxy-check">Check the result</h3>
+<pre><code class="language-bash">dexafix tls-check yow.example.com        # with the server name
+dexafix tls-check 192.0.2.10             # the proxy's address: no server name is sent
+curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirect
+</code></pre>
+<p>Both <code>tls-check</code> runs should end with <code>result:          ok</code>. Through a proxy with a certificate and intermediate, <code>chain length</code> is 2.</p>
 <h2 id="yow-settings">Settings</h2>
 <p>All of these are on the <strong>YOW scales</strong> card of the Admin page and apply within 30 seconds, without a restart.</p>
 <div class="scroll"><table>
