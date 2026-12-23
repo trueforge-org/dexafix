@@ -74,7 +74,7 @@ func TestHomeShowsWhatWaitsAndTheNewestHealthValues(t *testing.T) {
 		`href="/u/1/scales#weigh-ins"`, "Withings imports are paused", "Withings needs to be reconnected", `href="/u/1/add#withings"`,
 		`href="/u/1/add#withings">Import from Withings`,
 		"121/78 mmHg", "Resting pulse", "58 bpm", "Last ECG", `href="/u/1/heart/ecg/3"`, "3 days ago",
-		"14 br/min", "61 bpm", "36.6 °C", `href="/u/1/general"`)
+		"14 br/min", "61 bpm", "36.6 °C", `href="/u/1/sleep"`, `href="/u/1/wellbeing"`)
 	lacks(t, body, "130/85", "70 bpm", "Heart and temperature appear here")
 
 	// Without a sleep minimum it is just a pulse, and the other temperatures stand in.

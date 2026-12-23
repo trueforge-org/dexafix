@@ -31,7 +31,8 @@ var navAreas = []navArea{
 	}},
 	{Label: "Health", Tabs: []navTab{
 		{Key: "heart", Label: "Heart", Path: "heart"},
-		{Key: "general", Label: "Wellbeing", Path: "general"},
+		{Key: "sleep", Label: "Sleep", Path: "sleep"},
+		{Key: "wellbeing", Label: "Wellbeing", Path: "wellbeing"},
 		{Key: "other", Label: "Other", Path: "other", Show: func(u models.User) bool { return u.WithingsVerbose }},
 	}},
 	{Label: "Add data", Add: true, Tabs: []navTab{

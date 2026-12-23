@@ -33,7 +33,7 @@ The pages are grouped in areas. The header names them, and each shows its pages 
 | --- | --- |
 | **Home** | none: it is one page |
 | **Body** | Daily estimates, DEXA scans, Scale readings |
-| **Health** | Heart, Wellbeing, and Other (only with the [Withings details](04-withings-and-strength-level.md#withings-details) on) |
+| **Health** | Heart, Sleep, Wellbeing, and Other (only with the [Withings details](04-withings-and-strength-level.md#withings-details) on) |
 | **+ Add data** | Overview, DEXA scan, Scale reading |
 
 On a phone the areas are in a bar at the bottom of the screen, where the last one is called **+ Add**.
@@ -60,8 +60,9 @@ on it leads to the list.
 - `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
   for your answer and, if you may, a form to create one. A household's page has its members and
   scales; its owners manage them there.
-- `/u/{id}/heart` and `/u/{id}/general` (**Heart** and **Wellbeing**): what was imported from
-  Withings. See [Scans and readings](06-scans-and-readings.md#heart-page).
+- `/u/{id}/heart`, `/u/{id}/sleep` and `/u/{id}/wellbeing` (**Heart**, **Sleep** and
+  **Wellbeing**): what was imported from Withings. See
+  [Scans and readings](06-scans-and-readings.md#heart-page).
 - `/u/{id}/scales` (**My scales**): the shared scales you are on, weigh-ins to claim, readings moved to you and
   notices. An owner opens a scale for its slots and readings.
 - `/u/{id}/settings` (**Settings**): four pages, listed beside each other on a
@@ -135,8 +136,7 @@ DexaFix is not a medical device.
   chart of the graphs you chose on **Body**, over 90 days.
 - **Heart**: blood pressure, resting pulse (the lowest heart rate in sleep;
   without it, **Pulse**: your newest pulse) and your last ECG result.
-- **Sleep**: breathing rate and average heart rate in sleep. **Open** leads to
-  the Heart page for now; the breathing rate is also listed under Wellbeing.
+- **Sleep**: breathing rate and average heart rate in sleep.
 - **Wellbeing**: your temperature.
 
 A card is shown only when it has a value, and each value says how old it is. Other

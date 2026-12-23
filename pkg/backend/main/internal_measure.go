@@ -133,7 +133,7 @@ func (s *Backend) internalScaleDelete(w http.ResponseWriter, r *http.Request, u 
 // The pages of the measurements that a scale does not make have a kind each; scale readings have
 // their own page. The kind "other" (everything else Withings sent) is only listed for a user who
 // has the Withings details allowed and switched on, and is not found for anyone else. It leaves out
-// the measurements whose values are all shown by a section of the Heart or General page.
+// the measurements whose values are all shown by a section of the Heart, Sleep or Wellbeing page.
 func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request, u models.User) {
 	kind := r.PathValue("kind")
 	details := u.WithingsVerboseAllowed && u.WithingsVerbose
@@ -142,7 +142,7 @@ func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p := bodyapi.Page{Limit: scalePageSize, Kind: kind}
-	if kind == models.KindOther { // what a section of the Heart or General page shows is not "other"
+	if kind == models.KindOther { // what a section of the Heart, Sleep or Wellbeing page shows is not "other"
 		p.Without = models.SectionKeys()
 	}
 	if raw := r.URL.Query().Get("before"); raw != "" {
@@ -160,7 +160,7 @@ func (s *Backend) internalMeasurementList(w http.ResponseWriter, r *http.Request
 	internalJSON(w, http.StatusOK, apiclient.MeasurementPage{Measurements: orEmpty(ms), Next: next})
 }
 
-// internalSectionList lists the measurements of one section of the Heart and General pages: those
+// internalSectionList lists the measurements of one section of the Heart, Sleep and Wellbeing pages: those
 // that have one of the section's values, whatever their kind. It is open to the user, like the
 // pages of blood pressure and temperature before it.
 func (s *Backend) internalSectionList(w http.ResponseWriter, r *http.Request, u models.User) {

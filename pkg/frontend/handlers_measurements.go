@@ -6,11 +6,11 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
 
-// The pages of the measurements that are not the scale's: the Heart and General pages, made of
-// sections, and the page of everything else. They come from imports (Withings), so a page lists
+// The pages of the measurements that are not the scale's: the Heart, Sleep and Wellbeing pages,
+// made of sections, and the page of everything else. They come from imports (Withings), so a page lists
 // and deletes only.
 
-// section is one list on the Heart or General page: the measurements that have a value of the
+// section is one list on a sections page: the measurements that have a value of the
 // section (models.MeasurementSections), whatever their kind. Key of a column is the key of the value.
 type section struct {
 	name, title string
@@ -28,15 +28,17 @@ var sectionsPages = []sectionsPage{
 		{"blood-pressure", "Blood pressure", []field{{"systolic_bp_mmhg", "Systolic", "mmHg"}, {"diastolic_bp_mmhg", "Diastolic", "mmHg"}, {"heart_pulse_bpm", "Pulse", "bpm"}}},
 		{"heart-rate", "Heart rate", []field{{"heart_pulse_bpm", "Pulse", "bpm"}}},
 		{"daily-heart-rate", "Heart rate through the day", []field{{"activity_hr_average_bpm", "Average", "bpm"}, {"activity_hr_min_bpm", "Min", "bpm"}, {"activity_hr_max_bpm", "Max", "bpm"}, {"activity_hr_zone_0_s", "Zone 0 (light)", "s"}, {"activity_hr_zone_1_s", "Zone 1 (moderate)", "s"}, {"activity_hr_zone_2_s", "Zone 2 (intense)", "s"}, {"activity_hr_zone_3_s", "Zone 3 (maximal)", "s"}}},
-		{"sleep-heart-rate", "Heart rate in sleep", []field{{"sleep_hr_average_bpm", "Average", "bpm"}, {"sleep_hr_min_bpm", "Min", "bpm"}, {"sleep_hr_max_bpm", "Max", "bpm"}}},
 		{"pulse-wave", "Pulse wave velocity", []field{{"pulse_wave_velocity_m_s", "Pulse wave velocity", "m/s"}, {"vascular_age", "Vascular age", ""}}},
 		{"ecg", "ECG and atrial fibrillation", []field{{"afib_result", "AFib", ""}, {"afib_ppg_result", "AFib (PPG)", ""}, {"ecg_afib_class", "ECG result", ""}, {"ecg_heart_rate_bpm", "Heart rate", "bpm"}, {"qrs_interval", "QRS", ""}, {"pr_interval", "PR", ""}, {"qt_interval", "QT", ""}, {"qtc_interval", "QTc", ""}}},
 		{"blood-oxygen", "Blood oxygen", []field{{"spo2_pct", "SpO2", "%"}, {"spo2_meter_pct", "SpO2 (oximeter)", "%"}, {"heart_pulse_meter_bpm", "Pulse (oximeter)", "bpm"}}},
 		{"fitness", "Fitness", []field{{"vo2_max_ml_min_kg", "VO2 max", "ml/min/kg"}}},
 	}},
-	{tab: "general", title: "wellbeing", template: "general.html", sections: []section{
-		{"temperature", "Temperature", []field{{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"}}},
+	{tab: "sleep", title: "sleep", template: "sleep.html", sections: []section{
+		{"sleep-heart-rate", "Heart rate in sleep", []field{{"sleep_hr_average_bpm", "Average", "bpm"}, {"sleep_hr_min_bpm", "Min", "bpm"}, {"sleep_hr_max_bpm", "Max", "bpm"}}},
 		{"breathing", "Breathing rate in sleep", []field{{"sleep_rr_average", "Average", "br/min"}, {"sleep_rr_min", "Min", "br/min"}, {"sleep_rr_max", "Max", "br/min"}}},
+	}},
+	{tab: "wellbeing", title: "wellbeing", template: "wellbeing.html", sections: []section{
+		{"temperature", "Temperature", []field{{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"}}},
 		{"nerve-health", "Nerve health", []field{{"nerve_health_score_left_foot", "Left foot", ""}, {"nerve_health_score_right_foot", "Right foot", ""}, {"nerve_health_score_feet", "Feet", ""}, {"nerve_response_score", "Nerve response", ""}, {"electrochemical_skin_conductance", "Skin conductance", ""}}},
 	}},
 }
@@ -53,10 +55,10 @@ type sectionView struct {
 }
 
 // movedPages are the addresses of the pages that were replaced by a sections page.
-var movedPages = map[string]string{"blood-pressure": "heart", "temperature": "general"}
+var movedPages = map[string]string{"blood-pressure": "heart", "general": "wellbeing", "temperature": "wellbeing"}
 
 // otherPage is the page of everything else Withings sent (SpO2, glucose, urine, ECG intervals, ...).
-// It leaves out what a section of the Heart or General page shows. It exists only for a user who has the Withings details allowed and switched on.
+// It leaves out what a section of the Heart, Sleep or Wellbeing page shows. It exists only for a user who has the Withings details allowed and switched on.
 var otherPage = measurementsPage{tab: "other", kind: models.KindOther, title: "other measurements", template: "other.html"}
 
 // measurementsPage describes the page of one kind of measurement.
@@ -71,9 +73,15 @@ func (s *Frontend) measurementsRoutes(mux *http.ServeMux) {
 	}
 	for old, tab := range movedPages {
 		mux.HandleFunc("GET /u/{id}/"+old, s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
-			http.Redirect(w, r, userPath(u.ID, tab), http.StatusMovedPermanently)
+			to := userPath(u.ID, tab)
+			if r.URL.RawQuery != "" { // flash messages and pagers travel in it
+				to += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, to, http.StatusMovedPermanently)
 		}))
 	}
+	// The forms of a page that was open before the rename still post here.
+	mux.HandleFunc("POST /u/{id}/general/{item}/delete", s.user(s.measurementsDelete("wellbeing")))
 	s.heartRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/"+otherPage.tab, s.user(s.otherList))
 	mux.HandleFunc("POST /u/{id}/"+otherPage.tab+"/{item}/delete", s.user(s.measurementsDelete(otherPage.tab)))

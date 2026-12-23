@@ -39,7 +39,8 @@ generic key (see [Measurements](06-scans-and-readings.md#measurements)). Heart
 data from other parts of the Withings API is imported too: your ECG recordings
 (the result, the heart rate and the signal), the heart rate of each day and each
 night, your breathing rate in sleep and the heart rate through the day. They
-are shown on the [Heart](06-scans-and-readings.md#heart-page) and Wellbeing pages.
+are shown on the [Heart](06-scans-and-readings.md#heart-page) and
+[Sleep](06-scans-and-readings.md#sleep-page) pages.
 Steps, workouts and the rest of activity and sleep are not imported. The list of
 your devices needs the permission `user.info`, and the daily and sleep heart
 rate and the heart rate through the day need `user.activity`, besides

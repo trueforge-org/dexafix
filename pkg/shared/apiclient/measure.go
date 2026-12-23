@@ -74,7 +74,7 @@ func (c *Client) SectionPage(ctx context.Context, userID int64, section, before 
 	return p, err
 }
 
-// ChartPoint is one value of one key at one time, for the charts of the Heart and General pages.
+// ChartPoint is one value of one key at one time, for the charts of the Heart, Sleep and Wellbeing pages.
 type ChartPoint struct {
 	T   time.Time `json:"t"`
 	Key string    `json:"key"`

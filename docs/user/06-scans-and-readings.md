@@ -121,13 +121,12 @@ Page: `/u/{id}/heart`. One card for each kind of value, newest first, 100 per pa
 | Blood pressure | systolic and diastolic pressure (mmHg) and the pulse measured with them (bpm) |
 | Heart rate | the pulse of a weigh-in or a watch (bpm); the pulse of a blood pressure reading is in its own list above |
 | Heart rate through the day | the average, lowest and highest heart rate of each day (bpm) and the seconds in each of the four heart rate zones |
-| Heart rate in sleep | the average, lowest and highest heart rate of each night (bpm) |
 | Pulse wave velocity | pulse wave velocity (m/s) and vascular age |
 | ECG and atrial fibrillation | the AFib results (negative, positive or inconclusive), the heart rate during an ECG and the QRS, PR, QT and QTc intervals |
 | Blood oxygen | SpO2 (%), SpO2 from a pulse oximeter (%) and the oximeter's pulse (bpm) |
 | Fitness | VO2 max (ml/min/kg) |
 
-Heart rate through the day and in sleep need Withings' `user.activity` permission. If Add data says
+Heart rate through the day needs Withings' `user.activity` permission. If Add data says
 that Withings was connected before heart data was asked for, use **Reconnect Withings** there; nothing
 you imported is lost.
 
@@ -136,7 +135,7 @@ you imported is lost.
 #### Graphs {#heart-graphs}
 
 Each card starts with a graph for each metric in it (blood pressure with its two values, the
-pulse, the heart rate through the day and in sleep, the time in the heart rate zones, pulse wave
+pulse, the heart rate through the day, the time in the heart rate zones, pulse wave
 velocity, vascular age, the ECG heart rate and intervals, blood oxygen, VO2 max). A graph shows the
 mean of each day with a point at each day that has a value, and joins days that are at most two weeks
 apart. Hover over a point for its value. The links **30d**, **90d**, **1y** and **All** at the top
@@ -157,23 +156,34 @@ first. Use **Previous day**, **Next day** or the date field to look at another d
 back an import fetches is an administrator's setting
 ([workers](../admin/07-workers.md#withings-options)).
 
+### Sleep {#sleep-page}
+
+Page: `/u/{id}/sleep`. Works like the Heart page, with graphs above its lists:
+
+| List | Values |
+| --- | --- |
+| Heart rate in sleep | the average, lowest and highest heart rate of each night (bpm) |
+| Breathing rate in sleep | the average, lowest and highest breathing rate of each night (breaths per minute) |
+
+Both need Withings' `user.activity` permission. While there is nothing to show, the page links to
+[Add data](01-using-the-app.md#add-data). DexaFix does not import sleep stages or duration.
+
 ### Wellbeing {#general-page}
 
-Page: `/u/{id}/general`. Works like the Heart page, with graphs above its lists:
+Page: `/u/{id}/wellbeing`. Works like the Heart page, with graphs above its lists:
 
 | List | Values |
 | --- | --- |
 | Temperature | body temperature, skin temperature and the other temperature Withings reports, in °C |
-| Breathing rate in sleep | the average, lowest and highest breathing rate of each night (breaths per minute) |
 | Nerve health | the nerve health scores of the left foot, the right foot and both feet, the nerve response score and the electrochemical skin conductance, as Withings reports them, without a unit |
 
-The old address `/u/{id}/temperature` moves to this page.
+The old addresses `/u/{id}/general` and `/u/{id}/temperature` move to this page.
 
 ### Other measurements
 
 Page: `/u/{id}/other`. Lists the measurements of kind `other`: everything Withings sent that is not a
-scale reading, blood pressure or temperature, and that no section of the Heart or Wellbeing page shows
-(a measurement whose values are all shown by a list of the Heart or Wellbeing page, such as pulse wave
+scale reading, blood pressure or temperature, and that no section of the Heart, Sleep or Wellbeing page shows
+(a measurement whose values are all shown by a list of one of these pages, such as pulse wave
 velocity, ECG, heart rate, VO2 max, breathing rate or nerve health values, is left out). Each row shows every value under its key with its
 unit. The page exists only while the [Withings details](04-withings-and-strength-level.md#withings-details)
 are allowed for you and switched on; otherwise the page and its tab are not found. It works like the

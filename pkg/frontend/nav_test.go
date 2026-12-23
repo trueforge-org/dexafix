@@ -21,7 +21,10 @@ func TestSignedInPagesDrawTheAreasTheirSubTabsAndASkipLink(t *testing.T) {
 		t.Error("the skip link is not the first thing on the page")
 	}
 	contains(t, fs.get("/u/1/heart").body, `<a href="/u/1/heart" class="active" aria-current="page">Health</a>`,
-		`<nav class="subtabs" aria-label="Health">`, `>Wellbeing</a>`)
+		`<nav class="subtabs" aria-label="Health">`,
+		`<a href="/u/1/sleep">Sleep</a>`, `<a href="/u/1/wellbeing">Wellbeing</a>`)
+	contains(t, fs.get("/u/1/sleep").body, `<a href="/u/1/heart" class="active" aria-current="true">Health</a>`,
+		`<a href="/u/1/sleep" class="active" aria-current="page">Sleep</a>`)
 	if strings.Contains(fs.get("/u/1/heart").body, ">Other</a>") {
 		t.Error("Other is offered without the Withings details")
 	}
@@ -38,7 +41,7 @@ func TestSignedInPagesDrawTheAreasTheirSubTabsAndASkipLink(t *testing.T) {
 
 func TestOtherIsASubTabOfHealthForWhoHasTheWithingsDetails(t *testing.T) {
 	v := pageData{Tab: "other", User: &models.User{ID: 7, WithingsVerbose: true}}.SubNav()
-	if v == nil || v.Label != "Health" || len(v.Tabs) != 3 || v.Tabs[2] != (navLink{Label: "Other", Href: "/u/7/other", Current: "page"}) {
+	if v == nil || v.Label != "Health" || len(v.Tabs) != 4 || v.Tabs[3] != (navLink{Label: "Other", Href: "/u/7/other", Current: "page"}) {
 		t.Errorf("%+v", v)
 	}
 }

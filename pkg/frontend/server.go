@@ -23,7 +23,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -146,7 +146,7 @@ type pageData struct {
 	Units units.Weight
 	// Details are the rows of the Withings details page.
 	Details []detailRow
-	// Sections are the lists of the Heart and General pages.
+	// Sections are the lists of the Heart, Sleep and Wellbeing pages.
 	Sections []sectionView
 	// ECG is one recording (the ECG page); ECGs, ECGPager and HeartDay are the recordings list and
 	// the heart rate through a day on the Heart page, and RangeKey the range of its charts.
@@ -155,7 +155,7 @@ type pageData struct {
 	ECGPager *pager
 	HeartDay *heartDayView
 	RangeKey string
-	// Ranges are the range links above the charts of the Heart and General pages.
+	// Ranges are the range links above the charts of the Heart, Sleep and Wellbeing pages.
 	Ranges []chartOption
 	// Devices are the devices Withings lists, on the first page of the Withings details.
 	Devices []deviceView

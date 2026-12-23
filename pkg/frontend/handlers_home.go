@@ -20,7 +20,7 @@ const (
 	// homeRange is the window of the chart on Home.
 	homeRange = "90"
 	// sleepCardPage is the page the Sleep card opens.
-	sleepCardPage = "heart"
+	sleepCardPage = "sleep"
 )
 
 // homeLink is a button or link of Home.
@@ -275,7 +275,7 @@ func homeCards(userID int64, points []apiclient.ChartPoint, ecg *ecgView, now ti
 	row(&sleep, "Breathing rate", "sleep_rr_average", "%.0f br/min")
 	row(&sleep, "Heart rate", "sleep_hr_average_bpm", "%.0f bpm")
 
-	wellbeing := homeCard{Title: "Wellbeing", Href: userPath(userID, "general")}
+	wellbeing := homeCard{Title: "Wellbeing", Href: userPath(userID, "wellbeing")}
 	if !row(&wellbeing, "Temperature", "body_temperature_c", "%.1f °C") &&
 		!row(&wellbeing, "Temperature", "temperature_c", "%.1f °C") {
 		row(&wellbeing, "Skin temperature", "skin_temperature_c", "%.1f °C")
