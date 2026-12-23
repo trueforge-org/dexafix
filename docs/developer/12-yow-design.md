@@ -1016,6 +1016,7 @@ Each tree is split by **our process layer**, so the existing layer rules apply i
 | **YOW** | | | |
 | `pkg/yow/upstream` | `upstream` | pure | `UPSTREAM.md` (the pinned commit, licence, what is copied or translated); `data/` holds YOW files copied unchanged: `contracts/bridge/v1/command.schema.json`, `commands.json`, `contracts/time/v1/vectors.json`; `LICENSE` (MIT); `mirror.go`, the machine-readable map (Go symbol → YOW file#function) |
 | `pkg/yow/profile` | `yowprofile` | pure | the firmware profile of each model (names, transport, versions, enrolment format), the enrolment record and MAC normalisation |
+| `pkg/yow/backup` | `yowbackup` | pure | reads a YOW household backup (people, scale model and address, readings), bounded; secrets are never read |
 | `pkg/yow/bridge/proto` | `bridgeproto` | pure | envelopes, events, the command list and parameter validation |
 | `pkg/yow/bridge/record` | `bridgerecord` | pure | the record of a registered bridge and the store errors the bridge tells apart |
 | `pkg/yow/bridge/api` | `bridgeapi` | shared contract | gateway → api DTOs and client (exchange, socket proxy target) |
@@ -1062,7 +1063,7 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 | Our package | Mount file | What it does |
 | --- | --- | --- |
 | `cmd` | `cmd/serve_yow.go` | builds the gateway from `pkg/gateway` plus `withings/gateway` and `bridge/gateway`; `cmd/serve.go` calls it for single-process mode |
-| `pkg/backend/main` | `yow_mount.go` | registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in `yow_capture_mount.go`, beside it), and `bridgebackend` as a relay user and device-setup provider |
+| `pkg/backend/main` | `yow_mount.go` | registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in `yow_capture_mount.go`, beside it), and `bridgebackend` as a relay user and device-setup provider. `yow_import.go` imports a YOW backup, read by `pkg/yow/backup` and mapped by `scalebackend.ImportGroup` |
 | `pkg/workers/builtin` | `yow_mount.go` | adds `yow-capture` and `yow-firmware` to the provider list |
 | `pkg/app` | `yow_mount.go` | wires the gateway in-process for `serve` |
 | `cmd`, `pkg/app` | `yow_mount.go` (the same files as above) | pass `pkg/withings/store`'s embedded migrations to `sqlstore.WithMigrationDomain("yow", …, "goose_yow_version")`. `pkg/store/sqlstore` itself imports neither tree: the YOW migrations live in `pkg/withings/store/migrations/`, not in our migrations folder |

@@ -95,6 +95,7 @@
   {{if not .Scales}}<p class="help">This household has no scale yet.</p>{{end}}
   <p class="help">Add a scale that runs YOW firmware with the bridge on your computer. Times are in {{$.Timezone}}.</p>
   <div class="form-actions"><a class="button" href="{{$base}}/setup">Add a scale</a></div>
+  <p class="help">Did you run YourOwnWeigh before? <a href="{{$base}}/import">Import its history</a>.</p>
 </section>
 <datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
 {{range .Scales}}

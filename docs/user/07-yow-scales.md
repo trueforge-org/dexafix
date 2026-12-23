@@ -112,6 +112,20 @@ The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, 
 
 With two-step verification on, the page asks for a code when a step needs one. Enter it, then do the step again. The other owners of the household are told when you pair a bridge, install firmware or set the server.
 
+## Import your YourOwnWeigh history {#yow-import}
+
+An owner of a household can bring over the readings of a YourOwnWeigh server. In YourOwnWeigh, export a household backup (a `.json` file). On the household's page, choose **Import its history**.
+
+1. Choose the file and **Preview**. Nothing is stored yet. The page lists each person in the file, how many weigh-ins and other measurements they have, the dates, and how many are left out.
+2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once.
+3. Enter your password and choose **Import**. With two-step verification on, the page asks for a code first. Each member who got readings is told.
+
+The readings get the source `YOW scale`, with the impedance and the other values the backup holds. Importing the same file again adds nothing twice. A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.
+
+Left out are readings that YourOwnWeigh gave to nobody, and those taken while the scale's clock was wrong. **Scales are not imported**, nor are their secrets or any password: [set up each scale](#yow-owner-setup) again. The file may be at most 10 MiB, with at most 25,000 readings and 100 people.
+
+A backup holds your scales' secrets. Keep it safe, or delete it when you are done. DexaFix does not keep the file.
+
 ## Where your readings show up {#yow-readings}
 
 In your scale readings and measurements, with the source `YOW scale`, and in the estimates. The extra values a Body Smart records (impedance and phase) are stored but not used yet.

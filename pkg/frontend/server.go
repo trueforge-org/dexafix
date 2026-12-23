@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "admin_households.html", "admin_firmware.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -93,7 +93,7 @@ func (s *Frontend) Handler() http.Handler {
 	sameOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.cop.Load().Handler(guarded).ServeHTTP(w, r)
 	})
-	var h http.Handler = s.altSvc(edge.SecureHeaders(edge.Compress(edge.LimitBody(sameOrigin))))
+	var h http.Handler = s.altSvc(edge.SecureHeaders(edge.Compress(limitBody(sameOrigin))))
 	if !s.unlimited { // shed floods here, before they become calls to the backend
 		h = s.frontendLimiter()(h)
 	}
@@ -107,6 +107,20 @@ func (s *Frontend) Handler() http.Handler {
 		pages.ServeHTTP(w, r)
 	})
 	return edge.LogRequests(s.proxyHeaders(h))
+}
+
+// limitBody is edge.LimitBody with a larger limit for the two forms of an import, which carry a file.
+// Their handlers read the body only for a signed-in user.
+func limitBody(next http.Handler) http.Handler {
+	small := edge.LimitBody(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && importPath.MatchString(r.URL.Path) {
+			r.Body = http.MaxBytesReader(w, r.Body, apiclient.MaxImportForm)
+			next.ServeHTTP(w, r)
+			return
+		}
+		small.ServeHTTP(w, r)
+	})
 }
 
 // pageData is the data passed to every template.
@@ -177,11 +191,13 @@ type pageData struct {
 	Status        *statusView            // the status page
 	Households    *householdsView        // the person's Households page
 	Household     *householdView         // the page of one household
-	AllHouseholds *adminHouseholdsView   // the households page of the Admin section
-	Firmware      *firmwareView          // the firmware page of the Admin section
-	Admin         *adminView             // admin page
-	Track         *trackingView          // optional analytics and ads: set for a public page only
-	Docs          *docsView              // the documentation pages
+	// Import is the import of a YourOwnWeigh backup into a household.
+	Import        *importView
+	AllHouseholds *adminHouseholdsView // the households page of the Admin section
+	Firmware      *firmwareView        // the firmware page of the Admin section
+	Admin         *adminView           // admin page
+	Track         *trackingView        // optional analytics and ads: set for a public page only
+	Docs          *docsView            // the documentation pages
 }
 
 func (s *Frontend) render(w http.ResponseWriter, page string, status int, data pageData) {

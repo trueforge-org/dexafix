@@ -49,6 +49,7 @@ func (s *Backend) internalHouseholdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}/capture", s.internalUser(s.internalHouseholdCapture))
 	mux.HandleFunc("GET "+p+"/{hid}/unassigned", s.internalUser(s.internalHouseholdWaiting))
 	mux.HandleFunc("POST "+p+"/{hid}/devices/{device}/unassigned/{uid}/assign", s.internalUser(s.internalHouseholdAssign))
+	s.internalImportRoutes(mux, p)
 	a := apiclient.Prefix + "/admin/households"
 	mux.HandleFunc("GET "+a, s.internalAdmin(s.internalAdminHouseholds))
 	mux.HandleFunc("POST "+a, s.internalAdmin(s.internalAdminHouseholdCreate))

@@ -374,6 +374,11 @@
               "level": 2
             },
             {
+              "id": "yow-import",
+              "title": "Import your YourOwnWeigh history",
+              "level": 2
+            },
+            {
               "id": "yow-readings",
               "title": "Where your readings show up",
               "level": 2
@@ -2958,6 +2963,7 @@
     "yow-firmware-store": "admin/yow-scales",
     "yow-help": "user/yow-scales",
     "yow-households": "admin/yow-scales",
+    "yow-import": "user/yow-scales",
     "yow-invitations": "user/yow-scales",
     "yow-listeners": "admin/yow-scales",
     "yow-manage": "admin/yow-scales",

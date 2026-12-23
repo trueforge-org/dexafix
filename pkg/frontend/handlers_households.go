@@ -78,6 +78,7 @@ func (s *Frontend) householdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/delete", s.user(s.householdAction(s.householdScaleDelete)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/capture", s.user(s.householdAction(s.householdCapture)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/assign/{item}", s.user(s.householdAction(s.householdAssign)))
+	s.importRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/households/{hid}/verify", s.user(s.householdVerifyPage))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/verify", s.user(s.householdVerify))
 }
@@ -297,12 +298,15 @@ func householdBack(w http.ResponseWriter, r *http.Request, u models.User) (back,
 	if !ok {
 		return "", "", false
 	}
-	setup := r.URL.Query().Get("back") == "setup" // only these two places: never an address from the request
 	back = householdPath(u.ID, hid)
-	if setup {
-		back += "/setup"
+	// Only these places: never an address from the request.
+	switch r.URL.Query().Get("back") {
+	case "setup":
+		return back + "/setup", householdVerifyPath(u.ID, hid, true), true
+	case "import":
+		return back + "/import", importVerifyPath(u.ID, hid), true
 	}
-	return back, householdVerifyPath(u.ID, hid, setup), true
+	return back, householdVerifyPath(u.ID, hid, false), true
 }
 
 // householdVerifyPage asks for the two-step code that a risky change of a household needs.

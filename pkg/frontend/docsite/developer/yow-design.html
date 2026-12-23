@@ -2538,6 +2538,12 @@ bridge ─wss──────────────┤                   │
 <td>the firmware profile of each model (names, transport, versions, enrolment format), the enrolment record and MAC normalisation</td>
 </tr>
 <tr>
+<td><code>pkg/yow/backup</code></td>
+<td><code>yowbackup</code></td>
+<td>pure</td>
+<td>reads a YOW household backup (people, scale model and address, readings), bounded; secrets are never read</td>
+</tr>
+<tr>
 <td><code>pkg/yow/bridge/proto</code></td>
 <td><code>bridgeproto</code></td>
 <td>pure</td>
@@ -2734,7 +2740,7 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td><code>pkg/backend/main</code></td>
 <td><code>yow_mount.go</code></td>
-<td>registers <code>/internal/v1/yow/*</code> (from <code>scalebackend</code> and <code>bridgebackend</code>) behind the <code>yow_secret</code> guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in <code>yow_capture_mount.go</code>, beside it), and <code>bridgebackend</code> as a relay user and device-setup provider</td>
+<td>registers <code>/internal/v1/yow/*</code> (from <code>scalebackend</code> and <code>bridgebackend</code>) behind the <code>yow_secret</code> guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in <code>yow_capture_mount.go</code>, beside it), and <code>bridgebackend</code> as a relay user and device-setup provider. <code>yow_import.go</code> imports a YOW backup, read by <code>pkg/yow/backup</code> and mapped by <code>scalebackend.ImportGroup</code></td>
 </tr>
 <tr>
 <td><code>pkg/workers/builtin</code></td>

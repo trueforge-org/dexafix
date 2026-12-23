@@ -1,0 +1,40 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+{{with .Import}}
+{{$base := printf "/u/%d/households/%d" $uid .ID}}
+<div class="page-head"><h1>Import from YourOwnWeigh</h1></div>
+<p><a href="{{$base}}">&larr; {{.Name}}</a></p>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+{{if not .Preview}}
+<section class="card">
+  <h2>Choose the backup {{help "yow-import"}}</h2>
+  <p class="help">In YourOwnWeigh, export a household backup (a <code>.json</code> file of at most 10 MiB). Only the people and their readings are read. Scales, device secrets and passwords are not imported: set up each scale again with <a href="{{$base}}/setup">Add a scale</a>.</p>
+  <form method="post" action="{{$base}}/import" enctype="multipart/form-data" class="stack">
+    <label>Backup file <input type="file" name="backup" accept=".json,application/json" required></label>
+    <div class="form-actions"><button type="submit">Preview</button></div>
+  </form>
+</section>
+{{else}}
+<form method="post" action="{{$base}}/import/confirm" class="stack">
+<input type="hidden" name="data" value="{{.Preview.Data}}">
+<section class="card flush">
+  <div class="card-head"><h2>Who gets what</h2></div>
+  <p class="help">Nothing is stored yet. {{if .Preview.Nobody}}Readings that YourOwnWeigh gave to nobody are not imported: {{.Preview.Nobody}}. {{end}}Days that already have readings from another source keep them.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Person in the backup</th><th scope="col">Weigh-ins</th><th scope="col">Other measurements</th><th scope="col">Left out</th><th scope="col">Dates</th><th scope="col">Import into</th></tr></thead>
+    <tbody>{{$targets := .Preview.Targets}}{{range .People}}<tr>
+      <td>{{.Name}}{{if .ShortName}} <small>{{.ShortName}}</small>{{end}}</td>
+      <td class="num">{{.Weighins}}</td><td class="num">{{.Others}}</td><td class="num">{{.Left}}</td><td>{{.Span}}</td>
+      <td><select name="to_{{.ID}}" aria-label="Member for {{.Name}}"><option value="">Skip</option>{{range $targets}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>
+<section class="card">
+  <p class="help">Confirm with your password (leave it empty if you sign in without one). The members are told that you imported readings into their account.</p>
+  <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+  <div class="form-actions"><a href="{{$base}}/import">Choose another file</a><button type="submit">Import</button></div>
+</section>
+</form>
+{{end}}
+{{end}}
+{{end}}
