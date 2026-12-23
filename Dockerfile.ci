@@ -14,8 +14,11 @@
 # volume copies the owner of its mount point, so the processes can read what init puts there.
 FROM --platform=$BUILDPLATFORM ghcr.io/trueforge-org/ubuntu:26.04@sha256:66565a95632db5908fdffaa1e3a11ca1f37149f4c5a647232a046a4e970b0692 AS data
 USER root
-RUN mkdir -p /out/config /out/secrets/api /out/secrets/web /out/secrets/worker /out/secrets/body /out/secrets/yow \
-    /out/secrets/db /out/secrets/dbsetup /out/secrets/valkey
+# init mounts the workers' volumes side by side, at worker-<provider>; a worker mounts its own at worker.
+RUN mkdir -p /out/config /out/secrets/api /out/secrets/web /out/secrets/body /out/secrets/yow \
+    /out/secrets/db /out/secrets/dbsetup /out/secrets/valkey /out/secrets/worker \
+    /out/secrets/worker-withings /out/secrets/worker-strengthlevel /out/secrets/worker-oidc \
+    /out/secrets/worker-mail /out/secrets/worker-yow-capture /out/secrets/worker-yow-firmware
 
 FROM scratch
 

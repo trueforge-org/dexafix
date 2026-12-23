@@ -53,3 +53,30 @@ func TestEveryServiceOfTheComposeFileIsOnExactlyItsNetworks(t *testing.T) {
 		t.Errorf("%d services, want %d", len(got), len(want))
 	}
 }
+
+// A new named volume takes the owner of its mount point in the image. A mount point the image does
+// not have is made for root, and then init, which runs as 568:568, cannot write the secrets into it.
+func TestTheImageHasEveryMountPointOfTheSecretVolumes(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	_, mkdir, ok := strings.Cut(read("Dockerfile.ci"), "\nRUN mkdir -p ")
+	mkdir, _, ok2 := strings.Cut(mkdir, "\n\n")
+	if !ok || !ok2 {
+		t.Fatal("Dockerfile.ci has no RUN mkdir -p line")
+	}
+	made := strings.Fields(mkdir)
+	mounts := regexp.MustCompile(`(?m)^      - secrets-[a-z-]+:(/secrets/[a-z-]+)`).FindAllStringSubmatch(read("deploy/docker-compose.yaml"), -1)
+	if len(mounts) == 0 {
+		t.Fatal("no secret volumes in the Compose file")
+	}
+	for _, m := range mounts {
+		if !slices.Contains(made, "/out"+m[1]) {
+			t.Errorf("Dockerfile.ci does not make %s", m[1])
+		}
+	}
+}

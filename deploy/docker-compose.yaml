@@ -570,7 +570,7 @@ networks:
   state:
     internal: true # the api and Valkey only
   link:
-    internal: true # web, workers and api talk here; nothing else can reach api's internal port
+    internal: true # web, workers and api talk here (api's port is open on its other networks too: the secrets and mutual TLS guard it)
   bodylink:
     internal: true # the api and the body service only: web and the workers cannot reach the readings
   yowlink:
