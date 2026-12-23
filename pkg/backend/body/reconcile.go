@@ -2,6 +2,7 @@ package bodybackend
 
 import (
 	"context"
+	"maps"
 	"math"
 	"reflect"
 	"sort"
@@ -136,6 +137,52 @@ func plan(source string, existing, fetched []models.ScaleReading, seen map[strin
 	return c
 }
 
+// keepStored protects what is stored from a source that sends it again. For an insert-only import the
+// stored reading stands in for the fetched one, so plan counts it as unchanged. A YOW scale does not
+// say which fm it used, so a group it sends again never takes a stored fm away.
+func keepStored(existing, fetched []models.ScaleReading, source string, insertOnly bool) []models.ScaleReading {
+	byExt := map[string]models.ScaleReading{}
+	for _, r := range existing {
+		if r.Source == source && r.ExternalID != nil {
+			byExt[*r.ExternalID] = r
+		}
+	}
+	for i, f := range fetched {
+		old, ok := byExt[*f.ExternalID]
+		switch {
+		case !ok:
+		case insertOnly:
+			fetched[i] = old
+		case old.Meta != nil && old.Meta.FM != nil && (f.Meta == nil || f.Meta.FM == nil):
+			var meta models.ValueMeta
+			if f.Meta != nil {
+				meta = *f.Meta
+			}
+			meta.FM = old.Meta.FM
+			fetched[i].Meta = &meta
+		}
+	}
+	return fetched
+}
+
+// keepFM puts the stored fm of each value on a measurement that is sent again without one.
+func keepFM(old, f models.Measurement) models.Measurement {
+	meta := maps.Clone(f.Meta)
+	for key, v := range old.Meta {
+		if _, ok := f.Values[key]; !ok || v.FM == nil || meta[key].FM != nil {
+			continue
+		}
+		if meta == nil {
+			meta = map[string]models.ValueMeta{}
+		}
+		m := meta[key]
+		m.FM = v.FM
+		meta[key] = m
+	}
+	f.Meta = meta
+	return f
+}
+
 // reconcile stores what a source returned for a user, by the rules on plan. New readings follow the
 // user's default athlete mode, which the token carries. Days without any readings go first so a
 // failure further down still keeps them. Applying the same request twice changes nothing, which is
@@ -148,12 +195,19 @@ func (s *Service) reconcile(ctx context.Context, userID int64, p bodyapi.Estimat
 	for _, id := range req.Seen {
 		seen[id] = true
 	}
+	if req.InsertOnly {
+		req.DayMode = false // a day re-import replaces and removes
+	}
 	// plan only looks at the days of what was fetched, at the re-imported day and at stored readings
 	// with a fetched external id, so only those are read (and decrypted), not the whole history.
 	since, until, ids := reconcileWindow(req.Fetched, req.DayMode, day)
 	existing, err := s.store.ScaleReadingsForReconcile(ctx, userID, store.ListFilter{Since: since, Until: until}, req.Source, ids)
 	if err != nil {
 		return importResult{}, err
+	}
+	if req.InsertOnly || req.Source == models.SourceYOW {
+		kept := keepStored(existing, req.Fetched, req.Source, req.InsertOnly)
+		req.Fetched = kept
 	}
 	c := plan(req.Source, existing, req.Fetched, seen, req.DayMode, day, p.Location())
 	if len(c.Gap) > 0 {

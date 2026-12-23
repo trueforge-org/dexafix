@@ -88,6 +88,12 @@ func (s *Service) reconcileMeasurements(ctx context.Context, userID int64, p bod
 	for _, f := range req.Measurements {
 		f.Kind = models.MeasurementKind(f.Values)
 		old, ok := byExt[f.ExternalID]
+		if ok && req.InsertOnly {
+			continue
+		}
+		if ok && req.Source == models.SourceYOW {
+			f = keepFM(old, f)
+		}
 		switch {
 		case !ok:
 			c.imported++

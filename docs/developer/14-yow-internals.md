@@ -87,7 +87,7 @@ The api asks the body service with tokens bound to a device, not to a person:
 
 An upload is reconciled like any other import, with source `yow`. `models.WithingsFamily` is true for `yow` and `withings`, so YOW readings feed the Withings model fit and follow the same calibration. `yow` is a reserved source in the JSON API.
 
-The importer reads a `YOW-backup-v1` export (`pkg/yow/backup`). Its limits are 10 MiB, 25000 rows, 100 people and 100 scales. Device secrets and password hashes have no field, so they are never kept. Two imports run at a time. Only an owner imports, only into active members, with the password and a recent code. Each group is mapped as an upload is, with device number 0 in the external id, so importing twice adds nothing. A person's body type goes onto their slots that have none. Scales are not imported.
+The importer reads a `YOW-backup-v1` export (`pkg/yow/backup`). Its limits are 10 MiB, 25000 rows, 100 people and 100 scales. Device secrets and password hashes have no field, so they are never kept. Two imports run at a time. Only an owner imports, only into active members, with the password and a recent code. Each group is mapped as an upload is, with device number 0 in the external id, so importing twice adds nothing. The import is insert-only (`ReconcileRequest.InsertOnly`): a stored reading or measurement is never changed. A person's body type goes onto their slots that have none. Scales are not imported.
 
 ## Capture from Withings {#yow-capture-internals}
 
@@ -140,7 +140,7 @@ The YOW tables are a migration domain of their own, `yow`, with the goose table 
 | Table | Holds |
 | --- | --- |
 | `yow_scales` | MAC, model, secret, versions, captured settings, capture state |
-| `yow_slots` | slot number, user, short name, screens, body type, recognition weight |
+| `yow_slots` | slot number, user, short name, screens, body type, the `fm` sent and when, recognition weight |
 | `yow_bridges`, `yow_bridge_invitations` | pairings and invitations |
 | `yow_login_codes`, `yow_sessions` | short-lived login state (unused with Valkey) |
 | `yow_firmware` | images and their hashes |

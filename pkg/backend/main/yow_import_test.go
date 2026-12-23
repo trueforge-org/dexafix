@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	yowbackup "github.com/trueforge-org/dexafix/pkg/yow/backup"
 )
 
 // The import of a YourOwnWeigh backup, over the real internal api (a TCP split) and the pages.
@@ -96,7 +98,7 @@ func TestAYOWBackupIsPreviewedThenImportedOnceForTheChosenMembers(t *testing.T) 
 
 	res, err := r.importAs(alex, p.Data, map[int64]int64{1: sam.ID})
 	want(t, "import", res, err, 0, false)
-	if res.Message != "Imported. sam: 2 new, 0 updated, 0 unchanged." {
+	if res.Message != "Imported. sam: 2 new, 0 already there." {
 		t.Error(res.Message)
 	}
 	got := r.readings(sam)
@@ -128,8 +130,25 @@ func TestAYOWBackupIsPreviewedThenImportedOnceForTheChosenMembers(t *testing.T) 
 	// Again: nothing twice.
 	res, err = r.importAs(alex, p.Data, map[int64]int64{1: sam.ID})
 	want(t, "import again", res, err, 0, false)
-	if !strings.Contains(res.Message, "0 new, 0 updated, 2 unchanged") || len(r.readings(sam)) != 2 || len(r.notices(sam)) != 1 {
+	if !strings.Contains(res.Message, "0 new, 2 already there") || len(r.readings(sam)) != 2 || len(r.notices(sam)) != 1 {
 		t.Error(res.Message, len(r.readings(sam)), r.notices(sam))
+	}
+
+	// What is stored is never changed by another file with the same external ids.
+	changed, err := yowbackup.Decode(p.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range changed.Readings {
+		for j := range changed.Readings[i].Measures {
+			changed.Readings[i].Measures[j].Value++
+		}
+	}
+	before := r.readings(sam)
+	res, err = r.importAs(alex, changed.Encode(), map[int64]int64{1: sam.ID})
+	want(t, "a changed file", res, err, 0, false)
+	if !strings.Contains(res.Message, "0 new, 2 already there") || !reflect.DeepEqual(before, r.readings(sam)) {
+		t.Error(res.Message, r.readings(sam))
 	}
 
 	// A day that another source holds keeps what it has; into oneself there is no notice.
@@ -443,7 +462,7 @@ func TestABackupImportsIntoProfilesWithTheirBodyType(t *testing.T) {
 	}
 	res, err := r.importAs(alex, p.Data, map[int64]int64{1: kid.ID, 2: sam.ID})
 	want(t, "import", res, err, 0, false)
-	if !strings.Contains(res.Message, "Robin: 2 new, 0 updated, 0 unchanged, body type athlete set on 1 scale(s)") || strings.Count(res.Message, "body type") != 1 {
+	if !strings.Contains(res.Message, "Robin: 2 new, 0 already there, body type athlete set on 1 scale(s)") || strings.Count(res.Message, "body type") != 1 {
 		t.Error(res.Message)
 	}
 	if len(r.bodyReadings(kid)) != 2 || len(r.readings(sam)) != 1 {
@@ -492,5 +511,22 @@ func TestABackupsBodyTypeIsLeftOutForAScaleWithoutTheChoice(t *testing.T) {
 	want(t, "import", res, err, 0, false)
 	if strings.Contains(res.Message, "body type") || r.slotOf(person{User: kid}).BodyType != "" {
 		t.Error(res.Message)
+	}
+}
+
+// A body type that cannot be set does not hide the readings that were already stored.
+func TestAnImportWhoseBodyTypeFailsIsStillAuditedAndTold(t *testing.T) {
+	r, alex, sam, _ := home(t)
+	file := bytes.ReplaceAll(yowExport(t), []byte(`"short_name":`), []byte(`"body_type":"athlete","short_name":`))
+	p, err := r.api.HouseholdImportPreview(alex.ctx, alex.ID, r.house, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	breakTable(t, r.st, "yow_slots")
+	if _, err := r.importAs(alex, p.Data, map[int64]int64{1: sam.ID}); err == nil {
+		t.Fatal("the broken slots were not noticed")
+	}
+	if len(r.readings(sam)) != 2 || len(r.notices(sam)) != 1 || len(r.events(auditHouseholdImport)) != 1 {
+		t.Error(len(r.readings(sam)), r.notices(sam), len(r.events(auditHouseholdImport)))
 	}
 }

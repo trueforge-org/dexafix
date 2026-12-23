@@ -221,9 +221,14 @@ func (s *Backend) internalYOWImport(w http.ResponseWriter, r *http.Request, u mo
 			return
 		}
 		name := userDisplayName(to)
-		text := name + ": " + strconv.Itoa(res.Imported) + " new, " + strconv.Itoa(res.Updated) + " updated, " + strconv.Itoa(res.Unchanged) + " unchanged"
+		text := name + ": " + strconv.Itoa(res.Imported) + " new, " + strconv.Itoa(res.Unchanged) + " already there"
 		if res.Skipped > 0 {
 			text += ", " + strconv.Itoa(res.Skipped) + " days left out because they have readings from elsewhere"
+		}
+		// Recorded as soon as the readings are stored: a later failure must not hide them.
+		s.audit(r, to.ID, auditHouseholdImport, householdDetail(h.ID))
+		if to.ID != u.ID && res.Imported+res.MeasurementsImported > 0 {
+			s.notifyHousehold(ctx, to.ID, h.ID, auditHouseholdImport, userDisplayName(u)+" imported readings from a YourOwnWeigh backup into your account.")
 		}
 		if i := slices.IndexFunc(e.Users, func(p yowbackup.User) bool { return p.ID == person }); e.Users[i].BodyType != "" {
 			kind := string(e.Users[i].BodyType)
@@ -237,10 +242,6 @@ func (s *Backend) internalYOWImport(w http.ResponseWriter, r *http.Request, u mo
 			}
 		}
 		parts = append(parts, text)
-		s.audit(r, to.ID, auditHouseholdImport, householdDetail(h.ID))
-		if to.ID != u.ID && res.Imported+res.Updated+res.MeasurementsImported+res.MeasurementsUpdated > 0 {
-			s.notifyHousehold(ctx, to.ID, h.ID, auditHouseholdImport, userDisplayName(u)+" imported readings from a YourOwnWeigh backup into your account.")
-		}
 	}
 	deviceDone(w, "Imported. "+strings.Join(parts, "; ")+".")
 }
@@ -281,13 +282,14 @@ func (s *Backend) importBodyType(r *http.Request, householdID int64, u models.Us
 	return set, nil
 }
 
-// importInto stores one person's readings as an import of the source yow, by the rules every import
-// follows: what is stored from elsewhere stays, and what was imported before is not added again.
+// importInto stores one person's readings as an import of the source yow. It only adds: a stored
+// reading is never changed (another household may share the member, and the external ids are the same
+// for everyone who has the file), and a day with readings from elsewhere keeps them.
 func (s *Backend) importInto(ctx context.Context, u models.User, groups []scalebackend.Imported) (bodyapi.ImportResult, error) {
 	if len(groups) == 0 {
 		return bodyapi.ImportResult{}, nil
 	}
-	req := bodyapi.ReconcileRequest{Source: models.SourceYOW}
+	req := bodyapi.ReconcileRequest{Source: models.SourceYOW, InsertOnly: true}
 	for _, g := range groups {
 		if g.Reading != nil {
 			req.Fetched = append(req.Fetched, *g.Reading)

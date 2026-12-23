@@ -213,6 +213,34 @@ func TestAnImportLeavesTheOldHistoryAloneAndStillFindsAReadingTheSourceMoved(t *
 		t.Fatalf("repeated import: %+v %v", res, err)
 	}
 
+	// An insert-only import leaves what is stored alone, whatever it says, and adds what is new.
+	only := bodyapi.ReconcileRequest{
+		Source: "demo-scale", InsertOnly: true, DayMode: true,
+		Fetched:      []models.ScaleReading{ext("h5", 0, 99), ext("added", 0, 74)},
+		Measurements: []models.Measurement{{MeasuredAt: day(0), Source: "demo-scale", Method: models.MethodScale, ExternalID: "m1", Values: map[string]float64{"weight_kg": 74}}},
+	}
+	res, err = r.client.Reconcile(ctx, alice, only)
+	if err != nil || res.Imported != 1 || res.Updated != 0 || res.Unchanged != 1 || res.Removed != 0 || res.MeasurementsImported != 1 {
+		t.Fatalf("insert only: %+v %v", res, err)
+	}
+	only.Measurements[0].Values["weight_kg"] = 90
+	res, err = r.client.Reconcile(ctx, alice, only)
+	if err != nil || res.Imported != 0 || res.Updated != 0 || res.MeasurementsImported != 0 || res.MeasurementsUpdated != 0 {
+		t.Fatalf("insert only again: %+v %v", res, err)
+	}
+	// A YOW scale that sends a group again without its fm does not take it away.
+	three := 3
+	group := models.Measurement{MeasuredAt: day(0), Source: models.SourceYOW, Method: models.MethodScale, ExternalID: "y1",
+		Values: map[string]float64{"fat_mass_kg": 15}, Meta: map[string]models.ValueMeta{"fat_mass_kg": {FM: &three}}}
+	sent := bodyapi.ReconcileRequest{Source: models.SourceYOW, Measurements: []models.Measurement{group}}
+	if res, err = r.client.Reconcile(ctx, alice, sent); err != nil || res.MeasurementsImported != 1 {
+		t.Fatalf("yow: %+v %v", res, err)
+	}
+	sent.Measurements[0].Meta = nil
+	if res, err = r.client.Reconcile(ctx, alice, sent); err != nil || res.MeasurementsUpdated != 0 {
+		t.Fatalf("yow again: %+v %v", res, err)
+	}
+
 	// Rows an import has no business with are not even read: one that cannot be opened (the manual
 	// reading of a year ago) does not stop it.
 	if err := r.st.(*sqlstore.Store).ExecForTests(ctx, `UPDATE scale_readings SET data = '{not json' WHERE source = 'manual'`); err != nil {

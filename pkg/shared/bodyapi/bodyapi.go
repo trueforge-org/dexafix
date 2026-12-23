@@ -153,9 +153,13 @@ type ReconcileRequest struct {
 	// Families are the families of measurements the source returned in full (models.Family*). A day
 	// import removes only stored measurements of these; without it only "meas" counts.
 	Families []string `json:"families,omitempty"`
-	Seen     []string `json:"seen"`
-	DayMode  bool     `json:"day_mode"`
-	Day      string   `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
+	// InsertOnly leaves every stored reading and measurement as it is: one whose external id the
+	// user has already counts as unchanged. For imports of files, whose external ids are the same
+	// for everyone who has the file.
+	InsertOnly bool     `json:"insert_only,omitempty"`
+	Seen       []string `json:"seen"`
+	DayMode    bool     `json:"day_mode"`
+	Day        string   `json:"day,omitempty"` // YYYY-MM-DD, set when DayMode is
 }
 
 // MaxDeviceRef is the longest device reference.
