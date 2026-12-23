@@ -13,7 +13,7 @@
 {{else if eq .Mode "admin"}}
   <form method="post" action="{{or .Action "/admin/verify"}}" class="card fields">
     <h1>Confirm it is you</h1>
-    <small>{{if .Action}}Moving readings asks for your two-step code.{{else}}The Admin pages ask for your two-step code again.{{end}} Enter the 6-digit code from your authenticator app, or a recovery code.</small>
+    <small>{{if .Action}}{{.Why}}{{else}}The Admin pages ask for your two-step code again.{{end}} Enter the 6-digit code from your authenticator app, or a recovery code.</small>
     {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
     <label>Code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="32" required autofocus></label>
     <button type="submit">Continue</button>

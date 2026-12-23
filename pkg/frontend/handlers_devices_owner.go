@@ -13,6 +13,8 @@ import (
 // Owner -> Scale: the slots of the members of a shared scale, the readings taken on it in the last 90 days and
 // the weigh-ins nobody owns. The backend refuses everyone who is not an owner.
 
+const moveAsksCode = "Moving readings asks for your two-step code."
+
 type ownerScaleView struct {
 	DeviceID   int64
 	Label      string
@@ -130,7 +132,7 @@ func (s *Frontend) ownerScaleVerifyPage(w http.ResponseWriter, r *http.Request, 
 		http.Redirect(w, r, ownerScalePath(u.ID, scale), http.StatusSeeOther)
 		return
 	}
-	s.renderSecondStep(w, twoFactorView{Mode: "admin", Action: ownerScalePath(u.ID, scale) + "/verify"}, http.StatusOK)
+	s.renderSecondStep(w, twoFactorView{Mode: "admin", Action: ownerScalePath(u.ID, scale) + "/verify", Why: moveAsksCode}, http.StatusOK)
 }
 
 // ownerScaleVerify checks the code and goes back to the scale, where the move is made again.
@@ -146,7 +148,7 @@ func (s *Frontend) ownerScaleVerify(w http.ResponseWriter, r *http.Request, u mo
 	case o.Redirect != "": // the backend's own way back is for the household pages
 		s.devicesDone(w, r, ownerScalePath(u.ID, scale), apiclient.DeviceResult{Message: "Code accepted. Move the readings again."}, nil)
 	default:
-		s.renderSecondStep(w, twoFactorView{Mode: o.Mode, Error: o.Error, Action: ownerScalePath(u.ID, scale) + "/verify"}, o.Status)
+		s.renderSecondStep(w, twoFactorView{Mode: o.Mode, Error: o.Error, Action: ownerScalePath(u.ID, scale) + "/verify", Why: moveAsksCode}, o.Status)
 	}
 }
 

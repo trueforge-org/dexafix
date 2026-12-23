@@ -21,6 +21,7 @@ const ()
 type twoFactorView struct {
 	Mode     string // "verify", "admin", "setup" or "codes"
 	Action   string // of the "admin" form when it is not for the Admin pages
+	Why      string // what asks for the code, with Action
 	Error    string
 	QR       template.HTML
 	Secret   string

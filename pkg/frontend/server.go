@@ -22,7 +22,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -59,6 +59,10 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("POST /u/{id}/scale/{item}/delete", s.user(s.scaleDelete))
 	s.measurementsRoutes(mux)
 	s.deviceRoutes(mux)
+	s.householdRoutes(mux)
+	s.householdSetupRoutes(mux)
+	s.adminHouseholdRoutes(mux)
+	s.adminFirmwareRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
@@ -172,6 +176,10 @@ type pageData struct {
 	OwnerScale    *ownerScaleView        // the page of one scale, for its owners
 	WithingsModel *wmView                // the Withings model page of the Admin section
 	Status        *statusView            // the status page
+	Households    *householdsView        // the person's Households page
+	Household     *householdView         // the page of one household
+	AllHouseholds *adminHouseholdsView   // the households page of the Admin section
+	Firmware      *firmwareView          // the firmware page of the Admin section
 	Admin         *adminView             // admin page
 	Track         *trackingView          // optional analytics and ads: set for a public page only
 	Docs          *docsView              // the documentation pages
