@@ -249,7 +249,16 @@ func TestASyncStopsOnARepositoryItDoesNotUnderstand(t *testing.T) {
 			return os.WriteFile(filepath.Join(r, workflow), []byte("nothing"), 0o644)
 		}, "does not name the pinned commit"},
 		"the pin fixture is missing": {func(_ *testing.T, r string) error { return os.Remove(filepath.Join(r, pinsJSON)) }, "-repo"},
-		"a file cannot be written":   {func(t *testing.T, _ string) error { limitFileSize(t, 4); return nil }, "file too large"},
+		"a file cannot be written": {func(t *testing.T, r string) error {
+			// Far above what the test log of "go test" grows to, which the limit applies to as well.
+			const limit = 1 << 20
+			big := append([]byte(upstream.Commit), make([]byte, 2*limit)...)
+			if err := os.WriteFile(filepath.Join(r, workflow), big, 0o644); err != nil {
+				return err
+			}
+			limitFileSize(t, limit)
+			return nil
+		}, "file too large"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := repository(t, old)
