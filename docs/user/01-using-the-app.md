@@ -42,8 +42,11 @@ you have not set one) in the header, which also has **Sign out**.
   one measurement.
 - `/u/{id}/scale`: add and delete readings. Times are in your time zone (Settings). Choose the
   measurement method in the drop-down and tick **Athlete mode** if it applies.
-- `/u/{id}/scales`: the [shared scales](07-yow-scales.md) you are on, invitations, weigh-ins to
-  claim and notices. An owner opens a scale to manage it.
+- `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
+  for your answer and, if you may, a form to create one. A household's page has its members and
+  scales; its owners manage them there.
+- `/u/{id}/scales`: the shared scales you are on, weigh-ins to claim, readings moved to you and
+  notices. An owner opens a scale for its slots and readings.
 - `/u/{id}/settings`: the athlete-mode default and the accuracy rank of each
   method. The ranking is a drag-to-reorder list, with up and down buttons for
   keyboard use. Without JavaScript it has rank number inputs instead. A Withings

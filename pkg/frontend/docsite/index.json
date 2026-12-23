@@ -319,13 +319,18 @@
           "title": "Shared scales that run YOW firmware",
           "toc": [
             {
-              "id": "yow-slot",
-              "title": "Your slot on the scale",
+              "id": "households",
+              "title": "Households",
               "level": 2
             },
             {
               "id": "yow-invitations",
               "title": "Invitations and consent",
+              "level": 2
+            },
+            {
+              "id": "yow-slot",
+              "title": "Your slot on the scale",
               "level": 2
             },
             {
@@ -340,8 +345,18 @@
             },
             {
               "id": "yow-scale-owners",
-              "title": "Scale owners",
+              "title": "Household owners",
               "level": 2
+            },
+            {
+              "id": "household-roles",
+              "title": "Members and roles",
+              "level": 3
+            },
+            {
+              "id": "the-households-scales",
+              "title": "The household's scales",
+              "level": 3
             },
             {
               "id": "yow-move",
@@ -2608,6 +2623,8 @@
     "heart-graphs": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
+    "household-roles": "user/yow-scales",
+    "households": "user/yow-scales",
     "how-estimates-work": "user/estimates",
     "kalman-additions-together": "developer/kalman-smoother",
     "kalman-backtest": "developer/kalman-smoother",

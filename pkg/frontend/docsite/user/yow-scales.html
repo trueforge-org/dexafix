@@ -1,10 +1,20 @@
 <h1 id="yow-scales-user">Shared scales that run YOW firmware</h1>
-<p>A scale that runs <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. A household can share it. Your administrator sets the scale up (see <a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>); you only need to be a member of it. The DEXA correction of its readings works as for your other scale readings.</p>
-<p>The pages are under your name in the header, <strong>Scales</strong>. There is also a link on the Settings page.</p>
-<h2 id="yow-slot">Your slot on the scale</h2>
-<p>The scale knows you by a <strong>slot</strong>: a short name of up to three letters or digits that it shows, and, on some models, the screens you see. It recognises you by your weight, and needs your height, birth date and sex to compute body composition, so enter them in your profile. An administrator or an owner of the scale can change your short name and screens.</p>
+<p>A scale that runs <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. Your administrator sets the scale up (see <a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>); you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.</p>
+<p>Both pages are under your name in the header: <strong>Households</strong> for the members and the scales, and <strong>Scales</strong> for your slots, weigh-ins and notices.</p>
+<h2 id="households">Households</h2>
+<p>A <strong>household</strong> is a group of users who share scales. It has owners and members, and a scale belongs to at most one household. You can be in more than one. A household holds at most 8 people and 8 scales.</p>
+<p>Who may create a household is up to your administrator: by default only administrators, otherwise any user, who can then own at most 3. <strong>Create a household</strong> on the Households page shows only when you may. You become its owner.</p>
+<p>A household's page lists its members and scales. A member sees the owners and themselves, and the label, time zone, last sync and state of each scale.</p>
 <h2 id="yow-invitations">Invitations and consent</h2>
-<p>An invitation waits on your Scales page until you <strong>Accept</strong> or <strong>Decline</strong> it. If you accept, the owners of the scale can see and move the readings taken on that scale. They see nothing else: not your other readings, estimates or DEXA scans. You can leave at any time with <strong>Leave scale</strong>; your readings stay yours. The last owner cannot leave while other members remain. An invitation that you do not answer is removed after 30 days.</p>
+<p>An invitation waits on your Households page until you <strong>Accept</strong> or <strong>Decline</strong> it. It is for the whole household: all its scales, now and later. If you accept:</p>
+<ul>
+<li>the owners can see and move the readings taken on the household's scales;</li>
+<li>your name, height, age, sex and latest weight are sent to those scales;</li>
+<li>an owner who set up a scale could technically read the list of people on it.</li>
+</ul>
+<p>The owners see nothing else: not your other readings, estimates or DEXA scans. You can leave at any time with <strong>Leave household</strong>. That takes you off all its scales, and your readings stay yours. An invitation that you do not answer is removed after 30 days.</p>
+<h2 id="yow-slot">Your slot on the scale</h2>
+<p>Each scale knows you by a <strong>slot</strong>: a short name of up to three letters or digits that it shows, and, on some models, the screens you see. You get one on every scale of the household when you join. The scale recognises you by your weight, and needs your height, birth date and sex to compute body composition, so enter them in your profile. An owner or an administrator can change your short name and screens.</p>
 <h2 id="yow-claim">Weigh-ins to claim</h2>
 <p>A weigh-in goes to you directly only when the scale names exactly you. Otherwise it is kept without an owner: the scale named nobody or two people, its clock was wrong, or that day already has a reading from another source. When the scale named you as a possible owner, it is listed under <strong>Weigh-ins to claim</strong>:</p>
 <ul>
@@ -14,18 +24,29 @@
 <p>Only an owner of the scale sees the weight of such a weigh-in. They are deleted after 30 days, unless your administrator set another period.</p>
 <h2 id="yow-received">Readings moved to you</h2>
 <p>An owner can give you a reading that the scale assigned to the wrong person. It is listed under <strong>Readings moved to you</strong> for 90 days. <strong>Not me</strong> sends it back to the weigh-ins without an owner.</p>
-<p>The <strong>Notices</strong> list tells you about such changes, invitations and role changes. Mark them read one by one or all at once.</p>
-<h2 id="yow-scale-owners">Scale owners</h2>
-<p>A scale has at least one owner. The name of a scale you own, on your Scales page, opens its page. An owner can:</p>
+<p>The <strong>Notices</strong> list on your Scales page tells you about such changes, invitations and role changes. Mark them read one by one or all at once.</p>
+<h2 id="yow-scale-owners">Household owners</h2>
+<h3 id="household-roles">Members and roles</h3>
+<p>On the household's page, an owner can:</p>
+<ul>
+<li>invite someone by user name or e-mail address. The answer is the same whether or not the account exists. Every owner is told when someone accepts. You can send at most 10 invitations a day;</li>
+<li>withdraw an invitation that was not answered, by typing the same user name or e-mail address. The answer is again the same whatever was there. A person who declined cannot be invited again for 30 days;</li>
+<li>remove a member;</li>
+<li>make a member an owner, or take the role away;</li>
+<li>rename or delete the household. Deleting it removes its scales. The readings stay with their people.</li>
+</ul>
+<p>Changing who is an owner, removing an owner, deleting the household and removing a scale need your password again (leave it empty if you sign in without one and signed in recently). With two-step verification on, they also ask for a code. Enter it, then make the change again.</p>
+<p>The last owner cannot leave while other members remain. Make someone else an owner first, or delete the household.</p>
+<h3 id="the-households-scales">The household's scales</h3>
+<p>On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. <strong>Add a scale</strong> leads to the page for setting one up.</p>
+<p>The name of a scale you own, on your Scales page, opens its page, also reached by <strong>Slots and readings</strong> on the household's page. There an owner can:</p>
 <ul>
 <li>see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;</li>
-<li>invite someone by user name or e-mail address. The answer is the same whether or not the account exists. Every owner is told when someone accepts;</li>
-<li>withdraw an invitation that was not answered, by typing the same user name or e-mail address. The answer is again the same whatever was there. A person who declined cannot be invited again for 30 days;</li>
-<li>remove a member, change a short name or screens, and make a member an owner or not;</li>
+<li>change a member's short name or screens;</li>
 <li>assign a weigh-in without an owner, of the last 90 days, to a member;</li>
 <li>move readings between members.</li>
 </ul>
-<p>An owner cannot see other readings, DEXA scans, estimates or other scales.</p>
+<p>An owner cannot see other readings, DEXA scans, estimates or other households.</p>
 <h3 id="yow-move">Moving a reading to the right person</h3>
 <ol>
 <li>Open the scale's page.</li>
@@ -48,7 +69,7 @@
 <tbody>
 <tr>
 <td>The scale does not show your name</td>
-<td>You must have accepted the invitation and have a slot.</td>
+<td>You must have accepted the household's invitation and have a slot.</td>
 </tr>
 <tr>
 <td>A weigh-in does not appear</td>

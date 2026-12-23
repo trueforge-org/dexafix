@@ -1,8 +1,10 @@
 package frontend
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -11,15 +13,45 @@ import (
 // User -> Households: the households a person is in, the invitations that wait for an answer, and for
 // an owner the members and scales of a household. The backend decides who may see and change what.
 
-type householdsView struct{}
+type householdsView struct {
+	Households []apiclient.MyHousehold
+	Invites    []householdInviteRow
+	CanCreate  bool
+}
 
-type householdView struct{}
+type householdInviteRow struct {
+	ID                  int64
+	Name, InvitedBy, At string
+}
+
+type householdView struct {
+	ID      int64
+	Name    string
+	Owner   bool
+	Self    int64 // the person looking, who leaves with the Leave button and is not removed
+	Members []apiclient.HouseholdPerson
+	Scales  []householdScaleRow
+}
+
+type householdScaleRow struct {
+	apiclient.HouseholdScale
+	LastSeen string
+}
 
 const householdAsksCode = "Changing a household or one of its scales asks for your two-step code."
 
 func (s *Frontend) householdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/households", s.user(s.householdsPage))
+	mux.HandleFunc("POST /u/{id}/households", s.user(s.householdCreate))
 	mux.HandleFunc("GET /u/{id}/households/{hid}", s.user(s.householdPage))
+	mux.HandleFunc("POST /u/{id}/households/{hid}", s.user(s.householdAction(s.householdRename)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/delete", s.user(s.householdAction(s.householdDelete)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/members", s.user(s.householdAction(s.householdMembers)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/answer", s.user(s.householdAction(s.householdAnswer)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/leave", s.user(s.householdAction(s.householdLeave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}", s.user(s.householdAction(s.householdScaleSave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/delete", s.user(s.householdAction(s.householdScaleDelete)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/capture", s.user(s.householdAction(s.householdCapture)))
 	mux.HandleFunc("GET /u/{id}/households/{hid}/verify", s.user(s.householdVerifyPage))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/verify", s.user(s.householdVerify))
 }
@@ -39,11 +71,169 @@ func householdVerifyPath(userID, householdID int64, setup bool) string {
 }
 
 func (s *Frontend) householdsPage(w http.ResponseWriter, r *http.Request, u models.User) {
-	s.render(w, "households.html", http.StatusOK, pageData{Title: u.DisplayName() + " · Households", Tab: "households", User: &u, Households: &householdsView{}})
+	p, err := s.api.Households(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	v := &householdsView{Households: p.Households, CanCreate: p.CanCreate}
+	for _, x := range p.Invites {
+		v.Invites = append(v.Invites, householdInviteRow{ID: x.HouseholdID, Name: x.Name, InvitedBy: x.InvitedBy, At: whenIn(x.At, u)})
+	}
+	s.render(w, "households.html", http.StatusOK, pageData{
+		Title: u.DisplayName() + " · Households", Tab: "households", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Households: v,
+	})
 }
 
 func (s *Frontend) householdPage(w http.ResponseWriter, r *http.Request, u models.User) {
-	s.render(w, "household.html", http.StatusOK, pageData{Title: u.DisplayName() + " · Household", Tab: "households", User: &u, Household: &householdView{}})
+	hid, ok := pathNumber(w, r, "hid")
+	if !ok {
+		return
+	}
+	h, err := s.api.Household(r.Context(), u.ID, hid)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	v := &householdView{ID: h.ID, Name: h.Name, Owner: h.Owner, Self: u.ID, Members: h.Members}
+	for _, x := range h.Scales {
+		row := householdScaleRow{HouseholdScale: x}
+		if x.LastSeenAt != nil {
+			row.LastSeen = whenIn(*x.LastSeenAt, u)
+		}
+		v.Scales = append(v.Scales, row)
+	}
+	s.render(w, "household.html", http.StatusOK, pageData{
+		Title: u.DisplayName() + " · " + h.Name, Tab: "households", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Household: v,
+	})
+}
+
+func (s *Frontend) householdCreate(w http.ResponseWriter, r *http.Request, u models.User) {
+	res, err := s.api.CreateHousehold(r.Context(), u.ID, r.PostFormValue("name"))
+	to := userPath(u.ID, "households")
+	if err == nil && !res.Refused {
+		to = householdPath(u.ID, res.ID)
+	}
+	s.devicesDone(w, r, to, apiclient.DeviceResult{Message: res.Message}, err)
+}
+
+// householdChange is one change of a household: what the backend answered, and whether the person
+// is out of the household's page after it (they left, or it is gone).
+type householdChange func(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (res apiclient.DeviceResult, gone bool, err error)
+
+// householdAction answers a change: the code page when the backend asks for a code, and otherwise
+// the backend's message on the household's page, or on the list when the change took the page away.
+func (s *Frontend) householdAction(change householdChange) func(http.ResponseWriter, *http.Request, models.User) {
+	return func(w http.ResponseWriter, r *http.Request, u models.User) {
+		hid, ok := pathNumber(w, r, "hid")
+		if !ok {
+			return
+		}
+		res, gone, err := change(w, r, u, hid)
+		if errors.Is(err, errAnswered) {
+			return
+		}
+		if apiclient.IsCode(err, apiclient.CodeStepUp) {
+			http.Redirect(w, r, householdVerifyPath(u.ID, hid, false), http.StatusSeeOther)
+			return
+		}
+		to := householdPath(u.ID, hid)
+		if gone && err == nil && !res.Refused {
+			to = userPath(u.ID, "households")
+		}
+		s.devicesDone(w, r, to, res, err)
+	}
+}
+
+// errAnswered says that a change wrote its own answer (a path that is not a page).
+var errAnswered = errors.New("answered")
+
+func (s *Frontend) householdRename(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	res, err := s.api.RenameHousehold(r.Context(), u.ID, hid, r.PostFormValue("name"))
+	return res, false, err
+}
+
+func (s *Frontend) householdDelete(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	res, err := s.api.DeleteHousehold(r.Context(), u.ID, hid, r.PostFormValue("current"))
+	return res, true, err
+}
+
+// The changes of the members form ("do").
+const (
+	memberInvite = "invite"
+	memberCancel = "cancel"
+	memberRemove = "remove"
+	memberOwner  = "owner"
+	memberNoMore = "not-owner"
+)
+
+// parseMembers reads a change of the members. A form that names none of them sends none: the
+// backend says to choose one.
+func parseMembers(r *http.Request) apiclient.HouseholdMembersForm {
+	f := apiclient.HouseholdMembersForm{Current: r.PostFormValue("current")}
+	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64) // 0 is nobody
+	switch r.PostFormValue("do") {
+	case memberInvite:
+		f.Invite = strings.TrimSpace(r.PostFormValue("login"))
+	case memberCancel:
+		f.Cancel = strings.TrimSpace(r.PostFormValue("login"))
+	case memberRemove:
+		f.Remove = member
+	case memberOwner:
+		f.Owner = &apiclient.HouseholdOwnerForm{UserID: member, Owner: true}
+	case memberNoMore:
+		f.Owner = &apiclient.HouseholdOwnerForm{UserID: member}
+	}
+	return f
+}
+
+func (s *Frontend) householdMembers(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	f := parseMembers(r)
+	res, err := s.api.HouseholdMembers(r.Context(), u.ID, hid, f)
+	return res, f.Remove == u.ID, err
+}
+
+// householdAnswer accepts or declines an invitation. The answer is shown on the list, where the
+// invitation was.
+func (s *Frontend) householdAnswer(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	res, err := s.api.HouseholdInviteAnswer(r.Context(), u.ID, hid, r.PostFormValue("action"))
+	s.devicesDone(w, r, userPath(u.ID, "households"), res, err)
+	return res, false, errAnswered
+}
+
+func (s *Frontend) householdLeave(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	res, err := s.api.HouseholdLeave(r.Context(), u.ID, hid)
+	return res, true, err
+}
+
+// scaleChange is a change of one scale of a household.
+func scaleChange(w http.ResponseWriter, r *http.Request, do func(device int64) (apiclient.DeviceResult, error)) (apiclient.DeviceResult, bool, error) {
+	device, ok := pathNumber(w, r, "device")
+	if !ok {
+		return apiclient.DeviceResult{}, false, errAnswered
+	}
+	res, err := do(device)
+	return res, false, err
+}
+
+func (s *Frontend) householdScaleSave(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+		return s.api.HouseholdSaveScale(r.Context(), u.ID, hid, device, apiclient.YOWScaleForm{
+			Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
+		})
+	})
+}
+
+func (s *Frontend) householdScaleDelete(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+		return s.api.HouseholdDeleteScale(r.Context(), u.ID, hid, device, r.PostFormValue("current"))
+	})
+}
+
+func (s *Frontend) householdCapture(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+		return s.api.HouseholdCapture(r.Context(), u.ID, hid, device)
+	})
 }
 
 // householdBack is the household of the path, where the code page leads back to, and the path of the

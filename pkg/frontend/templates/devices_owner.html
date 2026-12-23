@@ -2,7 +2,7 @@
 {{$uid := .User.ID}}
 {{with .OwnerScale}}
 <div class="page-head"><h1>{{.Label}}</h1></div>
-<p><a href="/u/{{$uid}}/scales">&larr; Your scales</a></p>
+<p><a href="/u/{{$uid}}/scales">&larr; Your scales</a> · <a href="/u/{{$uid}}/households">Households</a></p>
 {{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
 {{$base := printf "/u/%d/scales/%d" $uid .DeviceID}}
 {{$members := .Members}}

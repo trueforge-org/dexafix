@@ -36,7 +36,12 @@ type noticeRow struct {
 	ID         int64
 	Text, When string
 	Read       bool
+	Household  bool // it is about a household: the Households page is where to look
+	Invite     bool // it is an invitation, which waits for an answer there
 }
+
+// inviteNotice is the kind of the notice of an invitation.
+const inviteNotice = "household.invite"
 
 func (s *Frontend) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/scales", s.user(s.devicesPage))
@@ -104,7 +109,8 @@ func (s *Frontend) devicesPage(w http.ResponseWriter, r *http.Request, u models.
 		v.Received = append(v.Received, receivedRow{ReadingID: x.ReadingID, DeviceID: x.DeviceID, Label: x.Label, By: x.By, When: whenIn(x.MeasuredAt, u), Weight: optionalNumber(x.WeightKg)})
 	}
 	for _, n := range p.Notices {
-		v.Notices = append(v.Notices, noticeRow{ID: n.ID, Text: n.Text, When: whenIn(n.At, u), Read: n.Read})
+		v.Notices = append(v.Notices, noticeRow{ID: n.ID, Text: n.Text, When: whenIn(n.At, u), Read: n.Read,
+			Household: n.HouseholdID != 0, Invite: n.Kind == inviteNotice})
 		v.Unread = v.Unread || !n.Read
 	}
 	s.render(w, "devices.html", http.StatusOK, pageData{

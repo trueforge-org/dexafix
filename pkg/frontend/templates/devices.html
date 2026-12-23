@@ -1,5 +1,6 @@
 {{define "content"}}
 <div class="page-head"><h1>Scales</h1></div>
+<p><a href="/u/{{.User.ID}}/households">Households, members and invitations</a></p>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{$uid := .User.ID}}
 {{with .MyScales}}
@@ -8,11 +9,11 @@
   {{if .Devices}}<div class="scroll"><table>
     <thead><tr><th scope="col">Scale</th><th scope="col">Short name</th><th scope="col">Screens</th></tr></thead>
     <tbody>{{range .Devices}}<tr>
-      <td>{{if .Owner}}<a href="/u/{{$uid}}/scales/{{.DeviceID}}">{{.Label}}</a> <span class="badge">Owner</span>{{else}}{{.Label}}{{end}}</td>
+      <td>{{if .Owner}}<a href="/u/{{$uid}}/scales/{{.DeviceID}}">{{.Label}}</a> <span class="badge">Owner</span>{{else}}{{.Label}}{{end}}{{if .HouseholdID}} <small><a href="/u/{{$uid}}/households/{{.HouseholdID}}">Household</a></small>{{end}}</td>
       <td>{{.ShortName}}</td><td>{{.Screens}}</td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{else}}<div class="empty"><p>You are not on a shared scale. An administrator or an owner of a scale can add you.</p></div>{{end}}
+  {{else}}<div class="empty"><p>You are not on a shared scale. An owner of a household can invite you: you answer on the <a href="/u/{{$uid}}/households">Households</a> page.</p></div>{{end}}
 </section>
 
 {{if .Unassigned}}<section class="card flush" id="weigh-ins">
@@ -47,7 +48,7 @@
   <div class="scroll"><table>
     <thead><tr><th scope="col">Date</th><th scope="col">Notice</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Notices}}<tr>
-      <td>{{.When}}</td><td>{{if .Read}}{{.Text}}{{else}}<strong>{{.Text}}</strong> <span class="badge">New</span>{{end}}</td>
+      <td>{{.When}}</td><td>{{if .Read}}{{.Text}}{{else}}<strong>{{.Text}}</strong> <span class="badge">New</span>{{end}}{{if .Invite}} <a href="/u/{{$uid}}/households">Answer the invitation</a>{{else if .Household}} <a href="/u/{{$uid}}/households">Households</a>{{end}}</td>
       <td>{{if not .Read}}<form method="post" action="/u/{{$uid}}/scale-notices/read"><input type="hidden" name="notice" value="{{.ID}}"><button class="link" type="submit">Mark read</button></form>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
