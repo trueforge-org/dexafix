@@ -349,7 +349,7 @@ func TestAWeighInOnADayThatHoldsAnotherSourceGoesToTheUnassignedListAsDayTaken(t
 	alex := r.member("alex", 17, "ALX")
 	w := 80.0
 	ext := "manual-1"
-	if _, err := r.b.body.UpsertReadings(context.Background(), alex, []models.ScaleReading{{MeasuredAt: time.Now().Add(-time.Minute), WeightKg: &w, Source: "withings", Method: models.MethodScale, ExternalID: &ext}}); err != nil {
+	if _, err := r.b.body.UpsertReadings(context.Background(), alex, []models.ScaleReading{{MeasuredAt: time.Now(), WeightKg: &w, Source: "withings", Method: models.MethodScale, ExternalID: &ext}}); err != nil {
 		t.Fatal(err)
 	}
 	res := r.run(scalesim.WBS13, scalesim.Scenario{Steps: []scalesim.Step{{Kind: scalesim.StepLogin}, {Kind: scalesim.StepUpload, User: 17}}})

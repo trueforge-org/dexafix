@@ -206,7 +206,7 @@ func TestContentTheBodyServiceRefusesIsMarkedForTheScaleModule(t *testing.T) {
 func TestAWeighInOfATakenDayCanBeClaimed(t *testing.T) {
 	r := newYowRig(t, scalesim.WBS13)
 	alex := r.member("alex", 17, "ALX")
-	manualReading(t, r.b, alex, 80, time.Now().Add(-time.Minute))
+	manualReading(t, r.b, alex, 80, time.Now())
 	res := r.run(scalesim.WBS13, scalesim.Scenario{Steps: []scalesim.Step{{Kind: scalesim.StepLogin}, {Kind: scalesim.StepUpload, User: 17}}})
 	if err := res.Err(); err != nil {
 		t.Fatal(err)
