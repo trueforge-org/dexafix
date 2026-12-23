@@ -83,7 +83,7 @@
     </table></div>
     {{range .Slots}}{{if .Missing}}<p class="notice" role="alert">{{.Name}} has no {{.Missing}}, so the scale is not told about them.</p>{{end}}{{end}}
     <p class="help">The scale recognises people by their weight. It starts from their latest reading; enter a weight only to set another one, or for someone without readings (their next reading replaces it).</p>
-    {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with: standard, or athlete. The scale gets it at its next weigh-in and uses it from the one after. Not set keeps the value copied from Withings, or standard. It does not change the athlete mode of DexaFix readings.</p>{{end}}
+    {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with: standard, or athlete. The scale gets it at its next weigh-in and uses it from the one after. Not set keeps the value copied from Withings, or standard. A weigh-in records the formula the scale had, and that sets the athlete mode of its reading.</p>{{end}}
     <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
     <div class="form-actions"><button type="submit">Save people</button></div>
   </form>
@@ -122,7 +122,7 @@
   <h2>Paste an enrolment record</h2>
   <p class="help">The record is the text a scale was set up with, from the bridge or from YOW's own tools. It holds the scale's secret, so it is checked on the server, stored sealed and never shown again. Enrolling a scale that is already known replaces its secret and versions. Confirm with your password (leave it empty if you sign in without one).</p>
   <form method="post" action="/admin/scales/enroll" class="stack">
-    <label>Record <textarea name="record" rows="8" maxlength="8192" required spellcheck="false" autocomplete="off"></textarea></label>
+    <label>Record <textarea name="record" rows="8" maxlength="4096" required spellcheck="false" autocomplete="off"></textarea></label>
     <div class="form-row">
       <label>Label <input type="text" name="label" maxlength="64" placeholder="Bathroom"></label>
       <label>Time zone <input type="text" name="time_zone" maxlength="64" placeholder="Europe/Amsterdam"></label>

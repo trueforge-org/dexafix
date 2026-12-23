@@ -653,7 +653,8 @@ const (
 func validLogin(login string) bool { return login != "" && len(login) <= maxInviteNameLength }
 
 // consentText is what an invitation says the invited agrees to.
-const consentText = ". It covers all its scales, now and later: owners see and can move readings taken on them; " +
+const consentText = ". It covers all its scales, now and later: owners see and can move readings taken on them, " +
+	"and can add readings to your account by assigning a weigh-in or importing a YourOwnWeigh backup; " +
 	"your name, height, age, sex and latest weight are sent to them; an owner who set up a scale could technically read that list."
 
 func (s *Backend) inviteMember(w http.ResponseWriter, r *http.Request, u models.User, h models.Household, login string) {

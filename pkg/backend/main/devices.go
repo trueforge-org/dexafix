@@ -73,7 +73,7 @@ const (
 	ownerWindow        = 90 * 24 * time.Hour
 	deviceDay          = 24 * time.Hour
 	maxShownNotices    = 50
-	maxNoticeBytes     = 500
+	maxNoticeBytes     = 600
 	// The most of an inviter's and a household's name in an invitation: with these the consent text
 	// that follows them always fits in a notice.
 	maxNoticeInviter    = 100

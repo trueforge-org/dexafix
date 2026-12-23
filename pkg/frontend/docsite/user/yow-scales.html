@@ -9,6 +9,7 @@
 <p>An invitation waits on your Households page until you <strong>Accept</strong> or <strong>Decline</strong> it. It is for the whole household: all its scales, now and later. If you accept:</p>
 <ul>
 <li>the owners can see and move the readings taken on the household's scales;</li>
+<li>the owners can write readings into your account, by giving you a weigh-in without an owner or by <a href="#yow-import">importing a YourOwnWeigh backup</a>;</li>
 <li>your name, height, age, sex and latest weight are sent to those scales;</li>
 <li>an owner who set up a scale could technically read the list of people on it.</li>
 </ul>
@@ -97,7 +98,7 @@
 <li>Under <strong>Import into</strong>, choose a member of the household for each person, or <strong>Skip</strong>. Choose each member once. A <a href="#household-profiles">guest or child profile</a> can be chosen too: add it first.</li>
 <li>Enter your password and choose <strong>Import</strong>. With two-step verification on, the page asks for a code first. Each member who got readings is told.</li>
 </ol>
-<p>The readings get the source <code>YOW scale</code>, with the impedance and the other values the backup holds. Importing the same file again adds nothing twice. A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.</p>
+<p>The readings get the source <code>YOW scale</code>, with the impedance and the other values the backup holds. An import only adds: a reading or measurement that is already there is counted as already there and never changed, so importing the same file again adds nothing twice. The backup does not say which fat method the scale used, so every imported reading gets the member's <a href="/docs/user/estimates#athlete-mode">default athlete mode</a>. A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.</p>
 <p>When the backup says a person's <strong>body type</strong> (standard or athlete), it is set for the chosen member on the household's scales that have the choice, where the member has a slot and no body type yet. A body type chosen in DexaFix stays. The result names how many scales got it. Without a slot, or on a scale without the choice, nothing is set.</p>
 <p>Left out are readings that YourOwnWeigh gave to nobody, and those taken while the scale's clock was wrong. <strong>Scales are not imported</strong>, nor are their secrets or any password: <a href="#yow-owner-setup">set up each scale</a> again. The file may be at most 10 MiB, with at most 25,000 readings and 100 people.</p>
 <p>A backup holds your scales' secrets. Keep it safe, or delete it when you are done. DexaFix does not keep the file.</p>

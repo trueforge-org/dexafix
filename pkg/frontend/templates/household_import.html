@@ -19,7 +19,7 @@
 <input type="hidden" name="data" value="{{.Preview.Data}}">
 <section class="card flush">
   <div class="card-head"><h2>Who gets what</h2></div>
-  <p class="help">Nothing is stored yet. {{if .Preview.Nobody}}Readings that YourOwnWeigh gave to nobody are not imported: {{.Preview.Nobody}}. {{end}}Days that already have readings from another source keep them.</p>
+  <p class="help">Nothing is stored yet. {{if .Preview.Nobody}}Readings that YourOwnWeigh gave to nobody are not imported: {{.Preview.Nobody}}. {{end}}Days that already have readings from another source keep them. An import only adds: a reading that is already there is never changed. The backup does not say which fat method the scale used, so imported readings get the member's default athlete mode.</p>
   <div class="scroll"><table>
     <thead><tr><th scope="col">Person in the backup</th><th scope="col">Weigh-ins</th><th scope="col">Other measurements</th><th scope="col">Left out</th><th scope="col">Dates</th><th scope="col">Import into</th></tr></thead>
     <tbody>{{$targets := .Preview.Targets}}{{range .People}}<tr>

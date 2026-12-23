@@ -17,8 +17,8 @@ import (
 // on each. The frontend parses the forms and renders; the backend (yow_admin.go) validates and
 // changes. The scale's secret is sent once, in the pasted record, and is never shown again.
 
-// maxScaleRecord is the biggest pasted record the page forwards (the backend refuses more than 4 KB).
-const maxScaleRecord = 8 << 10
+// maxScaleRecord is the biggest pasted record, the same as the backend takes (4 KB).
+const maxScaleRecord = 4 << 10
 
 type yowScalesView struct {
 	Available  bool // false when this server has no YOW support

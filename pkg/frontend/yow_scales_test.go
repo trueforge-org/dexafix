@@ -184,7 +184,7 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 
 func TestEnrolmentFormsAreCheckedBeforeTheBackendIsAsked(t *testing.T) {
 	fs := newScalesStack(t)
-	for name, rec := range map[string]string{"empty": "", "not json": "{nope", "too big": `"` + strings.Repeat("x", 9000) + `"`} {
+	for name, rec := range map[string]string{"empty": "", "not json": "{nope", "too big": `"` + strings.Repeat("x", 4100) + `"`} {
 		page := fs.followed(fs.post("/admin/scales/enroll", enrolForm(rec)))
 		if !strings.Contains(page.body, "Paste the whole enrolment record") {
 			t.Errorf("%s: %s", name, page.body)

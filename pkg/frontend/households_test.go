@@ -88,7 +88,7 @@ func TestTheHouseholdsPageShowsInvitationsWithWhatJoiningMeans(t *testing.T) {
 	res := fs.get("/u/1/households")
 	contains(t, res.body, `href="/u/1/households/7"`, "Owner</span>", "Gym", "<td>Member</td>",
 		"Invitation to Flat &lt;b&gt;", "Sam invited you", "You were invited", "2026-12-06 07:00",
-		"owners see and can move readings taken on them", "latest weight are sent to them", "could technically read that list",
+		"owners see and can move readings taken on them", "can add readings to your account by assigning a weigh-in or importing a YourOwnWeigh backup", "latest weight are sent to them", "could technically read that list",
 		`action="/u/1/households/9/answer"`, `value="accept"`, `value="decline"`,
 		"Create household", `class="active" aria-current="page">Households`)
 

@@ -405,9 +405,10 @@ too, and a Body Scan (WBS13) does not choose its own calculation by <code>fm</co
 <p>A reading imported before DexaFix kept <code>meta</code>, whose raw group was not kept either, has no <code>fm</code>; it
 stays unknown. Every other stored reading gets <code>fat_method</code> from its stored <code>fm</code> without a migration.</p>
 <p>A scale on YourOwnWeigh firmware does not send <code>fm</code> with an upload. For a Body+ and a Body Cardio
-DexaFix records, on a weigh-in with body composition of a known person, the <code>fm</code> it sends that person in
-the roster. The scale measures before it asks for the roster, so the first weigh-in after a change of
-body type is recorded with the new value although the scale used the old one.</p>
+DexaFix records, on a weigh-in with body composition of a known person, the <code>fm</code> the scale had for that
+person when it weighed. The scale measures before it asks for the roster, so DexaFix notes when each
+session reply brought a new value and labels only weigh-ins measured after that with it. An older one
+gets the previous value, or none when DexaFix never sent one. A group that is sent again keeps its label.</p>
 <h3 id="algo-params"><code>algo_params</code></h3>
 <p>Only seen as <code>{&quot;1&quot;: 0}</code>, on heart rate (type 11) and AFib result (type 130) values of the Body Scan and
 the ScanWatch, together with an <code>algo</code> of <code>1.x.x.x</code>. The meaning of the key is unknown.</p>

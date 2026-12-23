@@ -1741,6 +1741,13 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td></td>
 <td></td>
+<td><code>fm_sent</code></td>
+<td>text</td>
+<td>JSON list of <code>{fm, at}</code>, at most 16: which <code>fm</code> each session reply brought and when, to label a weigh-in with the one the scale had (migration <code>00002_body_type</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
 <td><code>reference</code></td>
 <td>text</td>
 <td><strong>sealed</strong> (main key) JSON <code>{kg, at}</code>: the recognition weight <code>wt</code>/<code>cr</code> sent at login, kept here so a login needs <strong>no body-service call</strong>. It is a derived copy of one value and the body service stays the source of truth: it is recomputed after each reconcile, claim or move that adds or removes a trusted reading for that member, and dropped when the member leaves. It is sealed, not plain, because it is health data held outside the body layer, and not hashed, because it must be read at every login (section 18)</td>
@@ -1977,7 +1984,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>Invitations and consent</td>
-<td>What accepting means: the owners of the scale can see and move readings taken on it, and nothing else. How to leave.</td>
+<td>What accepting means: the owners of the scale can see and move readings taken on it, and add readings to the member's account by assignment and import. How to leave.</td>
 </tr>
 <tr>
 <td>Scale owners</td>
@@ -3755,6 +3762,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Consent is for the household</strong>: all its scales, now and later. The invitation says that:
 <ul>
 <li>owners see and can move readings taken on its scales;</li>
+<li>owners can write into the member's account, by assigning a weigh-in without an owner and by importing a YourOwnWeigh backup;</li>
 <li>the member's name, height, age, sex and latest weight are sent to those scales;</li>
 <li>an owner who set up a scale could technically read that list.</li>
 </ul>
@@ -3827,6 +3835,20 @@ bridge ─wss──────────────┤                   │
 <td>only as an owner</td>
 <td>step-up</td>
 <td>send back own</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Write into a member's account: assign a weigh-in without an owner</td>
+<td>only as an owner</td>
+<td>yes</td>
+<td>claim own</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Write into a member's account: import a YourOwnWeigh backup (adds only, never changes)</td>
+<td>only as an owner</td>
+<td>password and recent code</td>
+<td>no</td>
 <td>no</td>
 </tr>
 <tr>

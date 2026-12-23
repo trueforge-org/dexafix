@@ -35,7 +35,7 @@
   <div class="section">
     <h3>Athlete mode {{help "athlete-mode"}}</h3>
     <label class="check"><input type="checkbox" name="athlete_default" value="1"{{if .AthleteDefault}} checked{{end}}> Athlete mode by default</label>
-    <p class="help">Presets the athlete-mode checkbox for new readings and is used for Withings imports. Each reading keeps its own flag, and DEXA calibration is kept separately for normal and athlete readings.</p>
+    <p class="help">Presets the athlete-mode checkbox for new readings and is used for imported readings. A reading whose Withings or YOW scale names the fat method it used takes its athlete mode from that instead. Each reading keeps its own flag, and DEXA calibration is kept separately for normal and athlete readings.</p>
   </div>
   <div class="section">
     <h3>Method accuracy {{help "method-accuracy"}}</h3>

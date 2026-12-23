@@ -17,6 +17,7 @@ A household's page lists its members and scales. A member sees the owners and th
 An invitation waits on your Households page until you **Accept** or **Decline** it. It is for the whole household: all its scales, now and later. If you accept:
 
 - the owners can see and move the readings taken on the household's scales;
+- the owners can write readings into your account, by giving you a weigh-in without an owner or by [importing a YourOwnWeigh backup](#yow-import);
 - your name, height, age, sex and latest weight are sent to those scales;
 - an owner who set up a scale could technically read the list of people on it.
 
@@ -131,7 +132,7 @@ An owner of a household can bring over the readings of a YourOwnWeigh server. In
 2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once. A [guest or child profile](#household-profiles) can be chosen too: add it first.
 3. Enter your password and choose **Import**. With two-step verification on, the page asks for a code first. Each member who got readings is told.
 
-The readings get the source `YOW scale`, with the impedance and the other values the backup holds. Importing the same file again adds nothing twice. A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.
+The readings get the source `YOW scale`, with the impedance and the other values the backup holds. An import only adds: a reading or measurement that is already there is counted as already there and never changed, so importing the same file again adds nothing twice. The backup does not say which fat method the scale used, so every imported reading gets the member's [default athlete mode](03-estimates.md#athlete-mode). A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.
 
 When the backup says a person's **body type** (standard or athlete), it is set for the chosen member on the household's scales that have the choice, where the member has a slot and no body type yet. A body type chosen in DexaFix stays. The result names how many scales got it. Without a slot, or on a scale without the choice, nothing is set.
 

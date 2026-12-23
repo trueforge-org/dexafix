@@ -5,7 +5,7 @@
 {{with .Households}}
 {{range .Invites}}<section class="card" id="invitation-{{.ID}}">
   <h2>Invitation to {{.Name}}</h2>
-  <p>{{if .InvitedBy}}{{.InvitedBy}} invited you{{else}}You were invited{{end}} on {{.At}} to the household <strong>{{.Name}}</strong>. It covers all its scales, now and later: owners see and can move readings taken on them; your name, height, age, sex and latest weight are sent to them; an owner who set up a scale could technically read that list.</p>
+  <p>{{if .InvitedBy}}{{.InvitedBy}} invited you{{else}}You were invited{{end}} on {{.At}} to the household <strong>{{.Name}}</strong>. It covers all its scales, now and later: owners see and can move readings taken on them, and can add readings to your account by assigning a weigh-in or importing a YourOwnWeigh backup; your name, height, age, sex and latest weight are sent to them; an owner who set up a scale could technically read that list.</p>
   <p class="help">They see nothing else: not your other readings, estimates or DEXA scans. You can leave at any time; your readings stay yours.</p>
   <form method="post" action="/u/{{$uid}}/households/{{.ID}}/answer" class="form-actions">
     <button type="submit" name="action" value="decline" class="secondary">Decline</button>

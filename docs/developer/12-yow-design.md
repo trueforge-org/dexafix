@@ -661,6 +661,7 @@ The tables are split the same way as the code (section 16).
 | | | `short_name` | text | 1 to 3 letters or digits |
 | | | `screens` | text | e.g. `2,1,3` |
 | | | `body_type` | text | `standard`, `athlete` or empty (migration `00002_body_type`) |
+| | | `fm_sent` | text | JSON list of `{fm, at}`, at most 16: which `fm` each session reply brought and when, to label a weigh-in with the one the scale had (migration `00002_body_type`) |
 | | | `reference` | text | **sealed** (main key) JSON `{kg, at}`: the recognition weight `wt`/`cr` sent at login, kept here so a login needs **no body-service call**. It is a derived copy of one value and the body service stays the source of truth: it is recomputed after each reconcile, claim or move that adds or removes a trusted reading for that member, and dropped when the member leaves. It is sealed, not plain, because it is health data held outside the body layer, and not hashed, because it must be read at every login (section 18) |
 
 The battery level comes from `batterylvl` at login; the YOW code reports it through the generic device update.
@@ -755,7 +756,7 @@ Documentation is a deliverable in its own right, not an afterthought. Every step
 | Before you start | Your administrator sets up the scale. You only need a slot on it. |
 | Your slot on the scale | The short name (up to 3 letters or digits), the screens shown, and why your height, age and sex are sent to the scale (it needs them to compute body composition). |
 | How the scale recognises you | Reference weight, and what happens when two people weigh about the same. |
-| Invitations and consent | What accepting means: the owners of the scale can see and move readings taken on it, and nothing else. How to leave. |
+| Invitations and consent | What accepting means: the owners of the scale can see and move readings taken on it, and add readings to the member's account by assignment and import. How to leave. |
 | Scale owners | What an owner can and cannot do (the table in 6.5). Moving a reading to the right person step by step; undo; what the other person sees. |
 | Weigh-ins to claim | Screenshots of `/u/{id}/scales`; **This was me** and **Not me**; why a weigh-in can show up here (no match, several matches, a wrong scale clock); how long they are kept. |
 | Where your readings show up | Readings, Estimates, the source label `YOW scale (label)`. The extra values a WBS13 records (impedance and phase) are stored but not yet used. |
@@ -1461,6 +1462,7 @@ YOW schema, in `pkg/withings/store/migrations/*/00001_init.sql`:
 - The invitation, 30-day cooldown, pending limit, neutral reply and last-owner rules stay as in 6.5. The lock is on the household row.
 - **Consent is for the household**: all its scales, now and later. The invitation says that:
   - owners see and can move readings taken on its scales;
+  - owners can write into the member's account, by assigning a weigh-in without an owner and by importing a YourOwnWeigh backup;
   - the member's name, height, age, sex and latest weight are sent to those scales;
   - an owner who set up a scale could technically read that list.
 - **Slots** (`yow_slots`) stay per scale. Joining adds a slot on every scale of the household. Binding a scale adds a slot for every active member. Leaving removes them all. A slot user must be an active household member, so the slot editor no longer creates members.
@@ -1484,6 +1486,8 @@ YOW schema, in `pkg/withings/store/migrations/*/00001_init.sql`:
 | Edit a scale's label, time zone, slots; switch it off | yes | yes | no | no |
 | See readings taken on a scale | only as an owner | yes | own | no |
 | Move readings | only as an owner | step-up | send back own | no |
+| Write into a member's account: assign a weigh-in without an owner | only as an owner | yes | claim own | no |
+| Write into a member's account: import a YourOwnWeigh backup (adds only, never changes) | only as an owner | password and recent code | no | no |
 | Pair a bridge for a household | step-up | step-up, own household | no | no |
 | Flash, set server, enrol | step-up | step-up | no | no |
 | Flash an unknown image, upload an image, reveal the secret | step-up | **no** | no | no |
