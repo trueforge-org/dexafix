@@ -2641,7 +2641,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p>Only the packages of these two trees may carry <code>// yow:mirror</code> comments. The simulators are imported only from tests, from each other and from <code>tools/yowsim</code>.</p>
+<p>Only the packages of these two trees may carry <code>// yow:mirror</code> comments. The simulators are imported only from tests, from each other and from <code>tools/yowsim</code>. <code>tools/yowsync</code> (16.5) reads <code>upstream</code> and <code>yowprofile</code>.</p>
 <h3 id="162-our-code-improvements-yow-needs-kept-generic">16.2 Our code: improvements YOW needs, kept generic</h3>
 <p>These are DexaFix features. They live in our packages, are named for what they do, have <strong>no</strong> <code>yow:mirror</code> comments, and know the two trees only as an implementation behind an interface.</p>
 <div class="scroll"><table>
@@ -2759,7 +2759,7 @@ bridge ─wss──────────────┤                   │
 <li><strong><code>pkg/yow/boundary_test.go</code></strong> (<code>go list</code>, like the existing boundary tests):
 <ul>
 <li>the layer rules per row of 16.1;</li>
-<li>outside the two trees only the mount files of 16.3 (and <code>tools/yowsim</code>) import them;</li>
+<li>outside the two trees only the mount files of 16.3 (and <code>tools/yowsim</code> and <code>tools/yowsync</code>) import them;</li>
 <li><code>pkg/yow</code> never imports <code>pkg/withings</code> (the bridge simulator, test support, uses the scale simulator);</li>
 <li><code>pkg/withings</code> never imports the bridge; of <code>pkg/yow/bridge</code> it takes <code>bridge/record</code> only, which its store keeps;</li>
 <li>the pure packages import the standard library and each other only, and those of <code>pkg/yow</code> nothing of <code>pkg/withings</code>;</li>
@@ -2770,7 +2770,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>The mirror map test</strong> (<code>pkg/yow/upstream</code>). It walks both trees: the <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code> comments and <code>upstream/mirror.go</code> must agree, and every path must be in <code>upstream/UPSTREAM.md</code>'s file list. It also <strong>fails if a <code>yow:mirror</code> comment appears outside the two trees</strong>, so our own code is never labelled as YOW code. It checks that <code>THIRD_PARTY_NOTICES</code> holds YOW's licence and ships with the image and the release archives.</li>
 </ul>
 <h3 id="165-updating-from-yow">16.5 Updating from YOW</h3>
-<p>This is documented in <code>docs/developer/14-yow-internals.md</code>.</p>
+<p>This is documented in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
 <ol>
 <li><strong>Sync command.</strong> <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> (a dev tool in <code>tools/</code>, not in the binary; network access only when a developer runs it):
 <ul>

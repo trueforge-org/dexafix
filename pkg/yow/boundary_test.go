@@ -29,9 +29,10 @@ func isSimulator(pkg string) bool {
 }
 
 // mountFiles is the allow-list of packages outside the two trees that may import them: the mount files of
-// design section 16.3, and the manual simulator command tools/yowsim (design section 23). Add a
+// design section 16.3, the manual simulator command tools/yowsim (design section 23) and the
+// developer tool tools/yowsync (16.5). Add a
 // package here with its mount file.
-var mountFiles = map[string]bool{"tools/yowsim": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
+var mountFiles = map[string]bool{"tools/yowsim": true, "tools/yowsync": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
 
 func list(t *testing.T, format string, args ...string) string {
 	t.Helper()

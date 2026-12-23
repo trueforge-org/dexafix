@@ -54,5 +54,18 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
 
 ## Updating
 
-Change `Commit`, `YOW_COMMIT` in `.github/workflows/ci.yaml`, replace the files under `data/` and the pins taken from the recipes, and read the diff of every mirrored function named
-in `mirror.go`. See `docs/developer/12-yow-design.md`, section 16.5.
+    go run ./tools/yowsync -commit <40 hex digits of the new YOW commit> [-dry-run]
+
+Run it at the repository root. It downloads YOW's archive of the pinned and of the new commit (nothing
+of it is run), then:
+
+- reports the mirrored files that changed, the Go symbols that translate them (and, for TypeScript,
+  whether the translated declaration itself changed), new or removed files in mirrored folders, and
+  firmware recipes that differ from the pins and profiles in `../profile/`;
+- replaces the files copied unchanged and `../profile/testdata/firmware-pins.json`;
+- bumps the pinned commit here, in `upstream.go` and in `.github/workflows/ci.yaml`
+  (`tools/yowcheck` reads it from this file).
+
+The rest is by hand: the Go code of the reported symbols, the pins and profiles, and
+`THIRD_PARTY_NOTICES` if the licence changed. Links to YOW in the design documents keep the commit they
+were checked at. See `docs/developer/12-yow-design.md`, section 16.5.

@@ -1034,7 +1034,7 @@ Each tree is split by **our process layer**, so the existing layer rules apply i
 | `pkg/withings/scalesim` | `scalesim` | test support | the simulated scale (section 23) |
 | `pkg/withings/store` | `yowstore` | store rules | the `yow_scales`, `yow_slots` and `yow_bridge*` tables only, behind a `YOWStore` interface implemented with bun on the shared `*bun.DB` |
 
-Only the packages of these two trees may carry `// yow:mirror` comments. The simulators are imported only from tests, from each other and from `tools/yowsim`.
+Only the packages of these two trees may carry `// yow:mirror` comments. The simulators are imported only from tests, from each other and from `tools/yowsim`. `tools/yowsync` (16.5) reads `upstream` and `yowprofile`.
 
 ### 16.2 Our code: improvements YOW needs, kept generic
 
@@ -1073,7 +1073,7 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 
 - **`pkg/yow/boundary_test.go`** (`go list`, like the existing boundary tests):
   - the layer rules per row of 16.1;
-  - outside the two trees only the mount files of 16.3 (and `tools/yowsim`) import them;
+  - outside the two trees only the mount files of 16.3 (and `tools/yowsim` and `tools/yowsync`) import them;
   - `pkg/yow` never imports `pkg/withings` (the bridge simulator, test support, uses the scale simulator);
   - `pkg/withings` never imports the bridge; of `pkg/yow/bridge` it takes `bridge/record` only, which its store keeps;
   - the pure packages import the standard library and each other only, and those of `pkg/yow` nothing of `pkg/withings`;
@@ -1083,7 +1083,7 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 
 ### 16.5 Updating from YOW
 
-This is documented in `docs/developer/14-yow-internals.md`.
+This is documented in `pkg/yow/upstream/UPSTREAM.md`.
 
 1. **Sync command.** `go run ./tools/yowsync -commit <sha>` (a dev tool in `tools/`, not in the binary; network access only when a developer runs it):
    - it downloads the pinned and the new commit's versions of every file in the mirror map and of the `upstream/data` files;
