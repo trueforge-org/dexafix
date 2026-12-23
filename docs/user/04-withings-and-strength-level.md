@@ -39,7 +39,7 @@ generic key (see [Measurements](06-scans-and-readings.md#measurements)). Heart
 data from other parts of the Withings API is imported too: your ECG recordings
 (the result, the heart rate and the signal), the heart rate of each day and each
 night, your breathing rate in sleep and the heart rate through the day. They
-are shown on the [Heart](06-scans-and-readings.md#heart-page) and General pages.
+are shown on the [Heart](06-scans-and-readings.md#heart-page) and Wellbeing pages.
 Steps, workouts and the rest of activity and sleep are not imported. The list of
 your devices needs the permission `user.info`, and the daily and sleep heart
 rate and the heart rate through the day need `user.activity`, besides
@@ -105,7 +105,7 @@ under Withings in Settings turns them on, and **Open Withings details** opens th
 them off hides the page again; nothing is deleted. A page lists the latest 100 measurements of any
 source, of which it shows only the Withings ones, so a page can be shorter than 100.
 
-With the details on, an **Other** tab also appears next to Temperature. It lists the measurements
+With the details on, an **Other** tab also appears under **Health**. It lists the measurements
 that have no page of their own (for example SpO2, blood glucose, urine values and ECG intervals),
 with every value, its unit and a **Delete** button. Switching the details off, or an administrator
 forbidding them, removes the tab.

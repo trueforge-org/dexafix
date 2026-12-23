@@ -157,7 +157,7 @@ first. Use **Previous day**, **Next day** or the date field to look at another d
 back an import fetches is an administrator's setting
 ([workers](../admin/07-workers.md#withings-options)).
 
-### General {#general-page}
+### Wellbeing {#general-page}
 
 Page: `/u/{id}/general`. Works like the Heart page, with graphs above its lists:
 
@@ -172,8 +172,8 @@ The old address `/u/{id}/temperature` moves to this page.
 ### Other measurements
 
 Page: `/u/{id}/other`. Lists the measurements of kind `other`: everything Withings sent that is not a
-scale reading, blood pressure or temperature, and that no section of the Heart or General page shows
-(a measurement whose values are all shown by a list of the Heart or General page, such as pulse wave
+scale reading, blood pressure or temperature, and that no section of the Heart or Wellbeing page shows
+(a measurement whose values are all shown by a list of the Heart or Wellbeing page, such as pulse wave
 velocity, ECG, heart rate, VO2 max, breathing rate or nerve health values, is left out). Each row shows every value under its key with its
 unit. The page exists only while the [Withings details](04-withings-and-strength-level.md#withings-details)
 are allowed for you and switched on; otherwise the page and its tab are not found. It works like the

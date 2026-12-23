@@ -112,8 +112,8 @@ header {
 .logo rect { fill: var(--accent); }
 .logo path { stroke: var(--on-accent); }
 
-.tabs { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
-.tabs a {
+.tabs, .subtabs { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
+.tabs a, .subtabs a {
   padding: .35rem .8rem;
   border-radius: 999px;
   color: var(--muted);
@@ -122,8 +122,12 @@ header {
   text-decoration: none;
   white-space: nowrap;
 }
-.tabs a:hover { background: var(--surface-2); color: var(--fg); }
-.tabs a.active { background: var(--accent-soft); color: var(--accent); }
+.tabs a:hover, .subtabs a:hover { background: var(--surface-2); color: var(--fg); }
+.tabs a.active, .subtabs a.active { background: var(--accent-soft); color: var(--accent); }
+.subtabs { max-width: 72rem; margin: 0 auto; padding: .75rem 1rem 0; }
+
+.skip { position: absolute; left: .5rem; top: -10rem; z-index: 40; padding: .5rem .9rem; border-radius: var(--radius-sm); background: var(--surface); }
+.skip:focus { top: .5rem; }
 
 .user-menu { position: relative; margin-left: auto; font-size: .9rem; }
 .user-menu summary {
@@ -201,6 +205,10 @@ header {
   font-size: .8rem;
   font-weight: 700;
 }
+
+.attention:empty { display: none; }
+.attention { margin-left: -.9rem; align-self: flex-start; }
+.attention-count { display: inline-block; min-width: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--err); color: var(--surface); font-size: .7rem; font-weight: 700; line-height: 1.1rem; text-align: center; }
 
 main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 main > * + * { margin-top: 1rem; }
@@ -589,7 +597,12 @@ form.fields.card > * + * { margin-top: 0; }
 @media (max-width: 640px) {
   main { padding-top: 1rem; }
   .chart svg { min-width: 30rem; font-size: 22px; }
-  .tabs { order: 3; width: 100%; }
+  /* The areas become a bar at the bottom. A filtered header would hold the fixed bar inside it. */
+  header { background: var(--surface); backdrop-filter: none; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; gap: 0; padding: .25rem; border-top: 1px solid var(--line); background: var(--surface); }
+  .tabs a { display: grid; flex: 1; place-items: center; min-height: 3rem; }
+  .signed-in .site-footer { padding-bottom: 3.6rem; }
+  html { scroll-padding-bottom: 4rem; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .tile-value { font-size: 1.5rem; }
   .card { padding: 1rem; }

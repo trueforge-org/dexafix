@@ -9,7 +9,7 @@ import (
 
 func TestTheHouseholdPagesAreInTheMenuAndKeptFromStrangers(t *testing.T) {
 	fs := newFaultStack(t)
-	contains(t, fs.get("/u/1/settings").body, `href="/u/1/households"`)
+	contains(t, fs.get("/u/1/settings").body, `href="/u/1/households?open=1"`)
 	contains(t, fs.get("/admin").body, `href="/admin/households"`, `href="/admin/firmware"`)
 	// The set-up page is for a household one owns.
 	fs.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/1")

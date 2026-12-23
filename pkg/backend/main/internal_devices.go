@@ -49,6 +49,38 @@ const (
 
 // ---- the person's page ----
 
+// myScale is a shared scale with the person's membership of its household.
+type myScale struct {
+	device models.SharedDevice
+	member models.HouseholdMember
+}
+
+// scalesOf are the scales of the households the person is an active member of.
+func (s *Backend) scalesOf(ctx context.Context, memberships []models.HouseholdMember) ([]myScale, error) {
+	var out []myScale
+	for _, m := range memberships {
+		if m.State != models.HouseholdMemberActive {
+			continue
+		}
+		devices, err := s.store.ListHouseholdDevices(ctx, m.HouseholdID)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range devices {
+			out = append(out, myScale{device: d, member: m})
+		}
+	}
+	return out, nil
+}
+
+// claimableWeighIns are the unassigned weigh-ins that name the person, on the scales they are on.
+func (s *Backend) claimableWeighIns(ctx context.Context, userID int64, scales []myScale) ([]models.UnattributedRef, error) {
+	refs, err := s.store.ListUnattributedRefsForUser(ctx, userID)
+	return slices.DeleteFunc(refs, func(ref models.UnattributedRef) bool {
+		return !slices.ContainsFunc(scales, func(x myScale) bool { return x.device.ID == ref.DeviceID })
+	}), err
+}
+
 func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u models.User) {
 	ctx := r.Context()
 	page := apiclient.DevicesPage{
@@ -65,36 +97,29 @@ func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u mode
 		internalError(w, err)
 		return
 	}
+	scales, err := s.scalesOf(ctx, memberships)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	labels, owns := map[int64]string{}, map[int64]bool{}
-	for _, m := range memberships {
-		if m.State != models.HouseholdMemberActive {
-			continue
-		}
-		devices, err := s.store.ListHouseholdDevices(ctx, m.HouseholdID)
+	for _, x := range scales {
+		d, m := x.device, x.member
+		slots, err := s.devices.Slots(ctx, d.ID)
 		if err != nil {
 			internalError(w, err)
 			return
 		}
-		for _, d := range devices {
-			slots, err := s.devices.Slots(ctx, d.ID)
-			if err != nil {
-				internalError(w, err)
-				return
-			}
-			labels[d.ID], owns[d.ID] = d.Label, m.Owner
-			page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, BodyType: slots[u.ID].BodyType, Owner: m.Owner})
-		}
+		labels[d.ID], owns[d.ID] = d.Label, m.Owner
+		page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, BodyType: slots[u.ID].BodyType, Owner: m.Owner})
 	}
-	refs, err := s.store.ListUnattributedRefsForUser(ctx, u.ID)
+	refs, err := s.claimableWeighIns(ctx, u.ID, scales)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	for _, ref := range refs {
-		label, member := labels[ref.DeviceID]
-		if !member {
-			continue
-		}
+		label := labels[ref.DeviceID]
 		x := apiclient.DeviceWeighIn{ID: ref.ID, DeviceID: ref.DeviceID, Label: label, MeasuredAt: ref.MeasuredAt}
 		if owns[ref.DeviceID] { // only an owner sees the weight of a weigh-in that may be someone else's
 			g, err := s.body.c.GetUnattributed(ctx, bodyapi.DeviceRef(ref.DeviceID), ref.ID)

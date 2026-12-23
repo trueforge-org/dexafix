@@ -22,8 +22,31 @@ calibrations in use.</li>
 you can change settings at any time and see the result at once. Small <strong>?</strong>
 badges throughout the app link to the matching section of this documentation.</p>
 <h2 id="the-pages">The pages</h2>
-<p>Settings, <a href="/docs/user/yow-scales">Scales</a> and Admin are in a menu under your first name (or your username, when
-you have not set one) in the header, which also has <strong>Sign out</strong>.</p>
+<p>The pages are grouped in two areas. The header names them, and each shows its pages as tabs below it:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Tabs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Body</strong></td>
+<td>Daily estimates, DEXA scans, Scale readings</td>
+</tr>
+<tr>
+<td><strong>Health</strong></td>
+<td>Heart, Wellbeing, and Other (only with the <a href="/docs/user/withings-and-strength-level#withings-details">Withings details</a> on)</td>
+</tr>
+</tbody>
+</table></div>
+<p>On a phone the two areas are in a bar at the bottom of the screen.</p>
+<p>Settings, Households, <a href="/docs/user/yow-scales">My scales</a> and Admin are in a menu under your first name (or your
+username, when you have not set one) in the header, which also has <strong>Sign out</strong>. A number on your
+initial there counts what waits for you: invitations to a household, weigh-ins to claim and unread
+notices. With one household and no invitation, <strong>Households</strong> opens that household; <strong>← Households</strong>
+on it leads to the list.</p>
 <ul>
 <li><code>/</code>: the home page for visitors: a short introduction next to the sign-in
 page (the sign-in page comes first on a phone). Sign in with an e-mail address and password, with a
@@ -37,12 +60,14 @@ with the latest values and a trend chart, the calibrations in use, and the
 Withings buttons.</li>
 <li><code>/u/{id}/dexa</code>: add and delete DEXA scans. A scan needs a date and at least
 one measurement.</li>
-<li><code>/u/{id}/scale</code>: add and delete readings. Times are in your time zone (Settings). Choose the
+<li><code>/u/{id}/scale</code> (<strong>Scale readings</strong>): add and delete readings. Times are in your time zone (Settings). Choose the
 measurement method in the drop-down and tick <strong>Athlete mode</strong> if it applies.</li>
 <li><code>/u/{id}/households</code>: your <a href="/docs/user/yow-scales#households">households</a>, the invitations that wait
 for your answer and, if you may, a form to create one. A household's page has its members and
 scales; its owners manage them there.</li>
-<li><code>/u/{id}/scales</code>: the shared scales you are on, weigh-ins to claim, readings moved to you and
+<li><code>/u/{id}/heart</code> and <code>/u/{id}/general</code> (<strong>Heart</strong> and <strong>Wellbeing</strong>): what was imported from
+Withings. See <a href="/docs/user/scans-and-readings#heart-page">Scans and readings</a>.</li>
+<li><code>/u/{id}/scales</code> (<strong>My scales</strong>): the shared scales you are on, weigh-ins to claim, readings moved to you and
 notices. An owner opens a scale for its slots and readings.</li>
 <li><code>/u/{id}/settings</code>: the athlete-mode default and the accuracy rank of each
 method. The ranking is a drag-to-reorder list, with up and down buttons for

@@ -50,6 +50,7 @@ func (s *Frontend) Handler() http.Handler {
 	s.resetRoutes(mux)
 	s.passkeyRoutes(mux)
 	mux.HandleFunc("GET /u/{id}", s.user(s.home))
+	mux.HandleFunc("GET /u/{id}/attention", s.attentionBadge)
 
 	mux.HandleFunc("GET /u/{id}/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaPage(w, r, u, "", http.StatusOK) }))
 	mux.HandleFunc("POST /u/{id}/dexa", s.user(s.dexaCreate))

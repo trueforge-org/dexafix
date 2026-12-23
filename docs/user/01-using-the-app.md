@@ -26,8 +26,20 @@ badges throughout the app link to the matching section of this documentation.
 
 ## The pages
 
-Settings, [Scales](07-yow-scales.md) and Admin are in a menu under your first name (or your username, when
-you have not set one) in the header, which also has **Sign out**.
+The pages are grouped in two areas. The header names them, and each shows its pages as tabs below it:
+
+| Area | Tabs |
+| --- | --- |
+| **Body** | Daily estimates, DEXA scans, Scale readings |
+| **Health** | Heart, Wellbeing, and Other (only with the [Withings details](04-withings-and-strength-level.md#withings-details) on) |
+
+On a phone the two areas are in a bar at the bottom of the screen.
+
+Settings, Households, [My scales](07-yow-scales.md) and Admin are in a menu under your first name (or your
+username, when you have not set one) in the header, which also has **Sign out**. A number on your
+initial there counts what waits for you: invitations to a household, weigh-ins to claim and unread
+notices. With one household and no invitation, **Households** opens that household; **&larr; Households**
+on it leads to the list.
 
 - `/`: the home page for visitors: a short introduction next to the sign-in
   page (the sign-in page comes first on a phone). Sign in with an e-mail address and password, with a
@@ -41,12 +53,14 @@ you have not set one) in the header, which also has **Sign out**.
   Withings buttons.
 - `/u/{id}/dexa`: add and delete DEXA scans. A scan needs a date and at least
   one measurement.
-- `/u/{id}/scale`: add and delete readings. Times are in your time zone (Settings). Choose the
+- `/u/{id}/scale` (**Scale readings**): add and delete readings. Times are in your time zone (Settings). Choose the
   measurement method in the drop-down and tick **Athlete mode** if it applies.
 - `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
   for your answer and, if you may, a form to create one. A household's page has its members and
   scales; its owners manage them there.
-- `/u/{id}/scales`: the shared scales you are on, weigh-ins to claim, readings moved to you and
+- `/u/{id}/heart` and `/u/{id}/general` (**Heart** and **Wellbeing**): what was imported from
+  Withings. See [Scans and readings](06-scans-and-readings.md#heart-page).
+- `/u/{id}/scales` (**My scales**): the shared scales you are on, weigh-ins to claim, readings moved to you and
   notices. An owner opens a scale for its slots and readings.
 - `/u/{id}/settings`: the athlete-mode default and the accuracy rank of each
   method. The ranking is a drag-to-reorder list, with up and down buttons for

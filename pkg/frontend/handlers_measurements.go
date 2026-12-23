@@ -34,7 +34,7 @@ var sectionsPages = []sectionsPage{
 		{"blood-oxygen", "Blood oxygen", []field{{"spo2_pct", "SpO2", "%"}, {"spo2_meter_pct", "SpO2 (oximeter)", "%"}, {"heart_pulse_meter_bpm", "Pulse (oximeter)", "bpm"}}},
 		{"fitness", "Fitness", []field{{"vo2_max_ml_min_kg", "VO2 max", "ml/min/kg"}}},
 	}},
-	{tab: "general", title: "general", template: "general.html", sections: []section{
+	{tab: "general", title: "wellbeing", template: "general.html", sections: []section{
 		{"temperature", "Temperature", []field{{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"}}},
 		{"breathing", "Breathing rate in sleep", []field{{"sleep_rr_average", "Average", "br/min"}, {"sleep_rr_min", "Min", "br/min"}, {"sleep_rr_max", "Max", "br/min"}}},
 		{"nerve-health", "Nerve health", []field{{"nerve_health_score_left_foot", "Left foot", ""}, {"nerve_health_score_right_foot", "Right foot", ""}, {"nerve_health_score_feet", "Feet", ""}, {"nerve_response_score", "Nerve response", ""}, {"electrochemical_skin_conductance", "Skin conductance", ""}}},
