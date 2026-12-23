@@ -1,6 +1,6 @@
 <h1 id="dexa-scans-and-scale-readings">DEXA scans and scale readings</h1>
 <h2 id="dexa-page">DEXA scans</h2>
-<p>Page: <code>/u/{id}/dexa</code>. A DEXA scan is your reference. A scan needs a date and at least one measurement. Numbers may use a decimal comma. Every field is optional.</p>
+<p>Page: <code>/u/{id}/dexa</code> lists your scans; add one at <code>/u/{id}/add/dexa</code> (<strong>+ Add data</strong>). A DEXA scan is your reference. A scan needs a date and at least one measurement. Numbers may use a decimal comma. Every field is optional.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -144,7 +144,7 @@
 <h3 id="auto-fill">Gray values (calculated while typing)</h3>
 <p>While you fill in a form, an empty field shows a gray value when it can be calculated from what you typed. Weight, body fat %, fat mass and fat-free mass calculate from each other: any two give the rest. On the DEXA form, lean mass + bone mass gives fat-free mass. A typed value is never replaced. Gray values are saved with the form unless you type something else. This needs JavaScript; without it the fields stay empty.</p>
 <h2 id="scale-page">Scale readings</h2>
-<p>Page: <code>/u/{id}/scale</code>. A reading is one measurement from a scale or another method. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. The page shows 100 readings per page, newest first, with <strong>Older</strong> and <strong>Newer</strong> links. The links use the query parameter <code>before</code>, a cursor that marks where the next page starts.</p>
+<p>Page: <code>/u/{id}/scale</code> lists your readings; add one at <code>/u/{id}/add/reading</code> (<strong>+ Add data</strong>). A reading is one measurement from a scale or another method. The times are in your <a href="/docs/user/using-the-app#time-zone">time zone</a>. The page shows 100 readings per page, newest first, with <strong>Older</strong> and <strong>Newer</strong> links. The links use the query parameter <code>before</code>, a cursor that marks where the next page starts.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -441,7 +441,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>Heart rate through the day and in sleep need Withings' <code>user.activity</code> permission. If Settings says
+<p>Heart rate through the day and in sleep need Withings' <code>user.activity</code> permission. If Add data says
 that Withings was connected before heart data was asked for, use <strong>Reconnect Withings</strong> there; nothing
 you imported is lost.</p>
 <p><strong>Delete</strong> removes one entry and cannot be undone; a later import of the same day brings it back. A value that came with a weigh-in has no <strong>Delete</strong> here: it belongs to the <a href="#scale-page">scale</a> reading and goes with it. The old address <code>/u/{id}/blood-pressure</code> moves to this page.</p>

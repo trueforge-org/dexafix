@@ -15,12 +15,12 @@ A scale can instead run YOW firmware and send its weigh-ins straight to DexaFix:
 
 ### Connecting and importing {#withings-import}
 
-1. On the Settings or Estimates page choose **Connect Withings** and grant
+1. Under **+ Add data** choose **Connect Withings** and grant
    access. Finish within 10 minutes, the lifetime of the connection state.
-2. Choose **Import from Withings**. It fetches the whole history.
+2. Choose **Sync all history**. It fetches the whole history.
 
 Connecting works only when the administrator has set the client id, secret and
-redirect URL; until then Settings shows Withings as not set up. Talking to
+redirect URL; until then Add data shows Withings as not set up. Talking to
 Withings is a job for a worker, so imports wait while no worker runs. Automatic
 imports are off until an administrator gives them an interval; after the number
 of failed runs in a row that the administrator set, your automatic imports
@@ -44,17 +44,17 @@ Steps, workouts and the rest of activity and sleep are not imported. The list of
 your devices needs the permission `user.info`, and the daily and sleep heart
 rate and the heart rate through the day need `user.activity`, besides
 `user.metrics`. An account linked before a permission was asked for works as it
-did and gets what that permission gives only when it is linked again: Settings
+did and gets what that permission gives only when it is linked again: Add data
 then says so, and **Reconnect Withings** sends you through Withings once more
 without losing anything.
 Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your [time zone](01-using-the-app.md#time-zone).
 
-To get measurements for the time before this was added, run **Import from
-Withings** once more: it fetches the whole history again.
+To get measurements for the time before this was added, run **Sync all
+history** once more: it fetches the whole history again.
 
-**Reconnect Withings** (Settings, while connected) sends you through Withings'
+**Reconnect Withings** (Add data, while connected) sends you through Withings'
 consent again and replaces the stored tokens, for example to give the
 permissions that were added later. Everything imported stays.
 
@@ -62,7 +62,7 @@ permissions that were added later. Everything imported stays.
 
 ### Bulk import
 
-**Import from Withings** fetches the whole history. Each day is handled by what
+**Sync all history** fetches the whole history. Each day is handled by what
 is already stored:
 
 | Day has                | What happens                                                                                          |
@@ -101,7 +101,7 @@ To list the devices DexaFix asks Withings for one more permission when you link 
 linked it before, the list stays empty until you link it again; nothing else changes.
 
 An administrator first allows the details for your account. Then **Switch on Withings details**
-under Withings in Settings turns them on, and **Open Withings details** opens the page. Switching
+under Withings on Add data turns them on, and **Open Withings details** opens the page. Switching
 them off hides the page again; nothing is deleted. A page lists the latest 100 measurements of any
 source, of which it shows only the Withings ones, so a page can be shorter than 100.
 

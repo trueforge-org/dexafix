@@ -124,6 +124,9 @@ header {
 }
 .tabs a:hover, .subtabs a:hover { background: var(--surface-2); color: var(--fg); }
 .tabs a.active, .subtabs a.active { background: var(--accent-soft); color: var(--accent); }
+.tabs a.add { border: 1px solid var(--accent); color: var(--accent); }
+.add-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.add-grid > .card { margin: 0; }
 .subtabs { max-width: 72rem; margin: 0 auto; padding: .75rem 1rem 0; }
 
 .skip { position: absolute; left: .5rem; top: -10rem; z-index: 40; padding: .5rem .9rem; border-radius: var(--radius-sm); background: var(--surface); }
@@ -613,6 +616,8 @@ form.fields.card > * + * { margin-top: 0; }
   header { background: var(--surface); backdrop-filter: none; }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; gap: 0; padding: .25rem; border-top: 1px solid var(--line); background: var(--surface); }
   .tabs a { display: grid; flex: 1; place-items: center; min-height: 3rem; }
+  .tabs a.add { display: flex; justify-content: center; white-space: pre; }
+  .add-more { display: none; }
   .signed-in .site-footer { padding-bottom: 3.6rem; }
   html { scroll-padding-bottom: 4rem; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }

@@ -26,6 +26,7 @@ func v(kv ...string) url.Values {
 // callsThatNeedTheBackend are the requests of a signed-in administrator, each with the form that
 // gets past the frontend's own checks to the one call it makes to the backend.
 var callsThatNeedTheBackend = []pageCall{
+	{"the Add data page", "GET", "/u/1/add", nil},
 	{"the DEXA page", "GET", "/u/1/dexa", nil},
 	{"saving a DEXA scan", "POST", "/u/1/dexa", v("measured_at", "2026-01-02", "weight_kg", "80")},
 	{"the scale page", "GET", "/u/1/scale", nil},

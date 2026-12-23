@@ -3,10 +3,8 @@
   <h1>Estimated results {{help "how-estimates-work"}}</h1>
   {{with .Withings}}<div class="integration">
   {{if .Connected}}
-    <form method="post" action="/u/{{$.User.ID}}/import/withings"><button type="submit" title="Fetch the Withings measurements of today and yesterday. The Withings card in Settings fetches the whole history.">Import last 2 days from Withings</button></form>
-    <form method="post" action="/u/{{$.User.ID}}/integrations/withings/disconnect"><button type="submit" class="secondary">Disconnect Withings</button></form>
-  {{else if .Configured}}<a class="button" href="/u/{{$.User.ID}}/integrations/withings/connect">Connect Withings</a>
-  {{else}}<a class="button secondary" href="/u/{{$.User.ID}}/settings#withings">Set up Withings</a>{{end}}
+    <form method="post" action="/u/{{$.User.ID}}/import/withings"><input type="hidden" name="back" value="body"><button type="submit" title="Fetch the Withings measurements of today and yesterday. The Withings card on Add data fetches the whole history.">Import last 2 days from Withings</button></form>
+  {{else}}<a class="button secondary" href="/u/{{$.User.ID}}/add#withings">Set up Withings</a>{{end}}
   {{help "withings"}}
   </div>{{end}}
 </div>
@@ -34,12 +32,12 @@
     <tbody>
     {{range .EstRows}}<tr><td>{{if .Estimated}}<span class="badge" title="No reading or scan this day: every value is estimated">est</span> {{end}}{{.Date}}</td>
       {{range .Cells}}<td class="num {{.Class}}" title="{{.Title}}">{{.Text}}{{if .Badge}} <span class="badge {{.Class}}">{{.Badge}}</span>{{end}}</td>{{end}}
-      {{if $.Resync}}<td><form method="post" action="/u/{{$.User.ID}}/import/withings" data-confirm="Re-import {{.Date}} from Withings? Withings readings for this day are replaced."><input type="hidden" name="day" value="{{.Date}}"><button class="icon" type="submit" title="Re-import this day from Withings" aria-label="Re-import {{.Date}} from Withings">↻</button></form></td>{{end}}
+      {{if $.Resync}}<td><form method="post" action="/u/{{$.User.ID}}/import/withings" data-confirm="Re-import {{.Date}} from Withings? Withings readings for this day are replaced."><input type="hidden" name="back" value="body"><input type="hidden" name="day" value="{{.Date}}"><button class="icon" type="submit" title="Re-import this day from Withings" aria-label="Re-import {{.Date}} from Withings">↻</button></form></td>{{end}}
       {{if $.SLSend}}<td><form method="post" action="/u/{{$.User.ID}}/strengthlevel/day"><input type="hidden" name="day" value="{{.Date}}"><button class="icon" type="submit" title="Send this day to Strength Level (replaces an entry that is already there)" aria-label="Send {{.Date}} to Strength Level">⇪</button></form></td>{{end}}
     </tr>{{end}}
     </tbody>
   </table></div>
-  {{else}}<div class="empty"><p>No data yet. Add <a href="/u/{{.User.ID}}/scale">scale readings</a> or a <a href="/u/{{.User.ID}}/dexa">DEXA scan</a>.</p></div>{{end}}
+  {{else}}<div class="empty"><p>No data yet. Add <a href="/u/{{.User.ID}}/add/reading">scale readings</a> or a <a href="/u/{{.User.ID}}/add/dexa">DEXA scan</a>.</p></div>{{end}}
   </div>
 </section>
 </div>

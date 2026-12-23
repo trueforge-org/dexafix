@@ -133,6 +133,7 @@ func TestSettingsAreSplitIntoPagesWithASideList(t *testing.T) {
 	for _, id := range []string{"password", "passkeys", "tokens"} {
 		contains(t, body, `href="/u/1/settings/security#`+id+`"`)
 	}
+	contains(t, body, `href="/u/1/add#withings"`)
 	contains(t, fs.get("/u/1/settings/body").body, `<a href="/u/1/settings" class="active" aria-current="true">Settings</a>`)
 }
 

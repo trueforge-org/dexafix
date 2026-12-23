@@ -133,13 +133,13 @@ Default off. When on (and sign-up is open), an unknown person who signs in with 
    the database. The redirect URL defaults to this server's own callback
    address, so set it explicitly only if the address Withings must use differs
    (for example behind a proxy without a base URL on the Admin page). Connecting is possible
-   only when all three are set; until then the Settings page shows Withings as
+   only when all three are set; until then the Add data page shows Withings as
    not set up. Withings is configured only on the Admin page: the old
    `DEXAFIX_WITHINGS_*` variables and flags no longer exist and are ignored with
    a warning.
-3. On the estimates or Settings page, choose **Connect Withings** and grant
+3. Under **+ Add data**, choose **Connect Withings** and grant
    access. Finish within 10 minutes, the lifetime of the connection state.
-4. Choose **Import from Withings**.
+4. Choose **Sync all history**.
 
 **Disconnect Withings** forgets the user's tokens. Imported readings are kept.
 
@@ -160,7 +160,7 @@ Workers page of the Admin section.
 **Allow Withings details** in the Users table lets one user switch on the
 [Withings details](../user/04-withings-and-strength-level.md#withings-details)
 page: every value and the raw data of each Withings measurement. It stays off
-until the user switches it on in Settings. **Disallow** also switches it off.
+until the user switches it on under Add data. **Disallow** also switches it off.
 
 ### Withings versions (hidden page)
 

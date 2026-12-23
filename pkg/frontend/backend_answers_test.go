@@ -157,6 +157,7 @@ func TestMessagesInRedirectsAreCutToAReasonableLength(t *testing.T) {
 	for name, redirect := range map[string]func(w http.ResponseWriter, r *http.Request){
 		"to the Admin page":    func(w http.ResponseWriter, r *http.Request) { adminRedirect(w, r, long) },
 		"to the estimates":     func(w http.ResponseWriter, r *http.Request) { flashRedirect(w, r, 1, long) },
+		"to Add data":          func(w http.ResponseWriter, r *http.Request) { addRedirect(w, r, 1, long) },
 		"to the settings page": func(w http.ResponseWriter, r *http.Request) { settingsRedirect(w, r, 1, long) },
 	} {
 		rec := httptest.NewRecorder()

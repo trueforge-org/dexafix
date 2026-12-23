@@ -249,10 +249,10 @@ func TestEstimatesPage(t *testing.T) {
 func TestWithingsNotSetUp(t *testing.T) {
 	ts, c := newTestServer(t)
 	signup(t, ts, c, "bob")
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Not set up") || strings.Contains(b, "DEXAFIX_WITHINGS") || strings.Contains(b, "/integrations/withings/connect") {
-		t.Errorf("settings should explain the missing setup:\n%s", b)
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "Not set up") || strings.Contains(b, "DEXAFIX_WITHINGS") || strings.Contains(b, "/integrations/withings/connect") {
+		t.Errorf("Add data should explain the missing setup:\n%s", b)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, "Set up Withings") || strings.Contains(b, "/integrations/withings/connect") {
+	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, "Set up Withings") || !strings.Contains(b, `href="/u/1/add#withings"`) || strings.Contains(b, "/integrations/withings/connect") {
 		t.Errorf("estimates should link to the setup:\n%s", b)
 	}
 }
@@ -401,23 +401,26 @@ func TestWithingsFlow(t *testing.T) {
 	setWithingsApp(t, st)
 	signup(t, ts, c, "dora")
 
-	flash := func(resp *http.Response) string {
+	flashAt := func(path string, resp *http.Response) string {
 		t.Helper()
 		if resp.StatusCode != 303 {
 			t.Fatalf("want redirect, got %d", resp.StatusCode)
 		}
 		loc, err := url.Parse(resp.Header.Get("Location"))
-		if err != nil || loc.Path != "/u/1/estimates" {
-			t.Fatalf("bad location %q", resp.Header.Get("Location"))
+		if err != nil || loc.Path != path {
+			t.Fatalf("bad location %q, want %s", resp.Header.Get("Location"), path)
 		}
 		return loc.Query().Get("msg")
 	}
+	// Everything about the connection lands on Add data; a button of the estimates page goes back there.
+	flash := func(resp *http.Response) string { t.Helper(); return flashAt("/u/1/add", resp) }
+	onBody := func(resp *http.Response) string { t.Helper(); return flashAt("/u/1/estimates", resp) }
 
-	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, "Connect Withings") || strings.Contains(b, "Import from Withings") {
+	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, `href="/u/1/add#withings"`) || strings.Contains(b, "Import last 2 days") {
 		t.Fatalf("expected connect link:\n%s", b)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Not connected") || !strings.Contains(b, "/u/1/integrations/withings/connect") {
-		t.Fatalf("expected connect link in settings:\n%s", b)
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "Not connected") || !strings.Contains(b, "/u/1/integrations/withings/connect") {
+		t.Fatalf("expected connect link on Add data:\n%s", b)
 	}
 	// not connected yet
 	if msg := flash(post(t, c, ts.URL+"/u/1/import/withings", nil)); !strings.Contains(msg, "not connected") {
@@ -484,11 +487,11 @@ func TestWithingsFlow(t *testing.T) {
 		t.Fatalf("connected: %q", msg)
 	}
 
-	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, "Import last 2 days from Withings") || strings.Contains(b, "Connect Withings") {
+	if _, b := body(t, c, ts.URL+"/u/1/estimates"); !strings.Contains(b, "Import last 2 days from Withings") || !strings.Contains(b, `name="back" value="body"`) || strings.Contains(b, "Set up Withings") || strings.Contains(b, "Disconnect Withings") {
 		t.Fatalf("expected import button:\n%s", b)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Import last 2 days") || !strings.Contains(b, "Sync all history") || !strings.Contains(b, "Disconnect Withings") || !strings.Contains(b, "Reconnect Withings") || !strings.Contains(b, "/integrations/withings/connect") {
-		t.Fatalf("expected import and disconnect in settings:\n%s", b)
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "Import last 2 days") || !strings.Contains(b, "Sync all history") || !strings.Contains(b, "Disconnect Withings") || !strings.Contains(b, "Reconnect Withings") || !strings.Contains(b, "/integrations/withings/connect") {
+		t.Fatalf("expected import and disconnect on Add data:\n%s", b)
 	}
 	// a manual reading on the first day must be protected from the bulk import
 	post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-01T09:00"}, "weight_kg": {"81"}})
@@ -507,13 +510,13 @@ func TestWithingsFlow(t *testing.T) {
 	}
 
 	// the per-day button re-imports the protected day on request
-	if msg := flash(post(t, c, ts.URL+"/u/1/import/withings", url.Values{"day": {"2026-03-01"}})); !strings.Contains(msg, "for 2026-03-01") || !strings.Contains(msg, "1 imported") {
+	if msg := onBody(post(t, c, ts.URL+"/u/1/import/withings", url.Values{"back": {"body"}, "day": {"2026-03-01"}})); !strings.Contains(msg, "for 2026-03-01") || !strings.Contains(msg, "1 imported") {
 		t.Fatalf("day msg %q", msg)
 	}
-	if msg := flash(post(t, c, ts.URL+"/u/1/import/withings", url.Values{"day": {"2026-03-02"}})); !strings.Contains(msg, "1 unchanged") {
+	if msg := onBody(post(t, c, ts.URL+"/u/1/import/withings", url.Values{"back": {"body"}, "day": {"2026-03-02"}})); !strings.Contains(msg, "1 unchanged") {
 		t.Fatalf("unchanged msg %q", msg)
 	}
-	if msg := flash(post(t, c, ts.URL+"/u/1/import/withings", url.Values{"day": {"nope"}})); !strings.Contains(msg, "day must be") {
+	if msg := onBody(post(t, c, ts.URL+"/u/1/import/withings", url.Values{"back": {"body"}, "day": {"nope"}})); !strings.Contains(msg, "day must be") {
 		t.Fatalf("bad day msg %q", msg)
 	}
 	if code, b := body(t, c, ts.URL+"/u/1/estimates?"+apiclient.FlashQuery("hello there")); code != 200 || !strings.Contains(b, "hello there") {
@@ -529,7 +532,7 @@ func TestWithingsFlow(t *testing.T) {
 	if msg := flash(post(t, c, ts.URL+"/u/1/integrations/withings/disconnect", nil)); !strings.Contains(msg, "disconnected") {
 		t.Fatalf("disconnect: %q", msg)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/estimates"); strings.Contains(b, "Re-import this day") || !strings.Contains(b, "Connect Withings") {
+	if _, b := body(t, c, ts.URL+"/u/1/estimates"); strings.Contains(b, "Re-import this day") || !strings.Contains(b, "Set up Withings") {
 		t.Fatalf("buttons must be gone after disconnect")
 	}
 }
@@ -576,7 +579,7 @@ func TestMethodsAthleteModeAndSettings(t *testing.T) {
 	api("PUT", "/api/v1/users/1/settings", `{"athlete_default":true,"method_ranking":[]}`)
 
 	// scale form: dropdown, athlete checkbox preset from the user default
-	if _, b := body(t, c, ts.URL+"/u/1/scale"); !strings.Contains(b, `<option value="caliper">`) || !strings.Contains(b, `name="athlete_mode" value="1" checked`) {
+	if _, b := body(t, c, ts.URL+"/u/1/add/reading"); !strings.Contains(b, `<option value="caliper">`) || !strings.Contains(b, `name="athlete_mode" value="1" checked`) {
 		t.Fatalf("scale form lacks method/athlete controls:\n%s", b)
 	}
 	if r := post(t, c, ts.URL+"/u/1/scale", url.Values{"measured_at": {"2026-03-01T07:30"}, "weight_kg": {"81"}, "method": {"caliper"}, "athlete_mode": {"1"}}); r.StatusCode != 303 {
@@ -754,11 +757,11 @@ func fakeStrengthLevel(t *testing.T, entries map[string]map[string]any) *fakeSL 
 	return f
 }
 
-// waitForSync waits until the settings page reports a finished background sync.
+// waitForSync waits until the Add data page reports a finished background sync.
 func waitForSync(t *testing.T, c *http.Client, base string) string {
 	t.Helper()
 	for i := 0; i < 200; i++ {
-		_, b := body(t, c, base+"/u/2/settings")
+		_, b := body(t, c, base+"/u/2/add")
 		if strings.Contains(b, "Last sync") || strings.Contains(b, "The last sync stopped") {
 			return b
 		}
@@ -791,8 +794,8 @@ func TestStrengthLevel(t *testing.T) {
 		return post(t, c, ts.URL+"/admin/users/2/"+path, url.Values{"enabled": {on}})
 	}
 
-	// Off by default: no settings card, and saving a login, syncing or sending a day is refused.
-	if _, b := body(t, bob, ts.URL+"/u/2/settings"); strings.Contains(b, `id="strengthlevel"`) {
+	// Off by default: no card on Add data, and saving a login, syncing or sending a day is refused.
+	if _, b := body(t, bob, ts.URL+"/u/2/add"); strings.Contains(b, `id="strengthlevel"`) {
 		t.Fatal("card shown without the flag")
 	}
 	for _, p := range []string{"login", "sync", "day"} {
@@ -811,7 +814,7 @@ func TestStrengthLevel(t *testing.T) {
 	if r := admin("strengthlevel", "1"); r.StatusCode != 303 {
 		t.Fatalf("admin enable: %d", r.StatusCode)
 	}
-	if _, b := body(t, bob, ts.URL+"/u/2/settings"); !strings.Contains(b, `name="email"`) || strings.Contains(b, `name="days"`) {
+	if _, b := body(t, bob, ts.URL+"/u/2/add"); !strings.Contains(b, `name="email"`) || strings.Contains(b, `name="days"`) {
 		t.Fatalf("card without the multi-day form expected:\n%s", b)
 	}
 	if r := post(t, bob, ts.URL+"/u/2/strengthlevel/sync", nil); r.StatusCode != 403 {
@@ -825,7 +828,7 @@ func TestStrengthLevel(t *testing.T) {
 		t.Fatalf("an unusable login was stored: %v", err)
 	}
 	post(t, bob, ts.URL+"/u/2/strengthlevel/login", login)
-	if _, b := body(t, bob, ts.URL+"/u/2/settings"); !strings.Contains(b, "a@b.c") || strings.Contains(b, `value="pw"`) {
+	if _, b := body(t, bob, ts.URL+"/u/2/add"); !strings.Contains(b, "a@b.c") || strings.Contains(b, `value="pw"`) {
 		t.Fatalf("saved view must show the e-mail address and never the password:\n%s", b)
 	}
 
@@ -865,7 +868,7 @@ func TestStrengthLevel(t *testing.T) {
 
 	// The multi-day sync runs in the background once the administrator allows it.
 	admin("strengthlevel-bulk", "1")
-	if _, b := body(t, bob, ts.URL+"/u/2/settings"); !strings.Contains(b, `name="days"`) {
+	if _, b := body(t, bob, ts.URL+"/u/2/add"); !strings.Contains(b, `name="days"`) {
 		t.Fatal("multi-day form missing after allowing it")
 	}
 	before, _ := fake.count()
@@ -888,7 +891,7 @@ func TestStrengthLevel(t *testing.T) {
 	fake.mu.Unlock()
 	post(t, bob, ts.URL+"/u/2/strengthlevel/sync", url.Values{"days": {"10"}, "update": {"1"}})
 	for i := 0; i < 100; i++ { // the previous result is still shown until the new job has finished
-		_, b := body(t, bob, ts.URL+"/u/2/settings")
+		_, b := body(t, bob, ts.URL+"/u/2/add")
 		if strings.Contains(b, "updating existing days") {
 			page = b
 			break

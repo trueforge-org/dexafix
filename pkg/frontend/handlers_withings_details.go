@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
-	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
@@ -177,7 +176,7 @@ func (s *Frontend) withingsVerbose(w http.ResponseWriter, r *http.Request, u mod
 		s.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, userPath(u.ID, "settings")+"?"+apiclient.FlashQuery(f.Message)+"#withings", http.StatusSeeOther)
+	addRedirect(w, r, u.ID, f.Message)
 }
 
 func (s *Frontend) withingsDetailsPage(w http.ResponseWriter, r *http.Request, u models.User) {

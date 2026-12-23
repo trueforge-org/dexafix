@@ -11,12 +11,12 @@ default. Every other value Withings measures is stored as a
 <a href="/docs/user/yow-scales">Shared scales that run YOW firmware</a>. Such a scale no longer syncs to Withings, so it uses one way or the other.</p>
 <h3 id="withings-import">Connecting and importing</h3>
 <ol>
-<li>On the Settings or Estimates page choose <strong>Connect Withings</strong> and grant
+<li>Under <strong>+ Add data</strong> choose <strong>Connect Withings</strong> and grant
 access. Finish within 10 minutes, the lifetime of the connection state.</li>
-<li>Choose <strong>Import from Withings</strong>. It fetches the whole history.</li>
+<li>Choose <strong>Sync all history</strong>. It fetches the whole history.</li>
 </ol>
 <p>Connecting works only when the administrator has set the client id, secret and
-redirect URL; until then Settings shows Withings as not set up. Talking to
+redirect URL; until then Add data shows Withings as not set up. Talking to
 Withings is a job for a worker, so imports wait while no worker runs. Automatic
 imports are off until an administrator gives them an interval; after the number
 of failed runs in a row that the administrator set, your automatic imports
@@ -39,20 +39,20 @@ Steps, workouts and the rest of activity and sleep are not imported. The list of
 your devices needs the permission <code>user.info</code>, and the daily and sleep heart
 rate and the heart rate through the day need <code>user.activity</code>, besides
 <code>user.metrics</code>. An account linked before a permission was asked for works as it
-did and gets what that permission gives only when it is linked again: Settings
+did and gets what that permission gives only when it is linked again: Add data
 then says so, and <strong>Reconnect Withings</strong> sends you through Withings once more
 without losing anything.
 Measurements Withings marks as possibly belonging
 to someone else (for example a guest) are ignored. Days are calendar days in
 your <a href="/docs/user/using-the-app#time-zone">time zone</a>.</p>
-<p>To get measurements for the time before this was added, run <strong>Import from
-Withings</strong> once more: it fetches the whole history again.</p>
-<p><strong>Reconnect Withings</strong> (Settings, while connected) sends you through Withings'
+<p>To get measurements for the time before this was added, run <strong>Sync all
+history</strong> once more: it fetches the whole history again.</p>
+<p><strong>Reconnect Withings</strong> (Add data, while connected) sends you through Withings'
 consent again and replaces the stored tokens, for example to give the
 permissions that were added later. Everything imported stays.</p>
 <p><strong>Disconnect Withings</strong> forgets your tokens. Imported readings are kept.</p>
 <h3 id="bulk-import">Bulk import</h3>
-<p><strong>Import from Withings</strong> fetches the whole history. Each day is handled by what
+<p><strong>Sync all history</strong> fetches the whole history. Each day is handled by what
 is already stored:</p>
 <div class="scroll"><table>
 <thead>
@@ -101,7 +101,7 @@ Withings calculates its numbers.</p>
 <p>To list the devices DexaFix asks Withings for one more permission when you link your account. If you
 linked it before, the list stays empty until you link it again; nothing else changes.</p>
 <p>An administrator first allows the details for your account. Then <strong>Switch on Withings details</strong>
-under Withings in Settings turns them on, and <strong>Open Withings details</strong> opens the page. Switching
+under Withings on Add data turns them on, and <strong>Open Withings details</strong> opens the page. Switching
 them off hides the page again; nothing is deleted. A page lists the latest 100 measurements of any
 source, of which it shows only the Withings ones, so a page can be shorter than 100.</p>
 <p>With the details on, an <strong>Other</strong> tab also appears under <strong>Health</strong>. It lists the measurements

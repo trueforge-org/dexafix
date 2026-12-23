@@ -72,7 +72,7 @@ type AdminUser struct {
 	SignIn    string
 	// StrengthLevel is whether the user may sync to Strength Level automatically.
 	StrengthLevel bool
-	// StrengthLevelBulk is whether the user may also run the multi-day sync from Settings.
+	// StrengthLevelBulk is whether the user may also run the multi-day sync on Add data.
 	StrengthLevelBulk bool
 	// WithingsAuto is whether the user may switch on the daily Withings sync.
 	WithingsAuto bool

@@ -1,41 +1,9 @@
 {{define "content"}}
-<div class="page-head"><h1>DEXA scans {{help "dexa-page"}}</h1></div>
-<form method="post" action="/u/{{.User.ID}}/dexa" class="measure card" data-calc
-      hx-post="/u/{{.User.ID}}/dexa" hx-target="#content" hx-select="#content" hx-swap="outerHTML">
-  <h2>Add a DEXA scan</h2>
-  <p class="help">Units on this report {{help "units"}}: {{if eq .Units "kg"}}<strong>kg</strong>{{else}}<a href="?units=kg">kg</a>{{end}} · {{if eq .Units "lb"}}<strong>lb</strong>{{else}}<a href="?units=lb">lb</a>{{end}} · {{if eq .Units "st"}}<strong>st</strong>{{else}}<a href="?units=st">st</a>{{end}}</p>
-  <div class="section">
-    <h3>When</h3>
-    <div class="form-row">
-      <label>Date <input type="date" name="measured_at" value="{{.Today}}" required></label>
-      <label>Time (optional) <input type="time" name="taken_at"></label>
-    </div>
-    <p class="help">The time lets the estimates compare the scan with the weigh-in nearest to it. Weigh yourself on your scale just before the scan.</p>
-  </div>
-  <div class="section">
-    <h3>How and where (optional)</h3>
-    <div class="form-row">
-      <label>Facility <input type="text" name="facility" maxlength="100" placeholder="Clinic or gym"></label>
-      <label>Scanner <input type="text" name="scanner" maxlength="100" placeholder="For example Hologic Horizon W"></label>
-    </div>
-    <div class="form-row">
-      <label>Fasted <select name="fasted"><option value="">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select></label>
-      <label>Phase <select name="phase"><option value="">None</option>{{range .Phases}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
-      <label class="check"><input type="checkbox" name="loaded_last_day" value="1"> Exercise or carbohydrate loading in the last 24 hours</label>
-    </div>
-    <p class="help">A change of scanner can look like a change of your body, and a meal or loading changes the lean mass a scan reads.</p>
-  </div>
-  <div class="section">
-    <h3>Measurements {{help "auto-fill"}}</h3>
-    <p class="help">Gray values are calculated from what you entered. They are saved unless you type your own.</p>
-    {{template "measureinputs" .}}
-  </div>
-  <div class="section">
-    <h3>Notes</h3>
-    <label>Notes <input type="text" name="notes" maxlength="500"></label>
-  </div>
-  <div class="form-actions"><button type="submit">Add DEXA scan</button></div>
-</form>
+<div class="page-head">
+  <h1>DEXA scans {{help "dexa-page"}}</h1>
+  <a class="button" href="/u/{{.User.ID}}/add/dexa">Add a DEXA scan</a>
+</div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 <section class="card flush">
   <div class="card-head"><h2>Submitted scans</h2></div>
   {{template "table" .}}

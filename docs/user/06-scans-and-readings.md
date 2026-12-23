@@ -2,7 +2,7 @@
 
 ## DEXA scans {#dexa-page}
 
-Page: `/u/{id}/dexa`. A DEXA scan is your reference. A scan needs a date and at least one measurement. Numbers may use a decimal comma. Every field is optional.
+Page: `/u/{id}/dexa` lists your scans; add one at `/u/{id}/add/dexa` (**+ Add data**). A DEXA scan is your reference. A scan needs a date and at least one measurement. Numbers may use a decimal comma. Every field is optional.
 
 | Field | JSON key | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ While you fill in a form, an empty field shows a gray value when it can be calcu
 
 ## Scale readings {#scale-page}
 
-Page: `/u/{id}/scale`. A reading is one measurement from a scale or another method. The times are in your [time zone](01-using-the-app.md#time-zone). The page shows 100 readings per page, newest first, with **Older** and **Newer** links. The links use the query parameter `before`, a cursor that marks where the next page starts.
+Page: `/u/{id}/scale` lists your readings; add one at `/u/{id}/add/reading` (**+ Add data**). A reading is one measurement from a scale or another method. The times are in your [time zone](01-using-the-app.md#time-zone). The page shows 100 readings per page, newest first, with **Older** and **Newer** links. The links use the query parameter `before`, a cursor that marks where the next page starts.
 
 | Field | JSON key | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -127,7 +127,7 @@ Page: `/u/{id}/heart`. One card for each kind of value, newest first, 100 per pa
 | Blood oxygen | SpO2 (%), SpO2 from a pulse oximeter (%) and the oximeter's pulse (bpm) |
 | Fitness | VO2 max (ml/min/kg) |
 
-Heart rate through the day and in sleep need Withings' `user.activity` permission. If Settings says
+Heart rate through the day and in sleep need Withings' `user.activity` permission. If Add data says
 that Withings was connected before heart data was asked for, use **Reconnect Withings** there; nothing
 you imported is lost.
 

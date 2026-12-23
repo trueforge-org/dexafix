@@ -424,12 +424,12 @@ func TestAdminManagesUsers(t *testing.T) {
 func TestAdminSavesWithingsCredentials(t *testing.T) {
 	ts, c, _ := newAuthServer(t)
 	signup(t, ts, c, "root")
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "Not set up") {
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "Not set up") {
 		t.Fatal("should start unconfigured")
 	}
 	const secret = "s3cret-value"
 	post(t, c, ts.URL+"/admin/withings", url.Values{"client_id": {"cid"}, "client_secret": {secret}, "redirect_url": {"https://app.example/cb"}})
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "/u/1/integrations/withings/connect") {
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "/u/1/integrations/withings/connect") {
 		t.Fatalf("connect link missing after saving:\n%s", b)
 	}
 	if _, b := body(t, c, ts.URL+"/admin"); strings.Contains(b, secret) {
@@ -437,7 +437,7 @@ func TestAdminSavesWithingsCredentials(t *testing.T) {
 	}
 	// keeps the secret when left empty
 	post(t, c, ts.URL+"/admin/withings", url.Values{"client_id": {"cid2"}, "redirect_url": {"https://app.example/cb"}})
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "/u/1/integrations/withings/connect") {
+	if _, b := body(t, c, ts.URL+"/u/1/add"); !strings.Contains(b, "/u/1/integrations/withings/connect") {
 		t.Fatal("secret lost")
 	}
 	// an empty redirect URL defaults to this server's own callback
@@ -914,8 +914,11 @@ func TestTimeZoneSetting(t *testing.T) {
 	if len(rs) != 1 || !rs[0].MeasuredAt.Equal(time.Date(2026, 3, 1, 22, 30, 0, 0, time.UTC)) {
 		t.Fatalf("stored: %+v", rs)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/scale"); !strings.Contains(b, "2026-03-01 23:30") || !strings.Contains(b, "Europe/Amsterdam") {
-		t.Errorf("scale page should show local times and the zone:\n%s", b)
+	if _, b := body(t, c, ts.URL+"/u/1/scale"); !strings.Contains(b, "2026-03-01 23:30") {
+		t.Errorf("scale page should show local times:\n%s", b)
+	}
+	if _, b := body(t, c, ts.URL+"/u/1/add/reading"); !strings.Contains(b, "Europe/Amsterdam") {
+		t.Errorf("the reading form should name the zone:\n%s", b)
 	}
 	// a scan is a plain date, whatever the zone
 	post(t, c, ts.URL+"/u/1/dexa", url.Values{"measured_at": {"2026-03-02"}, "weight_kg": {"80"}})

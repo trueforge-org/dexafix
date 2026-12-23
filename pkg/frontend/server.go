@@ -23,7 +23,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -52,11 +52,15 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("GET /u/{id}", s.user(s.home))
 	mux.HandleFunc("GET /u/{id}/attention", s.attentionBadge)
 
-	mux.HandleFunc("GET /u/{id}/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaPage(w, r, u, "", http.StatusOK) }))
+	mux.HandleFunc("GET /u/{id}/add", s.user(s.addPage))
+	mux.HandleFunc("GET /u/{id}/add/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaForm(w, r, u, "", http.StatusOK) }))
+	mux.HandleFunc("GET /u/{id}/add/reading", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.readingForm(w, u, "", http.StatusOK) }))
+
+	mux.HandleFunc("GET /u/{id}/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaPage(w, r, u) }))
 	mux.HandleFunc("POST /u/{id}/dexa", s.user(s.dexaCreate))
 	mux.HandleFunc("POST /u/{id}/dexa/{item}/delete", s.user(s.dexaDelete))
 
-	mux.HandleFunc("GET /u/{id}/scale", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.scalePage(w, r, u, "", http.StatusOK) }))
+	mux.HandleFunc("GET /u/{id}/scale", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.scalePage(w, r, u) }))
 	mux.HandleFunc("POST /u/{id}/scale", s.user(s.scaleCreate))
 	mux.HandleFunc("POST /u/{id}/scale/{item}/delete", s.user(s.scaleDelete))
 	s.measurementsRoutes(mux)
@@ -188,8 +192,14 @@ type pageData struct {
 	TwoFactor *twoFactorView // second step of a sign-in
 	Reset     *resetView     // password reset pages
 
+	// LastScan, LastReading and SendingScales are for the overview of Add data: the dates of the
+	// newest entries (empty without one) and the shared scales the person is on.
+	LastScan      string
+	LastReading   string
+	SendingScales []apiclient.MyDevice
+
 	SLSend        bool                   // estimates page: show the button that sends one day to Strength Level
-	StrengthLevel *slView                // settings page: only for users an administrator has enabled it for
+	StrengthLevel *slView                // Add data: only for users an administrator has enabled it for
 	Security      *securityView          // settings page: password, tokens and linked accounts
 	Workers       *apiclient.WorkersPage // the workers page of the Admin section
 	YOWScales     *yowScalesView         // the scales page of the Admin section

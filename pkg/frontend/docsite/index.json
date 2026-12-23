@@ -20,6 +20,11 @@
               "level": 2
             },
             {
+              "id": "add-data",
+              "title": "Add data",
+              "level": 2
+            },
+            {
               "id": "settings",
               "title": "Settings",
               "level": 2
@@ -3091,6 +3096,7 @@
   "anchors": {
     "access-tokens": "user/accounts-and-sign-in",
     "accounts": "user/accounts-and-sign-in",
+    "add-data": "user/using-the-app",
     "admin-analytics": "admin/the-admin-page",
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",

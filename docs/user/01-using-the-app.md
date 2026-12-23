@@ -26,14 +26,15 @@ badges throughout the app link to the matching section of this documentation.
 
 ## The pages
 
-The pages are grouped in two areas. The header names them, and each shows its pages as tabs below it:
+The pages are grouped in areas. The header names them, and each shows its pages as tabs below it:
 
 | Area | Tabs |
 | --- | --- |
 | **Body** | Daily estimates, DEXA scans, Scale readings |
 | **Health** | Heart, Wellbeing, and Other (only with the [Withings details](04-withings-and-strength-level.md#withings-details) on) |
+| **+ Add data** | Overview, DEXA scan, Scale reading |
 
-On a phone the two areas are in a bar at the bottom of the screen.
+On a phone the areas are in a bar at the bottom of the screen, where the last one is called **+ Add**.
 
 Settings, Households, [My scales](07-yow-scales.md) and Admin are in a menu under your first name (or your
 username, when you have not set one) in the header, which also has **Sign out**. A number on your
@@ -49,12 +50,11 @@ on it leads to the list.
   e-mail address, not your username.
 - `/u/{id}`: redirects to the estimates page.
 - `/u/{id}/estimates`: one row per day with the estimated values, an overview
-  with the latest values and a trend chart, the calibrations in use, and the
-  Withings buttons.
-- `/u/{id}/dexa`: add and delete DEXA scans. A scan needs a date and at least
-  one measurement.
-- `/u/{id}/scale` (**Scale readings**): add and delete readings. Times are in your time zone (Settings). Choose the
-  measurement method in the drop-down and tick **Athlete mode** if it applies.
+  with the latest values and a trend chart, the calibrations in use, and, once
+  Withings is connected, **Import last 2 days from Withings**.
+- `/u/{id}/dexa`: your DEXA scans; delete them here.
+- `/u/{id}/scale` (**Scale readings**): your readings; delete them here. Times are in your time zone (Settings).
+- [Add data](#add-data): `/u/{id}/add`, `/u/{id}/add/dexa` and `/u/{id}/add/reading`.
 - `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
   for your answer and, if you may, a form to create one. A household's page has its members and
   scales; its owners manage them there.
@@ -73,9 +73,7 @@ on it leads to the list.
     reading belongs to, how the date and time of a reading are read and shown,
     what "today" is and which day a Withings import covers. DEXA scans are plain
     dates and are not moved. The page also has the [units](#units) you read and
-    type weights and heights in, and the Withings and Strength Level cards. A
-    Withings card connects, imports from and disconnects your Withings account,
-    and says so when the Withings credentials are missing on the Admin page.
+    type weights and heights in.
   - **Body and method** (`/u/{id}/settings/body`): the athlete-mode default,
     the accuracy rank of each method and the two
     [estimate switches](03-estimates.md#estimate-switches). The ranking is a drag-to-reorder list,
@@ -118,6 +116,31 @@ share of the weight over the reading's) per method and mode. Days with only a DE
 daily table shows the same period as the chart (30 days, 90 days, 1 year or
 all time, 90 days by default). The Columns menu above the daily table shows
 and hides columns, and the choice is remembered per account.
+
+## Add data {#add-data}
+
+Everything that brings data in, or sends it out, is under **+ Add data**.
+
+- **Overview** (`/u/{id}/add`):
+  - **By hand**: a DEXA scan and a scale reading, each with the date of your
+    newest entry.
+  - **Connections**: the [Withings](04-withings-and-strength-level.md#withings)
+    card (connect, import, daily sync, details, disconnect) and, when an
+    administrator enabled it for you, the
+    [Strength Level](04-withings-and-strength-level.md#strengthlevel) card.
+    The Withings card says so when the Withings credentials are missing on the
+    Admin page.
+  - **Scales that send by themselves**: the shared scales you are on, if any,
+    with a link to [My scales](07-yow-scales.md).
+  - **Scripts**: a link to your access tokens for the
+    [JSON API](../developer/02-json-api.md).
+- **DEXA scan** (`/u/{id}/add/dexa`): the form for a scan. A scan needs a date
+  and at least one measurement.
+- **Scale reading** (`/u/{id}/add/reading`): the form for a reading. Choose the
+  measurement method in the drop-down and tick **Athlete mode** if it applies.
+
+After saving you land on the list under **Body** with a short message. A refused
+entry shows the form again with the reason.
 
 ## Settings
 

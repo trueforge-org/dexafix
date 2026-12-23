@@ -42,97 +42,14 @@
   <p class="help">For what you read and type here. Body masses such as fat mass follow the weight, in pounds if you choose stone. Stored values, the API and the exports stay in kg and cm. A scale shows its own unit.</p>
   <div class="form-actions"><button type="submit" name="preset" value="metric" class="secondary">Use metric</button><button type="submit" name="preset" value="us" class="secondary">Use US units</button><button type="submit">Save units</button></div>
 </form>
-{{with .Withings}}
-<section class="card" id="withings">
-  <div class="card-head">
-    <h2>Withings {{help "withings"}}</h2>
-    {{if .Connected}}<span class="status on">Connected</span>{{else if .Configured}}<span class="status">Not connected</span>{{else}}<span class="status">Not set up</span>{{end}}
-  </div>
-  {{if and .Msg (not $.StrengthLevel)}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
-  {{if .Connected}}
-  <p class="help">Your Withings account is linked. Import fetches the last two days; Sync all history fetches every measurement, which is heavy on Withings, so use it once after connecting. Both fill days without readings and leave days with manual readings alone. Reconnect Withings sends you to Withings again to renew the permissions, for example after DexaFix asks for more, and keeps everything already imported. Disconnecting keeps the readings already imported.</p>
-  {{if .NeedsReconnect}}<p class="notice" role="status">Withings was connected before heart data was asked for. Use Reconnect Withings to also import your daily heart rate, sleep and the heart rate through the day.</p>{{end}}
-  {{if .AutoPaused}}<p class="notice" role="status">{{.AutoPaused}} They start again when you disconnect and connect Withings again, or when an administrator resumes them.</p>{{end}}
-  <div class="form-actions">
-    <form method="post" action="/u/{{$.User.ID}}/integrations/withings/disconnect" class="start"><button type="submit" class="danger">Disconnect Withings</button></form>
-    <a class="button secondary" href="/u/{{$.User.ID}}/integrations/withings/connect">Reconnect Withings</a>
-    <form method="post" action="/u/{{$.User.ID}}/import/withings"><button type="submit">Import last 2 days</button></form>
-    <form method="post" action="/u/{{$.User.ID}}/import/withings"><input type="hidden" name="all" value="1"><button type="submit" class="secondary">Sync all history</button></form>
-  </div>
-  <div class="section">
-    <h3>Daily sync</h3>
-    {{if .AutoAllowed}}
-    <p class="help">Fetches your last two days from Withings once a day, so new weigh-ins show up without clicking. It is {{if .AutoOn}}<strong>on</strong>{{else}}<strong>off</strong>{{end}}.</p>
-    <form method="post" action="/u/{{$.User.ID}}/withings/auto"><input type="hidden" name="enabled" value="{{if .AutoOn}}0{{else}}1{{end}}"><button type="submit" class="secondary">{{if .AutoOn}}Switch off daily sync{{else}}Switch on daily sync{{end}}</button></form>
-    {{else}}<p class="help">The daily sync is not enabled for your account. An administrator can allow it.</p>{{end}}
-  </div>
-  {{else if .Configured}}
-  <p class="help">Link your Withings account to import your scale measurements instead of typing them in. You will be sent to Withings to grant access.</p>
-  <div class="form-actions"><a class="button" href="/u/{{$.User.ID}}/integrations/withings/connect">Connect Withings</a></div>
-  {{else}}
-  <p class="help">Withings import is not set up on this server yet. An administrator needs to create a Withings application and add its credentials on the {{if $.User.IsAdmin}}<a href="/admin#withings">Admin page</a>{{else}}Admin page{{end}}.</p>
-  <div class="form-actions"><button type="button" disabled>Connect Withings</button></div>
-  {{end}}
-  {{if .VerboseAllowed}}
-  <div class="section">
-    <h3>Withings details {{help "withings-details"}}</h3>
-    <p class="help">Shows every value and the raw data of each measurement Withings sent, including the fields Withings does not document. They are {{if .VerboseOn}}<strong>on</strong>{{else}}<strong>off</strong>{{end}}.</p>
-    <div class="form-actions">
-      <form method="post" action="/u/{{$.User.ID}}/withings/verbose"><input type="hidden" name="enabled" value="{{if .VerboseOn}}0{{else}}1{{end}}"><button type="submit" class="secondary">{{if .VerboseOn}}Switch off Withings details{{else}}Switch on Withings details{{end}}</button></form>
-      {{if .VerboseOn}}<a class="button secondary" href="/u/{{$.User.ID}}/withings-details">Open Withings details</a>{{end}}
-    </div>
-  </div>
-  {{end}}
-</section>
-{{end}}
-{{with .StrengthLevel}}
-<section class="card" id="strengthlevel">
-  <div class="card-head">
-    <h2>Strength Level {{help "strengthlevel"}}</h2>
-    {{if .Saved}}<span class="status on">Login saved</span>{{else}}<span class="status">No login</span>{{end}}
-  </div>
-  {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
-  <p class="help">Your Strength Level e-mail and password are stored encrypted and used to add your weight and body fat to days that have none there. Only e-mail and password accounts work, not Google, Apple or Facebook sign-in.{{if .Saved}} Saved for <strong>{{.Email}}</strong>; the password is never shown.{{end}}</p>
-  {{if .AutoPaused}}<p class="notice" role="status">{{.AutoPaused}} They start again when you save your login again, or when an administrator resumes them.</p>{{end}}
-  <form method="post" action="/u/{{$.User.ID}}/strengthlevel/login" class="section">
-    <h3>Login</h3>
-    <div class="form-row">
-      <label>Strength Level e-mail <input type="email" name="email" maxlength="254" required autocomplete="off" value="{{.Email}}"></label>
-      <label>Password <input type="password" name="password" maxlength="200" required autocomplete="new-password"></label>
-    </div>
-    <div class="form-actions">
-      {{if .Saved}}<button type="submit" form="sl-remove" class="danger start">Remove login</button>{{end}}
-      <button type="submit">{{if .Saved}}Replace login{{else}}Save login{{end}}</button>
-    </div>
-  </form>
-  <div class="section">
-    <h3>Automatic send</h3>
-    {{if .PushAllowed}}
-    <p class="help">Whenever new scale data arrives (from Withings, the API or a manual entry), your last 7 days are sent to Strength Level, overwriting the days that exist there. It is {{if .PushOn}}<strong>on</strong>{{else}}<strong>off</strong>{{end}}.</p>
-    <form method="post" action="/u/{{$.User.ID}}/strengthlevel/push"><input type="hidden" name="enabled" value="{{if .PushOn}}0{{else}}1{{end}}"><button type="submit" class="secondary">{{if .PushOn}}Switch off automatic send{{else}}Switch on automatic send{{end}}</button></form>
-    {{else}}<p class="help">The automatic send is not enabled for your account. An administrator can allow it.</p>{{end}}
-  </div>
-  {{if .Saved}}
-  <form id="sl-remove" method="post" action="/u/{{$.User.ID}}/strengthlevel/login/delete"></form>
-  {{if .Bulk}}
-  <div class="section">
-    <h3>Sync</h3>
-    <p class="help">Sync sends the daily estimates of your weight and body fat, including interpolated days and days held after your last reading. Days missing on Strength Level are added. With the box ticked, days that exist there with other values are overwritten too; nothing is ever deleted. It runs in the background, one day at a time, so long periods take a while. You can also send a single day from the Estimates page.</p>
-    {{template "slstatus" .}}
-    <form method="post" action="/u/{{$.User.ID}}/strengthlevel/sync" class="stack">
-      <div class="form-row">
-        <label class="inline">Last <input type="number" name="days" value="90" min="1" max="3650" step="1" required class="narrow"> days</label>
-        <label class="check"><input type="checkbox" name="update" value="1"> Also update days that already exist</label>
-      </div>
-      <div class="form-actions"><button type="submit"{{if .Job}}{{if .Job.Running}} disabled{{end}}{{end}}>Sync in the background</button></div>
-    </form>
-  </div>
-  {{else}}
-  <p class="help">You can send single days from the Estimates page. An administrator can also allow syncing many days at once.</p>
-  {{end}}
-  {{end}}
-</section>
-{{end}}
+{{if .Withings}}<section class="card" id="withings">
+  <h2>Withings</h2>
+  <p><a href="/u/{{.User.ID}}/add#withings">Connect and import from Withings under Add data</a></p>
+</section>{{end}}
+{{if .StrengthLevel}}<section class="card" id="strengthlevel">
+  <h2>Strength Level</h2>
+  <p><a href="/u/{{.User.ID}}/add#strengthlevel">Send to Strength Level under Add data</a></p>
+</section>{{end}}
 <section class="card" id="password">
   <h2>Password</h2>
   <p><a href="/u/{{.User.ID}}/settings/security#password">Change your password under Security</a></p>
@@ -317,7 +234,3 @@
   </div>
 </section>
 {{end}}
-
-{{define "slstatus"}}<div id="sl-status"{{if .Job}}{{if .Job.Running}} hx-get="/u/{{.UserID}}/strengthlevel/status" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{{end}}{{end}}>
-    {{with .Job}}{{if .Running}}<progress value="{{.Done}}" max="{{if .Total}}{{.Total}}{{else}}1{{end}}"></progress>{{end}}<p class="notice" role="status">{{.Text}}</p>{{end}}
-  </div>{{end}}

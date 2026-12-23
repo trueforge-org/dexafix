@@ -19,6 +19,7 @@ type navTab struct {
 type navArea struct {
 	Label string
 	Tabs  []navTab // the first is where the area's own link goes, and everyone sees it
+	Add   bool     // drawn as the "+ Add data" button, "+ Add" in the phone's bar
 }
 
 var navAreas = []navArea{
@@ -32,6 +33,11 @@ var navAreas = []navArea{
 		{Key: "general", Label: "Wellbeing", Path: "general"},
 		{Key: "other", Label: "Other", Path: "other", Show: func(u models.User) bool { return u.WithingsVerbose }},
 	}},
+	{Label: "Add data", Add: true, Tabs: []navTab{
+		{Key: "add", Label: "Overview", Path: "add"},
+		{Key: "add-dexa", Label: "DEXA scan", Path: "add/dexa"},
+		{Key: "add-reading", Label: "Scale reading", Path: "add/reading"},
+	}},
 }
 
 // navLink is a link of the navigation. Current is its aria-current: "page" for the page shown,
@@ -39,6 +45,7 @@ var navAreas = []navArea{
 type navLink struct {
 	Label, Href, Current string
 	Apart                bool // in a side list: leads out of the section, set apart from the rest
+	Add                  bool // the "Add data" button of the bar
 }
 
 type subNav struct {
@@ -54,7 +61,7 @@ func (a navArea) holds(tab string) bool {
 func (d pageData) Nav() []navLink {
 	var out []navLink
 	for _, a := range navAreas {
-		l := navLink{Label: a.Label, Href: userPath(d.User.ID, a.Tabs[0].Path)}
+		l := navLink{Label: a.Label, Href: userPath(d.User.ID, a.Tabs[0].Path), Add: a.Add}
 		switch {
 		case d.Tab == a.Tabs[0].Key:
 			l.Current = "page"
