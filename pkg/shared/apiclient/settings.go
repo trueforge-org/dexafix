@@ -186,3 +186,14 @@ func (c *Client) SaveHiddenColumns(ctx context.Context, userID int64, hidden []s
 		Hidden []string `json:"hidden"`
 	}{hidden}, nil)
 }
+
+// Units are a user's choice of units; empty means the default (kg and cm).
+type Units struct {
+	Weight string `json:"weight"`
+	Height string `json:"height"`
+}
+
+// SaveUnits stores the units the user reads and types in.
+func (c *Client) SaveUnits(ctx context.Context, userID int64, in Units) error {
+	return c.Post(ctx, userPath(userID, "/units"), in, nil)
+}

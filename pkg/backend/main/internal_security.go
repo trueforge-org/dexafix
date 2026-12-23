@@ -117,7 +117,9 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 	if raw := strings.TrimSpace(in.HeightCm); raw != "" {
 		v, err := strconv.ParseFloat(strings.ReplaceAll(raw, ",", "."), 64)
 		if err != nil || !(v >= minHeightCm && v <= maxHeightCm) { // written so that NaN fails too
-			invalid("Height must be between 50 and 280 cm.")
+			internalJSON(w, http.StatusUnprocessableEntity, apiclient.Error{Status: http.StatusUnprocessableEntity, Code: apiclient.CodeInvalid,
+				Message: "Height must be between 50 and 280 cm.", MessageID: apiclient.MessageHeightRange,
+				Args: []string{strconv.Itoa(minHeightCm), strconv.Itoa(maxHeightCm)}})
 			return
 		}
 		height = &v

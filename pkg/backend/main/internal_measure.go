@@ -58,7 +58,7 @@ func (s *Backend) internalDexaCreate(w http.ResponseWriter, r *http.Request, u m
 		err = checkScanTime(&sc, u.Location())
 	}
 	if err != nil {
-		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, err.Error())
+		internalRefuse(w, err)
 		return
 	}
 	if err := s.body.CreateScan(r.Context(), u, &sc); err != nil {
@@ -105,7 +105,7 @@ func (s *Backend) internalScaleCreate(w http.ResponseWriter, r *http.Request, u 
 	}
 	rd.ID, rd.UserID, rd.Source, rd.ExternalID = 0, u.ID, models.SourceManual, nil
 	if err := validScaleReading(&rd); err != nil {
-		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, err.Error())
+		internalRefuse(w, err)
 		return
 	}
 	if _, err := s.body.UpsertReadings(r.Context(), u, []models.ScaleReading{rd}); err != nil {

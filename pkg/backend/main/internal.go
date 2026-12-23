@@ -154,6 +154,17 @@ func internalFail(w http.ResponseWriter, status int, code, message string) {
 	internalJSON(w, status, apiclient.Error{Status: status, Code: code, Message: message})
 }
 
+// internalRefuse answers a value that failed validation, naming its limits when it has them.
+func internalRefuse(w http.ResponseWriter, err error) {
+	e := apiclient.Error{Status: http.StatusBadRequest, Code: apiclient.CodeInvalid, Message: err.Error()}
+	var out *rangeError
+	if errors.As(err, &out) {
+		e.MessageID = apiclient.MessageValueRange
+		e.Args = []string{out.name, strconv.FormatFloat(out.lo, 'g', -1, 64), strconv.FormatFloat(out.hi, 'g', -1, 64)}
+	}
+	internalJSON(w, e.Status, e)
+}
+
 // usernameRule and usernameTaken are the messages for a username that is refused.
 const (
 	usernameRule  = "Please choose a username of 2-32 letters, digits, '.', '_' or '-'."

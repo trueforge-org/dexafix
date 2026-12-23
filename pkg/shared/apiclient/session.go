@@ -19,6 +19,8 @@ type SessionUser struct {
 	ChartFields       []string `json:"chart_fields"`
 	HideSDChart       bool     `json:"hide_sd_chart"`
 	HideSDTiles       bool     `json:"hide_sd_tiles"`
+	WeightUnit        string   `json:"weight_unit"`
+	HeightUnit        string   `json:"height_unit"`
 	StrengthLevelAuto bool     `json:"strength_level_auto"`
 	StrengthLevelBulk bool     `json:"strength_level_bulk"`
 	DataVersion       int64    `json:"data_version"`
@@ -31,6 +33,7 @@ type SessionUser struct {
 func NewSessionUser(u models.User) SessionUser {
 	return SessionUser{User: u, HiddenColumns: u.HiddenColumns, ChartFields: u.ChartFields, StrengthLevelAuto: u.StrengthLevelAuto,
 		HideSDChart: u.HideSDChart, HideSDTiles: u.HideSDTiles, StrengthLevelBulk: u.StrengthLevelBulk, DataVersion: u.DataVersion,
+		WeightUnit: u.WeightUnit, HeightUnit: u.HeightUnit,
 		WithingsDetails: u.WithingsVerboseAllowed && u.WithingsVerbose}
 }
 
@@ -40,6 +43,7 @@ func (s SessionUser) Model() models.User {
 	u.HiddenColumns, u.ChartFields, u.StrengthLevelAuto, u.StrengthLevelBulk, u.DataVersion =
 		s.HiddenColumns, s.ChartFields, s.StrengthLevelAuto, s.StrengthLevelBulk, s.DataVersion
 	u.HideSDChart, u.HideSDTiles = s.HideSDChart, s.HideSDTiles
+	u.WeightUnit, u.HeightUnit = s.WeightUnit, s.HeightUnit
 	u.WithingsVerboseAllowed, u.WithingsVerbose = s.WithingsDetails, s.WithingsDetails
 	return u
 }

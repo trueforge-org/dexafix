@@ -45,6 +45,10 @@ type Error struct {
 	Status  int    `json:"status"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// MessageID and Args name a message that states a limit, so that the pages can say it in the
+	// person's units. Message stays in English and in kg and cm.
+	MessageID string   `json:"message_id,omitempty"`
+	Args      []string `json:"args,omitempty"`
 }
 
 func (e *Error) Error() string {
@@ -53,6 +57,14 @@ func (e *Error) Error() string {
 	}
 	return fmt.Sprintf("backend answered %d", e.Status)
 }
+
+// Values of Error.MessageID, with their Args.
+const (
+	// MessageHeightRange: the lowest and highest height in cm.
+	MessageHeightRange = "height.range"
+	// MessageValueRange: the key of the value, its lowest and its highest, in the stored unit.
+	MessageValueRange = "value.range"
+)
 
 // Codes in Error.Code.
 const (
