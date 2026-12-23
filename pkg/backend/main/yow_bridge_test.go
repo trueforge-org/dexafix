@@ -165,18 +165,20 @@ func (r *bridgeRig) wait(what string, ok func() bool) {
 	}
 }
 
-// post sends a JSON call of the page to the web process.
+// post sends a call of the administrator's older page to the api, as the web process did: these
+// routes stay until no web process calls them.
 func (r *bridgeRig) post(n bridgeNode, path, body string) (int, map[string]any) {
 	r.t.Helper()
 	method := "POST"
 	if body == "" {
 		method = "GET"
 	}
-	req, err := http.NewRequest(method, n.web.URL+"/admin/scales/bridge/"+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, n.api.URL+bridgeAdminPrefix+"/"+path, strings.NewReader(body))
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: bridgeSession})
+	req.Header.Set(apiclient.HeaderService, bridgeSecret)
+	req.Header.Set(apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := noRedirectClient().Do(req)
 	if err != nil {
@@ -186,6 +188,9 @@ func (r *bridgeRig) post(n bridgeNode, path, body string) (int, map[string]any) 
 	raw, _ := io.ReadAll(resp.Body)
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
+	if msg, ok := out["message"]; ok && resp.StatusCode >= 400 {
+		out["error"] = msg
+	}
 	return resp.StatusCode, out
 }
 

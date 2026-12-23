@@ -10,9 +10,10 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// Admin -> Scale setup: the wizard that sets a scale up through the bridge on the administrator's
-// computer. The page is filled in by static/device-setup.js, which talks to the routes of
-// handlers_yow_bridge.go; this handler only draws it and suggests the server the scale should use.
+// The scale setup wizard, which sets a scale up through the bridge on a person's computer: Admin ->
+// Scale setup for administrators, with a household to choose, and the page of a household for its
+// owners. The page is filled in by static/device-setup.js, which talks to the routes of
+// handlers_yow_bridge.go; these handlers only draw it and suggest the server the scale should use.
 
 type scaleSetupView struct {
 	Available bool // false when this server has no YOW support
@@ -21,11 +22,21 @@ type scaleSetupView struct {
 	Host      string // the suggestion for the scale's server
 	Transport string // "http" or "https"
 	TimeZone  string
+
+	// Admin is the wizard of an administrator: it may upload an image, flash an unknown one and
+	// choose the server and the household. An owner's has the household of the page.
+	Admin         bool
+	Households    []apiclient.AdminHousehold // the choice of an administrator
+	HouseholdID   int64
+	HouseholdName string
+	Back          string // the page the wizard was opened from
+	Verify        string // where the two-step code is entered
 }
 
 // scaleSetup takes the suggestions from the YOW settings: the public origin, or else the YOW host.
 func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
-	v := &scaleSetupView{Available: y.Available, Enabled: y.Enabled, Origin: y.PublicOrigin, Transport: "https", TimeZone: zone}
+	v := &scaleSetupView{Available: y.Available, Enabled: y.Enabled, Origin: y.PublicOrigin, Transport: "https", TimeZone: zone,
+		Admin: true, Back: "/admin/scales", Verify: "/admin/verify"}
 	if o, err := url.Parse(y.PublicOrigin); err == nil && o.Host != "" {
 		v.Host, v.Transport = o.Hostname(), o.Scheme
 		return v
@@ -44,5 +55,14 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "scale-setup", User: &u, ScaleSetup: scaleSetup(page.YOW, u.Timezone)})
+	v := scaleSetup(page.YOW, u.Timezone)
+	if v.Available {
+		households, err := s.api.AdminHouseholds(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		v.Households = households.Households
+	}
+	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "scale-setup", User: &u, ScaleSetup: v})
 }

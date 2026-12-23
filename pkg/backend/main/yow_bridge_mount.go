@@ -405,7 +405,8 @@ func (s *Backend) yowServePanel(w http.ResponseWriter, r *http.Request, u models
 // yowBridgeState is the pairing of a person as the pages see it.
 func (s *Backend) yowBridgeState(ctx context.Context, userID int64) (apiclient.YOWBridgeStatus, error) {
 	st, err := s.yow.bridge.Status(ctx, userID)
-	return apiclient.YOWBridgeStatus{Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
+	y := s.cfg().yow
+	return apiclient.YOWBridgeStatus{Enabled: y.enabled, Origin: y.origin, Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
 		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt)}, err
 }
 

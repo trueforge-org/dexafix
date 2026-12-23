@@ -14,8 +14,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
 )
 
-// The setup bridge of the YOW scales, as the page of Admin -> Scales uses it: JSON calls, and one
-// WebSocket that is proxied to the backend. The backend checks and decides everything.
+// The setup bridge of the YOW scales, as the setup wizard uses it: JSON calls, and one WebSocket
+// that is proxied to the backend. The backend checks and decides everything.
 
 // The paths of the panels' sockets: that of the administrator's page, and the one of the owners of a
 // household (and administrators).
@@ -32,10 +32,21 @@ const maxBridgeBody = 72 << 10
 func (s *Frontend) SetSocketHandler(h http.Handler) { s.socketHandler = h }
 
 func (s *Frontend) yowBridgeRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /admin/scales/bridge/invitations", s.admin(s.adminBridgeInvite))
-	mux.HandleFunc("POST /admin/scales/bridge/commands", s.admin(s.adminBridgeCommand))
-	mux.HandleFunc("POST /admin/scales/bridge/revoke", s.admin(s.adminBridgeRevoke))
-	mux.HandleFunc("GET /admin/scales/bridge/status", s.admin(s.adminBridgeStatus))
+	mux.HandleFunc("POST /bridge/invitations", s.signedIn(s.bridgeInvite))
+	mux.HandleFunc("POST /bridge/commands", s.signedIn(s.bridgeCommand))
+	mux.HandleFunc("POST /bridge/revoke", s.signedIn(s.bridgeRevoke))
+	mux.HandleFunc("GET /bridge/status", s.signedIn(s.bridgeStatus))
+}
+
+// signedIn sends a visitor who is not signed in to the start page. Who may do what is the backend's.
+func (s *Frontend) signedIn(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if currentUser(r) == nil {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		h(w, r)
+	}
 }
 
 // bridgeSocket is the chain of the administrator's panel socket.
@@ -48,13 +59,9 @@ func (s *Frontend) bridgeSocket() http.Handler {
 // ownerBridgeSocket is the chain of the panel socket of a household owner. The backend decides who
 // may open it.
 func (s *Frontend) ownerBridgeSocket() http.Handler {
-	return s.socketChain(func(w http.ResponseWriter, r *http.Request) {
-		if currentUser(r) == nil {
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-			return
-		}
+	return s.socketChain(s.signedIn(func(w http.ResponseWriter, r *http.Request) {
 		s.api.BridgeSocket(s.socketHandler).ServeHTTP(w, r)
-	})
+	}))
 }
 
 // socketChain is what comes before a panel socket. It skips the request limits, the compression and
@@ -110,14 +117,14 @@ func bridgeBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	return raw, true
 }
 
-func (s *Frontend) adminBridgeInvite(w http.ResponseWriter, r *http.Request, _ models.User) {
+func (s *Frontend) bridgeInvite(w http.ResponseWriter, r *http.Request) {
 	raw, ok := bridgeBody(w, r)
 	if !ok {
 		return
 	}
-	var f apiclient.YOWBridgeInviteForm
+	var f apiclient.BridgeInviteForm
 	_ = json.Unmarshal(raw, &f) // anything else has no password, which the backend refuses
-	inv, err := s.api.AdminYOWBridgeInvite(r.Context(), f)
+	inv, err := s.api.BridgeInvite(r.Context(), f)
 	if err != nil {
 		bridgeError(w, err)
 		return
@@ -125,12 +132,12 @@ func (s *Frontend) adminBridgeInvite(w http.ResponseWriter, r *http.Request, _ m
 	writeJSON(w, http.StatusOK, inv)
 }
 
-func (s *Frontend) adminBridgeCommand(w http.ResponseWriter, r *http.Request, _ models.User) {
+func (s *Frontend) bridgeCommand(w http.ResponseWriter, r *http.Request) {
 	raw, ok := bridgeBody(w, r)
 	if !ok {
 		return
 	}
-	res, err := s.api.AdminYOWBridgeCommand(r.Context(), raw)
+	res, err := s.api.BridgeCommand(r.Context(), raw)
 	if err != nil {
 		bridgeError(w, err)
 		return
@@ -138,22 +145,17 @@ func (s *Frontend) adminBridgeCommand(w http.ResponseWriter, r *http.Request, _ 
 	writeJSON(w, http.StatusAccepted, res)
 }
 
-func (s *Frontend) adminBridgeRevoke(w http.ResponseWriter, r *http.Request, _ models.User) {
-	raw, ok := bridgeBody(w, r)
-	if !ok {
-		return
-	}
-	var f apiclient.YOWBridgeRevokeForm
-	_ = json.Unmarshal(raw, &f) // an empty id is not found
-	if err := s.api.AdminYOWBridgeRevoke(r.Context(), f); err != nil {
+// bridgeRevoke ends one's own pairing: the request names nothing.
+func (s *Frontend) bridgeRevoke(w http.ResponseWriter, r *http.Request) {
+	if err := s.api.BridgeRevoke(r.Context()); err != nil {
 		bridgeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"revoked": true})
 }
 
-func (s *Frontend) adminBridgeStatus(w http.ResponseWriter, r *http.Request, _ models.User) {
-	st, err := s.api.AdminYOWBridgeStatus(r.Context())
+func (s *Frontend) bridgeStatus(w http.ResponseWriter, r *http.Request) {
+	st, err := s.api.BridgeStatus(r.Context())
 	if err != nil {
 		bridgeError(w, err)
 		return

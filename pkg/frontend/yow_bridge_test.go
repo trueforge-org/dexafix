@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
@@ -19,19 +18,19 @@ func TestTheBridgeCallsAnswerInJSONWhenTheyFail(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Frontend{api: api}
-	for name, h := range map[string]func(http.ResponseWriter, *http.Request, models.User){
-		"invite": s.adminBridgeInvite, "command": s.adminBridgeCommand, "revoke": s.adminBridgeRevoke, "status": s.adminBridgeStatus,
+	for name, h := range map[string]http.HandlerFunc{
+		"invite": s.bridgeInvite, "command": s.bridgeCommand, "revoke": s.bridgeRevoke, "status": s.bridgeStatus,
 	} {
 		w := httptest.NewRecorder()
-		h(w, httptest.NewRequest("POST", "/", strings.NewReader("{}")), models.User{})
+		h(w, httptest.NewRequest("POST", "/", strings.NewReader("{}")))
 		if w.Code != 503 || !strings.Contains(w.Body.String(), `"code":"unavailable"`) {
 			t.Error(name, w.Code, w.Body.String())
 		}
-		if name == "status" {
+		if name == "status" || name == "revoke" { // no body to read
 			continue
 		}
 		w = httptest.NewRecorder()
-		h(w, httptest.NewRequest("POST", "/", strings.NewReader("{")), models.User{})
+		h(w, httptest.NewRequest("POST", "/", strings.NewReader("{")))
 		if w.Code != 400 {
 			t.Error(name, w.Code)
 		}

@@ -10,7 +10,7 @@ import (
 )
 
 // The setup bridge of the YOW scales. Each person pairs their own: an owner of a household, or an
-// administrator. The Admin calls under /admin/yow/bridge are those of Admin -> Scales.
+// administrator.
 
 const (
 	yowBridge   = "/admin/yow/bridge"
@@ -67,6 +67,10 @@ type YOWBridgeStatus struct {
 	Run         string `json:"run,omitempty"`
 	LastPing    int64  `json:"lastPing,omitempty"`
 	ExpiresAt   int64  `json:"expiresAt,omitempty"`
+	// Enabled and Origin are the YOW settings the set-up needs: whether scales are accepted, and the
+	// public origin a bridge and a scale connect to.
+	Enabled bool   `json:"enabled"`
+	Origin  string `json:"origin,omitempty"`
 }
 
 // YOWBridgeRevokeForm names the pairing to end.
@@ -79,33 +83,6 @@ type YOWCommandResult struct {
 	Accepted    bool   `json:"accepted"`
 	ID          string `json:"id"`
 	OperationID string `json:"operationId"`
-}
-
-// AdminYOWBridgeInvite makes a pairing invitation.
-func (c *Client) AdminYOWBridgeInvite(ctx context.Context, f YOWBridgeInviteForm) (YOWInvitation, error) {
-	var out YOWInvitation
-	err := c.Post(ctx, yowBridge+"/invitations", f, &out)
-	return out, err
-}
-
-// AdminYOWBridgeCommand sends a command: the envelope as the browser made it, with "current" (the
-// password) for the commands that need it.
-func (c *Client) AdminYOWBridgeCommand(ctx context.Context, command json.RawMessage) (YOWCommandResult, error) {
-	var out YOWCommandResult
-	err := c.Post(ctx, yowBridge+"/commands", command, &out)
-	return out, err
-}
-
-// AdminYOWBridgeStatus returns the state of the pairing.
-func (c *Client) AdminYOWBridgeStatus(ctx context.Context) (YOWBridgeStatus, error) {
-	var out YOWBridgeStatus
-	err := c.Get(ctx, yowBridge+"/status", &out)
-	return out, err
-}
-
-// AdminYOWBridgeRevoke ends the pairing.
-func (c *Client) AdminYOWBridgeRevoke(ctx context.Context, f YOWBridgeRevokeForm) error {
-	return c.Post(ctx, yowBridge+"/revoke", f, nil)
 }
 
 // BridgeInvite makes a pairing invitation of one's own bridge (with step-up).

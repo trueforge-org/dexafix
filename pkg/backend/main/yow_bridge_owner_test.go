@@ -1092,3 +1092,71 @@ func TestTellingTheOwnersSurvivesAFailingStore(t *testing.T) {
 	f.set("AddAuditEventCapped", 1)
 	b.yowTellOfCommand(req, ann.u, cmd) // told when in doubt
 }
+
+// web makes a call of the set-up wizard, through the web process of n.
+func (p *bridgePerson) web(n bridgeNode, method, path, body string) (int, map[string]any) {
+	t := p.r.t
+	t.Helper()
+	req, err := http.NewRequest(method, n.web.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header = p.header(n)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := noRedirectClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return resp.StatusCode, out
+}
+
+// An owner sets a scale up with nothing but the routes of the wizard's page.
+func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ann := r.person("ann", true)
+	home := r.household("Home", ann)
+	n := r.bridgeNode
+	sim, _ := r.bridge()
+	sim.SetFirmware(103) // flashed before
+	p := ann.panel(n)
+	p.send = func(body string) (int, map[string]any) { return ann.web(n, "POST", "/bridge/commands", body) }
+
+	code, inv := ann.web(n, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(home.ID, 10)+`,"current":"`+testPassword+`"}`)
+	if code != 200 {
+		t.Fatalf("invitation: %d %v", code, inv)
+	}
+	inv["server"] = "http://" + n.gw
+	raw, _ := json.Marshal(inv)
+	if err := sim.Pair(context.Background(), raw); err != nil {
+		t.Fatal(err)
+	}
+	r.serve(sim)
+	p.connected()
+	if code, st := ann.web(n, "GET", "/bridge/status", ""); code != 200 || st["helperId"] != sim.HelperID ||
+		st["householdId"] != float64(home.ID) || st["origin"] != ownerOrigin || st["enabled"] != true {
+		t.Fatalf("status: %d %v", code, st)
+	}
+	found := p.run("device.scan.start", map[string]any{"model": "WBS06"})["result"].(map[string]any)["candidates"].([]any)
+	p.device = found[0].(map[string]any)["deviceId"].(string)
+	p.gen = p.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
+	p.run("device.probe", nil)
+	enrol := map[string]any{"approved": true, "label": "Bathroom"}
+	if _, code, out := p.command("device.enroll", enrol, nil); code != 422 {
+		t.Fatalf("without the password: %d %v", code, out)
+	}
+	if m := p.run("device.enroll", enrol, withPassword); m["kind"] != "result" {
+		t.Fatalf("%v", m)
+	}
+	if scales, err := r.reg.ListScales(context.Background()); err != nil || len(scales) != 1 {
+		t.Fatalf("%+v %v", scales, err)
+	} else if dev, err := r.st.GetSharedDevice(context.Background(), scales[0].DeviceID); err != nil || dev.HouseholdID != home.ID {
+		t.Fatalf("%+v %v", dev, err)
+	}
+	if code, out := ann.web(n, "POST", "/bridge/revoke", `{}`); code != 200 {
+		t.Fatalf("revoke: %d %v", code, out)
+	}
+}

@@ -11,6 +11,8 @@ func TestTheHouseholdPagesAreInTheMenuAndKeptFromStrangers(t *testing.T) {
 	fs := newFaultStack(t)
 	contains(t, fs.get("/u/1/settings").body, `href="/u/1/households"`)
 	contains(t, fs.get("/admin").body, `href="/admin/households"`, `href="/admin/firmware"`)
+	// The set-up page is for a household one owns.
+	fs.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/1")
 	for _, p := range []string{"/u/1/households", "/u/1/households/1/setup", "/admin/households", "/admin/firmware"} {
 		if res := fs.get(p); res.code != http.StatusOK {
 			t.Errorf("%s: %d %s", p, res.code, res.body)

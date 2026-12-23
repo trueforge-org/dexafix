@@ -364,6 +364,11 @@
               "level": 3
             },
             {
+              "id": "yow-owner-setup",
+              "title": "Set up a scale",
+              "level": 2
+            },
+            {
               "id": "yow-readings",
               "title": "Where your readings show up",
               "level": 2
@@ -2711,6 +2716,7 @@
     "yow-models": "admin/yow-scales",
     "yow-move": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
+    "yow-owner-setup": "user/yow-scales",
     "yow-privacy": "user/yow-scales",
     "yow-readings": "user/yow-scales",
     "yow-received": "user/yow-scales",

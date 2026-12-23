@@ -1,6 +1,6 @@
 # Shared scales that run YOW firmware {#yow-scales-user}
 
-A scale that runs [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. Your administrator sets the scale up (see [Scales that run YOW firmware](../admin/12-yow-scales.md)); you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.
+A scale that runs [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. An owner of the household, or your administrator, [sets the scale up](#yow-owner-setup); to use it you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.
 
 Both pages are under your name in the header: **Households** for the members and the scales, and **Scales** for your slots, weigh-ins and notices.
 
@@ -59,7 +59,7 @@ The last owner cannot leave while other members remain. Make someone else an own
 
 ### The household's scales
 
-On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for setting one up.
+On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for [setting one up](#yow-owner-setup).
 
 The name of a scale you own, on your Scales page, opens its page, also reached by **Slots and readings** on the household's page. There an owner can:
 
@@ -77,6 +77,28 @@ An owner cannot see other readings, DEXA scans, estimates or other households.
 3. Choose **Move checked readings**.
 
 At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows **Moved from** and a **Move back** button, which needs the password too. With two-step verification on, moving also asks for a code; enter it and move the readings again.
+
+## Set up a scale {#yow-owner-setup}
+
+An owner can set up a scale for their household: **Add a scale** on the household's page. The page drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. [Install it as YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge). Your administrator must have turned YOW scales on.
+
+**Not tried against a real scale or YOW's bridge yet.** Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+
+The steps, in the order of the page:
+
+1. **Pair the bridge.** Enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. To set up a scale of another household, make a new invitation on that household's page. A pairing lasts 7 days; **End the pairing** ends it at once.
+2. **Find and connect** the scale. Put it in setup mode, choose its kind, **Scan**, then **Connect**.
+3. **Check the scale.** The page shows its model, address and firmware.
+4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH`, enter your password and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done.
+5. **Server.** The address is the public address of your DexaFix server; you cannot change it. This needs your password.
+6. **Wi-Fi.** A 2.4 GHz WPA2 network. Its password goes through the server to the bridge and is not kept.
+7. **Clock.** Give the time zone.
+8. **Add the scale.** Label, time zone and your password. The scale joins this household.
+9. **Finish.** **Complete setup**, then **Disconnect**.
+
+The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, you cannot set them up: ask your administrator. An administrator is also the one to install an image of their own or one DexaFix does not know.
+
+With two-step verification on, the page asks for a code when a step needs one. Enter it, then do the step again. The other owners of the household are told when you pair a bridge, install firmware or set the server.
 
 ## Where your readings show up {#yow-readings}
 

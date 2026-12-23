@@ -1,21 +1,27 @@
 {{define "content"}}
-<div class="page-head"><h1>Scale setup {{help "yow-setup"}}</h1></div>
-<p><a href="/admin/scales">&larr; Scales</a></p>
 {{with .ScaleSetup}}
+<div class="page-head"><h1>Scale setup {{if .Admin}}{{help "yow-setup"}}{{else}}{{help "yow-owner-setup"}}{{end}}</h1></div>
+<p><a href="{{.Back}}">&larr; {{if .Admin}}Scales{{else}}{{.HouseholdName}}{{end}}</a></p>
 {{if not .Available}}
 <section class="card">
   <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
 </section>
 {{else}}
-{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">Turn YOW scales on and set the public origin on the <a href="/admin#yow-settings">Admin page</a> first: the bridge and the scale connect to it.</p>{{end}}
+{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}Turn YOW scales on and set the public origin on the <a href="/admin#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}</p>{{end}}
+{{if and (not .Admin) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
-<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}">
+<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}">
 
 <section class="card" aria-labelledby="h-pair">
   <div class="card-head"><h2 id="h-pair">1. Pair the bridge</h2><span id="bridge-status" class="badge" role="status">Connecting to the server</span></div>
   <p class="help">The bridge is a small program of the YourOwnWeigh project that runs on a computer with Bluetooth near the scale. <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge" target="_blank" rel="noopener">How to install the bridge</a>. Make an invitation and paste it into the bridge. It is valid for 10 minutes and works once.</p>
   <p id="bridge-detail" class="help"></p>
+  <p id="bridge-household" class="notice" role="alert" hidden></p>
   <form id="invite-form" method="post" class="stack">
+    {{if .Admin}}<label>Household for the scales <select id="invite-household">
+      <option value="0">No household</option>
+      {{range .Households}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+    </select></label>{{end}}
     <label>Your password <input type="password" id="invite-password" autocomplete="current-password"></label>
     <div class="form-actions">
       <button type="button" id="revoke" class="danger start" hidden>End the pairing</button>
@@ -62,9 +68,14 @@
   <div class="card-head"><h2 id="h-firmware">4. Firmware</h2><span id="done-firmware" class="badge"></span></div>
   <p class="help">Skip this step when the scale already runs YOW firmware. Flashing can make a scale unusable: keep it close, with good batteries, and do not interrupt it.</p>
   <div class="form-actions"><button type="button" id="generate">Generate firmware</button></div>
-  <label>Or use your own image <input type="file" id="image"></label>
+  <p class="help">The server may keep a copy of the image, or send the bridge the copy it has. Wait until that is done.</p>
   <p id="artifact" class="help digest" hidden></p>
-  <p id="artifact-warning" class="error" role="alert" hidden>This image does not match a known YOW release or stock firmware. Its application has not been verified and could leave the scale unable to start. Only continue if you trust the image and can recover the scale.</p>
+  <p id="artifact-warning" class="error" role="alert" hidden>This image does not match a known YOW release or stock firmware. Its application has not been verified and could leave the scale unable to start. {{if .Admin}}Only continue if you trust the image and can recover the scale.{{else}}Only an administrator can install it.{{end}}</p>
+  {{if .Admin}}<form id="upload-form" method="post" class="stack">
+    <label>Or use your own image <input type="file" id="image"></label>
+    <label>Your password <input type="password" id="image-password" autocomplete="current-password"></label>
+    <div class="form-actions"><button type="submit" id="upload" class="secondary">Send image</button></div>
+  </form>{{end}}
   <form id="flash-form" method="post" class="stack">
     <label><span id="flash-prompt">Type FLASH to confirm</span> <input type="text" id="flash-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <label>Your password <input type="password" id="flash-password" autocomplete="current-password"></label>
@@ -74,10 +85,11 @@
 
 <section class="card" aria-labelledby="h-server">
   <div class="card-head"><h2 id="h-server">5. Server</h2><span id="done-server" class="badge"></span></div>
-  <p class="help">Where the scale sends its readings. The name must be one the scale can reach on your network, without a scheme, port or path.</p>
+  <p class="help">{{if .Admin}}Where the scale sends its readings. The name must be one the scale can reach on your network, without a scheme, port or path.{{else}}Where the scale sends its readings: the public address of this server, which cannot be changed here.{{end}}</p>
+  <p id="server-warning" class="error" role="alert" hidden></p>
   <form id="server-form" method="post" class="stack">
-    <label>Host <input type="text" id="server-host" value="{{.Host}}" autocomplete="off" spellcheck="false" required></label>
-    <label>Connection <select id="server-transport">
+    <label>Host <input type="text" id="server-host" value="{{.Host}}" autocomplete="off" spellcheck="false" required{{if not .Admin}} readonly{{end}}></label>
+    <label>Connection <select id="server-transport"{{if not .Admin}} disabled{{end}}>
       <option value="https"{{if eq .Transport "https"}} selected{{end}}>HTTPS (port 443)</option>
       <option value="http"{{if eq .Transport "http"}} selected{{end}}>Plain HTTP (port 80)</option>
     </select></label>
@@ -117,7 +129,7 @@
 
 <section class="card" aria-labelledby="h-finish">
   <div class="card-head"><h2 id="h-finish">9. Finish</h2><span id="done-finish" class="badge"></span></div>
-  <p class="help">Completing setup lets the scale leave setup mode and sync over Wi-Fi. Then put people on it on the <a href="/admin/scales">Scales page</a>.</p>
+  <p class="help">Completing setup lets the scale leave setup mode and sync over Wi-Fi. {{if .Admin}}Then put people on it on the <a href="/admin/scales">Scales page</a>.{{else}}The scale is then listed on the <a href="{{.Back}}">page of your household</a>.{{end}}</p>
   <div class="form-actions">
     <button type="button" id="finish-disconnect" class="secondary start">Disconnect</button>
     <button type="button" id="complete">Complete setup</button>

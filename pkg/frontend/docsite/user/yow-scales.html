@@ -1,5 +1,5 @@
 <h1 id="yow-scales-user">Shared scales that run YOW firmware</h1>
-<p>A scale that runs <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. Your administrator sets the scale up (see <a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>); you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.</p>
+<p>A scale that runs <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. An owner of the household, or your administrator, <a href="#yow-owner-setup">sets the scale up</a>; to use it you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.</p>
 <p>Both pages are under your name in the header: <strong>Households</strong> for the members and the scales, and <strong>Scales</strong> for your slots, weigh-ins and notices.</p>
 <h2 id="households">Households</h2>
 <p>A <strong>household</strong> is a group of users who share scales. It has owners and members, and a scale belongs to at most one household. You can be in more than one. A household holds at most 8 people and 8 scales.</p>
@@ -38,7 +38,7 @@
 <p>Changing who is an owner, removing an owner, deleting the household and removing a scale need your password again (leave it empty if you sign in without one and signed in recently). With two-step verification on, they also ask for a code. Enter it, then make the change again.</p>
 <p>The last owner cannot leave while other members remain. Make someone else an owner first, or delete the household.</p>
 <h3 id="the-households-scales">The household's scales</h3>
-<p>On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. <strong>Add a scale</strong> leads to the page for setting one up.</p>
+<p>On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. <strong>Add a scale</strong> leads to the page for <a href="#yow-owner-setup">setting one up</a>.</p>
 <p>The name of a scale you own, on your Scales page, opens its page, also reached by <strong>Slots and readings</strong> on the household's page. There an owner can:</p>
 <ul>
 <li>see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;</li>
@@ -54,6 +54,23 @@
 <li>Choose <strong>Move checked readings</strong>.</li>
 </ol>
 <p>At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows <strong>Moved from</strong> and a <strong>Move back</strong> button, which needs the password too. With two-step verification on, moving also asks for a code; enter it and move the readings again.</p>
+<h2 id="yow-owner-setup">Set up a scale</h2>
+<p>An owner can set up a scale for their household: <strong>Add a scale</strong> on the household's page. The page drives YOW's <strong>bridge</strong>, a small program that runs on a computer with Bluetooth near the scale. <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge">Install it as YOW describes</a>. Your administrator must have turned YOW scales on.</p>
+<p><strong>Not tried against a real scale or YOW's bridge yet.</strong> Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read <a href="https://github.com/tomanthony/YourOwnWeigh">YOW's documentation</a> first, use fresh batteries and do not interrupt an update.</p>
+<p>The steps, in the order of the page:</p>
+<ol>
+<li><strong>Pair the bridge.</strong> Enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. To set up a scale of another household, make a new invitation on that household's page. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once.</li>
+<li><strong>Find and connect</strong> the scale. Put it in setup mode, choose its kind, <strong>Scan</strong>, then <strong>Connect</strong>.</li>
+<li><strong>Check the scale.</strong> The page shows its model, address and firmware.</li>
+<li><strong>Firmware.</strong> Skip this when the scale already runs YOW firmware. Choose <strong>Generate firmware</strong>, type <code>FLASH</code>, enter your password and choose <strong>Install firmware</strong>. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done.</li>
+<li><strong>Server.</strong> The address is the public address of your DexaFix server; you cannot change it. This needs your password.</li>
+<li><strong>Wi-Fi.</strong> A 2.4 GHz WPA2 network. Its password goes through the server to the bridge and is not kept.</li>
+<li><strong>Clock.</strong> Give the time zone.</li>
+<li><strong>Add the scale.</strong> Label, time zone and your password. The scale joins this household.</li>
+<li><strong>Finish.</strong> <strong>Complete setup</strong>, then <strong>Disconnect</strong>.</li>
+</ol>
+<p>The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, you cannot set them up: ask your administrator. An administrator is also the one to install an image of their own or one DexaFix does not know.</p>
+<p>With two-step verification on, the page asks for a code when a step needs one. Enter it, then do the step again. The other owners of the household are told when you pair a bridge, install firmware or set the server.</p>
 <h2 id="yow-readings">Where your readings show up</h2>
 <p>In your scale readings and measurements, with the source <code>YOW scale</code>, and in the estimates. The extra values a Body Smart records (impedance and phase) are stored but not used yet.</p>
 <h2 id="yow-privacy">Privacy</h2>

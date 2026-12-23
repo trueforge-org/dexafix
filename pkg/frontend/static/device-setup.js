@@ -1,4 +1,4 @@
-// The scale setup wizard (Admin, Scale setup): commands go to the bridge as JSON, its events come
+// The scale setup wizard (Admin, Scale setup, and the page of a household for its owners): commands go to the bridge as JSON, its events come
 // back on a WebSocket. No Bluetooth and no firmware logic lives here: the bridge's capabilities
 // decide what can be done. Everything the bridge says is put on the page as text, never as HTML.
 // The handling of commands and their timeouts, of a scan that is interrupted to connect and of a
@@ -10,7 +10,14 @@
   if (!root) { return; }
   var $ = function (id) { return document.getElementById(id); };
 
-  var base = "/admin/scales/bridge/";
+  var base = "/bridge/";
+  // An owner's page has no image upload and no choice of server or household; the server refuses
+  // what an owner may not do, whatever the page shows.
+  var admin = root.getAttribute("data-admin") === "true";
+  var household = Number(root.getAttribute("data-household")) || 0;
+  var originTransport = $("server-transport").value;
+  var HTTP_ONLY = { WBS02: true, WBS03: true };
+  var paired = null; // the household of the pairing, null while there is none
   var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
   var NAMES = { WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
 
@@ -49,6 +56,11 @@
       if (response.redirected) { throw new Error("Your sign-in expired. Reload this page."); }
       var result = null;
       try { result = await response.json(); } catch (e) { /* not JSON: an error page */ }
+      if (result && result.code === "step_up_required") {
+        // The two-step code has its own page; it leads back here.
+        location.assign(root.getAttribute("data-verify"));
+        throw new Error("Enter your two-step code, then try again.");
+      }
       if (!response.ok || result === null) {
         throw new Error((result && result.error) || "The request failed (" + response.status + ").");
       }
@@ -81,7 +93,7 @@
         var e = new Error("No final answer. Check the bridge's terminal.");
         e.unknown = true;
         entry.settle(e);
-      }, install ? 30 * 60 * 1000 : 180000);
+      }, install ? 30 * 60 * 1000 : name === "firmware.generate" ? 10 * 60 * 1000 : 180000); // the server may move the image too
       pending.set(id, entry);
       if (name !== "operation.cancel" && name !== "device.scan.stop") { running = entry; }
       update();
@@ -128,7 +140,16 @@
   function linked() { return snapshot.state === "connected" || snapshot.state === "identification_required"; }
   function needsClassic(d) { return !!d && d.model === "WBS06" && d.firmwareVersion === 551 && d.transport !== "classic"; }
   function unknownImage(a) { return a.classification !== "known_release" && a.classification !== "known_stock"; }
-  function phrase() { return artifact && unknownImage(artifact) ? "FLASH UNKNOWN" : "FLASH"; }
+  function phrase() { return admin && artifact && unknownImage(artifact) ? "FLASH UNKNOWN" : "FLASH"; }
+  // An owner installs a patched release only.
+  function mayInstall(a) { return admin || a.classification === "known_release"; }
+  // serverRefusal says why an owner cannot point this scale at this server, or "".
+  function serverRefusal(d) {
+    if (admin || !d) { return ""; }
+    var transports = (d.capabilities && d.capabilities.serverTransports) || [];
+    var fits = transports.length ? transports.indexOf(originTransport) >= 0 : !(HTTP_ONLY[d.model] && originTransport === "https");
+    return fits ? "" : "This scale cannot use " + originTransport.toUpperCase() + ", the address of this server, so an owner cannot set it up. Ask an administrator.";
+  }
 
   function update() {
     var d = device(), caps = (d && d.capabilities) || {}, supported = !!d && d.supported !== false;
@@ -145,17 +166,23 @@
     $("disconnect").disabled = $("finish-disconnect").disabled = !idle || !linked();
     $("probe").disabled = !idle || !linked();
     $("read-configuration").disabled = !idle || !supported || !(caps.serverRead || caps.wifiRead);
-    $("generate").disabled = $("image").disabled = !idle || !supported;
-    var ready = supported && !!artifact && artifact.model === d.model && !!caps.ota && !needsClassic(d) && !installUnknown;
+    $("generate").disabled = !idle || !supported;
+    if (admin) { $("image").disabled = $("upload").disabled = !idle || !supported; }
+    var ready = supported && !!artifact && artifact.model === d.model && !!caps.ota && !needsClassic(d) && !installUnknown && mayInstall(artifact);
     $("flash").disabled = !idle || !ready || $("flash-word").value !== phrase();
-    $("set-server").disabled = !idle || !supported || !caps.serverWrite;
+    var refusal = serverRefusal(d);
+    $("server-warning").textContent = refusal;
+    $("server-warning").hidden = !refusal;
+    $("set-server").disabled = !idle || !supported || !caps.serverWrite || !!refusal || !$("server-host").value;
     $("connect-wifi").disabled = !idle || !supported || !caps.wifiWrite;
     $("set-time").disabled = !idle || !supported || caps.setTime === false;
-    $("enroll").disabled = !idle || !supported || caps.enrollment === false;
+    // An owner's scales land in the household of the pairing, which must be that of the page.
+    var elsewhere = !admin && paired !== null && paired !== household;
+    $("enroll").disabled = !idle || !supported || caps.enrollment === false || elsewhere;
     $("complete").disabled = !idle || !supported || !caps.completeSetup;
 
     var transports = caps.serverTransports;
-    if (transports && transports.length) {
+    if (admin && transports && transports.length) {
       Array.from($("server-transport").options).forEach(function (o) { o.disabled = transports.indexOf(o.value) < 0; });
       if (transports.indexOf($("server-transport").value) < 0) { $("server-transport").value = transports[0]; }
     }
@@ -242,6 +269,20 @@
     }
   }
 
+  // stage shows how far a command is. The server's own transfers of a firmware image are named.
+  function stage(p) {
+    var share = p.bytesTotal ? (p.bytesDone || 0) / p.bytesTotal : null;
+    var percent = share === null ? "" : ", " + Math.round(share * 100) + "%";
+    if (p.stage === "Sending the stored image to the bridge") {
+      say("The server is sending its stored copy of the image to the bridge" + percent + ".");
+    } else if (p.stage === "Saving a copy") {
+      say("The image is made. The server is saving a copy of it" + percent + ".");
+    } else if (p.stage) {
+      say("Working: " + String(p.stage).replace(/_/g, " "));
+    }
+    bar(share);
+  }
+
   function receive(data) {
     if (data.kind === "ready") {
       clientId = data.clientId;
@@ -274,10 +315,8 @@
       list.push(data.candidate);
       snapshot.candidates = list;
       showCandidates();
-    } else if (data.kind === "progress" && data.name !== "firmware.install" && data.progress && running) {
-      var p = data.progress;
-      if (p.stage) { say("Working: " + String(p.stage).replace(/_/g, " ")); }
-      bar(p.bytesTotal ? p.bytesDone / p.bytesTotal : null);
+    } else if ((data.kind === "progress" || data.kind === "accepted") && data.name !== "firmware.install" && data.progress && running) {
+      stage(data.progress);
     }
     var entry = pending.get(data.id);
     if (entry && data.kind === "result") { entry.settle(null, data.result || {}); }
@@ -310,6 +349,8 @@
     try {
       var s = await request("status");
       helperId = s.helperId || "";
+      paired = helperId ? s.householdId || 0 : null;
+      showHousehold();
       var time = function (t) { return new Date(t * 1000).toLocaleString(); };
       $("bridge-detail").textContent = helperId ? "Paired. " + (s.lastPing ? "Last heard " + time(s.lastPing) + ". " : "") +
         (s.expiresAt ? "The pairing ends " + time(s.expiresAt) + "." : "") : "No bridge is paired.";
@@ -317,6 +358,20 @@
     } catch (error) {
       $("bridge-detail").textContent = error.message;
     }
+  }
+
+  // showHousehold says where the scales that are added with this pairing go.
+  function showHousehold() {
+    var note = $("bridge-household"), text = "";
+    if (paired !== null && admin) {
+      var option = $("invite-household").querySelector('option[value="' + paired + '"]');
+      text = paired ? "Scales added with this pairing go to " + (option ? option.textContent : "a household") + "." : "Scales added with this pairing go to no household.";
+      text += " Make a new invitation to change that.";
+    } else if (paired !== null && paired !== household) {
+      text = "The bridge is paired for another household. Make a new invitation to add scales to this one.";
+    }
+    note.textContent = text;
+    note.hidden = !text;
   }
 
   async function probe() {
@@ -366,7 +421,8 @@
   submit("invite-form", function () {
     var current = take("invite-password");
     action("Making an invitation.", async function () {
-      var invitation = await request("invitations", { current: current });
+      var invitation = await request("invitations", { household_id: admin ? Number($("invite-household").value) : household, current: current });
+      current = "";
       $("invitation-text").value = JSON.stringify(invitation);
       $("invitation").hidden = false;
       return "Paste the invitation into the bridge.";
@@ -381,10 +437,9 @@
     navigator.clipboard.writeText($("invitation-text").value).then(function () { say("The invitation is copied."); }, fallback);
   });
   $("revoke").addEventListener("click", function () {
-    var id = helperId;
     busy = false; // ending the pairing is always possible
     action("Ending the pairing.", async function () {
-      await request("revoke", { helperId: id });
+      await request("revoke", {});
       Array.from(pending.values()).forEach(function (entry) { entry.settle(new Error("The pairing was ended.")); });
       helperId = "";
       snapshot = {};
@@ -459,9 +514,9 @@
     });
   });
 
-  $("image").addEventListener("change", function () {
-    var file = $("image").files[0];
-    if (!file) { return; }
+  function upload() {
+    var file = $("image").files[0], current = take("image-password");
+    if (!file) { complain("Choose an image first."); return; }
     $("image").value = "";
     var model = device().model;
     action("Sending the image to the bridge.", async function () {
@@ -470,7 +525,8 @@
       if (!crypto.subtle) { throw new Error("Sending your own image needs DexaFix over HTTPS."); }
       var data = new Uint8Array(await file.arrayBuffer());
       var sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), function (x) { return x.toString(16).padStart(2, "0"); }).join("");
-      var begun = await command("artifact.begin", { model: model, size: data.length, sha256: sha, filename: file.name });
+      var begun = await command("artifact.begin", { model: model, size: data.length, sha256: sha, filename: file.name }, { current: current });
+      current = "";
       for (var offset = 0; offset < data.length; offset += CHUNK) {
         var chunk = data.subarray(offset, offset + CHUNK);
         await command("artifact.chunk", { transferId: begun.transferId, offset: offset, dataBase64: btoa(String.fromCharCode.apply(null, chunk)) });
@@ -479,8 +535,9 @@
       }
       showArtifact(await command("artifact.finish", { transferId: begun.transferId }));
       return "The bridge checked the image.";
-    });
-  });
+    }, { once: true });
+  }
+  if (admin) { submit("upload-form", upload); }
 
   $("flash-word").addEventListener("input", update);
   submit("flash-form", function () {
@@ -509,7 +566,7 @@
       mark("server", true);
       var self = /^(localhost|127\.)/.test(r.host) ? " This address points the scale at itself: use the name or address of the server on your network." : "";
       return "The scale stored " + r.transport + "://" + r.host + "." + self;
-    });
+    }, { once: true }); // no retry keeps the password
   });
 
   submit("wifi-form", function () {
@@ -541,7 +598,7 @@
       await command("device.enroll", { approved: true, label: label, timeZone: zone }, { current: current });
       mark("enroll", true);
       return "The scale is added to DexaFix.";
-    });
+    }, { once: true });
   });
 
   $("complete").addEventListener("click", function () {

@@ -122,20 +122,20 @@ result:          ok
 </tbody>
 </table></div>
 <h2 id="yow-setup">Setting up a scale with the bridge</h2>
-<p>The <strong>Scale setup</strong> page (Admin menu, <strong>Scale setup</strong>) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's <strong>bridge</strong>, a small program that runs on a computer with Bluetooth near the scale. <strong>Not tried against a real scale or YOW's bridge yet:</strong> the page was run in a browser against a simulated bridge only.</p>
+<p>Owners of a household set up their own scales from the household's page, with <a href="/docs/user/yow-scales#yow-owner-setup">fewer choices</a>. The <strong>Scale setup</strong> page (Admin menu, <strong>Scale setup</strong>) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's <strong>bridge</strong>, a small program that runs on a computer with Bluetooth near the scale. <strong>Not tried against a real scale or YOW's bridge yet:</strong> the page was run in a browser against a simulated bridge only.</p>
 <p>Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read <a href="https://github.com/tomanthony/YourOwnWeigh">YOW's documentation</a> first, use fresh batteries and do not interrupt an update.</p>
 <p>Before you start:</p>
 <ul>
-<li>A scale belongs to one <a href="#yow-households">household</a>. The wizard pairs a bridge for no household, so a scale added here starts unbound: <a href="#yow-bind">put it in a household</a> afterwards.</li>
+<li>A scale belongs to one <a href="#yow-households">household</a>. In the wizard you choose the household when you pair the bridge. A scale added with <strong>No household</strong> starts unbound: <a href="#yow-bind">put it in a household</a> afterwards.</li>
 <li>Turn <strong>On</strong> and set the <strong>Public origin</strong> on the <a href="#yow-settings">YOW scales card</a>. Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the YOW listener answers the bridge with 404. The bridge connects to that address, so it must reach the YOW listener (<code>https</code>, or <code>http</code> on the same computer only).</li>
 <li>Install the bridge as <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge">YOW describes</a>.</li>
 </ul>
 <p>Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, <strong>Cancel</strong> and, when the bridge says a failure can be retried, <strong>Try again</strong>.</p>
 <ol>
-<li><strong>Pair the bridge.</strong> Enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says <strong>Bridge connected</strong> when it worked. A new pairing ends your own earlier one and nobody else's. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once. You can make 10 invitations a day.</li>
+<li><strong>Pair the bridge.</strong> Choose the household the scales are for (or none), enter your password, choose <strong>Make invitation</strong>, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says <strong>Bridge connected</strong> when it worked. A new pairing ends your own earlier one and nobody else's. A pairing lasts 7 days; <strong>End the pairing</strong> ends it at once. You can make 10 invitations a day.</li>
 <li><strong>Find and connect.</strong> Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), <strong>Scan</strong>, then <strong>Connect</strong> on the scale in the list.</li>
 <li><strong>Check the scale.</strong> The page probes it and shows the model, address and firmware. <strong>Read configuration</strong> shows the server and Wi-Fi network the scale has, where its firmware can tell.</li>
-<li><strong>Firmware.</strong> <strong>Generate firmware</strong> lets the bridge build it, or choose your own image file (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose <strong>Install firmware</strong>.
+<li><strong>Firmware.</strong> <strong>Generate firmware</strong> lets the bridge build it, or choose your own image file, enter your password and choose <strong>Send image</strong> (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose <strong>Install firmware</strong>.
 <ul>
 <li><code>FLASH</code> is asked for an image the bridge knows: a YOW release or stock firmware.</li>
 <li><code>FLASH UNKNOWN</code> is asked for any other image. Its application has not been verified and could leave the scale unable to start.</li>
@@ -335,7 +335,7 @@ result:          ok
 </ul>
 <p>An owner who has set up a scale knows its secret or could read it from the scale. A removed owner still knows it and it cannot be changed: if you do not trust that person, remove the scale and set it up again.</p>
 <h2 id="yow-bind">Putting a scale in a household</h2>
-<p>An unbound scale (one added by pasting a record or by the admin wizard) has <strong>None</strong> in the Household column of <strong>Admin</strong>, then <strong>Scales</strong>. On its card, choose a household and <strong>Put in household</strong>. Every active member gets a slot, and the weigh-ins that nobody owned are deleted, because they were weighed before the household had the scale.</p>
+<p>An unbound scale (one added by pasting a record, or by the wizard with <strong>No household</strong>) has <strong>None</strong> in the Household column of <strong>Admin</strong>, then <strong>Scales</strong>. On its card, choose a household and <strong>Put in household</strong>. Every active member gets a slot, and the weigh-ins that nobody owned are deleted, because they were weighed before the household had the scale.</p>
 <p>A scale never changes household. To move one, remove it and add it again: it gets a new identity, so the new household cannot reach old readings.</p>
 <h2 id="yow-slots">Putting people on a scale</h2>
 <p>A scale knows people by a <strong>slot</strong>: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people. Members of the household get a slot by themselves, when there is room.</p>
