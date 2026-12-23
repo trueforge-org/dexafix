@@ -48,7 +48,7 @@ password sign-in is on.</p>
 <h2 id="linked-accounts">Sign-in providers and linked accounts</h2>
 <p>Administrators add external providers (OpenID Connect, Sign in with Apple, or
 plain OAuth 2.0; see <a href="/docs/admin/the-admin-page#providers">Sign-in providers</a>).
-Settings lists every configured provider with a <strong>Link</strong> or <strong>Unlink</strong> button.
+<strong>Settings → Security</strong> lists every configured provider with a <strong>Link</strong> or <strong>Unlink</strong> button.
 Unlinking asks for your current password (or a sign-in from the last 10 minutes
 when you have none). Linking sends you to the provider and back. The card is
 hidden when no provider is configured. Accounts are matched only by the
@@ -56,7 +56,7 @@ provider's account id, never by e-mail address.</p>
 <h2 id="access-tokens">Access tokens</h2>
 <ul>
 <li><strong>What:</strong> a personal token for scripts. It acts as you, on the JSON API only
-(not on the website).</li>
+(not on the website). Create them under <strong>Settings → Security</strong>.</li>
 <li><strong>Format:</strong> starts with <code>dxf_</code>. Send it as <code>Authorization: Bearer dxf_...</code>.</li>
 <li><strong>Fields:</strong> a name (up to 64 characters) and an expiry: 30 days, 90 days
 (default), 1 year, or never.</li>
@@ -117,14 +117,14 @@ Connect, Sign in with Apple and OAuth 2.0) do not ask for a second step, because
 the provider is trusted to apply its own. Enforce a second factor at the
 provider. Passkey sign-in does not ask for one either; see <a href="#passkeys-doc">Passkeys</a>.</p>
 <h3 id="turning-it-on">Turning it on</h3>
-<p>Only accounts that sign in with a password can turn it on. Under <strong>Settings →
+<p>Only accounts that sign in with a password can turn it on. Under <strong>Settings → Security →
 Two-step verification</strong>, confirm your current password and scan the QR code
 with an authenticator app. You can type the key in instead. Standard apps work:
 codes have 6 digits, change every 30 seconds and use SHA-1. Enter a code from
 the app to confirm.</p>
 <p>Ten recovery codes are then shown, once. Each has the form
 <code>xxxx-xxxx-xxxx-xxxx</code> and works one time, in place of an app code. Store them
-somewhere safe. To get new ones, confirm your password and a code in Settings;
+somewhere safe. To get new ones, confirm your password and a code under <strong>Settings → Security</strong>;
 the old codes stop working.</p>
 <p>Turning it off needs your password and a code, or a recovery code. It is not
 possible while an administrator requires two-step verification.</p>
@@ -167,7 +167,7 @@ after a password: the device and its unlock already make two factors, so a
 passkey sign-in is never asked for a two-step code, and the
 <a href="#administrators">two-step policy</a> does not apply to it.</p>
 <h3 id="adding-and-managing">Adding and managing</h3>
-<p>Under <strong>Settings → Passkeys</strong>:</p>
+<p>Under <strong>Settings → Security → Passkeys</strong>:</p>
 <ul>
 <li><strong>Add a passkey</strong>: give it a name. With a password on the account, confirm
 the current password. Without one, the account needs a sign-in from the last
@@ -183,7 +183,7 @@ Passkeys are discoverable, so no e-mail address has to be typed: the passkey
 itself identifies the account.</p>
 <h3 id="requirements">Requirements</h3>
 <ul>
-<li>Browsers offer passkeys only on HTTPS, or on <code>localhost</code>. The Settings section
+<li>Browsers offer passkeys only on HTTPS, or on <code>localhost</code>. The Passkeys section
 says so when neither applies.</li>
 <li>A passkey belongs to the host name the browser used. When a base URL is set,
 that is its host name. The origin includes the port. If the host name changes,
@@ -213,7 +213,7 @@ are not encrypted. Each user has a random handle that identifies them to their
 passkeys. It says nothing about the person.</li>
 <li>The sign counter must not go backwards. If it does, the credential may have
 been copied: the sign-in is refused and recorded as <code>passkey_clone_warning</code>.
-Remove that passkey in Settings if you think it was copied.</li>
+Remove that passkey under <strong>Settings → Security</strong> if you think it was copied.</li>
 <li>The state of a registration or a sign-in is kept in a signed cookie that works
 once and is valid for 5 minutes. Nothing is stored for visitors who are not
 signed in.</li>

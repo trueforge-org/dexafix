@@ -78,7 +78,7 @@ not), unless a person gave the mode: then `athlete_set` is true. In `method_rank
 the default order.
 
 ```bash
-export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings
+export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings, Security
 export DEXAFIX_USER=...        # your user id: the number in the address of your pages, /u/<id>/
 
 curl -s -X POST localhost:8080/api/v1/users \
@@ -126,7 +126,7 @@ three things besides the values (they are missing only for a user with no readin
 Send one of these with each request:
 
 - `Authorization: Bearer <personal access token>`. Tokens start with `dxf_`.
-  Create them in Settings. A token is shown once and stored only as a hash.
+  Create them under Settings, Security. A token is shown once and stored only as a hash.
   It works for the API only.
 - `Authorization: Bearer <ID token>` from an OpenID Connect or Sign in with
   Apple provider, for an account linked to that provider. The token must be a

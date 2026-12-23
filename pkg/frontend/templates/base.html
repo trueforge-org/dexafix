@@ -29,7 +29,7 @@
     <details class="user-menu">
       <summary><span class="avatar" aria-hidden="true">{{initial .User.DisplayName}}</span><span class="attention" hx-get="/u/{{.User.ID}}/attention" hx-trigger="load"></span><span class="user-name">{{.User.DisplayName}}</span><span class="caret" aria-hidden="true"></span></summary>
       <div class="menu">
-        <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="page"{{end}}>Settings</a>
+        <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="{{if .Section}}true{{else}}page{{end}}"{{end}}>Settings</a>
         <a href="/u/{{.User.ID}}/households?open=1"{{if eq .Tab "households"}} class="active" aria-current="page"{{end}}>Households</a>
         <a href="/u/{{.User.ID}}/scales"{{if eq .Tab "scales"}} class="active" aria-current="page"{{end}}>My scales</a>
         {{if .User.WithingsVerbose}}<a href="/u/{{.User.ID}}/withings-details"{{if eq .Tab "withings-details"}} class="active" aria-current="page"{{end}}>Withings details</a>{{end}}
@@ -83,6 +83,11 @@
 </footer>
 </body>
 </html>{{end}}
+
+{{define "sidelist"}}<nav class="side" aria-label="{{.Label}}">
+  {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} class="active" aria-current="{{.Current}}"{{end}}{{if .Apart}} class="apart"{{end}}>{{.Label}}{{if .Apart}} <span aria-hidden="true">&rarr;</span>{{end}}</a>
+  {{end}}
+</nav>{{end}}
 
 {{define "attention"}}<span class="attention-count" aria-hidden="true">{{.}}</span><span class="sr-only">{{.}} {{if eq . 1}}item needs{{else}}items need{{end}} attention</span>{{end}}
 

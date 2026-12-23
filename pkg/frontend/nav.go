@@ -36,7 +36,10 @@ var navAreas = []navArea{
 
 // navLink is a link of the navigation. Current is its aria-current: "page" for the page shown,
 // "true" for the area that holds it, empty otherwise.
-type navLink struct{ Label, Href, Current string }
+type navLink struct {
+	Label, Href, Current string
+	Apart                bool // in a side list: leads out of the section, set apart from the rest
+}
 
 type subNav struct {
 	Label string
@@ -83,4 +86,27 @@ func (d pageData) SubNav() *subNav {
 		return v
 	}
 	return nil
+}
+
+// settingsSections are the pages of Settings, in the order of the side list. Section is
+// pageData.Section; the default page has none.
+var settingsSections = []struct{ Section, Label, Path string }{
+	{"", "Profile", "settings"},
+	{"body", "Body and method", "settings/body"},
+	{"security", "Security", "settings/security"},
+	{"data", "Your data", "settings/data"},
+}
+
+// SideList is the side list of Settings, with the way to the Households pages.
+func (d pageData) SideList() subNav {
+	v := subNav{Label: "Settings"}
+	for _, s := range settingsSections {
+		l := navLink{Label: s.Label, Href: userPath(d.User.ID, s.Path)}
+		if d.Section == s.Section {
+			l.Current = "page"
+		}
+		v.Tabs = append(v.Tabs, l)
+	}
+	v.Tabs = append(v.Tabs, navLink{Label: "Households", Href: userPath(d.User.ID, "households") + "?open=1", Apart: true})
+	return v
 }

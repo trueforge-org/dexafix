@@ -135,7 +135,7 @@ mode column of a stored reading. For a <code>withings</code> or <code>yow</code>
 <code>meta.fm</code>, the <code>athlete_mode</code> returned follows it (4 is athlete mode, 3 and 5 are
 not), unless a person gave the mode: then <code>athlete_set</code> is true. In <code>method_ranking</code>, methods you leave out follow in
 the default order.</p>
-<pre><code class="language-bash">export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings
+<pre><code class="language-bash">export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings, Security
 export DEXAFIX_USER=...        # your user id: the number in the address of your pages, /u/&lt;id&gt;/
 
 curl -s -X POST localhost:8080/api/v1/users \
@@ -179,7 +179,7 @@ are returned for information only: nothing is multiplied by them.</li>
 <ul>
 <li>
 <p><code>Authorization: Bearer &lt;personal access token&gt;</code>. Tokens start with <code>dxf_</code>.
-Create them in Settings. A token is shown once and stored only as a hash.
+Create them under Settings, Security. A token is shown once and stored only as a hash.
 It works for the API only.</p>
 </li>
 <li>

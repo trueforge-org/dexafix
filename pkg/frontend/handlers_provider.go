@@ -13,7 +13,7 @@ func (s *Frontend) providerStart(w http.ResponseWriter, r *http.Request) {
 	o, err := s.api.ProviderStart(r.Context(), r.PathValue("provider"), link, r.PostFormValue("current"))
 	if err != nil && link {
 		if u := currentUser(r); u != nil {
-			s.settingsError(w, r, *u, err)
+			s.settingsError(w, r, *u, sectionSecurity, err)
 			return
 		}
 	}

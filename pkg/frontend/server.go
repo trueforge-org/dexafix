@@ -70,9 +70,11 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/uncertainty", s.user(s.uncertaintySave))
-	mux.HandleFunc("GET /u/{id}/settings", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
-		s.settingsPage(w, r, u, "", flashParam(r), http.StatusOK)
-	}))
+	for _, sec := range settingsSections {
+		mux.HandleFunc("GET /u/{id}/"+sec.Path, s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
+			s.settingsPage(w, r, u, sec.Section, "", flashParam(r), http.StatusOK)
+		}))
+	}
 	mux.HandleFunc("POST /u/{id}/settings", s.user(s.settingsSave))
 	mux.HandleFunc("POST /u/{id}/units", s.user(s.unitsSave))
 	mux.HandleFunc("POST /u/{id}/withings/auto", s.user(s.withingsAuto))
@@ -166,6 +168,7 @@ type pageData struct {
 	AthleteDefault bool                // preset of the athlete-mode checkbox
 	Ranking        []rankRow           // settings page
 	Saved          string
+	Section        string // settings pages: which one; empty for the default page (profile)
 
 	Msg      string // flash message shown at the top of the estimates page
 	Withings *integrationView

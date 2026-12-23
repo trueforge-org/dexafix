@@ -100,7 +100,7 @@ Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and
 
 ## Method accuracy {#method-accuracy}
 
-- **What:** a ranking of the measurement methods, most accurate first. Page: Settings.
+- **What:** a ranking of the measurement methods, most accurate first. Page: **Settings → Body and method**.
 - **Default:** hydrostatic, BodPod, caliper, smart scale, tape, visual AI.
 - **Effect:** when several methods have a reading for the same field on a day, the highest-ranked wins.
 - **How to change:** drag the rows (or use the up and down buttons); without JavaScript there are rank number inputs. In the API: `PUT /api/v1/users/{id}/settings` with `"method_ranking": ["bodpod", "scale"]`; methods you leave out follow in default order.
@@ -109,7 +109,7 @@ Example: you weigh yourself on 1, 2, 3 and 4 March and measure body fat on 1 and
 ## Athlete mode {#athlete-mode}
 
 - **What:** many scales have an athlete setting that changes their estimate. A reading in athlete mode is a different kind of reading from a normal one.
-- **Setting:** *Athlete mode by default* in Settings. It presets the checkbox for new readings, is applied to API readings that leave `athlete_mode` out, and to Withings imports. Default: off.
+- **Setting:** *Athlete mode by default* under **Settings → Body and method**. It presets the checkbox for new readings, is applied to API readings that leave `athlete_mode` out, and to Withings imports. Default: off.
 - **Imported readings:** a reading from Withings or a YourOwnWeigh scale takes its mode from the *fat method* the source names: athlete or standard. Your default applies only when there is none. A mode you gave a reading yourself is kept. This also applies to readings imported before. With a Withings account, right after you switch athlete mode, a few readings can already carry the new mode while the scale still calculated them the old way; DexaFix cannot tell which. A weigh-in of a YourOwnWeigh scale keeps the mode the scale had when it weighed.
 - **Effect:** each reading keeps its own flag. DEXA calibration is kept separately for normal and athlete readings, and for readings to which the scale added 5 points of body fat. A new group is not calibrated until a scan falls in it. If the normal and athlete group of one method both have a value on a day, the one matching your default wins.
 - **Gotcha:** changing the default does not change stored readings.

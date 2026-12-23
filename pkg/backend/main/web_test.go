@@ -561,7 +561,7 @@ func TestMethodsAthleteModeAndSettings(t *testing.T) {
 	if code, b := api("GET", "/api/v1/users/1/settings", ""); code != 200 || !strings.Contains(b, `"athlete_default":true`) || !strings.Contains(b, `"method_ranking":["visual-ai","hydrostatic"`) {
 		t.Fatalf("saved settings: %d %s", code, b)
 	}
-	if code, b := body(t, c, ts.URL+"/u/1/settings"); code != 200 || !strings.Contains(b, "Athlete mode by default") || !strings.Contains(b, "checked") {
+	if code, b := body(t, c, ts.URL+"/u/1/settings/body"); code != 200 || !strings.Contains(b, "Athlete mode by default") || !strings.Contains(b, "checked") {
 		t.Fatalf("settings page: %d", code)
 	}
 	if r := post(t, c, ts.URL+"/u/1/settings", url.Values{"rank_scale": {"zero"}}); r.StatusCode != 422 {

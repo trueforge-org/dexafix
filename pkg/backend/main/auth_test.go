@@ -184,7 +184,7 @@ func TestPersonalAccessTokens(t *testing.T) {
 	if code, _ := apiCall(t, anon, "GET", ts.URL+"/api/v1/users/1/settings", "", bearer("dxf_nope")); code != 401 {
 		t.Fatalf("bad token: %d", code)
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); strings.Contains(b, token) || !strings.Contains(b, token[:tokenPrefixShown]) || !strings.Contains(b, "script") {
+	if _, b := body(t, c, ts.URL+"/u/1/settings/security"); strings.Contains(b, token) || !strings.Contains(b, token[:tokenPrefixShown]) || !strings.Contains(b, "script") {
 		t.Fatal("the full token must only be shown once; the list shows its prefix")
 	}
 	ctx := context.Background()
@@ -322,7 +322,7 @@ func TestVerifiedEmail(t *testing.T) {
 func TestMethodOrderList(t *testing.T) {
 	ts, c, st := newAuthServer(t)
 	signup(t, ts, c, "alice")
-	if _, b := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(b, "data-rank-list") || !strings.Contains(b, `name="rank_scale"`) || !strings.Contains(b, "/static/rank.js") {
+	if _, b := body(t, c, ts.URL+"/u/1/settings/body"); !strings.Contains(b, "data-rank-list") || !strings.Contains(b, `name="rank_scale"`) || !strings.Contains(b, "/static/rank.js") {
 		t.Fatalf("order list missing:\n%s", b)
 	}
 	if code, _ := body(t, c, ts.URL+"/static/rank.js"); code != 200 {
@@ -669,7 +669,7 @@ func TestProviderSignIn(t *testing.T) {
 	if r := post(t, admin, ts.URL+"/admin/providers/idp/delete", nil); !strings.Contains(r.Header.Get("Location"), "only+way") {
 		t.Fatalf("lockout guard: %s", r.Header.Get("Location"))
 	}
-	if r := post(t, admin, ts.URL+"/u/1/identities/idp/delete", nil); !strings.Contains(r.Header.Get("Location"), "another+way") {
+	if r := post(t, admin, ts.URL+"/u/1/identities/idp/delete", nil); !strings.HasPrefix(r.Header.Get("Location"), "/u/1/settings/security?") || !strings.Contains(r.Header.Get("Location"), "another+way") {
 		t.Fatalf("unlink guard: %s", r.Header.Get("Location"))
 	}
 
@@ -726,7 +726,7 @@ func TestProviderSignupAndConflicts(t *testing.T) {
 	idp.mu.Lock()
 	idp.subject = "sub-1"
 	idp.mu.Unlock()
-	if r := idp.signInVia(t, ts, admin, "idp"); !strings.Contains(r.Header.Get("Location"), "already+linked") {
+	if r := idp.signInVia(t, ts, admin, "idp"); !strings.HasPrefix(r.Header.Get("Location"), "/u/1/settings/security?") || !strings.Contains(r.Header.Get("Location"), "already+linked") {
 		t.Fatalf("conflict: %s", r.Header.Get("Location"))
 	}
 }

@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,5 +85,72 @@ func TestTheHouseholdsMenuLinkOpensTheOnlyHouseholdWhenNothingWaits(t *testing.T
 		if res := fs.get("/u/1/households?open=1"); res.code != http.StatusOK {
 			t.Errorf("%s: %d", what, res.code)
 		}
+	}
+}
+
+func TestSettingsAreSplitIntoPagesWithASideList(t *testing.T) {
+	fs := newFaultStack(t)
+	// Each page has its own cards and no other page's, one heading and the side list.
+	pages := []struct {
+		path, label string
+		cards       []string
+	}{
+		{"/u/1/settings", "Profile", []string{"profile", "units", "withings", "password", "passkeys", "tokens"}},
+		{"/u/1/settings/body", "Body and method", []string{"estimates"}},
+		{"/u/1/settings/security", "Security", []string{"password", "two-factor", "passkeys", "tokens", "activity"}},
+		{"/u/1/settings/data", "Your data", []string{"export"}},
+	}
+	all := []string{"profile", "units", "withings", "estimates", "password", "two-factor", "passkeys", "tokens", "activity", "export"}
+	for _, p := range pages {
+		body := fs.get(p.path).body
+		contains(t, body, `<nav class="side" aria-label="Settings">`,
+			`<a href="`+p.path+`" class="active" aria-current="page">`+p.label+`</a>`,
+			`<a href="/u/1/households?open=1" class="apart">Households`)
+		if n := strings.Count(body, "<h1"); n != 1 {
+			t.Errorf("%s has %d h1", p.path, n)
+		}
+		at := 0
+		for _, id := range p.cards {
+			i := strings.Index(body[at:], `id="`+id+`"`)
+			if i < 0 {
+				t.Errorf("%s lacks the card %s, or has it out of order", p.path, id)
+				continue
+			}
+			at += i
+		}
+		for _, id := range all {
+			if !slices.Contains(p.cards, id) && strings.Contains(body, `id="`+id+`"`) {
+				t.Errorf("%s has the card %s", p.path, id)
+			}
+		}
+		sub := p.path != "/u/1/settings"
+		if got := strings.Contains(body, "Back to Settings"); got != sub {
+			t.Errorf("%s: back link %v", p.path, got)
+		}
+	}
+	// The old anchors lead on to the new place.
+	body := fs.get("/u/1/settings").body
+	for _, id := range []string{"password", "passkeys", "tokens"} {
+		contains(t, body, `href="/u/1/settings/security#`+id+`"`)
+	}
+	contains(t, fs.get("/u/1/settings/body").body, `<a href="/u/1/settings" class="active" aria-current="true">Settings</a>`)
+}
+
+func TestSettingsChangesAnswerOnTheSectionTheyBelongTo(t *testing.T) {
+	fs := newFaultStack(t)
+	at := func(what, label string, res result, code int, want string) {
+		t.Helper()
+		if res.code != code {
+			t.Errorf("%s: %d", what, res.code)
+		}
+		contains(t, res.body, `class="active" aria-current="page">`+label+`</a>`, want)
+	}
+	at("a bad rank", "Body and method", fs.post("/u/1/settings", v("rank_scale", "zero")), http.StatusUnprocessableEntity, "Ranks must be whole numbers from 1 to 100.")
+	at("saved estimate settings", "Body and method", fs.post("/u/1/settings", v("athlete_default", "1")), http.StatusOK, "Settings saved.")
+	at("a new token", "Security", fs.post("/u/1/tokens", v("name", "script", "expires", "30", "current", testPassword)), http.StatusOK, "Copy this token now.")
+	at("a wrong password", "Security", fs.post("/u/1/password", v("current", "nope", "password", "another one", "confirm", "another one")), http.StatusUnprocessableEntity, `id="password"`)
+
+	if res := fs.post("/u/1/tokens/1/delete", nil); !strings.HasPrefix(res.header.Get("Location"), "/u/1/settings/security?msg=Token+revoked.") {
+		t.Errorf("revoking: %d %q", res.code, res.header.Get("Location"))
 	}
 }

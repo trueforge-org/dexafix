@@ -62,28 +62,37 @@ on it leads to the list.
   Withings. See [Scans and readings](06-scans-and-readings.md#heart-page).
 - `/u/{id}/scales` (**My scales**): the shared scales you are on, weigh-ins to claim, readings moved to you and
   notices. An owner opens a scale for its slots and readings.
-- `/u/{id}/settings`: the athlete-mode default and the accuracy rank of each
-  method. The ranking is a drag-to-reorder list, with up and down buttons for
-  keyboard use. Without JavaScript it has rank number inputs instead. A Withings
-  section connects, imports from and disconnects the user's Withings account. It
-  says so when Withings credentials are missing, either on the Admin page or in
-  the environment. Also:
-  - **Profile**: username, first name and last name (both optional, up to 64
-    characters), e-mail, time zone and height. The e-mail is
-    required, because it is how you sign in; changing it asks for your current
-    password. The time zone (an IANA name such as `Europe/Amsterdam`, default
-    `UTC`) decides which calendar day a scale reading belongs to, how the date
-    and time of a reading are read and shown, what "today" is and which day a
-    Withings import covers. DEXA scans are plain dates and are not moved.
-  - **Units**: the [units](#units) you read and type weights and heights in.
-  - **Access tokens**: create and revoke personal access tokens for the API.
-  - **Linked accounts**: link or unlink sign-in providers (unlinking asks for your current password, or a recent sign-in when you have none).
-  - **Two-step verification**: turn it on or off, and replace your recovery codes.
-    See [Two-step verification](02-accounts-and-sign-in.md#two-step).
-  - **Passkeys**: add a passkey, rename it or remove it. See
-    [Passkeys](02-accounts-and-sign-in.md#passkeys-doc).
-  - **Password**: set or change the account's password. Changing it signs out
-    the other sessions and revokes all access tokens.
+- `/u/{id}/settings` (**Settings**): four pages, listed beside each other on a
+  desktop, with a link to Households. On a phone the list is above the Profile
+  page, and the other pages have **Back to Settings**.
+  - **Profile** (`/u/{id}/settings`): username, first name and last name (both
+    optional, up to 64 characters), e-mail, time zone, height, birth date and
+    sex. The e-mail is required, because it is how you sign in; changing it asks
+    for your current password. The time zone (an IANA name such as
+    `Europe/Amsterdam`, default `UTC`) decides which calendar day a scale
+    reading belongs to, how the date and time of a reading are read and shown,
+    what "today" is and which day a Withings import covers. DEXA scans are plain
+    dates and are not moved. The page also has the [units](#units) you read and
+    type weights and heights in, and the Withings and Strength Level cards. A
+    Withings card connects, imports from and disconnects your Withings account,
+    and says so when the Withings credentials are missing on the Admin page.
+  - **Body and method** (`/u/{id}/settings/body`): the athlete-mode default and
+    the accuracy rank of each method. The ranking is a drag-to-reorder list,
+    with up and down buttons for keyboard use. Without JavaScript it has rank
+    number inputs instead.
+  - **Security** (`/u/{id}/settings/security`), in this order:
+    - **Password**: set or change the account's password. Changing it signs out
+      the other sessions and revokes all access tokens.
+    - **Two-step verification**: turn it on or off, and replace your recovery
+      codes. See [Two-step verification](02-accounts-and-sign-in.md#two-step).
+    - **Passkeys**: add a passkey, rename it or remove it. See
+      [Passkeys](02-accounts-and-sign-in.md#passkeys-doc).
+    - **Linked accounts**: link or unlink sign-in providers (unlinking asks for
+      your current password, or a recent sign-in when you have none).
+    - **Access tokens**: create and revoke personal access tokens for the API.
+    - **Recent account activity**.
+  - **Your data** (`/u/{id}/settings/data`):
+    [download what is kept about you](02-accounts-and-sign-in.md#data-export).
 - `/admin`: administrators only. See [The Admin page](../admin/09-the-admin-page.md).
 
 Numbers may use a decimal comma, but no thousands separators: `1.234,5` is
@@ -167,7 +176,7 @@ bytes. See [Password sign-in](02-accounts-and-sign-in.md#password-login).
 
 ### Recent account activity
 
-The latest security events on your account (time in UTC, event, who did it,
+Under **Settings → Security**: the latest security events on your account (time in UTC, event, who did it,
 detail, IP address). If you see something you do not recognise, change your
 password and revoke your access tokens.
 

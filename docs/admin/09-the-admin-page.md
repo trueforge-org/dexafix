@@ -63,12 +63,12 @@ how to allow it; what the provider answered is only in the server log. See
 Behind a reverse proxy, forward the `Host` header and set `X-Forwarded-Proto`.
 The callback URL is built from them.
 
-Users link a provider in Settings. With **Create accounts on first sign-in**
+Users link a provider under **Settings → Security**. With **Create accounts on first sign-in**
 turned on, a login from an unknown account creates a new account. Accounts are
 matched only by the provider's subject, never by e-mail. A new account takes
 the provider's e-mail address on first sign-in, unless the provider marks it
 unverified. If that address is already in use, sign-in is refused. The person
-must then sign in to the existing account and link the provider in Settings.
+must then sign in to the existing account and link the provider under **Settings → Security**.
 Removing a provider also removes its links.
 
 ### The provider form, field by field {#admin-providers}
@@ -121,7 +121,7 @@ The field to take the username from, with other characters changed to `-`. If em
 
 #### Create accounts on first sign-in {#provider-allow-signup}
 
-Default off. When on (and sign-up is open), an unknown person who signs in with this provider gets a new account. When off, only people who linked the provider from Settings can use it.
+Default off. When on (and sign-up is open), an unknown person who signs in with this provider gets a new account. When off, only people who linked the provider under **Settings → Security** can use it.
 
 ## Withings application {#withings-app}
 
@@ -280,8 +280,8 @@ addresses or login names.
 Administrators see the latest 100 events on the Admin page and can read the
 whole log at `GET /api/v1/audit` (`limit`, `before_id` and `user_id` query
 parameters; an administrator with two-step verification on uses an access token
-there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account in
-Settings, and at `GET /api/v1/users/{id}/audit`.
+there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account under
+**Settings → Security**, and at `GET /api/v1/users/{id}/audit`.
 
 Events are deleted after the **Keep the audit log for N days** setting on the
 Admin page (365 by default; `0` keeps them forever). When a user

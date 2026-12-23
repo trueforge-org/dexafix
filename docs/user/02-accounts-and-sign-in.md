@@ -57,7 +57,7 @@ password sign-in is on.
 
 Administrators add external providers (OpenID Connect, Sign in with Apple, or
 plain OAuth 2.0; see [Sign-in providers](../admin/09-the-admin-page.md#providers)).
-Settings lists every configured provider with a **Link** or **Unlink** button.
+**Settings → Security** lists every configured provider with a **Link** or **Unlink** button.
 Unlinking asks for your current password (or a sign-in from the last 10 minutes
 when you have none). Linking sends you to the provider and back. The card is
 hidden when no provider is configured. Accounts are matched only by the
@@ -66,7 +66,7 @@ provider's account id, never by e-mail address.
 ## Access tokens {#access-tokens}
 
 - **What:** a personal token for scripts. It acts as you, on the JSON API only
-  (not on the website).
+  (not on the website). Create them under **Settings → Security**.
 - **Format:** starts with `dxf_`. Send it as `Authorization: Bearer dxf_...`.
 - **Fields:** a name (up to 64 characters) and an expiry: 30 days, 90 days
   (default), 1 year, or never.
@@ -143,7 +143,7 @@ provider. Passkey sign-in does not ask for one either; see [Passkeys](#passkeys-
 
 ### Turning it on
 
-Only accounts that sign in with a password can turn it on. Under **Settings →
+Only accounts that sign in with a password can turn it on. Under **Settings → Security →
 Two-step verification**, confirm your current password and scan the QR code
 with an authenticator app. You can type the key in instead. Standard apps work:
 codes have 6 digits, change every 30 seconds and use SHA-1. Enter a code from
@@ -151,7 +151,7 @@ the app to confirm.
 
 Ten recovery codes are then shown, once. Each has the form
 `xxxx-xxxx-xxxx-xxxx` and works one time, in place of an app code. Store them
-somewhere safe. To get new ones, confirm your password and a code in Settings;
+somewhere safe. To get new ones, confirm your password and a code under **Settings → Security**;
 the old codes stop working.
 
 Turning it off needs your password and a code, or a recovery code. It is not
@@ -208,7 +208,7 @@ passkey sign-in is never asked for a two-step code, and the
 
 ### Adding and managing
 
-Under **Settings → Passkeys**:
+Under **Settings → Security → Passkeys**:
 
 - **Add a passkey**: give it a name. With a password on the account, confirm
   the current password. Without one, the account needs a sign-in from the last
@@ -226,7 +226,7 @@ itself identifies the account.
 
 ### Requirements
 
-- Browsers offer passkeys only on HTTPS, or on `localhost`. The Settings section
+- Browsers offer passkeys only on HTTPS, or on `localhost`. The Passkeys section
   says so when neither applies.
 - A passkey belongs to the host name the browser used. When a base URL is set,
   that is its host name. The origin includes the port. If the host name changes,
@@ -256,7 +256,7 @@ itself identifies the account.
   passkeys. It says nothing about the person.
 - The sign counter must not go backwards. If it does, the credential may have
   been copied: the sign-in is refused and recorded as `passkey_clone_warning`.
-  Remove that passkey in Settings if you think it was copied.
+  Remove that passkey under **Settings → Security** if you think it was copied.
 - The state of a registration or a sign-in is kept in a signed cookie that works
   once and is valid for 5 minutes. Nothing is stored for visitors who are not
   signed in.

@@ -87,21 +87,21 @@ func (s *Frontend) passkeyRename(w http.ResponseWriter, r *http.Request, u model
 	case apiclient.IsCode(err, apiclient.CodeInvalid):
 		var e *apiclient.Error
 		errors.As(err, &e)
-		settingsRedirect(w, r, u.ID, e.Message)
+		securityRedirect(w, r, u.ID, e.Message)
 	case err != nil:
 		s.fail(w, err)
 	default:
-		settingsRedirect(w, r, u.ID, "Passkey renamed.")
+		securityRedirect(w, r, u.ID, "Passkey renamed.")
 	}
 }
 
 func (s *Frontend) passkeyDelete(w http.ResponseWriter, r *http.Request, u models.User) {
 	msg, err := s.api.DeletePasskey(r.Context(), u.ID, r.PathValue("cred"), r.PostFormValue("current"))
 	if err != nil {
-		s.settingsError(w, r, u, err)
+		s.settingsError(w, r, u, sectionSecurity, err)
 		return
 	}
-	settingsRedirect(w, r, u.ID, msg)
+	securityRedirect(w, r, u.ID, msg)
 }
 
 // ---- signing in with a passkey ----

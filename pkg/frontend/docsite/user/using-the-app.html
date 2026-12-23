@@ -69,29 +69,41 @@ scales; its owners manage them there.</li>
 Withings. See <a href="/docs/user/scans-and-readings#heart-page">Scans and readings</a>.</li>
 <li><code>/u/{id}/scales</code> (<strong>My scales</strong>): the shared scales you are on, weigh-ins to claim, readings moved to you and
 notices. An owner opens a scale for its slots and readings.</li>
-<li><code>/u/{id}/settings</code>: the athlete-mode default and the accuracy rank of each
-method. The ranking is a drag-to-reorder list, with up and down buttons for
-keyboard use. Without JavaScript it has rank number inputs instead. A Withings
-section connects, imports from and disconnects the user's Withings account. It
-says so when Withings credentials are missing, either on the Admin page or in
-the environment. Also:
+<li><code>/u/{id}/settings</code> (<strong>Settings</strong>): four pages, listed beside each other on a
+desktop, with a link to Households. On a phone the list is above the Profile
+page, and the other pages have <strong>Back to Settings</strong>.
 <ul>
-<li><strong>Profile</strong>: username, first name and last name (both optional, up to 64
-characters), e-mail, time zone and height. The e-mail is
-required, because it is how you sign in; changing it asks for your current
-password. The time zone (an IANA name such as <code>Europe/Amsterdam</code>, default
-<code>UTC</code>) decides which calendar day a scale reading belongs to, how the date
-and time of a reading are read and shown, what &quot;today&quot; is and which day a
-Withings import covers. DEXA scans are plain dates and are not moved.</li>
-<li><strong>Units</strong>: the <a href="#units">units</a> you read and type weights and heights in.</li>
-<li><strong>Access tokens</strong>: create and revoke personal access tokens for the API.</li>
-<li><strong>Linked accounts</strong>: link or unlink sign-in providers (unlinking asks for your current password, or a recent sign-in when you have none).</li>
-<li><strong>Two-step verification</strong>: turn it on or off, and replace your recovery codes.
-See <a href="/docs/user/accounts-and-sign-in#two-step">Two-step verification</a>.</li>
-<li><strong>Passkeys</strong>: add a passkey, rename it or remove it. See
-<a href="/docs/user/accounts-and-sign-in#passkeys-doc">Passkeys</a>.</li>
+<li><strong>Profile</strong> (<code>/u/{id}/settings</code>): username, first name and last name (both
+optional, up to 64 characters), e-mail, time zone, height, birth date and
+sex. The e-mail is required, because it is how you sign in; changing it asks
+for your current password. The time zone (an IANA name such as
+<code>Europe/Amsterdam</code>, default <code>UTC</code>) decides which calendar day a scale
+reading belongs to, how the date and time of a reading are read and shown,
+what &quot;today&quot; is and which day a Withings import covers. DEXA scans are plain
+dates and are not moved. The page also has the <a href="#units">units</a> you read and
+type weights and heights in, and the Withings and Strength Level cards. A
+Withings card connects, imports from and disconnects your Withings account,
+and says so when the Withings credentials are missing on the Admin page.</li>
+<li><strong>Body and method</strong> (<code>/u/{id}/settings/body</code>): the athlete-mode default and
+the accuracy rank of each method. The ranking is a drag-to-reorder list,
+with up and down buttons for keyboard use. Without JavaScript it has rank
+number inputs instead.</li>
+<li><strong>Security</strong> (<code>/u/{id}/settings/security</code>), in this order:
+<ul>
 <li><strong>Password</strong>: set or change the account's password. Changing it signs out
 the other sessions and revokes all access tokens.</li>
+<li><strong>Two-step verification</strong>: turn it on or off, and replace your recovery
+codes. See <a href="/docs/user/accounts-and-sign-in#two-step">Two-step verification</a>.</li>
+<li><strong>Passkeys</strong>: add a passkey, rename it or remove it. See
+<a href="/docs/user/accounts-and-sign-in#passkeys-doc">Passkeys</a>.</li>
+<li><strong>Linked accounts</strong>: link or unlink sign-in providers (unlinking asks for
+your current password, or a recent sign-in when you have none).</li>
+<li><strong>Access tokens</strong>: create and revoke personal access tokens for the API.</li>
+<li><strong>Recent account activity</strong>.</li>
+</ul>
+</li>
+<li><strong>Your data</strong> (<code>/u/{id}/settings/data</code>):
+<a href="/docs/user/accounts-and-sign-in#data-export">download what is kept about you</a>.</li>
 </ul>
 </li>
 <li><code>/admin</code>: administrators only. See <a href="/docs/admin/the-admin-page">The Admin page</a>.</li>
@@ -178,7 +190,7 @@ re-groups your readings into days, so the estimates are recalculated.</p>
 Shown only while password sign-in is on. Minimum 8 characters, at most 72
 bytes. See <a href="/docs/user/accounts-and-sign-in#password-login">Password sign-in</a>.</p>
 <h3 id="recent-account-activity">Recent account activity</h3>
-<p>The latest security events on your account (time in UTC, event, who did it,
+<p>Under <strong>Settings → Security</strong>: the latest security events on your account (time in UTC, event, who did it,
 detail, IP address). If you see something you do not recognise, change your
 password and revoke your access tokens.</p>
 <h2 id="the-footer-terms-and-privacy">The footer, terms and privacy</h2>

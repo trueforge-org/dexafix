@@ -44,12 +44,12 @@ how to allow it; what the provider answered is only in the server log. See
 <a href="/docs/admin/limitations-and-security">Outgoing connections</a>.</p>
 <p>Behind a reverse proxy, forward the <code>Host</code> header and set <code>X-Forwarded-Proto</code>.
 The callback URL is built from them.</p>
-<p>Users link a provider in Settings. With <strong>Create accounts on first sign-in</strong>
+<p>Users link a provider under <strong>Settings → Security</strong>. With <strong>Create accounts on first sign-in</strong>
 turned on, a login from an unknown account creates a new account. Accounts are
 matched only by the provider's subject, never by e-mail. A new account takes
 the provider's e-mail address on first sign-in, unless the provider marks it
 unverified. If that address is already in use, sign-in is refused. The person
-must then sign in to the existing account and link the provider in Settings.
+must then sign in to the existing account and link the provider under <strong>Settings → Security</strong>.
 Removing a provider also removes its links.</p>
 <h3 id="admin-providers">The provider form, field by field</h3>
 <p>Register this server with the provider first (the callback URL is above).</p>
@@ -76,7 +76,7 @@ Removing a provider also removes its links.</p>
 <h4 id="provider-name-claim">Name field</h4>
 <p>The field to take the username from, with other characters changed to <code>-</code>. If empty or missing, <code>preferred_username</code>, <code>name</code> and <code>email</code> are tried in that order. A taken username gets <code>-2</code>, <code>-3</code> and so on. The <code>given_name</code> and <code>family_name</code> fields fill the first and last name.</p>
 <h4 id="provider-allow-signup">Create accounts on first sign-in</h4>
-<p>Default off. When on (and sign-up is open), an unknown person who signs in with this provider gets a new account. When off, only people who linked the provider from Settings can use it.</p>
+<p>Default off. When on (and sign-up is open), an unknown person who signs in with this provider gets a new account. When off, only people who linked the provider under <strong>Settings → Security</strong> can use it.</p>
 <h2 id="withings-app">Withings application</h2>
 <ol>
 <li>In the Withings developer dashboard, create an application and register the
@@ -201,8 +201,8 @@ addresses or login names.</p>
 <p>Administrators see the latest 100 events on the Admin page and can read the
 whole log at <code>GET /api/v1/audit</code> (<code>limit</code>, <code>before_id</code> and <code>user_id</code> query
 parameters; an administrator with two-step verification on uses an access token
-there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account in
-Settings, and at <code>GET /api/v1/users/{id}/audit</code>.</p>
+there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account under
+<strong>Settings → Security</strong>, and at <code>GET /api/v1/users/{id}/audit</code>.</p>
 <p>Events are deleted after the <strong>Keep the audit log for N days</strong> setting on the
 Admin page (365 by default; <code>0</code> keeps them forever). When a user
 is deleted, the IP addresses in the events about them are cleared and the

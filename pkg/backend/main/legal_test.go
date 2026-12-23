@@ -58,7 +58,7 @@ func TestEveryPageHasTheFooter(t *testing.T) {
 	}
 	check("signed out")
 	signup(t, ts, c, "alice")
-	paths = []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/dexa", "/u/1/settings"} // "/" sends a signed-in person on
+	paths = []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/dexa", "/u/1/settings", "/u/1/settings/security"} // "/" sends a signed-in person on
 	check("signed in")
 }
 

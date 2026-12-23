@@ -139,7 +139,7 @@ func TestAuditViewsRespectWho(t *testing.T) {
 	if code, body := body(t, admin, ts.URL+"/api/v1/audit"); code != 200 || !strings.Contains(body, `"action":"signup"`) {
 		t.Errorf("admin audit API: %d %s", code, body)
 	}
-	if _, body := body(t, admin, ts.URL+"/u/1/settings"); !strings.Contains(body, "Recent account activity") {
+	if _, body := body(t, admin, ts.URL+"/u/1/settings/security"); !strings.Contains(body, "Recent account activity") {
 		t.Errorf("settings page lacks the activity:\n%s", body)
 	}
 

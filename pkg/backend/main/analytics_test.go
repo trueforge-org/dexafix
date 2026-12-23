@@ -156,7 +156,7 @@ func TestAdminSavesAnalyticsAndPublicPagesOfferTheChoice(t *testing.T) {
 	}
 
 	// Somebody who is signed in never gets it, on any page, and keeps the strict policy.
-	for _, p := range []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/settings", "/admin"} {
+	for _, p := range []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/settings", "/u/1/settings/body", "/u/1/settings/security", "/u/1/settings/data", "/admin"} {
 		resp := mustGetResp(t, root, ts.URL+p)
 		page := bodyOf(t, resp)
 		if strings.Contains(page, `id="consent"`) || strings.Contains(page, "consent.js") || strings.Contains(page, "data-consent-open") {
