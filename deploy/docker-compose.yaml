@@ -7,10 +7,10 @@
 # protected twice: by a secret and by mutual TLS.
 #
 #   internet --> web (pages, HTTP/HTTPS/HTTP3, no database)
-#                  |  internal network "link": service secret + mutual TLS
+#                  |  internal network "link" (web and api only): service secret + mutual TLS
 #                  v
 #                api ("main backend": keys, every security decision, the job queue)
-#                  |  "data"          |  "state"           |  "bodylink"                  ^  "link":
+#                  |  "data"          |  "state"           |  "bodylink"                  ^  "workerlink":
 #                  |                  |                    |  body secret + signed tokens |  worker secret + mutual TLS
 #                  |                  |                    |  + mutual TLS                |
 #                  |                  v                    v                              |
@@ -339,7 +339,7 @@ services:
         condition: service_healthy
       body:
         condition: service_healthy
-    networks: [data, state, link, bodylink, yowlink]
+    networks: [data, state, link, workerlink, bodylink, yowlink]
 
   # The body service: scale readings, DEXA scans (encrypted with a key of its own) and the
   # estimates computed from them. It knows nothing about people: it trusts the signed tokens of the
@@ -436,7 +436,7 @@ services:
       <<: *after-init
       api:
         condition: service_healthy
-    networks: [link, egress]
+    networks: [workerlink, egress]
 
   worker-strengthlevel:
     <<: [*hardened, *limits-worker, *logging]
@@ -452,7 +452,7 @@ services:
       <<: *after-init
       api:
         condition: service_healthy
-    networks: [link, egress]
+    networks: [workerlink, egress]
 
   # The sign-in providers (OpenID Connect, Apple, OAuth 2.0) and the SMTP server are reached by
   # these two, so the api container has no way out at all. Without worker-oidc nobody can sign in with
@@ -471,7 +471,7 @@ services:
       <<: *after-init
       api:
         condition: service_healthy
-    networks: [link, egress]
+    networks: [workerlink, egress]
 
   worker-mail:
     <<: [*hardened, *limits-worker, *logging]
@@ -487,7 +487,7 @@ services:
       <<: *after-init
       api:
         condition: service_healthy
-    networks: [link, egress]
+    networks: [workerlink, egress]
 
   # Reads once from Withings what a YOW scale had there (its settings and people), when the scale is
   # added on Admin -> Scales or recaptured. It talks to scalews.withings.net only. It starts with the
@@ -507,7 +507,7 @@ services:
       <<: *after-init
       api:
         condition: service_healthy
-    networks: [link, egress]
+    networks: [workerlink, egress]
 
   # Downloads scale firmware from Withings (cdnfw.withings.net only) when the set-up of a YOW scale
   # or an administrator asks for an image that is not stored yet. It starts with the profile of the
@@ -527,13 +527,14 @@ services:
       <<: *after-init
       api:
         condition: service_healthy
-    networks: [link, egress]
+    networks: [workerlink, egress]
 
   # The YOW gateway: the one process that faces the scales (plain HTTP on the LAN) and the Bluetooth
   # bridge. It is off unless you start it with the profile: docker compose --profile yow up -d
   # It has no database and no
   # encryption key; the yow secret opens /internal/v1/yow on the api and nothing else. It is on
-  # "yowlink" (api only) and "yow-public", never on link, public, data, bodylink, state or egress.
+  # "yowlink" (api only) and "yow-public", never on link, workerlink, public, data, bodylink, state or
+  # egress. It needs no way out: see "yow-public" at the end of this file.
   # Publish 80 and 443 only on the address your scales reach (DEXAFIX_YOW_BIND, this machine by default).
   yow:
     <<: [*hardened, *limits-yow, *logging]
@@ -552,6 +553,9 @@ services:
       DEXAFIX_HEALTH_LISTEN: "127.0.0.1:8083"
     volumes:
       - secrets-yow:/secrets/yow:ro
+    # No names of the outside: Docker's resolver still answers "api", and asks nobody about the rest.
+    # Without this a compromised gateway could send data out inside DNS queries.
+    dns: [127.0.0.1]
     healthcheck:
       <<: *health
       test: ["CMD", "/dexafix", "healthcheck", "http://127.0.0.1:8083/readyz"]
@@ -570,13 +574,23 @@ networks:
   state:
     internal: true # the api and Valkey only
   link:
-    internal: true # web, workers and api talk here (api's port is open on its other networks too: the secrets and mutual TLS guard it)
+    internal: true # web and api only (api's port is open on its other networks too: the secrets and mutual TLS guard it)
+  workerlink:
+    internal: true # the workers and api only: the workers cannot reach web on it
   bodylink:
     internal: true # the api and the body service only: web and the workers cannot reach the readings
   yowlink:
     internal: true # the api and the YOW gateway only: the gateway cannot reach web, the workers or the data
   public: {}
-  yow-public: {} # publishes the YOW gateway's ports 80 and 443 (profile yow)
+  # Publishes the YOW gateway's ports 80 and 443 (profile yow). It cannot be "internal" (that publishes
+  # no port), so instead nothing that leaves it is masqueraded: on a Linux host, replies from the
+  # internet do not come back to the gateway. That does not stop packets from being sent, nor reach to
+  # the host's own services, and Docker Desktop ignores it: add the two firewall rules of
+  # docs/admin/06-split-deployment.md ("The YOW gateway's network"), which use the bridge's name.
+  yow-public:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.name: ${DEXAFIX_YOW_BRIDGE:-dexafix-yow}
   egress: {} # outbound only: the workers reach Withings, Strength Level, the sign-in providers and the mail server through it; nothing is published
 
 volumes:

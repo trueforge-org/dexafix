@@ -938,7 +938,7 @@ Each of steps 1–6 already carries the docs for what it adds (the source and ke
 
 Our model is layers, each holding less and reaching less than the one inside it:
 
-- `public` (web), then `link` (api), then `bodylink` (body), then `data` (PostgreSQL);
+- `public` (web), then `link` (web to api; the workers have `workerlink`), then `bodylink` (body), then `data` (PostgreSQL);
 - `state` (Valkey) for the api only;
 - `egress` for workers only;
 - **one secret per door**: the service, worker and body secrets, plus mutual TLS on each link (`deploy.instructions.md`, `docs/admin/11-limitations-and-security.md`, `docs/admin/06-split-deployment.md`).
@@ -953,10 +953,10 @@ YOW adds the most exposed entry point we have: a plain-HTTP LAN client with a fi
 | `public` | `web` | service secret, mutual TLS certificate | api's internal port | admin and owner pages for YOW; the UI socket proxy |
 | `link` (internal) | `api` | everything sensitive: the device secrets (sealed), bridge credential and invitation hashes, one-time codes and sessions (DB or Valkey), the slots and owners, `unattributed_refs` (pointers only) | `bodylink`, `data`, `state` | the scale protocol, the bridge broker, the owner checks |
 | `bodylink` (internal) | `body` | readings and measurements with source `yow`, including impedance; **unassigned weigh-ins**; `moved_from` | `data` | new token scopes `device-unattributed` (one scale) and `device-move` (one user and one scale) |
-| `link` + `egress` | `worker-yow-capture` | `worker_secret_yow-capture`; a device secret **only inside one job lease** | api; `https://scalews.withings.net` only | new container |
-| `link` + `egress` | `worker-yow-firmware` | `worker_secret_yow-firmware` | api; the Withings firmware hosts only | new container |
+| `workerlink` + `egress` | `worker-yow-capture` | `worker_secret_yow-capture`; a device secret **only inside one job lease** | api; `https://scalews.withings.net` only | new container |
+| `workerlink` + `egress` | `worker-yow-firmware` | `worker_secret_yow-firmware` | api; the Withings firmware hosts only | new container |
 
-Compose: `yow` is on `yow-public` and `yowlink` **only**. `yowlink` is a new internal network with `api` and `yow` only: on `link` the gateway could also reach web and the workers' health ports. It is never on `public`, `data`, `bodylink`, `state` or `egress`. It reads its secrets from its own `secrets-yow` volume, filled by `init`. It gets the same hardening as the other containers (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, uid 568), its own `x-limits-yow` resource limits, logging and health check. `api` stays off `egress`.
+Compose: `yow` is on `yow-public` and `yowlink` **only**. `yowlink` is a new internal network with `api` and `yow` only: on `link` the gateway could also reach web and the workers' health ports. It is never on `public`, `data`, `bodylink`, `state` or `egress`. `yow-public` publishes ports, so it cannot be internal: it has masquerading off and the service has no outside DNS, and a host firewall rule is what closes the way out (see [The YOW gateway's network](../admin/06-split-deployment.md#the-yow-gateways-network)). It reads its secrets from its own `secrets-yow` volume, filled by `init`. It gets the same hardening as the other containers (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, uid 568), its own `x-limits-yow` resource limits, logging and health check. `api` stays off `egress`.
 
 ### 15.2 Threats and controls
 

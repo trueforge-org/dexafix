@@ -56,8 +56,8 @@ gateway's door has a load budget of its own, so a flood of scale requests cannot
 starve the pages or the workers. Without the flag the door stays shut. The
 gateway has no database and no key. In the Compose file it is the <code>yow</code> service
 (profile <code>yow</code>), on the networks <code>yow-public</code> (publishes ports 80 and 443) and
-<code>yowlink</code> (internal, shared with <code>api</code> only): it is never on <code>link</code>, <code>public</code>,
-<code>data</code>, <code>bodylink</code>, <code>state</code> or <code>egress</code>. Start it with
+<code>yowlink</code> (internal, shared with <code>api</code> only): it is never on <code>link</code>,
+<code>workerlink</code>, <code>public</code>, <code>data</code>, <code>bodylink</code>, <code>state</code> or <code>egress</code>. Start it with
 <code>docker compose --profile yow up -d</code>. See <a href="#the-yow-gateway">The YOW gateway</a>.</li>
 <li>The HTTPS and HTTP/3 listeners belong to web. See
 <a href="#tls-and-http3">TLS and HTTP/3</a>.</li>
@@ -280,6 +280,14 @@ environment only, so the Compose file exports it from the secret file in a small
 passwords are set again (a database that an earlier version let <code>dexafix</code> own goes to
 <code>dexafix_owner</code>, which is all an upgrade needs: run <code>docker compose up -d</code> again), so a failed start is mended by the next <code>up</code>, and a
 password you changed in <code>./secrets</code> takes effect there too.</p>
+<h3 id="upgrading-to-separate-networks-for-web-and-the-workers">Upgrading to separate networks for web and the workers</h3>
+<p>The workers moved from the network <code>link</code> to <code>workerlink</code>, so they and web share
+none, and <code>yow-public</code> got new options. <code>docker compose up -d</code> (with
+<code>--profile yow</code> if you use it) makes the new networks and containers; there is
+nothing else to do with a current Docker Compose. If <code>docker network inspect dexafix_yow-public</code> still shows no <code>enable_ip_masquerade</code> option afterwards, your
+Compose version kept the old network: run <code>docker compose --profile yow down</code>
+(volumes and data stay) and <code>up -d</code> again. A copy of the Compose file of your own
+needs the same changes.</p>
 <h3 id="upgrading-from-a-version-without-the-oidc-and-mail-workers">Upgrading from a version without the oidc and mail workers</h3>
 <p>Earlier versions made the connections to the sign-in providers and the SMTP
 server from the api process. Now the <code>oidc</code> and <code>mail</code> workers do. With the
@@ -439,6 +447,32 @@ requests a second per address (a burst of 60; the rest get 429). The trusted pro
 and PROXY protocol settings of the Admin page apply to the gateway too.</li>
 <li><strong>Not covered.</strong> Real scales were not tested against this gateway.</li>
 </ul>
+<h3 id="the-yow-gateways-network">The YOW gateway's network</h3>
+<p>The gateway answers scales and bridges and calls the api process, nothing else.
+The Compose file puts it on two networks of its own: <code>yowlink</code> (internal, with
+<code>api</code> only) and <code>yow-public</code>, which publishes its two ports. A network that
+publishes ports cannot be <code>internal</code>, so Compose alone cannot take away its way
+out. The file does two things: nothing leaving <code>yow-public</code> is masqueraded
+(<code>enable_ip_masquerade</code>), and the gateway resolves no outside names
+(<code>dns: [127.0.0.1]</code>). On a Linux host, connections to the internet then get no
+answer. Packets can still be sent, and the services of the Docker host itself
+(its SSH server, for example) can still be reached. Two firewall rules close
+both. The bridge is called <code>dexafix-yow</code> (<code>DEXAFIX_YOW_BRIDGE</code> in <code>.env</code> to
+change it, for a second deployment on one host):</p>
+<pre><code class="language-bash">sudo iptables -I DOCKER-USER -i dexafix-yow -m conntrack --ctstate NEW -j DROP
+sudo iptables -I INPUT -i dexafix-yow -m conntrack --ctstate NEW -j DROP
+</code></pre>
+<p>They drop only connections the gateway starts through that bridge: scales and
+bridges still connect to it, and it still reaches the api process on <code>yowlink</code>.
+<code>iptables</code> rules do not survive a reboot by themselves; save them with your
+distribution's tool (<code>iptables-persistent</code> and the like). <code>DOCKER-USER</code> exists
+with Docker's <code>iptables</code> firewall backend. This was tested with Docker Engine
+29.10 on Linux, with IPv4 only.</p>
+<p><strong>Docker Desktop (macOS, Windows) does not isolate these containers.</strong> It ignores
+the masquerade setting, so the gateway can connect to any address on the
+internet, and a container can reach the web container's published port from
+another network, also when that port is published on <code>127.0.0.1</code> only. So can
+the workers. Use a Linux host where this matters.</p>
 <h2 id="status-and-health-checks">Status and health checks</h2>
 <p><strong>The status page.</strong> <code>/status</code> on the web process shows the health of each part:
 the web process itself, the api process, the database, the body service and the

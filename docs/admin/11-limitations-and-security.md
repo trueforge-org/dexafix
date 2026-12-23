@@ -37,6 +37,14 @@
 - **Estimates are cached in memory** by the body service, per user, for the 32
   most recently used users, and recomputed when the data, the settings that
   matter or the date change. See [Estimate cache](../developer/03-estimation-details.md#estimate-cache).
+- **Network isolation in Compose depends on the host.** On a Linux host the
+  workers and web share no network, and Docker (tested: Engine 29.10) does not
+  let one bridge network reach the container addresses of another. The YOW gateway's way out is closed only in
+  part by the Compose file; add the two firewall rules in
+  [The YOW gateway's network](06-split-deployment.md#the-yow-gateways-network).
+  Docker Desktop does not isolate the gateway or web's published port. A port
+  published on all addresses (`0.0.0.0`) is reachable from containers with a way
+  out, as from any other client.
 - **The internal link carries sessions, passwords and the TLS private key.** In
   a [split deployment](06-split-deployment.md) the web process calls the api
   process over it. The service secret says which web process may call, but it

@@ -527,6 +527,11 @@
               "level": 3
             },
             {
+              "id": "upgrading-to-separate-networks-for-web-and-the-workers",
+              "title": "Upgrading to separate networks for web and the workers",
+              "level": 3
+            },
+            {
               "id": "upgrading-from-a-version-without-the-oidc-and-mail-workers",
               "title": "Upgrading from a version without the oidc and mail workers",
               "level": 3
@@ -540,6 +545,11 @@
               "id": "the-yow-gateway",
               "title": "The YOW gateway",
               "level": 2
+            },
+            {
+              "id": "the-yow-gateways-network",
+              "title": "The YOW gateway's network",
+              "level": 3
             },
             {
               "id": "status-and-health-checks",

@@ -9,15 +9,16 @@ import (
 )
 
 // Which container can reach which is a security boundary (docs/developer/12-yow-design.md 15.1): the
-// YOW gateway sees the api only, and nothing but the api and the database users see the readings.
+// YOW gateway sees the api only, web and the workers share no network, and nothing but the api and
+// the database users see the readings.
 // The file is read by line, since no YAML library is a dependency.
 func TestEveryServiceOfTheComposeFileIsOnExactlyItsNetworks(t *testing.T) {
 	want := map[string]string{
 		"init": "", "db": "data", "db-setup": "data", "valkey": "state",
-		"api": "bodylink data link state yowlink", "body": "bodylink data", "web": "link public",
-		"worker-withings": "egress link", "worker-strengthlevel": "egress link",
-		"worker-oidc": "egress link", "worker-mail": "egress link", "worker-yow-capture": "egress link",
-		"worker-yow-firmware": "egress link",
+		"api": "bodylink data link state workerlink yowlink", "body": "bodylink data", "web": "link public",
+		"worker-withings": "egress workerlink", "worker-strengthlevel": "egress workerlink",
+		"worker-oidc": "egress workerlink", "worker-mail": "egress workerlink", "worker-yow-capture": "egress workerlink",
+		"worker-yow-firmware": "egress workerlink",
 		"yow":                 "yow-public yowlink",
 	}
 	b, err := os.ReadFile("deploy/docker-compose.yaml")
@@ -51,6 +52,53 @@ func TestEveryServiceOfTheComposeFileIsOnExactlyItsNetworks(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("%d services, want %d", len(got), len(want))
+	}
+}
+
+// What the list of networks does not say: which of them have no way out, how the one that publishes
+// the YOW gateway's ports is kept from reaching the internet, and who publishes a port at all.
+func TestTheNetworksOfTheComposeFileKeepTheirIsolation(t *testing.T) {
+	b, err := os.ReadFile("deploy/docker-compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Comments say nothing to Compose.
+	file := regexp.MustCompile(`(?m)^\s*#.*\n|[ \t]+#.*$`).ReplaceAllString(string(b), "")
+	_, rest, ok := strings.Cut(file, "\nservices:\n")
+	services, networks, ok2 := strings.Cut(rest, "\nnetworks:\n")
+	networks, _, ok3 := strings.Cut(networks, "\nvolumes:\n")
+	if !ok || !ok2 || !ok3 {
+		t.Fatal("no services, networks or volumes section")
+	}
+	// block returns the lines indented below "  name:".
+	block := func(section, name string) string {
+		m := regexp.MustCompile(`(?m)^  ` + name + `:.*\n((?:(?:    .*)?\n)*)`).FindStringSubmatch(section + "\n")
+		if m == nil {
+			t.Fatalf("no %s", name)
+		}
+		return m[0]
+	}
+	for _, n := range []string{"data", "state", "link", "workerlink", "bodylink", "yowlink"} {
+		if !strings.Contains(block(networks, n), "internal: true") {
+			t.Errorf("network %s is not internal", n)
+		}
+	}
+	for _, want := range []string{
+		`com.docker.network.bridge.enable_ip_masquerade: "false"`,
+		// The documented firewall rules name the bridge.
+		`com.docker.network.bridge.name: ${DEXAFIX_YOW_BRIDGE:-dexafix-yow}`,
+	} {
+		if !strings.Contains(block(networks, "yow-public"), want) {
+			t.Errorf("network yow-public lacks %q", want)
+		}
+	}
+	if !strings.Contains(block(services, "yow"), "\n    dns: [127.0.0.1]\n") {
+		t.Error("the gateway can look up outside names")
+	}
+	for _, m := range regexp.MustCompile(`(?m)^  ([a-z0-9-]+):\s*$`).FindAllStringSubmatch(services, -1) {
+		if publishes := strings.Contains(block(services, m[1]), "\n    ports:"); publishes != (m[1] == "web" || m[1] == "yow") {
+			t.Errorf("service %s publishes a port: %v", m[1], publishes)
+		}
 	}
 }
 

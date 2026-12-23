@@ -2317,7 +2317,7 @@ bridge ─wss──────────────┤                   │
 <h2 id="15-security-review-how-yow-fits-the-onion-model">15. Security review: how YOW fits the onion model</h2>
 <p>Our model is layers, each holding less and reaching less than the one inside it:</p>
 <ul>
-<li><code>public</code> (web), then <code>link</code> (api), then <code>bodylink</code> (body), then <code>data</code> (PostgreSQL);</li>
+<li><code>public</code> (web), then <code>link</code> (web to api; the workers have <code>workerlink</code>), then <code>bodylink</code> (body), then <code>data</code> (PostgreSQL);</li>
 <li><code>state</code> (Valkey) for the api only;</li>
 <li><code>egress</code> for workers only;</li>
 <li><strong>one secret per door</strong>: the service, worker and body secrets, plus mutual TLS on each link (<code>deploy.instructions.md</code>, <code>docs/admin/11-limitations-and-security.md</code>, <code>docs/admin/06-split-deployment.md</code>).</li>
@@ -2364,14 +2364,14 @@ bridge ─wss──────────────┤                   │
 <td>new token scopes <code>device-unattributed</code> (one scale) and <code>device-move</code> (one user and one scale)</td>
 </tr>
 <tr>
-<td><code>link</code> + <code>egress</code></td>
+<td><code>workerlink</code> + <code>egress</code></td>
 <td><code>worker-yow-capture</code></td>
 <td><code>worker_secret_yow-capture</code>; a device secret <strong>only inside one job lease</strong></td>
 <td>api; <code>https://scalews.withings.net</code> only</td>
 <td>new container</td>
 </tr>
 <tr>
-<td><code>link</code> + <code>egress</code></td>
+<td><code>workerlink</code> + <code>egress</code></td>
 <td><code>worker-yow-firmware</code></td>
 <td><code>worker_secret_yow-firmware</code></td>
 <td>api; the Withings firmware hosts only</td>
@@ -2379,7 +2379,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p>Compose: <code>yow</code> is on <code>yow-public</code> and <code>yowlink</code> <strong>only</strong>. <code>yowlink</code> is a new internal network with <code>api</code> and <code>yow</code> only: on <code>link</code> the gateway could also reach web and the workers' health ports. It is never on <code>public</code>, <code>data</code>, <code>bodylink</code>, <code>state</code> or <code>egress</code>. It reads its secrets from its own <code>secrets-yow</code> volume, filled by <code>init</code>. It gets the same hardening as the other containers (<code>read_only</code>, <code>cap_drop: [ALL]</code>, <code>no-new-privileges</code>, uid 568), its own <code>x-limits-yow</code> resource limits, logging and health check. <code>api</code> stays off <code>egress</code>.</p>
+<p>Compose: <code>yow</code> is on <code>yow-public</code> and <code>yowlink</code> <strong>only</strong>. <code>yowlink</code> is a new internal network with <code>api</code> and <code>yow</code> only: on <code>link</code> the gateway could also reach web and the workers' health ports. It is never on <code>public</code>, <code>data</code>, <code>bodylink</code>, <code>state</code> or <code>egress</code>. <code>yow-public</code> publishes ports, so it cannot be internal: it has masquerading off and the service has no outside DNS, and a host firewall rule is what closes the way out (see <a href="/docs/admin/split-deployment#the-yow-gateways-network">The YOW gateway's network</a>). It reads its secrets from its own <code>secrets-yow</code> volume, filled by <code>init</code>. It gets the same hardening as the other containers (<code>read_only</code>, <code>cap_drop: [ALL]</code>, <code>no-new-privileges</code>, uid 568), its own <code>x-limits-yow</code> resource limits, logging and health check. <code>api</code> stays off <code>egress</code>.</p>
 <h3 id="152-threats-and-controls">15.2 Threats and controls</h3>
 <div class="scroll"><table>
 <thead>
