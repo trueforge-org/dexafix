@@ -10,7 +10,8 @@
 // What the gateway keeps, whatever the handler does: HTTP/1.1 only, TLS 1.2 with a small fixed set of
 // suites and P-256 (the firmware's TLS stack is small), no session tickets, a header timeout of 10 s
 // and 60 s for a whole request, a body cap of 128 KiB (413), at most 256 connections and 8 per
-// address, a request rate per address (429), the Host check (403) and 404 for what is not a route.
+// address (a trusted proxy is not held to the per-address counts: it carries every device), a
+// request rate per address (429), the Host check (403) and 404 for what is not a route.
 // A head (request line and headers, with the trailers) is at most 32 KiB and 100 fields (400), and a
 // reply sent without reading the request's body closes the connection.
 // A route may also take a WebSocket upgrade (Options.Upgrade): the connection then leaves these
@@ -307,11 +308,19 @@ func (g *Gateway) admitTotal() bool {
 	return true
 }
 
+// fromProxy says whether the connection comes from a trusted proxy.
+func (g *Gateway) fromProxy(c net.Conn) bool {
+	_, trusted := g.proxyPolicy()
+	a, err := netip.ParseAddrPort(c.RemoteAddr().String())
+	return err == nil && edge.Trusted(trusted, a.Addr())
+}
+
 // admitAddr counts the connection of an address (an IPv6 one by its /64), or refuses it.
 func (g *Gateway) admitAddr(key string, c net.Conn) bool {
+	proxied := g.fromProxy(c)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.perAddr[key] >= g.o.MaxPerAddr || g.closed {
+	if !proxied && g.perAddr[key] >= g.o.MaxPerAddr || g.closed {
 		return false
 	}
 	g.perAddr[key]++
@@ -442,11 +451,12 @@ func (g *Gateway) upgrade(req *http.Request, raw net.Conn) (http.Handler, *Reply
 
 // admitSocket moves a connection from the limits of requests to those of sockets.
 func (g *Gateway) admitSocket(key string, c net.Conn) bool {
+	proxied := g.fromProxy(c)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	// Settings are read again under the lock: Apply may have turned the gateway off since the upgrade
 	// was checked.
-	if g.sockets >= g.o.MaxSockets || g.sockAddr[key] >= g.o.MaxSockPerAddr || g.closed || !g.settings.Load().Enabled {
+	if g.sockets >= g.o.MaxSockets || !proxied && g.sockAddr[key] >= g.o.MaxSockPerAddr || g.closed || !g.settings.Load().Enabled {
 		return false
 	}
 	g.upgraded[c] = true

@@ -275,6 +275,19 @@ func TestConnectionCapsPerAddress(t *testing.T) {
 	waitFor(t, func() bool { g.mu.Lock(); defer g.mu.Unlock(); return g.total == 0 && len(g.perAddr) == 0 })
 }
 
+// A reverse proxy carries every device from one address, so it is not held to the count of one.
+func TestATrustedProxyIsNotHeldToTheCapPerAddress(t *testing.T) {
+	g := newGateway(t, Options{MaxPerAddr: 1, IdleTimeout: 5 * time.Second})
+	g.Apply(Settings{Enabled: true, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+	addr := listen(t, g, false)
+	first, _ := net.Dial("tcp", addr)
+	defer first.Close()
+	waitFor(t, func() bool { g.mu.Lock(); defer g.mu.Unlock(); return g.total == 1 })
+	if got := send(t, addr, post("/once", "", "")); !strings.Contains(got, "200 OK") {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestConnectionCapTotal(t *testing.T) {
 	g := newGateway(t, Options{MaxConns: 1, IdleTimeout: 5 * time.Second})
 	g.Apply(on)

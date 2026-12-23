@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +141,16 @@ func TestSocketsHaveTheirOwnCapAndRefusalsAreAnswered(t *testing.T) {
 	_, addr = upgradeRig(t, Options{}, takeover(true), Settings{})
 	if status, _, _ := ask(t, addr, "/ws"); !strings.Contains(status, "Not Found") {
 		t.Fatal(status)
+	}
+}
+
+func TestATrustedProxyIsNotHeldToTheSocketCapPerAddress(t *testing.T) {
+	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	_, addr := upgradeRig(t, Options{MaxSockPerAddr: 1}, takeover(true), Settings{Enabled: true, TrustedProxies: trusted})
+	for range 2 {
+		if status, _, _ := ask(t, addr, "/ws"); !strings.Contains(status, "101") {
+			t.Fatal(status)
+		}
 	}
 }
 
