@@ -393,3 +393,41 @@ func TestTheWorkerSendsToWithingsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAKnownImageIsCheckedAgainstWhatTheLeaseSays(t *testing.T) {
+	image := []byte("a known image")
+	const address = "http://cdnfw.withings.net/x/y.bin"
+	p := bridgeapi.FirmwarePayload{Mode: "known", Model: "WSD01", Version: 7, URL: address, Size: len(image), SHA256: sum256(image)}
+	f := &fake{https: status(http.StatusNotFound), http: bytesOf(image)}
+	w := f.worker(t)
+	res, err := run(t, w, p)
+	if err != nil || res.Model != "WSD01" || res.Version != 7 || res.Verified != bridgeapi.VerifiedPinned || res.SourceURL != address {
+		t.Fatalf("%+v %v", res, err)
+	}
+	f.http = bytesOf([]byte("another image"))
+	_, err = run(t, w, p)
+	wantError(t, err, "not the known one", true)
+	f.http = bytesOf([]byte("short"))
+	_, err = run(t, w, p)
+	wantError(t, err, "not the known one", true)
+	f.http = bytesOf([]byte("a much longer image than the lease says"))
+	_, err = run(t, w, p)
+	wantError(t, err, "too large", true)
+
+	// Without a hash nothing checks the bytes, so only HTTPS is tried.
+	p = bridgeapi.FirmwarePayload{Mode: "known", Model: "WS50", Version: 1701, URL: "https://cdnfw.withings.net/x/y.bin"}
+	f.https = bytesOf(image)
+	if res, err = run(t, w, p); err != nil || res.Verified != bridgeapi.VerifiedNone || res.Size != len(image) {
+		t.Fatalf("%+v %v", res, err)
+	}
+	before := len(f.log())
+	f.https = status(http.StatusNotFound)
+	_, err = run(t, w, p)
+	wantError(t, err, "HTTP 404", true)
+	if got := f.log()[before:]; len(got) != 1 {
+		t.Errorf("calls %v", got)
+	}
+	p.URL = address
+	_, err = run(t, w, p)
+	wantError(t, err, "not an address", true)
+}

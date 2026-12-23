@@ -25,6 +25,8 @@ type firmwareView struct {
 	Store     bool
 	Days      int
 	Images    []firmwareImageRow
+	Devices   []firmwareDevice // the devices of the known images, for the first dropdown
+	Known     []apiclient.YOWFirmwareKnown
 	Models    []apiclient.YOWFirmwareModel
 	Jobs      []firmwareJobRow
 	Scales    []apiclient.YOWScale // the registered scales a lookup can be made as
@@ -35,6 +37,8 @@ type firmwareImageRow struct {
 	KiB       int64
 	Short, At string
 }
+
+type firmwareDevice struct{ Name, Label string }
 
 type firmwareJobRow struct {
 	apiclient.YOWFirmwareJob
@@ -71,6 +75,13 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 	for _, x := range page.Images {
 		v.Images = append(v.Images, firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: x.SHA256[:min(8, len(x.SHA256))], At: at(x.StoredAt)})
 	}
+	v.Known = page.Known
+	seen := map[string]bool{}
+	for _, x := range page.Known {
+		if !seen[x.Device] {
+			v.Devices, seen[x.Device] = append(v.Devices, firmwareDevice{x.Device, x.Label}), true
+		}
+	}
 	for _, x := range page.Jobs {
 		v.Jobs = append(v.Jobs, firmwareJobRow{YOWFirmwareJob: x, At: at(x.CreatedAt)})
 	}
@@ -101,7 +112,8 @@ func (s *Frontend) adminFirmwareFetch(w http.ResponseWriter, r *http.Request, _ 
 	scale, ok1 := formNumber(r, "scale")
 	version, ok2 := formNumber(r, "version")
 	maker, ok3 := formNumber(r, "manufacturer")
-	if !ok1 || !ok2 || !ok3 {
+	known, ok4 := formNumber(r, "known_version")
+	if !ok1 || !ok2 || !ok3 || !ok4 {
 		s.adminSaid(w, r, adminFirmwarePath, "The firmware version and the manufacturer id are whole numbers.", nil)
 		return
 	}
@@ -109,6 +121,7 @@ func (s *Frontend) adminFirmwareFetch(w http.ResponseWriter, r *http.Request, _ 
 		Current: r.PostFormValue("current"), Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), URL: r.PostFormValue("url"),
 		ScaleID: scale, MAC: strings.TrimSpace(r.PostFormValue("mac")), Secret: strings.TrimSpace(r.PostFormValue("secret")),
 		ModelCode: strings.TrimSpace(r.PostFormValue("model_code")), CurrentFirmware: int(version), ManufacturerID: int(maker),
+		Version: int(known),
 	})
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }

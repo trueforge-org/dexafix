@@ -37,7 +37,7 @@ const (
 	// address is dropped.
 	PoolCap = 1024
 	// MaxFirmwareBytes bounds one stored firmware image (design 24.7).
-	MaxFirmwareBytes = 4 << 20
+	MaxFirmwareBytes = 32 << 20
 	// MaxBridgeFirmwareBytes bounds an image that a bridge can take.
 	MaxBridgeFirmwareBytes = 2 << 20
 	// MaxFirmwareImages and MaxFirmwareTotal bound the whole firmware store.
@@ -54,6 +54,8 @@ const (
 	OriginBridge = "bridge"
 	OriginLookup = "lookup"
 	OriginURL    = "url"
+	// OriginCatalogue is an image of the list of known ones.
+	OriginCatalogue = "catalogue"
 
 	VerifiedPinned = "pinned"
 	VerifiedSHA1   = "sha1"

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -177,4 +178,40 @@ func TestEveryFirmwareCallReportsABrokenBackend(t *testing.T) {
 	if res := fs.get("/admin/firmware/" + sha); res.header.Get("Location") != "/admin/verify" {
 		t.Errorf("%d %q", res.code, res.header.Get("Location"))
 	}
+}
+
+// firmware.js narrows the version list to the chosen device. The harness runs it against a fake form
+// (testdata/firmware_harness.js) where Node is installed.
+func TestFirmwareScriptShowsTheVersionsOfTheChosenDevice(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	out, err := exec.Command(node, "testdata/firmware_harness.js", "static/firmware.js").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "all checks passed") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestKnownFirmwareIsChosenByDeviceAndVersion(t *testing.T) {
+	fs := newScalesStack(t)
+	contains(t, fs.get("/admin/firmware").body, `id="known"`, "Sleep Analyzer (WSM02)", `data-device="WSM02"`, "not verified", "Download all missing", "firmware.")
+	var sent []string
+	fs.fail(recording(&sent, 200, `{"message":"2 downloads were queued.","jobId":"j"}`), "POST", "/admin/yow/firmware/fetch")
+	for _, c := range []struct {
+		form url.Values
+		body string
+	}{
+		{v("mode", "known", "model", "WBS06", "known_version", "551", "current", "pw"), `{"current":"pw","mode":"known","model":"WBS06","version":551}`},
+		{v("mode", "known-all", "current", "pw"), `{"current":"pw","mode":"known-all"}`},
+	} {
+		sent = nil
+		if res := fs.post("/admin/firmware/fetch", c.form); !flashed(res, "/admin/firmware", "2+downloads+were+queued.") {
+			t.Fatalf("%q", res.header.Get("Location"))
+		}
+		if want := "/internal/v1/admin/yow/firmware/fetch " + c.body; len(sent) != 1 || sent[0] != want {
+			t.Errorf("sent %q, want %q", sent, want)
+		}
+	}
+	contains(t, fs.followed(fs.post("/admin/firmware/fetch", v("known_version", "x"))).body, "are whole numbers")
 }

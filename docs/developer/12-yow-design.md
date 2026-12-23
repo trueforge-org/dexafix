@@ -1558,11 +1558,11 @@ The household comes from the **bridge row**, never from the browser or the bridg
 
 **Pins.** `pkg/yow/profile/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.
 
-**Table `yow_firmware`:** `sha256` (pk), `model`, `version`, `kind` (`stock`, `patched`), `origin` (`recipe`, `bridge`, `lookup`, `url`), `verified` (`pinned`, `sha1`, `none`), `size`, `source_url`, `stored_at`, `stored_by`, `data` (`BLOB`, `BYTEA`).
+**Table `yow_firmware`:** `sha256` (pk), `model`, `version`, `kind` (`stock`, `patched`), `origin` (`recipe`, `bridge`, `lookup`, `url`, `catalogue`), `verified` (`pinned`, `sha1`, `none`), `size`, `source_url`, `stored_at`, `stored_by`, `data` (`BLOB`, `BYTEA`).
 
 - **In the database, not in files.** The api containers are read-only and may be several; backup and `db copy` then work as usual.
 - **Not sealed.** Firmware is public vendor code, not personal data. The hash is checked on every read.
-- **Limits.** 2 MiB for an image a bridge can take, 4 MiB for one that is only stored, 64 images and 64 MiB in all. A full store refuses; it never deletes silently.
+- **Limits.** 2 MiB for an image a bridge can take, 32 MiB for one that is only stored (the largest known image is about 21 MB), 64 images and 64 MiB in all. A full store refuses; it never deletes silently.
 - **Retention.** Maintenance deletes images whose `stored_at` is older than the setting; 0 keeps them. Storing the same image again renews the date.
 
 **Set-up flow with the store on.** The browser still sends `firmware.generate`. The instance that holds the bridge decides:
@@ -1583,6 +1583,7 @@ The household comes from the **bridge row**, never from the browser or the bridg
 | `pinned` | model | the pinned URL, size and SHA-256 |
 | `lookup` | a registered scale, or MAC, secret, model code, current version and manufacturer id typed by an administrator | the SHA-1 that Withings sends over verified HTTPS |
 | `url` | a `https://cdnfw.withings.net/…` address pasted by an administrator | none; shown as "not verified" |
+| `known` | a device and version of the list in `pkg/withings/model/firmware.go` (our own, not a YOW copy), or all that are not stored | the listed size and SHA-256; without them HTTPS only, shown as "not verified" |
 
 - The worker tries HTTPS first. Plain HTTP is allowed only when a hash is known beforehand.
 - A typed secret is only in the sealed job payload, which is cleared when the job ends.

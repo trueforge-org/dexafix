@@ -393,7 +393,7 @@ With the store on, when **Generate firmware** is chosen for a scale whose firmwa
 - If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.
 - If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.
 
-The store holds at most 64 images and 64 MiB, and an image is at most 4 MiB. A full store refuses new images; it never deletes one to make room.
+The store holds at most 64 images and 64 MiB, and an image is at most 32 MiB. A full store refuses new images; it never deletes one to make room.
 
 ### Images {#yow-firmware-images}
 
@@ -407,13 +407,27 @@ Each image shows its model, version, kind (stock or patched), origin, size, when
 
 ### Fetching firmware {#yow-firmware-fetch}
 
-A fetch needs the store on, YOW scales **On**, and a running `yow-firmware` worker. It asks for your password. The worker downloads from `cdnfw.withings.net` only. There are three ways:
+A fetch needs the store on, YOW scales **On**, and a running `yow-firmware` worker. It asks for your password. The worker downloads from `cdnfw.withings.net` only. There are these ways:
 
 | Way | What you give | Check |
 | --- | --- | --- |
-| The stock image of a recipe | a model | the known address, size and SHA-256 |
+| [Known firmware](#yow-firmware-known) | a device and a version, or **Download all missing** | the known size and SHA-256, where one was published |
 | Ask Withings what it offers a scale | a registered scale, or MAC address, secret, model code, reported version and manufacturer id | the SHA-1 that Withings sends |
 | A firmware address | a model name and an `https://cdnfw.withings.net/` address | none |
+
+#### Known firmware {#yow-firmware-known}
+
+DexaFix has a list of stock images whose address at Withings is publicly known: the scales above, an older Body (WBS06) and WS-50 version, the Sleep Analyzer (WSM02) and the Aura sleep dock (WSD01). Fetch them while Withings still serves them.
+
+- Choose a device and a version and press **Download**, or press **Download all missing** to queue every image you do not have yet.
+- The list is stored with the server. Newer versions are not found by themselves.
+- The WS-50 version 1701 has no published hash. It is downloaded over HTTPS only and shown as **Not verified**.
+- The addresses of devices other than the scales come from third-party research. Whether Withings still serves them was not tried.
+- Only scale images with a recipe can be flashed. The others can be stored and downloaded.
+- The days setting applies to these images too. Set it to `0` to keep them.
+- All known images together are about 35 MB of the store's 64 MiB.
+
+#### Asking Withings for a scale
 
 The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type. There is no list of models or versions.
 
