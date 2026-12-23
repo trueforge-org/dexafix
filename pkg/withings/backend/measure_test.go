@@ -246,18 +246,19 @@ func TestConvertRefusesWhatCannotBeStored(t *testing.T) {
 // A scale that calculates body fat by each person's fm does not say which it used, so the upload of a
 // known person records what the roster carries for them, on a weigh-in with body composition.
 func TestAWeighInRecordsTheFatMethodTheScaleWasTold(t *testing.T) {
-	const copied = `{"roster":[{"id":17,"sn":"ANN","fm":131,"cs":"2"}]}`
+	const copied = `{"roster":[{"id":5,"fm":3},{"id":17,"sn":"ANN","fm":131,"cs":"2"}]}`
 	for name, c := range map[string]struct {
 		model, captured, body string
 		want                  int // -1: nothing recorded
 	}{
-		"the chosen body type":  {"WBS05", "", "athlete", 4},
-		"the model's standard":  {"WBS05", "", "", 3},
-		"the copied value":      {"WBS04", copied, "", 131},
-		"a choice over a copy":  {"WBS04", copied, "athlete", 132},
-		"a model without it":    {"WBS13", "", "", -1},
-		"an unreadable roster":  {"WBS04", `{"roster":{}}`, "", -1},
-		"a copy without the fm": {"WBS04", `{"roster":[{"id":17,"sn":"ANN","cs":"2"}]}`, "", -1},
+		"the chosen body type":    {"WBS05", "", "athlete", 4},
+		"the model's standard":    {"WBS05", "", "", 3},
+		"the copied value":        {"WBS04", copied, "", 131},
+		"a choice over a copy":    {"WBS04", copied, "athlete", 132},
+		"a model without it":      {"WBS13", "", "", -1},
+		"an unreadable roster":    {"WBS04", `{"roster":{}}`, "", -1},
+		"an fm that is no number": {"WBS04", `{"roster":[{"id":17,"sn":"ANN","fm":"x","cs":"2"}]}`, "", -1},
+		"a copy without the fm":   {"WBS04", `{"roster":[{"id":17,"sn":"ANN","cs":"2"}]}`, "", -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
@@ -266,13 +267,18 @@ func TestAWeighInRecordsTheFatMethodTheScaleWasTold(t *testing.T) {
 			r.rd.result, r.rd.weight, r.rd.weightOK = bodyapi.ImportResult{Imported: 1}, 73.25, true
 			at := t0.Unix() - 100
 			weightOnly := fmt.Sprintf(`{"meastime":%d,"measures":[{"type":1,"value":73250,"unit":-3}]}`, at-60)
-			if got := r.upload(r.session("abc"), []string{"17"}, groups(weighIn(at), weightOnly)); got != 200 {
+			// A group without "algo" has no metadata of its own to add the fm to.
+			bare := fmt.Sprintf(`{"meastime":%d,"measures":[{"type":1,"value":73250,"unit":-3},{"type":8,"value":1500,"unit":-2}]}`, at-120)
+			if got := r.upload(r.session("abc"), []string{"17"}, groups(weighIn(at), weightOnly, bare)); got != 200 {
 				t.Fatalf("status %d", got)
 			}
 			req := r.rd.reconciles[0].req
 			full, plain := req.Fetched[0], req.Fetched[1]
 			if plain.Meta != nil {
 				t.Errorf("a weight alone: %+v", plain.Meta)
+			}
+			if got, meta := req.Fetched[2].Meta, req.Measurements[2].Meta["fat_mass_kg"]; c.want >= 0 && (got == nil || *got.FM != c.want || *meta.FM != c.want) {
+				t.Fatalf("without algo: %+v %+v", got, meta)
 			}
 			m := req.Measurements[0].Meta["fat_mass_kg"]
 			w := req.Measurements[0].Meta["weight_kg"]
