@@ -230,6 +230,26 @@ func TestProfileFormsAreChecked(t *testing.T) {
 	}
 }
 
+// A profile may be as young as one year; an account may not be younger than five.
+func TestAProfileMayBeOneYearOld(t *testing.T) {
+	r := newDevRig(t)
+	alex, _, _ := r.household()
+	born := func(years, days int) string {
+		return time.Now().UTC().AddDate(-years, 0, -days).Format("2006-01-02")
+	}
+	baby := r.profile(alex, apiclient.HouseholdProfileForm{Name: "Baby", BirthDate: born(1, 1)})
+	if baby.BirthDate == nil {
+		t.Fatal("no birth date")
+	}
+	res, err := r.api.CreateProfile(alex.ctx, alex.ID, r.house, apiclient.HouseholdProfileForm{Name: "New", BirthDate: born(0, 300)})
+	if err != nil || !res.Refused || res.Message != birthDateInvalid {
+		t.Error("under one year", res, err)
+	}
+	if _, ok := parseBirthDate(born(4, 0), minAgeYears, time.Now().UTC()); ok {
+		t.Error("an account of four")
+	}
+}
+
 // Every way in: a profile is no account, to the administrator's routes, to the invitations and to
 // the credentials.
 func TestNoDoorOpensForAProfile(t *testing.T) {

@@ -103,7 +103,7 @@ func (s *Backend) ownedProfile(w http.ResponseWriter, r *http.Request, u models.
 }
 
 // profileForm reads and checks what was entered about a profile, by the rules of an account's own
-// height, birth date and sex.
+// height, birth date and sex, except that a profile may be as young as minProfileAge.
 func profileForm(w http.ResponseWriter, r *http.Request) (store.Profile, bool) {
 	var p store.Profile
 	var in apiclient.HouseholdProfileForm
@@ -126,7 +126,7 @@ func profileForm(w http.ResponseWriter, r *http.Request) (store.Profile, bool) {
 		}
 		p.HeightCm = &v
 	}
-	if p.BirthDate, ok = parseBirthDate(in.BirthDate, time.Now().UTC()); !ok {
+	if p.BirthDate, ok = parseBirthDate(in.BirthDate, minProfileAge, time.Now().UTC()); !ok {
 		return refuse(birthDateInvalid)
 	}
 	if !models.ValidSex(p.Sex) {

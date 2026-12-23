@@ -72,7 +72,7 @@ The list holds the weigh-ins of the last 90 days that are still kept (see [Weigh
 
 ### Guest and child profiles {#household-profiles}
 
-A profile is a person of the household who cannot sign in, such as a child or a regular guest. An owner adds one under **Guest and child profiles** on the household's page, with a name and, for the scales, a height, birth date and sex. A birth date must give an age of at least 5.
+A profile is a person of the household who cannot sign in, such as a child or a regular guest. An owner adds one under **Guest and child profiles** on the household's page, with a name and, for the scales, a height, birth date and sex. A birth date must give an age of at least 1 (your own account needs 5).
 
 - A profile counts among the household's 8 members and gets a slot on its scales, under the same rules as anybody: **a scale is told about it only when it has a height, birth date, sex and weight.** The weight comes from a weigh-in, so let the person step on the scale once and assign that [weigh-in](#household-weigh-ins) to them.
 - Owners assign and move weigh-ins to a profile as to a member.
