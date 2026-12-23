@@ -20,6 +20,11 @@
               "level": 2
             },
             {
+              "id": "home-page",
+              "title": "Home",
+              "level": 2
+            },
+            {
               "id": "add-data",
               "title": "Add data",
               "level": 2
@@ -3159,6 +3164,7 @@
     "heart-graphs": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
+    "home-page": "user/using-the-app",
     "household-profiles": "user/yow-scales",
     "household-roles": "user/yow-scales",
     "household-weigh-ins": "user/yow-scales",

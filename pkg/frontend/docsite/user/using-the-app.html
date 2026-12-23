@@ -15,8 +15,9 @@ enter your height (needed for BMI, FMI, LMI, FFMI and the Physique Score).</li>
 <a href="/docs/developer/json-api">JSON API</a>, or by importing them from
 <a href="/docs/user/withings-and-strength-level#withings">Withings</a>. A DEXA scan only
 calibrates a scale if the scale has a reading on the same day.</li>
-<li>Open the estimates page to see the daily table, the chart and the
-calibrations in use.</li>
+<li><a href="#home-page">Home</a>, the page you land on after signing in, ticks off these
+steps. Open <strong>Body</strong> to see the daily table, the chart and the calibrations
+in use.</li>
 </ol>
 <p>Stored readings are never changed. Every estimate is calculated from them, so
 you can change settings at any time and see the result at once. Small <strong>?</strong>
@@ -31,6 +32,10 @@ badges throughout the app link to the matching section of this documentation.</p
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><strong>Home</strong></td>
+<td>none: it is one page</td>
+</tr>
 <tr>
 <td><strong>Body</strong></td>
 <td>Daily estimates, DEXA scans, Scale readings</td>
@@ -58,7 +63,7 @@ passkey (<strong>Sign in with a passkey</strong>), create an account, or use a p
 button. A username is unique (ignoring case) and has 2 to 32 letters, digits,
 <code>.</code>, <code>_</code> or <code>-</code>, starting with a letter or digit. You sign in with your
 e-mail address, not your username.</li>
-<li><code>/u/{id}</code>: redirects to the estimates page.</li>
+<li><code>/u/{id}</code>: <a href="#home-page">Home</a>, the page after signing in.</li>
 <li><code>/u/{id}/estimates</code>: one row per day with the estimated values, an overview
 with the latest values and a trend chart, the calibrations in use, and, once
 Withings is connected, <strong>Import last 2 days from Withings</strong>.</li>
@@ -130,6 +135,29 @@ share of the weight over the reading's) per method and mode. Days with only a DE
 daily table shows the same period as the chart (30 days, 90 days, 1 year or
 all time, 90 days by default). The Columns menu above the daily table shows
 and hides columns, and the choice is remembered per account.</p>
+<h2 id="home-page">Home</h2>
+<p>Home (<code>/u/{id}</code>) is a summary. It gives no advice and does not judge a value.
+DexaFix is not a medical device.</p>
+<ul>
+<li><strong>Needs attention</strong>: invitations to a household, weigh-ins to claim, unread
+notices, and Withings imports that are paused or need a new connection. It is
+only shown when something waits.</li>
+<li><strong>Three steps</strong>: enter your height, add scale readings and add a DEXA scan. A
+step is ticked when it is done, and the list goes away when all three are. If
+the server has no Withings application, readings can only be typed here.</li>
+<li><strong>Body composition</strong>: weight, body fat, fat mass and fat-free mass with their
+change over about 30 days, how old your newest reading or scan is, and the
+chart of the graphs you chose on <strong>Body</strong>, over 90 days.</li>
+<li><strong>Heart</strong>: blood pressure, resting pulse (the lowest heart rate in sleep;
+without it, <strong>Pulse</strong>: your newest pulse) and your last ECG result.</li>
+<li><strong>Sleep</strong>: breathing rate and average heart rate in sleep. <strong>Open</strong> leads to
+the Heart page for now; the breathing rate is also listed under Wellbeing.</li>
+<li><strong>Wellbeing</strong>: your temperature.</li>
+</ul>
+<p>A card is shown only when it has a value, and each value says how old it is. Other
+measurements, such as blood oxygen or nerve health, are on the Health pages only.
+If a part cannot be loaded, for example while the body service is down, the rest
+of the page is still shown.</p>
 <h2 id="add-data">Add data</h2>
 <p>Everything that brings data in, or sends it out, is under <strong>+ Add data</strong>.</p>
 <ul>
@@ -226,5 +254,5 @@ password and revoke your access tokens.</p>
 <strong>Terms of Service</strong> (<code>/terms</code>), the <strong>Privacy Policy</strong> (<code>/privacy</code>), the
 project's sponsor page on <a href="https://opencollective.com/dexafix">Open Collective</a>
 and, as a GitHub icon, the source code (which the AGPL asks a server to offer).
-Signed-in people see a short, dismissible reminder above the estimates that the
+Signed-in people see a short, dismissible reminder on Home that the
 project lives on support; closing it is remembered for 90 days in a cookie.</p>

@@ -17,8 +17,9 @@ scale readings in between. You get one estimated value per day.
    [JSON API](../developer/02-json-api.md), or by importing them from
    [Withings](04-withings-and-strength-level.md#withings). A DEXA scan only
    calibrates a scale if the scale has a reading on the same day.
-5. Open the estimates page to see the daily table, the chart and the
-   calibrations in use.
+5. [Home](#home-page), the page you land on after signing in, ticks off these
+   steps. Open **Body** to see the daily table, the chart and the calibrations
+   in use.
 
 Stored readings are never changed. Every estimate is calculated from them, so
 you can change settings at any time and see the result at once. Small **?**
@@ -30,6 +31,7 @@ The pages are grouped in areas. The header names them, and each shows its pages 
 
 | Area | Tabs |
 | --- | --- |
+| **Home** | none: it is one page |
 | **Body** | Daily estimates, DEXA scans, Scale readings |
 | **Health** | Heart, Wellbeing, and Other (only with the [Withings details](04-withings-and-strength-level.md#withings-details) on) |
 | **+ Add data** | Overview, DEXA scan, Scale reading |
@@ -48,7 +50,7 @@ on it leads to the list.
   button. A username is unique (ignoring case) and has 2 to 32 letters, digits,
   `.`, `_` or `-`, starting with a letter or digit. You sign in with your
   e-mail address, not your username.
-- `/u/{id}`: redirects to the estimates page.
+- `/u/{id}`: [Home](#home-page), the page after signing in.
 - `/u/{id}/estimates`: one row per day with the estimated values, an overview
   with the latest values and a trend chart, the calibrations in use, and, once
   Withings is connected, **Import last 2 days from Withings**.
@@ -116,6 +118,31 @@ share of the weight over the reading's) per method and mode. Days with only a DE
 daily table shows the same period as the chart (30 days, 90 days, 1 year or
 all time, 90 days by default). The Columns menu above the daily table shows
 and hides columns, and the choice is remembered per account.
+
+## Home {#home-page}
+
+Home (`/u/{id}`) is a summary. It gives no advice and does not judge a value.
+DexaFix is not a medical device.
+
+- **Needs attention**: invitations to a household, weigh-ins to claim, unread
+  notices, and Withings imports that are paused or need a new connection. It is
+  only shown when something waits.
+- **Three steps**: enter your height, add scale readings and add a DEXA scan. A
+  step is ticked when it is done, and the list goes away when all three are. If
+  the server has no Withings application, readings can only be typed here.
+- **Body composition**: weight, body fat, fat mass and fat-free mass with their
+  change over about 30 days, how old your newest reading or scan is, and the
+  chart of the graphs you chose on **Body**, over 90 days.
+- **Heart**: blood pressure, resting pulse (the lowest heart rate in sleep;
+  without it, **Pulse**: your newest pulse) and your last ECG result.
+- **Sleep**: breathing rate and average heart rate in sleep. **Open** leads to
+  the Heart page for now; the breathing rate is also listed under Wellbeing.
+- **Wellbeing**: your temperature.
+
+A card is shown only when it has a value, and each value says how old it is. Other
+measurements, such as blood oxygen or nerve health, are on the Health pages only.
+If a part cannot be loaded, for example while the body service is down, the rest
+of the page is still shown.
 
 ## Add data {#add-data}
 
@@ -210,5 +237,5 @@ Every page has a footer with links to the documentation, the status page, the
 **Terms of Service** (`/terms`), the **Privacy Policy** (`/privacy`), the
 project's sponsor page on [Open Collective](https://opencollective.com/dexafix)
 and, as a GitHub icon, the source code (which the AGPL asks a server to offer).
-Signed-in people see a short, dismissible reminder above the estimates that the
+Signed-in people see a short, dismissible reminder on Home that the
 project lives on support; closing it is remembered for 90 days in a cookie.

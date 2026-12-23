@@ -57,14 +57,7 @@
 
 {{define "overview"}}
 <section id="overview" aria-label="Overview">
-  {{if .Tiles}}<div class="tiles">
-    {{range .Tiles}}<div class="tile">
-      <div class="tile-label">{{.Label}}</div>
-      <div class="tile-value">{{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}{{if .PlusMinus}} <small class="tile-sd" title="One standard deviation: the true value is within it about two days in three">± {{.PlusMinus}}</small>{{end}}</div>
-      {{if .Arrow}}<div class="tile-delta"><span aria-hidden="true">{{.Arrow}}</span> {{.Delta}}</div>{{end}}
-      <div class="tile-origin">{{.Origin}}</div>
-    </div>{{end}}
-  </div>{{end}}
+  {{template "tiles" .Tiles}}
   <div class="card">
     <div class="chart-controls">
       <details class="columns graphs"><summary>Graphs</summary>

@@ -23,7 +23,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -49,7 +49,7 @@ func (s *Frontend) Handler() http.Handler {
 	s.twoFactorRoutes(mux)
 	s.resetRoutes(mux)
 	s.passkeyRoutes(mux)
-	mux.HandleFunc("GET /u/{id}", s.user(s.home))
+	mux.HandleFunc("GET /u/{id}", s.user(s.homePage))
 	mux.HandleFunc("GET /u/{id}/attention", s.attentionBadge)
 
 	mux.HandleFunc("GET /u/{id}/add", s.user(s.addPage))
@@ -188,6 +188,7 @@ type pageData struct {
 	Overview    *overviewView // summary above the estimates table, nil without data
 	Pager       *pager        // scale page: links to older readings
 
+	Home      *homeView      // the Home page
 	Login     *loginView     // sign-in page
 	TwoFactor *twoFactorView // second step of a sign-in
 	Reset     *resetView     // password reset pages
@@ -279,8 +280,4 @@ func userPath(id int64, tab string) string {
 		p += "/" + tab
 	}
 	return p
-}
-
-func (s *Frontend) home(w http.ResponseWriter, r *http.Request, u models.User) {
-	http.Redirect(w, r, userPath(u.ID, "estimates"), http.StatusSeeOther)
 }

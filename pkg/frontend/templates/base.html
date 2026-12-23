@@ -46,7 +46,7 @@
   {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} class="active" aria-current="{{.Current}}"{{end}}>{{.Label}}</a>
   {{end}}
 </nav>{{end}}
-{{if and .User (eq .Tab "estimates")}}
+{{if and .User (eq .Tab "home")}}
 <aside class="sponsor-note" data-dismiss-cookie="dexafix_sponsor" aria-label="Support DexaFix">
   <p><span class="heart" aria-hidden="true">♥</span> DexaFix is free and open source. If it helps you, please consider <a href="{{sponsorURL}}" target="_blank" rel="noopener">supporting it on Open Collective</a>.</p>
   <button type="button" class="link" data-dismiss>Not now</button>
@@ -89,6 +89,15 @@
 </nav>{{end}}
 
 {{define "attention"}}<span class="attention-count" aria-hidden="true">{{.}}</span><span class="sr-only">{{.}} {{if eq . 1}}item needs{{else}}items need{{end}} attention</span>{{end}}
+
+{{define "tiles"}}{{if .}}<div class="tiles">
+    {{range .}}<div class="tile">
+      <div class="tile-label">{{.Label}}</div>
+      <div class="tile-value">{{.Value}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}{{if .PlusMinus}} <small class="tile-sd" title="One standard deviation: the true value is within it about two days in three">± {{.PlusMinus}}</small>{{end}}</div>
+      {{if .Arrow}}<div class="tile-delta"><span aria-hidden="true">{{.Arrow}}</span> {{.Delta}}</div>{{end}}
+      <div class="tile-origin">{{.Origin}}</div>
+    </div>{{end}}
+  </div>{{end}}{{end}}
 
 {{define "linechart"}}
 <div class="chart">

@@ -12,7 +12,7 @@ import (
 type navTab struct {
 	Key   string // the pageData.Tab of its page
 	Label string
-	Path  string                 // below /u/{id}
+	Path  string                 // below /u/{id}; empty is /u/{id} itself
 	Show  func(models.User) bool // nil: everyone
 }
 
@@ -23,6 +23,7 @@ type navArea struct {
 }
 
 var navAreas = []navArea{
+	{Label: "Home", Tabs: []navTab{{Key: "home", Label: "Home"}}},
 	{Label: "Body", Tabs: []navTab{
 		{Key: "estimates", Label: "Daily estimates", Path: "estimates"},
 		{Key: "dexa", Label: "DEXA scans", Path: "dexa"},
@@ -73,10 +74,11 @@ func (d pageData) Nav() []navLink {
 	return out
 }
 
-// SubNav are the sub-tabs of the area of the page shown, nil outside the areas.
+// SubNav are the sub-tabs of the area of the page shown, nil outside the areas and for an area of one
+// page.
 func (d pageData) SubNav() *subNav {
 	for _, a := range navAreas {
-		if d.User == nil || !a.holds(d.Tab) {
+		if d.User == nil || !a.holds(d.Tab) || len(a.Tabs) == 1 {
 			continue
 		}
 		v := &subNav{Label: a.Label}

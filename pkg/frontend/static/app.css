@@ -127,6 +127,13 @@ header {
 .tabs a.add { border: 1px solid var(--accent); color: var(--accent); }
 .add-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
 .add-grid > .card { margin: 0; }
+.home-cards { margin-top: 1.25rem; }
+.home-steps, .home-values { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.home-steps li, .home-values li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; }
+.home-steps li { justify-content: space-between; }
+.home-steps li.done { color: var(--muted); }
+.home-step-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.home-values small { color: var(--muted); }
 .subtabs { max-width: 72rem; margin: 0 auto; padding: .75rem 1rem 0; }
 
 .skip { position: absolute; left: .5rem; top: -10rem; z-index: 40; padding: .5rem .9rem; border-radius: var(--radius-sm); background: var(--surface); }

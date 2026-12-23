@@ -241,8 +241,8 @@ func TestEstimatesPage(t *testing.T) {
 	if len(cells) < 3 || strings.Contains(cells[1], "filled") || !strings.Contains(cells[2], "filled") {
 		t.Errorf("weight must be normal and body fat gray on 03-03: %q", row)
 	}
-	if code, _ := body(t, c, ts.URL+"/u/1"); code != 303 {
-		t.Errorf("home redirect: %d", code)
+	if code, b := body(t, c, ts.URL+"/u/1"); code != 200 || !strings.Contains(b, "Good to see you") || !strings.Contains(b, "Body composition") || !strings.Contains(b, `class="tile"`) {
+		t.Errorf("home: %d", code)
 	}
 }
 
