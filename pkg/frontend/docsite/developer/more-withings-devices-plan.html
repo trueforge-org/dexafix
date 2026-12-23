@@ -1,0 +1,685 @@
+<h1 id="plan-more-withings-devices-with-wi-fi">Plan: more Withings devices with Wi-Fi</h1>
+<p>Status: <strong>proposal, not implemented</strong>. This page plans how DexaFix and <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a>
+(YOW) could add support for Withings Wi-Fi devices beyond the seven scale models already covered by
+<a href="/docs/developer/yow-design">the YOW design</a> and listed as &quot;Done&quot; in <a href="/docs/developer/yow-feature-parity#supported-models">the feature-parity tables</a>:
+sleep trackers (Sleep, Sleep Analyzer, Sleep Rx) first, since the user asked about them by name, and
+blood pressure monitors and the newer scales as the other Wi-Fi families. It only plans; it changes no
+code. &quot;YOW&quot; below means the upstream project read for this page at commit
+<code>d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5</code> (<code>tomanthony/YourOwnWeigh</code>); &quot;our server&quot; or &quot;DexaFix&quot; means
+this repository.</p>
+<h2 id="1-every-withings-product-with-wi-fi">1. Every Withings product with Wi-Fi</h2>
+<p>No single official page lists every Withings model code. The table below combines three kinds of
+source, each marked:</p>
+<ul>
+<li><strong>FCC</strong>: the grantee-code listing for Withings SA, code <code>XNA</code> (<a href="https://fccid.io/xna">fccid.io/XNA</a>), which gives a
+model code, a filing date and a short description, but never says which radios a device has.</li>
+<li><strong>Product/support pages</strong>: Withings' own marketing and support pages, and third-party reviews that
+quote the spec sheet. These are the only confirmation of Wi-Fi (the FCC listing alone is not,
+because a filing can cover Bluetooth, Wi-Fi or both; Withings does not publish RF exhibits in a way
+this research reached).
+Note: the FCC ID uses the grantee code <code>XNA</code> for Withings' own filings; <code>2ABPQ</code> (ZHC Limited, Cambridge, UK) is a contract
+manufacturer and did not have a useful Withings-specific listing.</li>
+<li><strong><code>device.report</code>/community databases and reverse-engineering projects</strong>: <code>device.report</code>, YOW's own
+<code>README.md</code>/<code>firmware/README.md</code>, and <a href="https://github.com/nphil/openthings">nphil/openthings</a> (a
+from-scratch, YOW-adjacent reverse-engineering project for the Sleep mat).</li>
+</ul>
+<p>Model codes are never invented: a row with no code says so. Withings' Wi-Fi scale family runs <code>WBS..</code>,
+blood pressure monitors <code>WPM..</code>, sleep mats <code>WSM..</code>, and a few one-off codes (<code>WS-30</code>, <code>WS-40</code>,
+<code>WS-50</code>, pre-<code>WBS</code> naming; <code>SCT..</code> thermometers; <code>WBP..</code>, <code>WPA..</code>, <code>WUP..</code> for the rest). <strong>Do not read
+a model/API number as confirmation of a feature</strong>: Withings reused <code>model_id</code> 5 and 13 for the same
+Body+ scale on different firmware (<code>docs/developer/09-withings-api-notes.md</code> &quot;A measure group&quot;), so the
+API number is a hint, not a proof.</p>
+<h3 id="scales">Scales</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Marketing name</th>
+<th>Model code</th>
+<th>FCC ID</th>
+<th>Connectivity</th>
+<th>API <code>model</code>/<code>model_id</code></th>
+<th>Measures</th>
+<th>YOW support</th>
+<th>DexaFix support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wireless Body Scale (Withings' first product)</td>
+<td>WBS01</td>
+<td><a href="https://fccid.io/XNAWBS01/User-Manual/Manual-Part-1-1158538">XNAWBS01</a> (2009)</td>
+<td>Wi-Fi only</td>
+<td>unconfirmed</td>
+<td>weight, BMI</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>Wireless Scale / WS-30</td>
+<td>WBS03 (WS-30)</td>
+<td><a href="https://fccid.io/xna">XNA-WS-30</a> (2012)</td>
+<td>Wi-Fi (HTTP only) + Bluetooth Classic for setup</td>
+<td>unconfirmed</td>
+<td>weight</td>
+<td><strong>supported</strong>, v102, plain HTTP, MD5 login (<code>pkg/yow/profile/firmware.go</code>, <code>YOW:firmware/ws30/v921</code>)</td>
+<td><strong>supported</strong> (<code>pkg/withings/model</code>, <code>models.go</code> <code>Model</code> table; <a href="/docs/developer/yow-feature-parity#supported-models">17-yow-feature-parity.md</a>)</td>
+</tr>
+<tr>
+<td>Smart Kid Scale</td>
+<td>WS-40</td>
+<td><a href="https://fccid.io/xna">XNA-WS-40</a> (2012)</td>
+<td>unconfirmed (same generation as WBS01/WS-30, presumed Wi-Fi)</td>
+<td>unconfirmed</td>
+<td>weight (child-specific UI)</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>Smart Body Analyzer / WS-50</td>
+<td>WBS02 (WS-50)</td>
+<td><a href="https://fccid.io/xna">XNA-WS-50</a> (2013)</td>
+<td>Wi-Fi + Bluetooth Classic for setup</td>
+<td>unconfirmed</td>
+<td>weight, body composition</td>
+<td><strong>supported</strong>, v1023, MD5 login (<code>YOW:firmware/ws50/v1721</code>)</td>
+<td><strong>supported</strong></td>
+</tr>
+<tr>
+<td>Body</td>
+<td>WBS06 (/ WBS06S)</td>
+<td><a href="https://fccid.io/XNAWBS06">XNAWBS06</a> (2017) / <a href="https://fccid.io/xna">XNAWBS06S</a> (2022, permissive change)</td>
+<td>Wi-Fi + BLE</td>
+<td>unconfirmed</td>
+<td>weight, body composition</td>
+<td><strong>supported</strong>, v127 (<code>YOW:firmware/wbs06/v1181</code>)</td>
+<td><strong>supported</strong></td>
+</tr>
+<tr>
+<td>Body Cardio</td>
+<td>WBS04</td>
+<td><a href="https://fccid.io/XNAWBS04">XNAWBS04</a> (2016)</td>
+<td>Wi-Fi + BLE</td>
+<td>unconfirmed</td>
+<td>weight, body composition, pulse wave velocity</td>
+<td><strong>supported</strong>, v100–102</td>
+<td><strong>supported</strong></td>
+</tr>
+<tr>
+<td>Body / Body+</td>
+<td>WBS05 / WBS05S</td>
+<td><a href="https://fccid.io/XNAWBS05">XNAWBS05</a> (2016) / <a href="https://fccid.io/XNAWBS05S">XNAWBS05S</a> (2022)</td>
+<td>Wi-Fi + BLE</td>
+<td><code>5</code> per OpenAPI; <code>13</code> observed (same physical product; see <code>09-withings-api-notes.md</code>)</td>
+<td>weight, body composition</td>
+<td><strong>supported</strong>, v100</td>
+<td><strong>supported</strong></td>
+</tr>
+<tr>
+<td>Body Pro</td>
+<td>WBS09</td>
+<td><a href="https://fccid.io/xna">XNAWBS09</a> (2021)</td>
+<td>unconfirmed (professional/clinic scale, presumed Wi-Fi)</td>
+<td>unconfirmed</td>
+<td>weight, body composition</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td>WBS08</td>
+<td><a href="https://fccid.io/xna">XNAWBS08</a> (2023, permissive change)</td>
+<td>Wi-Fi + BLE</td>
+<td><code>model_id</code> 10, name &quot;Body Scan&quot;, observed (<code>09-withings-api-notes.md</code>)</td>
+<td>weight, body composition, segments, ECG/AFib, nerve health score, vascular age</td>
+<td>not supported</td>
+<td>not supported (own cloud importer only; see <code>09-withings-api-notes.md</code>)</td>
+</tr>
+<tr>
+<td>Body Comp</td>
+<td>WBS12</td>
+<td><a href="https://fccid.io/xna">XNAWBS12</a> (2022)</td>
+<td>Wi-Fi + BLE (same family as WBS13)</td>
+<td>unconfirmed (may share name/number with WBS13)</td>
+<td>weight, body composition</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>Body Comp / Body Smart</td>
+<td>WBS13</td>
+<td><a href="https://fccid.io/XNAWBS13">XNAWBS13</a> (2023)</td>
+<td>Wi-Fi + BLE</td>
+<td>unconfirmed over the cloud API; wire protocol reverse-engineered by YOW</td>
+<td>weight, body composition, impedance (types 177, 178, 189; phases 201–203; status 207)</td>
+<td><strong>supported</strong>, v100–103 (<code>YOW:firmware/wbs13/v1311</code>)</td>
+<td><strong>supported</strong></td>
+</tr>
+<tr>
+<td>Body Pro 2</td>
+<td>WBS14</td>
+<td><a href="https://fccid.io/xna">XNAWBS14</a> (2024)</td>
+<td>presumed Wi-Fi + BLE (same line as WBS09/Body Pro)</td>
+<td>unconfirmed</td>
+<td>weight, body composition</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>BodyScan 2</td>
+<td>WBS15</td>
+<td><a href="https://fccid.io/xna">XNAWBS15</a> (2026 filing)</td>
+<td>unconfirmed</td>
+<td>unconfirmed</td>
+<td>presumed weight/body composition, successor to Body Scan</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>BodyFit</td>
+<td>WBS16</td>
+<td><a href="https://fccid.io/xna">XNAWBS16</a> (2026 filing)</td>
+<td>unconfirmed</td>
+<td>unconfirmed</td>
+<td>unconfirmed; name suggests a fitness-oriented scale</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="blood-pressure-monitors">Blood pressure monitors</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Marketing name</th>
+<th>Model code</th>
+<th>FCC ID</th>
+<th>Connectivity</th>
+<th>API <code>model</code>/<code>model_id</code></th>
+<th>Measures</th>
+<th>YOW support</th>
+<th>DexaFix support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blood Pressure Monitor (original)</td>
+<td>WPM02</td>
+<td><a href="https://fccid.io/xna">XNAWPM02</a> (2013)</td>
+<td>unconfirmed (early product, era suggests Bluetooth-only to a phone dock; not verified either way)</td>
+<td>unconfirmed</td>
+<td>blood pressure, heart rate</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>BPM Connect</td>
+<td>WPM05</td>
+<td><a href="https://fccid.io/xna">XNAWPM05</a> (2019)</td>
+<td><strong>Wi-Fi (2.4 GHz) + BLE, Wi-Fi works without a phone present</strong> (<a href="https://www.withings.com/us/en/bpm-connect">Withings product page</a>, <a href="https://thetestedhub.com/reviews/withings-bpm-connect/">review</a>)</td>
+<td><code>model_id</code> 45 (<code>developer.withings.com</code> setup WebView docs, quoted by a <a href="https://github.com/joostlek/python-withings/pull/888">python-withings PR</a>)</td>
+<td>blood pressure, heart rate</td>
+<td>not supported</td>
+<td>not supported, API only (<code>09-withings-api-notes.md</code> lists the model seen in one export as &quot;Withings Blood Pressure Monitor V2&quot;, <code>model_id</code> 42 — a different number from the WebView doc's 45; <strong>unresolved</strong>, see open questions)</td>
+</tr>
+<tr>
+<td>BPM Core</td>
+<td>WPM04</td>
+<td><a href="https://fccid.io/xna">XNAWPM04</a> (2019)</td>
+<td>Wi-Fi + BLE, both used (setup needs a phone; daily sync is Wi-Fi or BLE) (<a href="https://media.withings.com/kits/guides/2023/bpm-core/AW_PRODUCT_GUIDE_WPM04_INT_A.pdf">Withings spec sheet</a>)</td>
+<td>unconfirmed</td>
+<td>blood pressure, single-lead ECG, digital stethoscope (valve sounds)</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>BPM Connect Pro</td>
+<td>WPM06</td>
+<td><a href="https://fccid.io/XNAWPM06">XNAWPM06</a> (2021)</td>
+<td>presumed Wi-Fi + BLE (clinic/professional variant of BPM Connect)</td>
+<td>unconfirmed</td>
+<td>blood pressure, heart rate</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>BPM Pro 2</td>
+<td>WPM07</td>
+<td><a href="https://fccid.io/xna">XNAWPM07</a> (2024)</td>
+<td>presumed Wi-Fi + BLE</td>
+<td>unconfirmed</td>
+<td>blood pressure, heart rate</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="sleep-trackers-the-family-the-user-asked-about">Sleep trackers (the family the user asked about)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Marketing name</th>
+<th>Model code</th>
+<th>FCC ID</th>
+<th>Connectivity</th>
+<th>API <code>model</code>/<code>model_id</code></th>
+<th>Measures</th>
+<th>YOW support</th>
+<th>DexaFix support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aura Smart Sleep Sensor</td>
+<td>WSM01</td>
+<td><a href="https://fccid.io/xna">XNAWSM01</a> (2014)</td>
+<td>Wi-Fi via an included bedside dock/sensor pad pair (<a href="https://techcrunch.com/2014/10/14/withings-aura-review">TechCrunch review</a>)</td>
+<td>unconfirmed</td>
+<td>sleep stages, heart rate, breathing rate, room light/noise/temperature</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>Sleep / Sleep Analyzer (two marketing names, one mat)</td>
+<td>WSM02</td>
+<td><a href="https://fccid.io/XNAWSM02">XNAWSM02</a> (2018)</td>
+<td><strong>Wi-Fi (2.4 GHz b/g/n, WEP/WPA/WPA2), no Bluetooth after setup</strong> (<a href="https://sleepco.nz/products/withings-sleep-analyzer-under-mattress-sleep-tracker">spec sheet quoted by multiple retailers</a>)</td>
+<td>API name reported as &quot;Aura Sensor V2&quot;, <code>getdevice</code> <code>type</code> &quot;Sleep Monitor&quot;, <code>model_id</code> <strong>63</strong> (<a href="https://wearipedia.readthedocs.io/en/latest/notebooks/withings_sleep.html">sample response quoted by a Withings SDK notebook</a>; also used by <a href="https://github.com/nphil/openthings">nphil/openthings</a>)</td>
+<td>sleep stages, heart rate, breathing rate, snoring, under-mattress pressure for sleep apnea detection (consumer version)</td>
+<td><strong>not in YOW's own tree</strong>, but a <strong>separate, YOW-adjacent community project exists</strong>: <a href="https://github.com/nphil/openthings">nphil/openthings</a> reports working BLE onboarding, custom firmware v104 (bootloader 6) built on Tom Anthony's YOW patches and <a href="https://github.com/rworne/withings-ble-protocol-study">rworne/withings-ble-protocol-study</a>, daily local HTTPS telemetry and UDP port 8446 live calibration — see section 4</td>
+<td>not supported</td>
+</tr>
+<tr>
+<td>Sleep Rx</td>
+<td>WSM02 (same hardware as Sleep/Sleep Analyzer; no distinct FCC filing found)</td>
+<td>none found under a distinct code</td>
+<td><strong>unconfirmed</strong>: a third-party source treats it as the same Wi-Fi mat as the consumer Sleep Analyzer, but Withings' own page for Sleep Rx was not reached in this research and no connectivity spec for the Rx SKU specifically was found</td>
+<td>unconfirmed</td>
+<td>the &quot;Withings index&quot; used in the FDA clearance for obstructive sleep apnea screening</td>
+<td>not supported</td>
+<td>not supported</td>
+</tr>
+</tbody>
+</table></div>
+<p>Sleep Rx needs its own caution, not covered by the table: it received <strong>FDA 510(k) clearance
+K231667</strong> (announced 2024-09-09) for assisting diagnosis of obstructive sleep apnea, is <strong>prescription
+and clinician-channel only</strong> (distributed through Withings Health Solutions, not retail), and this
+research found no confirmation of whether its hardware, firmware or network behaviour differ from the
+consumer Sleep Analyzer mat. Treat it as a <strong>different regulatory product on possibly the same or a
+closely related board</strong>, not as a confirmed hardware twin of WSM02, until someone with one in hand (or
+its FDA filing's technical exhibits) confirms otherwise.</p>
+<h3 id="other-wi-fi-products-for-completeness-not-a-priority-for-body-composition-work">Other Wi-Fi products (for completeness, not a priority for body composition work)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Marketing name</th>
+<th>Model code</th>
+<th>FCC ID</th>
+<th>Connectivity</th>
+<th>Measures</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Smart Baby Monitor</td>
+<td>WBP01</td>
+<td><a href="https://fccid.io/xna">XNAWBP01</a> (2012)</td>
+<td>Wi-Fi (IP camera)</td>
+<td>video, room temperature/air quality, sound</td>
+<td>no overlap with body composition; out of scope</td>
+</tr>
+<tr>
+<td>IP CAM (second baby-monitor generation)</td>
+<td>WBP02</td>
+<td><a href="https://fccid.io/xna">XNAWBP02</a> (2014)</td>
+<td>Wi-Fi</td>
+<td>video</td>
+<td>same as above</td>
+</tr>
+<tr>
+<td>Thermo</td>
+<td>SCT01 / SCT02</td>
+<td><a href="https://fccid.io/xna">XNASCT01</a> (2015) / <a href="https://fccid.io/xna">XNASCT02</a> (2024)</td>
+<td><strong>Wi-Fi or Bluetooth, user's choice at setup</strong> (<a href="https://support.withings.com/hc/en-us/articles/224764607-Thermo-Should-I-install-my-device-in-Wi-Fi-or-Bluetooth">Withings support</a>)</td>
+<td>body temperature</td>
+<td>single-value device; low priority</td>
+</tr>
+<tr>
+<td>U-Scan Station</td>
+<td>SWPA01</td>
+<td><a href="https://fccid.io/xna">XNASWPA01</a> (2025)</td>
+<td>Wi-Fi (the station is the home hub)</td>
+<td>hub for the U-Scan Reader's urine-analysis results</td>
+<td>not a body-composition device</td>
+</tr>
+<tr>
+<td>U-Scan Reader</td>
+<td>WPA02</td>
+<td><a href="https://fccid.io/xna">XNAWPA02</a> (2025)</td>
+<td>unconfirmed, presumably short-range to the Station, not Wi-Fi itself</td>
+<td>urine analysis (ketones, pH, vitamin C, specific gravity depending on cartridge)</td>
+<td>pairs with the Station above</td>
+</tr>
+<tr>
+<td>Data Hub</td>
+<td>WUP01</td>
+<td><a href="https://fccid.io/xna">XNAWUP01</a> (2021)</td>
+<td>Wi-Fi/cellular hub, &quot;Class II Permissive Change&quot; filing</td>
+<td>relays data from other (BLE) Withings devices for remote patient monitoring programmes</td>
+<td>Withings Health Solutions product; unclear fit for an individual DexaFix user</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="bluetooth-only-products-out-of-scope-for-this-page">Bluetooth-only products (out of scope for this page)</h3>
+<p>Withings also sells devices that use Bluetooth/BLE only and never speak Wi-Fi to a server directly:
+the step trackers and watches (Pedometer WAM01, Go WAM02, Pulse HR WAM03, Steel HR HWA03, Move HWA06,
+Move ECG HWA08, ScanWatch HWA09/HWA10/HWA11), and the original Blood Pressure Monitor WPM02 if later
+confirmed Bluetooth-only. None of these are covered further here; a scale-style Wi-Fi server has
+nothing to connect to on them, and supporting them would mean a Bluetooth gateway of a different kind
+entirely (more like openScale than like YOW).</p>
+<h2 id="2-what-yow-has-per-model-it-already-supports">2. What YOW has, per model it already supports</h2>
+<p>Section 2 of <a href="/docs/developer/yow-design#2-supported-models">the YOW design</a> already tables the seven scales'
+wire behaviour (login hash, <code>/session</code> reply shape, roster source). What that section does not spell
+out, and this page adds from reading the upstream tree directly, is <strong>everything that has to exist
+before a model reaches that table</strong>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Where it lives in YOW, per model</th>
+<th>Example (WBS13)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A pinned stock firmware image</td>
+<td><code>firmware/&lt;model&gt;/&lt;stock-version&gt;/</code>, with its hash and CDN URL recorded</td>
+<td><code>firmware/wbs13/v1311/</code>, <code>image.py</code>; the two independently dumped images matched byte-for-byte, SHA-256 recorded in the model's <code>README.md</code></td>
+</tr>
+<tr>
+<td>Static analysis of that image</td>
+<td>A <code>README.md</code> per model/version folder: container/TLV layout, disassembly notes, which original routines were emulated (in Unicorn) to confirm a patch is safe</td>
+<td><code>firmware/wbs13/v1311/README.md</code>, <code>BODY_COMPOSITION.md</code> (independently reproduced the body-fat formula), <code>OWNER_PROTOCOL.md</code> (the Bluetooth command that writes the server hostname)</td>
+</tr>
+<tr>
+<td>A TLS/host patch</td>
+<td>A <code>patch_tls*.py</code> and <code>tls_http_read.c</code>/<code>owner_target.c</code> pair: redirect the stock host-lookup to an owner-configurable one, and relax (not forge) the TLS trust check so our self-signed-style certificate is accepted</td>
+<td><code>firmware/wbs13/v1311/patch_tls.py</code>, <code>tls_http_read.c</code>, <code>owner_target.c</code></td>
+</tr>
+<tr>
+<td>A startup-screen patch (cosmetic, but doubles as a &quot;is this YOW firmware&quot; check)</td>
+<td><code>patch_startup*.py</code> plus a hand-drawn <code>.bin</code>/<code>.c</code> bitmap</td>
+<td><code>startup_artwork.py</code>, <code>startup_face.c</code></td>
+</tr>
+<tr>
+<td>A build and validation pipeline</td>
+<td><code>build.py</code> (assembles the patched image, recomputes CRCs), <code>verify_analysis.py</code>, <code>test_*.py</code> (pytest, run against the image bytes, not live hardware)</td>
+<td><code>firmware/wbs13/v1311/build.py</code>, <code>test_build.py</code>, <code>test_tls.py</code>, <code>test_bluetooth_protocol.py</code></td>
+</tr>
+<tr>
+<td>A compiler-free recipe for end users</td>
+<td><code>bridge/src/yow_bridge/firmware/recipes/&lt;MODEL&gt;.json</code>, generated from the maintainer build by <code>tools/package_firmware.py</code>, with pinned stock/output hashes (<code>pkg/yow/profile/firmware.go</code> mirrors exactly these hashes)</td>
+<td><code>recipes/WBS13.json</code></td>
+</tr>
+<tr>
+<td>A model entry in the bridge</td>
+<td><code>bridge/src/yow_bridge/models/registry.py</code>: transport (BLE/Classic), the probe's advertised-name regex, required <code>bootloader</code>, MTU, hostname limit, and the firmware versions the bridge will enrol (<code>owner_firmware</code>) vs. merely recognise (<code>known_firmware</code>)</td>
+<td>the <code>&quot;WBS13&quot;: ModelSpec(...)</code> entry quoted above</td>
+</tr>
+<tr>
+<td>Enrolment/import support</td>
+<td>The bridge reads the scale's existing MAC/secret and (for WBS06/WBS04/WS-50) its Withings-registered users over Bluetooth, before any firmware change</td>
+<td><code>application.py</code>, <code>models/session.py</code></td>
+</tr>
+<tr>
+<td>A hardware acceptance record</td>
+<td>A real device actually flashed and exercised: OTA, reconnect, setup completion, HTTP capture, live sync</td>
+<td><code>docs/hardware-acceptance.md</code>, the WBS13 &quot;Evidence and Scope&quot; list quoted in its <code>README.md</code></td>
+</tr>
+<tr>
+<td>Server-side wire support</td>
+<td><code>server/ts/scale_api.ts</code> (<code>SCALE_MODELS</code>, login hash dispatch, roster shape per model) and, on our side, <code>pkg/withings/model</code>'s <code>Model</code> table (<code>models.go</code>)</td>
+<td>the <code>&quot;WBS13&quot;: {...}</code> row in <code>pkg/withings/model/models.go</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Every one of these steps needs a <strong>physical unit of that exact model</strong>, or at minimum firmware pulled
+from Withings' CDN for it: no step above was done, or could be done, from documentation alone.</p>
+<h2 id="3-what-a-new-non-scale-device-family-needs-upstream-in-yow">3. What a new, non-scale device family needs upstream in YOW</h2>
+<p>The sleep mat (and, with caveats, a blood pressure monitor) differs from every model YOW supports
+today in ways that reach past &quot;add one more row to a table&quot;:</p>
+<ul>
+<li><strong>No scale protocol reuse is guaranteed.</strong> YOW's wire protocol (<code>server/ts/scale_api.ts</code>) is
+Withings' <em>scale</em> sync protocol: <code>/once</code>, <code>/session</code>, <code>/measure action=batchstore</code>,
+<code>measuregrps</code>/<code>meastype</code> values. A sleep mat's nightly report is a different shape (a time series of
+sleep stages, heart rate and breathing rate over a night, not a single weigh-in group) and may use
+different paths (see <code>/v2/sleep action=getsummary</code> in DexaFix's own <code>getmeas</code>-based Withings
+<em>cloud</em> importer, <code>docs/developer/09-withings-api-notes.md</code>) — but that is the <strong>cloud</strong> API's shape,
+not necessarily what the mat itself sends over Wi-Fi to a server, which is unconfirmed (open question,
+section 6).</li>
+<li><strong>Enrolment is BLE-first, then Wi-Fi-only.</strong> <code>nphil/openthings</code>'s report on the WSM02 (model 63)
+describes BLE onboarding to write server/Wi-Fi settings, after which the mat talks only &quot;daily local
+HTTPS telemetry&quot; and, separately, &quot;UDP port 8446 live calibration&quot;. If that holds, a YOW-style bridge
+would need: a new <code>ModelSpec</code> with <code>transport=&quot;ble&quot;</code>, the mat's advertised name and GATT
+characteristics (the openthings issue tracker already reports <strong>two BLE variants</strong> of the WSM02 — one
+exposing a <code>00000004-…</code> characteristic, the other only <code>00000024-…-003f</code>, so one model code may need
+two bridge probes), a firmware recipe built from a WSM02 stock image (<code>v6201</code> is the version the
+openthings project requires users to have), and a TLS/host patch equivalent to the scales' (unknown
+whether the mat even checks a certificate; unconfirmed, section 6).</li>
+<li><strong>A live calibration channel, not just batch uploads.</strong> The UDP 8446 channel openthings reports
+sounds like a continuous (per-second or per-minute) stream used while someone is in bed, separate from
+the once-a-night HTTPS report. YOW's architecture (<code>server/ts/scale_api.ts</code>, <code>pkg/withings/gateway</code>)
+has nothing like it today: every existing model speaks HTTP(S) request/reply only. Supporting a sleep
+mat upstream would need a <strong>new listener kind</strong> (UDP, likely still behind the scale-only host and rate
+limits of <code>serve yow</code>), which is new protocol work, not a recipe.</li>
+<li><strong>Per-bed-side identity, not per-userid.</strong> A scale picks one person per weigh-in (<code>userid</code> in
+<code>/measure</code>); a sleep mat is usually shared by two people on either side of a bed and almost certainly
+reports per-side, not per-registered-user (no public source read for this page confirmed the exact
+field). The roster/recognition design in <a href="/docs/developer/yow-design#63-login-session-actionnew">section 6.3 of the YOW
+design</a> (profile completeness, the reference weight used
+to recognise a person) has no equivalent for &quot;which side of the bed&quot;, so a new recognition rule (most
+likely a fixed left/right assignment per household member, set once on the household's sleep-mat
+page, not guessed per night) would be new upstream and server work together.</li>
+<li><strong>Firmware acquisition and static analysis from scratch.</strong> None of YOW's existing per-model analysis
+(container layout, TLS patch points, startup-screen offset) carries over to a sleep mat's firmware,
+which is a different board and, going by <code>nphil/openthings</code>' bootloader number (6, versus the scales'
+2–15), a different embedded platform family. This is the same kind of work as the WBS13 analysis
+(section 2 above), starting over.</li>
+<li><strong>BPM Core is the one device with a dock-free, cuff-only wire protocol closer to a scale's</strong>, if
+Withings reused their sync stack across product lines (plausible, unconfirmed): a single-reading
+upload (blood pressure, heart rate, optionally ECG/stethoscope) is structurally closer to a scale's
+<code>measuregrps</code> than a night of sleep stages is. This is a guess from product shape, not from any read
+firmware, and is listed as a reason to try BPM Connect before BPM Core (section 7).</li>
+</ul>
+<h2 id="4-what-dexafix-would-need">4. What DexaFix would need</h2>
+<p>Independent of what YOW gains, our server side needs its own new work, following the layering in
+<a href="/docs/developer/yow-design#16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours">section 16 of the YOW design</a>:</p>
+<ul>
+<li><strong>Protocol endpoints beyond <code>/measure</code>.</strong> <code>pkg/withings/proto</code>, <code>pkg/withings/gateway</code> and
+<code>pkg/withings/backend</code> would need a sleep-report endpoint (whatever path the mat actually calls; see
+open questions) parsed into a new shape, not <code>measuregrps</code>: a night's worth of sleep stages at some
+resolution, plus the per-night summary fields DexaFix's <em>cloud</em> importer already models as
+measurements (<code>sleep_hr_average_bpm</code>, <code>sleep_rr_average</code>, etc. — <code>pkg/models/measuretypes.go</code>; the
+sleep <strong>summary</strong> fields exist today only for the cloud <code>getsummary</code> path, not for anything arriving
+over the wire protocol). A live UDP calibration channel, if DexaFix chose to support it at all, is a
+new listener kind under <code>serve yow</code>, with its own rate limits and host checks — and arguably out of
+scope for a correction tool like DexaFix, which only needs the nightly summary, not real-time
+calibration telemetry.</li>
+<li><strong>A sleep data model and storage in the body service.</strong> <code>pkg/backend/body</code> has no sleep-series type
+today: <code>models.Measurement</code> and <code>models.ScaleReading</code> are shaped around one timestamp and one set of
+values. A night of sleep stages is a <strong>series</strong> (like the existing ECG signal and intraday heart-rate
+series, <code>docs/developer/09-withings-api-notes.md</code> &quot;What DexaFix asks for&quot;), so the natural fit is a
+new series kind alongside those, not a new <code>Measurement</code> key. This needs its own encryption, retention
+and estimate-cache rules (none of which currently reference sleep at all: <code>pkg/estimate</code> has no sleep
+input).</li>
+<li><strong>Households and per-bed-side users.</strong> <a href="/docs/developer/yow-design#65-scale-owners-and-members">Section 6.5 of the YOW
+design</a> already gives households, owners and members for
+scales; a sleep mat reuses that household/shared-device model (<code>models.Device</code>,
+<code>pkg/backend/main/internal_devices.go</code>) but needs a <strong>side</strong> attribute alongside (or instead of) the
+scale's <code>userid</code>-based recognition — most likely a per-household setting (&quot;left side = Alex, right
+side = Sam&quot;) rather than per-night recognition, since nothing read for this page suggests the mat can
+tell people apart by weight the way a scale does.</li>
+<li><strong>Pages.</strong> A sleep-specific page (comparable to the existing Scales page) to show nights, not weighs,
+and to let an owner assign a side to a household member — new frontend work in
+<code>pkg/frontend/handlers_devices_*.go</code>'s sibling territory, not a reuse of the scale wizard as-is.</li>
+<li><strong>Simulators.</strong> <code>pkg/withings/scalesim</code> (section 23 of the design) would need a sleep-mat counterpart
+that can play back a plausible night of readings against the new endpoint(s), the same way the scale
+simulator exercises <code>/measure</code> today — essential, because (as with the scales) none of this can be
+tested against real hardware in CI.</li>
+</ul>
+<h2 id="5-what-can-only-be-learned-with-real-hardware-or-a-traffic-capture">5. What can only be learned with real hardware or a traffic capture</h2>
+<p>This page is written entirely from public sources; none of the following can be settled by more
+reading:</p>
+<ul>
+<li><strong>The sleep mat's actual wire protocol to a server</strong>: path names, request/reply shape, whether it
+reuses <code>/once</code>→<code>/session</code>-style auth or something else, and whether the &quot;UDP 8446 live calibration&quot;
+<code>nphil/openthings</code> reports is accurate and necessary for basic nightly summaries.</li>
+<li><strong>Which WSM02 hardware/firmware variant a given unit has</strong> — the two BLE profile variants openthings'
+issue tracker reports (<code>00000004-…</code> vs <code>00000024-…-003f</code>) may need different onboarding code paths, or
+may be the same protocol exposed differently; only testing against physical units resolves this.</li>
+<li><strong>Whether Sleep Rx (the FDA-cleared SKU) is the same board, firmware and wire protocol as the
+consumer Sleep/Sleep Analyzer</strong>, or a different unit entirely (cellular? different clearance-driven
+firmware lock?). No source read for this page confirmed this either way.</li>
+<li><strong>BPM Connect's and BPM Core's wire protocol over Wi-Fi</strong>: whether it is close enough to the scale
+protocol to reuse <code>pkg/withings/proto</code>'s parser and login-hash scheme, or wholly different. Even the
+<code>model_id</code> is unresolved from public sources alone (see open questions).</li>
+<li><strong>Whether the newer scales (WBS08 Body Scan, WBS09/WBS14 Body Pro/Pro 2, WBS12, WBS15, WBS16) use the
+same TLV firmware container and update mechanism as WBS13</strong>, which would make them easier to extend
+to than starting a sleep mat from zero. Nothing public confirms this.</li>
+<li><strong>FCC exhibits</strong> (block diagrams, internal photos, test reports) were not retrieved for any model in
+this research; they could confirm or refute several &quot;unconfirmed&quot;/&quot;presumed&quot; rows above (which radios
+a device actually has) without needing a physical unit, and are a cheaper next step than buying
+hardware.</li>
+</ul>
+<h2 id="6-feasibility-judgement-per-family">6. Feasibility judgement, per family</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Feasibility</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sleep / Sleep Analyzer (WSM02)</td>
+<td><strong>Moderate</strong>, helped by prior art</td>
+<td>A real, working, YOW-adjacent reverse-engineering project already exists (<code>nphil/openthings</code>) with a reported end-to-end result (BLE onboarding, custom firmware, nightly HTTPS telemetry). That lowers the cost of a first attempt a great deal compared to starting blind, but it is a different codebase, license and author than YOW, built on a different (UDP-involving) protocol than any scale YOW supports, and needs its own from-scratch firmware analysis inside <em>our</em> trees even if we learn from it. Two BLE hardware variants reported adds real work</td>
+</tr>
+<tr>
+<td>Aura Smart Sleep Sensor (WSM01)</td>
+<td><strong>Low priority</strong></td>
+<td>Discontinued since roughly 2016–2018, dock-based (adds a whole extra device to model), and no reverse-engineering project was found for it at all</td>
+</tr>
+<tr>
+<td>Sleep Rx</td>
+<td><strong>Not recommended to pursue directly</strong></td>
+<td>Prescription, clinician-channel, FDA-cleared device for a medical diagnosis (obstructive sleep apnea screening). Even if its hardware turns out to be identical to the consumer Sleep Analyzer, treating a cleared medical device's output as ordinary body-composition/sleep data invites a different kind of risk than a scale does, and no source here confirms the hardware is even the same. If the consumer Sleep/Sleep Analyzer is supported first and later shown (with a unit in hand) to be hardware-identical to Sleep Rx, revisit; do not start with the Rx SKU</td>
+</tr>
+<tr>
+<td>BPM Connect / BPM Connect Pro</td>
+<td><strong>Moderate, plausibly easier than the mat</strong></td>
+<td>A single-reading device (closer in shape to a scale's one <code>measuregrp</code> than to a night of sleep stages), confirmed Wi-Fi-capable by Withings' own marketing, with a confirmed (if inconsistent across sources — 42 vs 45) <code>model_id</code>. No reverse-engineering project was found, so firmware analysis starts from zero; no prior-art discount like the sleep mat has</td>
+</tr>
+<tr>
+<td>BPM Core</td>
+<td><strong>Moderate</strong>, slightly harder than BPM Connect</td>
+<td>Same single-reading shape, but adds ECG and a digital stethoscope channel (richer, more fields to decode); dual Wi-Fi/Bluetooth design adds surface area</td>
+</tr>
+<tr>
+<td>BPM Pro 2</td>
+<td><strong>Unknown</strong></td>
+<td>2024 filing, no public teardown found; likely similar to BPM Connect Pro once that family is understood, but unverified</td>
+</tr>
+<tr>
+<td>Newer scales (Body Scan WBS08, Body Pro/Pro 2 WBS09/WBS14, Body Comp WBS12, BodyScan 2 WBS15, BodyFit WBS16)</td>
+<td><strong>Unknown, but a smaller leap than a new family</strong></td>
+<td>These are scales, so the <em>existing</em> YOW architecture (BLE OTA, scale-protocol wire format) is the right shape; the open question is purely firmware-level (container format, TLS patch points), which WBS13's precedent suggests is tractable for Withings' <em>current</em> scale generation, but WBS08 onward have no reverse-engineering project found at all</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="7-suggested-order-and-why">7. Suggested order and why</h2>
+<ol>
+<li><strong>Confirm connectivity and get an FCC exhibit pull</strong> for the &quot;presumed&quot;/&quot;unconfirmed&quot; rows above
+(BPM Connect Pro, BPM Pro 2, Body Pro/Pro 2, the 2026-filed WBS15/WBS16) — cheap, needs no hardware,
+and removes several guesses from this plan before committing engineering time.</li>
+<li><strong>Sleep (Sleep Analyzer, WSM02) first</strong>, specifically <em>because</em> <code>nphil/openthings</code> already exists:
+reviewing (not copying — a different license) its BLE onboarding and protocol findings is the
+fastest way to learn whether a YOW-style approach is viable for this device at all, before any
+firmware is bought or dumped for our own trees. If its reported UDP calibration channel turns out
+to be unnecessary for a nightly summary, this family gets substantially simpler.</li>
+<li><strong>BPM Connect next</strong>: no prior art, but the simplest new protocol shape (one reading, confirmed
+Wi-Fi, no live-telemetry channel reported anywhere), and the most immediately useful to DexaFix's
+existing blood-pressure measurement types (<code>pkg/models/measuretypes.go</code> already has blood-pressure
+keys from the cloud importer).</li>
+<li><strong>BPM Core</strong>, once BPM Connect's protocol is understood, since it very likely shares it and mainly
+adds fields.</li>
+<li><strong>The newer scales</strong> (Body Scan WBS08 onward) as a lower-risk, higher-effort-per-unit track that can
+run in parallel with the above, since it needs no new protocol shape in YOW or DexaFix — only new
+per-model firmware analysis, exactly like WBS13's precedent.</li>
+<li><strong>Sleep Rx: do not pursue independently.</strong> Revisit only after the consumer Sleep/Sleep Analyzer is
+supported and someone confirms (hardware in hand, or a leaked FDA exhibit) that it is the same board.</li>
+</ol>
+<h2 id="8-a-phased-plan">8. A phased plan</h2>
+<ul>
+<li><strong>Phase 0 — research only, no hardware purchase.</strong> Pull FCC exhibits for the unconfirmed rows;
+read (do not copy) <code>nphil/openthings</code> in full to extract its protocol claims as citable facts rather
+than summary; try to find Sleep Rx's actual connectivity (its own product page, or the FDA 510(k)
+technical section, were not reached in this research) before any hardware decision.</li>
+<li><strong>Phase 1 — one sleep mat, one BPM Connect, bought and in hand.</strong> Reproduce a traffic capture (the
+mat's and the cuff's own Wi-Fi requests to Withings' servers, using a controlled network capture, the
+same spirit as the WBS13 UART/BLE work already documented for scales) to get ground truth on wire
+format, instead of relying on openthings' account for the mat.</li>
+<li><strong>Phase 2 — protocol and storage design</strong>, written up the way <a href="/docs/developer/yow-design#6-scale-protocol-wire-format">section 6 of the YOW
+design</a> is: exact endpoints, request/reply shapes,
+validation rules, and the new body-service series type for sleep, following
+<a href="/docs/developer/yow-design#16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours">section 16's layering</a>
+(a <code>pkg/withings/model</code> sibling or a new <code>pkg/withings/sleep</code> tree — to decide once the protocol is
+known — mirrors go in the two trees only).</li>
+<li><strong>Phase 3 — firmware analysis and a recipe</strong>, the same steps as section 2's table, for whichever
+device came out of phase 1 looking more tractable.</li>
+<li><strong>Phase 4 — bridge, gateway, backend, pages, simulators</strong>, in that order, matching how the seven
+existing scale models were built (per <a href="/docs/developer/yow-design#13-order-of-work">the YOW design's order of
+work</a>).</li>
+<li><strong>Phase 5 — hardware acceptance</strong>, a documented real-device record like <code>docs/hardware-acceptance.md</code>
+and the WBS13 &quot;Evidence and Scope&quot; list, before calling either family supported.</li>
+</ul>
+<h2 id="9-open-questions">9. Open questions</h2>
+<ul>
+<li>Does the Sleep/Sleep Analyzer mat's Wi-Fi protocol resemble the scale protocol at all (HTTP, similar
+auth), or is it structurally different (the UDP channel <code>nphil/openthings</code> reports suggests it may
+be)?</li>
+<li>Is Sleep Rx hardware- and firmware-identical to the consumer Sleep Analyzer, or a distinct product
+(possibly with a locked-down/clinician-only firmware, or different connectivity such as cellular)?</li>
+<li>What is BPM Connect's real <code>model_id</code> — 42 (observed by DexaFix's own cloud import, named &quot;Withings
+Blood Pressure Monitor V2&quot;) or 45 (quoted from Withings' SDK documentation)? These may be two
+different hardware revisions under one marketing name, exactly as Body+ was observed to use two
+numbers (5 and 13) for one product.</li>
+<li>Do the newer scale generations (WBS08 onward) share WBS13's firmware container format and TLS patch
+approach, or did Withings change it again?</li>
+<li>Does the U-Scan Station/Reader pair, or the Data Hub (WUP01), have any plausible DexaFix use at all,
+or are they too far from body composition to be worth tracking here?</li>
+<li>Which WSM02 BLE hardware variant (per the two profiles <code>nphil/openthings</code>' issue tracker reports) is
+more common among currently-sold units, if either has stopped shipping?</li>
+</ul>
+<h2 id="sources-consulted">Sources consulted</h2>
+<ul>
+<li><a href="https://fccid.io/xna">fccid.io/XNA</a> (Withings SA's FCC grantee-code listing)</li>
+<li><a href="https://device.report/withings">device.report/withings</a></li>
+<li><code>tomanthony/YourOwnWeigh</code> at commit <code>d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5</code> (<code>README.md</code>,
+<code>firmware/README.md</code>, <code>firmware/wbs13/v1311/README.md</code>, <code>docs/architecture.md</code>,
+<code>bridge/src/yow_bridge/models/registry.py</code>, <code>contracts/withings/README.md</code>)</li>
+<li><a href="https://github.com/nphil/openthings">nphil/openthings</a> and its issue tracker</li>
+<li><a href="https://github.com/rworne/withings-ble-protocol-study">rworne/withings-ble-protocol-study</a> (named by
+<code>openthings</code> as a protocol source)</li>
+<li>Withings product/spec pages and retailer-quoted spec sheets for BPM Connect, BPM Core, Sleep
+Analyzer, Thermo (cited inline per row above)</li>
+<li><a href="https://aasm.org/fda-clears-sleep-rx-mat-for-osa-diagnosis/">AASM: FDA clears Sleep Rx mat for OSA diagnosis</a>;
+FDA 510(k) number K231667</li>
+<li><code>wearipedia</code> sample Withings Sleep API response; <code>joostlek/python-withings</code> pull requests #888 and
+#910, and issue #864 (community-maintained Python client, used here only for <code>model_id</code> values it
+quotes from captured data or Withings' own documentation, not for its code)</li>
+<li>This repository: <code>docs/developer/09-withings-api-notes.md</code>, <code>docs/developer/12-yow-design.md</code>
+(sections 2, 6, 16), <code>docs/developer/17-yow-feature-parity.md</code>, <code>pkg/models/measuretypes.go</code>,
+<code>pkg/models/device.go</code>, <code>pkg/withings/model/models.go</code>, <code>pkg/yow/profile/*.go</code>, <code>AGENTS.md</code></li>
+</ul>

@@ -2651,6 +2651,87 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "more-withings-devices-plan",
+          "title": "Plan: more Withings devices with Wi-Fi",
+          "toc": [
+            {
+              "id": "1-every-withings-product-with-wi-fi",
+              "title": "1. Every Withings product with Wi-Fi",
+              "level": 2
+            },
+            {
+              "id": "scales",
+              "title": "Scales",
+              "level": 3
+            },
+            {
+              "id": "blood-pressure-monitors",
+              "title": "Blood pressure monitors",
+              "level": 3
+            },
+            {
+              "id": "sleep-trackers-the-family-the-user-asked-about",
+              "title": "Sleep trackers (the family the user asked about)",
+              "level": 3
+            },
+            {
+              "id": "other-wi-fi-products-for-completeness-not-a-priority-for-body-composition-work",
+              "title": "Other Wi-Fi products (for completeness, not a priority for body composition work)",
+              "level": 3
+            },
+            {
+              "id": "bluetooth-only-products-out-of-scope-for-this-page",
+              "title": "Bluetooth-only products (out of scope for this page)",
+              "level": 3
+            },
+            {
+              "id": "2-what-yow-has-per-model-it-already-supports",
+              "title": "2. What YOW has, per model it already supports",
+              "level": 2
+            },
+            {
+              "id": "3-what-a-new-non-scale-device-family-needs-upstream-in-yow",
+              "title": "3. What a new, non-scale device family needs upstream in YOW",
+              "level": 2
+            },
+            {
+              "id": "4-what-dexafix-would-need",
+              "title": "4. What DexaFix would need",
+              "level": 2
+            },
+            {
+              "id": "5-what-can-only-be-learned-with-real-hardware-or-a-traffic-capture",
+              "title": "5. What can only be learned with real hardware or a traffic capture",
+              "level": 2
+            },
+            {
+              "id": "6-feasibility-judgement-per-family",
+              "title": "6. Feasibility judgement, per family",
+              "level": 2
+            },
+            {
+              "id": "7-suggested-order-and-why",
+              "title": "7. Suggested order and why",
+              "level": 2
+            },
+            {
+              "id": "8-a-phased-plan",
+              "title": "8. A phased plan",
+              "level": 2
+            },
+            {
+              "id": "9-open-questions",
+              "title": "9. Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources-consulted",
+              "title": "Sources consulted",
+              "level": 2
+            }
+          ]
         }
       ]
     }
