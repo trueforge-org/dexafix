@@ -37,18 +37,6 @@ CREATE TABLE shared_devices (
 );
 CREATE INDEX idx_shared_devices_household ON shared_devices(household_id);
 
-CREATE TABLE device_members (
-  device_id INTEGER NOT NULL REFERENCES shared_devices(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  owner INTEGER NOT NULL DEFAULT 0,
-  state TEXT NOT NULL CHECK (state IN ('pending', 'active', 'declined')),
-  invited_by INTEGER,
-  invited_at TIMESTAMP NOT NULL,
-  accepted_at TIMESTAMP,
-  PRIMARY KEY (device_id, user_id)
-);
-CREATE INDEX idx_device_members_user ON device_members(user_id);
-
 -- A pointer to a group of readings the body service holds for a device; no body data. id is the
 -- body service's id. candidates (the users the device named) is sealed.
 CREATE TABLE unattributed_refs (
@@ -105,7 +93,6 @@ DROP TABLE device_moves;
 DROP TABLE device_notices;
 DROP TABLE relay_messages;
 DROP TABLE unattributed_refs;
-DROP TABLE device_members;
 DROP TABLE shared_devices;
 DROP TABLE household_members;
 DROP TABLE households;

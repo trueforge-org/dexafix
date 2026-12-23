@@ -188,7 +188,7 @@ func TestContentTheBodyServiceRefusesIsMarkedForTheScaleModule(t *testing.T) {
 	e := newYowEnv(t)
 	ctx := context.Background()
 	d := e.device(t)
-	u := e.member(t, d, "alex", models.DeviceMemberActive)
+	u := e.member(t, d, "alex", models.HouseholdMemberActive)
 	r := yowReadings{e.b}
 	now := time.Now().UTC()
 	ext := "x"

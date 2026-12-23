@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// DeviceReading is a scale reading taken on a shared device, as the owner of the device sees it.
+// DeviceReading is a scale reading taken on a shared device, as an owner of its household sees it.
 // MovedFrom is the user the reading was moved away from (0: it was never moved), so that it can be
 // moved back.
 type DeviceReading struct {

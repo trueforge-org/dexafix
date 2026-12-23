@@ -6,8 +6,8 @@
 never been run against DexaFix.</strong> The scale protocol and the bridge flow were built from YOW's code and
 are tested with our own simulators. &quot;Done&quot; means &quot;implemented here&quot;, not &quot;proven compatible&quot;.</p>
 </blockquote>
-<p>Only committed code counts. Households, the firmware store and a bridge per owner were being built when
-this was written, so they are listed as planned.</p>
+<p>Only committed code counts. The rows on households, the firmware store and a bridge per owner were
+updated on 2026-12-23, after that work was committed.</p>
 <h2 id="how-to-read-the-tables">How to read the tables</h2>
 <div class="scroll"><table>
 <thead>
@@ -266,26 +266,26 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Invitations and consent</td>
 <td>No (one admin)</td>
-<td>Per scale</td>
+<td>Per household</td>
 <td>DexaFix only (branch)</td>
 </tr>
 <tr>
 <td>Scale owners</td>
 <td>No</td>
-<td>Per scale</td>
+<td>Household owners</td>
 <td>DexaFix only (branch)</td>
 </tr>
 <tr>
 <td>Households shared over several scales</td>
 <td>One household per server</td>
-<td>Not built</td>
-<td>Planned: section 24</td>
+<td>Yes</td>
+<td>Done</td>
 </tr>
 <tr>
 <td>Several households on one server</td>
 <td>No</td>
-<td>Not built</td>
-<td>Planned: section 24</td>
+<td>Yes</td>
+<td>DexaFix only (branch)</td>
 </tr>
 <tr>
 <td>Weight units kg, lb, stone</td>
@@ -419,8 +419,8 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Download the generated image</td>
 <td>Yes</td>
-<td>No</td>
-<td>Planned: firmware store, section 24.7</td>
+<td>Firmware page, administrators, with the store on</td>
+<td>Partial: simulated only</td>
 </tr>
 <tr>
 <td>Reveal the secret, export the device record</td>
@@ -431,26 +431,26 @@ document. The DexaFix-only features below are on <code>main</code>, unless the r
 <tr>
 <td>Owners set up their own scale</td>
 <td>Not applicable</td>
-<td>Admin only</td>
-<td>Planned: sections 24.3, 24.4</td>
+<td>Household owners</td>
+<td>Partial: simulated only</td>
 </tr>
 <tr>
 <td>One bridge per owner, several at once</td>
 <td>One bridge</td>
-<td>One bridge</td>
-<td>Planned: section 24.4</td>
+<td>One per owner and administrator</td>
+<td>DexaFix only (branch)</td>
 </tr>
 <tr>
 <td>Keep firmware on the server, send it to a bridge</td>
 <td>No</td>
-<td>No</td>
-<td>Planned: section 24.7 (DexaFix only)</td>
+<td>Optional firmware store</td>
+<td>DexaFix only (branch); simulated only</td>
 </tr>
 <tr>
 <td>Look up Withings' firmware for an unknown scale</td>
 <td>Yes</td>
-<td>No</td>
-<td>Planned: section 24.7, admin only</td>
+<td>Firmware page, administrators</td>
+<td>Partial: not tried against Withings</td>
 </tr>
 <tr>
 <td>Build or patch firmware</td>
@@ -589,7 +589,7 @@ treated like <code>withings</code> (this last part is on the branch).</p>
 <h2 id="gaps-in-both-directions">Gaps in both directions</h2>
 <ul>
 <li><strong>YOW has, DexaFix lacks:</strong> proof on real hardware, Apple Health sync, login-free profiles, lb and stone,
-German, restore from an export, Cloudflare hosting, firmware download, secret reveal and export.</li>
+German, restore from an export, Cloudflare hosting, secret reveal and export.</li>
 <li><strong>DexaFix has, YOW lacks:</strong> DEXA correction, per-person accounts and privacy, strong sign-in, moving
 readings, encrypted storage, more data sources.</li>
 </ul>
@@ -597,10 +597,8 @@ readings, encrypted storage, more data sources.</li>
 <ol>
 <li><strong>Test on real hardware with YOW's bridge</strong>: one WBS13 or WBS06, from pairing to a weigh-in over HTTPS.
 Without this, nothing above is proven. Run the real bridge with <code>--simulate</code> first.</li>
-<li><strong>Households and a bridge per owner</strong> (planned): a family can then set up without the administrator.</li>
 <li><strong>Delete button for unassigned weigh-ins</strong>: small, and guests otherwise linger until they expire.</li>
 <li><strong>An importer for a YOW export</strong>: people who already run YOW keep their history.</li>
-<li><strong>Firmware store with download</strong> (planned): a kept copy of the stock image helps if something goes wrong.</li>
 <li><strong>Pounds and stone</strong>: needed for many scale owners.</li>
 <li><strong>Apple Health sync</strong>: often the reason to use YOW. It reverses a scope decision, so decide it first.</li>
 </ol>

@@ -12,15 +12,7 @@ import (
 // The setup bridge of the YOW scales. Each person pairs their own: an owner of a household, or an
 // administrator.
 
-const (
-	yowBridge   = "/admin/yow/bridge"
-	ownerBridge = "/bridge"
-)
-
-// YOWBridgeInviteForm asks for an invitation; Current is the administrator's password.
-type YOWBridgeInviteForm struct {
-	Current string `json:"current"`
-}
+const ownerBridge = "/bridge"
 
 // BridgeInviteForm asks for an invitation of one's own bridge for a household; HouseholdID 0 (no
 // household) is for administrators only. Current is the password.
@@ -48,7 +40,7 @@ type AdminYOWBridges struct {
 	Bridges []AdminYOWBridge `json:"bridges"`
 }
 
-// YOWInvitation is what the administrator copies into the bridge, as it is. ExpiresAt is in Unix
+// YOWInvitation is what a person copies into the bridge, as it is. ExpiresAt is in Unix
 // seconds.
 type YOWInvitation struct {
 	Version   int    `json:"version"`
@@ -71,11 +63,6 @@ type YOWBridgeStatus struct {
 	// public origin a bridge and a scale connect to.
 	Enabled bool   `json:"enabled"`
 	Origin  string `json:"origin,omitempty"`
-}
-
-// YOWBridgeRevokeForm names the pairing to end.
-type YOWBridgeRevokeForm struct {
-	HelperID string `json:"helperId"`
 }
 
 // YOWCommandResult answers a command that was taken.
@@ -124,22 +111,13 @@ func (c *Client) AdminRevokeYOWBridge(ctx context.Context, helperID string) erro
 	return c.Post(ctx, "/admin/yow/bridges/"+url.PathEscape(helperID)+"/revoke", nil, nil)
 }
 
-// YOWBridgeSocket returns the handler that proxies the administrator's panel socket to the backend.
+// BridgeSocket returns the handler that proxies the panel socket of one's own bridge to the backend.
 // The request must carry the visitor (WithRequest). direct is the backend's handler in the same
 // process, which is called instead of the network; nil for a backend elsewhere.
-func (c *Client) YOWBridgeSocket(direct http.Handler) http.Handler {
-	return c.panelSocket(yowBridge, direct)
-}
-
-// BridgeSocket is YOWBridgeSocket for the panel of one's own bridge.
 func (c *Client) BridgeSocket(direct http.Handler) http.Handler {
-	return c.panelSocket(ownerBridge, direct)
-}
-
-func (c *Client) panelSocket(group string, direct http.Handler) http.Handler {
 	var rt http.RoundTripper = c.hc.Transport
 	return socketproxy.Handler(socketproxy.Options{
-		Base: c.base, Path: Prefix + group + "/ui-socket", Transport: rt, Direct: direct,
+		Base: c.base, Path: Prefix + ownerBridge + "/ui-socket", Transport: rt, Direct: direct,
 		Prepare: func(in, out *http.Request) {
 			c.visitor(out, requestOf(in.Context()))
 		},

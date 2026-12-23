@@ -2,13 +2,6 @@ package models
 
 import "time"
 
-// The states of a membership of a shared device.
-const (
-	DeviceMemberPending  = "pending"  // invited, has not answered
-	DeviceMemberActive   = "active"   // accepted (or added by an administrator)
-	DeviceMemberDeclined = "declined" // the invitation was refused
-)
-
 // SharedDevice is a device used by several people of a household, such as a scale. What is specific
 // to one kind of device (its address, its secret, its protocol) is kept by the code of that kind,
 // keyed by this id.
@@ -23,18 +16,6 @@ type SharedDevice struct {
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	HouseholdID  int64      `json:"household_id,omitempty"` // the household it is bound to, 0 for none
-}
-
-// DeviceMember is a user's place on a shared device. A device owner can look after the readings
-// taken on the device; there is always one while the device has active members.
-type DeviceMember struct {
-	DeviceID   int64      `json:"device_id"`
-	UserID     int64      `json:"user_id"`
-	Owner      bool       `json:"owner"`
-	State      string     `json:"state"`
-	InvitedBy  *int64     `json:"invited_by,omitempty"`
-	InvitedAt  time.Time  `json:"invited_at"`
-	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
 }
 
 // UnattributedRef points at a group of readings the body service holds for a device because nobody

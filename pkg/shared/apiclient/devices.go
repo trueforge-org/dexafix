@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Shared devices: the Scales page of a person and of an owner of a device (design section 8). The
+// Shared devices: the Scales page of a person and of a household owner (design section 8). The
 // users who may see what, and what a change needs, are decided by the backend.
 
 // MyDevice is a scale of a household the person is an active member of.

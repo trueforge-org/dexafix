@@ -93,7 +93,7 @@ func TestAnUnassignThatDoesNotFitChangesNothing(t *testing.T) {
 	}
 }
 
-// deviceWith makes a device with active members 1..n (the first an owner).
+// deviceWith makes a device and n users.
 func deviceWith(t *testing.T, s *Store, n int) (int64, []models.User) {
 	t.Helper()
 	ctx := context.Background()
@@ -107,56 +107,9 @@ func deviceWith(t *testing.T, s *Store, n int) (int64, []models.User) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: d.ID, UserID: u.ID, State: models.DeviceMemberActive, Owner: i == 0}); err != nil {
-			t.Fatal(err)
-		}
 		us = append(us, u)
 	}
 	return d.ID, us
-}
-
-func TestAnInvitationIsNotAcceptedPastEightActiveMembers(t *testing.T) {
-	ctx := context.Background()
-	s := newStore(t)
-	d, _ := deviceWith(t, s, store.MaxActiveDeviceMembers)
-	u, _ := s.CreateUser(ctx, "ninth")
-	if err := s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: d, UserID: u.ID, State: models.DeviceMemberPending}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.AcceptDeviceInvite(ctx, d, u.ID); !errors.Is(err, store.ErrDeviceFull) {
-		t.Fatalf("accept: %v", err)
-	}
-	if m, _ := s.GetDeviceMember(ctx, d, u.ID); m.State != models.DeviceMemberPending {
-		t.Errorf("state = %s", m.State)
-	}
-	if err := s.AcceptDeviceInvite(ctx, d+1, u.ID); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("no device: %v", err)
-	}
-	if err := s.ExecForTests(ctx, `ALTER TABLE device_members RENAME TO x`); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.AcceptDeviceInvite(ctx, d, u.ID); err == nil {
-		t.Error("accepting without a table succeeded")
-	}
-}
-
-func TestOldPendingInvitationsArePurged(t *testing.T) {
-	ctx := context.Background()
-	s := newStore(t)
-	d, us := deviceWith(t, s, 1)
-	u, _ := s.CreateUser(ctx, "invited")
-	if err := s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: d, UserID: u.ID, State: models.DeviceMemberPending}); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := s.PurgeDeviceInvites(ctx, time.Now().Add(-time.Hour)); err != nil || n != 0 {
-		t.Fatalf("young: %d %v", n, err)
-	}
-	if n, err := s.PurgeDeviceInvites(ctx, time.Now().Add(time.Hour)); err != nil || n != 1 {
-		t.Fatalf("old: %d %v", n, err)
-	}
-	if _, err := s.GetDeviceMember(ctx, d, us[0].ID); err != nil {
-		t.Errorf("an active member was purged: %v", err)
-	}
 }
 
 func TestACandidateTakesThemselvesOffAWeighIn(t *testing.T) {

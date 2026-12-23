@@ -283,12 +283,8 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM device_moves WHERE from_user = ? OR to_user = ? OR by_user = ?`, userID, userID, userID); err != nil {
 			return err
 		}
-		// The invitations the user sent as an owner of a device go with them.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM device_members WHERE invited_by = ? AND state = 'pending'", userID); err != nil {
-			return err
-		}
-		// The same for households. Theirs are locked first, so that a member leaving at the same
-		// moment is seen.
+		// The invitations they sent as an owner of a household go with them. Their households are
+		// locked first, so that a member leaving at the same moment is seen.
 		households, err := lockUserHouseholds(ctx, tx, userID)
 		if err != nil {
 			return err

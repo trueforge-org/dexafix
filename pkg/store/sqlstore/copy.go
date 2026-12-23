@@ -67,7 +67,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	// The body domain goes along when both stores have it; a store opened WithoutBody has none.
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil),
-		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*deviceMemberRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil)}
+		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil)}
 	if withBody {
 		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil), (*unattributedRow)(nil))
 	}
@@ -237,9 +237,6 @@ func copySharedDevices(ctx context.Context, src bun.IDB, tx bun.Tx) error {
 	}
 	if _, err := copyTable[sharedDeviceRow](ctx, src, tx, "id", nil, false); err != nil {
 		return fmt.Errorf("shared_devices: %w", err)
-	}
-	if _, err := copyTable[deviceMemberRow](ctx, src, tx, "device_id, user_id", nil, false); err != nil {
-		return fmt.Errorf("device_members: %w", err)
 	}
 	if _, err := copyTable[unattributedRefRow](ctx, src, tx, "id", nil, false); err != nil {
 		return fmt.Errorf("unattributed_refs: %w", err)

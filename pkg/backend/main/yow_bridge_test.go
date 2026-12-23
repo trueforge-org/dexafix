@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -165,33 +164,25 @@ func (r *bridgeRig) wait(what string, ok func() bool) {
 	}
 }
 
-// post sends a call of the administrator's older page to the api, as the web process did: these
-// routes stay until no web process calls them.
+// post sends a call of the administrator's own bridge to the api, as the web process does; an empty
+// body makes it a GET.
 func (r *bridgeRig) post(n bridgeNode, path, body string) (int, map[string]any) {
 	r.t.Helper()
 	method := "POST"
 	if body == "" {
 		method = "GET"
 	}
-	req, err := http.NewRequest(method, n.api.URL+bridgeAdminPrefix+"/"+path, strings.NewReader(body))
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	req.Header.Set(apiclient.HeaderService, bridgeSecret)
-	req.Header.Set(apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := noRedirectClient().Do(req)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	var out map[string]any
-	_ = json.Unmarshal(raw, &out)
-	if msg, ok := out["message"]; ok && resp.StatusCode >= 400 {
+	code, out := r.root().call(n, method, "/bridge/"+path, body)
+	if msg, ok := out["message"]; ok && code >= 400 {
 		out["error"] = msg
 	}
-	return resp.StatusCode, out
+	return code, out
+}
+
+// revoke ends the pairing with this id, as the administrator's page of all bridges does.
+func (r *bridgeRig) revoke(n bridgeNode, helperID string) (int, map[string]any) {
+	r.t.Helper()
+	return r.root().call(n, "POST", "/admin/yow/bridges/"+helperID+"/revoke", "")
 }
 
 func (r *bridgeRig) invite() []byte {
@@ -258,7 +249,7 @@ func (r *bridgeRig) ended(s *served) websocket.StatusCode {
 	return 0
 }
 
-// panel is the administrator's socket, through the web process.
+// panel is a panel's socket, through the web process.
 type panel struct {
 	r        *bridgeRig
 	n        bridgeNode
@@ -271,12 +262,12 @@ type panel struct {
 	device   string
 	gen      any
 	closedAs websocket.StatusCode
-	// send posts a command; nil posts it as the administrator's page does.
+	// send posts a command; nil posts it as the administrator.
 	send func(body string) (int, map[string]any)
 }
 
 func (r *bridgeRig) dialPanel(n bridgeNode, header http.Header) (*websocket.Conn, *http.Response, error) {
-	return websocket.Dial(context.Background(), n.web.URL+"/admin/scales/bridge/ui-socket", &websocket.DialOptions{HTTPHeader: header, HTTPClient: noRedirectClient()})
+	return websocket.Dial(context.Background(), n.web.URL+"/bridge/ui-socket", &websocket.DialOptions{HTTPHeader: header, HTTPClient: noRedirectClient()})
 }
 
 func panelHeader(n bridgeNode) http.Header {
@@ -521,10 +512,10 @@ func TestABridgeSetsUpAScaleThroughTheWebTheApiAndTheGateway(t *testing.T) {
 	// Revoking closes the socket, and the credential is over.
 	s := r.serve(sim) // the same run replaces its socket
 	p.connected()
-	if code, out := r.post(r.bridgeNode, "revoke", `{"helperId":"nobody"}`); code != 404 {
+	if code, out := r.revoke(r.bridgeNode, "nobody"); code != 404 {
 		t.Fatalf("revoke nobody: %d %v", code, out)
 	}
-	if code, out := r.post(r.bridgeNode, "revoke", `{"helperId":"`+sim.HelperID+`"}`); code != 200 {
+	if code, out := r.revoke(r.bridgeNode, sim.HelperID); code != 200 {
 		t.Fatalf("revoke: %d %v", code, out)
 	}
 	if got := r.ended(s); got != bridgeproto.CloseRevoked {
@@ -557,7 +548,7 @@ func TestTwoInstancesShareTheBridgeThroughTheDatabase(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	p.reply(id)
-	if code, out := r.post(r.bridgeNode, "revoke", `{"helperId":"`+sim.HelperID+`"}`); code != 200 {
+	if code, out := r.revoke(r.bridgeNode, sim.HelperID); code != 200 {
 		t.Fatalf("revoke: %d %v", code, out)
 	}
 	if got := r.ended(s); got != bridgeproto.CloseRevoked {
@@ -802,7 +793,7 @@ func TestCommandsAreCheckedAndCounted(t *testing.T) {
 	close(release)
 }
 
-func TestOnlyAnAdministratorOnTheSameOriginOpensAPanel(t *testing.T) {
+func TestAPanelNeedsTheSameOriginAndALiveSession(t *testing.T) {
 	shortBridgeTimings(t, func(tm *bridgebackend.Timings) { tm.Recheck = 20 * time.Millisecond })
 	r := newBridgeRig(t)
 	refused := func(name string, h http.Header, code int) {
@@ -824,7 +815,7 @@ func TestOnlyAnAdministratorOnTheSameOriginOpensAPanel(t *testing.T) {
 	other.Del("Cookie")
 	refused("nobody", other, 303)
 	// The api checks on its own, whatever the web process does.
-	req, _ := http.NewRequest("GET", r.api.URL+bridgeUISocket, nil)
+	req, _ := http.NewRequest("GET", r.api.URL+ownerBridgeUISocket, nil)
 	for k, v := range map[string]string{apiclient.HeaderService: bridgeSecret, apiclient.HeaderCookie: sessionCookie + "=" + bridgeSession,
 		apiclient.HeaderHost: "dexa.example", "Origin": "https://evil.example"} {
 		req.Header.Set(k, v)
@@ -841,7 +832,7 @@ func TestOnlyAnAdministratorOnTheSameOriginOpensAPanel(t *testing.T) {
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 403 {
 		t.Errorf("at the api without an origin: %v %v", resp, err)
 	}
-	if res, err := http.Get(r.web.URL + "/admin/scales/bridge/ui-socket"); err != nil || res.StatusCode != 426 {
+	if res, err := http.Get(r.web.URL + "/bridge/ui-socket"); err != nil || res.StatusCode != 426 {
 		t.Errorf("no upgrade: %v %v", res, err)
 	}
 	var open []*panel
@@ -877,8 +868,8 @@ func TestNeitherSecretOpensTheOthersSocket(t *testing.T) {
 	for _, c := range []int{
 		get(bridgeapi.PathSocket, apiclient.HeaderService, bridgeSecret),
 		get(bridgeapi.PathSocket, "X-Dexafix-Yow", bridgeSecret),
-		get(bridgeUISocket, "X-Dexafix-Yow", bridgeYow),
-		get(bridgeUISocket, apiclient.HeaderService, bridgeYow),
+		get(ownerBridgeUISocket, "X-Dexafix-Yow", bridgeYow),
+		get(ownerBridgeUISocket, apiclient.HeaderService, bridgeYow),
 	} {
 		if c != 401 {
 			t.Errorf("got %d, want 401", c)
@@ -1009,7 +1000,7 @@ func TestInvitationsOfAUserAreCountedAndTheRightToABridgeIsChecked(t *testing.T)
 	b.SetServiceSecrets(bridgeSecret)
 	h := b.InternalHandler()
 	invite := func() int {
-		req := httptest.NewRequest("POST", bridgeAdminPrefix+"/invitations", strings.NewReader(`{"current":"`+testPassword+`"}`))
+		req := httptest.NewRequest("POST", ownerBridgePrefix+"/invitations", strings.NewReader(`{"current":"`+testPassword+`"}`))
 		req.Header.Set(apiclient.HeaderService, bridgeSecret)
 		req.Header.Set(apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
 		w := httptest.NewRecorder()
@@ -1109,7 +1100,7 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 	if got := r.ended(s2); got != bridgeproto.CloseRevoked {
 		t.Fatalf("closed with %d", got)
 	}
-	if code, out := r.post(r.bridgeNode, "revoke", `{"helperId":"`+sim.HelperID+`"}`); code != 200 {
+	if code, out := r.revoke(r.bridgeNode, sim.HelperID); code != 200 {
 		t.Fatalf("revoke: %d %v", code, out)
 	}
 }
@@ -1144,7 +1135,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 		return call(method, path, body, append(headers, "X-Dexafix-Yow", bridgeYow)...)
 	}
 	admin := func(method, path, body string) (int, string) {
-		return call(method, bridgeAdminPrefix+path, body, apiclient.HeaderService, bridgeSecret, apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
+		return call(method, apiclient.Prefix+path, body, apiclient.HeaderService, bridgeSecret, apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
 	}
 	exchange := func(token string) (int, string) {
 		raw, _ := json.Marshal(bridgeapi.ExchangeCall{Body: []byte(`{"token":"` + token + `","attemptId":"a"}`), ClientAddr: "203.0.113.5"})
@@ -1165,22 +1156,21 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 		t.Error("socket:", code)
 	}
 	for _, tc := range []struct{ fail, method, path, body string }{
-		{"CreateInvitation", "POST", "/invitations", `{"current":"` + testPassword + `"}`},
-		{"BridgeOfUser", "GET", "/status", ""},
-		{"BridgeOfUser", "POST", "/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u` + strconv.FormatInt(r.admin.ID, 10) + `-x"}`},
-		{"RevokeBridge", "POST", "/revoke", `{"helperId":"x"}`},
+		{"CreateInvitation", "POST", "/bridge/invitations", `{"current":"` + testPassword + `"}`},
+		{"BridgeOfUser", "GET", "/bridge/status", ""},
+		{"BridgeOfUser", "POST", "/bridge/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u` + strconv.FormatInt(r.admin.ID, 10) + `-x"}`},
+		{"BridgeOfUser", "POST", "/bridge/revoke", ""},
+		{"RevokeBridge", "POST", "/admin/yow/bridges/x/revoke", ""},
 	} {
 		f.set(tc.fail, 1)
 		if code, body := admin(tc.method, tc.path, tc.body); code != 500 {
 			t.Errorf("%s %s: %d %s", tc.fail, tc.path, code, body)
 		}
 	}
-	for _, path := range []string{"/invitations", "/revoke"} {
-		if code, _ := admin("POST", path, "nonsense"); code != 400 {
-			t.Error(path, code)
-		}
+	if code, _ := admin("POST", "/bridge/invitations", "nonsense"); code != 400 {
+		t.Error("a broken invitation:", code)
 	}
-	if code, _ := admin("POST", "/commands", `{"x":"`+strings.Repeat("x", 80<<10)+`"}`); code != 400 {
+	if code, _ := admin("POST", "/bridge/commands", `{"x":"`+strings.Repeat("x", 80<<10)+`"}`); code != 400 {
 		t.Error("too big:", code)
 	}
 	// The pairing stands when it cannot be audited.

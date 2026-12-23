@@ -97,11 +97,10 @@ func (s *Frontend) Handler() http.Handler {
 	if !s.unlimited { // shed floods here, before they become calls to the backend
 		h = s.frontendLimiter()(h)
 	}
-	// The panels' sockets stay open: they go around the limits of requests, not around who may ask.
-	pages := h
-	sockets := map[string]http.Handler{yowBridgeSocketPath: s.bridgeSocket(), ownerBridgeSocketPath: s.ownerBridgeSocket()}
+	// The panel's socket stays open: it goes around the limits of requests, not around who may ask.
+	pages, socket := h, s.ownerBridgeSocket()
 	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if socket, ok := sockets[r.URL.Path]; ok && r.Method == http.MethodGet {
+		if r.URL.Path == ownerBridgeSocketPath && r.Method == http.MethodGet {
 			socket.ServeHTTP(w, r)
 			return
 		}

@@ -43,7 +43,9 @@ const (
 	bridgeServerHostMsg = "The server set on a scale must be the YOW public origin: its host and http or https as it has."
 )
 
-func (s *Backend) yowOwnerBridgeRoutes(mux *http.ServeMux) {
+// yowBridgeRoutes mounts the routes of the bridge of the pages: those of one's own, and the
+// administrator's list of all of them.
+func (s *Backend) yowBridgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+ownerBridgePrefix+"/invitations", s.yowBridgeUser(s.yowOwnerInvite))
 	mux.HandleFunc("POST "+ownerBridgePrefix+"/commands", s.yowBridgeUser(s.yowOwnerCommand))
 	mux.HandleFunc("POST "+ownerBridgePrefix+"/revoke", s.yowBridgeUser(s.yowOwnerRevoke))
@@ -224,8 +226,8 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 			return
 		}
 	case strings.HasPrefix(cmd.Name, "artifact."):
-		// The rest of a transfer is many commands: the code, which the older routes ask of every
-		// command, and not the password each time.
+		// The rest of a transfer is many commands: a recent code from someone with two-step
+		// verification, and not the password each time.
 		if !s.recentCode(w, r, u) {
 			return
 		}
@@ -246,8 +248,25 @@ func (s *Backend) yowOwnerRevoke(w http.ResponseWriter, r *http.Request, u model
 	}
 }
 
+// yowOwnerUI runs the socket of a person's panel.
 func (s *Backend) yowOwnerUI(w http.ResponseWriter, r *http.Request, u models.User) {
-	s.yowServePanel(w, r, u, func(ctx context.Context, now models.User) bool {
+	if !s.socketOrigin(r) {
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "cross-origin request refused")
+		return
+	}
+	if s.yowOff(w) {
+		return
+	}
+	var token string
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		token = c.Value
+	}
+	s.yow.bridge.ServeUI(w, r, u.ID, func(ctx context.Context) bool {
+		// The session may be ended, or the right taken away, while the socket is open.
+		now, err := s.sessions.UserBySession(ctx, hashToken(token))
+		if err != nil || now.ID != u.ID || !s.cfg().yow.enabled {
+			return false
+		}
 		ok, err := s.yowMayUseBridge(ctx, now)
 		return err == nil && ok
 	})

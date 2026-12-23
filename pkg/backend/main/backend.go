@@ -189,7 +189,7 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 		Rate: internalRate, Burst: internalBurst,
 		// The YOW panel's sockets stay open: they have a cap of their own and hold no slot of the budget.
 		Skip: func(r *http.Request) bool {
-			return strings.HasSuffix(r.URL.Path, "/healthz") || r.URL.Path == bridgeUISocket || r.URL.Path == ownerBridgeUISocket
+			return strings.HasSuffix(r.URL.Path, "/healthz") || r.URL.Path == ownerBridgeUISocket
 		},
 	}
 	return s, nil

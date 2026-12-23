@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
@@ -17,12 +16,9 @@ import (
 // The setup bridge of the YOW scales, as the setup wizard uses it: JSON calls, and one WebSocket
 // that is proxied to the backend. The backend checks and decides everything.
 
-// The paths of the panels' sockets: that of the administrator's page, and the one of the owners of a
-// household (and administrators).
-const (
-	yowBridgeSocketPath   = "/admin/scales/bridge/ui-socket"
-	ownerBridgeSocketPath = "/bridge/ui-socket"
-)
+// ownerBridgeSocketPath is the path of the panel's socket, for owners of a household (and
+// administrators).
+const ownerBridgeSocketPath = "/bridge/ui-socket"
 
 // maxBridgeBody is the biggest command: a socket message and the password beside it.
 const maxBridgeBody = 72 << 10
@@ -49,13 +45,6 @@ func (s *Frontend) signedIn(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// bridgeSocket is the chain of the administrator's panel socket.
-func (s *Frontend) bridgeSocket() http.Handler {
-	return s.socketChain(s.admin(func(w http.ResponseWriter, r *http.Request, _ models.User) {
-		s.api.YOWBridgeSocket(s.socketHandler).ServeHTTP(w, r)
-	}))
-}
-
 // ownerBridgeSocket is the chain of the panel socket of a household owner. The backend decides who
 // may open it.
 func (s *Frontend) ownerBridgeSocket() http.Handler {
@@ -64,7 +53,7 @@ func (s *Frontend) ownerBridgeSocket() http.Handler {
 	}))
 }
 
-// socketChain is what comes before a panel socket. It skips the request limits, the compression and
+// socketChain is what comes before the panel socket. It skips the request limits, the compression and
 // the body limit of the pages, which are for requests that end; the backend caps the sockets.
 func (s *Frontend) socketChain(h http.HandlerFunc) http.Handler {
 	guarded := s.withVisitor(s.frontAuth(h))

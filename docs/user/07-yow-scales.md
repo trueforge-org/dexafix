@@ -33,7 +33,7 @@ A weigh-in goes to you directly only when the scale names exactly you. Otherwise
 - **This was me** adds it to your readings.
 - **Not me** takes it off your list.
 
-Only an owner of the scale sees the weight of such a weigh-in. They are deleted after 30 days, unless your administrator set another period.
+Only an owner of the household sees the weight of such a weigh-in. They are deleted after 30 days, unless your administrator set another period.
 
 ## Readings moved to you {#yow-received}
 

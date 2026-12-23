@@ -100,7 +100,7 @@
     <label>Remind me to rotate the encryption key after (days) <input type="number" name="key_reminder_days" min="0" max="36500" value="{{.Server.KeyReminderDays}}" placeholder="off">
       <small>Empty or 0 never reminds. Rotation is manual: see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</small></label>
     <label>Keep unassigned weigh-ins for (days) <input type="number" name="unattributed_days" min="0" max="36500" value="{{.Server.UnattributedDays}}" placeholder="30">
-      <small>A shared device sometimes cannot tell who stepped on it. Those weigh-ins wait for an owner of the device to assign them and are deleted after this long. Empty uses 30. 0 keeps them for good.</small></label>
+      <small>A shared device sometimes cannot tell who stepped on it. Those weigh-ins wait for an owner of the household to assign them and are deleted after this long. Empty uses 30. 0 keeps them for good.</small></label>
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>

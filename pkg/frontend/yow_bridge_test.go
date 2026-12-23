@@ -45,10 +45,10 @@ func TestTheBridgeCallsAnswerInJSONWhenTheyFail(t *testing.T) {
 // The panel's socket goes around the limits of requests, but not around the rate of an address.
 func TestThePanelSocketIsRateLimitedPerAddress(t *testing.T) {
 	s := &Frontend{}
-	h := s.bridgeSocket()
+	h := s.ownerBridgeSocket()
 	ask := func(addr string) int {
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest("GET", yowBridgeSocketPath, nil)
+		r := httptest.NewRequest("GET", ownerBridgeSocketPath, nil)
 		r.RemoteAddr = addr
 		h.ServeHTTP(w, r)
 		return w.Code

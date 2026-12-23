@@ -403,7 +403,7 @@ func HTTPClient(tlsConfig *tls.Config) *http.Client {
 func devicePath(device, rest string) string { return "/devices/" + url.PathEscape(device) + rest }
 
 // DeviceReadings lists the readings taken on a device (the reference the main backend gave the
-// import), of every user, newest first. The owner of the device sees them; next is empty on the
+// import), of every user, newest first. The owners of its household see them; next is empty on the
 // last page.
 func (c *Client) DeviceReadings(ctx context.Context, device string, p Page) (rs []models.DeviceReading, next string, err error) {
 	var a pageAnswer[models.DeviceReading]

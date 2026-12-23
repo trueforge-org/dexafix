@@ -745,7 +745,7 @@ func TestPanelSocketsAreOutsideTheBudgetOfTheApi(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.Close)
-	for path, skipped := range map[string]bool{ownerBridgeUISocket: true, bridgeUISocket: true, ownerBridgePrefix + "/status": false} {
+	for path, skipped := range map[string]bool{ownerBridgeUISocket: true, ownerBridgePrefix + "/status": false} {
 		if got := b.internalBudget.Skip(httptest.NewRequest("GET", path, nil)); got != skipped {
 			t.Error(path, got)
 		}

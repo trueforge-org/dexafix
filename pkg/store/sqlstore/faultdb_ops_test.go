@@ -16,7 +16,7 @@ type faultData struct {
 	runningJob  string
 	queuedJob   string
 	at          time.Time
-	device      int64 // a shared device that admin owns and user is a member of
+	device      int64 // a shared device of no household
 	other       int64 // a third user, who is invited to nothing yet
 	ref         int64 // a pointer to a reading that waits for an owner (user is a candidate)
 	relay       int64 // a relay message of the channel "ch", direction "up"
@@ -76,8 +76,6 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	dev, err := s.CreateSharedDevice(ctx, models.SharedDevice{Kind: "scale", Label: "Bathroom", Enabled: true})
 	must(err)
 	fx.device = dev.ID
-	must(s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: dev.ID, UserID: admin.ID, Owner: true, State: models.DeviceMemberActive}))
-	must(s.InviteDeviceMember(ctx, models.DeviceMember{DeviceID: dev.ID, UserID: user.ID, State: models.DeviceMemberActive, InvitedBy: &admin.ID}))
 	fx.ref = 7
 	must(s.AddUnattributedRef(ctx, models.UnattributedRef{ID: fx.ref, DeviceID: dev.ID, MeasuredAt: at, Candidates: []int64{user.ID}}))
 	fx.relay, err = s.AppendRelayMessage(ctx, "ch", "up", "hello")

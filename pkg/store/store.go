@@ -24,13 +24,11 @@ var (
 	ErrInvalid = errors.New("invalid input")
 	// ErrLastAdmin is returned when a change would leave no administrator.
 	ErrLastAdmin = errors.New("cannot remove the last administrator")
-	// ErrLastOwner is returned when a change would leave a shared device with members and no owner.
-	ErrLastOwner = errors.New("cannot remove the last owner of the device")
+	// ErrLastOwner is returned when a change would leave a household with members and no owner.
+	ErrLastOwner = errors.New("cannot remove the last owner of the household")
 	// ErrNotOwner refuses a change of a household's members by someone who, at the time of the write,
 	// is not an active owner of it (an administrator always may).
 	ErrNotOwner = errors.New("only an owner of this household can do that")
-	// ErrDeviceFull refuses an acceptance when the device has MaxActiveDeviceMembers already.
-	ErrDeviceFull = errors.New("the device has no room for another member")
 	// ErrHouseholdFull refuses a member when the household has MaxHouseholdMembers already.
 	ErrHouseholdFull = errors.New("the household has no room for another member")
 	// ErrHouseholdDevicesFull refuses a device when the household has MaxHouseholdDevices already.
@@ -121,9 +119,6 @@ type AuditFilter struct {
 // MaxUnattributedPerScale is how many unattributed groups the store keeps for one device; storing one
 // more drops the oldest.
 const MaxUnattributedPerScale = 500
-
-// MaxActiveDeviceMembers is the most members of a device that can accept an invitation.
-const MaxActiveDeviceMembers = 8
 
 // The limits of a household: active members, devices and unanswered invitations.
 const (
@@ -459,9 +454,9 @@ type Store interface {
 	SetUserJobPriority(ctx context.Context, userID int64, priority int) error
 
 	// Shared devices: a device used by a household (what kind it is stays with the code of that kind),
-	// who may use it, the pointers to readings that wait for an owner, a relay of messages between
+	// the pointers to readings that wait for an owner, a relay of messages between
 	// processes, the notices shown to users and the moves of readings between them. Deleting a user
-	// removes their memberships and notices, the moves they took part in and their id in the
+	// removes their household memberships and notices, the moves they took part in and their id in the
 	// candidates of the pointers.
 	CreateSharedDevice(ctx context.Context, d models.SharedDevice) (models.SharedDevice, error)
 	GetSharedDevice(ctx context.Context, id int64) (models.SharedDevice, error)
@@ -469,24 +464,8 @@ type Store interface {
 	UpdateSharedDevice(ctx context.Context, id int64, label, timeZone string, enabled bool) error
 	// TouchSharedDevice records that the device was heard from, and its battery level when it gave one.
 	TouchSharedDevice(ctx context.Context, id int64, battery *int, at time.Time) error
-	// DeleteSharedDevice removes the device with its members, notices, moves and pointers.
+	// DeleteSharedDevice removes the device with its notices, moves and pointers.
 	DeleteSharedDevice(ctx context.Context, id int64) error
-	// InviteDeviceMember adds a pending (or, for an administrator, active) member; one who is already
-	// pending or active is ErrExists, one who declined is invited again.
-	InviteDeviceMember(ctx context.Context, m models.DeviceMember) error
-	// PurgeDeviceInvites deletes the pending invitations made before the cutoff.
-	PurgeDeviceInvites(ctx context.Context, before time.Time) (int64, error)
-	AcceptDeviceInvite(ctx context.Context, deviceID, userID int64) error
-	DeclineDeviceInvite(ctx context.Context, deviceID, userID int64) error
-	// CancelDeviceInvite withdraws a pending invitation; without one it is ErrNotFound.
-	CancelDeviceInvite(ctx context.Context, deviceID, userID int64) error
-	// RemoveDeviceMember and SetDeviceMemberOwner(false) refuse with ErrLastOwner when the member is
-	// the last active owner of a device that has other active members; the check is atomic.
-	RemoveDeviceMember(ctx context.Context, deviceID, userID int64) error
-	SetDeviceMemberOwner(ctx context.Context, deviceID, userID int64, owner bool) error
-	GetDeviceMember(ctx context.Context, deviceID, userID int64) (models.DeviceMember, error)
-	ListDeviceMembers(ctx context.Context, deviceID int64) ([]models.DeviceMember, error)
-	ListUserMemberships(ctx context.Context, userID int64) ([]models.DeviceMember, error)
 	// Households: users who share devices. The changes of one household's members and devices are
 	// serialised on its row. A member change that would take the household's last active owner away
 	// is ErrLastOwner; only DeleteUser can leave a household without one, and a household without

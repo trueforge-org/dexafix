@@ -24,13 +24,10 @@ import (
 
 // The mount of the YOW bridge (design sections 7, 8 and 21): who may call what. The protocol is
 // bridgebackend's. The gateway's two routes are behind the yow secret, those of the pages behind the
-// service secret and a signed-in person; neither secret opens the other's. What an owner of a
-// household may do is in yow_bridge_owner.go.
+// service secret and a signed-in person; neither secret opens the other's. The pages' routes, and what
+// an owner of a household may do, are in yow_bridge_owner.go.
 
 const (
-	bridgeAdminPrefix = apiclient.Prefix + "/admin/yow/bridge"
-	bridgeUISocket    = bridgeAdminPrefix + "/ui-socket"
-
 	auditYowPair    = "yow.bridge.pair"
 	auditYowCommand = "yow.bridge.command"
 	auditYowRevoke  = "yow.bridge.revoke"
@@ -97,7 +94,7 @@ func (s *Backend) yowBridgeReserved(ctx context.Context, userID int64) bool {
 	return err == nil && u.IsAdmin()
 }
 
-// yowActorAudit records what an administrator did through the bridge, when the request that asked
+// yowActorAudit records what a person did through the bridge, when the request that asked
 // may be another one, or on another instance.
 func (s *Backend) yowActorAudit(ctx context.Context, a bridgebackend.Actor, action, detail string) {
 	e := models.AuditEvent{Action: action, Detail: detail, IP: a.IP, ActorID: &a.UserID}
@@ -217,25 +214,6 @@ func (s *Backend) yowBridgeSocket(w http.ResponseWriter, r *http.Request) {
 	s.yow.bridge.ServeBridge(w, r, br, credential, run)
 }
 
-// yowBridgeRoutes mounts the routes of the bridge: those of the owners (and administrators), and the
-// older ones of the administrator's page.
-func (s *Backend) yowBridgeRoutes(mux *http.ServeMux) {
-	s.yowOwnerBridgeRoutes(mux)
-	mux.HandleFunc("POST "+bridgeAdminPrefix+"/invitations", s.internalAdmin(s.yowBridgeInvite))
-	mux.HandleFunc("POST "+bridgeAdminPrefix+"/commands", s.internalAdmin(s.yowBridgeCommand))
-	mux.HandleFunc("GET "+bridgeUISocket, s.internalAdmin(s.yowBridgeUI))
-	mux.HandleFunc("GET "+bridgeAdminPrefix+"/status", s.internalAdmin(s.yowBridgeStatus))
-	mux.HandleFunc("POST "+bridgeAdminPrefix+"/revoke", s.internalAdmin(s.yowBridgeRevoke))
-}
-
-func (s *Backend) yowBridgeInvite(w http.ResponseWriter, r *http.Request, u models.User) {
-	var in apiclient.YOWBridgeInviteForm
-	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
-		return
-	}
-	s.yowInvite(w, r, u, 0) // the older page of the administrator names no household
-}
-
 // yowInvite answers with a new invitation of a person for a household (0: none). The caller checked
 // who asks.
 func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.User, householdID int64) {
@@ -268,7 +246,7 @@ func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.Use
 }
 
 // yowBrowserCommand reads the command of a browser: the password is taken out, and the time of
-// device.set_time is put in here, from the zone the panel named or the administrator's.
+// device.set_time is put in here, from the zone the panel named or the person's own.
 func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeproto.Command, current string, err error) {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil || m == nil {
@@ -286,7 +264,7 @@ func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeprot
 		var p struct {
 			TimeZone string `json:"timeZone"`
 		}
-		_ = json.Unmarshal(m["parameters"], &p) // without a zone, the administrator's
+		_ = json.Unmarshal(m["parameters"], &p) // without a zone, the person's own
 		zone := p.TimeZone
 		if zone == "" {
 			zone = u.Timezone
@@ -329,17 +307,6 @@ func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (brid
 	return cmd, current, true
 }
 
-func (s *Backend) yowBridgeCommand(w http.ResponseWriter, r *http.Request, u models.User) {
-	if s.yowOff(w) {
-		return
-	}
-	cmd, current, ok := yowReadCommand(w, r, u)
-	if !ok || (stepUpCommands[cmd.Name] && !s.internalConfirmPassword(w, r, u, current)) {
-		return
-	}
-	s.yowSendCommand(w, r, u, cmd)
-}
-
 // yowSessionHash is the hash of the session of a signed-in request.
 func yowSessionHash(r *http.Request) string {
 	var token string
@@ -377,31 +344,6 @@ func (s *Backend) socketOrigin(r *http.Request) bool {
 	return strings.EqualFold(o.Host, r.Host) || (base != nil && strings.EqualFold(o.Host, base.Host))
 }
 
-func (s *Backend) yowBridgeUI(w http.ResponseWriter, r *http.Request, u models.User) {
-	s.yowServePanel(w, r, u, func(_ context.Context, now models.User) bool { return now.IsAdmin() })
-}
-
-// yowServePanel runs the socket of a person's panel. may is asked again while it is open, of the
-// person as they are then.
-func (s *Backend) yowServePanel(w http.ResponseWriter, r *http.Request, u models.User, may func(context.Context, models.User) bool) {
-	if !s.socketOrigin(r) {
-		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "cross-origin request refused")
-		return
-	}
-	if s.yowOff(w) {
-		return
-	}
-	var token string
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		token = c.Value
-	}
-	s.yow.bridge.ServeUI(w, r, u.ID, func(ctx context.Context) bool {
-		// The session may be ended, or the right taken away, while the socket is open.
-		now, err := s.sessions.UserBySession(ctx, hashToken(token))
-		return err == nil && now.ID == u.ID && s.cfg().yow.enabled && may(ctx, now)
-	})
-}
-
 // yowBridgeState is the pairing of a person as the pages see it.
 func (s *Backend) yowBridgeState(ctx context.Context, userID int64) (apiclient.YOWBridgeStatus, error) {
 	st, err := s.yow.bridge.Status(ctx, userID)
@@ -424,14 +366,6 @@ func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	internalJSON(w, http.StatusOK, st)
-}
-
-func (s *Backend) yowBridgeRevoke(w http.ResponseWriter, r *http.Request, _ models.User) {
-	var in apiclient.YOWBridgeRevokeForm
-	if !internalDecode(w, r, &in) {
-		return
-	}
-	s.yowRevokeBridge(w, r, in.HelperID)
 }
 
 // yowRevokeBridge ends the pairing with this id, for someone who may.

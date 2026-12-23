@@ -37,11 +37,13 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | 1 | the `yow` source and impedance measure types | done |
 | 2 | stores, body attribution, device tables | done |
 | 3 | scale protocol, `serve yow` gateway, enrolment, `tls-check` | done |
-| 3b | device owners, members, moving readings | done, to be reworked into households |
-| 4 | device pages | done, to be reworked into households |
+| 3b | device owners, members, moving readings | done, then reworked into households (section 24) |
+| 4 | device pages | done, then reworked for households |
 | 5 | the `yow-capture` worker and captured rosters | done |
-| 6 | bridge protocol, broker, setup wizard | in progress |
-| new | households, a bridge per owner, the firmware store | to design and build |
+| 6 | bridge protocol, broker, setup wizard | done; tried with the simulated bridge only |
+| new | households, a bridge per owner, the household and admin pages | done |
+| new | the firmware store, its page and the `yow-firmware` worker | done |
+| new | the Withings protocol moved out of `pkg/yow` to `pkg/withings` (section 16) | done |
 | 7 | final documentation and reverse-proxy recipes | to do |
 
 No real scale or Bluetooth hardware has been tested. Firmware image bytes currently pass through the message relay between the browser and the bridge, which differs from finding S7 in section 17.
@@ -157,7 +159,7 @@ bridge ─wss──────────────┤                   │
 
   network: link + egress
   worker-yow-capture  (worker_secret_yow-capture)  ──> https://scalews.withings.net only
-  (worker-yow-firmware: designed in section 9, not built in the first PR)
+  worker-yow-firmware (worker_secret_yow-firmware) ──> the Withings firmware hosts only
 ```
 
 These rules (golden rules 2–6) hold for every part:
@@ -324,7 +326,7 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 | `syp.utc` | the server clock |
 | `ctp.goff` / `ctp.dst` / `ctp.ngoff` | the scale's time zone (`yow_scales.time_zone`): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's `contracts/time/v1/vectors.json`, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone |
 | `ind` | WBS13: `{stp,fm,ws}` only. WBS06 and WBS04: captured. Others: defaults from YOW |
-| `sp.users[].id` | `device_members.yow_user_id` (a stable number per slot) |
+| `sp.users[].id` | `yow_slots.yow_user_id` (a stable number per slot) |
 | `sn`, `fn`, `cs` | the slot's short name (1 to 3 letters or digits, as YOW's `SHORT` rule allows; not padded), the user's display name, the slot's screens |
 | `ht`, `agt`, `sx` | the user's height, age from the birth date, sex (main store, opened in the backend) |
 | `wt`, `cr` | the latest weight with a trusted time, and that time, **from the sealed `yow_slots.reference`** (no body-service call at login; sections 17 and 18), so the scale can recognise the person. `cr` is the measurement time, not the time the profile was edited, as in `YOW:server/ts/recognition.ts` `refreshRecognitionWeight` |
@@ -382,17 +384,19 @@ The reply is sent only after the readings are stored.
 
 ### 6.5 Scale owners and members
 
-A scale is shared by a household, and the scale itself sometimes picks the wrong person. So each scale has **owners**: users who can look after the scale's readings for everyone on it. YOW has a similar household view: its readings page lets the admin assign readings between users (`YOW:server/ts/app.ts` `updateMemberships` l.777, `activeMembers` l.380; `YOW:server/ts/recognition.ts` `readingCandidateIds`). We make that a per-scale role instead of admin-only.
+Section 24 moved the roles from the scale to the **household** the scale is bound to; the table below is as built.
+
+A scale is shared by a household, and the scale itself sometimes picks the wrong person. So a household has **owners**: users who can look after the readings taken on its scales for everyone in it. YOW has a similar household view: its readings page lets the admin assign readings between users (`YOW:server/ts/app.ts` `updateMemberships` l.777, `activeMembers` l.380; `YOW:server/ts/recognition.ts` `readingCandidateIds`). We make that a household role instead of admin-only.
 
 | Role | Who sets it | Can |
 | --- | --- | --- |
-| **Admin** | — | everything on every scale (Admin → Scales), including setting and removing owners |
-| **Owner** of scale S | an admin, or another owner of S | see the members of S and **the readings taken on S** (not their other readings, estimates or DEXA scans); **move a reading taken on S from one member to another**; assign unassigned weigh-ins of S to any member; invite and remove members; edit slots (short name, screens); make another member an owner. **Cannot** see or touch readings from other sources, other scales, or users who are not members |
-| **Member** of S | invited by an owner or admin, **accepted by the member** | see their own slot; claim or reject unassigned weigh-ins of S; leave S (the last owner cannot leave until another owner is set) |
+| **Admin** | — | manage every scale and household (Admin → Scales, Admin → Households), including setting and removing owners |
+| **Owner** of household H | an admin, or another owner of H | see the members of H and **the readings taken on the scales of H** (not their other readings, estimates or DEXA scans); **move a reading taken on a scale from one member to another**; assign unassigned weigh-ins to any member; invite and remove members; edit slots (short name, screens); make another member an owner. **Cannot** see or touch readings from other sources, other households' scales, or users who are not members |
+| **Member** of H | invited by an owner or admin, **accepted by the member** | see their own slots; claim or reject unassigned weigh-ins; leave H (the last owner cannot leave until another owner is set) |
 
 **Rules, all checked in the api process** (golden rule 3):
 
-- **Consent first.** A slot is only `active` after the invited user accepts. The invitation says plainly that the owners of S can see and move readings taken on S. Pending slots are not sent to the scale. An admin can create active slots directly, for example for a household account managed by one person; this is audited and shown to the user.
+- **Consent first.** A person is only an active member, with a slot, after they accept. The invitation says plainly that the owners can see and move readings taken on the household's scales. Pending members are not sent to a scale. An admin can add a member directly, for example for a household account managed by one person; this is audited and shown to the user.
 - **Invitations.** An owner can withdraw a pending invitation by the username or address they type; the reply is the same whether or not there was one. Pending invitations of an owner who leaves, is removed, demoted or deleted are dropped. A declined user cannot be invited again for 30 days (same neutral reply). All owners are told of an acceptance. The 8-member limit is enforced by the store for accepted and administrator-added members alike.
 - **What a move does.** It moves only readings with `Source: yow` and `Device.ExternalID` = the MAC of S. The reading and its `Measurement` group go together. Both the source and the target user must be **active members of S at the time of the move**.
 - **How a move is done in the body service.** A new body store method, `MoveScaleReading`, runs in **one transaction** and **never goes through `plan()`**: `plan()` would drop the reading when the target already has a reading of another source that day, and `Reconcile` is several separate writes. The method re-seals the row for the target user (the sealing context contains the user id and the row uid), inserts it with the same `ExternalID` (a conflict means the target already has it, and the move is refused), records `moved_from`, deletes the original and bumps both users' `data_version`. `ClaimUnattributed` works the same way. The caller presents **two** signed tokens (source and target user), both **device-bound** (below). The body service checks `device_ref` in SQL, and the device in the opened data. Both users' estimate caches are invalidated.
@@ -416,11 +420,11 @@ Sources:
 
 | Step | Who | Route (listener) | Request | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | admin in the browser | `POST /admin/scales/bridge/invitations` (main; cookie, 2FA step-up, CSRF) | — | `{"version":1,"server":"<YOW origin>","token":"<64 hex>","expiresAt":<unix>}`, valid 10 minutes, shown once with a copy button. The token is stored hashed |
+| 1 | owner or admin in the browser | `POST /bridge/invitations` (main; cookie, password and second factor, CSRF) | `{household_id, current}` | `{"version":1,"server":"<YOW origin>","token":"<64 hex>","expiresAt":<unix>}`, valid 10 minutes, shown once with a copy button. The token is stored hashed |
 | 2 | bridge | `POST /api/bridge/exchange` (YOW) | `{"token":"<64 hex>","attemptId":"<id>"}` | `{"credential":"<secret>","helperId":"<id>","expiresAt":<unix>}`, valid 7 days. The credential is stored hashed. The invitation is used up, and a second exchange gets 401 |
 | 3 | bridge | `GET /api/bridge/socket` (YOW, WebSocket) | headers `Authorization: Bearer <credential>`, `X-YOW-Bridge-Run: <random per process>` | upgrade. **401** if the credential is expired or revoked; **409** if another run of the same bridge is still connected |
-| — | admin | `POST /admin/scales/bridge/revoke` (main) | `helperId` | the bridge is revoked and its socket closed |
-| — | admin | `GET /admin/scales/bridge/status` (main) | — | `{connected, helperId, run, lastPing, expiresAt}` |
+| — | owner or admin | `POST /bridge/revoke` (main) | — | one's own bridge is revoked and its socket closed; an admin ends any pairing from Admin → Scales |
+| — | owner or admin | `GET /bridge/status` (main) | — | `{connected, helperId, run, lastPing, expiresAt}` of one's own bridge |
 
 The bridge requires `wss` except on loopback, and refuses server URLs with a path or credentials. So `server` is the YOW origin (`https://yow.example:8443`) from the **YOW public origin** setting.
 
@@ -460,10 +464,10 @@ The bridge requires `wss` except on loopback, and refuses server URLs with a pat
 | `device.complete_setup` | — | finish |
 | `operation.get` / `operation.cancel` | — | any |
 
-**Browser routes** (main listener, admin, CSRF):
+**Browser routes** (main listener, owner or admin, CSRF):
 
-- `POST /admin/scales/bridge/commands` (body: an envelope without `protocol` and `version`, which the server adds) returns `{"id":…}`.
-- `GET /admin/scales/bridge/ui-socket` is a WebSocket with cookie and Origin check. It streams the events.
+- `POST /bridge/commands` (body: an envelope without `protocol` and `version`, which the server adds) returns `{"id":…}`.
+- `GET /bridge/ui-socket` is a WebSocket with cookie and Origin check. It streams the events.
 
 ### 7.3 Enrolment
 
@@ -492,13 +496,13 @@ The same form also takes a **pasted** record, for scales set up with YOW's own t
 
 - **Path of a socket.**
   - The bridge socket arrives at the **gateway** (`serve yow`). It is proxied with WebSocket upgrade to `/internal/v1/yow/bridge/socket` on an api instance, using `yow_secret` and mutual TLS.
-  - The admin's UI socket arrives at **`serve web`** and is proxied to `/internal/v1/admin/yow/bridge/ui-socket`, using the service secret.
+  - A panel's UI socket arrives at **`serve web`** and is proxied to `/internal/v1/bridge/ui-socket`, using the service secret.
   - Neither secret opens the other socket.
 - **Secrets stay out of the browser.** The api intercepts the events of `device.reveal_secret` and `device.enroll`, and enrols the scale itself from the bridge's own record (7.3). Before an event is relayed to the browser, `session_secret` is removed from it. The Wi-Fi password in `device.connect_wifi` goes from the browser to the bridge only, sealed in the relay row and deleted once delivered.
 - **Relay.** Commands and events go through our generic `relay_messages` table (section 16.2), so the socket of the bridge and the socket of the browser can sit on different api replicas.
   - **Fast path.** When the bridge socket and the UI socket are on the same api instance (the normal case, and always in single-process mode), the messages go through memory and the table is used only for the sealed Wi-Fi password and as a fallback. This costs the database nothing.
   - **Across instances**, each instance polls only while one of its sockets is open: every 250 ms for the first 30 s after a message, then every 1 s, then every 5 s when idle. The query is on the index `(channel, id)` with `id > last_seen`, so it is an index probe.
-  - At most 4 bridge sockets and 4 UI sockets per admin, and 16 bridges in all (configurable); a message is at most 64 KiB; at most 20 commands per second per bridge.
+  - The limits of sockets, panels and commands are in section 24.4; a message is at most 64 KiB.
   - With Valkey configured, a notify channel (`yow:bridge:<helperId>`) wakes it at once.
   - Rows older than 1 hour are deleted by maintenance.
 - **Run lock.** Only one run per bridge is allowed: `yow_bridges.run_id`, with a lease renewed by the pings. A second run gets 409 while the lease is live.
@@ -508,7 +512,7 @@ The same form also takes a **pasted** record, for scales set up with YOW's own t
 
 Where it differs from 7.1 to 7.4:
 
-- **One bridge per user**, several at once (section 24.4). A new exchange revokes that user's earlier pairing, a new invitation ends that user's earlier ones, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The routes of 24.9 are in the api and `/bridge/ui-socket` in the web process; no page uses them yet, and the Admin page keeps its own routes under `/admin/yow/bridge` until the new pages exist.
+- **One bridge per owner**, several at once (section 24.4). Each person who is an owner of a household, or an administrator, pairs their own. A new exchange revokes that user's earlier pairing, a new invitation ends that user's earlier ones, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The api and the web process serve the routes under `/bridge/`, which the set-up wizard of the household and admin pages uses; Admin → Scales lists all pairings and can end them.
 - **Turning YOW off ends the pairings** at the next ping or panel recheck, like any other loss of the right.
 - **The hour after pairing** (question 1 of 24.12) counts only for the session that asked for the invitation; its hash is kept with the invitation and the bridge.
 - **The other owners are told** (24.6, H3) of a pairing, of an accepted `firmware.install` or `device.set_server` (the same one at most once in 10 minutes) and of an enrolment.
@@ -516,12 +520,12 @@ Where it differs from 7.1 to 7.4:
 - **4 of the 32 bridge sockets and 16 of the 128 panels** of an instance are kept for administrators.
 - **An owner's `device.set_server`** takes the transport of the public origin too, and an ASCII host only. So with an `https` origin, a model that only speaks `http` is set up by an administrator.
 - **The rest of a transfer** (`artifact.chunk`, `finish`, `read`, `discard`) asks for the second factor's code, not the password, which each chunk would ask again.
-- **Uploading an image** (`artifact.begin`) asks for the password on the new routes, not on the older Admin ones.
+- **Uploading an image** (`artifact.begin`) asks for the password.
 - **A repeated exchange** (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.
 - **No Valkey notify** yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).
 - **A command that reaches the bridge's instance over the relay** and cannot be sent there comes back as an `error` event with code `refused`, not as an HTTP status.
 - **The audit log** has every command except `artifact.chunk` and `artifact.read`; the begin and the finish of a transfer are in it.
-- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends, or the user is no longer an administrator (for `/bridge/ui-socket`: nor an owner of any household).
+- **A panel's socket** is checked again every 30 s: it closes (1008) when the session ends, or the user is neither an administrator nor an owner of any household.
 
 ## 8. Internal API (`/internal/v1`)
 
@@ -539,10 +543,11 @@ The api process checks which secret was presented on every route. The service se
 | `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body json.RawMessage}` | `yow_secret`; the YOW scales setting is on |
 | `GET /internal/v1/yow/bridge/socket` | gateway (WebSocket proxy) | header `X-Dexafix-Yow-Bridge: <bearer>`, run id | upgrade | `yow_secret` plus the bridge credential |
 | `POST /internal/v1/yow/bridge/exchange` | gateway | `{Token, AttemptID, ClientAddr}` | `{Credential, HelperID, ExpiresAt}` | `yow_secret`; failures counted per client address |
-| `POST /internal/v1/admin/yow/bridge/invitations` | admin page | — | `{Invitation json}` | admin with 2FA step-up |
-| `POST /internal/v1/admin/yow/bridge/commands` | admin page | `BridgeCommand{Name, Parameters, DeviceID, OperationID, ConnectionGeneration}` | `{ID}` | admin |
-| `GET /internal/v1/admin/yow/bridge/ui-socket` | admin page (WebSocket proxy) | — | upgrade | admin |
-| `POST /internal/v1/admin/yow/bridge/revoke`, `GET …/status` | admin page | `{HelperID}` | `BridgeStatus` | admin |
+| `POST /internal/v1/bridge/invitations` | set-up page | `{HouseholdID, Current}` | `{Invitation json}` | owner of that household, or admin; password and second factor |
+| `POST /internal/v1/bridge/commands` | set-up page | `BridgeCommand{Name, Parameters, DeviceID, OperationID, ConnectionGeneration}` | `{ID}` | one's own bridge; section 24.3 |
+| `GET /internal/v1/bridge/ui-socket` | set-up page (WebSocket proxy) | — | upgrade | owner or admin |
+| `POST /internal/v1/bridge/revoke`, `GET …/status` | set-up page | — | `BridgeStatus` | one's own bridge |
+| `GET /internal/v1/admin/yow/bridges`, `POST …/{helper}/revoke` | admin page | — | `AdminYOWBridges` | admin |
 | `GET /internal/v1/admin/yow/scales` | admin page | — | `[]YOWScale{ID, MAC, Model, Label, Firmware, Transport, TimeZone, LastSeen, Capture{State, At, Error}, Enabled, Slots []YOWSlot}` | admin |
 | `POST /internal/v1/admin/yow/scales/enroll` | admin page | `{Device json, Label, TimeZone}` | `YOWScale` | admin |
 | `POST /internal/v1/admin/yow/scales/{id}` | admin page | `{Label, TimeZone, Enabled}` | `YOWScale` | admin |
@@ -551,15 +556,13 @@ The api process checks which secret was presented on every route. The service se
 | `POST /internal/v1/admin/yow/scales/{id}/capture` | admin page | — | — (queues `yow.capture`) | admin |
 | `GET /internal/v1/users/{id}/devices` | user page | — | `{Slots []{Scale, ShortName, Owner bool, State}, Invites []{Scale, InvitedBy}, Unassigned []{ID, MeasuredAt, WeightKg, Scale}}` (only weigh-ins where the user is one of the candidates the scale named; **only an owner sees another person's weight**, and the api cannot filter by weight without reading the body) | own data |
 | `POST /internal/v1/users/{id}/devices/unassigned/{uid}` | user page | `{Action: "claim"\|"reject"}` | — | own data, and a member of that scale. A claim moves the group in the body service to that user |
-| `POST /internal/v1/users/{id}/devices/invites/{scale}` | user page | `{Action: "accept"\|"decline"}` | — | own data |
-| `POST /internal/v1/users/{id}/devices/scales/{scale}/leave` | user page | — | — | own data; the last owner cannot leave |
+| `…/internal/v1/users/{id}/households…`, `…/internal/v1/admin/households…` | household and admin pages | section 24.9 | — | section 24.3 |
 | `GET /internal/v1/users/{id}/devices/scales/{scale}` | owner page | — | `OwnerDeviceView{Scale, Members []{UserID, Name, ShortName, Owner, State}, Readings []{ID, UserID, MeasuredAt, WeightKg, FatRatioPct}, Unassigned []…}` (only readings **taken on this scale**, last 90 days, paged) | **owner of that scale** (section 6.5) |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/move` | owner page | `{ReadingIDs, ToUserID, Current}` (1 to 50) | — | owner; both users are active members; the reading was taken on this scale; step-up |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/readings/{rid}/reject` | user page | — | — | own data; the reading was moved or assigned to them |
 | `POST /internal/v1/users/{id}/devices/notices/read` | user page | `{IDs}` | — | own data |
-| `POST /internal/v1/admin/devices/{device}/owners` | admin page | `{UserID, Owner}` | — | admin |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/unassigned/{uid}/assign` | owner page | `{ToUserID}` | — | owner; the target is an active member |
-| `POST /internal/v1/users/{id}/devices/scales/{scale}/members` | owner page | `{Invite UserLogin \| Remove UserID \| Slot{…} \| Owner{UserID, bool}}` | `OwnerDeviceView` | owner. An invite makes a **pending** slot that the invited user must accept. At most 8 slots |
+| `POST /internal/v1/users/{id}/devices/scales/{scale}/slots` | owner page | `{UserID, ShortName, Screens}` | `OwnerDeviceView` | owner; an active member of the household |
 
 ## 9. Workers
 
@@ -568,13 +571,13 @@ Each YOW part that calls out is its **own provider**, chosen with `serve worker 
 | Provider / kind | Package | Lease payload (to worker) | Result (to backend) | Talks to |
 | --- | --- | --- | --- | --- |
 | `yow-capture` / `yow.capture` (reference: `YOW:server/ts/withings_protocol.ts` `captureWithingsSession` l.101, which the worker's exchange translates; the checks of the result translate `parseCapture`, `validatedFixture` and `validatedRoster` of `YOW:server/ts/app.ts` l.400–600) | `pkg/withings/capture` | `{ScaleID, MAC, Secret, Model, CurrentFW (1181; 2231 for WBS04)}`, the secret only inside the lease | `{Ctp, Ind, Users json, Screen json, Summary json, CapturedAt}` | `https://scalews.withings.net`: `/once`, then `/session` (SHA‑256), then `v2/screen`, then `v2/summary`, with certificate verification |
-| `yow-firmware` / `yow.firmware` | `pkg/yow/bridge/firmware` | `{Model, URL, SHA256}`, pinned by `YOW:bridge/src/yow_bridge/firmware/recipes/<MODEL>.json`, embedded with the MIT notice and refreshed from YOW by hand | `{SHA256, Size}`; the image goes to the backend in ≤1 MiB chunks over the worker API and is stored for 1 hour | the Withings CDN |
+| `yow-firmware` / `yow.firmware` | `pkg/yow/bridge/firmware` | the model and the mode `pinned`, `lookup` or `url` (section 24.7); the pins are in `pkg/yow/profile/firmware.go` | the image as base64 in the job result, which the api checks and writes to `yow_firmware` | the Withings firmware hosts |
 
-**`yow-firmware` is not in the first PR.** It is only for when the bridge machine has no internet access, and its design depends on a loopback hand-over to the bridge that YOW does not define (to be verified). The default stays the bridge's own `firmware.generate`. No provider, job kind or container is added for it until that is proven necessary.
+**`yow-firmware` serves the optional firmware store** (section 24.7). With the store off, the default, the bridge downloads images itself with its own `firmware.generate`.
 
-**What the backend does with the result:** it checks `yow-capture` results and seals them into `yow_scales.captured`. It never makes these calls itself.
+**What the backend does with the result:** it checks `yow-capture` results and seals them into `yow_scales.captured`, and checks firmware results before it stores them. It never makes these calls itself.
 
-**Deployment:** `deploy/` has the service `worker-yow-capture` (`--providers yow-capture`), in the `yow` profile like the gateway.
+**Deployment:** `deploy/` has the services `worker-yow-capture` (`--providers yow-capture`) and `worker-yow-firmware` (`--providers yow-firmware`), in the `yow` profile like the gateway.
 
 ## 10. Store
 
@@ -582,7 +585,7 @@ Each YOW part that calls out is its **own provider**, chosen with `serve worker 
 
 | Set | Folder | goose version table | Tables | Owner |
 | --- | --- | --- | --- | --- |
-| Main (ours) | `pkg/store/sqlstore/migrations/{sqlite,postgres}/00014_shared_devices.sql` | `goose_db_version` (existing) | `shared_devices`, `device_members`, `unattributed_refs`, `relay_messages` | our code |
+| Main (ours) | `pkg/store/sqlstore/migrations/{sqlite,postgres}/00014_shared_devices.sql` | `goose_db_version` (existing) | `households`, `household_members`, `shared_devices`, `unattributed_refs`, `relay_messages`, `device_notices`, `device_moves` | our code |
 | **YOW (its own)** | `pkg/withings/store/migrations/{sqlite,postgres}/00001_init.sql`, then `00002_…` as YOW changes | **`goose_yow_version`** | `yow_scales`, `yow_slots`, `yow_bridges`, `yow_bridge_invitations` (all prefixed `yow_`) | `pkg/withings/store` |
 | Body (ours) | `pkg/store/sqlstore/migrations/body/{sqlite,postgres}/00005_device_attribution.sql` | `goose_body_version` (existing) | `body.unattributed_readings`, and the `device_ref` column and indexes | our code |
 
@@ -608,7 +611,7 @@ The tables are modelled on what YOW keeps: `YOW:server/migrations/0002_scale_cor
 
 The tables are split the same way as the code (section 16).
 
-- **Generic tables (ours)** describe a shared device in a household, its members and owners, and readings to attribute. They know nothing about YOW and can serve any future shared device.
+- **Generic tables (ours)** describe households with their members and owners, the shared devices, and readings to attribute. They know nothing about YOW and can serve any future shared device.
 - **`yow_*` tables** hold only YOW protocol state, keyed by the generic device id.
 
 | Table | Owner | Column | Type | Notes |
@@ -619,10 +622,7 @@ The tables are split the same way as the code (section 16).
 | | | `enabled` | bool | |
 | | | `battery_level` | integer | last reported |
 | | | `last_seen_at`, `created_at`, `updated_at` | timestamp | |
-| `device_members` | ours | `device_id`, `user_id` | pk; the user is a foreign key to users, deleted with them | |
-| | | `owner` | bool | device owner (section 6.5); at least one owner while it has members |
-| | | `state` | text | `pending` (invited), `active`, `declined` |
-| | | `invited_by`, `invited_at`, `accepted_at` | | for the audit trail and the notice |
+| `households`, `household_members` | ours | see section 24.2 | | the members and owners of the household a device is bound to |
 | `unattributed_refs` | ours | `id` (= the body service's id), `device_id`, `measured_at`, `created_at` | | **no body data**: only the pointer, the device and the candidate user ids (`candidates`, sealed), so the api can tell whom to show it to. Expires under the retention setting |
 | `yow_scales` | YOW | `device_id` | pk, foreign key to `shared_devices` | |
 | | | `mac` | text unique | normalised (12 hex, uppercase) |
@@ -632,8 +632,8 @@ The tables are split the same way as the code (section 16).
 | | | `owner_host`, `owner_transport` | text | as set on the scale |
 | | | `captured` | text | **sealed** JSON `{ctp, ind, users, screen, summary}` |
 | | | `captured_at`, `capture_state`, `capture_error` | | |
-| `yow_slots` | YOW | `device_id`, `yow_user_id` | pk | `yow_user_id` is a stable number the scale echoes back; at most 8 per scale; a slot exists only for an **active** member |
-| | | `user_id` | foreign key to `device_members` | |
+| `yow_slots` | YOW | `device_id`, `yow_user_id` | pk | `yow_user_id` is a stable number the scale echoes back; at most 8 per scale; a slot exists only for an **active** member of the household |
+| | | `user_id` | the member's user id (a plain number) | |
 | | | `short_name` | text | 1 to 3 letters or digits |
 | | | `screens` | text | e.g. `2,1,3` |
 | | | `reference` | text | **sealed** (main key) JSON `{kg, at}`: the recognition weight `wt`/`cr` sent at login, kept here so a login needs **no body-service call**. It is a derived copy of one value and the body service stays the source of truth: it is recomputed after each reconcile, claim or move that adds or removes a trusted reading for that member, and dropped when the member leaves. It is sealed, not plain, because it is health data held outside the body layer, and not hashed, because it must be read at every login (section 18) |
@@ -697,14 +697,14 @@ The flow and wording follow YOW's dashboard, rewritten in our style: `YOW:server
 | --- | --- | --- |
 | Admin → Scales | `GET /admin/scales` | a table of scales (model, label, firmware, transport, time zone, last seen, capture state); per scale: edit the label and time zone, enable or disable, **Recapture**, delete (with step-up); the slot editor (≤8 rows: user, short name, screens); the settings card (section 10) with help on the certificate, ports 80/443 and plain HTTP on the LAN for WS‑30 and WS‑50; **Paste enrolment record** |
 | Admin → Scale setup | `GET /admin/scales/setup` | the bridge wizard: (1) pair (invitation JSON with a copy button; status light from the pings), (2) scan and pick a model, (3) connect and probe, (4) generate, inspect and flash the firmware (the user types `FLASH`; progress bar), (5) set the server (host and transport from `yow_public_origin`), (6) Wi-Fi, (7) set the time, (8) enroll (queues the capture), (9) complete setup. Each step shows `progress`, `error` and `retryable` events live, with a **Cancel** button |
-| User → Scales | `GET /u/{id}/scales` | the scales and slots the user is on, with an **Owner** badge; invitations with **Accept** and **Decline** and the consent text; unassigned weigh-ins with **This was me** and **Not me**; readings moved to them, with **Not me**; **Leave scale**; linked from the settings page |
-| Owner → Scale | `GET /u/{id}/scales/{scale}` (only for owners of that scale) | the members table (name, short name, owner, state; invite by login name, remove, make owner, edit slot); the scale's readings for all members over the last 90 days in one list, each row with a **Move to** member dropdown (htmx, step-up when needed); the unassigned list with **Assign to**; the recent moves, with **Undo** |
+| User → Scales | `GET /u/{id}/scales` | the scales and slots the user is on, with an **Owner** badge; unassigned weigh-ins with **This was me** and **Not me**; readings moved to them, with **Not me**. Households, invitations and leaving are on the Households pages (section 24.9) |
+| Owner → Scale | `GET /u/{id}/scales/{scale}` (only for owners of that scale's household) | the members (name, short name, owner, edit slot); the scale's readings for all members over the last 90 days in one list, each row with a **Move to** member dropdown (step-up when needed); the unassigned list with **Assign to**; the recent moves, with **Undo** |
 | Estimates and readings | existing | YOW readings show source `YOW scale (label)` |
 
 The frontend handlers follow `pkg/frontend/handlers_withings_details.go`: a route, then the apiclient, then a flash message and redirect. The pages are **our frontend code**, in `pkg/frontend`, not in the YOW tree (section 16):
 
-- `handlers_devices_admin.go`, `handlers_devices_user.go` and `handlers_devices_owner.go`, for shared devices, members, owners and readings to attribute;
-- `handlers_device_setup.go`, for the setup wizard;
+- `handlers_yow_scales.go`, `handlers_devices_user.go`, `handlers_devices_owner.go`, `handlers_households.go`, `handlers_admin_households.go` and `handlers_admin_firmware.go`, for scales, households, readings to attribute and firmware;
+- `handlers_household_setup.go` and `handlers_yow_bridge.go`, for the setup wizard;
 - templates `devices*.html` and `device_setup.html`, and `static/device-setup.js`.
 
 They talk only to our internal API. The YOW bridge vocabulary (command names, parameters) stays behind the API.
@@ -863,7 +863,7 @@ The process:
 | 3 | `feat: add scaleproto and the serve yow gateway` | sections 5, 6.1–6.4 and 8 (scale route, `config`, `heartbeat`); enrolment by pasted record, the slot routes; `yow_secret`, the `yow` mTLS role and `yowlink` in `secrets init`, `serve api` and Compose; the gateway's boundary test; `dexafix tls-check` (12.2.1). Everything a scale needs to log in and upload exists after this step |
 | 3b | `feat: add shared device owners and moving readings` | section 6.5: owners, members, invitations, notices, moves, undo, the body handlers for them, the owner routes of section 8 |
 | 4 | `feat: add the device pages` | section 11 without the wizard: Admin → Scales, User → Scales, Owner → Scale |
-| 5 | `feat: add the yow-capture worker` | section 9 (capture only; `yow-firmware` is not built, section 9) |
+| 5 | `feat: add the yow-capture worker` | section 9 (capture; the `yow-firmware` worker came with the firmware store, section 24.7) |
 | 6 | `feat: add the YOW bridge broker and setup wizard` | section 7, the bridge routes of section 8, the generic relay, the sockets (section 21), and the wizard page |
 | 7 | `docs: document YOW scales` | the final pass over section 12: user, admin, developer and API docs complete and checked against the running server; screenshots from the manual run; the design status becomes "implemented" |
 
@@ -947,7 +947,7 @@ YOW adds the most exposed entry point we have: a plain-HTTP LAN client with a fi
 | `link` (internal) | `api` | everything sensitive: the device secrets (sealed), bridge credential and invitation hashes, one-time codes and sessions (DB or Valkey), the slots and owners, `unattributed_refs` (pointers only) | `bodylink`, `data`, `state` | the scale protocol, the bridge broker, the owner checks |
 | `bodylink` (internal) | `body` | readings and measurements with source `yow`, including impedance; **unassigned weigh-ins**; `moved_from` | `data` | new token scopes `device-unattributed` (one scale) and `device-move` (one user and one scale) |
 | `link` + `egress` | `worker-yow-capture` | `worker_secret_yow-capture`; a device secret **only inside one job lease** | api; `https://scalews.withings.net` only | new container |
-| `link` + `egress` | *(later)* `worker-yow-firmware` | `worker_secret_yow-firmware` | api; the Withings firmware CDN only | new container (optional) |
+| `link` + `egress` | `worker-yow-firmware` | `worker_secret_yow-firmware` | api; the Withings firmware hosts only | new container |
 
 Compose: `yow` is on `yow-public` and `yowlink` **only**. `yowlink` is a new internal network with `api` and `yow` only: on `link` the gateway could also reach web and the workers' health ports. It is never on `public`, `data`, `bodylink`, `state` or `egress`. It reads its secrets from its own `secrets-yow` volume, filled by `init`. It gets the same hardening as the other containers (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, uid 568), its own `x-limits-yow` resource limits, logging and health check. `api` stays off `egress`.
 
@@ -1006,7 +1006,7 @@ Each tree is split by **our process layer**, so the existing layer rules apply i
 | `pkg/yow/bridge/api` | `bridgeapi` | shared contract | gateway → api DTOs and client (exchange, socket proxy target) |
 | `pkg/yow/bridge/gateway` | `bridgegateway` | frontend rules | `/api/bridge/exchange` and the socket proxy on the gateway |
 | `pkg/yow/bridge/backend` | `bridgebackend` | backend rules | the bridge protocol on the api side: invitations, exchange, credentials, run lock, translating envelopes and events, removing secrets from events; with the gateway the only user of `coder/websocket`. It plugs into our generic relay (16.2) |
-| `pkg/yow/bridge/firmware` | `bridgefirmware` | worker rules | the `yow-firmware` worker (later; not in the first PR) |
+| `pkg/yow/bridge/firmware` | `bridgefirmware` | worker rules | the `yow-firmware` worker |
 | `pkg/yow/yowtest/bridgesim` | `bridgesim` | test support | the simulated bridge (section 23) |
 | **Withings** | | | |
 | `pkg/withings/model` | `devicemodel` | pure | what each model speaks (it embeds the firmware profile) and the measure-type table |
@@ -1027,9 +1027,9 @@ These are DexaFix features. They live in our packages, are named for what they d
 
 | Feature | Where | Contents |
 | --- | --- | --- |
-| Shared devices, members and owners (6.5) | `pkg/backend/main/devices*.go`, store methods on our `Store` (`shared_devices`, `device_members`, `unattributed_refs`) | the device registry, invitations and consent, the owner role, the checks for moving readings, audit and notices, admin/user/owner internal routes (`/internal/v1/admin/devices`, `/internal/v1/users/{id}/devices`) |
+| Households and shared devices (6.5, 24) | `pkg/backend/main/internal_households.go`, `internal_devices.go`, `devices.go`, store methods on our `Store` (`households`, `household_members`, `shared_devices`, `unattributed_refs`) | the device registry, invitations and consent, the owner role, the checks for moving readings, audit and notices, the internal routes (`/internal/v1/admin/households`, `/internal/v1/users/{id}/households` and `…/devices`) |
 | Readings to attribute, and moving readings | `pkg/backend/body/unattributed.go`, `pkg/backend/body/move.go`, `pkg/shared/bodyapi` (`MoveReading`, scopes `device-unattributed` and `device-move`) | the body side of 6.5, keyed by device, not by YOW |
-| Pages | `pkg/frontend/handlers_devices_*.go`, `handlers_device_setup.go`, templates `devices*.html` and `device_setup.html`, `static/device-setup.js` | the admin, user and owner pages and the setup wizard. The wizard drives "device setup steps" offered by the api, so the YOW bridge vocabulary stays in `pkg/yow/bridge` |
+| Pages | `pkg/frontend/handlers_devices_*.go`, `handlers_households.go`, `handlers_admin_households.go`, `handlers_household_setup.go`, templates `devices*.html`, `household*.html` and `device_setup.html`, `static/device-setup.js` | the admin, user and owner pages and the setup wizard. The wizard drives "device setup steps" offered by the api, so the YOW bridge vocabulary stays in `pkg/yow/bridge` |
 | Live relay for setup helpers | `pkg/backend/main/relay.go`, table `relay_messages` (sealed payloads) | a generic browser ↔ helper message relay across api replicas, with notify through Valkey. `bridgebackend` is its first user |
 | Device gateway process | `pkg/gateway` (skeleton), `cmd/serve_yow.go` | listeners, Host check, limits, mutual TLS, a secret-scoped internal client; `serve yow` composes it with `withings/gateway` and `bridge/gateway` |
 | Secret-scoped guard | `pkg/backend/main` (alongside the worker-secret guard) | a route group opened by one secret only; used for `yow_secret` |
@@ -1048,7 +1048,7 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 | --- | --- | --- |
 | `cmd` | `cmd/serve_yow.go` | builds the gateway from `pkg/gateway` plus `withings/gateway` and `bridge/gateway`; `cmd/serve.go` calls it for single-process mode |
 | `pkg/backend/main` | `yow_mount.go` | registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in `yow_capture_mount.go`, beside it), and `bridgebackend` as a relay user and device-setup provider |
-| `pkg/workers/builtin` | `yow_mount.go` | adds `yow-capture` to the provider list (and `yow-firmware` if it is ever built) |
+| `pkg/workers/builtin` | `yow_mount.go` | adds `yow-capture` and `yow-firmware` to the provider list |
 | `pkg/app` | `yow_mount.go` | wires the gateway in-process for `serve` |
 | `cmd`, `pkg/app` | `yow_mount.go` (the same files as above) | pass `pkg/withings/store`'s embedded migrations to `sqlstore.WithMigrationDomain("yow", …, "goose_yow_version")`. `pkg/store/sqlstore` itself imports neither tree: the YOW migrations live in `pkg/withings/store/migrations/`, not in our migrations folder |
 
@@ -1093,7 +1093,7 @@ This is a second look at sections 5 to 11 against our code. Each finding has bee
 | S4 | An owner can read body data of other members (weight, fat, impedance) | medium (privacy) | Already limited to readings taken on that scale and to consenting members. Added: an owner never sees DEXA scans, estimates or other sources; impedance and `Raw` are not shown on the owner page (weight and fat % only); the consent text states exactly this; the audit log records each owner page view per day, shown to the member | 6.5, 11 |
 | S5 | Events from the bridge are untrusted input that the admin's browser renders (XSS) and the api relays (memory, parsing) | high | Every bridge message is validated against `command.schema.json` and `bridgeproto` before it is relayed, with a 64 KiB cap and a depth limit. Unknown fields and kinds are dropped. The page writes events as text (`textContent`), never as HTML. `error.message` is length-capped. A CSP `connect-src 'self'` and `script-src 'self'` apply to the wizard page | 7.2, 11 |
 | S6 | The UI WebSocket and the admin routes drive flashing and `set_server`: a hijacked admin session could re-point or brick a scale | high | The UI socket checks the `Origin` header, the cookie and 2FA, as the admin routes do. `firmware.install`, `device.set_server`, `device.enroll` and `device.reveal_secret` each need a **fresh step-up** (a password or second factor within 5 minutes), in addition to the typed `FLASH`. Commands are rate limited per admin and audited with their parameters (never the Wi-Fi password) | 7.2 |
-| S7 | A malicious or buggy bridge could push huge binary artifacts (`artifact.*`) through the relay and the database | medium (DoS, storage) | Binary artifacts do **not** go through the relay at all: the admin's browser moves them straight to the bridge's local loopback (the bridge already runs on the admin's machine) or the bridge fetches the image itself. The relay carries control messages only (64 KiB cap). `yow-firmware` images are stored for 1 hour, at most 16 MiB each, at most 4 at a time | 7.2, 9 |
+| S7 | A malicious or buggy bridge could push huge binary artifacts (`artifact.*`) through the relay and the database | medium (DoS, storage) | As built, artifact chunks pass through the relay, under the 64 KiB message cap and the rate limits; only administrators send them from the browser, and the api stores only images with a pinned hash from a bridge. Store limits are in section 24.7 | 7.2, 24.7 |
 | S8 | A scale with a stolen secret could fill the body database with unattributed groups | medium | Per scale: at most 500 unattributed rows (the oldest are dropped, and an owner is notified), at most 200 groups per day, at most 32 groups per upload. Every scale write is rate limited per MAC as well as per address | 6.4, 10 |
 | S9 | Session ids and the login hash cross plain HTTP on the LAN for WS‑30 and WS‑50 (and, on HTTPS, firmware does not verify the certificate) | accepted | Documented limitation (threat 5 in 15.2). Added: a session is bound to its MAC, and to the address too when `yow_bind_address` is on; a session id is useless without a one-time-code login, and **a stolen session id can only upload readings for the same MAC**, never read anything or change settings | 6.1, 15.2 |
 | S10 | `Raw` and the form bodies hold device data; a debug log could leak the MAC, hash or secrets | medium | The gateway and the api never log request bodies or forms. Logs hold the route, status, the model and the client address, plus the **device id and label** for a known scale (readable, so an operator can find it) or a short keyed-hash prefix of the MAC for an unknown one (never read back; section 18). A test greps the log output of the flow tests for the secret and the hash | 5, 14 |
@@ -1296,12 +1296,12 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 - the user data export includes memberships and moves;
 - the gateway appears in `dexafix info` and on the Admin workers page (through its heartbeat);
 - an internal route for the YOW settings (`/internal/v1/admin/yow/settings`), and the settings are saved with the existing settings code;
-- new audit action names: `device.invite`, `device.accept`, `device.leave`, `device.owner`, `device.move`, `device.claim`, `yow.enroll`, `yow.capture`, `yow.bridge.pair`, `yow.bridge.command`, `yow.scale.login_failed`, `yow.scale.upload`;
+- new audit action names: `household.*` (create, invite, accept, leave, owner and so on), `device.assign`, `device.move`, `device.claim`, `device.reject`, `yow.enroll`, `yow.capture`, `yow.bridge.pair`, `yow.bridge.command`, `yow.firmware.*`;
 - the scoped instruction file `yow.instructions.md` covers `pkg/yow/**`, `pkg/withings/**` and `pkg/gateway/**`, and has a row in the AGENTS.md table (`guidance_test.go` checks it).
 
 ### 21.7 Cut or reduced from the first PR
 
-- `yow-firmware` (section 9); the statistical timing test and the 200-scale load test; the TypeScript-to-Go generator (section 16.5). `tools/yowsync` stays, as a small script that downloads the mirrored files and prints which of them changed.
+- The statistical timing test and the 200-scale load test; the TypeScript-to-Go generator (section 16.5). `tools/yowsync` stays, as a small script that downloads the mirrored files and prints which of them changed.
 
 ## 22. Compatibility with YOW client software
 
@@ -1410,10 +1410,9 @@ Main schema, in `00014_shared_devices.sql` (SQLite and PostgreSQL):
 | Table | Columns | Notes |
 | --- | --- | --- |
 | `households` | `id`, `name`, `created_by` (plain number), `created_at`, `updated_at` | the name is plain, like a device label |
-| `household_members` | `household_id` and `user_id` (pk, both cascade), `owner`, `state` (`pending`, `active`, `declined`), `invited_by`, `invited_at`, `accepted_at`; index on `user_id` | the rules of `device_members`, moved up one level |
+| `household_members` | `household_id` and `user_id` (pk, both cascade), `owner`, `state` (`pending`, `active`, `declined`), `invited_by`, `invited_at`, `accepted_at`; index on `user_id` | membership is of the household, not of one scale |
 | `shared_devices` | plus `household_id NULL REFERENCES households(id) ON DELETE SET NULL`, indexed | NULL is an unbound device: no members, no slots |
 | `device_notices` | `device_id` becomes nullable; plus `household_id NULL` (cascade) | an invitation or a removed scale has no device |
-| `device_members` | **removed** | |
 
 `unattributed_refs`, `relay_messages`, `device_moves` and the body schema do not change.
 
