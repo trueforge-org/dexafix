@@ -150,9 +150,14 @@ func (s *Store) DeleteProfile(ctx context.Context, actorID, householdID, userID 
 	})
 }
 
-// removeProfile deletes the row of a profile and what names it without a reference.
+// removeProfile deletes the row of a profile and what names it without a reference. A move that gave
+// somebody else a reading of the profile stays, from nobody (0, as an assignment has it), so that they
+// can still send it back.
 func (s *Store) removeProfile(ctx context.Context, tx bun.Tx, userID int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM device_moves WHERE from_user = ? OR to_user = ? OR by_user = ?`, userID, userID, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM device_moves WHERE to_user = ? OR by_user = ?`, userID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE device_moves SET from_user = 0 WHERE from_user = ?`, userID); err != nil {
 		return err
 	}
 	if err := s.dropCandidate(ctx, tx, userID); err != nil {

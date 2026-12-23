@@ -298,7 +298,11 @@ func (s *Backend) internalAdminResumeSchedule(w http.ResponseWriter, r *http.Req
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 		return
 	}
-	if _, err := s.store.GetUser(r.Context(), id); err != nil {
+	u, err := s.store.GetUser(r.Context(), id)
+	if err == nil && u.IsProfile() { // not an account: it has no schedules
+		err = store.ErrNotFound
+	}
+	if err != nil {
 		internalError(w, err)
 		return
 	}

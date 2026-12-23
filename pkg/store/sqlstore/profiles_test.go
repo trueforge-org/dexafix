@@ -266,10 +266,27 @@ func (r *profileRig) gone(t *testing.T, device int64) {
 func TestRemovingAProfileTakesWhatNamesIt(t *testing.T) {
 	r, ctx := newProfileRig(t), context.Background()
 	d := r.moveOf(t)
+	away, err := r.st.RecordDeviceMove(ctx, models.DeviceMove{DeviceID: d, ReadingID: 2, FromUser: r.kid.ID, ToUser: r.owner.ID, ByUser: r.owner.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := r.st.DeleteProfile(ctx, r.owner.ID, r.house.ID, r.kid.ID); err != nil {
 		t.Fatal(err)
 	}
-	r.gone(t, d)
+	// Only what gave somebody else a reading is left, so that it can still be sent back.
+	ms, err := r.st.ListDeviceMoves(ctx, d, 0)
+	if err != nil || len(ms) != 1 || ms[0].ID != away.ID || ms[0].FromUser != 0 || ms[0].ToUser != r.owner.ID {
+		t.Fatal(ms, err)
+	}
+	if err := r.st.MarkDeviceMoveUndone(ctx, away.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.st.GetUnattributedRef(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if r.exists(t, r.kid.ID) {
+		t.Error("the profile is still there")
+	}
 	if _, err := r.st.GetHouseholdMember(ctx, r.house.ID, r.kid.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Error(err)
 	}

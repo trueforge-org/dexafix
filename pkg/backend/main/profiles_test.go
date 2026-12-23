@@ -258,6 +258,14 @@ func TestNoDoorOpensForAProfile(t *testing.T) {
 		}
 	}
 
+	res0, err := r.api.AdminResumeSchedule(rctx, kid.ID, kindWithingsImport)
+	if apiclient.StatusOf(err) != 404 {
+		t.Error("resume", res0, err)
+	}
+	if res, err := r.api.AdminResumeSchedule(rctx, alex.ID, kindWithingsImport); err != nil {
+		t.Error("resume of an account", res, err)
+	}
+
 	// It is no user anywhere an account is listed or looked up.
 	page, err := r.api.AdminPage(rctx, "")
 	if err != nil || slices.ContainsFunc(page.Users, func(u apiclient.AdminUser) bool { return u.ID == kid.ID }) || page.Status.Users != 4 {
@@ -594,3 +602,22 @@ func (h heldSession) GetSession(context.Context, string) (models.Session, error)
 func (heldSession) DeleteSession(context.Context, string) error     { return nil }
 func (heldSession) DeleteUserSessions(context.Context, int64) error { return nil }
 func (heldSession) CountSessions(context.Context) (int64, error)    { return 1, nil }
+
+// Removing a profile does not take away that a member can send back a reading that was its.
+func TestAReadingOfARemovedProfileCanStillBeSentBack(t *testing.T) {
+	r := newDevRig(t)
+	alex, _, kim := r.household()
+	kid := r.profile(alex, kidForm)
+	res, err := r.api.DeviceAssign(alex.ctx, alex.ID, r.scale, r.park("p", devNow, 25), kid.ID)
+	want(t, "assign", res, err, 0, false)
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{r.bodyReadings(kid)[0].ID}, ToUserID: kim.ID, Current: testPassword})
+	want(t, "move away", res, err, 0, false)
+	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID, testPassword)
+	want(t, "remove", res, err, 0, false)
+	res, err = r.api.DeviceSendBack(kim.ctx, kim.ID, r.scale, r.readings(kim)[0].ID)
+	want(t, "send back", res, err, 0, false)
+	refs, err := r.st.ListUnattributedRefs(context.Background(), r.scale)
+	if err != nil || len(refs) != 1 || len(refs[0].Candidates) != 0 || len(r.readings(kim)) != 0 {
+		t.Fatalf("%+v %v", refs, err)
+	}
+}
