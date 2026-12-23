@@ -1,0 +1,47 @@
+---
+applyTo: "pkg/yow/**,pkg/withings/**,pkg/gateway/**,tools/yow*/**,cmd/serve_yow.go,cmd/yow_mount.go,pkg/app/yow_mount.go,pkg/backend/main/yow_*.go,pkg/backend/main/internal_yow.go,pkg/workers/builtin/yow_mount.go"
+paths:
+  - "pkg/yow/**"
+  - "pkg/withings/**"
+  - "pkg/gateway/**"
+  - "tools/yow*/**"
+  - "cmd/serve_yow.go"
+  - "cmd/yow_mount.go"
+  - "pkg/app/yow_mount.go"
+  - "pkg/backend/main/yow_*.go"
+  - "pkg/backend/main/internal_yow.go"
+  - "pkg/workers/builtin/yow_mount.go"
+description: "Rules for YourOwnWeigh scales and the bridge: the two trees and their mount files, layer boundaries, attribution of YOW code, the gateway, the simulators and following YOW."
+---
+
+# YourOwnWeigh instructions
+
+These rules add to [`AGENTS.md`](../../AGENTS.md). The design is [`12-yow-design.md`](../../docs/developer/12-yow-design.md): read the sections you need (5 to 7 wire formats, 15 and 17 security, 16 layout, 22 compatibility, 24 households and firmware) and its "Current goals", which override older sections.
+
+## Layout and boundaries
+
+- `pkg/yow/` is what is YOW's (bridge, firmware profiles, backup reader, copied files). `pkg/withings/` is the Withings scale protocol and what serves it. Runtime names keep "yow": the source, `serve yow`, `yow_*` tables, routes, settings.
+- **Each subpackage follows the rules of its process layer**: `gateway` and `api` like the frontend (no backend, store, database library or worker), `backend` like the backend, `capture` and `bridge/firmware` like workers, `store` like the store; `model`, `proto`, `profile`, `upstream`, `bridge/proto` and `bridge/record` are pure.
+- `pkg/yow` never imports `pkg/withings` (only the bridge simulator uses the scale simulator); `pkg/withings` takes only `yow/bridge/record` from the bridge. `coder/websocket` stays in `pkg/yow/bridge/` and the bridge simulator. `pkg/gateway` imports neither tree.
+- **Mount files** are the only places outside the trees (besides `tools/yowsim` and `tools/yowsync`) that import them: `cmd/serve_yow.go`, `cmd/yow_mount.go`, `pkg/app/yow_mount.go`, `pkg/backend/main/yow_*.go` and `internal_yow.go`, `pkg/workers/builtin/yow_mount.go`. `pkg/frontend`, `pkg/backend/body` and `pkg/store` import neither tree.
+- What any device could use (households, shared devices, profiles, moving readings, the relay, pages, the gateway skeleton) is ordinary DexaFix code outside the trees, named for what it does.
+- `pkg/yow/boundary_test.go` holds these rules. Change the design and the test together, never the test alone.
+
+## Attribution and following YOW
+
+- `// yow:mirror <path>#<symbol>` marks **only** copies and direct translations of YOW code, only inside the two trees, never what Withings' protocol dictates or our own designs. `pkg/yow/upstream/mirror.go`, `UPSTREAM.md` and the comments must agree (a test checks), and `THIRD_PARTY_NOTICES` ships YOW's licence.
+- To follow a newer YOW commit, use `go run ./tools/yowsync -commit <40 hex digits> [-dry-run]`, then revisit the Go symbols it names, as [`UPSTREAM.md`](../../pkg/yow/upstream/UPSTREAM.md) says. Do not edit `upstream/data/` by hand. `tools/yowcheck/run.sh` reads the pinned commit from `UPSTREAM.md`; `ci.yaml` names it too.
+- YOW is third-party code: run it only inside the containers of `tools/yowcheck`, never in the workspace.
+
+## Security
+
+- The gateway has no database and no encryption key and decides nothing; the api checks everything again. It reaches `/internal/v1/yow` only, with `yow_secret` and the mutual TLS role `yow`; in Compose it is on `yow-public` and `yowlink` only.
+- A device secret, bridge credential, invitation or Wi-Fi password is sealed or stored as a hash, never logged, and reaches the web or the browser only in the flows of the design (section 15). A worker sees a secret only inside one job's lease.
+- What a bridge or a scale sends is untrusted: keep the size limits, the allow-list of relayed event fields and the isolation per bridge.
+- The backend makes no outgoing connection: copying from Withings and downloading firmware are worker jobs with a fixed host allow-list.
+- List any deviation from YOW's observable behaviour in section 22 of the design.
+
+## Tests
+
+- The simulators (`pkg/withings/scalesim`, `pkg/yow/yowtest/bridgesim`) are built independently of the protocol code: they must not import it. Only tests, each other and `tools/yowsim` import them. A new feature adds its scenario.
+- No real scale or Bluetooth hardware has been tried: do not write that a model works on one.

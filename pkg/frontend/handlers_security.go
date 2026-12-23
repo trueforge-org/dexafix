@@ -7,16 +7,22 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 const ()
 
 // saveProfile stores the username, names, e-mail address, height, birth date and sex shown on the settings page.
 func (s *Frontend) saveProfile(w http.ResponseWriter, r *http.Request, u models.User) {
-	err := s.api.SaveProfile(r.Context(), u.ID, apiclient.Profile{
+	height, err := typedHeight(r, u)
+	if err != nil {
+		s.settingsPage(w, r, u, err.Error(), "", http.StatusUnprocessableEntity)
+		return
+	}
+	err = s.api.SaveProfile(r.Context(), u.ID, apiclient.Profile{
 		Username: r.PostFormValue("username"), FirstName: r.PostFormValue("first_name"), LastName: r.PostFormValue("last_name"),
 		Email: r.PostFormValue("email"), Timezone: r.PostFormValue("timezone"),
-		HeightCm: r.PostFormValue("height_cm"), BirthDate: r.PostFormValue("birth_date"), Sex: r.PostFormValue("sex"), Current: r.PostFormValue("current"),
+		HeightCm: height, BirthDate: r.PostFormValue("birth_date"), Sex: r.PostFormValue("sex"), Current: r.PostFormValue("current"),
 	})
 	if err != nil {
 		s.settingsError(w, r, u, err)
@@ -31,7 +37,7 @@ func (s *Frontend) settingsError(w http.ResponseWriter, r *http.Request, u model
 	var e *apiclient.Error
 	if errors.As(err, &e) && (e.Code == apiclient.CodeInvalid || e.Code == apiclient.CodeThrottled ||
 		e.Code == apiclient.CodeForbidden || e.Code == apiclient.CodeExists) {
-		s.settingsPage(w, r, u, e.Message, "", e.Status)
+		s.settingsPage(w, r, u, sayLimit(e, nil, weightUnit(u), units.ParseHeight(r.PostFormValue("height_units"))), "", e.Status)
 		return
 	}
 	s.fail(w, err)

@@ -38,8 +38,9 @@ const (
 type Store struct {
 	db       *bun.DB
 	driver   string
-	maxConns int     // size of the connection pool
-	cipher   *Cipher // encrypts sensitive columns; nil leaves new values unencrypted
+	maxConns int       // size of the connection pool
+	cipher   *Cipher   // encrypts sensitive columns; nil leaves new values unencrypted
+	domains  []*domain // registered migration domains (see WithMigrationDomain)
 
 	// BodyStore is the body domain (scans and readings) on the same connection pool, or nil when
 	// the store was opened WithoutBody: then another process holds that data. Its methods are
@@ -67,6 +68,7 @@ type openConfig struct {
 	migrate     migrateMode
 	cipher      *Cipher
 	withoutBody bool
+	domains     []*domain
 }
 
 // Option customises Open.
@@ -135,7 +137,11 @@ func Open(ctx context.Context, driver, dsn string, opts ...Option) (*Store, erro
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, driver: driver, maxConns: maxConns, cipher: cfg.cipher}
+	s := &Store{db: db, driver: driver, maxConns: maxConns, cipher: cfg.cipher, domains: cfg.domains}
+	if err := s.validateDomains(); err != nil {
+		s.Close()
+		return nil, err
+	}
 	if !cfg.withoutBody {
 		s.BodyStore = &BodyStore{db: db, driver: driver, maxConns: maxConns}
 		if cfg.cipher != nil {
@@ -372,7 +378,7 @@ func (s *Store) createUser(ctx context.Context, username, email string, id *mode
 		if err := s.lockAdmins(ctx, tx); err != nil { // two first sign-ups must not both become the administrator
 			return err
 		}
-		n, err := tx.NewSelect().Model((*userRow)(nil)).Count(ctx)
+		n, err := tx.NewSelect().Model((*userRow)(nil)).Where(isAccount).Count(ctx)
 		if err != nil {
 			return err
 		}
@@ -465,6 +471,22 @@ func (s *Store) UpdateUserUncertaintyDisplay(ctx context.Context, userID int64, 
 	return nil
 }
 
+// UpdateUserUnits stores the units the user reads and types weights and heights in; empty means
+// the default.
+func (s *Store) UpdateUserUnits(ctx context.Context, userID int64, weight, height string) error {
+	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("weight_unit = ?", weight).
+		Set("height_unit = ?", height).
+		Where("id = ?", userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // UpdateUserHiddenColumns stores which daily table columns the user has hidden.
 func (s *Store) UpdateUserHiddenColumns(ctx context.Context, userID int64, keys []string) error {
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
@@ -481,7 +503,7 @@ func (s *Store) UpdateUserHiddenColumns(ctx context.Context, userID int64, keys 
 
 func (s *Store) ListUsers(ctx context.Context) ([]models.User, error) {
 	var rows []userRow
-	if err := s.db.NewSelect().Model(&rows).OrderExpr("username").Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&rows).Where(isAccount).OrderExpr("username").Scan(ctx); err != nil {
 		return nil, err
 	}
 	var out []models.User
@@ -496,7 +518,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]models.User, error) {
 }
 
 func (s *Store) HasUsers(ctx context.Context) (bool, error) {
-	return s.db.NewSelect().Model((*userRow)(nil)).Exists(ctx)
+	return s.db.NewSelect().Model((*userRow)(nil)).Where(isAccount).Exists(ctx)
 }
 
 func (s *Store) GetUser(ctx context.Context, id int64) (models.User, error) {
@@ -528,6 +550,9 @@ func (s *Store) GetIntegration(ctx context.Context, userID int64, provider strin
 }
 
 func (s *Store) PutIntegration(ctx context.Context, userID int64, provider string, data []byte) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	enc := s.encrypt(string(data), integrationContext(userID, provider))
 	row := integrationRow{UserID: userID, Provider: provider, Data: enc, UpdatedAt: now()}
 	_, err := s.db.NewInsert().Model(&row).
@@ -547,6 +572,9 @@ func (s *Store) DeleteIntegration(ctx context.Context, userID int64, provider st
 // SetUserStrengthLevelAuto allows or forbids automatic Strength Level sync for a user. Forbidding
 // it deletes the stored login in the same transaction.
 func (s *Store) SetUserStrengthLevelAuto(ctx context.Context, userID int64, enabled bool) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		res, err := tx.NewUpdate().Model((*userRow)(nil)).
 			Set("strengthlevel_auto = ?", enabled).Set("strengthlevel_bulk = strengthlevel_bulk AND ?", enabled).
@@ -568,6 +596,9 @@ func (s *Store) SetUserStrengthLevelAuto(ctx context.Context, userID int64, enab
 
 // SetUserStrengthLevelBulk allows or forbids the multi-day sync for a user who may sync.
 func (s *Store) SetUserStrengthLevelBulk(ctx context.Context, userID int64, enabled bool) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).
 		Set("strengthlevel_bulk = ?", enabled).Where("id = ?", userID).Where("strengthlevel_auto = ?", true).Exec(ctx)
 	if err != nil {
@@ -582,6 +613,9 @@ func (s *Store) SetUserStrengthLevelBulk(ctx context.Context, userID int64, enab
 // setUserAuto sets an administrator's permission column and the user's own switch column. Taking the
 // permission away clears the switch in the same statement; the switch only turns on when allowed.
 func (s *Store) setUserAuto(ctx context.Context, userID int64, allowedCol, onCol string, value, isAllowed bool) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	q := s.db.NewUpdate().Model((*userRow)(nil)).Where("id = ?", userID)
 	if isAllowed {
 		q = q.Set(allowedCol+" = ?", value).Set(onCol+" = "+onCol+" AND ?", value)

@@ -8,15 +8,17 @@
 | `serve web`               | Run the frontend of a [split deployment](06-split-deployment.md): pages, static files and the public HTTP, HTTPS and HTTP/3 listeners. No database. |
 | `serve api`               | Run the backend of a split deployment: database, keys, public API, internal API and maintenance. |
 | `serve worker`            | Run a [worker](07-workers.md): it talks to Withings, Strength Level, the sign-in providers and the mail server for the api process. No database. |
+| `serve yow`               | Run the YOW gateway: it listens for YOW scales (`--yow-listen`, `--yow-tls-listen`) and passes their requests to the api process with the yow secret. No database, no keys. See [Split deployment](06-split-deployment.md#the-yow-gateway). |
 | `serve body`              | Run the [body service](08-body-service.md): scale readings, DEXA scans and estimates, in a database of its own. |
 | `healthcheck URL`         | Make one GET request and exit 0 if the answer is 2xx, 1 otherwise. For the container health check: the image has no shell and no curl. See [Status and health checks](06-split-deployment.md#status-and-health-checks). |
+| `tls-check HOST[:PORT]` | Connect to a TLS server the way a firmware scale does and check that it is small enough for one. See [tls-check](#tls-check). |
 | `secrets service-secret`  | Print a new service secret of 64 hexadecimal characters for `serve web` and `serve api`. |
 | `secrets worker-secret`   | Print a new worker secret of 64 hexadecimal characters for `serve api` and the workers of one provider (make one for each provider). It must differ from the service secret and from the other providers' secrets. |
 | `secrets body-secret`     | Print a new body secret of 64 hexadecimal characters for `serve api` and `serve body`. It must differ from the service and worker secrets. |
 | `secrets body-token-key`  | Print a new private key for the api process to sign body service tokens with. Keep it to that process. |
 | `secrets body-token-public --key-file FILE` | Print the public key of that private key, for `serve body`. |
-| `secrets init`            | Create every secret and the mutual TLS certificates of the [Compose deployment](06-split-deployment.md#the-recommended-deployment-deploy) in directories you name (`--host-dir`, `--api-dir`, `--web-dir`, `--worker-dir PROVIDER=DIR` once for each provider, `--body-dir`, and `--db-dir`, `--dbsetup-dir`, `--valkey-dir` for the database, `db-setup` and Valkey containers). The api and body directories also get their connection string and encryption key. It never replaces a password, key or shared secret that exists, and makes new certificates at every run (`--mtls-days`, default 397). `--chown uid:gid` hands the files to the containers' user. It also makes the password and URL of the optional [Valkey](06-split-deployment.md#valkey) server (`--valkey-host`). This is what the `init` container runs. |
-| `secrets mtls`            | Create certificates for [mTLS](06-split-deployment.md#mutual-tls-between-web-and-api). With `--link body`, for the link between the api process and the [body service](08-body-service.md#mutual-tls). |
+| `secrets init`            | Create every secret and the mutual TLS certificates of the [Compose deployment](06-split-deployment.md#the-recommended-deployment-deploy) in directories you name (`--host-dir`, `--api-dir`, `--web-dir`, `--worker-dir PROVIDER=DIR` once for each provider, `--body-dir`, `--yow-dir` for the optional YOW gateway, and `--db-dir`, `--dbsetup-dir`, `--valkey-dir` for the database, `db-setup` and Valkey containers). The api and body directories also get their connection string and encryption key. It never replaces a password, key or shared secret that exists, and makes new certificates at every run (`--mtls-days`, default 397). `--chown uid:gid` hands the files to the containers' user. It also makes the password and URL of the optional [Valkey](06-split-deployment.md#valkey) server (`--valkey-host`). This is what the `init` container runs. |
+| `secrets mtls`            | Create certificates for [mTLS](06-split-deployment.md#mutual-tls-between-web-and-api). With `--link body`, for the link between the api process and the [body service](08-body-service.md#mutual-tls); with `--link yow`, the client certificate of the YOW gateway (role `yow`) and its CA. |
 
 Create the service secret file and keep it private:
 
@@ -26,6 +28,48 @@ go run . secrets service-secret > service.secret && chmod 600 service.secret
 
 A group- or world-readable file only logs a warning. See
 [Service secret](06-split-deployment.md#service-secret) for rotating it.
+
+## tls-check
+
+`dexafix tls-check HOST[:PORT]` connects like a firmware scale (such as a YOW scale): TLS 1.2, only the
+P-256 curve, an AES-GCM suite, and no certificate verification (the scale does not verify one either).
+It reads the handshake records the server sends and prints the TLS version and suite, the key type, the
+chain length, the certificate sizes and the largest handshake record. It exits with a non-zero status
+when the key is not ECDSA P-256, the chain is longer than `--max-chain`, or a handshake record is larger
+than `--max-record`. The port defaults to 443. Nothing is sent but the handshake.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--max-record` | `4096` | The largest TLS record (payload bytes) the server may send during the handshake. |
+| `--max-chain` | `2` | The most certificates the server may send: a leaf plus one intermediate. |
+| `--key` | `p256` | The key type required. Only `p256` (ECDSA on P-256) is accepted. |
+| `--tls-min`, `--tls-max` | `1.2` | The lowest and highest TLS version to offer: `1.0`, `1.1`, `1.2` or `1.3`. |
+| `--timeout` | `10s` | Give up after this long. |
+
+Output against a local `openssl s_server` with a P-256 certificate, and again with a record limit that
+the server breaks:
+
+```text
+$ dexafix tls-check localhost:18443
+address:         localhost:18443
+tls version:     TLS 1.2
+cipher suite:    TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+key:             ECDSA P-256
+chain length:    1
+certificates:    407 bytes
+largest record:  417 bytes (limit 4096)
+result:          ok
+
+$ dexafix tls-check localhost:18443 --max-record 100
+...
+largest record:  417 bytes (limit 100)
+problem:         a handshake record is 417 bytes, at most 100 allowed
+tls-check: 1 problem(s)
+$ echo $?
+1
+```
+
+A server that does not speak TLS, or a port nobody listens on, is an error (also exit status 1).
 
 ## Database commands
 

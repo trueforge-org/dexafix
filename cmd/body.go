@@ -129,7 +129,7 @@ func readSigningKey(path string) (ed25519.PrivateKey, error) {
 // not open another. The map is name of the link to its secrets.
 func distinctSecrets(links map[string][]string) error {
 	owner := map[string]string{}
-	for _, name := range []string{"service", "worker", "body"} { // fixed order for a stable message
+	for _, name := range []string{"service", "worker", "body", "yow"} { // fixed order for a stable message
 		for _, s := range links[name] {
 			if other, dup := owner[s]; dup && other != name {
 				return fmt.Errorf("the %s secret and the %s secret must differ: each opens a different door", other, name)

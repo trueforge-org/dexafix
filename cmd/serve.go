@@ -234,7 +234,7 @@ dexafix serve --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 		if !autoMigrate {
 			opts = append(opts, sqlstore.RequireMigrated())
 		}
-		st, err := sqlstore.Open(ctx, driver, dsn, opts...)
+		st, err := sqlstore.Open(ctx, driver, dsn, append(opts, dbDomainOptions...)...)
 		if err != nil {
 			return err
 		}
@@ -260,6 +260,10 @@ dexafix serve --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 			}
 		}
 		srv.StartMaintenance()
+		stopYow, err := startYowInProcess(ctx, cmd, srv)
+		if err != nil {
+			return err
+		}
 		srv.ForcePasswordLogin, _ = cmd.Flags().GetBool("force-password-login")
 		handler := srv.Handler()
 		httpSrv := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second,
@@ -291,6 +295,9 @@ dexafix serve --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			err := httpSrv.Shutdown(shutdownCtx)
+			if stopYow != nil {
+				stopYow()
+			}
 			srv.Close() // stop background syncs
 			if err != nil && !errors.Is(err, http.ErrServerClosed) {
 				return err

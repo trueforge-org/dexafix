@@ -29,10 +29,10 @@ func TestBodyStoreHasOnlyItsOwnTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(tables, ",")
-	if want := "body_meta,body_user_state,devices,dexa_scans,goose_body_version,measurements,scale_readings,series"; got != want {
+	if want := "body_meta,body_user_state,devices,dexa_scans,goose_body_version,measurements,scale_readings,series,unattributed_readings"; got != want {
 		t.Fatalf("tables = %s, want %s", got, want)
 	}
-	if v, err := b.SchemaVersion(ctx); err != nil || v != 4 {
+	if v, err := b.SchemaVersion(ctx); err != nil || v != 5 {
 		t.Fatalf("schema version %d, %v", v, err)
 	}
 	// It works as a BodyStore: no user needs to exist.
@@ -68,10 +68,10 @@ func TestMainStoreWithoutBodyAndCombined(t *testing.T) {
 			t.Errorf("a combined database lacks %s", name)
 		}
 	}
-	if v, _ := both.SchemaVersion(ctx); v != 13 {
+	if v, _ := both.SchemaVersion(ctx); v != 15 {
 		t.Errorf("main schema version %d", v)
 	}
-	if v, _ := both.BodyStore.SchemaVersion(ctx); v != 4 {
+	if v, _ := both.BodyStore.SchemaVersion(ctx); v != 5 {
 		t.Errorf("body schema version %d", v)
 	}
 	if pending, err := both.HasPending(ctx); err != nil || pending {

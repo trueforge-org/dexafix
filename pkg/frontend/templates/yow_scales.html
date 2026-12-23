@@ -1,0 +1,137 @@
+{{define "content"}}
+<div class="page-head"><h1>Scales</h1></div>
+<p><a href="/admin">&larr; Admin settings</a> · <a href="/admin/scales/setup">Set up a scale with the bridge</a></p>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .YOWScales}}
+{{if not .Available}}
+<section class="card">
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+</section>
+{{else}}
+<section class="card flush" id="scales">
+  <div class="card-head"><h2>Enrolled scales</h2></div>
+  <p class="help">A scale that runs YOW firmware uploads its weigh-ins to this server and belongs to one <a href="/admin/households">household</a>. Add one below, then put members of its household on its slots. See <a href="{{docsURL "yow-scales"}}">Scales that run YOW firmware</a> in the documentation.</p>
+  {{if .Scales}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Label</th><th scope="col">Household</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Connection</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">Battery</th><th scope="col">Capture</th><th scope="col">State</th></tr></thead>
+    <tbody>{{range .Scales}}<tr>
+      <td><a href="#scale-{{.ID}}">{{.Label}}</a></td><td>{{if .HouseholdID}}<a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}}</td><td>{{.ModelLabel}}</td><td>{{.Firmware}}</td>
+      <td>{{if eq .Transport "classic"}}Classic (plain HTTP){{else if eq .Transport "ble"}}Bluetooth{{end}}</td>
+      <td>{{if .TimeZone}}{{.TimeZone}}{{else}}not set{{end}}</td>
+      <td>{{if .LastSeen}}{{.LastSeen}} UTC{{else}}never{{end}}</td>
+      <td>{{if .Battery}}{{.Battery}} %{{end}}</td>
+      <td>{{if .Capture.State}}{{.Capture.State}}{{if .Capture.At}} ({{.Capture.At}} UTC){{end}}{{else if .NeedsCapture}}needed{{else}}not needed{{end}}</td>
+      <td>{{if .Enabled}}On{{else}}Off{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="notice" role="status">No scale is enrolled yet.</p>{{end}}
+</section>
+
+{{range .Scales}}
+<section class="card" id="scale-{{.ID}}">
+  <h2>{{.Label}} <small>{{.ModelLabel}}, {{.MAC}}</small></h2>
+  {{if .Capture.Error}}<p class="notice" role="alert">The last capture failed: {{.Capture.Error}}</p>{{end}}
+  {{if .HouseholdID}}<p class="help">Household: <a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>. A scale never changes household: remove it and add it again.</p>
+  {{else}}<div class="section">
+    <h3>Household</h3>
+    <p class="help">This scale is in no household, so nobody can be on it. Waiting weigh-ins that nobody owns are deleted when you put it in one.</p>
+    {{if $.YOWScales.Households}}<form method="post" action="/admin/scales/{{.ID}}/household" class="stack">
+      <label>Household <select name="household" required><option value="">Choose a household</option>{{range $.YOWScales.Households}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+      <div class="form-actions"><button type="submit">Put in household</button></div>
+    </form>{{else}}<p class="notice" role="status">There is no household yet. <a href="/admin/households">Create one</a> first.</p>{{end}}
+  </div>{{end}}
+  <form method="post" action="/admin/scales/{{.ID}}" class="stack">
+    <div class="form-row">
+      <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
+      <label>Time zone <input type="text" name="time_zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam"></label>
+      <label class="check"><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> The scale may sync</label>
+    </div>
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+
+  {{if .Captured}}<h3>People captured from Withings</h3>
+  <p class="help">These people were on the scale at Withings, and it keeps them. To give a member one of their places, enter that number in the Slot column below.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Number</th><th scope="col">Short name</th><th scope="col">Name</th></tr></thead>
+    <tbody>{{range .Captured}}<tr><td>{{.YOWUserID}}</td><td>{{.ShortName}}</td><td>{{.Name}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+
+  {{if .HouseholdID}}
+  <h3>People on this scale</h3>
+  <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. Only an active member of the scale's household can have a slot.</p>
+  <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
+    <input type="hidden" name="units" value="{{weightUnit $.User}}">
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}<th scope="col">Weight ({{if eq (weightUnit $.User) "st"}}st, lb{{else}}{{weightUnit $.User}}{{end}})</th></tr></thead>
+      <tbody>
+      {{$bodies := .CanBodyType}}{{range .Slots}}<tr>
+        <td><input type="text" name="slot_user" value="{{.Username}}" aria-label="User name" maxlength="64"></td>
+        <td><input type="number" name="slot_id" value="{{.YOWUserID}}" min="1" aria-label="Slot number" class="narrow"></td>
+        <td><input type="text" name="slot_short" value="{{.ShortName}}" maxlength="3" aria-label="Short name" class="narrow"></td>
+        <td><input type="text" name="slot_screens" value="{{.Screens}}" aria-label="Screens" maxlength="64"></td>
+        {{if $bodies}}<td><select name="slot_body_type" aria-label="Body type"><option value="">Not set</option><option value="standard"{{if eq .BodyType "standard"}} selected{{end}}>Standard</option><option value="athlete"{{if eq .BodyType "athlete"}} selected{{end}}>Athlete</option></select></td>{{end}}
+        <td>{{template "slotweight" $.User}}</td>
+      </tr>{{end}}
+      <tr>
+        <td><input type="text" name="slot_user" aria-label="User name of a new person" maxlength="64"></td>
+        <td><input type="number" name="slot_id" min="1" aria-label="Slot number" class="narrow"></td>
+        <td><input type="text" name="slot_short" maxlength="3" aria-label="Short name" class="narrow"></td>
+        <td><input type="text" name="slot_screens" aria-label="Screens" maxlength="64"></td>
+        {{if .CanBodyType}}<td><select name="slot_body_type" aria-label="Body type"><option value="">Not set</option><option value="standard">Standard</option><option value="athlete">Athlete</option></select></td>{{end}}
+        <td>{{template "slotweight" $.User}}</td>
+      </tr>
+      </tbody>
+    </table></div>
+    {{range .Slots}}{{if .Missing}}<p class="notice" role="alert">{{.Name}} has no {{.Missing}}, so the scale is not told about them.</p>{{end}}{{end}}
+    <p class="help">The scale recognises people by their weight. It starts from their latest reading; enter a weight only to set another one, or for someone without readings (their next reading replaces it).</p>
+    {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with: standard, or athlete. The scale gets it at its next weigh-in and uses it from the one after. Not set keeps the value copied from Withings, or standard. A weigh-in records the formula the scale had, and that sets the athlete mode of its reading.</p>{{end}}
+    <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
+    <div class="form-actions"><button type="submit">Save people</button></div>
+  </form>
+  {{end}}
+
+  {{if .CanCapture}}<div class="form-row">
+    <form method="post" action="/admin/scales/{{.ID}}/capture"><button class="secondary" type="submit">Recapture settings</button></form>
+  </div>{{end}}
+  <details>
+    <summary>Remove this scale</summary>
+    <form method="post" action="/admin/scales/{{.ID}}/delete" class="stack">
+      <p class="help">The scale stops syncing and its slots go. The weigh-ins it uploaded stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+
+<section class="card flush" id="bridges">
+  <div class="card-head"><h2>Paired bridges</h2></div>
+  <p class="help">Each owner of a household, and each administrator, can pair one bridge of their own for each household. You see that it exists, not what it says. Ending a pairing closes it at once.</p>
+  {{if .Bridges}}<div class="scroll"><table>
+    <thead><tr><th scope="col">User</th><th scope="col">Household</th><th scope="col">State</th><th scope="col">Last ping</th><th scope="col">Paired</th><th scope="col">Ends</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Bridges}}<tr>
+      <td>{{.User}}</td><td>{{if .HouseholdID}}{{.Household}}{{else}}none{{end}}</td>
+      <td>{{if .Connected}}Connected{{else}}Not connected{{end}}</td>
+      <td>{{.LastSeen}}</td><td>{{.Paired}}</td><td>{{.Expires}}</td>
+      <td><form method="post" action="/admin/scales/bridges/{{.HelperID}}/revoke"><button class="link" type="submit">Revoke</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No bridge is paired.</p></div>{{end}}
+</section>
+
+<section class="card" id="enroll">
+  <h2>Paste an enrolment record</h2>
+  <p class="help">The record is the text a scale was set up with, from the bridge or from YOW's own tools. It holds the scale's secret, so it is checked on the server, stored sealed and never shown again. Enrolling a scale that is already known replaces its secret and versions. Confirm with your password (leave it empty if you sign in without one).</p>
+  <form method="post" action="/admin/scales/enroll" class="stack">
+    <label>Record <textarea name="record" rows="8" maxlength="4096" required spellcheck="false" autocomplete="off"></textarea></label>
+    <div class="form-row">
+      <label>Label <input type="text" name="label" maxlength="64" placeholder="Bathroom"></label>
+      <label>Time zone <input type="text" name="time_zone" maxlength="64" placeholder="Europe/Amsterdam"></label>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    </div>
+    <div class="form-actions"><button type="submit">Enrol scale</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
+{{end}}
+{{define "slotweight"}}{{if eq (weightUnit .) "st"}}<input type="text" name="slot_weight_st" inputmode="numeric" maxlength="3" aria-label="Reference weight, stones" class="narrow"> <input type="text" name="slot_weight_lb" inputmode="decimal" maxlength="8" aria-label="Reference weight, pounds" class="narrow">{{else}}<input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in {{weightUnit .}}" class="narrow">{{end}}{{end}}

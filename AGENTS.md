@@ -16,6 +16,7 @@ These are the instructions for AI coding agents working in the DexaFix repositor
 | `pkg/store/**` (interfaces, SQL, migrations) | [`store.instructions.md`](.github/instructions/store.instructions.md) |
 | `cmd/**`, `main.go`, `pkg/app/**` (flags, processes) | [`process-wiring.instructions.md`](.github/instructions/process-wiring.instructions.md) |
 | `pkg/estimate`, `pkg/mailer`, `pkg/models` | [`domain-libraries.instructions.md`](.github/instructions/domain-libraries.instructions.md) |
+| `pkg/yow/**`, `pkg/withings/**`, `pkg/gateway/**`, the YOW mount files, `tools/yow*/**` | [`yow.instructions.md`](.github/instructions/yow.instructions.md), plus the file of the layer the code belongs to |
 | `pkg/workers/**` (workers for Withings, Strength Level, ...) | [`workers.instructions.md`](.github/instructions/workers.instructions.md), and [`shared.instructions.md`](.github/instructions/shared.instructions.md) for the contract `pkg/shared/workerapi` |
 | any `*.go` (coverage) and every `*_test.go` | [`tests.instructions.md`](.github/instructions/tests.instructions.md) |
 | `docs/**`, `README.md`, `tools/docsgen/**` | [`docs.instructions.md`](.github/instructions/docs.instructions.md) |
@@ -26,34 +27,53 @@ When you change a rule, update `AGENTS.md` and the scoped files first, then keep
 
 ## Repository overview
 
-DexaFix corrects smart-scale body-composition readings with DEXA scan results. It is one Go binary (`github.com/trueforge-org/dexafix`) that runs as one process (`dexafix serve`) or as separate ones (`dexafix serve web` and `dexafix serve api`, plus `dexafix serve body` for the readings, scans and estimates, and any number of `dexafix serve worker`), so that a flood of requests on one cannot take down the other.
+DexaFix corrects smart-scale body-composition readings with DEXA scan results. It is one Go binary (`github.com/trueforge-org/dexafix`) that runs as one process (`dexafix serve`) or as separate ones (`dexafix serve web` and `dexafix serve api`, plus `dexafix serve body` for the readings, scans and estimates, and any number of `dexafix serve worker`; scales on [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) firmware are faced by a gateway of their own, `dexafix serve yow`), so that a flood of requests on one cannot take down the other.
 
 ```text
 browser ──> web (pkg/frontend, no database) ──internal API, service secret (+ mutual TLS)──> api (pkg/backend/main)
                                                                                                    │ signed token per call
                                                                                                    └──> body (pkg/backend/body): readings, scans, estimates
+scale, bridge ──YOW listeners──> yow (serve yow, pkg/gateway, no database) ──/internal/v1/yow, yow secret (+ mutual TLS)──> api
 scripts ──────────────── public JSON API /api/v1 ───────────────────────────────────────────> api ──> SQLite or PostgreSQL
                                                                                                ^
 worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker secret (+ mutual TLS)┘
-   └─> Withings, Strength Level, sign-in providers (oidc), SMTP (mail) ... (the only process that talks to them)
+   └─> Withings (also yow-capture, yow-firmware), Strength Level, sign-in providers (oidc), SMTP (mail) ... (the only process that talks to them)
 ```
 
 | Path | Contents |
 | --- | --- |
 | `pkg/frontend/` | The web process: HTML pages (Go templates and htmx), static files, the plain/HTTPS/HTTP3 listeners, request limits. **Has no database access**; it asks the backend through `pkg/shared/apiclient`. |
-| `pkg/backend/main/` | The main backend (package `mainbackend`): store, keys, every security decision, the internal API (`/internal/v1`) and the public API (`/api/v1`), the job queue and its scheduler, the backend side of each provider, maintenance. `pkg/backend/` itself has no Go files: it is the parent folder, with a service in each subfolder. |
-| `pkg/backend/body/` | The body service (package `bodybackend`): a user's scale readings, DEXA scans and the other measurements an import returns (blood pressure, temperature, ...; ECG signals and the heart rate through a day as series; all encrypted with a key of their own), the estimates computed from them and their cache, and the rules for importing readings from a source. It knows nothing about people: the main backend calls it with a short-lived signed token for one user and one scope (`pkg/shared/bodyapi`). It runs inside the api process unless `serve api` gets a `--body-url`; then `dexafix serve body` runs it with its own database, key and secret (`bodybackend.NewInProcess` is the in-process form). |
-| `pkg/shared/` | What both sides need, as small packages named by function: `apiclient` (the contract between the web and the api), `workerapi` (the contract between the api and the workers), `bodyapi` (the contract between the api and the body service, with its tokens), `inproc` (the in-process transport), `edge` (proxy headers, PROXY protocol, limiter, security headers), `mtls`, `jobs`, `timezones`, `tlsutil`. |
-| `pkg/app/` | The single-process mode: `app.New` wires a backend and a frontend together in memory. |
+| `pkg/backend/main/` | The main backend (package `mainbackend`): store, keys, every security decision, the internal API (`/internal/v1`) and the public API (`/api/v1`), the job queue and its scheduler, the backend side of each provider, households, shared devices and guest or child profiles, the relay between the browser and a setup helper, maintenance. `pkg/backend/` itself has no Go files: it is the parent folder, with a service in each subfolder. |
+| `pkg/backend/body/` | The body service (package `bodybackend`): a user's scale readings, DEXA scans and the other measurements an import returns (blood pressure, temperature, ...; ECG signals and the heart rate through a day as series; all encrypted with a key of their own), the estimates computed from them and their cache, the weigh-ins of a shared scale that nobody is assigned to yet, moving readings between people, and the rules for importing readings from a source. It knows nothing about people: the main backend calls it with a short-lived signed token for one user and one scope (`pkg/shared/bodyapi`). It runs inside the api process unless `serve api` gets a `--body-url`; then `dexafix serve body` runs it with its own database, key and secret (`bodybackend.NewInProcess` is the in-process form). |
+| `pkg/shared/` | What both sides need, as small packages named by function: `apiclient` (the contract between the web and the api), `workerapi` (the contract between the api and the workers), `bodyapi` (the contract between the api and the body service, with its tokens), `inproc` (the in-process transport), `socketproxy` (WebSocket upgrades passed on to the api), `edge` (proxy headers, PROXY protocol, limiter, security headers), `mtls`, `netguard` (what an outgoing connection may reach), `yowapi` (the path and header of the YOW gateway's door), `units`, `jobs`, `must`, `timezones`, `tlsutil`. |
+| `pkg/app/` | The single-process mode: `app.New` wires a backend and a frontend together in memory (and the YOW gateway when a YOW listener is given). |
+| `pkg/gateway/` | The generic process skeleton for devices that talk to us: listeners, Host check, limits. No database, keys or YOW code. |
 | `pkg/store/` | The `Store` interface and `sqlstore` (bun; SQLite and PostgreSQL; migrations; encryption of sensitive columns), and `valkeystate` (the optional Valkey home of the failed-attempt counters, single-use nonces and sessions). |
 | `pkg/workers/` | The workers: processes **without a database** that talk to Withings, Strength Level, the sign-in providers (`oidc`), the mail server (`mail`) and the like for the backend. One package per provider (`withings`, `strengthlevel`), the generic loop (`runner`) and the built-in list (`builtin`). Their jobs come from the queue in the backend's database, over `pkg/shared/workerapi`. |
 | `pkg/estimate`, `pkg/mailer`, `pkg/models` | Domain libraries (estimation maths, SMTP, data types). |
-| `cmd/`, `main.go` | The command line (`serve`, `serve web`, `serve api`, `serve worker`, `db`, `user`, `settings`, `secrets`, `info`). |
+| `pkg/yow/` | What is [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh)'s: the bridge communication (both sides, and the `yow-firmware` worker), the firmware profiles and enrolment record, the backup reader, and the copied files (`upstream/`). Never imports `pkg/withings` (only its test simulator does). |
+| `pkg/withings/` | The Withings scale protocol and what serves it (gateway, backend, store, capture worker, simulator). Outside these two trees only the mount files (`cmd`, `pkg/app`, `pkg/backend/main`, `pkg/workers/builtin`), `tools/yowsim` and `tools/yowsync` import them (`pkg/yow/boundary_test.go`). Only copies and direct translations of YOW code carry `// yow:mirror` and are credited, not what Withings' protocol dictates nor our own designs; see [`12-yow-design.md`](docs/developer/12-yow-design.md) section 16. |
+| `cmd/`, `main.go` | The command line (`serve`, `serve web`, `serve api`, `serve body`, `serve worker`, `serve yow`, `db`, `user`, `settings`, `secrets`, `info`, `tls-check`, `healthcheck`). |
+| `tools/yowsim/` | Developer tool: a simulated scale or bridge against a running server. |
+| `tools/yowcheck/` | DexaFix against YourOwnWeigh's own tools, in containers (CI job `yow`). |
+| `tools/yowsync/` | Developer tool (`go run ./tools/yowsync -commit <sha>`): what changed in YourOwnWeigh since the pinned commit, and takes over what is copied from it ([`UPSTREAM.md`](pkg/yow/upstream/UPSTREAM.md)). |
 | `tools/docsgen/` | Build-time generator for the in-app docs (goldmark lives only here; the binary imports no markdown library). |
 | `deploy/` | The recommended Docker Compose deployment (web, api, body, workers, PostgreSQL from ContainerForge). One Compose file with PostgreSQL and Valkey. Its `init` container is `dexafix secrets init` (`cmd/secrets_init.go`), which makes every secret and the mutual TLS certificates into volumes, and its `db-setup` container is `dexafix db provision` (`sqlstore.Provision`), which makes the database roles and the schema `body`. |
 | `docs/` | Documentation in three folders, `user/`, `admin/` and `developer/`, with an `index.md`. It is rendered at build time by `tools/docsgen` into `pkg/frontend/docsite/` and served in the app at `/docs` (run `go generate ./pkg/frontend` after a change). |
 
-The dependency rules are enforced by tests (`go list -deps`), see [`shared.instructions.md`](.github/instructions/shared.instructions.md): the frontend and `pkg/shared` never import the backend, the store, a database library or anything that talks to the outside; the backend never imports the frontend, the workers or the body service (it uses `pkg/shared/bodyapi`); the body service never imports the backend, the frontend, the workers, the mailer or a sign-in library; the workers never import the backend, the frontend, the store or a database library.
+The dependency rules are enforced by tests (`go list -deps`), see [`shared.instructions.md`](.github/instructions/shared.instructions.md): the frontend and `pkg/shared` never import the backend, the store, a database library or anything that talks to the outside; the backend never imports the frontend, the workers or the body service (it uses `pkg/shared/bodyapi`); the body service never imports the backend, the frontend, the workers, the mailer or a sign-in library; the workers never import the backend, the frontend, the store or a database library. The YOW gateway
+(`pkg/gateway` and the gateway packages of the two YOW trees) imports no backend, store, database
+library, frontend or worker. Only the mount files and the two tools above import `pkg/yow` and
+`pkg/withings` (`pkg/yow/boundary_test.go`, which also holds the layers inside the trees).
+
+## Households and profiles
+
+A **household** (main store) is a group of users, with owners and members, who share devices; a device
+belongs to at most one. A **guest or child profile** is a row of `users` with `profile_household_id`
+set: a person who is on a scale and has readings, but **can never sign in** and is not an account. So
+**every query over `users`, and every way to authenticate or to name a user, must decide whether it
+means accounts or profiles** (`foundUser`, `models.User.IsProfile`). The rules are in section 24 of
+[`12-yow-design.md`](docs/developer/12-yow-design.md).
 
 ## Body composition: measurements and algorithms
 
@@ -63,17 +83,24 @@ page, and keep the Withings model's formulas out of the calibration, even though
 what the first finds.
 
 **What is measured and what is calculated.** A Withings scale measures weight and electrical
-impedance. The API never gives the impedance. The water values (`hydration_kg` = total body water, code
+impedance. The Withings cloud API never gives the impedance (a WBS13 on YOW firmware does: types 177, 178
+and 189, the phases 201 to 203 and the status 207; its readings have source `yow` and get the same estimates and Withings model
+fit as `withings` ones, `models.WithingsFamily`). The water values (`hydration_kg` = total body water, code
 77; `extracellular_water_kg`, 168; `intracellular_water_kg`, 169) are derived from it and are the
 closest thing to an input. Fat-free mass (5), fat mass (8), fat % (6), muscle (76), bone (88; a fixed
 5 % of fat-free mass), visceral fat (170), the segmental values (173 to 175), BMR and metabolic age
 (226, 227) are all calculated by Withings; they carry no new measurement. The codes and keys are in
 `pkg/models/measuretypes.go`. Athlete mode, a setting of the person, changes Withings' fat and muscle
-formulas, and the API does not say which mode a reading was taken in.
+formulas. The undocumented `fm` of a value is the fat method selected for the person (3/131 standard,
+4 athlete, 5 standard plus 5; `models.FatMethodOf`, written as `fat_method`; the user confirmed this
+for the cloud API). An imported reading's `athlete_mode` follows it (`ApplyFatMethod`, on every read
+and write) unless a person gave it (`athlete_set`); the estimates and the Withings model keep 4 and 5
+apart from 3. A change of mode reaches the values late, by an unknown time: assume no delay. It is not
+the login reply's `ind.fm` (a device feature mask).
 
 **Where the values live.** A reading's scale fields are a `models.ScaleReading`; every value a
 Withings group returns is a `models.Measurement`: `Values` by key, the metadata of each value in
-`Meta` (the version of the algorithm that calculated it, the undocumented `fm` flag, the body
+`Meta` (the version of the algorithm that calculated it, the `fm` fat method, the body
 position, the relaying app), the `Device` and `Raw`, the group as sent. A reading carries its `Device`
 and the `Meta` of its weight. The devices Withings lists are `models.Device`. All of it is in the body
 service, encrypted with the body key. What each Withings field means, and what is only observed, is in
@@ -117,7 +144,10 @@ DEXAFIX_TEST_SPLIT=1 go test -race -count=1 ./pkg/backend/... ./pkg/frontend   #
 - PostgreSQL: `docker run -d --rm --name dexa-pg -e POSTGRES_PASSWORD=x -p 5432:5432 postgres:18`, then `DEXAFIX_TEST_POSTGRES_DSN='postgres://postgres:x@localhost:5432/postgres?sslmode=disable' go test ./pkg/store/sqlstore/` (each test gets its own schema). If the Docker daemon is on another host than your shell, use the container's IP instead of `localhost`.
 - Test output is noisy JSON log lines. Filter with `| grep -v '^{'` and redirect long output to a file.
 - Run the real thing before you call a deployment change done: build the binary, start `serve body`, `serve api` (with `--body-url`), `serve web` and `serve worker` with generated secrets (see [`docs/admin/06-split-deployment.md`](docs/admin/06-split-deployment.md) and [`docs/admin/07-workers.md`](docs/admin/07-workers.md)), and use it.
-- CI also runs `go mod tidy` (no diff allowed), `govulncheck` and a build matrix.
+- YOW tools: `go run ./tools/yowsync -commit <40 hex digits> [-dry-run]` (needs the network, writes what
+  is copied from YOW), `go run ./tools/yowsim scale|bridge ...` (against a running server) and
+  `tools/yowcheck/run.sh` (needs Docker; YOW's code runs only inside its container).
+- CI also runs `go mod tidy` (no diff allowed), `govulncheck`, `tools/yowcheck` and a build matrix.
 
 ## Security
 
@@ -125,7 +155,10 @@ DEXAFIX_TEST_SPLIT=1 go test -race -count=1 ./pkg/backend/... ./pkg/frontend   #
 - Password checks are expensive on purpose and capped; failed attempts are counted per login name and client address, per login name overall (much higher, so one client cannot lock the owner out) and per client address (IPv6 per /64), under a fixed-size key whatever the login name is, in the database; the answers for unknown and known accounts look the same.
 - Sessions and personal access tokens are stored hashed. Sealed cookies (second step, passkey ceremony, provider state, admin step-up) are HMAC-sealed with a key that only the backend holds, and carry a single-use nonce.
 - Personal access tokens, Basic credentials and provider ID tokens work on `/api/` only, never on the internal API or the web forms.
-- The workers' endpoints (`/internal/v1/worker`) take the **worker secret** only, and the web frontend's service secret does not open them (and the reverse). The two secrets must differ (`serve api` refuses to start otherwise). A worker sees a user's credentials only inside the lease of one job, and every call about a job carries its lease token.
+- The api has **four secrets, one per door**, which must all differ (`serve api` refuses to start otherwise): the service secret (web), one worker secret per provider, the body secret (api to body) and the YOW secret (gateway).
+- A profile (above) never gets a session, token, passkey, password, address or role; the database, the store and the api each refuse it.
+- The workers' endpoints (`/internal/v1/worker`) take the **worker secret** only, and the web frontend's service secret does not open them (and the reverse).
+- The YOW gateway's endpoints (`/internal/v1/yow`) take the fourth secret, **`yow_secret`** (`--yow-secret-file`), only: the service and worker secrets get 401 there and `yow_secret` gets 401 on every other route. Every door of the api matches the mutual TLS role exactly (`web`, `worker`, `yow`; a certificate without a role opens any). The gateway has its own load budget on the internal listener and in Compose lives on `yow-public` and `yowlink` only, never on the inner networks (`link`, `workerlink`, `data`, `bodylink`, `state`) or `egress`. `link` is web and api only; the workers reach the api on `workerlink`. A worker sees a user's (or a scale's) credentials only inside the lease of one job, and every call about a job carries its lease token.
 - `X-Dexafix-*` request headers are believed only after the service secret checked out, and never on the public listener.
 - Public traffic gets at most half of the database connections, so the pages keep working under an API flood. Do not raise limits without a reason.
 

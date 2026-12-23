@@ -59,6 +59,8 @@ type Frontend struct {
 
 	apiUpstream *httputil.ReverseProxy // where /api/ goes, if set
 	apiHandler  http.Handler           // the public API of an in-process backend, if set
+	// socketHandler is the internal API of an in-process backend, for the pages' sockets.
+	socketHandler http.Handler
 
 	listenAddr string     // address of the TCP listener, set by WrapListener; HTTP/3 uses the same port on UDP
 	lmu        sync.Mutex // guards the HTTPS and HTTP/3 servers below
@@ -98,6 +100,9 @@ func NewFrontend(api *apiclient.Client) (*Frontend, error) {
 	s.assetVer = staticVersions(static)
 	funcs := template.FuncMap{
 		"initial":    initial,
+		"weightUnit": weightUnit,
+		"heightUnit": heightUnit,
+		"heightForm": heightForm,
 		"help":       s.docs.help,
 		"docsURL":    s.docs.url,
 		"timezones":  func() []string { return timezones.Common },

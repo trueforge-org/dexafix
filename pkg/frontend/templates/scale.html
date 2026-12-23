@@ -23,10 +23,7 @@
   <div class="section">
     <h3>Measurements {{help "auto-fill"}}</h3>
     <p class="help">Gray values are calculated from what you entered. They are saved unless you type your own.</p>
-    <div class="grid">
-      {{range .Fields}}<label>{{.Label}}{{if .Unit}} ({{.Unit}}){{end}}
-        <input type="number" step="any" inputmode="decimal" name="{{.Key}}"></label>{{end}}
-    </div>
+    {{template "measureinputs" .}}
   </div>
   <div class="section">
     <h3>Notes</h3>

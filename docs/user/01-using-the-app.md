@@ -10,7 +10,8 @@ scale readings in between. You get one estimated value per day.
 1. Create the first account. On a new server it becomes the administrator.
    After that, new accounts are closed until an administrator allows sign-ups
    (see [Signing up](02-accounts-and-sign-in.md#registration)).
-2. Enter your height under Settings (needed for BMI, FMI, LMI, FFMI and the Physique Score).
+2. Choose your [units](#units) under Settings if you do not use kg and cm, and
+   enter your height (needed for BMI, FMI, LMI, FFMI and the Physique Score).
 3. Add one or more [DEXA scans](06-scans-and-readings.md#dexa-page).
 4. Add [scale readings](06-scans-and-readings.md#scale-page) by hand, by the
    [JSON API](../developer/02-json-api.md), or by importing them from
@@ -25,7 +26,7 @@ badges throughout the app link to the matching section of this documentation.
 
 ## The pages
 
-Settings and Admin are in a menu under your first name (or your username, when
+Settings, [Scales](07-yow-scales.md) and Admin are in a menu under your first name (or your username, when
 you have not set one) in the header, which also has **Sign out**.
 
 - `/`: the home page for visitors: a short introduction next to the sign-in
@@ -42,6 +43,11 @@ you have not set one) in the header, which also has **Sign out**.
   one measurement.
 - `/u/{id}/scale`: add and delete readings. Times are in your time zone (Settings). Choose the
   measurement method in the drop-down and tick **Athlete mode** if it applies.
+- `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
+  for your answer and, if you may, a form to create one. A household's page has its members and
+  scales; its owners manage them there.
+- `/u/{id}/scales`: the shared scales you are on, weigh-ins to claim, readings moved to you and
+  notices. An owner opens a scale for its slots and readings.
 - `/u/{id}/settings`: the athlete-mode default and the accuracy rank of each
   method. The ranking is a drag-to-reorder list, with up and down buttons for
   keyboard use. Without JavaScript it has rank number inputs instead. A Withings
@@ -49,12 +55,13 @@ you have not set one) in the header, which also has **Sign out**.
   says so when Withings credentials are missing, either on the Admin page or in
   the environment. Also:
   - **Profile**: username, first name and last name (both optional, up to 64
-    characters), e-mail, time zone and height in cm. The e-mail is
+    characters), e-mail, time zone and height. The e-mail is
     required, because it is how you sign in; changing it asks for your current
     password. The time zone (an IANA name such as `Europe/Amsterdam`, default
     `UTC`) decides which calendar day a scale reading belongs to, how the date
     and time of a reading are read and shown, what "today" is and which day a
     Withings import covers. DEXA scans are plain dates and are not moved.
+  - **Units**: the [units](#units) you read and type weights and heights in.
   - **Access tokens**: create and revoke personal access tokens for the API.
   - **Linked accounts**: link or unlink sign-in providers (unlinking asks for your current password, or a recent sign-in when you have none).
   - **Two-step verification**: turn it on or off, and replace your recovery codes.
@@ -65,7 +72,8 @@ you have not set one) in the header, which also has **Sign out**.
     the other sessions and revokes all access tokens.
 - `/admin`: administrators only. See [The Admin page](../admin/09-the-admin-page.md).
 
-Numbers may use a decimal comma. Notes are limited to 500 characters.
+Numbers may use a decimal comma, but no thousands separators: `1.234,5` is
+refused. Notes are limited to 500 characters.
 
 While a scale reading or DEXA scan is being entered, an empty field shows a gray
 value when it can be calculated from what was typed. Weight, body fat %, fat
@@ -92,8 +100,8 @@ and hides columns, and the choice is remembered per account.
 ### Profile {#profile-settings}
 
 Username (unique), first and last name (both optional), e-mail (required, it is
-how you sign in; changing it asks for your current password) and height in cm
-(50 to 280, optional). Height is needed for BMI, FMI, LMI, FFMI and the Physique Score.
+how you sign in; changing it asks for your current password) and height
+(50 to 280 cm, optional). Height is needed for BMI, FMI, LMI, FFMI and the Physique Score.
 
 Birth date is optional. Pick a day that gives an age of 5 to 120 years; clear the
 field to remove it. Nothing uses it yet: it is stored (encrypted, see
@@ -102,6 +110,32 @@ time of each reading can be used when the estimates learn to take it into accoun
 
 Sex is optional too: male, female or intersex, or "Not entered" to remove it. It is
 stored (encrypted) for the same reason as the birth date, and nothing uses it yet.
+
+### Units {#units}
+
+**Settings, Units** sets what you read and type. It changes nothing that is
+stored.
+
+| Choice | Options | Default |
+| --- | --- | --- |
+| Weight | kilograms, pounds, stone and pounds | kilograms |
+| Height | centimetres, feet and inches | centimetres |
+
+**Use metric** sets kg and cm. **Use US units** sets pounds and feet.
+
+- Fat mass, lean mass and the other body masses follow the weight. With stone
+  they are in pounds, and so are changes, `±` values and the chart axes.
+- Stone and feet have two fields. An empty second field counts as 0.
+- A [DEXA scan](06-scans-and-readings.md#dexa-page) form can use other units
+  than yours: pick them under **Units on this report**.
+- Saving your profile without touching the height keeps the stored height, even
+  where the shown value is rounded.
+- Household owners see each other's weigh-ins in their own units.
+- Temperature (°C), blood glucose (mg/dL), BMI and the other values per m² stay
+  as they are. So does the administrator's Withings model page.
+- The [API](../developer/02-json-api.md) and the exports stay in kg and cm,
+  whatever you choose. Strength Level gets kilograms.
+- DexaFix does not change the unit a scale shows on its own screen.
 
 ### Time zone {#time-zone}
 

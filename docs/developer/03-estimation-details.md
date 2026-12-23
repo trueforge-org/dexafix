@@ -30,7 +30,9 @@ field is handled on its own.
    and about those of a scan. Weight follows the same rule, so weight and
    fat-free mass belong together (fat mass is their difference). A day with no
    reading after 04:00 averages what it has. A group is a measurement method plus
-   athlete mode. Missing values are ignored. Stored measurements (PWV) are still averaged.
+   athlete mode; a scale's readings with fat method 5 (5 points added) are a group
+   of their own. An imported reading's athlete mode follows its
+   [fat method](09-withings-api-notes.md#fm). Missing values are ignored. Stored measurements (PWV) are still averaged.
 2. **Most accurate reading.** Each day uses the group whose method ranks
    highest for that field. The default order, most accurate first, is
    hydrostatic, BodPod, caliper, smart scale, tape, visual AI, typed into an

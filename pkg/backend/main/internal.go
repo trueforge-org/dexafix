@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/mtls"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -65,9 +66,14 @@ func (s *Backend) InternalHandler() http.Handler {
 	}
 	pages := s.serviceAuth(s.visitorContext(h))
 	workers := s.workerHandler()
-	// Two doors with two secrets: the workers' endpoints take the worker secret only, everything else
-	// the frontend's service secret only.
+	yow := s.yowHandler()
+	// Three doors with three secrets: the workers' endpoints take the worker secret only, the
+	// gateway's the yow secret only, everything else the frontend's service secret only.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, yowapi.Prefix+"/") {
+			yow.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, workerapi.Prefix+"/") {
 			workers.ServeHTTP(w, r)
 			return
@@ -79,13 +85,21 @@ func (s *Backend) InternalHandler() http.Handler {
 // serviceAuth lets in only callers that present a service secret.
 func (s *Backend) serviceAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A certificate made for a worker does not open the web process's door.
-		if !s.validServiceSecret(r.Header.Get(apiclient.HeaderService)) || mtls.ClientRole(r) == mtls.RoleWorker {
+		// A certificate made for another role does not open the web process's door.
+		if !s.validServiceSecret(r.Header.Get(apiclient.HeaderService)) || !roleAllowed(r, mtls.RoleWeb) {
 			internalFail(w, http.StatusUnauthorized, apiclient.CodeUnauthorized, "service authentication required")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// roleAllowed reports whether the client certificate of r may open the door of role: it names that
+// role, or none (a set made without roles, or no TLS at all). Every door matches exactly, so a role
+// added later cannot slip through the doors that only know the older ones.
+func roleAllowed(r *http.Request, role string) bool {
+	got := mtls.ClientRole(r)
+	return got == "" || got == role
 }
 
 func (s *Backend) validServiceSecret(presented string) bool {
@@ -140,6 +154,17 @@ func internalFail(w http.ResponseWriter, status int, code, message string) {
 	internalJSON(w, status, apiclient.Error{Status: status, Code: code, Message: message})
 }
 
+// internalRefuse answers a value that failed validation, naming its limits when it has them.
+func internalRefuse(w http.ResponseWriter, err error) {
+	e := apiclient.Error{Status: http.StatusBadRequest, Code: apiclient.CodeInvalid, Message: err.Error()}
+	var out *rangeError
+	if errors.As(err, &out) {
+		e.MessageID = apiclient.MessageValueRange
+		e.Args = []string{out.name, strconv.FormatFloat(out.lo, 'g', -1, 64), strconv.FormatFloat(out.hi, 'g', -1, 64)}
+	}
+	internalJSON(w, e.Status, e)
+}
+
 // usernameRule and usernameTaken are the messages for a username that is refused.
 const (
 	usernameRule  = "Please choose a username of 2-32 letters, digits, '.', '_' or '-'."
@@ -151,6 +176,8 @@ func internalError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+	case errors.Is(err, store.ErrNotOwner): // the role was lost since the request began
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, householdNotOwnerMsg)
 	case errors.Is(err, store.ErrExists):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
 	case errors.Is(err, store.ErrInvalid):
@@ -213,6 +240,8 @@ func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalAdminWorkerRoutes(mux)
 	s.internalAdminWithingsModelRoutes(mux)
 	s.internalStatusRoutes(mux)
+	s.internalDeviceRoutes(mux)
+	s.internalHouseholdRoutes(mux)
 }
 
 // ---- the frontend side ----

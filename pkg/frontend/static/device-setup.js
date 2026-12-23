@@ -1,0 +1,634 @@
+// The scale setup wizard (Admin, Scale setup, and the page of a household for its owners): commands go to the bridge as JSON, its events come
+// back on a WebSocket. No Bluetooth and no firmware logic lives here: the bridge's capabilities
+// decide what can be done. Everything the bridge says is put on the page as text, never as HTML.
+// The handling of commands and their timeouts, of a scan that is interrupted to connect and of a
+// lost connection during a firmware update is adapted from YourOwnWeigh's
+// server/static/firmware.js (MIT).
+(function () {
+  "use strict";
+  var root = document.getElementById("device-setup");
+  if (!root) { return; }
+  var $ = function (id) { return document.getElementById(id); };
+
+  var base = "/bridge/";
+  // An owner's page has no image upload and no choice of server or household; the server refuses
+  // what an owner may not do, whatever the page shows.
+  var admin = root.getAttribute("data-admin") === "true";
+  var household = Number(root.getAttribute("data-household")) || 0;
+  var of = "?household=" + household;
+  var originTransport = $("server-transport").value;
+  var HTTP_ONLY = { WBS02: true, WBS03: true };
+  var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
+  var NAMES = { WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
+
+  var socket, clientId = "", connected = false, helperId = "", snapshot = {};
+  var busy = false, sequence = 0, running = null, artifact = null, retry = null;
+  var installUnknown = false; // an update whose outcome is not known: never start another blindly
+  var delay = 1000;
+  var following = ""; // the firmware update seen running: only its end is news
+  var pending = new Map();
+
+  function uuid() {
+    var b = crypto.getRandomValues(new Uint8Array(16)); // randomUUID needs HTTPS
+    return Array.from(b, function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+  }
+  function sleep(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
+
+  function say(text) { $("activity").textContent = text; }
+  function complain(text) { $("activity-error").textContent = text; }
+  function mark(step, done) { $("done-" + step).textContent = done ? "Done" : ""; }
+  function bar(value) {
+    $("progress").hidden = value === null;
+    if (value !== null) { $("progress").value = value; }
+  }
+
+  // request calls a route of the wizard, for the bridge of the page's household. A 429 means the
+  // request was not taken (the page's own limit or the bridge's), so a command without a password is
+  // sent again, a few times.
+  async function request(path, data) {
+    for (var attempt = 0; ; attempt++) {
+      var response = await fetch(base + path + of, data === undefined ? { headers: { Accept: "application/json" } } : {
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(data),
+      });
+      if (response.status === 429 && data && data.current === undefined && attempt < 20) {
+        await sleep(500);
+        continue;
+      }
+      if (response.redirected) { throw new Error("Your sign-in expired. Reload this page."); }
+      var result = null;
+      try { result = await response.json(); } catch (e) { /* not JSON: an error page */ }
+      if (result && result.code === "step_up_required") {
+        // The two-step code has its own page; it leads back here.
+        location.assign(root.getAttribute("data-verify"));
+        throw new Error("Enter your two-step code, then try again.");
+      }
+      if (!response.ok || result === null) {
+        throw new Error((result && result.error) || "The request failed (" + response.status + ").");
+      }
+      return result;
+    }
+  }
+
+  function failure(error) {
+    var e = new Error((error && error.message) || "The bridge reported an error.");
+    e.code = error && error.code;
+    e.retryable = !!(error && error.retryable);
+    return e;
+  }
+
+  // command sends one command and resolves with its result.
+  function command(name, parameters, extra) {
+    if (!clientId || !connected) { return Promise.reject(new Error("The bridge is not connected.")); }
+    var id = uuid(), operationId = uuid(), install = name === "firmware.install";
+    return new Promise(function (resolve, reject) {
+      var entry = { name: name, operationId: operationId };
+      entry.settle = function (error, result) {
+        if (!pending.delete(id)) { return; }
+        clearTimeout(entry.timer);
+        if (running === entry) { running = null; }
+        if (error) { reject(error); } else { resolve(result); }
+        update();
+      };
+      // The page stops waiting; the bridge goes on. Nothing is sent again.
+      entry.timer = setTimeout(function () {
+        var e = new Error("No final answer. Check the bridge's terminal.");
+        e.unknown = true;
+        entry.settle(e);
+      }, install ? 30 * 60 * 1000 : name === "firmware.generate" ? 10 * 60 * 1000 : 180000); // the server may move the image too
+      pending.set(id, entry);
+      if (name !== "operation.cancel" && name !== "device.scan.stop") { running = entry; }
+      update();
+      var body = {
+        id: id, operationId: operationId, name: name, parameters: parameters || {}, replyTo: clientId,
+        deviceId: snapshot.deviceId === undefined ? null : snapshot.deviceId,
+        connectionGeneration: snapshot.connectionGeneration === undefined ? null : snapshot.connectionGeneration,
+      };
+      request("commands", Object.assign(body, extra)).catch(function (error) { entry.settle(error); });
+    });
+  }
+
+  // action runs one step at a time. A scan may be interrupted to connect.
+  async function action(label, callback, options) {
+    options = options || {};
+    if (busy && !(options.interrupt && running && running.name === "device.scan.start")) { return; }
+    var mine = ++sequence;
+    busy = true;
+    retry = null;
+    complain("");
+    bar(null);
+    say(label);
+    update();
+    try {
+      var done = await callback();
+      if (mine === sequence) { say(done || "Done."); }
+    } catch (error) {
+      if (mine === sequence) {
+        say("Stopped.");
+        complain(error.message);
+        if (error.retryable && !options.once) { retry = function () { action(label, callback, options); }; }
+      }
+    } finally {
+      // A scan that was interrupted ends while the next step runs: it changes nothing.
+      if (mine === sequence) {
+        busy = false;
+        bar(null);
+        update();
+      }
+    }
+  }
+
+  function device() { return snapshot.device || null; }
+  function linked() { return snapshot.state === "connected" || snapshot.state === "identification_required"; }
+  function needsClassic(d) { return !!d && d.model === "WBS06" && d.firmwareVersion === 551 && d.transport !== "classic"; }
+  function unknownImage(a) { return a.classification !== "known_release" && a.classification !== "known_stock"; }
+  function phrase() { return admin && artifact && unknownImage(artifact) ? "FLASH UNKNOWN" : "FLASH"; }
+  // An owner installs a patched release only.
+  function mayInstall(a) { return admin || a.classification === "known_release"; }
+  // serverRefusal says why an owner cannot point this scale at this server, or "".
+  function serverRefusal(d) {
+    if (admin || !d) { return ""; }
+    var transports = (d.capabilities && d.capabilities.serverTransports) || [];
+    var fits = transports.length ? transports.indexOf(originTransport) >= 0 : !(HTTP_ONLY[d.model] && originTransport === "https");
+    return fits ? "" : "This scale cannot use " + originTransport.toUpperCase() + ", the address of this server, so an owner cannot set it up. Ask an administrator.";
+  }
+
+  function update() {
+    var d = device(), caps = (d && d.capabilities) || {}, supported = !!d && d.supported !== false;
+    var updating = !!snapshot.activeOperation && snapshot.activeOperation.state === "running" && snapshot.activeOperation.name === "firmware.install";
+    var scanning = !!running && running.name === "device.scan.start";
+    var idle = connected && !busy && !updating;
+
+    $("bridge-status").textContent = !clientId ? "Connecting to the server" : connected ? "Bridge connected" : "Bridge not connected";
+    $("bridge-status").classList.toggle("corrected", connected);
+    $("invite").disabled = busy;
+    $("revoke").hidden = !helperId;
+    $("scan").disabled = !idle || linked();
+    $("scan-model").disabled = !idle || linked();
+    $("disconnect").disabled = $("finish-disconnect").disabled = !idle || !linked();
+    $("probe").disabled = !idle || !linked();
+    $("read-configuration").disabled = !idle || !supported || !(caps.serverRead || caps.wifiRead);
+    $("generate").disabled = !idle || !supported;
+    if (admin) { $("image").disabled = $("upload").disabled = !idle || !supported; }
+    var ready = supported && !!artifact && artifact.model === d.model && !!caps.ota && !needsClassic(d) && !installUnknown && mayInstall(artifact);
+    $("flash").disabled = !idle || !ready || $("flash-word").value !== phrase();
+    var refusal = serverRefusal(d);
+    $("server-warning").textContent = refusal;
+    $("server-warning").hidden = !refusal;
+    $("set-server").disabled = !idle || !supported || !caps.serverWrite || !!refusal || !$("server-host").value;
+    $("connect-wifi").disabled = !idle || !supported || !caps.wifiWrite;
+    $("set-time").disabled = !idle || !supported || caps.setTime === false;
+    $("enroll").disabled = !idle || !supported || caps.enrollment === false;
+    $("complete").disabled = !idle || !supported || !caps.completeSetup;
+
+    var transports = caps.serverTransports;
+    if (admin && transports && transports.length) {
+      Array.from($("server-transport").options).forEach(function (o) { o.disabled = transports.indexOf(o.value) < 0; });
+      if (transports.indexOf($("server-transport").value) < 0) { $("server-transport").value = transports[0]; }
+    }
+    Array.from($("candidates").querySelectorAll("button")).forEach(function (b) {
+      b.disabled = !connected || linked() || updating || (busy && !scanning);
+    });
+    $("cancel").hidden = !(connected && (running || updating));
+    $("retry").hidden = !retry || busy;
+  }
+
+  function showCandidates() {
+    var body = $("candidates").tBodies[0], list = linked() ? [] : snapshot.candidates || [];
+    body.replaceChildren();
+    list.forEach(function (c) {
+      var row = body.insertRow();
+      [c.name, c.deviceId, c.rssi === null || c.rssi === undefined ? "unknown" : c.rssi + " dBm"].forEach(function (v) {
+        row.insertCell().textContent = v;
+      });
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Connect";
+      button.setAttribute("aria-label", "Connect to " + c.name);
+      button.addEventListener("click", function () { connect(c); });
+      row.insertCell().append(button);
+    });
+    $("candidates").hidden = !list.length;
+    update();
+  }
+
+  function showIdentity() {
+    var d = device(), list = $("identity");
+    list.replaceChildren();
+    $("no-identity").hidden = !!d;
+    var warning = d && (d.connectionWarning || (needsClassic(d) ? "This Body (WBS06) on firmware 551 needs Bluetooth Classic for a firmware update." : ""));
+    if (d && d.supported === false) { warning = "This scale is not supported: it cannot be set up here."; }
+    $("connection-warning").textContent = warning || "";
+    $("connection-warning").hidden = !warning;
+    if (d) {
+      [["Model", NAMES[d.model] || d.name], ["Address", d.mac], ["Firmware", d.firmwareVersion], ["Bootloader", d.bootloaderVersion],
+        ["Connection", d.transport === "classic" ? "Bluetooth Classic" : "Bluetooth LE"]].forEach(function (pair) {
+        var term = document.createElement("dt"), value = document.createElement("dd");
+        term.textContent = pair[0];
+        value.textContent = pair[1];
+        list.append(term, value);
+      });
+      if (!$("enroll-label").value) { $("enroll-label").value = (NAMES[d.model] || "Scale").replace(/ \(.*/, "") + " " + String(d.mac).slice(-4); }
+    }
+    $("generate").textContent = d && NAMES[d.model] ? "Generate firmware for " + NAMES[d.model] : "Generate firmware";
+    update();
+  }
+
+  function showArtifact(a) {
+    artifact = a;
+    $("artifact").hidden = !a;
+    $("artifact-warning").hidden = !a || !unknownImage(a);
+    $("artifact").textContent = a ? a.filename + ", version " + a.version + ", " + a.size + " bytes, " +
+      (unknownImage(a) ? "unknown firmware" : "known firmware") + ". SHA-256: " + a.sha256 : "";
+    $("flash-prompt").textContent = "Type " + phrase() + " to confirm";
+    $("flash-word").value = "";
+    update();
+  }
+
+  // operation shows a firmware update, which the bridge reports to every open page.
+  function operation(op) {
+    if (!op || op.name !== "firmware.install") { return; }
+    var total = op.bytesTotal, done = op.bytesDone || 0;
+    if (op.state === "running") {
+      following = op.operationId;
+      var part = total ? done / total : null;
+      say("Updating the firmware: " + String(op.stage || "starting").replace(/_/g, " ") + (total ? ", " + Math.round(part * 100) + "%" : "") + ". Do not switch off the scale or the bridge.");
+      bar(part);
+      return;
+    }
+    var mine = Array.from(pending.values()).find(function (e) { return e.operationId === op.operationId; });
+    if (!mine && following !== op.operationId) { return; }
+    following = "";
+    bar(null);
+    if (op.state === "complete") {
+      if (mine) { mine.settle(null, op.result || {}); } else if (!busy) { say("The firmware was transferred. Probe the scale again to check the version."); }
+    } else if (mine) {
+      mine.settle(failure(op.error));
+    } else if (!busy) {
+      complain((op.error && op.error.message) || "The firmware update did not finish.");
+    }
+  }
+
+  // stage shows how far a command is. The server's own transfers of a firmware image are named.
+  function stage(p) {
+    var share = p.bytesTotal ? (p.bytesDone || 0) / p.bytesTotal : null;
+    var percent = share === null ? "" : ", " + Math.round(share * 100) + "%";
+    if (p.stage === "Sending the stored image to the bridge") {
+      say("The server is sending its stored copy of the image to the bridge" + percent + ".");
+    } else if (p.stage === "Saving a copy") {
+      say("The image is made. The server is saving a copy of it" + percent + ".");
+    } else if (p.stage) {
+      say("Working: " + String(p.stage).replace(/_/g, " "));
+    }
+    bar(share);
+  }
+
+  function receive(data) {
+    if (data.kind === "ready") {
+      clientId = data.clientId;
+      delay = 1000;
+    }
+    if (data.kind === "ready" || data.kind === "connection") {
+      var was = connected;
+      connected = data.connected;
+      if (data.helperId && helperId && data.helperId !== helperId) { snapshot = {}; }
+      if (data.snapshot) { snapshot = data.snapshot; }
+      if (data.helperId) { helperId = data.helperId; }
+      if (connected) {
+        $("invitation").hidden = true;
+        $("invitation-text").value = "";
+        if (!was && !busy) { say("The bridge is connected. Scan for the scale."); }
+      }
+      if (!artifact && device()) {
+        var mine = (snapshot.artifacts || []).filter(function (a) { return a.model === device().model; }).pop();
+        if (mine) { showArtifact(mine); }
+      }
+      showIdentity();
+      showCandidates();
+      operation(snapshot.activeOperation);
+      if (was !== connected) { status(); } // every command ends with a message like this one
+    } else if (data.kind === "operation") {
+      snapshot.activeOperation = data.operation;
+      operation(data.operation);
+    } else if (data.kind === "candidate" && data.candidate) {
+      var list = (snapshot.candidates || []).filter(function (c) { return c.deviceId !== data.candidate.deviceId; });
+      list.push(data.candidate);
+      snapshot.candidates = list;
+      showCandidates();
+    } else if ((data.kind === "progress" || data.kind === "accepted") && data.name !== "firmware.install" && data.progress && running) {
+      stage(data.progress);
+    }
+    var entry = pending.get(data.id);
+    if (entry && data.kind === "result") { entry.settle(null, data.result || {}); }
+    if (entry && data.kind === "error") { entry.settle(failure(data.error)); }
+    update();
+  }
+
+  function open() {
+    socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + base + "ui-socket" + of);
+    socket.onmessage = function (event) {
+      var data;
+      try { data = JSON.parse(event.data); } catch (e) { return; }
+      receive(data);
+    };
+    socket.onclose = function () {
+      clientId = "";
+      connected = false;
+      // The answers go to this page's socket. An update is followed on the next one.
+      Array.from(pending.values()).forEach(function (entry) {
+        if (entry.name !== "firmware.install") { entry.settle(new Error("The connection to the server was lost. Wait for it to return before going on.")); }
+      });
+      say("The connection to the server was lost. Trying again.");
+      update();
+      setTimeout(open, delay);
+      delay = Math.min(delay * 2, 30000);
+    };
+  }
+
+  async function status() {
+    try {
+      var s = await request("status");
+      helperId = s.helperId || "";
+      var time = function (t) { return new Date(t * 1000).toLocaleString(); };
+      $("bridge-detail").textContent = (helperId ? "Paired. " + (s.lastPing ? "Last heard " + time(s.lastPing) + ". " : "") +
+        (s.expiresAt ? "The pairing ends " + time(s.expiresAt) + "." : "") : "No bridge is paired.") + others(s.paired);
+      update();
+    } catch (error) {
+      $("bridge-detail").textContent = error.message;
+    }
+  }
+
+  // others names the other households the person has a bridge paired for.
+  function others(list) {
+    var names = (list || []).filter(function (p) { return (p.householdId || 0) !== household; }).map(function (p) {
+      return (p.householdId ? p.household || "a household" : "no household") + (p.connected ? " (connected)" : "");
+    });
+    return names.length ? " You also have a bridge paired for: " + names.join(", ") + "." : "";
+  }
+
+  async function probe() {
+    var d = await command("device.probe");
+    snapshot.device = d;
+    installUnknown = false;
+    mark("probe", true);
+    showIdentity();
+    return "The scale is identified.";
+  }
+
+  function connect(candidate) {
+    action("Connecting to the scale.", async function () {
+      var result = await command("device.connect", {}, { deviceId: candidate.deviceId });
+      snapshot.deviceId = result.deviceId || candidate.deviceId;
+      snapshot.connectionGeneration = result.connectionGeneration;
+      snapshot.state = "connected";
+      snapshot.device = null;
+      mark("connect", true);
+      showCandidates();
+      showIdentity();
+      return probe();
+    }, { interrupt: true });
+  }
+
+  function submit(id, handler) {
+    $(id).addEventListener("submit", function (event) {
+      event.preventDefault();
+      handler();
+    });
+  }
+  // checkZone refuses a time zone the browser does not know, before the server has to.
+  function checkZone(zone) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: zone });
+    } catch (e) {
+      throw new Error("Unknown time zone. Use a name such as Europe/Amsterdam.");
+    }
+  }
+  // take reads a password field and empties it: no password stays on the page.
+  function take(id) {
+    var value = $(id).value;
+    $(id).value = "";
+    return value;
+  }
+
+  submit("invite-form", function () {
+    var current = take("invite-password");
+    action("Making an invitation.", async function () {
+      var invitation = await request("invitations", { household_id: household, current: current });
+      current = "";
+      $("invitation-text").value = JSON.stringify(invitation);
+      $("invitation").hidden = false;
+      return "Paste the invitation into the bridge.";
+    });
+  });
+  // An administrator's wizard is about one household at a time: choosing another opens its own.
+  if (admin) {
+    $("invite-household").addEventListener("change", function () {
+      location.assign(location.pathname + "?household=" + encodeURIComponent($("invite-household").value));
+    });
+  }
+  $("copy").addEventListener("click", function () {
+    var fallback = function () {
+      $("invitation-text").select();
+      say("Copy the selected invitation yourself.");
+    };
+    if (!navigator.clipboard) { fallback(); return; }
+    navigator.clipboard.writeText($("invitation-text").value).then(function () { say("The invitation is copied."); }, fallback);
+  });
+  $("revoke").addEventListener("click", function () {
+    busy = false; // ending the pairing is always possible
+    action("Ending the pairing.", async function () {
+      await request("revoke", {});
+      Array.from(pending.values()).forEach(function (entry) { entry.settle(new Error("The pairing was ended.")); });
+      helperId = "";
+      snapshot = {};
+      showArtifact(null);
+      showIdentity();
+      showCandidates();
+      await status();
+      return "The pairing is ended.";
+    });
+  });
+
+  $("scan").addEventListener("click", function () {
+    var model = $("scan-model").value;
+    action("Scanning for 15 seconds.", async function () {
+      snapshot.candidates = [];
+      showCandidates();
+      var result = await command("device.scan.start", { model: model, durationSeconds: 15 });
+      snapshot.candidates = result.candidates || [];
+      showCandidates();
+      return snapshot.candidates.length ? "Choose the scale and connect." : "No scale found. Check that it is in setup mode and that the computer may use Bluetooth.";
+    });
+  });
+  var disconnect = function () {
+    action("Disconnecting.", async function () {
+      await command("device.disconnect");
+      snapshot.state = "disconnected";
+      snapshot.device = null;
+      snapshot.candidates = [];
+      showIdentity();
+      showCandidates();
+      return "The scale is disconnected.";
+    });
+  };
+  $("disconnect").addEventListener("click", disconnect);
+  $("finish-disconnect").addEventListener("click", disconnect);
+  $("probe").addEventListener("click", function () { action("Probing the scale.", probe); });
+
+  $("read-configuration").addEventListener("click", function () {
+    action("Reading the configuration.", async function () {
+      var r = await command("device.read_configuration"), found = [];
+      var server = r.server || {}, wifi = r.wifi || {};
+      if (server.available === false) {
+        found.push("Server: " + (server.error || "the read failed") + ".");
+      } else if (!server.supported) {
+        found.push("This firmware cannot tell its server.");
+      } else if (server.unset) {
+        found.push("No server is set on the scale.");
+      } else {
+        found.push("Server on the scale: " + server.host + " (" + server.transport + ").");
+      }
+      if (wifi.available === false) {
+        found.push("Wi-Fi: " + (wifi.error || "the read failed") + ".");
+      } else if (!wifi.supported) {
+        found.push("This firmware cannot tell its Wi-Fi network.");
+      } else if (wifi.ssid) {
+        found.push("Wi-Fi network on the scale: " + wifi.ssid + ".");
+        if (!$("wifi-ssid").value) { $("wifi-ssid").value = wifi.ssid; }
+      } else {
+        found.push("No Wi-Fi network is set on the scale.");
+      }
+      $("configuration").textContent = found.join(" ");
+      return "The configuration was read.";
+    });
+  });
+
+  $("generate").addEventListener("click", function () {
+    var model = device().model;
+    action("Generating firmware on the bridge.", async function () {
+      showArtifact(null);
+      showArtifact(await command("firmware.generate", { model: model }));
+      return "The firmware is ready to install.";
+    });
+  });
+
+  function upload() {
+    var file = $("image").files[0], current = take("image-password");
+    if (!file) { complain("Choose an image first."); return; }
+    $("image").value = "";
+    var model = device().model;
+    action("Sending the image to the bridge.", async function () {
+      showArtifact(null); // a refused image must not leave another one ready to install
+      if (file.size < 100 || file.size > MAX_IMAGE) { throw new Error("A firmware image is between 100 bytes and 2 MiB."); }
+      if (!crypto.subtle) { throw new Error("Sending your own image needs DexaFix over HTTPS."); }
+      var data = new Uint8Array(await file.arrayBuffer());
+      var sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+      var begun = await command("artifact.begin", { model: model, size: data.length, sha256: sha, filename: file.name }, { current: current });
+      current = "";
+      for (var offset = 0; offset < data.length; offset += CHUNK) {
+        var chunk = data.subarray(offset, offset + CHUNK);
+        await command("artifact.chunk", { transferId: begun.transferId, offset: offset, dataBase64: btoa(String.fromCharCode.apply(null, chunk)) });
+        say("Sending the image to the bridge: " + Math.round((offset + chunk.length) / data.length * 100) + "%.");
+        bar((offset + chunk.length) / data.length);
+      }
+      showArtifact(await command("artifact.finish", { transferId: begun.transferId }));
+      return "The bridge checked the image.";
+    }, { once: true });
+  }
+  if (admin) { submit("upload-form", upload); }
+
+  $("flash-word").addEventListener("input", update);
+  submit("flash-form", function () {
+    var image = artifact, word = $("flash-word").value;
+    if ($("flash").disabled || !image || word !== phrase()) { return; }
+    var current = take("flash-password");
+    $("flash-word").value = "";
+    action("Asking the bridge to install the firmware.", async function () {
+      try {
+        await command("firmware.install", { artifactId: image.artifactId, sha256: image.sha256, confirmation: word }, { current: current });
+      } catch (error) {
+        installUnknown = !!error.unknown;
+        throw error;
+      }
+      snapshot.device = null;
+      mark("firmware", true);
+      showIdentity();
+      return "The firmware was transferred. When the scale has restarted, probe it again (or scan and connect) to check the version.";
+    }, { once: true }); // an update is never sent again by the page
+  });
+
+  submit("server-form", function () {
+    var host = $("server-host").value.trim(), transport = $("server-transport").value, current = take("server-password");
+    action("Setting the server on the scale.", async function () {
+      var r = await command("device.set_server", { host: host, transport: transport }, { current: current });
+      mark("server", true);
+      var self = /^(localhost|127\.)/.test(r.host) ? " This address points the scale at itself: use the name or address of the server on your network." : "";
+      return "The scale stored " + r.transport + "://" + r.host + "." + self;
+    }, { once: true }); // no retry keeps the password
+  });
+
+  submit("wifi-form", function () {
+    var ssid = $("wifi-ssid").value, password = take("wifi-password");
+    action("Connecting the scale to Wi-Fi. This can take a minute.", async function () {
+      if (!password) { throw new Error("Enter the password of the network."); }
+      var r = await command("device.connect_wifi", { ssid: ssid, password: password });
+      password = "";
+      if (r.joinStatus !== "success") { throw new Error("The scale could not join the network. Check the name and password, and that it is 2.4 GHz WPA2."); }
+      mark("wifi", true);
+      return r.storedSsidMatches ? "The scale joined the network." : "The scale joined the network, but did not confirm that it stored it.";
+    });
+  });
+
+  submit("time-form", function () {
+    var zone = $("time-zone").value.trim();
+    action("Setting the clock.", async function () {
+      checkZone(zone);
+      await command("device.set_time", { timeZone: zone });
+      mark("time", true);
+      return "The clock is set.";
+    });
+  });
+
+  submit("enroll-form", function () {
+    var label = $("enroll-label").value.trim(), zone = $("enroll-zone").value.trim(), current = take("enroll-password");
+    action("Adding the scale.", async function () {
+      if (zone) { checkZone(zone); }
+      await command("device.enroll", { approved: true, label: label, timeZone: zone }, { current: current });
+      mark("enroll", true);
+      return "The scale is added to DexaFix.";
+    }, { once: true });
+  });
+
+  $("complete").addEventListener("click", function () {
+    action("Completing setup.", async function () {
+      await command("device.complete_setup");
+      mark("finish", true);
+      return "Setup is complete. The scale may disconnect and sync over Wi-Fi.";
+    });
+  });
+
+  $("retry").addEventListener("click", function () { if (retry) { retry(); } });
+  $("cancel").addEventListener("click", async function () {
+    var target = running || snapshot.activeOperation;
+    if (!target) { return; }
+    try {
+      if (target.name === "device.scan.start") {
+        await command("device.scan.stop");
+      } else {
+        await command("operation.cancel", { operationId: target.operationId });
+      }
+    } catch (error) {
+      complain(error.message);
+    }
+  });
+
+  update();
+  if (root.getAttribute("data-enabled") !== "true") {
+    // The server refuses the socket while YOW scales are off.
+    $("invite").disabled = true;
+    $("bridge-status").textContent = "YOW scales are off";
+    say("Turn YOW scales on to start.");
+    return;
+  }
+  status();
+  open();
+})();

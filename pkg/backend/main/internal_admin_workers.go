@@ -280,6 +280,7 @@ func (s *Backend) internalAdminCancelJob(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	s.audit(r, j.UserID, auditJobCanceled, j.Kind)
+	s.afterJob(context.WithoutCancel(r.Context()), j)
 	if j.State == models.JobRunning {
 		adminMsg(w, "The worker was asked to stop.")
 		return
@@ -297,7 +298,11 @@ func (s *Backend) internalAdminResumeSchedule(w http.ResponseWriter, r *http.Req
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 		return
 	}
-	if _, err := s.store.GetUser(r.Context(), id); err != nil {
+	u, err := s.store.GetUser(r.Context(), id)
+	if err == nil && u.IsProfile() { // not an account: it has no schedules
+		err = store.ErrNotFound
+	}
+	if err != nil {
 		internalError(w, err)
 		return
 	}

@@ -22,8 +22,9 @@ fat mass. The basal metabolic rate (BMR) and the metabolic age are also close to
 values, but with more error.</li>
 <li><strong>The update of the Body Scan algorithm from 13.3.0.0 to 13.3.1.0 left no clear mark</strong> on FFM and
 bone, and a small one on BMR.</li>
-<li>The undocumented <code>fm</code> field changes in long runs, not at random. Whether it changes any formula is
-not known. Its meaning is unknown, and <strong>it has nothing to do with fat mass</strong>.</li>
+<li>The <code>fm</code> field changes in long runs, not at random. It selects a body-fat calculation (see
+<a href="/docs/developer/withings-api-notes#fm">the API notes</a>); it is not the fat mass. The export has almost only 3
+and 131, which are the same calculation, so these findings are about the standard formulas.</li>
 </ul>
 <h2 id="what-the-values-mean">What the values mean</h2>
 <p>What the scale reports. One weigh-in is one <em>reading</em>.</p>

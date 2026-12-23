@@ -1,0 +1,37 @@
+{{define "content"}}
+<div class="page-head"><h1>Households</h1></div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{$uid := .User.ID}}
+{{with .Households}}
+{{range .Invites}}<section class="card" id="invitation-{{.ID}}">
+  <h2>Invitation to {{.Name}}</h2>
+  <p>{{if .InvitedBy}}{{.InvitedBy}} invited you{{else}}You were invited{{end}} on {{.At}} to the household <strong>{{.Name}}</strong>. It covers all its scales, now and later: owners see and can move readings taken on them, and can add readings to your account by assigning a weigh-in or importing a YourOwnWeigh backup; your name, height, age, sex and latest weight are sent to them; an owner who set up a scale could technically read that list.</p>
+  <p class="help">They see nothing else: not your other readings, estimates or DEXA scans. You can leave at any time; your readings stay yours.</p>
+  <form method="post" action="/u/{{$uid}}/households/{{.ID}}/answer" class="form-actions">
+    <button type="submit" name="action" value="decline" class="secondary">Decline</button>
+    <button type="submit" name="action" value="accept">Accept</button>
+  </form>
+</section>{{end}}
+
+<section class="card flush" id="households">
+  <div class="card-head"><h2>Your households {{help "households"}}</h2></div>
+  {{if .Households}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Household</th><th scope="col">Your role</th></tr></thead>
+    <tbody>{{range .Households}}<tr>
+      <td><a href="/u/{{$uid}}/households/{{.ID}}">{{.Name}}</a>{{if .Waiting}} <a href="/u/{{$uid}}/households/{{.ID}}#unassigned"><span class="badge">{{.Waiting}} to assign</span></a>{{end}}</td>
+      <td>{{if .Owner}}<span class="badge">Owner</span>{{else}}Member{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>You are not in a household. An owner of one can invite you by your user name or e-mail address.</p></div>{{end}}
+</section>
+
+{{if .CanCreate}}<section class="card" id="create">
+  <h2>Create a household</h2>
+  <p class="help">A household is a group of people who share scales. You become its owner.</p>
+  <form method="post" action="/u/{{$uid}}/households" class="stack">
+    <label>Name <input type="text" name="name" maxlength="64" required></label>
+    <div class="form-actions"><button type="submit">Create household</button></div>
+  </form>
+</section>{{end}}
+{{end}}
+{{end}}

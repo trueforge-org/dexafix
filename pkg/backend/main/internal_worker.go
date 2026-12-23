@@ -140,7 +140,7 @@ func matchWorkerSecret(accepted []workerSecret, presented string) (map[string]bo
 func (s *Backend) workerAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		providers, ok := matchWorkerSecret(s.workerSecrets, r.Header.Get(workerapi.HeaderWorker))
-		if !ok || mtls.ClientRole(r) == mtls.RoleWeb { // the web process's certificate does not open the workers' door
+		if !ok || !roleAllowed(r, mtls.RoleWorker) { // only a worker's certificate opens the workers' door
 			internalFail(w, http.StatusUnauthorized, apiclient.CodeUnauthorized, "worker authentication required")
 			return
 		}
@@ -235,12 +235,6 @@ func (s *Backend) workerConfig(w http.ResponseWriter, r *http.Request) {
 	internalJSON(w, http.StatusOK, s.workerConfigNow())
 }
 
-// kindProvider is the provider a kind belongs to: kinds are named "<provider>.<action>".
-func kindProvider(kind string) string {
-	p, _, _ := strings.Cut(kind, ".")
-	return p
-}
-
 // workerRowID is the id a worker's row is kept under: the id it chose, behind the providers its
 // secret opens. A worker of one provider can therefore never overwrite the row of another's.
 func workerRowID(ctx context.Context, id string) string {
@@ -261,7 +255,7 @@ func (s *Backend) knownKinds(ctx context.Context, kinds []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, k := range kinds {
-		if _, ok := s.kinds[k]; !ok || seen[k] || !allowed[kindProvider(k)] {
+		if _, ok := s.kinds[k]; !ok || seen[k] || !allowed[s.kindProvider(k)] {
 			continue
 		}
 		seen[k] = true
@@ -504,7 +498,10 @@ func (s *Backend) workerComplete(w http.ResponseWriter, r *http.Request) {
 	switch in.Outcome {
 	case models.OutcomeOK:
 		stored, err := spec.Apply(ctx, s, job, in.Result)
+		var refused refusedResult
 		switch {
+		case errors.As(err, &refused):
+			comp = models.Completion{Outcome: models.OutcomeFail, Error: refused.Error()}
 		case errors.Is(err, errStaleKeys):
 			comp = models.Completion{Outcome: models.OutcomeFail, Error: errStaleKeys.Error()}
 		case errors.Is(err, errBadResult):

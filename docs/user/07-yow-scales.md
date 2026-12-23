@@ -1,0 +1,158 @@
+# Shared scales that run YOW firmware {#yow-scales-user}
+
+A scale that runs [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. An owner of the household, or your administrator, [sets the scale up](#yow-owner-setup); to use it you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.
+
+Both pages are under your name in the header: **Households** for the members and the scales, and **Scales** for your slots, weigh-ins and notices.
+
+## Households {#households}
+
+A **household** is a group of users who share scales. It has owners and members, and a scale belongs to at most one household. You can be in more than one. A household holds at most 8 people and 8 scales.
+
+Who may create a household is up to your administrator: by default only administrators, otherwise any user, who can then own at most 3. **Create a household** on the Households page shows only when you may. You become its owner.
+
+A household's page lists its members and scales. A member sees the owners and themselves, and the label, time zone, last sync and state of each scale.
+
+## Invitations and consent {#yow-invitations}
+
+An invitation waits on your Households page until you **Accept** or **Decline** it. It is for the whole household: all its scales, now and later. If you accept:
+
+- the owners can see and move the readings taken on the household's scales;
+- the owners can write readings into your account, by giving you a weigh-in without an owner or by [importing a YourOwnWeigh backup](#yow-import);
+- your name, height, age, sex and latest weight are sent to those scales;
+- an owner who set up a scale could technically read the list of people on it.
+
+The owners see nothing else: not your other readings, estimates or DEXA scans. You can leave at any time with **Leave household**. That takes you off all its scales, and your readings stay yours. An invitation that you do not answer is removed after 30 days.
+
+## Your slot on the scale {#yow-slot}
+
+Each scale knows you by a **slot**: a short name of up to three letters or digits that it shows, and, on some models, the screens you see. You get one on every scale of the household when you join. The scale recognises you by your weight, and needs your height, birth date and sex to compute body composition, so enter your height, birth date and sex in your profile. An owner or an administrator can change your short name, screens and, on a Body+ and a Body Cardio, your body type (**Standard** or **Athlete**, the formula the scale calculates body fat with).
+
+**A scale is told about you only when it has your height, birth date, sex and weight.** It would take a missing one as zero, and a missing sex as male. A scale knows only male and female, so **intersex** is sent as male. Until then your name is not on the scale, and the household's page and the scale's page say what is missing. The weight comes from your latest reading: if you have none yet, [add one by hand](06-scans-and-readings.md#scale-page), or ask an administrator to type a weight on your slot (in the administrator's [units](01-using-the-app.md#units)). While this holds for everybody, a WBS13 or WBS05 cannot sync at all, as with no one on it. A person the scale already had from Withings stays on it, with the values captured there where yours are missing.
+
+## Weigh-ins to claim {#yow-claim}
+
+A weigh-in goes to you directly only when the scale names exactly you. Otherwise it is kept without an owner: the scale named nobody or two people, its clock was wrong, or that day already has a reading from another source. When the scale named you as a possible owner, it is listed under **Weigh-ins to claim**:
+
+- **This was me** adds it to your readings.
+- **Not me** takes it off your list.
+
+Only an owner of the household sees the weight of such a weigh-in. They are deleted after 30 days, unless your administrator set another period.
+
+## Readings moved to you {#yow-received}
+
+An owner can give you a reading that the scale assigned to the wrong person. It is listed under **Readings moved to you** for 90 days. **Not me** sends it back to the weigh-ins without an owner.
+
+The **Notices** list on your Scales page tells you about such changes, invitations and role changes. Mark them read one by one or all at once.
+
+## Household owners {#yow-scale-owners}
+
+### Members and roles {#household-roles}
+
+On the household's page, an owner can:
+
+- invite someone by user name or e-mail address. The answer is the same whether or not the account exists. Every owner is told when someone accepts. You can send at most 10 invitations a day;
+- withdraw an invitation that was not answered, by typing the same user name or e-mail address. The answer is again the same whatever was there. A person who declined cannot be invited again for 30 days;
+- remove a member;
+- make a member an owner, or take the role away;
+- rename or delete the household. Deleting it removes its scales. The readings stay with their people.
+
+Changing who is an owner, removing an owner, deleting the household and removing a scale need your password again (leave it empty if you sign in without one and signed in recently). With two-step verification on, they also ask for a code. Enter it, then make the change again.
+
+The last owner cannot leave while other members remain. Make someone else an owner first, or delete the household.
+
+### Weigh-ins without an owner {#household-weigh-ins}
+
+A weigh-in that a scale could not give to one person waits for an owner of the household. Every owner can deal with it.
+
+- The **Households** page shows how many wait in each household you own, as **3 to assign**.
+- The household's page lists them for all its scales together, newest first, with the scale, the time, the weight and why it has no owner: the scale could not tell who it was, its clock was wrong, that day already has a reading from another source, or somebody sent it back.
+- Choose a member under **Assign to** and then **Assign**. The member is told and can send it back.
+- **Delete** removes a weigh-in that nobody should keep, such as a guest's, without waiting for it to expire. The page asks first. A deleted weigh-in cannot be brought back.
+
+The list holds the weigh-ins of the last 90 days that are still kept (see [Weigh-ins to claim](#yow-claim)), 50 to a page. If a scale's weigh-ins cannot be read, the page says so and shows those of the other scales. Members who are not owners do not see this list.
+
+### Guest and child profiles {#household-profiles}
+
+A profile is a person of the household who cannot sign in, such as a child or a regular guest. An owner adds one under **Guest and child profiles** on the household's page, with a name and, for the scales, a height, birth date and sex. A birth date must give an age of at least 1 (your own account needs 5).
+
+- A profile counts among the household's 8 members and gets a slot on its scales, under the same rules as anybody: **a scale is told about it only when it has a height, birth date, sex and weight.** The weight comes from a weigh-in, so let the person step on the scale once and assign that [weigh-in](#household-weigh-ins) to them.
+- Owners assign and move weigh-ins to a profile as to a member.
+- Only the household's owners see its readings, on the profile's page, and they can delete a wrong one there. Administrators see that the profile exists, not its readings.
+- A profile has no password, passkey, e-mail address or API access. It cannot be invited, made an owner or moved to another household. It is not part of an owner's data export.
+- **Remove** deletes the profile and all its readings for good, and asks for your password again. Deleting the household does the same. So does deleting the account of the last person in the household who can sign in.
+
+### The household's scales
+
+On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for [setting one up](#yow-owner-setup).
+
+The name of a scale you own, on your Scales page, opens its page, also reached by **Slots and readings** on the household's page. There an owner can:
+
+- see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;
+- change a member's short name, screens or body type;
+- assign a weigh-in without an owner, of the last 90 days, to a member, or delete it;
+- move readings between members.
+
+An owner cannot see other readings, DEXA scans, estimates or other households.
+
+### Moving a reading to the right person {#yow-move}
+
+1. Open the scale's page.
+2. Check the readings, choose the member under **Move to**, and enter your password (leave it empty if you sign in without one and signed in recently).
+3. Choose **Move checked readings**.
+
+At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows **Moved from** and a **Move back** button, which needs the password too. With two-step verification on, moving also asks for a code; enter it and move the readings again.
+
+## Set up a scale {#yow-owner-setup}
+
+An owner can set up a scale for their household: **Add a scale** on the household's page. The page drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. [Install it as YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge). Your administrator must have turned YOW scales on.
+
+**Not tried against a real scale or YOW's bridge yet.** Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+
+The steps, in the order of the page:
+
+1. **Pair the bridge.** Enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried with YOW's bridge). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once.
+2. **Find and connect** the scale. Put it in setup mode, choose its kind, **Scan**, then **Connect**.
+3. **Check the scale.** The page shows its model, address and firmware.
+4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH`, enter your password and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done.
+5. **Server.** The address is the public address of your DexaFix server; you cannot change it. This needs your password.
+6. **Wi-Fi.** A 2.4 GHz WPA2 network. Its password goes through the server to the bridge and is not kept.
+7. **Clock.** Give the time zone.
+8. **Add the scale.** Label, time zone and your password. The scale joins this household.
+9. **Finish.** **Complete setup**, then **Disconnect**.
+
+The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, you cannot set them up: ask your administrator. An administrator is also the one to install an image of their own or one DexaFix does not know.
+
+With two-step verification on, the page asks for a code when a step needs one. Enter it, then do the step again. The other owners of the household are told when you pair a bridge, install firmware or set the server.
+
+## Import your YourOwnWeigh history {#yow-import}
+
+An owner of a household can bring over the readings of a YourOwnWeigh server. In YourOwnWeigh, export a household backup (a `.json` file). On the household's page, choose **Import its history**.
+
+1. Choose the file and **Preview**. Nothing is stored yet. The page lists each person in the file, how many weigh-ins and other measurements they have, the dates, and how many are left out.
+2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once. A [guest or child profile](#household-profiles) can be chosen too: add it first.
+3. Enter your password and choose **Import**. With two-step verification on, the page asks for a code first. Each member who got readings is told.
+
+The readings get the source `YOW scale`, with the impedance and the other values the backup holds. An import only adds: a reading or measurement that is already there is counted as already there and never changed, so importing the same file again adds nothing twice. The backup does not say which fat method the scale used, so every imported reading gets the member's [default athlete mode](03-estimates.md#athlete-mode). A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.
+
+When the backup says a person's **body type** (standard or athlete), it is set for the chosen member on the household's scales that have the choice, where the member has a slot and no body type yet. A body type chosen in DexaFix stays. The result names how many scales got it. Without a slot, or on a scale without the choice, nothing is set.
+
+Left out are readings that YourOwnWeigh gave to nobody, and those taken while the scale's clock was wrong. **Scales are not imported**, nor are their secrets or any password: [set up each scale](#yow-owner-setup) again. The file may be at most 10 MiB, with at most 25,000 readings and 100 people.
+
+A backup holds your scales' secrets. Keep it safe, or delete it when you are done. DexaFix does not keep the file.
+
+## Where your readings show up {#yow-readings}
+
+In your scale readings and measurements, with the source `YOW scale`, and in the estimates. The extra values a Body Smart records (impedance and phase) are stored but not used yet.
+
+## Privacy {#yow-privacy}
+
+Readings are encrypted like your other readings (see [Encryption and privacy](05-privacy-and-encryption.md)). The scale receives your short name, screens, height, age, sex and the weight it recognises you by. Nothing goes to Withings.
+
+## Troubleshooting {#yow-help}
+
+| Problem | What to check |
+| --- | --- |
+| The scale does not show your name | You must have accepted the household's invitation and have a slot, and your height, birth date, sex and weight must be known (see [Your slot on the scale](#yow-slot)). |
+| A weigh-in does not appear | Look under **Weigh-ins to claim**, or ask an owner to check the scale's page. |
+| The wrong person was picked | An owner moves the reading, or the person who got it uses **Not me** if it was moved or assigned to them. |
+| No body composition | Check your height, birth date and sex in your profile. |

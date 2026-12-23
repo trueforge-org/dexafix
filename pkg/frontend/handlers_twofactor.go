@@ -19,7 +19,9 @@ const ()
 
 // twoFactorView is the data of the sign-in second-step page.
 type twoFactorView struct {
-	Mode     string // "verify", "setup" or "codes"
+	Mode     string // "verify", "admin", "setup" or "codes"
+	Action   string // of the "admin" form when it is not for the Admin pages
+	Why      string // what asks for the code, with Action
 	Error    string
 	QR       template.HTML
 	Secret   string

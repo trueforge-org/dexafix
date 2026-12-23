@@ -172,7 +172,7 @@ func TestEveryCallCarriesTheSecretAndAFreshToken(t *testing.T) {
 func TestACallWithParametersThatCannotBeSignedFails(t *testing.T) {
 	s, _ := newPair(t)
 	nan := math.NaN()
-	if tok, err := s.Sign(1, ScopeRead, &EstimateParams{HeightCm: &nan}, time.Now()); err == nil || tok != "" {
+	if tok, err := s.Sign(1, ScopeRead, "", &EstimateParams{HeightCm: &nan}, time.Now()); err == nil || tok != "" {
 		t.Fatalf("Sign gave %q, %v", tok, err)
 	}
 	called := false

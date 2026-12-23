@@ -31,6 +31,7 @@ const (
 	settingAllowPrivateMail      = "server.allow_private_mail"
 	settingAuditRetention        = "audit.retention_days"
 	settingKeyReminder           = "crypto.key_reminder_days"
+	settingUnattributedDays      = "unattributed_days"
 	settingScarfPixel            = "analytics.scarf_pixel_id"
 	settingGoogleAnalytics       = "analytics.google_analytics_id"
 	settingAdSense               = "analytics.adsense_publisher"
@@ -41,31 +42,45 @@ const (
 	settingSMTPPassword          = "smtp.password" // stored encrypted like every setting
 	settingSMTPFrom              = "smtp.from"
 	settingSMTPTLS               = "smtp.tls"
+	settingYowEnabled            = "yow_enabled"
+	settingYowHost               = "yow_host"
+	settingYowBind               = "yow_bind_address"
+	settingYowOrigin             = "yow_public_origin"
+	settingYowCert               = "yow_tls_cert"
+	settingYowKey                = "yow_tls_key" // stored encrypted like every setting
+	settingHouseholdCreation     = "household_creation"
+	settingFirmwareStore         = "yow_firmware_store"
+	settingFirmwareDays          = "yow_firmware_days"
 
-	defaultAuditDays = 365
-	defaultSMTPPort  = 587
-	maxSettingDays   = 36500
+	defaultAuditDays        = 365
+	defaultUnattributedDays = 30
+	defaultSMTPPort         = 587
+	defaultFirmwareDays     = 90
+	maxSettingDays          = 36500
 )
 
 // liveSettings is the set of administrator settings the server acts on.
 type liveSettings struct {
-	baseURL               *url.URL
-	trusted               []netip.Prefix
-	proxyProtocol         bool
-	allowPrivateProviders bool          // sign-in providers may be on private network addresses
-	allowPrivateMail      bool          // the mail server may be on a private network address
-	auditRetention        time.Duration // zero keeps the audit log for good
-	keyReminder           time.Duration // zero never reminds
-	mailer                mailer.Sender // nil without an SMTP server; in production a jobMailer
-	tlsMode               string        // off, upload or selfsigned
-	tlsCert               *tls.Certificate
-	tlsInfo               *tlsutil.Info
-	http3                 bool
-	httpsPort             string // TCP port for HTTPS, and UDP port for HTTP/3
-	workers               workerSettings
-	analytics             apiclient.Analytics // the optional measuring and ad services; the frontend loads them
-	adsTxt                string              // served at /ads.txt
-	generation            int64               // the settings generation this set was read at; workers compare it
+	baseURL                *url.URL
+	trusted                []netip.Prefix
+	proxyProtocol          bool
+	allowPrivateProviders  bool          // sign-in providers may be on private network addresses
+	allowPrivateMail       bool          // the mail server may be on a private network address
+	auditRetention         time.Duration // zero keeps the audit log for good
+	keyReminder            time.Duration // zero never reminds
+	unattributedDays       int           // days a weigh-in nobody owns is kept; zero keeps them for good
+	mailer                 mailer.Sender // nil without an SMTP server; in production a jobMailer
+	tlsMode                string        // off, upload or selfsigned
+	tlsCert                *tls.Certificate
+	tlsInfo                *tlsutil.Info
+	http3                  bool
+	httpsPort              string // TCP port for HTTPS, and UDP port for HTTP/3
+	workers                workerSettings
+	analytics              apiclient.Analytics // the optional measuring and ad services; the frontend loads them
+	adsTxt                 string              // served at /ads.txt
+	generation             int64               // the settings generation this set was read at; workers compare it
+	yow                    yowSettings         // the YOW scales settings, see yow_mount.go
+	usersMayMakeHouseholds bool                // not only administrators create households
 }
 
 // smtpSettings is what the Admin page shows and saves for e-mail.
@@ -189,6 +204,9 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 		return err
 	}
 	l.keyReminder = time.Duration(days) * 24 * time.Hour
+	if l.unattributedDays, err = s.settingDays(ctx, settingUnattributedDays, defaultUnattributedDays); err != nil {
+		return err
+	}
 
 	l.tlsMode, err = s.settingValue(ctx, settingTLSMode)
 	if err != nil {
@@ -220,6 +238,14 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 		} else {
 			l.mailer = &jobMailer{s: s} // a worker sends it; the backend makes no connection
 		}
+	}
+	if l.yow, err = s.loadYowSettings(ctx); err != nil {
+		return err
+	}
+	if v, err := s.settingValue(ctx, settingHouseholdCreation); err != nil {
+		return err
+	} else {
+		l.usersMayMakeHouseholds = v == apiclient.HouseholdsByUsers
 	}
 	if l.workers, err = s.loadWorkerSettings(ctx); err != nil {
 		return err

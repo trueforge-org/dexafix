@@ -47,6 +47,18 @@ secret and reach the outside services for the api process. See
 <li>The scale readings, DEXA scans and estimates are held by the
 <a href="/docs/admin/body-service">body service</a>, which runs inside the api process unless
 you start <code>serve body</code> and give <code>serve api</code> a <code>--body-url</code>.</li>
+<li>The YOW gateway (<code>serve yow</code>, optional) is a fourth door on the same listener:
+<code>/internal/v1/yow</code>, opened by the yow secret (<code>--yow-secret-file</code> on <code>serve api</code>,
+<code>DEXAFIX_YOW_SECRET_FILE</code>) and by nothing else. The service and worker secrets get
+401 there, and the yow secret gets 401 everywhere else. The yow secret must differ
+from the service, worker and body secrets, or <code>serve api</code> refuses to start; the
+gateway's door has a load budget of its own, so a flood of scale requests cannot
+starve the pages or the workers. Without the flag the door stays shut. The
+gateway has no database and no key. In the Compose file it is the <code>yow</code> service
+(profile <code>yow</code>), on the networks <code>yow-public</code> (publishes ports 80 and 443) and
+<code>yowlink</code> (internal, shared with <code>api</code> only): it is never on <code>link</code>,
+<code>workerlink</code>, <code>public</code>, <code>data</code>, <code>bodylink</code>, <code>state</code> or <code>egress</code>. Start it with
+<code>docker compose --profile yow up -d</code>. See <a href="#the-yow-gateway">The YOW gateway</a>.</li>
 <li>The HTTPS and HTTP/3 listeners belong to web. See
 <a href="#tls-and-http3">TLS and HTTP/3</a>.</li>
 </ul>
@@ -170,7 +182,7 @@ user:</p>
 <td>You, once: <code>mkdir -m 700 secrets &amp;&amp; sudo chown 568:568 secrets</code>. A folder that Docker makes by itself belongs to root.</td>
 </tr>
 <tr>
-<td>The volumes <code>secrets-api</code>, <code>-web</code>, <code>-worker</code>, <code>-body</code>, <code>-db</code>, <code>-dbsetup</code>, <code>-valkey</code></td>
+<td>The volumes <code>secrets-api</code>, <code>-web</code>, <code>-worker</code>, <code>-body</code>, <code>-yow</code>, <code>-db</code>, <code>-dbsetup</code>, <code>-valkey</code></td>
 <td>Owned by <code>568:568</code></td>
 <td>The image: a new volume copies the owner of its mount point. A volume that an earlier version made may belong to root.</td>
 </tr>
@@ -214,12 +226,12 @@ it, and run the other containers as it), but then the same rule holds.</p>
 </tr>
 <tr>
 <td>Volume <code>secrets-api</code></td>
-<td>The api's connection string and encryption key, the service, worker and body secrets, the body token signing key, the Valkey URL, the api's certificates</td>
+<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates</td>
 <td>The secrets and the key are kept; the certificates are new at every run</td>
 </tr>
 <tr>
-<td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-body</code></td>
-<td>Only what that container needs: its shared secret and its certificates (the body service also gets its connection string and encryption key, and the public half of the signing key)</td>
+<td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-worker-yow-capture</code>, <code>secrets-worker-yow-firmware</code>, <code>secrets-body</code>, <code>secrets-yow</code></td>
+<td>Only what that container needs: its shared secret and its certificates (<code>secrets-yow</code>: the yow secret, its client certificate and the CA of the api's certificate; the body service also gets its connection string and encryption key, and the public half of the signing key)</td>
 <td>As above</td>
 </tr>
 <tr>
@@ -244,7 +256,12 @@ process's certificate does not open the workers' door and a worker's does not op
 the web process's, and the service or worker secret proves the role as well.
 Certificates made without a role (<code>secrets mtls</code>, or an older set) open either door. The link to
 the body service has a CA of its own, so a certificate of one link opens nothing
-of the other.</p>
+of the other. The YOW gateway's client certificate (role <code>yow</code>) also comes from a CA
+of its own; the api trusts it through <code>mtls_client_ca</code>, the web link's CA and the
+gateway link's CA in one file. Every door of the api matches the role exactly: a
+certificate with another role is refused (401) even with the right secret. The
+gateway checks the api's certificate against the web link's CA, which signed it.
+With <code>dexafix secrets mtls --link yow</code> you make that certificate by hand.</p>
 <p>The database image is <code>ghcr.io/trueforge-org/postgresql</code> (ContainerForge). It
 runs as uid 568 and keeps its data in <code>/config/18</code>, and so do the other images
 of this stack: DexaFix runs as uid 568 too and keeps its data in <code>/config</code>. The
@@ -263,6 +280,14 @@ environment only, so the Compose file exports it from the secret file in a small
 passwords are set again (a database that an earlier version let <code>dexafix</code> own goes to
 <code>dexafix_owner</code>, which is all an upgrade needs: run <code>docker compose up -d</code> again), so a failed start is mended by the next <code>up</code>, and a
 password you changed in <code>./secrets</code> takes effect there too.</p>
+<h3 id="upgrading-to-separate-networks-for-web-and-the-workers">Upgrading to separate networks for web and the workers</h3>
+<p>The workers moved from the network <code>link</code> to <code>workerlink</code>, so they and web share
+none, and <code>yow-public</code> got new options. <code>docker compose up -d</code> (with
+<code>--profile yow</code> if you use it) makes the new networks and containers; there is
+nothing else to do with a current Docker Compose. If <code>docker network inspect dexafix_yow-public</code> still shows no <code>enable_ip_masquerade</code> option afterwards, your
+Compose version kept the old network: run <code>docker compose --profile yow down</code>
+(volumes and data stay) and <code>up -d</code> again. A copy of the Compose file of your own
+needs the same changes.</p>
 <h3 id="upgrading-from-a-version-without-the-oidc-and-mail-workers">Upgrading from a version without the oidc and mail workers</h3>
 <p>Earlier versions made the connections to the sign-in providers and the SMTP
 server from the api process. Now the <code>oidc</code> and <code>mail</code> workers do. With the
@@ -327,7 +352,7 @@ household or a small team:</p>
 <td>Pages and static files</td>
 </tr>
 <tr>
-<td><code>worker-withings</code>, <code>worker-strengthlevel</code>, <code>worker-oidc</code>, <code>worker-mail</code></td>
+<td><code>worker-withings</code>, <code>worker-strengthlevel</code>, <code>worker-oidc</code>, <code>worker-mail</code>, <code>worker-yow-capture</code>, <code>worker-yow-firmware</code></td>
 <td>256 MB</td>
 <td>0.5</td>
 <td>128</td>
@@ -339,6 +364,13 @@ household or a small team:</p>
 <td>2</td>
 <td>512</td>
 <td>PostgreSQL, with up to 20 connections each from <code>api</code> and <code>body</code></td>
+</tr>
+<tr>
+<td><code>yow</code> (profile <code>yow</code>)</td>
+<td>256 MB</td>
+<td>1</td>
+<td>256</td>
+<td>The YOW gateway: parsing scale requests, no database</td>
 </tr>
 <tr>
 <td><code>valkey</code></td>
@@ -375,6 +407,73 @@ using too much memory shows <code>OOMKilled: true</code> in <code>docker inspect
 limit then. Check the PostgreSQL side too: each of <code>api</code> and <code>body</code> opens up to
 20 connections, so the server's <code>max_connections</code> (100 by default) must cover
 every <code>api</code> and <code>body</code> container you run, plus some for yourself.</p>
+<h2 id="the-yow-gateway">The YOW gateway</h2>
+<p><code>dexafix serve yow</code> is the process that faces YOW scales. It has no database and no
+key, and it decides nothing: it parses each scale request, keeps it within hard
+limits, passes it to the api process on <code>/internal/v1/yow</code> with the yow secret, and
+writes the api's answer back with the exact framing the scales expect. Flags (see
+<a href="/docs/admin/configuration">Configuration</a>): <code>--backend-url</code>, <code>--yow-secret-file</code>, the
+mutual TLS client files <code>--backend-ca-file</code>, <code>--backend-client-cert-file</code>,
+<code>--backend-client-key-file</code> and <code>--backend-server-name</code>, <code>--health-listen</code>,
+<code>--yow-listen</code> (plain HTTP) and <code>--yow-tls-listen</code> (HTTPS). The single-process
+<code>dexafix serve</code> takes the two listen flags too and runs the gateway inside the
+process.</p>
+<pre><code class="language-bash">dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/yow_secret \
+  --backend-ca-file mtls_ca --backend-client-cert-file mtls_cert --backend-client-key-file mtls_key \
+  --yow-listen :8090 --yow-tls-listen :8443 --health-listen 127.0.0.1:8083
+</code></pre>
+<ul>
+<li><strong>Settings.</strong> Whether YOW is on, the YOW host and the YOW certificate are Admin
+settings. The gateway pulls them from the api process when it starts and every 30
+seconds, and applies them without a restart (a new certificate is used by the next
+handshake). Until the first pull it answers 503; with YOW off it answers 404 to
+everything. A setting that does not parse (a broken certificate) is ignored and the
+one in force stays.</li>
+<li><strong>What it serves.</strong> Only <code>POST</code> to <code>/once</code>, <code>/session</code>, <code>/measure</code>,
+<code>/v2/{screen,summary,weather,event,measure,feature}</code> and <code>/cgi-bin/{once,session,measure}</code>.
+Everything else gets a plain-text 404 (<code>Not Found</code>); a <code>Host</code> that is not the YOW
+host (when one is set) gets 403 (<code>Unrecognized Host header</code>); a body over 128 KiB
+gets 413 (<code>Request too large</code>). HTTP is never redirected to HTTPS.</li>
+<li><strong>Protocol.</strong> HTTP/1.1 only (no HTTP/2, no HTTP/3, no <code>Server</code> header). The HTTPS
+listener speaks TLS 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20-Poly1305,
+curve P-256 only, no session tickets, no renegotiation and the ALPN <code>http/1.1</code>
+only; check it with <code>dexafix tls-check</code>. Chunked request bodies, repeated headers
+and trailers are accepted. Replies are written byte for byte as YOW's capture
+tools write them (<code>Date</code>, <code>Content-Type</code>, <code>Content-Length</code>, <code>Cache-Control</code>,
+<code>Connection</code>), with <code>Connection: close</code> for the classic models.</li>
+<li><strong>Limits.</strong> 10 seconds for the request head, 60 seconds for a whole request, 256
+connections in all and 8 per address (an IPv6 address counts by its /64; a trusted
+proxy, which carries every scale, is not held to the 8), and 30
+requests a second per address (a burst of 60; the rest get 429). The trusted proxy
+and PROXY protocol settings of the Admin page apply to the gateway too.</li>
+<li><strong>Not covered.</strong> Real scales were not tested against this gateway.</li>
+</ul>
+<h3 id="the-yow-gateways-network">The YOW gateway's network</h3>
+<p>The gateway answers scales and bridges and calls the api process, nothing else.
+The Compose file puts it on two networks of its own: <code>yowlink</code> (internal, with
+<code>api</code> only) and <code>yow-public</code>, which publishes its two ports. A network that
+publishes ports cannot be <code>internal</code>, so Compose alone cannot take away its way
+out. The file does two things: nothing leaving <code>yow-public</code> is masqueraded
+(<code>enable_ip_masquerade</code>), and the gateway resolves no outside names
+(<code>dns: [127.0.0.1]</code>). On a Linux host, connections to the internet then get no
+answer. Packets can still be sent, and the services of the Docker host itself
+(its SSH server, for example) can still be reached. Two firewall rules close
+both. The bridge is called <code>dexafix-yow</code> (<code>DEXAFIX_YOW_BRIDGE</code> in <code>.env</code> to
+change it, for a second deployment on one host):</p>
+<pre><code class="language-bash">sudo iptables -I DOCKER-USER -i dexafix-yow -m conntrack --ctstate NEW -j DROP
+sudo iptables -I INPUT -i dexafix-yow -m conntrack --ctstate NEW -j DROP
+</code></pre>
+<p>They drop only connections the gateway starts through that bridge: scales and
+bridges still connect to it, and it still reaches the api process on <code>yowlink</code>.
+<code>iptables</code> rules do not survive a reboot by themselves; save them with your
+distribution's tool (<code>iptables-persistent</code> and the like). <code>DOCKER-USER</code> exists
+with Docker's <code>iptables</code> firewall backend. This was tested with Docker Engine
+29.10 on Linux, with IPv4 only.</p>
+<p><strong>Docker Desktop (macOS, Windows) does not isolate these containers.</strong> It ignores
+the masquerade setting, so the gateway can connect to any address on the
+internet, and a container can reach the web container's published port from
+another network, also when that port is published on <code>127.0.0.1</code> only. So can
+the workers. Use a Linux host where this matters.</p>
 <h2 id="status-and-health-checks">Status and health checks</h2>
 <p><strong>The status page.</strong> <code>/status</code> on the web process shows the health of each part:
 the web process itself, the api process, the database, the body service and the
@@ -416,18 +515,21 @@ Admin page): the workers by name, version and last request, and the reason a
 part is down. It needs the same sign-in and second step as the rest of the Admin
 pages.</p>
 <p><strong>Health checks for containers.</strong> The images are <code>scratch</code>: no shell, no curl.
-Three processes have an optional listener that answers <code>/healthz</code> and <code>/readyz</code>
+Four processes have an optional listener that answers <code>/healthz</code> and <code>/readyz</code>
 only:</p>
 <pre><code class="language-bash">dexafix serve api --health-listen 127.0.0.1:8083 ...
 dexafix serve body --health-listen 127.0.0.1:8083 ...
 dexafix serve worker --health-listen 127.0.0.1:8083 ...
+dexafix serve yow --health-listen 127.0.0.1:8083 ...
 </code></pre>
 <ul>
 <li><code>/healthz</code> answers <code>ok</code> while the process runs.</li>
 <li><code>/readyz</code> answers <code>ok</code> when it can do its work, and 503 <code>not ready</code> otherwise.
 For the api process and the body service that means the database answers. A
 worker is ready once it has registered and has heard from the api process in
-the last 90 seconds. The reason is only in the log, at the debug level.</li>
+the last 90 seconds. The YOW gateway is ready once it has pulled its settings
+from the api process in the last two minutes. The reason is only in the log, at
+the debug level.</li>
 </ul>
 <p>The listener needs no secret or certificate, which is why it is a separate one,
 and it answers nothing else. Bind it to the loopback address. The web process

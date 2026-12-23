@@ -16,6 +16,14 @@ type faultData struct {
 	runningJob  string
 	queuedJob   string
 	at          time.Time
+	device      int64 // a shared device of no household
+	other       int64 // a third user, who is invited to nothing yet
+	ref         int64 // a pointer to a reading that waits for an owner (user is a candidate)
+	relay       int64 // a relay message of the channel "ch", direction "up"
+	notice      int64
+	move        int64
+	household   int64 // a household that admin owns and user is a member of
+	ownHome     int64 // a household, with a device, where user is the only member
 }
 
 func seedFaultData(t *testing.T, s *Store) faultData {
@@ -62,6 +70,33 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	must(err)
 
 	fx := faultData{admin: admin.ID, user: user.ID, at: at}
+	other, err := s.CreateUser(ctx, "other")
+	must(err)
+	fx.other = other.ID
+	dev, err := s.CreateSharedDevice(ctx, models.SharedDevice{Kind: "scale", Label: "Bathroom", Enabled: true})
+	must(err)
+	fx.device = dev.ID
+	fx.ref = 7
+	must(s.AddUnattributedRef(ctx, models.UnattributedRef{ID: fx.ref, DeviceID: dev.ID, MeasuredAt: at, Candidates: []int64{user.ID}}))
+	fx.relay, err = s.AppendRelayMessage(ctx, "ch", "up", "hello")
+	must(err)
+	notice, err := s.AddDeviceNotice(ctx, models.DeviceNotice{UserID: user.ID, DeviceID: dev.ID, Kind: "move", Text: "moved"})
+	must(err)
+	fx.notice = notice.ID
+	move, err := s.RecordDeviceMove(ctx, models.DeviceMove{DeviceID: dev.ID, ReadingID: 3, FromUser: admin.ID, ToUser: user.ID, ByUser: admin.ID})
+	must(err)
+	fx.move = move.ID
+	home, err := s.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: admin.ID}, admin.ID)
+	must(err)
+	fx.household = home.ID
+	must(s.InviteHouseholdMember(ctx, admin.ID, models.HouseholdMember{HouseholdID: home.ID, UserID: user.ID, State: models.HouseholdMemberActive, InvitedBy: &admin.ID}))
+	own, err := s.CreateHousehold(ctx, models.Household{Name: "Own", CreatedBy: user.ID}, user.ID)
+	must(err)
+	fx.ownHome = own.ID
+	_, err = s.CreateSharedDevice(ctx, models.SharedDevice{Kind: "scale", HouseholdID: own.ID})
+	must(err)
+	_, err = s.AddDeviceNotice(ctx, models.DeviceNotice{UserID: user.ID, HouseholdID: home.ID, Kind: "invite", Text: "invited"})
+	must(err)
 	running := enqueue(t, s, ctx, user.ID, testKind, false, "running")
 	j, ok := lease(t, s, ctx, time.Now().Add(time.Second), "w", testKind)
 	if !ok || j.PublicID != running.PublicID {
@@ -78,6 +113,12 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	must(err)
 	fx.queuedJob = enqueue(t, s, ctx, user.ID, testKind, false, "queued").PublicID
 	return fx
+}
+
+// faultKid adds a profile to the household of the user alone.
+func faultKid(ctx context.Context, s *Store, f faultData) (int64, error) {
+	kid, err := s.CreateProfile(ctx, f.user, store.Profile{HouseholdID: f.ownHome, Name: "Kid", Sex: "male", Timezone: "UTC"})
+	return kid.ID, err
 }
 
 type faultOp struct {
@@ -101,7 +142,7 @@ func e1(results ...any) error {
 }
 
 func faultOps() []faultOp {
-	return []faultOp{
+	return append(deviceFaultOps(), []faultOp{
 		{"CreateUser", func(c context.Context, s *Store, f faultData) error { return e1(s.CreateUser(c, "new")) }},
 		{"CreateUserWithIdentity", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.CreateUserWithIdentity(c, "new", "new@example.com", models.Identity{Provider: models.ProviderLocal, Subject: "new", Secret: "h"}))
@@ -110,6 +151,30 @@ func faultOps() []faultOp {
 			sequentialUserIDs.Store(false)
 			defer sequentialUserIDs.Store(true)
 			return e1(s.CreateUser(c, "new"))
+		}},
+		{"CreateProfile", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.CreateProfile(c, f.user, store.Profile{HouseholdID: f.ownHome, Name: "Guest", Timezone: "UTC"}))
+		}},
+		{"UpdateProfile", func(c context.Context, s *Store, f faultData) error {
+			kid, err := faultKid(c, s, f)
+			if err != nil {
+				return err
+			}
+			return s.UpdateProfile(c, f.user, kid, store.Profile{HouseholdID: f.ownHome, Name: "Guest"})
+		}},
+		{"DeleteProfile", func(c context.Context, s *Store, f faultData) error {
+			kid, err := faultKid(c, s, f)
+			if err != nil {
+				return err
+			}
+			return s.DeleteProfile(c, f.user, f.ownHome, kid)
+		}},
+		{"ListProfiles", func(c context.Context, s *Store, f faultData) error { return e1(s.ListProfiles(c, f.ownHome)) }},
+		{"DeleteHousehold with a profile", func(c context.Context, s *Store, f faultData) error {
+			if _, err := faultKid(c, s, f); err != nil {
+				return err
+			}
+			return s.DeleteHousehold(c, f.ownHome)
 		}},
 		{"ListUsers", func(c context.Context, s *Store, f faultData) error { return e1(s.ListUsers(c)) }},
 		{"HasUsers", func(c context.Context, s *Store, f faultData) error { return e1(s.HasUsers(c)) }},
@@ -163,6 +228,9 @@ func faultOps() []faultOp {
 		}},
 		{"UpdateUserUncertaintyDisplay", func(c context.Context, s *Store, f faultData) error {
 			return s.UpdateUserUncertaintyDisplay(c, f.user, false, true)
+		}},
+		{"UpdateUserUnits", func(c context.Context, s *Store, f faultData) error {
+			return s.UpdateUserUnits(c, f.user, "st", "ft")
 		}},
 		{"GetIntegration", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.GetIntegration(c, f.user, "withings"))
@@ -390,7 +458,7 @@ func faultOps() []faultOp {
 		{"HasPending", func(c context.Context, s *Store, f faultData) error { return e1(s.HasPending(c)) }},
 		{"MigrationStatus", func(c context.Context, s *Store, f faultData) error { return e1(s.MigrationStatus(c)) }},
 		{"HasEncryptedValues", func(c context.Context, s *Store, f faultData) error { return e1(s.HasEncryptedValues(c)) }},
-	}
+	}...)
 }
 
 // Whatever the database refuses, a store method has to say so: swallowing the error would show an

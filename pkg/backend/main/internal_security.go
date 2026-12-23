@@ -63,8 +63,9 @@ func profileInvalid(err error) string {
 const birthDateInvalid = "Birth date must be a real date (YYYY-MM-DD), not in the future and at most 120 years ago."
 
 // parseBirthDate reads a birth date as typed. Empty means none (nil). It reports false for anything
-// that is not a date, is in the future or gives an age outside minAgeYears to maxAgeYears.
-func parseBirthDate(raw string, now time.Time) (*time.Time, bool) {
+// that is not a date, is in the future or gives an age outside minAge (minAgeYears for an account,
+// minProfileAge for a profile) to maxAgeYears.
+func parseBirthDate(raw string, minAge int, now time.Time) (*time.Time, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, true
@@ -74,7 +75,7 @@ func parseBirthDate(raw string, now time.Time) (*time.Time, bool) {
 	if err != nil || t.After(now) {
 		return nil, false
 	}
-	if t.AddDate(minAgeYears, 0, 0).After(now) || t.AddDate(maxAgeYears, 0, 0).Before(now) {
+	if t.AddDate(minAge, 0, 0).After(now) || t.AddDate(maxAgeYears, 0, 0).Before(now) {
 		return nil, false
 	}
 	return &t, true
@@ -116,12 +117,14 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 	if raw := strings.TrimSpace(in.HeightCm); raw != "" {
 		v, err := strconv.ParseFloat(strings.ReplaceAll(raw, ",", "."), 64)
 		if err != nil || !(v >= minHeightCm && v <= maxHeightCm) { // written so that NaN fails too
-			invalid("Height must be between 50 and 280 cm.")
+			internalJSON(w, http.StatusUnprocessableEntity, apiclient.Error{Status: http.StatusUnprocessableEntity, Code: apiclient.CodeInvalid,
+				Message: "Height must be between 50 and 280 cm.", MessageID: apiclient.MessageHeightRange,
+				Args: []string{strconv.Itoa(minHeightCm), strconv.Itoa(maxHeightCm)}})
 			return
 		}
 		height = &v
 	}
-	birth, ok := parseBirthDate(in.BirthDate, time.Now().UTC())
+	birth, ok := parseBirthDate(in.BirthDate, minAgeYears, time.Now().UTC())
 	if !ok {
 		invalid(birthDateInvalid)
 		return

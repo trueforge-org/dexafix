@@ -280,7 +280,7 @@ func withAdminProof(r *http.Request) *http.Request {
 func (s *Backend) markAdminVerified(w http.ResponseWriter, r *http.Request, userID int64, token string) {
 	sealed, _ := must.Value2(s.sealValue(sealAdminStep, adminStepUp{UID: userID, S: adminSessionBinding(token)}, adminStepUpTTL)) // cannot fail: a plain struct
 	http.SetCookie(w, &http.Cookie{
-		Name: adminCookie, Value: sealed, Path: "/admin", MaxAge: int(adminStepUpTTL.Seconds()),
+		Name: adminCookie, Value: sealed, Path: "/", MaxAge: int(adminStepUpTTL.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isSecure(r),
 	})
 }
@@ -299,8 +299,9 @@ func (s *Backend) adminVerified(r *http.Request, userID int64) bool {
 	return ok && st.UID == userID && subtle.ConstantTimeCompare([]byte(st.S), []byte(adminSessionBinding(sc.Value))) == 1
 }
 
-// needsAdminStepUp reports whether the administrator has to enter a code before the Admin pages.
-func (s *Backend) needsAdminStepUp(r *http.Request, u models.User) (bool, error) {
+// needsSecondFactor reports whether the person has to enter a code before the Admin pages or a risky
+// change of a household. Someone without two-step verification never has to.
+func (s *Backend) needsSecondFactor(r *http.Request, u models.User) (bool, error) {
 	has, err := s.hasTwoFactor(r.Context(), u.ID)
 	if err != nil || !has {
 		return false, err
@@ -318,6 +319,8 @@ func (s *Backend) internalTwoFactorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/recovery", s.internalUser(s.internalTwoFactorRecovery))
 	mux.HandleFunc("GET "+apiclient.Prefix+"/admin/step-up", s.internalAdminBasic(s.internalAdminStepUp))
 	mux.HandleFunc("POST "+apiclient.Prefix+"/admin/step-up", s.internalAdminBasic(s.internalAdminVerify))
+	mux.HandleFunc("GET "+apiclient.Prefix+"/users/{id}/step-up", s.internalUser(s.internalAdminStepUp))
+	mux.HandleFunc("POST "+apiclient.Prefix+"/users/{id}/step-up", s.internalUser(s.internalStepUpVerify))
 }
 
 // internalAdminBasic allows only administrators, without the step-up proof: for the endpoints that
@@ -345,7 +348,7 @@ func (s *Backend) internalAdminBasic(h func(http.ResponseWriter, *http.Request, 
 // a convenience; this is the one that counts.
 func (s *Backend) internalAdmin(h func(http.ResponseWriter, *http.Request, models.User)) http.HandlerFunc {
 	return s.internalAdminBasic(func(w http.ResponseWriter, r *http.Request, u models.User) {
-		need, err := s.needsAdminStepUp(r, u)
+		need, err := s.needsSecondFactor(r, u)
 		if err != nil {
 			internalError(w, err)
 			return
@@ -359,7 +362,7 @@ func (s *Backend) internalAdmin(h func(http.ResponseWriter, *http.Request, model
 }
 
 func (s *Backend) internalAdminStepUp(w http.ResponseWriter, r *http.Request, u models.User) {
-	need, err := s.needsAdminStepUp(r, u)
+	need, err := s.needsSecondFactor(r, u)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -368,6 +371,16 @@ func (s *Backend) internalAdminStepUp(w http.ResponseWriter, r *http.Request, u 
 }
 
 func (s *Backend) internalAdminVerify(w http.ResponseWriter, r *http.Request, u models.User) {
+	s.verifyStepUp(w, r, u, "/admin")
+}
+
+// internalStepUpVerify is internalAdminVerify for anyone, before a risky change of a household.
+func (s *Backend) internalStepUpVerify(w http.ResponseWriter, r *http.Request, u models.User) {
+	s.verifyStepUp(w, r, u, "/u/"+strconv.FormatInt(u.ID, 10)+"/households")
+}
+
+// verifyStepUp checks a code and gives the session the proof that one was entered.
+func (s *Backend) verifyStepUp(w http.ResponseWriter, r *http.Request, u models.User, to string) {
 	var in struct{ Code string }
 	if !internalDecode(w, r, &in) {
 		return
@@ -393,7 +406,7 @@ func (s *Backend) internalAdminVerify(w http.ResponseWriter, r *http.Request, u 
 		s.markAdminVerified(w, r, u.ID, sc.Value)
 	}
 	s.audit(r, u.ID, auditAdminVerified, "")
-	secondStepRedirect(w, "/admin")
+	secondStepRedirect(w, to)
 }
 
 // ---- settings ----

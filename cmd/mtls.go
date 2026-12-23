@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -102,6 +103,11 @@ Files written:
 
 Use --name for each host name or address the web process reaches the api process by.
 
+With --link yow it makes the client certificate of the YOW gateway (role yow) with a CA of its own:
+  yow-ca.pem      the CA: add it to the api process's client CAs
+  yow.pem, yow.key  the gateway's client certificate and key
+The api process's own certificate is the one of the web link.
+
 With --link body it makes the set for the link between the api process and the body service instead,
 with a CA of its own (a certificate of one link opens nothing of the other). There the body service
 is the server and the api process the client:
@@ -122,8 +128,8 @@ dexafix secrets mtls --link body --dir ./mtls-body --name body
 		if link == "" {
 			link = "web"
 		}
-		if link != "web" && link != "body" {
-			return fmt.Errorf("--link %q: use web (between the web and api processes) or body (between the api process and the body service)", link)
+		if link != "web" && link != "body" && link != "yow" {
+			return fmt.Errorf("--link %q: use web (between the web and api processes), body (between the api process and the body service) or yow (between the YOW gateway and the api process)", link)
 		}
 		if len(names) == 0 {
 			if link == "body" {
@@ -138,7 +144,15 @@ dexafix secrets mtls --link body --dir ./mtls-body --name body
 		}
 		var files []outFile
 		var summary string
-		if link == "body" {
+		if link == "yow" {
+			b = must.Value(mtls.GenerateRoles(names, "DexaFix api", 2*365*24*time.Hour)) // cannot fail: the validity is fixed
+			files = []outFile{
+				{"yow-ca.pem", b.CA, 0o644},
+				{"yow.pem", b.Roles[mtls.RoleYow].Cert, 0o644}, {"yow.key", b.Roles[mtls.RoleYow].Key, 0o600},
+			}
+			summary = `api process:  add yow-ca.pem to the file of --internal-tls-client-ca-file (after the CA of the web link: cat ca.pem yow-ca.pem > clients.pem)
+YOW gateway:  --backend-url https://` + names[0] + `:8081 --backend-ca-file ca.pem (the CA of the web link, which signed the api's certificate) --backend-client-cert-file yow.pem --backend-client-key-file yow.key`
+		} else if link == "body" {
 			b = must.Value(mtls.GenerateFor(names, "DexaFix body", "DexaFix api")) // cannot fail: the validity is fixed
 			files = []outFile{
 				{"ca.pem", b.CA, 0o644},
@@ -179,6 +193,6 @@ web process:  --backend-url https://` + names[0] + `:8081 --backend-ca-file ca.p
 func init() {
 	secretsMTLSCmd.Flags().String("dir", "mtls", "directory to write the files to")
 	secretsMTLSCmd.Flags().StringSlice("name", nil, "host name or address the web process reaches the api process by, or with --link body the api process reaches the body service by (repeatable)")
-	secretsMTLSCmd.Flags().String("link", "web", "which link the set is for: web (web and api processes) or body (api process and body service)")
+	secretsMTLSCmd.Flags().String("link", "web", "which link the set is for: web (web and api processes), body (api process and body service) or yow (YOW gateway and api process)")
 	secretsCmd.AddCommand(secretsMTLSCmd)
 }

@@ -52,6 +52,11 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/withings", s.internalAdmin(s.internalAdminSaveWithings))
 	mux.HandleFunc("POST "+p+"/server", s.internalAdmin(s.internalAdminSaveServer))
 	mux.HandleFunc("POST "+p+"/smtp", s.internalAdmin(s.internalAdminSaveSMTP))
+	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.internalAdminSaveYow))
+	mux.HandleFunc("POST "+p+"/yow/firmware/settings", s.internalAdmin(s.internalAdminSaveFirmware))
+	if s.yow != nil {
+		s.yowAdminRoutes(mux)
+	}
 	mux.HandleFunc("POST "+p+"/smtp/test", s.internalAdmin(s.internalAdminTestSMTP))
 	mux.HandleFunc("POST "+p+"/tls", s.internalAdmin(s.internalAdminSaveTLS))
 }
@@ -74,6 +79,9 @@ func (s *Backend) internalTarget(w http.ResponseWriter, r *http.Request) (models
 		return models.User{}, false
 	}
 	t, err := s.store.GetUser(r.Context(), id)
+	if err == nil && t.IsProfile() { // not an account: the Admin page does not have it
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		internalError(w, err)
 		return models.User{}, false
@@ -155,6 +163,8 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		return
 	}
 	view.ResetByEmail = s.selfServiceReset(ctx)
+	view.YOW = s.yowView()
+	view.HouseholdCreation = s.householdCreation()
 	if view.TLS, err = s.tlsViewFor(r); err != nil {
 		internalError(w, err)
 		return
@@ -279,6 +289,9 @@ func (s *Backend) internalAdminSetRole(w http.ResponseWriter, r *http.Request, _
 	case err != nil:
 		internalError(w, err)
 	default:
+		if role != models.RoleAdmin {
+			s.yowDropBridge(r.Context(), t.ID)
+		}
 		s.audit(r, t.ID, auditRoleChanged, role)
 		adminMsg(w, t.Username+" is now "+role+".")
 	}
@@ -450,6 +463,12 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 		adminMsg(w, "You cannot delete your own account.")
 		return
 	}
+	// The last account of a household takes its profiles with it.
+	profiles, err := s.store.ListProfiles(r.Context(), 0)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	switch err := s.store.DeleteUser(r.Context(), t.ID); {
 	case errors.Is(err, store.ErrLastAdmin):
 		adminMsg(w, "There must be at least one administrator.")
@@ -462,6 +481,9 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 			log.Warn().Err(err).Int64("user", t.ID).Msg("could not end the sessions of a deleted user")
 		}
 		s.deleteBodyData(r.Context(), t.ID)
+		s.yowRemoveUser(r.Context(), t.ID)
+		s.forgetGoneProfiles(r.Context(), profiles)
+		s.yowRevokeUserBridge(r.Context(), t.ID)
 		s.audit(r, 0, auditUserDeleted, "user_id="+strconv.FormatInt(t.ID, 10))
 		adminMsg(w, t.Username+" and their data were deleted.")
 	}
@@ -813,6 +835,7 @@ func (s *Backend) serverSettingsFor(ctx context.Context) (apiclient.ServerSettin
 	v.AllowPrivateProviders = get(settingAllowPrivateProviders) == valueEnabled
 	v.AllowPrivateMail = get(settingAllowPrivateMail) == valueEnabled
 	v.AuditDays, v.KeyReminderDays = get(settingAuditRetention), get(settingKeyReminder)
+	v.UnattributedDays = get(settingUnattributedDays)
 	return v, err
 }
 
@@ -882,6 +905,11 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 		adminMsg(w, "The key reminder is a number of days from 0 to 36500 (0 never reminds).")
 		return
 	}
+	unattributed, ok := parseDays(in.UnattributedDays)
+	if !ok {
+		adminMsg(w, "Keeping unassigned weigh-ins is a number of days from 0 to 36500 (0 keeps them for good).")
+		return
+	}
 	baseText := ""
 	if base != nil {
 		baseText = base.Scheme + "://" + base.Host
@@ -898,7 +926,7 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 	}
 	for _, p := range []struct{ name, value string }{
 		{settingBaseURL, baseText}, {settingTrustedProxies, proxiesText}, {settingProxyProtocol, proxyValue}, {settingAllowPrivateProviders, onOff(in.AllowPrivateProviders)}, {settingAllowPrivateMail, onOff(in.AllowPrivateMail)},
-		{settingAuditRetention, audit}, {settingKeyReminder, reminder},
+		{settingAuditRetention, audit}, {settingKeyReminder, reminder}, {settingUnattributedDays, unattributed},
 	} {
 		if err := s.putOrClear(ctx, p.name, p.value); err != nil {
 			internalError(w, err)

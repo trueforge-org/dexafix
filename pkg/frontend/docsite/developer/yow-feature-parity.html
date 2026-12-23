@@ -1,0 +1,782 @@
+<h1 id="feature-parity-dexafix-and-yourownweigh">Feature parity: DexaFix and YourOwnWeigh</h1>
+<p>Dated 2026-12-23. The tables compare DexaFix on branch <code>feat/yow</code> (at commit <code>54033ee</code>) with
+<a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) at commit
+<code>d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5</code>, the commit DexaFix is pinned to. What YOW has added since is
+in <a href="#upstream-review-of-2026-12-23">Upstream review of 2026-12-23</a>.</p>
+<blockquote>
+<p><strong>Nothing here has been tried with a real scale or Bluetooth hardware.</strong> YOW's real Python bridge and
+scale check run against DexaFix only in the CI job <code>yow</code> (<code>tools/yowcheck</code>), with a simulated scale.
+&quot;Done&quot; means &quot;implemented here&quot;, not &quot;proven compatible&quot;.</p>
+</blockquote>
+<p>Only committed code on this branch counts.</p>
+<h2 id="how-to-read-the-tables">How to read the tables</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Done</td>
+<td>Implemented on this branch (see the note above)</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>Something is missing</td>
+</tr>
+<tr>
+<td>Planned</td>
+<td>In the <a href="/docs/developer/yow-design">design</a>, section given</td>
+</tr>
+<tr>
+<td>Not planned</td>
+<td>Left out, with the reason</td>
+</tr>
+<tr>
+<td>DexaFix only</td>
+<td>YOW has no such thing</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>On <code>main</code> or only on this branch?</strong> Everything about YOW scales (scale protocol, gateway, bridge, setup
+wizard, scale pages, <code>yow-capture</code> worker) is only on <code>feat/yow</code>. <code>main</code> (<code>f271144</code>) has just the design
+document. The DexaFix-only features below are on <code>main</code>, unless the row says &quot;branch&quot;.</p>
+<h2 id="supported-models">Supported models</h2>
+<p>The firmware and the bridge are YOW's. DexaFix implements the server side for the same seven models.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>YOW firmware</th>
+<th>DexaFix server side</th>
+<th>Status</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13 Body Smart</td>
+<td>v103</td>
+<td>Login, roster, readings, impedance</td>
+<td>Done</td>
+<td>Simulated only</td>
+</tr>
+<tr>
+<td>WBS06 Body</td>
+<td>v127</td>
+<td>Same, plus replayed Withings replies</td>
+<td>Done</td>
+<td>Needs a copy from Withings first</td>
+</tr>
+<tr>
+<td>WBS05 Body+</td>
+<td>v100</td>
+<td>Local roster</td>
+<td>Done</td>
+<td>Simulated only</td>
+</tr>
+<tr>
+<td>WBS05S Body+</td>
+<td>v100</td>
+<td>Local roster</td>
+<td>Done</td>
+<td>Simulated only</td>
+</tr>
+<tr>
+<td>WBS04 Body Cardio</td>
+<td>v101</td>
+<td>Roster, screens</td>
+<td>Done</td>
+<td>Needs a copy from Withings first</td>
+</tr>
+<tr>
+<td>WBS03 (WS-30)</td>
+<td>v102</td>
+<td>MD5 login, plain HTTP</td>
+<td>Done</td>
+<td>Classic Bluetooth, plain HTTP</td>
+</tr>
+<tr>
+<td>WBS02 (WS-50)</td>
+<td>v1023</td>
+<td>MD5 login, screens</td>
+<td>Done</td>
+<td>Roster only after a copy</td>
+</tr>
+</tbody>
+</table></div>
+<p>Enrolment accepts the firmware versions listed in <a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>.</p>
+<h2 id="scale-api">Scale API</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>YOW</th>
+<th>DexaFix</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/once</code>, <code>/session</code>, <code>/measure</code>, <code>/v2/*</code>, <code>/cgi-bin/*</code></td>
+<td>Yes</td>
+<td><code>pkg/withings/proto</code>, <code>backend</code>, <code>gateway</code></td>
+<td>Done</td>
+</tr>
+<tr>
+<td>SHA-256 and MD5 logins</td>
+<td>Yes</td>
+<td>Same package</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Separate scale-only listener, host check</td>
+<td>Yes</td>
+<td><code>dexafix serve yow</code>, or flags on <code>serve</code></td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Built-in HTTPS for the scale</td>
+<td>Optional, or a proxy</td>
+<td>ECDSA P-256 listener, <code>tls-check</code></td>
+<td>Partial: not tried against the patched TLS</td>
+</tr>
+<tr>
+<td>Resends and queued readings stored once</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Roster, recognition weight</td>
+<td>Yes</td>
+<td>Sent at every login, not once per change</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Screens per person (WBS04, WS-50)</td>
+<td>Yes</td>
+<td>Slot editor</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Body type per person (WBS04, WBS05, WBS05S)</td>
+<td>Yes, one per person</td>
+<td>One per person and scale, in the slot editor</td>
+<td>Done; DexaFix does not preset &quot;athlete&quot; from a copied roster. The backup import sets it</td>
+</tr>
+<tr>
+<td>Setup settings <code>imt</code>, <code>f</code>, <code>g</code></td>
+<td>Yes</td>
+<td>Same</td>
+<td>Done; a capture made before DexaFix kept them sends none (<strong>Recapture settings</strong>)</td>
+</tr>
+<tr>
+<td>Webhooks, OpenID Connect sign-in, accounts, units (added upstream)</td>
+<td>Yes</td>
+<td>Not taken from YOW; DexaFix has its own accounts, sign-in and units (below)</td>
+<td>Not adopted</td>
+</tr>
+<tr>
+<td>Time zone and clock changes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Weather, screen, summary replies</td>
+<td>Minimal or replayed</td>
+<td>Same</td>
+<td>Done: no live forecast in either</td>
+</tr>
+<tr>
+<td>Battery level</td>
+<td>Shown</td>
+<td>Stored and shown</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Firmware updates offered to the scale</td>
+<td>Never</td>
+<td>Never</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Copy settings and people from Withings</td>
+<td>In the server</td>
+<td><code>yow-capture</code> worker</td>
+<td>Done: feature mask is not compared</td>
+</tr>
+<tr>
+<td>Failed-login limits</td>
+<td>Yes</td>
+<td>Per scale and address, and per scale</td>
+<td>Done</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="dashboard-readings-and-users">Dashboard, readings and users</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>YOW</th>
+<th>DexaFix</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Latest readings for each person on one page</td>
+<td>Dashboard</td>
+<td>Each user sees their own estimates</td>
+<td>Not planned: body data is private per account</td>
+</tr>
+<tr>
+<td>All weight and body metrics, heart rate, raw groups</td>
+<td>Yes</td>
+<td>Scale readings and measurements</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Impedance and phase (WBS13)</td>
+<td>Kept raw</td>
+<td>Stored by name</td>
+<td>Done: not used in any calculation</td>
+</tr>
+<tr>
+<td>Weigh-in without a clear owner</td>
+<td>Unassigned list</td>
+<td>Claim, &quot;Not me&quot;, owner assigns</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Move a reading already given to someone</td>
+<td>No</td>
+<td>Owner moves it; can move back</td>
+<td>DexaFix only (branch)</td>
+</tr>
+<tr>
+<td>Delete an unassigned weigh-in</td>
+<td>Yes</td>
+<td>Owners delete one; else it expires (30 days by default)</td>
+<td>Done (branch)</td>
+</tr>
+<tr>
+<td>Name a new person from a reading; their backlog follows</td>
+<td>Yes</td>
+<td>No</td>
+<td>Not planned: people are accounts; invite them</td>
+</tr>
+<tr>
+<td>Person without a login (child, guest)</td>
+<td>Yes, local profiles</td>
+<td>Guest and child profiles per household, age 1 and up</td>
+<td>Done (branch)</td>
+</tr>
+<tr>
+<td>Put people on a scale, short names, slots</td>
+<td>Yes</td>
+<td>Admin and owner pages</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Invitations and consent</td>
+<td>No (one admin)</td>
+<td>Per household</td>
+<td>DexaFix only (branch)</td>
+</tr>
+<tr>
+<td>Scale owners</td>
+<td>No</td>
+<td>Household owners</td>
+<td>DexaFix only (branch)</td>
+</tr>
+<tr>
+<td>Households shared over several scales</td>
+<td>One household per server</td>
+<td>Yes</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Several households on one server</td>
+<td>No</td>
+<td>Yes</td>
+<td>DexaFix only (branch)</td>
+</tr>
+<tr>
+<td>Weight and height units (kg, lb, stone, ft/in)</td>
+<td>Yes</td>
+<td>Per user, for what is read and typed on the pages; stored values and the API stay in kg and cm</td>
+<td>Done (branch; <a href="/docs/developer/languages-and-units-plan">units plan</a>)</td>
+</tr>
+<tr>
+<td>Interface languages</td>
+<td>English, German</td>
+<td>English</td>
+<td>Planned: <a href="/docs/developer/languages-and-units-plan">languages and units plan</a>, a proposal</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="apis-sync-and-backups">APIs, sync and backups</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>YOW</th>
+<th>DexaFix</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Readings API</td>
+<td><code>/api/users/...</code>, shared password</td>
+<td><code>/api/v1</code>, per-user tokens</td>
+<td>Done: different shape; YOW clients need changes</td>
+</tr>
+<tr>
+<td>YOW's reader API paths</td>
+<td>Yes</td>
+<td>No</td>
+<td>Not planned: <code>/api/v1</code> covers it (section 1)</td>
+</tr>
+<tr>
+<td>Add readings by API</td>
+<td>No</td>
+<td>Yes</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Apple Health sync and iOS Shortcut</td>
+<td>Yes, weight only</td>
+<td>No</td>
+<td>Not planned: left out of scope (section 1)</td>
+</tr>
+<tr>
+<td>Download your data as JSON</td>
+<td>Household export</td>
+<td>Per user: profile and data</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Restore from that file (merge or replace)</td>
+<td>Yes</td>
+<td>No import of the per-user download</td>
+<td>Partial: admins use database backups or <code>db copy</code></td>
+</tr>
+<tr>
+<td>Move a YOW server's history to DexaFix</td>
+<td>Not applicable</td>
+<td>A household owner imports a backup into members and profiles, with each person's body type</td>
+<td>Done (branch)</td>
+</tr>
+<tr>
+<td>Sync receipts and requeue</td>
+<td>Yes</td>
+<td>No</td>
+<td>Not planned: belongs to Apple Health sync</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bridge-and-firmware">Bridge and firmware</h2>
+<p>The bridge is YOW's program. &quot;Done&quot; here means DexaFix's side of it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>YOW</th>
+<th>DexaFix</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pairing by invitation, WebSocket broker</td>
+<td>Yes</td>
+<td>Yes, across api instances</td>
+<td>Partial: never run with the real bridge</td>
+</tr>
+<tr>
+<td>Bridge on macOS, Linux, Windows (BLE)</td>
+<td>Yes</td>
+<td>Unchanged YOW bridge</td>
+<td>Partial: unproven with DexaFix</td>
+</tr>
+<tr>
+<td>Guided setup: scan, probe, server, Wi-Fi, clock</td>
+<td>Firmware Bridge page</td>
+<td>Admin, Scale setup (own wizard)</td>
+<td>Partial: tried with a simulated bridge only</td>
+</tr>
+<tr>
+<td>Generate and flash firmware</td>
+<td>Yes</td>
+<td>Yes, with <code>FLASH</code> and password</td>
+<td>Partial: never flashed anything</td>
+</tr>
+<tr>
+<td>Flash your own or an unknown image</td>
+<td>Yes</td>
+<td>Yes, <code>FLASH UNKNOWN</code>, admin</td>
+<td>Partial: simulated only</td>
+</tr>
+<tr>
+<td>Add the scale from the bridge</td>
+<td>Yes</td>
+<td>Yes; secret stays off the browser</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Add the scale from a saved record</td>
+<td>Yes</td>
+<td>Paste record, admin</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Download the generated image</td>
+<td>Yes</td>
+<td>Firmware page, administrators, with the store on</td>
+<td>Partial: simulated only</td>
+</tr>
+<tr>
+<td>Reveal the secret, export the device record</td>
+<td>Yes</td>
+<td>No page for it</td>
+<td>Partial: protocol knows the command, wizard does not</td>
+</tr>
+<tr>
+<td>Owners set up their own scale</td>
+<td>Not applicable</td>
+<td>Household owners</td>
+<td>Partial: simulated only</td>
+</tr>
+<tr>
+<td>One bridge per owner and household, several at once</td>
+<td>One bridge</td>
+<td>One per owner or administrator and household</td>
+<td>DexaFix only (branch)</td>
+</tr>
+<tr>
+<td>Keep firmware on the server, send it to a bridge</td>
+<td>No</td>
+<td>Optional firmware store</td>
+<td>DexaFix only (branch); simulated only</td>
+</tr>
+<tr>
+<td>Look up Withings' firmware for an unknown scale</td>
+<td>Yes</td>
+<td>Firmware page, administrators</td>
+<td>Partial: not tried against Withings</td>
+</tr>
+<tr>
+<td>Build or patch firmware</td>
+<td>Python recipes</td>
+<td>Uses the bridge</td>
+<td>Not planned: the server does not patch images</td>
+</tr>
+<tr>
+<td>UART recovery and capture tools</td>
+<td><code>tools/</code></td>
+<td>None</td>
+<td>Not planned: use YOW's</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sign-in-security-and-deployment">Sign-in, security and deployment</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>YOW</th>
+<th>DexaFix</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accounts</td>
+<td>One admin password, one sync password</td>
+<td>A login per person, admin role</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Passkeys, two-step codes, OpenID Connect sign-in</td>
+<td>No</td>
+<td>Yes</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Password reset by mail, sign-up control</td>
+<td>No</td>
+<td>Yes</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Personal access tokens</td>
+<td>No</td>
+<td>Yes</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Audit log</td>
+<td>Scale diagnostics</td>
+<td>Security events per user</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Encryption of body data at rest</td>
+<td>Not in the app</td>
+<td>Yes</td>
+<td>DexaFix only</td>
+</tr>
+<tr>
+<td>Password again for risky scale actions</td>
+<td>Typed <code>FLASH</code> only</td>
+<td>Yes</td>
+<td>DexaFix only (branch)</td>
+</tr>
+<tr>
+<td>Docker</td>
+<td>One container, own proxy</td>
+<td>Compose: web, api, body, workers, PostgreSQL; <code>yow</code> profile</td>
+<td>Done: scale part is branch only</td>
+</tr>
+<tr>
+<td>Local run with SQLite</td>
+<td>Node and Caddy</td>
+<td>One binary</td>
+<td>Done</td>
+</tr>
+<tr>
+<td>Free hosting on Cloudflare (Worker, D1)</td>
+<td>Yes</td>
+<td>No</td>
+<td>Not planned: DexaFix is a Go server</td>
+</tr>
+<tr>
+<td>PostgreSQL, separate processes, mutual TLS</td>
+<td>No</td>
+<td>Yes</td>
+<td>DexaFix only</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="what-else-dexafix-has-that-yow-lacks">What else DexaFix has that YOW lacks</h2>
+<p>All of these are on <code>main</code> and are DexaFix only. They apply to YOW scale readings too: the source <code>yow</code> is
+treated like <code>withings</code> (this last part is on the branch).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DEXA scans and DEXA-corrected estimates</td>
+<td>Kalman smoother, uncertainty, charts</td>
+</tr>
+<tr>
+<td>Manual scale readings</td>
+<td>With conditions such as fasted</td>
+</tr>
+<tr>
+<td>Withings cloud import</td>
+<td>History and new readings</td>
+</tr>
+<tr>
+<td>Strength Level sync</td>
+<td>Optional, per user</td>
+</tr>
+<tr>
+<td>Blood pressure, temperature, ECG and other measurements</td>
+<td>From Withings imports</td>
+</tr>
+<tr>
+<td>Withings model page</td>
+<td>Admin only; how Withings computes its numbers</td>
+</tr>
+<tr>
+<td>In-app documentation and admin settings pages</td>
+<td>No restart needed</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="gaps-in-both-directions">Gaps in both directions</h2>
+<ul>
+<li><strong>YOW has, DexaFix lacks:</strong> proof on real hardware, Apple Health sync, German, restore from an export,
+Cloudflare hosting, secret reveal and export, and what the <a href="#upstream-review-of-2026-12-23">upstream review</a> lists as new.</li>
+<li><strong>DexaFix has, YOW lacks:</strong> DEXA correction, per-person privacy, passkeys and two-step codes, households,
+moving readings, encrypted storage, more data sources.</li>
+</ul>
+<h2 id="gaps-worth-closing-by-value">Gaps worth closing, by value</h2>
+<ol>
+<li><strong>Test on real hardware with YOW's bridge</strong>: one WBS13 or WBS06, from pairing to a weigh-in over HTTPS.
+Without this, nothing above is proven.</li>
+<li><strong>The bugfixes in the upstream review below.</strong></li>
+<li><strong>Apple Health sync</strong>: often the reason to use YOW. It reverses a scope decision, so decide it first.</li>
+</ol>
+<h2 id="upstream-review-of-2026-12-23">Upstream review of 2026-12-23</h2>
+<p>Read: all commits from the pinned <code>d5dcefd</code> to <code>main</code> at
+<a href="https://github.com/TomAnthony/YourOwnWeigh/commit/ae2e533867b6bdecddf050fd435c175dee791e78"><code>ae2e533</code></a>
+(releases v0.6.0, v0.6.1 and what follows them), the open pull requests, and recently closed or active
+issues. This was read, not run. &quot;Ours&quot; line numbers are those of commit <code>54033ee</code>.</p>
+<p>Moving the pin to <code>ae2e533</code>, the setup settings <code>imt</code>, <code>f</code> and <code>g</code>, and the body type (<code>fm</code>;
+<a href="https://github.com/TomAnthony/YourOwnWeigh/issues/82">#82</a>,
+<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/94">PR 94</a>,
+<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/70">PR 70</a>) are done on this branch.</p>
+<h3 id="bugfixes-to-apply">Bugfixes to apply</h3>
+<p>By severity.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Problem</th>
+<th>Where ours is</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>A factory-reset Body+, or one never set up with Withings, uploads <strong>weight only</strong> and shows &quot;X&quot; for body fat, because the session reply lacks <code>imt</code>, <code>f</code> and <code>g</code> (<a href="https://github.com/TomAnthony/YourOwnWeigh/issues/82">#82</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/pull/85">PR 85</a>). Upstream sends them to WBS04, WBS05 and WBS05S</td>
+<td><code>pkg/withings/proto/reply.go</code> (<code>SessionReply</code>: <code>ind</code> has <code>stp</code>, <code>fm</code>, <code>ws</code>, <code>tmp</code>, <code>w</code>); <code>pkg/withings/capturecheck/check.go</code> and <code>pkg/withings/backend/captured.go</code> drop the three from a capture</td>
+<td>Done (branch); a capture made before needs <strong>Recapture settings</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>The scale's weight trend is out of date or missing: the summary is never built from our own readings. A WBS06 gets the captured reply for ever, the roster models and the WBS04 an empty list (<a href="https://github.com/TomAnthony/YourOwnWeigh/issues/68">#68</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/69">#69</a>). Affects the scale's screen only, not stored data</td>
+<td><code>pkg/withings/proto/reply.go:264</code> (<code>SummaryReply</code>)</td>
+<td>Open upstream too: the fix was invited, no pull request yet</td>
+</tr>
+</tbody>
+</table></div>
+<p>Not a bug, but something the importer has to cope with: backups made by the next
+YOW release have readings with <code>attribution</code> <code>import</code>, users with <code>body_type</code>, and accounts, password
+hashes and the OpenID Connect client secret <strong>in plain text</strong> under <code>accessSettings</code>
+(<a href="https://github.com/TomAnthony/YourOwnWeigh/blob/main/contracts/backup/v1/README.md">backup contract</a>).
+The importer accepts the first two (a person's body type goes to their slots) and neither keeps nor logs
+<code>accessSettings</code>.</p>
+<h3 id="features-to-consider">Features to consider</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Upstream</th>
+<th>DexaFix today</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Screen choice on the Body+ (WBS05), a warning when no body composition screen is left (the scale then measures weight only), no choice for people without body composition</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/81">PR 81</a>, open, tested on two scales</td>
+<td>Choice on WBS04 and WS-50 only</td>
+<td>Take over once merged. The warning may also apply to the WBS04 (unconfirmed)</td>
+</tr>
+<tr>
+<td>Import of a person's Withings &quot;Download my data&quot; ZIP</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/75">PR 75</a></td>
+<td>Cloud import only</td>
+<td>Useful without API access. Its CSV mapping is MIT, from a third project</td>
+</tr>
+<tr>
+<td>Scales in the API: battery, firmware, last sync</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/95">PR 95</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/pull/96">PR 96</a></td>
+<td><code>/api/v1</code> has no devices route</td>
+<td>Small. Helps Home Assistant</td>
+</tr>
+<tr>
+<td>Webhook on a new or assigned reading, without values</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/62">PR 62</a></td>
+<td>None</td>
+<td>Would be a worker job: the backend makes no outgoing connection</td>
+</tr>
+<tr>
+<td>Administrator role from a sign-in provider group</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/76">PR 76</a></td>
+<td>OpenID Connect without groups</td>
+<td>Its other parts (accounts, scoped view, API tokens) we have</td>
+</tr>
+<tr>
+<td>More body metrics to Apple Health, sending again</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/80">PR 80</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/97">#97</a></td>
+<td>No Apple Health sync</td>
+<td>Only with the Apple Health decision</td>
+</tr>
+<tr>
+<td>Trend summary from our readings, live weather, custom screens</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/issues/69">#69</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/52">#52</a>, <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/53">#53</a></td>
+<td>Empty or replayed replies</td>
+<td>Ideas upstream, no code yet</td>
+</tr>
+<tr>
+<td>Check of the scale's choice of person against large weight jumps</td>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/issues/67">#67</a></td>
+<td>We trust the scale's single candidate</td>
+<td>Idea upstream</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="pull-requests-to-watch">Pull requests to watch</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Pull request</th>
+<th>What</th>
+<th>What it would need here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/92">92</a> (draft)</td>
+<td>WS-50 firmware v1024 uploads the scale's own body fat, fat mass and fat-free mass. Replaces PR 70. Not tried on a scale</td>
+<td>Add 1024 to the pins and profile (<code>pkg/yow/profile/firmware.go</code> has 1023), or enrolment and flashing of 1024 are not possible. Check the three types are stored</td>
+</tr>
+<tr>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/81">81</a></td>
+<td>Body+ screens, see above</td>
+<td>Model screens and the slot editor</td>
+</tr>
+<tr>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/80">80</a></td>
+<td>Apple Health metrics</td>
+<td>Nothing, unless we add the sync. Changes the backup (receipts per metric)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/70">70</a></td>
+<td>WS-50 body composition on the server</td>
+<td>Not taken: to be closed for PR 92</td>
+</tr>
+<tr>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/31">31</a> (draft)</td>
+<td>WS-30 backup Wi-Fi: firmware and new bridge commands</td>
+<td>New commands in the copied contract and the setup wizard. Unlikely to merge soon</td>
+</tr>
+<tr>
+<td><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/30">30</a></td>
+<td>WS-30 over Bluetooth Classic on Windows</td>
+<td>Nothing on the server</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="looked-at-nothing-to-do">Looked at, nothing to do</h3>
+<ul>
+<li>Accounts and OpenID Connect (<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/74">PR 74</a>,
+<a href="https://github.com/TomAnthony/YourOwnWeigh/pull/76">PR 76</a>): DexaFix has its own.</li>
+<li><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/93">PR 93</a> (redirects on Cloudflare): our
+<code>yow-capture</code> worker already refuses redirects.</li>
+<li><a href="https://github.com/TomAnthony/YourOwnWeigh/pull/89">PR 89</a> and
+<a href="https://github.com/TomAnthony/YourOwnWeigh/issues/86">#86</a> (which profile field is wrong), <a href="https://github.com/TomAnthony/YourOwnWeigh/pull/79">PR 79</a>
+(Shortcut date), release automation and documentation changes.</li>
+<li><a href="https://github.com/TomAnthony/YourOwnWeigh/issues/87">#87</a> (a Safari date field): browser behaviour, not
+tried here.</li>
+<li><a href="https://github.com/TomAnthony/YourOwnWeigh/issues/91">#91</a> (other Withings devices: declined upstream; we
+have <a href="/docs/developer/more-withings-devices-plan">our own plan</a>), <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/39">#39</a>
+and <a href="https://github.com/TomAnthony/YourOwnWeigh/issues/41">#41</a> (newer scales).</li>
+<li>The bridge changed its version number only; <code>contracts/bridge/v1</code>, the setup page's <code>firmware.js</code>,
+<code>screens.ts</code> and the wire protocol file did not change.</li>
+</ul>

@@ -12,6 +12,7 @@ For people who use the web interface.
 4. [Withings and Strength Level](user/04-withings-and-strength-level.md): linking accounts and importing or sending data.
 5. [Encryption and privacy](user/05-privacy-and-encryption.md): what is encrypted.
 6. [DEXA scans and scale readings](user/06-scans-and-readings.md): every field of the two forms.
+7. [Shared scales that run YOW firmware](user/07-yow-scales.md): households, invitations, your Scales page, claiming weigh-ins and what an owner can do.
 
 ## Running a server (`admin/`)
 
@@ -28,6 +29,7 @@ For the person who installs, configures and runs DexaFix.
 9. [The Admin page](admin/09-the-admin-page.md): users, providers, network, e-mail, workers and the audit log.
 10. [The encryption key](admin/10-encryption-key.md): where the key comes from, backups and rotation.
 11. [Limitations and security](admin/11-limitations-and-security.md): read before you expose the app.
+12. [Scales that run YOW firmware](admin/12-yow-scales.md): the scale listeners, the certificate, setting up and enrolling scales, households, bridges and the firmware store.
 
 ## Developing DexaFix (`developer/`)
 
@@ -44,4 +46,13 @@ For people who change the code or write scripts against the API.
 9. [Withings API notes](developer/09-withings-api-notes.md): the fields and types the Withings API returns, which are documented and which only observed, and where DexaFix keeps them.
 10. [Withings algorithm findings](developer/10-withings-algorithm.md): the likely formulas from the water values to fat-free mass, bone, muscle, BMR and the visceral fat index, per scale and algorithm version, with how far off each is.
 11. [The Kalman smoother](developer/11-kalman-smoother.md): calibration idea 7, the method that estimates the fat-free mass: a state-space model of the fat-free share that still calibrates against DEXA, what it replaces and does not replace, how it was fitted and tested.
-12. [YourOwnWeigh scales and bridge design](developer/12-yow-design.md): the plan for scales that send readings straight to DexaFix, the bridge that sets them up, shared devices with owners, and the security, storage and testing rules for it (proposed).
+12. [YourOwnWeigh scales and bridge design](developer/12-yow-design.md): the plan for scales that send readings straight to DexaFix, the bridge that sets them up, shared devices with owners, and the security, storage and testing rules for it (built, not tried on real hardware).
+13. [YOW protocol reference](developer/13-yow-protocol.md): what a YOW scale and bridge send and get, and the browser routes of the set-up pages.
+14. [YOW internals](developer/14-yow-internals.md): the gateway, households, uploads, firmware, the relay, stores, simulators and how to follow YOW.
+15. [UI structure plan](developer/15-ui-structure-plan.md): a proposal to reorganise the pages around a Home overview, one page for adding data, and clearer settings, household and admin pages (not implemented).
+16. [Alternatives to the YOW bridge](developer/16-bridge-alternatives-plan.md): an investigation and proposal for patching firmware on the server and setting scales up from the browser (not implemented).
+17. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.
+18. [Mobile app plan](developer/18-mobile-app-plan.md): a proposal for iOS and Android, starting with an installable web app and then a small native companion (not implemented).
+19. [Languages and units plan](developer/19-languages-and-units-plan.md): a proposal for choosing units such as pounds and stone, and for translating the app (not implemented).
+20. [Pushing firmware updates to YOW scales](developer/20-ota-firmware-plan.md): a plan for offering a modified firmware over Wi-Fi, the same way Withings offers its own updates, instead of only through the Bluetooth bridge (not implemented).
+21. [More Withings devices plan](developer/21-more-withings-devices-plan.md): a table of every Withings Wi-Fi product and a plan for adding sleep trackers, blood pressure monitors and newer scales, both upstream in YOW and in DexaFix (not implemented).

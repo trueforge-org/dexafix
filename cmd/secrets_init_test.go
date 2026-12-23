@@ -17,11 +17,11 @@ func testInit(t *testing.T) (initOptions, map[string]string) {
 	t.Helper()
 	root := t.TempDir()
 	dirs := map[string]string{}
-	for _, n := range []string{"host", "api", "web", "worker", "workersl", "body", "db", "dbsetup", "valkey"} {
+	for _, n := range []string{"host", "api", "web", "worker", "workersl", "body", "yow", "db", "dbsetup", "valkey"} {
 		dirs[n] = filepath.Join(root, n)
 	}
 	return initOptions{
-		hostDir: dirs["host"], apiDir: dirs["api"], webDir: dirs["web"], workerDirs: map[string]string{"withings": dirs["worker"], "strengthlevel": dirs["workersl"]}, bodyDir: dirs["body"],
+		hostDir: dirs["host"], apiDir: dirs["api"], webDir: dirs["web"], workerDirs: map[string]string{"withings": dirs["worker"], "strengthlevel": dirs["workersl"]}, bodyDir: dirs["body"], yowDir: dirs["yow"],
 		dbDir: dirs["db"], dbsetupDir: dirs["dbsetup"], valkeyDir: dirs["valkey"],
 		dbHost: "db", valkeyHost: "valkey", apiNames: []string{"api"}, bodyNames: []string{"body"}, validity: 30 * 24 * time.Hour, uid: -1, gid: -1,
 	}, dirs
@@ -199,6 +199,30 @@ func TestSecretsInitCreatesEverything(t *testing.T) {
 	if readFile(t, d["api"], fileMTLSCA) == readFile(t, d["body"], fileMTLSCA) {
 		t.Error("the web link and the body link must not share a CA")
 	}
+	// The gateway gets its secret, its client certificate and the CA of the api's certificate, and no other secret.
+	if readFile(t, d["api"], fileYowSecret) != readFile(t, d["yow"], fileYowSecret) {
+		t.Error("the yow secret differs between the api and the gateway")
+	}
+	if y := readFile(t, d["api"], fileYowSecret); y == readFile(t, d["api"], fileServiceSecret) || y == readFile(t, d["api"], fileBodySecret) ||
+		y == readFile(t, d["api"], fileWorkerSecret+"_withings") || y == readFile(t, d["api"], fileWorkerSecret+"_strengthlevel") {
+		t.Error("the yow secret must differ from every other door's")
+	}
+	for _, n := range []string{fileServiceSecret, fileWorkerSecret, fileBodySecret, fileBodyTokenKey, fileBodyTokenPub, fileValkeyURL, "dsn", "encryption_key", fileBodyMTLSKey} {
+		if _, err := os.Stat(filepath.Join(d["yow"], n)); err == nil {
+			t.Errorf("yow/%s must not exist", n)
+		}
+	}
+	for _, n := range []string{fileYowSecret, fileMTLSKey} {
+		if got := mode(t, d["yow"], n); got != 0o400 {
+			t.Errorf("yow/%s mode %o, want 0400", n, got)
+		}
+	}
+	if readFile(t, d["yow"], fileMTLSCA) != readFile(t, d["web"], fileMTLSCA) {
+		t.Error("the gateway must check the api's certificate against the CA that signed it")
+	}
+	if readFile(t, d["api"], fileYowMTLSCA) == readFile(t, d["api"], fileMTLSCA) {
+		t.Error("the gateway link needs a CA of its own")
+	}
 	// Leftover temporary files are never left behind.
 	for _, dir := range d {
 		entries, _ := os.ReadDir(dir)
@@ -222,6 +246,16 @@ func TestSecretsInitCertificatesWork(t *testing.T) {
 	}
 	if _, err := mtls.ClientConfig(p("web", fileMTLSCA), p("web", fileMTLSCert), p("web", fileMTLSKey), "api"); err != nil {
 		t.Errorf("web client: %v", err)
+	}
+	// The api trusts the clients of the web link and of the gateway's link; each client is accepted by it.
+	if _, err := mtls.ServerConfig(p("api", fileMTLSCert), p("api", fileMTLSKey), p("api", fileMTLSClientCA)); err != nil {
+		t.Errorf("api server with both client CAs: %v", err)
+	}
+	if _, err := mtls.ClientConfig(p("yow", fileMTLSCA), p("yow", fileMTLSCert), p("yow", fileMTLSKey), "api"); err != nil {
+		t.Errorf("yow client: %v", err)
+	}
+	if got := readFile(t, d["api"], fileMTLSClientCA); !strings.Contains(got, readFile(t, d["api"], fileMTLSCA)) || !strings.Contains(got, readFile(t, d["api"], fileYowMTLSCA)) {
+		t.Error("mtls_client_ca does not hold both CAs")
 	}
 	if _, err := mtls.ServerConfig(p("body", fileMTLSCert), p("body", fileMTLSKey), p("body", fileMTLSCA)); err != nil {
 		t.Errorf("body server: %v", err)
@@ -514,5 +548,32 @@ func TestSecretsInitStillTakesAPlainWorkerDir(t *testing.T) {
 	}
 	if _, _, err := run(t, "secrets", "init", "--host-dir", dir("host"), "--api-dir", dir("api"), "--worker-dir", dir("w"), "--worker-dir", dir("w2")); err == nil {
 		t.Error("two plain directories were accepted")
+	}
+}
+
+// The gateway is optional: without its directory the api still gets the secret and the CAs.
+func TestSecretsInitWorksWithoutAGatewayDirectory(t *testing.T) {
+	o, d := testInit(t)
+	o.yowDir = ""
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, d["api"], fileYowSecret) == "" || readFile(t, d["api"], fileMTLSClientCA) == "" {
+		t.Error("the api directory lacks the yow files")
+	}
+	if _, err := os.Stat(d["yow"]); err == nil {
+		t.Error("a directory was made for the gateway")
+	}
+}
+
+// A gateway secret that equals another door's is refused, as the others are.
+func TestSecretsInitRefusesAGatewaySecretThatIsAnotherDoors(t *testing.T) {
+	o, d := testInit(t)
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	replaceFile(t, filepath.Join(d["api"], fileYowSecret), readFile(t, d["api"], fileServiceSecret)+"\n", 0o400)
+	if err := o.run(); err == nil || !strings.Contains(err.Error(), "yow") {
+		t.Errorf("got %v", err)
 	}
 }

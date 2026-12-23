@@ -1,0 +1,53 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+{{with .Profile}}
+{{$house := printf "/u/%d/households/%d" $uid .HouseholdID}}
+{{$base := printf "%s/profiles/%d" $house .UserID}}
+<div class="page-head"><h1>{{.Name}}</h1></div>
+<p><a href="{{$house}}">&larr; {{.Household}}</a></p>
+<p class="help">A profile of the household: this person cannot sign in. Only the household's owners see this page.</p>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+
+<section class="card" id="details">
+  <h2>Profile {{help "household-profiles"}}</h2>
+  <p class="help">A scale is told about this person only when it has a height, birth date, sex and weight. The weight comes from a weigh-in that you assign to them.</p>
+  <form method="post" action="{{$base}}" class="stack">
+    <div class="form-row">
+      <label>Name <input type="text" name="name" value="{{.Name}}" maxlength="64" required autocomplete="off"></label>
+      {{with .Height}}<input type="hidden" name="height_units" value="{{.Unit}}"><input type="hidden" name="height_shown" value="{{.Shown}}">
+      {{if eq .Unit "ft"}}<label>Height (ft) <input type="text" name="height_ft" inputmode="numeric" value="{{.Ft}}"></label>
+      <label>Height (in) <input type="text" name="height_in" inputmode="decimal" value="{{.In}}"></label>
+      {{else}}<label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal" value="{{.Cm}}"></label>{{end}}{{end}}
+      <label>Birth date <input type="date" name="birth_date" value="{{.BirthDate}}"></label>
+      <label>Sex <select name="sex"><option value=""{{if eq .Sex ""}} selected{{end}}>Not entered</option><option value="male"{{if eq .Sex "male"}} selected{{end}}>Male</option><option value="female"{{if eq .Sex "female"}} selected{{end}}>Female</option><option value="intersex"{{if eq .Sex "intersex"}} selected{{end}}>Intersex</option></select></label>
+    </div>
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card flush" id="readings">
+  <div class="card-head"><h2>Readings</h2></div>
+  {{if .Readings}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Readings}}<tr>
+      <td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+      <td><form method="post" action="{{$base}}/readings/{{.ID}}/delete" data-confirm="Delete the reading of {{.When}}? This cannot be undone."><button class="link" type="submit">Delete</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No readings yet. Assign a weigh-in to this person on the household's page.</p></div>{{end}}
+  {{if or .Pager.Next .Pager.Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Pager.Paged}}<a href="{{$base}}">Newest readings</a>{{end}}
+    {{if .Pager.Next}}<a href="{{$base}}?before={{.Pager.Next}}">Older readings</a>{{end}}
+  </nav>{{end}}
+</section>
+
+<section class="card" id="remove">
+  <h2>Remove this profile</h2>
+  <form method="post" action="{{$base}}/delete" class="stack" data-confirm="Remove {{.Name}} and all their readings? This cannot be undone.">
+    <p class="help">Their readings and measurements are deleted, and they are taken off the household's scales. Confirm with your password (leave it empty if you sign in without one).</p>
+    <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    <div class="form-actions"><button class="danger" type="submit">Remove {{.Name}}</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

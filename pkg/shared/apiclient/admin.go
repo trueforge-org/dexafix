@@ -112,6 +112,7 @@ type ServerSettingsView struct {
 	AllowPrivateMail      bool // the mail server may be on a private network address
 	AuditDays             string
 	KeyReminderDays       string
+	UnattributedDays      string
 }
 
 // SMTPView is what the Admin page shows and saves for e-mail.
@@ -156,6 +157,42 @@ type AdminPage struct {
 	SMTP            SMTPView
 	ResetByEmail    bool // users can ask for a reset e-mail
 	TLS             TLSView
+	YOW             YOWView
+	// HouseholdCreation says who may create a household: admins or users.
+	HouseholdCreation string
+}
+
+// YOWView is the YOW scales card of the Admin page. Available is false when this server was built
+// without the YOW tables (nothing to show).
+type YOWView struct {
+	Available    bool
+	Enabled      bool
+	Host         string
+	BindAddress  bool
+	PublicOrigin string
+	CertSaved    bool   // an ECDSA P-256 certificate and its key are stored
+	CertInfo     string // subject and expiry of the stored certificate, for people
+	// FirmwareStore says whether firmware goes through the server, and FirmwareDays how long an
+	// image is kept (0: without end).
+	FirmwareStore bool
+	FirmwareDays  int
+}
+
+// YOWForm is the YOW scales form as typed. A certificate is replaced only when CertPEM is not empty
+// (and KeyPEM must come with it); ClearCert removes both.
+type YOWForm struct {
+	Enabled      bool
+	Host         string
+	BindAddress  bool
+	PublicOrigin string
+	CertPEM      string
+	KeyPEM       string
+	ClearCert    bool
+}
+
+// AdminSaveYOW stores the YOW scales settings.
+func (c *Client) AdminSaveYOW(ctx context.Context, f YOWForm) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/yow/settings", f)
 }
 
 // AdminPage fetches the page; edit is the slug of the provider to edit, or empty.
@@ -262,9 +299,9 @@ func (c *Client) AdminSaveWithings(ctx context.Context, f WithingsForm) (AdminRe
 
 // ServerForm is the text of the server settings form, as typed.
 type ServerForm struct {
-	BaseURL, TrustedProxies, AuditDays, KeyReminderDays string
-	ProxyProtocol                                       bool
-	AllowPrivateProviders, AllowPrivateMail             bool
+	BaseURL, TrustedProxies, AuditDays, KeyReminderDays, UnattributedDays string
+	ProxyProtocol                                                         bool
+	AllowPrivateProviders, AllowPrivateMail                               bool
 }
 
 func (c *Client) AdminSaveServer(ctx context.Context, f ServerForm) (AdminResult, error) {

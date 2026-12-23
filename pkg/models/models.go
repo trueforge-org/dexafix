@@ -11,6 +11,15 @@ import (
 // SourceManual is the source of readings entered by hand.
 const SourceManual = "manual"
 
+// SourceYOW is the source of readings a WBS13 scale on YOW firmware sends to this server.
+const SourceYOW = "yow"
+
+// WithingsFamily reports whether a source holds readings that a Withings scale took (or a scale that
+// sends the same values): the Withings model, the algorithm versions and the estimates treat them alike.
+func WithingsFamily(source string) bool {
+	return source == "withings" || source == SourceYOW
+}
+
 // Measurement methods: how a scale/body-composition reading was obtained.
 const (
 	MethodScale       = "scale"       // bioimpedance smart scale (Withings, manual entry from a scale)
@@ -206,6 +215,9 @@ type User struct {
 	LastName  string    `json:"last_name"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
+	// ProfileHousehold is the household a guest or child profile belongs to, and 0 for an account.
+	// A profile has no way of signing in; its household's owners look after it.
+	ProfileHousehold int64 `json:"-"`
 	// Email signs the user in and identifies them, unique per user. It is empty for accounts that
 	// only sign in through a provider that did not vouch for an address. External providers never
 	// match accounts by it.
@@ -233,6 +245,9 @@ type User struct {
 	// smoother gives): the band around the graphs and the ± on the tiles. Both are shown until the
 	// user hides them.
 	HideSDChart, HideSDTiles bool `json:"-"`
+	// WeightUnit and HeightUnit are the units the user reads and types in (see pkg/shared/units);
+	// empty means kg and cm. Stored values are always in kg and cm.
+	WeightUnit, HeightUnit string `json:"-"`
 	// StrengthLevelAuto is set by an administrator. It lets the user store their Strength Level
 	// login and sync body readings to it automatically.
 	StrengthLevelAuto bool `json:"-"`
@@ -278,7 +293,10 @@ type ScaleReading struct {
 	Source           string    `json:"source"`
 	Method           string    `json:"method"`
 	AthleteMode      bool      `json:"athlete_mode"`
-	ExternalID       *string   `json:"external_id,omitempty"`
+	// AthleteSet says that a person gave AthleteMode, so that the fat method of an import does not
+	// replace it (ApplyFatMethod).
+	AthleteSet bool    `json:"athlete_set,omitempty"`
+	ExternalID *string `json:"external_id,omitempty"`
 	// Device and Meta say which device produced an imported reading and with which version of its
 	// algorithm (the metadata of its weight value); both are empty for a reading typed in.
 	Device *DeviceRef `json:"device,omitempty"`
@@ -404,6 +422,9 @@ func (u User) FullName() string {
 	}
 	return u.Username
 }
+
+// IsProfile reports whether the user is a guest or child profile of a household, not an account.
+func (u User) IsProfile() bool { return u.ProfileHousehold != 0 }
 
 // IsAdmin reports whether the user has the administrator role.
 func (u User) IsAdmin() bool { return u.Role == RoleAdmin }

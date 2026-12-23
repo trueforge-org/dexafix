@@ -34,6 +34,12 @@ type faultBackend struct {
 
 func newFault(t *testing.T, kind string) (*faultBackend, *workerapi.Client) {
 	t.Helper()
+	return newFaultWith(t, kind, nil)
+}
+
+// newFaultWith is newFault with an HTTP client of the test's own.
+func newFaultWith(t *testing.T, kind string, hc *http.Client) (*faultBackend, *workerapi.Client) {
+	t.Helper()
 	f := &faultBackend{
 		cfg: workerapi.Config{Generation: 1, LeaseSeconds: 3, Kinds: map[string]workerapi.KindConfig{kind: {Enabled: true}}},
 		lease: &workerapi.Lease{
@@ -48,7 +54,7 @@ func newFault(t *testing.T, kind string) (*faultBackend, *workerapi.Client) {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
-	c, err := workerapi.New(srv.URL, nil, "secret")
+	c, err := workerapi.New(srv.URL, hc, "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,6 +422,40 @@ func TestRunnerGivesUpAJobWhenTheBackendStaysUnreachableForALeaseLength(t *testi
 	if n := f.hitCount("complete"); n != 0 {
 		t.Fatalf("a job whose lease may be gone was reported %d times", n)
 	}
+}
+
+// The handler can finish while a heartbeat is still waiting for the backend: the beat is given up
+// and the result is reported all the same.
+func TestRunnerReportsAJobThatEndsWhileAHeartbeatIsWaiting(t *testing.T) {
+	t.Parallel()
+	beating := make(chan struct{}, 1)
+	f, c := newFaultWith(t, "demo.import", &http.Client{Transport: holdHeartbeats{next: http.DefaultTransport, seen: beating}})
+	f.lease.LeaseSeconds = 1
+	startRunner(t, c, Options{}, "demo.import", func(context.Context, *Job) (any, error) {
+		<-beating
+		return nil, nil
+	})
+	if got := f.completion(t); got.Outcome != models.OutcomeOK {
+		t.Fatalf("completion: %+v", got)
+	}
+}
+
+// holdHeartbeats keeps a heartbeat unanswered until its caller gives up.
+type holdHeartbeats struct {
+	next http.RoundTripper
+	seen chan<- struct{}
+}
+
+func (h holdHeartbeats) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !strings.HasSuffix(r.URL.Path, "/heartbeat") {
+		return h.next.RoundTrip(r)
+	}
+	select {
+	case h.seen <- struct{}{}:
+	default:
+	}
+	<-r.Context().Done()
+	return nil, r.Context().Err()
 }
 
 func TestRunnerLogsWhenTheBackendWillNotTakeAJobBackOnShutdown(t *testing.T) {

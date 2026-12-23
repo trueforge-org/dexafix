@@ -63,11 +63,15 @@ const (
 	fileBodyMTLSCA    = "body_mtls_ca"
 	fileBodyMTLSCert  = "body_mtls_cert"
 	fileBodyMTLSKey   = "body_mtls_key"
+	fileYowSecret     = "yow_secret"
+	fileYowMTLSCA     = "yow_mtls_ca"    // in the api directory: the CA of the gateway's client certificate
+	fileMTLSClientCA  = "mtls_client_ca" // in the api directory: the CAs of every client of its internal listener
 )
 
 type initOptions struct {
 	hostDir                 string // persistent secrets, to back up
 	apiDir, webDir, bodyDir string // one per process; empty skips that process
+	yowDir                  string // the YOW gateway: yow_secret, its client certificate and the CA of the api's certificate
 	// workerDirs holds one directory per provider's workers, so that the workers of one provider
 	// can read the secret of that provider only. A provider without a directory is skipped.
 	workerDirs map[string]string
@@ -224,6 +228,22 @@ init runs as %d:%d and may not change the owner or the permissions of this folde
 		err, initEuid(), os.Getegid(), owner, owner, owner)
 }
 
+// private gives a directory mode 0700. Root in the Compose container has no FOWNER capability, so it
+// may change the mode of its own folders only: it takes a folder that somebody else owns first, and
+// adopt gives it away again. Without --chown the folder keeps its owner.
+func (o initOptions) private(dir string) error {
+	info, err := os.Stat(dir)
+	if err != nil || info.Mode().Perm() == 0o700 {
+		return err
+	}
+	if o.uid >= 0 && initEuid() == 0 {
+		if err := os.Chown(dir, 0, -1); err != nil {
+			return fmt.Errorf("take %s to change its mode: %w", dir, err)
+		}
+	}
+	return os.Chmod(dir, 0o700)
+}
+
 // adopt hands a directory and the files in it to the --chown owner, when init is root. Without it, a
 // later run as that owner could not write there: a bind-mounted ./secrets belongs to root, and so does
 // a volume that an earlier version made. Not root, it does nothing: whatever is wrong shows up as a
@@ -253,27 +273,28 @@ func (o initOptions) makeAll() error {
 	if o.hostDir == "" {
 		return errors.New("--host-dir is required: the directory for the passwords and keys you must back up")
 	}
-	others := o.webDir != "" || len(o.workerDirs) > 0 || o.legacyWorkerDir != "" || o.bodyDir != ""
+	others := o.webDir != "" || len(o.workerDirs) > 0 || o.legacyWorkerDir != "" || o.bodyDir != "" || o.yowDir != ""
 	if others && o.apiDir == "" {
 		return errors.New("--api-dir is required with the other process directories: it holds the secrets they share")
 	}
-	for _, d := range append([]string{o.hostDir, o.apiDir, o.webDir, o.bodyDir, o.dbDir, o.dbsetupDir, o.valkeyDir, o.legacyWorkerDir}, o.workerDirList()...) {
+	for _, d := range append([]string{o.hostDir, o.apiDir, o.webDir, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir, o.legacyWorkerDir}, o.workerDirList()...) {
 		if d == "" {
 			continue
 		}
 		// As root: give the folder to the owner the containers run as, so that init itself can run as
 		// that owner from now on. (The files that are made later are given to it one by one.)
 		err := os.MkdirAll(d, 0o700)
+		// The files in the host directory can be read by anybody (see keep), so the directory is what
+		// keeps them private. Before it is given away: see private.
+		if err == nil && d == o.hostDir {
+			err = o.private(d)
+		}
 		if err == nil {
 			err = o.adopt(d)
 		}
 		if err != nil {
 			return err
 		}
-	}
-	// The files in it can be read by anybody (see keep), so the directory is what keeps them private.
-	if err := os.Chmod(o.hostDir, 0o700); err != nil {
-		return err
 	}
 
 	// ---- kept for good: the host directory ----
@@ -365,6 +386,10 @@ func (o initOptions) makeAll() error {
 	if err != nil {
 		return err
 	}
+	yowSecret, err := o.keep(o.apiDir, fileYowSecret, false, randomHex)
+	if err != nil {
+		return err
+	}
 	// The URL of the optional Valkey server, with the password in it, for the api process only. It is
 	// made from the password on disk, so it stays right if a password was put there by hand.
 	if err := o.put(o.apiDir, fileValkeyURL, fmt.Sprintf("redis://:%s@%s:6379/0", o.hostValue("valkey_password"), o.valkeyHost)); err != nil {
@@ -376,24 +401,25 @@ func (o initOptions) makeAll() error {
 			return err
 		}
 	}
-	distinct := map[string]bool{service: true, bodySecret: true}
-	want := 2
+	distinct := map[string]bool{service: true, bodySecret: true, yowSecret: true}
+	want := 3
 	if legacy != "" {
 		distinct[legacy] = true
-		want = 3
+		want = 4
 	}
 	if len(distinct) != want {
-		return errors.New("the service, worker and body secrets must all differ: they open different doors; delete the duplicates and run init again")
+		return errors.New("the service, worker, body and yow secrets must all differ: they open different doors; delete the duplicates and run init again")
 	}
 	for _, w := range workers {
 		if distinct[w] {
-			return errors.New("the service, worker and body secrets must all differ, and so must the secrets of two providers' workers: they open different doors; delete the duplicates and run init again")
+			return errors.New("the service, worker, body and yow secrets must all differ, and so must the secrets of two providers' workers: they open different doors; delete the duplicates and run init again")
 		}
 		distinct[w] = true
 	}
 	copies := []struct{ dir, name, value string }{
 		{o.webDir, fileServiceSecret, service},
 		{o.bodyDir, fileBodySecret, bodySecret},
+		{o.yowDir, fileYowSecret, yowSecret},
 	}
 	if o.legacyWorkerDir != "" {
 		copies = append(copies, struct{ dir, name, value string }{o.legacyWorkerDir, fileWorkerSecret, legacy})
@@ -447,7 +473,18 @@ func (o initOptions) makeAll() error {
 			pemFile{o.bodyDir, fileMTLSCA, body.CA}, pemFile{o.bodyDir, fileMTLSCert, body.ServerCert}, pemFile{o.bodyDir, fileMTLSKey, body.ServerKey},
 			pemFile{o.apiDir, fileBodyMTLSCA, body.CA}, pemFile{o.apiDir, fileBodyMTLSCert, body.ClientCert}, pemFile{o.apiDir, fileBodyMTLSKey, body.ClientKey})
 	}
+	// The gateway's link has a CA of its own too, and a client certificate with the yow role. The api
+	// process trusts the CA of the web link and this one for its client certificates; the gateway
+	// checks the api's certificate against the web link's CA, which signed it.
+	yow := must.Value(mtls.GenerateRoles(o.apiNames, "DexaFix yow link", o.validity)) // the same validity worked for the other link
+	yowPair := yow.Roles[mtls.RoleYow]
+	files = append(files,
+		pemFile{o.apiDir, fileYowMTLSCA, yow.CA}, pemFile{o.apiDir, fileMTLSClientCA, web.CA + yow.CA},
+		pemFile{o.yowDir, fileMTLSCA, web.CA}, pemFile{o.yowDir, fileMTLSCert, yowPair.Cert}, pemFile{o.yowDir, fileMTLSKey, yowPair.Key})
 	for _, f := range files {
+		if f.dir == "" {
+			continue
+		}
 		if err := o.put(f.dir, f.name, f.content); err != nil {
 			return err
 		}
@@ -494,6 +531,10 @@ mutual TLS certificates.
                  a compromised worker cannot read the secret of another provider. A plain
                  --worker-dir DIR (the older form) still works: one directory and one
                  worker_secret that opens every provider
+  --yow-dir      yow_secret, the gateway's client certificate (role yow, from a CA of its own) and the CA
+                 of the api process's certificate: all the YOW gateway (dexafix serve yow) needs. The api
+                 directory gets yow_secret, yow_mtls_ca and mtls_client_ca (the CAs of the web and yow
+                 links together, for --internal-tls-client-ca-file)
   --body-dir     body_secret, body_token_pub (the public half: it can check tokens, not make them)
                  and the body service's certificate
   --db-dir       db_admin_password, for the database container
@@ -542,6 +583,7 @@ dexafix secrets init --host-dir ./secrets/host --api-dir ./secrets/api --web-dir
 			}
 		}
 		o.bodyDir, _ = f.GetString("body-dir")
+		o.yowDir, _ = f.GetString("yow-dir")
 		o.dbDir, _ = f.GetString("db-dir")
 		o.dbsetupDir, _ = f.GetString("dbsetup-dir")
 		o.valkeyDir, _ = f.GetString("valkey-dir")
@@ -569,6 +611,7 @@ func init() {
 	f.String("web-dir", "", "directory of the web process")
 	f.StringSlice("worker-dir", nil, "PROVIDER=DIR: directory of the workers of one provider (repeat for each provider)")
 	f.String("body-dir", "", "directory of the body service")
+	f.String("yow-dir", "", "directory of the YOW gateway")
 	f.String("db-dir", "", "directory of the database container (db_admin_password)")
 	f.String("dbsetup-dir", "", "directory of the db-setup container (admin_dsn and the two role passwords, for dexafix db provision)")
 	f.String("valkey-dir", "", "directory of the Valkey container (valkey_password)")

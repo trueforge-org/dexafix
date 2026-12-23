@@ -15,6 +15,12 @@ description: "Rules for the Store interface, the SQL implementation, migrations 
 - Add the table, its row type (`rows.go` or the file of the area) and the interface method together.
 - Existing databases are not migrated by this: say so in the PR when the change would break a database created by an earlier build.
 
+A tree outside `pkg/store` can own tables through a **migration domain** (`sqlstore.WithMigrationDomain`; today `yow`, in `pkg/withings/store/migrations/`, version table `goose_yow_version`). It registers its tables and sealed columns (`WithDomainTables`, `WithSealedColumns`) so that `db copy` and `db rekey` cover them, and seals through `Sealer`. This package imports no such tree.
+
+## Accounts and profiles
+
+A household's guest and child profiles are rows of `users` (`profile_household_id` set) that can never sign in. **A new query over `users` must decide whether it means accounts, profiles or both**, and a new write that gives a user a way in (credential, session, token, role, address, provider login, schedule, ownership) must answer `ErrNotFound` for a profile. `ListUsers`, `HasUsers` and the counts are accounts only; `ListProfiles` is for naming people and finding orphaned body data (design section 24.13). Test both kinds.
+
 ## User ids
 
 User ids are **random** integers in [1, 2^53), made by `newUserID` and checked for a collision in the transaction (`freeUserID`); there is no sequence. Do not assume the first user is 1 or that ids are ordered: sort by `created_at`. Tests that want 1, 2, 3 call `sqlstore.SequentialUserIDsForTests()` from `TestMain`. Other ids (scans, readings, tokens, audit) stay counted.

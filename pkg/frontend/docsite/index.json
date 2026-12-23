@@ -30,6 +30,11 @@
               "level": 3
             },
             {
+              "id": "units",
+              "title": "Units",
+              "level": 3
+            },
+            {
               "id": "time-zone",
               "title": "Time zone",
               "level": 3
@@ -313,6 +318,92 @@
               "level": 3
             }
           ]
+        },
+        {
+          "slug": "yow-scales",
+          "title": "Shared scales that run YOW firmware",
+          "toc": [
+            {
+              "id": "households",
+              "title": "Households",
+              "level": 2
+            },
+            {
+              "id": "yow-invitations",
+              "title": "Invitations and consent",
+              "level": 2
+            },
+            {
+              "id": "yow-slot",
+              "title": "Your slot on the scale",
+              "level": 2
+            },
+            {
+              "id": "yow-claim",
+              "title": "Weigh-ins to claim",
+              "level": 2
+            },
+            {
+              "id": "yow-received",
+              "title": "Readings moved to you",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-owners",
+              "title": "Household owners",
+              "level": 2
+            },
+            {
+              "id": "household-roles",
+              "title": "Members and roles",
+              "level": 3
+            },
+            {
+              "id": "household-weigh-ins",
+              "title": "Weigh-ins without an owner",
+              "level": 3
+            },
+            {
+              "id": "household-profiles",
+              "title": "Guest and child profiles",
+              "level": 3
+            },
+            {
+              "id": "the-households-scales",
+              "title": "The household's scales",
+              "level": 3
+            },
+            {
+              "id": "yow-move",
+              "title": "Moving a reading to the right person",
+              "level": 3
+            },
+            {
+              "id": "yow-owner-setup",
+              "title": "Set up a scale",
+              "level": 2
+            },
+            {
+              "id": "yow-import",
+              "title": "Import your YourOwnWeigh history",
+              "level": 2
+            },
+            {
+              "id": "yow-readings",
+              "title": "Where your readings show up",
+              "level": 2
+            },
+            {
+              "id": "yow-privacy",
+              "title": "Privacy",
+              "level": 2
+            },
+            {
+              "id": "yow-help",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -350,6 +441,11 @@
             {
               "id": "server-commands",
               "title": "Server commands",
+              "level": 2
+            },
+            {
+              "id": "tls-check",
+              "title": "tls-check",
               "level": 2
             },
             {
@@ -392,6 +488,11 @@
             {
               "id": "examples",
               "title": "Examples",
+              "level": 2
+            },
+            {
+              "id": "yow-scales",
+              "title": "YOW scales",
               "level": 2
             },
             {
@@ -446,6 +547,11 @@
               "level": 3
             },
             {
+              "id": "upgrading-to-separate-networks-for-web-and-the-workers",
+              "title": "Upgrading to separate networks for web and the workers",
+              "level": 3
+            },
+            {
               "id": "upgrading-from-a-version-without-the-oidc-and-mail-workers",
               "title": "Upgrading from a version without the oidc and mail workers",
               "level": 3
@@ -453,6 +559,16 @@
             {
               "id": "resource-limits",
               "title": "Resource limits",
+              "level": 3
+            },
+            {
+              "id": "the-yow-gateway",
+              "title": "The YOW gateway",
+              "level": 2
+            },
+            {
+              "id": "the-yow-gateways-network",
+              "title": "The YOW gateway's network",
               "level": 3
             },
             {
@@ -574,6 +690,16 @@
             {
               "id": "sign-in-providers-and-e-mail",
               "title": "Sign-in providers and e-mail",
+              "level": 2
+            },
+            {
+              "id": "copying-yow-scale-settings",
+              "title": "Copying YOW scale settings",
+              "level": 2
+            },
+            {
+              "id": "downloading-yow-firmware",
+              "title": "Downloading YOW firmware",
               "level": 2
             },
             {
@@ -739,6 +865,11 @@
               "level": 3
             },
             {
+              "id": "admin-yow",
+              "title": "YOW scales",
+              "level": 2
+            },
+            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -779,6 +910,142 @@
         {
           "slug": "limitations-and-security",
           "title": "Limitations and security"
+        },
+        {
+          "slug": "yow-scales",
+          "title": "Scales that run YOW firmware",
+          "toc": [
+            {
+              "id": "yow-models",
+              "title": "Supported models",
+              "level": 2
+            },
+            {
+              "id": "yow-listeners",
+              "title": "Listeners",
+              "level": 2
+            },
+            {
+              "id": "yow-certificate",
+              "title": "The TLS certificate",
+              "level": 2
+            },
+            {
+              "id": "yow-proxy",
+              "title": "Behind a reverse proxy",
+              "level": 2
+            },
+            {
+              "id": "yow-proxy-network",
+              "title": "The Compose network",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-caddy",
+              "title": "Caddy",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-traefik",
+              "title": "Traefik",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-npm",
+              "title": "Nginx Proxy Manager",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-passthrough",
+              "title": "TCP passthrough",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-check",
+              "title": "Check the result",
+              "level": 3
+            },
+            {
+              "id": "yow-settings",
+              "title": "Settings",
+              "level": 2
+            },
+            {
+              "id": "yow-setup",
+              "title": "Setting up a scale with the bridge",
+              "level": 2
+            },
+            {
+              "id": "yow-owner-bridges",
+              "title": "Bridges of household owners",
+              "level": 3
+            },
+            {
+              "id": "yow-setup-errors",
+              "title": "When something fails",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-store",
+              "title": "The firmware store",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-images",
+              "title": "Images",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-fetch",
+              "title": "Fetching firmware",
+              "level": 3
+            },
+            {
+              "id": "yow-enrol",
+              "title": "Enrolling a scale by pasting its record",
+              "level": 2
+            },
+            {
+              "id": "yow-households",
+              "title": "Households",
+              "level": 2
+            },
+            {
+              "id": "yow-bind",
+              "title": "Putting a scale in a household",
+              "level": 2
+            },
+            {
+              "id": "yow-slots",
+              "title": "Putting people on a scale",
+              "level": 2
+            },
+            {
+              "id": "yow-unassigned",
+              "title": "Weigh-ins without an owner",
+              "level": 2
+            },
+            {
+              "id": "yow-manage",
+              "title": "Disabling, recapturing and removing",
+              "level": 2
+            },
+            {
+              "id": "yow-capture",
+              "title": "Copying settings from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-security",
+              "title": "Security",
+              "level": 2
+            },
+            {
+              "id": "yow-troubleshooting",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -1468,13 +1735,23 @@
           "title": "YourOwnWeigh scales and bridge: design",
           "toc": [
             {
+              "id": "current-goals-2026-12-23",
+              "title": "Current goals (2026-12-23)",
+              "level": 2
+            },
+            {
+              "id": "progress",
+              "title": "Progress",
+              "level": 2
+            },
+            {
               "id": "1-context",
               "title": "1. Context",
               "level": 2
             },
             {
-              "id": "11-yow-sources-this-design-follows",
-              "title": "1.1 YOW sources this design follows",
+              "id": "11-yow-sources-consulted",
+              "title": "1.1 YOW sources consulted",
               "level": 3
             },
             {
@@ -1555,6 +1832,11 @@
             {
               "id": "74-relay-across-processes",
               "title": "7.4 Relay across processes",
+              "level": 3
+            },
+            {
+              "id": "75-the-broker-as-built",
+              "title": "7.5 The broker as built",
               "level": 3
             },
             {
@@ -1648,13 +1930,13 @@
               "level": 3
             },
             {
-              "id": "16-code-layout-yow-code-kept-apart-from-ours",
-              "title": "16. Code layout: YOW code kept apart from ours",
+              "id": "16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours",
+              "title": "16. Code layout: the Withings protocol and YOW code kept apart from ours",
               "level": 2
             },
             {
-              "id": "161-the-yow-tree-only-code-that-speaks-yows-contracts",
-              "title": "16.1 The YOW tree: only code that speaks YOW's contracts",
+              "id": "161-the-two-trees",
+              "title": "16.1 The two trees",
               "level": 3
             },
             {
@@ -1663,8 +1945,8 @@
               "level": 3
             },
             {
-              "id": "163-mount-files-the-only-places-our-code-imports-pkgyow",
-              "title": "16.3 Mount files: the only places our code imports pkg/yow",
+              "id": "163-mount-files-the-only-places-our-code-imports-pkgyow-and-pkgwithings",
+              "title": "16.3 Mount files: the only places our code imports pkg/yow and pkg/withings",
               "level": 3
             },
             {
@@ -1761,6 +2043,1030 @@
               "id": "221-response-and-request-framing",
               "title": "22.1 Response and request framing",
               "level": 3
+            },
+            {
+              "id": "24-households-and-the-firmware-store",
+              "title": "24. Households and the firmware store",
+              "level": 2
+            },
+            {
+              "id": "241-decisions",
+              "title": "24.1 Decisions",
+              "level": 3
+            },
+            {
+              "id": "242-data-model",
+              "title": "24.2 Data model",
+              "level": 3
+            },
+            {
+              "id": "243-who-may-do-what",
+              "title": "24.3 Who may do what",
+              "level": 3
+            },
+            {
+              "id": "244-one-bridge-per-person-and-household",
+              "title": "24.4 One bridge per person and household",
+              "level": 3
+            },
+            {
+              "id": "245-enrolment-and-scale-takeover",
+              "title": "24.5 Enrolment and scale takeover",
+              "level": 3
+            },
+            {
+              "id": "246-new-threats",
+              "title": "24.6 New threats",
+              "level": 3
+            },
+            {
+              "id": "247-firmware-store",
+              "title": "24.7 Firmware store",
+              "level": 3
+            },
+            {
+              "id": "248-settings",
+              "title": "24.8 Settings",
+              "level": 3
+            },
+            {
+              "id": "249-routes-and-pages",
+              "title": "24.9 Routes and pages",
+              "level": 3
+            },
+            {
+              "id": "2410-migration",
+              "title": "24.10 Migration",
+              "level": 3
+            },
+            {
+              "id": "2411-tests",
+              "title": "24.11 Tests",
+              "level": 3
+            },
+            {
+              "id": "2412-open-questions-and-the-defaults-taken",
+              "title": "24.12 Open questions and the defaults taken",
+              "level": 3
+            },
+            {
+              "id": "2413-deleting-weigh-ins-and-guest-and-child-profiles",
+              "title": "24.13 Deleting weigh-ins, and guest and child profiles",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "yow-protocol",
+          "title": "YOW protocol reference",
+          "toc": [
+            {
+              "id": "yow-routes",
+              "title": "Where the routes are",
+              "level": 2
+            },
+            {
+              "id": "yow-listener-rules",
+              "title": "Rules of the YOW listeners",
+              "level": 2
+            },
+            {
+              "id": "yow-form",
+              "title": "Common form of a scale request",
+              "level": 2
+            },
+            {
+              "id": "yow-protocol-models",
+              "title": "Models",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-endpoints",
+              "title": "Scale endpoints",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-errors",
+              "title": "Errors of the scale routes",
+              "level": 3
+            },
+            {
+              "id": "yow-login",
+              "title": "Login",
+              "level": 2
+            },
+            {
+              "id": "yow-session-reply",
+              "title": "Session reply",
+              "level": 2
+            },
+            {
+              "id": "people-spusers",
+              "title": "People (sp.users)",
+              "level": 3
+            },
+            {
+              "id": "yow-setup-settings",
+              "title": "Setup settings (imt, f, g)",
+              "level": 3
+            },
+            {
+              "id": "yow-ctp",
+              "title": "Time zone (ctp)",
+              "level": 3
+            },
+            {
+              "id": "yow-upload",
+              "title": "Uploading readings",
+              "level": 2
+            },
+            {
+              "id": "yow-mapping",
+              "title": "What is stored",
+              "level": 3
+            },
+            {
+              "id": "yow-upload-example",
+              "title": "A worked example",
+              "level": 3
+            },
+            {
+              "id": "yow-fm",
+              "title": "Body type and the fm method",
+              "level": 2
+            },
+            {
+              "id": "device-settings-read-from-withings",
+              "title": "Device settings read from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-api",
+              "title": "Bridge API",
+              "level": 2
+            },
+            {
+              "id": "pairing",
+              "title": "Pairing",
+              "level": 3
+            },
+            {
+              "id": "post-apibridgeexchange",
+              "title": "POST /api/bridge/exchange",
+              "level": 3
+            },
+            {
+              "id": "get-apibridgesocket",
+              "title": "GET /api/bridge/socket",
+              "level": 3
+            },
+            {
+              "id": "envelopes",
+              "title": "Envelopes",
+              "level": 3
+            },
+            {
+              "id": "yow-commands",
+              "title": "Commands",
+              "level": 3
+            },
+            {
+              "id": "the-set-up-wizard",
+              "title": "The set-up wizard",
+              "level": 3
+            },
+            {
+              "id": "yow-record",
+              "title": "Enrolment record",
+              "level": 3
+            },
+            {
+              "id": "yow-browser-routes",
+              "title": "Browser routes",
+              "level": 2
+            },
+            {
+              "id": "the-bridge-owners-and-administrators",
+              "title": "The bridge (owners and administrators)",
+              "level": 3
+            },
+            {
+              "id": "admin-pages",
+              "title": "Admin pages",
+              "level": 3
+            },
+            {
+              "id": "household-and-scales-pages",
+              "title": "Household and Scales pages",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "yow-internals",
+          "title": "YOW internals",
+          "toc": [
+            {
+              "id": "yow-pieces",
+              "title": "The pieces",
+              "level": 2
+            },
+            {
+              "id": "yow-gateway-internals",
+              "title": "The gateway and its secret",
+              "level": 2
+            },
+            {
+              "id": "yow-login-internals",
+              "title": "Login and sessions",
+              "level": 2
+            },
+            {
+              "id": "yow-household-internals",
+              "title": "Households, owners and profiles",
+              "level": 2
+            },
+            {
+              "id": "yow-unassigned-internals",
+              "title": "Unassigned weigh-ins and moving readings",
+              "level": 2
+            },
+            {
+              "id": "yow-import-internals",
+              "title": "Readings and the importer",
+              "level": 2
+            },
+            {
+              "id": "yow-capture-internals",
+              "title": "Capture from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-internals",
+              "title": "Firmware store and worker",
+              "level": 2
+            },
+            {
+              "id": "yow-relay",
+              "title": "The relay across replicas",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-rights",
+              "title": "Pairing, rights and audit",
+              "level": 2
+            },
+            {
+              "id": "yow-stores",
+              "title": "Stores and migrations",
+              "level": 2
+            },
+            {
+              "id": "yow-simulators",
+              "title": "Simulators",
+              "level": 2
+            },
+            {
+              "id": "yow-check",
+              "title": "Checking against YOW",
+              "level": 2
+            },
+            {
+              "id": "yow-update",
+              "title": "Updating from YOW",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ui-structure-plan",
+          "title": "UI structure plan",
+          "toc": [
+            {
+              "id": "problems-today",
+              "title": "Problems today",
+              "level": 2
+            },
+            {
+              "id": "what-health-suite-can-rest-on",
+              "title": "What \"health suite\" can rest on",
+              "level": 2
+            },
+            {
+              "id": "new-structure",
+              "title": "New structure",
+              "level": 2
+            },
+            {
+              "id": "navigation-tree",
+              "title": "Navigation tree",
+              "level": 3
+            },
+            {
+              "id": "desktop",
+              "title": "Desktop",
+              "level": 3
+            },
+            {
+              "id": "phone",
+              "title": "Phone",
+              "level": 3
+            },
+            {
+              "id": "where-every-page-goes",
+              "title": "Where every page goes",
+              "level": 2
+            },
+            {
+              "id": "user-pages",
+              "title": "User pages",
+              "level": 3
+            },
+            {
+              "id": "settings",
+              "title": "Settings",
+              "level": 3
+            },
+            {
+              "id": "admin",
+              "title": "Admin",
+              "level": 3
+            },
+            {
+              "id": "wireframes",
+              "title": "Wireframes",
+              "level": 2
+            },
+            {
+              "id": "home",
+              "title": "Home",
+              "level": 3
+            },
+            {
+              "id": "home-for-a-new-user",
+              "title": "Home for a new user",
+              "level": 3
+            },
+            {
+              "id": "add-data",
+              "title": "Add data",
+              "level": 3
+            },
+            {
+              "id": "settings-wireframe",
+              "title": "Settings wireframe",
+              "level": 3
+            },
+            {
+              "id": "household",
+              "title": "Household",
+              "level": 3
+            },
+            {
+              "id": "admin-wireframe",
+              "title": "Admin wireframe",
+              "level": 3
+            },
+            {
+              "id": "naming",
+              "title": "Naming",
+              "level": 2
+            },
+            {
+              "id": "accessibility-and-phone-width",
+              "title": "Accessibility and phone width",
+              "level": 2
+            },
+            {
+              "id": "constraints",
+              "title": "Constraints",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "households-which-are-being-built-now",
+              "title": "Households, which are being built now",
+              "level": 3
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "bridge-alternatives-plan",
+          "title": "Alternatives to the YOW Bridge: a proposal",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-the-bridge-does-today",
+              "title": "What the bridge does today",
+              "level": 2
+            },
+            {
+              "id": "transport-per-model",
+              "title": "Transport per model",
+              "level": 3
+            },
+            {
+              "id": "facts-that-shape-every-option",
+              "title": "Facts that shape every option",
+              "level": 3
+            },
+            {
+              "id": "option-a-keep-yows-python-bridge",
+              "title": "Option A: keep YOW's Python bridge",
+              "level": 2
+            },
+            {
+              "id": "option-b-a-go-command-line-bridge",
+              "title": "Option B: a Go command-line bridge",
+              "level": 2
+            },
+            {
+              "id": "option-c-the-browser-does-the-bluetooth-part",
+              "title": "Option C: the browser does the Bluetooth part",
+              "level": 2
+            },
+            {
+              "id": "what-browsers-allow",
+              "title": "What browsers allow",
+              "level": 3
+            },
+            {
+              "id": "three-ways-to-build-it",
+              "title": "Three ways to build it",
+              "level": 3
+            },
+            {
+              "id": "c3-in-detail",
+              "title": "C3 in detail",
+              "level": 3
+            },
+            {
+              "id": "server-side-go-patcher",
+              "title": "Server-side Go patcher",
+              "level": 2
+            },
+            {
+              "id": "what-a-recipe-is",
+              "title": "What a recipe is",
+              "level": 3
+            },
+            {
+              "id": "what-checks-an-image",
+              "title": "What checks an image",
+              "level": 3
+            },
+            {
+              "id": "proposed-design",
+              "title": "Proposed design",
+              "level": 3
+            },
+            {
+              "id": "proving-it-is-byte-identical",
+              "title": "Proving it is byte-identical",
+              "level": 3
+            },
+            {
+              "id": "changes-beyond-yows-recipes",
+              "title": "Changes beyond YOW's recipes",
+              "level": 3
+            },
+            {
+              "id": "comparison",
+              "title": "Comparison",
+              "level": 2
+            },
+            {
+              "id": "risk-of-reimplementing",
+              "title": "Risk of reimplementing",
+              "level": 2
+            },
+            {
+              "id": "keeping-up-with-yow-and-licensing",
+              "title": "Keeping up with YOW and licensing",
+              "level": 2
+            },
+            {
+              "id": "phased-plan",
+              "title": "Phased plan",
+              "level": 2
+            },
+            {
+              "id": "what-only-real-hardware-can-show",
+              "title": "What only real hardware can show",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-feature-parity",
+          "title": "Feature parity: DexaFix and YourOwnWeigh",
+          "toc": [
+            {
+              "id": "how-to-read-the-tables",
+              "title": "How to read the tables",
+              "level": 2
+            },
+            {
+              "id": "supported-models",
+              "title": "Supported models",
+              "level": 2
+            },
+            {
+              "id": "scale-api",
+              "title": "Scale API",
+              "level": 2
+            },
+            {
+              "id": "dashboard-readings-and-users",
+              "title": "Dashboard, readings and users",
+              "level": 2
+            },
+            {
+              "id": "apis-sync-and-backups",
+              "title": "APIs, sync and backups",
+              "level": 2
+            },
+            {
+              "id": "bridge-and-firmware",
+              "title": "Bridge and firmware",
+              "level": 2
+            },
+            {
+              "id": "sign-in-security-and-deployment",
+              "title": "Sign-in, security and deployment",
+              "level": 2
+            },
+            {
+              "id": "what-else-dexafix-has-that-yow-lacks",
+              "title": "What else DexaFix has that YOW lacks",
+              "level": 2
+            },
+            {
+              "id": "gaps-in-both-directions",
+              "title": "Gaps in both directions",
+              "level": 2
+            },
+            {
+              "id": "gaps-worth-closing-by-value",
+              "title": "Gaps worth closing, by value",
+              "level": 2
+            },
+            {
+              "id": "upstream-review-of-2026-12-23",
+              "title": "Upstream review of 2026-12-23",
+              "level": 2
+            },
+            {
+              "id": "bugfixes-to-apply",
+              "title": "Bugfixes to apply",
+              "level": 3
+            },
+            {
+              "id": "features-to-consider",
+              "title": "Features to consider",
+              "level": 3
+            },
+            {
+              "id": "pull-requests-to-watch",
+              "title": "Pull requests to watch",
+              "level": 3
+            },
+            {
+              "id": "looked-at-nothing-to-do",
+              "title": "Looked at, nothing to do",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "mobile-app-plan",
+          "title": "A mobile app for DexaFix: a proposal",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-a-phone-app-adds",
+              "title": "What a phone app adds",
+              "level": 2
+            },
+            {
+              "id": "options",
+              "title": "Options",
+              "level": 2
+            },
+            {
+              "id": "why-not-a-shell-b",
+              "title": "Why not a shell (B)",
+              "level": 3
+            },
+            {
+              "id": "why-not-a-native-ui-c-d-e",
+              "title": "Why not a native UI (C, D, E)",
+              "level": 3
+            },
+            {
+              "id": "go",
+              "title": "Go",
+              "level": 3
+            },
+            {
+              "id": "what-the-server-lacks-today",
+              "title": "What the server lacks today",
+              "level": 2
+            },
+            {
+              "id": "connecting-the-app-to-a-server",
+              "title": "Connecting the app to a server",
+              "level": 2
+            },
+            {
+              "id": "security",
+              "title": "Security",
+              "level": 2
+            },
+            {
+              "id": "offline",
+              "title": "Offline",
+              "level": 2
+            },
+            {
+              "id": "health-platform-sync",
+              "title": "Health-platform sync",
+              "level": 2
+            },
+            {
+              "id": "scale-setup-over-bluetooth",
+              "title": "Scale setup over Bluetooth",
+              "level": 2
+            },
+            {
+              "id": "notifications",
+              "title": "Notifications",
+              "level": 2
+            },
+            {
+              "id": "stores-and-publishing",
+              "title": "Stores and publishing",
+              "level": 2
+            },
+            {
+              "id": "rules-that-apply",
+              "title": "Rules that apply",
+              "level": 3
+            },
+            {
+              "id": "licence",
+              "title": "Licence",
+              "level": 3
+            },
+            {
+              "id": "testing-and-ci",
+              "title": "Testing and CI",
+              "level": 2
+            },
+            {
+              "id": "repository-layout",
+              "title": "Repository layout",
+              "level": 2
+            },
+            {
+              "id": "maintenance-cost",
+              "title": "Maintenance cost",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "languages-and-units-plan",
+          "title": "Languages and units plan",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "how-it-works-today",
+              "title": "How it works today",
+              "level": 2
+            },
+            {
+              "id": "how-much-text-there-is",
+              "title": "How much text there is",
+              "level": 3
+            },
+            {
+              "id": "units",
+              "title": "Units",
+              "level": 2
+            },
+            {
+              "id": "which-units",
+              "title": "Which units",
+              "level": 3
+            },
+            {
+              "id": "constants-and-rounding",
+              "title": "Constants and rounding",
+              "level": 3
+            },
+            {
+              "id": "entry",
+              "title": "Entry",
+              "level": 3
+            },
+            {
+              "id": "where-the-code-goes",
+              "title": "Where the code goes",
+              "level": 3
+            },
+            {
+              "id": "api-export-and-other-systems",
+              "title": "API, export and other systems",
+              "level": 3
+            },
+            {
+              "id": "languages",
+              "title": "Languages",
+              "level": 2
+            },
+            {
+              "id": "options",
+              "title": "Options",
+              "level": 3
+            },
+            {
+              "id": "message-ids-not-english-keys",
+              "title": "Message ids, not English keys",
+              "level": 3
+            },
+            {
+              "id": "who-translates-what",
+              "title": "Who translates what",
+              "level": 3
+            },
+            {
+              "id": "choosing-the-language",
+              "title": "Choosing the language",
+              "level": 3
+            },
+            {
+              "id": "dates-and-numbers",
+              "title": "Dates and numbers",
+              "level": 3
+            },
+            {
+              "id": "javascript-under-the-security-policy",
+              "title": "JavaScript under the security policy",
+              "level": 3
+            },
+            {
+              "id": "mail-documentation-and-legal-text",
+              "title": "Mail, documentation and legal text",
+              "level": 3
+            },
+            {
+              "id": "right-to-left",
+              "title": "Right to left",
+              "level": 3
+            },
+            {
+              "id": "translations-and-keeping-them-complete",
+              "title": "Translations and keeping them complete",
+              "level": 3
+            },
+            {
+              "id": "settings-and-storage",
+              "title": "Settings and storage",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "not-covered",
+              "title": "Not covered",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ota-firmware-plan",
+          "title": "Pushing firmware updates to YOW scales from our server: a plan",
+          "toc": [
+            {
+              "id": "1-what-ota-means-here-and-why-today-we-never-offer-one",
+              "title": "1. What \"OTA\" means here, and why today we never offer one",
+              "level": 2
+            },
+            {
+              "id": "2-what-would-have-to-be-true-for-it-to-work-afterwards",
+              "title": "2. What would have to be true for it to work afterwards",
+              "level": 2
+            },
+            {
+              "id": "3-per-model-feasibility",
+              "title": "3. Per-model feasibility",
+              "level": 2
+            },
+            {
+              "id": "4-where-images-would-come-from-and-how-the-existing-firmware-store-fits",
+              "title": "4. Where images would come from, and how the existing firmware store fits",
+              "level": 2
+            },
+            {
+              "id": "5-who-may-trigger-it-staging-and-safety",
+              "title": "5. Who may trigger it, staging and safety",
+              "level": 2
+            },
+            {
+              "id": "6-the-security-question-this-plan-is-really-about",
+              "title": "6. The security question this plan is really about",
+              "level": 2
+            },
+            {
+              "id": "7-code-store-and-api-changes-this-would-need",
+              "title": "7. Code, store and API changes this would need",
+              "level": 2
+            },
+            {
+              "id": "8-test-strategy-and-what-only-real-hardware-can-show",
+              "title": "8. Test strategy, and what only real hardware can show",
+              "level": 2
+            },
+            {
+              "id": "9-open-questions",
+              "title": "9. Open questions",
+              "level": 2
+            },
+            {
+              "id": "10-feasibility-verdict",
+              "title": "10. Feasibility verdict",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "more-withings-devices-plan",
+          "title": "Plan: more Withings devices with Wi-Fi",
+          "toc": [
+            {
+              "id": "1-every-withings-product-with-wi-fi",
+              "title": "1. Every Withings product with Wi-Fi",
+              "level": 2
+            },
+            {
+              "id": "scales",
+              "title": "Scales",
+              "level": 3
+            },
+            {
+              "id": "blood-pressure-monitors",
+              "title": "Blood pressure monitors",
+              "level": 3
+            },
+            {
+              "id": "sleep-trackers-the-family-the-user-asked-about",
+              "title": "Sleep trackers (the family the user asked about)",
+              "level": 3
+            },
+            {
+              "id": "other-wi-fi-products-for-completeness-not-a-priority-for-body-composition-work",
+              "title": "Other Wi-Fi products (for completeness, not a priority for body composition work)",
+              "level": 3
+            },
+            {
+              "id": "bluetooth-only-products-out-of-scope-for-this-page",
+              "title": "Bluetooth-only products (out of scope for this page)",
+              "level": 3
+            },
+            {
+              "id": "2-what-yow-has-per-model-it-already-supports",
+              "title": "2. What YOW has, per model it already supports",
+              "level": 2
+            },
+            {
+              "id": "3-what-a-new-non-scale-device-family-needs-upstream-in-yow",
+              "title": "3. What a new, non-scale device family needs upstream in YOW",
+              "level": 2
+            },
+            {
+              "id": "4-what-dexafix-would-need",
+              "title": "4. What DexaFix would need",
+              "level": 2
+            },
+            {
+              "id": "5-what-can-only-be-learned-with-real-hardware-or-a-traffic-capture",
+              "title": "5. What can only be learned with real hardware or a traffic capture",
+              "level": 2
+            },
+            {
+              "id": "6-feasibility-judgement-per-family",
+              "title": "6. Feasibility judgement, per family",
+              "level": 2
+            },
+            {
+              "id": "7-suggested-order-and-why",
+              "title": "7. Suggested order and why",
+              "level": 2
+            },
+            {
+              "id": "8-a-phased-plan",
+              "title": "8. A phased plan",
+              "level": 2
+            },
+            {
+              "id": "9-open-questions",
+              "title": "9. Open questions",
+              "level": 2
+            },
+            {
+              "id": "10-security-withings-apidexafix-changes-firmware-patches-limits-and-known-firmware-files-per-device",
+              "title": "10. Security, Withings-API/DexaFix changes, firmware patches, limits and known firmware files, per device",
+              "level": 2
+            },
+            {
+              "id": "101-already-supported-scale-models-no-new-withings-apidexafix-work-firmware-already-patched",
+              "title": "10.1 Already-supported scale models (no new Withings-API/DexaFix work; firmware already patched)",
+              "level": 3
+            },
+            {
+              "id": "102-scales-not-yet-supported",
+              "title": "10.2 Scales not yet supported",
+              "level": 3
+            },
+            {
+              "id": "103-blood-pressure-monitors",
+              "title": "10.3 Blood pressure monitors",
+              "level": 3
+            },
+            {
+              "id": "104-sleep-trackers",
+              "title": "10.4 Sleep trackers",
+              "level": 3
+            },
+            {
+              "id": "105-other-wi-fi-products-not-a-priority-see-section-1",
+              "title": "10.5 Other Wi-Fi products (not a priority; see section 1)",
+              "level": 3
+            },
+            {
+              "id": "sources-consulted",
+              "title": "Sources consulted",
+              "level": 2
             }
           ]
         }
@@ -1783,6 +3089,7 @@
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "admin-yow": "admin/the-admin-page",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
@@ -1830,6 +3137,10 @@
     "heart-graphs": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
+    "household-profiles": "user/yow-scales",
+    "household-roles": "user/yow-scales",
+    "household-weigh-ins": "user/yow-scales",
+    "households": "user/yow-scales",
     "how-estimates-work": "user/estimates",
     "kalman-additions-together": "developer/kalman-smoother",
     "kalman-backtest": "developer/kalman-smoother",
@@ -1870,6 +3181,7 @@
     "strengthlevel-permissions": "admin/the-admin-page",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
+    "units": "user/using-the-app",
     "where-we-are": "developer/calibration-ideas",
     "withings": "user/withings-and-strength-level",
     "withings-algorithm-grades": "developer/withings-algorithm",
@@ -1879,6 +3191,79 @@
     "withings-model-admin-view": "developer/withings-model-design",
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
-    "withings-workers": "admin/the-admin-page"
+    "withings-workers": "admin/the-admin-page",
+    "yow-bind": "admin/yow-scales",
+    "yow-bridge-api": "developer/yow-protocol",
+    "yow-bridge-rights": "developer/yow-internals",
+    "yow-browser-routes": "developer/yow-protocol",
+    "yow-capture": "admin/yow-scales",
+    "yow-capture-internals": "developer/yow-internals",
+    "yow-certificate": "admin/yow-scales",
+    "yow-check": "developer/yow-internals",
+    "yow-claim": "user/yow-scales",
+    "yow-commands": "developer/yow-protocol",
+    "yow-ctp": "developer/yow-protocol",
+    "yow-enrol": "admin/yow-scales",
+    "yow-firmware-fetch": "admin/yow-scales",
+    "yow-firmware-images": "admin/yow-scales",
+    "yow-firmware-internals": "developer/yow-internals",
+    "yow-firmware-store": "admin/yow-scales",
+    "yow-fm": "developer/yow-protocol",
+    "yow-form": "developer/yow-protocol",
+    "yow-gateway-internals": "developer/yow-internals",
+    "yow-help": "user/yow-scales",
+    "yow-household-internals": "developer/yow-internals",
+    "yow-households": "admin/yow-scales",
+    "yow-import": "user/yow-scales",
+    "yow-import-internals": "developer/yow-internals",
+    "yow-internals": "developer/yow-internals",
+    "yow-invitations": "user/yow-scales",
+    "yow-listener-rules": "developer/yow-protocol",
+    "yow-listeners": "admin/yow-scales",
+    "yow-login": "developer/yow-protocol",
+    "yow-login-internals": "developer/yow-internals",
+    "yow-manage": "admin/yow-scales",
+    "yow-mapping": "developer/yow-protocol",
+    "yow-models": "admin/yow-scales",
+    "yow-move": "user/yow-scales",
+    "yow-owner-bridges": "admin/yow-scales",
+    "yow-owner-setup": "user/yow-scales",
+    "yow-pieces": "developer/yow-internals",
+    "yow-privacy": "user/yow-scales",
+    "yow-protocol": "developer/yow-protocol",
+    "yow-protocol-models": "developer/yow-protocol",
+    "yow-proxy": "admin/yow-scales",
+    "yow-proxy-caddy": "admin/yow-scales",
+    "yow-proxy-check": "admin/yow-scales",
+    "yow-proxy-network": "admin/yow-scales",
+    "yow-proxy-npm": "admin/yow-scales",
+    "yow-proxy-passthrough": "admin/yow-scales",
+    "yow-proxy-traefik": "admin/yow-scales",
+    "yow-readings": "user/yow-scales",
+    "yow-received": "user/yow-scales",
+    "yow-record": "developer/yow-protocol",
+    "yow-relay": "developer/yow-internals",
+    "yow-routes": "developer/yow-protocol",
+    "yow-scale-endpoints": "developer/yow-protocol",
+    "yow-scale-errors": "developer/yow-protocol",
+    "yow-scale-owners": "user/yow-scales",
+    "yow-scales": "admin/yow-scales",
+    "yow-scales-user": "user/yow-scales",
+    "yow-security": "admin/yow-scales",
+    "yow-session-reply": "developer/yow-protocol",
+    "yow-settings": "admin/yow-scales",
+    "yow-setup": "admin/yow-scales",
+    "yow-setup-errors": "admin/yow-scales",
+    "yow-setup-settings": "developer/yow-protocol",
+    "yow-simulators": "developer/yow-internals",
+    "yow-slot": "user/yow-scales",
+    "yow-slots": "admin/yow-scales",
+    "yow-stores": "developer/yow-internals",
+    "yow-troubleshooting": "admin/yow-scales",
+    "yow-unassigned": "admin/yow-scales",
+    "yow-unassigned-internals": "developer/yow-internals",
+    "yow-update": "developer/yow-internals",
+    "yow-upload": "developer/yow-protocol",
+    "yow-upload-example": "developer/yow-protocol"
   }
 }

@@ -24,6 +24,18 @@ var (
 	ErrInvalid = errors.New("invalid input")
 	// ErrLastAdmin is returned when a change would leave no administrator.
 	ErrLastAdmin = errors.New("cannot remove the last administrator")
+	// ErrLastOwner is returned when a change would leave a household with members and no owner.
+	ErrLastOwner = errors.New("cannot remove the last owner of the household")
+	// ErrNotOwner refuses a change of a household's members by someone who, at the time of the write,
+	// is not an active owner of it (an administrator always may).
+	ErrNotOwner = errors.New("only an owner of this household can do that")
+	// ErrHouseholdFull refuses a member when the household has MaxHouseholdMembers already.
+	ErrHouseholdFull = errors.New("the household has no room for another member")
+	// ErrHouseholdDevicesFull refuses a device when the household has MaxHouseholdDevices already.
+	ErrHouseholdDevicesFull = errors.New("the household has no room for another device")
+	// ErrTooManyInvites refuses an invitation when the household has MaxPendingHouseholdInvites
+	// unanswered ones.
+	ErrTooManyInvites = errors.New("the household has too many unanswered invitations")
 	// ErrLeaseLost: the worker no longer holds the job (the lease ran out and the job was handed
 	// on, canceled or finished). It must stop working on it.
 	ErrLeaseLost = errors.New("lease lost")
@@ -86,11 +98,49 @@ type ListFilter struct {
 }
 
 // AuditFilter selects audit events. The zero value lists the latest ones.
+// AuditCap limits how often an actor's action is recorded. SameTarget and SameDetail count only the
+// events that have the same target or detail too, DetailPrefix only those whose detail starts with
+// it, and AnyActor counts what every actor did. Also are further limits the event must stay under.
+type AuditCap struct {
+	Since                  time.Time
+	Max                    int
+	SameTarget, SameDetail bool
+	DetailPrefix           string
+	AnyActor               bool
+	Also                   []AuditCap
+}
+
 type AuditFilter struct {
 	UserID   int64 // only events this user did or that concern them; 0 for all
 	BeforeID int64 // only events older than this id, for paging; 0 for the newest
 	Limit    int   // at most this many; 0 means 100
 }
+
+// MaxUnattributedPerScale is how many unattributed groups the store keeps for one device; storing one
+// more drops the oldest.
+const MaxUnattributedPerScale = 500
+
+// Profile is what an owner enters about a guest or child of a household.
+type Profile struct {
+	HouseholdID int64
+	Name        string
+	HeightCm    *float64
+	BirthDate   *time.Time
+	Sex         string
+	// Timezone decides which day a reading belongs to; it is the owner's when the profile is made.
+	Timezone string
+}
+
+// The limits of a household: active members, devices and unanswered invitations.
+const (
+	MaxHouseholdMembers        = 8
+	MaxHouseholdDevices        = 8
+	MaxPendingHouseholdInvites = 20
+)
+
+// DeclinedInviteCooldown is how long after declining an invitation a user cannot be invited to the
+// same device again.
+const DeclinedInviteCooldown = 30 * 24 * time.Hour
 
 // BodyStore is the body domain: DEXA scans and scale readings, and the per-user counter of their
 // changes. It is its own interface so that the domain can later move to a service of its own; for
@@ -108,6 +158,11 @@ type BodyStore interface {
 	// updated in place when (user, source, external_id) already exists. An update changes the
 	// measured values and notes only, so a reading keeps its method and athlete mode.
 	UpsertScaleReadings(ctx context.Context, userID int64, rs []models.ScaleReading) (int, error)
+	// UpsertScaleReadingsOnDevice is UpsertScaleReadings for readings taken on a shared device: the
+	// rows carry deviceRef (an opaque reference such as "device:7") so that the readings of the device
+	// can be listed and moved. An empty deviceRef is UpsertScaleReadings. A reading that is updated
+	// keeps the reference it has when deviceRef is empty.
+	UpsertScaleReadingsOnDevice(ctx context.Context, userID int64, deviceRef string, rs []models.ScaleReading) (int, error)
 	ListScaleReadings(ctx context.Context, userID int64) ([]models.ScaleReading, error)
 	// ScaleReadingsForReconcile returns what an import needs to know about a user's readings: those
 	// inside the window of f (only Since and Until count; with neither, none), and those of source
@@ -124,6 +179,8 @@ type BodyStore interface {
 	// UpsertMeasurements inserts measurements (every measure group of a source); one whose
 	// (user, source, external_id) exists is replaced. Source, external id, kind and method are required.
 	UpsertMeasurements(ctx context.Context, userID int64, ms []models.Measurement) (int, error)
+	// UpsertMeasurementsOnDevice is UpsertMeasurements with a device reference, as for readings.
+	UpsertMeasurementsOnDevice(ctx context.Context, userID int64, deviceRef string, ms []models.Measurement) (int, error)
 	ListMeasurements(ctx context.Context, userID int64) ([]models.Measurement, error)
 	// ListMeasurementsPage lists one page of a kind ("" for all kinds), newest first. The cursor is
 	// non-nil when there are older ones.
@@ -155,6 +212,42 @@ type BodyStore interface {
 	GetSeries(ctx context.Context, userID, id int64) (models.Series, error)
 	// DeleteSeries deletes one of the user's series, or returns ErrNotFound.
 	DeleteSeries(ctx context.Context, userID, id int64) error
+
+	// ListDeviceReadings lists the readings taken on a device (those stored with deviceRef), of every
+	// user, newest first, one page (f.Limit, f.After, f.Since and f.Until count). The cursor is non-nil
+	// when there are older ones. Only the scale readings are opened; nothing else is decrypted.
+	ListDeviceReadings(ctx context.Context, deviceRef string, f ListFilter) ([]models.DeviceReading, *Cursor, error)
+	// MoveScaleReading moves one reading, and the measurement group stored with it, from one user to
+	// another in one transaction. The reading must carry deviceRef in SQL and name deviceID as its
+	// device in its opened data, or it is ErrNotFound. The target keeps the same external id: when it
+	// already has one the move is refused with ErrExists and nothing changes. The moved rows record
+	// the user they came from (DeviceReading.MovedFrom). Both users' body versions grow. It returns the
+	// id of the reading in its new place.
+	MoveScaleReading(ctx context.Context, deviceRef, deviceID string, fromUserID, toUserID, readingID int64) (int64, error)
+
+	// InsertUnattributed stores a group of a device that nobody owns yet, and drops the oldest ones of
+	// that device beyond MaxUnattributedPerScale. It returns the new id.
+	InsertUnattributed(ctx context.Context, scaleRef string, g models.UnattributedGroup, measuredAt time.Time, untrusted bool) (int64, error)
+	// ListUnattributed lists the groups of one device, newest first (f.Limit, f.After, f.Since, f.Until
+	// count; f.Limit 0 means all).
+	ListUnattributed(ctx context.Context, scaleRef string, f ListFilter) ([]models.UnattributedReading, *Cursor, error)
+	// GetUnattributed returns one group of the device, or ErrNotFound.
+	GetUnattributed(ctx context.Context, scaleRef string, id int64) (models.UnattributedReading, error)
+	// DeleteUnattributed removes one group of the device, or returns ErrNotFound.
+	DeleteUnattributed(ctx context.Context, scaleRef string, id int64) error
+	// ClaimUnattributed moves a group into a user's readings in one transaction: the reading and the
+	// measurements are stored for the user with the device reference scaleRef and the group is
+	// deleted. The group must name deviceID as its device in its opened data, or it is ErrNotFound; a
+	// reading the user already has under the same external id is ErrExists and nothing changes.
+	// athleteMode is the athlete mode the stored reading gets. The user's body version grows.
+	ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) (int64, error)
+	// UnassignScaleReading is the reverse: one reading of a user taken on the device, with its
+	// measurement group, becomes a group of the device that nobody owns, in one transaction. It returns
+	// the new id of the group and when it was measured. A reading of another user or device is
+	// ErrNotFound.
+	UnassignScaleReading(ctx context.Context, deviceRef, deviceID string, userID, readingID int64) (int64, time.Time, error)
+	// PurgeUnattributed deletes the groups stored before cutoff, of every device, and returns how many.
+	PurgeUnattributed(ctx context.Context, cutoff time.Time) (int, error)
 
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old
@@ -231,6 +324,9 @@ type Store interface {
 	// UpdateUserUncertaintyDisplay stores whether the user sees the band around the graphs of the
 	// estimates chart and the ± on its tiles.
 	UpdateUserUncertaintyDisplay(ctx context.Context, userID int64, chart, tiles bool) error
+	// UpdateUserUnits stores the units the user reads and types weights and heights in; empty
+	// means the default (kg and cm).
+	UpdateUserUnits(ctx context.Context, userID int64, weight, height string) error
 
 	// GetIntegration returns the provider data (e.g. OAuth tokens) stored for a user, or ErrNotFound.
 	GetIntegration(ctx context.Context, userID int64, provider string) ([]byte, error)
@@ -314,8 +410,15 @@ type Store interface {
 	PutAuthProviderMetadata(ctx context.Context, m models.AuthProviderMetadata) error
 	DeleteAuthProviderMetadata(ctx context.Context, slug string) error
 
+	// AddAuditEventCapped records the event only while fewer than cp.Max events like it (the same
+	// actor and action, see AuditCap) exist since cp.Since, in one step, and reports whether it did.
+	// The event needs an actor; counting and recording are atomic across processes.
+	AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, cp AuditCap) (bool, error)
 	// AddAuditEvent records an event; ID and At are set.
 	AddAuditEvent(ctx context.Context, e *models.AuditEvent) error
+	// DeleteAuditEvent takes back an event recorded to reserve a place under a cap, for an action
+	// that then did not happen. A missing event is no error.
+	DeleteAuditEvent(ctx context.Context, id int64) error
 	// ListAuditEvents returns events newest first.
 	ListAuditEvents(ctx context.Context, f AuditFilter) ([]models.AuditEvent, error)
 	// UseNonce records the nonce of a single-use value until it expires and reports whether this
@@ -363,6 +466,95 @@ type Store interface {
 	ListUsersWithIntegration(ctx context.Context, provider string) ([]int64, error)
 	// SetUserJobPriority sets the 1-100 priority of a user's jobs (higher goes first).
 	SetUserJobPriority(ctx context.Context, userID int64, priority int) error
+
+	// Shared devices: a device used by a household (what kind it is stays with the code of that kind),
+	// the pointers to readings that wait for an owner, a relay of messages between
+	// processes, the notices shown to users and the moves of readings between them. Deleting a user
+	// removes their household memberships and notices, the moves they took part in and their id in the
+	// candidates of the pointers.
+	CreateSharedDevice(ctx context.Context, d models.SharedDevice) (models.SharedDevice, error)
+	GetSharedDevice(ctx context.Context, id int64) (models.SharedDevice, error)
+	ListSharedDevices(ctx context.Context) ([]models.SharedDevice, error)
+	UpdateSharedDevice(ctx context.Context, id int64, label, timeZone string, enabled bool) error
+	// TouchSharedDevice records that the device was heard from, and its battery level when it gave one.
+	TouchSharedDevice(ctx context.Context, id int64, battery *int, at time.Time) error
+	// DeleteSharedDevice removes the device with its notices, moves and pointers.
+	DeleteSharedDevice(ctx context.Context, id int64) error
+	// Households: users who share devices. The changes of one household's members and devices are
+	// serialised on its row. A member change that would take the household's last active owner away
+	// is ErrLastOwner; only DeleteUser can leave a household without one, and a household without
+	// active members is removed, its devices unbound and disabled.
+
+	// CreateHousehold makes a household (name and CreatedBy of h) with ownerID as its first, active,
+	// owner.
+	CreateHousehold(ctx context.Context, h models.Household, ownerID int64) (models.Household, error)
+	GetHousehold(ctx context.Context, id int64) (models.Household, error)
+	ListHouseholds(ctx context.Context) ([]models.Household, error)
+	RenameHousehold(ctx context.Context, id int64, name string) error
+	// DeleteHousehold removes the household with its members and notices. Devices still bound to it
+	// are unbound and disabled; a caller that wants them gone deletes them first.
+	DeleteHousehold(ctx context.Context, id int64) error
+	// InviteHouseholdMember adds a pending (or, for an administrator, active) member; one who is
+	// pending or active, or declined within DeclinedInviteCooldown, is ErrExists.
+	InviteHouseholdMember(ctx context.Context, actorID int64, m models.HouseholdMember) error
+	AcceptHouseholdInvite(ctx context.Context, householdID, userID int64) error
+	DeclineHouseholdInvite(ctx context.Context, householdID, userID int64) error
+	CancelHouseholdInvite(ctx context.Context, householdID, userID int64) error
+	PurgeHouseholdInvites(ctx context.Context, before time.Time) (int64, error)
+	RemoveHouseholdMember(ctx context.Context, actorID, householdID, userID int64) error
+	SetHouseholdMemberOwner(ctx context.Context, actorID, householdID, userID int64, owner bool) error
+	GetHouseholdMember(ctx context.Context, householdID, userID int64) (models.HouseholdMember, error)
+	ListHouseholdMembers(ctx context.Context, householdID int64) ([]models.HouseholdMember, error)
+	ListUserHouseholdMemberships(ctx context.Context, userID int64) ([]models.HouseholdMember, error)
+	ListHouseholdDevices(ctx context.Context, householdID int64) ([]models.SharedDevice, error)
+	// Guest and child profiles: people of one household who cannot sign in. They are users rows (so
+	// that slots, readings and moves know them like anybody) that no way of signing in accepts: every
+	// method that would add one (identity, session, token, passkey, reset, role, address, membership
+	// of another household) answers ErrNotFound for a profile, as do the lookups by credential.
+	// ListUsers, HasUsers and Stats count accounts only. Only an active owner of the household may
+	// make, change or delete one (ErrNotOwner).
+	CreateProfile(ctx context.Context, actorID int64, p Profile) (models.User, error)
+	UpdateProfile(ctx context.Context, actorID, userID int64, p Profile) error
+	DeleteProfile(ctx context.Context, actorID, householdID, userID int64) error
+	// ListProfiles lists the profiles of a household, by name; 0 lists those of every household.
+	ListProfiles(ctx context.Context, householdID int64) ([]models.User, error)
+	// BindSharedDevice puts an unbound device in a household. A bound one is ErrExists: a device
+	// never changes household.
+	BindSharedDevice(ctx context.Context, deviceID, householdID int64) error
+
+	// Pointers to the groups the body service holds for a device because nobody owns them yet. The id
+	// is the body service's; the candidates are sealed.
+	AddUnattributedRef(ctx context.Context, ref models.UnattributedRef) error
+	// SetUnattributedCandidates replaces the candidates of a pointer of the device, or returns
+	// ErrNotFound when the device has no such pointer.
+	SetUnattributedCandidates(ctx context.Context, deviceID, id int64, candidates []int64) error
+	ListUnattributedRefs(ctx context.Context, deviceID int64) ([]models.UnattributedRef, error)
+	ListUnattributedRefsForUser(ctx context.Context, userID int64) ([]models.UnattributedRef, error)
+	GetUnattributedRef(ctx context.Context, id int64) (models.UnattributedRef, error)
+	DeleteUnattributedRef(ctx context.Context, id int64) error
+	// RemoveUnattributedCandidate takes a user off the possible owners of a pointer (ErrNotFound when
+	// the pointer is gone or does not name them).
+	RemoveUnattributedCandidate(ctx context.Context, id, userID int64) error
+	TrimUnattributedRefs(ctx context.Context, deviceID int64, keep int) error
+	PurgeUnattributedRefs(ctx context.Context, before time.Time) (int64, error)
+	// The relay: messages of a channel and direction, read after an id, deleted once delivered.
+	AppendRelayMessage(ctx context.Context, channel, direction, payload string) (int64, error)
+	ReadRelayMessages(ctx context.Context, channel, direction string, afterID int64, limit int) ([]models.RelayMessage, error)
+	DeleteRelayMessages(ctx context.Context, channel, direction string, upToID int64) (int64, error)
+	DeleteRelayMessage(ctx context.Context, id int64) error
+	LastRelayMessageID(ctx context.Context, channel, direction string) (int64, error)
+	PurgeRelayMessages(ctx context.Context, before time.Time) (int64, error)
+	AddDeviceNotice(ctx context.Context, n models.DeviceNotice) (models.DeviceNotice, error)
+	ListDeviceNotices(ctx context.Context, userID int64, unreadOnly bool, limit int) ([]models.DeviceNotice, error)
+	// MarkDeviceNoticesRead marks the given notices of the user (all unread ones when ids is empty).
+	MarkDeviceNoticesRead(ctx context.Context, userID int64, ids []int64) (int64, error)
+	PurgeDeviceNotices(ctx context.Context, before time.Time) (int64, error)
+	RecordDeviceMove(ctx context.Context, m models.DeviceMove) (models.DeviceMove, error)
+	GetDeviceMove(ctx context.Context, id int64) (models.DeviceMove, error)
+	ListDeviceMoves(ctx context.Context, deviceID int64, limit int) ([]models.DeviceMove, error)
+	ListUserDeviceMoves(ctx context.Context, userID int64) ([]models.DeviceMove, error)
+	// MarkDeviceMoveUndone notes an undo; a move that is missing or already undone is ErrNotFound.
+	MarkDeviceMoveUndone(ctx context.Context, id int64) error
 
 	// PurgeAuditEvents deletes events older than the cutoff and returns how many.
 	PurgeAuditEvents(ctx context.Context, before time.Time) (int64, error)

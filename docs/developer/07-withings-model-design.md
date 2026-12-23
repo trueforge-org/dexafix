@@ -1,7 +1,7 @@
 # Withings model design
 
 Status: the admin page and its monthly fit are implemented (see [Admin view](#withings-model-admin-view)).
-The rest, such as reading the athlete mode and comparing users, is proposed. This note is about one
+The rest, such as comparing users, is proposed. This note is about one
 thing: **how a Withings scale turns what it measures into the body-composition numbers it reports,
 and when that changes**. It uses the scale's own readings and nothing else. It has nothing to do with
 DEXA scans or with correcting the scale; that is a separate topic, see
@@ -42,8 +42,7 @@ from `pkg/models/measuretypes.go`):
 The water values are the closest we get to the impedance, so they are the inputs of the model.
 Withings also knows the height, sex, age and athlete mode of the person. DexaFix stores the height,
 the sex and the birth date of a user (from it, the age on the day of each reading) and an
-athlete-mode flag per reading. That flag is the user's default, not what the scale used: the API does
-not say (see [Athlete mode](#athlete-mode)).
+athlete-mode flag per reading, which an import takes from `fm` (see [Athlete mode](#athlete-mode)).
 
 ## What the data already shows
 
@@ -183,25 +182,22 @@ built yet.
 ## Athlete mode
 
 Athlete mode is a setting of the person in the Withings app that switches the fat and muscle
-formulas. It takes effect after two or three weigh-ins or 24 hours. Today every Withings import gets
-the user's default athlete mode in DexaFix, not the mode the scale used.
+formulas. It takes effect after two or three weigh-ins or 24 hours, says Withings.
 
-The public API does not say which mode a reading was taken in: no field of a getmeas group or measure
-is documented for it, and no user or device call returns the setting. Each measure does carry the
-undocumented fields `algo` and `fm`. `algo` is the version of the algorithm (see
-[Withings API notes](09-withings-api-notes.md)), which says nothing about the mode; `fm` takes the
-values 3, 131, 4 and 0 and might encode it. DexaFix keeps both with each value, and a user can read
-them on their [Withings details](../user/04-withings-and-strength-level.md#withings-details) page.
+The public API documents no field for the mode, but each measure carries the undocumented `fm`, the
+fat method: 4 is athlete mode, 3 and 131 are standard, 5 is standard plus 5 points (see
+[`fm`](09-withings-api-notes.md#fm); the user confirmed that the cloud's `fm` is this code). A reading
+gets its athlete mode from it.
 
-So, in this order:
+The model fits each fat method on its own:
 
-1. **Experiment.** A user switches athlete mode on for a few days, then off, and imports again. An
-   aggregate check of `fm` per day (the admin page shows it per month) shows whether it follows the mode.
-2. **If one does,** the Withings worker reads it and sets the athlete mode of each imported reading.
-   The user's default is then used only when the field is missing.
-3. **If none does,** the mode is inferred from the user's own history: the eras of the admin page
-   already separate the stretches with different formulas, and a second set of coefficients (form 3)
-   would say which era is which mode.
+- a scale, algorithm version and fat method together are one set of formulas of the chain;
+- the overall fit and the fit of each month and era use the readings of one fat method only, the one
+  with most readings there; the overall fits of the other methods are listed beside the overall one;
+- a month in which the method with most readings changes starts an era, like a change of version.
+
+Readings without a known `fm` count as standard. Around a change of mode, values may still be
+calculated the old way (see [the lag](09-withings-api-notes.md#fm)); they are not moved.
 
 ## Admin view {#withings-model-admin-view}
 
@@ -254,6 +250,6 @@ How it is built:
 
 1. Merge eras whose coefficients agree again.
 2. Validate: the residual per era against the rounding, and months held out.
-3. The athlete-mode experiment, then reading or inferring the mode.
+3. Measuring how long a change of athlete mode takes to reach the values.
 4. Compare the fitted constants between users, without pooling their readings.
 5. Separate models per scale model of one user.

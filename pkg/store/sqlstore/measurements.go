@@ -57,6 +57,12 @@ func (s *BodyStore) measurementModels(rows []measurementRow) ([]models.Measureme
 // UpsertMeasurements inserts measurements and updates the ones whose (user, source, external_id)
 // exists. When one external id comes twice in a call, the last wins.
 func (s *BodyStore) UpsertMeasurements(ctx context.Context, userID int64, ms []models.Measurement) (int, error) {
+	return s.UpsertMeasurementsOnDevice(ctx, userID, "", ms)
+}
+
+// UpsertMeasurementsOnDevice is UpsertMeasurements for groups taken on a shared device; an update
+// keeps the device reference it has when deviceRef is empty.
+func (s *BodyStore) UpsertMeasurementsOnDevice(ctx context.Context, userID int64, deviceRef string, ms []models.Measurement) (int, error) {
 	last := map[[2]string]int{} // (source, external id) -> index of the row to keep
 	rows := make([]measurementRow, 0, len(ms))
 	for i := range ms {
@@ -71,7 +77,7 @@ func (s *BodyStore) UpsertMeasurements(ctx context.Context, userID int64, ms []m
 		}
 		row := measurementRow{
 			UserID: userID, MeasuredAt: m.MeasuredAt.UTC(), Source: m.Source, Method: m.Method, Kind: m.Kind,
-			ExternalID: m.ExternalID, CreatedAt: now(), Vals: measurementValues{Values: m.Values, Meta: m.Meta, Device: m.Device, Timezone: m.Timezone, Attrib: m.Attrib, Raw: m.Raw},
+			ExternalID: m.ExternalID, CreatedAt: now(), DeviceRef: nilIfEmpty(deviceRef), Vals: measurementValues{Values: m.Values, Meta: m.Meta, Device: m.Device, Timezone: m.Timezone, Attrib: m.Attrib, Raw: m.Raw},
 		}
 		k := [2]string{m.Source, m.ExternalID}
 		if at, ok := last[k]; ok {
@@ -95,6 +101,7 @@ func (s *BodyStore) UpsertMeasurements(ctx context.Context, userID int64, ms []m
 				Set("method = EXCLUDED.method").
 				Set("kind = EXCLUDED.kind").
 				Set("row_uid = EXCLUDED.row_uid").
+				Set("device_ref = COALESCE(EXCLUDED.device_ref, measurement_row.device_ref)").
 				Set("data = EXCLUDED.data").Exec(ctx); err != nil {
 				return err
 			}

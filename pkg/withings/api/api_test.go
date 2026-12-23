@@ -1,0 +1,134 @@
+package scaleapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
+)
+
+const secret = "0123456789abcdef0123456789abcdef"
+
+func door(t *testing.T) (*Client, *http.Request) {
+	t.Helper()
+	var last http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		last = *r.Clone(r.Context())
+		if r.Header.Get(yowapi.HeaderYow) != secret {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case PathScale:
+			var in ScaleCallRequest
+			b, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(b, &in)
+			last.Header.Set("X-Test-Form", string(in.Form))
+			_ = json.NewEncoder(w).Encode(ScaleCallResponse{Status: 200, Body: []byte("{\"status\":0}\n"), Model: "WBS13", Close: true})
+		case PathConfig:
+			_ = json.NewEncoder(w).Encode(GatewayConfig{Enabled: true, Host: "scale.example", ProxyProtocol: true})
+		case PathHeartbeat:
+			io.WriteString(w, `{"ok":true}`)
+		case "/internal/v1/yow/garbage":
+			io.WriteString(w, "not json")
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := New(srv.URL+"/", nil, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, &last
+}
+
+func TestTheClientCarriesTheSecretTheRequestIdAndTheExactBody(t *testing.T) {
+	c, last := door(t)
+	ctx := WithRequestID(context.Background(), "abc123")
+	resp, err := c.Scale(ctx, ScaleCallRequest{Path: "/once", Form: []byte("action=get"), ClientAddr: "10.0.0.1", Host: "h", TLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Status != 200 || string(resp.Body) != "{\"status\":0}\n" || !resp.Close || resp.Model != "WBS13" {
+		t.Fatalf("response %+v", resp)
+	}
+	if last.Header.Get(HeaderRequestID) != "abc123" || last.Header.Get("X-Test-Form") != "action=get" || last.Method != "POST" {
+		t.Fatalf("request %+v", last.Header)
+	}
+	cfg, err := c.Config(context.Background())
+	if err != nil || !cfg.Enabled || cfg.Host != "scale.example" || !cfg.ProxyProtocol {
+		t.Fatalf("config %+v %v", cfg, err)
+	}
+	if last.Header.Get(HeaderRequestID) != "" || last.Header.Get("Content-Type") != "" {
+		t.Fatalf("a call without a body or an id carries neither: %v", last.Header)
+	}
+	if err := c.Heartbeat(context.Background(), Heartbeat{Version: "v1", Addr: ":8090"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAWrongSecretIsAnErrorWithTheStatus(t *testing.T) {
+	c, _ := door(t)
+	c.secret = "wrong"
+	_, err := c.Scale(context.Background(), ScaleCallRequest{})
+	var e *Error
+	if !errors.As(err, &e) || e.Status != 401 || !strings.Contains(err.Error(), "401") || errors.Is(err, ErrUnavailable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAnUnreachableOrFailingApiIsUnavailable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case PathScale:
+			w.WriteHeader(502)
+		case PathConfig:
+			io.WriteString(w, "not json")
+		default:
+			w.Header().Set("Content-Length", "10")
+			io.WriteString(w, "short") // the connection ends before the length
+		}
+	}))
+	c, _ := New(srv.URL, srv.Client(), secret)
+	ctx := context.Background()
+	if _, err := c.Scale(ctx, ScaleCallRequest{}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("5xx: %v", err)
+	}
+	if _, err := c.Config(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("garbage: %v", err)
+	}
+	if err := c.Heartbeat(ctx, Heartbeat{}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("cut short: %v", err)
+	}
+	srv.Close()
+	if _, err := c.Config(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("closed: %v", err)
+	}
+}
+
+func TestNewChecksTheAddress(t *testing.T) {
+	for _, bad := range []string{"", "api:8081", "ftp://api", "http://", "http://%zz"} {
+		if _, err := New(bad, nil, secret); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestTheInProcessClientRunsAgainstAHandler(t *testing.T) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(yowapi.HeaderYow) != secret || r.URL.Path != PathConfig {
+			w.WriteHeader(401)
+			return
+		}
+		io.WriteString(w, `{"enabled":true}`)
+	})
+	cfg, err := InProcess(h, secret).Config(context.Background())
+	if err != nil || !cfg.Enabled {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+}

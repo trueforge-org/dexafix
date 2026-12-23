@@ -220,6 +220,10 @@ main > :first-child { margin-top: 0; }
 .card > :first-child { margin-top: 0; }
 .card > p { margin-bottom: 0; }
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+/* A folded form in a card, and names people choose, which may be one long word. */
+.card summary { cursor: pointer; }
+.card details > form { margin-top: .75rem; }
+.page-head h1, .card h2 { overflow-wrap: anywhere; }
 
 .flush { padding: 0; overflow: hidden; }
 .flush > * + * { margin-top: 0; }
@@ -787,3 +791,10 @@ td.moved { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .facts dt { color: var(--muted); font-size: .85rem; }
 .facts dd { margin: 0; font-weight: 600; }
 .day-picker { margin-bottom: .5rem; }
+
+/* The scale setup wizard: what is happening stays in sight while the steps scroll. */
+.setup-activity { position: sticky; bottom: .5rem; z-index: 5; box-shadow: 0 2px 12px rgb(0 0 0 / .2); }
+.setup-activity progress { width: 100%; }
+.setup dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 0; }
+.setup dd { margin: 0; overflow-wrap: anywhere; }
+.setup .digest { overflow-wrap: anywhere; }

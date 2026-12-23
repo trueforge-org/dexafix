@@ -9,7 +9,7 @@ import (
 
 func TestALimiterAnswers429WhenAClientIsOverItsRate(t *testing.T) {
 	now := time.Unix(1000, 0)
-	l := &Limiter{Rate: 1, Burst: 1, now: func() time.Time { return now }}
+	l := &Limiter{Rate: 1, Burst: 1, Now: func() time.Time { return now }}
 	h := l.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	do := func(remote string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", "/", nil)

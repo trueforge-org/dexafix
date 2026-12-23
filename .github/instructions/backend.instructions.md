@@ -27,6 +27,12 @@ The only owner of the store, the encryption keys, the cookie sealing key, the jo
 - **No secrets in logs, URLs or error messages.** Passwords are checked with bcrypt behind the shared slots (`bcryptSlots`); the answer for unknown and known accounts must look the same (dummy hash).
 - **New runtime setting?** It belongs on the Admin page, stored through `PutSetting` (encrypted by the store) and applied by `reloadSettings`, not in a flag. If the frontend needs it, extend `FrontendConfig` (`internal_config.go`) and `applyFrontendConfig`.
 
+## Households, profiles and devices
+
+- Households and shared devices are generic (`households.go`, `devices.go`, `internal_households*.go`, `internal_devices.go`, `internal_profiles.go`): no YOW names there. Check membership and ownership on every call; risky owner actions need `checkReauth` plus the second factor if the account has one.
+- A profile is not an account: every authenticator goes through `foundUser`, and Admin routes that name a user answer 404 for one. Decide this for every new place that looks a user up.
+- The `yow_*.go` files and `internal_yow.go` are mount files of the YOW trees ([`yow.instructions.md`](yow.instructions.md)); the gateway's door takes the yow secret only and has its own load budget.
+
 ## Status
 
 `status.go` checks the database, the body service (`bodyapi.Client.Health`) and the workers of each provider, with a 2 s limit on each and one shared answer kept for 5 s (`statusKeep`; tests set it to 0). The summary (`GET /internal/v1/status`) holds a state per component and nothing else; names, versions and reasons are only in `/admin/status` behind `internalAdmin`. A provider's workers are up when one asks for work, down when some registered in the last day and none asks, and not in use otherwise: workers get a new name at every start, so stale records are not a fault. `Backend.Ready` (the database answers) is the readiness of the health listener; do not add the body service or the workers to it. A new part of the deployment adds a component in `checkStatus` and a test in `status_test.go`.

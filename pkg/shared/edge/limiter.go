@@ -38,7 +38,10 @@ type Limiter struct {
 	mu      sync.Mutex
 	waiting int
 	buckets map[string]*bucket
-	now     func() time.Time
+
+	// Now is the clock of the buckets; nil means time.Now. A test sets it, so that what a bucket
+	// holds does not depend on how fast the machine is.
+	Now func() time.Time
 }
 
 type bucket struct {
@@ -54,8 +57,8 @@ func (l *Limiter) init() {
 			l.slots = make(chan struct{}, l.MaxInFlight)
 		}
 		l.buckets = map[string]*bucket{}
-		if l.now == nil {
-			l.now = time.Now
+		if l.Now == nil {
+			l.Now = time.Now
 		}
 	})
 }
@@ -111,7 +114,7 @@ func (l *Limiter) Allow(key string) bool {
 	burst := float64(max(l.Burst, 1))
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
+	now := l.Now()
 	b := l.buckets[key]
 	if b == nil {
 		if len(l.buckets) >= maxBuckets { // bound memory under a flood of distinct keys

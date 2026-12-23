@@ -17,12 +17,13 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -58,6 +59,12 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("POST /u/{id}/scale", s.user(s.scaleCreate))
 	mux.HandleFunc("POST /u/{id}/scale/{item}/delete", s.user(s.scaleDelete))
 	s.measurementsRoutes(mux)
+	s.deviceRoutes(mux)
+	s.householdRoutes(mux)
+	s.householdProfileRoutes(mux)
+	s.householdSetupRoutes(mux)
+	s.adminHouseholdRoutes(mux)
+	s.adminFirmwareRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
@@ -66,6 +73,7 @@ func (s *Frontend) Handler() http.Handler {
 		s.settingsPage(w, r, u, "", flashParam(r), http.StatusOK)
 	}))
 	mux.HandleFunc("POST /u/{id}/settings", s.user(s.settingsSave))
+	mux.HandleFunc("POST /u/{id}/units", s.user(s.unitsSave))
 	mux.HandleFunc("POST /u/{id}/withings/auto", s.user(s.withingsAuto))
 	mux.HandleFunc("POST /u/{id}/withings/verbose", s.user(s.withingsVerbose))
 	mux.HandleFunc("GET /u/{id}/withings-details", s.user(s.withingsDetailsPage))
@@ -88,11 +96,34 @@ func (s *Frontend) Handler() http.Handler {
 	sameOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.cop.Load().Handler(guarded).ServeHTTP(w, r)
 	})
-	var h http.Handler = s.altSvc(edge.SecureHeaders(edge.Compress(edge.LimitBody(sameOrigin))))
+	var h http.Handler = s.altSvc(edge.SecureHeaders(edge.Compress(limitBody(sameOrigin))))
 	if !s.unlimited { // shed floods here, before they become calls to the backend
 		h = s.frontendLimiter()(h)
 	}
+	// The panel's socket stays open: it goes around the limits of requests, not around who may ask.
+	pages, socket := h, s.ownerBridgeSocket()
+	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == ownerBridgeSocketPath && r.Method == http.MethodGet {
+			socket.ServeHTTP(w, r)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})
 	return edge.LogRequests(s.proxyHeaders(h))
+}
+
+// limitBody is edge.LimitBody with a larger limit for the two forms of an import, which carry a file.
+// Their handlers read the body only for a signed-in user.
+func limitBody(next http.Handler) http.Handler {
+	small := edge.LimitBody(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && importPath.MatchString(r.URL.Path) {
+			r.Body = http.MaxBytesReader(w, r.Body, apiclient.MaxImportForm)
+			next.ServeHTTP(w, r)
+			return
+		}
+		small.ServeHTTP(w, r)
+	})
 }
 
 // pageData is the data passed to every template.
@@ -104,6 +135,8 @@ type pageData struct {
 	Error  string
 	Fields []field
 	Rows   []row
+	// Units are those of the weight inputs of the scale or DEXA form.
+	Units units.Weight
 	// Details are the rows of the Withings details page.
 	Details []detailRow
 	// Sections are the lists of the Heart and General pages.
@@ -155,11 +188,23 @@ type pageData struct {
 	StrengthLevel *slView                // settings page: only for users an administrator has enabled it for
 	Security      *securityView          // settings page: password, tokens and linked accounts
 	Workers       *apiclient.WorkersPage // the workers page of the Admin section
+	YOWScales     *yowScalesView         // the scales page of the Admin section
+	ScaleSetup    *scaleSetupView        // the scale setup wizard of the Admin section
+	MyScales      *devicesView           // the person's own Scales page
+	OwnerScale    *ownerScaleView        // the page of one scale, for its owners
 	WithingsModel *wmView                // the Withings model page of the Admin section
 	Status        *statusView            // the status page
-	Admin         *adminView             // admin page
-	Track         *trackingView          // optional analytics and ads: set for a public page only
-	Docs          *docsView              // the documentation pages
+	Households    *householdsView        // the person's Households page
+	Household     *householdView         // the page of one household
+	// Import is the import of a YourOwnWeigh backup into a household.
+	Import *importView
+	// Profile is a guest or child profile of a household.
+	Profile       *profileView
+	AllHouseholds *adminHouseholdsView // the households page of the Admin section
+	Firmware      *firmwareView        // the firmware page of the Admin section
+	Admin         *adminView           // admin page
+	Track         *trackingView        // optional analytics and ads: set for a public page only
+	Docs          *docsView            // the documentation pages
 }
 
 func (s *Frontend) render(w http.ResponseWriter, page string, status int, data pageData) {

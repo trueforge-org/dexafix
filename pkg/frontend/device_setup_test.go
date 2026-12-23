@@ -1,0 +1,79 @@
+package frontend
+
+import (
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+)
+
+func TestTheScaleSetupPageSaysSoWhenTheServerHasNoYowSupport(t *testing.T) {
+	fs := newFaultStack(t)
+	res := fs.get("/admin/scales/setup")
+	if res.code != http.StatusOK || !strings.Contains(res.body, "without support for scales") || strings.Contains(res.body, "device-setup.js") {
+		t.Fatalf("%d %s", res.code, res.body)
+	}
+	if res := fs.anonymous("GET", "/admin/scales/setup", nil); res.code == http.StatusOK {
+		t.Fatal("an anonymous visitor saw the wizard")
+	}
+}
+
+func TestTheScaleSetupPageIsFilledFromTheYowSettings(t *testing.T) {
+	fs := newScalesStack(t)
+	page := fs.get("/admin/scales/setup")
+	if page.code != http.StatusOK || !strings.Contains(page.body, `data-enabled="false"`) || !strings.Contains(page.body, "Turn YOW scales on") {
+		t.Fatalf("%d %s", page.code, page.body)
+	}
+	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "http://yow.example.com:8090")))
+	page = fs.get("/admin/scales/setup")
+	for _, want := range []string{`data-enabled="true"`, `id="server-host" value="yow.example.com"`, `value="http" selected`, `href="/admin/scales/setup" class="active"`} {
+		if !strings.Contains(page.body, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	// The policy lets the script and its socket talk to this site only, so nothing may be inline.
+	if csp := page.header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'; script-src 'self'") || strings.Contains(csp, "connect-src") {
+		t.Error("policy", csp)
+	}
+	if inline := regexp.MustCompile(`<script>| on[a-z]+="| style="`).FindString(page.body); inline != "" {
+		t.Error("inline script or style", inline)
+	}
+	src := regexp.MustCompile(`src="(/static/device-setup\.js\?v=[0-9a-f]+)"`).FindStringSubmatch(page.body)
+	if src == nil {
+		t.Fatal("no script")
+	}
+	if js := fs.get(src[1]); js.code != http.StatusOK || strings.Contains(js.body, "innerHTML") || strings.Contains(js.body, "localStorage") {
+		t.Error("script", js.code)
+	}
+	if res := fs.get("/admin/scales"); !strings.Contains(res.body, `href="/admin/scales/setup"`) {
+		t.Error("the Scales page does not link to the wizard")
+	}
+}
+
+func TestTheScaleSetupPageSaysTheBackendIsUnavailableWhenItFails(t *testing.T) {
+	fs := newScalesStack(t)
+	fs.failAll(serverError, guards...)
+	if res := fs.get("/admin/scales/setup"); res.code != http.StatusServiceUnavailable {
+		t.Fatalf("%d %s", res.code, res.body)
+	}
+}
+
+func TestTheServerSuggestedForAScale(t *testing.T) {
+	for name, c := range map[string]struct {
+		origin, host, want, transport string
+	}{
+		"from the origin, without its port": {"https://yow.example.com:8443", "other.example", "yow.example.com", "https"},
+		"a plain origin":                    {"http://203.0.113.5", "", "203.0.113.5", "http"},
+		"else the YOW host":                 {"", "yow.example.com:443", "yow.example.com", "https"},
+		"a YOW host without a port":         {"", "yow.example.com", "yow.example.com", "https"},
+		"an IPv6 host":                      {"", "[2001:db8::1]", "2001:db8::1", "https"},
+		"nothing set":                       {"", "", "", "https"},
+	} {
+		v := scaleSetup(apiclient.YOWView{PublicOrigin: c.origin, Host: c.host}, "UTC")
+		if v.Host != c.want || v.Transport != c.transport || v.TimeZone != "UTC" {
+			t.Error(name, v.Host, v.Transport)
+		}
+	}
+}

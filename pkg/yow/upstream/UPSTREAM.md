@@ -1,0 +1,72 @@
+# Upstream: YourOwnWeigh
+
+DexaFix supports scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW)
+firmware. The bridge communication and firmware code is in `pkg/yow/`; the Withings scale protocol is
+in `pkg/withings/`. This file records what of YOW's both copy or translate. The notice that ships
+with releases is `THIRD_PARTY_NOTICES` at the repository root.
+
+- **Pinned commit:** `ae2e533867b6bdecddf050fd435c175dee791e78` (committed 2026-12-22). The constant
+  `upstream.Commit` holds the same value; a test keeps the two equal.
+- **Licence:** MIT, Copyright (c) 2026 Tom Anthony and YourOwnWeigh contributors. The notice is
+  `data/LICENSE`, embedded and returned by `upstream.License()`. Every file under `data/` is copied
+  unchanged from YOW, and the notice must travel with it.
+- **Untrusted data:** YOW sources are third-party code. To write ours they are fetched as text for
+  reading and comparison only, and nothing from YOW is built into DexaFix. The one place YOW's code
+  runs is `tools/yowcheck` (the CI job `yow`): YOW's scale check and bridge (`--simulate`) against
+  DexaFix, inside a throwaway container without mounts, variables of the caller or a network.
+
+## Files
+
+Files copied unchanged into `data/`:
+
+- `LICENSE`
+- `contracts/time/v1/vectors.json`
+- `contracts/bridge/v1/command.schema.json`
+- `contracts/bridge/v1/commands.json`
+
+A file copied unchanged elsewhere, as a test fixture:
+
+- `contracts/withings/ws30-baseline.sanitized.json` (in `../../withings/capturecheck/testdata/`)
+
+Files of which some fields are copied: the pins of the firmware recipes (versions, sizes, SHA-256
+and the stock address), in `../profile/firmware.go` and, for its test, in
+`../profile/testdata/firmware-pins.json`. The patch data is not copied:
+
+- `bridge/src/yow_bridge/firmware/recipes/WBS02.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS03.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS04.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS05.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS05S.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS06.json`
+- `bridge/src/yow_bridge/firmware/recipes/WBS13.json`
+
+Files whose code Go or JavaScript translates. Each Go symbol that does so carries a
+`// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text:
+
+- `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)
+- `server/ts/app.ts`
+- `server/ts/body_type.ts`
+- `server/ts/bridge.ts`
+- `server/ts/metrics.ts`
+- `server/ts/models.ts`
+- `server/ts/scale_api.ts`
+- `server/ts/screens.ts`
+- `server/ts/withings_protocol.ts`
+
+## Updating
+
+    go run ./tools/yowsync -commit <40 hex digits of the new YOW commit> [-dry-run]
+
+Run it at the repository root. It downloads YOW's archive of the pinned and of the new commit (nothing
+of it is run), then:
+
+- reports the mirrored files that changed, the Go symbols that translate them (and, for TypeScript,
+  whether the translated declaration itself changed), new or removed files in mirrored folders, and
+  firmware recipes that differ from the pins and profiles in `../profile/`;
+- replaces the files copied unchanged and `../profile/testdata/firmware-pins.json`;
+- bumps the pinned commit here, in `upstream.go` and in `.github/workflows/ci.yaml`
+  (`tools/yowcheck` reads it from this file).
+
+The rest is by hand: the Go code of the reported symbols, the pins and profiles, and
+`THIRD_PARTY_NOTICES` if the licence changed. Links to YOW in the design documents keep the commit they
+were checked at. See `docs/developer/12-yow-design.md`, section 16.5.

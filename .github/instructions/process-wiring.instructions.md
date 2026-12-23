@@ -25,15 +25,18 @@ description: "Rules for the command line and process wiring: flags and environme
 | --- | --- |
 | `dexafix serve` | Both halves and the workers in one process through `app.New` (in-process transport, a random service secret and one worker secret per provider). |
 | `dexafix serve web` | `frontend.NewFrontend`: needs `--backend-url` and a service secret file, waits up to 60 s for the backend, follows its settings. No database flags. |
-| `dexafix serve api` | `mainbackend.NewBackend`: public listener (`--listen`, may be empty), internal listener (`--internal-listen`, may be empty; requires the service secret), optional worker secrets (`--worker-secret-file PROVIDERS=FILE`, repeated: one secret per provider, which opens that provider's kinds only; `DEXAFIX_WORKER_SECRET_FILES`), optional mutual TLS, `--maintenance`. The body service runs inside this process unless `--body-url` is set (then `--body-secret-file` and `--body-token-key-file` are required, the main database is opened `WithoutBody`, and an `https://` address needs the three `--body-*` mutual TLS files). The service, worker and body secrets must all differ (`distinctSecrets`); `--without-body` needs `--body-url`. |
+| `dexafix serve api` | `mainbackend.NewBackend`: public listener (`--listen`, may be empty), internal listener (`--internal-listen`, may be empty; requires the service secret), optional worker secrets (`--worker-secret-file PROVIDERS=FILE`, repeated: one secret per provider, which opens that provider's kinds only; `DEXAFIX_WORKER_SECRET_FILES`), optional mutual TLS, `--maintenance`. The body service runs inside this process unless `--body-url` is set (then `--body-secret-file` and `--body-token-key-file` are required, the main database is opened `WithoutBody`, and an `https://` address needs the three `--body-*` mutual TLS files). Optional `--yow-secret-file` (the YOW gateway's door, `/internal/v1/yow`; needs the internal listener). The service, worker, body and yow secrets must all differ (`distinctSecrets`); `--without-body` needs `--body-url`. |
 | `dexafix serve body` | `bodybackend.New` over `sqlstore.OpenBody`: its own database (`--dsn`, `--db-driver`), its own key (`--encryption-key-file`, checked by `body_meta`), `--body-secret-file`, `--body-token-public-key-file` (public keys only: a private key is refused), optional `--body-tls-*` mutual TLS. No maintenance loop. |
 | `dexafix serve worker` | `runner.Runner` with the built-in providers (`--providers`): needs `--backend-url` and a worker secret file, no database flags, the same mutual TLS client flags as `serve web`. |
+| `dexafix serve yow` | `scalegateway.Start` (`pkg/withings/gateway`, mount file `cmd/serve_yow.go`) over `pkg/gateway`: the process that faces the YOW scales, without a database or keys. Needs `--backend-url`, `--yow-secret-file` (the yow door, `/internal/v1/yow`, via `pkg/withings/api`), the same mutual TLS client flags as `serve web`, and `--yow-listen` / `--yow-tls-listen` (at least one; the single-process `serve` takes them too and runs the gateway through `app.StartYow`). Its settings are pulled from the api every 30 s. |
+
+`serve_yow.go` and `yow_mount.go` are mount files of the YOW trees ([`yow.instructions.md`](yow.instructions.md)). `secrets init` also makes `yow_secret` and the gateway's certificate; `dexafix tls-check <host[:port]>` checks a YOW TLS endpoint as a scale sees it.
 
 `serveCmd` has `Args: cobra.NoArgs` so that a typo (`serve wbe`) cannot start the combined server.
 
 ## Health
 
-`serve api`, `serve body` and `serve worker` take `--health-listen` (`cmd/health.go`): a listener that answers `/healthz` and `/readyz` only, off unless set, for the container health check `dexafix healthcheck <url>` (the image has no shell). Its readiness is a function the command passes in (`srv.Ready`, the store's `Ping`, `runner.Ready`); a reason goes to the debug log, never to the answer. A new process type gets the flag and a test.
+`serve api`, `serve body`, `serve worker` and `serve yow` take `--health-listen` (`cmd/health.go`): a listener that answers `/healthz` and `/readyz` only, off unless set, for the container health check `dexafix healthcheck <url>` (the image has no shell). Its readiness is a function the command passes in (`srv.Ready`, the store's `Ping`, `runner.Ready`); a reason goes to the debug log, never to the answer. A new process type gets the flag and a test.
 
 ## The body service flags
 
@@ -45,4 +48,4 @@ Update the table in `docs/admin/02-configuration.md`, the commands in `docs/admi
 
 ## `pkg/app`
 
-`app` is the only package that imports both halves and the workers for serving. Keep it thin: construct, wire, expose `Handler`, `Close`, `SetVersion`, `WrapListener`. Behaviour belongs in the frontend or the backend.
+`app` is the only package that imports both halves and the workers for serving (and `app.StartYow` runs the YOW gateway in process). Keep it thin: construct, wire, expose `Handler`, `Close`, `SetVersion`, `WrapListener`. Behaviour belongs in the frontend or the backend.

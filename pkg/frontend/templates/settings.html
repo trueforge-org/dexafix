@@ -1,5 +1,6 @@
 {{define "content"}}
 <div class="page-head"><h1>Settings</h1></div>
+<p><a href="/u/{{.User.ID}}/scales">Your shared scales, invitations and weigh-ins &rarr;</a></p>
 {{if .Saved}}<p class="notice" role="status">{{.Saved}}</p>{{end}}
 <form method="post" action="/u/{{.User.ID}}/profile" class="card" id="profile">
   <h2>Profile {{help "profile-settings"}}</h2>
@@ -11,18 +12,30 @@
     {{if and .Security .Security.ConfirmPassword}}<label>Current password <small>(only to change the e-mail address)</small> <input type="password" name="current" autocomplete="current-password"></label>{{end}}
     <label>Time zone {{help "time-zone"}} <input type="text" name="timezone" value="{{.User.Timezone}}" list="timezones" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false"></label>
     <datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
-    <label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"{{with .User.HeightCm}} value="{{.}}"{{end}}></label>
+    {{with heightForm .User}}<input type="hidden" name="height_units" value="{{.Unit}}"><input type="hidden" name="height_shown" value="{{.Shown}}">
+    {{if eq .Unit "ft"}}<label>Height (ft) <input type="text" name="height_ft" inputmode="numeric" value="{{.Ft}}"></label>
+    <label>Height (in) <input type="text" name="height_in" inputmode="decimal" value="{{.In}}"></label>
+    {{else}}<label>Height (cm) <input type="text" name="height_cm" inputmode="decimal" value="{{.Cm}}"></label>{{end}}{{end}}
     <label>Birth date <input type="date" name="birth_date"{{with .User.BirthDate}} value="{{.Format "2006-01-02"}}"{{end}}></label>
     <label>Sex <select name="sex"><option value=""{{if eq .User.Sex ""}} selected{{end}}>Not entered</option><option value="male"{{if eq .User.Sex "male"}} selected{{end}}>Male</option><option value="female"{{if eq .User.Sex "female"}} selected{{end}}>Female</option><option value="intersex"{{if eq .User.Sex "intersex"}} selected{{end}}>Intersex</option></select></label>
   </div>
   <div class="form-actions"><button type="submit">Save profile</button></div>
+</form>
+<form method="post" action="/u/{{.User.ID}}/units" class="card" id="units">
+  <h2>Units {{help "units"}}</h2>
+  <div class="form-row">
+    <label>Weight <select name="weight_unit">{{$w := weightUnit .User}}<option value="kg"{{if eq $w "kg"}} selected{{end}}>Kilograms (kg)</option><option value="lb"{{if eq $w "lb"}} selected{{end}}>Pounds (lb)</option><option value="st"{{if eq $w "st"}} selected{{end}}>Stone and pounds (st)</option></select></label>
+    <label>Height <select name="height_unit">{{$h := heightUnit .User}}<option value="cm"{{if eq $h "cm"}} selected{{end}}>Centimetres (cm)</option><option value="ft"{{if eq $h "ft"}} selected{{end}}>Feet and inches (ft, in)</option></select></label>
+  </div>
+  <p class="help">For what you read and type here. Body masses such as fat mass follow the weight, in pounds if you choose stone. Stored values, the API and the exports stay in kg and cm. A scale shows its own unit.</p>
+  <div class="form-actions"><button type="submit" name="preset" value="metric" class="secondary">Use metric</button><button type="submit" name="preset" value="us" class="secondary">Use US units</button><button type="submit">Save units</button></div>
 </form>
 <form method="post" action="/u/{{.User.ID}}/settings" class="card" id="estimates">
   <h2>Estimates</h2>
   <div class="section">
     <h3>Athlete mode {{help "athlete-mode"}}</h3>
     <label class="check"><input type="checkbox" name="athlete_default" value="1"{{if .AthleteDefault}} checked{{end}}> Athlete mode by default</label>
-    <p class="help">Presets the athlete-mode checkbox for new readings and is used for Withings imports. Each reading keeps its own flag, and DEXA calibration is kept separately for normal and athlete readings.</p>
+    <p class="help">Presets the athlete-mode checkbox for new readings and is used for imported readings. A reading whose Withings or YOW scale names the fat method it used takes its athlete mode from that instead. Each reading keeps its own flag, and DEXA calibration is kept separately for normal and athlete readings.</p>
   </div>
   <div class="section">
     <h3>Method accuracy {{help "method-accuracy"}}</h3>

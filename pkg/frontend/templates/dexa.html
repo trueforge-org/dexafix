@@ -3,6 +3,7 @@
 <form method="post" action="/u/{{.User.ID}}/dexa" class="measure card" data-calc
       hx-post="/u/{{.User.ID}}/dexa" hx-target="#content" hx-select="#content" hx-swap="outerHTML">
   <h2>Add a DEXA scan</h2>
+  <p class="help">Units on this report {{help "units"}}: {{if eq .Units "kg"}}<strong>kg</strong>{{else}}<a href="?units=kg">kg</a>{{end}} · {{if eq .Units "lb"}}<strong>lb</strong>{{else}}<a href="?units=lb">lb</a>{{end}} · {{if eq .Units "st"}}<strong>st</strong>{{else}}<a href="?units=st">st</a>{{end}}</p>
   <div class="section">
     <h3>When</h3>
     <div class="form-row">
@@ -27,10 +28,7 @@
   <div class="section">
     <h3>Measurements {{help "auto-fill"}}</h3>
     <p class="help">Gray values are calculated from what you entered. They are saved unless you type your own.</p>
-    <div class="grid">
-      {{range .Fields}}<label>{{.Label}}{{if .Unit}} ({{.Unit}}){{end}}
-        <input type="number" step="any" inputmode="decimal" name="{{.Key}}"></label>{{end}}
-    </div>
+    {{template "measureinputs" .}}
   </div>
   <div class="section">
     <h3>Notes</h3>

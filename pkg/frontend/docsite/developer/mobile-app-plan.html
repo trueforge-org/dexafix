@@ -1,0 +1,627 @@
+<h1 id="a-mobile-app-for-dexafix-a-proposal">A mobile app for DexaFix: a proposal</h1>
+<p>Status: <strong>proposal</strong>, investigated on 2026-12-22. Nothing here is built. It builds on the
+<a href="/docs/developer/ui-structure-plan">UI structure plan</a>, the
+<a href="/docs/developer/bridge-alternatives-plan">bridge alternatives</a> and the
+<a href="/docs/developer/yow-feature-parity">feature comparison</a>.</p>
+<p>Marks used below: <strong>code</strong> (read in this repository), <strong>web</strong> (read in a source listed at the end),
+<strong>inferred</strong> (our reasoning, not confirmed) and <strong>device</strong> (only a real phone or scale can show it).
+No phone, store account or scale was used, and nothing was built or run.</p>
+<h2 id="summary">Summary</h2>
+<ol>
+<li><strong>Make the web app installable first.</strong> It is cheap, needs no store, and covers &quot;DexaFix on my
+home screen&quot; on both platforms.</li>
+<li><strong>Do not rewrite the pages natively and do not wrap them in a store app.</strong> When an app is wanted,
+build a small <strong>companion app</strong> that does what a web page cannot: health-platform sync first,
+Bluetooth scale setup later. The pages stay in the browser or the installed web app.</li>
+<li><strong>Write it in Kotlin for Android first, then Swift for iOS.</strong> The code that matters (Health
+Connect, HealthKit, Bluetooth) is platform code in any framework.</li>
+<li><strong>Prepare the server before the app:</strong> sign-in through the system browser, narrow device tokens,
+a &quot;who am I&quot; call and account deletion.</li>
+<li><strong>Settle two things before iOS:</strong> the licence (AGPL and the App Store) and who publishes (health
+apps are expected to come from a legal entity).</li>
+</ol>
+<h2 id="what-a-phone-app-adds">What a phone app adds</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Browser or installed web app</th>
+<th>App</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Read the pages, type a reading or scan</td>
+<td>Yes</td>
+<td>Nothing new</td>
+</tr>
+<tr>
+<td>Icon on the home screen, full screen</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Notifications</td>
+<td>Yes, with Web Push (iOS only when on the home screen)</td>
+<td>Needs a relay, see below</td>
+</tr>
+<tr>
+<td>Apple Health and Health Connect</td>
+<td>No</td>
+<td><strong>Yes, only an app</strong></td>
+</tr>
+<tr>
+<td>Set up a scale over Bluetooth LE</td>
+<td>Chrome on Android and desktop; not iOS</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Classic Bluetooth scales (WS-30, WS-50)</td>
+<td>Partly, see <a href="/docs/developer/bridge-alternatives-plan">bridge alternatives</a></td>
+<td>Android yes; iOS practically no</td>
+</tr>
+<tr>
+<td>Background work</td>
+<td>No</td>
+<td>Limited by the system</td>
+</tr>
+</tbody>
+</table></div>
+<p>The health platforms and Bluetooth on iPhone are the real reasons. Without them, stop at the web app.</p>
+<h2 id="options">Options</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What we build and keep</th>
+<th>For</th>
+<th>Against</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. Installable web app</td>
+<td>Manifest, icons, a small service worker</td>
+<td>One code base, no store</td>
+<td>No health platforms; no Bluetooth on iOS</td>
+</tr>
+<tr>
+<td>B. Store shell around the pages (Capacitor, own web view)</td>
+<td>Shell plus native plugins</td>
+<td>Pages reused</td>
+<td>Review risk; sign-in breaks; see below</td>
+</tr>
+<tr>
+<td>C. Cross-platform native UI on the JSON API (Flutter, React Native, Kotlin Multiplatform)</td>
+<td>A second UI for every page</td>
+<td>One app code base (Kotlin Multiplatform can share logic only)</td>
+<td>The API lacks much of what pages show; charts twice; plugins for health and Bluetooth</td>
+</tr>
+<tr>
+<td>D. Separate Swift and Kotlin apps with a full UI</td>
+<td>Two more UIs</td>
+<td>Best platform fit</td>
+<td>Highest cost</td>
+</tr>
+<tr>
+<td>E. Go on the phone (<code>gomobile</code>, Gio, Fyne)</td>
+<td>Go code plus platform glue</td>
+<td>Shares Go code</td>
+<td><code>gomobile</code> is still marked experimental; health APIs need Swift or Kotlin anyway</td>
+</tr>
+<tr>
+<td><strong>F. Small companion app (Kotlin, later Swift)</strong></td>
+<td>Sync and setup screens only</td>
+<td>Small; adds only what is missing</td>
+<td>Two small code bases; pages open outside the app</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>F is recommended, after A.</strong></p>
+<h3 id="why-not-a-shell-b">Why not a shell (B)</h3>
+<ul>
+<li>Apple guideline 4.2 asks for features &quot;beyond a repackaged website&quot; (<strong>web</strong>). A shell with health
+sync might pass; that is <strong>inferred</strong>.</li>
+<li>Capacitor says loading a remote address (<code>server.url</code>) &quot;is not intended for use in production&quot;
+(<strong>web</strong>). Our pages are rendered by each operator's server, so there is nothing to bundle.</li>
+<li>A page bundled in the app would call the API from another origin, and the API refuses that with
+403 (<strong>code</strong>, <code>crossOriginGuard</code>).</li>
+<li>Passkeys in an embedded view need the app to be associated with the domain, which cannot be done
+for unknown self-hosted domains. OAuth for native apps (RFC 8252) rules out embedded views
+(<strong>web</strong>).</li>
+<li>Web Bluetooth is not available in Android's web view (<strong>web</strong>, secondary sources), so Bluetooth
+would be native code anyway.</li>
+<li>An Android Trusted Web Activity also needs a per-domain association fixed at build time
+(<strong>inferred</strong>).</li>
+</ul>
+<h3 id="why-not-a-native-ui-c-d-e">Why not a native UI (C, D, E)</h3>
+<p>The API covers scans, readings, measurements, estimates, settings, export, imports and jobs
+(<strong>code</strong>). The pages do much more: heart and ECG charts, devices, integrations, two-step set-up,
+admin. A native UI means writing API endpoints for all of it and then keeping two UIs in step. Start
+with no native pages. A &quot;today&quot; screen from <code>GET /estimates</code> can come later if users ask.</p>
+<h3 id="go">Go</h3>
+<p>The one place Go helps without an app UI: the scale protocol stays on the server (variant C3 of the
+bridge alternatives), and the app only moves bytes between the scale and the server. The app then
+needs very little protocol code and no <code>gomobile</code>. A firmware transfer is the exception: its loop
+must run on the phone, so that a lost connection does not stop it.</p>
+<h2 id="what-the-server-lacks-today">What the server lacks today</h2>
+<p>All rows are <strong>code</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Gap</th>
+<th>Today</th>
+<th>Needed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sign in from an app</td>
+<td>No login call. A user creates a token in Settings and copies it</td>
+<td>Sign-in through the system browser</td>
+</tr>
+<tr>
+<td>Password over the API</td>
+<td>HTTP Basic, refused for two-step accounts</td>
+<td>Not used by the app</td>
+</tr>
+<tr>
+<td>Own user id</td>
+<td>Read from the web address; <code>GET /users</code> is admin only</td>
+<td><code>GET /api/v1/me</code></td>
+</tr>
+<tr>
+<td>Server identity and version</td>
+<td>Only <code>/healthz</code> returns <code>ok</code></td>
+<td>An unauthenticated info call: product, API features</td>
+</tr>
+<tr>
+<td>Token rights</td>
+<td>A token is the whole API, admin routes included</td>
+<td>Scopes such as <code>sync</code> (own data)</td>
+</tr>
+<tr>
+<td>Token lifetime</td>
+<td>Never, or 1 to 3650 days; revoked on password change</td>
+<td>Device tokens with a name, expiry and revoke</td>
+</tr>
+<tr>
+<td>Upload blood pressure, temperature</td>
+<td>Measurements are read-only</td>
+<td>A write path, only if import of these is wanted</td>
+</tr>
+<tr>
+<td>Delete readings and scans</td>
+<td>Web pages only</td>
+<td>Needed to withdraw a synced sample</td>
+</tr>
+<tr>
+<td>Heart series, ECG signals</td>
+<td>Not listed</td>
+<td>Only for a native UI</td>
+</tr>
+<tr>
+<td>Delete own account</td>
+<td>Only an administrator can delete users</td>
+<td>Self-service deletion in the web app</td>
+</tr>
+<tr>
+<td>Browser session</td>
+<td>Fixed 30 days</td>
+<td>Unchanged; the app uses its token</td>
+</tr>
+</tbody>
+</table></div>
+<p>Already good for an app: ID tokens from configured providers work as bearer tokens, lists are paged,
+<code>GET /estimates</code> supports <code>ETag</code>, and batch readings with <code>external_id</code> are upserted, so a repeated
+sync does not duplicate them.</p>
+<h2 id="connecting-the-app-to-a-server">Connecting the app to a server</h2>
+<ol>
+<li>The user types the server address, or scans a QR code shown on the Settings page.</li>
+<li>The app requires <code>https</code>, calls the info endpoint and shows the server name.</li>
+<li>It opens <code>https://server/app/authorize</code> in the <strong>system</strong> browser session
+(<code>ASWebAuthenticationSession</code> on iOS, Auth Tab or Custom Tabs on Android).</li>
+<li>The user signs in as usual: password with second step, passkey or OpenID Connect. The page asks
+&quot;Allow this phone to sync your data?&quot;.</li>
+<li>The browser returns to the app with a one-time code. The app exchanges it, with PKCE, for a
+scoped device token.</li>
+</ol>
+<p>This works for any domain. Passkeys stay on the server's own origin, so no <code>apple-app-site-association</code>
+or <code>assetlinks.json</code> is needed, and providers need no new redirect address (<strong>inferred</strong>). Native
+passkeys would need the domain listed when the app is built, which does not work for a shared app
+(<strong>web</strong>, <strong>inferred</strong>). A custom URL scheme can be claimed by another app; PKCE makes a stolen code
+useless.</p>
+<p>The new web routes are a security feature of the backend: it issues and checks the code, shows what
+is granted and audits it. The frontend only renders.</p>
+<h2 id="security">Security</h2>
+<ul>
+<li><strong>Token:</strong> in the Keychain or protected by the Android Keystore, never in backups or logs. Only a
+<code>sync</code> scope, so a lost phone cannot change the account or reach admin routes.</li>
+<li><strong>Biometrics:</strong> an optional app lock with the system prompt. It guards the screen, not the server.</li>
+<li><strong>Certificates:</strong> require HTTPS. Never add a &quot;trust anyway&quot; button.</li>
+<li><strong>Private CA:</strong> iOS accepts a root the user installed and switched on. Android apps trust only
+system roots unless the app opts in to user roots (<strong>web</strong>). Opt in, and document it. Plain HTTP is
+blocked by default on both.</li>
+<li><strong>LAN servers:</strong> iOS asks for local network permission; explain it and retry (<strong>web</strong>).</li>
+<li><strong>Web app tracking:</strong> an operator may turn on analytics or ads for pages before sign-in (<strong>code</strong>).
+The app does not show those pages itself; keep it that way, or the store privacy answers change.</li>
+</ul>
+<h2 id="offline">Offline</h2>
+<ul>
+<li><strong>Web app:</strong> a service worker caches static files and shows an &quot;offline&quot; page. It must not cache
+pages with health data.</li>
+<li><strong>App:</strong> queue uploads and send them when the server is reachable. Many servers are only reachable
+at home, so this is the normal case, not an error. Keep no copy of history on the phone.</li>
+</ul>
+<h2 id="health-platform-sync">Health-platform sync</h2>
+<p>This reverses a scope decision: the <a href="/docs/developer/yow-design">YOW design</a> leaves Apple Health sync out.
+Decide it first.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Data</th>
+<th>HealthKit</th>
+<th>Health Connect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weight, body fat, lean mass</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Bone mass, body water mass</td>
+<td>No matching type (<strong>inferred</strong>)</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Blood pressure, temperature, heart rate</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>ECG</td>
+<td>Read only (<strong>inferred</strong>)</td>
+<td>No type listed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Health Connect rows are <strong>web</strong>. Reading older than 30 days and reading in the background need extra
+permissions there. HealthKit background delivery needs an entitlement and is not prompt (<strong>web</strong>).</p>
+<p><strong>Out first (DexaFix to the phone).</strong> Write weight and the corrected body fat and lean mass.</p>
+<ul>
+<li>Estimates change later: a new scan moves past values. The app must update or replace what it wrote
+before, keyed by day, and never touch other apps' samples (<strong>inferred</strong>; check both APIs).</li>
+<li>Say in the app and in the sample metadata that these are estimates. Apple forbids writing false or
+inaccurate data and storing health data in iCloud (guideline 5.1.3, <strong>web</strong>).</li>
+</ul>
+<p><strong>In later (phone to DexaFix), and carefully.</strong></p>
+<ul>
+<li>A reading changes the estimates. A second scale, a hand-typed value or a copy of a Withings
+weigh-in would distort calibration. Let the user pick which source apps to read, off by default.</li>
+<li>Never read back what DexaFix wrote.</li>
+<li>Use <code>source</code> <code>applehealth</code> or <code>healthconnect</code> and the platform's sample id as <code>external_id</code>.
+Whether such readings need their own calibration group is a question for the estimation code.</li>
+</ul>
+<p><strong>Without an app:</strong> an iOS Shortcut with a token may be able to read <code>/estimates</code> and log samples,
+or post readings (<strong>inferred</strong>, not tried). YOW uses a Shortcut for weight. It is a cheap way to
+learn whether anyone wants this.</p>
+<h2 id="scale-setup-over-bluetooth">Scale setup over Bluetooth</h2>
+<p>Only worth doing if the browser work of the bridge alternatives has shown that the server-side
+protocol works on real scales.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>Android app</th>
+<th>iOS app</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bluetooth LE (WBS04, 05, 05S, 06, 13)</td>
+<td>Yes</td>
+<td>Yes, Core Bluetooth</td>
+</tr>
+<tr>
+<td>Classic serial (WS-30, WS-50, WBS06 flash)</td>
+<td>Yes, RFCOMM sockets</td>
+<td>No in practice</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Android offers Classic sockets to apps (<strong>web</strong>).</li>
+<li>Apple points accessory makers who use Classic Bluetooth or External Accessory to the MFi program
+(<strong>web</strong>). Serial Port Profile is not available to ordinary apps (<strong>web</strong>, forum answers). These
+scales belong to their maker, so we cannot enrol them (<strong>inferred</strong>).</li>
+<li>So on iPhone, BLE scales only; Classic scales keep a computer. WBS06 stock v551 cannot be flashed
+over BLE, so it is not an iPhone job either (<strong>code</strong>, via document 16).</li>
+<li>MTU, pairing with the encrypted WBS13 characteristic and background behaviour are <strong>device</strong>.</li>
+<li>Do not put firmware flashing in the iOS app at first. How review treats it is unknown.</li>
+</ul>
+<h2 id="notifications">Notifications</h2>
+<ul>
+<li>Apple and Google deliver native push only when the sender holds the app publisher's key. Self-hosted
+servers therefore need a relay run by the publisher, or each operator builds their own app
+(<strong>web</strong>). A relay is a service to run, with privacy duties. <strong>Do not build one.</strong></li>
+<li><strong>Web Push</strong> goes from the operator's server to the browser's push service, including an iOS home
+screen web app (<strong>web</strong>). No relay and no store account (<strong>inferred</strong>). The backend makes no outgoing
+connection, so sending is a worker job.</li>
+<li>An app can still show <strong>local</strong> notifications, for example &quot;sync has failed for a week&quot;.</li>
+<li>Nothing in DexaFix needs a notification today. Add one only with a concrete use.</li>
+</ul>
+<h2 id="stores-and-publishing">Stores and publishing</h2>
+<h3 id="rules-that-apply">Rules that apply</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>What it means for us</th>
+<th>Mark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Apple fee</td>
+<td>99 USD a year; waiver for nonprofit legal entities with free apps</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Google fee</td>
+<td>25 USD once; new personal accounts need 12 testers for 14 days before production</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Who publishes</td>
+<td>Apple 5.1.1(ix): apps that need sensitive data &quot;should be submitted by a legal entity&quot;. Google requires an organization account for some health apps (examples: medical, research); whether ours counts is unclear. Organizations need a D-U-N-S number</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Review access</td>
+<td>Apple 2.1 wants a demo account and a live server, so someone must run a demo instance</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Sign-in (4.8)</td>
+<td>Offering third-party sign-in can require a privacy-preserving alternative. Ours are chosen by each operator; how review reads that is unknown</td>
+<td>web, inferred</td>
+</tr>
+<tr>
+<td>Account deletion</td>
+<td>Apple 5.1.1(v) and Google require it in the app when the app supports account creation; Google also wants a web link</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Health data</td>
+<td>No use for ads or data mining; privacy policy; Google health declaration per data type</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Medical claims</td>
+<td>Apple 1.4.1: disclose how accuracy claims are reached; remind users to ask a doctor</td>
+<td>web</td>
+</tr>
+<tr>
+<td>Outside Google Play</td>
+<td>Android developer verification began in September 2026 in four countries, more from 2027; check what it then asks of a released APK</td>
+<td>web</td>
+</tr>
+</tbody>
+</table></div>
+<p>The app should not offer sign-up; accounts are made on the server. Add self-service deletion anyway,
+since sign-up may be reachable in the sign-in browser.</p>
+<h3 id="licence">Licence</h3>
+<ul>
+<li><code>LICENSE</code> is the <strong>GNU AGPL version 3</strong> (<strong>code</strong>). Copied YOW code is MIT, which keeps its notice.</li>
+<li>Section 10 of the AGPL forbids adding further restrictions for recipients. Apple's standard app
+licence says users &quot;may not transfer, redistribute or sublicense&quot; the app, with an exception for
+open-source components on some other points (<strong>web</strong>).</li>
+<li>The FSF holds that the App Store terms conflict with the GPL and AGPL; VLC was removed from the
+store in 2011 after a complaint by one of its developers (<strong>web</strong>).</li>
+<li>Choices others use: an additional permission for app stores under section 7, or another licence
+for the app's own code. Either needs the agreement of everyone who holds copyright in that code.
+The history shows one human author and bots today (<strong>code</strong>). That changes with contributors.</li>
+<li>No such conflict was checked for Google Play. F-Droid's policy was not read.</li>
+</ul>
+<p>This is not legal advice. Decide the app's licence before its first outside contribution.</p>
+<h2 id="testing-and-ci">Testing and CI</h2>
+<ul>
+<li><strong>Server side</strong> is Go and tested as usual: the authorize flow, scopes, deletion, the split mode.</li>
+<li><strong>Contract:</strong> commit example API answers; Go tests keep them true and the app tests read them.</li>
+<li><strong>App unit tests</strong> run without a phone: sync mapping, queue, deduplication, token handling.</li>
+<li><strong>Emulator and simulator:</strong> can exercise UI and, in part, health stores. Treat Bluetooth and
+HealthKit background delivery as <strong>device</strong> only.</li>
+<li><strong>Scale:</strong> the simulator in <code>pkg/yow/yowtest</code> can test the server side of the byte pipe.</li>
+<li><strong>Before each release:</strong> a short manual list on one real Android phone and one iPhone.</li>
+<li>iOS builds need macOS with Xcode, so a macOS CI runner and signing keys kept as CI secrets.</li>
+</ul>
+<h2 id="repository-layout">Repository layout</h2>
+<p>Use a <strong>separate repository</strong>, for example <code>dexafix-mobile</code>, with <code>android/</code> and <code>ios/</code>.</p>
+<ul>
+<li>The app may need another licence or a store permission.</li>
+<li>Releases follow store review, not server releases.</li>
+<li>macOS and Android builds would slow and complicate this repository's CI.</li>
+<li>The boundary is the public API, which should be treated as a promise from then on: add fields, do
+not change or remove them, and let the info call say what the server supports.</li>
+</ul>
+<p>The installable web app and the new endpoints stay in this repository.</p>
+<h2 id="maintenance-cost">Maintenance cost</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What has to be kept up</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Installable web app</td>
+<td>Very little; check after iOS releases</td>
+</tr>
+<tr>
+<td>Server endpoints</td>
+<td>Normal code, a stable API, security review of the authorize flow</td>
+</tr>
+<tr>
+<td>Each native app</td>
+<td>Yearly OS and SDK targets, store policy and forms, signing keys, device tests, bug reports from many phones</td>
+</tr>
+<tr>
+<td>Demo server</td>
+<td>An instance with fake data, patched and online for review</td>
+</tr>
+<tr>
+<td>Push relay</td>
+<td>Not recommended</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="phases">Phases</h2>
+<p>Each phase ships something useful and ends with a decision.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Phase</th>
+<th>Ships</th>
+<th>Go on when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Installable web app: manifest, icons, offline page, a user guide page. Best after the new bottom bar of the UI plan</td>
+<td>&quot;DexaFix on the home screen&quot;</td>
+<td>Installs on an Android phone and an iPhone; password, passkey and provider sign-in work there (<strong>device</strong>)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Try a Shortcut recipe for Apple Health; ask users what they miss</td>
+<td>A documented recipe, if it works</td>
+<td>People want health sync or phone set-up</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Server groundwork: info call, <code>/me</code>, authorize flow, scoped device tokens, account deletion</td>
+<td>Safer tokens for scripts too</td>
+<td>An app is still wanted and someone will maintain it</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Android companion: connect, write estimates to Health Connect. Release as a signed APK</td>
+<td>First app, no store needed</td>
+<td>Real users sync without duplicates for some weeks</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Selected import from Health Connect; publish on Play and perhaps F-Droid</td>
+<td>Store app</td>
+<td>Account type, licence and health declaration are settled</td>
+</tr>
+<tr>
+<td>5</td>
+<td>iOS companion with HealthKit, through TestFlight and then the App Store</td>
+<td>iPhone sync</td>
+<td>Licence answered, legal entity or accepted risk, Mac, iPhone, demo server, a maintainer</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Bluetooth set-up in the apps: LE on both, Classic on Android</td>
+<td>Set-up from a phone</td>
+<td>Bridge alternatives phases 2 to 4 passed on real scales</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Only on demand: Web Push, a &quot;today&quot; screen</td>
+<td>Small additions</td>
+<td>A concrete need</td>
+</tr>
+</tbody>
+</table></div>
+<p>Stopping after phase 0 or 1 is a good outcome if nobody asks for more.</p>
+<h2 id="open-questions">Open questions</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Recommended answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Is Apple Health and Health Connect sync now in scope?</td>
+<td>Yes, out first, import later and opt-in</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Is there a legal entity that can hold store accounts?</td>
+<td>Find out before phase 4; publish the APK meanwhile</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Which licence for the app?</td>
+<td>Own repository; decide before outside contributions, with advice</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Must iOS come with Android?</td>
+<td>No. Android first; iPhone users get the web app</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Who has test devices and will maintain the apps?</td>
+<td>Do not start phase 3 without a named person</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Run a push relay?</td>
+<td>No</td>
+</tr>
+<tr>
+<td>7</td>
+<td>May the app flash firmware?</td>
+<td>Android later, after browser flashing is proven; iOS no for now</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Show the web pages inside the app?</td>
+<td>No. Open the browser; revisit if users find it awkward</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sources">Sources</h2>
+<p>Read on 2026-12-22. Several pages were seen through search summaries; check them again before acting.
+Forum threads and vendor or project pages are weaker than the official ones.</p>
+<ul>
+<li>Apple: <a href="https://developer.apple.com/app-store/review/guidelines/">App Review Guidelines</a> (dated
+2026-10-16), <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">standard app licence</a>,
+<a href="https://developer.apple.com/help/account/membership/fee-waivers/">fee waivers</a>,
+<a href="https://developer.apple.com/programs/enroll/">enrolment</a>,
+<a href="https://developer.apple.com/bluetooth/">Bluetooth</a>,
+<a href="https://developer.apple.com/forums/thread/95083">forum: Serial Port Profile</a>,
+<a href="https://developer.apple.com/documentation/authenticationservices/supporting-passkeys">passkeys</a>,
+<a href="https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy">local network privacy</a>,
+<a href="https://developer.apple.com/library/archive/qa/qa1948/_index.html">test servers and certificates</a>,
+<a href="https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)">HealthKit background delivery</a></li>
+<li>WebKit: <a href="https://webkit.org/blog/17333/webkit-features-in-safari-26-0/">Safari 26</a>,
+<a href="https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/">Web Push on iOS</a></li>
+<li>Android: <a href="https://developer.android.com/develop/connectivity/bluetooth/transfer-data">Bluetooth sockets</a>,
+<a href="https://developer.android.com/privacy-and-security/security-config">network security configuration</a>,
+<a href="https://developer.android.com/identity/passkeys/architecture">passkey choices</a>,
+<a href="https://developer.android.com/health-and-fitness/health-connect/data-types">Health Connect data types</a>,
+<a href="https://android-developers.googleblog.com/2026/06/android-developer-verification.html">developer verification</a></li>
+<li>Google Play: <a href="https://support.google.com/googleplay/android-developer/answer/13634885">account types</a>,
+<a href="https://support.google.com/googleplay/android-developer/answer/14151465">testing for new personal accounts</a>,
+<a href="https://support.google.com/googleplay/android-developer/answer/13327111">account deletion</a>,
+<a href="https://support.google.com/googleplay/android-developer/answer/16679511">health apps</a></li>
+<li>Other: <a href="https://www.rfc-editor.org/info/rfc8252/">RFC 8252</a>,
+<a href="https://capacitorjs.com/docs/config">Capacitor configuration</a>,
+<a href="https://openpwa.net/compatibility/web-bluetooth/">Web Bluetooth in web views</a>,
+<a href="https://docs.mattermost.com/deployment-guide/mobile/mobile-faq">Mattermost mobile FAQ</a>,
+<a href="https://pkg.go.dev/golang.org/x/mobile/cmd/gomobile"><code>gomobile</code></a>,
+<a href="https://www.fsf.org/blogs/licensing/vlc-enforcement">FSF on VLC</a></li>
+</ul>

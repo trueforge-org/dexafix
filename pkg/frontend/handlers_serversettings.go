@@ -15,13 +15,23 @@ func (s *Frontend) adminSettingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/ads-txt", s.admin(s.adminSaveAdsTxt))
 	mux.HandleFunc("POST /admin/smtp", s.admin(s.adminSaveSMTP))
 	mux.HandleFunc("POST /admin/smtp/test", s.admin(s.adminTestSMTP))
+	mux.HandleFunc("POST /admin/yow", s.admin(s.adminSaveYOW))
+}
+
+func (s *Frontend) adminSaveYOW(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminSaveYOW(r.Context(), apiclient.YOWForm{
+		Enabled: r.PostFormValue("yow_enabled") != "", Host: r.PostFormValue("yow_host"),
+		BindAddress: r.PostFormValue("yow_bind_address") != "", PublicOrigin: r.PostFormValue("yow_public_origin"),
+		CertPEM: r.PostFormValue("yow_tls_cert"), KeyPEM: r.PostFormValue("yow_tls_key"), ClearCert: r.PostFormValue("yow_clear_cert") != "",
+	})
+	s.adminDone(w, r, res, err)
 }
 
 func (s *Frontend) adminSaveServerSettings(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminSaveServer(r.Context(), apiclient.ServerForm{
 		BaseURL: r.PostFormValue("base_url"), TrustedProxies: r.PostFormValue("trusted_proxies"),
 		ProxyProtocol: r.PostFormValue("proxy_protocol") != "", AllowPrivateProviders: r.PostFormValue("allow_private_providers") != "", AllowPrivateMail: r.PostFormValue("allow_private_mail") != "",
-		AuditDays: r.PostFormValue("audit_retention_days"), KeyReminderDays: r.PostFormValue("key_reminder_days"),
+		AuditDays: r.PostFormValue("audit_retention_days"), KeyReminderDays: r.PostFormValue("key_reminder_days"), UnattributedDays: r.PostFormValue("unattributed_days"),
 	})
 	s.adminDone(w, r, res, err)
 }

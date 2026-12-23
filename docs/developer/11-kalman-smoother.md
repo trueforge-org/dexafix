@@ -70,7 +70,7 @@ observations:    scale reading of group g    y = s + b_g + e,  e ~ N(0, r_g)
                  DEXA scan                   y = s       + e,  e ~ N(0, r_dexa)
 ```
 
-A *group* is a measurement method with an athlete mode, as everywhere in the estimates. `y` is the reading's
+A *group* is a measurement method with an athlete mode (and fat method 5 apart), as everywhere in the estimates. `y` is the reading's
 fat-free mass over its weight. A reading with a fat mass, or only a body fat %, gives the same share.
 
 ### Why the share, and why the weight is not a state

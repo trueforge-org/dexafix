@@ -1,0 +1,334 @@
+<h1 id="pushing-firmware-updates-to-yow-scales-from-our-server-a-plan">Pushing firmware updates to YOW scales from our server: a plan</h1>
+<p>Status: <strong>proposal</strong>, investigated on 2026-12-23. Nothing here is built. It adds to the
+<a href="/docs/developer/yow-design">YOW design</a> (sections 2, 6, 15 and 24.6–24.7) and to
+<a href="/docs/developer/bridge-alternatives-plan">Alternatives to the YOW bridge</a>. Implement nothing from this page
+without a separate decision; it is written so the choice can be made with the facts in hand.</p>
+<p>YOW means <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (MIT), read at commit
+<a href="https://github.com/tomanthony/YourOwnWeigh/tree/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5"><code>d5dcefd</code></a>.
+Marks below: <strong>code</strong> (read in YOW's or our own code/docs), <strong>inferred</strong> (our reasoning from that
+code) and <strong>hardware</strong> (only a real scale, which we do not have, can settle it). Nothing from YOW
+was run; its source was read only, as untrusted data.</p>
+<h2 id="1-what-ota-means-here-and-why-today-we-never-offer-one">1. What &quot;OTA&quot; means here, and why today we never offer one</h2>
+<p>A Withings scale has two separate update paths, and only one of them is a candidate for &quot;our server
+pushes an update&quot;:</p>
+<ol>
+<li><strong>Vendor-style Wi-Fi OTA.</strong> During an ordinary sync session, the server's <code>/session action=new</code>
+reply can include <code>syp.blc</code> (a firmware URL) and <code>syp.sha1</code> (its SHA-1). The scale downloads that
+image itself, over its own Wi-Fi connection, using the HTTP client it already has for syncing, then
+flashes and reboots on its own; no Bluetooth and no bridge are involved <strong>(code</strong>, confirmed in
+YOW's analysis of WBS13 v1311 and WS-30/WBS03, which both still contain this path; stock <code>syp.blc</code>
+/ <code>syp.sha1</code> parsing and a chunked downloader with retry logic are present in every model's firmware
+that YOW's maintainer disassembled**)**. This is the mechanism a stock Withings scale uses to update
+itself from Withings' own CDN, and it is the one a request to &quot;push OTA updates from our server&quot;
+would have to reuse, because it is the only update path that travels over Wi-Fi at all.</li>
+<li><strong>Bluetooth app-triggered OTA.</strong> A nearby Bluetooth client (the Withings app, or YOW's bridge) sends
+WPP command <code>0x401</code> (start, with the image size), then raw chunks acknowledged every so often
+(<code>0x402</code>), ending with <code>0x403</code> (complete) <strong>(code</strong>, <code>pkg/yow/yowtest/bridgesim</code> mirrors this and
+YOW's <code>bridge/src/yow_bridge/models/session.py</code> implements the client side**)**. This is what the
+bridge already does to put YOW firmware on a scale for the first time, and it needs a person with a
+computer and Bluetooth next to the scale. It cannot be triggered by our server at all, by design: it
+is a local protocol, not a network one.</li>
+</ol>
+<p><strong>Today we use neither.</strong> <code>pkg/withings/proto/reply.go</code>'s <code>SessionReply</code> has no field for an offer, so
+the backend never sends one (design doc, section 2: &quot;The firmware clears any update offered
+(<code>syp.blc</code>/<code>syp.sha1</code>), and we never send one.&quot;). And even if it did, every patch YOW ships <strong>removes
+or neutralises the vendor OTA hook</strong> once an owner server is configured:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>What the current YOW patch does to the Wi-Fi offer</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13</td>
+<td><code>owner_firmware_offer</code> passes the url/hash through only when <strong>no owner record is set</strong>; once a server is configured it passes <code>(0, 0)</code> instead, clearing the offer. <code>owner_sync_offer_gate</code> additionally clears any <strong>previously cached</strong> offer before the firmware's own download decision runs, on every session.</td>
+<td>suppressed once enrolled to us</td>
+</tr>
+<tr>
+<td>WBS06, WBS04, WBS05, WBS05S, WS-30, WS-50</td>
+<td>The call that hands a received offer to the updater is replaced with two no-ops, and the updater's own entry point is turned into an immediate return. This is <strong>unconditional</strong>, not gated on an owner record.</td>
+<td>always suppressed</td>
+</tr>
+</tbody>
+</table></div>
+<p>So the patches do not merely fail to use <code>syp.blc</code>; they actively discard it. This is why, before any
+of what follows, the answer to &quot;can a scale already on today's YOW firmware be moved onto a
+server-pushed OTA path without touching it by hand&quot; is <strong>no</strong>: that scale's own code throws away
+anything we would put in the field this plan would use. It needs <strong>one more Bluetooth flash</strong>, from
+the bridge, onto a firmware build that keeps the hook open. Only after that flash could a Wi-Fi-pushed
+update reach it. There is no way around this bootstrap step; it follows directly from code already
+shipped and already running on an enrolled scale.</p>
+<h2 id="2-what-would-have-to-be-true-for-it-to-work-afterwards">2. What would have to be true for it to work afterwards</h2>
+<p>Assume a future firmware build, flashed once by hand as above, that does <strong>not</strong> discard <code>syp.blc</code>
+and <code>syp.sha1</code> the way today's build does, and instead starts the scale's own stock downloader
+whenever our session reply offers something newer than the scale reports. Three more things decide
+whether that downloader would accept an image of ours:</p>
+<ul>
+<li><strong>No cryptographic signature is checked on the result, only structure.</strong> YOW's own emulation of the
+WBS13 bootloader (<code>firmware/wbs13/v1311/verify_body_composition.py</code> and the build's
+<code>verify_candidate</code>/<code>finalize</code> checks) accepts a modified application once its container CRCs,
+component sizes and version words are internally consistent; the maintainer's notes say outright
+that this &quot;supports an application patch without a Withings application-signing key on this
+bootloader.&quot; The same CRC-and-descriptor shape, not a signature, is what every model's <code>build.py</code>
+satisfies before producing a release. This is <strong>why YOW's patching works at all</strong>, and it is also why
+a self-hosted image, built the same way, would pass the same bootloader check as the pinned release
+— there is nothing in the bootloader that distinguishes &quot;signed by Withings&quot; from &quot;internally
+consistent.&quot; <strong>(code</strong>, backed by instruction-level emulation in YOW's own test suite, not by
+reading the bootloader's intent; no model's bootloader source is available to confirm this is
+deliberate rather than merely unobserved**)**.</li>
+<li><strong>The scale's own HTTP(S) client would need to reach wherever we host the image.</strong> <code>syp.blc</code> is just
+a URL; nothing in the stock parser restricts its host. The scale already does this against Withings'
+CDN, over the same unauthenticated-TLS stack described in section 2 of the design doc.</li>
+<li><strong>The hash check is a plain SHA-1 of the bytes, not a trust decision.</strong> <code>syp.sha1</code> only proves the
+downloaded bytes match what the server's reply said they would be; it says nothing about who may set
+that field. Whoever can complete a session with the scale decides what SHA-1 to assert, and the
+scale downloads and flashes whatever matches it.</li>
+</ul>
+<p>Put together: <strong>nothing in the scale stops our server, once such a firmware exists on it, from
+pointing it at an image we built and host ourselves, the same way Withings points it at theirs.</strong>
+That is the whole mechanism. It is not a new exploit; it is the same field Withings already uses,
+left enabled instead of nulled, with our own URL and hash in it.</p>
+<h2 id="3-per-model-feasibility">3. Per-model feasibility</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Vendor-OTA code present (parse + chunked HTTP download)</th>
+<th>Transport for the <em>initial</em> flash onto an OTA-capable build</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13 (Body Smart)</td>
+<td><strong>yes</strong> — confirmed by disassembly and a live OTA-offer lookup against Withings (<code>body.syp.blc</code>/<code>sha1</code>, chunked <code>0x0967</code>/<code>0x0968</code>)</td>
+<td>BLE</td>
+<td><strong>Best candidate.</strong> Already has the richest offer/download/retry implementation of any model in YOW's notes, and the owner patch already gates the suppression on the owner record, so the &quot;do not clear it&quot; change is one condition, not new code</td>
+</tr>
+<tr>
+<td>WS-30 / WBS03</td>
+<td><strong>yes</strong>, same <code>syp.blc</code>/<code>syp.sha1</code> fields read by YOW's probe tool against both WS-30 and WBS06</td>
+<td>Bluetooth Classic SPP</td>
+<td><strong>Plausible</strong>, but WS-30 is HTTP-only, so the offer and the download both travel in clear text; see section 5</td>
+</tr>
+<tr>
+<td>WBS06</td>
+<td><strong>yes</strong> (same fields; YOW's <code>docs/wbs06-v551.md</code> and firmware notes describe the vendor OTA path existing in stock firmware, separately from the Bluetooth-app path they use)</td>
+<td>BLE or Bluetooth Classic, model-dependent</td>
+<td><strong>Plausible on the firmware side</strong>, but WBS06's own Bluetooth story in YOW's notes (the v551 instability investigation) shows this model's radio stack is the least settled of the set; that is a reason for caution on the <em>bootstrap</em> flash, not on the Wi-Fi mechanism itself</td>
+</tr>
+<tr>
+<td>WBS04 (Body Cardio), WBS05 (Body+), WBS05S</td>
+<td><strong>inferred, not yet read in detail</strong> — these share WBS06's compiler build and container, and the same unconditional offer-suppression pattern, which is itself evidence that stock firmware had something to suppress</td>
+<td>BLE (WBS05 also has Classic)</td>
+<td><strong>Plausible by analogy</strong>; needs the same disassembly work YOW already did for WBS13/WS-30/WBS06 before treating it as confirmed</td>
+</tr>
+<tr>
+<td>WS-50 / WBS02</td>
+<td>not specifically confirmed in what was read</td>
+<td>Bluetooth Classic SPP</td>
+<td><strong>Unknown</strong>; same family as WS-30, so likely similar, but unverified</td>
+</tr>
+</tbody>
+</table></div>
+<p>None of this has been tried on real hardware by YOW or by us; every row above is from static analysis
+of firmware YOW's maintainer disassembled, or from a live read-only lookup against Withings using a
+real scale's credentials (never a write). It is also worth separating two kinds of risk the per-model
+column hides: a model whose Bluetooth transport is unreliable (WBS06) is a reason to be more careful
+about the one Bluetooth flash every scale would still need, not a reason to doubt the Wi-Fi mechanism
+once that flash has happened.</p>
+<h2 id="4-where-images-would-come-from-and-how-the-existing-firmware-store-fits">4. Where images would come from, and how the existing firmware store fits</h2>
+<p>Section 24.7 of the design doc already has a firmware store (<code>yow_firmware</code> table), a worker
+(<code>pkg/yow/bridge/firmware</code>, <code>pkg/yow/profile/firmware.go</code>) and three ways to obtain an image: the
+pinned stock download, a live lookup against Withings using a real scale's credentials, or a pasted
+URL. All three already produce a byte-identical, hash-checked image with no server-side patching
+(the design doc is explicit: &quot;The server does not patch images itself.&quot;). This plan does not change
+that boundary. What it adds is a fourth kind of row the store would need to keep track of and a new
+place those images get used from, once we decide to build an OTA-capable patch at all:</p>
+<ul>
+<li><strong>The OTA-capable patched image is still built by the bridge</strong>, exactly as today's patched images
+are, from a stock image the worker or the bridge fetched. The server stores the result exactly as
+section 24.7 describes (<code>artifact.read</code>, hash-checked, at most 2 MiB).</li>
+<li><strong>A new field on the store's <code>kind</code></strong>, or a new boolean next to <code>verified</code>, so the admin page and the
+enrolment check can tell an OTA-capable build from an ordinary one. <code>pkg/yow/profile/firmware.go</code>
+would gain the new build's pin (version, size, SHA-256) the same way it gains every other pinned
+release, once one exists to pin.</li>
+<li><strong>Nothing about where the stock image is fetched from changes.</strong> The worker's host allow-list
+(<code>origin = &quot;https://scalews.withings.net&quot;</code>, plus the firmware CDN host) stays exactly as it is.</li>
+<li><strong>The session reply gains the two new fields.</strong> <code>scaleproto.SessionInput</code> and <code>SessionReply</code>
+(<code>pkg/withings/proto/reply.go</code>) would need <code>BLC *string</code> and <code>SHA1 *string</code>, filled in only when the
+backend decides this particular scale should be offered this particular image — never
+unconditionally, and never from anything a browser or bridge sent (golden rule 3).</li>
+</ul>
+<h2 id="5-who-may-trigger-it-staging-and-safety">5. Who may trigger it, staging and safety</h2>
+<p>The Bluetooth bridge path has a safety property this plan would otherwise lose: a person stands next
+to the scale, watches the transfer, and types <code>FLASH</code> to confirm (section 24.7; <code>docs/admin/12-yow-scales.md</code>).
+A Wi-Fi-pushed update has no such witness — the scale is simply told, on its next ordinary sync, that
+a new image exists, and it fetches and flashes it unattended. That is the point of the feature (no
+bridge, no laptop, no Bluetooth needed for a <em>second</em> update), but it removes the only safeguard the
+current design actually has against an update reaching the wrong scale or going wrong unobserved. The
+proposal that follows tries to put that safeguard back in software, since it is gone in person:</p>
+<ul>
+<li><strong>Opt-in per scale, set by a household owner or an administrator</strong>, never automatic. Enrolling a
+scale, or an image being available, must not by itself schedule anything.</li>
+<li><strong>Step-up required to arm an update</strong> (the same bar as pairing a bridge or flashing today: a recent
+password, plus the second factor if the account has one), and again to confirm the specific image
+and scale once the household owner has reviewed them.</li>
+<li><strong>One scale first.</strong> A household or an administrator with several scales of the same model should
+be steered towards updating one, confirming it still syncs normally for a few days, before arming
+the rest. The design doc's existing per-household and per-server quotas (section 24.6, H6) are a
+natural place to also cap how many scales may have an armed update at once.</li>
+<li><strong>Version pinning, not &quot;latest.&quot;</strong> An armed update names an exact pinned image (by its SHA-256), the
+same way <code>FirmwareFor</code> names an exact pinned release today. Nothing is ever offered to &quot;whichever
+version is current.&quot;</li>
+<li><strong>Notification and an undo window.</strong> The owner who armed it, and every other owner of the household,
+should see it on the scale's page before it fires and be able to cancel it. Once the scale reports
+the new version (an ordinary field in every session, already read by the backend), the row is closed
+out and audited, the same way a bridge flash is audited today.</li>
+<li><strong>Bricking, power and rollback are the scale's problem, not ours, and we cannot change that.</strong>
+Every model keeps two firmware slots and writes an update to whichever one is not currently running
+(YOW's <code>README.md</code>: &quot;The models I looked at all have two firmware slots, and updates are always
+written to the slot with the lowest version... An incomplete firmware write... invalidates a slot,
+and future updates will prefer an invalid slot, so you can try again.&quot;). A Wi-Fi OTA that is
+interrupted — Wi-Fi drops, the scale loses power on battery, the download times out — behaves exactly
+as an interrupted Bluetooth one does today: the written slot is marked bad and a later update
+(ours or, if our firmware's suppression of the vendor offer ever lapsed, in principle Withings')
+retries into it. We have no way to watch the transfer or to know it is happening except that the
+scale eventually reports a new version, or does not. <strong>This is strictly worse visibility than the
+bridge flow</strong>, where the page shows a live progress bar from the bridge, and it is the main reason
+the first candidate for this feature should be the model with the most reliable radio story
+(section 3), not a universal rollout.</li>
+<li><strong>No partial-firmware fleet tracking exists today and would be needed.</strong> The store already
+distinguishes a scale's reported firmware (<code>models.Device.Firmware</code>, read every session) from what
+is pinned; an admin page listing &quot;scales on an OTA-capable build, and what each is currently running&quot;
+would be new, not a reuse of an existing page.</li>
+</ul>
+<h2 id="6-the-security-question-this-plan-is-really-about">6. The security question this plan is really about</h2>
+<p>Section 15.2 of the design doc already names the underlying weakness, as threat 5: the scale's TLS
+<strong>does not authenticate our server</strong>, so anyone who can get onto the path between the scale and us —
+on the LAN for an HTTP-only model, or by controlling DNS or routing to the hostname for any model,
+since the certificate is never checked — can already pose as our server for an entire sync session.
+Today the cost of that is bounded: a MITM(a man in the middle who intercepts that network traffic)
+can read and fake readings, and can learn a session id, for the scales reachable from wherever they
+sit on the path.</p>
+<p><strong>This plan turns that same unauthenticated channel into a path for pushing firmware, on any scale
+running the OTA-capable build</strong>, because the scale's trust decision about <code>syp.blc</code>/<code>syp.sha1</code> is
+exactly the trust decision it already makes about everything else in the session reply: whoever
+completed the TLS handshake, said. Nothing added by this plan narrows that: the scale does not check
+who set the field, only that the downloaded bytes match the hash in it, and both of those come from
+the same untrusted-by-the-scale reply. Concretely, once a scale is on an OTA-capable build, the same
+MITM that could fake a reading today could instead serve a session reply naming their own hosted image
+and hash, and the scale would fetch and flash it, with no owner action and no step-up, because step-up
+only gates what <em>our</em> server offers — it cannot gate what an attacker's forged reply offers once the
+scale is persuaded it is talking to us.</p>
+<p>This is not a flaw in the plan's own design; it is a property of the scale that the plan cannot
+change, the same one section 15.2 already documents and already tells administrators to mitigate with
+network isolation (a separate VLAN or a LAN-only listener for HTTP-only models). What the plan does is
+<strong>raise the stakes of that existing, undocumented-to-the-owner weakness from &quot;my readings could be
+read or faked&quot; to &quot;my scale could be reflashed with someone else's firmware,&quot;</strong> for every scale we
+move onto an OTA-capable build. Two things follow:</p>
+<ol>
+<li><strong>This should be stated plainly to anyone who enables it</strong>, not left as an implication of section
+15.2. The consent text that already exists for pairing a bridge (section 24.6, H3) is the right
+place to extend, not a new separate notice that people skip.</li>
+<li><strong>It is a reason to keep the bootstrap flash's gate (one Bluetooth flash per scale, done through the
+same step-up and <code>FLASH</code> confirmation as any other flash) rather than looking for a way around it.</strong>
+A scale that has never been moved onto an OTA-capable build cannot be remotely reflashed by this
+mechanism at all, because its current firmware discards the field. That accident of today's YOW
+patches is, in effect, a free safety property; this plan's bootstrap requirement is what keeps it.</li>
+</ol>
+<p>No change proposed here narrows the pre-existing MITM exposure of HTTP-only or self-signed scales; it
+only changes what that exposure can be used for, on the subset of scales an owner deliberately moves
+onto this path.</p>
+<h2 id="7-code-store-and-api-changes-this-would-need">7. Code, store and API changes this would need</h2>
+<ul>
+<li><code>pkg/withings/proto/reply.go</code>: <code>SessionInput</code> gains <code>BLC *string</code> and <code>SHA1 *string</code>; <code>SessionReply</code>
+writes them into <code>syp</code> only when non-nil. A unit test needs a vector with and without the fields.</li>
+<li><code>pkg/backend/main</code>: a new decision, next to the existing enrolment and settings checks, of whether
+<em>this</em> session should carry an offer — reading an &quot;armed update&quot; row for the device, never from
+anything the frontend sent in the request (golden rule 3).</li>
+<li><code>pkg/store</code> (or <code>pkg/withings/store</code>): a new table or columns for &quot;this device has an update armed:
+which pinned image, who armed it, when, and its outcome,&quot; plus the audit entries section 24.7
+already writes for store/download/send/fetch/delete, extended with arm/cancel/applied.</li>
+<li><code>pkg/yow/profile/firmware.go</code>: the new build's pin, once the bridge has produced one, exactly like
+every existing pin.</li>
+<li><code>pkg/frontend</code>: the household/device page gains &quot;update available,&quot; &quot;armed, starts on next sync,&quot;
+and &quot;applied, now on vX&quot; states; the admin page gains the fleet view from section 5.</li>
+<li>Nothing changes in <code>pkg/workers/*</code> or the worker API: the worker's job is still only to fetch and
+store an image, as today; it has no part in arming or sending an OTA offer, which happens inside a
+normal scale session in the api process.</li>
+<li><strong>Not proposed here: having the bridge or a worker build the patch.</strong> Today's patched images are
+built by YOW's own Python recipes running on the bridge machine (the design doc: &quot;A worker downloads
+the stock image from Withings... The patched image is read from the bridge... The server does not
+patch images itself.&quot;). An OTA-capable build is just another patched image by that same path; this
+plan does not ask the server to compile or patch anything itself, consistent with golden rule 2's
+shape (only workers reach outward; only the bridge, run by the owner's own machine, touches a
+scale's bytes).</li>
+</ul>
+<h2 id="8-test-strategy-and-what-only-real-hardware-can-show">8. Test strategy, and what only real hardware can show</h2>
+<ul>
+<li><strong>The session-reply change</strong> (<code>scaleproto</code>) is an ordinary table test: with an offer, without one,
+and the WBS13 case where <code>ind</code> and <code>syp</code> interact.</li>
+<li><strong>The arming decision and its audit trail</strong> are a backend flow test, the same shape as the existing
+bridge-flash and firmware-store tests (<code>pkg/yow/bridge/firmware/worker_test.go</code>,
+<code>pkg/withings/store/firmware_test.go</code>): armed, cancelled, applied, and the step-up gate on each.</li>
+<li><strong>A scale actually fetching and flashing an image in response to <code>syp.blc</code>/<code>syp.sha1</code></strong> cannot be
+exercised by anything we control: <code>pkg/withings/scalesim</code> simulates the Wi-Fi protocol faithfully
+enough to check our side of the session reply, but it does not model the scale's own flash, CRC and
+reboot behaviour, because that behaviour lives in firmware YOW's maintainer disassembled by hand and
+we have never run. The same is true of <code>pkg/yow/yowtest/bridgesim</code> for the Bluetooth path.</li>
+<li><strong>Only real hardware can show:</strong> whether a given model's stock vendor-OTA code path still functions
+once the owner patch stops suppressing it (built, not merely reasoned about, the way YOW's maintainer
+built and tested the existing patches); whether the download, applied over the scale's own Wi-Fi
+rather than Withings' CDN, survives a flaky connection the way the design hopes; whether a slot
+marked bad by an interrupted transfer is recovered by a retry the way YOW's <code>README.md</code> describes;
+and the actual time an owner would wait looking at a scale with no progress indicator. None of this
+can be simulated into confidence; it needs the same kind of owner-supplied, logged hardware run that
+built today's patches, for each model this plan is extended to.</li>
+</ul>
+<h2 id="9-open-questions">9. Open questions</h2>
+<ul>
+<li>Does WBS04/WBS05/WBS05S's stock firmware in fact retain the same vendor-OTA parse-and-download code
+the three disassembled models do? Section 3 treats this as likely by analogy, not confirmed.</li>
+<li>Does the WBS13 bootloader's CRC-only check (section 2) hold for the other models' bootloaders too,
+or did YOW's analysis only establish it for WBS13? The build scripts for every model produce images
+that pass their own bootloader's validator in emulation, which is suggestive but was only directly
+read for WBS13 in this investigation.</li>
+<li>Should the bootstrap Bluetooth flash <em>always</em> be required, even for a brand-new scale being enrolled
+for the first time (i.e., should the very first flash ever put onto a scale already be OTA-capable,
+skipping a second Bluetooth round-trip later)? That would remove the one free safety property
+section 6 identifies, in exchange for saving one Bluetooth visit; this page takes no position on
+that trade.</li>
+<li>What should happen to an owner's <em>existing</em> enrolled, already-YOW-flashed scales: are they offered
+the one-time Bluetooth flash to become OTA-capable, or does this feature only ever apply to scales
+enrolled after it ships? The former needs its own UI; the latter is simpler but leaves most of the
+installed base unable to use it.</li>
+</ul>
+<h2 id="10-feasibility-verdict">10. Feasibility verdict</h2>
+<p><strong>The mechanism is sound and does not need anything from the scale that is not already there.</strong>
+<code>syp.blc</code>/<code>syp.sha1</code>, a scale-side downloader, and a bootloader that checks structure rather than a
+Withings signature are all things YOW's own analysis already establishes exist in stock firmware; our
+part is a firmware patch that stops throwing the field away, plus a thin backend decision about when
+to fill it with our own pinned image, reusing the firmware store section 24.7 already built.</p>
+<p><strong>WBS13 is the model to build first</strong>, because it already has the richest OTA-related code YOW's
+maintainer found anywhere (offer parsing, chunked download and retry, and a patch that already gates
+suppression on the owner record rather than disabling the hook outright), which makes &quot;do not clear
+it&quot; the smallest change of any model. WS-30 is a plausible second, with the caveat that its HTTP-only
+transport makes section 6's MITM concern immediate rather than conditional on DNS or routing control.
+WBS06, despite having the same vendor-OTA fields, is the model YOW's own hardware notes show the most
+Bluetooth instability on (the v551 investigation), which argues for leaving its <em>bootstrap</em> flash for
+later even if its Wi-Fi mechanism turns out fine. WBS04, WBS05 and WBS05S are plausible by family
+resemblance but unverified; WS-50 is unverified.</p>
+<p><strong>Every scale already running today's YOW firmware needs one more Bluetooth flash before any of this
+can reach it</strong>, because every current patch discards the field this plan would use. That is not a
+limitation to work around: given section 6, it is presently the only thing stopping an unauthenticated
+network attacker from reflashing an enrolled scale, and it should stay a deliberate, owner-confirmed
+step for exactly that reason, not be removed for convenience.</p>
+<p><strong>The open risk is not in our code; it is in the scale's TLS</strong>, which this plan cannot fix and which
+section 15.2 already names. Shipping this feature means telling every owner who enables it, in the
+same consent text as pairing a bridge, that enabling it trades &quot;my scale could be fooled into showing
+someone else's reading&quot; for &quot;my scale could be fooled into running someone else's firmware&quot; — and
+that no part of DexaFix can close that gap, only network isolation on the owner's own side can.</p>

@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -54,6 +55,61 @@ func (s *Store) AddAuditEvent(ctx context.Context, e *models.AuditEvent) error {
 	}
 	e.ID = row.ID
 	return nil
+}
+
+// AddAuditEventCapped records the event while the actor has fewer than cp.Max events like it since
+// cp.Since. The actor's row is locked for the transaction, so that parallel requests cannot all see
+// room. An unknown actor is ErrNotFound.
+func (s *Store) AddAuditEventCapped(ctx context.Context, e *models.AuditEvent, cp store.AuditCap) (bool, error) {
+	if e.Action == "" || e.ActorID == nil {
+		return false, store.ErrInvalid
+	}
+	added := false
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := affected(tx.ExecContext(ctx, "UPDATE users SET id = id WHERE id = ?", *e.ActorID)); err != nil {
+			return err
+		}
+		caps := append([]store.AuditCap{cp}, cp.Also...)
+		if slices.ContainsFunc(caps, func(c store.AuditCap) bool { return c.AnyActor }) {
+			// One row every such count takes, so that two actors cannot both see room for the last one.
+			if _, err := tx.ExecContext(ctx, "UPDATE users SET id = id WHERE id = (SELECT MIN(id) FROM users)"); err != nil {
+				return err
+			}
+		}
+		for _, c := range caps {
+			q := tx.NewSelect().Model((*auditRow)(nil)).Where("action = ?", clip(e.Action)).Where("created_at > ?", c.Since.UTC())
+			if !c.AnyActor {
+				q = q.Where("actor_id = ?", *e.ActorID)
+			}
+			if c.SameTarget && e.TargetID != nil {
+				q = q.Where("target_id = ?", *e.TargetID)
+			}
+			if c.SameDetail {
+				q = q.Where("detail = ?", clip(e.Detail))
+			}
+			if c.DetailPrefix != "" {
+				q = q.Where("substr(detail, 1, ?) = ?", len(c.DetailPrefix), c.DetailPrefix)
+			}
+			n, err := q.Count(ctx)
+			if err != nil || int(n) >= c.Max {
+				return err
+			}
+		}
+		e.At = now()
+		row := auditRow{CreatedAt: e.At, ActorID: e.ActorID, TargetID: e.TargetID, Action: clip(e.Action), Detail: clip(e.Detail), IP: clip(e.IP)}
+		if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
+			return err
+		}
+		e.ID, added = row.ID, true
+		return nil
+	})
+	return added && err == nil, err
+}
+
+// DeleteAuditEvent removes one event: a reservation under a cap for an action that did not happen.
+func (s *Store) DeleteAuditEvent(ctx context.Context, id int64) error {
+	_, err := s.db.NewDelete().Model((*auditRow)(nil)).Where("id = ?", id).Exec(ctx)
+	return err
 }
 
 func (s *Store) ListAuditEvents(ctx context.Context, f store.AuditFilter) ([]models.AuditEvent, error) {

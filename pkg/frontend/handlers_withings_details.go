@@ -3,6 +3,7 @@ package frontend
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 // The verbose Withings details: every value and the raw group of each Withings measurement, for a
@@ -38,14 +40,18 @@ type deviceView struct {
 }
 
 // metaText is what Withings says about a value, as a short line: the version of the algorithm that
-// calculated it, the undocumented fm flag, the body position and the app that relayed it.
+// calculated it, the fm flag (the body-fat calculation), the body position and the app that relayed it.
 func metaText(m models.ValueMeta) string {
 	var parts []string
 	if v := m.AlgoVersion(); v != "" {
 		parts = append(parts, "algorithm "+v)
 	}
 	if m.FM != nil {
-		parts = append(parts, "fm "+strconv.Itoa(*m.FM))
+		fm := "fm " + strconv.Itoa(*m.FM)
+		if name := fatMethodName(m.FatMethod()); name != "" {
+			fm += " (" + name + " fat method)"
+		}
+		parts = append(parts, fm)
 	}
 	if m.Position != nil {
 		parts = append(parts, "position "+strconv.Itoa(*m.Position))
@@ -54,6 +60,26 @@ func metaText(m models.ValueMeta) string {
 		parts = append(parts, "app "+strconv.Itoa(*m.AppPlatform)+"/"+strconv.Itoa(*m.AppVersion))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// fatMethodName is a fat method for people; "" when nothing is known about the number.
+func fatMethodName(m models.FatMethod) string {
+	if m == models.FatMethodStandardPlus5 {
+		return "standard +5"
+	}
+	return string(m) // "none", "standard" and "athlete" read as they are
+}
+
+// readingFatMethod is the fat method of a scale reading when it is not the usual one, for the list
+// of readings; a weight without body composition and a standard one are not remarked on.
+func readingFatMethod(m *models.ValueMeta) string {
+	if m == nil {
+		return ""
+	}
+	if f := m.FatMethod(); f == models.FatMethodAthlete || f == models.FatMethodStandardPlus5 {
+		return fatMethodName(f)
+	}
+	return ""
 }
 
 // deviceName is the model of the device that made a measurement.
@@ -113,7 +139,8 @@ func versionViews(ds []models.DeviceVersions, loc *time.Location) []versionView 
 }
 
 // sortedValues lists the values of a measurement by key, with the unit of each key when it has one.
-func sortedValues(values map[string]float64, meta map[string]models.ValueMeta) []detailValue {
+// Masses and the height are shown in the units of u; the raw group below them stays as it was sent.
+func sortedValues(values map[string]float64, meta map[string]models.ValueMeta, u models.User) []detailValue {
 	keys := make([]string, 0, len(values))
 	for k := range values {
 		keys = append(keys, k)
@@ -121,10 +148,27 @@ func sortedValues(values map[string]float64, meta map[string]models.ValueMeta) [
 	sort.Strings(keys)
 	out := make([]detailValue, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, detailValue{Key: k, Label: models.MeasureLabel(k), Value: strconv.FormatFloat(values[k], 'f', -1, 64),
-			Unit: models.MeasureUnit(k), Meta: metaText(meta[k])})
+		value, unit := detailNumber(k, values[k], u)
+		out = append(out, detailValue{Key: k, Label: models.MeasureLabel(k), Value: value, Unit: unit, Meta: metaText(meta[k])})
 	}
 	return out
+}
+
+// detailNumber is one value of a measurement as the user reads it: unchanged in kg and cm, else
+// converted and rounded to two decimals (a weight in stone to one).
+func detailNumber(key string, v float64, u models.User) (value, unit string) {
+	unit = models.MeasureUnit(key)
+	w := weightUnit(u)
+	switch {
+	case unit == kgUnit && w.Mass() == units.Pound:
+		if key == weightKey && w == units.Stone {
+			return w.Body(v, 1), ""
+		}
+		return strconv.FormatFloat(math.Round(w.FromKg(v)*100)/100, 'f', -1, 64), string(w.Mass())
+	case unit == "m" && heightUnit(u) == units.FootInch:
+		return units.Feet(v * 100), ""
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64), unit
 }
 
 func (s *Frontend) withingsVerbose(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -146,7 +190,7 @@ func (s *Frontend) withingsDetailsPage(w http.ResponseWriter, r *http.Request, u
 	rows := make([]detailRow, 0, len(page.Measurements))
 	for _, m := range page.Measurements {
 		d := detailRow{When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04:05"), Kind: m.Kind, Method: measurementMethod(m.Method), Device: deviceName(m.Device)}
-		d.Values = sortedValues(m.Values, m.Meta)
+		d.Values = sortedValues(m.Values, m.Meta, u)
 		var buf bytes.Buffer
 		if json.Indent(&buf, m.Raw, "", "  ") == nil {
 			d.Raw = buf.String()

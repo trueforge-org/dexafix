@@ -77,7 +77,7 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>--backend-url</code></td>
 <td><code>DEXAFIX_BACKEND_URL</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. Required: the internal address of the api process, such as <code>http://api:8081</code>.</td>
+<td><code>serve web</code> and <code>serve yow</code>. Required: the internal address of the api process, such as <code>http://api:8081</code>.</td>
 </tr>
 <tr>
 <td><code>--service-secret-file</code></td>
@@ -131,19 +131,19 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>--backend-ca-file</code></td>
 <td><code>DEXAFIX_BACKEND_CA_FILE</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. CA that must have issued the certificate of the api process. Use with an <code>https://</code> <code>--backend-url</code>. See <a href="/docs/admin/split-deployment#mutual-tls-between-web-and-api">Mutual TLS</a>.</td>
+<td><code>serve web</code>, <code>serve worker</code> and <code>serve yow</code>. CA that must have issued the certificate of the api process. Use with an <code>https://</code> <code>--backend-url</code>. See <a href="/docs/admin/split-deployment#mutual-tls-between-web-and-api">Mutual TLS</a>.</td>
 </tr>
 <tr>
 <td><code>--backend-client-cert-file</code></td>
 <td><code>DEXAFIX_BACKEND_CLIENT_CERT_FILE</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. Client certificate that web presents to the api process.</td>
+<td><code>serve web</code>, <code>serve worker</code> and <code>serve yow</code>. Client certificate that web presents to the api process.</td>
 </tr>
 <tr>
 <td><code>--backend-client-key-file</code></td>
 <td><code>DEXAFIX_BACKEND_CLIENT_KEY_FILE</code></td>
 <td>empty</td>
-<td><code>serve web</code> only. Private key of the client certificate above.</td>
+<td><code>serve web</code>, <code>serve worker</code> and <code>serve yow</code>. Private key of the client certificate above.</td>
 </tr>
 <tr>
 <td><code>--backend-server-name</code></td>
@@ -156,6 +156,12 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>DEXAFIX_BODY_URL</code></td>
 <td>empty</td>
 <td><code>serve api</code> only. Address of a <a href="/docs/admin/body-service">body service</a> in its own process, such as <code>http://body:8082</code>. Empty runs the body service inside the api process.</td>
+</tr>
+<tr>
+<td><code>--yow-secret-file</code></td>
+<td><code>DEXAFIX_YOW_SECRET_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code>, needs the internal listener. Secret of the YOW gateway, one per line (the first is the one it sends). Opens <code>/internal/v1/yow</code> only; must differ from the service, worker and body secrets. Empty: the door stays shut.</td>
 </tr>
 <tr>
 <td><code>--body-secret-file</code></td>
@@ -200,16 +206,28 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>serve body</code> only. Address of the body service; keep it on a private network.</td>
 </tr>
 <tr>
+<td><code>--yow-listen</code></td>
+<td><code>DEXAFIX_YOW_LISTEN</code></td>
+<td>empty (off)</td>
+<td><code>serve yow</code> and <code>serve</code>. Address of the plain HTTP listener for YOW scales, such as <code>:8090</code> (published as port 80 on the scales' address). The WS-30 and WS-50 need plain HTTP. See <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</td>
+</tr>
+<tr>
+<td><code>--yow-tls-listen</code></td>
+<td><code>DEXAFIX_YOW_TLS_LISTEN</code></td>
+<td>empty (off)</td>
+<td><code>serve yow</code> and <code>serve</code>. Address of the HTTPS listener for YOW scales, such as <code>:8443</code> (port 443). TLS 1.2 only, ECDSA P-256, no session tickets: the YOW certificate of the Admin page.</td>
+</tr>
+<tr>
 <td><code>--health-listen</code></td>
 <td><code>DEXAFIX_HEALTH_LISTEN</code></td>
 <td>empty (off)</td>
-<td><code>serve api</code>, <code>serve body</code> and <code>serve worker</code>. A listener that answers <code>/healthz</code> and <code>/readyz</code> only, for a container health check, such as <code>127.0.0.1:8083</code>. See <a href="/docs/admin/split-deployment#status-and-health-checks">Status and health checks</a>.</td>
+<td><code>serve api</code>, <code>serve body</code>, <code>serve worker</code> and <code>serve yow</code>. A listener that answers <code>/healthz</code> and <code>/readyz</code> only, for a container health check, such as <code>127.0.0.1:8083</code>. See <a href="/docs/admin/split-deployment#status-and-health-checks">Status and health checks</a>.</td>
 </tr>
 <tr>
 <td><code>--pprof</code></td>
 <td><code>DEXAFIX_PPROF</code></td>
 <td>off</td>
-<td><code>serve api</code>, <code>serve body</code> and <code>serve worker</code>. Also serves Go profiling data under <code>/debug/pprof/</code> on the <code>--health-listen</code> listener, which must then be a loopback address (the process refuses to start otherwise). See <a href="/docs/admin/split-deployment#profiling">Profiling</a>.</td>
+<td><code>serve api</code>, <code>serve body</code>, <code>serve worker</code> and <code>serve yow</code>. Also serves Go profiling data under <code>/debug/pprof/</code> on the <code>--health-listen</code> listener, which must then be a loopback address (the process refuses to start otherwise). See <a href="/docs/admin/split-deployment#profiling">Profiling</a>.</td>
 </tr>
 <tr>
 <td><code>--valkey-url</code></td>
@@ -279,10 +297,12 @@ change them on the <a href="/docs/user/using-the-app">Admin page</a>:</p>
 <li><strong>Upgrading:</strong> a sign-in provider or mail server that runs on a private address (<code>10.x</code>, <code>172.16.x</code>–<code>172.31.x</code>, <code>192.168.x</code>, <code>100.64.x</code>, <code>fc00::/7</code>) stops working until you turn on the setting for it; password sign-in keeps working, so you can still reach the Admin page.</li>
 <li>Keep the audit log for N days. 365 by default; <code>0</code> keeps it forever.</li>
 <li>Remind me to rotate the encryption key after N days. Empty or <code>0</code> never reminds. Rotation stays manual.</li>
+<li>Keep unassigned weigh-ins for N days. 30 by default; <code>0</code> keeps them forever. A weigh-in that a shared device could not give to a person waits for an owner of the household to assign it, and is deleted after this long (the maintenance round does it, so <code>--maintenance</code> must be on for one api process).</li>
 </ul>
 </li>
 <li><strong>E-mail</strong>: SMTP server, port (587 by default), encryption (<code>starttls</code> by default, <code>tls</code>, or <code>none</code> for a server on localhost only), user name, password (stored encrypted, never shown again) and sender address. See <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>.</li>
 <li><strong>HTTPS, HTTP/2 and HTTP/3</strong>: certificate, HTTPS port (8443 by default) and HTTP/3. Plain HTTP stays on <code>--listen</code>. See <a href="/docs/admin/reverse-proxy#https-http2-and-http3">HTTPS, HTTP/2 and HTTP/3</a>.</li>
+<li><strong>YOW scales</strong>: off by default. <code>yow_enabled</code> switches on the scale door (<code>/internal/v1/yow</code>, used by <code>dexafix serve yow</code>; while off, the scale route answers 404). <code>yow_host</code> is the host name scales are told to use, <code>yow_public_origin</code> the public origin (<code>https://</code> or <code>http://</code> with a host and optional port) and <code>yow_bind_address</code> (off by default) ties a one-time code and a session to the address that asked for it. <code>yow_tls_cert</code> and <code>yow_tls_key</code> (sealed) are the certificate the gateway presents to scales: ECDSA P-256 only, and the Admin page refuses to save one whose handshake record would exceed 4096 bytes. A change reaches the gateway within 30 seconds, and the gateway's heartbeat shows in the worker list. Not tried against a real scale.</li>
 <li><strong>Analytics and ads</strong>: off by default. A Scarf pixel ID (a UUID), a Google Analytics measurement ID (<code>G-…</code>) and a Google AdSense publisher ID (<code>ca-pub-…</code>). When one is set, a visitor who is <strong>not signed in</strong> is asked, on the sign-in page, the documentation, the status page and the terms and privacy pages, whether to accept it. Nothing is loaded from Scarf or Google before they press Accept, signed-in people never get it, and the footer's <strong>Privacy choices</strong> reopens the question. The sign-in page never offers AdSense (it widens the script policy to inline scripts, and the page asks for passwords), only Scarf and Google Analytics. On those pages the content security policy allows the hosts of the services that are on; AdSense also needs inline scripts and images from any HTTPS address, so turn it on only if you accept that. The <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/templates/privacy.html">privacy policy</a> (<code>/privacy</code> in the app) describes it to visitors. Below those fields, an <strong>ads.txt</strong> text box is served publicly at <code>/ads.txt</code> on the site root (404 while empty); ad networks such as AdSense look for it there, so the app must be served at the root of its host. It loads nothing for visitors and needs no consent. The ad wiring follows Google's published requirements and has not been tried against a live AdSense account.</li>
 </ul>
 <p>There are no flags or environment variables for these settings, and none for

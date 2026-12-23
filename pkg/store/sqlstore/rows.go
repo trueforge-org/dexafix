@@ -34,6 +34,8 @@ type userRow struct {
 	ChartFields              string    `bun:"chart_fields"`
 	HideSDChart              bool      `bun:"hide_sd_chart"`
 	HideSDTiles              bool      `bun:"hide_sd_tiles"`
+	WeightUnit               string    `bun:"weight_unit"`
+	HeightUnit               string    `bun:"height_unit"`
 	StrengthLevelAuto        bool      `bun:"strengthlevel_auto"`
 	StrengthLevelBulk        bool      `bun:"strengthlevel_bulk"`
 	WithingsAutoAllowed      bool      `bun:"withings_auto_allowed"`
@@ -45,6 +47,8 @@ type userRow struct {
 	DataVersion              int64     `bun:"data_version"`
 	PasskeyHandle            *string   `bun:"passkey_handle"`
 	JobPriority              int       `bun:"job_priority"`
+	// ProfileHouseholdID is set for a guest or child profile (see profiles.go), nil for an account.
+	ProfileHouseholdID *int64 `bun:"profile_household_id"`
 }
 
 func (r *userRow) toModel() models.User {
@@ -67,7 +71,12 @@ func (r *userRow) toModel() models.User {
 	if tz == "" {
 		tz = "UTC"
 	}
+	var profile int64
+	if r.ProfileHouseholdID != nil {
+		profile = *r.ProfileHouseholdID
+	}
 	return models.User{
+		ProfileHousehold:         profile,
 		ID:                       r.ID,
 		Username:                 r.Username,
 		FirstName:                r.FirstName,
@@ -83,6 +92,8 @@ func (r *userRow) toModel() models.User {
 		ChartFields:              charts,
 		HideSDChart:              r.HideSDChart,
 		HideSDTiles:              r.HideSDTiles,
+		WeightUnit:               r.WeightUnit,
+		HeightUnit:               r.HeightUnit,
 		StrengthLevelAuto:        r.StrengthLevelAuto,
 		StrengthLevelBulk:        r.StrengthLevelBulk,
 		WithingsAutoAllowed:      r.WithingsAutoAllowed,
@@ -128,6 +139,8 @@ type scaleRow struct {
 	CreatedAt   time.Time `bun:"created_at"`
 	RowUID      string    `bun:"row_uid"`
 	Data        string    `bun:"data"`
+	DeviceRef   *string   `bun:"device_ref"` // the shared device it was taken on (plain, see migration 00005)
+	MovedFrom   *int64    `bun:"moved_from"` // the user it was moved away from
 
 	Vals scaleValues `bun:"-"` // what Data holds, while a row is being written
 }
@@ -150,6 +163,8 @@ type scaleValues struct {
 	LoadedLastDay *bool  `json:"loaded_last_day,omitempty"`
 	Phase         string `json:"phase,omitempty"`
 	Notes         string `json:"notes,omitempty"`
+	// AthleteSet: a person gave the row's athlete mode (see models.ScaleReading).
+	AthleteSet bool `json:"athlete_set,omitempty"`
 }
 
 // measurementRow is one measure group of a source, laid out like scaleRow.
@@ -166,6 +181,8 @@ type measurementRow struct {
 	CreatedAt  time.Time `bun:"created_at"`
 	RowUID     string    `bun:"row_uid"`
 	Data       string    `bun:"data"`
+	DeviceRef  *string   `bun:"device_ref"`
+	MovedFrom  *int64    `bun:"moved_from"`
 
 	Vals measurementValues `bun:"-"` // what Data holds, while a row is being written
 }

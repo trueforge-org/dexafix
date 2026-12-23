@@ -7,6 +7,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 // Internal endpoints for the estimates and settings pages and the HTML exports.
@@ -17,6 +18,7 @@ func (s *Backend) internalSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/estimates/columns", s.internalUser(s.internalColumnsSave))
 	mux.HandleFunc("POST "+p+"/estimates/charts", s.internalUser(s.internalChartsSave))
 	mux.HandleFunc("POST "+p+"/estimates/uncertainty", s.internalUser(s.internalUncertaintySave))
+	mux.HandleFunc("POST "+p+"/units", s.internalUser(s.internalUnitsSave))
 	mux.HandleFunc("GET "+p+"/pages/settings", s.internalUser(s.internalSettingsPage))
 	mux.HandleFunc("POST "+p+"/settings", s.internalUser(s.internalSettingsSave))
 	mux.HandleFunc("GET "+p+"/export/profile", s.internalUser(s.internalExportProfile))
@@ -109,6 +111,23 @@ func (s *Backend) internalUncertaintySave(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := s.store.UpdateUserUncertaintyDisplay(r.Context(), u.ID, in.Chart, in.Tiles); err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusNoContent, nil)
+}
+
+// internalUnitsSave remembers the units the user reads and types weights and heights in.
+func (s *Backend) internalUnitsSave(w http.ResponseWriter, r *http.Request, u models.User) {
+	var in apiclient.Units
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	if !units.ValidWeight(in.Weight) || !units.ValidHeight(in.Height) {
+		internalFail(w, http.StatusUnprocessableEntity, apiclient.CodeInvalid, "Choose units from the list.")
+		return
+	}
+	if err := s.store.UpdateUserUnits(r.Context(), u.ID, in.Weight, in.Height); err != nil {
 		internalError(w, err)
 		return
 	}

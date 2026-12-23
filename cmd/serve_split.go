@@ -214,6 +214,15 @@ API and another the internal one on the same database.`,
 		if err != nil {
 			return err
 		}
+		var yowSecrets []string
+		if path, _ := cmd.Flags().GetString("yow-secret-file"); path != "" {
+			if internal == "" {
+				return errors.New("--yow-secret-file needs --internal-listen: the gateway's door is on the internal listener")
+			}
+			if yowSecrets, err = loadYowSecrets(path); err != nil {
+				return err
+			}
+		}
 		// The body service is called over the network when --body-url is set; otherwise it runs
 		// inside this process, on the same database.
 		bodyClt, bodySecrets, remoteBody, err := bodyClient(cmd)
@@ -223,7 +232,7 @@ API and another the internal one on the same database.`,
 		if without, _ := cmd.Flags().GetBool("without-body"); without && !remoteBody {
 			return errors.New("--without-body needs --body-url: without a body service of its own this process runs one, on this database")
 		}
-		if err := distinctSecrets(map[string][]string{"service": secrets, "worker": workerSecrets, "body": bodySecrets}); err != nil {
+		if err := distinctSecrets(map[string][]string{"service": secrets, "worker": workerSecrets, "body": bodySecrets, "yow": yowSecrets}); err != nil {
 			return err
 		}
 		driver, dsn, err := dbFlags(cmd)
@@ -246,7 +255,7 @@ API and another the internal one on the same database.`,
 		if remoteBody {
 			opts = append(opts, sqlstore.WithoutBody()) // the scans and readings are in the body service's database
 		}
-		st, err := sqlstore.Open(ctx, driver, dsn, opts...)
+		st, err := sqlstore.Open(ctx, driver, dsn, append(opts, dbDomainOptions...)...)
 		if err != nil {
 			return err
 		}
@@ -269,6 +278,7 @@ API and another the internal one on the same database.`,
 		if err != nil {
 			return err
 		}
+		var yowValkey *valkeystate.Client
 		if valkeyURL != "" {
 			// The failed-attempt counters, the single-use nonces and the sessions live in Valkey, so that a flood of
 			// wrong passwords costs the database nothing.
@@ -278,6 +288,7 @@ API and another the internal one on the same database.`,
 			}
 			defer vs.Close()
 			backendOpts = append(backendOpts, mainbackend.WithState(vs))
+			yowValkey = vs
 			log.Info().Msg("the sign-in counters, single-use values and sessions are kept in Valkey")
 		}
 		if !maintenance {
@@ -285,6 +296,7 @@ API and another the internal one on the same database.`,
 			// certificate; the others load what it stored.
 			backendOpts = append(backendOpts, mainbackend.WithoutCertificateGeneration())
 		}
+		backendOpts = append(backendOpts, yowBackendOptions(st, yowValkey)...)
 		srv, err := mainbackend.NewBackend(st, backendOpts...)
 		if err != nil {
 			return err
@@ -316,6 +328,7 @@ API and another the internal one on the same database.`,
 		}
 		if internal != "" {
 			srv.SetServiceSecrets(secrets...)
+			srv.SetYowSecrets(yowSecrets...)
 			in := newHTTPServer(internal, srv.InternalHandler())
 			var wrap func(net.Listener) net.Listener
 			if internalTLS != nil {
@@ -355,6 +368,7 @@ func init() {
 	serveAPICmd.Flags().String("internal-listen", envOr("DEXAFIX_INTERNAL_LISTEN", ":8081"), "address of the internal API for the web frontend (empty: off); keep it on a private network")
 	serveAPICmd.Flags().Bool("maintenance", envOr("DEXAFIX_MAINTENANCE", "true") != "false", "run the maintenance loop (audit log purge, self-signed certificate renewal); turn it off on all but one api process")
 	addServiceSecretFlag(serveAPICmd)
+	addYowSecretFlag(serveAPICmd)
 	addWorkerSecretFilesFlag(serveAPICmd)
 	addInternalTLSFlags(serveAPICmd)
 	addBodyClientFlags(serveAPICmd)

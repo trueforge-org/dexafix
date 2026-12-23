@@ -242,6 +242,7 @@ func (s *Backend) auditRoutes(mux *http.ServeMux) {
 // until Close. The period is an Admin setting read at every round; zero keeps the log for good.
 func (s *Backend) StartMaintenance() {
 	s.startWorkerMaintenance()
+	s.startRelayMaintenance()
 	s.bg.Start(func() {
 		t := time.NewTicker(auditPurgeEvery)
 		defer t.Stop()
@@ -258,6 +259,8 @@ func (s *Backend) StartMaintenance() {
 				}
 			}
 			s.purgeState(s.bg.Ctx)
+			s.purgeSharedDevices(s.bg.Ctx)
+			s.purgeFirmware(s.bg.Ctx)
 			if err := s.sweepBodyOrphans(s.bg.Ctx); err != nil && s.bg.Ctx.Err() == nil {
 				log.Warn().Err(err).Msg("look for readings and scans of deleted users")
 			}

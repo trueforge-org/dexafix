@@ -149,7 +149,7 @@ func TestSecretsInitAsRootStopsWhenItCannotGiveAFolderAway(t *testing.T) {
 
 func TestSecretsInitWithOnlyTheHostAndApiFolders(t *testing.T) {
 	o, dirs := testInit(t)
-	o.webDir, o.workerDirs, o.bodyDir, o.dbDir, o.dbsetupDir, o.valkeyDir = "", nil, "", "", "", ""
+	o.webDir, o.workerDirs, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir = "", nil, "", "", "", "", ""
 	if err := o.run(); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestSecretsInitWithOnlyTheHostAndApiFolders(t *testing.T) {
 
 func TestSecretsInitHostFolderAloneMakesNoProcessSecrets(t *testing.T) {
 	o, dirs := testInit(t)
-	o.apiDir, o.webDir, o.workerDirs, o.bodyDir, o.dbDir, o.dbsetupDir, o.valkeyDir = "", "", nil, "", "", "", ""
+	o.apiDir, o.webDir, o.workerDirs, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir = "", "", nil, "", "", "", "", ""
 	if err := o.run(); err != nil {
 		t.Fatal(err)
 	}

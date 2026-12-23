@@ -1,0 +1,115 @@
+{{define "content"}}
+<div class="page-head"><h1>Households</h1></div>
+<p><a href="/admin">&larr; Admin settings</a></p>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .AllHouseholds}}
+{{range .Ownerless}}<p class="notice error" role="alert"><a href="#household-{{.ID}}">{{.Name}}</a> has no owner. Nobody can manage it until you make a member an owner.</p>{{end}}
+
+<section class="card" id="creation">
+  <h2>Who may create a household {{help "household-roles"}}</h2>
+  <form method="post" action="/admin/households/settings" class="stack">
+    <label>Households are created by <select name="creation">
+      <option value="admins"{{if eq .Creation "admins"}} selected{{end}}>Administrators only</option>
+      <option value="users"{{if eq .Creation "users"}} selected{{end}}>Any user</option>
+    </select></label>
+    <p class="help">A user who is not an administrator can make at most 3 households.</p>
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+</section>
+
+<section class="card" id="create">
+  <h2>Create a household</h2>
+  <form method="post" action="/admin/households" class="stack">
+    <div class="form-row">
+      <label>Name <input type="text" name="name" maxlength="64" required></label>
+      <label>First owner <input type="text" name="first_owner" maxlength="254" autocomplete="off" placeholder="yourself"></label>
+    </div>
+    <p class="help">The first owner is a user name or an e-mail address; leave it empty to be the owner yourself. Another owner is added directly and told by a notice.</p>
+    <div class="form-actions"><button type="submit">Create household</button></div>
+  </form>
+</section>
+
+<section class="card flush" id="households">
+  <div class="card-head"><h2>All households</h2></div>
+  {{if .Households}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Household</th><th scope="col">Owners</th><th scope="col">Scales</th></tr></thead>
+    <tbody>{{range .Households}}<tr>
+      <td><a href="#household-{{.ID}}">{{.Name}}</a></td>
+      <td>{{if .NoOwner}}<span class="badge">No owner</span>{{else}}{{range .Members}}{{if and .Owner (eq .State "active")}}<span class="badge">{{.Name}}</span> {{end}}{{end}}{{end}}</td>
+      <td>{{len .Scales}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>There is no household yet.</p></div>{{end}}
+</section>
+
+{{range .Households}}
+{{$base := printf "/admin/households/%d" .ID}}
+<section class="card" id="household-{{.ID}}">
+  <h2>{{.Name}}</h2>
+  {{if .NoOwner}}<p class="notice error" role="alert">This household has no owner.</p>{{end}}
+
+  <div class="section">
+    <h3>Members</h3>
+    {{if .Members}}<div class="scroll"><table>
+      <thead><tr><th scope="col">Name</th><th scope="col">User name</th><th scope="col">Role</th><th scope="col">State</th></tr></thead>
+      <tbody>{{range .Members}}<tr>
+        <td>{{.Name}}</td><td>{{.Username}}</td><td>{{if .Profile}}Profile, cannot sign in{{else if .Owner}}Owner{{else}}Member{{end}}</td><td>{{.State}}</td>
+      </tr>{{end}}</tbody>
+    </table></div>
+    <form method="post" action="{{$base}}/members" class="stack">
+      <div class="form-row">
+        <label>Member <select name="member" required><option value="">Choose a member</option>{{range .Members}}{{if not .Profile}}<option value="{{.UserID}}">{{.Name}}{{if ne .State "active"}} ({{.State}}){{else if .Owner}} (owner){{end}}</option>{{end}}{{end}}</select></label>
+        <label>Change <select name="do" required>
+          <option value="owner">Make an owner</option>
+          <option value="not-owner">Take the owner role away</option>
+          <option value="remove">Remove from the household</option>
+        </select></label>
+        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      </div>
+      <p class="help">Changing who is an owner, and removing an owner, needs your password (leave it empty if you sign in without one). Only an active member can be made an owner.</p>
+      <div class="form-actions"><button type="submit">Apply</button></div>
+    </form>
+    {{else}}<p class="help">Nobody is in this household.</p>{{end}}
+  </div>
+
+  <div class="section">
+    <h3>Add people</h3>
+    <form method="post" action="{{$base}}/members" class="stack">
+      <div class="form-row">
+        <label>User name or e-mail address <input type="text" name="login" maxlength="254" autocomplete="off" required></label>
+        <label>How <select name="do">
+          <option value="add">Add now</option>
+          <option value="invite">Invite</option>
+          <option value="cancel">Withdraw an invitation</option>
+        </select></label>
+      </div>
+      <p class="help">"Add now" makes the person a member without an invitation. They are told by a notice. An invited person answers on their Households page.</p>
+      <div class="form-actions"><button type="submit">Apply</button></div>
+    </form>
+  </div>
+
+  <div class="section">
+    <h3>Scales</h3>
+    {{if .Scales}}<ul>{{range .Scales}}<li><a href="/admin/scales#scale-{{.DeviceID}}">{{.Label}}</a>{{if not .Enabled}} (off){{end}}</li>{{end}}</ul>
+    {{else}}<p class="help">No scale.</p>{{end}}
+  </div>
+
+  <div class="section">
+    <h3>Name and removal</h3>
+    <form method="post" action="{{$base}}" class="stack">
+      <label>Name <input type="text" name="name" value="{{.Name}}" maxlength="64" required></label>
+      <div class="form-actions"><button type="submit">Rename</button></div>
+    </form>
+    <details>
+      <summary>Delete this household</summary>
+      <form method="post" action="{{$base}}/delete" class="stack">
+        <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
+        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+        <div class="form-actions"><button class="danger" type="submit">Delete {{.Name}}</button></div>
+      </form>
+    </details>
+  </div>
+</section>
+{{end}}
+{{end}}
+{{end}}

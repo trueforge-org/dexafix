@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+{{with .OwnerScale}}
+<div class="page-head"><h1>{{.Label}}</h1></div>
+<p><a href="/u/{{$uid}}/scales">&larr; Your scales</a> · <a href="/u/{{$uid}}/households">Households</a></p>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+{{$base := printf "/u/%d/scales/%d" $uid .DeviceID}}
+{{$members := .Members}}
+
+<section class="card flush" id="members">
+  <div class="card-head"><h2>Members {{help "yow-scale-owners"}}</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{$bodies := .CanBodyType}}{{range .Members}}<tr>
+      <td>{{.Name}}{{if .Owner}} <span class="badge">Owner</span>{{end}}{{if .Missing}}<p class="help">Has no {{.Missing}}, so the scale is not told about them.</p>{{end}}</td>
+      <td><input type="text" name="short_name" form="slot-{{.UserID}}" value="{{.ShortName}}" maxlength="3" aria-label="Short name of {{.Name}}" class="narrow"></td>
+      <td><input type="text" name="screens" form="slot-{{.UserID}}" value="{{.Screens}}" maxlength="64" aria-label="Screens of {{.Name}}"></td>
+      {{if $bodies}}<td><select name="body_type" form="slot-{{.UserID}}" aria-label="Body type of {{.Name}}"><option value="">Not set</option><option value="standard"{{if eq .BodyType "standard"}} selected{{end}}>Standard</option><option value="athlete"{{if eq .BodyType "athlete"}} selected{{end}}>Athlete</option></select></td>{{end}}
+      <td>
+        <form method="post" action="{{$base}}/slots" id="slot-{{.UserID}}"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Save slot</button></form>
+      </td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with. The scale gets it at its next weigh-in and uses it from the one after. A weigh-in records the formula the scale had, and that sets the athlete mode of its reading.</p>{{end}}
+</section>
+
+<section class="card flush" id="readings">
+  <div class="card-head"><h2>Readings of the last 90 days</h2></div>
+  {{if .Readings}}
+  <form method="post" action="{{$base}}/move" class="stack">
+    <div class="form-row">
+      <label>Move to <select name="to" required><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select></label>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    </div>
+    <p class="help">Check the readings below. Confirm with your password (leave it empty if you sign in without one). Moving back a reading needs it too. Times are in {{$.Timezone}}.</p>
+    <div class="form-actions"><button type="submit">Move checked readings</button></div>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col"><span class="sr-only">Select</span></th><th scope="col">Date</th><th scope="col">Member</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Moved from</th></tr></thead>
+      <tbody>{{range .Readings}}<tr>
+        <td><input type="checkbox" name="reading" value="{{.ID}}" aria-label="Select the reading of {{.When}}"></td>
+        <td>{{.When}}</td><td>{{.Name}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+        <td>{{if .MovedFrom}}{{.MovedFromName}} <button class="link" type="submit" name="back" value="{{.ID}}:{{.MovedFrom}}" formnovalidate>Move back</button>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table></div>
+  </form>
+  {{else}}<div class="empty"><p>No readings of members in this period.</p></div>{{end}}
+  {{if or .Pager.Next .Pager.Paged}}<nav class="pager" aria-label="Pages">
+    {{if .Pager.Paged}}<a href="{{$base}}">Newest readings</a>{{end}}
+    {{if .Pager.Next}}<a href="{{$base}}?before={{.Pager.Next}}">Older readings</a>{{end}}
+  </nav>{{end}}
+</section>
+
+{{if or .Unassigned .Waiting.Paged}}<section class="card flush" id="unassigned">
+  <div class="card-head"><h2>Unassigned weigh-ins</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Assign to</th></tr></thead>
+    <tbody>{{range .Unassigned}}<tr>
+      <td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+      <td><form method="post" action="{{$base}}/assign/{{.ID}}" class="form-actions">
+        <select name="to" required aria-label="Member for the weigh-in of {{.When}}"><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select>
+        <button type="submit">Assign</button>
+      </form>
+      <form method="post" action="{{$base}}/unassigned/{{.ID}}/delete" data-confirm="Delete the weigh-in of {{.When}}? This cannot be undone."><button class="link" type="submit">Delete</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{if or .Waiting.Next .Waiting.Paged}}<nav class="pager" aria-label="Pages of unassigned weigh-ins">
+    {{if .Waiting.Paged}}<a href="{{$base}}">Newest weigh-ins</a>{{end}}
+    {{if .Waiting.Next}}<a href="{{$base}}?waiting={{.Waiting.Next}}#unassigned">Older weigh-ins</a>{{end}}
+  </nav>{{end}}
+</section>{{end}}
+{{end}}
+{{end}}

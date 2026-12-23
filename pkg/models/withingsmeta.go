@@ -20,7 +20,8 @@ type DeviceRef struct {
 //
 //   - Algo is the version of the algorithm that calculated the value, four numbers packed one per
 //     byte (see AlgoVersion). It is 0 for what a person typed in or the server derived.
-//   - FM is a flag field of the value (3, 131, 4, 0 so far); its meaning is not known.
+//   - FM is the "fat method" of the value, the body-fat calculation selected for the person
+//     (3, 131, 4, 0 so far); FatMethod names it.
 //   - Position is the body position the value belongs to; whole-body values carry 7.
 //   - AlgoParams holds the settings of the algorithm (heart rate values carry {"1":0}).
 //   - AppPlatform and AppVersion are the platform id and the build of the app that handed a
@@ -32,6 +33,8 @@ type ValueMeta struct {
 	AlgoParams  json.RawMessage `json:"algo_params,omitempty"`
 	AppPlatform *int            `json:"app_platform,omitempty"`
 	AppVersion  *int            `json:"app_version,omitempty"`
+	// Written from FM by MarshalJSON; see derivedField.
+	Name derivedField `json:"fat_method,omitempty"`
 }
 
 // AlgoVersion is the version in Algo as dotted numbers, "13.3.1.0": the four bytes of the 32-bit
