@@ -1,8 +1,8 @@
 # YourOwnWeigh scales and bridge: design
 
-Status: **in progress**. This page is the plan for supporting scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware. The work is tracked in a draft pull request, and the status changes to "implemented" when it is complete.
+Status: **in progress**. This page is the plan for supporting scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware. The work is tracked in a draft pull request. What is planned is built, but the status changes to "implemented" only when the final test run has passed (see [Progress](#progress)).
 
-## Current goals (2026-12-22)
+## Current goals (2026-12-23)
 
 These goals were added while the work was under way. **Where an older section below says otherwise, these apply.**
 
@@ -20,6 +20,12 @@ Added on 2026-12-23:
 9. **An importer for a YOW export**, so that people who already run YOW keep their history.
 10. **Pounds and stone** as units, besides kilograms. Built as the [languages and units plan](19-languages-and-units-plan.md) says: values stay stored in kg, cm, °C and mg/dL and are converted only where a person reads or types them.
 11. **Guest and child profiles** per household: people who cannot sign in but can be on a scale and have readings assigned to them.
+
+Also added on 2026-12-23:
+
+12. **Follow the newer YOW.** The pin moved to `ae2e533867b6`, and Body+ and Body Cardio scales get the setup settings `imt`, `f` and `g`, without which a factory-reset scale measures weight only.
+13. **The fat method (`fm`) is the body type.** It can be chosen for each person on a scale, is recorded for every imported reading (from Withings and from YOW), and sets the athlete mode of an imported reading.
+14. **Parity with YOW is checked** against its commits and open pull requests; the findings are on the [feature parity page](17-yow-feature-parity.md#upstream-review-of-2026-12-23).
 
 Decisions that go with them:
 
@@ -53,7 +59,13 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | new | the firmware store, its page and the `yow-firmware` worker | done |
 | new | deleting unassigned weigh-ins, and guest and child profiles (section 24.13) | done |
 | new | the Withings protocol moved out of `pkg/yow` to `pkg/withings` (section 16) | done |
-| 7 | final documentation and reverse-proxy recipes | to do |
+| new | one bridge per person and household (section 24.4) | done |
+| new | import of a YOW backup into a household | done |
+| new | pounds, stone and feet ([units plan](19-languages-and-units-plan.md), phase 1) | done |
+| new | YOW `ae2e533867b6`, the setup settings `imt`, `f`, `g`, body type and fat method | done |
+| new | CI job `yow`: DexaFix against YOW's own tools (section 14) | built |
+| 7 | final documentation and reverse-proxy recipes | user and admin pages and the proxy recipes written; protocol and internals pages (13 and 14) being written |
+| final | one test run of everything: all test modes, 100 % coverage, the YOW tools, Compose, code and security review | to do |
 
 No real scale or Bluetooth hardware has been tested. Firmware image bytes currently pass through the message relay between the browser and the bridge, which differs from finding S7 in section 17.
 
@@ -71,7 +83,7 @@ No real scale or Bluetooth hardware has been tested. Firmware image bytes curren
 
 ### 1.1 YOW sources consulted
 
-The wire formats were checked against YOW's own code, not guessed. The links are pinned to commit [`d5dcefd`](https://github.com/tomanthony/YourOwnWeigh/tree/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5) (`main`, 2026-12-15). Short form below: **`YOW:<path>`** means `https://github.com/tomanthony/YourOwnWeigh/blob/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5/<path>`.
+The wire formats were checked against YOW's own code, not guessed. The links are pinned to commit [`d5dcefd`](https://github.com/tomanthony/YourOwnWeigh/tree/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5) (`main`, 2026-12-15). Short form below: **`YOW:<path>`** means `https://github.com/tomanthony/YourOwnWeigh/blob/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5/<path>`. These research links stay at that commit; the code now follows the commit named in [`UPSTREAM.md`](../../pkg/yow/upstream/UPSTREAM.md) (`ae2e533867b6`).
 
 **The table is a list of research references, not of derived code.** What Withings' protocol dictates, and our own designs, are not credited to YOW. Only what is copied from YOW or directly translated from its code is: each such Go symbol carries a `// yow:mirror` comment, [`UPSTREAM.md`](../../pkg/yow/upstream/UPSTREAM.md) lists the files, and `THIRD_PARTY_NOTICES` ships YOW's licence (section 16).
 
@@ -166,7 +178,7 @@ bridge ─wss──────────────┤                   │
                      v
                   PostgreSQL (roles dexafix / dexafix_body)
 
-  network: link + egress
+  network: workerlink + egress
   worker-yow-capture  (worker_secret_yow-capture)  ──> https://scalews.withings.net only
   worker-yow-firmware (worker_secret_yow-firmware) ──> the Withings firmware hosts only
 ```
@@ -215,7 +227,7 @@ Added to `pkg/models/measuretypes.go`. The keys are new where marked; the other 
 
 **Where the impedance goes.** All of it is stored in `Measurement.Values`, encrypted with the body key. Nothing in `pkg/estimate` reads it yet.
 
-**Doc updates.** AGENTS.md ("The API never gives the impedance") and `docs/developer/09-withings-api-notes.md` are reworded: the cloud API never gives the impedance, but a WBS13 on YOW firmware does. Neither the meaning of `position:6` nor athlete mode is in the upload.
+**Doc updates.** AGENTS.md ("The API never gives the impedance") and `docs/developer/09-withings-api-notes.md` are reworded: the cloud API never gives the impedance, but a WBS13 on YOW firmware does. Neither the meaning of `position:6` nor athlete mode is in the upload. For a Body+ or Body Cardio, a weigh-in with body composition of a known person records the fat method (`fm`) of their roster entry.
 
 ## 5. Listeners and routing
 
@@ -336,7 +348,7 @@ Mirrors `newSession` (`YOW:server/ts/scale_api.ts` l.495–711), `canonicalMac` 
 | --- | --- |
 | `syp.utc` | the server clock |
 | `ctp.goff` / `ctp.dst` / `ctp.ngoff` | the scale's time zone (`yow_scales.time_zone`): the current UTC offset in seconds, the next DST change time and the offset after it. Checked against YOW's `contracts/time/v1/vectors.json`, copied with its MIT notice. Leave it out on WS‑30 when there is no time zone |
-| `ind` | WBS13: `{stp,fm,ws}` only. WBS06 and WBS04: captured. Others: defaults from YOW |
+| `ind` | WBS13: `{stp,fm,ws}` only. WBS06 and WBS04: captured. Others: defaults from YOW. For `imt`, `f` and `g` see the next row |
 | `imt`, `f`, `g` in `ind` | WBS04, WBS05 and WBS05S only: the captured values when the scale has a capture (none when it lacks one of the three), else `1`, `0`, `98067`. A factory reset clears them, and without them a Body+ stops measuring body composition (YOW issue 82) |
 | `sp.users[].id` | `yow_slots.yow_user_id` (a stable number per slot) |
 | `sn`, `fn`, `cs` | the slot's short name (1 to 3 letters or digits, as YOW's `SHORT` rule allows; not padded), the user's display name, the slot's screens |
@@ -830,7 +842,7 @@ Also updated:
 | `docs/developer/12-yow-design.md` (step 0) | this document; its status moves to "implemented" per step. |
 | `docs/developer/13-yow-protocol.md` (new) | The reference for the wire format, sections 6 and 7 in full: every endpoint with request fields, reply JSON per model, status codes, error texts, limits and lifetimes; the login hash with a worked example (MAC, secret, code, then the hash, for both SHA‑256 and MD5); the `ctp` maths with examples from the vectors; the `measuregrps` mapping to `ScaleReading` and `Measurement`, with a worked example; `ExternalID` canonicalisation; the bridge envelope, events, every command and a sequence diagram of pairing and the wizard. Each part names its `YOW:` source and our Go function. |
 | `docs/developer/14-yow-internals.md` (new) | How the pieces fit: the `serve yow` gateway and its secret, `ScaleCall`, the owner checks and the two-token move, the backend handlers, `scaleproto`, the relay through `relay_messages` across replicas (with a diagram), the worker providers, the store tables, and what is sealed; how to run the YOW conformance tools and the bridge `--simulate` against a dev server; how to refresh the firmware recipes, schemas and time vectors from a newer YOW commit (and the test that pins the commit). |
-| `docs/developer/09-withings-api-notes.md` | the impedance and phase types from WBS13 on YOW; `position:6` not understood; athlete mode not in the upload. |
+| `docs/developer/09-withings-api-notes.md` | the impedance and phase types from WBS13 on YOW; `position:6` not understood; the fat method (`fm`) and the athlete mode that follows from it. |
 | `docs/developer/04-body-service-internals.md` | the `yow` source and `models.WithingsFamily`. |
 | `docs/developer/07-withings-model-design.md`, `10-withings-algorithm.md` | only the fact that YOW readings feed the per-user fit; the impedance is not yet used (idea for later). |
 | `docs/developer/01-development.md` | how to run the YOW listeners locally and the new test commands. |
@@ -1066,10 +1078,10 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 | Our package | Mount file | What it does |
 | --- | --- | --- |
 | `cmd` | `cmd/serve_yow.go` | builds the gateway from `pkg/gateway` plus `withings/gateway` and `bridge/gateway`; `cmd/serve.go` calls it for single-process mode |
-| `pkg/backend/main` | `yow_mount.go` | registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard, the YOW admin routes (enrolment, capture, bridge), the two provider descriptors (the capture one in `yow_capture_mount.go`, beside it), and `bridgebackend` as a relay user and device-setup provider. `yow_import.go` imports a YOW backup, read by `pkg/yow/backup` and mapped by `scalebackend.ImportGroup` |
+| `pkg/backend/main` | `yow_*.go` and `internal_yow.go` | `yow_mount.go` registers `/internal/v1/yow/*` (from `scalebackend` and `bridgebackend`) behind the `yow_secret` guard and the YOW admin routes; the other `yow_*.go` files hold the two provider descriptors, the bridge, household and firmware parts, and the import of a YOW backup (`yow_import.go`, read by `pkg/yow/backup` and mapped by `scalebackend.ImportGroup`) |
 | `pkg/workers/builtin` | `yow_mount.go` | adds `yow-capture` and `yow-firmware` to the provider list |
 | `pkg/app` | `yow_mount.go` | wires the gateway in-process for `serve` |
-| `cmd`, `pkg/app` | `yow_mount.go` (the same files as above) | pass `pkg/withings/store`'s embedded migrations to `sqlstore.WithMigrationDomain("yow", …, "goose_yow_version")`. `pkg/store/sqlstore` itself imports neither tree: the YOW migrations live in `pkg/withings/store/migrations/`, not in our migrations folder |
+| `cmd` | `yow_mount.go` | passes `pkg/withings/store`'s migrations, tables and sealed columns to the store (`yowstore.Options()`, the migration domain `yow`, version table `goose_yow_version`) and gives the backend the YOW store. `pkg/store/sqlstore` itself imports neither tree: the YOW migrations live in `pkg/withings/store/migrations/` |
 
 `pkg/frontend` and `pkg/backend/body` **import neither tree at all**.
 
@@ -1339,7 +1351,7 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 | One-shot roster | **deviation** | YOW sends `sp` to WBS04, WBS06 and WS‑50 once after a change (`roster_enabled`); we send it at every login when a roster was captured. The list is always complete (captured people unchanged, members laid over them), so repeating it loses nobody, and no state has to track delivery. Unlike YOW, an unchanged captured list is also sent. Over eight, members who are not captured are left out instead of refusing the login |
 | Captured people taken off | same effect as YOW | YOW leaves out a captured person who is inactive or not on the scale. We remember the number (`left`) when a member's slot with it is removed; a slot with the number again puts a member there |
 | Feature mask at capture | **deviation** | YOW refuses captured settings whose `ind.fm` differs from the `feature_mask` the scale reported. We do not store the reported mask, so this is not checked. The worker sends `mfgid=0` and `feature_mask=0`, as YOW's capture does |
-| `ind` | same as YOW | `fm`, `tmp`, `w` are stored values (3, 11, 1 for Body+, else 0) until captured; a captured `ctp` is used while the scale has no time zone; the reported `feature_mask` is not sent back |
+| `ind` | same as YOW | `fm`, `tmp`, `w` are stored values (3, 11, 1 for Body+, else 0) until captured; a captured `ctp` is used while the scale has no time zone; the reported `feature_mask` is not sent back. WBS04, WBS05 and WBS05S also get `imt`, `f` and `g`: their own captured values (none when the capture lacks one), or YOW's defaults without a capture |
 | Recognition weight | **deviation** | Seeded from the body service's latest weight when slots are saved, or at a login while a slot has none (the one body call a login can make); an administrator may type another. YOW asks for it in the profile form |
 | Invalid values in an upload | **deviation** | A value out of range is left out (the rest of the group is stored) and answered 200, so that the scale does not send it forever. A repeated group replaces its unassigned copy |
 | Load limits | **addition** | Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only |
@@ -1632,7 +1644,7 @@ The panel's socket has one fixed browser path without an id (`/bridge/ui-socket`
 
 ### 24.10 Migration
 
-Migrations 00014 and YOW 00001 are unreleased and are edited in place. A development database that already ran them must be made again, because goose does not run an edited migration twice. No released data is affected. The user export has `household_memberships` instead of `device_memberships`.
+Migrations 00014 and YOW 00001 are unreleased and are edited in place (00015, the units, and YOW 00002, the body type, came later as migrations of their own). A development database that already ran them must be made again, because goose does not run an edited migration twice. No released data is affected. The user export has `household_memberships` instead of `device_memberships`.
 
 ### 24.11 Tests
 

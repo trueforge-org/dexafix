@@ -30,6 +30,8 @@ description: "Rules for the command line and process wiring: flags and environme
 | `dexafix serve worker` | `runner.Runner` with the built-in providers (`--providers`): needs `--backend-url` and a worker secret file, no database flags, the same mutual TLS client flags as `serve web`. |
 | `dexafix serve yow` | `scalegateway.Start` (`pkg/withings/gateway`, mount file `cmd/serve_yow.go`) over `pkg/gateway`: the process that faces the YOW scales, without a database or keys. Needs `--backend-url`, `--yow-secret-file` (the yow door, `/internal/v1/yow`, via `pkg/withings/api`), the same mutual TLS client flags as `serve web`, and `--yow-listen` / `--yow-tls-listen` (at least one; the single-process `serve` takes them too and runs the gateway through `app.StartYow`). Its settings are pulled from the api every 30 s. |
 
+`serve_yow.go` and `yow_mount.go` are mount files of the YOW trees ([`yow.instructions.md`](yow.instructions.md)). `secrets init` also makes `yow_secret` and the gateway's certificate; `dexafix tls-check <host[:port]>` checks a YOW TLS endpoint as a scale sees it.
+
 `serveCmd` has `Args: cobra.NoArgs` so that a typo (`serve wbe`) cannot start the combined server.
 
 ## Health
@@ -46,4 +48,4 @@ Update the table in `docs/admin/02-configuration.md`, the commands in `docs/admi
 
 ## `pkg/app`
 
-`app` is the only package that imports both halves and the workers for serving. Keep it thin: construct, wire, expose `Handler`, `Close`, `SetVersion`, `WrapListener`. Behaviour belongs in the frontend or the backend.
+`app` is the only package that imports both halves and the workers for serving (and `app.StartYow` runs the YOW gateway in process). Keep it thin: construct, wire, expose `Handler`, `Close`, `SetVersion`, `WrapListener`. Behaviour belongs in the frontend or the backend.

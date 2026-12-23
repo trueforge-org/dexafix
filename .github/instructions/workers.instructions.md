@@ -9,6 +9,8 @@ description: "Rules for the workers: processes without a database that talk to o
 
 `pkg/workers/` holds the code of `dexafix serve worker` (and of the workers the single-process mode runs inside itself): one package per provider (`withings`, `strengthlevel`, `oidc`, `mail`) next to the generic loop (`runner`) and the list of built-in providers (`builtin`). A worker talks to an outside service for the backend. The backend owns the queue, the credentials and every decision about what is stored; its half of each provider is `pkg/backend/main/workerprovider_<name>.go`. The contract between the two is `pkg/shared/workerapi`.
 
+Two providers live in the YOW trees under the same rules: `yow-capture` (`pkg/withings/capture`) and `yow-firmware` (`pkg/yow/bridge/firmware`), registered by `builtin/yow_mount.go` ([`yow.instructions.md`](yow.instructions.md)).
+
 ## Hard rules
 
 - **No database, no keys.** `boundary_test.go` runs `go list -deps` and fails on `pkg/backend`, `pkg/frontend`, `pkg/app`, `pkg/store`, `database/sql`, bun, pgx, sqlite and goose. A worker learns what it needs from its job: the application's credentials, the user's login or tokens and the parameters arrive in the payload of one lease, and are used for that job only. Do not cache credentials between jobs. Do not log a payload.
