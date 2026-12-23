@@ -539,9 +539,8 @@ func TestCommandsAreRecordedAndBounded(t *testing.T) {
 	}
 	br.ws.CloseNow()
 	wait(t, func() bool { return r.b.localHelper(admin.UserID) == nil })
-	if err := h.write([]byte(`{}`)); !errors.Is(err, ErrDisconnected) {
-		t.Fatal(err)
-	}
+	// The line lets go of a socket slightly before the socket is marked as gone.
+	wait(t, func() bool { return errors.Is(h.write([]byte(`{}`)), ErrDisconnected) })
 	r.f.fail("BridgeOfUser", 1)
 	if err := r.b.Command(ctx, admin, probe); !errors.Is(err, errFault) {
 		t.Fatal(err)

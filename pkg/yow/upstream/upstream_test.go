@@ -234,7 +234,7 @@ func TestNoMirrorCommentAppearsOutsidePkgYOWAndPkgWithings(t *testing.T) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "node_modules", "vendor", "testdata":
+			case ".git", ".claude", "node_modules", "vendor", "testdata": // .claude holds worktrees
 				return fs.SkipDir
 			}
 			if path == yow || path == withings {
