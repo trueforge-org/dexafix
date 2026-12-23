@@ -19,10 +19,12 @@ var (
 type Bridge struct {
 	HelperID, CredentialHash string
 	UserID, HouseholdID      int64
-	CreatedAt, ExpiresAt     time.Time
-	Revoked                  bool
-	RunID                    string
-	RunLeaseUntil            time.Time
+	// SessionHash is the hash of the session that made the invitation the bridge was paired with.
+	SessionHash          string
+	CreatedAt, ExpiresAt time.Time
+	Revoked              bool
+	RunID                string
+	RunLeaseUntil        time.Time
 }
 
 // Connected reports whether the bridge has a run lease that is still live.
@@ -34,5 +36,7 @@ func (b Bridge) Connected(now time.Time) bool {
 type Invitation struct {
 	TokenHash           string
 	UserID, HouseholdID int64
-	ExpiresAt           time.Time
+	// SessionHash is the hash of the session that asked for it.
+	SessionHash string
+	ExpiresAt   time.Time
 }

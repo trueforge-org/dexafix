@@ -111,6 +111,7 @@ func (s *Backend) yowEnrol(ctx context.Context, by yowEnroller, rec yowprofile.R
 		return 0, false, err
 	}
 	var reserved int64
+	household, name := by.HouseholdID, ""
 	if known {
 		dev, err := s.store.GetSharedDevice(ctx, id)
 		if err != nil {
@@ -123,6 +124,7 @@ func (s *Backend) yowEnrol(ctx context.Context, by yowEnroller, rec yowprofile.R
 		if !by.Admin && dev.HouseholdID == 0 {
 			return 0, false, yowRegisteredMsg
 		}
+		household, name = dev.HouseholdID, deviceName(dev)
 		if label == "" {
 			label = dev.Label
 		}
@@ -157,7 +159,7 @@ func (s *Backend) yowEnrol(ctx context.Context, by yowEnroller, rec yowprofile.R
 			}
 			return 0, false, err
 		}
-		id = dev.ID
+		id, name = dev.ID, deviceName(dev)
 	}
 	err = s.yow.stores.UpsertScale(ctx, yowstore.Scale{
 		DeviceID: id, MAC: rec.MAC, Model: rec.Model.Name, Secret: rec.Secret, HardwareVersion: rec.HardwareVersion,
@@ -178,6 +180,12 @@ func (s *Backend) yowEnrol(ctx context.Context, by yowEnroller, rec yowprofile.R
 		return 0, false, err
 	}
 	s.yow.svc.InvalidateRoster(id)
+	s.yowTellCoOwners(ctx, household, by.UserID, auditYowEnroll, func(who, h string) string {
+		if known {
+			return who + " set up " + name + " of " + h + " again."
+		}
+		return who + " added " + name + " to " + h + "."
+	})
 	if !known {
 		if err := s.yowFillSlots(ctx, id, by.HouseholdID); err != nil {
 			log.Warn().Err(err).Int64("device", id).Msg("could not give the household places on a new scale")

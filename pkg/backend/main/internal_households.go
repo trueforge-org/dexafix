@@ -70,6 +70,11 @@ func (s *Backend) householdCreation() string {
 // stepUp asks for what a risky change of a household needs: a recent code from someone with
 // two-step verification, and the password.
 func (s *Backend) stepUp(w http.ResponseWriter, r *http.Request, u models.User, current string) bool {
+	return s.recentCode(w, r, u) && s.internalConfirmPassword(w, r, u, current)
+}
+
+// recentCode asks someone with two-step verification for a recent code.
+func (s *Backend) recentCode(w http.ResponseWriter, r *http.Request, u models.User) bool {
 	need, err := s.needsSecondFactor(r, u)
 	if err != nil {
 		internalError(w, err)
@@ -79,7 +84,7 @@ func (s *Backend) stepUp(w http.ResponseWriter, r *http.Request, u models.User, 
 		internalFail(w, http.StatusForbidden, apiclient.CodeStepUp, "enter a verification code first")
 		return false
 	}
-	return s.internalConfirmPassword(w, r, u, current)
+	return true
 }
 
 // memberHousehold loads the household of the path for an active member; to anyone else it does not

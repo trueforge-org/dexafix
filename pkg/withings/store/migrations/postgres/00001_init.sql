@@ -41,6 +41,7 @@ CREATE TABLE yow_bridges (
   -- Who paired it, and for which household (0: none).
   user_id BIGINT NOT NULL DEFAULT 0,
   household_id BIGINT NOT NULL DEFAULT 0,
+  session_hash TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL,
   revoked BOOLEAN NOT NULL DEFAULT FALSE,
@@ -55,6 +56,7 @@ CREATE TABLE yow_bridge_invitations (
   token_hash TEXT PRIMARY KEY,
   user_id BIGINT NOT NULL DEFAULT 0,
   household_id BIGINT NOT NULL DEFAULT 0,
+  session_hash TEXT NOT NULL DEFAULT '',
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ
 );

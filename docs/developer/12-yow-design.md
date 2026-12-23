@@ -510,6 +510,12 @@ Where it differs from 7.1 to 7.4:
 
 - **One bridge per user**, several at once (section 24.4). A new exchange revokes that user's earlier pairing, a new invitation ends that user's earlier ones, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The routes of 24.9 are in the api and `/bridge/ui-socket` in the web process; no page uses them yet, and the Admin page keeps its own routes under `/admin/yow/bridge` until the new pages exist.
 - **Turning YOW off ends the pairings** at the next ping or panel recheck, like any other loss of the right.
+- **The hour after pairing** (question 1 of 24.12) counts only for the session that asked for the invitation; its hash is kept with the invitation and the bridge.
+- **The other owners are told** (24.6, H3) of a pairing, of an accepted `firmware.install` or `device.set_server` (the same one at most once in 10 minutes) and of an enrolment.
+- **A bridge that reads slowly** has a queue of 32 messages and one writer; a full queue refuses the command (429), and a command already queued on that socket is not queued again.
+- **4 of the 32 bridge sockets and 16 of the 128 panels** of an instance are kept for administrators.
+- **An owner's `device.set_server`** takes the transport of the public origin too, and an ASCII host only. So with an `https` origin, a model that only speaks `http` is set up by an administrator.
+- **The rest of a transfer** (`artifact.chunk`, `finish`, `read`, `discard`) asks for the second factor's code, not the password, which each chunk would ask again.
 - **Uploading an image** (`artifact.begin`) asks for the password on the new routes, not on the older Admin ones.
 - **A repeated exchange** (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.
 - **No Valkey notify** yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).

@@ -34,6 +34,7 @@ const (
 	auditYowPair    = "yow.bridge.pair"
 	auditYowCommand = "yow.bridge.command"
 	auditYowRevoke  = "yow.bridge.revoke"
+	auditYowTold    = "yow.bridge.notice"
 
 	// Wrong invitations and credentials of one address within 10 minutes.
 	maxBridgeFailures   = 10
@@ -49,6 +50,7 @@ func init() {
 	auditLabels[auditYowPair] = "YOW bridge pairing"
 	auditLabels[auditYowCommand] = "YOW bridge command"
 	auditLabels[auditYowRevoke] = "YOW bridge revoked"
+	auditLabels[auditYowTold] = "Household owners told of a setup bridge change"
 }
 
 // stepUpCommands change what a scale runs or obey, or reveal its secret: the password again (design
@@ -62,7 +64,7 @@ var stepUpCommands = map[string]bool{
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Timings: yowBridgeTimings,
-		Allowed: s.yowBridgeAllowed,
+		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired,
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
 		},
@@ -87,6 +89,12 @@ func (s *Backend) yowBridgeAllowed(ctx context.Context, userID, householdID int6
 		return false, nil
 	}
 	return err == nil && m.Owner, err
+}
+
+// yowBridgeReserved keeps the last sockets of an instance for administrators.
+func (s *Backend) yowBridgeReserved(ctx context.Context, userID int64) bool {
+	u, err := s.store.GetUser(ctx, userID)
+	return err == nil && u.IsAdmin()
 }
 
 // yowActorAudit records what an administrator did through the bridge, when the request that asked
@@ -248,7 +256,7 @@ func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.Use
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many invitations today; try again tomorrow.")
 		return
 	}
-	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, y.origin)
+	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, yowSessionHash(r), y.origin)
 	if err != nil {
 		if derr := s.store.DeleteAuditEvent(context.WithoutCancel(r.Context()), e.ID); derr != nil {
 			log.Warn().Err(derr).Msg("could not take back the record of an invitation")
@@ -332,17 +340,27 @@ func (s *Backend) yowBridgeCommand(w http.ResponseWriter, r *http.Request, u mod
 	s.yowSendCommand(w, r, u, cmd)
 }
 
+// yowSessionHash is the hash of the session of a signed-in request.
+func yowSessionHash(r *http.Request) string {
+	var token string
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		token = c.Value
+	}
+	return hashToken(token)
+}
+
 // yowSendCommand gives a command of a person to their bridge and answers what became of it.
 func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, cmd bridgeproto.Command) {
 	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, IP: clientIP(r)}, cmd)
 	switch {
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
-	case errors.Is(err, bridgebackend.ErrPendingFull), errors.Is(err, bridgebackend.ErrRate):
+	case errors.Is(err, bridgebackend.ErrPendingFull), errors.Is(err, bridgebackend.ErrRate), errors.Is(err, bridgebackend.ErrSlowBridge):
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, err.Error())
 	case err != nil:
 		internalError(w, err)
 	default:
+		s.yowTellOfCommand(r, u, cmd)
 		internalJSON(w, http.StatusAccepted, apiclient.YOWCommandResult{Accepted: true, ID: cmd.ID, OperationID: cmd.OperationID})
 	}
 }

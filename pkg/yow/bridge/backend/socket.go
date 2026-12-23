@@ -18,7 +18,8 @@ import (
 
 type helperConn struct {
 	ws         *websocket.Conn
-	line       *line // of its bridge
+	out        chan []byte // what waits to be written, by one writer
+	line       *line       // of its bridge
 	id, run    string
 	credential string
 	nonce      string // of this socket
@@ -54,11 +55,35 @@ func (h *helperConn) alive() bool {
 	return true
 }
 
-func (h *helperConn) write(ctx context.Context, msg []byte) {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-	if err := h.ws.Write(ctx, websocket.MessageText, msg); err != nil {
-		log.Debug().Err(err).Msg("could not write to the bridge")
+// write queues a message for the bridge. It never waits: a full queue is ErrSlowBridge, a socket
+// that is closing ErrDisconnected.
+func (h *helperConn) write(msg []byte) error {
+	if h.gone.Load() {
+		return ErrDisconnected
+	}
+	select {
+	case h.out <- msg:
+		return nil
+	default:
+		return ErrSlowBridge
+	}
+}
+
+// writeQueued writes what is queued until ctx ends or a write fails, which also ends the socket.
+func (h *helperConn) writeQueued(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case msg := <-h.out:
+			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
+			err := h.ws.Write(wctx, websocket.MessageText, msg)
+			cancel()
+			if err != nil {
+				log.Debug().Err(err).Msg("could not write to the bridge")
+				return
+			}
+		}
 	}
 }
 
@@ -73,8 +98,9 @@ func clearDeadlines(w http.ResponseWriter) {
 // ServeBridge runs the socket of an authorised bridge until it ends. Before the upgrade it answers
 // 409 for a second run of a live bridge.
 func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgerecord.Bridge, credential, run string) {
+	limit := b.limit(r.Context(), br.UserID, MaxBridgeSockets, ReservedBridgeSockets)
 	b.mu.Lock()
-	full := b.helpers >= MaxBridgeSockets || b.sockets[br.UserID] >= MaxBridgeSocketsPerUser || b.closed
+	full := b.helpers >= limit || b.sockets[br.UserID] >= MaxBridgeSocketsPerUser || b.closed
 	if !full {
 		b.helpers++
 		b.sockets[br.UserID]++
@@ -124,8 +150,19 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		return
 	}
 	ws.SetReadLimit(readLimit)
-	h := &helperConn{ws: ws, id: br.HelperID, run: run, credential: credential, nonce: randomHex(8), period: b.t.Lease, wg: &b.wg,
+	h := &helperConn{ws: ws, out: make(chan []byte, outQueue), id: br.HelperID, run: run, credential: credential, nonce: randomHex(8), period: b.t.Lease, wg: &b.wg,
 		closed: make(chan struct{}), until: now.Add(b.t.Lease), in: &edge.Limiter{Rate: EventsPerSecond, Burst: EventBurst}}
+	// The writer ends after the socket is closed, so that it does not cut a close frame short.
+	wctx, stopWriting := context.WithCancel(b.ctx)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		h.writeQueued(wctx)
+	}()
+	defer func() {
+		stopWriting()
+		<-written
+	}()
 	defer func() {
 		if h.gone.Swap(true) {
 			<-h.closed // let a close with its code finish
@@ -288,6 +325,7 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, all
 			return
 		}
 	}
+	limit := b.limit(r.Context(), user, MaxUI, ReservedUI)
 	b.mu.Lock()
 	mine := 0
 	for _, o := range b.uis {
@@ -295,7 +333,7 @@ func (b *Broker) ServeUI(w http.ResponseWriter, r *http.Request, user int64, all
 			mine++
 		}
 	}
-	if mine >= MaxUIPerUser || len(b.uis) >= MaxUI || b.closed {
+	if mine >= MaxUIPerUser || len(b.uis) >= limit || b.closed {
 		b.mu.Unlock()
 		http.Error(w, ErrTooMany.Error(), http.StatusTooManyRequests)
 		return

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 
@@ -30,14 +31,16 @@ const (
 	adminBridgesPath    = apiclient.Prefix + "/admin/yow/bridges"
 
 	// bridgePairingProof is how long the check at pairing counts for someone without a password, whose
-	// sign-in is too old for a whole set-up after ten minutes.
+	// sign-in is too old for a whole set-up after ten minutes. It counts for the session that paired.
 	bridgePairingProof = time.Hour
+	// bridgeNoticeEvery is how often the same command of one person is told to the other owners.
+	bridgeNoticeEvery = 10 * time.Minute
 
 	bridgeNotOwnerMsg   = "Only an owner of a household can use a setup bridge."
 	bridgeAdminOnlyMsg  = "Only an administrator can send this command."
 	bridgeUnknownMsg    = "Only an administrator can flash an unknown image."
 	bridgeUnpinnedMsg   = "Only a patched release that DexaFix knows can be installed."
-	bridgeServerHostMsg = "The server set on a scale must be the host of the YOW public origin."
+	bridgeServerHostMsg = "The server set on a scale must be the YOW public origin: its host and http or https as it has."
 )
 
 func (s *Backend) yowOwnerBridgeRoutes(mux *http.ServeMux) {
@@ -117,11 +120,12 @@ func (s *Backend) yowOwnerInvite(w http.ResponseWriter, r *http.Request, u model
 	s.yowInvite(w, r, u, in.HouseholdID)
 }
 
-// yowOriginHost reports whether host is that of the YOW public origin, with its port when that is not
-// the one of the scheme, which may be named or left out.
-func yowOriginHost(origin, host string) bool {
+// yowOriginServer reports whether a scale set to host and transport would reach the YOW public
+// origin: its transport, and its host, with its port when that is not the one of the scheme, which may
+// be named or left out. Only ASCII hosts: case folding takes some other letters for ASCII ones.
+func yowOriginServer(origin, host, transport string) bool {
 	o, err := url.Parse(origin)
-	if err != nil || o.Host == "" {
+	if err != nil || o.Host == "" || transport != o.Scheme || strings.IndexFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
 		return false
 	}
 	usual := map[string]string{"http": "80", "https": "443"}[o.Scheme]
@@ -133,7 +137,7 @@ func yowOriginHost(origin, host string) bool {
 // rules protect an honest owner from a mistake; someone with a computer of their own can do anything
 // to their own scale.
 func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
-	var p struct{ Confirmation, SHA256, Host string }
+	var p struct{ Confirmation, SHA256, Host, Transport string }
 	_ = json.Unmarshal(c.Parameters, &p) // validated by the parser
 	switch {
 	case c.Name == bridgeproto.CmdRevealSecret || strings.HasPrefix(c.Name, "artifact."):
@@ -144,7 +148,7 @@ func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
 		if _, _, patched, ok := yowprofile.PinnedImage(p.SHA256); !ok || !patched {
 			return bridgeUnpinnedMsg
 		}
-	case c.Name == bridgeproto.CmdSetServer && !yowOriginHost(origin, p.Host):
+	case c.Name == bridgeproto.CmdSetServer && !yowOriginServer(origin, p.Host, p.Transport):
 		return bridgeServerHostMsg
 	}
 	return ""
@@ -158,7 +162,7 @@ func yowRiskyCommand(name string) bool {
 
 // yowCommandProof asks for what a risky command needs: a recent code from someone with two-step
 // verification, and the password. Someone without a password was checked when they paired, which
-// counts for that bridge for an hour.
+// counts for an hour for that bridge and the session that paired it.
 func (s *Backend) yowCommandProof(w http.ResponseWriter, r *http.Request, u models.User, current string) bool {
 	ctx := r.Context()
 	_, hasPassword, err := s.localPassword(ctx, u.ID)
@@ -169,7 +173,7 @@ func (s *Backend) yowCommandProof(w http.ResponseWriter, r *http.Request, u mode
 			need, err = s.needsSecondFactor(r, u)
 		}
 		// The pairing lasts a fixed time from the moment it was made, which its end tells.
-		if err == nil && !need && st.HelperID != "" && time.Until(st.ExpiresAt) > bridgeproto.CredentialTTL-bridgePairingProof {
+		if err == nil && !need && st.SessionHash != "" && st.SessionHash == yowSessionHash(r) && time.Until(st.ExpiresAt) > bridgeproto.CredentialTTL-bridgePairingProof {
 			return true
 		}
 	}
@@ -214,8 +218,17 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 			return
 		}
 	}
-	if yowRiskyCommand(cmd.Name) && !s.yowCommandProof(w, r, u, current) {
-		return
+	switch {
+	case yowRiskyCommand(cmd.Name):
+		if !s.yowCommandProof(w, r, u, current) {
+			return
+		}
+	case strings.HasPrefix(cmd.Name, "artifact."):
+		// The rest of a transfer is many commands: the code, which the older routes ask of every
+		// command, and not the password each time.
+		if !s.recentCode(w, r, u) {
+			return
+		}
 	}
 	s.yowSendCommand(w, r, u, cmd)
 }
@@ -286,6 +299,65 @@ func (s *Backend) yowAdminBridges(w http.ResponseWriter, r *http.Request, _ mode
 
 func (s *Backend) yowAdminBridgeRevoke(w http.ResponseWriter, r *http.Request, _ models.User) {
 	s.yowRevokeBridge(w, r, r.PathValue("helper"))
+}
+
+// ---- what the other owners are told ----
+
+// yowTellCoOwners tells the other owners of a household what a person did with a setup bridge there.
+func (s *Backend) yowTellCoOwners(ctx context.Context, householdID, actorID int64, kind string, text func(who, household string) string) {
+	if householdID == 0 {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	u, err := s.store.GetUser(ctx, actorID)
+	var h models.Household
+	if err == nil {
+		h, err = s.store.GetHousehold(ctx, householdID)
+	}
+	if err != nil {
+		log.Warn().Err(err).Int64("household", householdID).Msg("could not tell the owners of a household")
+		return
+	}
+	who := userDisplayName(u)
+	if u.IsAdmin() {
+		who = "An administrator"
+	}
+	s.tellOwners(ctx, householdID, actorID, kind, text(who, householdQuoted(h)))
+}
+
+func (s *Backend) yowTellPaired(ctx context.Context, userID, householdID int64) {
+	s.yowTellCoOwners(ctx, householdID, userID, auditYowPair, func(who, household string) string {
+		return who + " connected a setup bridge for " + household + "."
+	})
+}
+
+// yowTellOfCommand tells of a command that changes what a scale runs or obeys, once in a while for
+// the same one.
+func (s *Backend) yowTellOfCommand(r *http.Request, u models.User, c bridgeproto.Command) {
+	what := map[string]string{
+		bridgeproto.CmdFirmwareInstall: "to install firmware on",
+		bridgeproto.CmdSetServer:       "to change the server of",
+	}[c.Name]
+	if what == "" {
+		return
+	}
+	ctx := r.Context()
+	st, err := s.yow.bridge.Status(ctx, u.ID)
+	if err != nil {
+		log.Warn().Err(err).Msg("could not tell the owners of a household")
+		return
+	}
+	var p struct{ SHA256, Host string }
+	_ = json.Unmarshal(c.Parameters, &p) // validated by the parser
+	_, first, err := s.reserve(ctx, yowEnroller{UserID: u.ID, IP: clientIP(r)}, auditYowTold,
+		householdDetail(st.HouseholdID)+" "+c.Name+" "+p.SHA256+p.Host,
+		store.AuditCap{Since: time.Now().Add(-bridgeNoticeEvery), Max: 1, SameDetail: true})
+	if err == nil && !first {
+		return
+	}
+	s.yowTellCoOwners(ctx, st.HouseholdID, u.ID, auditYowCommand, func(who, household string) string {
+		return who + " asked their setup bridge " + what + " a scale of " + household + "."
+	})
 }
 
 // ---- the loss of the right to a bridge ----

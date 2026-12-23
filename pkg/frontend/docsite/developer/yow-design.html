@@ -1229,6 +1229,12 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li><strong>One bridge per user</strong>, several at once (section 24.4). A new exchange revokes that user's earlier pairing, a new invitation ends that user's earlier ones, and the relay has one channel per bridge, <code>yow-bridge:&lt;helper_id&gt;</code>. The routes of 24.9 are in the api and <code>/bridge/ui-socket</code> in the web process; no page uses them yet, and the Admin page keeps its own routes under <code>/admin/yow/bridge</code> until the new pages exist.</li>
 <li><strong>Turning YOW off ends the pairings</strong> at the next ping or panel recheck, like any other loss of the right.</li>
+<li><strong>The hour after pairing</strong> (question 1 of 24.12) counts only for the session that asked for the invitation; its hash is kept with the invitation and the bridge.</li>
+<li><strong>The other owners are told</strong> (24.6, H3) of a pairing, of an accepted <code>firmware.install</code> or <code>device.set_server</code> (the same one at most once in 10 minutes) and of an enrolment.</li>
+<li><strong>A bridge that reads slowly</strong> has a queue of 32 messages and one writer; a full queue refuses the command (429), and a command already queued on that socket is not queued again.</li>
+<li><strong>4 of the 32 bridge sockets and 16 of the 128 panels</strong> of an instance are kept for administrators.</li>
+<li><strong>An owner's <code>device.set_server</code></strong> takes the transport of the public origin too, and an ASCII host only. So with an <code>https</code> origin, a model that only speaks <code>http</code> is set up by an administrator.</li>
+<li><strong>The rest of a transfer</strong> (<code>artifact.chunk</code>, <code>finish</code>, <code>read</code>, <code>discard</code>) asks for the second factor's code, not the password, which each chunk would ask again.</li>
 <li><strong>Uploading an image</strong> (<code>artifact.begin</code>) asks for the password on the new routes, not on the older Admin ones.</li>
 <li><strong>A repeated exchange</strong> (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.</li>
 <li><strong>No Valkey notify</strong> yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).</li>

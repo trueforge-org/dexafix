@@ -394,21 +394,26 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 	}
 }
 
-func TestTheHostOfTheOrigin(t *testing.T) {
+func TestTheServerAnOwnerMaySet(t *testing.T) {
 	for _, tc := range []struct {
-		origin, host string
-		ok           bool
+		origin, host, transport string
+		ok                      bool
 	}{
-		{"https://yow.example", "yow.example", true},
-		{"https://yow.example:443", "yow.example", true},
-		{"http://yow.example:80", "yow.example", true},
-		{"https://yow.example:8443", "yow.example:8443", true},
-		{"https://yow.example:8443", "yow.example", false},
-		{"https://yow.example", "evil.yow.example", false},
-		{"", "", false},
-		{"://", "yow.example", false},
+		{"https://yow.example", "yow.example", "https", true},
+		{"https://yow.example:443", "YOW.example", "https", true},
+		{"http://yow.example:80", "yow.example", "http", true},
+		{"https://yow.example", "yow.example:443", "https", true},
+		{"https://yow.example:8443", "yow.example:8443", "https", true},
+		{"https://yow.example:8443", "yow.example", "https", false},
+		{"https://yow.example", "yow.example", "http", false},
+		{"http://yow.example", "yow.example", "https", false},
+		{"https://yow.example", "evil.yow.example", "https", false},
+		{"https://yows.example", "yow\u017f.example", "https", false}, // the long s folds to s
+		{"https://kyow.example", "\u212ayow.example", "https", false}, // the Kelvin sign to k
+		{"", "", "https", false},
+		{"://", "yow.example", "https", false},
 	} {
-		if got := yowOriginHost(tc.origin, tc.host); got != tc.ok {
+		if got := yowOriginServer(tc.origin, tc.host, tc.transport); got != tc.ok {
 			t.Error(tc, got)
 		}
 	}
@@ -546,13 +551,24 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 		t.Helper()
 		now := time.Now()
 		if err := r.reg.PairBridge(ctx, yowstore.Bridge{HelperID: id, CredentialHash: id, UserID: sso.u.ID, HouseholdID: h.ID,
-			CreatedAt: now.Add(-age), ExpiresAt: now.Add(bridgeproto.CredentialTTL - age), RunID: "run", RunLeaseUntil: now.Add(time.Minute)}, now); err != nil {
+			SessionHash: hashToken(sso.token), CreatedAt: now.Add(-age), ExpiresAt: now.Add(bridgeproto.CredentialTTL - age), RunID: "run", RunLeaseUntil: now.Add(time.Minute)}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
 	pairing("fresh", 59*time.Minute)
 	if _, err := r.client.BridgeCommand(sso.ctx(), enroll); err != nil {
 		t.Fatal("within the hour:", err)
+	}
+	// Another session of the same person, a stolen one say, gets nothing from that pairing.
+	stolen := &bridgePerson{r: r, u: sso.u, token: "stolen-session-token-0123456789abcdef"}
+	if err := r.st.CreateSession(ctx, hashToken(stolen.token), sso.u.ID, "password", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.ExecForTests(ctx, "UPDATE sessions SET created_at = ?", time.Now().Add(-time.Hour).UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.client.BridgeCommand(stolen.ctx(), enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
+		t.Fatal("another session:", err)
 	}
 	if err := r.client.BridgeRevoke(sso.ctx()); err != nil {
 		t.Fatal(err)
@@ -929,4 +945,150 @@ func TestTheAdministratorsPanelClosesWithTheRole(t *testing.T) {
 	if p.closedAs != websocket.StatusPolicyViolation {
 		t.Errorf("closed with %d", p.closedAs)
 	}
+}
+
+// The session that asked for the invitation is the one the pairing remembers.
+func TestAPairingRemembersTheSessionThatAskedForIt(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ann := r.person("ann", true)
+	h := r.household("Home", ann)
+	sim, _ := r.bridge()
+	ann.pair(r.bridgeNode, sim, h.ID)
+	br, err := r.reg.BridgeOfUser(context.Background(), ann.u.ID, time.Now())
+	if err != nil || br.SessionHash != hashToken(ann.token) {
+		t.Fatal(br.SessionHash, err)
+	}
+}
+
+// The other owners are told of a pairing, a change of firmware or server, and an enrolment.
+func TestTheOtherOwnersAreToldWhatABridgeDoes(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ctx := context.Background()
+	ann, ben, mem := r.person("ann", true), r.person("ben", true), r.person("mem", true)
+	home := r.household("Home", ann, mem)
+	r.join(home, ann, ben, true)
+	notices := func(p *bridgePerson) string {
+		t.Helper()
+		all, err := r.st.ListDeviceNotices(ctx, p.u.ID, false, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, n := range all {
+			out = append(out, n.Text)
+		}
+		return strings.Join(out, "\n")
+	}
+	count := func(p *bridgePerson, text string) int { return strings.Count(notices(p), text) }
+	sim, _ := r.bridge()
+	sim.SetFirmware(103)
+	p := ann.panel(r.bridgeNode)
+	ann.pair(r.bridgeNode, sim, home.ID)
+	r.serve(sim)
+	p.connected()
+	if count(ben, `ann connected a setup bridge for the household "Home".`) != 1 {
+		t.Fatal("pairing:", notices(ben))
+	}
+	found := p.run("device.scan.start", map[string]any{"model": "WBS06"})["result"].(map[string]any)["candidates"].([]any)
+	p.device = found[0].(map[string]any)["deviceId"].(string)
+	p.gen = p.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
+	p.run("device.probe", nil)
+	server := map[string]any{"host": "yow.example", "transport": "https"}
+	p.run("device.set_server", server, withPassword)
+	p.run("device.set_server", server, withPassword)
+	const changed = `ann asked their setup bridge to change the server of a scale of the household "Home".`
+	if count(ben, changed) != 1 {
+		t.Fatal("set_server, once for the same:", notices(ben))
+	}
+	for _, f := range yowprofile.Firmwares() {
+		p.command("firmware.install", map[string]any{"artifactId": "a", "sha256": f.Patched.SHA256, "confirmation": "FLASH"}, withPassword)
+		break
+	}
+	if count(ben, `to install firmware on a scale of the household "Home".`) != 1 {
+		t.Fatal("install:", notices(ben))
+	}
+	for range 2 {
+		p.run("device.enroll", map[string]any{"approved": true, "label": "Bathroom"}, withPassword)
+	}
+	for _, want := range []string{`ann added the scale "Bathroom" to the household "Home".`, `ann set up the scale "Bathroom" of the household "Home" again.`} {
+		if count(ben, want) != 1 {
+			t.Fatal(want, notices(ben))
+		}
+	}
+	if notices(ann) != "" || strings.Contains(notices(mem), "setup bridge") || strings.Contains(notices(mem), "Bathroom") {
+		t.Fatal("only the other owners:", notices(ann), notices(mem))
+	}
+	// An administrator is not named.
+	root := r.root()
+	other, _ := r.bridge()
+	root.pair(r.bridgeNode, other, home.ID)
+	if count(ben, "An administrator connected a setup bridge") != 1 {
+		t.Fatal(notices(ben))
+	}
+}
+
+// The reserved sockets are the administrators'.
+func TestTheReservedSocketsAreForAdministrators(t *testing.T) {
+	r := newBridgeRig(t)
+	ann := r.person("ann", true)
+	ctx := context.Background()
+	for id, want := range map[int64]bool{r.admin.ID: true, ann.u.ID: false, ann.u.ID + 99: false} {
+		if got := r.b.yowBridgeReserved(ctx, id); got != want {
+			t.Error(id, got)
+		}
+	}
+}
+
+// The rest of an upload, and reading an image, ask for the code and not the password.
+func TestTheRestOfATransferAsksForTheCode(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ctx := context.Background()
+	root := r.root()
+	if err := r.st.PutPendingTOTP(ctx, root.u.ID, "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.ConfirmTOTP(ctx, root.u.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	for name, params := range map[string]string{
+		"artifact.read":    `{"artifactId":"a","offset":0}`,
+		"artifact.chunk":   `{"transferId":"t","offset":0,"dataBase64":"eA=="}`,
+		"artifact.finish":  `{"transferId":"t"}`,
+		"artifact.discard": `{}`,
+	} {
+		_, err := r.client.BridgeCommand(root.ctx(), json.RawMessage(`{"id":"a","operationId":"b","name":"`+name+`","parameters":`+params+`}`))
+		if !apiclient.IsCode(err, apiclient.CodeStepUp) {
+			t.Error(name, err)
+		}
+	}
+}
+
+// What is told is best effort: a failure is only logged.
+func TestTellingTheOwnersSurvivesAFailingStore(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ctx := context.Background()
+	ann := r.person("ann", true)
+	home := r.household("Home", ann)
+	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
+	faulty := ownerFaults{bridgeFaults{r.reg, r.st, f}}
+	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+	for _, fail := range []string{"GetUser", "GetHousehold"} {
+		f.set(fail, 1)
+		b.yowTellPaired(ctx, ann.u.ID, home.ID)
+	}
+	req := httptest.NewRequest("POST", "/", nil)
+	cmd := bridgeproto.Command{Name: bridgeproto.CmdSetServer, Parameters: json.RawMessage(`{}`)}
+	f.set("BridgeOfUser", 1)
+	b.yowTellOfCommand(req, ann.u, cmd)
+	now := time.Now()
+	if err := r.reg.PairBridge(ctx, yowstore.Bridge{HelperID: "h", CredentialHash: "h", UserID: ann.u.ID, HouseholdID: home.ID,
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour)}, now); err != nil {
+		t.Fatal(err)
+	}
+	f.set("AddAuditEventCapped", 1)
+	b.yowTellOfCommand(req, ann.u, cmd) // told when in doubt
 }

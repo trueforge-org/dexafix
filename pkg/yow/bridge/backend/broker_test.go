@@ -377,13 +377,13 @@ func TestThePairingFailsClosedWhenTheStoreDoes(t *testing.T) {
 	ctx := context.Background()
 	for _, call := range []string{"PurgeInvitations", "CreateInvitation"} {
 		r.f.fail(call, 1)
-		if _, err := r.b.Invite(ctx, admin.UserID, 0, "https://yow.example"); !errors.Is(err, errFault) {
+		if _, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example"); !errors.Is(err, errFault) {
 			t.Errorf("%s: %v", call, err)
 		}
 	}
 	r.f.heal()
 	for _, call := range []string{"BridgeByCredential", "ConsumeInvitation", "PairBridge"} {
-		inv, err := r.b.Invite(ctx, admin.UserID, 0, "https://yow.example")
+		inv, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -539,7 +539,9 @@ func TestCommandsAreRecordedAndBounded(t *testing.T) {
 	}
 	br.ws.CloseNow()
 	wait(t, func() bool { return r.b.localHelper(admin.UserID) == nil })
-	h.write(ctx, []byte(`{}`)) // a write to a gone socket is only logged
+	if err := h.write([]byte(`{}`)); !errors.Is(err, ErrDisconnected) {
+		t.Fatal(err)
+	}
 	r.f.fail("BridgeOfUser", 1)
 	if err := r.b.Command(ctx, admin, probe); !errors.Is(err, errFault) {
 		t.Fatal(err)

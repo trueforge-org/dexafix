@@ -75,6 +75,12 @@ const (
 	// a user has one and, for a reconnect, a second.
 	MaxBridgeSockets        = 32
 	MaxBridgeSocketsPerUser = 2
+	// ReservedBridgeSockets and ReservedUI of the caps of the instance are kept for those Config.Reserved
+	// names, so that others cannot fill them all.
+	ReservedBridgeSockets = 4
+	ReservedUI            = 16
+	// outQueue is how many messages may wait for a bridge that reads slowly.
+	outQueue = 32
 	// CommandsPerSecond is per user, who has one bridge.
 	CommandsPerSecond = 20
 	// EventsPerSecond and EventBurst bound what a bridge may send; more closes its socket.
@@ -100,6 +106,10 @@ type Config struct {
 	// when the bridge connects, on every ping, every recheck of a panel and before an enrolment:
 	// false revokes the pairing, and an error closes the bridge's socket.
 	Allowed func(ctx context.Context, userID, householdID int64) (bool, error)
+	// Reserved, when set, says whether a user may use the sockets kept back; without it anybody may.
+	Reserved func(ctx context.Context, userID int64) bool
+	// Paired, when set, is told of a new pairing.
+	Paired  func(ctx context.Context, userID, householdID int64)
 	Timings Timings
 }
 
@@ -111,6 +121,7 @@ var (
 	ErrPendingFull  = errors.New("Too many pending commands")
 	ErrRate         = errors.New("Too many commands; slow down")
 	ErrTooMany      = errors.New("Too many open bridge panels")
+	ErrSlowBridge   = errors.New("The bridge is not keeping up; try again")
 	errNotAllowed   = errors.New("the user may no longer add scales")
 )
 
@@ -118,7 +129,8 @@ type pending struct {
 	fingerprint, replyTo, name string
 	target                     string // the operation that operation.get asks about
 	operation                  string
-	at                         time.Time // of the command or its latest reply
+	at                         time.Time   // of the command or its latest reply
+	conn                       *helperConn // the socket it was queued for
 }
 
 type enrolWanted struct {
@@ -227,6 +239,14 @@ func (b *Broker) localHelper(user int64) *helperConn {
 		return l.helper
 	}
 	return nil
+}
+
+// limit is a cap of the instance for a user: all of it for those the rest is kept for.
+func (b *Broker) limit(ctx context.Context, user int64, all, reserved int) int {
+	if b.cfg.Reserved == nil || b.cfg.Reserved(ctx, user) {
+		return all
+	}
+	return all - reserved
 }
 
 func (b *Broker) allowed(ctx context.Context, user, household int64) (bool, error) {
@@ -377,6 +397,17 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		b.mu.Unlock()
 		return ErrPendingFull
 	}
+	// The same command again, while the socket it went to is still there, is not sent twice.
+	if old, ok := l.pending[c.ID]; ok && old.conn == h {
+		b.mu.Unlock()
+		return nil
+	}
+	// Queueing never waits, so it is done under the lock: nothing is pending that was not queued.
+	if err := h.write(c.Encode()); err != nil {
+		b.mu.Unlock()
+		return err
+	}
+	want.conn = h
 	l.pending[c.ID] = want
 	if c.Name == bridgeproto.CmdEnroll {
 		if len(l.enrols) >= bridgeproto.MaxPendingCommands {
@@ -385,7 +416,6 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		l.enrols[c.OperationID] = enrolWanted{actor: actor, label: p.Label, timeZone: p.TimeZone, at: now}
 	}
 	b.mu.Unlock()
-	h.write(b.ctx, c.Encode())
 	return nil
 }
 
@@ -427,7 +457,7 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		if !b.renew(h) {
 			return false
 		}
-		h.write(b.ctx, bridgeproto.Pong())
+		_ = h.write(bridgeproto.Pong()) // a bridge that reads nothing is cut off by the writer
 		return true
 	}
 	l := h.line
