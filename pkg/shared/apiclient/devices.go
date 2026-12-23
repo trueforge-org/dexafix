@@ -18,6 +18,7 @@ type MyDevice struct {
 	Label       string `json:"label"`
 	ShortName   string `json:"short_name,omitempty"`
 	Screens     string `json:"screens,omitempty"`
+	BodyType    string `json:"body_type,omitempty"`
 	Owner       bool   `json:"owner"`
 }
 
@@ -71,6 +72,7 @@ type DevicePerson struct {
 	Name      string `json:"name"`
 	ShortName string `json:"short_name,omitempty"`
 	Screens   string `json:"screens,omitempty"`
+	BodyType  string `json:"body_type,omitempty"`
 	Owner     bool   `json:"owner"`
 	// Missing names what keeps the person from being sent to the device.
 	Missing string `json:"missing,omitempty"`
@@ -90,12 +92,14 @@ type DeviceOwnerReading struct {
 // last 90 days (a page of them; Next asks for the older ones) and, on the first page, the weigh-ins
 // nobody owns.
 type OwnerDeviceView struct {
-	DeviceID   int64                `json:"device_id"`
-	Label      string               `json:"label"`
-	Members    []DevicePerson       `json:"members"`
-	Readings   []DeviceOwnerReading `json:"readings"`
-	Next       string               `json:"next,omitempty"`
-	Unassigned []DeviceWeighIn      `json:"unassigned"`
+	DeviceID int64  `json:"device_id"`
+	Label    string `json:"label"`
+	// CanBodyType says that the scale picks its body-fat calculation by each member's body type.
+	CanBodyType bool                 `json:"can_body_type,omitempty"`
+	Members     []DevicePerson       `json:"members"`
+	Readings    []DeviceOwnerReading `json:"readings"`
+	Next        string               `json:"next,omitempty"`
+	Unassigned  []DeviceWeighIn      `json:"unassigned"`
 	// WaitingNext asks for the older unassigned weigh-ins.
 	WaitingNext string `json:"waiting_next,omitempty"`
 }
@@ -137,6 +141,7 @@ type DeviceSlotForm struct {
 	UserID    int64  `json:"user_id"`
 	ShortName string `json:"short_name"`
 	Screens   string `json:"screens,omitempty"`
+	BodyType  string `json:"body_type,omitempty"`
 }
 
 // DeviceNoticesRead marks notices read; no ids means all of them.

@@ -72,6 +72,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 	if m, ok := devicemodel.Lookup(sc.Model); ok {
 		v.ModelLabel, v.Transport = m.Label, string(m.Transport)
 		v.NeedsCapture, v.CanChoose = scalebackend.NeedsCapture(m), len(m.Screens) > 0
+		v.CanBodyType = m.BodyTypes
 		v.CanCapture = !m.LocalRoster
 	}
 	if dev.LastSeenAt != nil {
@@ -91,6 +92,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 		u := names[sl.UserID]
 		v.Slots = append(v.Slots, apiclient.YOWSlot{
 			YOWUserID: sl.YOWUserID, UserID: sl.UserID, Username: u.Username, Name: userDisplayName(u), ShortName: sl.ShortName, Screens: sl.Screens,
+			BodyType: sl.BodyType,
 		})
 	}
 	return v
@@ -347,7 +349,8 @@ func (s *Backend) yowResolveUsers(ctx context.Context, in []apiclient.YOWSlot) (
 		} else if _, ok := names[uid]; !ok {
 			return nil, "There is no user with id " + strconv.FormatInt(uid, 10) + ".", nil
 		}
-		out = append(out, scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: uid, ShortName: sl.ShortName, Screens: sl.Screens, ReferenceKg: sl.ReferenceKg})
+		out = append(out, scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: uid, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType,
+			ReferenceKg: sl.ReferenceKg})
 	}
 	return out, "", nil
 }

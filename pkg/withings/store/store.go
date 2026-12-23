@@ -155,7 +155,9 @@ type Slot struct {
 	YOWUserID          int
 	UserID             int64
 	ShortName, Screens string
-	Reference          string // sealed JSON in the database
+	// BodyType is the person's body type on the scale ("standard", "athlete"), or empty.
+	BodyType  string
+	Reference string // sealed JSON in the database
 }
 
 // Bridge is a registered bridge helper.

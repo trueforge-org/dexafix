@@ -123,7 +123,7 @@ func TestEveryScaleActionReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 		{"move checked", to + "/move", url.Values{"to": {"2"}, "reading": {"41", "42"}, "current": {"pw"}}, own + "/move", `{"reading_ids":[41,42],"to_user_id":2,"current":"pw"}`, to},
 		{"move back", to + "/move", url.Values{"to": {""}, "reading": {"42"}, "back": {"41:1"}}, own + "/move", `{"reading_ids":[41],"to_user_id":1}`, to},
 		{"assign", to + "/assign/51", v("to", "2"), own + "/unassigned/51/assign", `{"to_user_id":2}`, to},
-		{"slot", to + "/slots", v("member", "2", "short_name", "SM", "screens", "1,2"), own + "/slots", `{"user_id":2,"short_name":"SM","screens":"1,2"}`, to},
+		{"slot", to + "/slots", v("member", "2", "short_name", "SM", "screens", "1,2", "body_type", "athlete"), own + "/slots", `{"user_id":2,"short_name":"SM","screens":"1,2","body_type":"athlete"}`, to},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -301,5 +301,34 @@ func TestAMoveThatNeedsACodeAsksForItAndComesBackToTheScale(t *testing.T) {
 		if res.code != http.StatusNotFound {
 			t.Error(res.code)
 		}
+	}
+}
+
+// The body type is offered only for a scale that calculates body fat by it.
+func TestTheBodyTypeShowsWhereTheScaleUsesIt(t *testing.T) {
+	fs := newFaultStack(t)
+	const own = "/users/1/devices/scales/1"
+	fs.fail(answering(200, ownerScaleJSON), "GET", own)
+	if res := fs.get("/u/1/scales/1"); strings.Contains(res.body, "body_type") {
+		t.Fatal(res.body)
+	}
+	fs.heal()
+	fs.fail(answering(200, strings.Replace(ownerScaleJSON, `"members":[{"user_id":1,`, `"can_body_type":true,"members":[{"body_type":"athlete","user_id":1,`, 1)), "GET", own)
+	contains(t, fs.get("/u/1/scales/1").body, `aria-label="Body type of root"`, `<option value="athlete" selected>`)
+	fs.heal()
+	fs.fail(answering(200, strings.Replace(myScalesJSON, `"screens":"2,1",`, `"screens":"2,1","body_type":"athlete",`, 1)), "GET", "/users/1/devices")
+	contains(t, fs.get("/u/1/scales").body, "body type: athlete")
+}
+
+// The slot editor of an administrator offers it too, and sends what was chosen.
+func TestTheAdminSlotEditorOffersTheBodyType(t *testing.T) {
+	fs := newScalesStack(t)
+	fs.fail(answering(200, `[{"id":1,"label":"Bathroom","household_id":3,"can_body_type":true,"slots":[{"user_id":1,"username":"root","short_name":"RT","body_type":"standard"}]}]`), "GET", "/admin/yow/scales")
+	contains(t, fs.get("/admin/scales").body, `<th scope="col">Body type</th>`, `<option value="standard" selected>`)
+	var sent []string
+	fs.fail(recording(&sent, 200, `{"message":"Done it."}`), "POST", "/admin/yow/scales/1/slots")
+	fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root"}, "slot_short": {"RT"}, "slot_body_type": {"athlete"}})
+	if len(sent) != 1 || !strings.Contains(sent[0], `"body_type":"athlete"`) {
+		t.Fatal(sent)
 	}
 }

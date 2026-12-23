@@ -10,7 +10,7 @@
     <thead><tr><th scope="col">Scale</th><th scope="col">Short name</th><th scope="col">Screens</th></tr></thead>
     <tbody>{{range .Devices}}<tr>
       <td>{{if .Owner}}<a href="/u/{{$uid}}/scales/{{.DeviceID}}">{{.Label}}</a> <span class="badge">Owner</span>{{else}}{{.Label}}{{end}}{{if .HouseholdID}} <small><a href="/u/{{$uid}}/households/{{.HouseholdID}}">Household</a></small>{{end}}</td>
-      <td>{{.ShortName}}</td><td>{{.Screens}}</td>
+      <td>{{.ShortName}}{{if .BodyType}} <small>body type: {{.BodyType}}</small>{{end}}</td><td>{{.Screens}}</td>
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}<div class="empty"><p>You are not on a shared scale. An owner of a household can invite you: you answer on the <a href="/u/{{$uid}}/households">Households</a> page.</p></div>{{end}}

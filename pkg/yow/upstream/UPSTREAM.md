@@ -45,6 +45,7 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
 
 - `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)
 - `server/ts/app.ts`
+- `server/ts/body_type.ts`
 - `server/ts/bridge.ts`
 - `server/ts/metrics.ts`
 - `server/ts/models.ts`

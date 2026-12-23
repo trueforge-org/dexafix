@@ -56,6 +56,8 @@ type RosterUser struct {
 	CreatedAt   int64
 	// CS is the screen list for models without a local roster (the captured base, or "2").
 	CS string
+	// BodyType is BodyStandard, BodyAthlete or empty (no choice); only a model with BodyTypes uses it.
+	BodyType string
 }
 
 // Missing names what the profile lacks for a scale to be told about the person ("height, birth date
@@ -208,6 +210,9 @@ func NewRosterEntry(m devicemodel.Model, u RosterUser, now time.Time) (RosterEnt
 		}
 	} else if e.CS == "" {
 		e.CS = "2"
+	}
+	if m.BodyTypes {
+		e.FM = bodyTypeMask(e.FM, u.BodyType)
 	}
 	if m.SendsBirthDate && hasBirth {
 		e.BD = &born

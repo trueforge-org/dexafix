@@ -16,13 +16,15 @@ import (
 const moveAsksCode = "Moving readings asks for your two-step code."
 
 type ownerScaleView struct {
-	DeviceID   int64
-	Label      string
-	Members    []apiclient.DevicePerson
-	Readings   []ownerReadingRow
-	Unassigned []weighInRow
-	Pager      pager
-	Waiting    pager // of the unassigned weigh-ins
+	DeviceID int64
+	Label    string
+	// CanBodyType: the scale calculates body fat by each member's body type.
+	CanBodyType bool
+	Members     []apiclient.DevicePerson
+	Readings    []ownerReadingRow
+	Unassigned  []weighInRow
+	Pager       pager
+	Waiting     pager // of the unassigned weigh-ins
 }
 
 type ownerReadingRow struct {
@@ -58,7 +60,7 @@ func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u mode
 		s.fail(w, err)
 		return
 	}
-	v := &ownerScaleView{DeviceID: p.DeviceID, Label: p.Label, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next},
+	v := &ownerScaleView{DeviceID: p.DeviceID, Label: p.Label, CanBodyType: p.CanBodyType, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next},
 		Waiting: pager{Paged: waiting != "", Next: p.WaitingNext}}
 	names := map[int64]string{}
 	for _, m := range p.Members {
@@ -192,6 +194,6 @@ func (s *Frontend) ownerScaleSlot(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64) // 0 is nobody: the backend says not found
-	res, err := s.api.DeviceSlot(r.Context(), u.ID, scale, apiclient.DeviceSlotForm{UserID: member, ShortName: r.PostFormValue("short_name"), Screens: r.PostFormValue("screens")})
+	res, err := s.api.DeviceSlot(r.Context(), u.ID, scale, apiclient.DeviceSlotForm{UserID: member, ShortName: r.PostFormValue("short_name"), Screens: r.PostFormValue("screens"), BodyType: r.PostFormValue("body_type")})
 	s.devicesDone(w, r, ownerScalePath(u.ID, scale), res, err)
 }

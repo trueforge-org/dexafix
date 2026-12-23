@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
@@ -101,8 +102,9 @@ func OverlayRoster(m devicemodel.Model, baseline []byte, users []RosterUser, lef
 	out := make([]RosterEntry, 0, MaxRosterUsers)
 	for i, raw := range list {
 		var seed struct {
-			ID int64   `json:"id"`
-			CS *string `json:"cs"`
+			ID int64           `json:"id"`
+			CS *string         `json:"cs"`
+			FM json.RawMessage `json:"fm"`
 		}
 		fields, err := object(raw)
 		if err != nil || json.Unmarshal(raw, &seed) != nil || listed[seed.ID] {
@@ -142,6 +144,10 @@ func OverlayRoster(m devicemodel.Model, baseline []byte, users []RosterUser, lef
 		}
 		if e.BD != nil {
 			fields = set(fields, "bd", *e.BD)
+		}
+		if m.BodyTypes && ValidBodyType(u.BodyType) {
+			fm, _ := strconv.Atoi(string(seed.FM)) // none or not a number: 0
+			fields = set(fields, "fm", bodyTypeMask(fm, u.BodyType))
 		}
 		if shown := screensFor(m, cs, u.CS); shown != cs {
 			cs = shown

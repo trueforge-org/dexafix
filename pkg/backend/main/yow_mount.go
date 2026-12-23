@@ -429,9 +429,18 @@ func (y yowDevices) Slots(ctx context.Context, deviceID int64) (map[int64]device
 	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
 	out := make(map[int64]deviceSlot, len(slots))
 	for _, sl := range slots {
-		out[sl.UserID] = deviceSlot{ShortName: sl.ShortName, Screens: sl.Screens}
+		out[sl.UserID] = deviceSlot{ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType}
 	}
 	return out, err
+}
+
+func (y yowDevices) BodyTypes(ctx context.Context, deviceID int64) (bool, error) {
+	sc, err := y.s.yow.stores.ScaleByDevice(ctx, deviceID)
+	m, _ := devicemodel.Lookup(sc.Model) // no scale: no model, and so no body types
+	if errors.Is(err, yowstore.ErrNotFound) {
+		err = nil
+	}
+	return m.BodyTypes, err
 }
 
 // shortName makes up a free short name from a person's name: up to three letters or digits.
@@ -590,10 +599,10 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 			sl.Reference = reference
 			slots, i = append(slots, sl), len(slots)
 		}
-		slots[i].ShortName, slots[i].Screens = in.ShortName, in.Screens
+		slots[i].ShortName, slots[i].Screens, slots[i].BodyType = in.ShortName, in.Screens, in.BodyType
 		all := make([]scalebackend.SlotInput, len(slots))
 		for k, sl := range slots {
-			all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens}
+			all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType}
 		}
 		checked, err := scalebackend.CheckSlots(model, deviceID, all)
 		if err != nil {

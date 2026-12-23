@@ -1205,6 +1205,9 @@ func TestWithoutAFeatureThereAreNoDevicesToChange(t *testing.T) {
 		t.Error("changes of nothing failed")
 	}
 	h.ReadingsChanged(ctx, 1)
+	if can, err := h.BodyTypes(ctx, 1); err != nil || can {
+		t.Error(can, err)
+	}
 	if left, err := h.LeftOut(ctx, 1); err != nil || len(left) != 0 {
 		t.Error(left, err)
 	}

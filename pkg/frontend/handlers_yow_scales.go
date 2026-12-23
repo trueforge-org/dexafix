@@ -167,10 +167,11 @@ func (s *Frontend) adminScaleCapture(w http.ResponseWriter, r *http.Request, _ m
 // maxSlotRows bounds what the page reads: a scale has room for 8, the backend refuses more.
 const maxSlotRows = 16
 
-// parseSlots reads the rows of the slot editor: parallel lists of user, slot number, short name and
-// screens. A row without a user is an empty row of the form and is skipped.
+// parseSlots reads the rows of the slot editor: parallel lists of user, slot number, short name,
+// screens and body type. A row without a user is an empty row of the form and is skipped.
 func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 	users, ids, shorts, screens, weights := r.PostForm["slot_user"], r.PostForm["slot_id"], r.PostForm["slot_short"], r.PostForm["slot_screens"], r.PostForm["slot_weight"]
+	bodies := r.PostForm["slot_body_type"] // only on a scale that uses body types
 	at := func(l []string, i int) string {
 		if i < len(l) {
 			return strings.TrimSpace(l[i])
@@ -196,7 +197,7 @@ func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 				return nil, "A reference weight is between 2 and 500 kg."
 			}
 		}
-		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i), ReferenceKg: kg})
+		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i), BodyType: at(bodies, i), ReferenceKg: kg})
 	}
 	return out, ""
 }

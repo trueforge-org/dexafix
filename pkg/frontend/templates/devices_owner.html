@@ -10,16 +10,18 @@
 <section class="card flush" id="members">
   <div class="card-head"><h2>Members {{help "yow-scale-owners"}}</h2></div>
   <div class="scroll"><table>
-    <thead><tr><th scope="col">Name</th><th scope="col">Short name</th><th scope="col">Screens</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-    <tbody>{{range .Members}}<tr>
+    <thead><tr><th scope="col">Name</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{$bodies := .CanBodyType}}{{range .Members}}<tr>
       <td>{{.Name}}{{if .Owner}} <span class="badge">Owner</span>{{end}}{{if .Missing}}<p class="help">Has no {{.Missing}}, so the scale is not told about them.</p>{{end}}</td>
       <td><input type="text" name="short_name" form="slot-{{.UserID}}" value="{{.ShortName}}" maxlength="3" aria-label="Short name of {{.Name}}" class="narrow"></td>
       <td><input type="text" name="screens" form="slot-{{.UserID}}" value="{{.Screens}}" maxlength="64" aria-label="Screens of {{.Name}}"></td>
+      {{if $bodies}}<td><select name="body_type" form="slot-{{.UserID}}" aria-label="Body type of {{.Name}}"><option value="">Not set</option><option value="standard"{{if eq .BodyType "standard"}} selected{{end}}>Standard</option><option value="athlete"{{if eq .BodyType "athlete"}} selected{{end}}>Athlete</option></select></td>{{end}}
       <td>
         <form method="post" action="{{$base}}/slots" id="slot-{{.UserID}}"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Save slot</button></form>
       </td>
     </tr>{{end}}</tbody>
   </table></div>
+  {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with. The scale gets it at its next weigh-in and uses it from the one after.</p>{{end}}
 </section>
 
 <section class="card flush" id="readings">

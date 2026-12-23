@@ -143,7 +143,7 @@ func TestSlotsAreReplacedAsASetAndTheReferenceIsSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	slots := []Slot{
-		{YOWUserID: 2, UserID: 20, ShortName: "BOB", Screens: "2,1,3", Reference: `{"kg":80}`},
+		{YOWUserID: 2, UserID: 20, ShortName: "BOB", Screens: "2,1,3", BodyType: "athlete", Reference: `{"kg":80}`},
 		{YOWUserID: 1, UserID: 10, ShortName: "ANN"},
 	}
 	if err := y.ReplaceSlots(ctx, 7, slots); err != nil {
@@ -153,7 +153,7 @@ func TestSlotsAreReplacedAsASetAndTheReferenceIsSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := y.ListSlots(ctx, 7)
-	if err != nil || len(got) != 2 || got[0].YOWUserID != 1 || got[1].Reference != `{"kg":80}` || got[1].DeviceID != 7 || got[1].ShortName != "BOB" {
+	if err != nil || len(got) != 2 || got[0].YOWUserID != 1 || got[1].Reference != `{"kg":80}` || got[1].DeviceID != 7 || got[1].ShortName != "BOB" || got[1].BodyType != "athlete" {
 		t.Fatalf("slots: %+v %v", got, err)
 	}
 	var raw string

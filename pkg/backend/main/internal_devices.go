@@ -82,7 +82,7 @@ func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u mode
 				return
 			}
 			labels[d.ID], owns[d.ID] = d.Label, m.Owner
-			page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, Owner: m.Owner})
+			page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, BodyType: slots[u.ID].BodyType, Owner: m.Owner})
 		}
 	}
 	refs, err := s.store.ListUnattributedRefsForUser(ctx, u.ID)
@@ -291,9 +291,14 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 		internalError(w, err)
 		return
 	}
-	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
+	bodyTypes, err := s.devices.BodyTypes(ctx, d.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, CanBodyType: bodyTypes, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
 	for id, m := range members {
-		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, Owner: m.Owner, Missing: leftOut[id]})
+		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, BodyType: slots[id].BodyType, Owner: m.Owner, Missing: leftOut[id]})
 		if id == u.ID || names[id].IsProfile() {
 			continue
 		}
@@ -790,7 +795,7 @@ func (s *Backend) internalDeviceSlot(w http.ResponseWriter, r *http.Request, u m
 		internalError(w, err)
 		return
 	}
-	refusal, err := s.devices.SetSlot(ctx, d.ID, target, deviceSlot{ShortName: f.ShortName, Screens: f.Screens})
+	refusal, err := s.devices.SetSlot(ctx, d.ID, target, deviceSlot{ShortName: f.ShortName, Screens: f.Screens, BodyType: f.BodyType})
 	switch {
 	case err != nil:
 		internalError(w, err)

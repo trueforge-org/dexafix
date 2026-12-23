@@ -30,6 +30,8 @@ type deviceHooks interface {
 	Slots(ctx context.Context, deviceID int64) (map[int64]deviceSlot, error)
 	// LeftOut names by user what keeps a person with a slot from being sent to the device.
 	LeftOut(ctx context.Context, deviceID int64) (map[int64]string, error)
+	// BodyTypes says whether the device takes a body type per person.
+	BodyTypes(ctx context.Context, deviceID int64) (bool, error)
 	// SetSlot changes the slot of a member; refusal is a message for the person.
 	SetSlot(ctx context.Context, deviceID int64, u models.User, slot deviceSlot) (refusal string, err error)
 	// AddMember gives a new active member a slot, if the device has room.
@@ -40,7 +42,7 @@ type deviceHooks interface {
 	ReadingsChanged(ctx context.Context, userIDs ...int64)
 }
 
-type deviceSlot struct{ ShortName, Screens string }
+type deviceSlot struct{ ShortName, Screens, BodyType string }
 
 // noDeviceHooks stands in while no feature runs devices: there are none to have members.
 type noDeviceHooks struct{}
@@ -51,6 +53,9 @@ func (noDeviceHooks) Slots(context.Context, int64) (map[int64]deviceSlot, error)
 }
 func (noDeviceHooks) LeftOut(context.Context, int64) (map[int64]string, error) {
 	return nil, nil
+}
+func (noDeviceHooks) BodyTypes(context.Context, int64) (bool, error) {
+	return false, nil
 }
 func (noDeviceHooks) SetSlot(context.Context, int64, models.User, deviceSlot) (string, error) {
 	return "", store.ErrNotFound
