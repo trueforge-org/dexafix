@@ -3,7 +3,9 @@
 DexaFix supports scales that run [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW)
 firmware. The bridge communication and firmware code is in `pkg/yow/`; the Withings scale protocol is
 in `pkg/withings/`. This file records what of YOW's both copy or translate. The notice that ships
-with releases is `THIRD_PARTY_NOTICES` at the repository root.
+with releases is `THIRD_PARTY_NOTICES` at the repository root. The whole inventory, with what is only
+read, run beside DexaFix or not used, is in
+[`docs/developer/25-yow-reuse.md`](../../../docs/developer/25-yow-reuse.md).
 
 - **Pinned commit:** `ae2e533867b6bdecddf050fd435c175dee791e78` (committed 2026-12-22). The constant
   `upstream.Commit` holds the same value; a test keeps the two equal.

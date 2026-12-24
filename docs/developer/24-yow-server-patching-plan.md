@@ -6,12 +6,12 @@ carried on from the repository alone.
 
 ## Status {#yow-patching-status}
 
-Planned, nothing built yet.
+Steps 1 and 2 are pushed; the patcher is not built yet.
 
 | Step | Contents | State |
 | --- | --- | --- |
-| 1 | reuse page for today's state | planned |
-| 2 | recipes and sync tool | planned |
+| 1 | reuse page for today's state | pushed |
+| 2 | recipes and sync tool | pushed |
 | 3 | `recipe` and `patch` packages, `tools/yowfirmware` | planned |
 | 4 | real-image test and CI comparison | planned |
 | 5 | `yow-patch` worker, secrets, Compose | planned |
@@ -115,7 +115,7 @@ Every write is `{offset, length, hex, beforeSha256}`. All images are under the b
 
 ## 1b. What of YOW we use, and what we do not
 
-Checked against YOW's whole tree at `ae2e533867b6`. "Today" is `main`; **new** marks what this plan changes. This inventory becomes the page in the next subsection.
+Checked against YOW's whole tree at `ae2e533867b6`. "Today" is `main`; **new** marks what this plan changes. This inventory became [the reuse page](25-yow-reuse.md), which is the checked and current list; where the two differ, that page is right.
 
 ### A. Copied byte for byte into the repository (ships in DexaFix)
 
@@ -125,7 +125,7 @@ Checked against YOW's whole tree at `ae2e533867b6`. "Today" is `main`; **new** m
 | `contracts/bridge/v1/command.schema.json`, `commands.json` | `pkg/yow/upstream/data/` | the bridge command contract |
 | `contracts/time/v1/vectors.json` | `pkg/yow/upstream/data/` | time-zone test vectors |
 | `contracts/withings/ws30-baseline.sanitized.json` | `pkg/withings/capturecheck/testdata/` | test fixture |
-| `bridge/src/yow_bridge/firmware/recipes/*.json` | **new:** `pkg/yow/upstream/data/` (today only the pin fields) | patching |
+| `bridge/src/yow_bridge/firmware/recipes/*.json` | `pkg/yow/upstream/data/` | patching |
 
 **What the recipes bring into our binary** (new): YOW's replacement bytes, which include its compiled injected code and its startup-face artwork. Per [`package_firmware.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py), Withings' unchanged bytes are never literals in a recipe: they are taken from the stock image the server downloaded.
 

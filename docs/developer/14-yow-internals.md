@@ -181,11 +181,11 @@ Three differences from YOW's check are deliberate and listed in `check_scale_api
 
 ## Updating from YOW {#yow-update}
 
-`pkg/yow/upstream` holds the pinned commit, the files copied unchanged (licence, time vectors, bridge command contract) and the map of Go symbols that translate YOW code, marked `// yow:mirror`.
+`pkg/yow/upstream` holds the pinned commit, the files copied unchanged (licence, time vectors, bridge command contract, firmware recipes) and the map of Go symbols that translate YOW code, marked `// yow:mirror`. [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md) lists everything that is copied, translated, read, run or not used.
 
 ```bash
 go run ./tools/yowsync -commit <40 hex digits> -dry-run
 go run ./tools/yowsync -commit <40 hex digits>
 ```
 
-Run it at the repository root. It downloads both archives from GitHub and runs nothing from them. It reports changed mirrored files and symbols, new or removed files, and firmware recipes that differ from the pins; replaces the copied files and `firmware-pins.json`; and moves the commit in `upstream.go`, `UPSTREAM.md` and the CI workflow. By hand: revisit the reported symbols, update the profiles, pins and model traits, update `THIRD_PARTY_NOTICES` if the licence changed, and run the tests and `tools/yowcheck`.
+Run it at the repository root. It downloads both archives from GitHub and runs nothing from them. It reports changed mirrored files and symbols, new or removed files, and firmware recipes that differ from the pins; replaces the copied files, the firmware recipes among them; and moves the commit in `upstream.go`, `UPSTREAM.md` and the CI workflow. By hand: revisit the reported symbols, update the profiles, pins and model traits, update `THIRD_PARTY_NOTICES` if the licence changed, and run the tests and `tools/yowcheck`.

@@ -689,10 +689,11 @@ metadata. These steps touch no scale and no firmware bytes.</p>
 <ul>
 <li><code>pkg/yow/profile/firmware.go</code> — the per-model pins: stock and patched version, size, SHA-256 and
 the stock CDN URL, each carrying a <code>// yow:mirror …#outputSha256</code> comment back to the YOW recipe it
-mirrors. The patch data itself (the replacement bytes) is deliberately <strong>not</strong> copied, as
-<code>pkg/yow/upstream/UPSTREAM.md</code> records.</li>
-<li><code>pkg/yow/profile/testdata/firmware-pins.json</code> — the fixture a test compares the pins against, so a
-drift from upstream fails CI rather than shipping silently.</li>
+mirrors.</li>
+<li><code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/</code> — YOW's recipes, copied byte for
+byte, patch data (the replacement bytes) included. Nothing applies them yet. A test compares the pins
+with them, so a drift from upstream fails CI rather than shipping silently. See
+<a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a>.</li>
 <li><code>pkg/withings/model</code> — the hand-written model traits (container family, transport, host limit)
 cross-checked against the embedded YOW model data.</li>
 </ul>
@@ -703,8 +704,8 @@ cross-checked against the embedded YOW model data.</li>
 anything, which mirrored files and data changed and a per-symbol diff of the translated functions.</li>
 <li>Run it again without <code>-dry-run</code> to update the embedded data files and bump the pinned commit in
 <code>pkg/yow/upstream/UPSTREAM.md</code>.</li>
-<li>If the firmware pins changed, reconcile <code>pkg/yow/profile/firmware.go</code> and
-<code>firmware-pins.json</code>; the pins test shows exactly which values moved.</li>
+<li>If the firmware pins changed, reconcile <code>pkg/yow/profile/firmware.go</code>; the pins test shows
+exactly which values moved.</li>
 <li>Revisit any Go function whose mirrored YOW source the per-symbol diff flagged.</li>
 <li>Land it as a single <code>chore(yow): sync with YourOwnWeigh &lt;short sha&gt;</code> commit touching only
 <code>pkg/yow/</code>, <code>pkg/withings/</code> and docs (design

@@ -2829,7 +2829,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>The mirror map test</strong> (<code>pkg/yow/upstream</code>). It walks both trees: the <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code> comments and <code>upstream/mirror.go</code> must agree, and every path must be in <code>upstream/UPSTREAM.md</code>'s file list. It also <strong>fails if a <code>yow:mirror</code> comment appears outside the two trees</strong>, so our own code is never labelled as YOW code. It checks that <code>THIRD_PARTY_NOTICES</code> holds YOW's licence and ships with the image and the release archives.</li>
 </ul>
 <h3 id="165-updating-from-yow">16.5 Updating from YOW</h3>
-<p>This is documented in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
+<p>This is documented in <code>pkg/yow/upstream/UPSTREAM.md</code>. What is used of YOW, and what is not, is in <a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a>.</p>
 <ol>
 <li><strong>Sync command.</strong> <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> (a dev tool in <code>tools/</code>, not in the binary; network access only when a developer runs it):
 <ul>
@@ -4046,7 +4046,7 @@ bridge ─wss──────────────┤                   │
 <p><code>windowQuota</code> counts in memory per instance. The new daily limits use <code>AddAuditEventCapped</code> instead.</p>
 <h3 id="247-firmware-store">24.7 Firmware store</h3>
 <p>See <a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a> and <a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a> for how YOW itself builds and validates the images this store holds and transfers.</p>
-<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.</p>
+<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes are copied byte for byte into <code>pkg/yow/upstream/data/</code>, patch data included; nothing applies it. A test keeps the pins equal to those copies (<a href="/docs/developer/yow-reuse">what DexaFix uses of YOW</a>). All pinned images are between 0.7 and 1.3 MB.</p>
 <p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>, <code>catalogue</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
 <ul>
 <li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>

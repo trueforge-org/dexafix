@@ -11,6 +11,9 @@ in [Upstream review of 2026-12-23](#upstream-review-of-2026-12-23).
 
 Only committed code on this branch counts.
 
+This page compares features. Which of YOW's code and files DexaFix uses is in
+[What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
+
 ## How to read the tables
 
 | Status | Meaning |

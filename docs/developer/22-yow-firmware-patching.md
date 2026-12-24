@@ -156,11 +156,11 @@ hashes are pinned there, in each model's `README.md`, in the recipes and in Dexa
 
 ## 7. What DexaFix copies, and what it does not
 
-DexaFix keeps only the **pins** — per model, the stock and patched version, size, SHA-256 and the
-stock URL — in `pkg/yow/profile/firmware.go`, with a test (`pkg/yow/profile/testdata/firmware-pins.json`)
-that keeps them equal to the upstream recipes. It does **not** copy the recipes' patch data (the
-literal replacement bytes), and `UPSTREAM.md` records that explicitly. DexaFix does not build or
-patch images: the firmware store transfers a patched image to and from the bridge and checks it
-against the pinned hash ([design section 24.7](12-yow-design.md#247-firmware-store)); the bridge is
-what patches. Whether DexaFix should ever patch server-side is left open by the
-[bridge-alternatives plan](16-bridge-alternatives-plan.md).
+DexaFix copies the seven recipes byte for byte into `pkg/yow/upstream/data/`, with the patch data
+(the literal replacement bytes), and keeps the **pins** (per model, the stock and patched version,
+size, SHA-256 and the stock URL) in `pkg/yow/profile/firmware.go`, with a test that keeps them equal to
+the recipes. Nothing applies the patch data yet. DexaFix does not build or patch images: the firmware
+store transfers a patched image to and from the bridge and checks it against the pinned hash
+([design section 24.7](12-yow-design.md#247-firmware-store)); the bridge is what patches. Server-side
+patching is [planned](24-yow-server-patching-plan.md). What else DexaFix uses of YOW is in
+[What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).

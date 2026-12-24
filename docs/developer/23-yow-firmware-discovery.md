@@ -719,10 +719,11 @@ metadata. These steps touch no scale and no firmware bytes.
 
 - `pkg/yow/profile/firmware.go` — the per-model pins: stock and patched version, size, SHA-256 and
   the stock CDN URL, each carrying a `// yow:mirror …#outputSha256` comment back to the YOW recipe it
-  mirrors. The patch data itself (the replacement bytes) is deliberately **not** copied, as
-  `pkg/yow/upstream/UPSTREAM.md` records.
-- `pkg/yow/profile/testdata/firmware-pins.json` — the fixture a test compares the pins against, so a
-  drift from upstream fails CI rather than shipping silently.
+  mirrors.
+- `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/` — YOW's recipes, copied byte for
+  byte, patch data (the replacement bytes) included. Nothing applies them yet. A test compares the pins
+  with them, so a drift from upstream fails CI rather than shipping silently. See
+  [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
 - `pkg/withings/model` — the hand-written model traits (container family, transport, host limit)
   cross-checked against the embedded YOW model data.
 
@@ -732,8 +733,8 @@ metadata. These steps touch no scale and no firmware bytes.
 >    anything, which mirrored files and data changed and a per-symbol diff of the translated functions.
 > 2. Run it again without `-dry-run` to update the embedded data files and bump the pinned commit in
 >    `pkg/yow/upstream/UPSTREAM.md`.
-> 3. If the firmware pins changed, reconcile `pkg/yow/profile/firmware.go` and
->    `firmware-pins.json`; the pins test shows exactly which values moved.
+> 3. If the firmware pins changed, reconcile `pkg/yow/profile/firmware.go`; the pins test shows
+>    exactly which values moved.
 > 4. Revisit any Go function whose mirrored YOW source the per-symbol diff flagged.
 > 5. Land it as a single `chore(yow): sync with YourOwnWeigh <short sha>` commit touching only
 >    `pkg/yow/`, `pkg/withings/` and docs (design

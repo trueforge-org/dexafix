@@ -1,6 +1,11 @@
 <h1 id="yow-scales">Scales that run YOW firmware</h1>
 <p><a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.</p>
 <p>This page covers running the server side, <a href="#yow-setup">setting up a scale</a>, <a href="#yow-households">households</a>, and the <strong>Scales</strong>, <strong>Households</strong> and <strong>Firmware</strong> pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. <strong>Not tried against a real scale yet:</strong> the scale protocol is tested with a simulator that follows YOW's code.</p>
+<h2 id="yow-from-yow">What comes from YOW</h2>
+<p>The patched firmware and the Python bridge are YOW's; you run the bridge on your own computer. The
+server is DexaFix's own code, parts of it translated from YOW's. DexaFix keeps copies of some YOW
+files, among them its firmware recipes, but does not patch firmware. The developer page
+<a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a> has the full list and the licence.</p>
 <h2 id="yow-models">Supported models</h2>
 <div class="scroll"><table>
 <thead>

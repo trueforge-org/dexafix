@@ -3,7 +3,7 @@
 Admin section. It is kept up to date on the branch <code>feat/yow-firmware-patch</code>, so that the work can be
 carried on from the repository alone.</p>
 <h2 id="yow-patching-status">Status</h2>
-<p>Planned, nothing built yet.</p>
+<p>Steps 1 and 2 are pushed; the patcher is not built yet.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -16,12 +16,12 @@ carried on from the repository alone.</p>
 <tr>
 <td>1</td>
 <td>reuse page for today's state</td>
-<td>planned</td>
+<td>pushed</td>
 </tr>
 <tr>
 <td>2</td>
 <td>recipes and sync tool</td>
-<td>planned</td>
+<td>pushed</td>
 </tr>
 <tr>
 <td>3</td>
@@ -291,7 +291,7 @@ own worker.</li>
 </table></div>
 <p>Every write is <code>{offset, length, hex, beforeSha256}</code>. All images are under the bridge's 2 MiB limit.</p>
 <h2 id="1b-what-of-yow-we-use-and-what-we-do-not">1b. What of YOW we use, and what we do not</h2>
-<p>Checked against YOW's whole tree at <code>ae2e533867b6</code>. &quot;Today&quot; is <code>main</code>; <strong>new</strong> marks what this plan changes. This inventory becomes the page in the next subsection.</p>
+<p>Checked against YOW's whole tree at <code>ae2e533867b6</code>. &quot;Today&quot; is <code>main</code>; <strong>new</strong> marks what this plan changes. This inventory became <a href="/docs/developer/yow-reuse">the reuse page</a>, which is the checked and current list; where the two differ, that page is right.</p>
 <h3 id="a-copied-byte-for-byte-into-the-repository-ships-in-dexafix">A. Copied byte for byte into the repository (ships in DexaFix)</h3>
 <div class="scroll"><table>
 <thead>
@@ -324,7 +324,7 @@ own worker.</li>
 </tr>
 <tr>
 <td><code>bridge/src/yow_bridge/firmware/recipes/*.json</code></td>
-<td><strong>new:</strong> <code>pkg/yow/upstream/data/</code> (today only the pin fields)</td>
+<td><code>pkg/yow/upstream/data/</code></td>
 <td>patching</td>
 </tr>
 </tbody>

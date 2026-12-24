@@ -1094,7 +1094,7 @@ The generic hooks (a route registrar on the backends, a provider registrar, a re
 
 ### 16.5 Updating from YOW
 
-This is documented in `pkg/yow/upstream/UPSTREAM.md`.
+This is documented in `pkg/yow/upstream/UPSTREAM.md`. What is used of YOW, and what is not, is in [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
 
 1. **Sync command.** `go run ./tools/yowsync -commit <sha>` (a dev tool in `tools/`, not in the binary; network access only when a developer runs it):
    - it downloads the pinned and the new commit's versions of every file in the mirror map and of the `upstream/data` files;
@@ -1558,7 +1558,7 @@ The household comes from the **bridge row**, never from the browser or the bridg
 
 See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to patch](23-yow-firmware-discovery.md) for how YOW itself builds and validates the images this store holds and transfers.
 
-**Pins.** `pkg/yow/profile/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.
+**Pins.** `pkg/yow/profile/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes are copied byte for byte into `pkg/yow/upstream/data/`, patch data included; nothing applies it. A test keeps the pins equal to those copies ([what DexaFix uses of YOW](25-yow-reuse.md)). All pinned images are between 0.7 and 1.3 MB.
 
 **Table `yow_firmware`:** `sha256` (pk), `model`, `version`, `kind` (`stock`, `patched`), `origin` (`recipe`, `bridge`, `lookup`, `url`, `catalogue`), `verified` (`pinned`, `sha1`, `none`), `size`, `source_url`, `stored_at`, `stored_by`, `data` (`BLOB`, `BYTEA`).
 

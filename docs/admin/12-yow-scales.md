@@ -4,6 +4,13 @@
 
 This page covers running the server side, [setting up a scale](#yow-setup), [households](#yow-households), and the **Scales**, **Households** and **Firmware** pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
 
+## What comes from YOW {#yow-from-yow}
+
+The patched firmware and the Python bridge are YOW's; you run the bridge on your own computer. The
+server is DexaFix's own code, parts of it translated from YOW's. DexaFix keeps copies of some YOW
+files, among them its firmware recipes, but does not patch firmware. The developer page
+[What DexaFix uses of YourOwnWeigh](../developer/25-yow-reuse.md) has the full list and the licence.
+
 ## Supported models {#yow-models}
 
 | Model | Connection | Firmware versions accepted at enrolment | Copy from Withings |
