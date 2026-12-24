@@ -1,9 +1,10 @@
 ---
-applyTo: "pkg/yow/**,pkg/withings/**,pkg/gateway/**,tools/yow*/**,cmd/serve_yow.go,cmd/yow_mount.go,pkg/app/yow_mount.go,pkg/backend/main/yow_*.go,pkg/backend/main/internal_yow.go,pkg/workers/builtin/yow_mount.go"
+applyTo: "pkg/yow/**,pkg/withings/**,pkg/gateway/**,bridge/**,tools/yow*/**,cmd/serve_yow.go,cmd/yow_mount.go,pkg/app/yow_mount.go,pkg/backend/main/yow_*.go,pkg/backend/main/internal_yow.go,pkg/workers/builtin/yow_mount.go"
 paths:
   - "pkg/yow/**"
   - "pkg/withings/**"
   - "pkg/gateway/**"
+  - "bridge/**"
   - "tools/yow*/**"
   - "cmd/serve_yow.go"
   - "cmd/yow_mount.go"
@@ -21,7 +22,8 @@ These rules add to [`AGENTS.md`](../../AGENTS.md). The design is [`12-yow-design
 ## Layout and boundaries
 
 - `pkg/yow/` is what is YOW's (bridge, firmware profiles, backup reader, copied files). `pkg/withings/` is the Withings scale protocol and what serves it. Runtime names keep "yow": the source, `serve yow`, `yow_*` tables, routes, settings.
-- **Each subpackage follows the rules of its process layer**: `gateway` and `api` like the frontend (no backend, store, database library or worker), `backend` like the backend, `capture`, `bridge/firmware`, `patchworker`, `bridge/agent` and `bridge/client` (the bridge program, which also serves `tools/yowbridge`) like workers, `store` like the store; `model`, `proto`, `profile`, `upstream`, `bridge/proto`, `bridge/record`, `recipe` and `patch` are pure.
+- **Each subpackage follows the rules of its process layer**: `gateway` and `api` like the frontend (no backend, store, database library or worker), `backend` like the backend, `capture`, `bridge/firmware`, `patchworker`, `bridge/agent` and `bridge/client` (the bridge program, which also serves `tools/yowbridge`) like workers, `store` like the store; `model`, `proto`, `profile`, `upstream`, `bridge/proto`, `bridge/record`, `bridge/scale`, `bridge/ble`, `recipe` and `patch` are pure.
+- **The bridge program** is the module `bridge/` (not part of the root module, so the boundary test does not see it). What translates YOW stays under `pkg/yow` (the order of the Bluetooth steps is `pkg/yow/bridge/ble`, over the interfaces `Radio` and `Bus`); `bridge/` holds only our own code and the calls of each system's libraries. Its `Changed` callback must neither block nor call back: it can run with the agent's locks held.
 - `pkg/yow` never imports `pkg/withings` (only the bridge simulator uses the scale simulator); `pkg/withings` takes only `yow/bridge/record` from the bridge. `coder/websocket` stays in `pkg/yow/bridge/` and the bridge simulator. `pkg/gateway` imports neither tree.
 - **Mount files** are the only places outside the trees (besides `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware` and `tools/yowbridge`) that import them: `cmd/serve_yow.go`, `cmd/yow_mount.go`, `pkg/app/yow_mount.go`, `pkg/backend/main/yow_*.go` and `internal_yow.go`, `pkg/workers/builtin/yow_mount.go`. `pkg/frontend`, `pkg/backend/body` and `pkg/store` import neither tree.
 - What any device could use (households, shared devices, profiles, moving readings, the relay, pages, the gateway skeleton) is ordinary DexaFix code outside the trees, named for what it does.
