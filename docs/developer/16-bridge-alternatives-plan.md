@@ -213,7 +213,10 @@ changes to the panel. The secret handling, broker rules and audit can mostly be 
 
 ## Server-side Go patcher
 
-This is useful with every option, including A.
+This is useful with every option, including A. See [How YOW patches firmware](22-yow-firmware-patching.md)
+for the recipe format, the container checks and the maintainer-build pipeline in full, and
+[Finding what to patch](23-yow-firmware-discovery.md) for how YOW located what to patch and
+confirmed no signature blocks it.
 
 ### What a recipe is
 

@@ -53,6 +53,11 @@ shipped and already running on an enrolled scale.
 
 ## 2. What would have to be true for it to work afterwards
 
+See [Finding what to patch](23-yow-firmware-discovery.md#6-emulation-before-hardware) for the full
+emulation methodology and results behind the no-signature finding below, and
+[How YOW patches firmware](22-yow-firmware-patching.md#4-why-no-signature-blocks-a-patch) for how
+this shapes every container's patch.
+
 Assume a future firmware build, flashed once by hand as above, that does **not** discard `syp.blc`
 and `syp.sha1` the way today's build does, and instead starts the scale's own stock downloader
 whenever our session reply offers something newer than the scale reports. Three more things decide
