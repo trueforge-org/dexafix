@@ -110,6 +110,7 @@ type Agent struct {
 	mu       sync.Mutex
 	sequence int64
 	queue    [][]byte
+	taken    int // events taken with Next and not yet reported Sent
 	ready    chan struct{}
 
 	backend    scale.Backend
@@ -249,6 +250,7 @@ func (a *Agent) Next(ctx context.Context) ([]byte, error) {
 		if len(a.queue) > 0 {
 			event := a.queue[0]
 			a.queue = a.queue[1:]
+			a.taken++
 			a.mu.Unlock()
 			return event, nil
 		}
@@ -261,11 +263,25 @@ func (a *Agent) Next(ctx context.Context) ([]byte, error) {
 	}
 }
 
+// Sent reports that an event taken with Next went out.
+func (a *Agent) Sent() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.taken--
+}
+
+// Unsent is how many events wait to be taken or to be reported Sent.
+func (a *Agent) Unsent() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.queue) + a.taken
+}
+
 // Drain drops the events that wait, as before the snapshot of a new connection.
 func (a *Agent) Drain() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.queue = nil
+	a.queue, a.taken = nil, 0
 }
 
 // Snapshot describes the bridge and its scale.

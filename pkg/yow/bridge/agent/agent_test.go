@@ -675,6 +675,18 @@ func TestOldCommandsAndEventsAreForgotten(t *testing.T) {
 		t.Fatal(history, queued)
 	}
 	r.a.Drain()
+	if r.a.Unsent() != 0 {
+		t.Fatal(r.a.Unsent())
+	}
+	r.accept(r.command("bridge.describe", nil))
+	r.next()
+	if r.a.Unsent() != 1 {
+		t.Fatal(r.a.Unsent())
+	}
+	r.a.Sent()
+	if r.a.Unsent() != 0 {
+		t.Fatal(r.a.Unsent())
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := r.a.Next(ctx); !errors.Is(err, context.Canceled) {

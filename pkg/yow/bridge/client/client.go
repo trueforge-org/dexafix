@@ -27,13 +27,14 @@ type Timings struct {
 	Backoff    time.Duration // the first wait before connecting again; it doubles
 	MaxBackoff time.Duration
 	Healthy    time.Duration // a socket that lasted this long starts the waits anew
+	Flush      time.Duration // for the last events to go out before stopping after a transfer
 }
 
 // DefaultTimings returns YOW's timings.
 func DefaultTimings() Timings {
 	return Timings{Open: 20 * time.Second, Heartbeat: bridgeproto.PingInterval, Silence: 35 * time.Second,
 		Ping: 20 * time.Second, PingWait: 20 * time.Second, Backoff: time.Second, MaxBackoff: 30 * time.Second,
-		Healthy: 30 * time.Second}
+		Healthy: 30 * time.Second, Flush: time.Second}
 }
 
 // The reasons the bridge gives up: no reconnect can help.
@@ -161,8 +162,12 @@ func (c *Client) Run(ctx context.Context) error {
 		case <-serving.Done():
 			return
 		case <-ctx.Done():
-			// Like a signal, but the end of ctx is not forgotten: stop once the transfer is over.
-			c.agent.WaitFlash()
+			// Like a signal, but the end of ctx is not forgotten: stop once the transfer is over,
+			// and give the server the chance to hear how it ended.
+			if c.agent.Flashing() {
+				c.agent.WaitFlash()
+				c.flush()
+			}
 		case <-c.stop:
 		}
 		cancel()
@@ -177,6 +182,13 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 	c.agent.Close()
 	return err
+}
+
+// flush waits until the events that wait went out, for at most the flush time.
+func (c *Client) flush() {
+	for deadline := time.Now().Add(c.timings.Flush); c.agent.Unsent() > 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // network connects, serves and connects again until ctx ends or the server gives up on us.
@@ -279,9 +291,8 @@ func (c *Client) serve(ctx context.Context, ws *websocket.Conn) error {
 	// Drop what is stale before the snapshot is taken: dropping after could lose an outcome.
 	c.agent.Drain()
 	snapshot, _ := json.Marshal(c.agent.Snapshot()) // strings, numbers and raw JSON
-	if err := send(bridgeproto.BridgeMessage(bridgeproto.KindHello, nil, map[string]any{"snapshot": json.RawMessage(snapshot)})); err != nil {
-		return err
-	}
+	// A write that fails ends the socket, which the reader below reports.
+	_ = send(bridgeproto.BridgeMessage(bridgeproto.KindHello, nil, map[string]any{"snapshot": json.RawMessage(snapshot)}))
 	var last struct {
 		sync.Mutex
 		received time.Time
@@ -294,6 +305,7 @@ func (c *Client) serve(ctx context.Context, ws *websocket.Conn) error {
 			if err != nil || send(event) != nil {
 				return // a failed write ends the socket, which the reader sees
 			}
+			c.agent.Sent()
 		}
 	})
 	// The WebSocket's own pings can be answered by a proxy; the contract's show that the broker
