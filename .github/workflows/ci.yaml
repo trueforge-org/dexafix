@@ -196,7 +196,9 @@ jobs:
         run: govulncheck ./...
 
   # The bridge program is a module of its own (bridge/), built and tested on each system it is for:
-  # its window and Bluetooth code only compile there (macOS needs cgo and Apple's SDK).
+  # its window and Bluetooth code only compile there (macOS needs cgo and Apple's SDK). macOS runs on
+  # the Intel runner: jobs for the arm64 ones (macos-latest) waited for capacity until GitHub gave
+  # them up. Its arm64 build is compiled there too.
   bridge:
     name: Bridge (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -207,7 +209,7 @@ jobs:
           - {os: ubuntu-latest, cgo: "1", race: "-race"}
           # Windows is built without cgo, which the race detector would need.
           - {os: windows-latest, cgo: "0", race: ""}
-          - {os: macos-latest, cgo: "1", race: "-race"}
+          - {os: macos-15-intel, cgo: "1", race: "-race"}
     defaults:
       run:
         shell: bash
@@ -233,7 +235,7 @@ jobs:
         run: go build -trimpath ./...
       - name: go build (the other architecture)
         if: runner.os != 'Linux'
-        run: GOARCH=${{ runner.os == 'Windows' && 'arm64' || 'amd64' }} go build -trimpath ./...
+        run: GOARCH=arm64 go build -trimpath ./...
       - name: go test
         # The matrix's flag is empty on Windows.
         run: go test ${{ matrix.race }} -count=1 ./...
