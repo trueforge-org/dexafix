@@ -482,19 +482,30 @@ func TestAPatchResultIsCheckedBeforeItIsStored(t *testing.T) {
 		job models.Job
 		res bridgeapi.PatchResult
 	}{
-		"no payload":     {models.Job{}, image},
-		"no mode":        {patchPayloadJob(t, patchJob{Mode: "magic"}), image},
-		"other bytes":    {build, bridgeapi.PatchResult{Image: changed}},
-		"nothing":        {build, bridgeapi.PatchResult{}},
-		"unknown model":  {patchPayloadJob(t, patchJob{Mode: "patch", Model: "WBS05"}), image},
-		"no report":      {check, image},
-		"other image":    {check, report(func(x *bridgeapi.PatchReport) { x.SHA256 = hashOf(nil) })},
-		"other model":    {check, report(func(x *bridgeapi.PatchReport) { x.Model = "WBS06" })},
-		"other class":    {check, report(func(x *bridgeapi.PatchReport) { x.Classification = "fine" })},
-		"too long words": {check, report(func(x *bridgeapi.PatchReport) { x.ReleaseStatus = strings.Repeat("x", maxReleaseStatus+1) })},
+		"no payload":      {models.Job{}, image},
+		"no mode":         {patchPayloadJob(t, patchJob{Mode: "magic"}), image},
+		"other bytes":     {build, bridgeapi.PatchResult{Image: changed}},
+		"nothing":         {build, bridgeapi.PatchResult{}},
+		"unknown model":   {patchPayloadJob(t, patchJob{Mode: "patch", Model: "WBS05"}), image},
+		"no report":       {check, image},
+		"other image":     {check, report(func(x *bridgeapi.PatchReport) { x.SHA256 = hashOf(nil) })},
+		"other model":     {check, report(func(x *bridgeapi.PatchReport) { x.Model = "WBS06" })},
+		"other class":     {check, report(func(x *bridgeapi.PatchReport) { x.Classification = "fine" })},
+		"claimed release": {check, report(func(x *bridgeapi.PatchReport) { x.Classification = bridgeapi.PatchKnownRelease })},
 	} {
 		if _, err := apply(c.job, c.res); !errors.Is(err, errBadResult) {
 			t.Error(name, err)
+		}
+	}
+	// The release status kept is the recipe's, whatever the worker says.
+	release := patchPayloadJob(t, patchJob{Mode: "inspect", Model: "WBS13", SHA256: hashOf(wbs13.Release)})
+	for class, want := range map[string]string{bridgeapi.PatchKnownRelease: wbs13.Recipe.Status(), bridgeapi.PatchCustom: ""} {
+		out, err := apply(release, report(func(x *bridgeapi.PatchReport) {
+			x.SHA256, x.Classification, x.ReleaseStatus = hashOf(wbs13.Release), class, "made up"
+		}))
+		var got bridgeapi.PatchReport
+		if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.ReleaseStatus != want {
+			t.Fatal(class, out, err)
 		}
 	}
 	if _, err := applyYowPatch(ctx, r.b, build, json.RawMessage(`[`)); !errors.Is(err, errBadResult) {

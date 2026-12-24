@@ -45,8 +45,6 @@ const (
 	maxAutoPatchesPerDay = 4
 	// patchJobsRead are the latest jobs that are searched for the checks of the stored images.
 	patchJobsRead = 200
-	// maxReleaseStatus bounds the status a report names.
-	maxReleaseStatus = 32
 
 	patchOne = "one"
 	patchAll = "all"
@@ -146,9 +144,18 @@ func applyYowPatch(ctx context.Context, s *Backend, j models.Job, result json.Ra
 	switch p.Mode {
 	case bridgeapi.PatchInspect:
 		r := got.Report
-		if r == nil || r.SHA256 != p.SHA256 || r.Model != p.Model || len(r.ReleaseStatus) > maxReleaseStatus ||
+		if r == nil || r.SHA256 != p.SHA256 || r.Model != p.Model ||
 			!slices.Contains([]string{bridgeapi.PatchKnownRelease, bridgeapi.PatchKnownStock, bridgeapi.PatchCustom}, r.Classification) {
 			return "", errBadResult
+		}
+		// The recipe, not the worker, says which image is YOW's release and how far it was tried.
+		r.ReleaseStatus = ""
+		if r.Classification == bridgeapi.PatchKnownRelease {
+			base, err := yowRecipes().Recipe(p.Model)
+			if err != nil || p.SHA256 != base.OutputSHA256 {
+				return "", errBadResult
+			}
+			r.ReleaseStatus = base.Status()
 		}
 		out, _ := json.Marshal(r) // strings and numbers
 		return string(out), nil
