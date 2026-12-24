@@ -274,6 +274,10 @@
     var percent = share === null ? "" : ", " + Math.round(share * 100) + "%";
     if (p.stage === "Sending the stored image to the bridge") {
       say("The server is sending its stored copy of the image to the bridge" + percent + ".");
+    } else if (p.stage === "Waiting for the server to download the stock firmware") {
+      say("The server is downloading the stock firmware. This can take a few minutes.");
+    } else if (p.stage === "Waiting for the server to patch the firmware") {
+      say("The server is patching the firmware. This can take a few minutes.");
     } else if (p.stage === "Saving a copy") {
       say("The image is made. The server is saving a copy of it" + percent + ".");
     } else if (p.stage) {
@@ -412,13 +416,21 @@
   submit("invite-form", function () {
     var current = take("invite-password");
     action("Making an invitation.", async function () {
-      var invitation = await request("invitations", { household_id: household, current: current });
+      var invitation = await request("invitations", { household_id: household, current: current, kind: $("bridge-kind").value });
       current = "";
       $("invitation-text").value = JSON.stringify(invitation);
       $("invitation").hidden = false;
       return "Paste the invitation into the bridge.";
     });
   });
+  // Each bridge program is downloaded from its own place.
+  function showKind() {
+    var own = $("bridge-kind").value === "dexafix";
+    $("help-dexafix").hidden = !own;
+    $("help-yow").hidden = own;
+  }
+  $("bridge-kind").addEventListener("change", showKind);
+  showKind();
   // An administrator's wizard is about one household at a time: choosing another opens its own.
   if (admin) {
     $("invite-household").addEventListener("change", function () {

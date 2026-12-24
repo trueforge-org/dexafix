@@ -526,6 +526,9 @@ def run(args, stack):
     admin = Person()
     admin.signup("admin")
     admin.form("/admin/yow", yow_enabled="1", yow_host="127.0.0.1", yow_public_origin=YOW)
+    # The firmware store is on by default; YOW's bridge makes the firmware itself until the store is
+    # turned on below.
+    admin.form("/admin/firmware/settings", days="90")
     owner, household = make_household(admin, "owner", "Home")
 
     # Started now, so that its first pull of the settings has them.

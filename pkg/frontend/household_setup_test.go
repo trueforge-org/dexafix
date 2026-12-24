@@ -33,7 +33,7 @@ func TestAnOwnersWizardTakesTheServerFromTheOriginAndOffersNothingTheyMayNotDo(t
 	contains(t, res.body, `data-admin="false"`, `data-household="7"`, `data-enabled="true"`, `data-verify="/u/1/households/7/verify?back=setup"`,
 		`id="server-host" value="yow.example.com" autocomplete="off" spellcheck="false" required readonly`,
 		`<select id="server-transport" disabled>`, `value="https" selected`, "speak only plain HTTP",
-		`href="/u/1/households/7">&larr; Home`, "device-setup.js", "Only an administrator can install it.", "/docs/user/yow-scales#yow-owner-setup")
+		`href="/u/1/households/7">&larr; Home`, "device-setup.js", "Only an administrator can install it.", "Download the DexaFix bridge", "github.com/trueforge-org/dexafix/releases", "How to install the bridge", "/docs/user/yow-scales#yow-owner-setup")
 	for _, absent := range []string{`id="image"`, `id="upload-form"`, `id="invite-household"`, "Scales page"} {
 		if strings.Contains(res.body, absent) {
 			t.Errorf("an owner sees %q", absent)
