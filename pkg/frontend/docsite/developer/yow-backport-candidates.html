@@ -9,7 +9,7 @@
 <li><strong>Licence.</strong> DexaFix is AGPL-3.0 and YOW is MIT. Code offered to YOW must be offered under MIT, so agree that with its authors first.</li>
 <li><strong>Process.</strong> YOW's <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a> asks for an issue before anything beyond a small fix. It accepts AI-written code that the author has checked and understands.</li>
 <li><strong>Already open upstream.</strong> Look at the <a href="/docs/developer/yow-feature-parity#upstream-review-of-2026-12-23">upstream review</a> and at YOW's issues and pull requests, so that nothing is proposed twice.</li>
-<li><strong>Security.</strong> There are points about the scale login to <strong>report privately</strong> to YOW's maintainer. They are not described here. Do not put them in a public issue.</li>
+<li><strong>Security.</strong> Tell YOW's maintainer about the <a href="#security-notes-on-the-scale-login">two points on the scale login</a> privately, not in a public issue.</li>
 </ul>
 <h2 id="ranked-candidates">Ranked candidates</h2>
 <div class="scroll"><table>
@@ -126,6 +126,12 @@
 <li><strong>Why:</strong> a wrong certificate fails without a trace on the server.</li>
 <li><strong>Port:</strong> it can be run against any host, but has not been run against a YOW deployment. It expects a P-256 key, which is stricter than YOW's text (RSA-2048 also fits). Suggest it as an idea, or add an <code>openssl</code> recipe to their page.</li>
 </ul>
+<h2 id="security-notes-on-the-scale-login">Security notes on the scale login</h2>
+<p>Both are in <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/scale_api.ts"><code>scale_api.ts</code></a>, found by reading it. Neither has been tested.</p>
+<ol>
+<li><strong>Login codes can run out.</strong> The server keeps at most 1024 live codes, 32 for each address, and refuses new ones when full. A few dozen addresses can stop every scale from logging in. Behind a proxy without <code>YOW_TRUST_PROXY</code>, all clients share one address, so one client may be enough. A fix is to drop the oldest code of the busiest address when full. DexaFix does that, but keeps the limit of 32 for each address, so behind a proxy it needs the trusted-proxy settings too. It also does not stop an attacker with very many addresses.</li>
+<li><strong>Response time may show which scales are enrolled.</strong> A known MAC address costs more work to refuse than an unknown one. The severity is low. A fix is to do the same work for both. DexaFix does the same hashing against a dummy secret, but we do not claim that the whole response takes the same time.</li>
+</ol>
 <h2 id="smaller-ideas">Smaller ideas</h2>
 <ul>
 <li><strong>Names for the WBS13 impedance values.</strong> We name types 177, 178, 189 (impedance), 201 to 203 (phase) and 207 (status) in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/model/metrics.go"><code>metrics.go</code></a>. We found no names for them in YOW's server code. Our names are not confirmed by Withings, so offer them as labels to check.</li>

@@ -11,7 +11,7 @@ Checked on 2026-12-24 against YOW at [`ae2e533`](https://github.com/tomanthony/Y
 - **Licence.** DexaFix is AGPL-3.0 and YOW is MIT. Code offered to YOW must be offered under MIT, so agree that with its authors first.
 - **Process.** YOW's [`CONTRIBUTING.md`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md) asks for an issue before anything beyond a small fix. It accepts AI-written code that the author has checked and understands.
 - **Already open upstream.** Look at the [upstream review](17-yow-feature-parity.md#upstream-review-of-2026-12-23) and at YOW's issues and pull requests, so that nothing is proposed twice.
-- **Security.** There are points about the scale login to **report privately** to YOW's maintainer. They are not described here. Do not put them in a public issue.
+- **Security.** Tell YOW's maintainer about the [two points on the scale login](#security-notes-on-the-scale-login) privately, not in a public issue.
 
 ## Ranked candidates
 
@@ -76,6 +76,13 @@ Checked on 2026-12-24 against YOW at [`ae2e533`](https://github.com/tomanthony/Y
 - **Ours:** `dexafix tls-check <host>` ([`check.go`](../../pkg/shared/tlsutil/check.go)) connects and reports the key type, chain length and record size.
 - **Why:** a wrong certificate fails without a trace on the server.
 - **Port:** it can be run against any host, but has not been run against a YOW deployment. It expects a P-256 key, which is stricter than YOW's text (RSA-2048 also fits). Suggest it as an idea, or add an `openssl` recipe to their page.
+
+## Security notes on the scale login
+
+Both are in [`scale_api.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/scale_api.ts), found by reading it. Neither has been tested.
+
+1. **Login codes can run out.** The server keeps at most 1024 live codes, 32 for each address, and refuses new ones when full. A few dozen addresses can stop every scale from logging in. Behind a proxy without `YOW_TRUST_PROXY`, all clients share one address, so one client may be enough. A fix is to drop the oldest code of the busiest address when full. DexaFix does that, but keeps the limit of 32 for each address, so behind a proxy it needs the trusted-proxy settings too. It also does not stop an attacker with very many addresses.
+2. **Response time may show which scales are enrolled.** A known MAC address costs more work to refuse than an unknown one. The severity is low. A fix is to do the same work for both. DexaFix does the same hashing against a dummy secret, but we do not claim that the whole response takes the same time.
 
 ## Smaller ideas
 
