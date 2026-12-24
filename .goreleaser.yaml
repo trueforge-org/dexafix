@@ -38,6 +38,10 @@ archives:
 
 checksum:
   name_template: "checksums.txt"
+  # The desktop bridge, built by release.yaml's bridge jobs (bridge/packaging). Without them the
+  # folder is empty or missing and nothing is added.
+  extra_files:
+    - glob: ./bridge-dist/dexafix-bridge_*
 
 sboms:
   - artifacts: archive
@@ -55,6 +59,8 @@ signs:
 
 release:
   prerelease: auto
+  extra_files:
+    - glob: ./bridge-dist/dexafix-bridge_*
 
 changelog:
   sort: asc

@@ -302,7 +302,8 @@ func TestRepoRootFindsGoMod(t *testing.T) {
 	}
 }
 
-// The binary holds translated YOW code, so its notice ships with the image and the release archives.
+// The binaries hold translated YOW code, so its notice ships with the image and the release archives,
+// those of the bridge program included.
 func TestTheNoticeShipsWithTheBinary(t *testing.T) {
 	root := repoRoot(t)
 	for file, want := range map[string]string{
@@ -310,6 +311,8 @@ func TestTheNoticeShipsWithTheBinary(t *testing.T) {
 		"Dockerfile.ci":       "\nCOPY THIRD_PARTY_NOTICES /THIRD_PARTY_NOTICES\n",
 		".dockerignore":       "\n!THIRD_PARTY_NOTICES\n",
 		".goreleaser.yaml":    "\n      - THIRD_PARTY_NOTICES\n",
+
+		"bridge/packaging/package.sh": `cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES" "$1/"`,
 	} {
 		b, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {

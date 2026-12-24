@@ -22,3 +22,6 @@ dexafix-userdata.json
 # the bridge program built inside its module
 /bridge/bridge
 /bridge/dexafix-bridge*
+
+# the bridge archives release.yaml hands to GoReleaser (and what bridge/packaging makes by hand)
+/bridge-dist/
