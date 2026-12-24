@@ -4120,7 +4120,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li>In both cases, when the patched image is missing and the pinned stock image is stored, the build of it is queued too (below), at most once an hour and 4 times a day for each model. This set-up does not wait: it goes to the bridge, and a later one gets the server's copy.</li>
 <li>A patched image therefore comes from the <code>yow-patch</code> worker or from a bridge.</li>
-<li>The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (<code>srv-…</code>), which never reaches a panel or the relay.</li>
+<li>The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (<code>srv-…</code>), which never reaches a panel or the relay. A page that is reloaded meanwhile finds the transfer as the <code>activeOperation</code> of the snapshot, can cancel it, and gets its progress and its result: these go to every panel of the bridge's holder, not only to the one that asked.</li>
 <li>An image whose hash is not pinned is flashed as before, but not stored.</li>
 <li>With the store off, everything works as today.</li>
 </ul>

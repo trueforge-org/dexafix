@@ -1587,7 +1587,7 @@ See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to
 
 - In both cases, when the patched image is missing and the pinned stock image is stored, the build of it is queued too (below), at most once an hour and 4 times a day for each model. This set-up does not wait: it goes to the bridge, and a later one gets the server's copy.
 - A patched image therefore comes from the `yow-patch` worker or from a bridge.
-- The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (`srv-…`), which never reaches a panel or the relay.
+- The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (`srv-…`), which never reaches a panel or the relay. A page that is reloaded meanwhile finds the transfer as the `activeOperation` of the snapshot, can cancel it, and gets its progress and its result: these go to every panel of the bridge's holder, not only to the one that asked.
 - An image whose hash is not pinned is flashed as before, but not stored.
 - With the store off, everything works as today.
 

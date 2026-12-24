@@ -75,6 +75,10 @@ func TestTheWaitingUpgradesOfTheDexaFixBridgeAreBounded(t *testing.T) {
 	hold := make(chan struct{})
 	s := &Frontend{}
 	s.apiHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The api lifts the deadlines of a socket through the writer it is given.
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Error(err)
+		}
 		if r.URL.Query().Has("open") {
 			if _, _, err := w.(http.Hijacker).Hijack(); err == nil {
 				t.Error("a recorder cannot be taken over")
