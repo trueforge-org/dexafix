@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -400,7 +401,8 @@ def pair(args, stack, owner, household, name, stock, program=yow_simulated, env=
     bridge = stack.start(name, command, env={"HOME": str(stack.state), **extra, **(env or {})})
     bridge.stdin.write((json.dumps(invitation) + "\n").encode())
     bridge.stdin.close()
-    wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped"))
+    wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped: "
+                                                                                          + (stack.state / f"{name}.log").read_text()[-500:]))
     return bridge
 
 
@@ -691,6 +693,14 @@ def fault_walks(args, stack, admin):
                                     *make_household(admin, f"walker-{name}", f"Walks of {name}"))
 
     def run(key):
+        try:
+            return walk_all(key)
+        except BaseException:
+            # The others run to their end first: say now which one stopped.
+            print(f"--- {key[0]}, {key[1]}: stopped\n{traceback.format_exc()}", flush=True)
+            raise
+
+    def walk_all(key):
         (kind, model), out = key, {}
         with rigs[key] as rig:
             for number, (fault, flags) in enumerate(FAULTS.items()):
