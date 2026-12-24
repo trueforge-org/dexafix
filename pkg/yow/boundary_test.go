@@ -228,6 +228,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/upstream": nil, "yow/profile": nil, "yow/bridge/record": nil,
 		"yow/bridge/proto": yow,
 		"yow/bridge/scale": {"yow/profile"},
+		// The order of the Bluetooth steps; the libraries of each system are in bridge/.
+		"yow/bridge/ble": {"yow/bridge/scale"},
 		// The test transport is the only one of the scale core's users that is pure.
 		"yow/bridge/scale/tcpscale": {"yow/bridge/scale"},
 		"yow/recipe":                {"yow/upstream", "yow/profile"},

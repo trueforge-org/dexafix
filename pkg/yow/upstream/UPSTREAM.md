@@ -58,7 +58,9 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
   `../bridge/scale/`)
 - `bridge/src/yow_bridge/transports/__init__.py` (the transport interface, in `../bridge/scale/`)
 - `bridge/src/yow_bridge/transports/ble.py` (the service pairs, the scan filter and the write size,
-  in `../bridge/scale/`)
+  in `../bridge/scale/`; finding, connecting and subscribing, in `../bridge/ble/`)
+- `bridge/src/yow_bridge/transports/bluez.py` (choosing LE, pairing, the agent and the MTU, in
+  `../bridge/ble/`)
 - `bridge/src/yow_bridge/firmware/__init__.py` (`inspect*`, `apply`, `STOCK_PROFILES` and `BLOCKED`,
   in `../patch/`; `atomic_write`, in `../bridge/agent/`; `generate`, its download and cache code and `RELEASES` are not translated)
 - `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)

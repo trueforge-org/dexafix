@@ -25,6 +25,7 @@ var Files = []string{
 	"bridge/src/yow_bridge/models/session.py",
 	"bridge/src/yow_bridge/transports/__init__.py",
 	"bridge/src/yow_bridge/transports/ble.py",
+	"bridge/src/yow_bridge/transports/bluez.py",
 	"contracts/bridge/v1/command.schema.json",
 	"contracts/bridge/v1/commands.json",
 	"contracts/time/v1/vectors.json",
@@ -116,6 +117,22 @@ var Mirror = map[string]string{
 	"scale.wppServices":           "bridge/src/yow_bridge/transports/ble.py#WPP_SERVICES",
 	"scale.ScaleCandidate":        "bridge/src/yow_bridge/transports/ble.py#scale_candidate",
 	"scale.MaxWriteForMTU":        "bridge/src/yow_bridge/transports/ble.py#Backend.connect",
+
+	// pkg/yow/bridge/ble (bridgeble)
+	"bridgeble.Central.Scan": "bridge/src/yow_bridge/transports/ble.py#Backend.scan",
+	"bridgeble.Central.Connect": "bridge/src/yow_bridge/transports/ble.py#Backend.connect",
+	"bridgeble.Central.findWPP": "bridge/src/yow_bridge/transports/ble.py#find_wpp",
+	"bridgeble.Central.open": "bridge/src/yow_bridge/transports/ble.py#Backend.connect",
+	"bridgeble.BlueZ.Scan": "bridge/src/yow_bridge/transports/ble.py#Backend.scan",
+	"bridgeble.BlueZ.Connect": "bridge/src/yow_bridge/transports/ble.py#Backend.connect",
+	"bridgeble.findCharacteristic": "bridge/src/yow_bridge/transports/ble.py#find_wpp",
+	"bridgeble.PairingPolicy": "bridge/src/yow_bridge/transports/bluez.py#PairingAgent",
+	"bridgeble.adapter": "bridge/src/yow_bridge/transports/bluez.py#BlueZ.adapter",
+	"bridgeble.BlueZ.call": "bridge/src/yow_bridge/transports/bluez.py#BlueZ.call",
+	"bridgeble.BlueZ.prepare": "bridge/src/yow_bridge/transports/bluez.py#BlueZ.prepare_ble",
+	"bridgeble.BlueZ.pair": "bridge/src/yow_bridge/transports/bluez.py#BlueZ.pair",
+	"bridgeble.BlueZ.agent": "bridge/src/yow_bridge/transports/bluez.py#BlueZ.agent",
+	"bridgeble.BlueZ.notifyMTU": "bridge/src/yow_bridge/transports/bluez.py#BlueZ.notify_mtu",
 
 	// pkg/yow/patch (patch)
 	"patch.Checker.Inspect":       "bridge/src/yow_bridge/firmware/__init__.py#inspect",
