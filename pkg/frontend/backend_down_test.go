@@ -149,3 +149,14 @@ func TestTheStatusPageAnswersWhenTheBackendCannotSayWhoIsSignedIn(t *testing.T) 
 		t.Errorf("another page: %d", res.code)
 	}
 }
+
+// A new token is shown once, on the Security page. When that page cannot be fetched after the token
+// was made, the answer says so.
+func TestANewTokenWhenTheSecurityPageCannotBeFetched(t *testing.T) {
+	fs := newFaultStack(t)
+	fs.fail(serverError, "GET", "/users/1/pages/settings")
+	res := fs.post("/u/1/tokens", v("name", "script", "current", testPassword))
+	if res.code != http.StatusServiceUnavailable || strings.Contains(res.body, "Token created.") {
+		t.Errorf("%d %s", res.code, res.body)
+	}
+}
