@@ -1,5 +1,5 @@
 <h1 id="what-could-go-back-to-yourownweigh">What could go back to YourOwnWeigh</h1>
-<p>Which things DexaFix does that are worth offering to <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW). For DexaFix maintainers who decide what to propose. Nothing has been sent upstream yet.</p>
+<p>Which things DexaFix does that are worth offering to <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW). For DexaFix maintainers who decide what to propose. Sent upstream on 2026-12-24, both awaiting review: <a href="https://github.com/yourownweigh/YourOwnWeigh/pull/104">#104</a> (candidate 1) and <a href="https://github.com/yourownweigh/YourOwnWeigh/pull/105">#105</a> (login codes running out). YOW has since moved to <code>yourownweigh/YourOwnWeigh</code>.</p>
 <p>Checked on 2026-12-24 against YOW at <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78"><code>ae2e533</code></a>, by reading its code. All links to YOW point at that commit.</p>
 <blockquote>
 <p><strong>Nothing here has been tried on a real scale or with Bluetooth hardware.</strong> Where a candidate depends on how a scale reacts, we do not know how it reacts.</p>
@@ -9,7 +9,7 @@
 <li><strong>Licence.</strong> DexaFix is AGPL-3.0 and YOW is MIT. Code offered to YOW must be offered under MIT, so agree that with its authors first.</li>
 <li><strong>Process.</strong> YOW's <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a> asks for an issue before anything beyond a small fix. It accepts AI-written code that the author has checked and understands.</li>
 <li><strong>Already open upstream.</strong> Look at the <a href="/docs/developer/yow-feature-parity#upstream-review-of-2026-12-23">upstream review</a> and at YOW's issues and pull requests, so that nothing is proposed twice.</li>
-<li><strong>Security.</strong> Tell YOW's maintainer about the <a href="#security-notes-on-the-scale-login">two points on the scale login</a> privately, not in a public issue.</li>
+<li><strong>Security.</strong> YOW has private vulnerability reporting on GitHub. Use it for the second of the <a href="#security-notes-on-the-scale-login">two points on the scale login</a>. The first is public in #105.</li>
 </ul>
 <h2 id="ranked-candidates">Ranked candidates</h2>
 <div class="scroll"><table>
@@ -129,7 +129,7 @@
 <h2 id="security-notes-on-the-scale-login">Security notes on the scale login</h2>
 <p>Both are in <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/scale_api.ts"><code>scale_api.ts</code></a>, found by reading it. Neither has been tested.</p>
 <ol>
-<li><strong>Login codes can run out.</strong> The server keeps at most 1024 live codes, 32 for each address, and refuses new ones when full. A few dozen addresses can stop every scale from logging in. Behind a proxy without <code>YOW_TRUST_PROXY</code>, all clients share one address, so one client may be enough. A fix is to drop the oldest code of the busiest address when full. DexaFix does that, but keeps the limit of 32 for each address, so behind a proxy it needs the trusted-proxy settings too. It also does not stop an attacker with very many addresses.</li>
+<li><strong>Login codes can run out.</strong> The server keeps at most 1024 live codes, 32 for each address, and refuses new ones when full. A few dozen addresses can stop every scale from logging in. Behind a proxy without <code>YOW_TRUST_PROXY</code>, all clients share one address and its 32 codes, so one client can use them up and block the scales; YOW's Docker image sets it by default. A fix for the full pool is to drop the oldest code of the busiest address when full. DexaFix does that, and #105 proposes it. Neither helps the proxy case: the limit of 32 for each address stays, so the proxy must be trusted. It also does not stop an attacker with very many addresses.</li>
 <li><strong>Response time may show which scales are enrolled.</strong> A known MAC address costs more work to refuse than an unknown one. The severity is low. A fix is to do the same work for both. DexaFix does the same hashing against a dummy secret, but we do not claim that the whole response takes the same time.</li>
 </ol>
 <h2 id="smaller-ideas">Smaller ideas</h2>

@@ -1,6 +1,6 @@
 # What could go back to YourOwnWeigh
 
-Which things DexaFix does that are worth offering to [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW). For DexaFix maintainers who decide what to propose. Nothing has been sent upstream yet.
+Which things DexaFix does that are worth offering to [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW). For DexaFix maintainers who decide what to propose. Sent upstream on 2026-12-24, both awaiting review: [#104](https://github.com/yourownweigh/YourOwnWeigh/pull/104) (candidate 1) and [#105](https://github.com/yourownweigh/YourOwnWeigh/pull/105) (login codes running out). YOW has since moved to `yourownweigh/YourOwnWeigh`.
 
 Checked on 2026-12-24 against YOW at [`ae2e533`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78), by reading its code. All links to YOW point at that commit.
 
@@ -11,7 +11,7 @@ Checked on 2026-12-24 against YOW at [`ae2e533`](https://github.com/tomanthony/Y
 - **Licence.** DexaFix is AGPL-3.0 and YOW is MIT. Code offered to YOW must be offered under MIT, so agree that with its authors first.
 - **Process.** YOW's [`CONTRIBUTING.md`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md) asks for an issue before anything beyond a small fix. It accepts AI-written code that the author has checked and understands.
 - **Already open upstream.** Look at the [upstream review](17-yow-feature-parity.md#upstream-review-of-2026-12-23) and at YOW's issues and pull requests, so that nothing is proposed twice.
-- **Security.** Tell YOW's maintainer about the [two points on the scale login](#security-notes-on-the-scale-login) privately, not in a public issue.
+- **Security.** YOW has private vulnerability reporting on GitHub. Use it for the second of the [two points on the scale login](#security-notes-on-the-scale-login). The first is public in #105.
 
 ## Ranked candidates
 
@@ -81,7 +81,7 @@ Checked on 2026-12-24 against YOW at [`ae2e533`](https://github.com/tomanthony/Y
 
 Both are in [`scale_api.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/scale_api.ts), found by reading it. Neither has been tested.
 
-1. **Login codes can run out.** The server keeps at most 1024 live codes, 32 for each address, and refuses new ones when full. A few dozen addresses can stop every scale from logging in. Behind a proxy without `YOW_TRUST_PROXY`, all clients share one address, so one client may be enough. A fix is to drop the oldest code of the busiest address when full. DexaFix does that, but keeps the limit of 32 for each address, so behind a proxy it needs the trusted-proxy settings too. It also does not stop an attacker with very many addresses.
+1. **Login codes can run out.** The server keeps at most 1024 live codes, 32 for each address, and refuses new ones when full. A few dozen addresses can stop every scale from logging in. Behind a proxy without `YOW_TRUST_PROXY`, all clients share one address and its 32 codes, so one client can use them up and block the scales; YOW's Docker image sets it by default. A fix for the full pool is to drop the oldest code of the busiest address when full. DexaFix does that, and #105 proposes it. Neither helps the proxy case: the limit of 32 for each address stays, so the proxy must be trusted. It also does not stop an attacker with very many addresses.
 2. **Response time may show which scales are enrolled.** A known MAC address costs more work to refuse than an unknown one. The severity is low. A fix is to do the same work for both. DexaFix does the same hashing against a dummy secret, but we do not claim that the whole response takes the same time.
 
 ## Smaller ideas
