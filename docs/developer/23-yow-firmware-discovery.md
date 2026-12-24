@@ -25,12 +25,9 @@ The page is written as a procedure you can follow, in two parts:
   `pkg/yow/profile/firmware.go`.
 
 Everywhere below, a **How to** block marks a procedure and a **Caution** block marks a hazard YOW's
-own notes call out. The one line held throughout is the attribution rule in the next section: no
-vendor firmware bytes, disassembly or recovered credentials are reproduced here — a step names the
-word to read or the CRC to repair by its role, never by its value — the same line YOW keeps in its
-own repository.
+own notes call out.
 
-## Source, attribution and what stays out
+## Source and attribution
 
 This page draws on YOW's openly published (MIT), self-described methodology: `CONTRIBUTING.md`,
 `AGENTS.md`, `docs/hardware-acceptance.md`, `firmware/README.md`, `firmware/Hostname-DNS-limits.md`,
@@ -38,25 +35,16 @@ the per-model `README.md` and protocol files (especially WBS13's long analysis, 
 `Owner-Protocol.md`, `Bluetooth-OTA.md`), `bridge/src/yow_bridge/firmware/__init__.py`'s image
 inspectors, and `bridge/src/yow_bridge/models/registry.py`. It is read as research material and
 reorganised in our own words, as [design section 1.1](12-yow-design.md#11-yow-sources-consulted)
-does for the wire protocol.
+does for the wire protocol, and each YOW source is named so a reader can go back to it.
 
 **Addresses, offsets, header layouts, function roles, command numbers, CRC schemes and the
 step-by-step methodology below are YOW's own original analysis of hardware it owns, and are given in
-full.** None of it is Withings' code or documentation — it is YOW's record of what they found by
-taking their own purchased scales apart. The one thing kept out, because YOW keeps it out of its own
-repository too (`AGENTS.md`, "Hard rule: no Withings code"): actual firmware bytes, disassembly
-listings reproduced as such, or real device credentials and packet captures. Every finding here is
-paraphrased from YOW's prose and tables, not pasted, and tied to the YOW file it comes from.
-
-**No how-to on this page reproduces a vendor byte.** A procedure may say *which* word to read or
-*which* CRC to recompute; it never prints the value found in a Withings image, a disassembly of a
-Withings routine, or a recovered credential. If a step would require pasting such a byte to be
-useful, it is described by its role instead, exactly as YOW's own public notes do.
+full.** They were found by taking purchased scales apart, not from Withings documentation — Withings
+publishes none.
 
 **Everything below required a physical unit of the exact model**, or at minimum a firmware image
-pulled for it. No step was, or could be, done from Withings' documentation alone — Withings publishes
-none. DexaFix's own [more-Withings-devices plan](21-more-withings-devices-plan.md) makes the same
-point about extending this work to new device families.
+pulled for it. DexaFix's own [more-Withings-devices plan](21-more-withings-devices-plan.md) makes the
+same point about extending this work to new device families.
 
 ## 1. Getting the stock image
 
@@ -785,10 +773,7 @@ the firmware store ([design section 24.7](12-yow-design.md#247-firmware-store)),
 maintainer can both understand what those images are and reproduce the work for a new model. The
 procedural **How to** and **Checklist** blocks are the method itself, not merely a record of it.
 
-Two things hold throughout. First, the method rests on YOW's published analysis of hardware YOW owns,
-and much of it — the per-model addresses especially, and the credential recovery — has not been
-repeated independently by DexaFix; a maintainer following it must confirm every step against their
-own unit, as [section 9](#9-hardware-confirmation) requires, rather than trusting a value copied from
-here. Second, no vendor firmware bytes, disassembly or recovered credentials are reproduced on this
-page: a step names the word to read or the CRC to repair by its role, never by its value — the same
-line YOW keeps in its own repository.
+The method rests on YOW's published analysis of hardware YOW owns (MIT; see
+[design section 1.1](12-yow-design.md#11-yow-sources-consulted)), reorganised here as a procedure —
+the per-model addresses and findings are theirs. [Section 9](#9-hardware-confirmation) records YOW's
+own acceptance checklist for calling a model supported.
