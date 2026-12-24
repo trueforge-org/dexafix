@@ -16,7 +16,8 @@ read, run beside DexaFix or not used, is in
   reading and comparison only, and DexaFix neither runs nor compiles YOW's sources. The files under
   `data/` are embedded as data; the firmware recipes hold YOW's replacement bytes for the scale's
   firmware. The one place YOW's code runs is `tools/yowcheck` (the CI job `yow`): YOW's scale check
-  and bridge (`--simulate`) against DexaFix, and YOW's `apply` and `inspect` of firmware images
+  and bridge (with `--simulate`, and against the simulated scales of `../yowtest/wppsim`) against
+  DexaFix, and YOW's `apply` and `inspect` of firmware images
   against `../patch/`, inside a throwaway container without mounts, variables of the caller or a
   network.
 
