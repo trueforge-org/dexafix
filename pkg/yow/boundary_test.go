@@ -153,6 +153,7 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 	for pkg, more := range map[string][]string{
 		"pkg/withings/capture":      nil,
 		"pkg/yow/bridge/firmware":   nil,
+		"pkg/yow/patchworker":       nil,
 		"pkg/withings/capturecheck": {module + "pkg/workers", module + "pkg/withings/capture"},
 	} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))

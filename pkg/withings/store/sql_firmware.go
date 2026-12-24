@@ -43,7 +43,7 @@ func validFirmware(f Firmware) bool {
 		return false
 	}
 	switch f.Origin {
-	case OriginRecipe, OriginBridge, OriginLookup, OriginURL, OriginCatalogue:
+	case OriginRecipe, OriginBridge, OriginLookup, OriginURL, OriginCatalogue, OriginPatch, OriginCustom:
 	default:
 		return false
 	}

@@ -18,8 +18,8 @@ func TestEveryServiceOfTheComposeFileIsOnExactlyItsNetworks(t *testing.T) {
 		"api": "bodylink data link state workerlink yowlink", "body": "bodylink data", "web": "link public",
 		"worker-withings": "egress workerlink", "worker-strengthlevel": "egress workerlink",
 		"worker-oidc": "egress workerlink", "worker-mail": "egress workerlink", "worker-yow-capture": "egress workerlink",
-		"worker-yow-firmware": "egress workerlink",
-		"yow":                 "yow-public yowlink",
+		"worker-yow-firmware": "egress workerlink", "worker-yow-patch": "workerlink",
+		"yow": "yow-public yowlink",
 	}
 	b, err := os.ReadFile("deploy/docker-compose.yaml")
 	if err != nil {

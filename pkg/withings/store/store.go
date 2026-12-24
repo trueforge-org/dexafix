@@ -56,6 +56,10 @@ const (
 	OriginURL    = "url"
 	// OriginCatalogue is an image of the list of known ones.
 	OriginCatalogue = "catalogue"
+	// OriginPatch is YOW's release built by the server, OriginCustom the image of one of our own
+	// recipes.
+	OriginPatch  = "patch"
+	OriginCustom = "custom"
 
 	VerifiedPinned = "pinned"
 	VerifiedSHA1   = "sha1"

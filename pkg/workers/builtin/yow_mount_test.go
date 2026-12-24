@@ -28,3 +28,14 @@ func TestTheYOWFirmwareProviderCanBeEnabled(t *testing.T) {
 		t.Fatal("the runner has no handlers")
 	}
 }
+
+func TestTheYOWPatchProviderIsBuiltIn(t *testing.T) {
+	EnableYOWPatch()
+	r := newRunner(t)
+	if err := Register(r, []string{bridgeapi.ProviderPatch}, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if !handled(r) {
+		t.Fatal("the runner has no handlers")
+	}
+}

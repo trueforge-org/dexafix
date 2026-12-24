@@ -148,3 +148,17 @@ func TestADatabaseCopyTakesTheFirmwareImages(t *testing.T) {
 		t.Fatal(bridges, err)
 	}
 }
+
+func TestFirmwareBuiltByTheServerKeepsItsOrigin(t *testing.T) {
+	_, y := open(t)
+	for i, origin := range []string{OriginPatch, OriginCustom} {
+		f := image(byte(i+1), 10)
+		f.Origin = origin
+		if err := y.PutFirmware(ctx, f); err != nil {
+			t.Fatal(origin, err)
+		}
+		if got, err := y.Firmware(ctx, f.SHA256); err != nil || got.Origin != origin {
+			t.Fatal(got.Origin, err)
+		}
+	}
+}

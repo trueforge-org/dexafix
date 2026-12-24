@@ -27,9 +27,9 @@ import (
 
 // The firmware store in the api (design sections 24.7 to 24.9): the backend half of the yow-firmware
 // worker, the store behind the bridge's set-up flow, and the administrator's routes. The server
-// makes no outgoing connection and patches nothing: a worker downloads stock images from Withings,
-// and patched ones are read from a bridge. Whatever brings the bytes, their size and hash are checked
-// here again.
+// makes no outgoing connection and parses no image: a worker downloads stock images from Withings,
+// and patched ones are read from a bridge or built by the yow-patch worker (yow_patch_mount.go).
+// Whatever brings the bytes, their size and hash are checked here again.
 
 const (
 	firmwarePath = apiclient.Prefix + "/admin/yow/firmware"
@@ -234,6 +234,7 @@ func applyYowFirmware(ctx context.Context, s *Backend, j models.Job, result json
 		return "", err
 	}
 	s.auditBackground(0, auditYowFirmwareStore, firmwareDetail(f))
+	s.patchOnArrival(ctx, f.SHA256)
 	out, _ := json.Marshal(map[string]any{"sha256": f.SHA256, "size": len(f.Data)}) // a string and a number
 	return string(out), nil
 }
@@ -291,7 +292,8 @@ func firmwareDetail(f yowstore.Firmware) string {
 type yowFirmware struct{ s *Backend }
 
 // Plan tells whether the patched image of a model is stored, and asks a worker for the stock image
-// when that is missing. It reads no image.
+// when that is missing, or for the patched one when only the stock image is there. It reads no image
+// and waits for neither.
 func (y yowFirmware) Plan(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, bool) {
 	s := y.s
 	pin, ok := firmwarePin(model)
@@ -312,6 +314,9 @@ func (y yowFirmware) Plan(ctx context.Context, a bridgebackend.Actor, model stri
 	}
 	if !stock && len(all) < yowstore.MaxFirmwareImages && total+int64(pin.Stock.Size) <= yowstore.MaxFirmwareTotal {
 		s.wantStockFirmware(ctx, a, pin.Model)
+	}
+	if !plan.Stored {
+		s.wantPatched(ctx, a, pin.Model, all)
 	}
 	return plan, true
 }
@@ -427,11 +432,17 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		internalError(w, err)
 		return
 	}
-	jobs, err := s.store.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}, Limit: firmwareJobsShown})
+	jobs, err := s.store.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware, bridgeapi.KindPatch}, Limit: firmwareJobsShown})
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	checks, err := s.firmwareChecks(ctx)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	set := yowRecipes()
 	y := s.cfg().yow
 	out := apiclient.AdminYOWFirmware{Store: y.firmwareStore, Days: y.firmwareDays, Images: []apiclient.YOWFirmwareImage{},
 		Models: []apiclient.YOWFirmwareModel{}, Known: []apiclient.YOWFirmwareKnown{}, Jobs: []apiclient.YOWFirmwareJob{}}
@@ -440,6 +451,8 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		stored[f.SHA256] = true
 		x := apiclient.YOWFirmwareImage{SHA256: f.SHA256, Model: f.Model, Version: f.Version, Kind: f.Kind, Origin: f.Origin,
 			Verified: f.Verified, Size: f.Size, SourceURL: f.SourceURL, StoredAt: f.StoredAt.Unix(), StoredBy: f.StoredBy}
+		_, err := set.Recipe(f.Model)
+		x.Checkable, x.Check = err == nil, checks[f.SHA256]
 		if u, ok := names[f.StoredBy]; ok {
 			x.User = userDisplayName(u)
 		}
@@ -448,16 +461,22 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 	for _, f := range yowFirmwarePins() {
 		p, _ := yowprofile.Lookup(f.Model) // a test holds the pins to the profiles
 		lookup := bridgeapi.FirmwareIdentity{MAC: "000000000000", Secret: "0000000000000000", ModelCode: p.YOWKey}.Valid() == nil
-		out.Models = append(out.Models, apiclient.YOWFirmwareModel{Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
+		status := ""
+		if r, err := set.Recipe(f.Model); err == nil {
+			status = r.Status()
+		}
+		out.Models = append(out.Models, apiclient.YOWFirmwareModel{ReleaseStatus: status, Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
 			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,
 			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256]})
 	}
+	out.Recipes = ownRecipes(set, stored)
 	for _, k := range yowFirmwareCatalogue() {
 		out.Known = append(out.Known, apiclient.YOWFirmwareKnown{Device: k.Device, Label: k.Label, Version: k.Version,
 			Verified: k.SHA256 != "", Stored: knownStored(k, all)})
 	}
 	for _, j := range jobs {
-		mode, what, _ := strings.Cut(strings.TrimPrefix(j.DedupeKey, firmwareKeyPrefix), ":")
+		_, rest, _ := strings.Cut(j.DedupeKey, ":") // the kind, then the mode and what
+		mode, what, _ := strings.Cut(rest, ":")
 		out.Jobs = append(out.Jobs, apiclient.YOWFirmwareJob{ID: j.PublicID, Mode: mode, What: what, State: j.State,
 			Error: j.Error, CreatedAt: j.CreatedAt.Unix()})
 	}
