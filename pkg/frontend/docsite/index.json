@@ -3307,6 +3307,11 @@
               "level": 2
             },
             {
+              "id": "yow-patching-added",
+              "title": "Asked along the way",
+              "level": 2
+            },
+            {
               "id": "0-context",
               "title": "0. Context",
               "level": 2
@@ -3726,6 +3731,7 @@
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
     "yow-patch-internals": "developer/yow-internals",
+    "yow-patching-added": "developer/yow-server-patching-plan",
     "yow-patching-differences": "developer/yow-server-patching-plan",
     "yow-patching-request": "developer/yow-server-patching-plan",
     "yow-patching-status": "developer/yow-server-patching-plan",

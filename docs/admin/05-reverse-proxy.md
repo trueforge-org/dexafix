@@ -179,7 +179,7 @@ bind error.
 With Docker, publish both ports, and the UDP one for HTTP/3:
 
 ```bash
-docker run -p 8080:8080 -p 8443:8443 -p 8443:8443/udp -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:latest
+docker run -p 8080:8080 -p 8443:8443 -p 8443:8443/udp -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:rolling
 ```
 
 Browsers and apps trust a self-signed certificate only once you add it to their

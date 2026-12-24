@@ -74,7 +74,7 @@
 
 name: dexafix
 
-x-image: &image ${DEXAFIX_IMAGE:-ghcr.io/trueforge-org/dexafix}:${DEXAFIX_VERSION:-latest}
+x-image: &image ${DEXAFIX_IMAGE:-ghcr.io/trueforge-org/dexafix}:${DEXAFIX_VERSION:-rolling}
 
 x-hardened: &hardened
   restart: unless-stopped

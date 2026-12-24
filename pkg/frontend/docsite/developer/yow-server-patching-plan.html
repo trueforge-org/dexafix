@@ -88,6 +88,13 @@ own worker.</li>
 <li>Do not wait for tests: start the next stage while they run, or test at the end.</li>
 <li>Write the plan and the instructions into <code>docs/</code>.</li>
 </ul>
+<h2 id="yow-patching-added">Asked along the way</h2>
+<ul>
+<li>Update the ContainerForge image, its Dockerfile and the Compose file. The image change is
+<a href="https://github.com/trueforge-org/containerforge/pull/7040">containerforge PR 7040</a>. Here, the
+default image tag of the Compose file and the examples is now <code>rolling</code>, because no <code>latest</code> tag
+exists. The Compose file of this branch needs the next DexaFix release as well as that image.</li>
+</ul>
 <h2 id="0-context">0. Context</h2>
 <p><strong>Today.</strong> Admin → Firmware can fetch stock images through the <code>yow-firmware</code> worker and keep them in <code>yow_firmware</code>. It cannot modify them. A patched image exists on the server only after a user's Python bridge built one and the server read it back (<a href="/docs/developer/yow-design#247-firmware-store">design 24.7</a>, <a href="/docs/admin/yow-scales#yow-firmware-store">admin guide</a>).</p>
 <p><strong>Wanted.</strong> An administrator patches stored images on the server, one or all. The tooling follows YOW's framework, reuses its JSON recipes so that upstream improvements arrive by a sync, is written in Go, and can prove its output right.</p>

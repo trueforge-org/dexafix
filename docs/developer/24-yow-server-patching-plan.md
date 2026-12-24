@@ -54,6 +54,13 @@ As given by the maintainer, in their words or closely:
 - Do not wait for tests: start the next stage while they run, or test at the end.
 - Write the plan and the instructions into `docs/`.
 
+## Asked along the way {#yow-patching-added}
+
+- Update the ContainerForge image, its Dockerfile and the Compose file. The image change is
+  [containerforge PR 7040](https://github.com/trueforge-org/containerforge/pull/7040). Here, the
+  default image tag of the Compose file and the examples is now `rolling`, because no `latest` tag
+  exists. The Compose file of this branch needs the next DexaFix release as well as that image.
+
 ## 0. Context
 
 **Today.** Admin → Firmware can fetch stock images through the `yow-firmware` worker and keep them in `yow_firmware`. It cannot modify them. A patched image exists on the server only after a user's Python bridge built one and the server read it back ([design 24.7](12-yow-design.md#247-firmware-store), [admin guide](../admin/12-yow-scales.md#yow-firmware-store)).
