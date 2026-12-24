@@ -41,14 +41,23 @@ func TestTheAddDataOverviewShowsWhatThereIs(t *testing.T) {
 		`href="/u/1/households/7"`, `href="/u/1/scales"`)
 }
 
-func TestTheAddDataOverviewFailsWhenOneOfItsCallsDoes(t *testing.T) {
+// Only the settings are needed to show the page. The dates and the scales are extras, so that a
+// connection can still be managed while the body service is down.
+func TestTheAddDataOverviewNeedsOnlyItsSettings(t *testing.T) {
 	fs := newFaultStack(t)
-	for _, call := range []string{"/users/1/pages/settings", "/users/1/pages/dexa", "/users/1/pages/scale", "/users/1/devices"} {
+	fs.fail(serverError, "GET", "/users/1/pages/settings")
+	if res := fs.get("/u/1/add"); res.code != http.StatusServiceUnavailable {
+		t.Errorf("without the settings: %d", res.code)
+	}
+	for call, unknown := range map[string]int{"/users/1/pages/dexa": 1, "/users/1/pages/scale": 1, "/users/1/devices": 0} {
 		fs.heal()
 		fs.fail(serverError, "GET", call)
-		if res := fs.get("/u/1/add"); res.code != http.StatusServiceUnavailable {
-			t.Errorf("%s: %d", call, res.code)
+		res := fs.get("/u/1/add")
+		if res.code != http.StatusOK || strings.Count(res.body, "Last: not available right now") != unknown ||
+			strings.Contains(res.body, `id="sending-scales"`) {
+			t.Errorf("%s: %d %s", call, res.code, res.body)
 		}
+		contains(t, res.body, `id="withings"`)
 	}
 }
 
