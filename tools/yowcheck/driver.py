@@ -4,8 +4,11 @@ It starts DexaFix as separate processes (body, api, web and the YOW gateway) wit
 YOW up through the pages as an administrator and a household owner would, runs YOW's scale check
 against the gateway and then pairs YOW's Python bridge (--simulate) and walks the set-up wizard with
 it, as static/device-setup.js does. It then turns the firmware store on and flashes with two more
-bridges: the server reads the image one of them made, and sends it to the other. Everything listens on the loopback only. The one part the driver
-plays itself is the yow-capture worker, which would otherwise ask Withings.
+bridges: the server reads the image one of them made, and sends it to the other. Before that it
+walks the wizard with a bridge that is not simulated (tcp_bridge.py), against a simulated scale of
+every Bluetooth LE model that speaks the Bluetooth byte protocol (yowsim wpp), and checks what the
+scale received. Everything listens on the loopback only. The one part the driver plays itself is the
+yow-capture worker, which would otherwise ask Withings.
 """
 
 import argparse
@@ -14,6 +17,7 @@ import hashlib
 import http.cookiejar
 import json
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -35,6 +39,8 @@ ZONE = "Europe/Berlin"
 # one stands in for it (check_scale_api.py).
 WBS06_MAC, WBS06_SECRET = "24E42F123456", "0123456789abcde6"
 WS30_MAC, WS30_SECRET = "001122334466", "0123456789abcdef"
+# The models of `yowsim wpp`: all that a bridge reaches over Bluetooth LE.
+LE_MODELS = ("WBS13", "WBS05", "WBS05S", "WBS04", "WBS06")
 # What the server tells the wizard while its firmware store moves an image.
 SENDING, SAVING = "Sending the stored image to the bridge", "Saving a copy"
 
@@ -241,6 +247,11 @@ class Panel:
         print(f"    {name}: ok", flush=True)
         return reply.get("result") or {}
 
+    def lost(self):
+        """Wait until the bridge says that it lost the scale."""
+        if self.snapshot.get("state") != "disconnected":
+            self.until(lambda m: self.snapshot.get("state") == "disconnected", "the scale to disconnect")
+
 
 def flash(panel):
     """Connect to the simulated scale and install the firmware, the first steps of the wizard. It
@@ -283,15 +294,32 @@ def wizard(owner, household):
     panel.socket.close()
 
 
-def pair(args, stack, owner, household, name, stock):
-    """Start YOW's bridge and pair it, with or without the stock images it patches."""
+def yow_simulated(args, cache):
+    """YOW's bridge with its own simulated scale."""
+    return ([sys.executable, "-B", "-m", "yow_bridge", "--simulate", "--state-dir", str(cache)],
+            {"PYTHONPATH": str(args.yow / "bridge/src")})
+
+
+def yow_tcp(args, cache):
+    """YOW's bridge on the TCP link to a simulated scale."""
+    return ([sys.executable, "-B", str(args.driver / "tcp_bridge.py"), "--state-dir", str(cache)],
+            {"PYTHONPATH": str(args.yow / "bridge/src")})
+
+
+# The bridge programs that walk the wizard against the simulated scales. Each takes the invitation
+# on its standard input and the simulator's address in DEXAFIX_WPPSIM. Our own bridge goes here.
+BRIDGES = {"yow": yow_tcp}
+
+
+def pair(args, stack, owner, household, name, stock, program=yow_simulated, env=None):
+    """Start a bridge and pair it, with or without the stock images it patches."""
     invitation = owner.api("/bridge/invitations", {"household_id": household, "current": PASSWORD})
     cache = stack.state / name
     (cache / "firmware" / "stock").mkdir(parents=True)
     for image in args.stock.iterdir() if stock else ():
         (cache / "firmware" / "stock" / image.name).write_bytes(image.read_bytes())
-    bridge = stack.start(name, [sys.executable, "-B", "-m", "yow_bridge", "--simulate", "--state-dir", str(cache)],
-                         env={"HOME": str(stack.state), "PYTHONPATH": str(args.yow / "bridge/src")})
+    command, extra = program(args, cache)
+    bridge = stack.start(name, command, env={"HOME": str(stack.state), **extra, **(env or {})})
     bridge.stdin.write((json.dumps(invitation) + "\n").encode())
     bridge.stdin.close()
     wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped"))
@@ -358,6 +386,122 @@ def weigh_in(mac, secret, name, grams):
     post("/session", action="delete", sessionid=session["sessionid"])
 
 
+def connect_scale(panel, model):
+    """Scan, connect and probe. It returns the identity."""
+    scan = panel.command("device.scan.start", {"model": model, "durationSeconds": 1})
+    panel.snapshot.update(deviceId=scan["candidates"][0]["deviceId"])
+    connection = panel.command("device.connect")
+    panel.snapshot.update(deviceId=connection["deviceId"], connectionGeneration=connection["connectionGeneration"])
+    return panel.command("device.probe")
+
+
+def walk(owner, household, model, recipe):
+    """The whole wizard with a scale on stock firmware. It returns what each step answered, which is
+    the same for every bridge but for ids and times."""
+    panel = Panel(owner, household)
+    check(not panel.command("bridge.describe")["simulated"], "the bridge is simulated")
+    seen = {}
+    probe = seen["probe"] = connect_scale(panel, model)
+    check(probe["model"] == model and probe["supported"], f"probed {probe}")
+    check(probe["firmwareVersion"] == recipe["stockVersion"], f"the scale has firmware {probe['firmwareVersion']}")
+    panel.command("device.disconnect")
+    connect_scale(panel, model)
+    seen["stock_configuration"] = panel.command("device.read_configuration")
+    image = seen["image"] = panel.command("firmware.generate", {"model": model}, timeout=180)
+    check(image["sha256"] == recipe["outputSha256"], f"the generated image is {image['sha256']}")
+    panel.command("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
+                                       "confirmation": "FLASH"}, current=PASSWORD, timeout=600)
+    panel.lost()  # the scale restarts
+    probe = seen["updated"] = connect_scale(panel, model)
+    check(probe["firmwareVersion"] == recipe["version"], f"after the update the scale has firmware {probe['firmwareVersion']}")
+    page = owner.get(f"/u/{owner.id}/households/{household}/setup")
+    host = re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
+    seen["server"] = panel.command("device.set_server", {"host": host, "transport": "http"}, current=PASSWORD)
+    check(seen["server"]["readbackMatches"], "the scale did not store the server")
+    seen["wifi"] = panel.command("device.connect_wifi", {"ssid": "Home", "password": "wifi-password"})
+    check(seen["wifi"]["joinStatus"] == "success" and seen["wifi"]["storedSsidMatches"], f"no Wi-Fi: {seen['wifi']}")
+    panel.command("device.set_time", {"timeZone": ZONE})
+    seen["configuration"] = panel.command("device.read_configuration")
+    check(seen["configuration"]["server"].get("host") == host, f"the scale reads back {seen['configuration']}")
+    seen["enrolled"] = panel.command("device.enroll", {"approved": True, "label": f"{model} scale", "timeZone": ZONE}, current=PASSWORD)
+    check("session_secret" not in seen["enrolled"]["device"], "the scale's secret reached the browser")
+    seen["completed"] = panel.command("device.complete_setup")
+    check(seen["completed"]["acknowledged"], "the set-up was not completed")
+    panel.lost()  # the scale leaves set-up mode
+    panel.socket.close()
+    return host, seen
+
+
+def check_record(record, recipe, host):
+    """What the simulated scale received."""
+    events = {}
+    for entry in record:
+        events.setdefault(entry["event"], []).append(entry)
+    check("refused" not in events, f"the scale refused commands: {events.get('refused')}")
+    image = [(e["size"], e["sha256"], e["firmware"]) for e in events.get("ota", [])]
+    check(image == [(recipe["outputSize"], recipe["outputSha256"], recipe["version"])], f"the scale was updated with {image}")
+    stored = [(e["host"], e["transport"]) for e in events.get("server", [])]
+    check(stored == [(host, "http")], f"the scale's server: {stored}")
+    wifi = [(e["ssid"], e["password"]) for e in events.get("wifi", [])]
+    check(wifi == [("Home", "wifi-password")], f"the scale's Wi-Fi: {wifi}")
+    clock = events.get("time", [])
+    check(len(clock) == 1 and abs(clock[0]["utc"] - time.time()) < 3600, f"the scale's clock: {clock}")
+    check(len(events.get("setup_complete", [])) == 1, "the scale was not told that set-up is complete")
+
+
+def wpp_walks(args, stack, admin):
+    """Every bridge program sets up a simulated scale of every model."""
+    for number, (kind, program) in enumerate(BRIDGES.items()):
+        # A household of its own for each program: a person may add only a few new scales a day,
+        # and the programs do not see each other's scales.
+        owner, household = make_household(admin, f"walker-{kind}", f"Walks of {kind}")
+        for index, model in enumerate(LE_MODELS):
+            step(f"the {kind} bridge sets up a simulated {model}")
+            recipe = json.loads((args.yow / f"bridge/src/yow_bridge/firmware/recipes/{model}.json").read_text())
+            mac = f"0200001{number}{index:04X}"
+            secret = f"5ca1e0000000{number:02x}{index:02x}"
+            record = stack.state / f"{kind}-{model}.jsonl"
+            sim = stack.start(f"scale-{kind}-{model}", [args.yowsim, "wpp", "--model", model, "--record", str(record),
+                              "--mac", ":".join(mac[i:i + 2] for i in range(0, 12, 2))],
+                              env={"HOME": str(stack.state), "YOWSIM_SECRET": secret})
+            log = stack.logs[-1]
+            address = wait_for("the simulated scale", lambda: re.search(r"listening on (\S+)", log.read_text())).group(1)
+            bridge = pair(args, stack, owner, household, f"bridge-{kind}-{model}", stock=True,
+                          program=program, env={"DEXAFIX_WPPSIM": address})
+            host, seen = walk(owner, household, model, recipe)
+            unpair(owner, household, bridge)
+            sim.send_signal(signal.SIGINT)
+            check(sim.wait(30) == 0, "the simulated scale failed")
+            check_record([json.loads(line) for line in record.read_text().splitlines()], recipe, host)
+            (stack.state / f"{kind}-{model}.seen.json").write_text(json.dumps(seen, indent=2))
+
+            step(f"DexaFix has the {model}")
+            check(mac in scale_ids(admin), f"the {model} is not on the page: {scale_ids(admin)}")
+            # The server answers a Body (WBS06) and a Body Cardio (WBS04) only after their settings
+            # were copied from Withings, which this walk does not do.
+            if model not in ("WBS06", "WBS04"):
+                grams = 80000 + 1000 * number + 100 * index
+                weigh_in(mac, secret, f"walker-{kind}", grams)
+                check(f"{grams / 1000:.1f}" in owner.get(f"/u/{owner.id}/scale"), f"the reading of the {model} is not on the owner's page")
+
+
+def make_household(admin, username, name):
+    """A new account that owns a new household. A scale is told only about a person with a height,
+    birth date and weight."""
+    admin.form("/admin/users", username=username, email=f"{username}@yowcheck.invalid", password=PASSWORD)
+    owner = Person()
+    owner.login(username)
+    # The reading is days old, so that a weigh-in of the walk is the only one of its day.
+    owner.form(f"/u/{owner.id}/profile", username=username, email=f"{username}@yowcheck.invalid", height_cm="180",
+               birth_date="1990-01-01", sex="male")
+    earlier = datetime.datetime.now() - datetime.timedelta(days=3)
+    owner.form(f"/u/{owner.id}/scale", measured_at=earlier.strftime("%Y-%m-%dT%H:%M"), method="scale", weight_kg="81")
+    before = set(re.findall(r"/admin/households/(\d+)", admin.get("/admin/households")))
+    admin.form("/admin/households", name=name, first_owner=username)
+    (household,) = set(re.findall(r"/admin/households/(\d+)", admin.get("/admin/households"))) - before
+    return owner, int(household)
+
+
 def run(args, stack):
     step("start DexaFix: body, api and web")
     service = stack.secret("service.secret", "service-secret")
@@ -379,19 +523,10 @@ def run(args, stack):
     wait_for("the api process", lambda: request(opener, "http://127.0.0.1:8083/api/v1/")[0])
 
     step("turn YOW scales on and make a household")
-    admin, owner = Person(), Person()
+    admin = Person()
     admin.signup("admin")
-    admin.form("/admin/users", username="owner", email="owner@yowcheck.invalid", password=PASSWORD)
-    owner.login("owner")
-    # A scale is told only about a person with a height, birth date and weight. The reading is days
-    # old, so that the weigh-in at the end is the only one of its day.
-    owner.form(f"/u/{owner.id}/profile", username="owner", email="owner@yowcheck.invalid", height_cm="180",
-               birth_date="1990-01-01", sex="male")
-    earlier = datetime.datetime.now() - datetime.timedelta(days=3)
-    owner.form(f"/u/{owner.id}/scale", measured_at=earlier.strftime("%Y-%m-%dT%H:%M"), method="scale", weight_kg="81")
     admin.form("/admin/yow", yow_enabled="1", yow_host="127.0.0.1", yow_public_origin=YOW)
-    admin.form("/admin/households", name="Home", first_owner="owner")
-    household = int(re.search(r"/admin/households/(\d+)", admin.get("/admin/households")).group(1))
+    owner, household = make_household(admin, "owner", "Home")
 
     # Started now, so that its first pull of the settings has them.
     stack.serve("yow", "--backend-url", INTERNAL, "--yow-secret-file", yow, "--yow-listen", "127.0.0.1:80")
@@ -436,12 +571,15 @@ def run(args, stack):
 
     unpair(owner, household, bridge)
 
+    wpp_walks(args, stack, admin)
+
     firmware_store(args, stack, admin, owner, household)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dexafix", required=True, help="the dexafix binary")
+    parser.add_argument("--yowsim", required=True, help="the yowsim binary")
     parser.add_argument("--yow", type=Path, required=True, help="YOW's sources at the pinned commit")
     parser.add_argument("--stock", type=Path, required=True, help="stock images for the bridge's cache, named <sha256>.bin")
     parser.add_argument("--state", type=Path, default=Path("/tmp/yowcheck"))
@@ -455,7 +593,7 @@ def main():
         raise
     finally:
         stack.stop()
-    print("PASS: DexaFix works with YOW's scale check and with its simulated bridge, firmware store included.")
+    print("PASS: DexaFix works with YOW's scale check, its simulated bridge (firmware store included) and its bridge on simulated scales.")
 
 
 if __name__ == "__main__":

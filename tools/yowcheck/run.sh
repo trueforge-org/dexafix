@@ -5,8 +5,8 @@
 #
 #   tools/yowcheck/run.sh
 #
-# The job "yow" of .github/workflows/ci.yaml runs it. driver.py and compare_firmware.py say what they
-# do.
+# The job "yow" of .github/workflows/ci.yaml runs it. driver.py, compare_firmware.py and tcp_bridge.py
+# say what they do.
 set -euo pipefail
 
 YOW_REPOSITORY=https://github.com/tomanthony/YourOwnWeigh
@@ -52,26 +52,28 @@ echo "--- patch and check the real images with DexaFix"
 echo "--- build DexaFix"
 arch=$(docker version --format '{{.Server.Arch}}')
 (cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/dexafix" . &&
-  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/yowfirmware" ./tools/yowfirmware)
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/yowfirmware" ./tools/yowfirmware &&
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/yowsim" ./tools/yowsim)
 
 echo "--- make the container"
-docker run --detach --name "$container" --cap-drop ALL --security-opt no-new-privileges "$IMAGE" sleep 2400 >/dev/null
+docker run --detach --name "$container" --cap-drop ALL --security-opt no-new-privileges "$IMAGE" sleep 3600 >/dev/null
 docker cp "$here/requirements.txt" "$container:/requirements.txt"
 docker exec "$container" pip install --quiet --no-cache-dir --disable-pip-version-check --root-user-action ignore \
   --require-hashes --no-deps --only-binary :all: --requirement /requirements.txt
 docker network disconnect bridge "$container"
 mkdir "$work/driver"
-cp "$here/driver.py" "$here/check_scale_api.py" "$here/compare_firmware.py" "$work/driver/"
+cp "$here/driver.py" "$here/check_scale_api.py" "$here/compare_firmware.py" "$here/tcp_bridge.py" "$work/driver/"
 chmod -R a+rX "$work"
 docker cp "$work/dexafix" "$container:/dexafix"
 docker cp "$work/yowfirmware" "$container:/yowfirmware"
+docker cp "$work/yowsim" "$container:/yowsim"
 docker cp "$work/driver" "$container:/driver"
 docker cp "$work/yow" "$container:/yow"
 docker cp "$work/stock" "$container:/stock"
 
 # As nobody: port 80, which a scale uses, needs no rights in a container.
-docker exec --user 65534:65534 "$container" timeout 900 python3 -I -B /driver/driver.py \
-  --dexafix /dexafix --yow /yow --stock /stock
+docker exec --user 65534:65534 "$container" timeout 1800 python3 -I -B /driver/driver.py \
+  --dexafix /dexafix --yowsim /yowsim --yow /yow --stock /stock
 
 echo "--- compare DexaFix's firmware patcher with YOW's"
 docker exec --user 65534:65534 "$container" timeout 900 python3 -I -B /driver/compare_firmware.py \
