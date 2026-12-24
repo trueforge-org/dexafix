@@ -141,10 +141,11 @@ except to fix a link.
 
 ```bash
 go build ./... && go vet ./...        # also: gofmt -l . must print nothing
-go test -race -count=1 ./...          # SQLite in memory; this is what CI runs
+go test -race -count=1 ./...          # SQLite in memory
 DEXAFIX_TEST_SPLIT=1 go test -race -count=1 ./pkg/backend/... ./pkg/frontend   # every browser-level test against a real TCP split
 ```
 
+- CI runs `pkg/estimate` apart from the race run, because `-race` makes that package take about an hour. To match it: `go test -race -count=1 -timeout 60m $(go list ./... | grep -v '/pkg/estimate$')`, then `go test -count=1 ./pkg/estimate` and `go test -race -count=1 -run '^TestConcurrentCalls$' ./pkg/estimate`.
 - PostgreSQL: `docker run -d --rm --name dexa-pg -e POSTGRES_PASSWORD=x -p 5432:5432 postgres:18`, then `DEXAFIX_TEST_POSTGRES_DSN='postgres://postgres:x@localhost:5432/postgres?sslmode=disable' go test ./pkg/store/sqlstore/` (each test gets its own schema). If the Docker daemon is on another host than your shell, use the container's IP instead of `localhost`.
 - Test output is noisy JSON log lines. Filter with `| grep -v '^{'` and redirect long output to a file.
 - Run the real thing before you call a deployment change done: build the binary, start `serve body`, `serve api` (with `--body-url`), `serve web` and `serve worker` with generated secrets (see [`docs/admin/06-split-deployment.md`](docs/admin/06-split-deployment.md) and [`docs/admin/07-workers.md`](docs/admin/07-workers.md)), and use it.
