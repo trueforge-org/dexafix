@@ -2636,6 +2636,18 @@ bridge ─wss──────────────┤                   │
 <td>the record of a registered bridge and the store errors the bridge tells apart</td>
 </tr>
 <tr>
+<td><code>pkg/yow/bridge/scale</code></td>
+<td><code>scale</code></td>
+<td>pure</td>
+<td>our own bridge's Bluetooth core: WPP framing, the scale session and the firmware transfer, behind <code>Transport</code> and <code>Backend</code>; no I/O of its own (<a href="/docs/developer/dexafix-bridge-plan">plan</a>)</td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/scale/tcpscale</code></td>
+<td><code>tcpscale</code></td>
+<td>test support</td>
+<td>a <code>Backend</code> over TCP for a simulated scale</td>
+</tr>
+<tr>
 <td><code>pkg/yow/bridge/api</code></td>
 <td><code>bridgeapi</code></td>
 <td>shared contract</td>

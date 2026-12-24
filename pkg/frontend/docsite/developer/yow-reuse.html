@@ -211,6 +211,36 @@ translates, the recipe pins among them.</p>
 <td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); used by the <code>yow-patch</code> worker and <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a></td>
 <td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a></td>
 </tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/application.py"><code>bridge/src/yow_bridge/application.py</code></a></td>
+<td>the error codes and messages of the bridge, and the secret reveal</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/protocol.py"><code>bridge/src/yow_bridge/models/protocol.py</code></a></td>
+<td>the WPP framing, TLVs, the serial envelope and the probe</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/registry.py"><code>bridge/src/yow_bridge/models/registry.py</code></a></td>
+<td>the model registry</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/session.py"><code>bridge/src/yow_bridge/models/session.py</code></a></td>
+<td>the scale session: identity, server, Wi-Fi, time, enrolment record and the firmware transfer</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/__init__.py"><code>bridge/src/yow_bridge/transports/__init__.py</code></a></td>
+<td>the transport interface</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/ble.py"><code>bridge/src/yow_bridge/transports/ble.py</code></a></td>
+<td>the service pairs, the scan filter and the write size</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
 </tbody>
 </table></div>
 <p>DexaFix also has a <code>static/firmware.js</code>. It is our own, for the Admin Firmware page, and has nothing to
