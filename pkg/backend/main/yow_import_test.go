@@ -152,7 +152,8 @@ func TestAYOWBackupIsPreviewedThenImportedOnceForTheChosenMembers(t *testing.T) 
 	}
 
 	// A day that another source holds keeps what it has; into oneself there is no notice.
-	at, weight := time.Unix(devNow.Unix()-10*86400+3600, 0).UTC(), 90.0
+	// Noon of the day of the first weigh-in, whatever time of day the tests run at.
+	at, weight := time.Unix(devNow.Unix()-10*86400, 0).UTC().Truncate(24*time.Hour).Add(12*time.Hour), 90.0
 	if _, err := r.b.body.c.UpsertReadings(context.Background(), r.b.body.subject(kim.User),
 		[]models.ScaleReading{{MeasuredAt: at, Source: "manual", Method: models.MethodScale, WeightKg: &weight}}); err != nil {
 		t.Fatal(err)
