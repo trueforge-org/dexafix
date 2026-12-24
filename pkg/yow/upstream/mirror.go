@@ -10,6 +10,7 @@ const MirrorPrefix = "yow:mirror "
 // that the repository copies. Every path of Mirror is in this list, and UPSTREAM.md names each one.
 var Files = []string{
 	"LICENSE",
+	"bridge/src/yow_bridge/__main__.py",
 	"bridge/src/yow_bridge/application.py",
 	"bridge/src/yow_bridge/firmware/__init__.py",
 	"bridge/src/yow_bridge/firmware/recipes/WBS02.json",
@@ -46,6 +47,28 @@ var Mirror = map[string]string{
 	"bridgebackend.Broker.Exchange": "server/ts/bridge.ts#exchange",
 	"bridgebackend.Broker.Command":  "server/ts/bridge.ts#command",
 	"bridgebackend.Broker.handle":   "server/ts/bridge.ts#message",
+
+	// pkg/yow/bridge/agent (bridgeagent)
+	"bridgeagent.WriteFile":               "bridge/src/yow_bridge/firmware/__init__.py#atomic_write",
+	"bridgeagent.systemBackends":          "bridge/src/yow_bridge/application.py#Application.snapshot",
+	"bridgeagent.Agent.checkJournal":      "bridge/src/yow_bridge/application.py#Application.__init__",
+	"bridgeagent.Agent.journal":           "bridge/src/yow_bridge/application.py#Application.journal",
+	"bridgeagent.Agent.Snapshot":          "bridge/src/yow_bridge/application.py#Application.snapshot",
+	"bridgeagent.Agent.Accept":            "bridge/src/yow_bridge/application.py#Application.accept",
+	"bridgeagent.Agent.run":               "bridge/src/yow_bridge/application.py#Application.run",
+	"bridgeagent.Agent.progress":          "bridge/src/yow_bridge/application.py#Application.progress",
+	"bridgeagent.Agent.execute":           "bridge/src/yow_bridge/application.py#Application.execute",
+	"bridgeagent.Agent.readConfiguration": "bridge/src/yow_bridge/application.py#Application.read_configuration",
+	"bridgeagent.Agent.keep":              "bridge/src/yow_bridge/application.py#Application.artifact",
+	"bridgeagent.Agent.Close":             "bridge/src/yow_bridge/__main__.py#run",
+
+	// pkg/yow/bridge/client (bridgeclient)
+	"bridgeclient.serverURL":      "bridge/src/yow_bridge/__main__.py#server_url",
+	"bridgeclient.Exchange":       "bridge/src/yow_bridge/__main__.py#exchange",
+	"bridgeclient.Load":           "bridge/src/yow_bridge/__main__.py#main",
+	"bridgeclient.Client.Stop":    "bridge/src/yow_bridge/__main__.py#run",
+	"bridgeclient.Client.Run":     "bridge/src/yow_bridge/__main__.py#run",
+	"bridgeclient.Client.network": "bridge/src/yow_bridge/__main__.py#network",
 
 	// pkg/yow/bridge/scale (scale)
 	"scale.Session.CompleteSetup": "bridge/src/yow_bridge/models/session.py#ScaleSession.complete_setup",
@@ -152,6 +175,7 @@ var Mirror = map[string]string{
 	"capturecheck.Settings":       "server/ts/app.ts#captureSettings",
 
 	// pkg/yow/bridge/proto (bridgeproto)
+	"bridgeproto.BridgeMessage":    "bridge/src/yow_bridge/application.py#Application.emit",
 	"bridgeproto.commands":         "contracts/bridge/v1/commands.json#commands",
 	"bridgeproto.Private":          "server/ts/bridge.ts#privateResults",
 	"bridgeproto.Event.Operation":  "server/ts/bridge.ts#message",

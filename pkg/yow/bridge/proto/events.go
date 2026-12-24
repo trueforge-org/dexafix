@@ -182,3 +182,23 @@ type UIMessage struct {
 	Snapshot  json.RawMessage `json:"snapshot,omitempty"`
 	Operation json.RawMessage `json:"operation,omitempty"`
 }
+
+// commandMembers are the members of a command that the bridge repeats in the events about it.
+var commandMembers = []string{"id", "operationId", "name", "deviceId", "connectionGeneration", "replyTo"}
+
+// BridgeMessage encodes a message of the bridge: the envelope, the kind, those members of command
+// that an event repeats (command may be nil) and the given members.
+//
+// yow:mirror bridge/src/yow_bridge/application.py#Application.emit
+func BridgeMessage(kind string, command map[string]json.RawMessage, members map[string]any) []byte {
+	m := map[string]any{"protocol": Protocol, "version": Version, "kind": kind}
+	for k, v := range members {
+		m[k] = v
+	}
+	for _, k := range commandMembers {
+		if v, ok := command[k]; ok {
+			m[k] = v
+		}
+	}
+	return marshal(m)
+}

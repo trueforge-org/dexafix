@@ -46,7 +46,10 @@ A file copied unchanged elsewhere, as a test fixture:
 Files whose code Go or JavaScript translates. Each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text:
 
-- `bridge/src/yow_bridge/application.py` (the error codes and messages, and the secret reveal, in
+- `bridge/src/yow_bridge/__main__.py` (pairing, the stored pairing and the socket, in
+  `../bridge/client/`, and the guard of a running update)
+- `bridge/src/yow_bridge/application.py` (the commands, their events and the snapshot, in
+  `../bridge/agent/` and `../bridge/proto/`; the error codes and messages, and the secret reveal, in
   `../bridge/scale/`)
 - `bridge/src/yow_bridge/models/protocol.py` (the WPP framing, in `../bridge/scale/`)
 - `bridge/src/yow_bridge/models/registry.py` (the model registry, in `../bridge/scale/`)
@@ -56,7 +59,7 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
 - `bridge/src/yow_bridge/transports/ble.py` (the service pairs, the scan filter and the write size,
   in `../bridge/scale/`)
 - `bridge/src/yow_bridge/firmware/__init__.py` (`inspect*`, `apply`, `STOCK_PROFILES` and `BLOCKED`,
-  in `../patch/`; `generate`, its download and cache code and `RELEASES` are not translated)
+  in `../patch/`; `atomic_write`, in `../bridge/agent/`; `generate`, its download and cache code and `RELEASES` are not translated)
 - `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)
 - `server/ts/app.ts`
 - `server/ts/body_type.ts`
