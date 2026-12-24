@@ -121,6 +121,13 @@ func TestADexaFixBridgeIsToldWhyThereIsNoImage(t *testing.T) {
 		f.failed("FIRMWARE_STORE_OFF", ErrStoreOff.Error(), false)
 		f.untouched()
 	})
+	t.Run("the store does not answer in time", func(t *testing.T) {
+		f := newOwnFlow(t, Timings{Prepare: 50 * time.Millisecond}, false)
+		f.shelf.set(func() { f.shelf.stuck = true })
+		f.generate()
+		f.failed("FIRMWARE_NOT_READY", errStoreRead.Error(), true)
+		f.untouched()
+	})
 	t.Run("the wait is over", func(t *testing.T) {
 		f := newOwnFlow(t, Timings{Prepare: 50 * time.Millisecond}, false, working)
 		f.generate()

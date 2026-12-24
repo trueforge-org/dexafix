@@ -35,6 +35,7 @@ type shelf struct {
 	failure    error // of Save
 	// for a DexaFix bridge
 	wantErr, stateErr error
+	stuck             bool // Want does not answer
 	states            []FirmwareState
 }
 
@@ -58,7 +59,11 @@ func (s *shelf) Plan(_ context.Context, _ Actor, model string) (FirmwarePlan, bo
 
 // Want and State are what a DexaFix bridge's firmware.generate asks: wanted, then the states of
 // State, the last of them again and again.
-func (s *shelf) Want(context.Context, Actor, string) (FirmwarePlan, error) {
+func (s *shelf) Want(ctx context.Context, _ Actor, _ string) (FirmwarePlan, error) {
+	if s.stuck {
+		<-ctx.Done()
+		return FirmwarePlan{}, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return FirmwarePlan{Pin: s.pin}, s.wantErr
