@@ -1036,6 +1036,8 @@ Each tree is split by **our process layer**, so the existing layer rules apply i
 | `pkg/yow/backup` | `yowbackup` | pure | reads a YOW household backup (people, scale model and address, readings), bounded; secrets are never read |
 | `pkg/yow/bridge/proto` | `bridgeproto` | pure | envelopes, events, the command list and parameter validation |
 | `pkg/yow/bridge/record` | `bridgerecord` | pure | the record of a registered bridge and the store errors the bridge tells apart |
+| `pkg/yow/bridge/scale` | `scale` | pure | our own bridge's Bluetooth core: WPP framing, the scale session and the firmware transfer, behind `Transport` and `Backend`; no I/O of its own ([plan](26-dexafix-bridge-plan.md)) |
+| `pkg/yow/bridge/scale/tcpscale` | `tcpscale` | test support | a `Backend` over TCP for a simulated scale |
 | `pkg/yow/bridge/api` | `bridgeapi` | shared contract | gateway → api DTOs and client (exchange, socket proxy target) |
 | `pkg/yow/bridge/gateway` | `bridgegateway` | frontend rules | `/api/bridge/exchange` and the socket proxy on the gateway |
 | `pkg/yow/bridge/backend` | `bridgebackend` | backend rules | the bridge protocol on the api side: invitations, exchange, credentials, run lock, translating envelopes and events, removing secrets from events; with the gateway the only user of `coder/websocket`. It plugs into our generic relay (16.2) |

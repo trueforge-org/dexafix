@@ -103,13 +103,15 @@ func TestNoProductionCodeImportsTheYOWSimulators(t *testing.T) {
 
 // The simulators stay independent of the code they test (design section 23, rule 1).
 func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
-	deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/withings/scalesim"))
-	if len(deps) < 10 {
-		t.Fatalf("suspiciously few dependencies: %v", deps)
-	}
-	for _, d := range deps {
-		if strings.HasPrefix(d, module) {
-			t.Errorf("scalesim depends on %s", d)
+	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim"} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
+		}
+		for _, d := range deps {
+			if strings.HasPrefix(d, module) {
+				t.Errorf("%s depends on %s", pkg, d)
+			}
 		}
 	}
 }
@@ -219,14 +221,17 @@ func TestTheYOWAndWithingsTreesAreApart(t *testing.T) {
 // The pure packages use the standard library and each other only, and those of pkg/yow none of
 // pkg/withings.
 func TestThePurePackagesStayPure(t *testing.T) {
-	yow := []string{"yow/upstream", "yow/profile", "yow/bridge/proto", "yow/bridge/record"}
+	yow := []string{"yow/upstream", "yow/profile", "yow/bridge/proto", "yow/bridge/record", "yow/bridge/scale"}
 	allowed := map[string][]string{
 		"yow/upstream": nil, "yow/profile": nil, "yow/bridge/record": nil,
 		"yow/bridge/proto": yow,
-		"yow/recipe":       {"yow/upstream", "yow/profile"},
-		"yow/patch":        {"yow/profile", "yow/recipe"},
-		"withings/model":   {"yow/profile"},
-		"withings/proto":   {"withings/model", "yow/profile", "yow/upstream"},
+		"yow/bridge/scale": {"yow/profile"},
+		// The test transport is the only one of the scale core's users that is pure.
+		"yow/bridge/scale/tcpscale": {"yow/bridge/scale"},
+		"yow/recipe":                {"yow/upstream", "yow/profile"},
+		"yow/patch":                 {"yow/profile", "yow/recipe"},
+		"withings/model":            {"yow/profile"},
+		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
@@ -235,6 +240,16 @@ func TestThePurePackagesStayPure(t *testing.T) {
 			if strings.Contains(first, ".") && !slices.Contains(may, strings.TrimPrefix(imp, module+"pkg/")) {
 				t.Errorf("the pure package pkg/%s imports %s", rel, imp)
 			}
+		}
+	}
+}
+
+// The scale core does no I/O of its own: it is also meant to run in a browser.
+func TestTheScaleCoreDoesNoIO(t *testing.T) {
+	out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/yow/bridge/scale")
+	for _, imp := range strings.Fields(out) {
+		if imp == "os" || imp == "net" || imp == "syscall" || strings.HasPrefix(imp, "net/") || strings.HasPrefix(imp, "os/") {
+			t.Errorf("pkg/yow/bridge/scale imports %s", imp)
 		}
 	}
 }
