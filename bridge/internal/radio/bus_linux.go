@@ -1,0 +1,259 @@
+//go:build linux && !android
+
+package radio
+
+import (
+	"context"
+	"encoding/xml"
+	"errors"
+	"slices"
+	"sync"
+	"syscall"
+
+	"github.com/godbus/dbus/v5"
+	"github.com/godbus/dbus/v5/introspect"
+
+	bridgeble "github.com/trueforge-org/dexafix/pkg/yow/bridge/ble"
+)
+
+const (
+	bluez      = "org.bluez"
+	properties = "org.freedesktop.DBus.Properties"
+)
+
+// bus is bridgeble.Bus over one godbus connection to a system bus.
+type bus struct {
+	conn    *dbus.Conn
+	signals chan *dbus.Signal
+	done    chan struct{}
+
+	mu      sync.Mutex
+	watches map[int]watch
+	next    int
+}
+
+type watch struct {
+	path    dbus.ObjectPath
+	changed func(string, map[string]any)
+}
+
+// openBus connects with connect. Signals are handled one after the other, so that the notifications
+// of a scale keep their order.
+func openBus(ctx context.Context, connect func(...dbus.ConnOption) (*dbus.Conn, error)) (*bus, error) {
+	type result struct {
+		conn *dbus.Conn
+		err  error
+	}
+	connected := make(chan result, 1)
+	go func() {
+		conn, err := connect(dbus.WithSignalHandler(dbus.NewSequentialSignalHandler()))
+		connected <- result{conn, err}
+	}()
+	select {
+	case r := <-connected:
+		if r.err != nil {
+			return nil, r.err
+		}
+		b := &bus{conn: r.conn, signals: make(chan *dbus.Signal, 512), done: make(chan struct{}), watches: map[int]watch{}}
+		b.conn.Signal(b.signals)
+		go b.dispatch()
+		return b, nil
+	case <-ctx.Done():
+		go func() {
+			if r := <-connected; r.err == nil {
+				_ = r.conn.Close()
+			}
+		}()
+		return nil, ctx.Err()
+	}
+}
+
+func (b *bus) dispatch() {
+	for {
+		select {
+		case <-b.done:
+			return
+		case s, ok := <-b.signals:
+			if !ok {
+				return
+			}
+			if s.Name != properties+".PropertiesChanged" || len(s.Body) < 2 {
+				continue
+			}
+			iface, _ := s.Body[0].(string)
+			changed, _ := s.Body[1].(map[string]dbus.Variant)
+			values := plainAll(changed)
+			b.mu.Lock()
+			var call []func(string, map[string]any)
+			for _, w := range b.watches {
+				if w.path == s.Path {
+					call = append(call, w.changed)
+				}
+			}
+			b.mu.Unlock()
+			for _, f := range call {
+				f(iface, values)
+			}
+		}
+	}
+}
+
+// plain turns a D-Bus value into the plain Go value bridgeble expects.
+func plain(v any) any {
+	switch x := v.(type) {
+	case dbus.ObjectPath:
+		return bridgeble.ObjectPath(x)
+	case []byte:
+		return slices.Clone(x)
+	}
+	return v
+}
+
+func plainAll(m map[string]dbus.Variant) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = plain(v.Value())
+	}
+	return out
+}
+
+// wire is the reverse of plain for the arguments of a call.
+func wire(v any) any {
+	switch x := v.(type) {
+	case bridgeble.ObjectPath:
+		return dbus.ObjectPath(x)
+	case bridgeble.Variant:
+		return dbus.MakeVariant(wire(x.Value))
+	case map[string]bridgeble.Variant:
+		out := make(map[string]dbus.Variant, len(x))
+		for k, v := range x {
+			out[k] = dbus.MakeVariant(wire(v.Value))
+		}
+		return out
+	}
+	return v
+}
+
+func busError(err error) error {
+	var e dbus.Error
+	if !errors.As(err, &e) {
+		return err
+	}
+	out := &bridgeble.BusError{Name: e.Name}
+	if len(e.Body) > 0 {
+		out.Message, _ = e.Body[0].(string)
+	}
+	return out
+}
+
+func (b *bus) object(path bridgeble.ObjectPath) dbus.BusObject {
+	return b.conn.Object(bluez, dbus.ObjectPath(path))
+}
+
+func (b *bus) Objects(ctx context.Context) (bridgeble.Objects, error) {
+	var managed map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	err := b.object("/").CallWithContext(ctx, "org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).Store(&managed)
+	if err != nil {
+		return nil, busError(err)
+	}
+	out := make(bridgeble.Objects, len(managed))
+	for path, interfaces := range managed {
+		m := make(map[string]map[string]any, len(interfaces))
+		for name, props := range interfaces {
+			m[name] = plainAll(props)
+		}
+		out[bridgeble.ObjectPath(path)] = m
+	}
+	return out, nil
+}
+
+func (b *bus) Call(ctx context.Context, path bridgeble.ObjectPath, iface, method string, args ...any) error {
+	converted := make([]any, len(args))
+	for i, a := range args {
+		converted[i] = wire(a)
+	}
+	return busError(b.object(path).CallWithContext(ctx, iface+"."+method, 0, converted...).Err)
+}
+
+func (b *bus) HasMethod(ctx context.Context, path bridgeble.ObjectPath, iface, method string) (bool, error) {
+	var data string
+	err := b.object(path).CallWithContext(ctx, "org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&data)
+	if err != nil {
+		return false, busError(err)
+	}
+	var node introspect.Node
+	if err := xml.Unmarshal([]byte(data), &node); err != nil {
+		return false, err
+	}
+	for _, i := range node.Interfaces {
+		if i.Name == iface && slices.ContainsFunc(i.Methods, func(m introspect.Method) bool { return m.Name == method }) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (b *bus) AcquireNotify(ctx context.Context, path bridgeble.ObjectPath) (int, error) {
+	var fd dbus.UnixFD
+	var mtu uint16
+	err := b.object(path).CallWithContext(ctx, "org.bluez.GattCharacteristic1.AcquireNotify", 0, map[string]dbus.Variant{}).Store(&fd, &mtu)
+	if err != nil {
+		return 0, busError(err)
+	}
+	// Only the MTU was wanted: notifications come through StartNotify.
+	_ = syscall.Close(int(fd))
+	return int(mtu), nil
+}
+
+func (b *bus) Watch(ctx context.Context, path bridgeble.ObjectPath, changed func(string, map[string]any)) (func(), error) {
+	match := []dbus.MatchOption{dbus.WithMatchSender(bluez), dbus.WithMatchObjectPath(dbus.ObjectPath(path)),
+		dbus.WithMatchInterface(properties), dbus.WithMatchMember("PropertiesChanged")}
+	if err := b.conn.AddMatchSignalContext(ctx, match...); err != nil {
+		return nil, busError(err)
+	}
+	b.mu.Lock()
+	b.next++
+	id := b.next
+	b.watches[id] = watch{dbus.ObjectPath(path), changed}
+	b.mu.Unlock()
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		// The match goes with the connection; only the callback must stop now.
+		delete(b.watches, id)
+	}, nil
+}
+
+// agent is the org.bluez.Agent1 object; every method asks the policy.
+func agent(policy func(string, bridgeble.ObjectPath) error) map[string]any {
+	ask := func(method string, device dbus.ObjectPath) *dbus.Error {
+		err := policy(method, bridgeble.ObjectPath(device))
+		if err == nil {
+			return nil
+		}
+		name, message := "org.bluez.Error.Rejected", err.Error()
+		var e *bridgeble.BusError
+		if errors.As(err, &e) {
+			name = e.Name
+		}
+		return dbus.NewError(name, []any{message})
+	}
+	return map[string]any{
+		"Release":              func() *dbus.Error { return ask("Release", "") },
+		"Cancel":               func() *dbus.Error { return ask("Cancel", "") },
+		"RequestAuthorization": func(d dbus.ObjectPath) *dbus.Error { return ask("RequestAuthorization", d) },
+		"AuthorizeService":     func(d dbus.ObjectPath, _ string) *dbus.Error { return ask("AuthorizeService", d) },
+		"RequestConfirmation":  func(d dbus.ObjectPath, _ uint32) *dbus.Error { return ask("RequestConfirmation", d) },
+		"RequestPinCode":       func(d dbus.ObjectPath) (string, *dbus.Error) { return "", ask("RequestPinCode", d) },
+		"RequestPasskey":       func(d dbus.ObjectPath) (uint32, *dbus.Error) { return 0, ask("RequestPasskey", d) },
+	}
+}
+
+func (b *bus) ExportAgent(path bridgeble.ObjectPath, policy func(string, bridgeble.ObjectPath) error) error {
+	return b.conn.ExportMethodTable(agent(policy), dbus.ObjectPath(path), bridgeble.AgentInterface)
+}
+
+func (b *bus) Close() error {
+	close(b.done)
+	return b.conn.Close()
+}
