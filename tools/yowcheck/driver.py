@@ -3,7 +3,8 @@
 It starts DexaFix as separate processes (body, api, web and the YOW gateway) with new secrets, sets
 YOW up through the pages as an administrator and a household owner would, runs YOW's scale check
 against the gateway and then pairs YOW's Python bridge (--simulate) and walks the set-up wizard with
-it, as static/device-setup.js does. Everything listens on the loopback only. The one part the driver
+it, as static/device-setup.js does. It then turns the firmware store on and flashes with two more
+bridges: the server reads the image one of them made, and sends it to the other. Everything listens on the loopback only. The one part the driver
 plays itself is the yow-capture worker, which would otherwise ask Withings.
 """
 
@@ -34,6 +35,8 @@ ZONE = "Europe/Berlin"
 # one stands in for it (check_scale_api.py).
 WBS06_MAC, WBS06_SECRET = "24E42F123456", "0123456789abcde6"
 WS30_MAC, WS30_SECRET = "001122334466", "0123456789abcdef"
+# What the server tells the wizard while its firmware store moves an image.
+SENDING, SAVING = "Sending the stored image to the bridge", "Saving a copy"
 
 
 def check(ok, what):
@@ -197,6 +200,7 @@ class Panel:
 
     def __init__(self, person, household):
         self.of = f"?household={household}"
+        self.stages = set()  # what the server said it was doing during the last command
         self.person, self.snapshot, self.connected, self.client = person, {}, False, ""
         self.socket = connect(WEB.replace("http:", "ws:") + "/bridge/ui-socket" + self.of, origin=WEB,
                               additional_headers={"Cookie": person.cookies()}, open_timeout=20, max_size=1 << 20)
@@ -223,15 +227,24 @@ class Panel:
                 "connectionGeneration": self.snapshot.get("connectionGeneration")}
         if current is not None:
             body["current"] = current
+        self.stages = set()
         self.person.api("/bridge/commands" + self.of, body)
-        reply = self.until(lambda m: m.get("id") == ident and m["kind"] in ("result", "error"), name, timeout)
+
+        def ended(message):
+            if message.get("id") != ident:
+                return False
+            self.stages.add((message.get("progress") or {}).get("stage"))
+            return message["kind"] in ("result", "error")
+
+        reply = self.until(ended, name, timeout)
         check(reply["kind"] == "result", f"{name}: {reply.get('error')}")
         print(f"    {name}: ok", flush=True)
         return reply.get("result") or {}
 
 
-def wizard(owner, household):
-    panel = Panel(owner, household)
+def flash(panel):
+    """Connect to the simulated scale and install the firmware, the first steps of the wizard. It
+    returns the image and what the server did to get it."""
     check(panel.command("bridge.describe")["simulated"], "the bridge is not the simulated one")
     scan = panel.command("device.scan.start", {"model": "WBS13", "durationSeconds": 1})
     device = scan["candidates"][0]["deviceId"]
@@ -242,12 +255,20 @@ def wizard(owner, household):
     check(probe["firmwareVersion"] == 1311, f"the demo scale has firmware {probe['firmwareVersion']}")
     panel.command("device.read_configuration")
     image = panel.command("firmware.generate", {"model": "WBS13"}, timeout=180)
+    stages = panel.stages
     check(image["classification"] == "known_release", f"the generated image is {image['classification']}")
     # An owner installs only an image whose hash DexaFix pins: this is YOW's output against our pins.
     panel.command("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
                                        "confirmation": "FLASH"}, current=PASSWORD, timeout=180)
     probe = panel.command("device.probe")
     check(probe["firmwareVersion"] == 103, f"after the update the scale has firmware {probe['firmwareVersion']}")
+    return image, stages
+
+
+def wizard(owner, household):
+    panel = Panel(owner, household)
+    _, stages = flash(panel)
+    check(not stages & {SENDING, SAVING}, f"the store is off, but the server said: {stages}")
     # The server the page suggests to an owner: the host of the public origin.
     page = owner.get(f"/u/{owner.id}/households/{household}/setup")
     host = re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
@@ -260,6 +281,58 @@ def wizard(owner, household):
     check(panel.command("device.complete_setup")["acknowledged"], "the set-up was not completed")
     panel.command("device.disconnect")
     panel.socket.close()
+
+
+def pair(args, stack, owner, household, name, stock):
+    """Start YOW's bridge and pair it, with or without the stock images it patches."""
+    invitation = owner.api("/bridge/invitations", {"household_id": household, "current": PASSWORD})
+    cache = stack.state / name
+    (cache / "firmware" / "stock").mkdir(parents=True)
+    for image in args.stock.iterdir() if stock else ():
+        (cache / "firmware" / "stock" / image.name).write_bytes(image.read_bytes())
+    bridge = stack.start(name, [sys.executable, "-B", "-m", "yow_bridge", "--simulate", "--state-dir", str(cache)],
+                         env={"HOME": str(stack.state), "PYTHONPATH": str(args.yow / "bridge/src")})
+    bridge.stdin.write((json.dumps(invitation) + "\n").encode())
+    bridge.stdin.close()
+    wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped"))
+    return bridge
+
+
+def unpair(owner, household, bridge):
+    owner.api(f"/bridge/revoke?household={household}", {})
+    check(bridge.wait(60) is not None, "the bridge did not stop after its pairing ended")
+
+
+def stored_images(admin):
+    """The list of stored images on the administrator's Firmware page."""
+    return admin.get("/admin/firmware").partition('id="images"')[2].partition('id="models"')[0]
+
+
+def firmware_store(args, stack, admin, owner, household):
+    """The server keeps the image that a bridge made, and gives it to a bridge that cannot make it."""
+    check("No image is stored." in stored_images(admin), "an image was stored while the store was off")
+    admin.form("/admin/firmware/settings", store="1", days="90")
+
+    step("the firmware store takes the image from the bridge")
+    bridge = pair(args, stack, owner, household, "bridge-save", stock=True)
+    panel = Panel(owner, household)
+    image, stages = flash(panel)
+    check(SAVING in stages and SENDING not in stages, f"the server did not read the image back: {stages}")
+    panel.socket.close()
+    unpair(owner, household, bridge)
+    rows = [row for row in stored_images(admin).split("<tr>") if image["sha256"] in row]
+    check(len(rows) == 1 and "<td>bridge" in rows[0] and "<td>pinned</td>" in rows[0],
+          f"the image of the bridge is not in the store: {stored_images(admin)[:2000]}")
+
+    step("the firmware store sends the image to a bridge")
+    # This bridge has no stock image and there is no network, so it cannot make the image itself.
+    bridge = pair(args, stack, owner, household, "bridge-send", stock=False)
+    panel = Panel(owner, household)
+    sent, stages = flash(panel)
+    check(SENDING in stages and SAVING not in stages, f"the server did not send its image: {stages}")
+    check(sent["sha256"] == image["sha256"], f"the bridge got another image: {sent['sha256']}")
+    panel.socket.close()
+    unpair(owner, household, bridge)
 
 
 def weigh_in(mac, secret, name, grams):
@@ -350,16 +423,7 @@ def run(args, stack):
         check("73.2" in waiting or "73.3" in waiting, f"the weigh-in of {mac} is not among the unassigned ones")
 
     step("pair YOW's bridge (--simulate)")
-    invitation = owner.api("/bridge/invitations", {"household_id": household, "current": PASSWORD})
-    cache = stack.state / "bridge"
-    (cache / "firmware" / "stock").mkdir(parents=True)
-    for image in args.stock.iterdir():
-        (cache / "firmware" / "stock" / image.name).write_bytes(image.read_bytes())
-    bridge = stack.start("bridge", [sys.executable, "-B", "-m", "yow_bridge", "--simulate", "--state-dir", str(cache)],
-                         env={"HOME": str(stack.state), "PYTHONPATH": str(args.yow / "bridge/src")})
-    bridge.stdin.write((json.dumps(invitation) + "\n").encode())
-    bridge.stdin.close()
-    wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped"))
+    bridge = pair(args, stack, owner, household, "bridge", stock=True)
 
     step("the set-up wizard with the simulated scale")
     wizard(owner, household)
@@ -370,8 +434,9 @@ def run(args, stack):
     weigh_in("020000000013", "0123456789abcdef", "owner", 81400)
     check("81.4" in owner.get(f"/u/{owner.id}/scale"), "the reading is not on the owner's page")
 
-    owner.api(f"/bridge/revoke?household={household}", {})
-    check(bridge.wait(60) is not None, "the bridge did not stop after its pairing ended")
+    unpair(owner, household, bridge)
+
+    firmware_store(args, stack, admin, owner, household)
 
 
 def main():
@@ -390,7 +455,7 @@ def main():
         raise
     finally:
         stack.stop()
-    print("PASS: DexaFix works with YOW's scale check and with its simulated bridge.")
+    print("PASS: DexaFix works with YOW's scale check and with its simulated bridge, firmware store included.")
 
 
 if __name__ == "__main__":

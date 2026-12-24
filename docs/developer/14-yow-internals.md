@@ -190,7 +190,7 @@ The URL is that of the YOW listener. The scale and its secret must be enrolled f
 
 ## Checking against YOW {#yow-check}
 
-`tools/yowcheck/run.sh` (the CI job `yow`) checks out YOW at the pinned commit and builds DexaFix. It runs YOW's `tools/check_worker_scale_api.py` against the gateway, then pairs YOW's Python bridge with `--simulate` and walks the wizard with it. YOW's code runs only in a throwaway container without mounts or network. It needs Docker, git, curl, Go and Python 3. The one part the driver plays itself is the capture worker.
+`tools/yowcheck/run.sh` (the CI job `yow`) checks out YOW at the pinned commit and builds DexaFix. It runs YOW's `tools/check_worker_scale_api.py` against the gateway, then pairs YOW's Python bridge with `--simulate` and walks the wizard with it. Last it turns the firmware store on: one new bridge makes the image and the server reads it back, and a second bridge without a stock image gets it from the server. YOW's code runs only in a throwaway container without mounts or network. It needs Docker, git, curl, Go and Python 3. The one part the driver plays itself is the capture worker.
 
 Three differences from YOW's check are deliberate and listed in `check_scale_api.py`: the dummy secret, the captured list sent at every login, and `/v2/weather` answering 200.
 
