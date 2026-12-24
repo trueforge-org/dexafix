@@ -33,6 +33,9 @@ type shelf struct {
 	// unreadable: Load fails
 	unreadable bool
 	failure    error // of Save
+	// for a DexaFix bridge
+	wantErr, stateErr error
+	states            []FirmwareState
 }
 
 func pinOf(data []byte, version int) yowprofile.Image {
@@ -51,6 +54,36 @@ func (s *shelf) Plan(_ context.Context, _ Actor, model string) (FirmwarePlan, bo
 		s.mu.Lock()
 	}
 	return FirmwarePlan{Pin: s.pin, Stored: s.image != nil}, s.on && model == "WBS13"
+}
+
+// Want and State are what a DexaFix bridge's firmware.generate asks: wanted, then the states of
+// State, the last of them again and again.
+func (s *shelf) Want(context.Context, Actor, string) (FirmwarePlan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return FirmwarePlan{Pin: s.pin}, s.wantErr
+}
+
+func (s *shelf) State(ctx context.Context, _ string) (FirmwareState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stateErr != nil {
+		return FirmwareState{}, s.stateErr
+	}
+	st := FirmwareState{Stored: s.image != nil, Stock: s.image != nil}
+	if len(s.states) > 0 {
+		st = s.states[0]
+		if len(s.states) > 1 {
+			s.states = s.states[1:]
+		}
+	}
+	return st, ctx.Err()
+}
+
+func (s *shelf) set(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f()
 }
 
 func (s *shelf) Load(context.Context, string) ([]byte, error) {
@@ -723,7 +756,7 @@ func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
 			h := f.r.b.localHelper(admin.holder())
 			g := command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`)
 			f.r.b.mu.Lock()
-			f.r.b.startTransfer(h, g, func(tr *transfer) {
+			f.r.b.startTransfer(h, g, time.Minute, func(tr *transfer) {
 				happen(f, tr)
 				f.r.b.handOver(tr, nil)
 			})

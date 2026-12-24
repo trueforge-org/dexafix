@@ -23,6 +23,7 @@ type helperConn struct {
 	id, run    string
 	credential string
 	nonce      string // of this socket
+	kind       string // of the bridge's pairing (bridgerecord.KindYOW or KindDexaFix)
 	lease      *time.Timer
 	period     time.Duration
 	until      time.Time     // the run lease as this socket last set it; the reading goroutine's
@@ -159,7 +160,7 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		return
 	}
 	ws.SetReadLimit(readLimit)
-	h := &helperConn{ws: ws, out: make(chan []byte, outQueue), id: br.HelperID, run: run, credential: credential, nonce: randomHex(8), period: b.t.Lease, wg: &b.wg,
+	h := &helperConn{ws: ws, out: make(chan []byte, outQueue), id: br.HelperID, run: run, kind: br.Kind, credential: credential, nonce: randomHex(8), period: b.t.Lease, wg: &b.wg,
 		closed: make(chan struct{}), until: now.Add(b.t.Lease), in: &edge.Limiter{Rate: EventsPerSecond, Burst: EventBurst}}
 	// The writer ends after the socket is closed, so that it does not cut a close frame short.
 	wctx, stopWriting := context.WithCancel(b.ctx)

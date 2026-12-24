@@ -39,6 +39,8 @@ func bridgeQuery(household int64) string {
 type BridgeInviteForm struct {
 	HouseholdID int64  `json:"household_id"`
 	Current     string `json:"current,omitempty"`
+	// Kind is the bridge program the invitation is for: "yow" (YOW's, also when empty) or "dexafix".
+	Kind string `json:"kind,omitempty"`
 }
 
 // AdminYOWBridge is the pairing of somebody, as an administrator sees it: never what the bridge
@@ -63,7 +65,9 @@ type AdminYOWBridges struct {
 // YOWInvitation is what a person copies into the bridge, as it is. ExpiresAt is in Unix
 // seconds.
 type YOWInvitation struct {
-	Version   int    `json:"version"`
+	Version int `json:"version"`
+	// Type is "dexafix" for the DexaFix bridge and left out for YOW's.
+	Type      string `json:"type,omitempty"`
 	Server    string `json:"server"`
 	Token     string `json:"token"`
 	ExpiresAt int64  `json:"expiresAt"`

@@ -140,7 +140,7 @@ func (s *Backend) yowOwnerInvite(w http.ResponseWriter, r *http.Request, u model
 	if !internalDecode(w, r, &in) || !s.yowBridgeTarget(w, r, u, in.HouseholdID) || !s.stepUp(w, r, u, in.Current) {
 		return
 	}
-	s.yowInvite(w, r, u, in.HouseholdID)
+	s.yowInvite(w, r, u, in.HouseholdID, in.Kind)
 }
 
 // yowOriginServer reports whether a scale set to host and transport would reach the YOW public

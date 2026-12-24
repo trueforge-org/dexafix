@@ -57,6 +57,24 @@ func (s *Frontend) ownerBridgeSocket() http.Handler {
 	}))
 }
 
+// programBridgeSocket passes the socket of the DexaFix bridge, a program on somebody's computer, on to
+// the backend's public API: the process's own, or the upstream. It has no visitor: the backend checks
+// the bridge's credential. Only the rate per address holds here; no slot is held.
+func (s *Frontend) programBridgeSocket() http.Handler {
+	rate := &edge.Limiter{Rate: frontendRate, Burst: frontendBurst}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case !s.unlimited && !rate.Allow(edge.IPKey(r)):
+			w.Header().Set("Retry-After", "2")
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+		case s.apiHandler != nil:
+			s.apiHandler.ServeHTTP(w, r)
+		default:
+			s.apiUpstream.ServeHTTP(socketproxy.Closing(w), r)
+		}
+	})
+}
+
 // socketChain is what comes before the panel socket. It skips the request limits, the compression and
 // the body limit of the pages, which are for requests that end; the backend caps the sockets.
 func (s *Frontend) socketChain(h http.HandlerFunc) http.Handler {

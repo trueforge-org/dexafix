@@ -19,6 +19,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
+	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
 
@@ -90,7 +91,7 @@ func newHalls(t *testing.T, instances int, tm Timings) *halls {
 		mux.HandleFunc("POST "+bridgeproto.PathExchange, func(w http.ResponseWriter, r *http.Request) {
 			var in bridgeproto.ExchangeRequest
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			out, err := b.Exchange(r.Context(), in)
+			out, err := b.Exchange(r.Context(), in, bridgerecord.KindYOW)
 			if err != nil {
 				w.WriteHeader(http.StatusConflict)
 				return
@@ -196,7 +197,7 @@ func (g *guest) exchange(at int) {
 	// A ping costs the broker a few queries. Pings that come faster than a loaded machine answers them
 	// queue up in front of the replies to the commands, without end.
 	g.sim.PingInterval = 250 * time.Millisecond
-	inv, err := g.h.at[at].b.Invite(context.Background(), g.user, g.household, "", g.h.at[at].srv.URL)
+	inv, err := g.h.at[at].b.Invite(context.Background(), g.user, g.household, "", g.h.at[at].srv.URL, bridgerecord.KindYOW)
 	if err != nil {
 		t.Fatal(err)
 	}

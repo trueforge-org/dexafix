@@ -655,7 +655,7 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 	}
 	y.enabled, y.bind = get(settingYowEnabled) == valueEnabled, get(settingYowBind) == valueEnabled
 	y.host, y.origin, y.cert, y.key = get(settingYowHost), get(settingYowOrigin), get(settingYowCert), get(settingYowKey)
-	y.firmwareStore = get(settingFirmwareStore) == valueEnabled
+	y.firmwareStore = get(settingFirmwareStore) != valueDisabled // on until it is turned off
 	if err != nil {
 		return y, err
 	}

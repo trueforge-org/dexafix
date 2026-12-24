@@ -54,6 +54,8 @@ type Timings struct {
 	Stale                 time.Duration // 30 s: a command relayed to the bridge's instance and not taken is removed
 	Transfer              time.Duration // 60 s: a firmware image is moved to or from a bridge within this
 	Busy                  time.Duration // 250 ms: before a command a busy bridge refused is asked again
+	Prepare               time.Duration // 5 min: how long a DexaFix bridge's firmware.generate waits for the image
+	Poll                  time.Duration // 2 s: how often it is looked whether the image is there
 	// Now is the clock of the command budget; nil means time.Now. Tests stop it.
 	Now func() time.Time
 }
@@ -77,6 +79,8 @@ func (t Timings) withDefaults() Timings {
 	def(&t.Stale, 30*time.Second)
 	def(&t.Transfer, time.Minute)
 	def(&t.Busy, 250*time.Millisecond)
+	def(&t.Prepare, 5*time.Minute)
+	def(&t.Poll, 2*time.Second)
 	return t
 }
 
@@ -409,6 +413,13 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	b.mu.Lock()
 	l.expire(now, b.t.Pending)
 	done, stopped, err := b.admit(h, c, want)
+	// A DexaFix bridge makes no image, so its command never goes to it (a closed broker's sockets take
+	// nothing).
+	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && h.kind == bridgerecord.KindDexaFix && !b.closed {
+		b.startImage(h, actor, c, p.Model)
+		b.mu.Unlock()
+		return nil
+	}
 	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && b.cfg.Firmware != nil {
 		// The store is asked only about a command that will be taken, and without the lock, so what
 		// held before is looked at again.
@@ -427,7 +438,7 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	}
 	wanted := saveWanted{actor: actor, model: p.Model, pin: plan.Pin, command: c}
 	if store && plan.Stored && !b.closed {
-		b.startTransfer(h, c, func(t *transfer) { b.sendImage(t, wanted) })
+		b.startTransfer(h, c, b.t.Transfer, func(t *transfer) { b.sendImage(t, wanted) })
 		b.mu.Unlock()
 		return nil
 	}
@@ -521,7 +532,7 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	if snap, ok := e.Snapshot(); ok {
 		b.mu.Lock()
 		l.snapshot = withoutServerOperation(snap)
-		moving := l.transfer != nil // its many snapshots would drown a slow panel: one follows
+		moving := l.transfer != nil && !l.transfer.preparing // its many snapshots would drown a slow panel: one follows
 		b.mu.Unlock()
 		if !moving {
 			b.announce(l, b.listening(l))
@@ -594,7 +605,7 @@ func (b *Broker) keep(h *helperConn, e bridgeproto.Event, route pending, want sa
 		made.ArtifactID == "" || made.SHA256 != want.pin.SHA256 || made.Size != want.pin.Size {
 		return false
 	}
-	b.startTransfer(h, want.command, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out, route.replyTo) })
+	b.startTransfer(h, want.command, b.t.Transfer, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out, route.replyTo) })
 	return true
 }
 
