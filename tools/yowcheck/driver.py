@@ -142,6 +142,7 @@ def wait_for(what, ready, timeout=60):
 def request(opener, url, data=None, headers=None):
     req = urllib.request.Request(url, data=data, headers=headers or {})
     for _ in range(60):
+        asked = req.full_url
         try:
             response = opener.open(req, timeout=30)
         except urllib.error.HTTPError as error:
@@ -152,6 +153,8 @@ def request(opener, url, data=None, headers=None):
         if status != 429 or not url.startswith(WEB):
             break
         time.sleep(1)
+        if final != asked:  # the form was taken, and the page it redirects to was refused
+            req = urllib.request.Request(final, headers=headers or {})
     return status, final, body
 
 
