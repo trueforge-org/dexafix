@@ -61,3 +61,4 @@ For people who change the code or write scripts against the API.
 24. [Plan: patching stored firmware on the server](developer/24-yow-server-patching-plan.md): the plan, decisions and result of the server-side Go patcher, its worker and the reuse of YOW's recipes (implemented).
 25. [What DexaFix uses of YourOwnWeigh](developer/25-yow-reuse.md): which of YOW's code and files are copied, translated, read, run beside DexaFix or not used, the licence and how each follows an update.
 26. [Plan: a DexaFix bridge](developer/26-dexafix-bridge-plan.md): our own desktop program that sets YOW scales up, its server side, release and parity tests against YOW's bridge (being built).
+27. [What could go back to YourOwnWeigh](developer/27-yow-backport-candidates.md): the fixes, test tools and ideas worth offering to YOW, ranked, and what is not worth offering.

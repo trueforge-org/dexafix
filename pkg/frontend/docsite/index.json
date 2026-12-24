@@ -3619,6 +3619,72 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "yow-backport-candidates",
+          "title": "What could go back to YourOwnWeigh",
+          "toc": [
+            {
+              "id": "before-proposing-anything",
+              "title": "Before proposing anything",
+              "level": 2
+            },
+            {
+              "id": "ranked-candidates",
+              "title": "Ranked candidates",
+              "level": 2
+            },
+            {
+              "id": "1-the-scale-check-script-disagrees-with-the-server",
+              "title": "1. The scale check script disagrees with the server",
+              "level": 3
+            },
+            {
+              "id": "2-a-simulated-scale-under-the-real-bridge",
+              "title": "2. A simulated scale under the real bridge",
+              "level": 3
+            },
+            {
+              "id": "3-move-a-reading-to-the-right-person",
+              "title": "3. Move a reading to the right person",
+              "level": 3
+            },
+            {
+              "id": "4-a-lost-session-reply-loses-the-roster-change",
+              "title": "4. A lost session reply loses the roster change",
+              "level": 3
+            },
+            {
+              "id": "5-one-bad-value-rejects-the-whole-upload",
+              "title": "5. One bad value rejects the whole upload",
+              "level": 3
+            },
+            {
+              "id": "6-mutated-firmware-images",
+              "title": "6. Mutated firmware images",
+              "level": 3
+            },
+            {
+              "id": "7-certificate-check",
+              "title": "7. Certificate check",
+              "level": 3
+            },
+            {
+              "id": "smaller-ideas",
+              "title": "Smaller ideas",
+              "level": 2
+            },
+            {
+              "id": "not-worth-offering",
+              "title": "Not worth offering",
+              "level": 2
+            },
+            {
+              "id": "keeping-this-current",
+              "title": "Keeping this current",
+              "level": 2
+            }
+          ]
         }
       ]
     }
