@@ -125,7 +125,7 @@ func Cancelled() ErrorInfo {
 
 // OutcomeUnknown replaces the error of a failed firmware.install whose START was already sent.
 //
-// yow:mirror bridge/src/yow_bridge/application.py#OTA_OUTCOME_UNKNOWN
+// yow:mirror bridge/src/yow_bridge/application.py#Application.run
 var OutcomeUnknown = ErrorInfo{"OTA_OUTCOME_UNKNOWN", "OTA outcome is unknown. Reconnect and probe; do not assume the old or new image is running.", false}
 
 // Describe turns an error into the contract's error.

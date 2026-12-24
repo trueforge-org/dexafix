@@ -76,21 +76,20 @@ func (b *Backend) open(ctx context.Context, request byte) (net.Conn, Hello, erro
 	if err != nil {
 		return nil, hello, err
 	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
-	err = func() error {
-		if err := writeMessage(conn, request, nil); err != nil {
-			return err
-		}
-		kind, payload, err := readMessage(conn)
-		if err != nil {
-			return err
-		}
-		if kind != 'H' {
-			return fmt.Errorf("tcpscale: unexpected message %q", kind)
-		}
-		return json.Unmarshal(payload, &hello)
-	}()
-	if !stop() && err == nil {
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	var kind byte
+	var payload []byte
+	err = writeMessage(conn, request, nil)
+	if err == nil {
+		kind, payload, err = readMessage(conn)
+	}
+	if err == nil && kind != 'H' {
+		err = fmt.Errorf("tcpscale: unexpected message %q", kind)
+	}
+	if err == nil {
+		err = json.Unmarshal(payload, &hello)
+	}
+	if !stop() {
 		err = ctx.Err()
 	}
 	if err != nil {
@@ -103,11 +102,8 @@ func (b *Backend) open(ctx context.Context, request byte) (net.Conn, Hello, erro
 // Scan reports the one simulated scale and returns.
 func (b *Backend) Scan(ctx context.Context, found func(scale.Candidate)) error {
 	conn, h, err := b.open(ctx, 'S')
-	if ctx.Err() != nil {
-		if err == nil {
-			_ = conn.Close()
-		}
-		return nil
+	if ctx.Err() != nil && err != nil {
+		return nil // the end of ctx ends a scan
 	}
 	if err != nil {
 		return err
@@ -175,9 +171,7 @@ func (l *link) Write(ctx context.Context, data []byte) error {
 
 // Close disconnects; the disconnected callback follows.
 func (l *link) Close() error {
-	if err := l.conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-		return err
-	}
+	_ = l.conn.Close() // closing twice is not an error here
 	return nil
 }
 

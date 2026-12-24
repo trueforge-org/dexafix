@@ -57,7 +57,7 @@ var Mirror = map[string]string{
 	"scale.Session.ConnectWifi":   "bridge/src/yow_bridge/models/session.py#ScaleSession.connect_wifi",
 	"scale.Session.SetTime":       "bridge/src/yow_bridge/models/session.py#ScaleSession.set_time",
 	"scale.Cancelled":             "bridge/src/yow_bridge/application.py#Application.run",
-	"scale.OutcomeUnknown":        "bridge/src/yow_bridge/application.py#OTA_OUTCOME_UNKNOWN",
+	"scale.OutcomeUnknown":        "bridge/src/yow_bridge/application.py#Application.run",
 	"scale.Describe":              "bridge/src/yow_bridge/application.py#Application.error",
 	"scale.capabilitiesOf":        "bridge/src/yow_bridge/models/session.py#ScaleSession.capabilities",
 	"scale.warningFor":            "bridge/src/yow_bridge/models/session.py#ScaleSession.connection_warning",
