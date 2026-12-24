@@ -163,6 +163,6 @@ and the folders of the files in `upstream.Files` (among them `server/ts`, `serve
 recipes). Changes elsewhere are only counted.
 
 It moves the commit in `upstream.go`, `UPSTREAM.md` and the CI workflow, **not on this page**. Change the
-commit and the links here by hand. A test in
+commit and the links here by hand; the sync ends by saying so. A test in
 [`pkg/yow/upstream/upstream_test.go`](../../pkg/yow/upstream/upstream_test.go) fails until the page names the pinned commit, and when a file
 of `upstream.Files`, of `upstream/data` or of the mirror map is missing from it.

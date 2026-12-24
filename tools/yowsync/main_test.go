@@ -165,7 +165,7 @@ func TestASyncReportsTheChangesAndTakesOverTheCopies(t *testing.T) {
 	if code != 0 {
 		t.Fatal(out)
 	}
-	contains(t, out, "Would be written (dry run):", upstreamGo)
+	contains(t, out, "Would be written (dry run):", upstreamGo, "docs/developer/25-yow-reuse.md")
 	if read(t, repo, copies["LICENSE"]) != old["LICENSE"] || !strings.Contains(read(t, repo, upstreamGo), upstream.Commit) {
 		t.Fatal("a dry run wrote")
 	}

@@ -206,6 +206,9 @@ func sync(repo, base, commit string, dry bool, out io.Writer) error {
 		fmt.Fprintln(out, " ", name)
 	}
 	none(out, len(writes))
+	if commit != upstream.Commit {
+		fmt.Fprintln(out, "\nCheck by hand: docs/developer/25-yow-reuse.md (the pinned commit and what of YOW is used)")
+	}
 	return nil
 }
 
