@@ -609,8 +609,8 @@ func TestMethodsAthleteModeAndSettings(t *testing.T) {
 func TestMeasureFormsSuggestValues(t *testing.T) {
 	ts, c := newTestServer(t)
 	signup(t, ts, c, "bob")
-	for _, page := range []string{"scale", "dexa"} {
-		if _, b := body(t, c, ts.URL+"/u/1/"+page); !strings.Contains(b, "data-calc") || !strings.Contains(b, "/static/measure.js") {
+	for _, page := range []string{"reading", "dexa"} {
+		if _, b := body(t, c, ts.URL+"/u/1/add/"+page); !strings.Contains(b, "data-calc") || !strings.Contains(b, "/static/measure.js") {
 			t.Errorf("%s form does not load the suggestions", page)
 		}
 	}

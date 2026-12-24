@@ -22,9 +22,9 @@ func TestTheMeasurementPagesWhenTheBodyServiceFailsOrRefuses(t *testing.T) {
 	}{
 		{"the scans page without the body service", "GET", "/u/1/dexa", nil, bodyDown, 503, "unavailable"},
 		{"a new scan without the body service", "POST", "/u/1/dexa", scan, bodyDown, 503, "unavailable"},
-		{"a new scan the body service refuses", "POST", "/u/1/dexa", scan, func(t *testing.T) *bodyapi.Client { return bodyAnswering(t, 400, bodyapi.CodeInvalid) }, 400, "the body service says no"},
+		{"a new scan the body service refuses", "POST", "/u/1/dexa", scan, func(t *testing.T) *bodyapi.Client { return bodyAnswering(t, 400, bodyapi.CodeInvalid) }, 422, "the body service says no"},
 		{"a new reading without the body service", "POST", "/u/1/scale", reading, bodyDown, 503, "unavailable"},
-		{"a new reading the body service refuses", "POST", "/u/1/scale", reading, func(t *testing.T) *bodyapi.Client { return bodyAnswering(t, 400, bodyapi.CodeInvalid) }, 400, "the body service says no"},
+		{"a new reading the body service refuses", "POST", "/u/1/scale", reading, func(t *testing.T) *bodyapi.Client { return bodyAnswering(t, 400, bodyapi.CodeInvalid) }, 422, "the body service says no"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

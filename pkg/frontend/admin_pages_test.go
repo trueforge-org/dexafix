@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
 // adminPages are the pages of Admin that show a part of the one Admin call, with the cards of each.
@@ -124,7 +126,7 @@ func TestEveryAdminChangeAnswersOnThePageItsFormIsOn(t *testing.T) {
 	} {
 		for _, path := range paths {
 			res := fs.post(path, v("priority", "5"))
-			if got := res.header.Get("Location"); res.code != http.StatusSeeOther || got != page+"?msg=Done." {
+			if got := res.header.Get("Location"); res.code != http.StatusSeeOther || got != page+"?"+apiclient.FlashQuery("Done.") {
 				t.Errorf("%s: %d %q, want %s", path, res.code, got, page)
 			}
 		}
