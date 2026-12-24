@@ -448,3 +448,14 @@ func TestTheProtocolPackageImportsOnlyPurePackages(t *testing.T) {
 		}
 	}
 }
+
+func TestAMessageOfTheBridgeRepeatsTheCommand(t *testing.T) {
+	command := map[string]json.RawMessage{"id": json.RawMessage(`"c"`), "deviceId": json.RawMessage(`null`), "parameters": json.RawMessage(`{}`)}
+	got := string(BridgeMessage(KindResult, command, map[string]any{"sequence": 3}))
+	if want := `{"deviceId":null,"id":"c","kind":"result","protocol":"yow.bridge","sequence":3,"version":1}`; got != want {
+		t.Fatal(got)
+	}
+	if got := string(BridgeMessage(KindPing, nil, nil)); got != `{"kind":"ping","protocol":"yow.bridge","version":1}` {
+		t.Fatal(got)
+	}
+}
