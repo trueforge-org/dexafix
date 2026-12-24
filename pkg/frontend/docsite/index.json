@@ -3104,6 +3104,148 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "yow-firmware-patching",
+          "title": "How YourOwnWeigh patches firmware",
+          "toc": [
+            {
+              "id": "source-and-attribution",
+              "title": "Source and attribution",
+              "level": 2
+            },
+            {
+              "id": "1-the-shape-of-a-patch",
+              "title": "1. The shape of a patch",
+              "level": 2
+            },
+            {
+              "id": "2-what-the-patch-changes-and-why",
+              "title": "2. What the patch changes, and why",
+              "level": 2
+            },
+            {
+              "id": "3-container-formats",
+              "title": "3. Container formats",
+              "level": 2
+            },
+            {
+              "id": "4-why-no-signature-blocks-a-patch",
+              "title": "4. Why no signature blocks a patch",
+              "level": 2
+            },
+            {
+              "id": "5-the-patch-pipeline-maintainer-build-and-portable-recipe",
+              "title": "5. The patch pipeline: maintainer build and portable recipe",
+              "level": 2
+            },
+            {
+              "id": "6-per-model-summary",
+              "title": "6. Per-model summary",
+              "level": 2
+            },
+            {
+              "id": "7-what-dexafix-copies-and-what-it-does-not",
+              "title": "7. What DexaFix copies, and what it does not",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-firmware-discovery",
+          "title": "Finding what to patch: YourOwnWeigh's reverse engineering and new-model process",
+          "toc": [
+            {
+              "id": "source-attribution-and-what-stays-out",
+              "title": "Source, attribution and what stays out",
+              "level": 2
+            },
+            {
+              "id": "1-getting-the-stock-image",
+              "title": "1. Getting the stock image",
+              "level": 2
+            },
+            {
+              "id": "2-wired-uart-access",
+              "title": "2. Wired UART access",
+              "level": 2
+            },
+            {
+              "id": "3-container-and-storage-layout",
+              "title": "3. Container and storage layout",
+              "level": 2
+            },
+            {
+              "id": "31-legacy-four-section-container-wbs02-wbs03-wbs04-wbs05-wbs06",
+              "title": "3.1 Legacy four-section container (WBS02, WBS03, WBS04, WBS05, WBS06)",
+              "level": 3
+            },
+            {
+              "id": "32-wbs13s-tlv-container",
+              "title": "3.2 WBS13's TLV container",
+              "level": 3
+            },
+            {
+              "id": "33-wbs05ss-tagged-section-container",
+              "title": "3.3 WBS05S's tagged-section container",
+              "level": 3
+            },
+            {
+              "id": "34-what-a-patch-may-never-touch",
+              "title": "3.4 What a patch may never touch",
+              "level": 3
+            },
+            {
+              "id": "4-locating-the-functions-to-patch",
+              "title": "4. Locating the functions to patch",
+              "level": 2
+            },
+            {
+              "id": "growing-the-application-the-flash-boundary-analysis",
+              "title": "Growing the application: the flash-boundary analysis",
+              "level": 3
+            },
+            {
+              "id": "5-the-three-wbs13-credentials-and-how-each-was-recovered",
+              "title": "5. The three WBS13 credentials, and how each was recovered",
+              "level": 2
+            },
+            {
+              "id": "6-emulation-before-hardware",
+              "title": "6. Emulation before hardware",
+              "level": 2
+            },
+            {
+              "id": "7-the-bluetooth-ota-transfer-mechanism",
+              "title": "7. The Bluetooth OTA transfer mechanism",
+              "level": 2
+            },
+            {
+              "id": "8-the-owner-configuration-patch-protocol",
+              "title": "8. The owner-configuration patch protocol",
+              "level": 2
+            },
+            {
+              "id": "9-hardware-confirmation",
+              "title": "9. Hardware confirmation",
+              "level": 2
+            },
+            {
+              "id": "10-adding-a-brand-new-model",
+              "title": "10. Adding a brand-new model",
+              "level": 2
+            },
+            {
+              "id": "11-what-remains-unconfirmed",
+              "title": "11. What remains unconfirmed",
+              "level": 2
+            },
+            {
+              "id": "12-what-this-page-is-and-is-not",
+              "title": "12. What this page is, and is not",
+              "level": 2
+            }
+          ]
         }
       ]
     }

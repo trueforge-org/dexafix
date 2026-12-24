@@ -1,0 +1,246 @@
+<h1 id="how-yourownweigh-patches-firmware">How YourOwnWeigh patches firmware</h1>
+<p>This page explains <strong>how <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) turns a
+stock Withings scale firmware image into a patched one</strong> that syncs to a server of the owner's
+choice. DexaFix does not patch firmware itself — the server stores and hands images to and from the
+bridge (design <a href="/docs/developer/yow-design#247-firmware-store">section 24.7</a>), and the Python bridge is what
+patches. This page is here so that a DexaFix maintainer who looks after the firmware store, the pins
+in <code>pkg/yow/profile/firmware.go</code> and the YOW sync (<code>tools/yowsync</code>) understands what those images
+are and how they came to be.</p>
+<p>Its companion, <a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a>, covers the reverse engineering
+behind the patches and how a new model is added.</p>
+<h2 id="source-and-attribution">Source and attribution</h2>
+<p>Everything below is read from YOW's own open (MIT) repository: the per-model <code>firmware/&lt;model&gt;/</code>
+directories and their <code>README.md</code> files, <code>firmware/README.md</code>, <code>firmware/Hostname-DNS-limits.md</code>,
+<code>bridge/src/yow_bridge/firmware/__init__.py</code> (the compiler-free generator and image inspector) and
+<code>tools/package_firmware.py</code> (the recipe packager). It is paraphrased, not quoted, in keeping with
+the rule in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/UPSTREAM.md"><code>UPSTREAM.md</code></a>: DexaFix copies only data files and
+directly translates marked symbols, and credits nothing that is Withings' protocol or our own
+design. <strong>No stock firmware bytes are reproduced here</strong>, only structure and the pinned metadata
+DexaFix already keeps.</p>
+<p>The links point at YOW's pinned research commit
+<a href="https://github.com/tomanthony/YourOwnWeigh/tree/d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5"><code>d5dcefd</code></a>,
+as <a href="/docs/developer/yow-design#11-yow-sources-consulted">design section 1.1</a> does. The code DexaFix ships
+follows the commit named in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/UPSTREAM.md"><code>UPSTREAM.md</code></a>.</p>
+<h2 id="1-the-shape-of-a-patch">1. The shape of a patch</h2>
+<p>A YOW firmware image is a <strong>stock Withings image with a small, bounded set of byte-level changes</strong>,
+not a new program. The patcher starts from the exact stock image for one model and one firmware
+version, applies the changes, and re-computes the container checksums so the result still validates.</p>
+<p>Crucially, <strong>almost nothing is replaced</strong>:</p>
+<ul>
+<li>The bootloader, the radio/Bluetooth firmware and the Wi-Fi firmware stay <strong>byte-for-byte
+identical</strong> to stock. The patcher refuses to run if any of them would change.</li>
+<li>Most of the application stays identical too. The patch adds one small, zero-filled <strong>extension
+region</strong> to the application (a few kilobytes) for its own code, plus a handful of fixed-offset byte
+replacements at located sites.</li>
+</ul>
+<p>Because the changes are so contained, YOW can pin the exact SHA-256 of the output and treat any
+deviation as a build error (section 4). DexaFix mirrors those pins in <code>pkg/yow/profile/firmware.go</code>.</p>
+<h2 id="2-what-the-patch-changes-and-why">2. What the patch changes, and why</h2>
+<p>From the table in <code>firmware/README.md</code> and the per-model <code>README.md</code> files, every supported model's
+patch does the same four things (a model only does the TLS work if it syncs over HTTPS):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Owner-configurable server host + transport</strong></td>
+<td>A new, persistent setting (a Bluetooth command and two added storage records) names the host the scale syncs to, and whether over HTTP or HTTPS. The stock code is redirected to read this setting instead of the factory Withings host. This is the whole point: the scale uploads to the owner's server. The wire protocol to that host is unchanged (it is still Withings' scale protocol).</td>
+</tr>
+<tr>
+<td><strong>Startup screen</strong></td>
+<td>The stock boot &quot;Hello&quot; bitmap is swapped for YOW's own smiley artwork. Cosmetic, but it also lets an owner tell at a glance that a scale is running YOW firmware. On WBS13 this is a native-resolution redraw; on the older models it is a same-size bitmap swap.</td>
+</tr>
+<tr>
+<td><strong>Vendor OTA suppression</strong></td>
+<td>The stock firmware can be told by its sync server to download and flash a new image over Wi-Fi (the <code>syp.blc</code>/<code>syp.sha1</code> offer fields, <a href="/docs/developer/yow-design#2-supported-models">design section 2</a>). The patch neutralises that path so a server can never push firmware to the scale this way. On most models the call is removed unconditionally; on WBS13 it is cleared whenever an owner server is configured. Bluetooth OTA (section 5) is a separate mechanism and stays available.</td>
+</tr>
+<tr>
+<td><strong>Widened TLS (HTTPS models only)</strong></td>
+<td>Stock TLS is pinned to Withings' own certificate and a narrow set of parameters. For the scale to reach an ordinary server, the patch broadens the offered signature schemes, accepts a server that declines max-fragment-length negotiation, and raises the encrypted-record size limit.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>The HTTPS trade-off, stated plainly.</strong> The widened TLS <strong>encrypts but does not authenticate</strong> the
+server: no certificate chain, hostname or <code>CertificateVerify</code> signature is checked once an owner
+server is selected. Anyone who can redirect the scale's traffic can pose as the server. This is the
+same limitation DexaFix already documents and accepts for YOW traffic in
+<a href="/docs/developer/yow-design#152-threats-and-controls">design section 15.2, threat S9</a>, and in
+<a href="/docs/admin/limitations-and-security"><code>docs/admin/11-limitations-and-security.md</code></a>. The HTTP-only
+models (WS-30, WS-50) are worse still: login hash and readings travel in clear text, so they belong
+on a LAN only.</p>
+<h2 id="3-container-formats">3. Container formats</h2>
+<p>A patch has to keep the image structurally valid, because the scale's own bootloader checks the
+container before it installs anything (section 4). Three container families are in use. The field
+layouts below come from YOW's own image inspector (<code>inspect</code>, <code>inspect_wbs13</code>, <code>inspect_wbs05s</code> in
+<code>bridge/src/yow_bridge/firmware/__init__.py</code>); <a href="/docs/developer/yow-firmware-discovery#3-container-and-storage-layout">the discovery page</a>
+gives them in full with the per-image offsets and sizes.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Models</th>
+<th>Shape (summary)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Legacy four-section</strong></td>
+<td>WBS02/WS-50, WBS03/WS-30, WBS04, WBS05, WBS06</td>
+<td>A header with the whole-file length, type/magic words and CRC-32s over the header and the section table; four fixed 20-byte section records (application, then radio/Wi-Fi/bootloader); a whole-file CRC-32 in the last four bytes.</td>
+</tr>
+<tr>
+<td><strong>TLV (WBS13)</strong></td>
+<td>WBS13</td>
+<td>An 88-byte TLV header with four component records (application, bootloader, STM32 wireless firmware, Wi-Fi resource) carrying each component's offset, size, CRC-32 and version, and a header CRC-32 over the first 84 bytes.</td>
+</tr>
+<tr>
+<td><strong>Tagged-section (WBS05S)</strong></td>
+<td>WBS05S</td>
+<td>A marker word, a variable count of 20-byte section records keyed by a tag (application, bootloader, Wi-Fi, Bluetooth), a 16-byte end marker, a header CRC-32 and a 64-byte trailer.</td>
+</tr>
+</tbody>
+</table></div>
+<p>In every family: the <strong>non-application sections</strong> (radio, Wi-Fi, bootloader) must match the stock
+baseline by SHA-256, and the <strong>version words and CRC-32s</strong> that describe the application must be made
+internally consistent after the edit, or the bootloader rejects the image. Growing the application
+shifts the later sections' offsets, which the inspector accounts for.</p>
+<h2 id="4-why-no-signature-blocks-a-patch">4. Why no signature blocks a patch</h2>
+<p>The reason a byte-edited application is accepted at all is that <strong>the scale's bootloader validates
+container structure and checksums, not a cryptographic signature</strong>. YOW established this by running
+the original bootloader's own validation and copy routines under emulation: an unmodified image is
+accepted, a one-byte application change with stale CRCs is rejected, and the same change with the
+descriptor version and CRC-32s repaired is accepted again.</p>
+<p>This is already written up in DexaFix's own
+<a href="/docs/developer/ota-firmware-plan">OTA firmware plan, section 2</a>, from the same emulation evidence;
+<a href="/docs/developer/yow-firmware-discovery#6-emulation-before-hardware">the discovery page</a> gives the emulation
+table. It is a finding from emulating observed behaviour, not from reading the bootloader's intent:
+no bootloader source exists to confirm the omission is deliberate rather than merely unobserved.</p>
+<h2 id="5-the-patch-pipeline-maintainer-build-and-portable-recipe">5. The patch pipeline: maintainer build and portable recipe</h2>
+<p>YOW produces each image two ways, and requires them to agree byte-for-byte.</p>
+<p><strong>The maintainer build</strong> (<code>firmware/&lt;model&gt;/&lt;version&gt;/build.py</code> plus <code>patch_*.py</code> and <code>*.c</code>). A
+maintainer compiles the small injected code (C and a little assembly, built with Clang for the ARM
+Cortex-M target) and assembles the patched image: insert the zero-filled extension, copy any needed
+stock table into it, apply the located byte replacements, swap the startup bitmap, recompute every
+CRC, and remap the version word. The build asserts the stock image's hash first and the output's
+pinned hash last; unexpected compiler output fails rather than silently shipping a different image.
+This path needs a compiler and is run only by maintainers.</p>
+<p><strong>The portable recipe</strong> (<code>bridge/src/yow_bridge/firmware/recipes/&lt;MODEL&gt;.json</code>, applied by <code>apply()</code>
+in <code>bridge/src/yow_bridge/firmware/__init__.py</code>). The recipe is a compiler-free description of the
+exact same edit, as JSON:</p>
+<ul>
+<li>the stock image's URL, size and SHA-256, and the output size and SHA-256;</li>
+<li>the expansion offset and size (one zero-filled block of 4, 8 or, for WBS13, up to 16 KiB);</li>
+<li>for some models, one copy of a stock table into the expansion (source offset, destination offset,
+length);</li>
+<li>a list of byte <strong>writes</strong>, each with its offset, length, the replacement bytes as hex, and the
+SHA-256 of the bytes it replaces (so a write refuses if the stock bytes are not what the recipe
+expected).</li>
+</ul>
+<p><code>apply()</code> downloads the stock image (refusing any CDN redirect), checks its hash and length, inserts
+the expansion, performs the copies and writes in order, then checks the result's size and SHA-256
+against the pin and runs the full inspector over it. An end user's bridge thus reproduces the exact
+maintainer image with no compiler, applying only the recipe's declared edits. <code>tools/package_firmware.py</code>
+is what emits a recipe from a reviewed maintainer build.</p>
+<p>This is almost exactly the &quot;server-side Go patcher&quot; that DexaFix's own
+<a href="/docs/developer/bridge-alternatives-plan#server-side-go-patcher">bridge-alternatives plan</a> sketches (an
+<code>Apply</code>/<code>Inspect</code> pair driven by the same recipes). That remains a proposal; see section 7.</p>
+<h2 id="6-per-model-summary">6. Per-model summary</h2>
+<p>Versions, transports and hostname limits per supported model, from the per-model <code>README.md</code> files,
+<code>firmware/README.md</code>, <code>CONTRIBUTING.md</code>'s &quot;Known Firmware Versions&quot; table and the recipe <code>RELEASES</code>
+map. This expands the wire-protocol table in
+<a href="/docs/developer/yow-design#2-supported-models">design section 2</a> with the firmware-build facts; it does not
+repeat the protocol detail.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Stock → patched</th>
+<th>Container</th>
+<th>Transport</th>
+<th>Bluetooth</th>
+<th>Host limit</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>WBS13</strong> Body Smart</td>
+<td>1311 / bl 2 → 100–103</td>
+<td>TLV</td>
+<td>HTTP + HTTPS</td>
+<td>BLE</td>
+<td>48 B</td>
+<td>Richest container and the only own-TLS-client-identity story (section 4 of the discovery page). The application is grown by 8192 bytes; v103 adds a native-resolution startup face over v100's protocol patches.</td>
+</tr>
+<tr>
+<td><strong>WBS06</strong> Body</td>
+<td>1181 / bl 4 → 127</td>
+<td>legacy 4-section</td>
+<td>HTTP + HTTPS</td>
+<td>BLE</td>
+<td>48 B</td>
+<td>The reference port the others copy from; 8192-byte expansion.</td>
+</tr>
+<tr>
+<td><strong>WBS04</strong> Body Cardio</td>
+<td>2231 / bl 12 → 100–102</td>
+<td>legacy 4-section</td>
+<td>HTTP + HTTPS</td>
+<td>BLE</td>
+<td>48 B</td>
+<td>Ported from the byte-identical WBS06 build; a larger WPP reply struct and an application that spans past the 512 KB flash ceiling (the recipe carries a higher <code>flashLimit</code>). Emits PWV and vascular age besides the usual composition.</td>
+</tr>
+<tr>
+<td><strong>WBS05</strong> Body+</td>
+<td>1651 / bl 6 → 100</td>
+<td>legacy 4-section</td>
+<td>HTTP + HTTPS</td>
+<td>BLE (also Classic)</td>
+<td>48 B</td>
+<td>Limited application flash: the injected code is size-optimised to fit one 4 KiB extension.</td>
+</tr>
+<tr>
+<td><strong>WBS05S</strong> Body+</td>
+<td>171 / bl 8 → 100</td>
+<td>tagged-section</td>
+<td>HTTP + HTTPS</td>
+<td>BLE</td>
+<td>48 B</td>
+<td>A later Body+ with its own container and WPP UUIDs; owner host written straight into the stock host record, with a setup-window gate on writes.</td>
+</tr>
+<tr>
+<td><strong>WS-30 / WBS03</strong></td>
+<td>921 / bl 15 → 102</td>
+<td>legacy 4-section</td>
+<td><strong>HTTP only</strong></td>
+<td>Classic (SPP)</td>
+<td>59 B</td>
+<td>MD5 login, clear-text LAN sync; the roster stays on the scale.</td>
+</tr>
+<tr>
+<td><strong>WS-50 / WBS02</strong></td>
+<td>1721 / bl 12 → 1023</td>
+<td>legacy 4-section</td>
+<td><strong>HTTP only</strong></td>
+<td>Classic (SPP)</td>
+<td>59 B</td>
+<td>MD5 login; the server delivers the roster in the session reply.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Stock images come from Withings' CDN at the per-model URLs in YOW's <code>CONTRIBUTING.md</code>; the sizes and
+hashes are pinned there, in each model's <code>README.md</code>, in the recipes and in DexaFix's
+<code>pkg/yow/profile/firmware.go</code>.</p>
+<h2 id="7-what-dexafix-copies-and-what-it-does-not">7. What DexaFix copies, and what it does not</h2>
+<p>DexaFix keeps only the <strong>pins</strong> — per model, the stock and patched version, size, SHA-256 and the
+stock URL — in <code>pkg/yow/profile/firmware.go</code>, with a test (<code>pkg/yow/profile/testdata/firmware-pins.json</code>)
+that keeps them equal to the upstream recipes. It does <strong>not</strong> copy the recipes' patch data (the
+literal replacement bytes), and <code>UPSTREAM.md</code> records that explicitly. DexaFix does not build or
+patch images: the firmware store transfers a patched image to and from the bridge and checks it
+against the pinned hash (<a href="/docs/developer/yow-design#247-firmware-store">design section 24.7</a>); the bridge is
+what patches. Whether DexaFix should ever patch server-side is left open by the
+<a href="/docs/developer/bridge-alternatives-plan">bridge-alternatives plan</a>.</p>

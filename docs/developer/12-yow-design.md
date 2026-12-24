@@ -1556,6 +1556,8 @@ The household comes from the **bridge row**, never from the browser or the bridg
 
 ### 24.7 Firmware store
 
+See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to patch](23-yow-firmware-discovery.md) for how YOW itself builds and validates the images this store holds and transfers.
+
 **Pins.** `pkg/yow/profile/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.
 
 **Table `yow_firmware`:** `sha256` (pk), `model`, `version`, `kind` (`stock`, `patched`), `origin` (`recipe`, `bridge`, `lookup`, `url`, `catalogue`), `verified` (`pinned`, `sha1`, `none`), `size`, `source_url`, `stored_at`, `stored_by`, `data` (`BLOB`, `BYTEA`).

@@ -62,6 +62,10 @@ the bridge, onto a firmware build that keeps the hook open. Only after that flas
 update reach it. There is no way around this bootstrap step; it follows directly from code already
 shipped and already running on an enrolled scale.</p>
 <h2 id="2-what-would-have-to-be-true-for-it-to-work-afterwards">2. What would have to be true for it to work afterwards</h2>
+<p>See <a href="/docs/developer/yow-firmware-discovery#6-emulation-before-hardware">Finding what to patch</a> for the full
+emulation methodology and results behind the no-signature finding below, and
+<a href="/docs/developer/yow-firmware-patching#4-why-no-signature-blocks-a-patch">How YOW patches firmware</a> for how
+this shapes every container's patch.</p>
 <p>Assume a future firmware build, flashed once by hand as above, that does <strong>not</strong> discard <code>syp.blc</code>
 and <code>syp.sha1</code> the way today's build does, and instead starts the scale's own stock downloader
 whenever our session reply offers something newer than the scale reports. Three more things decide
