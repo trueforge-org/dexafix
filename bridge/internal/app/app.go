@@ -31,8 +31,10 @@ type Options struct {
 	HTTP    *http.Client          // nil: the default client
 	Timings *bridgeclient.Timings // nil: the client's defaults
 	Print   func(line string)     // where log lines also go; may be nil
-	Changed func()                // called when View changed; it must not block. May be nil.
-	Now     func() time.Time      // nil: time.Now
+	// Changed is called when View changed. It may be nil. It can be called with the bridge's locks
+	// held: it must neither block nor call a method of the App.
+	Changed func()
+	Now     func() time.Time // nil: time.Now
 
 	// inspect replaces the check of a firmware image in tests, which have no vendor image.
 	inspect func(image []byte, model string) (patch.Report, error)
