@@ -300,6 +300,7 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	plan := func(model string) (bridgebackend.FirmwarePlan, bool) { return y.Plan(ctx, actor, model) }
+	storeOn(t, r.b, false, "90")
 	if _, on := plan("WBS13"); on {
 		t.Fatal("the store is off")
 	}
