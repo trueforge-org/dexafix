@@ -44,8 +44,8 @@ A file copied unchanged elsewhere, as a test fixture:
 Files whose code Go or JavaScript translates. Each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text:
 
-- `bridge/src/yow_bridge/firmware/__init__.py` (to be translated by a later step; no Go symbol
-  mirrors it yet)
+- `bridge/src/yow_bridge/firmware/__init__.py` (`inspect*`, `apply`, `STOCK_PROFILES` and `BLOCKED`,
+  in `../patch/`; `generate`, its download and cache code and `RELEASES` are not translated)
 - `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)
 - `server/ts/app.ts`
 - `server/ts/body_type.ts`
