@@ -3156,6 +3156,11 @@
           "title": "Finding what to patch: YourOwnWeigh's reverse engineering and new-model process",
           "toc": [
             {
+              "id": "how-to-read-this-page",
+              "title": "How to read this page",
+              "level": 2
+            },
+            {
               "id": "source-attribution-and-what-stays-out",
               "title": "Source, attribution and what stays out",
               "level": 2
@@ -3201,8 +3206,8 @@
               "level": 2
             },
             {
-              "id": "growing-the-application-the-flash-boundary-analysis",
-              "title": "Growing the application: the flash-boundary analysis",
+              "id": "41-growing-the-application-the-flash-boundary-analysis",
+              "title": "4.1 Growing the application: the flash-boundary analysis",
               "level": 3
             },
             {
@@ -3236,13 +3241,18 @@
               "level": 2
             },
             {
-              "id": "11-what-remains-unconfirmed",
-              "title": "11. What remains unconfirmed",
+              "id": "11-for-a-dexafix-maintainer",
+              "title": "11. For a DexaFix maintainer",
               "level": 2
             },
             {
-              "id": "12-what-this-page-is-and-is-not",
-              "title": "12. What this page is, and is not",
+              "id": "12-what-remains-unconfirmed",
+              "title": "12. What remains unconfirmed",
+              "level": 2
+            },
+            {
+              "id": "13-what-this-page-is-and-is-not",
+              "title": "13. What this page is, and is not",
               "level": 2
             }
           ]

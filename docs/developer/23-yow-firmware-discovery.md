@@ -8,6 +8,24 @@ holds and why the firmware-sync tooling (`tools/yowsync`) is built the way it is
 patch firmware** (design [section 24.1](12-yow-design.md#241-decisions): "The server does not patch
 images itself"), and nothing here changes that.
 
+## How to read this page
+
+The page is written as a procedure, not just a description, because the ask was "how did they find
+this out" — but it has **two very different kinds of how-to**, and it is worth keeping them apart:
+
+- **YOW-methodology how-tos** (sections 1 to 10) describe *what YOW did* to its own hardware, written
+  in the imperative so the reasoning is followable. They are a record of YOW's published analysis,
+  reorganised. **They are not instructions for DexaFix to carry out** — DexaFix owns no scales, dumps
+  no firmware and patches nothing. Read them as "this is how the images in our store came to exist".
+- **DexaFix-maintainer how-tos** ([section 11](#11-for-a-dexafix-maintainer)) are the only steps a
+  DexaFix contributor actually runs: following a new YOW commit with `tools/yowsync`, and checking a
+  stored image against the pins in `pkg/yow/profile/firmware.go`. These touch no hardware and no
+  firmware bytes.
+
+Everywhere below, a **How to** block marks a procedure; a **Caution** block marks a hazard YOW's own
+notes call out. None of it is a tutorial for DexaFix to reverse-engineer or patch firmware
+([section 13](#13-what-this-page-is-and-is-not) says so in full).
+
 ## Source, attribution and what stays out
 
 This page draws on YOW's openly published (MIT), self-described methodology: `CONTRIBUTING.md`,
@@ -26,6 +44,11 @@ repository too (`AGENTS.md`, "Hard rule: no Withings code"): actual firmware byt
 listings reproduced as such, or real device credentials and packet captures. Every finding here is
 paraphrased from YOW's prose and tables, not pasted, and tied to the YOW file it comes from.
 
+**No how-to on this page reproduces a vendor byte.** A procedure may say *which* word to read or
+*which* CRC to recompute; it never prints the value found in a Withings image, a disassembly of a
+Withings routine, or a recovered credential. If a step would require pasting such a byte to be
+useful, it is described by its role instead, exactly as YOW's own public notes do.
+
 **Everything below required a physical unit of the exact model**, or at minimum a firmware image
 pulled for it. No step was, or could be, done from Withings' documentation alone — Withings publishes
 none. DexaFix's own [more-Withings-devices plan](21-more-withings-devices-plan.md) makes the same
@@ -33,47 +56,94 @@ point about extending this work to new device families.
 
 ## 1. Getting the stock image
 
-Two independent ways, cross-checked against each other:
+Everything starts from an exact, verified copy of the **stock** image for one model and one firmware
+version. "Exact" and "verified" are not flourishes: every later step (locating a function at a fixed
+address, repairing a CRC-32, pinning an output hash) is meaningless against a corrupted or
+wrong-version image, so YOW obtains the stock image two independent ways and cross-checks them before
+any analysis begins.
 
 - **Download from Withings' CDN.** Each model's firmware is fetched from a per-model Withings URL
   (`CONTRIBUTING.md`'s "Known Firmware Versions" table), the same mechanism the scale itself uses
   during its ordinary sync session to fetch an offered update (the `/once` → `/session` exchange
   whose `syp.blc`/`syp.sha1` fields are documented in [design section 2](12-yow-design.md#2-supported-models)
   and the [OTA firmware plan](20-ota-firmware-plan.md)). A maintainer can request an older or newer
-  version by reporting a different `currentfw` in that exchange.
+  version by reporting a different `currentfw` in that exchange: Withings answers the session with an
+  offer (`syp.blc` is the image URL, `syp.sha1` its checksum) only when it considers the reported
+  version out of date, so reporting a deliberately low version is how a specific older image is
+  coaxed out. Whether a given lower version always produces an offer is **not guaranteed** — this is
+  the same uncertainty design [section 24.7](12-yow-design.md#247-firmware-store) records for the
+  firmware-store lookup mode.
 - **Dump from a physical scale over UART** (next section). YOW's maintainer notes record comparing
   a CDN download against a UART-extracted image byte-for-byte to confirm they are the same, and
   comparing two independent UART reads of the same scale against each other to rule out a corrupted
   dump before any analysis proceeds.
+
+> **How to obtain and trust a stock image (YOW's method)**
+>
+> 1. Identify the exact model **and** the exact stock firmware version from a physical unit — never
+>    from the product name, which can span several firmware builds (see [section 9](#9-hardware-confirmation)).
+> 2. Fetch the image from the model's CDN URL. To target a specific version, drive a sync session
+>    that reports that version as `currentfw` and take the image the `syp.blc` offer points at.
+> 3. Independently dump the same bank over UART ([section 2](#2-wired-uart-access)).
+> 4. Compare the CDN image and the UART image byte-for-byte. They must be identical.
+> 5. Record the length and SHA-256 as the image's identity. Everything downstream is pinned to it.
+
+The CDN URLs, stock versions, sizes and hashes DexaFix cares about are exactly the ones it keeps in
+`pkg/yow/profile/firmware.go` (`StockURL`, `Stock.Version`, `Stock.Size`, `Stock.SHA256`). DexaFix
+keeps them so the store can fetch and verify the *stock* image; it never needs the dump path.
 
 ## 2. Wired UART access
 
 UART is the scale's serial connection to its boot console and command shell, reached physically: the
 case is opened and a USB-to-UART adapter is wired to pads on the board, at **3.3 V logic, 1,000,000
 baud**, 8 data bits, no parity, one stop bit, no flow control. This is a different mechanism from
-Bluetooth or Wi-Fi, and needs no network or vendor account.
+Bluetooth or Wi-Fi, and needs no network or vendor account. It is how the first image is extracted
+before any over-the-air path is trusted, and the only way to recover values the Bluetooth paths
+refuse to hand over ([section 5](#5-the-three-wbs13-credentials-and-how-each-was-recovered)).
 
 YOW's tooling (`tools/monitor_uart.py`, `tools/dump_wbs13_firmware.py`, `tools/dump_ws30_firmware.py`,
-`tools/uart_fw_dump.py`, `tools/uart_shell.py`) follows a fixed order:
+`tools/uart_fw_dump.py`, `tools/uart_shell.py`) follows a fixed order, and the order matters:
 
 1. **Passive capture first.** `monitor_uart.py` sends no bytes and just logs whatever the scale
    prints, started before a cold boot (battery pull and reinsert) so the boot log is captured —
    attaching the adapter or entering a shell can itself change startup behaviour, so this has to
-   happen before anything interactive.
+   happen before anything interactive. The boot log names the bootloader, reveals the shell prompt
+   and often prints the flash map, which seeds step 2.
 2. **A resumable, checksummed dump of the external flash banks.** Each model keeps its firmware in
    one or two external flash banks at fixed addresses — for example WBS06's `fw_0` at `0x18000` and
    `fw_1` at `0x1a8000`; WBS13's two banks at `0x18000` and `0x1f4000` — and the dumper reads one bank
    at a time, resuming from a partial file and validating the container header and every component
-   CRC as it goes, rather than trusting a raw byte count.
+   CRC as it goes, rather than trusting a raw byte count. Validating as it reads is what lets a dump
+   interrupted by a flaky wire be resumed instead of restarted, and catches a short or shifted read
+   immediately.
 3. **Two independent reads, compared.** Every documented dump was taken twice and the two compared
    byte-for-byte before any static analysis began.
+
+> **How to dump a bank safely (YOW's method)**
+>
+> 1. Wire the adapter to the documented pads for **that exact board** at 3.3 V, 1,000,000 baud, 8N1,
+>    no flow control. Confirm logic level first — the wrong level can damage the board.
+> 2. Start passive capture, then cold-boot (pull and reinsert the battery). Save the boot log.
+> 3. From the boot log and the per-model notes, note the bank base addresses and sizes.
+> 4. Dump one bank with the model's dumper, letting it validate the header and component CRCs as it
+>    goes; resume rather than restart if the read drops.
+> 5. Dump the same bank a second time and diff the two. Only a byte-identical pair is trusted.
+> 6. Cross-check against the CDN image from [section 1](#1-getting-the-stock-image).
 
 **Each model has its own UART "dialect".** Command syntax, line terminators and argument encoding
 differ: WBS06's shell takes line-terminated text commands paced at roughly 15 ms per character;
 WS-30 uses CR terminators and decimal arguments. YOW's own tooling documentation stresses these are
-**not interchangeable** — running a WBS06 command sequence against a WS-30, or using one model's pin
-reference for another, is explicitly called out as a mistake to avoid, because the physical pad
-layout and the command set both differ per board.
+**not interchangeable**:
+
+> **Caution — model dialects do not carry over**
+>
+> - Do **not** run a WBS06 command sequence against a WS-30, or vice versa: the command set differs.
+> - Do **not** reuse one model's pad/pin reference on another board: the physical layout differs.
+> - Do **not** assume a bank base address from one model applies to another; read it from that
+>   model's own boot log and notes.
+>
+> Treating any of these as interchangeable is explicitly called out by YOW as a mistake to avoid,
+> because both the physical board and the command shell are per-model.
 
 ## 3. Container and storage layout
 
@@ -82,6 +152,20 @@ so a patch can be inserted without breaking the checks the bootloader runs. The 
 below are read directly from YOW's own validator code (`inspect`, `inspect_wbs13`, `inspect_wbs05s`
 in `bridge/src/yow_bridge/firmware/__init__.py`), which is YOW's documented, working description of
 what it found — not a guess.
+
+> **How to characterise an unknown container (YOW's method)**
+>
+> 1. Read the first words of the image and look for a length word (often equals the file size) and a
+>    magic/type word at a small fixed offset.
+> 2. Find the section/record table: a run of fixed-size records, each naming a component's kind,
+>    start, size, CRC-32 and version. The record whose start sits just past the header is the
+>    application; the rest are radio/Wi-Fi/Bluetooth/bootloader resources.
+> 3. Find every integrity word: header CRC-32(s), the section-table CRC-32, any mirrored
+>    length/CRC "legacy" fields, and the whole-file CRC-32 (often the last four bytes).
+> 4. Confirm the application's reset vector and (where present) stack-pointer word look like a real
+>    Cortex-M vector (reset vector low bit set for Thumb; address inside the application's range).
+> 5. Record which words are derived from which bytes. This map is what [section 3.4](#34-what-a-patch-may-never-touch)
+>    turns into the "repair everything" checklist.
 
 ### 3.1 Legacy four-section container (WBS02, WBS03, WBS04, WBS05, WBS06)
 
@@ -163,6 +247,28 @@ there a patch must repair every CRC-32, every mirrored length/CRC field, and the
 word inside the code — not just the container's top-level description of it — or the bootloader's
 own installer (next section) refuses the image.
 
+> **Checklist — every word a valid application edit must leave consistent**
+>
+> After changing (or growing) the application, confirm all of these before the image is considered
+> structurally valid. Any one left stale causes the bootloader to reject the image
+> ([section 6](#6-emulation-before-hardware) proved this by emulation):
+>
+> - the application record's `size` and `crc32` in the section table;
+> - the application record's version/`detail` field, **and** the trailing version word at the end of
+>   the application's own range (they must agree);
+> - the **runtime** version word inside the code (`expansionAt - 4` / `runtimeVersionOffset`), which
+>   is separate from both of the above;
+> - the legacy mirror words (`0x10`/`0x14`, and the second/third record mirrors) on the four-section
+>   container, or the 16-bit CRC mirror at `0x10` on WBS05S;
+> - the header CRC-32(s): the pre-table CRC at `0x28` and the section-table CRC at `0x80`
+>   (four-section), the 84-byte header CRC at `84` (WBS13), or the header CRC at `0x64` (WBS05S);
+> - every later section's `start` if the application grew and shifted them;
+> - the whole-file CRC-32 in the last four bytes (four-section family);
+> - the reset vector: low bit set (Thumb), address inside the grown application;
+> - the flash-bounds check: application end + reserved gap ≤ the model's `flashLimit`;
+> - every non-application section still byte-identical by SHA-256 (nothing above should have touched
+>   them — if a SHA-256 changed, the edit overran).
+
 ## 4. Locating the functions to patch
 
 Having a validated, dumped image is only the start. Finding *which* functions inside the application
@@ -187,7 +293,25 @@ Bluetooth command dispatcher — is static analysis of the disassembled ARM code
   compiler and runtime are shared across this firmware family.
 - **Executing the real routine with synthetic inputs**, once a candidate function is identified, to
   confirm its behaviour rather than relying on reading the disassembly alone (this is the emulation
-  step, covered fully in section 6).
+  step, covered fully in [section 6](#6-emulation-before-hardware)).
+
+> **How to locate a target function (YOW's method, repeatable per model)**
+>
+> 1. **Anchor on a string.** Grep the application's string region for the factory hostname and the
+>    URL format strings; note each string's address.
+> 2. **Find the literal pool reference.** Find the nearby constant that holds that address and the
+>    instruction that loads it. The enclosing function is your first candidate.
+> 3. **Follow callers up.** What calls this function? Walking callers reaches the host *getter*, the
+>    URL *builder* and the session constructor.
+> 4. **Follow callees down.** What does the session constructor call to format and send? That reaches
+>    the request builder and the transport.
+> 5. **Match known shapes.** For the Bluetooth path, look for the long compare-chain on a command
+>    register — that is the dispatcher; its handlers hang off each comparison.
+> 6. **Confirm by execution, not by reading.** Before trusting any candidate, run it under emulation
+>    with synthetic inputs ([section 6](#6-emulation-before-hardware)). A function that "looks like"
+>    the host reader is not confirmed until it reads a synthetic stored host back correctly.
+> 7. **Check for more than one reader.** Do not stop at the first match — several models read the
+>    same stored host from two independent sites (see below).
 
 **What was located, and its role, per model** (all from the per-model `README.md` analyses; addresses
 are runtime Thumb addresses for that model's exact pinned stock image, not portable file offsets —
@@ -242,7 +366,7 @@ that the dispatcher, the Bluetooth probe-identity builder and the advertisement 
 located by finding one model's equivalent flag and confirming the same getter/setter shape appears at
 a different address here.
 
-### Growing the application: the flash-boundary analysis
+### 4.1 Growing the application: the flash-boundary analysis
 
 Before writing any new code, YOW had to establish there was room for it. For WBS13, the analysis
 notes that the longest run of unused `0xFF` padding found inside the stock application was only 49
@@ -257,6 +381,19 @@ room exists before a reserved word or the next fixed section — is repeated per
 specifically a size budget (bytes needed for the relocated command table, the configuration handler,
 the URL wrapper, TLS additions and alignment) is tallied against the available gap before any code is
 written, because that model's margin is much tighter than WBS13's.
+
+> **Checklist — is there room to grow the application?**
+>
+> 1. Measure the longest run of unused padding inside the stock application (on WBS13 this was only
+>    49 bytes — too small, which forced an expansion region).
+> 2. Choose an expansion size (4, 8 or up to 16 KiB) and the insertion point (for WBS13, just before
+>    the application's trailing version word).
+> 3. Read the chip's flash security-boundary register **twice** over UART and decode it to the
+>    address above which the application cannot write.
+> 4. Confirm the grown application's end stays below that boundary **and** below the container's
+>    `flashLimit`, with margin.
+> 5. For tight-margin models (WBS05), tally the exact byte budget for every piece of injected code
+>    against the available gap *before* writing code, not after.
 
 ## 5. The three WBS13 credentials, and how each was recovered
 
@@ -276,8 +413,8 @@ storage, because conflating them would be a real mistake:
 
 **How the session secret was recovered, two independent ways:**
 
-- **Over UART**, by reading the relevant storage bank directly (section 2) and decoding the record
-  containing it.
+- **Over UART**, by reading the relevant storage bank directly ([section 2](#2-wired-uart-access)) and
+  decoding the record containing it.
 - **Over Bluetooth, via a vendor diagnostic-dump mechanism**, which the analysis describes in full
   because it is a documented, deliberate (if narrow) live test on an otherwise unregistered scale:
   - A Bluetooth command sets a **debug/diagnostic mask** stored on the device (one bit of which
@@ -292,12 +429,21 @@ storage, because conflating them would be a real mistake:
     debug mask, requested the dump, received the storage section, and confirmed the session-secret
     record inside it matched the value already recovered independently over UART. It then **reset
     the debug mask back to zero** and re-probed the device to confirm its reported state was
-    otherwise unchanged. The analysis is explicit that enabling the dump mask is itself a write (not
-    a pure read), that the post-reset dump only confirms the *dump itself* is disabled again — not
-    that every other diagnostic bit has been read back and restored to its original value, since no
-    Bluetooth getter for that original value was found — and that this was checked only on an
-    unregistered unit, so whether the same path is reachable on a scale already registered to a
-    Withings account was **not established**.
+    otherwise unchanged.
+
+> **Caution — the Bluetooth diagnostic dump is a write, not a read**
+>
+> YOW's own notes are explicit about the limits of this path, and they are worth repeating as
+> cautions rather than steps:
+>
+> - Enabling the dump mask **writes** device state; it is not a pure read.
+> - The post-reset re-probe only confirms the *dump feature itself* is disabled again — **not** that
+>   every other diagnostic bit was read back and restored, because no Bluetooth getter was found for
+>   the original mask value.
+> - It was only ever exercised on an **unregistered** unit. Whether the same path is reachable on a
+>   scale already registered to a Withings account was **not established**.
+> - The exclusion table blocks the TLS client identity and Wi-Fi settings outright: those cannot come
+>   out this way at all.
 
 **How the TLS client identity was recovered:** UART only — the Bluetooth diagnostic dump's exclusion
 table blocks it, so this path was not available over the air at all. The certificate and key material
@@ -313,7 +459,9 @@ alert (because a self-issued certificate cannot be issued by the vendor's truste
 authority without its private signing key, which was never recovered). Only supplying the **actual**
 extracted client identity let the lookup succeed. This is specifically about looking up a *Withings*
 firmware offer for this model — it has no bearing on ordinary YOW sync, which only ever needs the
-session secret, not the client identity.
+session secret, not the client identity. It is also why DexaFix's firmware-store `lookup` mode
+([design section 24.7](12-yow-design.md#247-firmware-store)) notes that WBS13 lookups need a client
+certificate from inside the scale and suggests the `url` mode instead.
 
 ## 6. Emulation before hardware
 
@@ -321,7 +469,22 @@ Before ever writing to a real device, candidate findings are checked by **runnin
 original routines** — not a rewritten approximation of them — inside a CPU emulator (Unicorn),
 feeding them synthetic inputs and stand-in peripherals (simulated flash reads/writes, a simulated
 CRC engine, simulated storage records). This is how a hypothesis about what a function does gets
-turned into a checked fact before any patch is built or any scale is touched.
+turned into a checked fact before any patch is built or any scale is touched. Running the *original*
+bytes matters: a reimplementation could encode the analyst's belief rather than the firmware's actual
+behaviour, so the emulator executes the extracted routine itself.
+
+> **How to stand up an emulation harness (YOW's method, in outline)**
+>
+> 1. Load the extracted application into a Unicorn instance based at the model's real code address
+>    (for WBS13, `0x08008000`).
+> 2. Provide **stand-in peripherals** the routine will call into: a fake flash read/write backed by a
+>    byte buffer, a CRC engine, and a store of synthetic records keyed by item number.
+> 3. Set up registers/stack for a call into the one routine under test, with synthetic inputs in the
+>    registers the dispatcher convention uses.
+> 4. Run to the routine's return; read back what it wrote (a formatted URL, a stored value, a
+>    verdict) and compare against the hypothesis.
+> 5. Vary one input at a time (a longer hostname, a stale CRC, an omitted field) and record the
+>    boundary at which behaviour changes. That boundary is the finding.
 
 **What this established, documented as actual emulation results (not assumptions):**
 
@@ -334,7 +497,9 @@ turned into a checked fact before any patch is built or any scale is touched.
   (to the emulated bootloader) from a genuine update. No application-level cryptographic signature
   check was found anywhere in this path. This is the evidence behind
   [section 4 of the companion page](22-yow-firmware-patching.md#4-why-no-signature-blocks-a-patch) and
-  behind [DexaFix's OTA firmware plan](20-ota-firmware-plan.md).
+  behind [DexaFix's OTA firmware plan](20-ota-firmware-plan.md). It is a finding about *observed*
+  behaviour: no bootloader source exists to confirm the omission is deliberate rather than merely
+  unobserved on the paths tested.
 - **The URL/hostname parser's exact length boundary**, run with synthetic hostnames of increasing
   length, to confirm precisely how many ASCII bytes survive versus silently truncate — this is the
   evidence behind the 48/59-byte limits in `Hostname-DNS-limits.md` and
@@ -345,11 +510,14 @@ turned into a checked fact before any patch is built or any scale is touched.
   **zero** for them (not "leave unchanged") — and, separately, that omitting the user-roster field
   (`sp.users`) or sending an empty one **replaces** the existing on-device roster with an empty one,
   rather than preserving it. Both findings directly shaped how YOW's server always sends these
-  fields rather than omitting them when there is nothing new to say.
+  fields rather than omitting them when there is nothing new to say (and, in turn, DexaFix's
+  always-send-the-roster rule in [design section 22](12-yow-design.md#22-compatibility-with-yow-client-software),
+  "One-shot roster").
 - **The measurement serializer's exact output**, run with synthetic sensor/user inputs to record
   which measurement type codes, unit exponents and group structure a given model actually emits
   (weight, impedance, fat/water/bone/muscle mass, as applicable per model) — turning "what does this
-  firmware upload" from a guess into a checked, reproducible table per model.
+  firmware upload" from a guess into a checked, reproducible table per model. This is the ground
+  truth behind the measure-type table in [design section 4](12-yow-design.md#4-source-and-calibration).
 - **The TLS receive path's exact buffering behaviour**, run against synthetic encrypted records of
   various sizes (including deliberately oversized ones, and simulated allocation failures) to confirm
   a staged-buffer fix correctly preserves unread decrypted bytes across repeated calls into the HTTP
@@ -358,7 +526,8 @@ turned into a checked fact before any patch is built or any scale is touched.
 
 Where real hardware behaviour was also recorded (OTA, reconnect, a real sync), the emulation and the
 hardware result are kept **separate** in YOW's own write-ups, with the explicit statement that
-emulation validates logic but is not a substitute for a confirmed real flash-and-boot (section 9).
+emulation validates logic but is not a substitute for a confirmed real flash-and-boot
+([section 9](#9-hardware-confirmation)).
 
 ## 7. The Bluetooth OTA transfer mechanism
 
@@ -369,9 +538,7 @@ and the analysis documents both, even though YOW's bridge only drives one of the
   transfer; raw image bytes are then sent as a continuous stream and written directly to external
   flash as they arrive; a separate acknowledgement command is sent back at a fixed interval (every 15
   packets, on the model this was measured on) rather than after every single packet; a final
-  completion command signals the end. Starting a transfer immediately triggers flash erase on the
-  target bank, which the analysis flags explicitly: an interrupted or deliberately truncated "just
-  testing" start is not a harmless no-op, because the erase has already happened.
+  completion command signals the end.
 - **The chunked path.** A separate pair of commands — one announcing a firmware's availability, one
   requesting a specific chunk by index — exist alongside persistent download-progress state and a
   retry mechanism, with a SHA-1 integrity check over the assembled image and its own reboot command.
@@ -387,6 +554,21 @@ and the analysis documents both, even though YOW's bridge only drives one of the
   lower version when both banks are otherwise valid, with a tie going to whichever bank was not most
   recently recorded as active. Bluetooth has no visibility into, or control over, that choice; the
   only way to confirm which bank is actually running is a UART read after the fact.
+
+> **How a streaming OTA transfer proceeds (and where it can bite)**
+>
+> 1. Send the start command with the total image length; the transfer is negotiated.
+> 2. **Caution — the target bank is erased immediately.** Starting a transfer triggers a flash erase
+>    on the target bank *before* any image bytes are written. An interrupted or deliberately
+>    truncated "just testing" start is therefore **not** a harmless no-op: the old image on that bank
+>    is already gone.
+> 3. Stream raw image bytes; the firmware writes them straight to the erased bank as they arrive.
+> 4. Expect the acknowledgement roughly every 15 packets, not per packet.
+> 5. Send the completion command.
+> 6. **Confirm by UART which bank actually booted** — the bootloader, not the sender, chose it (lower
+>    reported version wins; tie goes to the bank not most recently active). A clean transfer
+>    acknowledgement alone does not prove the new application booted ([section 9](#9-hardware-confirmation),
+>    step 7).
 
 ## 8. The owner-configuration patch protocol
 
@@ -417,6 +599,19 @@ What the patch itself *adds* on top of the stock Bluetooth command set, document
   stock factory-secret handshake could still reach certain state outside setup mode — so the final
   patch adds the explicit gate on top of, not instead of, relying on session state.
 
+> **How to exercise the owner command (reading YOW's `OWNER_PROTOCOL.md`)**
+>
+> - **Read the committed target:** send the owner command with the "read" operation byte; no setup
+>   mode needed. A short reply carries the value and a status code.
+> - **Replace it in one shot** (models with a large enough payload): put the scale in setup mode,
+>   send the "replace" operation with the new host and transport in one message, read the status.
+> - **Replace it staged** (short-payload models): put the scale in setup mode; send "begin" with a
+>   transfer id and total length; send the host in several bounded fragments; send "commit". The old
+>   value survives until commit succeeds, so a dropped fragment is safe — just restart.
+> - **Read a long value staged:** the mirror of the above, for values that do not fit one reply.
+> - Status codes distinguish success, invalid input, "nothing committed yet" and storage failure —
+>   branch on them rather than assuming success.
+
 **Hostname limits, and why they are what they are.** The patch's own accepted hostname length (48
 bytes on most models, 59 on the two HTTP-only Classic models) is set **below** what the stock
 firmware's internal buffers could technically hold, because the analysis found the *downstream*
@@ -426,26 +621,42 @@ bytes over the display buffer's limit read back successfully over Bluetooth, but
 over the network, because the network-facing copy used a shorter field and silently truncated it —
 which is exactly the gap the patch's own, stricter, limit is set to avoid ever reaching.
 
+> **How the hostname limit was chosen (and how to choose one for a new model)**
+>
+> 1. Emulate the display read-back buffer to find how many bytes it accepts.
+> 2. Emulate the **network-facing** copy (the URL/DNS path) to find its field size — this is the one
+>    that silently truncates.
+> 3. Set the patch's accepted limit at or below the *smaller* of the two, so a value that reads back
+>    fine can never fail to resolve. The gap between "reads back" and "resolves" is the trap; the
+>    stricter limit closes it.
+
+These downstream limits are the reason DexaFix refuses an over-length host at the
+`device.set_server` step and in [design section 2](12-yow-design.md#2-supported-models) ("Host name …
+at most 48 bytes, or 59 on WS-30 and WS-50").
+
 ## 9. Hardware confirmation
 
 YOW's rule, stated directly in `AGENTS.md`: **"works" means tested on real hardware** of that exact
 model, with the model, firmware version and what was specifically checked named in the record.
 Emulation and unit tests back up a finding; they do not replace this step. `docs/hardware-acceptance.md`
-gives the fixed checklist every model is run through before YOW calls it supported:
+gives the fixed checklist every model is run through before YOW calls it supported.
 
-1. Connect and read the model, MAC, bootloader and currently-running firmware version, confirming an
-   unsupported model cannot accept any device-changing command.
-2. Read back the currently stored server and Wi-Fi settings, and confirm controls track the live
-   connection rather than a stale one after a reconnect.
-3. Run the vendor's own "complete setup" flow without changing anything, and confirm the scale exits
-   setup mode normally.
-4. Import the device (and, for models with an on-device roster, select which people sync to it).
-5. Save the intended server/transport, connect Wi-Fi, set the time zone, complete setup, and confirm
-   the scale actually reaches the server.
-6. Take one real weigh-in and confirm the stored reading has the right person, value and timestamp.
-7. For a firmware update specifically: generate the release, check its reported model/version/hash,
-   flash it, and afterwards reconnect to confirm the running version — explicitly noting that a
-   successful transfer acknowledgement by itself does not prove the new application actually booted.
+> **Checklist — YOW's hardware acceptance run, per model**
+>
+> 1. Connect and read the model, MAC, bootloader and currently-running firmware version; confirm an
+>    unsupported model cannot accept any device-changing command.
+> 2. Read back the currently stored server and Wi-Fi settings; confirm controls track the live
+>    connection, not a stale one, after a reconnect.
+> 3. Run the vendor's own "complete setup" flow **without changing anything**; confirm the scale
+>    exits setup mode normally.
+> 4. Import the device (and, for models with an on-device roster, select which people sync to it).
+> 5. Save the intended server/transport, connect Wi-Fi, set the time zone, complete setup; confirm
+>    the scale actually reaches the server.
+> 6. Take one real weigh-in; confirm the stored reading has the right person, value and timestamp.
+> 7. **For a firmware update specifically:** generate the release, check its reported
+>    model/version/hash, flash it, then reconnect and confirm the running version — a successful
+>    transfer acknowledgement by itself does **not** prove the new application booted (tie this back
+>    to the bank-selection point in [section 7](#7-the-bluetooth-ota-transfer-mechanism)).
 
 Per-model results recorded this way include, among others: WBS13 (Body Smart) confirmed end-to-end
 on one unit — OTA, reconnect-confirms-version, setup completion, settings readback, a real HTTP
@@ -462,21 +673,34 @@ repeated after a later firmware revision) stays visible rather than being quietl
 YOW's `CONTRIBUTING.md` ("Adding Model Support") and `AGENTS.md` lay out the same sequence this page
 has walked through, as a checklist for a new model, with one addition: **nothing above is assumed to
 carry over from an already-supported model.** Each new model gets its own container-layout analysis
-(it may be a different one of the three families in section 3, or a variant of one), its own function
-discovery pass (section 4 — addresses and even relative ABI details, like which struct offset holds a
-Bluetooth reply's length field, have already been observed to differ between otherwise very similar
-models), and its own emulation and hardware confirmation (sections 6 and 9) before it's accepted.
+(it may be a different one of the three families in [section 3](#3-container-and-storage-layout), or a
+variant of one), its own function discovery pass ([section 4](#4-locating-the-functions-to-patch) —
+addresses and even relative ABI details, like which struct offset holds a Bluetooth reply's length
+field, have already been observed to differ between otherwise very similar models), and its own
+emulation and hardware confirmation (sections [6](#6-emulation-before-hardware) and
+[9](#9-hardware-confirmation)) before it's accepted.
 
-The checklist, in order: confirm the model, firmware and bootloader version read directly from a
-physical unit (never assumed from a product name alone); identify the stock image's container layout,
-sections and checksums; locate and patch the startup-screen draw call; make the server host and
-transport persistent and configurable, finding **every** place in the firmware that independently
-reads the factory host (section 4's WBS13 and WS-30 examples show this is routinely more than one
-call site); wire up Bluetooth setup and OTA, reusing the existing Wi-Fi command set where its shape
-already matches rather than inventing a new one; verify the server-side protocol handling for this
-model (authentication scheme, roster shape, measurement parsing, timestamp handling); package both
-the maintainer build and the portable recipe, and confirm the two produce byte-identical output; and
-only then test end-to-end on physical hardware per section 9's checklist.
+> **How to add a new model (YOW's checklist, each step mapped to its section)**
+>
+> 1. Confirm the model, firmware and bootloader version read **directly from a physical unit** —
+>    never assumed from a product name ([section 9](#9-hardware-confirmation), step 1).
+> 2. Obtain and verify the stock image ([section 1](#1-getting-the-stock-image)).
+> 3. Identify the container layout, sections and checksums ([section 3](#3-container-and-storage-layout));
+>    it may be a new family or a variant.
+> 4. Locate every function to patch ([section 4](#4-locating-the-functions-to-patch)) — including
+>    **every** independent reader of the factory host, which is routinely more than one call site
+>    (WBS13 and WS-30 both have two).
+> 5. Patch the startup-screen draw call, and make the server host and transport persistent and
+>    configurable ([section 8](#8-the-owner-configuration-patch-protocol)).
+> 6. Confirm there is room to grow the application ([section 4.1](#41-growing-the-application-the-flash-boundary-analysis)).
+> 7. Wire up Bluetooth setup and OTA ([section 7](#7-the-bluetooth-ota-transfer-mechanism)), reusing
+>    the existing Wi-Fi command set where its shape already matches rather than inventing a new one.
+> 8. Verify the server-side protocol for this model (authentication scheme, roster shape, measurement
+>    parsing, timestamp handling) by emulation ([section 6](#6-emulation-before-hardware)).
+> 9. Package both the maintainer build and the portable recipe, and confirm the two produce
+>    byte-identical output (companion page,
+>    [section 5](22-yow-firmware-patching.md#5-the-patch-pipeline-maintainer-build-and-portable-recipe)).
+> 10. Only then test end-to-end on physical hardware ([section 9](#9-hardware-confirmation)).
 
 YOW's registry of supported models (`bridge/src/yow_bridge/models/registry.py`) is the single place
 all of this converges into code: each entry names the model's Bluetooth transport (BLE or Classic),
@@ -489,7 +713,61 @@ an equivalent per-model table elsewhere), not into scattered conditional checks 
 rest of the code, and to enable a given behaviour for a model only once someone has confirmed it on
 that model's own hardware — never by assuming it from another model's result.
 
-## 11. What remains unconfirmed
+DexaFix keeps its own, independent equivalents of that registry data — the model traits in
+`pkg/withings/model` and the firmware pins in `pkg/yow/profile/firmware.go` — written by hand and
+tested against the embedded YOW data, not generated from it ([section 11](#11-for-a-dexafix-maintainer)).
+
+## 11. For a DexaFix maintainer
+
+This is the only part of the page whose how-tos a DexaFix contributor actually performs. None of them
+touches a scale, a UART wire or a firmware byte: DexaFix **stores, transfers and hash-checks** images
+built by the bridge, and follows YOW's recipes as pinned metadata. It never dumps, disassembles,
+emulates or patches.
+
+**Where the facts from this page live in DexaFix:**
+
+- `pkg/yow/profile/firmware.go` — the per-model pins: stock and patched version, size, SHA-256 and
+  the stock CDN URL, each carrying a `// yow:mirror …#outputSha256` comment back to the YOW recipe it
+  mirrors. The patch data itself (the replacement bytes) is deliberately **not** copied, as
+  `pkg/yow/upstream/UPSTREAM.md` records.
+- `pkg/yow/profile/testdata/firmware-pins.json` — the fixture a test compares the pins against, so a
+  drift from upstream fails CI rather than shipping silently.
+- `pkg/withings/model` — the hand-written model traits (container family, transport, host limit)
+  cross-checked against the embedded YOW model data.
+
+> **How to follow a new YOW commit (the real maintainer procedure)**
+>
+> 1. Run `go run ./tools/yowsync -commit <40 hex digits> -dry-run` first to see, without writing
+>    anything, which mirrored files and data changed and a per-symbol diff of the translated functions.
+> 2. Run it again without `-dry-run` to update the embedded data files and bump the pinned commit in
+>    `pkg/yow/upstream/UPSTREAM.md`.
+> 3. If the firmware pins changed, reconcile `pkg/yow/profile/firmware.go` and
+>    `firmware-pins.json`; the pins test shows exactly which values moved.
+> 4. Revisit any Go function whose mirrored YOW source the per-symbol diff flagged.
+> 5. Land it as a single `chore(yow): sync with YourOwnWeigh <short sha>` commit touching only
+>    `pkg/yow/`, `pkg/withings/` and docs (design
+>    [section 16.5](12-yow-design.md#165-updating-from-yow)).
+
+The other maintainer task is trusting an image, which is pure hashing — no build, no patch:
+
+> **How to verify a firmware image DexaFix holds or moves**
+>
+> A stored or transferred image is trusted **only** by its size and SHA-256 against the pin for its
+> model and kind in `pkg/yow/profile/firmware.go`:
+>
+> 1. Compute the image's SHA-256 and byte length.
+> 2. Look up the model's `Firmware`; compare against `Stock` for a stock image or `Patched` for a
+>    patched one (version, `Size`, `SHA256`).
+> 3. A mismatch means the image is **not** the reviewed one — refuse it. This is exactly what the
+>    firmware store does on every read and on every image a bridge hands back
+>    ([design section 24.7](12-yow-design.md#247-firmware-store)): "The hash is checked on every
+>    read", and only an image whose SHA-256 is pinned is stored from a bridge.
+
+DexaFix has no procedure for dumping, disassembling, emulating or patching, by design — if a new
+model needs any of sections 1 to 10 done, that work happens upstream in YOW, on YOW's hardware, and
+reaches DexaFix only as new pinned recipe metadata to sync.
+
+## 12. What remains unconfirmed
 
 Per-model gaps that stay open even after the above — exact TLS cipher/curve acceptance on some
 proxied deployments, a few cold-restart persistence checks, Linux Bluetooth transport confirmation
@@ -497,11 +775,20 @@ for the newest model added — are tracked in [design section 1.1](12-yow-design
 "to verify" list and [section 22](12-yow-design.md#22-compatibility-with-yow-client-software)'s
 compatibility table, rather than repeated here.
 
-## 12. What this page is, and is not
+## 13. What this page is, and is not
 
 This page is a map of YOW's own documented reverse-engineering and new-model process, written so a
 DexaFix maintainer understands what the images in the firmware store ([design section 24.7](12-yow-design.md#247-firmware-store))
-actually are and how confidence in them was built. It is **not** a tutorial for DexaFix to reverse-engineer
-or patch firmware of its own — the server never patches images (section 24.1) — and it is not a claim
-that any of this has been repeated or verified independently by DexaFix; every finding above is
-attributed to YOW's own analysis of hardware YOW owns.
+actually are and how confidence in them was built. The procedural **How to** and **Checklist** blocks
+make that record followable; they do not change what it is.
+
+**This is not a tutorial for DexaFix to reverse-engineer or patch firmware.** The server never
+patches images ([design section 24.1](12-yow-design.md#241-decisions)), and the only how-tos a
+DexaFix contributor performs are the sync-and-verify steps in [section 11](#11-for-a-dexafix-maintainer),
+which touch no hardware and no firmware bytes. Sections 1 to 10 describe what **YOW** did to hardware
+**YOW** owns; they are included so the provenance of the stored images is understood, not as
+instructions for DexaFix to carry out.
+
+Nothing here is a claim that any of this has been repeated or verified independently by DexaFix:
+every finding in sections 1 to 10 is attributed to YOW's own analysis of hardware YOW owns, and no
+vendor firmware bytes, disassembly or credentials are reproduced on this page.
