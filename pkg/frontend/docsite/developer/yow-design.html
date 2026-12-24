@@ -17,12 +17,13 @@
 <li><strong>Follow the newer YOW.</strong> The pin moved to <code>ae2e533867b6</code>, and Body+ and Body Cardio scales get the setup settings <code>imt</code>, <code>f</code> and <code>g</code>, without which a factory-reset scale measures weight only.</li>
 <li><strong>The fat method (<code>fm</code>) is the body type.</strong> It can be chosen for each person on a scale, is recorded for every imported reading (from Withings and from YOW), and sets the athlete mode of an imported reading.</li>
 <li><strong>Parity with YOW is checked</strong> against its commits and open pull requests; the findings are on the <a href="/docs/developer/yow-feature-parity#upstream-review-of-2026-12-23">feature parity page</a>.</li>
+<li><strong>The server patches stored firmware</strong> with a Go port of YOW's patcher in a worker of its own, <code>yow-patch</code>, on buttons and by itself for YOW's releases (<a href="/docs/developer/yow-server-patching-plan">plan</a>, section 24.7).</li>
 </ol>
 <p>Decisions that go with them:</p>
 <ul>
 <li><strong>Who may create a household</strong> is an administrator setting: administrators only by default, or any user.</li>
 <li><strong>Risky owner actions</strong> (pairing a bridge, flashing, setting the server, enrolling) need the password again, plus the second factor if the account has one. Two-factor sign-in is not required.</li>
-<li><strong>What is stored:</strong> both the stock and the patched images. A worker downloads the stock image from Withings with the address and hash pinned by YOW's recipe. The patched image is read from the bridge (<code>artifact.read</code>) and can be sent back to a bridge (<code>artifact.begin</code>, <code>chunk</code>, <code>finish</code>; at most 2 MiB, and only for models that have a recipe). The server does not patch images itself. The backend still makes no outgoing connection.</li>
+<li><strong>What is stored:</strong> both the stock and the patched images. A worker downloads the stock image from Withings with the address and hash pinned by YOW's recipe. The patched image is read from the bridge (<code>artifact.read</code>) and can be sent back to a bridge (<code>artifact.begin</code>, <code>chunk</code>, <code>finish</code>; at most 2 MiB, and only for models that have a recipe). The server can also build the patched image itself, in the <code>yow-patch</code> worker (goal 15). The backend still makes no outgoing connection.</li>
 </ul>
 <p>What this replaces:</p>
 <div class="scroll"><table>
@@ -140,6 +141,11 @@
 <tr>
 <td>new</td>
 <td>CI job <code>yow</code>: DexaFix against YOW's own tools (section 14)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>new</td>
+<td>server-side patching: recipes, <code>pkg/yow/patch</code>, the <code>yow-patch</code> worker (goal 15)</td>
 <td>done</td>
 </tr>
 <tr>
@@ -303,7 +309,7 @@
 <tr>
 <td>Firmware recipes (pinned hashes)</td>
 <td><code>YOW:bridge/src/yow_bridge/firmware/recipes/WBS02.json</code> … <code>WBS13.json</code>, <code>YOW:bridge/src/yow_bridge/firmware/__init__.py</code>, <code>YOW:firmware/README.md</code></td>
-<td>the <code>yow-firmware</code> worker (section 9)</td>
+<td>the <code>yow-firmware</code> and <code>yow-patch</code> workers (section 9)</td>
 </tr>
 <tr>
 <td>Dashboard pages</td>
@@ -462,6 +468,8 @@ bridge ─wss──────────────┤                   │
   network: workerlink + egress
   worker-yow-capture  (worker_secret_yow-capture)  ──&gt; https://scalews.withings.net only
   worker-yow-firmware (worker_secret_yow-firmware) ──&gt; the Withings firmware hosts only
+  network: workerlink only
+  worker-yow-patch    (worker_secret_yow-patch)    ──&gt; the api only
 </code></pre>
 <p>These rules (golden rules 2–6) hold for every part:</p>
 <ul>
@@ -1484,7 +1492,7 @@ bridge ─wss──────────────┤                   │
 </tbody>
 </table></div>
 <h2 id="9-workers">9. Workers</h2>
-<p>Each YOW part that calls out is its <strong>own provider</strong>, chosen with <code>serve worker --providers</code> (<code>cmd/worker.go:133</code>) and registered in <code>pkg/workers/builtin/builtin.go</code>. The capture descriptor lives in <code>pkg/backend/main/yow_capture_mount.go</code> (a firmware one would live beside it), in the same pattern as <code>pkg/backend/main/workerprovider_withings.go</code>. They are registered through the mount file <code>pkg/backend/main/yow_mount.go</code>. The job kinds and payloads are in the <strong>contract packages</strong> <code>pkg/withings/api</code> and <code>pkg/yow/bridge/api</code>, never in a worker package (the backend must not import workers; the boundary test in <code>pkg/yow</code> forbids <code>*/capture</code>, <code>*/firmware</code> and <code>*/gateway</code> in the backend's dependencies), built on the generic <code>pkg/shared/workerapi</code> types. <code>pkg/workers/builtin/yow_mount.go</code> adds the two providers to the built-in list.</p>
+<p>Each YOW part that calls out or parses firmware is its <strong>own provider</strong>, chosen with <code>serve worker --providers</code> (<code>cmd/worker.go:133</code>) and registered in <code>pkg/workers/builtin/builtin.go</code>. The capture descriptor lives in <code>pkg/backend/main/yow_capture_mount.go</code> (a firmware one would live beside it), in the same pattern as <code>pkg/backend/main/workerprovider_withings.go</code>. They are registered through the mount file <code>pkg/backend/main/yow_mount.go</code>. The job kinds and payloads are in the <strong>contract packages</strong> <code>pkg/withings/api</code> and <code>pkg/yow/bridge/api</code>, never in a worker package (the backend must not import workers; the boundary test in <code>pkg/yow</code> forbids <code>*/capture</code>, <code>*/firmware</code> and <code>*/gateway</code> in the backend's dependencies), built on the generic <code>pkg/shared/workerapi</code> types. <code>pkg/workers/builtin/yow_mount.go</code> adds these providers to the built-in list.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -1510,11 +1518,18 @@ bridge ─wss──────────────┤                   │
 <td>the image as base64 in the job result, which the api checks and writes to <code>yow_firmware</code></td>
 <td>the Withings firmware hosts</td>
 </tr>
+<tr>
+<td><code>yow-patch</code> / <code>yow.patch</code> (translates <code>apply</code> and <code>inspect</code> of <code>YOW:bridge/src/yow_bridge/firmware/__init__.py</code>)</td>
+<td><code>pkg/yow/patchworker</code></td>
+<td><code>{Mode: patch or inspect, Model, Recipe, Stock or Image}</code></td>
+<td><code>{Image}</code>, or <code>{Report}</code> of a check</td>
+<td>nobody but the api</td>
+</tr>
 </tbody>
 </table></div>
 <p><strong><code>yow-firmware</code> serves the optional firmware store</strong> (section 24.7). With the store off, the default, the bridge downloads images itself with its own <code>firmware.generate</code>.</p>
 <p><strong>What the backend does with the result:</strong> it checks <code>yow-capture</code> results and seals them into <code>yow_scales.captured</code>, and checks firmware results before it stores them. It never makes these calls itself.</p>
-<p><strong>Deployment:</strong> <code>deploy/</code> has the services <code>worker-yow-capture</code> (<code>--providers yow-capture</code>) and <code>worker-yow-firmware</code> (<code>--providers yow-firmware</code>), in the <code>yow</code> profile like the gateway.</p>
+<p><strong>Deployment:</strong> <code>deploy/</code> has the services <code>worker-yow-capture</code> (<code>--providers yow-capture</code>) <code>worker-yow-firmware</code> (<code>--providers yow-firmware</code>) and <code>worker-yow-patch</code> (<code>--providers yow-patch</code>, on <code>workerlink</code> only, no way out), in the <code>yow</code> profile like the gateway.</p>
 <h2 id="10-store">10. Store</h2>
 <p><strong>Two migration sets, each with its own version table.</strong> This is the same pattern the body domain already uses (<code>goose.WithTableName(bodyMigrationTable)</code> in <code>pkg/store/sqlstore/bodystore.go:123</code>).</p>
 <div class="scroll"><table>
@@ -2542,6 +2557,18 @@ bridge ─wss──────────────┤                   │
 <td>We <strong>reimplement</strong> the protocol in Go. YOW code is never executed. Only data files are embedded (the schema, time vectors, firmware recipes with pinned SHA‑256, under the MIT notice), pinned to a commit. Firmware images are always checked against the pinned hash before they are offered.</td>
 <td>build</td>
 </tr>
+<tr>
+<td>16</td>
+<td>A faulty or hostile firmware image (a parser bug, a patch that bricks a scale)</td>
+<td>Images are parsed only by the <code>yow-patch</code> worker, which has no database, key or way out; offsets are bounds-checked and fuzzed. The api parses nothing and stores a built image only with the recipe's size and SHA-256. CI compares the patcher with YOW's on the real stock images.</td>
+<td>workers, api</td>
+</tr>
+<tr>
+<td>17</td>
+<td>A bad DexaFix recipe reaching a scale</td>
+<td>No upload of recipes (pull request only), writes inside the application only. The set-up flow never sends such an image; installing one needs <code>FLASH UNKNOWN</code>, which only administrators may type.</td>
+<td>build, api</td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="153-what-changes-in-the-security-docs">15.3 What changes in the security docs</h3>
@@ -2633,6 +2660,24 @@ bridge ─wss──────────────┤                   │
 <td>the <code>yow-firmware</code> worker</td>
 </tr>
 <tr>
+<td><code>pkg/yow/recipe</code></td>
+<td><code>recipe</code></td>
+<td>pure</td>
+<td>YOW's and our own firmware recipes, loaded strictly; which image each must give</td>
+</tr>
+<tr>
+<td><code>pkg/yow/patch</code></td>
+<td><code>patch</code></td>
+<td>pure; worker and tools only</td>
+<td><code>Apply</code>, <code>Inspect</code>, <code>Repair</code> of firmware images</td>
+</tr>
+<tr>
+<td><code>pkg/yow/patchworker</code></td>
+<td><code>patchworker</code></td>
+<td>worker rules</td>
+<td>the <code>yow-patch</code> worker</td>
+</tr>
+<tr>
 <td><code>pkg/yow/yowtest/bridgesim</code></td>
 <td><code>bridgesim</code></td>
 <td>test support</td>
@@ -2700,7 +2745,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p>Only the packages of these two trees may carry <code>// yow:mirror</code> comments. The simulators are imported only from tests, from each other and from <code>tools/yowsim</code>. <code>tools/yowsync</code> (16.5) reads <code>upstream</code> and <code>yowprofile</code>.</p>
+<p>Only the packages of these two trees may carry <code>// yow:mirror</code> comments. The simulators are imported only from tests, from each other and from <code>tools/yowsim</code>. <code>tools/yowsync</code> (16.5) reads <code>upstream</code> and <code>yowprofile</code>. <code>tools/yowfirmware</code> runs <code>recipe</code> and <code>patch</code> on image files. No package of the backend or the frontend depends on <code>patch</code> (<code>pkg/yow/boundary_test.go</code>).</p>
 <h3 id="162-our-code-improvements-yow-needs-kept-generic">16.2 Our code: improvements YOW needs, kept generic</h3>
 <p>These are DexaFix features. They live in our packages, are named for what they do, have <strong>no</strong> <code>yow:mirror</code> comments, and know the two trees only as an implementation behind an interface.</p>
 <div class="scroll"><table>
@@ -2793,12 +2838,12 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td><code>pkg/backend/main</code></td>
 <td><code>yow_*.go</code> and <code>internal_yow.go</code></td>
-<td><code>yow_mount.go</code> registers <code>/internal/v1/yow/*</code> (from <code>scalebackend</code> and <code>bridgebackend</code>) behind the <code>yow_secret</code> guard and the YOW admin routes; the other <code>yow_*.go</code> files hold the two provider descriptors, the bridge, household and firmware parts, and the import of a YOW backup (<code>yow_import.go</code>, read by <code>pkg/yow/backup</code> and mapped by <code>scalebackend.ImportGroup</code>)</td>
+<td><code>yow_mount.go</code> registers <code>/internal/v1/yow/*</code> (from <code>scalebackend</code> and <code>bridgebackend</code>) behind the <code>yow_secret</code> guard and the YOW admin routes; the other <code>yow_*.go</code> files hold the provider descriptors, the bridge, household and firmware parts, and the import of a YOW backup (<code>yow_import.go</code>, read by <code>pkg/yow/backup</code> and mapped by <code>scalebackend.ImportGroup</code>)</td>
 </tr>
 <tr>
 <td><code>pkg/workers/builtin</code></td>
 <td><code>yow_mount.go</code></td>
-<td>adds <code>yow-capture</code> and <code>yow-firmware</code> to the provider list</td>
+<td>adds <code>yow-capture</code>, <code>yow-firmware</code> and <code>yow-patch</code> to the provider list</td>
 </tr>
 <tr>
 <td><code>pkg/app</code></td>
@@ -2829,7 +2874,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>The mirror map test</strong> (<code>pkg/yow/upstream</code>). It walks both trees: the <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code> comments and <code>upstream/mirror.go</code> must agree, and every path must be in <code>upstream/UPSTREAM.md</code>'s file list. It also <strong>fails if a <code>yow:mirror</code> comment appears outside the two trees</strong>, so our own code is never labelled as YOW code. It checks that <code>THIRD_PARTY_NOTICES</code> holds YOW's licence and ships with the image and the release archives.</li>
 </ul>
 <h3 id="165-updating-from-yow">16.5 Updating from YOW</h3>
-<p>This is documented in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
+<p>This is documented in <code>pkg/yow/upstream/UPSTREAM.md</code>. What is used of YOW, and what is not, is in <a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a>.</p>
 <ol>
 <li><strong>Sync command.</strong> <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> (a dev tool in <code>tools/</code>, not in the binary; network access only when a developer runs it):
 <ul>
@@ -3888,7 +3933,7 @@ bridge ─wss──────────────┤                   │
 <td>no</td>
 </tr>
 <tr>
-<td>Firmware list, download, fetch, delete</td>
+<td>Firmware list, download, fetch, delete, patch, verify</td>
 <td>step-up</td>
 <td>no</td>
 <td>no</td>
@@ -3898,7 +3943,7 @@ bridge ─wss──────────────┤                   │
 </table></div>
 <p>A creator who is not an administrator becomes the first owner. An administrator may name another first owner, who is added directly, told by a notice and audited.</p>
 <p><code>needsAdminStepUp</code> and its cookie become generic (<code>needsSecondFactor</code>). Owner routes that need step-up use a guard that answers <code>CodeStepUp</code>, and the frontend shows the existing code page. The code is asked once per window, the password at each risky command.</p>
-<p><strong>Deviation, firmware list and download:</strong> as built, the two <code>GET</code> routes of the firmware store need an administrator who passed the second-factor step-up, and not the password again, because a <code>GET</code> has no body to carry it. Fetch and delete need both.</p>
+<p><strong>Deviation, firmware list and download:</strong> as built, the two <code>GET</code> routes of the firmware store need an administrator who passed the second-factor step-up, and not the password again, because a <code>GET</code> has no body to carry it. Fetch, delete and patch need both. Verify needs the step-up only, as it changes no image.</p>
 <h3 id="244-one-bridge-per-person-and-household">24.4 One bridge per person and household</h3>
 <p>A person who owns several households keeps a paired bridge for each, all connected at once. YOW's Python bridge is unchanged: one running copy pairs once, so each household needs its own copy.</p>
 <ul>
@@ -4046,8 +4091,8 @@ bridge ─wss──────────────┤                   │
 <p><code>windowQuota</code> counts in memory per instance. The new daily limits use <code>AddAuditEventCapped</code> instead.</p>
 <h3 id="247-firmware-store">24.7 Firmware store</h3>
 <p>See <a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a> and <a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a> for how YOW itself builds and validates the images this store holds and transfers.</p>
-<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes' patch data is not copied. A test keeps the pins equal to the upstream revision. All pinned images are between 0.7 and 1.3 MB.</p>
-<p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>, <code>catalogue</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
+<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes are copied byte for byte into <code>pkg/yow/upstream/data/</code>, patch data included; the <code>yow-patch</code> worker applies it. A test keeps the pins equal to those copies (<a href="/docs/developer/yow-reuse">what DexaFix uses of YOW</a>). All pinned images are between 0.7 and 1.3 MB.</p>
+<p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>, <code>catalogue</code>, <code>patch</code>, <code>custom</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
 <ul>
 <li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>
 <li><strong>Not sealed.</strong> Firmware is public vendor code, not personal data. The hash is checked on every read.</li>
@@ -4061,7 +4106,8 @@ bridge ─wss──────────────┤                   │
 <li>In both cases a <code>yow.firmware</code> job is queued when the pinned <strong>stock</strong> image is missing and the store has room, at most once an hour and 4 times a day for each model, counted in the database whoever asked and however earlier jobs ended.</li>
 </ol>
 <ul>
-<li>The first patched image of a model and release therefore always comes from a bridge that can reach Withings.</li>
+<li>In both cases, when the patched image is missing and the pinned stock image is stored, the build of it is queued too (below), at most once an hour and 4 times a day for each model. This set-up does not wait: it goes to the bridge, and a later one gets the server's copy.</li>
+<li>A patched image therefore comes from the <code>yow-patch</code> worker or from a bridge.</li>
 <li>The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (<code>srv-…</code>), which never reaches a panel or the relay.</li>
 <li>An image whose hash is not pinned is flashed as before, but not stored.</li>
 <li>With the store off, everything works as today.</li>
@@ -4102,6 +4148,14 @@ bridge ─wss──────────────┤                   │
 <li>The worker tries HTTPS first. Plain HTTP is allowed only when a hash is known beforehand.</li>
 <li>A typed secret is only in the sealed job payload, which is cleared when the job ends.</li>
 </ul>
+<p><strong>Worker provider <code>yow-patch</code>, kind <code>yow.patch</code></strong> (<code>pkg/yow/patchworker</code>; <code>pkg/backend/main/yow_patch_mount.go</code>). The job row holds the mode, model, recipe or image hash and who asked. The lease reads the image bytes from the store, which checks their hash. The stored result holds the hash and size, or the report of a check, never the image.</p>
+<ul>
+<li><strong>Build</strong> (<code>patch</code>): the worker applies YOW's recipe, or one of DexaFix's own (none ships). The api computes the size and SHA-256 itself and keeps the image only when they are the recipe's. YOW's release gets origin <code>patch</code>, verified <code>pinned</code>; an own recipe gets origin <code>custom</code>, verified <code>none</code>.</li>
+<li><strong>Check</strong> (<code>inspect</code>): the report names the version, bootloader, class (<code>known_release</code>, <code>known_stock</code> or <code>custom</code>) and release status. A failed check is a failed job that names the check. The page takes the latest check of an image from the latest 200 patch jobs, so it goes when the job history does.</li>
+<li><strong>Automatic</strong> (YOW's releases only): when the <code>yow-firmware</code> worker stores a pinned stock image (no cap of its own; one job of the same thing waits at a time), and from a set-up (the caps above). No worker or a full store is logged and fails nothing.</li>
+<li>A damaged stored stock image makes the job fail and say so. It is not deleted by itself.</li>
+<li>Own images are never sent by the set-up flow.</li>
+</ul>
 <p><strong>What the lookup can and cannot do.</strong> It follows <code>lookupWithingsFirmware</code> (<code>YOW:server/ts/withings_protocol.ts</code>): log in at <code>scalews.withings.net</code> as the scale and read <code>syp.blc</code> (URL) and <code>syp.sha1</code> from the session reply.</p>
 <ul>
 <li>It needs the MAC and secret of a <strong>real scale of that type</strong>. There is no list of models or versions.</li>
@@ -4110,7 +4164,7 @@ bridge ─wss──────────────┤                   │
 <li>YOW's form accepts model codes of 2 to 4 letters and 2 digits, so WBS05S cannot be looked up.</li>
 <li>Images of a type without a recipe can be stored and downloaded, not flashed.</li>
 </ul>
-<p><strong>Audit.</strong> Store, download, send to a bridge, fetch and delete are audited with hash, model and version. The store has no public or owner download.</p>
+<p><strong>Audit.</strong> Store, download, send to a bridge, fetch and delete are audited with hash, model and version, and so are a built image (<code>yow.firmware.patch</code>) and a request to patch or check (<code>yow.firmware.patch_asked</code>, <code>yow.firmware.verify</code>). The store has no public or owner download.</p>
 <h3 id="248-settings">24.8 Settings</h3>
 <div class="scroll"><table>
 <thead>
@@ -4182,7 +4236,7 @@ bridge ─wss──────────────┤                   │
 <td>administrator</td>
 </tr>
 <tr>
-<td><code>GET /admin/yow/firmware</code>, <code>GET …/{sha256}</code>, <code>POST …/fetch</code>, <code>DELETE …/{sha256}</code></td>
+<td><code>GET /admin/yow/firmware</code>, <code>GET …/{sha256}</code>, <code>POST …/fetch</code>, <code>POST …/patch</code>, <code>POST …/{sha256}/verify</code>, <code>DELETE …/{sha256}</code></td>
 <td>administrator with step-up</td>
 </tr>
 </tbody>
@@ -4226,7 +4280,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>/admin/firmware</code></td>
-<td>new: images, fetch forms, download, delete</td>
+<td>new: images, fetch forms, patch and verify, download, delete</td>
 </tr>
 </tbody>
 </table></div>

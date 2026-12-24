@@ -159,7 +159,7 @@ UDP port must be reachable.</li>
 <p>The Admin page shows the certificate names, expiry, SHA-256 fingerprint and any
 bind error.</p>
 <p>With Docker, publish both ports, and the UDP one for HTTP/3:</p>
-<pre><code class="language-bash">docker run -p 8080:8080 -p 8443:8443 -p 8443:8443/udp -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:latest
+<pre><code class="language-bash">docker run -p 8080:8080 -p 8443:8443 -p 8443:8443/udp -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:rolling
 </code></pre>
 <p>Browsers and apps trust a self-signed certificate only once you add it to their
 trust store, and browsers use HTTP/3 only with a trusted certificate. There is

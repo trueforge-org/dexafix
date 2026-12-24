@@ -81,7 +81,7 @@ Or run the container image. The key file is then inside the data volume, at
 `/config/dexafix.key`:
 
 ```bash
-docker run -p 8080:8080 -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:latest
+docker run -p 8080:8080 -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:rolling
 ```
 
 Continue with [Getting started](docs/admin/01-getting-started.md).

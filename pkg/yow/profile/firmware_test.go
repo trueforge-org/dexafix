@@ -2,24 +2,28 @@ package yowprofile
 
 import (
 	"encoding/json"
-	"os"
-	"regexp"
 	"slices"
 	"testing"
 
 	"github.com/trueforge-org/dexafix/pkg/yow/upstream"
 )
 
-// testdata/firmware-pins.json holds the pin fields of YOW's recipes at the pinned commit; a sync
-// replaces it and this test then shows which pins to change.
+// The pins of firmware.go are those of the recipes copied from YOW; after a sync this test shows
+// which pins to change.
 func TestThePinsAreThoseOfTheRecipes(t *testing.T) {
-	raw, err := os.ReadFile("testdata/firmware-pins.json")
-	if err != nil {
-		t.Fatal(err)
+	if len(Firmwares()) != len(Profiles()) {
+		t.Fatalf("%d pins, %d profiles", len(Firmwares()), len(Profiles()))
 	}
-	var data struct {
-		Origin  string `json:"origin"`
-		Recipes []struct {
+	for i, p := range Profiles() {
+		if Firmwares()[i].Model != p.Name {
+			t.Errorf("pin %d is %s, want %s", i, Firmwares()[i].Model, p.Name)
+		}
+		raw, ok := upstream.Recipe(p.YOWKey)
+		if !ok {
+			t.Errorf("%s: no recipe", p.YOWKey)
+			continue
+		}
+		var r struct {
 			Model        string `json:"model"`
 			StockVersion int    `json:"stockVersion"`
 			Version      int    `json:"version"`
@@ -28,23 +32,10 @@ func TestThePinsAreThoseOfTheRecipes(t *testing.T) {
 			OutputSize   int    `json:"outputSize"`
 			OutputSHA256 string `json:"outputSha256"`
 			URL          string `json:"url"`
-		} `json:"recipes"`
-	}
-	if err := json.Unmarshal(raw, &data); err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(upstream.Commit).MatchString(data.Origin) {
-		t.Errorf("the recipes are not of the pinned commit: %s", data.Origin)
-	}
-	if len(data.Recipes) != len(Profiles()) || len(Firmwares()) != len(Profiles()) {
-		t.Fatalf("%d recipes, %d pins, %d profiles", len(data.Recipes), len(Firmwares()), len(Profiles()))
-	}
-	for i, p := range Profiles() {
-		if Firmwares()[i].Model != p.Name {
-			t.Errorf("pin %d is %s, want %s", i, Firmwares()[i].Model, p.Name)
 		}
-	}
-	for _, r := range data.Recipes {
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatalf("%s: %v", p.YOWKey, err)
+		}
 		got, ok := FirmwareFor(r.Model) // the recipes use YOW's keys
 		want := Firmware{Model: got.Model, StockURL: r.URL,
 			Stock:   Image{Version: r.StockVersion, Size: r.SourceSize, SHA256: r.SourceSHA256},
@@ -52,7 +43,6 @@ func TestThePinsAreThoseOfTheRecipes(t *testing.T) {
 		if !ok || got != want {
 			t.Errorf("%s: pins %+v, recipe %+v", r.Model, got, want)
 		}
-		p, _ := Lookup(r.Model)
 		if !slices.Contains(p.OwnerFirmware, r.Version) {
 			t.Errorf("%s: patched version %d is not an owner version of the profile", r.Model, r.Version)
 		}

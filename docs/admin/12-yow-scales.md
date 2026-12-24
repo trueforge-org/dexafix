@@ -4,6 +4,14 @@
 
 This page covers running the server side, [setting up a scale](#yow-setup), [households](#yow-households), and the **Scales**, **Households** and **Firmware** pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
 
+## What comes from YOW {#yow-from-yow}
+
+The patched firmware and the Python bridge are YOW's; you run the bridge on your own computer. The
+server is DexaFix's own code, parts of it translated from YOW's. DexaFix keeps copies of some YOW
+files, among them its firmware recipes, which it can apply to stock images itself
+([patching](#yow-firmware-patch)). The developer page
+[What DexaFix uses of YourOwnWeigh](../developer/25-yow-reuse.md) has the full list and the licence.
+
 ## Supported models {#yow-models}
 
 | Model | Connection | Firmware versions accepted at enrolment | Copy from Withings |
@@ -380,7 +388,7 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 
 ## The firmware store {#yow-firmware-store}
 
-The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **off** until you turn it on. **Admin**, then **Firmware**, has the setting, the images and the downloads. If you have two-step verification you are asked for a code first.
+The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **off** until you turn it on. **Admin**, then **Firmware**, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -392,18 +400,19 @@ With the store on, when **Generate firmware** is chosen for a scale whose firmwa
 - If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.
 - If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.
 - If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.
+- If the patched image is missing and the stock image is stored, the server also queues [building it](#yow-firmware-patch), with the same limit. This set-up still uses the bridge; a later one gets the server's copy.
 
 The store holds at most 64 images and 64 MiB, and an image is at most 32 MiB. A full store refuses new images; it never deletes one to make room.
 
 ### Images {#yow-firmware-images}
 
-Each image shows its model, version, kind (stock or patched), origin, size, when and by whom it was stored, and what its bytes were checked against:
+Each image shows its model, version, kind (stock or patched), where it came from (for example **patched by this server** or **DexaFix recipe**), size, when and by whom it was stored, its last check, and what its bytes were checked against:
 
 - **pinned**: the size and SHA-256 hash that DexaFix knows.
 - **sha1**: the SHA-1 hash that Withings sent over HTTPS.
 - **none**: shown as **Not verified**.
 
-**Download** saves the file to your computer. **Delete** asks for your password (leave it empty if you sign in without one). There is no download for owners.
+**Download** saves the file to your computer. **Verify** [checks it](#yow-firmware-verify). **Delete** asks for your password (leave it empty if you sign in without one). There is no download for owners.
 
 ### Fetching firmware {#yow-firmware-fetch}
 
@@ -436,9 +445,38 @@ The second way logs in at Withings as a real scale, so it needs the MAC address 
 - A WBS05S cannot be looked up: Withings' form takes model codes of 2 to 4 letters and 2 digits.
 - An image of a model without a recipe can be stored and downloaded, not flashed.
 
-A secret that you type is kept sealed with the queued download, cleared when the download ends, and not shown again. **Downloads** lists the latest ones with their state and the reason of a failure; reload the page to see a new state.
+A secret that you type is kept sealed with the queued download, cleared when the download ends, and not shown again. **Jobs** lists the latest downloads, patches and checks with their state and the reason of a failure; reload the page to see a new state.
 
-`dexafix serve` starts the worker. A split deployment runs `serve worker --providers yow-firmware` (in the Compose file the `worker-yow-firmware` service, started by the `yow` profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log.
+`dexafix serve` starts the worker. A split deployment runs `serve worker --providers yow-firmware` (in the Compose file the `worker-yow-firmware` service, started by the `yow` profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log, and so are patching and checking.
+
+### Patching and checking {#yow-firmware-patch}
+
+The server can build the patched image of a model from its stored stock image, with the same recipes YOW's bridge uses. The result is byte for byte what the bridge would build, and is kept only when its size and SHA-256 hash are the reviewed ones. So a set-up can get the patched image from this server without a bridge that reaches Withings.
+
+**Not tried on a real scale.** Flashing can make a scale unusable. YOW marks some releases as not yet tested on hardware (at present the Body+ WBS05); the page shows **YOW: not yet tested on hardware** beside them, and they are patched like the others.
+
+It needs the store on, YOW scales **On** and a running `yow-patch` worker. `dexafix serve` starts one. A split deployment runs `serve worker --providers yow-patch` (in the Compose file the `worker-yow-patch` service, in the `yow` profile). This worker [has no way out](07-workers.md#patching-yow-firmware).
+
+| To build | Where |
+| --- | --- |
+| One model's patched image | **Models with a recipe**, **Patch** beside a model whose stock image is stored, then **Build patched image** |
+| Every missing image | **Patch stored firmware**, then **Patch all** |
+
+Both ask for your password (leave it empty if you sign in without one). The work is queued: follow it under **Jobs** and reload the page. Fetch the stock image [first](#yow-firmware-fetch).
+
+The server also builds YOW's patched image by itself: when a reviewed stock image is downloaded, and when a set-up misses the patched one. From a set-up this is at most once an hour and 4 times a day for each model. A missing worker or a full store is written to the log and fails nothing. A damaged stored stock image makes the job fail and is not deleted by itself: delete it and fetch it again.
+
+#### Verify {#yow-firmware-verify}
+
+**Verify** appears beside each image of a model with a recipe. It asks for no password. The worker reads the stored image, checks its layout and checksums, and says what it is: a known YOW release, known stock firmware, or neither, with its version. The answer is shown under **Last check**; a failed check says which check failed. **Last check** is taken from the job history, so it goes when the job does.
+
+A check does not say that an image boots on a scale.
+
+#### DexaFix recipes and your own image {#yow-firmware-own}
+
+DexaFix can ship recipes of its own. They are shown in a **DexaFix recipes** card, which is hidden while there is none: **none ships today**. An image built from one is stored as **Not verified**, and the set-up flow never sends it.
+
+To put such an image (or any image you have) on a scale, **Download** it, then choose it under **Or use your own image** in the [set-up](#yow-setup), step 4 (**Firmware**). The bridge asks you to type `FLASH UNKNOWN`, which only administrators may do.
 
 ## Enrolling a scale by pasting its record {#yow-enrol}
 

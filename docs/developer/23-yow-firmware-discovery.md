@@ -6,9 +6,9 @@ described in [How YOW patches firmware](22-yow-firmware-patching.md) — and how
 added. It exists for a DexaFix maintainer who needs to understand the images the firmware store
 holds and why the firmware-sync tooling (`tools/yowsync`) is built the way it is, and as a hands-on
 guide for a maintainer who wants to reproduce that reverse engineering and build a patch for a model.
-The shipping server does not patch images at runtime (design
-[section 24.1](12-yow-design.md#241-decisions)); the work in sections 1 to 10 is done by a maintainer,
-out of band, against a physical unit.
+The server only applies finished recipes to stored images (design
+[section 24.7](12-yow-design.md#247-firmware-store)); the work in sections 1 to 10 is done by a
+maintainer, out of band, against a physical unit.
 
 ## How to read this page
 
@@ -224,7 +224,8 @@ loop, recording where the whole container ends) or a normal 20-byte record
 `<kind:u32, start:u32, size:u32, crc32:u32, version:u32>`, whose `kind` maps to one of four named
 sections: `0x100001` → application, `0x100004` → bootloader, `0x10000D` → Wi-Fi, `0x10000E` →
 Bluetooth. A header CRC-32 at offset `0x64` covers everything before it. The application section
-must start at `0x68`, right after the header; a 16-bit mirror of its own CRC lives at offset `0x10`;
+must start at `0x68`, right after the header; the word at offset `0x10` is the application record's 32-bit CRC field itself (the record starts at
+offset `4`), not a separate mirror;
 its first four bytes give the stack pointer (checked against a pinned value) and the next four the
 reset vector (its low bit must be set — Thumb mode); its last four bytes repeat the version. The
 three non-application sections must again match a reviewed baseline's size, version and SHA-256
@@ -251,7 +252,7 @@ own installer (next section) refuses the image.
 > - the **runtime** version word inside the code (`expansionAt - 4` / `runtimeVersionOffset`), which
 >   is separate from both of the above;
 > - the legacy mirror words (`0x10`/`0x14`, and the second/third record mirrors) on the four-section
->   container, or the 16-bit CRC mirror at `0x10` on WBS05S;
+>   container (WBS05S has no mirror: `0x10` is the application record's CRC field itself);
 > - the header CRC-32(s): the pre-table CRC at `0x28` and the section-table CRC at `0x80`
 >   (four-section), the 84-byte header CRC at `84` (WBS13), or the header CRC at `0x64` (WBS05S);
 > - every later section's `start` if the application grew and shifted them;
@@ -719,10 +720,12 @@ metadata. These steps touch no scale and no firmware bytes.
 
 - `pkg/yow/profile/firmware.go` — the per-model pins: stock and patched version, size, SHA-256 and
   the stock CDN URL, each carrying a `// yow:mirror …#outputSha256` comment back to the YOW recipe it
-  mirrors. The patch data itself (the replacement bytes) is deliberately **not** copied, as
-  `pkg/yow/upstream/UPSTREAM.md` records.
-- `pkg/yow/profile/testdata/firmware-pins.json` — the fixture a test compares the pins against, so a
-  drift from upstream fails CI rather than shipping silently.
+  mirrors.
+- `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/` — YOW's recipes, copied byte for
+  byte, patch data (the replacement bytes) included. [`pkg/yow/patch`](../../pkg/yow/patch) applies
+  them, in the `yow-patch` worker and in `tools/yowfirmware`. A test compares the pins
+  with them, so a drift from upstream fails CI rather than shipping silently. See
+  [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
 - `pkg/withings/model` — the hand-written model traits (container family, transport, host limit)
   cross-checked against the embedded YOW model data.
 
@@ -732,8 +735,8 @@ metadata. These steps touch no scale and no firmware bytes.
 >    anything, which mirrored files and data changed and a per-symbol diff of the translated functions.
 > 2. Run it again without `-dry-run` to update the embedded data files and bump the pinned commit in
 >    `pkg/yow/upstream/UPSTREAM.md`.
-> 3. If the firmware pins changed, reconcile `pkg/yow/profile/firmware.go` and
->    `firmware-pins.json`; the pins test shows exactly which values moved.
+> 3. If the firmware pins changed, reconcile `pkg/yow/profile/firmware.go`; the pins test shows
+>    exactly which values moved.
 > 4. Revisit any Go function whose mirrored YOW source the per-symbol diff flagged.
 > 5. Land it as a single `chore(yow): sync with YourOwnWeigh <short sha>` commit touching only
 >    `pkg/yow/`, `pkg/withings/` and docs (design

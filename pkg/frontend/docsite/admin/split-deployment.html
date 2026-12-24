@@ -230,7 +230,7 @@ it, and run the other containers as it), but then the same rule holds.</p>
 <td>The secrets and the key are kept; the certificates are new at every run</td>
 </tr>
 <tr>
-<td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-worker-yow-capture</code>, <code>secrets-worker-yow-firmware</code>, <code>secrets-body</code>, <code>secrets-yow</code></td>
+<td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-worker-yow-capture</code>, <code>secrets-worker-yow-firmware</code>, <code>secrets-worker-yow-patch</code>, <code>secrets-body</code>, <code>secrets-yow</code></td>
 <td>Only what that container needs: its shared secret and its certificates (<code>secrets-yow</code>: the yow secret, its client certificate and the CA of the api's certificate; the body service also gets its connection string and encryption key, and the public half of the signing key)</td>
 <td>As above</td>
 </tr>
@@ -307,6 +307,11 @@ and <code>mail=/secrets/api/worker_secret_mail</code> to <code>DEXAFIX_WORKER_SE
 Without the api entries the new workers stop with <a href="#the-backend-refused-the-worker-secret">the backend refused the worker
 secret</a>. The database gets a
 new migration (<code>00006</code>) that lets a job belong to no user.</p>
+<p>The <code>yow</code> profile has a worker for <a href="/docs/admin/workers#patching-yow-firmware">patching firmware</a>,
+<code>worker-yow-patch</code>. It is on <code>workerlink</code> only, not on <code>egress</code>. With your own copy of the Compose file,
+add it, its <code>secrets-worker-yow-patch</code> volume, the <code>--worker-dir yow-patch=...</code> line of <code>init</code> and the
+<code>yow-patch=</code> entry of <code>DEXAFIX_WORKER_SECRET_FILES</code>. Without it, patching answers
+&quot;No yow-patch worker is running.&quot;</p>
 <p>The Docker daemon may run on another host than your shell (Docker Desktop with a
 dev container). Then a bind mount such as <code>./secrets</code> is not visible to it: use a
 normal host, or put <code>./secrets</code> in a volume as the test setup in
@@ -352,11 +357,11 @@ household or a small team:</p>
 <td>Pages and static files</td>
 </tr>
 <tr>
-<td><code>worker-withings</code>, <code>worker-strengthlevel</code>, <code>worker-oidc</code>, <code>worker-mail</code>, <code>worker-yow-capture</code>, <code>worker-yow-firmware</code></td>
+<td><code>worker-withings</code>, <code>worker-strengthlevel</code>, <code>worker-oidc</code>, <code>worker-mail</code>, <code>worker-yow-capture</code>, <code>worker-yow-firmware</code>, <code>worker-yow-patch</code></td>
 <td>256 MB</td>
 <td>0.5</td>
 <td>128</td>
-<td>Waiting for jobs and talking to the provider, the sign-in providers or the mail server</td>
+<td>Waiting for jobs and talking to the provider, the sign-in providers or the mail server; <code>worker-yow-patch</code> patches and checks firmware and talks to the api only</td>
 </tr>
 <tr>
 <td><code>db</code></td>

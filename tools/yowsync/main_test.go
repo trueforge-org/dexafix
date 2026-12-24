@@ -38,7 +38,7 @@ func pinned(t *testing.T) map[string]string {
 			"sourceSize": f.Stock.Size, "sourceSha256": f.Stock.SHA256,
 			"outputSize": f.Patched.Size, "outputSha256": f.Patched.SHA256,
 			"url": f.StockURL, "bootloader": p.Bootloader, "hostLimit": p.HostnameLimit,
-			"writes": "patch data",
+			"writes": []any{},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -120,7 +120,6 @@ func repository(t *testing.T, files map[string]string) string {
 	write(t, root, upstreamGo, `Commit = "`+upstream.Commit+`"`)
 	write(t, root, upstreamMD, "- **Pinned commit:** `"+upstream.Commit+"` (`main`, 2026-01-01). The constant\n")
 	write(t, root, workflow, "      YOW_COMMIT: "+upstream.Commit+"\n")
-	write(t, root, pinsJSON, "old\n")
 	return root
 }
 
@@ -166,8 +165,8 @@ func TestASyncReportsTheChangesAndTakesOverTheCopies(t *testing.T) {
 	if code != 0 {
 		t.Fatal(out)
 	}
-	contains(t, out, "Would be written (dry run):", upstreamGo)
-	if read(t, repo, pinsJSON) != "old\n" || !strings.Contains(read(t, repo, upstreamGo), upstream.Commit) {
+	contains(t, out, "Would be written (dry run):", upstreamGo, "docs/developer/25-yow-reuse.md")
+	if read(t, repo, copies["LICENSE"]) != old["LICENSE"] || !strings.Contains(read(t, repo, upstreamGo), upstream.Commit) {
 		t.Fatal("a dry run wrote")
 	}
 
@@ -202,10 +201,14 @@ func TestASyncReportsTheChangesAndTakesOverTheCopies(t *testing.T) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	pins := read(t, repo, pinsJSON)
-	contains(t, pins, next, `"model": "WBS06"`, "<model>")
-	if strings.Contains(pins, "WBS13") || strings.Contains(pins, "writes") {
-		t.Error(pins)
+	// A recipe that changed is taken over; one that is gone keeps the old copy.
+	for name, want := range map[string]string{
+		recipes + "WBS06.json": cur[recipes+"WBS06.json"],
+		recipes + "WBS13.json": old[recipes+"WBS13.json"],
+	} {
+		if got := read(t, repo, copies[name]); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }
 
@@ -213,10 +216,6 @@ func TestTheSameCommitWritesNothingAndReportsACopyThatDrifted(t *testing.T) {
 	old := pinned(t)
 	repo := repository(t, old)
 	base := serve(t, map[string][]byte{upstream.Commit: archive(t, old)})
-	// The first run brings the pin fixture up to date, the second has nothing to do.
-	if code, out := sh(t, base, repo, "-commit", upstream.Commit); code != 0 {
-		t.Fatal(out)
-	}
 	code, out := sh(t, base, repo, "-commit", upstream.Commit)
 	if code != 0 {
 		t.Fatal(out)
@@ -248,7 +247,6 @@ func TestASyncStopsOnARepositoryItDoesNotUnderstand(t *testing.T) {
 		"the commit is not named": {func(_ *testing.T, r string) error {
 			return os.WriteFile(filepath.Join(r, workflow), []byte("nothing"), 0o644)
 		}, "does not name the pinned commit"},
-		"the pin fixture is missing": {func(_ *testing.T, r string) error { return os.Remove(filepath.Join(r, pinsJSON)) }, "-repo"},
 		"a file cannot be written": {func(t *testing.T, r string) error {
 			// Far above what the test log of "go test" grows to, which the limit applies to as well.
 			const limit = 1 << 20

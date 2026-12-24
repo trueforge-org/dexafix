@@ -37,7 +37,8 @@ scale, bridge ──YOW listeners──> yow (serve yow, pkg/gateway, no databas
 scripts ──────────────── public JSON API /api/v1 ───────────────────────────────────────────> api ──> SQLite or PostgreSQL
                                                                                                ^
 worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker secret (+ mutual TLS)┘
-   └─> Withings (also yow-capture, yow-firmware), Strength Level, sign-in providers (oidc), SMTP (mail) ... (the only process that talks to them)
+   └─> Withings (also yow-capture, yow-firmware), Strength Level, sign-in providers (oidc), SMTP (mail) ... (the only process that talks to them);
+       yow-patch patches and checks scale firmware and talks to nobody else
 ```
 
 | Path | Contents |
@@ -51,19 +52,20 @@ worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker s
 | `pkg/store/` | The `Store` interface and `sqlstore` (bun; SQLite and PostgreSQL; migrations; encryption of sensitive columns), and `valkeystate` (the optional Valkey home of the failed-attempt counters, single-use nonces and sessions). |
 | `pkg/workers/` | The workers: processes **without a database** that talk to Withings, Strength Level, the sign-in providers (`oidc`), the mail server (`mail`) and the like for the backend. One package per provider (`withings`, `strengthlevel`), the generic loop (`runner`) and the built-in list (`builtin`). Their jobs come from the queue in the backend's database, over `pkg/shared/workerapi`. |
 | `pkg/estimate`, `pkg/mailer`, `pkg/models` | Domain libraries (estimation maths, SMTP, data types). |
-| `pkg/yow/` | What is [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh)'s: the bridge communication (both sides, and the `yow-firmware` worker), the firmware profiles and enrolment record, the backup reader, and the copied files (`upstream/`). Never imports `pkg/withings` (only its test simulator does). |
+| `pkg/yow/` | What is [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh)'s: the bridge communication (both sides, and the `yow-firmware` worker), the firmware profiles, recipes and patcher (the `yow-patch` worker; only it and `tools/yowfirmware` parse an image) and enrolment record, the backup reader, and the copied files (`upstream/`). Never imports `pkg/withings` (only its test simulator does). |
 | `pkg/withings/` | The Withings scale protocol and what serves it (gateway, backend, store, capture worker, simulator). Outside these two trees only the mount files (`cmd`, `pkg/app`, `pkg/backend/main`, `pkg/workers/builtin`), `tools/yowsim` and `tools/yowsync` import them (`pkg/yow/boundary_test.go`). Only copies and direct translations of YOW code carry `// yow:mirror` and are credited, not what Withings' protocol dictates nor our own designs; see [`12-yow-design.md`](docs/developer/12-yow-design.md) section 16. |
 | `cmd/`, `main.go` | The command line (`serve`, `serve web`, `serve api`, `serve body`, `serve worker`, `serve yow`, `db`, `user`, `settings`, `secrets`, `info`, `tls-check`, `healthcheck`). |
 | `tools/yowsim/` | Developer tool: a simulated scale or bridge against a running server. |
 | `tools/yowcheck/` | DexaFix against YourOwnWeigh's own tools, in containers (CI job `yow`). |
 | `tools/yowsync/` | Developer tool (`go run ./tools/yowsync -commit <sha>`): what changed in YourOwnWeigh since the pinned commit, and takes over what is copied from it ([`UPSTREAM.md`](pkg/yow/upstream/UPSTREAM.md)). |
+| `tools/yowfirmware/` | Developer tool: inspects and patches firmware image files with the recipes, and seals a new own recipe. |
 | `tools/docsgen/` | Build-time generator for the in-app docs (goldmark lives only here; the binary imports no markdown library). |
 | `deploy/` | The recommended Docker Compose deployment (web, api, body, workers, PostgreSQL from ContainerForge). One Compose file with PostgreSQL and Valkey. Its `init` container is `dexafix secrets init` (`cmd/secrets_init.go`), which makes every secret and the mutual TLS certificates into volumes, and its `db-setup` container is `dexafix db provision` (`sqlstore.Provision`), which makes the database roles and the schema `body`. |
 | `docs/` | Documentation in three folders, `user/`, `admin/` and `developer/`, with an `index.md`. It is rendered at build time by `tools/docsgen` into `pkg/frontend/docsite/` and served in the app at `/docs` (run `go generate ./pkg/frontend` after a change). |
 
 The dependency rules are enforced by tests (`go list -deps`), see [`shared.instructions.md`](.github/instructions/shared.instructions.md): the frontend and `pkg/shared` never import the backend, the store, a database library or anything that talks to the outside; the backend never imports the frontend, the workers or the body service (it uses `pkg/shared/bodyapi`); the body service never imports the backend, the frontend, the workers, the mailer or a sign-in library; the workers never import the backend, the frontend, the store or a database library. The YOW gateway
 (`pkg/gateway` and the gateway packages of the two YOW trees) imports no backend, store, database
-library, frontend or worker. Only the mount files and the two tools above import `pkg/yow` and
+library, frontend or worker. Only the mount files and the tools `yowsim`, `yowsync` and `yowfirmware` import `pkg/yow` and
 `pkg/withings` (`pkg/yow/boundary_test.go`, which also holds the layers inside the trees).
 
 ## Households and profiles

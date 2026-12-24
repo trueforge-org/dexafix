@@ -10,6 +10,7 @@ browser ──&gt; serve web ──service secret──&gt; api /internal/v1/...
                                                                                   │   households, relay, jobs)
 worker (yow-capture, yow-firmware) ──worker secret──&gt; api /internal/v1/worker     └─&gt; body service
       └─&gt; Withings
+worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (calls nobody else)
 </code></pre>
 <div class="scroll"><table>
 <thead>
@@ -164,8 +165,20 @@ worker (yow-capture, yow-firmware) ──worker secret──&gt; api /internal/v
 </tr>
 </tbody>
 </table></div>
-<p>A <code>known</code> job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. <code>known-all</code> queues one job for every image that is not stored. The api computes size and hash again before storing. The server patches nothing.</p>
+<p>A <code>known</code> job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. <code>known-all</code> queues one job for every image that is not stored. The api computes size and hash again before storing.</p>
 <p>With the store on, <code>firmware.generate</code> from a panel is handled by the broker (<code>transfer.go</code>). If the patched image is stored, the server sends it to the bridge with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code> and answers the panel itself. If not, the bridge makes it, and the server reads it back with <code>artifact.read</code> and keeps it only if its size and hash are the pinned ones. The server's own commands have ids that start with <code>srv-</code>, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model.</p>
+<h3 id="yow-patch-internals">Patching and checking</h3>
+<pre><code class="language-text">admin button, a stored stock image, or a set-up
+  └─&gt; job yow.patch (names and hashes only)
+        └─&gt; lease: the image bytes ──&gt; worker yow-patch (pkg/yow/patchworker, pkg/yow/patch)
+              └─&gt; result: the built image, or a report ──&gt; api
+                    └─&gt; size and SHA-256 equal to the recipe's? ──&gt; yow_firmware
+</code></pre>
+<p>The api never parses an image: it imports <code>pkg/yow/recipe</code> for the expected size and hash, and a test
+forbids <code>pkg/yow/patch</code> in it. The worker gets no HTTP client. One job of a kind runs at a time, with 3
+attempts and 2 minutes each; an error of the patcher or checker is permanent. A queued job waits 10
+minutes for a single patch or check, and an hour for <strong>Patch all</strong> and automatic builds. The rules are in
+<a href="/docs/developer/yow-design#247-firmware-store">design section 24.7</a>.</p>
 <h2 id="yow-relay">The relay across replicas</h2>
 <p>A bridge socket and a browser's panel socket may be on different api processes.</p>
 <pre><code class="language-text">panel ──&gt; api A                                   api B &lt;── bridge
@@ -272,8 +285,8 @@ go run ./tools/yowsim bridge --invitation-file invitation.json --model WBS13 --s
 <p>Three differences from YOW's check are deliberate and listed in <code>check_scale_api.py</code>: the dummy secret, the captured list sent at every login, and <code>/v2/weather</code> answering 200.</p>
 <p><code>dexafix tls-check &lt;host[:port]&gt;</code> checks a YOW address for what a scale accepts. The reverse-proxy recipes are in the <a href="/docs/admin/yow-scales">admin guide</a>.</p>
 <h2 id="yow-update">Updating from YOW</h2>
-<p><code>pkg/yow/upstream</code> holds the pinned commit, the files copied unchanged (licence, time vectors, bridge command contract) and the map of Go symbols that translate YOW code, marked <code>// yow:mirror</code>.</p>
+<p><code>pkg/yow/upstream</code> holds the pinned commit, the files copied unchanged (licence, time vectors, bridge command contract, firmware recipes) and the map of Go symbols that translate YOW code, marked <code>// yow:mirror</code>. <a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a> lists everything that is copied, translated, read, run or not used.</p>
 <pre><code class="language-bash">go run ./tools/yowsync -commit &lt;40 hex digits&gt; -dry-run
 go run ./tools/yowsync -commit &lt;40 hex digits&gt;
 </code></pre>
-<p>Run it at the repository root. It downloads both archives from GitHub and runs nothing from them. It reports changed mirrored files and symbols, new or removed files, and firmware recipes that differ from the pins; replaces the copied files and <code>firmware-pins.json</code>; and moves the commit in <code>upstream.go</code>, <code>UPSTREAM.md</code> and the CI workflow. By hand: revisit the reported symbols, update the profiles, pins and model traits, update <code>THIRD_PARTY_NOTICES</code> if the licence changed, and run the tests and <code>tools/yowcheck</code>.</p>
+<p>Run it at the repository root. It downloads both archives from GitHub and runs nothing from them. It reports changed mirrored files and symbols, new or removed files, and firmware recipes that differ from the pins; replaces the copied files, the firmware recipes among them; and moves the commit in <code>upstream.go</code>, <code>UPSTREAM.md</code> and the CI workflow. By hand: revisit the reported symbols, update the profiles, pins and model traits, update <code>THIRD_PARTY_NOTICES</code> if the licence changed, and run the tests and <code>tools/yowcheck</code>.</p>

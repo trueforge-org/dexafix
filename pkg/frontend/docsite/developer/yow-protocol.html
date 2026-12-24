@@ -1021,6 +1021,14 @@ device.complete_setup, device.disconnect
 <td><code>POST /admin/firmware/{sha256}/delete</code></td>
 <td><code>current</code></td>
 </tr>
+<tr>
+<td><code>POST /admin/firmware/patch</code></td>
+<td><code>current</code>, <code>mode</code> (<code>one</code> or <code>all</code>), <code>model</code>, <code>recipe</code></td>
+</tr>
+<tr>
+<td><code>POST /admin/firmware/{sha256}/verify</code></td>
+<td>none</td>
+</tr>
 </tbody>
 </table></div>
 <p>The settings and what they mean are in <a href="/docs/admin/yow-scales">the admin guide</a>.</p>

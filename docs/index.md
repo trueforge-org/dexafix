@@ -50,7 +50,7 @@ For people who change the code or write scripts against the API.
 13. [YOW protocol reference](developer/13-yow-protocol.md): what a YOW scale and bridge send and get, and the browser routes of the set-up pages.
 14. [YOW internals](developer/14-yow-internals.md): the gateway, households, uploads, firmware, the relay, stores, simulators and how to follow YOW.
 15. [UI structure plan](developer/15-ui-structure-plan.md): a proposal to reorganise the pages around a Home overview, one page for adding data, and clearer settings, household and admin pages (not implemented).
-16. [Alternatives to the YOW bridge](developer/16-bridge-alternatives-plan.md): an investigation and proposal for patching firmware on the server and setting scales up from the browser (not implemented).
+16. [Alternatives to the YOW bridge](developer/16-bridge-alternatives-plan.md): an investigation and proposal for patching firmware on the server and setting scales up from the browser (only the patcher is implemented).
 17. [DexaFix and YOW compared](developer/17-yow-feature-parity.md): tables of what each does, what is planned and what is left out.
 18. [Mobile app plan](developer/18-mobile-app-plan.md): a proposal for iOS and Android, starting with an installable web app and then a small native companion (not implemented).
 19. [Languages and units plan](developer/19-languages-and-units-plan.md): a proposal for choosing units such as pounds and stone, and for translating the app (not implemented).
@@ -58,3 +58,5 @@ For people who change the code or write scripts against the API.
 21. [More Withings devices plan](developer/21-more-withings-devices-plan.md): a table of every Withings Wi-Fi product and a plan for adding sleep trackers, blood pressure monitors and newer scales, both upstream in YOW and in DexaFix (not implemented).
 22. [How YOW patches firmware](developer/22-yow-firmware-patching.md): the container formats, why no signature blocks a patch, the maintainer build and the compiler-free recipe, and a per-model summary.
 23. [Finding what to patch: YOW's reverse engineering](developer/23-yow-firmware-discovery.md): the UART and Bluetooth methods used to take the firmware apart, how functions and headers were located, the three WBS13 credentials, emulation before hardware, and how a new model is added.
+24. [Plan: patching stored firmware on the server](developer/24-yow-server-patching-plan.md): the plan, decisions and result of the server-side Go patcher, its worker and the reuse of YOW's recipes (implemented).
+25. [What DexaFix uses of YourOwnWeigh](developer/25-yow-reuse.md): which of YOW's code and files are copied, translated, read, run beside DexaFix or not used, the licence and how each follows an update.

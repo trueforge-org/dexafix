@@ -15,8 +15,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// Admin -> Firmware: the store of YOW firmware images, its settings and the downloads a worker does
-// for it. The backend (yow_firmware_mount.go) checks and does everything. A secret typed into the
+// Admin -> Firmware: the store of YOW firmware images, its settings and the jobs workers do for it
+// (downloads, patches and checks). The backend (yow_firmware_mount.go, yow_patch_mount.go) checks and does everything. A secret typed into the
 // lookup form goes to the backend in the body of one request, and every answer is a redirect, so it
 // is never shown again.
 
@@ -29,6 +29,8 @@ type firmwareView struct {
 	Known     []apiclient.YOWFirmwareKnown
 	Models    []apiclient.YOWFirmwareModel
 	Jobs      []firmwareJobRow
+	Recipes   []firmwareRecipeRow  // DexaFix's own
+	PatchAll  bool                 // a stock image of a model with a recipe is stored
 	Scales    []apiclient.YOWScale // the registered scales a lookup can be made as
 }
 
@@ -36,13 +38,68 @@ type firmwareImageRow struct {
 	apiclient.YOWFirmwareImage
 	KiB       int64
 	Short, At string
+	From      string // the origin, as the page names it
+	LastCheck string // empty before the first check
+}
+
+type firmwareRecipeRow struct {
+	apiclient.YOWFirmwareRecipe
+	On string // what the recipe writes on
 }
 
 type firmwareDevice struct{ Name, Label string }
 
 type firmwareJobRow struct {
 	apiclient.YOWFirmwareJob
-	At string
+	At, How, Subject string
+}
+
+// firmwareOrigins and firmwareModes name the codes a person would not understand; others are shown
+// as they are.
+var (
+	firmwareOrigins = map[string]string{"patch": "patched by this server", "custom": "DexaFix recipe"}
+	firmwareModes   = map[string]string{
+		"pinned": "Download (stock image)", "known": "Download (known firmware)", "url": "Download (address)",
+		"lookup": "Ask Withings", "patch": "Patch", "inspect": "Check",
+	}
+	firmwareClasses = map[string]string{
+		"known_release": "A known YOW release", "known_stock": "Known stock firmware",
+		"custom": "Not a known stock image or YOW release",
+	}
+)
+
+const firmwareCandidate = "candidate" // YOW's mark of a release that was not tried on hardware
+
+func firmwareName(names map[string]string, code string) string {
+	if name, ok := names[code]; ok {
+		return name
+	}
+	return code
+}
+
+// firmwareCheckText says what the latest check of an image found, or where it is.
+func firmwareCheckText(c *apiclient.YOWFirmwareCheck, u models.User) string {
+	var text string
+	switch c.State {
+	case models.JobQueued:
+		text = "Check waiting"
+	case models.JobRunning:
+		text = "Check running"
+	case models.JobSucceeded:
+		text = firmwareName(firmwareClasses, c.Classification)
+		if c.Version != 0 {
+			text += ", version " + strconv.FormatUint(uint64(c.Version), 10)
+		}
+		if c.ReleaseStatus == firmwareCandidate {
+			text += " (YOW: not yet tested on hardware)"
+		}
+	default:
+		text = "Check " + c.State
+		if c.Error != "" {
+			text += ": " + c.Error
+		}
+	}
+	return text + " (" + whenIn(time.Unix(c.At, 0), u) + ")"
 }
 
 const adminFirmwarePath = "/admin/firmware"
@@ -51,6 +108,8 @@ func (s *Frontend) adminFirmwareRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/firmware", s.admin(s.adminFirmwarePage))
 	mux.HandleFunc("POST /admin/firmware/settings", s.admin(s.adminFirmwareSettings))
 	mux.HandleFunc("POST /admin/firmware/fetch", s.admin(s.adminFirmwareFetch))
+	mux.HandleFunc("POST /admin/firmware/patch", s.admin(s.adminFirmwarePatch))
+	mux.HandleFunc("POST /admin/firmware/{sha256}/verify", s.admin(s.adminFirmwareVerify))
 	mux.HandleFunc("GET /admin/firmware/{sha256}", s.admin(s.adminFirmwareDownload))
 	mux.HandleFunc("POST /admin/firmware/{sha256}/delete", s.admin(s.adminFirmwareDelete))
 }
@@ -73,7 +132,21 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 	v.Store, v.Days, v.Models = page.Store, page.Days, page.Models
 	at := func(unix int64) string { return whenIn(time.Unix(unix, 0), u) }
 	for _, x := range page.Images {
-		v.Images = append(v.Images, firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: x.SHA256[:min(8, len(x.SHA256))], At: at(x.StoredAt)})
+		row := firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: shortHash(x.SHA256), At: at(x.StoredAt), From: firmwareName(firmwareOrigins, x.Origin)}
+		if x.Check != nil {
+			row.LastCheck = firmwareCheckText(x.Check, u)
+		}
+		v.Images = append(v.Images, row)
+	}
+	for _, x := range page.Models {
+		v.PatchAll = v.PatchAll || x.StockStored
+	}
+	for _, x := range page.Recipes {
+		on := "Stock firmware"
+		if x.Base == "yow" {
+			on = "YOW's release"
+		}
+		v.Recipes = append(v.Recipes, firmwareRecipeRow{YOWFirmwareRecipe: x, On: on})
 	}
 	v.Known = page.Known
 	seen := map[string]bool{}
@@ -83,10 +156,16 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 		}
 	}
 	for _, x := range page.Jobs {
-		v.Jobs = append(v.Jobs, firmwareJobRow{YOWFirmwareJob: x, At: at(x.CreatedAt)})
+		subject := x.What
+		if x.Mode == "inspect" {
+			subject = "image " + shortHash(x.What)
+		}
+		v.Jobs = append(v.Jobs, firmwareJobRow{YOWFirmwareJob: x, At: at(x.CreatedAt), How: firmwareName(firmwareModes, x.Mode), Subject: subject})
 	}
 	s.render(w, "admin_firmware.html", http.StatusOK, pageData{Title: "Firmware · DexaFix", Tab: "admin", Section: "firmware", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Firmware: v})
 }
+
+func shortHash(sha string) string { return sha[:min(8, len(sha))] }
 
 // formNumber reads a whole number of a form; an empty field is 0.
 func formNumber(r *http.Request, name string) (int64, bool) {
@@ -185,5 +264,21 @@ func (s *Frontend) adminFirmwareDelete(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 	res, err := s.api.AdminYOWFirmwareDelete(r.Context(), sha, apiclient.YOWFirmwareDelete{Current: r.PostFormValue("current")})
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+func (s *Frontend) adminFirmwarePatch(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminYOWFirmwarePatch(r.Context(), apiclient.YOWFirmwarePatch{
+		Current: r.PostFormValue("current"), Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), Recipe: r.PostFormValue("recipe"),
+	})
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+func (s *Frontend) adminFirmwareVerify(w http.ResponseWriter, r *http.Request, _ models.User) {
+	sha, ok := firmwareHash(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminYOWFirmwareVerify(r.Context(), sha)
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }

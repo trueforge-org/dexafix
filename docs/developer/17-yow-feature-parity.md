@@ -11,6 +11,9 @@ in [Upstream review of 2026-12-23](#upstream-review-of-2026-12-23).
 
 Only committed code on this branch counts.
 
+This page compares features. Which of YOW's code and files DexaFix uses is in
+[What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
+
 ## How to read the tables
 
 | Status | Meaning |
@@ -114,7 +117,7 @@ The bridge is YOW's program. "Done" here means DexaFix's side of it.
 | One bridge per owner and household, several at once | One bridge | One per owner or administrator and household | DexaFix only (branch) |
 | Keep firmware on the server, send it to a bridge | No | Optional firmware store | DexaFix only (branch); simulated only |
 | Look up Withings' firmware for an unknown scale | Yes | Firmware page, administrators | Partial: not tried against Withings |
-| Build or patch firmware | Python recipes | Uses the bridge | Not planned: the server does not patch images |
+| Build or patch firmware | Python recipes | The bridge, or the `yow-patch` worker from a stored stock image | Partial: same bytes as YOW's in CI, never flashed |
 | UART recovery and capture tools | `tools/` | None | Not planned: use YOW's |
 
 ## Sign-in, security and deployment

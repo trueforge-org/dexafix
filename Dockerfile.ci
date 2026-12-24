@@ -18,7 +18,8 @@ USER root
 RUN mkdir -p /out/config /out/secrets/api /out/secrets/web /out/secrets/body /out/secrets/yow \
     /out/secrets/db /out/secrets/dbsetup /out/secrets/valkey /out/secrets/worker \
     /out/secrets/worker-withings /out/secrets/worker-strengthlevel /out/secrets/worker-oidc \
-    /out/secrets/worker-mail /out/secrets/worker-yow-capture /out/secrets/worker-yow-firmware
+    /out/secrets/worker-mail /out/secrets/worker-yow-capture /out/secrets/worker-yow-firmware \
+    /out/secrets/worker-yow-patch
 
 FROM scratch
 

@@ -1,0 +1,439 @@
+<h1 id="yow-reuse">What DexaFix uses of YourOwnWeigh</h1>
+<p>This page lists which code and files of <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a>
+(YOW) DexaFix copies, translates, reads, runs or leaves alone. It is about <strong>code and files</strong>. For a
+comparison feature by feature, see <a href="/docs/developer/yow-feature-parity">DexaFix and YOW compared</a>.</p>
+<p>All links to YOW point at the commit DexaFix follows,
+<a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78"><code>ae2e533867b6</code></a>, in full <code>ae2e533867b6bdecddf050fd435c175dee791e78</code>.</p>
+<h2 id="yow-reuse-kinds">The five kinds</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Meaning</th>
+<th>What it requires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. Copied</td>
+<td>A YOW file is in our repository, unchanged</td>
+<td>YOW's MIT notice goes with it; the file is in <code>upstream.Files</code>; the copy is never edited</td>
+</tr>
+<tr>
+<td>B. Translated</td>
+<td>Our Go or JavaScript is a direct translation or adaptation of YOW code</td>
+<td>In Go, a <code>// yow:mirror &lt;path&gt;#&lt;symbol&gt;</code> comment and an entry in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/mirror.go"><code>mirror.go</code></a>, only under <code>pkg/yow</code> and <code>pkg/withings</code>; in JavaScript, a note in the file's head</td>
+</tr>
+<tr>
+<td>C. Reference</td>
+<td>We read it, and the code is our own</td>
+<td>No marker and no credit in the code. If you start to translate it, it becomes kind B</td>
+</tr>
+<tr>
+<td>D. Runs beside DexaFix</td>
+<td>A YOW program, unchanged, that DexaFix does not ship</td>
+<td>It is never built into DexaFix. The project itself runs YOW's code only inside the CI container</td>
+</tr>
+<tr>
+<td>E. Not used</td>
+<td>Nothing of it is in DexaFix</td>
+<td>Nothing</td>
+</tr>
+</tbody>
+</table></div>
+<p>What Withings' own protocol dictates, and our own designs, are not credited to YOW
+(<a href="/docs/developer/yow-design#16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours">design, section 16</a>).
+YOW's source is untrusted third-party text: read it, do not run it outside that container.</p>
+<h2 id="yow-reuse-copied">A. Copied</h2>
+<p>Each file is copied byte for byte. <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream.go"><code>pkg/yow/upstream</code></a> embeds the
+files under <code>upstream/data</code>. Of these, the <code>dexafix</code> binary holds the firmware recipes
+(<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/recipe"><code>pkg/yow/recipe</code></a> reads them); the tests and developer tools use the others.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW file</th>
+<th>Copy</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/LICENSE"><code>LICENSE</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/LICENSE"><code>upstream/data/LICENSE</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/THIRD_PARTY_NOTICES"><code>THIRD_PARTY_NOTICES</code></a></td>
+<td>the MIT notice</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/bridge/v1/command.schema.json"><code>contracts/bridge/v1/command.schema.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/contracts/bridge/v1/command.schema.json"><code>upstream/data/.../command.schema.json</code></a></td>
+<td>tests of the bridge command rules</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/bridge/v1/commands.json"><code>contracts/bridge/v1/commands.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/contracts/bridge/v1/commands.json"><code>upstream/data/.../commands.json</code></a></td>
+<td>tests of the command table and of the bridge simulator</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/time/v1/vectors.json"><code>contracts/time/v1/vectors.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/contracts/time/v1/vectors.json"><code>upstream/data/.../vectors.json</code></a></td>
+<td>time-zone test vectors</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/withings/ws30-baseline.sanitized.json"><code>contracts/withings/ws30-baseline.sanitized.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/capturecheck/testdata/ws30-baseline.sanitized.json"><code>capturecheck/testdata</code></a></td>
+<td>test fixture of a WS-30 exchange</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>commands.json</code> is also translated: the command table in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/proto/commands.go"><code>pkg/yow/bridge/proto/commands.go</code></a> is written by hand from it (kind B).</p>
+<h3 id="yow-reuse-recipes">The firmware recipes</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW file</th>
+<th>Copy</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS02.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS02.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS02.json"><code>upstream/data/.../WBS02.json</code></a></td>
+<td>the WS-50 recipe; its pins are <code>pinWS50</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS03.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS03.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json"><code>upstream/data/.../WBS03.json</code></a></td>
+<td>the WS-30 recipe; its pins are <code>pinWS30</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS04.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS04.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS04.json"><code>upstream/data/.../WBS04.json</code></a></td>
+<td>the WBS04 recipe; its pins are <code>pinWBS04</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS05.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS05.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS05.json"><code>upstream/data/.../WBS05.json</code></a></td>
+<td>the WBS05 recipe; its pins are <code>pinWBS05</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS05S.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS05S.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS05S.json"><code>upstream/data/.../WBS05S.json</code></a></td>
+<td>the WBS05S recipe; its pins are <code>pinWBS05S</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS06.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS06.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS06.json"><code>upstream/data/.../WBS06.json</code></a></td>
+<td>the WBS06 recipe; its pins are <code>pinWBS06</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes/WBS13.json"><code>bridge/src/yow_bridge/firmware/recipes/WBS13.json</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS13.json"><code>upstream/data/.../WBS13.json</code></a></td>
+<td>the WBS13 recipe; its pins are <code>pinWBS13</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A recipe holds the stock and patched version, size and SHA-256, the stock address, and <strong>YOW's
+replacement bytes</strong>. Those bytes include YOW's compiled injected code and its startup-face artwork
+(<a href="/docs/developer/yow-firmware-patching#2-what-the-patch-changes-and-why">what the patch changes</a>). Withings'
+unchanged bytes are not in a recipe: YOW's <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>tools/package_firmware.py</code></a> takes them from the stock
+image.</p>
+<p>The server applies the recipes: the <code>yow-patch</code> <a href="/docs/admin/workers">worker</a> runs the Go port of
+YOW's patcher, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a>, which
+<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a> and the tests use too. The api reads from the
+recipes only which image must come out. The set-up flow and the download checks use the pins, written
+by hand in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a>; a test keeps them equal
+to the copied recipes.</p>
+<h2 id="yow-reuse-translated">B. Translated</h2>
+<p><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/mirror.go"><code>mirror.go</code></a> names each Go symbol and the YOW function or file it
+translates, the recipe pins among them.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW file</th>
+<th>What</th>
+<th>Ours</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/scale_api.ts"><code>server/ts/scale_api.ts</code></a></td>
+<td>login replies, roster, ages, time-zone triplet, upload parsing, canned replies, battery, captured set-up settings</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/proto"><code>pkg/withings/proto</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/backend"><code>pkg/withings/backend</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/app.ts"><code>server/ts/app.ts</code></a></td>
+<td>checks of a capture, applying a captured profile, the enrolment record</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/capturecheck"><code>pkg/withings/capturecheck</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/backend"><code>pkg/withings/backend</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile"><code>pkg/yow/profile</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/metrics.ts"><code>server/ts/metrics.ts</code></a></td>
+<td>measure types, units and their checks</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/model"><code>pkg/withings/model</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/proto"><code>pkg/withings/proto</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/models.ts"><code>server/ts/models.ts</code></a></td>
+<td>the model registry</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/model"><code>pkg/withings/model</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile"><code>pkg/yow/profile</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/screens.ts"><code>server/ts/screens.ts</code></a></td>
+<td>the screens of a scale</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/proto"><code>pkg/withings/proto</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/body_type.ts"><code>server/ts/body_type.ts</code></a></td>
+<td>the body type mask</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/proto"><code>pkg/withings/proto</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/bridge.ts"><code>server/ts/bridge.ts</code></a></td>
+<td>pairing, commands, events, private results</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/proto"><code>pkg/yow/bridge/proto</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/backend"><code>pkg/yow/bridge/backend</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/withings_protocol.ts"><code>server/ts/withings_protocol.ts</code></a></td>
+<td>the capture from Withings and the firmware offer</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/capture"><code>pkg/withings/capture</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/firmware"><code>pkg/yow/bridge/firmware</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/bridge/v1/commands.json"><code>contracts/bridge/v1/commands.json</code></a></td>
+<td>the parameters of each command</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/proto"><code>pkg/yow/bridge/proto</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/firmware.js"><code>server/static/firmware.js</code></a></td>
+<td>command handling and timeouts, a scan interrupted to connect, a lost connection during an update: <strong>adapted</strong>, not copied</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/static/device-setup.js"><code>pkg/frontend/static/device-setup.js</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>bridge/src/yow_bridge/firmware/__init__.py</code></a></td>
+<td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); used by the <code>yow-patch</code> worker and <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a></td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<p>DexaFix also has a <code>static/firmware.js</code>. It is our own, for the Admin Firmware page, and has nothing to
+do with YOW's file of that name.</p>
+<h2 id="yow-reuse-reference">C. Read as a reference</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW source</th>
+<th>What we follow</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/local.ts"><code>server/ts/local.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/proxy.ts"><code>server/ts/proxy.ts</code></a></td>
+<td>a scale-only listener with a Host allow-list</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/recognition.ts"><code>server/ts/recognition.ts</code></a></td>
+<td>the recognition weight and who is a candidate</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/backup.ts"><code>server/ts/backup.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/backup/v1"><code>contracts/backup/v1</code></a></td>
+<td>the backup format that <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/backup"><code>pkg/yow/backup</code></a> reads: people, scales and readings, never secrets</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/withings_capture.ts"><code>server/ts/withings_capture.ts</code></a></td>
+<td>which calls a capture makes to Withings</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/ui.ts"><code>server/ts/ui.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/integrated_ui.ts"><code>server/ts/integrated_ui.ts</code></a></td>
+<td>the flow and wording of the set-up wizard, rewritten</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge"><code>bridge/src/yow_bridge</code></a></td>
+<td>what the bridge sends and expects; our test simulator <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/yowtest/bridgesim"><code>pkg/yow/yowtest/bridgesim</code></a> is written from it</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/capture_wbs13_http.py"><code>tools/capture_wbs13_http.py</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/capture_ws30_http.py"><code>tools/capture_ws30_http.py</code></a></td>
+<td>the HTTP framing that real scales send</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/migrations"><code>server/migrations</code></a></td>
+<td>what is kept per scale, user and reading; our schema differs</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/docker"><code>docker</code></a>, <code>firmware/**/patch_tls*.py</code></td>
+<td>the TLS limits of a patched scale</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/docs/wbs06-v551.md"><code>docs/wbs06-v551.md</code></a></td>
+<td>size, hash and address of the older WBS06 stock image in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/model/firmware.go"><code>pkg/withings/model/firmware.go</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/firmware"><code>firmware</code></a> (with its READMEs and maintainer builds), <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>tools/package_firmware.py</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/docs/hardware-acceptance.md"><code>docs/hardware-acceptance.md</code></a></td>
+<td>documentation only: <a href="/docs/developer/yow-firmware-patching">how YOW patches firmware</a> and <a href="/docs/developer/yow-firmware-discovery">finding what to patch</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/tests"><code>server/ts/tests</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/tests"><code>bridge/tests</code></a></td>
+<td>inputs and cases for our own Go tests</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-reuse-run">D. Programs that run beside DexaFix</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Program</th>
+<th>Who runs it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge">Python bridge</a>: Bluetooth, building patched images, flashing</td>
+<td>the user, on their own computer (<a href="/docs/admin/yow-scales#yow-setup">setting up a scale</a>)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/check_worker_scale_api.py"><code>tools/check_worker_scale_api.py</code></a></td>
+<td>the CI job <code>yow</code>, inside a throwaway container, with three adaptations listed in <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/check_scale_api.py"><code>tools/yowcheck/check_scale_api.py</code></a></td>
+</tr>
+<tr>
+<td>The bridge with <code>--simulate</code></td>
+<td>the same job and container</td>
+</tr>
+<tr>
+<td><code>apply</code> and <code>inspect</code> of <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>firmware/__init__.py</code></a></td>
+<td>the same job and container: <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/compare_firmware.py"><code>compare_firmware.py</code></a> compares them with our port</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/run.sh"><code>tools/yowcheck/run.sh</code></a> checks out the pinned commit for this. It fetches the
+stock image of each of the seven recipes and checks its size limit and hash, so that the container needs
+no network. The job <code>yow</code> then holds that YOW's <code>apply</code> and <code>yowfirmware patch</code> give the same bytes for
+all seven, and that both checkers agree on a fixed list of changed images (accept or refuse, and the
+classification).</p>
+<h2 id="yow-reuse-unused">E. Not used</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW part</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The dashboard itself (<a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/app.js"><code>app.js</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/app.css"><code>app.css</code></a>)</td>
+<td>DexaFix has its own pages</td>
+</tr>
+<tr>
+<td>Accounts, sign-in, settings and database layer (<a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/oidc.ts"><code>oidc.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/settings.ts"><code>settings.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/sqlite.ts"><code>sqlite.ts</code></a>) and <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/version.ts"><code>version.ts</code></a></td>
+<td>DexaFix has its own</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/i18n.ts"><code>i18n.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/units.ts"><code>units.ts</code></a></td>
+<td>DexaFix has its own units; see the <a href="/docs/developer/languages-and-units-plan">languages and units plan</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/webhooks.ts"><code>webhooks.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/webhooks"><code>contracts/webhooks</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/readings"><code>contracts/readings</code></a></td>
+<td>not adopted; the <a href="/docs/developer/json-api">JSON API</a> gives access to readings</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/withings_import.ts"><code>withings_import.ts</code></a> (itself based on a third project)</td>
+<td>DexaFix imports from the Withings cloud</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/ws30_md5.ts"><code>ws30_md5.ts</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/firmware_observation.ts"><code>firmware_observation.ts</code></a></td>
+<td>Go's <code>crypto/md5</code>; the scale's version is kept in our own tables</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/cloudflare"><code>server/cloudflare</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/bridge_node.ts"><code>bridge_node.ts</code></a>, release and set-up tooling</td>
+<td>DexaFix is a Go server with its own relay</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/connectors/Apple%20Health"><code>connectors/Apple Health</code></a></td>
+<td>out of scope</td>
+</tr>
+<tr>
+<td>The maintainer firmware builds and their emulation tests under <code>firmware/</code></td>
+<td>DexaFix compiles no firmware; it only applies finished recipes</td>
+</tr>
+<tr>
+<td>The UART dump, rescue and probe scripts under <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/tools"><code>tools</code></a></td>
+<td>they need hardware; use YOW's</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/design"><code>design</code></a></td>
+<td>artwork sources; artwork reaches DexaFix only inside recipe bytes</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-reuse-licence">Licence</h2>
+<p>YOW is under the MIT licence, Copyright (c) 2026 Tom Anthony and YourOwnWeigh contributors.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What of YOW is in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The <code>dexafix</code> binary</td>
+<td>the translated code (kind B), including <code>device-setup.js</code> and the patcher, the firmware pins, and the recipes with their replacement bytes</td>
+</tr>
+<tr>
+<td>The container image and the release archives</td>
+<td>the binary and <a href="https://github.com/trueforge-org/dexafix/blob/main/THIRD_PARTY_NOTICES"><code>THIRD_PARTY_NOTICES</code></a>, which holds YOW's notice and names the recipes and their replacement bytes</td>
+</tr>
+<tr>
+<td>The repository and source archives</td>
+<td>all of kind A, with the recipes' replacement bytes, and kind B; the notice is also in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/LICENSE"><code>upstream/data/LICENSE</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="yow-reuse-updating">Updating</h2>
+<p><code>go run ./tools/yowsync -commit &lt;40 hex digits&gt; [-dry-run]</code>, run at the repository root, compares the
+pinned commit with the new one and runs nothing of YOW's. See
+<a href="/docs/developer/yow-internals#yow-update">updating from YOW</a>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>What the sync does</th>
+<th>What a person does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>replaces the copies, the recipes among them</td>
+<td>updates <code>THIRD_PARTY_NOTICES</code> when the licence changed (the sync warns)</td>
+</tr>
+<tr>
+<td>A, recipe pins</td>
+<td>lists recipes that differ from the pins and profiles</td>
+<td>updates <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a> and the profiles; the pin test fails until then</td>
+</tr>
+<tr>
+<td>B</td>
+<td>lists changed files and the Go symbols to revisit</td>
+<td>translates the changes; checks <code>device-setup.js</code> when <code>firmware.js</code> changed, as no Go symbol names it</td>
+</tr>
+<tr>
+<td>C</td>
+<td>nothing</td>
+<td>reads YOW's changes to the sources above</td>
+</tr>
+<tr>
+<td>D</td>
+<td>moves the pinned commit for the CI job</td>
+<td>runs <code>tools/yowcheck/run.sh</code></td>
+</tr>
+<tr>
+<td>E</td>
+<td>nothing</td>
+<td>looks whether something new is worth using</td>
+</tr>
+</tbody>
+</table></div>
+<p>The sync also lists <strong>new and removed files</strong> under <code>contracts/</code>, <code>firmware/</code>, any <code>migrations</code> folder
+and the folders of the files in <code>upstream.Files</code> (among them <code>server/ts</code>, <code>server/static</code> and the
+recipes). Changes elsewhere are only counted.</p>
+<p>It moves the commit in <code>upstream.go</code>, <code>UPSTREAM.md</code> and the CI workflow, <strong>not on this page</strong>. Change the
+commit and the links here by hand; the sync ends by saying so. A test in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream_test.go"><code>pkg/yow/upstream/upstream_test.go</code></a> fails until the page names the pinned commit, and when a file
+of <code>upstream.Files</code>, of <code>upstream/data</code> or of the mirror map is missing from it.</p>

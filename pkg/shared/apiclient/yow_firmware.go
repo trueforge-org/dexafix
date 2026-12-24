@@ -19,13 +19,43 @@ type YOWFirmwareImage struct {
 	Model     string `json:"model"`
 	Version   int    `json:"version,omitempty"`
 	Kind      string `json:"kind"`   // "stock" or "patched"
-	Origin    string `json:"origin"` // "recipe", "bridge", "lookup", "url" or "catalogue"
+	Origin    string `json:"origin"` // "recipe", "bridge", "lookup", "url", "catalogue", "patch" or "custom"
 	Verified  string `json:"verified"`
 	Size      int64  `json:"size"`
 	SourceURL string `json:"sourceUrl,omitempty"`
 	StoredAt  int64  `json:"storedAt"`
 	StoredBy  int64  `json:"storedBy,omitempty"`
 	User      string `json:"user,omitempty"`
+	// Checkable says that the image's model has a recipe, so that it can be checked. Check is the
+	// latest check, when one is in the job history.
+	Checkable bool              `json:"checkable,omitempty"`
+	Check     *YOWFirmwareCheck `json:"check,omitempty"`
+}
+
+// YOWFirmwareCheck is the latest check of a stored image. State is the state of its job; Error says
+// why a failed one failed. The other fields are what a succeeded check found: Classification is
+// "known_release", "known_stock" or "custom". At is when it ended, or when it was asked, in Unix
+// seconds.
+type YOWFirmwareCheck struct {
+	JobID          string `json:"jobId"`
+	State          string `json:"state"`
+	Error          string `json:"error,omitempty"`
+	At             int64  `json:"at"`
+	Version        uint32 `json:"version,omitempty"`
+	Bootloader     uint32 `json:"bootloader,omitempty"`
+	Classification string `json:"classification,omitempty"`
+	ReleaseStatus  string `json:"releaseStatus,omitempty"`
+}
+
+// YOWFirmwareRecipe is one of DexaFix's own recipes. Base is what it writes on: "stock" or "yow".
+type YOWFirmwareRecipe struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	Model       string `json:"model"`
+	Base        string `json:"base"`
+	StockStored bool   `json:"stockStored"`
+	Stored      bool   `json:"stored"`
 }
 
 // YOWFirmwareModel is a model with a recipe, and which of its two pinned images are stored. Lookup
@@ -39,6 +69,9 @@ type YOWFirmwareModel struct {
 	PatchedVersion int    `json:"patchedVersion"`
 	StockStored    bool   `json:"stockStored"`
 	PatchedStored  bool   `json:"patchedStored"`
+	// ReleaseStatus is YOW's mark of the patched release: "released", or for example "candidate"
+	// (not yet tested on hardware).
+	ReleaseStatus string `json:"releaseStatus,omitempty"`
 }
 
 // YOWFirmwareKnown is a stock image whose address is known. Verified is false when no hash of it was
@@ -51,8 +84,9 @@ type YOWFirmwareKnown struct {
 	Stored   bool   `json:"stored"`
 }
 
-// YOWFirmwareJob is a download, queued, running or ended. What is the model ("pinned"), the MAC
-// address ("lookup"), a short hash of the address ("url") or the device and version ("known").
+// YOWFirmwareJob is a download, a patch or a check, queued, running or ended. What is the model
+// ("pinned"), the MAC address ("lookup"), a short hash of the address ("url"), the device and version
+// ("known"), the model and for an own recipe its id ("patch") or the image's hash ("inspect").
 type YOWFirmwareJob struct {
 	ID        string `json:"id"`
 	Mode      string `json:"mode"`
@@ -63,7 +97,7 @@ type YOWFirmwareJob struct {
 }
 
 // AdminYOWFirmware is what the firmware page shows. Days is how long an image is kept; 0 is without
-// end. Jobs are the latest first.
+// end. Recipes are DexaFix's own. Jobs are the latest first.
 type AdminYOWFirmware struct {
 	Store  bool               `json:"store"`
 	Days   int                `json:"days"`
@@ -71,6 +105,8 @@ type AdminYOWFirmware struct {
 	Models []YOWFirmwareModel `json:"models"`
 	Known  []YOWFirmwareKnown `json:"known"`
 	Jobs   []YOWFirmwareJob   `json:"jobs"`
+
+	Recipes []YOWFirmwareRecipe `json:"recipes"`
 }
 
 // YOWFirmwareFetch asks a worker for an image. Current is the administrator's password.
@@ -94,7 +130,18 @@ type YOWFirmwareFetch struct {
 	Version         int    `json:"version,omitempty"`
 }
 
-// YOWFirmwareFetched says what became of a fetch. JobID is the download to follow in Jobs.
+// YOWFirmwarePatch asks the patch worker for images. Current is the administrator's password. Mode
+// "one" builds the image of Model and Recipe (an own recipe's id, empty for YOW's release); mode
+// "all" builds every missing image of every model whose stock image is stored.
+type YOWFirmwarePatch struct {
+	Current string `json:"current"`
+	Mode    string `json:"mode"`
+	Model   string `json:"model,omitempty"`
+	Recipe  string `json:"recipe,omitempty"`
+}
+
+// YOWFirmwareFetched says what became of a fetch, a patch or a check. JobID is the job to follow in
+// Jobs; it is empty when there was nothing to do.
 type YOWFirmwareFetched struct {
 	Message string `json:"message"`
 	JobID   string `json:"jobId"`
@@ -137,5 +184,19 @@ func (c *Client) AdminYOWFirmwareFetch(ctx context.Context, f YOWFirmwareFetch) 
 func (c *Client) AdminYOWFirmwareDelete(ctx context.Context, sha256 string, f YOWFirmwareDelete) (AdminResult, error) {
 	var out AdminResult
 	_, err := c.Do(ctx, http.MethodDelete, adminFirmware+"/"+url.PathEscape(sha256), f, &out)
+	return out, err
+}
+
+// AdminYOWFirmwarePatch queues the building of patched images.
+func (c *Client) AdminYOWFirmwarePatch(ctx context.Context, p YOWFirmwarePatch) (YOWFirmwareFetched, error) {
+	var out YOWFirmwareFetched
+	err := c.Post(ctx, adminFirmware+"/patch", p, &out)
+	return out, err
+}
+
+// AdminYOWFirmwareVerify queues the check of one stored image.
+func (c *Client) AdminYOWFirmwareVerify(ctx context.Context, sha256 string) (YOWFirmwareFetched, error) {
+	var out YOWFirmwareFetched
+	err := c.Post(ctx, adminFirmware+"/"+url.PathEscape(sha256)+"/verify", nil, &out)
 	return out, err
 }

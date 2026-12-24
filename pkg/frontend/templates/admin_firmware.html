@@ -21,15 +21,19 @@
   <div class="card-head"><h2>Stored images</h2></div>
   <p class="help">Times are in {{$.Timezone}}. "Verified" says what the bytes were checked against: "pinned" is the size and SHA-256 that DexaFix knows, "sha1" is the hash Withings sent, "none" is not verified.</p>
   {{if .Images}}<div class="scroll" tabindex="0" role="region" aria-label="Stored images"><table>
-    <thead><tr><th scope="col">Model</th><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Came from</th><th scope="col">Verified</th><th scope="col">Size</th><th scope="col">Stored</th><th scope="col">SHA-256</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th scope="col">Model</th><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Came from</th><th scope="col">Verified</th><th scope="col">Size</th><th scope="col">Stored</th><th scope="col">SHA-256</th><th scope="col">Last check</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Images}}<tr>
       <td>{{.Model}}</td><td>{{if .Version}}{{.Version}}{{end}}</td><td>{{.Kind}}</td>
-      <td>{{.Origin}}{{if .SourceURL}}<br><small>{{.SourceURL}}</small>{{end}}</td>
+      <td>{{.From}}{{if .SourceURL}}<br><small>{{.SourceURL}}</small>{{end}}</td>
       <td>{{if eq .Verified "none"}}<span class="badge">Not verified</span>{{else}}{{.Verified}}{{end}}</td>
       <td>{{.KiB}} KiB</td>
       <td>{{.At}}{{if .User}}<br><small>{{.User}}</small>{{end}}</td>
       <td><code title="{{.SHA256}}">{{.Short}}</code></td>
+      <td>{{.LastCheck}}</td>
       <td><a href="/admin/firmware/{{.SHA256}}" download>Download</a>
+        {{if .Checkable}}<form method="post" action="/admin/firmware/{{.SHA256}}/verify">
+          <button class="secondary" type="submit">Verify</button>
+        </form>{{end}}
         <details><summary>Delete</summary>
           <form method="post" action="/admin/firmware/{{.SHA256}}/delete" class="stack">
             <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
@@ -44,20 +48,61 @@
 <section class="card flush" id="models">
   <div class="card-head"><h2>Models with a recipe</h2></div>
   <div class="scroll" tabindex="0" role="region" aria-label="Models with a recipe"><table>
-    <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patched</th><th scope="col">Lookup</th></tr></thead>
+    <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patched</th><th scope="col">Lookup</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Models}}<tr>
       <td>{{.Label}}</td>
       <td>{{.StockVersion}}: {{if .StockStored}}stored{{else}}not stored{{end}}</td>
-      <td>{{.PatchedVersion}}: {{if .PatchedStored}}stored{{else}}not stored{{end}}</td>
+      <td>{{.PatchedVersion}}: {{if .PatchedStored}}stored{{else}}not stored{{end}}{{if eq .ReleaseStatus "candidate"}} <span class="badge">YOW: not yet tested on hardware</span>{{end}}</td>
       <td>{{if .Lookup}}possible{{else}}not possible{{end}}</td>
+      <td>{{if and .StockStored (not .PatchedStored)}}<details><summary>Patch</summary>
+        <form method="post" action="/admin/firmware/patch" class="stack">
+          <input type="hidden" name="mode" value="one">
+          <input type="hidden" name="model" value="{{.Model}}">
+          <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+          <div class="form-actions"><button type="submit">Build patched image</button></div>
+        </form>
+      </details>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
 </section>
 
+{{if .PatchAll}}<section class="card" id="patch">
+  <h2>Patch stored firmware</h2>
+  <p class="help">A worker builds the patched images from the stored stock images and keeps what matches its recipe; follow it under Jobs below. <strong>Patch all</strong> builds every image that is missing. It asks for your password (leave it empty if you sign in without one).</p>
+  <form method="post" action="/admin/firmware/patch" class="stack">
+    <input type="hidden" name="mode" value="all">
+    <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    <div class="form-actions"><button type="submit">Patch all</button></div>
+  </form>
+</section>{{end}}
+
+{{if .Recipes}}<section class="card flush" id="recipes">
+  <div class="card-head"><h2>DexaFix recipes</h2></div>
+  <p class="help">DexaFix's own changes to firmware, not YOW's releases. An image built from one is shown as not verified. Each needs the stored stock image of its model.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="DexaFix recipes"><table>
+    <thead><tr><th scope="col">Recipe</th><th scope="col">Model</th><th scope="col">Written on</th><th scope="col">Stock</th><th scope="col">Image</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Recipes}}<tr>
+      <td>{{.Label}}{{if .Description}}<br><small>{{.Description}}</small>{{end}}</td>
+      <td>{{.Model}}</td><td>{{.On}}</td>
+      <td>{{if .StockStored}}stored{{else}}not stored{{end}}</td>
+      <td>{{if .Stored}}stored{{else}}not stored{{end}}</td>
+      <td>{{if and .StockStored (not .Stored)}}<details><summary>Patch</summary>
+        <form method="post" action="/admin/firmware/patch" class="stack">
+          <input type="hidden" name="mode" value="one">
+          <input type="hidden" name="model" value="{{.Model}}">
+          <input type="hidden" name="recipe" value="{{.ID}}">
+          <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+          <div class="form-actions"><button type="submit">Build patched image</button></div>
+        </form>
+      </details>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
 <section class="card" id="fetch">
   <h2>Fetch firmware</h2>
   {{if not .Store}}<p class="notice" role="status">Turn the store on before you fetch anything.</p>{{end}}
-  <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on and the store on; follow it under Downloads below. Every fetch asks for your password (leave it empty if you sign in without one).</p>
+  <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on and the store on; follow it under Jobs below. Every fetch asks for your password (leave it empty if you sign in without one).</p>
 
   <div class="section" id="known">
     <h3>Known firmware</h3>
@@ -123,13 +168,13 @@
 </section>
 
 <section class="card flush" id="downloads">
-  <div class="card-head"><h2>Downloads</h2></div>
-  <p class="help">The latest first. What is the model, the MAC address or a short hash of the address. Reload the page to see a new state.</p>
-  {{if .Jobs}}<div class="scroll" tabindex="0" role="region" aria-label="Downloads"><table>
+  <div class="card-head"><h2>Jobs</h2></div>
+  <p class="help">Downloads, patches and checks, the latest first. "What" is the model, the MAC address, or a short hash of the address or of the image. Reload the page to see a new state.</p>
+  {{if .Jobs}}<div class="scroll" tabindex="0" role="region" aria-label="Jobs"><table>
     <thead><tr><th scope="col">Asked</th><th scope="col">How</th><th scope="col">What</th><th scope="col">State</th><th scope="col">Reason</th></tr></thead>
-    <tbody>{{range .Jobs}}<tr><td>{{.At}}</td><td>{{.Mode}}</td><td>{{.What}}</td><td>{{.State}}</td><td>{{.Error}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Jobs}}<tr><td>{{.At}}</td><td>{{.How}}</td><td>{{.Subject}}</td><td>{{.State}}</td><td>{{.Error}}</td></tr>{{end}}</tbody>
   </table></div>
-  {{else}}<div class="empty"><p>No download was asked for.</p></div>{{end}}
+  {{else}}<div class="empty"><p>No job was asked for.</p></div>{{end}}
 </section>
 <script src="{{asset "firmware.js"}}" defer></script>
 {{end}}

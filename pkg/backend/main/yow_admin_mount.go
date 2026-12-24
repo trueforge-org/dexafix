@@ -40,6 +40,7 @@ func init() {
 func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
 	s.yowBridgeRoutes(mux)
 	s.yowFirmwareRoutes(mux)
+	s.yowPatchRoutes(mux)
 	p := apiclient.Prefix + "/admin/yow/scales"
 	mux.HandleFunc("GET "+p, s.internalAdmin(s.yowAdminList))
 	mux.HandleFunc("POST "+p+"/enroll", s.internalAdmin(s.yowAdminEnroll))

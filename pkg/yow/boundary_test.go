@@ -30,9 +30,9 @@ func isSimulator(pkg string) bool {
 
 // mountFiles is the allow-list of packages outside the two trees that may import them: the mount files of
 // design section 16.3, the manual simulator command tools/yowsim (design section 23) and the
-// developer tool tools/yowsync (16.5). Add a
-// package here with its mount file.
-var mountFiles = map[string]bool{"tools/yowsim": true, "tools/yowsync": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
+// developer tools tools/yowsync (16.5) and tools/yowfirmware
+// (the patcher's command line). Add a package here with its mount file.
+var mountFiles = map[string]bool{"tools/yowsim": true, "tools/yowsync": true, "tools/yowfirmware": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
 
 func list(t *testing.T, format string, args ...string) string {
 	t.Helper()
@@ -153,6 +153,7 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 	for pkg, more := range map[string][]string{
 		"pkg/withings/capture":      nil,
 		"pkg/yow/bridge/firmware":   nil,
+		"pkg/yow/patchworker":       nil,
 		"pkg/withings/capturecheck": {module + "pkg/workers", module + "pkg/withings/capture"},
 	} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
@@ -222,6 +223,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 	allowed := map[string][]string{
 		"yow/upstream": nil, "yow/profile": nil, "yow/bridge/record": nil,
 		"yow/bridge/proto": yow,
+		"yow/recipe":       {"yow/upstream", "yow/profile"},
+		"yow/patch":        {"yow/profile", "yow/recipe"},
 		"withings/model":   {"yow/profile"},
 		"withings/proto":   {"withings/model", "yow/profile", "yow/upstream"},
 	}
@@ -246,6 +249,20 @@ func TestTheBridgeSimulatorImportsNoYOWProtocolCode(t *testing.T) {
 	for _, d := range deps {
 		if strings.HasPrefix(d, module) && d != module+"pkg/withings/scalesim" {
 			t.Errorf("bridgesim depends on %s", d)
+		}
+	}
+}
+
+// Firmware images are parsed by the patch worker and tools/yowfirmware only, never by a process
+// that holds the database, the keys or the pages (they use pkg/yow/recipe for what to expect).
+func TestTheBackendAndTheFrontendNeverDependOnThePatcher(t *testing.T) {
+	for _, pattern := range []string{"pkg/backend/...", "pkg/frontend"} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pattern))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", pattern, deps)
+		}
+		if slices.Contains(deps, module+"pkg/yow/patch") {
+			t.Errorf("%s depends on pkg/yow/patch", pattern)
 		}
 	}
 }

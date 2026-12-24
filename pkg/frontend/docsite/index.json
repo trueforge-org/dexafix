@@ -723,6 +723,11 @@
               "level": 2
             },
             {
+              "id": "patching-yow-firmware",
+              "title": "Patching YOW firmware",
+              "level": 2
+            },
+            {
               "id": "settings-on-the-admin-page",
               "title": "Settings on the Admin page",
               "level": 2
@@ -941,6 +946,11 @@
           "title": "Scales that run YOW firmware",
           "toc": [
             {
+              "id": "yow-from-yow",
+              "title": "What comes from YOW",
+              "level": 2
+            },
+            {
               "id": "yow-models",
               "title": "Supported models",
               "level": 2
@@ -1023,6 +1033,11 @@
             {
               "id": "yow-firmware-fetch",
               "title": "Fetching firmware",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-patch",
+              "title": "Patching and checking",
               "level": 3
             },
             {
@@ -2337,6 +2352,11 @@
               "level": 2
             },
             {
+              "id": "yow-patch-internals",
+              "title": "Patching and checking",
+              "level": 3
+            },
+            {
               "id": "yow-relay",
               "title": "The relay across replicas",
               "level": 2
@@ -3148,6 +3168,16 @@
               "id": "7-what-dexafix-copies-and-what-it-does-not",
               "title": "7. What DexaFix copies, and what it does not",
               "level": 2
+            },
+            {
+              "id": "yow-firmware-go-port",
+              "title": "8. The Go port",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-own-recipes",
+              "title": "Own recipes",
+              "level": 3
             }
           ]
         },
@@ -3253,6 +3283,278 @@
             {
               "id": "13-what-this-page-is",
               "title": "13. What this page is",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-server-patching-plan",
+          "title": "Plan: patching stored firmware on the server",
+          "toc": [
+            {
+              "id": "yow-patching-status",
+              "title": "Status",
+              "level": 2
+            },
+            {
+              "id": "yow-patching-differences",
+              "title": "Where the result differs from the plan",
+              "level": 3
+            },
+            {
+              "id": "yow-patching-request",
+              "title": "The request",
+              "level": 2
+            },
+            {
+              "id": "yow-patching-added",
+              "title": "Asked along the way",
+              "level": 2
+            },
+            {
+              "id": "0-context",
+              "title": "0. Context",
+              "level": 2
+            },
+            {
+              "id": "decisions-taken-with-the-user",
+              "title": "Decisions taken with the user",
+              "level": 3
+            },
+            {
+              "id": "what-this-overturns",
+              "title": "What this overturns",
+              "level": 3
+            },
+            {
+              "id": "placement-what-was-compared",
+              "title": "Placement: what was compared",
+              "level": 3
+            },
+            {
+              "id": "1-references",
+              "title": "1. References",
+              "level": 2
+            },
+            {
+              "id": "our-docs",
+              "title": "Our docs",
+              "level": 3
+            },
+            {
+              "id": "yow-mit-pinned-commit-ae2e533867b6",
+              "title": "YOW (MIT), pinned commit ae2e533867b6",
+              "level": 3
+            },
+            {
+              "id": "recipe-facts-read-at-the-pinned-commit",
+              "title": "Recipe facts (read at the pinned commit)",
+              "level": 3
+            },
+            {
+              "id": "1b-what-of-yow-we-use-and-what-we-do-not",
+              "title": "1b. What of YOW we use, and what we do not",
+              "level": 2
+            },
+            {
+              "id": "a-copied-byte-for-byte-into-the-repository-ships-in-dexafix",
+              "title": "A. Copied byte for byte into the repository (ships in DexaFix)",
+              "level": 3
+            },
+            {
+              "id": "b-translated-to-go-or-javascript-yowmirror-listed-in-mirrorgopkgyowupstreammirrorgo",
+              "title": "B. Translated to Go or JavaScript (yow:mirror, listed in mirror.go)",
+              "level": 3
+            },
+            {
+              "id": "c-read-as-a-reference-the-code-is-our-own",
+              "title": "C. Read as a reference; the code is our own",
+              "level": 3
+            },
+            {
+              "id": "d-yow-programs-that-run-next-to-dexafix-unchanged-and-not-shipped-by-us",
+              "title": "D. YOW programs that run next to DexaFix, unchanged and not shipped by us",
+              "level": 3
+            },
+            {
+              "id": "e-not-used",
+              "title": "E. Not used",
+              "level": 3
+            },
+            {
+              "id": "the-deliverable-docsdeveloper25-yow-reusemd",
+              "title": "The deliverable: docs/developer/25-yow-reuse.md",
+              "level": 3
+            },
+            {
+              "id": "2-recipes-as-embedded-data",
+              "title": "2. Recipes as embedded data",
+              "level": 2
+            },
+            {
+              "id": "3-the-patcher-two-pure-packages-and-its-tool",
+              "title": "3. The patcher (two pure packages) and its tool",
+              "level": 2
+            },
+            {
+              "id": "apply-in-order",
+              "title": "Apply, in order",
+              "level": 3
+            },
+            {
+              "id": "inspect-per-container-layouts23-yow-firmware-discoverymd3-container-and-storage-layout",
+              "title": "Inspect, per container (layouts)",
+              "level": 3
+            },
+            {
+              "id": "our-own-recipes",
+              "title": "Our own recipes",
+              "level": 3
+            },
+            {
+              "id": "toolsyowfirmware-not-part-of-the-binary-add-to-mountfiles",
+              "title": "tools/yowfirmware (not part of the binary; add to mountFiles)",
+              "level": 3
+            },
+            {
+              "id": "4-proof-against-real-images-and-yow-before-anything-is-wired",
+              "title": "4. Proof against real images and YOW (before anything is wired)",
+              "level": 2
+            },
+            {
+              "id": "real-image-test",
+              "title": "Real-image test",
+              "level": 3
+            },
+            {
+              "id": "ci-job-yow-toolsyowchecktoolsyowcheckrunsh",
+              "title": "CI job yow (tools/yowcheck)",
+              "level": 3
+            },
+            {
+              "id": "5-the-yow-patch-worker",
+              "title": "5. The yow-patch worker",
+              "level": 2
+            },
+            {
+              "id": "contract",
+              "title": "Contract",
+              "level": 3
+            },
+            {
+              "id": "6-backend",
+              "title": "6. Backend",
+              "level": 2
+            },
+            {
+              "id": "automatic-patching-yow-recipes-only",
+              "title": "Automatic patching (YOW recipes only)",
+              "level": 3
+            },
+            {
+              "id": "what-can-reach-a-scale",
+              "title": "What can reach a scale",
+              "level": 3
+            },
+            {
+              "id": "7-api-client-and-pages",
+              "title": "7. API client and pages",
+              "level": 2
+            },
+            {
+              "id": "8-tests-100--merged-coverage",
+              "title": "8. Tests (100 % merged coverage)",
+              "level": 2
+            },
+            {
+              "id": "9-documentation",
+              "title": "9. Documentation",
+              "level": 2
+            },
+            {
+              "id": "10-security",
+              "title": "10. Security",
+              "level": 2
+            },
+            {
+              "id": "11-order-of-work-draft-pr-first-then-append-to-it",
+              "title": "11. Order of work: draft PR first, then append to it",
+              "level": 2
+            },
+            {
+              "id": "first-right-after-approval",
+              "title": "First, right after approval",
+              "level": 3
+            },
+            {
+              "id": "what-goes-into-docs-in-that-first-commit",
+              "title": "What goes into docs/ in that first commit",
+              "level": 3
+            },
+            {
+              "id": "then-on-the-same-pr",
+              "title": "Then, on the same PR",
+              "level": 3
+            },
+            {
+              "id": "never-wait-for-tests",
+              "title": "Never wait for tests",
+              "level": 3
+            },
+            {
+              "id": "12-verification",
+              "title": "12. Verification",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-reuse",
+          "title": "What DexaFix uses of YourOwnWeigh",
+          "toc": [
+            {
+              "id": "yow-reuse-kinds",
+              "title": "The five kinds",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-copied",
+              "title": "A. Copied",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-recipes",
+              "title": "The firmware recipes",
+              "level": 3
+            },
+            {
+              "id": "yow-reuse-translated",
+              "title": "B. Translated",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-reference",
+              "title": "C. Read as a reference",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-run",
+              "title": "D. Programs that run beside DexaFix",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-unused",
+              "title": "E. Not used",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-licence",
+              "title": "Licence",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-updating",
+              "title": "Updating",
               "level": 2
             }
           ]
@@ -3398,12 +3700,18 @@
     "yow-ctp": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
+    "yow-firmware-go-port": "developer/yow-firmware-patching",
     "yow-firmware-images": "admin/yow-scales",
     "yow-firmware-internals": "developer/yow-internals",
     "yow-firmware-known": "admin/yow-scales",
+    "yow-firmware-own": "admin/yow-scales",
+    "yow-firmware-own-recipes": "developer/yow-firmware-patching",
+    "yow-firmware-patch": "admin/yow-scales",
     "yow-firmware-store": "admin/yow-scales",
+    "yow-firmware-verify": "admin/yow-scales",
     "yow-fm": "developer/yow-protocol",
     "yow-form": "developer/yow-protocol",
+    "yow-from-yow": "admin/yow-scales",
     "yow-gateway-internals": "developer/yow-internals",
     "yow-help": "user/yow-scales",
     "yow-household-internals": "developer/yow-internals",
@@ -3422,6 +3730,11 @@
     "yow-move": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
+    "yow-patch-internals": "developer/yow-internals",
+    "yow-patching-added": "developer/yow-server-patching-plan",
+    "yow-patching-differences": "developer/yow-server-patching-plan",
+    "yow-patching-request": "developer/yow-server-patching-plan",
+    "yow-patching-status": "developer/yow-server-patching-plan",
     "yow-pieces": "developer/yow-internals",
     "yow-privacy": "user/yow-scales",
     "yow-protocol": "developer/yow-protocol",
@@ -3437,6 +3750,16 @@
     "yow-received": "user/yow-scales",
     "yow-record": "developer/yow-protocol",
     "yow-relay": "developer/yow-internals",
+    "yow-reuse": "developer/yow-reuse",
+    "yow-reuse-copied": "developer/yow-reuse",
+    "yow-reuse-kinds": "developer/yow-reuse",
+    "yow-reuse-licence": "developer/yow-reuse",
+    "yow-reuse-recipes": "developer/yow-reuse",
+    "yow-reuse-reference": "developer/yow-reuse",
+    "yow-reuse-run": "developer/yow-reuse",
+    "yow-reuse-translated": "developer/yow-reuse",
+    "yow-reuse-unused": "developer/yow-reuse",
+    "yow-reuse-updating": "developer/yow-reuse",
     "yow-routes": "developer/yow-protocol",
     "yow-scale-endpoints": "developer/yow-protocol",
     "yow-scale-errors": "developer/yow-protocol",
@@ -3444,6 +3767,7 @@
     "yow-scales": "admin/yow-scales",
     "yow-scales-user": "user/yow-scales",
     "yow-security": "admin/yow-scales",
+    "yow-server-patching-plan": "developer/yow-server-patching-plan",
     "yow-session-reply": "developer/yow-protocol",
     "yow-settings": "admin/yow-scales",
     "yow-setup": "admin/yow-scales",

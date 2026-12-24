@@ -37,6 +37,11 @@
 - **Estimates are cached in memory** by the body service, per user, for the 32
   most recently used users, and recomputed when the data, the settings that
   matter or the date change. See [Estimate cache](../developer/03-estimation-details.md#estimate-cache).
+- **Server-patched firmware was never flashed.** The server's YOW releases are
+  byte for byte what YOW's own patcher makes (compared in CI), but no scale was
+  tried with them, and YOW marks some releases as not yet tested on hardware.
+  An image of a DexaFix recipe has no such comparison (none ships). Flashing can
+  make a scale unusable. See [Patching and checking](12-yow-scales.md#yow-firmware-patch).
 - **Network isolation in Compose depends on the host.** On a Linux host the
   workers and web share no network, and Docker (tested: Engine 29.10) does not
   let one bridge network reach the container addresses of another. The YOW gateway's way out is closed only in

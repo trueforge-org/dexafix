@@ -95,7 +95,7 @@ workers' door only to a certificate that is not the web process's. See
 | ---------------------- | ----------------------------- | ------- | ------------------------------------------------------------------------ |
 | `--backend-url`        | `DEXAFIX_BACKEND_URL`         | empty   | Required. Internal address of the api process.                           |
 | `--worker-secret-file` | `DEXAFIX_WORKER_SECRET_FILE`  | empty   | Required. The secret of this worker's provider, one per line (the first is sent). On `serve api` it is `PROVIDERS=FILE`, repeatable, and the variable is `DEXAFIX_WORKER_SECRET_FILES` (separated by `;`). |
-| `--providers`          | `DEXAFIX_WORKER_PROVIDERS`    | empty   | Comma-separated: `mail`, `oidc`, `strengthlevel`, `withings`, `yow-capture`, `yow-firmware`. Empty runs all. |
+| `--providers`          | `DEXAFIX_WORKER_PROVIDERS`    | empty   | Comma-separated: `mail`, `oidc`, `strengthlevel`, `withings`, `yow-capture`, `yow-firmware`, `yow-patch`. Empty runs all. |
 | `--concurrency`        | `DEXAFIX_WORKER_CONCURRENCY`  | `2`     | Jobs this process runs at once, from 1 to 64.                            |
 | `--worker-id`          | `DEXAFIX_WORKER_ID`           | random  | Name of this worker on the Admin page.                                   |
 
@@ -153,6 +153,15 @@ no other host: a reviewed (pinned) version, the newest version Withings offers a
 address an administrator gave. For the lookup the job gets the scale's secret inside its lease
 only. The api process checks what comes back before it stores it. It has its own worker secret,
 like every provider.
+
+## Patching YOW firmware
+
+The `yow-patch` provider has one kind of job, `yow.patch`. It builds a patched image from a stored
+stock image, or checks a stored image, for the [Firmware page](12-yow-scales.md#yow-firmware-patch).
+The images travel with the job, so this worker **needs no way out**: it talks to the api process only.
+In the Compose file it is `worker-yow-patch`, on the `workerlink` network only, in the `yow` profile.
+`dexafix serve` runs it itself. It has its own worker secret, like every provider. The api process
+stores a built image only when its size and SHA-256 are the recipe's.
 
 ## Settings on the Admin page
 

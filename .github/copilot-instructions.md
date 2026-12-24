@@ -9,12 +9,12 @@ DexaFix is one Go binary that corrects smart-scale readings with DEXA scans. It 
 - `pkg/frontend`: the web process. Pages (Go templates and htmx), static files, HTTP/HTTPS/HTTP3 listeners. **No database access.**
 - `pkg/backend/main`: the main backend. Store, keys, every security decision, internal API (`/internal/v1`), public API (`/api/v1`).
 - `pkg/backend/body`: the body service. A user's scale readings, DEXA scans and other imported measurements (encrypted with a key of their own), estimates and the import rules. It knows nothing about people and trusts only the short-lived signed token the main backend sends (`pkg/shared/bodyapi`).
-- `pkg/workers`: the workers, processes **without a database** that talk to Withings, Strength Level, the sign-in providers (`oidc`) and the mail server (`mail`). The backend itself makes no outgoing connection. They lease jobs from the backend's queue and report back; nothing else touches those services.
+- `pkg/workers`: the workers, processes **without a database** that talk to Withings, Strength Level, the sign-in providers (`oidc`) and the mail server (`mail`); `yow-patch` patches and checks scale firmware. The backend itself makes no outgoing connection. They lease jobs from the backend's queue and report back; nothing else touches those services.
 - `pkg/shared`: what they need in common (`apiclient` is the web/api contract, `workerapi` the api/worker contract, `bodyapi` the api/body contract, `edge`, `mtls`, small helpers).
 - `pkg/store`: the `Store` interface and the SQL implementation for SQLite and PostgreSQL.
 - `pkg/gateway`: the generic skeleton of the YOW gateway. **No database, keys or decisions.**
 - `pkg/app`, `cmd`: the single-process mode and the command line.
-- `pkg/yow` (YourOwnWeigh: bridge, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files and `tools/yowsim`, `tools/yowsync` import them; `// yow:mirror` marks copies and direct translations of YOW code only.
+- `pkg/yow` (YourOwnWeigh: bridge, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files and `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware` import them; firmware images are parsed only by the `yow-patch` worker and `tools/yowfirmware` (`pkg/yow/patch`), never by the api; `// yow:mirror` marks copies and direct translations of YOW code only.
 
 - Households share devices. A guest or child profile is a row of `users` that **can never sign in**: every query over users must decide whether it means accounts or profiles.
 

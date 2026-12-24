@@ -10,6 +10,7 @@ const MirrorPrefix = "yow:mirror "
 // that the repository copies. Every path of Mirror is in this list, and UPSTREAM.md names each one.
 var Files = []string{
 	"LICENSE",
+	"bridge/src/yow_bridge/firmware/__init__.py",
 	"bridge/src/yow_bridge/firmware/recipes/WBS02.json",
 	"bridge/src/yow_bridge/firmware/recipes/WBS03.json",
 	"bridge/src/yow_bridge/firmware/recipes/WBS04.json",
@@ -39,6 +40,15 @@ var Mirror = map[string]string{
 	"bridgebackend.Broker.Exchange": "server/ts/bridge.ts#exchange",
 	"bridgebackend.Broker.Command":  "server/ts/bridge.ts#command",
 	"bridgebackend.Broker.handle":   "server/ts/bridge.ts#message",
+
+	// pkg/yow/patch (patch)
+	"patch.Checker.Inspect":       "bridge/src/yow_bridge/firmware/__init__.py#inspect",
+	"patch.Checker.inspectLegacy": "bridge/src/yow_bridge/firmware/__init__.py#inspect",
+	"patch.Checker.inspectWBS13":  "bridge/src/yow_bridge/firmware/__init__.py#inspect_wbs13",
+	"patch.Checker.inspectWBS05S": "bridge/src/yow_bridge/firmware/__init__.py#inspect_wbs05s",
+	"patch.Checker.Apply":         "bridge/src/yow_bridge/firmware/__init__.py#apply",
+	"patch.blocked":               "bridge/src/yow_bridge/firmware/__init__.py#BLOCKED",
+	"patch.stockProfiles":         "bridge/src/yow_bridge/firmware/__init__.py#STOCK_PROFILES",
 
 	// pkg/yow/profile (yowprofile)
 	"yowprofile.Profiles":    "server/ts/models.ts#SCALE_MODELS",

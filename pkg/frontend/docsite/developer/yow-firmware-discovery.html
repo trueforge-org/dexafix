@@ -5,9 +5,9 @@ described in <a href="/docs/developer/yow-firmware-patching">How YOW patches fir
 added. It exists for a DexaFix maintainer who needs to understand the images the firmware store
 holds and why the firmware-sync tooling (<code>tools/yowsync</code>) is built the way it is, and as a hands-on
 guide for a maintainer who wants to reproduce that reverse engineering and build a patch for a model.
-The shipping server does not patch images at runtime (design
-<a href="/docs/developer/yow-design#241-decisions">section 24.1</a>); the work in sections 1 to 10 is done by a maintainer,
-out of band, against a physical unit.</p>
+The server only applies finished recipes to stored images (design
+<a href="/docs/developer/yow-design#247-firmware-store">section 24.7</a>); the work in sections 1 to 10 is done by a
+maintainer, out of band, against a physical unit.</p>
 <h2 id="how-to-read-this-page">How to read this page</h2>
 <p>The page is written as a procedure you can follow, in two parts:</p>
 <ul>
@@ -205,7 +205,8 @@ loop, recording where the whole container ends) or a normal 20-byte record
 <code>&lt;kind:u32, start:u32, size:u32, crc32:u32, version:u32&gt;</code>, whose <code>kind</code> maps to one of four named
 sections: <code>0x100001</code> → application, <code>0x100004</code> → bootloader, <code>0x10000D</code> → Wi-Fi, <code>0x10000E</code> →
 Bluetooth. A header CRC-32 at offset <code>0x64</code> covers everything before it. The application section
-must start at <code>0x68</code>, right after the header; a 16-bit mirror of its own CRC lives at offset <code>0x10</code>;
+must start at <code>0x68</code>, right after the header; the word at offset <code>0x10</code> is the application record's 32-bit CRC field itself (the record starts at
+offset <code>4</code>), not a separate mirror;
 its first four bytes give the stack pointer (checked against a pinned value) and the next four the
 reset vector (its low bit must be set — Thumb mode); its last four bytes repeat the version. The
 three non-application sections must again match a reviewed baseline's size, version and SHA-256
@@ -229,7 +230,7 @@ the application's own range (they must agree);</li>
 <li>the <strong>runtime</strong> version word inside the code (<code>expansionAt - 4</code> / <code>runtimeVersionOffset</code>), which
 is separate from both of the above;</li>
 <li>the legacy mirror words (<code>0x10</code>/<code>0x14</code>, and the second/third record mirrors) on the four-section
-container, or the 16-bit CRC mirror at <code>0x10</code> on WBS05S;</li>
+container (WBS05S has no mirror: <code>0x10</code> is the application record's CRC field itself);</li>
 <li>the header CRC-32(s): the pre-table CRC at <code>0x28</code> and the section-table CRC at <code>0x80</code>
 (four-section), the 84-byte header CRC at <code>84</code> (WBS13), or the header CRC at <code>0x64</code> (WBS05S);</li>
 <li>every later section's <code>start</code> if the application grew and shifted them;</li>
@@ -689,10 +690,12 @@ metadata. These steps touch no scale and no firmware bytes.</p>
 <ul>
 <li><code>pkg/yow/profile/firmware.go</code> — the per-model pins: stock and patched version, size, SHA-256 and
 the stock CDN URL, each carrying a <code>// yow:mirror …#outputSha256</code> comment back to the YOW recipe it
-mirrors. The patch data itself (the replacement bytes) is deliberately <strong>not</strong> copied, as
-<code>pkg/yow/upstream/UPSTREAM.md</code> records.</li>
-<li><code>pkg/yow/profile/testdata/firmware-pins.json</code> — the fixture a test compares the pins against, so a
-drift from upstream fails CI rather than shipping silently.</li>
+mirrors.</li>
+<li><code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/</code> — YOW's recipes, copied byte for
+byte, patch data (the replacement bytes) included. <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a> applies
+them, in the <code>yow-patch</code> worker and in <code>tools/yowfirmware</code>. A test compares the pins
+with them, so a drift from upstream fails CI rather than shipping silently. See
+<a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a>.</li>
 <li><code>pkg/withings/model</code> — the hand-written model traits (container family, transport, host limit)
 cross-checked against the embedded YOW model data.</li>
 </ul>
@@ -703,8 +706,8 @@ cross-checked against the embedded YOW model data.</li>
 anything, which mirrored files and data changed and a per-symbol diff of the translated functions.</li>
 <li>Run it again without <code>-dry-run</code> to update the embedded data files and bump the pinned commit in
 <code>pkg/yow/upstream/UPSTREAM.md</code>.</li>
-<li>If the firmware pins changed, reconcile <code>pkg/yow/profile/firmware.go</code> and
-<code>firmware-pins.json</code>; the pins test shows exactly which values moved.</li>
+<li>If the firmware pins changed, reconcile <code>pkg/yow/profile/firmware.go</code>; the pins test shows
+exactly which values moved.</li>
 <li>Revisit any Go function whose mirrored YOW source the per-symbol diff flagged.</li>
 <li>Land it as a single <code>chore(yow): sync with YourOwnWeigh &lt;short sha&gt;</code> commit touching only
 <code>pkg/yow/</code>, <code>pkg/withings/</code> and docs (design

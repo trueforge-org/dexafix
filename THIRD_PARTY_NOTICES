@@ -8,6 +8,9 @@ YourOwnWeigh
 https://github.com/tomanthony/YourOwnWeigh
 
 Parts of pkg/yow/, pkg/withings/ and pkg/frontend/static/device-setup.js copy or translate it.
+The binary also embeds its firmware recipes, copied unchanged
+(pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/), which hold replacement bytes for
+the firmware of a scale.
 pkg/yow/upstream/UPSTREAM.md names the files and the pinned commit.
 ================================================================================
 

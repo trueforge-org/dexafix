@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"html"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -32,7 +33,7 @@ func (f *faultStack) storeImage(data string) string {
 func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	fs := newScalesStack(t)
 	page := fs.get("/admin/firmware")
-	contains(t, page.body, "No image is stored", "No download was asked for", "Turn the store on before", "Body Smart (WBS13)", "not possible",
+	contains(t, page.body, "No image is stored", "No job was asked for", "Turn the store on before", "Body Smart (WBS13)", "not possible",
 		"Type in a scale that is not registered")
 	if strings.Contains(page.body, "Ask for this scale") {
 		t.Error("there is no scale to ask for")
@@ -163,6 +164,7 @@ func TestEveryFirmwareCallReportsABrokenBackend(t *testing.T) {
 	for _, res := range []result{
 		fs.get("/admin/firmware"), fs.get("/admin/firmware/" + sha), fs.post("/admin/firmware/settings", v("days", "1")),
 		fs.post("/admin/firmware/fetch", nil), fs.post("/admin/firmware/"+sha+"/delete", nil),
+		fs.post("/admin/firmware/patch", nil), fs.post("/admin/firmware/"+sha+"/verify", nil),
 	} {
 		if res.code != http.StatusServiceUnavailable && res.code != http.StatusInternalServerError {
 			t.Errorf("%d %s", res.code, res.body)
@@ -214,4 +216,80 @@ func TestKnownFirmwareIsChosenByDeviceAndVersion(t *testing.T) {
 		}
 	}
 	contains(t, fs.followed(fs.post("/admin/firmware/fetch", v("known_version", "x"))).body, "are whole numbers")
+}
+
+func TestTheFirmwarePatchAndCheckForms(t *testing.T) {
+	fs := newScalesStack(t)
+	sha := strings.Repeat("a", 64)
+	var sent []string
+	for _, p := range []string{"patch", sha + "/verify"} {
+		fs.fail(recording(&sent, 200, `{"message":"Queued.","jobId":"j"}`), "POST", "/admin/yow/firmware/"+p)
+	}
+	for _, c := range []struct {
+		path string
+		form url.Values
+		want string
+	}{
+		{"patch", v("mode", "one", "model", "WBS06", "recipe", "mine", "current", "pw"), `patch {"current":"pw","mode":"one","model":"WBS06","recipe":"mine"}`},
+		{"patch", v("mode", "all", "current", "pw"), `patch {"current":"pw","mode":"all"}`},
+		{sha + "/verify", nil, sha + "/verify"},
+	} {
+		sent = nil
+		if res := fs.post("/admin/firmware/"+c.path, c.form); !flashed(res, "/admin/firmware", "Queued.") {
+			t.Fatalf("%d %q", res.code, res.header.Get("Location"))
+		}
+		if want := "/internal/v1/admin/yow/firmware/" + c.want; len(sent) != 1 || strings.TrimSpace(sent[0]) != want {
+			t.Errorf("sent %q, want %q", sent, want)
+		}
+	}
+	if res := fs.post("/admin/firmware/nope/verify", nil); res.code != http.StatusNotFound {
+		t.Errorf("%d", res.code)
+	}
+	for _, p := range []string{"patch", sha + "/verify"} {
+		fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), "POST", "/admin/yow/firmware/"+p)
+		if res := fs.post("/admin/firmware/"+p, nil); res.header.Get("Location") != "/admin/verify" {
+			t.Errorf("%s: %d %q", p, res.code, res.header.Get("Location"))
+		}
+	}
+}
+
+func TestTheFirmwarePageShowsWhatCanBePatchedAndWhatWasChecked(t *testing.T) {
+	fs := newScalesStack(t)
+	body := fs.get("/admin/firmware").body
+	for _, gone := range []string{`id="recipes"`, `id="patch"`, "Build patched image"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("an empty store shows %q", gone)
+		}
+	}
+	image := func(origin, check string) string {
+		return `{"sha256":"` + origin + `","model":"WBS06","kind":"patched","origin":"` + origin + `","verified":"none","size":1,"storedAt":1,"checkable":true` + check + `}`
+	}
+	check := func(rest string) string { return `,"check":{"jobId":"j","at":1,` + rest + `}` }
+	images := []string{
+		image("patch", check(`"state":"queued"`)),
+		image("custom", check(`"state":"running"`)),
+		image("c", check(`"state":"succeeded","version":7,"classification":"known_release","releaseStatus":"candidate"`)),
+		image("d", check(`"state":"succeeded","classification":"known_stock"`)),
+		image("e", check(`"state":"succeeded","classification":"custom"`)),
+		image("f", check(`"state":"failed","error":"a bad checksum"`)),
+		image("g", check(`"state":"expired"`)),
+		image("h", ""),
+	}
+	fs.fail(answering(200, `{"store":true,"days":0,"images":[`+strings.Join(images, ",")+`],
+	 "models":[{"model":"WBS06","label":"One","stockStored":true,"releaseStatus":"candidate"},{"model":"WBS13","label":"Two","stockStored":true,"patchedStored":true,"releaseStatus":"released"}],
+	 "recipes":[{"id":"r1","label":"Quiet","description":"No beeps","model":"WBS13","base":"yow","stockStored":true},
+	  {"id":"r2","label":"Loud","model":"WBS13","base":"stock","stockStored":true,"stored":true}],
+	 "jobs":[{"id":"1","mode":"inspect","what":"0123456789abcdef","state":"queued","createdAt":1},{"id":"2","mode":"patch","what":"WBS13 r1","state":"queued","createdAt":1},
+	  {"id":"3","mode":"new-kind","what":"x","state":"queued","createdAt":1}]}`), "GET", "/admin/yow/firmware")
+	body = html.UnescapeString(fs.get("/admin/firmware").body)
+	contains(t, body, "patched by this server", "DexaFix recipe", "Check waiting (", "Check running (",
+		"A known YOW release, version 7 (YOW: not yet tested on hardware) (", "Known stock firmware (", "Not a known stock image or YOW release (",
+		"Check failed: a bad checksum (", "Check expired (", `action="/admin/firmware/h/verify"`, `>YOW: not yet tested on hardware</span>`,
+		"Patch all", "DexaFix recipes", "No beeps", "YOW's release", "Stock firmware", `value="r1"`, "image 01234567", "WBS13 r1", "new-kind")
+	if strings.Contains(body, `value="r2"`) {
+		t.Error("a stored image is offered again")
+	}
+	if n := strings.Count(body, "Build patched image"); n != 2 { // WBS06 and r1
+		t.Errorf("%d patch buttons", n)
+	}
 }

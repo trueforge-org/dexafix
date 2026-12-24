@@ -97,6 +97,37 @@ func TestUpstreamMDNamesTheCommitAndEveryFile(t *testing.T) {
 	}
 }
 
+// The reuse page lists everything that is copied or translated, at the commit we follow.
+func TestTheReusePageNamesTheCommitAndEveryFile(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "developer", "25-yow-reuse.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	if !strings.Contains(text, Commit) {
+		t.Errorf("the reuse page does not name %s", Commit)
+	}
+	want := append([]string(nil), Files...)
+	for _, target := range Mirror {
+		path, _, _ := strings.Cut(target, "#")
+		want = append(want, path)
+	}
+	err = filepath.WalkDir("data", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			want = append(want, strings.TrimPrefix(filepath.ToSlash(path), "data/"))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range want {
+		if !strings.Contains(text, "`"+f+"`") {
+			t.Errorf("the reuse page does not list %s", f)
+		}
+	}
+}
+
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {

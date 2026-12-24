@@ -9,7 +9,7 @@ description: "Rules for the workers: processes without a database that talk to o
 
 `pkg/workers/` holds the code of `dexafix serve worker` (and of the workers the single-process mode runs inside itself): one package per provider (`withings`, `strengthlevel`, `oidc`, `mail`) next to the generic loop (`runner`) and the list of built-in providers (`builtin`). A worker talks to an outside service for the backend. The backend owns the queue, the credentials and every decision about what is stored; its half of each provider is `pkg/backend/main/workerprovider_<name>.go`. The contract between the two is `pkg/shared/workerapi`.
 
-Two providers live in the YOW trees under the same rules: `yow-capture` (`pkg/withings/capture`) and `yow-firmware` (`pkg/yow/bridge/firmware`), registered by `builtin/yow_mount.go` ([`yow.instructions.md`](yow.instructions.md)).
+Three providers live in the YOW trees under the same rules: `yow-capture` (`pkg/withings/capture`), `yow-firmware` (`pkg/yow/bridge/firmware`) and `yow-patch` (`pkg/yow/patchworker`, which calls no outside service: it patches and checks firmware images that come in the lease), registered by `builtin/yow_mount.go` ([`yow.instructions.md`](yow.instructions.md)).
 
 ## Hard rules
 
