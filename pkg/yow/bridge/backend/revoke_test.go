@@ -44,7 +44,7 @@ func (r *rig) instance(tm Timings) (*Broker, *rig) {
 	r.t.Cleanup(b.Close)
 	other := &rig{t: r.t, st: r.st, f: r.f, reg: r.reg, b: b, br: r.br, cred: r.cred}
 	other.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-		b.ServeBridge(w, q, r.br, r.cred, q.URL.Query().Get("run"))
+		b.ServeBridge(w, q, r.br, r.cred, q.URL.Query().Get("run"), func() {})
 	}))
 	r.t.Cleanup(other.srv.Close)
 	return b, other
@@ -156,7 +156,7 @@ func TestRevokingOneHouseholdsBridgeLeavesThePersonsOther(t *testing.T) {
 				t.Fatal(err)
 			}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-				r.b.ServeBridge(w, q, kept, cred, q.URL.Query().Get("run"))
+				r.b.ServeBridge(w, q, kept, cred, q.URL.Query().Get("run"), func() {})
 			}))
 			t.Cleanup(srv.Close)
 			// The gate is in place before anything runs that reads it, and armed for the first bridge only.

@@ -1,12 +1,16 @@
 package frontend
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
@@ -59,20 +63,51 @@ func (s *Frontend) ownerBridgeSocket() http.Handler {
 
 // programBridgeSocket passes the socket of the DexaFix bridge, a program on somebody's computer, on to
 // the backend's public API: the process's own, or the upstream. It has no visitor: the backend checks
-// the bridge's credential. Only the rate per address holds here; no slot is held.
+// the bridge's credential. The rate per address holds here, and a cap on the upgrades that wait for the
+// backend's answer; an open socket holds no slot.
 func (s *Frontend) programBridgeSocket() http.Handler {
 	rate := &edge.Limiter{Rate: frontendRate, Burst: frontendBurst}
+	waiting := &edge.Limiter{MaxInFlight: frontendMaxInFlight, MaxQueue: frontendMaxQueue, MaxWait: 2 * time.Second}
+	pass := func(w http.ResponseWriter, r *http.Request) {
+		if s.apiHandler != nil {
+			s.apiHandler.ServeHTTP(w, r)
+			return
+		}
+		s.apiUpstream.ServeHTTP(socketproxy.Closing(w), r)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !s.unlimited && !rate.Allow(edge.IPKey(r)):
 			w.Header().Set("Retry-After", "2")
 			http.Error(w, "too many requests", http.StatusTooManyRequests)
-		case s.apiHandler != nil:
-			s.apiHandler.ServeHTTP(w, r)
+		case s.unlimited:
+			pass(w, r)
 		default:
-			s.apiUpstream.ServeHTTP(socketproxy.Closing(w), r)
+			release, ok := waiting.Acquire(r.Context())
+			if !ok {
+				w.Header().Set("Retry-After", "2")
+				http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			done := sync.OnceFunc(release)
+			defer done()
+			pass(&upgrading{w, done}, r)
 		}
 	})
+}
+
+// upgrading calls upgraded when the connection is taken over for a socket.
+type upgrading struct {
+	http.ResponseWriter
+	upgraded func()
+}
+
+// Unwrap lets http.ResponseController reach the rest of the writer.
+func (u *upgrading) Unwrap() http.ResponseWriter { return u.ResponseWriter }
+
+func (u *upgrading) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	u.upgraded()
+	return http.NewResponseController(u.ResponseWriter).Hijack()
 }
 
 // socketChain is what comes before the panel socket. It skips the request limits, the compression and

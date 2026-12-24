@@ -574,7 +574,7 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		}
 		b.mu.Lock()
 		delete(l.pending, e.ID)
-		if known && route.save != nil && b.keep(h, e, route, *route.save, out) {
+		if known && route.save != nil && b.keep(h, e, *route.save, out) {
 			b.mu.Unlock()
 			return true
 		}
@@ -595,7 +595,7 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 
 // keep starts to read back the image of a firmware.generate that made the pinned one; the panel gets
 // the result once that is done. The caller holds mu.
-func (b *Broker) keep(h *helperConn, e bridgeproto.Event, route pending, want saveWanted, out bridgeproto.BrowserEvent) bool {
+func (b *Broker) keep(h *helperConn, e bridgeproto.Event, want saveWanted, out bridgeproto.BrowserEvent) bool {
 	var made struct {
 		ArtifactID string `json:"artifactId"`
 		SHA256     string `json:"sha256"`
@@ -605,7 +605,7 @@ func (b *Broker) keep(h *helperConn, e bridgeproto.Event, route pending, want sa
 		made.ArtifactID == "" || made.SHA256 != want.pin.SHA256 || made.Size != want.pin.Size {
 		return false
 	}
-	b.startTransfer(h, want.command, b.t.Transfer, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out, route.replyTo) })
+	b.startTransfer(h, want.command, b.t.Transfer, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out) })
 	return true
 }
 
@@ -668,6 +668,9 @@ func (b *Broker) connection(h holder, kind, client string) []byte {
 	m := bridgeproto.UIMessage{Kind: kind, ClientID: client}
 	if l := b.lineOf(h); l != nil && l.helper != nil {
 		m.Connected, m.HelperID, m.Snapshot = true, l.id, l.snapshot
+		if l.transfer != nil {
+			m.Snapshot = withTransfer(l.snapshot, l.transfer)
+		}
 	}
 	return marshal(m)
 }
@@ -704,6 +707,9 @@ func (b *Broker) broadcast(l *line, msg []byte, remote bool) {
 		b.toPanels(l.id, "", msg)
 	}
 }
+
+// toHolder gives a message to every panel of the line's holder, wherever it is.
+func (b *Broker) toHolder(l *line, msg []byte) { b.broadcast(l, msg, b.listening(l)) }
 
 // send gives a message to one panel, wherever it is. The bridge names the panel, so it is only ever
 // one of the holder's own.

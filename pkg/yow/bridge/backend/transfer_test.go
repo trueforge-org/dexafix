@@ -636,7 +636,7 @@ func TestTheSimulatorTakesAndGivesAnImage(t *testing.T) {
 		}
 		r.b.cfg.Firmware = s
 		r.srv.Config.Handler.(*http.ServeMux).HandleFunc("/api/bridge/socket", func(w http.ResponseWriter, q *http.Request) {
-			r.b.ServeBridge(w, q, r.br, r.cred, q.Header.Get(bridgeproto.HeaderRun))
+			r.b.ServeBridge(w, q, r.br, r.cred, q.Header.Get(bridgeproto.HeaderRun), func() {})
 		})
 		sim := bridgesim.New(scale)
 		sim.Server, sim.Credential, sim.PingInterval = r.srv.URL, r.cred, -1
@@ -775,5 +775,68 @@ func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
 			}
 			f.take("device.probe") // the first thing the bridge gets
 		})
+	}
+}
+
+// reload opens another panel of the holder and returns the operation it is shown.
+func (f *flow) reload() (*peer, string, map[string]any) {
+	f.t.Helper()
+	p, code := f.r.dial("/ui")
+	if p == nil {
+		f.t.Fatal(code)
+	}
+	ready := p.next("ready")
+	snap, _ := ready["snapshot"].(map[string]any)
+	op, _ := snap["activeOperation"].(map[string]any)
+	return p, ready["clientId"].(string), op
+}
+
+func TestAPanelThatOpensDuringTheWaitFollowsAndStopsIt(t *testing.T) {
+	f := newOwnFlow(t, Timings{}, false, working)
+	f.generate()
+	f.stage("accepted", stageStock)
+	f.panel.ws.CloseNow()
+	p, client, op := f.reload()
+	if op["operationId"] != "o-g" || op["name"] != "firmware.generate" || op["state"] != "running" || op["stage"] != stageStock {
+		t.Fatalf("%v", op)
+	}
+	if got := p.next("progress")["progress"].(map[string]any)["stage"]; got != stageStock {
+		t.Fatal(got)
+	}
+	f.client = client
+	if err := f.command("c", "operation.cancel", `{"operationId":"o-g"}`); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if e := p.next("error"); e["id"] == "g" {
+			if e["error"].(map[string]any)["code"] != "CANCELLED" {
+				t.Fatalf("%v", e)
+			}
+			break
+		}
+	}
+	if _, _, op := f.reload(); op != nil {
+		t.Fatalf("still active: %v", op)
+	}
+}
+
+func TestAPanelThatOpensDuringTheTransferGetsItsResult(t *testing.T) {
+	f := newFlow(t, patient, true)
+	f.generate()
+	begin := f.take("artifact.begin")
+	f.panel.ws.CloseNow()
+	p, _, op := f.reload()
+	if op["stage"] != stageSending || op["bytesTotal"] != float64(len(testImage)) || op["bytesDone"] != float64(0) {
+		t.Fatalf("%v", op)
+	}
+	f.result(begin, map[string]any{"transferId": "t1", "nextOffset": 0})
+	for sent := 0; sent < len(testImage); {
+		c := f.take("artifact.chunk")
+		sent = min(sent+chunkBytes, len(testImage))
+		f.result(c, map[string]any{"nextOffset": sent})
+	}
+	f.result(f.take("artifact.finish"), map[string]any{"artifactId": "art", "model": "WBS13", "sha256": f.shelf.pin.SHA256, "size": len(testImage)})
+	if res := p.next("result"); res["id"] != "g" || res["result"].(map[string]any)["artifactId"] != "art" {
+		t.Fatalf("%v", res)
 	}
 }

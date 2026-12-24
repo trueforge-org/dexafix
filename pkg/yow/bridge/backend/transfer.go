@@ -112,6 +112,9 @@ type transfer struct {
 	replies  chan bridgeproto.Event
 	// preparing: nothing moves yet, the server waits for the image.
 	preparing bool
+	// stage, done and total are how far it is, for a panel that opens meanwhile.
+	stage       string
+	done, total int
 }
 
 // startTransfer makes the transfer of a line and runs it within timeout. The caller holds mu, the
@@ -219,22 +222,44 @@ func (b *Broker) ask(t *transfer, name string, params map[string]any) (bridgepro
 	}
 }
 
-// progress tells the panel how far the transfer of its command is.
+// progress tells the panels how far the transfer is.
 func (b *Broker) progress(t *transfer, kind, stage string, done, total int) {
-	c := t.command
-	p := map[string]any{"operationId": c.OperationID, "name": c.Name, "state": "running", "stage": stage}
-	if total > 0 {
-		p["bytesDone"], p["bytesTotal"] = done, total
-	}
-	b.toPanel(t, bridgeproto.BrowserEvent{Kind: kind, Progress: marshal(p)})
+	b.mu.Lock()
+	t.stage, t.done, t.total = stage, done, total
+	p := t.state()
+	b.mu.Unlock()
+	b.toPanel(t, bridgeproto.BrowserEvent{Kind: kind, Progress: p})
 }
 
-// toPanel gives the panel of the command an event of the server about it.
+// state is the operation of the transfer, as a panel sees one. The caller holds mu.
+func (t *transfer) state() json.RawMessage {
+	c := t.command
+	p := map[string]any{"operationId": c.OperationID, "name": c.Name, "state": "running", "stage": t.stage}
+	if t.total > 0 {
+		p["bytesDone"], p["bytesTotal"] = t.done, t.total
+	}
+	return marshal(p)
+}
+
+// withTransfer puts the transfer in a snapshot as its active operation, so that a panel that opens
+// meanwhile can follow and stop it. The caller holds mu.
+func withTransfer(snap json.RawMessage, t *transfer) json.RawMessage {
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(snap, &m) // the bridge may not have told of itself yet
+	if m == nil {
+		m = map[string]json.RawMessage{}
+	}
+	m["activeOperation"] = t.state()
+	return marshal(m)
+}
+
+// toPanel gives the panels of the holder an event of the server about the command: the one that sent
+// it may have been reloaded since.
 func (b *Broker) toPanel(t *transfer, e bridgeproto.BrowserEvent) {
 	c := t.command
 	e.Protocol, e.Version = bridgeproto.Protocol, bridgeproto.Version
 	e.ID, e.OperationID, e.Name = c.ID, c.OperationID, c.Name
-	b.send(t.h.line, c.ReplyTo, marshal(e))
+	b.toHolder(t.h.line, marshal(e))
 }
 
 func (b *Broker) toPanelError(t *transfer, code, message string, retryable bool) {
@@ -412,7 +437,10 @@ func (b *Broker) handOver(t *transfer, save *saveWanted) {
 	case !current:
 		b.disconnected(t)
 	case err != nil:
+		b.announce(l, b.listening(l))
 		b.toPanelError(t, "refused", err.Error(), true)
+	default:
+		b.announce(l, b.listening(l)) // the transfer is no longer the active operation
 	}
 }
 
@@ -463,7 +491,7 @@ func (b *Broker) upload(t *transfer, model string, pin yowprofile.Image, image [
 
 // saveImage reads the image the bridge made, keeps it, and only then passes the result of
 // firmware.generate on. It is passed on whatever becomes of the copy.
-func (b *Broker) saveImage(t *transfer, want saveWanted, artifactID string, out bridgeproto.BrowserEvent, to string) {
+func (b *Broker) saveImage(t *transfer, want saveWanted, artifactID string, out bridgeproto.BrowserEvent) {
 	b.progress(t, bridgeproto.KindProgress, stageSaving, 0, 0)
 	image, err := b.download(t, artifactID, want.pin)
 	if err == nil {
@@ -476,7 +504,7 @@ func (b *Broker) saveImage(t *transfer, want saveWanted, artifactID string, out 
 		log.Warn().Err(err).Msg("could not keep a copy of the firmware image")
 	}
 	b.endTransfer(t)
-	b.send(t.h.line, to, marshal(out))
+	b.toHolder(t.h.line, marshal(out))
 }
 
 // download reads an artifact of the bridge, which must be exactly the pinned image.

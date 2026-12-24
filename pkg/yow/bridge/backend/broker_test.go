@@ -201,7 +201,7 @@ func newRig(t *testing.T, tm Timings) *rig {
 	t.Cleanup(r.b.Close)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/bridge", func(w http.ResponseWriter, q *http.Request) {
-		r.b.ServeBridge(w, q, r.br, r.cred, q.URL.Query().Get("run"))
+		r.b.ServeBridge(w, q, r.br, r.cred, q.URL.Query().Get("run"), func() {})
 	})
 	mux.HandleFunc("/ui", func(w http.ResponseWriter, q *http.Request) {
 		r.b.ServeUI(w, q, admin.UserID, 0, func(context.Context) bool { return true })

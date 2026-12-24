@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -19,6 +20,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
 	"github.com/trueforge-org/dexafix/pkg/store"
+	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
@@ -166,8 +168,9 @@ func (s *Backend) dexafixBridgeExchange(next http.Handler) http.Handler {
 }
 
 // dexafixBridgeSocket serves the socket of the DexaFix bridge on a public listener and passes
-// everything else to next. It is in front of the load budget: the socket stays open, so it takes no
-// place there; the broker caps the sockets, and each address has a rate.
+// everything else to next. It is in front of the load budget: the socket stays open, so it keeps no
+// place there; the broker caps the sockets, and each address has a rate. What comes before the upgrade
+// uses the database, so it takes a place of that budget and gives it back before the socket opens.
 func (s *Backend) dexafixBridgeSocket(next http.Handler) http.Handler {
 	if s.yow == nil {
 		return next
@@ -187,7 +190,15 @@ func (s *Backend) dexafixBridgeSocket(next http.Handler) http.Handler {
 		case !s.cfg().yow.enabled:
 			bridgeRefuse(w, http.StatusNotFound, "not found")
 		default:
-			s.bridgeSocket(w, r, bridgerecord.KindDexaFix, clientIP(r), r.Header.Get("Authorization"))
+			release, ok := s.publicGate().Acquire(r.Context())
+			if !ok {
+				w.Header().Set("Retry-After", "2")
+				bridgeRefuse(w, http.StatusServiceUnavailable, "service unavailable")
+				return
+			}
+			admitted := sync.OnceFunc(release)
+			defer admitted()
+			s.bridgeSocket(w, r, bridgerecord.KindDexaFix, clientIP(r), r.Header.Get("Authorization"), admitted)
 		}
 	})
 }
@@ -209,10 +220,14 @@ func (s *Backend) yowBridgeExchange(w http.ResponseWriter, r *http.Request) {
 	s.bridgeExchange(w, r, bridgerecord.KindYOW, in.ClientAddr, in.Body)
 }
 
+// bridgeFailureKey counts the wrong invitations and credentials of a bridge's address, an IPv6 one by
+// its /64. The audit record keeps the whole address.
+func bridgeFailureKey(addr string) string { return "yowbridge:" + scalebackend.AddrKey(addr) }
+
 // bridgeExchange trades an invitation of a bridge of kind for its credential, for the bridge at addr.
 func (s *Backend) bridgeExchange(w http.ResponseWriter, r *http.Request, kind, addr string, body []byte) {
 	ctx := r.Context()
-	key := "yowbridge:" + addr
+	key := bridgeFailureKey(addr)
 	if s.limiter.blockedWithin(ctx, key, maxBridgeFailures, bridgeFailureWindow) {
 		bridgeRefuse(w, http.StatusTooManyRequests, bridgeproto.MsgTooManyAttempts)
 		return
@@ -247,14 +262,14 @@ func (s *Backend) yowBridgeSocket(w http.ResponseWriter, r *http.Request) {
 		bridgeRefuse(w, http.StatusNotFound, "not found")
 		return
 	}
-	s.bridgeSocket(w, r, bridgerecord.KindYOW, r.Header.Get(apiclient.HeaderClientIP), r.Header.Get(bridgeapi.HeaderBridge))
+	s.bridgeSocket(w, r, bridgerecord.KindYOW, r.Header.Get(apiclient.HeaderClientIP), r.Header.Get(bridgeapi.HeaderBridge), func() {})
 }
 
 // bridgeSocket runs the socket of the bridge at addr whose Authorization header is authorization, on
-// the door of kind.
-func (s *Backend) bridgeSocket(w http.ResponseWriter, r *http.Request, kind, addr, authorization string) {
+// the door of kind. admitted is called once the socket is about to open.
+func (s *Backend) bridgeSocket(w http.ResponseWriter, r *http.Request, kind, addr, authorization string, admitted func()) {
 	ctx := r.Context()
-	key := "yowbridge:" + addr
+	key := bridgeFailureKey(addr)
 	if s.limiter.blockedWithin(ctx, key, maxBridgeFailures, bridgeFailureWindow) {
 		bridgeRefuse(w, http.StatusTooManyRequests, bridgeproto.MsgTooManyAttempts)
 		return
@@ -283,7 +298,7 @@ func (s *Backend) bridgeSocket(w http.ResponseWriter, r *http.Request, kind, add
 		bridgeRefuse(w, http.StatusBadRequest, "invalid run id")
 		return
 	}
-	s.yow.bridge.ServeBridge(w, r, br, credential, run)
+	s.yow.bridge.ServeBridge(w, r, br, credential, run, admitted)
 }
 
 // The messages of an invitation for the DexaFix bridge that cannot be made.

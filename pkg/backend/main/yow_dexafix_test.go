@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/frontend"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	sharedbridge "github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
+	"github.com/trueforge-org/dexafix/pkg/store"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
@@ -441,4 +443,118 @@ func TestTheStoreTellsADexaFixBridgeHowFarItIs(t *testing.T) {
 	if _, err := y.State(ctx, "WBS13"); err == nil {
 		t.Fatal("no error")
 	}
+}
+
+// takeAll takes every free place of the public budget and returns what gives them back.
+func takeAll(b *Backend) (release func()) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	var taken []func()
+	for {
+		r, ok := b.publicGate().Acquire(ended)
+		if !ok {
+			return func() {
+				for _, r := range taken {
+					r()
+				}
+			}
+		}
+		taken = append(taken, r)
+	}
+}
+
+// ask is an upgrade of the DexaFix door, or an exchange, from an address.
+func askFrom(h http.Handler, addr, method, path, body string, header map[string]string) int {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.RemoteAddr = addr
+	for k, v := range header {
+		r.Header.Set(k, v)
+	}
+	h.ServeHTTP(w, r)
+	return w.Code
+}
+
+// What comes before the upgrade uses the database, so it has a place of the public budget, also in the
+// single process, which has no budget in front of the api.
+func TestAnUpgradeOfTheDexaFixBridgeWaitsForThePublicBudget(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	h := r.b.APIHandler()
+	ask := func() int {
+		return askFrom(h, "192.0.2.1:1", "GET", sharedbridge.PathSocket, "", upgrade(strings.Repeat("0", 64)))
+	}
+	release := takeAll(r.b)
+	for range maxBridgeFailures + 1 {
+		if code := askFrom(h, "192.0.2.1:1", "GET", sharedbridge.PathSocket, "", nil); code != 426 {
+			t.Fatal("without an upgrade nothing is taken:", code)
+		}
+	}
+	if code := ask(); code != 503 {
+		t.Fatal("with the budget full:", code)
+	}
+	release()
+	if code := ask(); code != 401 {
+		t.Fatal("with a free place:", code)
+	}
+}
+
+// An open socket keeps no place of the public budget.
+func TestTheSocketOfTheDexaFixBridgeGivesItsPlaceBack(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ann := r.person("ann", true)
+	home := r.household("Home", ann)
+	r.b.publicSlots = 1
+	api := httptest.NewServer(r.b.APIHandler())
+	t.Cleanup(api.Close)
+	setBaseURL(t, r.b, api.URL)
+	sim, _ := r.bridge()
+	ann.pairOwn(r.bridgeNode, sim, api.URL, home.ID)
+	panel := ann.panel(r.bridgeNode, home.ID)
+	s := r.serve(sim)
+	panel.connected()
+	release, ok := r.b.publicGate().Acquire(context.Background())
+	if !ok {
+		t.Fatal("the open socket holds the only place")
+	}
+	release()
+	s.s.Close()
+	r.ended(s)
+}
+
+// An IPv6 client usually has a whole /64, so its wrong guesses are counted for that; the audit record
+// keeps the address.
+func TestWrongBridgeCredentialsAreCountedPerIPv6Subnet(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ann := r.person("ann", true)
+	home := r.household("Home", ann)
+	setBaseURL(t, r.b, "https://dexa.example")
+	h := r.b.APIHandler()
+	ask := func(addr string) int {
+		return askFrom(h, addr, "GET", sharedbridge.PathSocket, "", upgrade(strings.Repeat("0", 64)))
+	}
+	for i := range maxBridgeFailures {
+		if code := ask(fmt.Sprintf("[2001:db8:1:2::%x]:1", i+1)); code != 401 {
+			t.Fatal(i, code)
+		}
+	}
+	if code := ask("[2001:db8:1:2:ffff::1]:1"); code != 429 {
+		t.Fatal("the same /64:", code)
+	}
+	if code := ask("[2001:db8:1:3::1]:1"); code != 401 {
+		t.Fatal("another /64:", code)
+	}
+	own := ann.ownInvitation(r.bridgeNode, home.ID)
+	if code := askFrom(h, "[2001:db8:9::7]:1", "POST", sharedbridge.PathExchange, `{"token":"`+own.Token+`","attemptId":"a1"}`, nil); code != 200 {
+		t.Fatal(code)
+	}
+	events, err := r.st.ListAuditEvents(context.Background(), store.AuditFilter{Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.Action == auditYowPair && e.IP == "2001:db8:9::7" {
+			return
+		}
+	}
+	t.Fatalf("%+v", events)
 }

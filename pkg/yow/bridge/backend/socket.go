@@ -100,7 +100,7 @@ func clearDeadlines(w http.ResponseWriter) {
 
 // ServeBridge runs the socket of an authorised bridge until it ends. Before the upgrade it answers
 // 409 for a second run of a live bridge.
-func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgerecord.Bridge, credential, run string) {
+func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgerecord.Bridge, credential, run string, admitted func()) {
 	limit := b.limit(r.Context(), br.UserID, MaxBridgeSockets, ReservedBridgeSockets)
 	who := holder{br.UserID, br.HouseholdID}
 	b.mu.Lock()
@@ -154,6 +154,7 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		return
 	}
 	clearDeadlines(w)
+	admitted() // the socket stays open: the caller keeps no place in a load budget for it
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil { // Accept answered
 		_, _ = b.cfg.Store.ReleaseRun(context.WithoutCancel(r.Context()), br.HelperID, run, now.Add(b.t.Lease))

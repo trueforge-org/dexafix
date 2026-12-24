@@ -1,13 +1,17 @@
 package frontend
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 )
 
 func TestTheBridgeCallsAnswerInJSONWhenTheyFail(t *testing.T) {
@@ -62,4 +66,61 @@ func TestThePanelSocketIsRateLimitedPerAddress(t *testing.T) {
 	if got := ask("192.0.2.2:1"); got != http.StatusUpgradeRequired {
 		t.Fatal("another address:", got)
 	}
+}
+
+// The DexaFix bridge's upgrades that the backend has not answered are bounded; an open socket is not
+// counted.
+func TestTheWaitingUpgradesOfTheDexaFixBridgeAreBounded(t *testing.T) {
+	var waiting sync.WaitGroup
+	hold := make(chan struct{})
+	s := &Frontend{}
+	s.apiHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("open") {
+			if _, _, err := w.(http.Hijacker).Hijack(); err == nil {
+				t.Error("a recorder cannot be taken over")
+			}
+		}
+		waiting.Done()
+		<-hold
+	})
+	h := s.programBridgeSocket()
+	n := 0
+	ask := func(ctx context.Context, query string) int {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(ctx, "GET", bridgeapi.PathSocket+query, nil)
+		n++
+		r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1", n%250+1)
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	var done sync.WaitGroup
+	start := func(query string) {
+		waiting.Add(1)
+		done.Add(1)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", bridgeapi.PathSocket+query, nil)
+		go func() { defer done.Done(); h.ServeHTTP(w, r) }()
+		waiting.Wait()
+	}
+	// Sockets that opened hold nothing, however many there are.
+	for range frontendBurst / 2 {
+		start("?open")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range frontendMaxInFlight {
+		waiting.Add(1)
+		done.Add(1)
+		n++
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", bridgeapi.PathSocket, nil)
+		r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1", n%250+1)
+		go func() { defer done.Done(); h.ServeHTTP(w, r) }()
+	}
+	waiting.Wait()
+	if got := ask(ctx, ""); got != http.StatusServiceUnavailable {
+		t.Error(got)
+	}
+	close(hold)
+	done.Wait()
 }

@@ -105,7 +105,7 @@ func newHalls(t *testing.T, instances int, tm Timings) *halls {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			b.ServeBridge(w, r, br, credential, r.Header.Get(bridgeproto.HeaderRun))
+			b.ServeBridge(w, r, br, credential, r.Header.Get(bridgeproto.HeaderRun), func() {})
 		})
 		mux.HandleFunc("GET /ui", func(w http.ResponseWriter, r *http.Request) {
 			user, _ := strconv.ParseInt(r.URL.Query().Get("user"), 10, 64)

@@ -26,6 +26,7 @@
   var installUnknown = false; // an update whose outcome is not known: never start another blindly
   var delay = 1000;
   var following = ""; // the firmware update seen running: only its end is news
+  var moving = ""; // the server's firmware transfer that another load of the page asked for
   var pending = new Map();
 
   function uuid() {
@@ -156,7 +157,8 @@
     var d = device(), caps = (d && d.capabilities) || {}, supported = !!d && d.supported !== false;
     var updating = !!snapshot.activeOperation && snapshot.activeOperation.state === "running" && snapshot.activeOperation.name === "firmware.install";
     var scanning = !!running && running.name === "device.scan.start";
-    var idle = connected && !busy && !updating;
+    var generating = serverMoves(snapshot.activeOperation);
+    var idle = connected && !busy && !updating && !generating;
 
     $("bridge-status").textContent = !clientId ? "Connecting to the server" : connected ? "Bridge connected" : "Bridge not connected";
     $("bridge-status").classList.toggle("corrected", connected);
@@ -186,9 +188,9 @@
       if (transports.indexOf($("server-transport").value) < 0) { $("server-transport").value = transports[0]; }
     }
     Array.from($("candidates").querySelectorAll("button")).forEach(function (b) {
-      b.disabled = !connected || linked() || updating || (busy && !scanning);
+      b.disabled = !connected || linked() || updating || generating || (busy && !scanning);
     });
-    $("cancel").hidden = !(connected && (running || updating));
+    $("cancel").hidden = !(connected && (running || updating || generating));
     $("retry").hidden = !retry || busy;
   }
 
@@ -244,8 +246,31 @@
     update();
   }
 
+  // serverMoves reports whether the server still gets a firmware image ready for the bridge.
+  function serverMoves(op) { return !!op && op.state === "running" && op.name === "firmware.generate"; }
+  function waiting(operationId) {
+    return Array.from(pending.values()).find(function (e) { return e.operationId === operationId; });
+  }
+
+  // transferred ends a transfer that was followed without a command of this page.
+  function transferred(data) {
+    moving = "";
+    bar(null);
+    if (data.kind === "result") {
+      showArtifact(data.result || {});
+      say("The firmware is ready to install.");
+    } else {
+      say("Stopped.");
+      complain(failure(data.error).message);
+    }
+  }
+
   // operation shows a firmware update, which the bridge reports to every open page.
   function operation(op) {
+    if (serverMoves(op) && !waiting(op.operationId)) {
+      moving = op.operationId;
+      stage(op);
+    }
     if (!op || op.name !== "firmware.install") { return; }
     var total = op.bytesTotal, done = op.bytesDone || 0;
     if (op.state === "running") {
@@ -255,7 +280,7 @@
       bar(part);
       return;
     }
-    var mine = Array.from(pending.values()).find(function (e) { return e.operationId === op.operationId; });
+    var mine = waiting(op.operationId);
     if (!mine && following !== op.operationId) { return; }
     following = "";
     bar(null);
@@ -318,12 +343,16 @@
       list.push(data.candidate);
       snapshot.candidates = list;
       showCandidates();
-    } else if ((data.kind === "progress" || data.kind === "accepted") && data.name !== "firmware.install" && data.progress && running) {
+    } else if ((data.kind === "progress" || data.kind === "accepted") && data.name !== "firmware.install" && data.progress && (running || data.operationId === moving)) {
       stage(data.progress);
     }
+    // A transfer that ended is not active, also when no snapshot without it came.
+    var op = snapshot.activeOperation;
+    if ((data.kind === "result" || data.kind === "error") && serverMoves(op) && data.operationId === op.operationId) { delete snapshot.activeOperation; }
     var entry = pending.get(data.id);
     if (entry && data.kind === "result") { entry.settle(null, data.result || {}); }
     if (entry && data.kind === "error") { entry.settle(failure(data.error)); }
+    if (!entry && moving && data.operationId === moving && (data.kind === "result" || data.kind === "error")) { transferred(data); }
     update();
   }
 
