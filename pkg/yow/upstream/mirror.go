@@ -10,6 +10,7 @@ const MirrorPrefix = "yow:mirror "
 // that the repository copies. Every path of Mirror is in this list, and UPSTREAM.md names each one.
 var Files = []string{
 	"LICENSE",
+	"bridge/src/yow_bridge/firmware/__init__.py",
 	"bridge/src/yow_bridge/firmware/recipes/WBS02.json",
 	"bridge/src/yow_bridge/firmware/recipes/WBS03.json",
 	"bridge/src/yow_bridge/firmware/recipes/WBS04.json",

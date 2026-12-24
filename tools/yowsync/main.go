@@ -39,7 +39,6 @@ const (
 	upstreamGo = "pkg/yow/upstream/upstream.go"
 	upstreamMD = "pkg/yow/upstream/UPSTREAM.md"
 	workflow   = ".github/workflows/ci.yaml"
-	pinsJSON   = "pkg/yow/profile/testdata/firmware-pins.json"
 
 	maxFile    = 16 << 20
 	maxArchive = 256 << 20
@@ -47,7 +46,14 @@ const (
 
 // copies maps each YOW file the repository copies unchanged to where the copy is.
 var copies = map[string]string{
-	"LICENSE": "pkg/yow/upstream/data/LICENSE",
+	"LICENSE":                                         "pkg/yow/upstream/data/LICENSE",
+	recipes + "WBS02.json":                            "pkg/yow/upstream/data/" + recipes + "WBS02.json",
+	recipes + "WBS03.json":                            "pkg/yow/upstream/data/" + recipes + "WBS03.json",
+	recipes + "WBS04.json":                            "pkg/yow/upstream/data/" + recipes + "WBS04.json",
+	recipes + "WBS05.json":                            "pkg/yow/upstream/data/" + recipes + "WBS05.json",
+	recipes + "WBS05S.json":                           "pkg/yow/upstream/data/" + recipes + "WBS05S.json",
+	recipes + "WBS06.json":                            "pkg/yow/upstream/data/" + recipes + "WBS06.json",
+	recipes + "WBS13.json":                            "pkg/yow/upstream/data/" + recipes + "WBS13.json",
 	"contracts/bridge/v1/command.schema.json":         "pkg/yow/upstream/data/contracts/bridge/v1/command.schema.json",
 	"contracts/bridge/v1/commands.json":               "pkg/yow/upstream/data/contracts/bridge/v1/commands.json",
 	"contracts/time/v1/vectors.json":                  "pkg/yow/upstream/data/contracts/time/v1/vectors.json",
@@ -186,14 +192,6 @@ func sync(repo, base, commit string, dry bool, out io.Writer) error {
 			return err
 		}
 	}
-	pins, err := readKnown(repo, pinsJSON)
-	if err != nil {
-		return err
-	}
-	if b := pinFile(commit, cur); !bytes.Equal(b, pins) {
-		writes[pinsJSON] = b
-	}
-
 	verb := "Written"
 	if dry {
 		verb = "Would be written (dry run)"
@@ -361,28 +359,22 @@ func listFiles(out io.Writer, old, cur tree) {
 	fmt.Fprintf(out, "  (%d added or removed elsewhere)\n", others)
 }
 
-// recipe is the pin fields of a firmware recipe; the patch data is never read into the repository.
-type recipe struct {
-	Model        string `json:"model"`
-	StockVersion int    `json:"stockVersion"`
-	Version      int    `json:"version"`
-	SourceSize   int    `json:"sourceSize"`
-	SourceSHA256 string `json:"sourceSha256"`
-	OutputSize   int    `json:"outputSize"`
-	OutputSHA256 string `json:"outputSha256"`
-	URL          string `json:"url"`
-}
-
 // checkPins compares the recipes of the new commit with the pins and profiles written by hand.
 func checkPins(out io.Writer, cur tree) {
 	fmt.Fprintln(out, "\nFirmware recipes that differ from pkg/yow/profile:")
 	n := 0
 	for _, f := range yowprofile.Firmwares() {
 		p, _ := yowprofile.Lookup(f.Model)
-		var r struct {
-			recipe
-			Bootloader int `json:"bootloader"`
-			HostLimit  int `json:"hostLimit"`
+		var r struct { // the pin fields of a recipe
+			StockVersion int    `json:"stockVersion"`
+			Version      int    `json:"version"`
+			SourceSize   int    `json:"sourceSize"`
+			SourceSHA256 string `json:"sourceSha256"`
+			OutputSize   int    `json:"outputSize"`
+			OutputSHA256 string `json:"outputSha256"`
+			URL          string `json:"url"`
+			Bootloader   int    `json:"bootloader"`
+			HostLimit    int    `json:"hostLimit"`
 		}
 		if err := json.Unmarshal(cur.files[recipes+p.YOWKey+".json"], &r); err != nil {
 			n++
@@ -410,24 +402,4 @@ func checkPins(out io.Writer, cur tree) {
 		}
 	}
 	none(out, n)
-}
-
-// pinFile is the fixture the pins are tested against: the pin fields of the recipes we follow.
-func pinFile(commit string, cur tree) []byte {
-	data := struct {
-		Origin  string   `json:"origin"`
-		Recipes []recipe `json:"recipes"`
-	}{Origin: "YourOwnWeigh " + commit + ", " + recipes + "<model>.json (MIT): the pin fields only, no patch data"}
-	for _, f := range upstream.Files {
-		var r recipe
-		if strings.HasPrefix(f, recipes) && json.Unmarshal(cur.files[f], &r) == nil {
-			data.Recipes = append(data.Recipes, r)
-		}
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", " ")
-	_ = enc.Encode(data) // strings and numbers into memory
-	return b.Bytes()
 }
