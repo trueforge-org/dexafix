@@ -1,7 +1,9 @@
 # Alternatives to the YOW Bridge: a proposal
 
-Status: **proposal**, investigated on 2026-12-22. Of it, only the
-[server-side Go patcher](#server-side-go-patcher) is built. It adds to the
+Status: investigated on 2026-12-22. The [server-side Go patcher](#server-side-go-patcher) is built.
+Decided on 2026-12-24: **both** a Go bridge program (Option B) and the browser bridge (Option C3) are
+made, the program first, because it is the better place to build the shared core. See the
+[plan](26-dexafix-bridge-plan.md). It adds to the
 [YOW design](12-yow-design.md), sections 7 and 24.
 
 YOW means [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh), read at commit `d5dcefd`.
@@ -13,13 +15,11 @@ No scale or Bluetooth hardware was available, and nothing from YOW was run.
 
 1. **Build the Go patcher first.** It is small, needs no hardware and changes nothing on the bridge.
    It cannot silently produce a wrong image: every result must match YOW's pinned SHA-256.
-2. **Then try the browser**, starting with a read-only probe page on a real scale.
-3. **If that works, build the browser bridge for Bluetooth LE scales with the protocol in Go on the
-   server.** The page only moves bytes between the scale and our server.
-4. **Keep YOW's Python bridge** as the supported path until the new one has flashed real scales, and
-   for what the browser cannot do.
-5. **Do not build a separate Go command-line bridge** unless the browser experiment fails. The same
-   Go core would make it possible later.
+2. **Then build a Go bridge program** with a small window, with the message framing, the scale
+   session and the firmware transfer in a core that has the transport behind an interface.
+3. **Then the browser bridge**, with that core on the server and the page only moving bytes. Start
+   with a read-only probe page on a real scale.
+4. **Keep YOW's Python bridge** working until ours have flashed real scales.
 
 ## What the bridge does today
 
@@ -330,8 +330,9 @@ Each step has a go or no-go check. The cheapest experiments come first.
 | 6 | Flash from the browser, one model at a time, on a spare scale with a recovery route | yes | repeated successful flashes; off by default until then |
 | 7 | Classic over Web Serial, if phase 3 allowed it | yes | same as phase 6 |
 
-If phase 2 or 3 fails, stop at phase 1 and keep Option A. Build Option B only if users cannot manage
-Python and the browser is not possible.
+These are the phases of the browser bridge. The Go bridge program comes first, with its own
+[plan](26-dexafix-bridge-plan.md), and gives phase 4 its core. If phase 2 or 3 fails, the browser
+bridge stops there.
 
 ## What only real hardware can show
 

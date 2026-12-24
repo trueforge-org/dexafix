@@ -3558,6 +3558,67 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "dexafix-bridge-plan",
+          "title": "Plan: a DexaFix bridge, our own desktop program",
+          "toc": [
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "design",
+              "title": "Design",
+              "level": 2
+            },
+            {
+              "id": "contract",
+              "title": "Contract",
+              "level": 3
+            },
+            {
+              "id": "server",
+              "title": "Server",
+              "level": 3
+            },
+            {
+              "id": "go-core-root-module-no-cgo-100--covered",
+              "title": "Go core (root module, no cgo, 100 % covered)",
+              "level": 3
+            },
+            {
+              "id": "the-program-bridge-its-own-go-module",
+              "title": "The program (bridge/, its own Go module)",
+              "level": 3
+            },
+            {
+              "id": "release",
+              "title": "Release",
+              "level": 3
+            },
+            {
+              "id": "parity-testing",
+              "title": "Parity testing",
+              "level": 2
+            },
+            {
+              "id": "phases-each-a-pr-from-featdexafix-bridge",
+              "title": "Phases (each a PR, from feat/dexafix-bridge)",
+              "level": 2
+            },
+            {
+              "id": "documentation",
+              "title": "Documentation",
+              "level": 2
+            },
+            {
+              "id": "verification",
+              "title": "Verification",
+              "level": 2
+            }
+          ]
         }
       ]
     }
