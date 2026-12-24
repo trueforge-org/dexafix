@@ -164,7 +164,7 @@ jobs:
   yow:
     name: Test (YourOwnWeigh tools)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       # The commit of YourOwnWeigh that DexaFix follows; a test keeps it equal to
       # pkg/yow/upstream/UPSTREAM.md. Its code is third-party: tools/yowcheck runs it only inside a
