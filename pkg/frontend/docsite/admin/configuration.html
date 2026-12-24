@@ -89,7 +89,7 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>--worker-secret-file</code></td>
 <td><code>DEXAFIX_WORKER_SECRET_FILE</code></td>
 <td>empty</td>
-<td><code>serve api</code> when the internal listener is on, and <code>serve worker</code>. Secret of one provider's <a href="/docs/admin/workers">workers</a>; must differ from the service secret. On <code>serve api</code> it is <code>PROVIDERS=FILE</code>, repeated once for each provider (variable <code>DEXAFIX_WORKER_SECRET_FILES</code>, entries separated by <code>;</code>), and a secret opens that provider's jobs only.</td>
+<td><code>serve api</code> when the internal listener is on, and <code>serve worker</code>. Secret of one provider's <a href="/docs/admin/workers">workers</a>; must differ from the service secret. A provider is, for example, <code>withings</code> or <code>yow-patch</code>. On <code>serve api</code> it is <code>PROVIDERS=FILE</code>, repeated once for each provider (variable <code>DEXAFIX_WORKER_SECRET_FILES</code>, entries separated by <code>;</code>), and a secret opens that provider's jobs only.</td>
 </tr>
 <tr>
 <td><code>--internal-listen</code></td>

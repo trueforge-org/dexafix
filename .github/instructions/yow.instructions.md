@@ -21,10 +21,12 @@ These rules add to [`AGENTS.md`](../../AGENTS.md). The design is [`12-yow-design
 ## Layout and boundaries
 
 - `pkg/yow/` is what is YOW's (bridge, firmware profiles, backup reader, copied files). `pkg/withings/` is the Withings scale protocol and what serves it. Runtime names keep "yow": the source, `serve yow`, `yow_*` tables, routes, settings.
-- **Each subpackage follows the rules of its process layer**: `gateway` and `api` like the frontend (no backend, store, database library or worker), `backend` like the backend, `capture` and `bridge/firmware` like workers, `store` like the store; `model`, `proto`, `profile`, `upstream`, `bridge/proto` and `bridge/record` are pure.
+- **Each subpackage follows the rules of its process layer**: `gateway` and `api` like the frontend (no backend, store, database library or worker), `backend` like the backend, `capture`, `bridge/firmware` and `patchworker` like workers, `store` like the store; `model`, `proto`, `profile`, `upstream`, `bridge/proto`, `bridge/record`, `recipe` and `patch` are pure.
 - `pkg/yow` never imports `pkg/withings` (only the bridge simulator uses the scale simulator); `pkg/withings` takes only `yow/bridge/record` from the bridge. `coder/websocket` stays in `pkg/yow/bridge/` and the bridge simulator. `pkg/gateway` imports neither tree.
-- **Mount files** are the only places outside the trees (besides `tools/yowsim` and `tools/yowsync`) that import them: `cmd/serve_yow.go`, `cmd/yow_mount.go`, `pkg/app/yow_mount.go`, `pkg/backend/main/yow_*.go` and `internal_yow.go`, `pkg/workers/builtin/yow_mount.go`. `pkg/frontend`, `pkg/backend/body` and `pkg/store` import neither tree.
+- **Mount files** are the only places outside the trees (besides `tools/yowsim`, `tools/yowsync` and `tools/yowfirmware`) that import them: `cmd/serve_yow.go`, `cmd/yow_mount.go`, `pkg/app/yow_mount.go`, `pkg/backend/main/yow_*.go` and `internal_yow.go`, `pkg/workers/builtin/yow_mount.go`. `pkg/frontend`, `pkg/backend/body` and `pkg/store` import neither tree.
 - What any device could use (households, shared devices, profiles, moving readings, the relay, pages, the gateway skeleton) is ordinary DexaFix code outside the trees, named for what it does.
+- **Only the `yow-patch` worker and `tools/yowfirmware` parse a firmware image** (`pkg/yow/patch`); the backend and frontend never depend on it and use `pkg/yow/recipe` for the expected size and SHA-256. An image is untrusted: check every offset before slicing.
+- Own recipes are `pkg/yow/recipe/custom/<id>.json`, changed only by pull request, sealed with `yowfirmware seal`; they write inside the application only and are never sent by the set-up flow.
 - `pkg/yow/boundary_test.go` holds these rules. Change the design and the test together, never the test alone.
 
 ## Attribution and following YOW
@@ -38,7 +40,7 @@ These rules add to [`AGENTS.md`](../../AGENTS.md). The design is [`12-yow-design
 - The gateway has no database and no encryption key and decides nothing; the api checks everything again. It reaches `/internal/v1/yow` only, with `yow_secret` and the mutual TLS role `yow`; in Compose it is on `yow-public` and `yowlink` only.
 - A device secret, bridge credential, invitation or Wi-Fi password is sealed or stored as a hash, never logged, and reaches the web or the browser only in the flows of the design (section 15). A worker sees a secret only inside one job's lease.
 - What a bridge or a scale sends is untrusted: keep the size limits, the allow-list of relayed event fields and the isolation per bridge.
-- The backend makes no outgoing connection: copying from Withings and downloading firmware are worker jobs with a fixed host allow-list.
+- The backend makes no outgoing connection: copying from Withings and downloading firmware are worker jobs with a fixed host allow-list. Patching and checking are jobs of `yow-patch`, which needs no way out.
 - List any deviation from YOW's observable behaviour in section 22 of the design.
 
 ## Tests

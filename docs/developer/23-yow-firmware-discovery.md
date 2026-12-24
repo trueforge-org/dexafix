@@ -6,9 +6,9 @@ described in [How YOW patches firmware](22-yow-firmware-patching.md) — and how
 added. It exists for a DexaFix maintainer who needs to understand the images the firmware store
 holds and why the firmware-sync tooling (`tools/yowsync`) is built the way it is, and as a hands-on
 guide for a maintainer who wants to reproduce that reverse engineering and build a patch for a model.
-The shipping server does not patch images at runtime (design
-[section 24.1](12-yow-design.md#241-decisions)); the work in sections 1 to 10 is done by a maintainer,
-out of band, against a physical unit.
+The server only applies finished recipes to stored images (design
+[section 24.7](12-yow-design.md#247-firmware-store)); the work in sections 1 to 10 is done by a
+maintainer, out of band, against a physical unit.
 
 ## How to read this page
 
@@ -722,8 +722,8 @@ metadata. These steps touch no scale and no firmware bytes.
   the stock CDN URL, each carrying a `// yow:mirror …#outputSha256` comment back to the YOW recipe it
   mirrors.
 - `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/` — YOW's recipes, copied byte for
-  byte, patch data (the replacement bytes) included. The server does not apply them yet;
-  [`pkg/yow/patch`](../../pkg/yow/patch) does, in a developer tool. A test compares the pins
+  byte, patch data (the replacement bytes) included. [`pkg/yow/patch`](../../pkg/yow/patch) applies
+  them, in the `yow-patch` worker and in `tools/yowfirmware`. A test compares the pins
   with them, so a drift from upstream fails CI rather than shipping silently. See
   [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
 - `pkg/withings/model` — the hand-written model traits (container family, transport, host limit)

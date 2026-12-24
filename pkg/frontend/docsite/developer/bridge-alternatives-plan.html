@@ -1,5 +1,6 @@
 <h1 id="alternatives-to-the-yow-bridge-a-proposal">Alternatives to the YOW Bridge: a proposal</h1>
-<p>Status: <strong>proposal</strong>, investigated on 2026-12-22. Nothing here is built. It adds to the
+<p>Status: <strong>proposal</strong>, investigated on 2026-12-22. Of it, only the
+<a href="#server-side-go-patcher">server-side Go patcher</a> is built. It adds to the
 <a href="/docs/developer/yow-design">YOW design</a>, sections 7 and 24.</p>
 <p>YOW means <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a>, read at commit <code>d5dcefd</code>.
 Marks used below: <strong>code</strong> (read in the code or docs of YOW or DexaFix), <strong>web</strong> (read in a source
@@ -329,6 +330,9 @@ WBS13 service listing are known trouble in Python and may be in Chrome (<strong>
 <p><strong>Size:</strong> about 1,500 to 2,000 lines of Go plus tests, 300 to 450 lines of JavaScript, and small
 changes to the panel. The secret handling, broker rules and audit can mostly be reused.</p>
 <h2 id="server-side-go-patcher">Server-side Go patcher</h2>
+<p><strong>Built since</strong>, but run in a worker of its own (<code>yow-patch</code>) instead of the api, with room for own
+recipes: see <a href="/docs/developer/yow-design#247-firmware-store">design section 24.7</a> and the
+<a href="/docs/developer/yow-server-patching-plan">plan</a>. What follows is the proposal as it was.</p>
 <p>This is useful with every option, including A. See <a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a>
 for the recipe format, the container checks and the maintainer-build pipeline in full, and
 <a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a> for how YOW located what to patch and

@@ -7,7 +7,7 @@
 | `serve`                   | Run everything in one process: pages, API, database and keys.               |
 | `serve web`               | Run the frontend of a [split deployment](06-split-deployment.md): pages, static files and the public HTTP, HTTPS and HTTP/3 listeners. No database. |
 | `serve api`               | Run the backend of a split deployment: database, keys, public API, internal API and maintenance. |
-| `serve worker`            | Run a [worker](07-workers.md): it talks to Withings, Strength Level, the sign-in providers and the mail server for the api process. No database. |
+| `serve worker`            | Run a [worker](07-workers.md): it talks to Withings, Strength Level, the sign-in providers and the mail server for the api process, and patches YOW firmware. No database. |
 | `serve yow`               | Run the YOW gateway: it listens for YOW scales (`--yow-listen`, `--yow-tls-listen`) and passes their requests to the api process with the yow secret. No database, no keys. See [Split deployment](06-split-deployment.md#the-yow-gateway). |
 | `serve body`              | Run the [body service](08-body-service.md): scale readings, DEXA scans and estimates, in a database of its own. |
 | `healthcheck URL`         | Make one GET request and exit 0 if the answer is 2xx, 1 otherwise. For the container health check: the image has no shell and no curl. See [Status and health checks](06-split-deployment.md#status-and-health-checks). |

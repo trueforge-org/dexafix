@@ -10,6 +10,7 @@ browser ──&gt; serve web ──service secret──&gt; api /internal/v1/...
                                                                                   │   households, relay, jobs)
 worker (yow-capture, yow-firmware) ──worker secret──&gt; api /internal/v1/worker     └─&gt; body service
       └─&gt; Withings
+worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (calls nobody else)
 </code></pre>
 <div class="scroll"><table>
 <thead>
@@ -164,8 +165,20 @@ worker (yow-capture, yow-firmware) ──worker secret──&gt; api /internal/v
 </tr>
 </tbody>
 </table></div>
-<p>A <code>known</code> job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. <code>known-all</code> queues one job for every image that is not stored. The api computes size and hash again before storing. The server patches nothing.</p>
+<p>A <code>known</code> job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. <code>known-all</code> queues one job for every image that is not stored. The api computes size and hash again before storing.</p>
 <p>With the store on, <code>firmware.generate</code> from a panel is handled by the broker (<code>transfer.go</code>). If the patched image is stored, the server sends it to the bridge with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code> and answers the panel itself. If not, the bridge makes it, and the server reads it back with <code>artifact.read</code> and keeps it only if its size and hash are the pinned ones. The server's own commands have ids that start with <code>srv-</code>, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model.</p>
+<h3 id="yow-patch-internals">Patching and checking</h3>
+<pre><code class="language-text">admin button, a stored stock image, or a set-up
+  └─&gt; job yow.patch (names and hashes only)
+        └─&gt; lease: the image bytes ──&gt; worker yow-patch (pkg/yow/patchworker, pkg/yow/patch)
+              └─&gt; result: the built image, or a report ──&gt; api
+                    └─&gt; size and SHA-256 equal to the recipe's? ──&gt; yow_firmware
+</code></pre>
+<p>The api never parses an image: it imports <code>pkg/yow/recipe</code> for the expected size and hash, and a test
+forbids <code>pkg/yow/patch</code> in it. The worker gets no HTTP client. One job of a kind runs at a time, with 3
+attempts and 2 minutes each; an error of the patcher or checker is permanent. A queued job waits 10
+minutes for a single patch or check, and an hour for <strong>Patch all</strong> and automatic builds. The rules are in
+<a href="/docs/developer/yow-design#247-firmware-store">design section 24.7</a>.</p>
 <h2 id="yow-relay">The relay across replicas</h2>
 <p>A bridge socket and a browser's panel socket may be on different api processes.</p>
 <pre><code class="language-text">panel ──&gt; api A                                   api B &lt;── bridge

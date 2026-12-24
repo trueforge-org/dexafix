@@ -455,6 +455,8 @@ Administrators only, with a second-factor code when the account has two-step ver
 | `POST /admin/firmware/settings` | `store`, `days` |
 | `POST /admin/firmware/fetch` | `current`, `mode`, `model`, `url`, `scale` or `mac`, `secret`, `model_code`, `version`, `manufacturer` |
 | `POST /admin/firmware/{sha256}/delete` | `current` |
+| `POST /admin/firmware/patch` | `current`, `mode` (`one` or `all`), `model`, `recipe` |
+| `POST /admin/firmware/{sha256}/verify` | none |
 
 The settings and what they mean are in [the admin guide](../admin/12-yow-scales.md).
 

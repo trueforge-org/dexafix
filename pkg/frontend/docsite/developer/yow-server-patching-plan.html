@@ -3,7 +3,10 @@
 Admin section. It is kept up to date on the branch <code>feat/yow-firmware-patch</code>, so that the work can be
 carried on from the repository alone.</p>
 <h2 id="yow-patching-status">Status</h2>
-<p>Steps 1 to 4 are pushed; the patcher is not wired into the server yet.</p>
+<p><strong>Implemented.</strong> The server patches and checks stored firmware. The rest of this page is the plan as it
+was agreed; <a href="#yow-patching-differences">the differences</a> are listed below. How it works is in
+<a href="/docs/developer/yow-design#247-firmware-store">design section 24.7</a>, how to use it in the
+<a href="/docs/admin/yow-scales#yow-firmware-patch">admin guide</a>.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -15,47 +18,59 @@ carried on from the repository alone.</p>
 <tbody>
 <tr>
 <td>1</td>
-<td>reuse page for today's state</td>
-<td>pushed, tested</td>
+<td>reuse page</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>2</td>
 <td>recipes and sync tool</td>
-<td>pushed, tested</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>3</td>
 <td><code>recipe</code> and <code>patch</code> packages, <code>tools/yowfirmware</code></td>
-<td>pushed</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>4</td>
 <td>real-image test and CI comparison</td>
-<td>pushed</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>5</td>
 <td><code>yow-patch</code> worker, secrets, Compose</td>
-<td>planned</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>6</td>
 <td>store and backend</td>
-<td>planned</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>7</td>
 <td>API client and pages</td>
-<td>planned</td>
+<td>implemented</td>
 </tr>
 <tr>
 <td>8</td>
 <td>remaining docs, code and security review</td>
-<td>planned</td>
+<td>docs written; the final test run and the reviews are open</td>
 </tr>
 </tbody>
 </table></div>
-<p>A step is <em>pushed</em> when its commits are on the branch and <em>tested</em> when its background checks passed.</p>
+<p>Nothing here was tried on a real scale.</p>
+<h3 id="yow-patching-differences">Where the result differs from the plan</h3>
+<ul>
+<li>A check that fails is a failed job that names the check, not a successful job with a refused result.</li>
+<li>The page takes each image's latest check from the job history (the latest 200 patch jobs); nothing
+is stored with the image.</li>
+<li>Patching a stock image when it arrives has no cap of its own. A set-up asks at most once an hour and
+4 times a day per model.</li>
+<li>A damaged stored stock image makes the job fail and is not deleted by itself.</li>
+<li><strong>Verify</strong> asks for the second-factor step-up and not the password.</li>
+<li>The binary embeds YOW's recipes, so it now holds their replacement bytes
+(<a href="/docs/developer/yow-reuse#yow-reuse-licence">licence</a>).</li>
+</ul>
 <h2 id="yow-patching-request">The request</h2>
 <p>As given by the maintainer, in their words or closely:</p>
 <ul>

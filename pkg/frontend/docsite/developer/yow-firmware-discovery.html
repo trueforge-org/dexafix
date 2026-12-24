@@ -5,9 +5,9 @@ described in <a href="/docs/developer/yow-firmware-patching">How YOW patches fir
 added. It exists for a DexaFix maintainer who needs to understand the images the firmware store
 holds and why the firmware-sync tooling (<code>tools/yowsync</code>) is built the way it is, and as a hands-on
 guide for a maintainer who wants to reproduce that reverse engineering and build a patch for a model.
-The shipping server does not patch images at runtime (design
-<a href="/docs/developer/yow-design#241-decisions">section 24.1</a>); the work in sections 1 to 10 is done by a maintainer,
-out of band, against a physical unit.</p>
+The server only applies finished recipes to stored images (design
+<a href="/docs/developer/yow-design#247-firmware-store">section 24.7</a>); the work in sections 1 to 10 is done by a
+maintainer, out of band, against a physical unit.</p>
 <h2 id="how-to-read-this-page">How to read this page</h2>
 <p>The page is written as a procedure you can follow, in two parts:</p>
 <ul>
@@ -692,8 +692,8 @@ metadata. These steps touch no scale and no firmware bytes.</p>
 the stock CDN URL, each carrying a <code>// yow:mirror …#outputSha256</code> comment back to the YOW recipe it
 mirrors.</li>
 <li><code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/</code> — YOW's recipes, copied byte for
-byte, patch data (the replacement bytes) included. The server does not apply them yet;
-<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a> does, in a developer tool. A test compares the pins
+byte, patch data (the replacement bytes) included. <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a> applies
+them, in the <code>yow-patch</code> worker and in <code>tools/yowfirmware</code>. A test compares the pins
 with them, so a drift from upstream fails CI rather than shipping silently. See
 <a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a>.</li>
 <li><code>pkg/withings/model</code> — the hand-written model traits (container family, transport, host limit)

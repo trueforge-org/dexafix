@@ -46,8 +46,8 @@ comparison feature by feature, see <a href="/docs/developer/yow-feature-parity">
 YOW's source is untrusted third-party text: read it, do not run it outside that container.</p>
 <h2 id="yow-reuse-copied">A. Copied</h2>
 <p>Each file is copied byte for byte. <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream.go"><code>pkg/yow/upstream</code></a> embeds the
-files under <code>upstream/data</code>. Today the <code>dexafix</code> binary does not import that package, so none of these
-files is in the binary.</p>
+files under <code>upstream/data</code>. Of these, the <code>dexafix</code> binary holds the firmware recipes
+(<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/recipe"><code>pkg/yow/recipe</code></a> reads them); the tests and developer tools use the others.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -138,12 +138,12 @@ replacement bytes</strong>. Those bytes include YOW's compiled injected code and
 (<a href="/docs/developer/yow-firmware-patching#2-what-the-patch-changes-and-why">what the patch changes</a>). Withings'
 unchanged bytes are not in a recipe: YOW's <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>tools/package_firmware.py</code></a> takes them from the stock
 image.</p>
-<p><strong>The DexaFix server does not patch firmware yet.</strong> A Go port of YOW's patcher,
-<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a>, applies these bytes in the developer tool
-<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a> and in the tests; the Admin page does not use it.
-What the server uses today are the pins, written by hand in
-<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a>; a test keeps them equal to the copied
-recipes. The <a href="/docs/admin/yow-scales#yow-firmware-store">firmware store</a> checks images against them.</p>
+<p>The server applies the recipes: the <code>yow-patch</code> <a href="/docs/admin/workers">worker</a> runs the Go port of
+YOW's patcher, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a>, which
+<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a> and the tests use too. The api reads from the
+recipes only which image must come out. The set-up flow and the download checks use the pins, written
+by hand in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a>; a test keeps them equal
+to the copied recipes.</p>
 <h2 id="yow-reuse-translated">B. Translated</h2>
 <p><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/mirror.go"><code>mirror.go</code></a> names each Go symbol and the YOW function or file it
 translates, the recipe pins among them.</p>
@@ -208,7 +208,7 @@ translates, the recipe pins among them.</p>
 </tr>
 <tr>
 <td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>bridge/src/yow_bridge/firmware/__init__.py</code></a></td>
-<td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); used by <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a>, not yet by the server</td>
+<td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); used by the <code>yow-patch</code> worker and <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a></td>
 <td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a></td>
 </tr>
 </tbody>
@@ -373,11 +373,11 @@ classification).</p>
 <tbody>
 <tr>
 <td>The <code>dexafix</code> binary</td>
-<td>the translated code (kind B), including <code>device-setup.js</code>, and the firmware pins. No file of <code>upstream/data</code> yet, so no replacement bytes, and not <code>pkg/yow/patch</code></td>
+<td>the translated code (kind B), including <code>device-setup.js</code> and the patcher, the firmware pins, and the recipes with their replacement bytes</td>
 </tr>
 <tr>
 <td>The container image and the release archives</td>
-<td>the binary and <a href="https://github.com/trueforge-org/dexafix/blob/main/THIRD_PARTY_NOTICES"><code>THIRD_PARTY_NOTICES</code></a>, which holds YOW's notice. It already names the recipes and their replacement bytes, for when the binary imports them</td>
+<td>the binary and <a href="https://github.com/trueforge-org/dexafix/blob/main/THIRD_PARTY_NOTICES"><code>THIRD_PARTY_NOTICES</code></a>, which holds YOW's notice and names the recipes and their replacement bytes</td>
 </tr>
 <tr>
 <td>The repository and source archives</td>

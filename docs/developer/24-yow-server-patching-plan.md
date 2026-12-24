@@ -6,20 +6,35 @@ carried on from the repository alone.
 
 ## Status {#yow-patching-status}
 
-Steps 1 to 4 are pushed; the patcher is not wired into the server yet.
+**Implemented.** The server patches and checks stored firmware. The rest of this page is the plan as it
+was agreed; [the differences](#yow-patching-differences) are listed below. How it works is in
+[design section 24.7](12-yow-design.md#247-firmware-store), how to use it in the
+[admin guide](../admin/12-yow-scales.md#yow-firmware-patch).
 
 | Step | Contents | State |
 | --- | --- | --- |
-| 1 | reuse page for today's state | pushed, tested |
-| 2 | recipes and sync tool | pushed, tested |
-| 3 | `recipe` and `patch` packages, `tools/yowfirmware` | pushed |
-| 4 | real-image test and CI comparison | pushed |
-| 5 | `yow-patch` worker, secrets, Compose | planned |
-| 6 | store and backend | planned |
-| 7 | API client and pages | planned |
-| 8 | remaining docs, code and security review | planned |
+| 1 | reuse page | implemented |
+| 2 | recipes and sync tool | implemented |
+| 3 | `recipe` and `patch` packages, `tools/yowfirmware` | implemented |
+| 4 | real-image test and CI comparison | implemented |
+| 5 | `yow-patch` worker, secrets, Compose | implemented |
+| 6 | store and backend | implemented |
+| 7 | API client and pages | implemented |
+| 8 | remaining docs, code and security review | docs written; the final test run and the reviews are open |
 
-A step is *pushed* when its commits are on the branch and *tested* when its background checks passed.
+Nothing here was tried on a real scale.
+
+### Where the result differs from the plan {#yow-patching-differences}
+
+- A check that fails is a failed job that names the check, not a successful job with a refused result.
+- The page takes each image's latest check from the job history (the latest 200 patch jobs); nothing
+  is stored with the image.
+- Patching a stock image when it arrives has no cap of its own. A set-up asks at most once an hour and
+  4 times a day per model.
+- A damaged stored stock image makes the job fail and is not deleted by itself.
+- **Verify** asks for the second-factor step-up and not the password.
+- The binary embeds YOW's recipes, so it now holds their replacement bytes
+  ([licence](25-yow-reuse.md#yow-reuse-licence)).
 
 ## The request {#yow-patching-request}
 

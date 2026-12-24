@@ -24,8 +24,8 @@ YOW's source is untrusted third-party text: read it, do not run it outside that 
 ## A. Copied {#yow-reuse-copied}
 
 Each file is copied byte for byte. [`pkg/yow/upstream`](../../pkg/yow/upstream/upstream.go) embeds the
-files under `upstream/data`. Today the `dexafix` binary does not import that package, so none of these
-files is in the binary.
+files under `upstream/data`. Of these, the `dexafix` binary holds the firmware recipes
+([`pkg/yow/recipe`](../../pkg/yow/recipe) reads them); the tests and developer tools use the others.
 
 | YOW file | Copy | Used for |
 | --- | --- | --- |
@@ -56,12 +56,12 @@ replacement bytes**. Those bytes include YOW's compiled injected code and its st
 unchanged bytes are not in a recipe: YOW's [`tools/package_firmware.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py) takes them from the stock
 image.
 
-**The DexaFix server does not patch firmware yet.** A Go port of YOW's patcher,
-[`pkg/yow/patch`](../../pkg/yow/patch), applies these bytes in the developer tool
-[`tools/yowfirmware`](../../tools/yowfirmware/main.go) and in the tests; the Admin page does not use it.
-What the server uses today are the pins, written by hand in
-[`pkg/yow/profile/firmware.go`](../../pkg/yow/profile/firmware.go); a test keeps them equal to the copied
-recipes. The [firmware store](../admin/12-yow-scales.md#yow-firmware-store) checks images against them.
+The server applies the recipes: the `yow-patch` [worker](../admin/07-workers.md) runs the Go port of
+YOW's patcher, [`pkg/yow/patch`](../../pkg/yow/patch), which
+[`tools/yowfirmware`](../../tools/yowfirmware/main.go) and the tests use too. The api reads from the
+recipes only which image must come out. The set-up flow and the download checks use the pins, written
+by hand in [`pkg/yow/profile/firmware.go`](../../pkg/yow/profile/firmware.go); a test keeps them equal
+to the copied recipes.
 
 ## B. Translated {#yow-reuse-translated}
 
@@ -80,7 +80,7 @@ translates, the recipe pins among them.
 | [`server/ts/withings_protocol.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/withings_protocol.ts) | the capture from Withings and the firmware offer | [`pkg/withings/capture`](../../pkg/withings/capture), [`pkg/yow/bridge/firmware`](../../pkg/yow/bridge/firmware) |
 | [`contracts/bridge/v1/commands.json`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/bridge/v1/commands.json) | the parameters of each command | [`pkg/yow/bridge/proto`](../../pkg/yow/bridge/proto) |
 | [`server/static/firmware.js`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/firmware.js) | command handling and timeouts, a scan interrupted to connect, a lost connection during an update: **adapted**, not copied | [`pkg/frontend/static/device-setup.js`](../../pkg/frontend/static/device-setup.js) |
-| [`bridge/src/yow_bridge/firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the image checker and patcher (`inspect*`, `apply`, `STOCK_PROFILES`, `BLOCKED`); used by [`tools/yowfirmware`](../../tools/yowfirmware/main.go), not yet by the server | [`pkg/yow/patch`](../../pkg/yow/patch) |
+| [`bridge/src/yow_bridge/firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the image checker and patcher (`inspect*`, `apply`, `STOCK_PROFILES`, `BLOCKED`); used by the `yow-patch` worker and [`tools/yowfirmware`](../../tools/yowfirmware/main.go) | [`pkg/yow/patch`](../../pkg/yow/patch) |
 
 DexaFix also has a `static/firmware.js`. It is our own, for the Admin Firmware page, and has nothing to
 do with YOW's file of that name.
@@ -139,8 +139,8 @@ YOW is under the MIT licence, Copyright (c) 2026 Tom Anthony and YourOwnWeigh co
 
 | Where | What of YOW is in it |
 | --- | --- |
-| The `dexafix` binary | the translated code (kind B), including `device-setup.js`, and the firmware pins. No file of `upstream/data` yet, so no replacement bytes, and not `pkg/yow/patch` |
-| The container image and the release archives | the binary and [`THIRD_PARTY_NOTICES`](../../THIRD_PARTY_NOTICES), which holds YOW's notice. It already names the recipes and their replacement bytes, for when the binary imports them |
+| The `dexafix` binary | the translated code (kind B), including `device-setup.js` and the patcher, the firmware pins, and the recipes with their replacement bytes |
+| The container image and the release archives | the binary and [`THIRD_PARTY_NOTICES`](../../THIRD_PARTY_NOTICES), which holds YOW's notice and names the recipes and their replacement bytes |
 | The repository and source archives | all of kind A, with the recipes' replacement bytes, and kind B; the notice is also in [`upstream/data/LICENSE`](../../pkg/yow/upstream/data/LICENSE) |
 
 ## Updating {#yow-reuse-updating}

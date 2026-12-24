@@ -100,7 +100,7 @@ workers' door only to a certificate that is not the web process's. See
 <td><code>--providers</code></td>
 <td><code>DEXAFIX_WORKER_PROVIDERS</code></td>
 <td>empty</td>
-<td>Comma-separated: <code>mail</code>, <code>oidc</code>, <code>strengthlevel</code>, <code>withings</code>, <code>yow-capture</code>, <code>yow-firmware</code>. Empty runs all.</td>
+<td>Comma-separated: <code>mail</code>, <code>oidc</code>, <code>strengthlevel</code>, <code>withings</code>, <code>yow-capture</code>, <code>yow-firmware</code>, <code>yow-patch</code>. Empty runs all.</td>
 </tr>
 <tr>
 <td><code>--concurrency</code></td>
@@ -183,6 +183,13 @@ no other host: a reviewed (pinned) version, the newest version Withings offers a
 address an administrator gave. For the lookup the job gets the scale's secret inside its lease
 only. The api process checks what comes back before it stores it. It has its own worker secret,
 like every provider.</p>
+<h2 id="patching-yow-firmware">Patching YOW firmware</h2>
+<p>The <code>yow-patch</code> provider has one kind of job, <code>yow.patch</code>. It builds a patched image from a stored
+stock image, or checks a stored image, for the <a href="/docs/admin/yow-scales#yow-firmware-patch">Firmware page</a>.
+The images travel with the job, so this worker <strong>needs no way out</strong>: it talks to the api process only.
+In the Compose file it is <code>worker-yow-patch</code>, on the <code>workerlink</code> network only, in the <code>yow</code> profile.
+<code>dexafix serve</code> runs it itself. It has its own worker secret, like every provider. The api process
+stores a built image only when its size and SHA-256 are the recipe's.</p>
 <h2 id="settings-on-the-admin-page">Settings on the Admin page</h2>
 <p>Which providers a worker runs is decided when it starts. Everything else is on
 the <strong>Workers</strong> page of the Admin section, is stored in the database and

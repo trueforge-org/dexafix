@@ -723,6 +723,11 @@
               "level": 2
             },
             {
+              "id": "patching-yow-firmware",
+              "title": "Patching YOW firmware",
+              "level": 2
+            },
+            {
               "id": "settings-on-the-admin-page",
               "title": "Settings on the Admin page",
               "level": 2
@@ -1028,6 +1033,11 @@
             {
               "id": "yow-firmware-fetch",
               "title": "Fetching firmware",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-patch",
+              "title": "Patching and checking",
               "level": 3
             },
             {
@@ -2342,6 +2352,11 @@
               "level": 2
             },
             {
+              "id": "yow-patch-internals",
+              "title": "Patching and checking",
+              "level": 3
+            },
+            {
               "id": "yow-relay",
               "title": "The relay across replicas",
               "level": 2
@@ -3158,6 +3173,11 @@
               "id": "yow-firmware-go-port",
               "title": "8. The Go port",
               "level": 2
+            },
+            {
+              "id": "yow-firmware-own-recipes",
+              "title": "Own recipes",
+              "level": 3
             }
           ]
         },
@@ -3275,6 +3295,11 @@
               "id": "yow-patching-status",
               "title": "Status",
               "level": 2
+            },
+            {
+              "id": "yow-patching-differences",
+              "title": "Where the result differs from the plan",
+              "level": 3
             },
             {
               "id": "yow-patching-request",
@@ -3674,7 +3699,11 @@
     "yow-firmware-images": "admin/yow-scales",
     "yow-firmware-internals": "developer/yow-internals",
     "yow-firmware-known": "admin/yow-scales",
+    "yow-firmware-own": "admin/yow-scales",
+    "yow-firmware-own-recipes": "developer/yow-firmware-patching",
+    "yow-firmware-patch": "admin/yow-scales",
     "yow-firmware-store": "admin/yow-scales",
+    "yow-firmware-verify": "admin/yow-scales",
     "yow-fm": "developer/yow-protocol",
     "yow-form": "developer/yow-protocol",
     "yow-from-yow": "admin/yow-scales",
@@ -3696,6 +3725,8 @@
     "yow-move": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
+    "yow-patch-internals": "developer/yow-internals",
+    "yow-patching-differences": "developer/yow-server-patching-plan",
     "yow-patching-request": "developer/yow-server-patching-plan",
     "yow-patching-status": "developer/yow-server-patching-plan",
     "yow-pieces": "developer/yow-internals",

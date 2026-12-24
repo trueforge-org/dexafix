@@ -1,6 +1,7 @@
 # Alternatives to the YOW Bridge: a proposal
 
-Status: **proposal**, investigated on 2026-12-22. Nothing here is built. It adds to the
+Status: **proposal**, investigated on 2026-12-22. Of it, only the
+[server-side Go patcher](#server-side-go-patcher) is built. It adds to the
 [YOW design](12-yow-design.md), sections 7 and 24.
 
 YOW means [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh), read at commit `d5dcefd`.
@@ -212,6 +213,10 @@ system, and keep it in the model profile.
 changes to the panel. The secret handling, broker rules and audit can mostly be reused.
 
 ## Server-side Go patcher
+
+**Built since**, but run in a worker of its own (`yow-patch`) instead of the api, with room for own
+recipes: see [design section 24.7](12-yow-design.md#247-firmware-store) and the
+[plan](24-yow-server-patching-plan.md). What follows is the proposal as it was.
 
 This is useful with every option, including A. See [How YOW patches firmware](22-yow-firmware-patching.md)
 for the recipe format, the container checks and the maintainer-build pipeline in full, and

@@ -2,9 +2,10 @@
 
 This page explains **how [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) turns a
 stock Withings scale firmware image into a patched one** that syncs to a server of the owner's
-choice. The DexaFix server does not patch firmware itself — it stores and hands images to and from the
-bridge (design [section 24.7](12-yow-design.md#247-firmware-store)), and the Python bridge is what
-patches. This page is here so that a DexaFix maintainer who looks after the firmware store, the pins
+choice. The Python bridge patches on the user's computer. The DexaFix server stores and hands images to
+and from the bridge, and can also build YOW's patched image from a stored stock image (design
+[section 24.7](12-yow-design.md#247-firmware-store), [the Go port](#yow-firmware-go-port)). This page is
+here so that a DexaFix maintainer who looks after the firmware store, the pins
 in `pkg/yow/profile/firmware.go` and the YOW sync (`tools/yowsync`) understands what those images
 are and how they came to be.
 
@@ -159,21 +160,30 @@ hashes are pinned there, in each model's `README.md`, in the recipes and in Dexa
 DexaFix copies the seven recipes byte for byte into `pkg/yow/upstream/data/`, with the patch data
 (the literal replacement bytes), and keeps the **pins** (per model, the stock and patched version,
 size, SHA-256 and the stock URL) in `pkg/yow/profile/firmware.go`, with a test that keeps them equal to
-the recipes. The server does not apply the patch data yet ([the Go port](#yow-firmware-go-port) does, in a
-developer tool). The server does not build or patch images: the firmware
-store transfers a patched image to and from the bridge and checks it against the pinned hash
-([design section 24.7](12-yow-design.md#247-firmware-store)); the bridge is what patches. Server-side
-patching is [planned](24-yow-server-patching-plan.md). What else DexaFix uses of YOW is in
+the recipes. The server applies the patch data with [the Go port](#yow-firmware-go-port). It compiles
+no firmware. Whatever built a patched image, the store takes it under YOW's release only when it has the
+pinned size and hash ([design section 24.7](12-yow-design.md#247-firmware-store)). What else DexaFix uses of YOW is in
 [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
 
 ## 8. The Go port {#yow-firmware-go-port}
 
 DexaFix has a Go translation of YOW's `apply` and `inspect` in
 [`pkg/yow/patch`](../../pkg/yow/patch), with the recipes loaded by
-[`pkg/yow/recipe`](../../pkg/yow/recipe). The developer tool
-[`tools/yowfirmware`](../../tools/yowfirmware/main.go) inspects and patches image files with it. It is
-**not yet wired into the Admin page**: the server patches nothing
-([plan](24-yow-server-patching-plan.md)).
+[`pkg/yow/recipe`](../../pkg/yow/recipe). The `yow-patch` worker
+([`pkg/yow/patchworker`](../../pkg/yow/patchworker)) runs it for the
+[Firmware page](../admin/12-yow-scales.md#yow-firmware-patch) and for automatic patching, and the
+developer tool [`tools/yowfirmware`](../../tools/yowfirmware/main.go) inspects and patches image files
+with it. The worker is the only server process that parses a firmware image; a test keeps the api and
+the web from importing the package.
+
+### Own recipes {#yow-firmware-own-recipes}
+
+Besides YOW's recipes there can be DexaFix recipes, one JSON file each in
+[`pkg/yow/recipe/custom`](../../pkg/yow/recipe/custom/README.md), embedded in the binary and changed
+only by pull request. **None ships.** A recipe writes bytes of the application section on top of the
+stock image or of YOW's release, never over a version word or a checksum, and keeps the size and the
+version. The checksums are recomputed, and the result must have the recipe's size and SHA-256 and
+inspect as `custom`. `yowfirmware seal` fills a new recipe's hashes.
 
 It differs from YOW's code on purpose in three ways: a recipe's hexadecimal with whitespace is
 refused, negative offsets are rejected (no real recipe has either), and the report has no `releaseId`.

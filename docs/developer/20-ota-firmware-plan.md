@@ -110,9 +110,8 @@ once that flash has happened.
 Section 24.7 of the design doc already has a firmware store (`yow_firmware` table), a worker
 (`pkg/yow/bridge/firmware`, `pkg/yow/profile/firmware.go`) and three ways to obtain an image: the
 pinned stock download, a live lookup against Withings using a real scale's credentials, or a pasted
-URL. All three already produce a byte-identical, hash-checked image with no server-side patching
-(the design doc is explicit: "The server does not patch images itself."). This plan does not change
-that boundary. What it adds is a fourth kind of row the store would need to keep track of and a new
+URL. The server can also build YOW's patched image from a stored stock image (the `yow-patch`
+worker), hash-checked. This plan does not change that. What it adds is a fourth kind of row the store would need to keep track of and a new
 place those images get used from, once we decide to build an OTA-capable patch at all:
 
 - **The OTA-capable patched image is still built by the bridge**, exactly as today's patched images
@@ -231,13 +230,11 @@ onto this path.
 - Nothing changes in `pkg/workers/*` or the worker API: the worker's job is still only to fetch and
   store an image, as today; it has no part in arming or sending an OTA offer, which happens inside a
   normal scale session in the api process.
-- **Not proposed here: having the bridge or a worker build the patch.** Today's patched images are
-  built by YOW's own Python recipes running on the bridge machine (the design doc: "A worker downloads
-  the stock image from Withings... The patched image is read from the bridge... The server does not
-  patch images itself."). An OTA-capable build is just another patched image by that same path; this
-  plan does not ask the server to compile or patch anything itself, consistent with golden rule 2's
-  shape (only workers reach outward; only the bridge, run by the owner's own machine, touches a
-  scale's bytes).
+- **Not proposed here: having the server compile a patch.** It applies finished recipes only (YOW's,
+  and DexaFix's own, of which none ships). An OTA-capable build would be another recipe or another
+  image of the bridge's; this plan does not ask the server to compile anything, consistent with golden
+  rule 2's shape (only workers reach outward; only the bridge, run by the owner's own machine, touches
+  a scale's bytes).
 
 ## 8. Test strategy, and what only real hardware can show
 
