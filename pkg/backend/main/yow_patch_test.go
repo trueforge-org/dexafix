@@ -4,11 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/frontend"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
@@ -633,4 +639,48 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 	if _, on := y.Plan(ctx, actor, "WBS13"); !on {
 		t.Fatal("off")
 	}
+}
+
+// The patch and check buttons of the firmware page, from a browser to the worker, with the frontend
+// over TCP.
+func TestStoredFirmwareIsPatchedAndCheckedFromThePage(t *testing.T) {
+	wbs13, _, set := patchSet(t)
+	r := newAdminRig(t)
+	storeOn(t, r.b, true, "90")
+	startPatchWorker(t, r, set)
+	stock := putStock(t, r, "WBS13", wbs13.Stock)
+	client, err := apiclient.New(r.url, nil, "current-secret-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := frontend.NewFrontend(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.DisableLimits()
+	t.Cleanup(f.Close)
+	if err := f.RefreshConfig(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(f.Handler())
+	t.Cleanup(ts.Close)
+	root := noRedirectClient() // signed in with the rig's session
+	at, err := url.Parse(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, token, _ := strings.Cut(r.cookie, "=")
+	if root.Jar, err = cookiejar.New(nil); err != nil {
+		t.Fatal(err)
+	}
+	root.Jar.SetCookies(at, []*http.Cookie{{Name: name, Value: token, Path: "/"}})
+
+	shows(t, visitor(t, root, ts.URL, "/admin/firmware/patch", url.Values{"mode": {"one"}, "model": {"WBS13"}, "current": {testPassword}}), "The patch was queued.")
+	idle(t, r)
+	shows(t, visitor(t, root, ts.URL, "/admin/firmware/patch", url.Values{"mode": {"all"}, "current": {testPassword}}), "2 patch jobs were queued.")
+	idle(t, r)
+	shows(t, visitor(t, root, ts.URL, "/admin/firmware/"+stock+"/verify", nil), "The check was queued.")
+	idle(t, r)
+	_, page := body(t, root, ts.URL+"/admin/firmware")
+	shows(t, html.UnescapeString(page), "patched by this server", "DexaFix recipe", "DexaFix recipes", "On stock", "Known stock firmware", "image "+stock[:8])
 }
