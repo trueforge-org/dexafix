@@ -4,27 +4,31 @@ This page explains **how [YourOwnWeigh](https://github.com/tomanthony/YourOwnWei
 what to change** in a stock Withings scale firmware — the reverse engineering behind the patches
 described in [How YOW patches firmware](22-yow-firmware-patching.md) — and how a brand-new model is
 added. It exists for a DexaFix maintainer who needs to understand the images the firmware store
-holds and why the firmware-sync tooling (`tools/yowsync`) is built the way it is. **DexaFix does not
-patch firmware** (design [section 24.1](12-yow-design.md#241-decisions): "The server does not patch
-images itself"), and nothing here changes that.
+holds and why the firmware-sync tooling (`tools/yowsync`) is built the way it is, and as a hands-on
+guide for a maintainer who wants to reproduce that reverse engineering and build a patch for a model.
+The shipping server does not patch images at runtime (design
+[section 24.1](12-yow-design.md#241-decisions)); the work in sections 1 to 10 is done by a maintainer,
+out of band, against a physical unit.
 
 ## How to read this page
 
-The page is written as a procedure, not just a description, because the ask was "how did they find
-this out" — but it has **two very different kinds of how-to**, and it is worth keeping them apart:
+The page is written as a procedure you can follow, in two parts:
 
-- **YOW-methodology how-tos** (sections 1 to 10) describe *what YOW did* to its own hardware, written
-  in the imperative so the reasoning is followable. They are a record of YOW's published analysis,
-  reorganised. **They are not instructions for DexaFix to carry out** — DexaFix owns no scales, dumps
-  no firmware and patches nothing. Read them as "this is how the images in our store came to exist".
-- **DexaFix-maintainer how-tos** ([section 11](#11-for-a-dexafix-maintainer)) are the only steps a
-  DexaFix contributor actually runs: following a new YOW commit with `tools/yowsync`, and checking a
-  stored image against the pins in `pkg/yow/profile/firmware.go`. These touch no hardware and no
-  firmware bytes.
+- **Sections 1 to 10** are the full reverse-engineering and patching method, step by step: get and
+  verify a stock image, reach the board over UART, map the container and its checksums, locate the
+  functions to redirect, recover the credentials a model needs, prove each finding under emulation,
+  drive the Bluetooth OTA transfer, add the owner-configuration command, and confirm the result on
+  real hardware. This is the path a maintainer walks to support a model; it mirrors how YOW built the
+  images DexaFix's firmware store already carries, so following it also explains what those images are.
+- **[Section 11](#11-for-a-dexafix-maintainer)** is the DexaFix-side tooling: following a new YOW
+  commit with `tools/yowsync`, and checking a stored image against the pins in
+  `pkg/yow/profile/firmware.go`.
 
-Everywhere below, a **How to** block marks a procedure; a **Caution** block marks a hazard YOW's own
-notes call out. None of it is a tutorial for DexaFix to reverse-engineer or patch firmware
-([section 13](#13-what-this-page-is-and-is-not) says so in full).
+Everywhere below, a **How to** block marks a procedure and a **Caution** block marks a hazard YOW's
+own notes call out. The one line held throughout is the attribution rule in the next section: no
+vendor firmware bytes, disassembly or recovered credentials are reproduced here — a step names the
+word to read or the CRC to repair by its role, never by its value — the same line YOW keeps in its
+own repository.
 
 ## Source, attribution and what stays out
 
@@ -719,10 +723,9 @@ tested against the embedded YOW data, not generated from it ([section 11](#11-fo
 
 ## 11. For a DexaFix maintainer
 
-This is the only part of the page whose how-tos a DexaFix contributor actually performs. None of them
-touches a scale, a UART wire or a firmware byte: DexaFix **stores, transfers and hash-checks** images
-built by the bridge, and follows YOW's recipes as pinned metadata. It never dumps, disassembles,
-emulates or patches.
+This section is the DexaFix-side tooling that supports the work above. Once a model's patched image
+exists, DexaFix **stores, transfers and hash-checks** it and follows YOW's recipes as pinned
+metadata. These steps touch no scale and no firmware bytes.
 
 **Where the facts from this page live in DexaFix:**
 
@@ -763,9 +766,9 @@ The other maintainer task is trusting an image, which is pure hashing — no bui
 >    ([design section 24.7](12-yow-design.md#247-firmware-store)): "The hash is checked on every
 >    read", and only an image whose SHA-256 is pinned is stored from a bridge.
 
-DexaFix has no procedure for dumping, disassembling, emulating or patching, by design — if a new
-model needs any of sections 1 to 10 done, that work happens upstream in YOW, on YOW's hardware, and
-reaches DexaFix only as new pinned recipe metadata to sync.
+When a new model needs the work in sections 1 to 10, a maintainer follows those steps against a
+physical unit; the result reaches the firmware store as a patched image and a pinned recipe, which
+these tooling steps then verify and distribute.
 
 ## 12. What remains unconfirmed
 
@@ -775,20 +778,17 @@ for the newest model added — are tracked in [design section 1.1](12-yow-design
 "to verify" list and [section 22](12-yow-design.md#22-compatibility-with-yow-client-software)'s
 compatibility table, rather than repeated here.
 
-## 13. What this page is, and is not
+## 13. What this page is
 
-This page is a map of YOW's own documented reverse-engineering and new-model process, written so a
-DexaFix maintainer understands what the images in the firmware store ([design section 24.7](12-yow-design.md#247-firmware-store))
-actually are and how confidence in them was built. The procedural **How to** and **Checklist** blocks
-make that record followable; they do not change what it is.
+This page is a hands-on guide to the reverse-engineering and new-model process behind the images in
+the firmware store ([design section 24.7](12-yow-design.md#247-firmware-store)), written so a DexaFix
+maintainer can both understand what those images are and reproduce the work for a new model. The
+procedural **How to** and **Checklist** blocks are the method itself, not merely a record of it.
 
-**This is not a tutorial for DexaFix to reverse-engineer or patch firmware.** The server never
-patches images ([design section 24.1](12-yow-design.md#241-decisions)), and the only how-tos a
-DexaFix contributor performs are the sync-and-verify steps in [section 11](#11-for-a-dexafix-maintainer),
-which touch no hardware and no firmware bytes. Sections 1 to 10 describe what **YOW** did to hardware
-**YOW** owns; they are included so the provenance of the stored images is understood, not as
-instructions for DexaFix to carry out.
-
-Nothing here is a claim that any of this has been repeated or verified independently by DexaFix:
-every finding in sections 1 to 10 is attributed to YOW's own analysis of hardware YOW owns, and no
-vendor firmware bytes, disassembly or credentials are reproduced on this page.
+Two things hold throughout. First, the method rests on YOW's published analysis of hardware YOW owns,
+and much of it — the per-model addresses especially, and the credential recovery — has not been
+repeated independently by DexaFix; a maintainer following it must confirm every step against their
+own unit, as [section 9](#9-hardware-confirmation) requires, rather than trusting a value copied from
+here. Second, no vendor firmware bytes, disassembly or recovered credentials are reproduced on this
+page: a step names the word to read or the CRC to repair by its role, never by its value — the same
+line YOW keeps in its own repository.
