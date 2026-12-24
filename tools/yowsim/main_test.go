@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +19,8 @@ import (
 	"net/http/httptest"
 
 	"github.com/coder/websocket"
+
+	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/wppsim"
 )
 
 // server is a tiny YOW server for one WBS13: enough to log in and take an upload.
@@ -223,5 +229,79 @@ func TestMainExitsWithTheStatusOfRun(t *testing.T) {
 	main()
 	if got != 2 {
 		t.Fatal(got)
+	}
+}
+
+func TestTheSimulatedScaleServesUntilInterrupted(t *testing.T) {
+	old := interrupt
+	defer func() { interrupt = old }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	interrupt = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	t.Setenv("YOWSIM_SECRET", "0123456789abcdef")
+	record := filepath.Join(t.TempDir(), "record.jsonl")
+	out, stdout := io.Pipe()
+	var errs bytes.Buffer
+	done := make(chan int)
+	go func() {
+		code := run([]string{"wpp", "--model", "wbs05", "--record", record}, stdout, &errs)
+		_ = stdout.Close()
+		done <- code
+	}()
+	lines := bufio.NewReader(out)
+	first, err := lines.ReadString('\n')
+	address, ok := strings.CutPrefix(strings.TrimSpace(first), "listening on ")
+	if err != nil || !ok {
+		t.Fatal(first, err, errs.String())
+	}
+	c, err := net.Dial("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := c.Write([]byte{'S', 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	if hello, err := io.ReadAll(c); err != nil || !strings.Contains(string(hello), `"name":"Body+"`) {
+		t.Fatal(string(hello), err)
+	}
+	cancel()
+	rest, _ := io.ReadAll(lines)
+	if code := <-done; code != 0 || !strings.Contains(string(rest), `"model": "WBS05"`) || !strings.Contains(string(rest), `"password": ""`) {
+		t.Fatal(code, string(rest), errs.String())
+	}
+	if data, err := os.ReadFile(record); err != nil || !strings.Contains(string(data), `"event":"scan"`) {
+		t.Fatal(string(data), err)
+	}
+}
+
+func TestSimulatedScaleErrors(t *testing.T) {
+	t.Setenv("YOWSIM_SECRET", "")
+	missing := filepath.Join(t.TempDir(), "none", "file")
+	for name, c := range map[string]struct {
+		code int
+		args []string
+	}{
+		"bad flag":            {2, []string{"--nope"}},
+		"large error command": {2, []string{"--error", "65536"}},
+		"large wrong reply":   {2, []string{"--wrong-reply", "65536"}},
+		"missing secret file": {2, []string{"--secret-file", missing}},
+		"unwritable record":   {2, []string{"--record", missing}},
+		"bad model":           {2, []string{"--model", "WS30"}},
+		"bad address":         {1, []string{"--listen", "nowhere"}},
+	} {
+		if code, _, errs := call(append([]string{"wpp"}, c.args...)...); code != c.code || errs == "" {
+			t.Errorf("%s: %d %q", name, code, errs)
+		}
+	}
+	old := serveScale
+	defer func() { serveScale = old }()
+	serveScale = func(_ *wppsim.Scale, l net.Listener) error {
+		_ = l.Close()
+		return errors.New("accept failed")
+	}
+	if code, _, errs := call("wpp"); code != 1 || !strings.Contains(errs, "accept failed") {
+		t.Fatalf("%d %s", code, errs)
 	}
 }
