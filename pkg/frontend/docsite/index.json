@@ -3690,6 +3690,62 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "device-security-improvements",
+          "title": "Security improvements for scales, bridges and Withings sync",
+          "toc": [
+            {
+              "id": "top-priorities",
+              "title": "Top priorities",
+              "level": 2
+            },
+            {
+              "id": "how-to-read-the-tables",
+              "title": "How to read the tables",
+              "level": 2
+            },
+            {
+              "id": "security-scale-link",
+              "title": "Scale to server",
+              "level": 2
+            },
+            {
+              "id": "security-bridge-programs",
+              "title": "Bridge programs",
+              "level": 2
+            },
+            {
+              "id": "security-bridge-link",
+              "title": "Bridge to server",
+              "level": 2
+            },
+            {
+              "id": "security-withings-sync",
+              "title": "How Withings syncs",
+              "level": 2
+            },
+            {
+              "id": "the-scales-own-protocol",
+              "title": "The scale's own protocol",
+              "level": 3
+            },
+            {
+              "id": "dexafixs-withings-cloud-sync",
+              "title": "DexaFix's Withings cloud sync",
+              "level": 3
+            },
+            {
+              "id": "security-doc-gaps",
+              "title": "Where other pages overstate or lag",
+              "level": 2
+            },
+            {
+              "id": "not-checked",
+              "title": "Not checked",
+              "level": 2
+            }
+          ]
         }
       ]
     }
@@ -3801,6 +3857,11 @@
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",
+    "security-bridge-link": "developer/device-security-improvements",
+    "security-bridge-programs": "developer/device-security-improvements",
+    "security-doc-gaps": "developer/device-security-improvements",
+    "security-scale-link": "developer/device-security-improvements",
+    "security-withings-sync": "developer/device-security-improvements",
     "sleep-page": "user/scans-and-readings",
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",

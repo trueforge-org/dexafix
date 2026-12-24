@@ -1,0 +1,352 @@
+<h1 id="security-improvements-for-scales-bridges-and-withings-sync">Security improvements for scales, bridges and Withings sync</h1>
+<p>This page is for maintainers who plan security work. It lists design limits, known weaknesses and hardening ideas for scales on <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware, the two bridge programs, the server's doors for them, and the Withings sync.</p>
+<p>It comes from reading the code. <strong>Nothing here was tested by attack, and nothing was tried on real hardware.</strong> Statements about what firmware does come from <a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a> and <a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a>, not from our own checks. Vulnerabilities are reported privately. Some findings are tracked that way and are not listed here.</p>
+<h2 id="top-priorities">Top priorities</h2>
+<ol>
+<li>Say in <a href="/docs/admin/limitations-and-security">Limitations and security</a> what a YOW scale cannot protect, and that the scale listeners belong on a LAN (S1, S2, S7).</li>
+<li>Make our bridge ask on the computer itself: which server it pairs with, and before it reveals a secret or flashes an image it does not know (B1, B5).</li>
+<li>Let the plain HTTP listener answer private source addresses only, unless an administrator allows more (S2).</li>
+<li>Sign and notarise the bridge programs (B6).</li>
+<li>Revoke the Withings token on disconnect and ask for no more scope than needed (W4, W5).</li>
+<li>Keep the bridge credential in the system's keychain and end pairings sooner (B4, C2).</li>
+</ol>
+<h2 id="how-to-read-the-tables">How to read the tables</h2>
+<ul>
+<li><strong>Severity</strong> weighs what is gained against what it takes: high, medium or low. It is a judgement, not a score.</li>
+<li><strong>Now</strong> says whether we already mitigate it: full, partly or no.</li>
+<li><strong>Effort</strong> is small (days), medium (a week or two) or large (firmware work or more).</li>
+<li><strong>Whose</strong> is <em>ours</em> (DexaFix can fix it), <em>Withings</em> (inherent in their firmware or protocol) or <em>YOW</em>.</li>
+</ul>
+<h2 id="security-scale-link">Scale to server</h2>
+<p>What already holds: the device secret is sealed in the database, a one-time code is used once, a session is stored hashed and only uploads for its own MAC, failed logins are counted, and the gateway has no database or encryption key and keeps hard size, time and connection limits.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Issue, who and what they gain</th>
+<th>Severity</th>
+<th>Now</th>
+<th>Improvement (effort)</th>
+<th>Whose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1</td>
+<td>Over HTTPS, YOW firmware does not verify the server's certificate. Someone who can redirect the scale's traffic can pose as the server, read readings and the household list, and answer the scale.</td>
+<td>high on a hostile network</td>
+<td>no</td>
+<td>Firmware could pin a key given at set-up (large). Until then, advise a separate network.</td>
+<td>YOW</td>
+</tr>
+<tr>
+<td>S2</td>
+<td>WS-30 and WS-50 use plain HTTP, and any scale can be set to it. Anyone on the path reads names, heights, ages, weights, readings and session ids. YOW's patch adds this; stock sync uses HTTPS.</td>
+<td>high over the internet, medium on a LAN</td>
+<td>partly: own listener, documented</td>
+<td>Accept only private source addresses on the plain listener by default (small). Behind a proxy this needs trusted proxies.</td>
+<td>YOW for the protocol, ours for the guard</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>The login is a hash of MAC, secret and one-time code, with a 16 hex digit secret that never changes, and MD5 on WS-30 and WS-50. A captured login can be guessed at offline. The protocol gives the scale no proof of the server.</td>
+<td>low to medium</td>
+<td>no</td>
+<td>None without new firmware.</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>S4</td>
+<td>Whoever once held the secret, such as a former owner, can still log in as the scale, get its household list and upload readings.</td>
+<td>medium</td>
+<td>partly: consent text, remove the scale</td>
+<td>Say on removal that the secret stays valid if the scale is added again (small).</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>S5</td>
+<td>A session id is a bearer token for one hour. Someone who saw it can upload false readings for that scale. Binding to the client address is off by default.</td>
+<td>medium</td>
+<td>partly: per MAC, readings can be rejected</td>
+<td>Suggest <code>yow_bind_address</code> on fixed networks; consider a shorter life (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>S6</td>
+<td>The pool holds 1024 one-time codes. Someone who reaches the listener from very many addresses can push out codes so that scales cannot log in.</td>
+<td>medium (availability)</td>
+<td>partly: 32 per address, busiest dropped first</td>
+<td>Keep the listener off the internet; add a source allow-list or a wider IPv6 limit (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>S7</td>
+<td>A MAC is broadcast. Ten failures lock a (MAC, address) pair and 100 lock the scale for 5 minutes, so someone with several addresses can keep a scale locked.</td>
+<td>medium (availability)</td>
+<td>partly: noisy addresses stop counting</td>
+<td>Notify the owner; do not lock the address that last logged in (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>S8</td>
+<td>A forged enrolment record can reserve somebody's MAC, so the real owner cannot add the scale until an administrator removes it.</td>
+<td>low to medium</td>
+<td>partly: limits, admin removal</td>
+<td>Make a claim provisional until the scale logs in with that secret (medium).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>S9</td>
+<td>A pasted record or a typed secret (firmware lookup) passes through the browser and the web process.</td>
+<td>low</td>
+<td>partly: admin only, sealed in the job</td>
+<td>Require mutual TLS when web and api are on different hosts, and say so on these pages (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>S10</td>
+<td>The daily limit of 200 weigh-in groups is counted in memory, per api instance. A restart or more instances raise it.</td>
+<td>low</td>
+<td>partly</td>
+<td>Count it in the database or Valkey (small).</td>
+<td>ours</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="security-bridge-programs">Bridge programs</h2>
+<p>Both bridges follow YOW's contract: the server drives, the bridge does. Ours follows no redirect, accepts only HTTPS or loopback, stores the pairing readable by its owner only and refuses to quit during a flash.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Issue, who and what they gain</th>
+<th>Severity</th>
+<th>Now</th>
+<th>Improvement (effort)</th>
+<th>Whose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>The paired server controls the scale: it can read the secret, change the scale's server and send firmware. A hostile server, or someone who gets a user to paste their invitation, gets the same. The bridge connects without asking about the host.</td>
+<td>high</td>
+<td>partly: HTTPS only, step-up on an honest server</td>
+<td>Confirm the host before pairing. Ask in the window before revealing a secret or flashing an unknown image (small to medium).</td>
+<td>ours; the same design is YOW's</td>
+</tr>
+<tr>
+<td>B2</td>
+<td>The bridge cannot authenticate a scale. A nearby device that looks like one could be picked, and receive the Wi-Fi password.</td>
+<td>medium (needs proximity)</td>
+<td>partly: the user picks, identity checks</td>
+<td>Show the MAC and have the user compare it with the label (small).</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>Bluetooth pairing asks for no code, and the bridge adds no encryption of its own. Someone in range during set-up may read or alter what passes, including the Wi-Fi password. Which pairing mode each scale uses, and what it answers outside setup mode, was not checked.</td>
+<td>medium</td>
+<td>no</td>
+<td>Advise setting up away from strangers and finishing set-up promptly (small).</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>B4</td>
+<td>The credential is a plain file (<code>pairing.json</code>; on Windows the profile's permissions protect it). Other software of that user can act as the bridge for the rest of its 7 days. YOW's Python bridge also keeps a file.</td>
+<td>medium</td>
+<td>partly: owner-only file, revocable, one live run</td>
+<td>Use Keychain, DPAPI or the Secret Service (medium).</td>
+<td>ours; YOW's for theirs</td>
+</tr>
+<tr>
+<td>B5</td>
+<td>Firmware carries no signature: the bootloader checks layout and checksums only. Whoever can send an image by Bluetooth, or controls the server, can install changed firmware, or brick a scale.</td>
+<td>high</td>
+<td>partly: pinned hashes, checks on upload, <code>FLASH UNKNOWN</code> for administrators</td>
+<td>Let the bridge know the pinned images itself and ask locally for any other (small).</td>
+<td>Withings; our check is ours</td>
+</tr>
+<tr>
+<td>B6</td>
+<td>The planned binaries are unsigned (ad-hoc on macOS). A user can be given a fake one, which gets everything a bridge gets. The release plan signs only the checksum file.</td>
+<td>medium</td>
+<td>partly: cosign-signed checksums</td>
+<td>Developer ID and Authenticode signing; document how to verify (medium, and has costs).</td>
+<td>ours</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="security-bridge-link">Bridge to server</h2>
+<p>What already holds: invitations are single use, last 10 minutes, are stored hashed and need step-up to make; credentials are stored hashed, revocable and tied to one kind of door; a bridge's events pass an allow-list and reach only its own user's pages.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Issue, who and what they gain</th>
+<th>Severity</th>
+<th>Now</th>
+<th>Improvement (effort)</th>
+<th>Whose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C1</td>
+<td>The invitation is copied by hand. Whoever uses it first is the user's bridge: it receives the commands, with the Wi-Fi password, and can answer them falsely.</td>
+<td>medium</td>
+<td>partly: short life, co-owners are told</td>
+<td>Show the new bridge's system and address and confirm it before the first command (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>C2</td>
+<td>A credential is a bearer token for 7 days, on the gateway door (YOW) or the public listener (ours).</td>
+<td>medium</td>
+<td>partly: TLS, revoke, ends on loss of rights</td>
+<td>Shorter life, end it after set-up or idleness, or bind it to a key held by the bridge (medium).</td>
+<td>ours; YOW's contract sets the form</td>
+</tr>
+<tr>
+<td>C3</td>
+<td>The DexaFix bridge's two routes are on the public listener and take no session. Anyone can spend server effort on them. Guessing a 256-bit token is not practical.</td>
+<td>low</td>
+<td>mostly: rates, failure counts, 4 KB body, socket caps</td>
+<td>A setting that turns this door off by itself (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>A hostile bridge can send false events and a false enrolment record, within what its own user may do.</td>
+<td>low</td>
+<td>partly: allow-list, limits, record checks</td>
+<td>As S8.</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>C5</td>
+<td>The Wi-Fi password passes browser, web, api and, between instances, a relay table.</td>
+<td>low</td>
+<td>partly: sealed there, deleted on delivery or after 30 s</td>
+<td>Mutual TLS across hosts (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>C6</td>
+<td>Firmware fetched from a pasted address, or with no published hash, is checked by HTTPS alone.</td>
+<td>low to medium</td>
+<td>partly: admin only, shown as not verified, never sent by set-up</td>
+<td>Let the administrator give the expected SHA-256 (small).</td>
+<td>ours</td>
+</tr>
+</tbody>
+</table></div>
+<p>The limits on what an owner who is not an administrator may send protect against mistakes only. An owner with their own computer can do anything to their own scale.</p>
+<h2 id="security-withings-sync">How Withings syncs</h2>
+<h3 id="the-scales-own-protocol">The scale's own protocol</h3>
+<p>The login and its weaknesses are S3 and S4. In addition:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Issue, who and what they gain</th>
+<th>Severity</th>
+<th>Now</th>
+<th>Improvement (effort)</th>
+<th>Whose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W1</td>
+<td>On stock firmware the sync server can offer an image for the scale to install. Its integrity rests on TLS and a SHA-1 the server sends, not on a signature.</td>
+<td>low likelihood, high impact</td>
+<td>full on YOW firmware, which drops the offer; no on stock</td>
+<td>None on our side.</td>
+<td>Withings</td>
+</tr>
+<tr>
+<td>W2</td>
+<td>A scale holds its people's names, ages, heights and weights. A second-hand or captured scale brings the previous list along. Whether a factory reset clears it was not checked.</td>
+<td>medium (privacy)</td>
+<td>partly: owners see only how many places are taken</td>
+<td>Offer to delete the captured people, and say what a capture copies (small).</td>
+<td>Withings; the copy is ours</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="dexafixs-withings-cloud-sync">DexaFix's Withings cloud sync</h3>
+<p>What already holds: the client secret and the tokens are sealed at rest; the OAuth state is sealed, single use and tied to the user who started; workers have no database and get credentials for one job; results are checked and can only land with that job's user; <code>yow-capture</code> talks to one host and <code>yow-firmware</code> to two, without redirects.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Issue, who and what they gain</th>
+<th>Severity</th>
+<th>Now</th>
+<th>Improvement (effort)</th>
+<th>Whose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W3</td>
+<td>A compromised worker, or a reader of an unencrypted internal link, gets the application's client secret and the tokens of the jobs it sees.</td>
+<td>medium</td>
+<td>partly: separate secrets, networks</td>
+<td>Mutual TLS across hosts; alert on unusual leases (small to medium).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>W4</td>
+<td>Disconnect deletes the tokens here but asks Withings to revoke nothing. A copy from a backup or a leak may keep working.</td>
+<td>low</td>
+<td>no</td>
+<td>Revoke at Withings, if its API offers that (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>W5</td>
+<td>Everyone is asked for <code>user.metrics</code>, <code>user.info</code> and <code>user.activity</code>. A leaked token reads heart, sleep and activity data too.</td>
+<td>low</td>
+<td>no</td>
+<td>Ask for <code>user.activity</code> only from people who want that data (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>W6</td>
+<td>The connect and import worker has no list of allowed hosts and follows redirects. This matters only if Withings or its name is taken over.</td>
+<td>low</td>
+<td>partly: no private addresses, no downgrade to HTTP</td>
+<td>Allow Withings' hosts only and follow no redirect, as the capture worker does (small).</td>
+<td>ours</td>
+</tr>
+<tr>
+<td>W7</td>
+<td><code>yow-firmware</code> falls back to plain HTTP when the hash is known. An observer learns which image is fetched, but cannot change it unnoticed.</td>
+<td>low</td>
+<td>full for integrity</td>
+<td>Make the fallback a setting (small).</td>
+<td>ours</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="security-doc-gaps">Where other pages overstate or lag</h2>
+<p>The <a href="/docs/developer/yow-design">design page</a> is a plan, and parts of it no longer match the code.</p>
+<ul>
+<li><a href="/docs/admin/limitations-and-security">Limitations and security</a> lacks the points that section 15.3 planned: the scale's unverified TLS, the plain HTTP models, the owner role and the YOW limits. <a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a> says that it has the first.</li>
+<li>Threat 7 (section 15.2) says the device secret is never in the web process or browser. A pasted record and the firmware lookup form are (S9).</li>
+<li>Threat 8 describes an administrator-only bridge with required two-step verification. Household owners pair too, two-step verification is optional, and our bridge uses the public listener.</li>
+<li>Threat 12 says each YOW worker reaches one fixed origin. <code>yow-firmware</code> reaches two hosts, also over plain HTTP (W7).</li>
+<li>Finding S6 (section 17.1) promises a fresh step-up within 5 minutes. The code asks for the password with each risky command; someone without a password is checked at pairing, for one hour.</li>
+<li>Finding S9 says a stolen session id cannot read anything. It can fetch the display replies of that scale.</li>
+<li>Finding S8's daily quota is per instance (S10).</li>
+</ul>
+<h2 id="not-checked">Not checked</h2>
+<ul>
+<li>Real scales, Bluetooth sniffing, pairing modes and setup-mode behaviour.</li>
+<li>The firmware claims on certificate checks, signatures and update offers.</li>
+<li>YOW's Python bridge beyond how it pairs, stores its pairing and returns secrets. YOW's server.</li>
+<li>Withings' cloud: token lifetimes, revocation, PKCE and what a leaked client secret allows.</li>
+<li>The release artefacts themselves; no signature was verified.</li>
+</ul>
