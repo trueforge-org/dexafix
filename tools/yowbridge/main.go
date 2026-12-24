@@ -30,10 +30,13 @@ import (
 
 const userAgent = "DexaFix-bridge/dev"
 
+// exit is replaced by the test of main.
+var exit = os.Exit
+
 func main() {
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stderr, signals))
+	exit(run(os.Args[1:], os.Stdin, os.Stderr, signals))
 }
 
 // run is main without the process: it returns the exit code.
@@ -52,20 +55,17 @@ func run(args []string, stdin io.Reader, stderr io.Writer, signals <-chan os.Sig
 		logger.Print("--scale host:port is required, and there are no arguments")
 		return 2
 	}
-	fail := func(err error) int {
+	var client *bridgeclient.Client
+	pairing, err := pair(*stateDir, *resume, stdin, stderr)
+	if err == nil {
+		client, err = bridgeclient.New(bridgeclient.Options{
+			Agent:   bridgeagent.Config{StateDir: *stateDir, Backend: func(string) scale.Backend { return tcpscale.New(*address) }},
+			Pairing: pairing, UserAgent: userAgent, Logf: logger.Printf,
+		})
+	}
+	if err != nil {
 		logger.Printf("Could not start: %v", err)
 		return 1
-	}
-	pairing, err := pair(*stateDir, *resume, stdin, stderr)
-	if err != nil {
-		return fail(err)
-	}
-	client, err := bridgeclient.New(bridgeclient.Options{
-		Agent:   bridgeagent.Config{StateDir: *stateDir, Backend: func(string) scale.Backend { return tcpscale.New(*address) }},
-		Pairing: pairing, UserAgent: userAgent, Logf: logger.Printf,
-	})
-	if err != nil {
-		return fail(err)
 	}
 	done := make(chan struct{})
 	go func() {
