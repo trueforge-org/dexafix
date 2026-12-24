@@ -1378,6 +1378,8 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 
 **Rule:** any change that makes us deviate from YOW's observable behaviour is listed in this section, with a setting to turn it off when it could keep a scale from working.
 
+**DexaFix's own bridge** is compared with YOW's by `tools/yowcheck` ([how](14-yow-internals.md#yow-check)). The one intended difference is the firmware: ours builds none. The server sends it the image it holds (24.7), so during `firmware.generate` the panel is told of the server's work instead of the bridge's stages, and the image has the server's file name. On the simulated scale the two bridges send the same bytes. This says nothing about real hardware.
+
 ## 23. Simulators in our own tests
 
 YOW has a simulated bridge (`--simulate`, `YOW:bridge/src/yow_bridge/simulation.py`) that runs the whole setup without Bluetooth. We build the same for **both** YOW clients, in Go, and use them in every test level. Then the scale protocol and the bridge flow are tested end to end without hardware, in CI, on every commit.

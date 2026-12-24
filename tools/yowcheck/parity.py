@@ -44,14 +44,14 @@ def scrub(value, names):
     if isinstance(value, dict):
         out = {}
         for key, item in value.items():
-            if key in ("observedAt", "observed", "at") and item is not None:
+            if key in ("observedAt", "observed", "at", "captured_at") and item is not None:
                 out[key] = "<time>"
             elif key in ("artifactId", "transferId", "operationId") and item is not None:
                 out[key] = "<id>"
             else:
                 out[key] = scrub(item, names)
         return out
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [scrub(item, names) for item in value]
     if isinstance(value, str):
         for text, stands_for in names.items():

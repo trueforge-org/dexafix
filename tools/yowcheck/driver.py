@@ -21,6 +21,7 @@ import argparse
 import base64
 import concurrent.futures
 import datetime
+import functools
 import hashlib
 import http.cookiejar
 import json
@@ -71,6 +72,13 @@ FAULTS = {
     "smallest MTU": ["--mtu", "23"],
     "small MTU": ["--mtu", "100"],
 }
+# The faults that come after the firmware update. Their walks start with a scale that has been
+# updated, so that the image is not sent again for each.
+AFTER_UPDATE = {f"{kind} {name}" for kind in ("error at", "wrong reply to")
+                for name in ("server", "read-wifi", "join-wifi", "time", "complete")}
+# An update takes the time of its windows: a larger MTU makes the walks that are not about the MTU
+# shorter. The walks without a fault keep the usual one.
+FAULT_MTU = "515"
 # The faults a bridge is expected to get through.
 HARMLESS = {"fragmented notifications", "small MTU"}
 # What the server tells the wizard while its firmware store moves an image.
@@ -162,9 +170,16 @@ def request(opener, url, data=None, headers=None):
 class Person:
     """A browser: one cookie jar, on the web process."""
 
+    count = 0
+
     def __init__(self):
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        # An address of its own, which the server believes of the loopback (its trusted proxy): it
+        # limits the requests of one address, and the walks side by side are many.
+        Person.count += 1
+        self.address = f"192.0.2.{Person.count}"
+        self.opener.addheaders.append(("X-Forwarded-For", self.address))
         self.id = 0
 
     def get(self, path):
@@ -278,7 +293,7 @@ class Panel:
         self.messages = []  # what it sent about that command
         self.person, self.snapshot, self.connected, self.client = person, {}, False, ""
         self.socket = connect(WEB.replace("http:", "ws:") + "/bridge/ui-socket" + self.of, origin=WEB,
-                              additional_headers={"Cookie": person.cookies()}, open_timeout=20, max_size=1 << 20)
+                              additional_headers={"Cookie": person.cookies(), "X-Forwarded-For": person.address}, open_timeout=20, max_size=1 << 20)
         self.until(lambda m: self.connected, "the bridge to connect")
 
     def until(self, done, what, timeout=60):
@@ -504,24 +519,21 @@ class Walk:
         return snapshot
 
 
-def walk(walking, owner, household, model, recipe):
-    """The whole wizard with a scale on stock firmware. It returns the server it gave the scale and
+def walk(walking, owner, household, model, recipe, updated=False):
+    """The whole wizard with a scale on stock firmware (updated: with one that has the new firmware
+    already, so that nothing is installed). It returns the server it gave the scale and
     what each step answered, which is the same for every bridge but for ids and times."""
     seen = {}
     check(not walking.do("bridge.describe")["simulated"], "the bridge is simulated")
     probe = seen["probe"] = walking.connect(model)
     check(probe["model"] == model and probe["supported"], f"probed {probe}")
-    check(probe["firmwareVersion"] == recipe["stockVersion"], f"the scale has firmware {probe['firmwareVersion']}")
+    running = recipe["version"] if updated else recipe["stockVersion"]
+    check(probe["firmwareVersion"] == running, f"the scale has firmware {probe['firmwareVersion']}")
     walking.do("device.disconnect")
     walking.connect(model)
     seen["stock_configuration"] = walking.do("device.read_configuration")
-    image = seen["image"] = walking.do("firmware.generate", {"model": model})
-    check(image["sha256"] == recipe["outputSha256"], f"the generated image is {image['sha256']}")
-    walking.do("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
-                                    "confirmation": "FLASH"}, current=PASSWORD, timeout=600)
-    walking.panel.lost()  # the scale restarts
-    probe = seen["updated"] = walking.connect(model)
-    check(probe["firmwareVersion"] == recipe["version"], f"after the update the scale has firmware {probe['firmwareVersion']}")
+    if not updated:
+        update(walking, model, recipe, seen)
     page = owner.get(f"/u/{owner.id}/households/{household}/setup")
     host = re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
     seen["server"] = walking.do("device.set_server", {"host": host, "transport": "http"}, current=PASSWORD)
@@ -540,12 +552,23 @@ def walk(walking, owner, household, model, recipe):
     return host, seen
 
 
-def fault_walk(walking, owner, household, model, recipe):
+def update(walking, model, recipe, seen):
+    """Install the firmware and connect to the scale again."""
+    image = seen["image"] = walking.do("firmware.generate", {"model": model})
+    check(image["sha256"] == recipe["outputSha256"], f"the generated image is {image['sha256']}")
+    walking.do("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
+                                    "confirmation": "FLASH"}, current=PASSWORD, timeout=600)
+    walking.panel.lost()  # the scale restarts
+    probe = seen["updated"] = walking.connect(model)
+    check(probe["firmwareVersion"] == recipe["version"], f"after the update the scale has firmware {probe['firmwareVersion']}")
+
+
+def fault_walk(walking, owner, household, model, recipe, updated=False):
     """The wizard until a step fails, then what a person does next: look, connect and probe again.
     It returns what failed, or None."""
     failure = None
     try:
-        walk(walking, owner, household, model, recipe)
+        walk(walking, owner, household, model, recipe, updated)
     except Failed as error:
         failure = str(error)
     except (AssertionError, KeyError) as error:  # a step that did not answer as a good scale would
@@ -592,7 +615,8 @@ def server_state(admin, owner, mac):
         if number is None:
             return ["no such scale"]
         page = admin.get("/admin/scales")
-    block = page.partition(f'id="scale-{number}">')[2].split('id="scale-')[0].split("<footer")[0]
+    block = page.partition(f'id="scale-{number}">')[2].split('id="scale-')[0]
+    block = re.split(r'<footer|<section\b', block)[0]  # the last scale's part ends where the next card begins
     out = []
     for name, part in (("administrator", block), ("owner", owner.get(f"/u/{owner.id}/scales/{number}").partition("<main")[2].split("<footer")[0])):
         part = re.sub(r"<(script|svg|style|select|datalist)\b.*?</\1>|<input type=\"hidden\"[^>]*>", " ", part, flags=re.S)
@@ -606,25 +630,25 @@ def server_state(admin, owner, mac):
 
 
 class Rig:
-    """One bridge of one kind, paired by an owner of its own, and the scales it walks to. It is paired
-    once: a revoked bridge tries once more, which counts against its address at the server's door."""
+    """One bridge of one kind, paired by an owner of its own, and the scales it walks to. It is not
+    revoked at the end: a revoked bridge tries once more, which counts against its address at the
+    server's door, and soon none could pair."""
 
-    def __init__(self, args, stack, admin, kind, name, mac, port, owner, household):
+    def __init__(self, args, stack, admin, kind, name, mac, port):
         self.args, self.stack, self.admin, self.kind, self.name, self.mac = args, stack, admin, kind, name, mac
         self.secret, self.listen = "5ca1e0" + mac[-10:].lower(), f"127.0.0.1:{port}"
-        self.owner, self.household = owner, household
+        self.owner, self.household = make_household(admin, f"walker-{name}", f"Walks of {name}")
 
-    def __enter__(self):
+    def start(self):
         args = argparse.Namespace(**{**vars(self.args), "scale": self.listen})
         self.bridge = pair(args, self.stack, self.owner, self.household, f"bridge-{self.name}", stock=True,
                            program=BRIDGES[self.kind], env={"DEXAFIX_WPPSIM": self.listen}, kind=self.kind)
         self.panel = Panel(self.owner, self.household)
-        return self
 
-    def __exit__(self, *error):
-        if error[0] is None:
-            self.panel.socket.close()
-            unpair(self.owner, self.household, self.bridge)
+    def close(self):
+        self.panel.socket.close()
+        self.bridge.terminate()
+        self.bridge.wait(60)
 
     def run(self, case, model, flags, walking):
         """Walk to a new simulated scale with these faults. It returns what walking returned and
@@ -649,20 +673,44 @@ class Rig:
         return result, entries, observed
 
 
+def side_by_side(rigs, walking):
+    """Pair the rigs' bridges, one after another (the server limits the rate of an address), and run
+    walking(key, rig) for all of them at once. It returns their results by key."""
+    for rig in rigs.values():
+        rig.start()
+        time.sleep(1)
+
+    def run(key):
+        try:
+            return walking(key, rigs[key])
+        except BaseException:
+            # The others run to their end first: say now which one stopped.
+            print(f"--- {key}: stopped\n{traceback.format_exc()}", flush=True)
+            raise
+
+    with concurrent.futures.ThreadPoolExecutor(len(rigs)) as pool:
+        out = dict(zip(rigs, pool.map(run, rigs)))
+    for rig in rigs.values():
+        rig.close()
+    return out
+
+
 def happy_walks(args, stack, admin, kind):
     """A bridge sets up a simulated scale of every model. It returns what was observed, by model."""
-    out = {}
     number = list(BRIDGES).index(kind)
-    # A household of its own for each program: a person may add only a few new scales a day, and the
-    # programs do not see each other's scales. Each model has its own scale.
-    owner, household = make_household(admin, f"walker-{kind}", f"Walks of {kind}")
-    with Rig(args, stack, admin, kind, kind, f"0200001{number}0000", 9000 + 10 * number, owner, household) as rig:
-        for index, model in enumerate(LE_MODELS):
-            step(f"the {kind} bridge sets up a simulated {model}")
-            rig.mac, rig.secret = f"0200001{number}{index:04X}", f"5ca1e0000000{number:02x}{index:02x}"
-            (host, seen), entries, out[model] = rig.run(model, model, [], walk)
-            check_happy(args, admin, rig, model, entries, host, 80000 + 1000 * number + 100 * index)
-    return out
+    step(f"the {kind} bridge sets up a simulated scale of every model")
+    # A household for each: a person may add only a few new scales a day. The names are short: a
+    # scale is told sixteen characters of one.
+    rigs = {model: Rig(args, stack, admin, kind, f"{kind}-{index}", f"0200001{number}{index:04X}",
+                       9000 + 10 * number + index)
+            for index, model in enumerate(LE_MODELS)}
+
+    def walking(model, rig):
+        (host, _), entries, observed = rig.run(model, model, [], walk)
+        check_happy(args, admin, rig, model, entries, host, 80000 + 1000 * number + 100 * LE_MODELS.index(model))
+        return observed
+
+    return side_by_side(rigs, walking)
 
 
 def check_happy(args, admin, rig, model, entries, host, grams):
@@ -682,40 +730,33 @@ def check_happy(args, admin, rig, model, entries, host, grams):
 
 def fault_walks(args, stack, admin):
     """Every bridge walks into every fault of every model. It returns what was observed, by
-    (kind, model, fault). The bridges and the models run side by side: the waits for a silent scale
-    are long."""
+    (kind, model, fault). The bridges, the models and two halves of the faults run side by side: the
+    waits for a silent scale are long."""
+    halves = [list(FAULTS)[0::2], list(FAULTS)[1::2]]
     rigs = {}
     for number, kind in enumerate(BRIDGES):
         for index, model in enumerate(LE_MODELS):
-            # One paired bridge and one scale for all the faults of a model.
-            name = f"{kind}-faults-{model.lower()}"
-            rigs[kind, model] = Rig(args, stack, admin, kind, name, f"0200002{number}{index:04X}", 9100 + 10 * number + index,
-                                    *make_household(admin, f"walker-{name}", f"Walks of {name}"))
+            for half in range(len(halves)):
+                # One paired bridge and one scale for all the faults of a half.
+                rigs[kind, model, half] = Rig(args, stack, admin, kind, f"{kind}-faults-{model.lower()}-{half}",
+                                              f"020000{2 + half}{number}{index:04X}", 9100 + 100 * half + 10 * number + index)
 
-    def run(key):
-        try:
-            return walk_all(key)
-        except BaseException:
-            # The others run to their end first: say now which one stopped.
-            print(f"--- {key[0]}, {key[1]}: stopped\n{traceback.format_exc()}", flush=True)
-            raise
-
-    def walk_all(key):
-        (kind, model), out = key, {}
-        with rigs[key] as rig:
-            for number, (fault, flags) in enumerate(FAULTS.items()):
-                started = time.monotonic()
-                failure, _, observed = rig.run(f"{model}-{number}", model, flags, fault_walk)
-                out[kind, model, fault] = failure, observed
-                print(f"--- {kind}, {model}, {fault}: {failure or 'the wizard finished'} "
-                      f"({time.monotonic() - started:.0f} s)", flush=True)
+    def walking(key, rig):
+        (kind, model, half), out = key, {}
+        for number, fault in enumerate(halves[half]):
+            flags, updated = list(FAULTS[fault]), fault in AFTER_UPDATE
+            if "--mtu" not in flags:
+                flags += ["--mtu", FAULT_MTU]
+            if updated:
+                flags += ["--firmware", str(args.recipes[model]["version"])]
+            started = time.monotonic()
+            failure, _, observed = rig.run(f"{model}-{number}", model, flags, functools.partial(fault_walk, updated=updated))
+            out[kind, model, fault] = failure, observed
+            print(f"--- {kind}, {model}, {fault}: {failure[:200] if failure else 'the wizard finished'} "
+                  f"({time.monotonic() - started:.0f} s)", flush=True)
         return out
 
-    out = {}
-    with concurrent.futures.ThreadPoolExecutor(len(rigs)) as pool:
-        for part in pool.map(run, rigs):
-            out.update(part)
-    return out
+    return {case: seen for part in side_by_side(rigs, walking).values() for case, seen in part.items()}
 
 
 def compare(cases):
@@ -775,7 +816,9 @@ def run(args, stack):
     admin = Person()
     admin.signup("admin")
     admin.form("/admin/yow", yow_enabled="1", yow_host="127.0.0.1", yow_public_origin=YOW)
-    admin.form("/admin/server", base_url=WEB)  # where DexaFix's bridge connects
+    # The base URL is where DexaFix's bridge connects. All of this comes from one address, more bridges
+    # at a time than the gateway takes sockets from one: as a trusted proxy it is not held to that.
+    admin.form("/admin/server", base_url=WEB, trusted_proxies="loopback")
     # The firmware store is on by default; YOW's bridge makes the firmware itself until the store is
     # turned on below.
     admin.form("/admin/firmware/settings", days="90")
