@@ -1,0 +1,1142 @@
+<h1 id="yow-server-patching-plan">Plan: patching stored firmware on the server</h1>
+<p>This page is the plan and the working instructions for adding server-side firmware patching to the
+Admin section. It is kept up to date on the branch <code>feat/yow-firmware-patch</code>, so that the work can be
+carried on from the repository alone.</p>
+<h2 id="yow-patching-status">Status</h2>
+<p>Planned, nothing built yet.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Contents</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>reuse page for today's state</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>2</td>
+<td>recipes and sync tool</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>recipe</code> and <code>patch</code> packages, <code>tools/yowfirmware</code></td>
+<td>planned</td>
+</tr>
+<tr>
+<td>4</td>
+<td>real-image test and CI comparison</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>yow-patch</code> worker, secrets, Compose</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>6</td>
+<td>store and backend</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>7</td>
+<td>API client and pages</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>8</td>
+<td>remaining docs, code and security review</td>
+<td>planned</td>
+</tr>
+</tbody>
+</table></div>
+<p>A step is <em>pushed</em> when its commits are on the branch and <em>tested</em> when its background checks passed.</p>
+<h2 id="yow-patching-request">The request</h2>
+<p>As given by the maintainer, in their words or closely:</p>
+<ul>
+<li>&quot;Based on the admin interface to manually download firmwares, also add an admin feature to modify
+downloaded firmwares (or all).&quot;</li>
+<li>The modification tooling is based on the framework by YOW; reuse their JSON files and firmware
+specifications where that makes future improvements easier to maintain.</li>
+<li>Include tooling to test and verify the firmware modifications. Preferably not their Python, as this
+is a Go project.</li>
+<li>Make the plan detailed, with references to our docs and to YOW's docs and files.</li>
+<li>Investigate whether YOW's code should do the patching in a separate worker. Chosen: a Go port in its
+own worker.</li>
+<li>Document thoroughly which parts of YOW are used and which are not.</li>
+<li>Open a draft pull request right away and append changes to it.</li>
+<li>Do not wait for tests: start the next stage while they run, or test at the end.</li>
+<li>Write the plan and the instructions into <code>docs/</code>.</li>
+</ul>
+<h2 id="0-context">0. Context</h2>
+<p><strong>Today.</strong> Admin → Firmware can fetch stock images through the <code>yow-firmware</code> worker and keep them in <code>yow_firmware</code>. It cannot modify them. A patched image exists on the server only after a user's Python bridge built one and the server read it back (<a href="/docs/developer/yow-design#247-firmware-store">design 24.7</a>, <a href="/docs/admin/yow-scales#yow-firmware-store">admin guide</a>).</p>
+<p><strong>Wanted.</strong> An administrator patches stored images on the server, one or all. The tooling follows YOW's framework, reuses its JSON recipes so that upstream improvements arrive by a sync, is written in Go, and can prove its output right.</p>
+<h3 id="decisions-taken-with-the-user">Decisions taken with the user</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which modifications?</td>
+<td>YOW's recipes <strong>and our own</strong> recipes. No free-form editing of arbitrary images</td>
+</tr>
+<tr>
+<td>Verification</td>
+<td>Go checks, real stock images, <strong>and a comparison with YOW's Python code, in CI only</strong></td>
+</tr>
+<tr>
+<td>When to patch</td>
+<td><strong>Buttons and automatically</strong></td>
+</tr>
+<tr>
+<td>Where does it run?</td>
+<td><strong>A Go port, in its own worker</strong> (<code>yow-patch</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="what-this-overturns">What this overturns</h3>
+<p>&quot;The server does not patch images itself&quot; (<a href="/docs/developer/yow-design#current-goals-2026-12-23">design, Current goals</a>, <a href="/docs/developer/yow-design#241-decisions">24.1</a>). The <a href="/docs/developer/bridge-alternatives-plan#server-side-go-patcher">bridge-alternatives plan</a> already proposes a Go patcher, run inside the api. This plan builds it, runs it in a worker instead, and adds own recipes.</p>
+<p><strong>Unchanged.</strong> The api makes no outgoing connection, the Python bridge needs no change, no database migration (<code>origin</code> is free text).</p>
+<h3 id="placement-what-was-compared">Placement: what was compared</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>Go in the api</th>
+<th><strong>Go in a worker (chosen)</strong></th>
+<th>YOW's Python in a worker</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Parses image bytes in the process with the keys</td>
+<td>yes</td>
+<td><strong>no</strong></td>
+<td>no</td>
+</tr>
+<tr>
+<td>New deployment parts</td>
+<td>none</td>
+<td>secret, container</td>
+<td>secret, container, Python image</td>
+</tr>
+<tr>
+<td>Automatic patch during a set-up</td>
+<td>immediate</td>
+<td>queued, the set-up does not wait</td>
+<td>queued</td>
+</tr>
+<tr>
+<td>New YOW container format</td>
+<td>by hand</td>
+<td>by hand (CI shows the gap)</td>
+<td>arrives with the sync</td>
+</tr>
+<tr>
+<td>Third-party code in production</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
+<p>In every variant the api accepts an output only with the expected SHA-256, so a faulty patcher cannot get a different image stored.</p>
+<h2 id="1-references">1. References</h2>
+<h3 id="our-docs">Our docs</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a></td>
+<td>shape of a patch (§1–2), container families (§3), recipe pipeline (§5), per-model table (§6)</td>
+</tr>
+<tr>
+<td><a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a></td>
+<td>container layouts (§3.1–3.3), <strong>what a patch may never touch and every word to keep consistent (§3.4)</strong>, why CRCs are enough (§6), hardware checklist (§9)</td>
+</tr>
+<tr>
+<td><a href="/docs/developer/yow-design">Design</a></td>
+<td><a href="/docs/developer/yow-design#152-threats-and-controls">15.2 threats</a>, <a href="/docs/developer/yow-design#161-the-two-trees">16 layout and boundaries</a>, <a href="/docs/developer/yow-design#165-updating-from-yow">16.5 sync</a>, <a href="/docs/developer/yow-design#243-who-may-do-what">24.3 rights</a>, <a href="/docs/developer/yow-design#247-firmware-store">24.7 store</a>, <a href="/docs/developer/yow-design#249-routes-and-pages">24.9 routes</a></td>
+</tr>
+<tr>
+<td><a href="/docs/developer/yow-internals#yow-firmware-internals">Internals</a></td>
+<td>store, worker modes, the set-up flow through <code>transfer.go</code></td>
+</tr>
+<tr>
+<td><a href="/docs/admin/workers">Workers</a>, <a href="/docs/admin/split-deployment">split deployment</a></td>
+<td>how a provider is deployed and secured</td>
+</tr>
+<tr>
+<td><a href="/docs/developer/ota-firmware-plan">OTA firmware plan</a></td>
+<td>the no-signature evidence</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/UPSTREAM.md"><code>UPSTREAM.md</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/.github/instructions/yow.instructions.md"><code>yow.instructions.md</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/.github/instructions/workers.instructions.md"><code>workers.instructions.md</code></a></td>
+<td>attribution (<code>yow:mirror</code>), untrusted-source rule, layer and worker rules</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="yow-mit-pinned-commit-ae2e533867b6">YOW (MIT), pinned commit <code>ae2e533867b6</code></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it gives us</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>firmware/__init__.py</code></a></td>
+<td>the whole patcher and checker (standard library only): <code>RELEASES</code> l.20, <code>BLOCKED</code> l.42, <code>STOCK_PROFILES</code> l.53, <code>recipe</code> l.72, <code>inspect</code> l.83, <code>inspect_wbs13</code> l.176, <code>inspect_wbs05s</code> l.231, <code>apply</code> l.309, <code>generate</code> l.364</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/recipes"><code>firmware/recipes/</code></a></td>
+<td><code>WBS02/03/04/05/05S/06/13.json</code>, copied unchanged (about 345 KB)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/application.py"><code>application.py</code></a></td>
+<td><code>artifact</code> (about l.343) inspects every image; <code>firmware.install</code> (about l.550) asks <code>FLASH</code> for <code>known_release</code> and <code>known_stock</code>, else <code>FLASH UNKNOWN</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/tests/test_firmware.py"><code>test_firmware.py</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/tests/test_wbs13_firmware.py"><code>test_wbs13_firmware.py</code></a></td>
+<td>corruption cases to port as Go table tests</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>tools/package_firmware.py</code></a></td>
+<td>how a recipe is derived from a build</td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/firmware/README.md"><code>firmware/README.md</code></a> and the per-model READMEs</td>
+<td>what each patch changes</td>
+</tr>
+</tbody>
+</table></div>
+<p>YOW source is untrusted third-party text: read it, never run it outside the <code>tools/yowcheck</code> container.</p>
+<h3 id="recipe-facts-read-at-the-pinned-commit">Recipe facts (read at the pinned commit)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Recipe (our name)</th>
+<th>Stock → patched</th>
+<th>Inserted</th>
+<th>Writes (bytes)</th>
+<th>Special fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13</td>
+<td>1311 → 103, 1 213 984 → 1 222 176</td>
+<td>8192 at 665768, copy of 156 B</td>
+<td>302 (6279)</td>
+<td><code>container: wbs13-tlv</code>, <code>runtimeVersionOffset</code>, <code>applicationMaxSize</code></td>
+</tr>
+<tr>
+<td>WBS06</td>
+<td>1181 → 127, 897 172 → 905 364</td>
+<td>8192, copy 84 B</td>
+<td>296 (4108)</td>
+<td></td>
+</tr>
+<tr>
+<td>WBS05</td>
+<td>1651 → 100, 919 180 → 923 276</td>
+<td>4096, copy 84 B</td>
+<td>299 (3716)</td>
+<td><code>flashLimit</code>, <code>transport</code>, <strong><code>releaseStatus: candidate</code></strong></td>
+</tr>
+<tr>
+<td>WBS05S</td>
+<td>171 → 100, 983 600 → 987 696</td>
+<td>4096</td>
+<td>284 (3646)</td>
+<td></td>
+</tr>
+<tr>
+<td>WBS04</td>
+<td>2231 → 101, 973 212 → 981 404</td>
+<td>8192, copy 84 B</td>
+<td>295 (4107)</td>
+<td><code>flashLimit</code>, <code>transport</code></td>
+</tr>
+<tr>
+<td>WBS03 (WS30)</td>
+<td>921 → 102, 742 812 → 746 908</td>
+<td>4096</td>
+<td>148 (2514)</td>
+<td></td>
+</tr>
+<tr>
+<td>WBS02 (WS50)</td>
+<td>1721 → 1023, 752 448 → 756 544</td>
+<td>4096</td>
+<td>128 (1421)</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Every write is <code>{offset, length, hex, beforeSha256}</code>. All images are under the bridge's 2 MiB limit.</p>
+<h2 id="1b-what-of-yow-we-use-and-what-we-do-not">1b. What of YOW we use, and what we do not</h2>
+<p>Checked against YOW's whole tree at <code>ae2e533867b6</code>. &quot;Today&quot; is <code>main</code>; <strong>new</strong> marks what this plan changes. This inventory becomes the page in the next subsection.</p>
+<h3 id="a-copied-byte-for-byte-into-the-repository-ships-in-dexafix">A. Copied byte for byte into the repository (ships in DexaFix)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW file</th>
+<th>Ours</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LICENSE</code></td>
+<td><code>pkg/yow/upstream/data/LICENSE</code>, <code>THIRD_PARTY_NOTICES</code></td>
+<td>the MIT notice</td>
+</tr>
+<tr>
+<td><code>contracts/bridge/v1/command.schema.json</code>, <code>commands.json</code></td>
+<td><code>pkg/yow/upstream/data/</code></td>
+<td>the bridge command contract</td>
+</tr>
+<tr>
+<td><code>contracts/time/v1/vectors.json</code></td>
+<td><code>pkg/yow/upstream/data/</code></td>
+<td>time-zone test vectors</td>
+</tr>
+<tr>
+<td><code>contracts/withings/ws30-baseline.sanitized.json</code></td>
+<td><code>pkg/withings/capturecheck/testdata/</code></td>
+<td>test fixture</td>
+</tr>
+<tr>
+<td><code>bridge/src/yow_bridge/firmware/recipes/*.json</code></td>
+<td><strong>new:</strong> <code>pkg/yow/upstream/data/</code> (today only the pin fields)</td>
+<td>patching</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>What the recipes bring into our binary</strong> (new): YOW's replacement bytes, which include its compiled injected code and its startup-face artwork. Per <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>package_firmware.py</code></a>, Withings' unchanged bytes are never literals in a recipe: they are taken from the stock image the server downloaded.</p>
+<h3 id="b-translated-to-go-or-javascript-yowmirror-listed-in-mirrorgopkgyowupstreammirrorgo">B. Translated to Go or JavaScript (<code>yow:mirror</code>, listed in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/mirror.go"><code>mirror.go</code></a>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW source</th>
+<th>What</th>
+<th>Ours</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>server/ts/scale_api.ts</code></td>
+<td>login reply, roster, ages, time-zone triplet, upload parsing, canned replies, battery</td>
+<td><code>pkg/withings/proto</code>, <code>backend</code></td>
+</tr>
+<tr>
+<td><code>server/ts/app.ts</code></td>
+<td>capture checks, profile apply, enrolment record</td>
+<td><code>pkg/withings/capturecheck</code>, <code>backend</code>, <code>pkg/yow/profile</code></td>
+</tr>
+<tr>
+<td><code>server/ts/metrics.ts</code>, <code>models.ts</code></td>
+<td>measure types and units, model registry</td>
+<td><code>pkg/withings/model</code>, <code>pkg/yow/profile</code></td>
+</tr>
+<tr>
+<td><code>server/ts/screens.ts</code>, <code>body_type.ts</code></td>
+<td>screens, body type</td>
+<td><code>pkg/withings/proto</code></td>
+</tr>
+<tr>
+<td><code>server/ts/bridge.ts</code></td>
+<td>pairing, commands, events, private results</td>
+<td><code>pkg/yow/bridge/proto</code>, <code>backend</code></td>
+</tr>
+<tr>
+<td><code>server/ts/withings_protocol.ts</code></td>
+<td>capture and firmware-offer lookup</td>
+<td><code>pkg/withings/capture</code>, <code>pkg/yow/bridge/firmware</code></td>
+</tr>
+<tr>
+<td><code>server/static/firmware.js</code></td>
+<td>command handling and timeouts, <strong>adapted</strong>, not copied</td>
+<td><code>pkg/frontend/static/device-setup.js</code> (<code>static/firmware.js</code> is ours and unrelated)</td>
+</tr>
+<tr>
+<td><code>bridge/src/yow_bridge/firmware/__init__.py</code></td>
+<td><strong>new:</strong> <code>apply</code>, <code>inspect*</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code></td>
+<td><code>pkg/yow/patch</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="c-read-as-a-reference-the-code-is-our-own">C. Read as a reference; the code is our own</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW source</th>
+<th>What we follow</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>server/ts/local.ts</code>, <code>proxy.ts</code></td>
+<td>scale-only listener with a Host allow-list</td>
+</tr>
+<tr>
+<td><code>server/ts/recognition.ts</code></td>
+<td>when the recognition weight changes and who is a candidate</td>
+</tr>
+<tr>
+<td><code>server/ts/backup.ts</code>, <code>contracts/backup/v1</code></td>
+<td>the backup format that <code>pkg/yow/backup</code> reads (people, scales, readings; never secrets)</td>
+</tr>
+<tr>
+<td><code>tools/capture_wbs13_http.py</code>, <code>capture_ws30_http.py</code></td>
+<td>the HTTP framing real scales accept</td>
+</tr>
+<tr>
+<td><code>server/migrations/*.sql</code></td>
+<td>what is kept per scale, user and reading; our schema differs</td>
+</tr>
+<tr>
+<td><code>docker/</code>, <code>firmware/*/patch_tls*.py</code></td>
+<td>TLS limits of the patched scale</td>
+</tr>
+<tr>
+<td><code>firmware/**/README.md</code>, <code>firmware/README.md</code>, <code>CONTRIBUTING.md</code>, <code>docs/hardware-acceptance.md</code></td>
+<td><a href="/docs/developer/yow-firmware-patching">pages 22</a> and <a href="/docs/developer/yow-firmware-discovery">23</a></td>
+</tr>
+<tr>
+<td><code>server/ts/tests</code>, <code>bridge/tests</code></td>
+<td>cases rewritten as Go tests (<strong>new:</strong> the firmware corruption cases)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="d-yow-programs-that-run-next-to-dexafix-unchanged-and-not-shipped-by-us">D. YOW programs that run next to DexaFix, unchanged and not shipped by us</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Program</th>
+<th>Who runs it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The Python bridge (<code>bridge/</code>): Bluetooth, flashing, building images itself</td>
+<td>the user, on their computer</td>
+</tr>
+<tr>
+<td><code>tools/check_worker_scale_api.py</code>, the bridge with <code>--simulate</code></td>
+<td>CI job <code>yow</code>, inside a throwaway container (three adaptations, listed in <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/check_scale_api.py"><code>check_scale_api.py</code></a>)</td>
+</tr>
+<tr>
+<td><code>firmware/__init__.py</code> <code>apply</code> and <code>inspect</code></td>
+<td><strong>new:</strong> the same container, compared with our port</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="e-not-used">E. Not used</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>YOW part</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dashboard and pages (<code>ui.ts</code>, <code>integrated_ui.ts</code>, <code>server/static/app.*</code>, favicon)</td>
+<td>DexaFix has its own</td>
+</tr>
+<tr>
+<td>Accounts, sign-in, settings, database layer (<code>oidc.ts</code>, <code>settings.ts</code>, <code>sqlite.ts</code>, <code>version.ts</code>)</td>
+<td>DexaFix has its own</td>
+</tr>
+<tr>
+<td><code>i18n.ts</code>, <code>units.ts</code></td>
+<td>own <a href="/docs/developer/languages-and-units-plan">languages and units plan</a></td>
+</tr>
+<tr>
+<td><code>webhooks.ts</code>, <code>contracts/webhooks</code>, <code>contracts/readings</code></td>
+<td>not adopted; <code>/api/v1</code> covers reading data</td>
+</tr>
+<tr>
+<td><code>withings_import.ts</code> (itself based on a third project)</td>
+<td>DexaFix imports from the Withings cloud</td>
+</tr>
+<tr>
+<td><code>withings_capture.ts</code>, <code>ws30_md5.ts</code>, <code>firmware_observation.ts</code></td>
+<td>Go's HTTP client and <code>crypto/md5</code>; the version is kept in our own tables</td>
+</tr>
+<tr>
+<td><code>server/cloudflare/</code>, <code>bridge_node.ts</code>, deployment and release tooling</td>
+<td>DexaFix is a Go server</td>
+</tr>
+<tr>
+<td><code>connectors/Apple Health</code></td>
+<td>out of scope</td>
+</tr>
+<tr>
+<td>Maintainer firmware builds (<code>*.c</code>, <code>build.py</code>, <code>patch_*.py</code>, <code>make_recipe.py</code>, <code>package_firmware.py</code>)</td>
+<td>we apply finished recipes; we build no ARM code</td>
+</tr>
+<tr>
+<td>Emulation tests (<code>verify_*.py</code>, <code>test_*.py</code> under <code>firmware/</code>)</td>
+<td>need Unicorn and per-model addresses; YOW runs them before a recipe exists</td>
+</tr>
+<tr>
+<td>UART dump, rescue and probe tools under <code>tools/</code></td>
+<td>need hardware; use YOW's</td>
+</tr>
+<tr>
+<td><code>generate</code>, download and cache code in <code>firmware/__init__.py</code>, and its <code>RELEASES</code> table</td>
+<td>our worker and store do this; the expected hash is in the recipe</td>
+</tr>
+<tr>
+<td><code>design/</code> sources</td>
+<td>the artwork reaches images only inside recipe bytes</td>
+</tr>
+</tbody>
+</table></div>
+<p>Feature by feature, the comparison stays in <a href="/docs/developer/yow-feature-parity">the parity page</a>. <strong>This inventory is about code and files.</strong></p>
+<h3 id="the-deliverable-docsdeveloper25-yow-reusemd">The deliverable: <code>docs/developer/25-yow-reuse.md</code></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rules</td>
+<td>the five kinds A–E and what each requires (licence, <code>yow:mirror</code>, never run outside the CI container)</td>
+</tr>
+<tr>
+<td>Tables</td>
+<td>those above, one row per YOW file in A and B, with links to the pinned commit and to our code</td>
+</tr>
+<tr>
+<td>Licence</td>
+<td>what ships in the binary, the image and the release archives, including the recipe contents</td>
+</tr>
+<tr>
+<td>Updating</td>
+<td>per kind, what a sync does by itself and what a person must check (C and E are invisible to <code>yowsync</code> except new <code>contracts/</code>, <code>firmware/</code> and migration files)</td>
+</tr>
+<tr>
+<td>Linked from</td>
+<td><code>docs/index.md</code>, <code>UPSTREAM.md</code>, pages 12, 14, 17, 22; a short &quot;What comes from YOW&quot; paragraph in <a href="/docs/admin/yow-scales">admin 12</a></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Kept true by tests</strong> (in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream_test.go"><code>upstream_test.go</code></a>): every entry of <code>upstream.Files</code>, every file under <code>upstream/data/</code> and every <code>yow:mirror</code> target appears in the page; the page names the pinned commit. <code>tools/yowsync</code> bumps that commit and prints &quot;check the reuse page&quot; for each changed or new file.</p>
+<h2 id="2-recipes-as-embedded-data">2. Recipes as embedded data</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json</code> (new)</td>
+<td>byte-for-byte copies, mirroring YOW's paths</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream.go"><code>upstream.go</code></a></td>
+<td><code>//go:embed</code> them; <code>Recipe(key)</code> returns a copy</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/mirror.go"><code>mirror.go</code></a></td>
+<td>add <code>.../firmware/__init__.py</code> to <code>Files</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/UPSTREAM.md"><code>UPSTREAM.md</code></a></td>
+<td>recipes move to &quot;copied unchanged&quot;; drop &quot;the patch data is not copied&quot;</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowsync/main.go"><code>tools/yowsync/main.go</code></a></td>
+<td>add the 7 to <code>copies</code> (l.49); delete <code>pinsJSON</code> and <code>pinFile</code> (l.415); keep <code>checkPins</code> (l.377)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware_test.go"><code>firmware_test.go</code></a></td>
+<td>compare the pins with the embedded recipes; delete <code>testdata/firmware-pins.json</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A sync then: <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> replaces the recipes; the pin test names the pins to update in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>firmware.go</code></a>; strict decoding flags new recipe fields; changes to <code>__init__.py</code> are reported for translation.</p>
+<h2 id="3-the-patcher-two-pure-packages-and-its-tool">3. The patcher (two pure packages) and its tool</h2>
+<p>The split keeps image parsing out of the api, and a test holds it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Contents</th>
+<th>Imported by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/yow/recipe</code></td>
+<td>recipe types, strict JSON loading of YOW's and our recipes: model, sizes, expected hashes, release status</td>
+<td>api, worker, tools</td>
+</tr>
+<tr>
+<td><code>pkg/yow/patch</code></td>
+<td><code>Apply</code>, <code>Inspect</code>, <code>Repair</code></td>
+<td>worker and tools <strong>only</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/boundary_test.go"><code>boundary_test.go</code></a>: add both to the pure list; new test that <code>pkg/backend/...</code> and <code>pkg/frontend</code> do not depend on <code>pkg/yow/patch</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File in <code>patch</code></th>
+<th>Function</th>
+<th>Mirrors</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apply.go</code></td>
+<td><code>Apply(stock, recipe) ([]byte, error)</code></td>
+<td><code>apply</code></td>
+</tr>
+<tr>
+<td><code>inspect.go</code>, <code>legacy.go</code>, <code>wbs13.go</code>, <code>wbs05s.go</code></td>
+<td><code>Inspect(image, model) (Report, error)</code></td>
+<td><code>inspect*</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code></td>
+</tr>
+<tr>
+<td><code>repair.go</code></td>
+<td><code>Repair(image, model)</code> recomputes checksums</td>
+<td>ours</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>Report{Model, Version, Size, SHA256, Bootloader, Class, ReleaseStatus}</code>; <code>Class</code> is <code>known_release</code>, <code>known_stock</code> or <code>custom</code>. Each translated symbol gets <code>// yow:mirror</code> and an entry in <code>upstream.Mirror</code>.</p>
+<h3 id="apply-in-order"><code>Apply</code>, in order</h3>
+<ol>
+<li>source size and SHA-256 equal the recipe's;</li>
+<li><code>Inspect(source)</code>;</li>
+<li>expansion size allowed (4096 or 8192; WBS13 also 0 and 16384) and position inside bounds;</li>
+<li>insert zeros; run <code>sourceCopies</code>;</li>
+<li>writes ascending and non-overlapping, each with its before-hash;</li>
+<li>output size and SHA-256 equal the recipe's; <code>Inspect(output)</code>.</li>
+</ol>
+<h3 id="inspect-per-container-layouts23-yow-firmware-discoverymd3-container-and-storage-layout"><code>Inspect</code>, per container (<a href="/docs/developer/yow-firmware-discovery#3-container-and-storage-layout">layouts</a>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All</td>
+<td>not in <code>BLOCKED</code>; 256 ≤ size ≤ <code>maxSize</code>; version in 1..0xFFFFFF</td>
+</tr>
+<tr>
+<td>Four sections (WBS02, 03, 04, 05, 06)</td>
+<td>length and magic words; CRC32 at 0x28, 0x80, each section and file end; section kinds and order; application at 0x84; stack pointer; <code>flashLimit</code> and reset vector; runtime and bootloader versions; legacy mirrors 0x10–0x24; radio and bootloader equal <code>resources</code> (or <code>STOCK_PROFILES</code>, WBS06 551)</td>
+</tr>
+<tr>
+<td>WBS13</td>
+<td>header <code>(1, 80)</code>, CRC at 84; four contiguous records with CRCs; no trailing bytes; stack, reset vector, <code>applicationMaxSize</code>; runtime and tail version; other components equal <code>resources</code></td>
+</tr>
+<tr>
+<td>WBS05S</td>
+<td>marker; CRC at 0x64; tagged records, no duplicates, end marker; application at 0x68, CRC at 0x10, stack, Thumb bit, tail version; other sections equal <code>resources</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Images are untrusted (the <code>url</code> mode stores anything from Withings' host). Every offset is bounds-checked before slicing: Python slices forgive what Go panics on. Fuzz tests cover it.</p>
+<h3 id="our-own-recipes">Our own recipes</h3>
+<p><code>pkg/yow/recipe/custom/&lt;id&gt;.json</code>, embedded, changed only by pull request:</p>
+<pre><code class="language-json">{&quot;format&quot;: &quot;DexaFix-recipe-v1&quot;, &quot;id&quot;: &quot;wbs06-example&quot;, &quot;label&quot;: &quot;Example&quot;, &quot;description&quot;: &quot;…&quot;,
+ &quot;model&quot;: &quot;WBS06&quot;, &quot;base&quot;: &quot;yow&quot;,
+ &quot;writes&quot;: [{&quot;offset&quot;: 0, &quot;length&quot;: 4, &quot;hex&quot;: &quot;00000000&quot;, &quot;beforeSha256&quot;: &quot;…&quot;}],
+ &quot;outputSize&quot;: 905364, &quot;outputSha256&quot;: &quot;…&quot;}
+</code></pre>
+<ul>
+<li><code>base</code> is <code>stock</code> or <code>yow</code> (the YOW release is built first, then ours on top).</li>
+<li>Same-length writes inside the application section only; never a header, another section, a version word or a CRC.</li>
+<li>No expansion, no version change: enrolment accepts only reviewed versions (<a href="/docs/admin/yow-scales#yow-models">supported models</a>).</li>
+<li><code>Repair</code> updates what <a href="/docs/developer/yow-firmware-discovery#34-what-a-patch-may-never-touch">§3.4</a> lists:
+<ul>
+<li>four sections: application CRC, mirror 0x14, CRC 0x28, CRC 0x80, file CRC, in that order;</li>
+<li>WBS13: application record CRC, header CRC at 84;</li>
+<li>WBS05S: application record CRC (at 0x10), header CRC at 0x64; the 64-byte trailer is left alone, as YOW's recipes do.</li>
+</ul>
+</li>
+<li>If YOW moves the patched bytes, the before-hash fails in CI.</li>
+</ul>
+<p><strong>No own recipe ships in this change</strong>: no scale is available to try one. Synthetic test recipes prove the mechanism.</p>
+<h3 id="toolsyowfirmware-not-part-of-the-binary-add-to-mountfiles"><code>tools/yowfirmware</code> (not part of the binary; add to <code>mountFiles</code>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inspect --model M FILE</code></td>
+<td>prints the report as JSON</td>
+</tr>
+<tr>
+<td><code>patch --model M [--recipe ID] --stock FILE --out FILE</code></td>
+<td>writes the image; never overwrites</td>
+</tr>
+<tr>
+<td><code>check --stock-dir DIR</code></td>
+<td>every recipe whose stock image (<code>&lt;sha256&gt;.bin</code>) is there</td>
+</tr>
+<tr>
+<td><code>seal RECIPE --stock-dir DIR</code></td>
+<td>fills the hashes and size of a new own recipe</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4-proof-against-real-images-and-yow-before-anything-is-wired">4. Proof against real images and YOW (before anything is wired)</h2>
+<h3 id="real-image-test">Real-image test</h3>
+<p>Skipped unless <code>DEXAFIX_TEST_FIRMWARE_DIR</code> is set. For all 7: <code>Apply</code> gives the pin; <code>Repair</code> of stock and patched is a no-op; zeroed checksums are repaired to the original bytes; one changed application byte, repaired, inspects as <code>custom</code>.</p>
+<h3 id="ci-job-yow-toolsyowchecktoolsyowcheckrunsh">CI job <code>yow</code> (<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/run.sh"><code>tools/yowcheck</code></a>)</h3>
+<ul>
+<li><code>run.sh</code>: fetch all 7 stock images (same <code>cdnfw.withings.net</code> pattern, size cap and hash check as for WBS13 today), run the real-image test on the host, build <code>tools/yowfirmware</code> for the container and copy it in.</li>
+<li>New <code>compare_firmware.py</code> in the existing offline container: YOW's <code>apply</code> and ours give identical bytes; for a fixed list of mutations (each header word and section, CRC repaired or not, truncated, trailing bytes) both <code>inspect</code>s agree on accept or reject and on the class.</li>
+<li>No vendor byte is committed. YOW's Python runs only in that container.</li>
+</ul>
+<h2 id="5-the-yow-patch-worker">5. The <code>yow-patch</code> worker</h2>
+<p>Follows the <code>yow-firmware</code> provider (<a href="/docs/developer/yow-design#9-workers">design 9</a>). It needs <strong>no egress</strong>: everything arrives in the lease.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/yow/bridge/api/patch.go</code> (new)</td>
+<td><code>ProviderPatch = &quot;yow-patch&quot;</code>, <code>KindPatch = &quot;yow.patch&quot;</code>, <code>PatchPayload</code>, <code>PatchResult</code></td>
+</tr>
+<tr>
+<td><code>pkg/yow/patchworker/</code> (new)</td>
+<td><code>New().Handlers()</code>; runs <code>patch.Apply</code> or <code>patch.Inspect</code>; no HTTP client</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/workers/builtin/yow_mount.go"><code>builtin/yow_mount.go</code></a></td>
+<td><code>EnableYOWPatch()</code>, so <code>dexafix serve</code> runs it too</td>
+</tr>
+<tr>
+<td><code>boundary_test.go</code></td>
+<td>the worker keeps the worker rules (<code>TestTheCapturePackagesKeepTheirLayers</code>)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/deploy/docker-compose.yaml"><code>docker-compose.yaml</code></a></td>
+<td>service <code>worker-yow-patch</code> (profile <code>yow</code>, network <strong><code>workerlink</code> only</strong>, hardened and limited like the others), volume <code>secrets-worker-yow-patch</code>, <code>--worker-dir</code> in <code>init</code>, entry in <code>DEXAFIX_WORKER_SECRET_FILES</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/Dockerfile.ci"><code>Dockerfile.ci</code></a></td>
+<td><code>/out/secrets/worker-yow-patch</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="contract">Contract</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Lease payload</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>patch</code></td>
+<td><code>{model, recipe, stock}</code> (the stock bytes, base64, about 1.6 MB)</td>
+<td><code>{image, sha256, size}</code></td>
+</tr>
+<tr>
+<td><code>inspect</code></td>
+<td><code>{model, image}</code></td>
+<td><code>{report}</code> or a refused result with the failed check</td>
+</tr>
+</tbody>
+</table></div>
+<p>The job row holds only model, recipe and hashes. The lease reads the bytes from the store, which checks their hash on read. The stored job result holds hash, size and report, never the image.</p>
+<h2 id="6-backend">6. Backend</h2>
+<p>New mount file <code>pkg/backend/main/yow_patch_mount.go</code>, beside <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/backend/main/yow_firmware_mount.go"><code>yow_firmware_mount.go</code></a>.</p>
+<ul>
+<li><strong>Lease:</strong> store on, the pinned stock image present, recipe known; else a permanent error with the reason.</li>
+<li><strong>Apply:</strong> the api computes size and SHA-256 itself and requires the recipe's (<code>recipe.Load</code>). It never parses the image. Then <code>PutFirmware</code> and audit <code>yow.firmware.patch</code>.</li>
+<li><strong>Store:</strong> new origins <code>patch</code> (YOW recipe, verified <code>pinned</code>) and <code>custom</code> (own recipe, verified <code>none</code>) in <code>validFirmware</code> (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/store/sql_firmware.go#L39"><code>sql_firmware.go:39</code></a>). Limits stay: 64 images, 64 MiB.</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Guard</th>
+<th>Request</th>
+<th>Reply</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /internal/v1/admin/yow/firmware/patch</code></td>
+<td><code>internalAdmin</code> + password</td>
+<td><code>{current, mode: &quot;one&quot;|&quot;all&quot;, model, recipe}</code></td>
+<td><code>{message, jobId}</code></td>
+</tr>
+<tr>
+<td><code>POST …/firmware/{sha256}/verify</code></td>
+<td><code>internalAdmin</code></td>
+<td>—</td>
+<td><code>{message, jobId}</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>store off</td>
+<td>400 &quot;Turn the firmware store on first.&quot;</td>
+</tr>
+<tr>
+<td>no stored stock image</td>
+<td>400 &quot;Fetch the stock image first.&quot;</td>
+</tr>
+<tr>
+<td>unknown model or recipe</td>
+<td>400</td>
+</tr>
+<tr>
+<td>no <code>yow-patch</code> worker, paused, queue full</td>
+<td>as <code>firmwareQueueFailed</code> (l.663)</td>
+</tr>
+<tr>
+<td>already waiting</td>
+<td>&quot;already waiting&quot; (dedupe by mode, model, recipe or hash)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>all</code> queues one job for every missing output of every stored pinned stock image. <code>GET …/firmware</code> also returns release status, own recipes, the patch jobs and each verify report.</p>
+<h3 id="automatic-patching-yow-recipes-only">Automatic patching (YOW recipes only)</h3>
+<ul>
+<li>After <code>applyYowFirmware</code> (l.208) stores a pinned stock image: queue the patch job.</li>
+<li>In <code>yowFirmware.Plan</code> (l.295), when stock is stored and patched is missing: queue it, at most once an hour and 4 times a day per model (the <code>reserve</code> cap of <code>wantStockFirmware</code>, l.322). <code>Stored</code> stays false, so <strong>this</strong> set-up uses the bridge as today and the next one gets the server's copy.</li>
+<li>A missing worker or a full store is logged and fails nothing.</li>
+<li><code>WBS05</code> is patched like the others; the page shows YOW's <code>candidate</code> mark.</li>
+</ul>
+<h3 id="what-can-reach-a-scale">What can reach a scale</h3>
+<ul>
+<li>The set-up flow still sends <strong>only the pinned YOW release</strong>; <code>Save</code>, <code>Load</code> and the owners' install rule are untouched.</li>
+<li>An own image: download it, then &quot;choose your own image file&quot; in the setup wizard (<a href="/docs/admin/yow-scales#yow-setup">step 4</a>). The bridge classes it <code>custom</code> and asks <code>FLASH UNKNOWN</code>, which only administrators may type.</li>
+</ul>
+<h2 id="7-api-client-and-pages">7. API client and pages</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/shared/apiclient/yow_firmware.go"><code>apiclient/yow_firmware.go</code></a></td>
+<td>patch and verify calls, new fields</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/handlers_admin_firmware.go"><code>handlers_admin_firmware.go</code></a></td>
+<td><code>POST /admin/firmware/patch</code>, <code>POST /admin/firmware/{sha256}/verify</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/templates/admin_firmware.html"><code>admin_firmware.html</code></a></td>
+<td><strong>Patch</strong> per model with a stored stock image, &quot;YOW: not yet tested on hardware&quot; badge for <code>candidate</code>, <strong>Patch all</strong>; <strong>Verify</strong> per image with its last result; card &quot;DexaFix recipes&quot;, hidden while empty; patch jobs in <strong>Downloads</strong>, renamed <strong>Jobs</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>No new script, no inline code (<a href="https://github.com/trueforge-org/dexafix/blob/main/.github/instructions/frontend-templates.instructions.md">template rules</a>).</p>
+<h2 id="8-tests-100--merged-coverage">8. Tests (100 % merged coverage)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Cases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/yow/recipe</code>, <code>pkg/yow/patch</code></td>
+<td>synthetic builders for the 3 containers; one failing case per check; <code>Apply</code> refusals; own-recipe rules; <code>Repair</code>; fuzz</td>
+</tr>
+<tr>
+<td><code>patchworker</code>, <code>tools/yowfirmware</code>, <code>tools/yowsync</code></td>
+<td>each mode, command and error</td>
+</tr>
+<tr>
+<td>store</td>
+<td>new origins, SQLite and PostgreSQL</td>
+</tr>
+<tr>
+<td>backend</td>
+<td>lease and apply; wrong hash or size refused; patch one and all; automatic on arrival and from <code>Plan</code> with its caps; no worker; wrong password, no step-up, non-admin; store off and full; damaged stock image</td>
+</tr>
+<tr>
+<td>secrets</td>
+<td>the <code>yow-patch</code> secret opens only its kind; <code>secrets init</code> makes it; Compose test (<a href="https://github.com/trueforge-org/dexafix/blob/main/deploy_test.go"><code>deploy_test.go</code></a>)</td>
+</tr>
+<tr>
+<td>frontend and split</td>
+<td>both routes across a real TCP split</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="9-documentation">9. Documentation</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/developer/yow-design">Design</a></td>
+<td>Current goals, 3, 9, 15.1, 15.2, 16.1, 24.1, 24.7, 24.9</td>
+</tr>
+<tr>
+<td>New <code>docs/developer/25-yow-reuse.md</code></td>
+<td>the reuse inventory (section 1b), updated with the patcher</td>
+</tr>
+<tr>
+<td><a href="/docs/developer/yow-firmware-patching">22</a></td>
+<td>§7; the Go patcher, its worker and own recipes</td>
+</tr>
+<tr>
+<td><a href="/docs/developer/yow-firmware-discovery">23</a></td>
+<td>the &quot;DexaFix does not patch&quot; statements (intro, §11, §13). <strong>Fix §3.3</strong>: WBS05S offset 0x10 is the application record's 32-bit CRC field itself, not a 16-bit mirror</td>
+</tr>
+<tr>
+<td><a href="/docs/developer/bridge-alternatives-plan">16</a>, <a href="/docs/developer/yow-internals#yow-firmware-internals">14</a>, <a href="/docs/developer/yow-protocol">13</a></td>
+<td>patcher built; patch flow; admin routes</td>
+</tr>
+<tr>
+<td><a href="/docs/admin/yow-scales#yow-firmware-store">admin 12</a>, <a href="/docs/admin/workers">07</a>, <a href="/docs/admin/split-deployment">06</a>, <a href="/docs/admin/configuration">02</a>, <a href="/docs/admin/commands">03</a>, <a href="/docs/admin/limitations-and-security">11</a></td>
+<td>buttons, the new provider and secret, own images, limits</td>
+</tr>
+<tr>
+<td><code>AGENTS.md</code>, <code>.github/copilot-instructions.md</code>, <code>yow</code>, <code>workers</code> and <code>deploy</code> instructions</td>
+<td>new packages, provider, diagram</td>
+</tr>
+</tbody>
+</table></div>
+<p>Then <code>go generate ./pkg/frontend</code> and <code>markdownlint</code>.</p>
+<h2 id="10-security">10. Security</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A patcher bug bricks a scale</td>
+<td>the api stores only the expected hash; CI compares with YOW</td>
+</tr>
+<tr>
+<td>A malformed image crashes a parser</td>
+<td>parsing only in the worker; bounds checks and fuzzing</td>
+</tr>
+<tr>
+<td>A compromised patch worker</td>
+<td>no egress, no database; sees only public firmware; its output is checked by hash</td>
+</tr>
+<tr>
+<td>A bad own recipe</td>
+<td>PR review only (no upload of recipes), application-only writes, administrator plus <code>FLASH UNKNOWN</code>, never sent by the set-up flow</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="11-order-of-work-draft-pr-first-then-append-to-it">11. Order of work: draft PR first, then append to it</h2>
+<h3 id="first-right-after-approval">First, right after approval</h3>
+<ol>
+<li>Branch <code>feat/yow-firmware-patch</code> from <code>main</code>.</li>
+<li>Commit this plan as <code>docs/developer/24-yow-server-patching-plan.md</code>, with its links rewritten relative to <code>docs/developer/</code>, a status line &quot;planned, nothing built yet&quot;, and an entry in <code>docs/index.md</code>; run <code>go generate ./pkg/frontend</code> and check with <code>markdownlint</code> and the docs tests.</li>
+<li>Push, and <code>gh pr create --draft</code> to <code>main</code>. The description says what will be built, links the plan page, and lists steps 1–8 as an unchecked list.</li>
+</ol>
+<p>No code goes in before the PR is open.</p>
+<h3 id="what-goes-into-docs-in-that-first-commit">What goes into <code>docs/</code> in that first commit</h3>
+<p><code>docs/developer/24-yow-server-patching-plan.md</code> holds <strong>the whole of this plan and the instructions</strong>, so that anyone (or a later session) can carry the work on from the repository alone:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Part of the page</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Status</td>
+<td>the step list with its state (planned, pushed, tested), updated in every step's commit</td>
+</tr>
+<tr>
+<td>Your instructions</td>
+<td>as given: patch one or all stored images; follow YOW's framework and reuse its recipe files and specifications; verification tooling; preferably no Python; a detailed plan with references; a Go patcher in its own worker; document what of YOW is used and what is not; a draft PR at once, appended to incrementally; do not wait for tests; the plan and instructions in <code>docs/</code></td>
+</tr>
+<tr>
+<td>Decisions</td>
+<td>the table of section 0, with the placement comparison</td>
+</tr>
+<tr>
+<td>Working instructions</td>
+<td>section 11: order, branch and PR rules, the testing policy, which agent does what, never running YOW outside its container, never committing vendor bytes</td>
+</tr>
+<tr>
+<td>The plan</td>
+<td>sections 1 to 10 and 12 in full, references included</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Links to YOW stay pinned to the commit; links to our files are rewritten relative to <code>docs/developer/</code>. Links to pages and headings that do not exist yet are written as plain text, because the docs generator fails on them.</li>
+<li><code>AGENTS.md</code> and <code>.github/instructions/</code> get only the lasting rules of the finished feature (step 8), not these working instructions.</li>
+<li>How an administrator uses the feature goes into <a href="/docs/admin/yow-scales#yow-firmware-store">admin 12</a> with the step that builds it, never before it works.</li>
+<li>Step 8 turns the page's status into &quot;implemented&quot; and notes where the result differs from the plan.</li>
+</ul>
+<h3 id="then-on-the-same-pr">Then, on the same PR</h3>
+<ul>
+<li>Every step is one or more commits <strong>appended</strong> to the branch and pushed as soon as its gate passes; no force-push and no second PR.</li>
+<li>After each step: tick its box, add what was tested and what was not to the description.</li>
+<li>Changes you ask for along the way go in as new commits, and into the plan page in the same commit, so the page always says what the branch does.</li>
+<li>The PR stays a draft. I do not mark it ready or merge it.</li>
+</ul>
+<h3 id="never-wait-for-tests">Never wait for tests</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>When</th>
+<th>What runs</th>
+<th>Blocks the next step?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before each commit</td>
+<td><code>gofmt -l</code>, <code>go build ./...</code>, <code>go vet ./...</code> (compiles the test files too)</td>
+<td>yes, it is quick</td>
+</tr>
+<tr>
+<td>After each push</td>
+<td><code>haiku-triage</code> in the background on the packages of that step; GitHub CI where it runs on the PR</td>
+<td><strong>no</strong>: the next step starts at once</td>
+</tr>
+<tr>
+<td>After the last step</td>
+<td>everything in section 12, one suite at a time, with merged coverage</td>
+<td>yes, before the PR is called done</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Background tests run in a separate <code>git worktree</code> at the pushed commit, so they never see half-written files of the next step.</li>
+<li>One background test run at a time (<code>-race</code> suites in parallel time out). If a step finishes while one still runs, the next run covers both.</li>
+<li>A failure is fixed in a new commit as soon as it is reported, without stopping the step in progress.</li>
+<li>The PR description says which steps are pushed but not yet fully tested. A box is ticked only when its tests have passed.</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Contents</th>
+<th>Agent</th>
+<th>Background check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>reuse page for today's state, with its tests and links</td>
+<td>general-purpose</td>
+<td><code>upstream</code> and docs tests, <code>markdownlint</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>recipes, sync tool; move the recipes to kind A on the reuse page</td>
+<td>general-purpose</td>
+<td><code>pkg/yow/...</code>, <code>tools/yowsync</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>recipe</code>, <code>patch</code>, <code>tools/yowfirmware</code></td>
+<td>general-purpose</td>
+<td>their packages</td>
+</tr>
+<tr>
+<td>4</td>
+<td>real-image test, CI comparison</td>
+<td>general-purpose</td>
+<td><code>tools/yowcheck/run.sh</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>worker, secrets, Compose</td>
+<td>general-purpose</td>
+<td><code>cmd</code>, <code>pkg/workers/...</code>, <code>docker compose config</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>store, backend</td>
+<td>general-purpose</td>
+<td>plain, split, PostgreSQL</td>
+</tr>
+<tr>
+<td>7</td>
+<td>apiclient, pages</td>
+<td>general-purpose</td>
+<td><code>pkg/frontend</code>, <code>pkg/shared/...</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td>remaining docs; code and security review</td>
+<td>general-purpose, <code>haiku-drafter</code></td>
+<td>the full run</td>
+</tr>
+</tbody>
+</table></div>
+<p>Step 4 proves the patcher against real images. Steps 5 to 7 start while it runs; a mismatch is fixed in <code>pkg/yow/patch</code>, whose signatures they depend on, not its internals.</p>
+<p>Each step carries the docs for what it adds; step 8 is the final pass. Steps that touch different files may be written in parallel.</p>
+<h2 id="12-verification">12. Verification</h2>
+<ol>
+<li><code>gofmt -l .</code>; <code>go build ./... &amp;&amp; go vet ./...</code>.</li>
+<li>The three test modes and merged coverage (<a href="https://github.com/trueforge-org/dexafix/blob/main/.github/instructions/tests.instructions.md">tests rules</a>).</li>
+<li><code>tools/yowcheck/run.sh</code> with Docker.</li>
+<li>Compose with the <code>yow</code> profile: <code>worker-yow-patch</code> is healthy and has no way out. Turn the store on, <strong>Download all missing</strong>, see the 7 patched images appear with the pinned hashes, <strong>Verify</strong> one, download it and compare its SHA-256.</li>
+</ol>
+<p><strong>Not testable here:</strong> flashing a real scale. A server-built release is byte-identical to what the bridge builds; an own recipe has no such guarantee.</p>
