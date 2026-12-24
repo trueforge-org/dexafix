@@ -205,7 +205,8 @@ loop, recording where the whole container ends) or a normal 20-byte record
 <code>&lt;kind:u32, start:u32, size:u32, crc32:u32, version:u32&gt;</code>, whose <code>kind</code> maps to one of four named
 sections: <code>0x100001</code> → application, <code>0x100004</code> → bootloader, <code>0x10000D</code> → Wi-Fi, <code>0x10000E</code> →
 Bluetooth. A header CRC-32 at offset <code>0x64</code> covers everything before it. The application section
-must start at <code>0x68</code>, right after the header; a 16-bit mirror of its own CRC lives at offset <code>0x10</code>;
+must start at <code>0x68</code>, right after the header; the word at offset <code>0x10</code> is the application record's 32-bit CRC field itself (the record starts at
+offset <code>4</code>), not a separate mirror;
 its first four bytes give the stack pointer (checked against a pinned value) and the next four the
 reset vector (its low bit must be set — Thumb mode); its last four bytes repeat the version. The
 three non-application sections must again match a reviewed baseline's size, version and SHA-256
@@ -229,7 +230,7 @@ the application's own range (they must agree);</li>
 <li>the <strong>runtime</strong> version word inside the code (<code>expansionAt - 4</code> / <code>runtimeVersionOffset</code>), which
 is separate from both of the above;</li>
 <li>the legacy mirror words (<code>0x10</code>/<code>0x14</code>, and the second/third record mirrors) on the four-section
-container, or the 16-bit CRC mirror at <code>0x10</code> on WBS05S;</li>
+container (WBS05S has no mirror: <code>0x10</code> is the application record's CRC field itself);</li>
 <li>the header CRC-32(s): the pre-table CRC at <code>0x28</code> and the section-table CRC at <code>0x80</code>
 (four-section), the 84-byte header CRC at <code>84</code> (WBS13), or the header CRC at <code>0x64</code> (WBS05S);</li>
 <li>every later section's <code>start</code> if the application grew and shifted them;</li>
@@ -691,7 +692,8 @@ metadata. These steps touch no scale and no firmware bytes.</p>
 the stock CDN URL, each carrying a <code>// yow:mirror …#outputSha256</code> comment back to the YOW recipe it
 mirrors.</li>
 <li><code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/</code> — YOW's recipes, copied byte for
-byte, patch data (the replacement bytes) included. Nothing applies them yet. A test compares the pins
+byte, patch data (the replacement bytes) included. The server does not apply them yet;
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a> does, in a developer tool. A test compares the pins
 with them, so a drift from upstream fails CI rather than shipping silently. See
 <a href="/docs/developer/yow-reuse">What DexaFix uses of YourOwnWeigh</a>.</li>
 <li><code>pkg/withings/model</code> — the hand-written model traits (container family, transport, host limit)

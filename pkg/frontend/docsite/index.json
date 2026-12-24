@@ -3153,6 +3153,11 @@
               "id": "7-what-dexafix-copies-and-what-it-does-not",
               "title": "7. What DexaFix copies, and what it does not",
               "level": 2
+            },
+            {
+              "id": "yow-firmware-go-port",
+              "title": "8. The Go port",
+              "level": 2
             }
           ]
         },
@@ -3665,6 +3670,7 @@
     "yow-ctp": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
+    "yow-firmware-go-port": "developer/yow-firmware-patching",
     "yow-firmware-images": "admin/yow-scales",
     "yow-firmware-internals": "developer/yow-internals",
     "yow-firmware-known": "admin/yow-scales",

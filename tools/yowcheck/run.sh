@@ -5,7 +5,8 @@
 #
 #   tools/yowcheck/run.sh
 #
-# The job "yow" of .github/workflows/ci.yaml runs it. driver.py says what it does.
+# The job "yow" of .github/workflows/ci.yaml runs it. driver.py and compare_firmware.py say what they
+# do.
 set -euo pipefail
 
 YOW_REPOSITORY=https://github.com/tomanthony/YourOwnWeigh
@@ -30,31 +31,40 @@ git -C "$work/yow" fetch --quiet --depth 1 "$YOW_REPOSITORY" "$YOW_COMMIT"
 git -C "$work/yow" checkout --quiet --detach FETCH_HEAD
 test "$(git -C "$work/yow" rev-parse HEAD)" = "$YOW_COMMIT"
 
-# The bridge patches Withings' stock firmware, which it downloads. It is fetched here instead, so
-# that the container needs no network; the address and the hash are those of YOW's recipe.
-echo "--- fetch the stock firmware of the simulated scale"
-recipe="$work/yow/bridge/src/yow_bridge/firmware/recipes/WBS13.json"
-read -r url sum < <(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); print(r["url"], r["sourceSha256"])' "$recipe")
-[[ "$sum" =~ ^[a-f0-9]{64}$ ]]
-[[ "$url" =~ ^https?://cdnfw\.withings\.net/ ]]
+# The bridge patches Withings' stock firmware, which it downloads, and so do the comparisons with
+# DexaFix's patcher. The images are fetched here instead, so that the container needs no network; the
+# addresses and the hashes are those of YOW's recipes. They are never committed.
+echo "--- fetch the stock firmware of every recipe"
+recipes=("$work/yow/bridge/src/yow_bridge/firmware/recipes/"*.json)
+test "${#recipes[@]}" -eq 7
 mkdir "$work/stock"
-curl --fail --silent --show-error --retry 3 --max-time 120 --max-filesize 4000000 --output "$work/stock/$sum.bin" "$url"
-echo "$sum  $work/stock/$sum.bin" | sha256sum --check --quiet
+for recipe in "${recipes[@]}"; do
+  read -r url sum < <(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); print(r["url"], r["sourceSha256"])' "$recipe")
+  [[ "$sum" =~ ^[a-f0-9]{64}$ ]]
+  [[ "$url" =~ ^https?://cdnfw\.withings\.net/ ]]
+  curl --fail --silent --show-error --retry 3 --max-time 120 --max-filesize 4000000 --output "$work/stock/$sum.bin" "$url"
+  echo "$sum  $work/stock/$sum.bin" | sha256sum --check --quiet
+done
+
+echo "--- patch and check the real images with DexaFix"
+(cd "$root" && DEXAFIX_TEST_FIRMWARE_DIR="$work/stock" go test -count=1 -run RealStockImages ./pkg/yow/patch)
 
 echo "--- build DexaFix"
 arch=$(docker version --format '{{.Server.Arch}}')
-(cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/dexafix" .)
+(cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/dexafix" . &&
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/yowfirmware" ./tools/yowfirmware)
 
 echo "--- make the container"
-docker run --detach --name "$container" --cap-drop ALL --security-opt no-new-privileges "$IMAGE" sleep 1800 >/dev/null
+docker run --detach --name "$container" --cap-drop ALL --security-opt no-new-privileges "$IMAGE" sleep 2400 >/dev/null
 docker cp "$here/requirements.txt" "$container:/requirements.txt"
 docker exec "$container" pip install --quiet --no-cache-dir --disable-pip-version-check --root-user-action ignore \
   --require-hashes --no-deps --only-binary :all: --requirement /requirements.txt
 docker network disconnect bridge "$container"
 mkdir "$work/driver"
-cp "$here/driver.py" "$here/check_scale_api.py" "$work/driver/"
+cp "$here/driver.py" "$here/check_scale_api.py" "$here/compare_firmware.py" "$work/driver/"
 chmod -R a+rX "$work"
 docker cp "$work/dexafix" "$container:/dexafix"
+docker cp "$work/yowfirmware" "$container:/yowfirmware"
 docker cp "$work/driver" "$container:/driver"
 docker cp "$work/yow" "$container:/yow"
 docker cp "$work/stock" "$container:/stock"
@@ -62,3 +72,7 @@ docker cp "$work/stock" "$container:/stock"
 # As nobody: port 80, which a scale uses, needs no rights in a container.
 docker exec --user 65534:65534 "$container" timeout 900 python3 -I -B /driver/driver.py \
   --dexafix /dexafix --yow /yow --stock /stock
+
+echo "--- compare DexaFix's firmware patcher with YOW's"
+docker exec --user 65534:65534 "$container" timeout 900 python3 -I -B /driver/compare_firmware.py \
+  --tool /yowfirmware --yow /yow --stock /stock

@@ -2,7 +2,7 @@
 
 This page explains **how [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) turns a
 stock Withings scale firmware image into a patched one** that syncs to a server of the owner's
-choice. DexaFix does not patch firmware itself — the server stores and hands images to and from the
+choice. The DexaFix server does not patch firmware itself — it stores and hands images to and from the
 bridge (design [section 24.7](12-yow-design.md#247-firmware-store)), and the Python bridge is what
 patches. This page is here so that a DexaFix maintainer who looks after the firmware store, the pins
 in `pkg/yow/profile/firmware.go` and the YOW sync (`tools/yowsync`) understands what those images
@@ -159,8 +159,25 @@ hashes are pinned there, in each model's `README.md`, in the recipes and in Dexa
 DexaFix copies the seven recipes byte for byte into `pkg/yow/upstream/data/`, with the patch data
 (the literal replacement bytes), and keeps the **pins** (per model, the stock and patched version,
 size, SHA-256 and the stock URL) in `pkg/yow/profile/firmware.go`, with a test that keeps them equal to
-the recipes. Nothing applies the patch data yet. DexaFix does not build or patch images: the firmware
+the recipes. The server does not apply the patch data yet ([the Go port](#yow-firmware-go-port) does, in a
+developer tool). The server does not build or patch images: the firmware
 store transfers a patched image to and from the bridge and checks it against the pinned hash
 ([design section 24.7](12-yow-design.md#247-firmware-store)); the bridge is what patches. Server-side
 patching is [planned](24-yow-server-patching-plan.md). What else DexaFix uses of YOW is in
 [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
+
+## 8. The Go port {#yow-firmware-go-port}
+
+DexaFix has a Go translation of YOW's `apply` and `inspect` in
+[`pkg/yow/patch`](../../pkg/yow/patch), with the recipes loaded by
+[`pkg/yow/recipe`](../../pkg/yow/recipe). The developer tool
+[`tools/yowfirmware`](../../tools/yowfirmware/main.go) inspects and patches image files with it. It is
+**not yet wired into the Admin page**: the server patches nothing
+([plan](24-yow-server-patching-plan.md)).
+
+It differs from YOW's code on purpose in three ways: a recipe's hexadecimal with whitespace is
+refused, negative offsets are rejected (no real recipe has either), and the report has no `releaseId`.
+
+The CI job `yow` ([`tools/yowcheck/run.sh`](../../tools/yowcheck/run.sh)) compares the two on the real stock
+images of all seven recipes, inside its container: the patched bytes must be identical, and both
+checkers must agree on a fixed list of changed images. No image is committed.

@@ -138,8 +138,11 @@ replacement bytes</strong>. Those bytes include YOW's compiled injected code and
 (<a href="/docs/developer/yow-firmware-patching#2-what-the-patch-changes-and-why">what the patch changes</a>). Withings'
 unchanged bytes are not in a recipe: YOW's <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>tools/package_firmware.py</code></a> takes them from the stock
 image.</p>
-<p><strong>DexaFix does not patch firmware.</strong> Nothing applies these bytes. What DexaFix uses today are the
-pins, written by hand in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a>; a test keeps them equal to the copied
+<p><strong>The DexaFix server does not patch firmware yet.</strong> A Go port of YOW's patcher,
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a>, applies these bytes in the developer tool
+<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a> and in the tests; the Admin page does not use it.
+What the server uses today are the pins, written by hand in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a>; a test keeps them equal to the copied
 recipes. The <a href="/docs/admin/yow-scales#yow-firmware-store">firmware store</a> checks images against them.</p>
 <h2 id="yow-reuse-translated">B. Translated</h2>
 <p><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/mirror.go"><code>mirror.go</code></a> names each Go symbol and the YOW function or file it
@@ -203,6 +206,11 @@ translates, the recipe pins among them.</p>
 <td>command handling and timeouts, a scan interrupted to connect, a lost connection during an update: <strong>adapted</strong>, not copied</td>
 <td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/static/device-setup.js"><code>pkg/frontend/static/device-setup.js</code></a></td>
 </tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>bridge/src/yow_bridge/firmware/__init__.py</code></a></td>
+<td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); used by <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a>, not yet by the server</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a></td>
+</tr>
 </tbody>
 </table></div>
 <p>DexaFix also has a <code>static/firmware.js</code>. It is our own, for the Admin Firmware page, and has nothing to
@@ -257,10 +265,6 @@ do with YOW's file of that name.</p>
 <td>size, hash and address of the older WBS06 stock image in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/model/firmware.go"><code>pkg/withings/model/firmware.go</code></a></td>
 </tr>
 <tr>
-<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>bridge/src/yow_bridge/firmware/__init__.py</code></a></td>
-<td>YOW's patcher and image checker. Listed in <code>upstream.Files</code> so a sync reports its changes; <strong>no code of ours translates it</strong></td>
-</tr>
-<tr>
 <td><a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/firmware"><code>firmware</code></a> (with its READMEs and maintainer builds), <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py"><code>tools/package_firmware.py</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/docs/hardware-acceptance.md"><code>docs/hardware-acceptance.md</code></a></td>
 <td>documentation only: <a href="/docs/developer/yow-firmware-patching">how YOW patches firmware</a> and <a href="/docs/developer/yow-firmware-discovery">finding what to patch</a></td>
 </tr>
@@ -291,10 +295,17 @@ do with YOW's file of that name.</p>
 <td>The bridge with <code>--simulate</code></td>
 <td>the same job and container</td>
 </tr>
+<tr>
+<td><code>apply</code> and <code>inspect</code> of <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>firmware/__init__.py</code></a></td>
+<td>the same job and container: <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/compare_firmware.py"><code>compare_firmware.py</code></a> compares them with our port</td>
+</tr>
 </tbody>
 </table></div>
-<p><a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/run.sh"><code>tools/yowcheck/run.sh</code></a> checks out the pinned commit for this. It reads the address and hash of one
-stock image from the WBS13 recipe, so that the container needs no network.</p>
+<p><a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/run.sh"><code>tools/yowcheck/run.sh</code></a> checks out the pinned commit for this. It fetches the
+stock image of each of the seven recipes and checks its size limit and hash, so that the container needs
+no network. The job <code>yow</code> then holds that YOW's <code>apply</code> and <code>yowfirmware patch</code> give the same bytes for
+all seven, and that both checkers agree on a fixed list of changed images (accept or refuse, and the
+classification).</p>
 <h2 id="yow-reuse-unused">E. Not used</h2>
 <div class="scroll"><table>
 <thead>
@@ -338,7 +349,7 @@ stock image from the WBS13 recipe, so that the container needs no network.</p>
 </tr>
 <tr>
 <td>The maintainer firmware builds and their emulation tests under <code>firmware/</code></td>
-<td>DexaFix builds no firmware and patches none</td>
+<td>DexaFix compiles no firmware; it only applies finished recipes</td>
 </tr>
 <tr>
 <td>The UART dump, rescue and probe scripts under <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/tools"><code>tools</code></a></td>
@@ -362,7 +373,7 @@ stock image from the WBS13 recipe, so that the container needs no network.</p>
 <tbody>
 <tr>
 <td>The <code>dexafix</code> binary</td>
-<td>the translated code (kind B), including <code>device-setup.js</code>, and the firmware pins. No file of <code>upstream/data</code> yet, so no replacement bytes</td>
+<td>the translated code (kind B), including <code>device-setup.js</code>, and the firmware pins. No file of <code>upstream/data</code> yet, so no replacement bytes, and not <code>pkg/yow/patch</code></td>
 </tr>
 <tr>
 <td>The container image and the release archives</td>
@@ -404,7 +415,7 @@ pinned commit with the new one and runs nothing of YOW's. See
 </tr>
 <tr>
 <td>C</td>
-<td>nothing, except to report <code>firmware/__init__.py</code></td>
+<td>nothing</td>
 <td>reads YOW's changes to the sources above</td>
 </tr>
 <tr>

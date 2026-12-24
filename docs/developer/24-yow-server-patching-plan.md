@@ -6,14 +6,14 @@ carried on from the repository alone.
 
 ## Status {#yow-patching-status}
 
-Steps 1 and 2 are pushed; the patcher is not built yet.
+Steps 1 to 4 are pushed; the patcher is not wired into the server yet.
 
 | Step | Contents | State |
 | --- | --- | --- |
-| 1 | reuse page for today's state | pushed |
-| 2 | recipes and sync tool | pushed |
-| 3 | `recipe` and `patch` packages, `tools/yowfirmware` | planned |
-| 4 | real-image test and CI comparison | planned |
+| 1 | reuse page for today's state | pushed, tested |
+| 2 | recipes and sync tool | pushed, tested |
+| 3 | `recipe` and `patch` packages, `tools/yowfirmware` | pushed |
+| 4 | real-image test and CI comparison | pushed |
 | 5 | `yow-patch` worker, secrets, Compose | planned |
 | 6 | store and backend | planned |
 | 7 | API client and pages | planned |

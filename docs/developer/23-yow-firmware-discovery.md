@@ -224,7 +224,8 @@ loop, recording where the whole container ends) or a normal 20-byte record
 `<kind:u32, start:u32, size:u32, crc32:u32, version:u32>`, whose `kind` maps to one of four named
 sections: `0x100001` → application, `0x100004` → bootloader, `0x10000D` → Wi-Fi, `0x10000E` →
 Bluetooth. A header CRC-32 at offset `0x64` covers everything before it. The application section
-must start at `0x68`, right after the header; a 16-bit mirror of its own CRC lives at offset `0x10`;
+must start at `0x68`, right after the header; the word at offset `0x10` is the application record's 32-bit CRC field itself (the record starts at
+offset `4`), not a separate mirror;
 its first four bytes give the stack pointer (checked against a pinned value) and the next four the
 reset vector (its low bit must be set — Thumb mode); its last four bytes repeat the version. The
 three non-application sections must again match a reviewed baseline's size, version and SHA-256
@@ -251,7 +252,7 @@ own installer (next section) refuses the image.
 > - the **runtime** version word inside the code (`expansionAt - 4` / `runtimeVersionOffset`), which
 >   is separate from both of the above;
 > - the legacy mirror words (`0x10`/`0x14`, and the second/third record mirrors) on the four-section
->   container, or the 16-bit CRC mirror at `0x10` on WBS05S;
+>   container (WBS05S has no mirror: `0x10` is the application record's CRC field itself);
 > - the header CRC-32(s): the pre-table CRC at `0x28` and the section-table CRC at `0x80`
 >   (four-section), the 84-byte header CRC at `84` (WBS13), or the header CRC at `0x64` (WBS05S);
 > - every later section's `start` if the application grew and shifted them;
@@ -721,7 +722,8 @@ metadata. These steps touch no scale and no firmware bytes.
   the stock CDN URL, each carrying a `// yow:mirror …#outputSha256` comment back to the YOW recipe it
   mirrors.
 - `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/` — YOW's recipes, copied byte for
-  byte, patch data (the replacement bytes) included. Nothing applies them yet. A test compares the pins
+  byte, patch data (the replacement bytes) included. The server does not apply them yet;
+  [`pkg/yow/patch`](../../pkg/yow/patch) does, in a developer tool. A test compares the pins
   with them, so a drift from upstream fails CI rather than shipping silently. See
   [What DexaFix uses of YourOwnWeigh](25-yow-reuse.md).
 - `pkg/withings/model` — the hand-written model traits (container family, transport, host limit)

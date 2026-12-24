@@ -56,8 +56,11 @@ replacement bytes**. Those bytes include YOW's compiled injected code and its st
 unchanged bytes are not in a recipe: YOW's [`tools/package_firmware.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py) takes them from the stock
 image.
 
-**DexaFix does not patch firmware.** Nothing applies these bytes. What DexaFix uses today are the
-pins, written by hand in [`pkg/yow/profile/firmware.go`](../../pkg/yow/profile/firmware.go); a test keeps them equal to the copied
+**The DexaFix server does not patch firmware yet.** A Go port of YOW's patcher,
+[`pkg/yow/patch`](../../pkg/yow/patch), applies these bytes in the developer tool
+[`tools/yowfirmware`](../../tools/yowfirmware/main.go) and in the tests; the Admin page does not use it.
+What the server uses today are the pins, written by hand in
+[`pkg/yow/profile/firmware.go`](../../pkg/yow/profile/firmware.go); a test keeps them equal to the copied
 recipes. The [firmware store](../admin/12-yow-scales.md#yow-firmware-store) checks images against them.
 
 ## B. Translated {#yow-reuse-translated}
@@ -77,6 +80,7 @@ translates, the recipe pins among them.
 | [`server/ts/withings_protocol.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/withings_protocol.ts) | the capture from Withings and the firmware offer | [`pkg/withings/capture`](../../pkg/withings/capture), [`pkg/yow/bridge/firmware`](../../pkg/yow/bridge/firmware) |
 | [`contracts/bridge/v1/commands.json`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/bridge/v1/commands.json) | the parameters of each command | [`pkg/yow/bridge/proto`](../../pkg/yow/bridge/proto) |
 | [`server/static/firmware.js`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/firmware.js) | command handling and timeouts, a scan interrupted to connect, a lost connection during an update: **adapted**, not copied | [`pkg/frontend/static/device-setup.js`](../../pkg/frontend/static/device-setup.js) |
+| [`bridge/src/yow_bridge/firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the image checker and patcher (`inspect*`, `apply`, `STOCK_PROFILES`, `BLOCKED`); used by [`tools/yowfirmware`](../../tools/yowfirmware/main.go), not yet by the server | [`pkg/yow/patch`](../../pkg/yow/patch) |
 
 DexaFix also has a `static/firmware.js`. It is our own, for the Admin Firmware page, and has nothing to
 do with YOW's file of that name.
@@ -95,7 +99,6 @@ do with YOW's file of that name.
 | [`server/migrations`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/migrations) | what is kept per scale, user and reading; our schema differs |
 | [`docker`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/docker), `firmware/**/patch_tls*.py` | the TLS limits of a patched scale |
 | [`docs/wbs06-v551.md`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/docs/wbs06-v551.md) | size, hash and address of the older WBS06 stock image in [`pkg/withings/model/firmware.go`](../../pkg/withings/model/firmware.go) |
-| [`bridge/src/yow_bridge/firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | YOW's patcher and image checker. Listed in `upstream.Files` so a sync reports its changes; **no code of ours translates it** |
 | [`firmware`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/firmware) (with its READMEs and maintainer builds), [`tools/package_firmware.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py), [`CONTRIBUTING.md`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/CONTRIBUTING.md), [`docs/hardware-acceptance.md`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/docs/hardware-acceptance.md) | documentation only: [how YOW patches firmware](22-yow-firmware-patching.md) and [finding what to patch](23-yow-firmware-discovery.md) |
 | [`server/ts/tests`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/tests), [`bridge/tests`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/tests) | inputs and cases for our own Go tests |
 
@@ -106,9 +109,13 @@ do with YOW's file of that name.
 | The [Python bridge](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge): Bluetooth, building patched images, flashing | the user, on their own computer ([setting up a scale](../admin/12-yow-scales.md#yow-setup)) |
 | [`tools/check_worker_scale_api.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/check_worker_scale_api.py) | the CI job `yow`, inside a throwaway container, with three adaptations listed in [`tools/yowcheck/check_scale_api.py`](../../tools/yowcheck/check_scale_api.py) |
 | The bridge with `--simulate` | the same job and container |
+| `apply` and `inspect` of [`firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the same job and container: [`compare_firmware.py`](../../tools/yowcheck/compare_firmware.py) compares them with our port |
 
-[`tools/yowcheck/run.sh`](../../tools/yowcheck/run.sh) checks out the pinned commit for this. It reads the address and hash of one
-stock image from the WBS13 recipe, so that the container needs no network.
+[`tools/yowcheck/run.sh`](../../tools/yowcheck/run.sh) checks out the pinned commit for this. It fetches the
+stock image of each of the seven recipes and checks its size limit and hash, so that the container needs
+no network. The job `yow` then holds that YOW's `apply` and `yowfirmware patch` give the same bytes for
+all seven, and that both checkers agree on a fixed list of changed images (accept or refuse, and the
+classification).
 
 ## E. Not used {#yow-reuse-unused}
 
@@ -122,7 +129,7 @@ stock image from the WBS13 recipe, so that the container needs no network.
 | [`ws30_md5.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/ws30_md5.ts), [`firmware_observation.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/firmware_observation.ts) | Go's `crypto/md5`; the scale's version is kept in our own tables |
 | [`server/cloudflare`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/cloudflare), [`bridge_node.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/bridge_node.ts), release and set-up tooling | DexaFix is a Go server with its own relay |
 | [`connectors/Apple Health`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/connectors/Apple%20Health) | out of scope |
-| The maintainer firmware builds and their emulation tests under `firmware/` | DexaFix builds no firmware and patches none |
+| The maintainer firmware builds and their emulation tests under `firmware/` | DexaFix compiles no firmware; it only applies finished recipes |
 | The UART dump, rescue and probe scripts under [`tools`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/tools) | they need hardware; use YOW's |
 | [`design`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/design) | artwork sources; artwork reaches DexaFix only inside recipe bytes |
 
@@ -132,7 +139,7 @@ YOW is under the MIT licence, Copyright (c) 2026 Tom Anthony and YourOwnWeigh co
 
 | Where | What of YOW is in it |
 | --- | --- |
-| The `dexafix` binary | the translated code (kind B), including `device-setup.js`, and the firmware pins. No file of `upstream/data` yet, so no replacement bytes |
+| The `dexafix` binary | the translated code (kind B), including `device-setup.js`, and the firmware pins. No file of `upstream/data` yet, so no replacement bytes, and not `pkg/yow/patch` |
 | The container image and the release archives | the binary and [`THIRD_PARTY_NOTICES`](../../THIRD_PARTY_NOTICES), which holds YOW's notice. It already names the recipes and their replacement bytes, for when the binary imports them |
 | The repository and source archives | all of kind A, with the recipes' replacement bytes, and kind B; the notice is also in [`upstream/data/LICENSE`](../../pkg/yow/upstream/data/LICENSE) |
 
@@ -147,7 +154,7 @@ pinned commit with the new one and runs nothing of YOW's. See
 | A | replaces the copies, the recipes among them | updates `THIRD_PARTY_NOTICES` when the licence changed (the sync warns) |
 | A, recipe pins | lists recipes that differ from the pins and profiles | updates [`pkg/yow/profile/firmware.go`](../../pkg/yow/profile/firmware.go) and the profiles; the pin test fails until then |
 | B | lists changed files and the Go symbols to revisit | translates the changes; checks `device-setup.js` when `firmware.js` changed, as no Go symbol names it |
-| C | nothing, except to report `firmware/__init__.py` | reads YOW's changes to the sources above |
+| C | nothing | reads YOW's changes to the sources above |
 | D | moves the pinned commit for the CI job | runs `tools/yowcheck/run.sh` |
 | E | nothing | looks whether something new is worth using |
 
