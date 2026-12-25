@@ -3,6 +3,8 @@ package scalebackend
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -256,6 +258,12 @@ func TestADisabledOrMissingDeviceOrModelIsRefusedLikeAWrongHash(t *testing.T) {
 	if status, _ := r.login("203.0.113.9"); status != 403 {
 		t.Fatalf("unknown model: %d", status)
 	}
+	// The device read an unknown MAC makes fails like that of a known one.
+	r = newRig(t)
+	r.faults.set("Device")
+	if resp := r.do("/session", "action", "new", "auth", "00:24:E4:00:00:01", "hash", "zz"); resp.Status != 503 {
+		t.Fatalf("unknown MAC with the members down: %d", resp.Status)
+	}
 }
 
 func TestALockedOutPairOrMACCannotLogInEvenWithTheRightHash(t *testing.T) {
@@ -349,6 +357,132 @@ func TestAnUnknownMACCostsTheSameNumberOfHashesAsAKnownOne(t *testing.T) {
 	}
 	if badShape != 2 {
 		t.Fatalf("a known scale with a hash of the wrong shape burns the work of one full check: %d", badShape)
+	}
+}
+
+// Recorders write down every call of the store, the members, the failure counters and the audit log.
+type recStore struct {
+	Store
+	log *[]string
+}
+
+func (s recStore) ScaleByMAC(ctx context.Context, mac string) (yowstore.Scale, error) {
+	*s.log = append(*s.log, "ScaleByMAC")
+	return s.Store.ScaleByMAC(ctx, mac)
+}
+
+func (s recStore) LiveCodes(ctx context.Context, now time.Time, ttl time.Duration) ([]yowstore.Code, error) {
+	*s.log = append(*s.log, "LiveCodes")
+	return s.Store.LiveCodes(ctx, now, ttl)
+}
+
+func (s recStore) ConsumeCode(ctx context.Context, code string, now time.Time, ttl time.Duration) error {
+	*s.log = append(*s.log, "ConsumeCode")
+	return s.Store.ConsumeCode(ctx, code, now, ttl)
+}
+
+type recMembers struct {
+	Members
+	log *[]string
+}
+
+func (m recMembers) Device(ctx context.Context, id int64) (Device, error) {
+	*m.log = append(*m.log, "Device")
+	return m.Members.Device(ctx, id)
+}
+
+type recFailures struct {
+	Failures
+	log *[]string
+}
+
+// note keeps the kind of the key (yow:pair, yow:mac or yow:addr), not the MAC in it.
+func (f recFailures) note(op, key string) {
+	*f.log = append(*f.log, op+" "+key[:strings.Index(key, ":k:")])
+}
+
+func (f recFailures) Blocked(ctx context.Context, key string, max int) bool {
+	f.note("Blocked", key)
+	return f.Failures.Blocked(ctx, key, max)
+}
+
+func (f recFailures) Attempt(ctx context.Context, key string, max int) bool {
+	f.note("Attempt", key)
+	return f.Failures.Attempt(ctx, key, max)
+}
+
+func (f recFailures) Fail(ctx context.Context, key string) {
+	f.note("Fail", key)
+	f.Failures.Fail(ctx, key)
+}
+
+type recAudit struct {
+	Audit
+	log *[]string
+}
+
+func (a recAudit) Record(ctx context.Context, e Event) {
+	*a.log = append(*a.log, "Audit "+e.Action)
+	a.Audit.Record(ctx, e)
+}
+
+func (r *rig) record() *[]string {
+	calls := &[]string{}
+	c := r.svc.c
+	c.Store, c.Members = recStore{c.Store, calls}, recMembers{c.Members, calls}
+	c.Failures, c.Audit = recFailures{c.Failures, calls}, recAudit{c.Audit, calls}
+	r.svc.c = c
+	return calls
+}
+
+func TestAFailedLoginOfAnUnknownMACMakesTheSameCallsAsAKnownOne(t *testing.T) {
+	const other = "00:24:E4:00:00:01"
+	wrong := func(r *rig, mac string) []string {
+		calls := r.record()
+		r.once()
+		var out []string
+		// Past the pair's limit (10) and the address's (30), so that every lockout state is compared.
+		for range AddrMax + 3 {
+			*calls = (*calls)[:0]
+			resp := r.do("/session", "action", "new", "auth", mac, "hash", strings.Repeat("a", 64), "hashmethod", "sha256")
+			out = append(out, fmt.Sprintf("%d %s %v", resp.Status, resp.Body, *calls))
+		}
+		return out
+	}
+	disabled := func() *rig {
+		r := newRig(t)
+		d := r.mem.devs[7]
+		d.Enabled = false
+		r.mem.devs[7] = d
+		return r
+	}
+	known := wrong(newRig(t), macText)
+	for name, got := range map[string][]string{"unknown": wrong(newRig(t), other), "disabled": wrong(disabled(), macText)} {
+		if !slices.Equal(known, got) {
+			t.Errorf("%s:\n%s\nknown:\n%s", name, strings.Join(got, "\n"), strings.Join(known, "\n"))
+		}
+	}
+	for _, want := range []string{"ScaleByMAC Device", "Attempt yow:pair", "Fail yow:mac", "Audit " + AuditLoginFailed} {
+		if !strings.Contains(known[0], want) {
+			t.Errorf("a failed login makes no %q: %s", want, known[0])
+		}
+	}
+}
+
+func TestMadeUpMACsCountUnderTheirOwnKeysAndNeverLogIn(t *testing.T) {
+	r := newRig(t)
+	// A hash that matches what an unknown scale is checked against must not get a session.
+	r.svc.c.Verify = func(_ modelT, _ formT, _ string, codes []string) (string, bool) { return codes[0], true }
+	r.once()
+	resp := r.do("/session", "action", "new", "auth", "00:24:E4:00:00:01", "hash", strings.Repeat("a", 64), "hashmethod", "sha256")
+	if resp.Status != 403 || r.st.consumed != 0 || len(r.st.sessions) != 0 {
+		t.Fatalf("an unknown scale logged in: %d, %d codes used", resp.Status, r.st.consumed)
+	}
+	if r.fl.counts["yow:mac:k:"+macKey] != 0 || r.fl.counts["yow:mac:k:0024E4000001"] != 1 {
+		t.Fatalf("counts: %v", r.fl.counts)
+	}
+	if len(r.aud.events) != 1 || r.aud.events[0].DeviceID != 0 {
+		t.Fatalf("audit: %v", r.aud.events)
 	}
 }
 
