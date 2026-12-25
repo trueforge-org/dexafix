@@ -27,6 +27,10 @@ The page is written as a procedure you can follow, in two parts:
 Everywhere below, a **How to** block marks a procedure and a **Caution** block marks a hazard YOW's
 own notes call out.
 
+The practical, static, whole-image version of this method — run in a batch with REA and Ghidra over
+every stock image DexaFix keeps — is in
+[Reverse-engineering the stock firmware images](32-firmware-analysis.md).
+
 ## Source and attribution
 
 This page draws on YOW's openly published (MIT), self-described methodology: `CONTRIBUTING.md`,

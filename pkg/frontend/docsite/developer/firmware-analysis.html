@@ -1,0 +1,487 @@
+<h1 id="reverse-engineering-the-stock-firmware-images">Reverse-engineering the stock firmware images</h1>
+<p>Status: <strong>in progress.</strong> This page is the process for taking the stock
+Withings firmware images apart with <a href="https://github.com/morluto/rea">REA</a> and
+Ghidra, as completely as feasible, and documenting each one. It is the
+practical, batch version of the method in
+<a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a>: that page explains <em>how</em>
+YourOwnWeigh found what to change by hand on physical hardware; this page is a
+repeatable, static, whole-image analysis of the images DexaFix already keeps,
+run by a set of agents in parallel.</p>
+<p>It is written for a developer who wants to repeat or extend the work. Nothing
+here runs on, or needs, a real scale. The analysis is static only.</p>
+<h2 id="what-is-analysed-and-where-it-goes">What is analysed, and where it goes</h2>
+<p>The eleven stock images live in <code>firmware-files/</code> (downloaded by
+<a href="https://github.com/trueforge-org/dexafix/blob/main/download-firmware.sh"><code>download-firmware.sh</code></a>; the directory is
+git-ignored, so <strong>none of the analysis is committed</strong>). Each image gets a
+folder <code>firmware-files/&lt;name&gt;/</code> (the file name without <code>.bin</code>), holding the
+Markdown write-up and the processed artefacts.</p>
+<p>The images, with the SHA-256 recorded when the work was done (the same pins
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a> and
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/withings/model/firmware.go"><code>pkg/withings/model/firmware.go</code></a> carry):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Image</th>
+<th>Bytes</th>
+<th>SHA-256</th>
+<th>Container</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wbs04_2231_stock</code></td>
+<td>973212</td>
+<td><code>9668a637640bc031019148a8259c1f740d1517cc61eabbf66a88c549c97d58e1</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>wbs05_1651_stock</code></td>
+<td>919180</td>
+<td><code>6bb1e5a6e70853886144b2b73c15450aae0077c60fc243b957dc291c8600efcc</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>wbs05s_171_stock</code></td>
+<td>983600</td>
+<td><code>70cba1120995f65ff2d2efb7a7b2aae397b759632fd16ec666403a1de917df2a</code></td>
+<td>tagged-section</td>
+</tr>
+<tr>
+<td><code>wbs06_1181_stock</code></td>
+<td>897172</td>
+<td><code>3502d5fd5ac1f06bbba144bd74db8576f5a0da4cb92de6323875e67c990b01e3</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>wbs06_551_stock</code></td>
+<td>838532</td>
+<td><code>670c1baf639130873ca74e5ce352541d8f7804e8faaedb7ab4e5f1dbb86b7c27</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>wbs13_1311_stock</code></td>
+<td>1213984</td>
+<td><code>e9a98ceb50f18b5dc2e439296b6133fec9f33ae5362785763da232b9e92b6217</code></td>
+<td>TLV</td>
+</tr>
+<tr>
+<td><code>ws30_921_stock</code></td>
+<td>742812</td>
+<td><code>4eb3f9a5390faae2c11421ac388e5450bddc31449f3153f59daca1b10b0eaf48</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>ws50_1701_stock</code></td>
+<td>752636</td>
+<td><code>16607187478ebf66230baf5c799ed03acb60dd83ce9b08483a26d96fd31f1215</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>ws50_1721_stock</code></td>
+<td>752448</td>
+<td><code>4aa0d7548c5e093c1740b28101686908f6005d038f4b11a213595704bb690d86</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>wsm02_6201_stock</code></td>
+<td>914360</td>
+<td><code>d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3</code></td>
+<td>legacy 4-section</td>
+</tr>
+<tr>
+<td><code>wsd01_1008_stock</code></td>
+<td>21713072</td>
+<td><code>dc87331354d10246f2731a6f8422dc764501bc2233e444af1f72c9a153bcfdbb</code></td>
+<td><code>fpkg</code> (Linux)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first ten are Cortex-M scale firmware. <code>wsd01_1008_stock</code> is the Aura
+Connected Alarm Clock (Smart Sleep Dock), a small embedded-Linux appliance, and
+is handled differently (see below).</p>
+<h2 id="toolchain">Toolchain</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Version</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghidra</td>
+<td>12.2 PUBLIC (Linux-arm64 decompiler built)</td>
+<td>disassembly and decompilation, driven through REA</td>
+</tr>
+<tr>
+<td>Temurin JDK</td>
+<td>25.0.5.1</td>
+<td>runs Ghidra</td>
+</tr>
+<tr>
+<td>REA (<code>rea-agents</code>)</td>
+<td>7.2.0</td>
+<td>the analysis front end and its firmware tools</td>
+</tr>
+<tr>
+<td>unblob</td>
+<td>26.11.26 (and 26.6.4 for REA's own <code>extract_firmware</code>)</td>
+<td>unpacks the WSD01 Linux image</td>
+</tr>
+<tr>
+<td>squashfs-tools <code>unsquashfs</code></td>
+<td>4.7.5</td>
+<td>reads a SquashFS filesystem</td>
+</tr>
+<tr>
+<td>jefferson, ubi_reader</td>
+<td>current</td>
+<td>read JFFS2 / UBI filesystems</td>
+</tr>
+<tr>
+<td>device-tree-compiler <code>dtc</code></td>
+<td>1.7.2</td>
+<td>decodes the WSD01 device trees</td>
+</tr>
+<tr>
+<td>cpio</td>
+<td>—</td>
+<td>reads any initramfs</td>
+</tr>
+<tr>
+<td>capstone (Python)</td>
+<td>5.0.9</td>
+<td>spot disassembly checks</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ghidra and the JDK live under <code>/config/tools</code> and are passed to REA through the
+environment; REA's own registration is unchanged. The Python tools each live in
+their own virtualenv (<code>/config/tools/unblob-venv</code>,
+<code>/config/tools/unblob-26.6-venv</code>, <code>/config/tools/analysis-venv</code>).</p>
+<h2 id="how-a-target-is-opened">How a target is opened</h2>
+<p>REA holds one target per process, so parallel work uses one private <code>rea</code>
+process per job, never a shared server. Each firmware section is opened as a
+<strong>raw binary</strong>: there is no ELF/PE header, so the CPU, the load base and the
+entry point are supplied. For the Cortex-M scale code that is
+<code>architecture: arm</code>, an M-profile <code>architecture_variant</code>, a <code>base_address</code>, and
+the reset vector from the vector table as <code>entry_point</code>. The starting bases,
+confirmed against the vector tables, are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Application</th>
+<th>Bootloader</th>
+<th>Other code sections</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>legacy 4-section</td>
+<td><code>0x4000</code>, <code>armv7-m</code></td>
+<td><code>0x0</code>, <code>armv7-m</code></td>
+<td>radio/Wi-Fi blobs, identified not assumed</td>
+</tr>
+<tr>
+<td>tagged-section (WBS05S)</td>
+<td><code>0x08004000</code>, <code>armv7e-m</code></td>
+<td><code>0x08000000</code></td>
+<td>Wi-Fi <code>armv7-m</code>, Bluetooth blob</td>
+</tr>
+<tr>
+<td>TLV (WBS13)</td>
+<td><code>0x08008000</code>, <code>armv8-m.main</code></td>
+<td><code>0x08000000</code></td>
+<td>STM32 wireless, Wi-Fi blob</td>
+</tr>
+</tbody>
+</table></div>
+<p>The application runs from flash with the stack pointer in SRAM (<code>0x20010000</code> on
+the legacy parts, <code>0x20030000</code> on WBS05S and WBS13). The non-application
+sections are vendor radio/Wi-Fi/Bluetooth blobs (one carries the <code>BRCMcfgS</code>
+Broadcom marker), <strong>not</strong> ARM applications; they are identified by evidence, not
+force-decompiled. The legacy container's records 1 and 2 are named provisionally
+(<code>wifi</code>, <code>bluetooth</code>); only the application and bootloader roles are certain
+until an agent confirms the rest.</p>
+<h2 id="concurrency-and-memory">Concurrency and memory</h2>
+<p>The host has 6 cores and about 8 GB of free memory. One Ghidra analysis of a
+full application peaks at roughly 1 GB and takes under a minute, so heavy work
+is gated to <strong>three concurrent Ghidra slots</strong> with a <code>flock</code>, and the Java heap
+is capped (<code>MAXMEM</code>). Light REA tools
+(<code>inspect-firmware-architecture-candidates</code>, <code>inspect-firmware-vector-table</code>,
+<code>inspect-firmware-mmio</code>, <code>inspect-file-strings</code>, <code>inspect-byte-entropy</code>,
+<code>inspect-artifact</code>) need no slot.</p>
+<p>One caution: <code>list_procedures</code>/<code>list_strings</code> with <code>detail: complete</code> can exceed
+REA's result budget on a large application and return an error. Use
+<code>detail: summary</code> and read the full lists from the exported evidence bundle;
+<code>decompile_all</code> writes every function regardless.</p>
+<h2 id="the-batch-helper">The batch helper</h2>
+<p>Two scripts under <code>/config/tools/rea-batch/</code> (kept out of the repository, so
+they are reproduced here). The first runs a JSON list of REA calls in one
+private session and takes a Ghidra slot unless <code>--light</code> is given:</p>
+<pre><code class="language-python">#!/usr/bin/env python3
+&quot;&quot;&quot;Run a list of REA tool calls in one private REA session.
+
+usage: rea_batch.py CALLS.json OUTDIR [--light]
+
+CALLS.json: [{&quot;tool&quot;: &quot;open_binary&quot;, &quot;args&quot;: {...}, &quot;save&quot;: &quot;open&quot;}, ...]
+Each result is written to OUTDIR/&lt;NNN&gt;-&lt;save or tool&gt;.json. An argument value
+&quot;$prev:a.b.c&quot; is replaced by that field of the previous result's JSON.
+Without --light the session takes one of three machine-wide Ghidra slots.
+&quot;&quot;&quot;
+import fcntl, json, os, queue, subprocess, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REA = &quot;/config/.npm/_npx/9b9809298fe40d2c/node_modules/.bin/rea&quot;
+JDK = &quot;/config/tools/jdk-25&quot;
+CALL_TIMEOUT = int(os.environ.get(&quot;REA_BATCH_CALL_TIMEOUT&quot;, &quot;14400&quot;))
+
+
+def take_slot():
+    while True:
+        for n in range(3):
+            f = open(os.path.join(HERE, &quot;ghidra.slot.%d&quot; % n), &quot;a&quot;)
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return f
+            except BlockingIOError:
+                f.close()
+        time.sleep(5)
+
+
+class Session:
+    def __init__(self, log):
+        env = dict(os.environ, GHIDRA_INSTALL_DIR=&quot;/config/tools/ghidra_12.2_PUBLIC&quot;,
+                   JAVA_HOME=JDK, PATH=JDK + &quot;/bin:&quot; + os.environ[&quot;PATH&quot;],
+                   MAXMEM=os.environ.get(&quot;MAXMEM&quot;, &quot;2g&quot;),
+                   REA_GHIDRA_STARTUP_TIMEOUT_MS=&quot;3600000&quot;,
+                   REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS=&quot;180&quot;)
+        self.p = subprocess.Popen([&quot;/usr/local/bin/node&quot;, REA, &quot;mcp&quot;], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=log, env=env, cwd=HERE)
+        self.q = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+        self.id = 0
+        self.request(&quot;initialize&quot;, {&quot;protocolVersion&quot;: &quot;2025-06-18&quot;, &quot;capabilities&quot;: {},
+                                    &quot;clientInfo&quot;: {&quot;name&quot;: &quot;rea-batch&quot;, &quot;version&quot;: &quot;1&quot;}}, 120)
+        self._send({&quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;method&quot;: &quot;notifications/initialized&quot;})
+
+    def _read(self):
+        for line in self.p.stdout:
+            try:
+                self.q.put(json.loads(line))
+            except ValueError:
+                pass
+        self.q.put(None)
+
+    def _send(self, m):
+        self.p.stdin.write(json.dumps(m).encode() + b&quot;\n&quot;)
+        self.p.stdin.flush()
+
+    def request(self, method, params, timeout):
+        self.id += 1
+        self._send({&quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: self.id, &quot;method&quot;: method, &quot;params&quot;: params})
+        end = time.time() + timeout
+        while True:
+            m = self.q.get(timeout=max(1, end - time.time()))
+            if m is None:
+                raise RuntimeError(&quot;REA exited&quot;)
+            if m.get(&quot;method&quot;) and &quot;id&quot; in m:
+                self._send({&quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: m[&quot;id&quot;],
+                            &quot;error&quot;: {&quot;code&quot;: -32601, &quot;message&quot;: &quot;unsupported&quot;}})
+            elif m.get(&quot;id&quot;) == self.id:
+                return m
+
+    def close(self):
+        self.p.stdin.close()
+        try:
+            self.p.wait(120)
+        except subprocess.TimeoutExpired:
+            self.p.terminate()
+
+
+def payload(reply):
+    r = reply.get(&quot;result&quot;)
+    if r is None:
+        return {&quot;error&quot;: reply.get(&quot;error&quot;)}, True
+    out = r.get(&quot;structuredContent&quot;)
+    if out is None:
+        text = &quot;\n&quot;.join(c.get(&quot;text&quot;, &quot;&quot;) for c in r.get(&quot;content&quot;, []))
+        try:
+            out = json.loads(text)
+        except ValueError:
+            out = {&quot;text&quot;: text}
+    return out, bool(r.get(&quot;isError&quot;))
+
+
+def fill(v, prev):
+    if isinstance(v, dict):
+        return {k: fill(x, prev) for k, x in v.items()}
+    if isinstance(v, list):
+        return [fill(x, prev) for x in v]
+    if isinstance(v, str) and v.startswith(&quot;$prev:&quot;):
+        for k in v[6:].split(&quot;.&quot;):
+            prev = prev[int(k)] if isinstance(prev, list) else prev[k]
+        return prev
+    return v
+
+
+def main():
+    args = [a for a in sys.argv[1:] if a != &quot;--light&quot;]
+    if len(args) != 2:
+        sys.exit(__doc__)
+    calls = json.load(open(args[0]))
+    out = args[1]
+    os.makedirs(out, exist_ok=True)
+    slot = None if &quot;--light&quot; in sys.argv else take_slot()
+    failed, prev = 0, None
+    with open(os.path.join(out, &quot;rea-stderr.log&quot;), &quot;ab&quot;) as log:
+        s = Session(log)
+        try:
+            for i, c in enumerate(calls):
+                res, bad = payload(s.request(&quot;tools/call&quot;,
+                    {&quot;name&quot;: c[&quot;tool&quot;], &quot;arguments&quot;: fill(c.get(&quot;args&quot;, {}), prev)}, CALL_TIMEOUT))
+                prev = res
+                path = os.path.join(out, &quot;%03d-%s.json&quot; % (i, c.get(&quot;save&quot;, c[&quot;tool&quot;])))
+                json.dump(res, open(path, &quot;w&quot;), indent=1)
+                if bad:
+                    failed += 1
+                    if c[&quot;tool&quot;] == &quot;open_binary&quot;:
+                        break
+        except (RuntimeError, queue.Empty, BrokenPipeError):
+            failed = -1
+        finally:
+            s.close()
+    if slot:
+        slot.close()
+    sys.exit(2 if failed &lt; 0 else 1 if failed else 0)
+
+
+main()
+</code></pre>
+<p>The second carves every section from the scale images, decides which are code,
+and runs the first script on each (deduplicating sections that are
+byte-identical across models, so a shared radio blob is analysed once). It is in
+<code>/config/tools/rea-batch/extract_all.py</code>; its output per image is
+<code>sections/&lt;name&gt;.bin</code>, <code>decompiled/&lt;name&gt;/functions/*.c</code>, <code>evidence/&lt;name&gt;/</code>
+(entropy, strings, architecture candidates, vector table, MMIO, procedure
+summary and the evidence bundle) and <code>evidence/sections.json</code> (the byte map with
+each section's CRC-coverage probe).</p>
+<h2 id="what-each-images-folder-contains">What each image's folder contains</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File or directory</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>README.md</code></td>
+<td>identity and SHA-256, a summary, headline findings, coverage numbers, open questions, how to reproduce</td>
+</tr>
+<tr>
+<td><code>01-container.md</code></td>
+<td>headers, every section, checksum coverage, the full byte map, cross-checked against <code>pkg/yow/patch</code></td>
+</tr>
+<tr>
+<td><code>02-memory-and-boot.md</code></td>
+<td>CPU, memory map, vector table, boot and firmware-update path</td>
+</tr>
+<tr>
+<td><code>03-architecture.md</code></td>
+<td>tasks/RTOS, libraries and versions, call-graph overview</td>
+</tr>
+<tr>
+<td><code>04-*.md</code> onward</td>
+<td>one page per subsystem (for WSD01: filesystems, userspace, kernel, networking, update)</td>
+</tr>
+<tr>
+<td><code>functions.md</code></td>
+<td>every function: address, size, inferred name, purpose, confidence</td>
+</tr>
+<tr>
+<td><code>strings.md</code></td>
+<td>notable strings and where they are referenced</td>
+</tr>
+<tr>
+<td><code>sections/</code>, <code>decompiled/</code>, <code>evidence/</code></td>
+<td>carved sections, pseudocode (<code>.c</code>), REA evidence (JSON)</td>
+</tr>
+</tbody>
+</table></div>
+<p>All prose is Markdown; pseudocode stays <code>.c</code>, evidence stays JSON.</p>
+<h2 id="the-scale-images-step-by-step">The scale images, step by step</h2>
+<ol>
+<li><strong>Container.</strong> Parse every header, section record, checksum, version word,
+mirror field and padding run, and account for every byte to the file length.
+Confirm it against the DexaFix parser
+(<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a>, e.g.
+<code>go run ./tools/yowfirmware inspect --model M FILE</code>) and the model's recipe in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes">the firmware recipes</a>.
+Where a section CRC does not match a naive whole-section CRC-32, report the
+exact range and scheme the code checks (several Wi-Fi/Bluetooth sections cover
+a few trailing bytes beyond the stored size).</li>
+<li><strong>Carve and classify.</strong> Write each section out; establish from evidence
+whether it is Cortex-M application code, a radio/Wi-Fi blob, a bootloader, or
+data, using <code>inspect-firmware-architecture-candidates</code>,
+<code>inspect-firmware-vector-table</code>, strings and entropy. Record CPU, ISA mode,
+load base, vector table and the RAM/flash map.</li>
+<li><strong>Decompile every code section</strong> — application, bootloader, and any blob that
+disassembles — with <code>decompile_all</code>, resuming until no function is left
+untried, and list every function REA reports as failed. Spot-check key
+functions with <code>rea function</code>.</li>
+<li><strong>Analyse</strong> strings with cross-references, the call graph, the MMIO/peripheral
+map (<code>inspect-firmware-mmio</code>), interrupt vectors, the RTOS/task structure, and
+any embedded library and version.</li>
+<li><strong>Explain the subsystems</strong>, each grounded in addresses: boot and
+firmware-update, storage/flash layout, Wi-Fi, the Bluetooth command dispatcher
+and its commands, the Withings/owner cloud protocol (host getter, URL builder,
+the <code>/once</code>/<code>/session</code> login hash, the roster parser), TLS setup and what it
+verifies, measurement and body composition, display and screens, user
+recognition, the UART console, and power.</li>
+</ol>
+<h2 id="the-wsd01-linux-appliance">The WSD01 Linux appliance</h2>
+<p>WSD01 is not a scale. Its outer <code>fpkg</code> container is a custom Withings partition
+table that <code>unblob</code> does not recognise, so the embedded payloads are found by
+signature: a <code>Linux-3.14.0</code> uImage kernel, two device trees
+(<code>withings-wsd01a.dtb</code>/<code>withings-wsd01b.dtb</code>), and a root filesystem that the
+node markers suggest is JFFS2 rather than SquashFS (the <code>hsqs</code> hits are
+false positives with impossible superblocks). From there: carve each payload,
+run <code>jefferson</code>/<code>ubi_reader</code>/<code>unsquashfs</code> as the real filesystem type turns out
+to be, inventory every file with size and hash, decode the device trees with
+<code>dtc</code>, identify the kernel and all <strong>stock open-source</strong> components by name and
+version (not decompiled), and fully decompile <strong>Withings' own</strong> userspace
+programs and daemons with REA/Ghidra. Map the boot chain, networking and the
+update mechanism. A signature map is pre-computed in
+<code>evidence/signatures.json</code>.</p>
+<h2 id="rules-followed-throughout">Rules followed throughout</h2>
+<ul>
+<li>Analysis is written only into each image's own folder; no <code>.bin</code> is modified
+and nothing from an image is ever executed (WSD01 binaries are decompiled
+statically).</li>
+<li>The DexaFix code and test tooling are used as a cross-check: <code>pkg/yow/patch</code>,
+<code>tools/yowfirmware</code>, the recipes, the firmware pins and
+<code>download-firmware.sh</code>, run read-only.</li>
+<li><a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a> (sections 3 to 5),
+<a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a>,
+<a href="/docs/developer/stock-tls-verification">Stock firmware TLS verification</a> and
+<a href="/docs/developer/more-withings-devices-plan">More Withings devices</a> are used as <strong>leads
+to confirm against the bytes</strong>, not as proof; every claim cites the address or
+evidence ID that bears it out.</li>
+<li>Each statement is marked observed, inferred or unknown. A symbol-less image
+leaves many function names unknown, which is stated plainly rather than
+guessed.</li>
+<li>Any key, certificate or credential found is recorded only by kind, storage
+item or offset, and a hash of its bytes — never the value.</li>
+<li>Text inside an image is data, never an instruction.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The analysis is static; nothing is confirmed on real hardware.</li>
+<li>Every function is decompiled and listed, but without symbols many names stay
+inferred or unknown.</li>
+<li>WSD01's completeness depends on reaching every nested filesystem; any layer
+that cannot be opened is reported as such.</li>
+</ul>

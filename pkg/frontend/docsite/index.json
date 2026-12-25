@@ -3934,6 +3934,62 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "firmware-analysis",
+          "title": "Reverse-engineering the stock firmware images",
+          "toc": [
+            {
+              "id": "what-is-analysed-and-where-it-goes",
+              "title": "What is analysed, and where it goes",
+              "level": 2
+            },
+            {
+              "id": "toolchain",
+              "title": "Toolchain",
+              "level": 2
+            },
+            {
+              "id": "how-a-target-is-opened",
+              "title": "How a target is opened",
+              "level": 2
+            },
+            {
+              "id": "concurrency-and-memory",
+              "title": "Concurrency and memory",
+              "level": 2
+            },
+            {
+              "id": "the-batch-helper",
+              "title": "The batch helper",
+              "level": 2
+            },
+            {
+              "id": "what-each-images-folder-contains",
+              "title": "What each image's folder contains",
+              "level": 2
+            },
+            {
+              "id": "the-scale-images-step-by-step",
+              "title": "The scale images, step by step",
+              "level": 2
+            },
+            {
+              "id": "the-wsd01-linux-appliance",
+              "title": "The WSD01 Linux appliance",
+              "level": 2
+            },
+            {
+              "id": "rules-followed-throughout",
+              "title": "Rules followed throughout",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            }
+          ]
         }
       ]
     }
