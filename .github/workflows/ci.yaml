@@ -202,6 +202,8 @@ jobs:
   bridge:
     name: Bridge (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # GitHub does not always have a runner for ARM macOS: its job may be dropped without failing CI.
+    continue-on-error: ${{ matrix.optional == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -210,6 +212,7 @@ jobs:
           # Windows is built without cgo, which the race detector would need.
           - {os: windows-latest, cgo: "0", race: ""}
           - {os: macos-15-intel, cgo: "1", race: "-race"}
+          - {os: macos-latest, cgo: "1", race: "-race", optional: true}
     defaults:
       run:
         shell: bash
@@ -234,7 +237,7 @@ jobs:
       - name: go build
         run: go build -trimpath ./...
       - name: go build (the other architecture)
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !matrix.optional
         run: GOARCH=arm64 go build -trimpath ./...
       - name: go test
         # The matrix's flag is empty on Windows.
