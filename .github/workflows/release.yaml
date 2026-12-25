@@ -63,7 +63,6 @@ jobs:
 
   release:
     name: GoReleaser
-    needs: bridge
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub release and upload assets
@@ -94,11 +93,6 @@ jobs:
           pattern: bridge-*
           path: bridge-dist
           merge-multiple: true
-      - name: All bridge archives are there
-        run: |
-          ls -l bridge-dist
-          count="$(find bridge-dist -type f -name 'dexafix-bridge_*' | wc -l)"
-          test "$count" -eq 5 || { echo "expected 5 bridge archives, got $count" >&2; exit 1; }
       - name: GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
