@@ -59,3 +59,30 @@ func TestSecretsInitLeavesNoHalfWrittenFileWhenTheDiskIsFull(t *testing.T) {
 		t.Errorf("the secret exists: %v", err)
 	}
 }
+
+func TestSecretsInitSaysWhenTheCAOrACertificateCannotBeWritten(t *testing.T) {
+	o, d := testInit(t)
+	if err := os.MkdirAll(d["host"], 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	withFileSizeLimit(t, func() { _, _, err = o.publicCA() })
+	if err == nil {
+		t.Error("a CA that was not saved was used")
+	}
+	if entries, _ := os.ReadDir(d["host"]); len(entries) != 0 {
+		t.Errorf("left behind: %v", entries)
+	}
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	ca, caPEM, err := o.publicCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.webNames = []string{"new.example.com"}
+	withFileSizeLimit(t, func() { err = o.issuePublic(ca, caPEM) })
+	if err == nil {
+		t.Error("a certificate that was not saved was reported as issued")
+	}
+}

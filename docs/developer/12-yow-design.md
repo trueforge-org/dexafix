@@ -720,7 +720,8 @@ Stored in the database and applied without a restart.
 | `yow_host` | empty | if set, the `Host` header must match it |
 | `yow_bind_address` | off | bind one-time codes and scale sessions to the client address that received them (YOW does not; turn on only on a fixed network, section 22) |
 | `yow_public_origin` | empty | the origin put in bridge invitations (e.g. `https://yow.example`) |
-| `yow_tls_cert`, `yow_tls_key` | empty | ECDSA P‑256 PEM; the key is sealed. Required for `--yow-tls-listen` |
+| `yow_tls_default` | unset | present the certificate `secrets init` issued; unset means only while no own one is stored |
+| `yow_tls_cert`, `yow_tls_key` | empty | your own certificate, ECDSA P‑256 PEM; the key is sealed. `--yow-tls-listen` needs this or the default one |
 | `unattributed_days` | 30 | how long unassigned weigh-ins are kept |
 
 ## 11. GUI

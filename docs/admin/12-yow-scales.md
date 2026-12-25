@@ -40,7 +40,11 @@ A scale expects ports 80 and 443, so publish the listeners there (a second IP ad
 
 ## The TLS certificate {#yow-certificate}
 
-A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine. Make one:
+A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine.
+
+With the Compose deployment there is nothing to do: `init` issues such a certificate, and **Use the default self-signed certificate** on the **YOW scales** card is on until you save another. A bridge does verify it, so for [setting up a scale](#yow-setup) name the gateway in `DEXAFIX_YOW_TLS_NAMES` and trust the CA on the bridge's computer, as [The default certificate](05-reverse-proxy.md#default-certificate) says.
+
+To use your own instead, or in a deployment without `init`, make one:
 
 ```bash
 openssl ecparam -name prime256v1 -genkey -noout -out yow.key
@@ -48,7 +52,7 @@ openssl req -new -x509 -key yow.key -out yow.crt -days 825 \
   -subj "/CN=yow.example.com" -addext "subjectAltName=DNS:yow.example.com"
 ```
 
-Paste the contents of both files in the **YOW scales** card of the [Admin page](09-the-admin-page.md#admin-yow). The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.
+Turn the toggle off, if it is there, and paste the contents of both files in the **YOW scales** card of the [Admin page](09-the-admin-page.md#admin-yow). The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.
 
 To check any endpoint from outside, as a scale sees it, use `dexafix tls-check`. Against a test server with the certificate above it printed:
 
@@ -308,7 +312,8 @@ All of these are on the **YOW scales** card of the Admin page and apply within 3
 | Host name | empty | When set, the `Host` header of a scale request must match it. |
 | Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
 | Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup): the scale is pointed at it, and YOW's bridge connects to it. Its host name must be the **Host name** above, unless that is empty. |
-| Certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener. |
+| Use the default self-signed certificate | on until a certificate is saved | The HTTPS listener presents the certificate `init` issued. Shown only when there is one. |
+| Your own certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener while the default one is off. |
 
 ## Setting up a scale with the bridge {#yow-setup}
 

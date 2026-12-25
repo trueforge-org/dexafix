@@ -229,7 +229,6 @@ func TestAdminChangesFailCleanlyWhenTheStoreLetsThemDown(t *testing.T) {
 		{"the page when the sign-up setting cannot be read", func(t *testing.T, e *adminEnv) { e.flaky.failOn("GetSetting:" + settingSignup) }, "GET", "/admin", nil},
 		{"the page when the base URL cannot be read", func(t *testing.T, e *adminEnv) { e.flaky.failOn("GetSetting:" + settingBaseURL) }, "GET", "/admin", nil},
 		{"the page when the e-mail settings cannot be read", func(t *testing.T, e *adminEnv) { e.flaky.failOn("GetSetting:" + settingSMTPHost) }, "GET", "/admin", nil},
-		{"the page when the TLS names cannot be read", func(t *testing.T, e *adminEnv) { e.flaky.failOn("GetSetting:" + settingTLSNames) }, "GET", "/admin", nil},
 		{"the page when the two-factor list fails", func(t *testing.T, e *adminEnv) { e.flaky.failOn("TwoFactorUsers") }, "GET", "/admin", nil},
 		{"the page when the audit log table is gone", func(t *testing.T, e *adminEnv) { breakTable(t, e.st, "audit_log") }, "GET", "/admin", nil},
 	}

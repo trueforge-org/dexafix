@@ -201,6 +201,10 @@ API and another the internal one on the same database.`,
 		if internalTLS != nil && internal == "" {
 			return errors.New("the internal TLS files are set, but --internal-listen is empty")
 		}
+		issued, err := issuedCertificates(cmd)
+		if err != nil {
+			return err
+		}
 		var secrets []string
 		if internal != "" {
 			path, _ := cmd.Flags().GetString("service-secret-file")
@@ -291,6 +295,9 @@ API and another the internal one on the same database.`,
 			yowValkey = vs
 			log.Info().Msg("the sign-in counters, single-use values and sessions are kept in Valkey")
 		}
+		if issued != (mainbackend.IssuedCertificates{}) {
+			backendOpts = append(backendOpts, mainbackend.WithIssuedCertificates(issued))
+		}
 		if !maintenance {
 			// Only the process that runs the maintenance loop creates and renews the self-signed
 			// certificate; the others load what it stored.
@@ -371,6 +378,7 @@ func init() {
 	addYowSecretFlag(serveAPICmd)
 	addWorkerSecretFilesFlag(serveAPICmd)
 	addInternalTLSFlags(serveAPICmd)
+	addIssuedCertificateFlags(serveAPICmd)
 	addBodyClientFlags(serveAPICmd)
 	addDBFlags(serveAPICmd)
 	serveAPICmd.Flags().Bool("auto-migrate", envOr("DEXAFIX_AUTO_MIGRATE", "true") != "false", "apply pending database migrations on startup (otherwise fail if any are pending)")

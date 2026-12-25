@@ -236,19 +236,22 @@
     <div><dt>HTTP/3</dt><dd>{{if .TLS.HTTP3Active}}On (UDP {{.TLS.Port}}){{else}}Off{{end}}</dd></div>
   </dl>{{end}}
   <form method="post" action="/admin/tls" class="fields">
-    <label>Certificate <select name="mode">
-      <option value="off"{{if eq .TLS.Mode "off"}} selected{{end}}>None (HTTPS off)</option>
+    <label class="check"><input type="checkbox" name="default_cert" value="1"{{if eq .TLS.Mode "selfsigned"}} checked{{end}}> Use the default self-signed certificate {{help "default-certificate"}}
+      <small>Turns HTTPS on with a certificate this server makes and renews. Browsers warn about it until you trust it.</small></label>
+    {{if .TLS.CACert}}<details><summary>The CA certificate to trust on your devices</summary>
+      <label>CA certificate (PEM) <textarea rows="5" readonly spellcheck="false">{{.TLS.CACert}}</textarea>
+      <small>Save it as a <code>.crt</code> file and add it to the devices that open this server. It stays the same when the certificate is renewed.</small></label></details>{{end}}
+    <label>Or your own certificate <select name="mode">
+      <option value="off"{{if ne .TLS.Mode "upload"}} selected{{end}}>None</option>
       <option value="upload"{{if eq .TLS.Mode "upload"}} selected{{end}}>Upload a certificate and key</option>
-      <option value="selfsigned"{{if eq .TLS.Mode "selfsigned"}} selected{{end}}>Generate a self-signed certificate</option>
-    </select></label>
+    </select>
+      <small>Used while the default certificate is off. Without either, HTTPS is off.</small></label>
     <label>HTTPS port <input type="number" name="port" min="1" max="65535" value="{{.TLS.Port}}" placeholder="8443">
       <small>A different port from plain HTTP. In Docker publish it too, and the same number on UDP for HTTP/3.</small></label>
     <label>Certificate (PEM, with the chain) <textarea name="cert" rows="5" spellcheck="false" autocomplete="off" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
       <small>For an uploaded certificate. Leave both fields empty to keep the one that is saved.</small></label>
     <label>Private key (PEM) <textarea name="key" rows="4" spellcheck="false" autocomplete="off" placeholder="{{if eq .TLS.Mode "upload"}}saved: leave empty to keep it{{else}}-----BEGIN PRIVATE KEY-----{{end}}"></textarea>
       <small>Stored encrypted. It is never shown again.</small></label>
-    <label>Names for a self-signed certificate <input type="text" name="names" value="{{.TLS.Names}}" placeholder="dexa.example.com, 192.168.1.10" autocomplete="off" spellcheck="false">
-      <small>Empty uses the base URL's host plus localhost. It is renewed before it expires. Browsers and apps only trust it if you add it to them, and browsers only use HTTP/3 with a certificate they trust.</small></label>
     <label class="check"><input type="checkbox" name="http3" value="1"{{if .TLS.HTTP3}} checked{{end}}> Also serve HTTP/3 (QUIC)
       <small>Needs the UDP port with the same number as the HTTPS port to be reachable (in Docker: <code>-p 8443:8443/udp</code>).</small></label>
     <div class="form-actions"><button type="submit">Save</button></div>
@@ -289,7 +292,9 @@
       <small>Off by default, as in YourOwnWeigh: one scale may reach this server from several addresses. Turn it on only on a fixed network.</small></label>
     <label>Public origin <input type="text" name="yow_public_origin" value="{{.YOW.PublicOrigin}}" placeholder="https://yow.example.com" autocomplete="off" spellcheck="false">
       <small>The origin put in bridge invitations.</small></label>
-    <label>Certificate (PEM) <small>{{if .YOW.CertSaved}}Saved: {{.YOW.CertInfo}}. Leave both fields empty to keep it.{{else}}ECDSA P-256 only, with a short chain: the scale cannot take a handshake record over 4096 bytes. It does not verify the certificate, so a self-signed one is fine.{{end}}</small>
+    {{if .YOW.DefaultInfo}}<label class="check"><input type="checkbox" name="yow_default_cert" value="1"{{if .YOW.DefaultCert}} checked{{end}}> Use the default self-signed certificate {{help "default-certificate"}}
+      <small>{{.YOW.DefaultInfo}}. Scales accept it as it is. Turn it off to use your own below.</small></label>{{end}}
+    <label>Your own certificate (PEM) <small>{{if .YOW.CertSaved}}Saved: {{.YOW.CertInfo}}. Leave both fields empty to keep it.{{else}}ECDSA P-256 only, with a short chain: the scale cannot take a handshake record over 4096 bytes.{{end}}</small>
       <textarea name="yow_tls_cert" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
     <label>Private key (PEM) <textarea name="yow_tls_key" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
     {{if .YOW.CertSaved}}<label class="check"><input type="checkbox" name="yow_clear_cert" value="1"> Remove the saved certificate and key</label>{{end}}

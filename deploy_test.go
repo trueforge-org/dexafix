@@ -128,3 +128,24 @@ func TestTheImageHasEveryMountPointOfTheSecretVolumes(t *testing.T) {
 		}
 	}
 }
+
+// ./secrets on the host holds the encryption keys and the private key of this deployment's own CA.
+// Only init may see it, and it must be a folder of the host, which `docker compose down -v` keeps.
+func TestOnlyInitSeesTheHostsSecretsFolder(t *testing.T) {
+	b, err := os.ReadFile("deploy/docker-compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := string(b)
+	if strings.Count(file, "- ./secrets:") != 1 || strings.Count(file, "      - ./secrets:/secrets/host\n") != 1 {
+		t.Error("./secrets must be mounted once, in init")
+	}
+	_, init, _ := strings.Cut(file, "\n  init:\n    <<:")
+	init, _, _ = strings.Cut(init, "\n  db:\n")
+	if !strings.Contains(init, "- ./secrets:/secrets/host\n") {
+		t.Error("init does not have ./secrets of the host")
+	}
+	if strings.Contains(file, "/ca_key") {
+		t.Error("a container is told where the CA's private key is")
+	}
+}

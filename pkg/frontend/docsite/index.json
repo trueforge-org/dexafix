@@ -531,6 +531,11 @@
               "level": 2
             },
             {
+              "id": "default-certificate",
+              "title": "The default certificate",
+              "level": 3
+            },
+            {
               "id": "behind-a-cdn-or-caching-proxy",
               "title": "Behind a CDN or caching proxy",
               "level": 2
@@ -4047,6 +4052,7 @@
     "covariates": "developer/estimation-details",
     "covariates-and-smoother": "developer/estimation-details",
     "data-export": "user/accounts-and-sign-in",
+    "default-certificate": "admin/reverse-proxy",
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",
     "estimate-columns": "user/estimates",

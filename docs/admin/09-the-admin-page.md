@@ -263,7 +263,7 @@ What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibra
 
 ## YOW scales {#admin-yow}
 
-Off by default; the card appears when the deployment includes the YOW feature. Switch on to let `dexafix serve yow` pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, and the certificate and key the gateway presents (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a `yow` settings change and the gateway picks it up within 30 seconds. The key is never shown again; **Clear certificate** removes both. The scales themselves, the people on them and the paired bridges are managed on **Scales** (`/admin/scales`), the groups that share scales on **Households** (`/admin/households`), and stored firmware on **Firmware** (`/admin/firmware`); all are described in [Scales that run YOW firmware](12-yow-scales.md). **Scale setup** (`/admin/scales/setup`) flashes and sets up a scale through YOW's bridge; see [Setting up a scale](12-yow-scales.md#yow-setup).
+Off by default; the card appears when the deployment includes the YOW feature. Switch on to let `dexafix serve yow` pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, the toggle **Use the default self-signed certificate** (there when `init` issued [one](05-reverse-proxy.md#default-certificate), and on until you save your own), and your own certificate and key for the gateway, used while the toggle is off (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a `yow` settings change and the gateway picks it up within 30 seconds. The key is never shown again; **Clear certificate** removes both. The scales themselves, the people on them and the paired bridges are managed on **Scales** (`/admin/scales`), the groups that share scales on **Households** (`/admin/households`), and stored firmware on **Firmware** (`/admin/firmware`); all are described in [Scales that run YOW firmware](12-yow-scales.md). **Scale setup** (`/admin/scales/setup`) flashes and sets up a scale through YOW's bridge; see [Setting up a scale](12-yow-scales.md#yow-setup).
 
 ## Analytics and ads {#admin-analytics}
 
@@ -275,7 +275,7 @@ SMTP server, port (587 by default), encryption (`starttls` by default, `tls`, or
 
 ## HTTPS, HTTP/2 and HTTP/3 {#admin-tls}
 
-An optional HTTPS listener on its own port, with an uploaded certificate or a generated self-signed one. The page shows the certificate names, expiry, SHA-256 fingerprint and any bind error. See [HTTPS, HTTP/2 and HTTP/3](05-reverse-proxy.md#https-http2-and-http3).
+An optional HTTPS listener on its own port, with the [default self-signed certificate](05-reverse-proxy.md#default-certificate) (one toggle) or your own uploaded one. When `init` issued the default certificate, the CA to trust on your devices is shown below the toggle. The page shows the certificate names, expiry, SHA-256 fingerprint and any bind error. See [HTTPS, HTTP/2 and HTTP/3](05-reverse-proxy.md#https-http2-and-http3).
 
 ## Workers {#admin-workers}
 

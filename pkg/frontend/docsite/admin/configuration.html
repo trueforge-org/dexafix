@@ -128,6 +128,36 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>serve api</code> only. CA that issues the certificates of the web process. The internal listener then requires a client certificate from it.</td>
 </tr>
 <tr>
+<td><code>--web-tls-cert-file</code></td>
+<td><code>DEXAFIX_WEB_TLS_CERT_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code> only. The <a href="/docs/admin/reverse-proxy#default-certificate">default certificate</a> for browsers, which <code>dexafix secrets init</code> issues. Set it with <code>--web-tls-key-file</code>, or neither: the api then generates one itself.</td>
+</tr>
+<tr>
+<td><code>--web-tls-key-file</code></td>
+<td><code>DEXAFIX_WEB_TLS_KEY_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code> only. Private key of the certificate above.</td>
+</tr>
+<tr>
+<td><code>--yow-tls-cert-file</code></td>
+<td><code>DEXAFIX_YOW_TLS_CERT_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code> only. The default certificate for YOW scales, which <code>dexafix secrets init</code> issues. Set it with <code>--yow-tls-key-file</code>, or neither: the certificate then has to be saved on the Admin page.</td>
+</tr>
+<tr>
+<td><code>--yow-tls-key-file</code></td>
+<td><code>DEXAFIX_YOW_TLS_KEY_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code> only. Private key of the certificate above.</td>
+</tr>
+<tr>
+<td><code>--tls-ca-file</code></td>
+<td><code>DEXAFIX_TLS_CA_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code> only. Certificate (never the key) of the CA that issued the two above. The Admin page shows it, so that people can trust it.</td>
+</tr>
+<tr>
 <td><code>--backend-ca-file</code></td>
 <td><code>DEXAFIX_BACKEND_CA_FILE</code></td>
 <td>empty</td>
@@ -302,7 +332,7 @@ change them on the <a href="/docs/user/using-the-app">Admin page</a>:</p>
 </li>
 <li><strong>E-mail</strong>: SMTP server, port (587 by default), encryption (<code>starttls</code> by default, <code>tls</code>, or <code>none</code> for a server on localhost only), user name, password (stored encrypted, never shown again) and sender address. See <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>.</li>
 <li><strong>HTTPS, HTTP/2 and HTTP/3</strong>: certificate, HTTPS port (8443 by default) and HTTP/3. Plain HTTP stays on <code>--listen</code>. See <a href="/docs/admin/reverse-proxy#https-http2-and-http3">HTTPS, HTTP/2 and HTTP/3</a>.</li>
-<li><strong>YOW scales</strong>: off by default. <code>yow_enabled</code> switches on the scale door (<code>/internal/v1/yow</code>, used by <code>dexafix serve yow</code>; while off, the scale route answers 404). <code>yow_host</code> is the host name scales are told to use, <code>yow_public_origin</code> the public origin (<code>https://</code> or <code>http://</code> with a host and optional port) and <code>yow_bind_address</code> (off by default) ties a one-time code and a session to the address that asked for it. <code>yow_tls_cert</code> and <code>yow_tls_key</code> (sealed) are the certificate the gateway presents to scales: ECDSA P-256 only, and the Admin page refuses to save one whose handshake record would exceed 4096 bytes. A change reaches the gateway within 30 seconds, and the gateway's heartbeat shows in the worker list. Not tried against a real scale.</li>
+<li><strong>YOW scales</strong>: off by default. <code>yow_enabled</code> switches on the scale door (<code>/internal/v1/yow</code>, used by <code>dexafix serve yow</code>; while off, the scale route answers 404). <code>yow_host</code> is the host name scales are told to use, <code>yow_public_origin</code> the public origin (<code>https://</code> or <code>http://</code> with a host and optional port) and <code>yow_bind_address</code> (off by default) ties a one-time code and a session to the address that asked for it. <code>yow_tls_default</code> says whether the gateway presents the default certificate to scales; while it was never saved, it does so only when no other certificate is stored. <code>yow_tls_cert</code> and <code>yow_tls_key</code> (sealed) are your own certificate: ECDSA P-256 only, and the Admin page refuses to save one whose handshake record would exceed 4096 bytes. A change reaches the gateway within 30 seconds, and the gateway's heartbeat shows in the worker list. Not tried against a real scale.</li>
 <li><strong>Analytics and ads</strong>: off by default. A Scarf pixel ID (a UUID), a Google Analytics measurement ID (<code>G-…</code>) and a Google AdSense publisher ID (<code>ca-pub-…</code>). When one is set, a visitor who is <strong>not signed in</strong> is asked, on the sign-in page, the documentation, the status page and the terms and privacy pages, whether to accept it. Nothing is loaded from Scarf or Google before they press Accept, signed-in people never get it, and the footer's <strong>Privacy choices</strong> reopens the question. The sign-in page never offers AdSense (it widens the script policy to inline scripts, and the page asks for passwords), only Scarf and Google Analytics. On those pages the content security policy allows the hosts of the services that are on; AdSense also needs inline scripts and images from any HTTPS address, so turn it on only if you accept that. The <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/templates/privacy.html">privacy policy</a> (<code>/privacy</code> in the app) describes it to visitors. Below those fields, an <strong>ads.txt</strong> text box is served publicly at <code>/ads.txt</code> on the site root (404 while empty); ad networks such as AdSense look for it there, so the app must be served at the root of its host. It loads nothing for visitors and needs no consent. The ad wiring follows Google's published requirements and has not been tried against a live AdSense account.</li>
 </ul>
 <p>There are no flags or environment variables for these settings, and none for

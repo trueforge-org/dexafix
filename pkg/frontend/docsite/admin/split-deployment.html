@@ -7,7 +7,7 @@ files and owns the public listeners: plain HTTP, HTTPS and HTTP/3. It has no
 database and no encryption key.</li>
 <li><code>dexafix serve api</code> is the main backend (<code>pkg/backend/main</code>). It owns the database, the encryption
 keys and every security decision. It also runs maintenance: the audit log
-purge and the renewal of the self-signed certificate.</li>
+purge and the renewal of a self-signed certificate it generated itself.</li>
 </ul>
 <p>In the source the two halves are separate packages: <code>pkg/frontend</code> cannot
 import anything under <code>pkg/backend/</code>, the store or a database driver (a test
@@ -221,13 +221,13 @@ it, and run the other containers as it), but then the same rule holds.</p>
 <tbody>
 <tr>
 <td><code>./secrets/</code> on the host</td>
-<td>The database passwords, the connection strings, the Valkey password and the two encryption keys (<code>encryption_key</code>, <code>body_encryption_key</code>)</td>
+<td>The database passwords, the connection strings, the Valkey password the two encryption keys (<code>encryption_key</code>, <code>body_encryption_key</code>), and your own CA for the <a href="/docs/admin/reverse-proxy#default-certificate">default certificates</a> (<code>ca_cert</code>, <code>ca_key</code>)</td>
 <td>Never: a file that exists is kept</td>
 </tr>
 <tr>
 <td>Volume <code>secrets-api</code></td>
-<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates</td>
-<td>The secrets and the key are kept; the certificates are new at every run</td>
+<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates, the default certificates for browsers and scales and the certificate of the CA that issued them (not its key)</td>
+<td>The secrets and the key are kept; the mutual TLS certificates are new at every run; the default ones when a name or the CA changed or less than half of their validity is left</td>
 </tr>
 <tr>
 <td>Volumes <code>secrets-web</code>, <code>secrets-worker-withings</code>, <code>secrets-worker-strengthlevel</code>, <code>secrets-worker-oidc</code>, <code>secrets-worker-mail</code>, <code>secrets-worker-yow-capture</code>, <code>secrets-worker-yow-firmware</code>, <code>secrets-worker-yow-patch</code>, <code>secrets-body</code>, <code>secrets-yow</code></td>
@@ -243,10 +243,13 @@ it, and run the other containers as it), but then the same rule holds.</p>
 </table></div>
 <p><strong>Back up <code>./secrets/encryption_key</code> and <code>./secrets/body_encryption_key</code>
 together with the database.</strong> Without an encryption key the encrypted values
-cannot be read again. They are on the host, so <code>docker compose down -v</code> does not
+cannot be read again. Back up <code>./secrets/ca_key</code> and <code>./secrets/ca_cert</code> with them:
+without them every device has to trust a new CA. They are on the host, so <code>docker compose down -v</code> does not
 delete them. <code>./secrets</code> is private to <code>568:568</code> (mode <code>700</code>); read it with <code>sudo</code>.</p>
-<p>The certificates are valid for 397 days and are replaced at every <code>docker compose up</code>, so run it at least once a year. The CA's private key is thrown away
-as soon as the certificates are made. The containers read changed certificate
+<p>The mutual TLS certificates between the containers are valid for 397 days and are
+replaced at every <code>docker compose up</code>, so run it at least once a year. They come
+from CAs of their own, not from the one in <code>./secrets</code>, and the private keys of
+those are thrown away as soon as the certificates are made. The containers read changed certificate
 files again within 30 seconds and need no restart. While they do, a process may
 be briefly ahead of the others: expect one <code>bad certificate</code> line in the api's
 log and a <code>could not refresh the settings</code> warning in web's, which heal by
@@ -687,7 +690,8 @@ nonces and the Strength Level sync status are stored in the database, so all
 api processes agree. Only caches (estimates) and the de-duplication of noisy
 audit events are per process. A Strength Level sync runs on the backend that
 started it. Only the maintenance process generates or renews a self-signed
-certificate; the others load the stored one. See
+certificate; the others load the stored one. With the files of <code>secrets init</code>
+none is generated: give every api process the same ones. See
 <a href="/docs/admin/limitations-and-security">Limitations and security</a>.</li>
 <li><strong>Database.</strong> SQLite works for two api processes on one host, in WAL mode,
 but it still serialises writes. Use Postgres when isolation or several

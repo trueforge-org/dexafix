@@ -1037,10 +1037,7 @@ func (s *Backend) tlsViewFor(r *http.Request) (apiclient.TLSView, error) {
 	ctx := r.Context()
 	l := s.cfg()
 	v := apiclient.TLSView{Mode: l.tlsMode, Active: l.tlsCert != nil, HTTP3Active: l.http3, Port: l.httpsPort}
-	var err error
-	if v.Names, err = s.settingValue(ctx, settingTLSNames); err != nil {
-		return v, err
-	}
+	_, _, v.CACert = s.issued.get()
 	h3, err := s.settingValue(ctx, settingHTTP3)
 	v.HTTP3 = h3 == valueEnabled
 	if l.tlsInfo != nil {
@@ -1048,14 +1045,6 @@ func (s *Backend) tlsViewFor(r *http.Request) (apiclient.TLSView, error) {
 		v.NotAfter, v.Fingerprint = l.tlsInfo.NotAfter.UTC().Format(dateLayout), l.tlsInfo.Fingerprint
 	}
 	return v, err
-}
-
-// validName accepts a DNS name or an IP address for a self-signed certificate.
-func validName(n string) bool {
-	if n == "" || len(n) > 253 || strings.ContainsAny(n, " /\\@?#\t\r\n,") {
-		return false
-	}
-	return true
 }
 
 func (s *Backend) internalAdminSaveTLS(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -1107,13 +1096,6 @@ func (s *Backend) internalAdminSaveTLS(w http.ResponseWriter, r *http.Request, _
 			return
 		}
 	case apiclient.TLSSelfSigned:
-		names := strings.TrimSpace(in.Names)
-		for _, n := range strings.Split(names, ",") {
-			if n = strings.TrimSpace(n); names != "" && !validName(n) {
-				adminMsg(w, "A name for the certificate is a host name or an IP address, without spaces.")
-				return
-			}
-		}
 		if prev != apiclient.TLSSelfSigned { // never reuse an uploaded certificate as a self-signed one
 			for _, name := range []string{settingTLSCert, settingTLSKey} {
 				if err := s.store.DeleteSetting(ctx, name); err != nil {
@@ -1122,7 +1104,9 @@ func (s *Backend) internalAdminSaveTLS(w http.ResponseWriter, r *http.Request, _
 				}
 			}
 		}
-		if err := s.putOrClear(ctx, settingTLSNames, names); err != nil {
+	}
+	if mode == apiclient.TLSOff { // names an earlier version asked for: turning HTTPS on again uses the base URL's
+		if err := s.store.DeleteSetting(ctx, settingTLSNames); err != nil {
 			internalError(w, err)
 			return
 		}

@@ -33,9 +33,16 @@ func (s *Frontend) adminSaveTLS(w http.ResponseWriter, r *http.Request, _ models
 			return
 		}
 	}
+	mode, cert, key := r.PostFormValue("mode"), r.PostFormValue("cert"), r.PostFormValue("key")
+	if r.PostFormValue("default_cert") != "" {
+		if strings.TrimSpace(cert+key) != "" {
+			adminRedirect(w, r, adminServerPath, "Turn off the default self-signed certificate to use your own.")
+			return
+		}
+		mode = apiclient.TLSSelfSigned
+	}
 	res, err := s.api.AdminSaveTLS(r.Context(), apiclient.TLSForm{
-		Mode: r.PostFormValue("mode"), Port: r.PostFormValue("port"), Cert: r.PostFormValue("cert"),
-		Key: r.PostFormValue("key"), Names: r.PostFormValue("names"), HTTP3: r.PostFormValue("http3") != "",
+		Mode: mode, Port: r.PostFormValue("port"), Cert: cert, Key: key, HTTP3: r.PostFormValue("http3") != "",
 	})
 	if err != nil {
 		s.fail(w, err)

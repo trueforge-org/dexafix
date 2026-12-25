@@ -142,13 +142,11 @@ with HTTP/1.1 and cleartext HTTP/2 (h2c, with prior knowledge) for proxies that
 speak it to the backend.</p>
 <p>Set it on the Admin page, under <strong>HTTPS, HTTP/2 and HTTP/3</strong>:</p>
 <ul>
-<li><strong>Certificate</strong>: either upload a PEM certificate chain and a PEM private key,
-or let DexaFix generate a self-signed certificate. An uploaded key is stored
-encrypted and is never shown again. Leave both fields empty to keep the saved
-certificate.</li>
-<li>A <strong>self-signed</strong> certificate is ECDSA P-256, valid 365 days, and renewed
-automatically 30 days before it expires. Its names are the names you give, or
-else the base URL's host plus <code>localhost</code>, <code>127.0.0.1</code> and <code>::1</code>.</li>
+<li><strong>Use the default self-signed certificate</strong>: turns HTTPS on with a certificate
+DexaFix makes and renews. See <a href="#default-certificate">The default certificate</a>.</li>
+<li><strong>Or your own certificate</strong>: upload a PEM certificate chain and a PEM private
+key, with the default certificate off. The key is stored encrypted and is never
+shown again. Leave both fields empty to keep the saved certificate.</li>
 <li><strong>HTTPS port</strong>: 8443 by default. It must differ from the plain HTTP port. HTTPS
 runs on its own listener, so a bad certificate or port cannot lock you out of
 the plain one. HTTP/2 and HTTP/1.1 are offered by ALPN on TLS 1.2 and later.</li>
@@ -161,11 +159,58 @@ bind error.</p>
 <p>With Docker, publish both ports, and the UDP one for HTTP/3:</p>
 <pre><code class="language-bash">docker run -p 8080:8080 -p 8443:8443 -p 8443:8443/udp -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:rolling
 </code></pre>
-<p>Browsers and apps trust a self-signed certificate only once you add it to their
-trust store, and browsers use HTTP/3 only with a trusted certificate. There is
-no redirect from HTTP to HTTPS yet.</p>
+<p>Browsers use HTTP/3 only with a certificate they trust. There is no redirect from
+HTTP to HTTPS yet.</p>
 <p>Passkeys belong to the address you open, port included. Use the HTTPS address
 for them, such as <code>https://dexa.example.com:8443</code>, and not the plain HTTP one.</p>
+<h3 id="default-certificate">The default certificate</h3>
+<p><strong>With the <a href="/docs/admin/split-deployment#the-recommended-deployment-deploy">Compose deployment</a></strong>,
+the <code>init</code> container keeps a CA (certificate authority) of your own and issues two
+certificates from it: one for browsers and one for
+<a href="/docs/admin/yow-scales#yow-certificate">YOW scales</a>. Your devices need to trust that CA
+once. A renewed certificate then needs nothing.</p>
+<ol>
+<li>
+<p>Name the server in a <code>.env</code> file next to the Compose file: every host name or
+IP address people open it by, separated by commas, without <code>https://</code> or a port.
+<code>localhost</code>, <code>127.0.0.1</code> and <code>::1</code> are always included.</p>
+<pre><code class="language-bash">DEXAFIX_TLS_NAMES=dexa.example.com,192.0.2.10
+DEXAFIX_YOW_TLS_NAMES=yow.example.com
+</code></pre>
+</li>
+<li>
+<p>Run <code>docker compose up -d</code>. After a change of names <code>init</code> issues the
+certificate again, and the running containers pick it up within seconds.</p>
+</li>
+<li>
+<p>Turn on <strong>Use the default self-signed certificate</strong> on the Admin page.</p>
+</li>
+<li>
+<p>Trust the CA on each device. Its certificate is <code>./secrets/ca_cert</code> on the
+host, and the Admin page shows it under the toggle. Save it as <code>dexafix-ca.crt</code>
+and add it as a trusted <strong>root</strong> or <strong>authority</strong> in the settings of the system
+or the browser (Firefox has a list of its own). To check it:</p>
+<pre><code class="language-bash">curl --cacert dexafix-ca.crt https://dexa.example.com:8443/healthz
+</code></pre>
+</li>
+</ol>
+<p>The CA is valid for 100 years and <code>init</code> never replaces it. A certificate is valid
+for 397 days, and <code>init</code> issues a new one when less than half of that is left, so
+run <code>docker compose up -d</code> at least once every half year.</p>
+<p>The CA's private key, <code>./secrets/ca_key</code>, never leaves that folder: only <code>init</code> can
+read it. <strong>Keep it private and back it up</strong>: whoever has it can pose as any
+website to the devices that trust the CA. If it leaks, or to start over, delete
+<code>ca_key</code> and <code>ca_cert</code>, run <code>docker compose up -d</code>, remove the old CA from your
+devices and trust the new one.</p>
+<p><strong>Without <code>init</code></strong>, such as with a single <code>dexafix serve</code>, the api process generates
+the web certificate itself. It is ECDSA P-256, valid 365 days and renewed 30 days
+before it expires, and it covers the base URL's host, <code>localhost</code>, <code>127.0.0.1</code> and
+<code>::1</code>. There is no CA, so devices trust the certificate itself, again after each
+renewal.</p>
+<p><strong>Upgrading.</strong> The Admin page no longer asks for the names of a self-signed
+certificate. A Compose deployment that used one now serves the certificate from the
+CA: put the names in <code>DEXAFIX_TLS_NAMES</code> and trust the CA. Without <code>init</code>, names
+typed before stay in use until you turn HTTPS off.</p>
 <h2 id="behind-a-cdn-or-caching-proxy">Behind a CDN or caching proxy</h2>
 <p>Everything DexaFix serves except <code>/static/</code> is personal: pages, exports, the JSON API and error pages. Every
 such response carries <code>Cache-Control: no-store</code>, <code>CDN-Cache-Control: no-store</code> and <code>Surrogate-Control: no-store</code>.

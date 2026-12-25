@@ -39,7 +39,7 @@ The only owner of the store, the encryption keys, the cookie sealing key, the jo
 
 ## Running more than one backend
 
-Any number of backends may share a database. Exactly one runs the maintenance loop (`--maintenance`, default true; `StartMaintenance`: audit purge, nonce and failure purge, self-signed certificate renewal). Backends created with `WithoutCertificateGeneration()` (that is `--maintenance=false`) only **load** the stored self-signed certificate; an administrator's explicit TLS save still generates it (`reloadSettingsGenerating`). Settings changed by another process are picked up by `StartSettingsPoll` through the settings generation counter. Do not add per-process singletons that break this.
+Any number of backends may share a database. Exactly one runs the maintenance loop (`--maintenance`, default true; `StartMaintenance`: audit purge, nonce and failure purge, self-signed certificate renewal). Backends created with `WithoutCertificateGeneration()` (that is `--maintenance=false`) only **load** the stored self-signed certificate; an administrator's explicit TLS save still generates it (`reloadSettingsGenerating`). With `WithIssuedCertificates` (files from `secrets init`) the default certificate is read from those files, never generated or stored, and `StartSettingsPoll` reads them again (`issuedcerts.go`). Settings changed by another process are picked up by `StartSettingsPoll` through the settings generation counter. Do not add per-process singletons that break this.
 
 ## Load budgets
 

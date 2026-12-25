@@ -461,7 +461,6 @@ func TestTLSSettingsValidation(t *testing.T) {
 		{"port 70000", url.Values{"mode": {"selfsigned"}, "port": {"70000"}}, "from 1 to 65535"},
 		{"port not a number", url.Values{"mode": {"selfsigned"}, "port": {"abc"}}, "from 1 to 65535"},
 		{"HTTP/3 without TLS", url.Values{"mode": {"off"}, "port": {p}, "http3": {"1"}}, "HTTP/3 needs TLS"},
-		{"name with a space", url.Values{"mode": {"selfsigned"}, "port": {p}, "names": {"a b"}}, "without spaces"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

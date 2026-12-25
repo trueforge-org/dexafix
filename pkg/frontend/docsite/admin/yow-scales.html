@@ -73,12 +73,14 @@ files, among them its firmware recipes, which it can apply to stock images itsel
 </ul>
 <p>A scale expects ports 80 and 443, so publish the listeners there (a second IP address, a Docker port map, or a <a href="#yow-proxy">reverse proxy</a> for a dedicated host name). Nothing else is served on these listeners. The flags and the <code>--yow-secret-file</code> of <code>serve api</code> are in <a href="/docs/admin/configuration">Configuration</a>, the process in <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</p>
 <h2 id="yow-certificate">The TLS certificate</h2>
-<p>A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine. Make one:</p>
+<p>A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine.</p>
+<p>With the Compose deployment there is nothing to do: <code>init</code> issues such a certificate, and <strong>Use the default self-signed certificate</strong> on the <strong>YOW scales</strong> card is on until you save another. A bridge does verify it, so for <a href="#yow-setup">setting up a scale</a> name the gateway in <code>DEXAFIX_YOW_TLS_NAMES</code> and trust the CA on the bridge's computer, as <a href="/docs/admin/reverse-proxy#default-certificate">The default certificate</a> says.</p>
+<p>To use your own instead, or in a deployment without <code>init</code>, make one:</p>
 <pre><code class="language-bash">openssl ecparam -name prime256v1 -genkey -noout -out yow.key
 openssl req -new -x509 -key yow.key -out yow.crt -days 825 \
   -subj &quot;/CN=yow.example.com&quot; -addext &quot;subjectAltName=DNS:yow.example.com&quot;
 </code></pre>
-<p>Paste the contents of both files in the <strong>YOW scales</strong> card of the <a href="/docs/admin/the-admin-page#admin-yow">Admin page</a>. The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.</p>
+<p>Turn the toggle off, if it is there, and paste the contents of both files in the <strong>YOW scales</strong> card of the <a href="/docs/admin/the-admin-page#admin-yow">Admin page</a>. The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.</p>
 <p>To check any endpoint from outside, as a scale sees it, use <code>dexafix tls-check</code>. Against a test server with the certificate above it printed:</p>
 <pre><code class="language-text">address:         127.0.0.1:18443
 tls version:     TLS 1.2
@@ -320,9 +322,14 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <td>The address of the YOW listener, such as <code>https://yow.example.com</code>, used to <a href="#yow-setup">set up a scale with the bridge</a>: the scale is pointed at it, and YOW's bridge connects to it. Its host name must be the <strong>Host name</strong> above, unless that is empty.</td>
 </tr>
 <tr>
-<td>Certificate and key</td>
+<td>Use the default self-signed certificate</td>
+<td>on until a certificate is saved</td>
+<td>The HTTPS listener presents the certificate <code>init</code> issued. Shown only when there is one.</td>
+</tr>
+<tr>
+<td>Your own certificate and key</td>
 <td>empty</td>
-<td>The ECDSA P-256 pair of the HTTPS listener.</td>
+<td>The ECDSA P-256 pair of the HTTPS listener while the default one is off.</td>
 </tr>
 </tbody>
 </table></div>

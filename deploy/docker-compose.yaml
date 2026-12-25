@@ -190,6 +190,10 @@ services:
       - --worker-dir=yow-patch=/secrets/worker-yow-patch
       - --body-dir=/secrets/body
       - --yow-dir=/secrets/yow
+      # Names or addresses (comma-separated, in .env) for the certificates of this deployment's own
+      # CA: what browsers open the pages by, and what scales and bridges reach the gateway by.
+      - --web-name=${DEXAFIX_TLS_NAMES:-localhost}
+      - --yow-name=${DEXAFIX_YOW_TLS_NAMES:-localhost}
       - --db-dir=/secrets/db
       - --dbsetup-dir=/secrets/dbsetup
       - --valkey-dir=/secrets/valkey
@@ -317,6 +321,13 @@ services:
       DEXAFIX_INTERNAL_TLS_CERT_FILE: /secrets/api/mtls_cert
       DEXAFIX_INTERNAL_TLS_KEY_FILE: /secrets/api/mtls_key
       DEXAFIX_INTERNAL_TLS_CLIENT_CA_FILE: /secrets/api/mtls_client_ca
+      # The certificates init issues from this deployment's own CA: one for browsers (choose it on the
+      # Admin page) and one for scales. The CA's private key stays in ./secrets on the host.
+      DEXAFIX_WEB_TLS_CERT_FILE: /secrets/api/web_tls_cert
+      DEXAFIX_WEB_TLS_KEY_FILE: /secrets/api/web_tls_key
+      DEXAFIX_YOW_TLS_CERT_FILE: /secrets/api/yow_tls_cert
+      DEXAFIX_YOW_TLS_KEY_FILE: /secrets/api/yow_tls_key
+      DEXAFIX_TLS_CA_FILE: /secrets/api/ca_cert
       # The scans, readings and estimates are the body container's. The api signs a short-lived
       # token for every call with the private key; the body secret and mutual TLS are two more proofs.
       DEXAFIX_BODY_URL: https://body:8082

@@ -641,9 +641,11 @@ func (y yowDevices) ReadingsChanged(ctx context.Context, userIDs ...int64) {
 type yowSettings struct {
 	enabled, bind bool
 	host, origin  string
-	cert, key     string
-	firmwareStore bool // firmware goes through the server and is kept
-	firmwareDays  int  // for how long; 0 is without end
+	cert, key     string    // in use
+	saved         [2]string // the certificate and key an administrator stored, in use or not
+	defaultCert   bool      // the default certificate, issued by secrets init, is in use
+	firmwareStore bool      // firmware goes through the server and is kept
+	firmwareDays  int       // for how long; 0 is without end
 }
 
 func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error) {
@@ -657,6 +659,11 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 	}
 	y.enabled, y.bind = get(settingYowEnabled) == valueEnabled, get(settingYowBind) == valueEnabled
 	y.host, y.origin, y.cert, y.key = get(settingYowHost), get(settingYowOrigin), get(settingYowCert), get(settingYowKey)
+	y.saved = [2]string{y.cert, y.key}
+	choice := get(settingYowDefaultCert)
+	if _, p, _ := s.issued.get(); p.cert != nil && (choice == valueEnabled || choice == "" && (y.cert == "" || y.key == "")) {
+		y.cert, y.key, y.defaultCert = p.certPEM, p.keyPEM, true
+	}
 	y.firmwareStore = get(settingFirmwareStore) != valueDisabled // on until it is turned off
 	if err != nil {
 		return y, err
@@ -672,10 +679,14 @@ func (s *Backend) yowView() apiclient.YOWView {
 	y := s.cfg().yow
 	v := apiclient.YOWView{Available: true, Enabled: y.enabled, Host: y.host, BindAddress: y.bind, PublicOrigin: y.origin,
 		FirmwareStore: y.firmwareStore, FirmwareDays: y.firmwareDays}
-	if y.cert != "" && y.key != "" {
+	describe := func(i *tlsutil.Info) string { return i.Subject + ", expires " + i.NotAfter.UTC().Format("2006-01-02") }
+	if _, p, _ := s.issued.get(); p.cert != nil {
+		v.DefaultInfo, v.DefaultCert = describe(p.info), y.defaultCert
+	}
+	if y.saved[0] != "" && y.saved[1] != "" {
 		v.CertSaved = true
-		if _, info, err := tlsutil.Parse(y.cert, y.key); err == nil {
-			v.CertInfo = info.Subject + ", expires " + info.NotAfter.UTC().Format("2006-01-02")
+		if _, info, err := tlsutil.Parse(y.saved[0], y.saved[1]); err == nil {
+			v.CertInfo = describe(info)
 		} else {
 			v.CertInfo = err.Error()
 		}
@@ -758,6 +769,11 @@ func (s *Backend) internalAdminSaveYow(w http.ResponseWriter, r *http.Request, _
 	}
 	cert, key := strings.TrimSpace(in.CertPEM), strings.TrimSpace(in.KeyPEM)
 	change := cert != "" || key != ""
+	_, defaultPair, _ := s.issued.get()
+	if change && !in.ClearCert && in.DefaultCert && defaultPair.cert != nil {
+		adminMsg(w, "Turn off the default self-signed certificate to use your own.")
+		return
+	}
 	if change && !in.ClearCert {
 		c, _, err := tlsutil.Parse(cert, key)
 		if err != nil {
@@ -777,6 +793,9 @@ func (s *Backend) internalAdminSaveYow(w http.ResponseWriter, r *http.Request, _
 	}
 	puts := []struct{ name, value string }{
 		{settingYowEnabled, onOff(in.Enabled)}, {settingYowBind, onOff(in.BindAddress)}, {settingYowHost, host}, {settingYowOrigin, origin},
+	}
+	if defaultPair.cert != nil { // the page shows the choice only then
+		puts = append(puts, struct{ name, value string }{settingYowDefaultCert, onOff(in.DefaultCert)})
 	}
 	switch {
 	case in.ClearCert:

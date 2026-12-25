@@ -473,7 +473,7 @@ Administrators only, with a second-factor code when the account has two-step ver
 | `POST /admin/scales/{id}/capture` | |
 | `POST /admin/scales/{id}/household` | `household` |
 | `POST /admin/scales/bridges/{helper}/revoke` | |
-| `POST /admin/yow` | `yow_enabled`, `yow_host`, `yow_bind_address`, `yow_public_origin`, `yow_tls_cert`, `yow_tls_key`, `yow_clear_cert` |
+| `POST /admin/yow` | `yow_enabled`, `yow_host`, `yow_bind_address`, `yow_public_origin`, `yow_default_cert`, `yow_tls_cert`, `yow_tls_key`, `yow_clear_cert` |
 | `GET /admin/firmware`, `GET /admin/firmware/{sha256}` (download) | |
 | `POST /admin/firmware/settings` | `store`, `days` |
 | `POST /admin/firmware/fetch` | `current`, `mode`, `model`, `url`, `scale` or `mac`, `secret`, `model_code`, `version`, `manufacturer` |

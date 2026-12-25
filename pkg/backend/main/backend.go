@@ -107,6 +107,7 @@ type Backend struct {
 	limiter    *failureLimiter // failed sign-in attempts, counted in the database or in Valkey
 	nonces     nonceStore      // sealed values that were already used, recorded in the database
 	sessions   sessionStore    // the sessions: the database, or Valkey with WithState
+	issued     issuedCerts     // the certificates from the deployment's own CA, see issuedcerts.go
 	noCertGen  bool            // do not generate or renew the self-signed certificate on our own
 
 	// keyRefresh remembers when a provider's signing keys were last asked for (a throttle, not state).
@@ -308,10 +309,12 @@ func (s *Backend) OnSettingsChange(f func()) { s.onSettings = f }
 var settingsPollInterval = 5 * time.Second
 
 // StartSettingsPoll reloads the settings when another process (a second backend, or the
-// `settings reset-network` command) changed them, until Close.
+// `settings reset-network` command) changed them, or `secrets init` issued a certificate again,
+// until Close.
 func (s *Backend) StartSettingsPoll() {
 	s.bg.Start(func() {
 		seen, _ := s.store.SettingsGeneration(s.bg.Ctx)
+		newCert := false // stays true until a reload put the certificate in force
 		t := time.NewTicker(settingsPollInterval)
 		defer t.Stop()
 		for {
@@ -320,6 +323,7 @@ func (s *Backend) StartSettingsPoll() {
 				return
 			case <-t.C:
 			}
+			newCert = s.issued.refresh() || newCert
 			g, err := s.store.SettingsGeneration(s.bg.Ctx)
 			if err != nil {
 				if s.bg.Ctx.Err() == nil {
@@ -327,14 +331,14 @@ func (s *Backend) StartSettingsPoll() {
 				}
 				continue
 			}
-			if g == seen {
+			if g == seen && !newCert {
 				continue
 			}
 			if err := s.reloadSettings(s.bg.Ctx); err != nil {
 				log.Error().Err(err).Msg("reload the changed settings")
 				continue
 			}
-			seen = g
+			seen, newCert = g, false
 		}
 	})
 }

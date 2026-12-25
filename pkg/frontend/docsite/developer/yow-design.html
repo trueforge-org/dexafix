@@ -1914,9 +1914,14 @@ bridge ─wss──────────────┤                   │
 <td>the origin put in bridge invitations (e.g. <code>https://yow.example</code>)</td>
 </tr>
 <tr>
+<td><code>yow_tls_default</code></td>
+<td>unset</td>
+<td>present the certificate <code>secrets init</code> issued; unset means only while no own one is stored</td>
+</tr>
+<tr>
 <td><code>yow_tls_cert</code>, <code>yow_tls_key</code></td>
 <td>empty</td>
-<td>ECDSA P‑256 PEM; the key is sealed. Required for <code>--yow-tls-listen</code></td>
+<td>your own certificate, ECDSA P‑256 PEM; the key is sealed. <code>--yow-tls-listen</code> needs this or the default one</td>
 </tr>
 <tr>
 <td><code>unattributed_days</code></td>

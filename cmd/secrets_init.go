@@ -29,14 +29,19 @@ import (
 // What it makes falls into three groups:
 //
 //   - Kept for good (--host-dir): the database passwords, the connection strings and the two
-//     encryption keys. They are created only when missing, because losing an encryption key makes
-//     the data unreadable. They live on the host, so `docker compose down -v` cannot delete them.
+//     encryption keys, and the deployment's own CA (ca_key, ca_cert). They are created only when
+//     missing, because losing an encryption key makes the data unreadable, and a new CA must be
+//     trusted again on every device. They live on the host, so `docker compose down -v` cannot
+//     delete them. The CA's private key leaves this directory for nobody.
 //   - Kept once (the per-process directories): the service, worker and body secrets and the body
 //     token signing key. The running processes read them at start, so they are not changed behind
 //     their back. The api directory is the source of truth; the other directories get a copy.
 //   - Made again at every run: the mutual TLS certificates. The CA's key is thrown away at once, so
 //     a stolen leaf cannot be renewed and the whole set can be replaced by running init again; the
 //     processes read changed files within 30 seconds.
+//
+// The web and YOW certificates, which that kept CA issues, are in between: they stay until their
+// names or the CA change or half of their validity is over (issuePublic).
 //
 // A file is replaced atomically (written beside it, then renamed), so a process never reads half a
 // file.
@@ -66,6 +71,12 @@ const (
 	fileYowSecret     = "yow_secret"
 	fileYowMTLSCA     = "yow_mtls_ca"    // in the api directory: the CA of the gateway's client certificate
 	fileMTLSClientCA  = "mtls_client_ca" // in the api directory: the CAs of every client of its internal listener
+	fileCACert        = "ca_cert"        // the deployment's own CA, in the host and api directories
+	fileCAKey         = "ca_key"         // its private key, in the host directory and nowhere else
+	fileWebTLSCert    = "web_tls_cert"
+	fileWebTLSKey     = "web_tls_key"
+	fileYowTLSCert    = "yow_tls_cert"
+	fileYowTLSKey     = "yow_tls_key"
 )
 
 type initOptions struct {
@@ -85,6 +96,7 @@ type initOptions struct {
 	dbDir, dbsetupDir, valkeyDir string
 	dbHost, valkeyHost           string
 	apiNames, bodyNames          []string
+	webNames, yowNames           []string // what the certificates for browsers and for scales are for
 	validity                     time.Duration
 	uid, gid                     int // owner of the files in the process directories; -1 leaves them
 	log                          io.Writer
@@ -345,8 +357,15 @@ func (o initOptions) makeAll() error {
 		}
 	}
 
+	ca, caPEM, err := o.publicCA()
+	if err != nil {
+		return err
+	}
 	if o.apiDir == "" {
 		return nil
+	}
+	if err := o.issuePublic(ca, caPEM); err != nil {
+		return err
 	}
 
 	// The api and body processes read their connection string and encryption key from their own
@@ -492,6 +511,86 @@ func (o initOptions) makeAll() error {
 	return nil
 }
 
+// publicCA returns the deployment's own CA and its certificate, making it when the host directory
+// has none. One that exists is never replaced: people have told their devices to trust it.
+func (o initOptions) publicCA() (*mtls.CA, string, error) {
+	certPath, keyPath := filepath.Join(o.hostDir, fileCACert), filepath.Join(o.hostDir, fileCAKey)
+	cert, err := existing(o.hostDir, fileCACert)
+	if err != nil {
+		return nil, "", err
+	}
+	key, err := existing(o.hostDir, fileCAKey)
+	if err != nil {
+		return nil, "", err
+	}
+	made := cert == "" && key == ""
+	if made {
+		cert, key = mtls.NewCA()
+	} else if cert == "" || key == "" {
+		return nil, "", fmt.Errorf("only one of %s and %s is there: put the other back from your backup, or delete both to get a new CA, which every device must then trust again", certPath, keyPath)
+	}
+	ca, err := mtls.ParseCA(cert, key)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s and %s: %w; put them back from your backup, or delete both to get a new CA, which every device must then trust again", certPath, keyPath, err)
+	}
+	if !made {
+		o.say("kept      %s", certPath)
+		o.say("kept      %s", keyPath)
+		return ca, cert, nil
+	}
+	// The key is for init alone, so unlike the other host files it is not readable by everybody.
+	for _, f := range []struct {
+		name, content string
+		mode          os.FileMode
+	}{{fileCAKey, key, 0o400}, {fileCACert, cert, 0o444}} {
+		if err := o.writeAtomic(o.hostDir, f.name, strings.TrimSpace(f.content)+"\n", f.mode, true); err != nil {
+			return nil, "", err
+		}
+		o.say("created   %s", filepath.Join(o.hostDir, f.name))
+	}
+	return ca, cert, nil
+}
+
+// issuePublic puts the certificates for browsers and for scales in the api directory, with the CA's
+// certificate (not its key). A certificate stays until it no longer fits or half of its validity is
+// over, so that running init often does not change fingerprints.
+func (o initOptions) issuePublic(ca *mtls.CA, caPEM string) error {
+	if err := o.share(o.apiDir, fileCACert, strings.TrimSpace(caPEM)); err != nil {
+		return err
+	}
+	for _, c := range []struct {
+		flag, cn, certFile, keyFile string
+		names                       []string
+	}{
+		{"--web-name", "DexaFix web", fileWebTLSCert, fileWebTLSKey, o.webNames},
+		{"--yow-name", "DexaFix YOW", fileYowTLSCert, fileYowTLSKey, o.yowNames},
+	} {
+		names, err := mtls.ServerNames(c.names)
+		if err != nil {
+			return fmt.Errorf("%s: %w", c.flag, err)
+		}
+		cert, err := existing(o.apiDir, c.certFile)
+		if err != nil {
+			return err
+		}
+		key, err := existing(o.apiDir, c.keyFile)
+		if err != nil {
+			return err
+		}
+		if ca.Current(cert, key, names, o.validity/2) {
+			o.say("kept      %s", filepath.Join(o.apiDir, c.certFile))
+			continue
+		}
+		cert, key = ca.IssueServer(names, c.cn, o.validity)
+		for _, f := range [][2]string{{c.keyFile, key}, {c.certFile, cert}} {
+			if err := o.put(o.apiDir, f[0], f[1]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // parseOwner reads "uid:gid" (or just "uid", which also sets the group); empty means "leave it".
 func parseOwner(s string) (uid, gid int, err error) {
 	if s == "" {
@@ -519,11 +618,16 @@ mutual TLS certificates.
 
   --host-dir     passwords, connection strings and the two encryption keys. BACK THESE UP together with
                  the database: without an encryption key the encrypted values cannot be read again.
-                 The files are created only when missing.
+                 The files are created only when missing. Also ca_cert and ca_key, this deployment's own
+                 CA, valid for 100 years: trust ca_cert on your devices once. ca_key stays in this
+                 directory; keep it private and in the backup.
   --api-dir      the secrets of the api process, and the source of truth for the secrets it shares:
                  service_secret, worker_secret, body_secret, body_token_key (kept once), its
                  certificates (mtls_*, and body_mtls_* for the link to the body service), and
-                 valkey_url (made from valkey_password in --host-dir, for the optional Valkey server)
+                 valkey_url (made from valkey_password in --host-dir, for the optional Valkey server).
+                 Also ca_cert and the certificates that CA issues: web_tls_* for browsers (--web-name)
+                 and yow_tls_* for scales (--yow-name). They are issued again when a name or the CA
+                 changed, or half of their validity is over
   --web-dir      service_secret and the web process's client certificate
   --worker-dir   PROVIDER=DIR, once for each provider (withings=..., strengthlevel=..., oidc=..., mail=...): worker_secret
                  (that provider's own; the api directory holds worker_secret_<provider> for each) and
@@ -553,7 +657,7 @@ and init may not change it, it stops and tells you to run it as root once:
 
 As root it gives the folders to --chown's owner, so later runs as 568:568 need nothing.
 
-The certificates are replaced atomically and are valid for --mtls-days days (397 by default, so
+The mutual TLS certificates are replaced atomically and are valid for --mtls-days days (397 by default, so
 run init at least once a year; the Compose file runs it at every start). The processes read changed
 certificate files again within 30 seconds, so they need no restart.`,
 	Example: `# on the host, for a deployment that is not Compose:
@@ -591,6 +695,8 @@ dexafix secrets init --host-dir ./secrets/host --api-dir ./secrets/api --web-dir
 		o.valkeyHost, _ = f.GetString("valkey-host")
 		o.apiNames, _ = f.GetStringSlice("api-name")
 		o.bodyNames, _ = f.GetStringSlice("body-name")
+		o.webNames, _ = f.GetStringSlice("web-name")
+		o.yowNames, _ = f.GetStringSlice("yow-name")
 		days, _ := f.GetInt("mtls-days")
 		if days < 1 {
 			return errors.New("--mtls-days must be at least 1")
@@ -619,7 +725,9 @@ func init() {
 	f.String("valkey-host", "valkey", "host name of the optional Valkey server in its URL")
 	f.StringSlice("api-name", []string{"api"}, "host name the web process and workers reach the api process by (repeatable)")
 	f.StringSlice("body-name", []string{"body"}, "host name the api process reaches the body service by (repeatable)")
-	f.Int("mtls-days", 397, "days the mutual TLS certificates are valid")
+	f.StringSlice("web-name", nil, "host name or IP address browsers open the pages by, for the web certificate (repeatable; localhost is always in it)")
+	f.StringSlice("yow-name", nil, "host name or IP address scales and bridges reach the YOW gateway by, for its certificate (repeatable; localhost is always in it)")
+	f.Int("mtls-days", 397, "days the mutual TLS, web and YOW certificates are valid")
 	f.String("chown", "", "give the directories and files to uid:gid, such as 568:568. As root init does it; as that user it has nothing to change; as anybody else it stops and tells you to run it as root once")
 	secretsCmd.AddCommand(secretsInitCmd)
 }

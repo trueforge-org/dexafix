@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/mtls"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
@@ -34,6 +35,31 @@ func addBackendTLSFlags(c *cobra.Command) {
 	c.Flags().String("backend-client-cert-file", envOr("DEXAFIX_BACKEND_CLIENT_CERT_FILE", ""), "mutual TLS to the api process: client certificate of this process (PEM)")
 	c.Flags().String("backend-client-key-file", envOr("DEXAFIX_BACKEND_CLIENT_KEY_FILE", ""), "mutual TLS to the api process: private key of the client certificate (PEM)")
 	c.Flags().String("backend-server-name", envOr("DEXAFIX_BACKEND_SERVER_NAME", ""), "mutual TLS to the api process: the name its certificate must carry, if not the host of --backend-url")
+}
+
+// addIssuedCertificateFlags adds the files `dexafix secrets init` issues from the deployment's own CA.
+func addIssuedCertificateFlags(c *cobra.Command) {
+	c.Flags().String("web-tls-cert-file", envOr("DEXAFIX_WEB_TLS_CERT_FILE", ""), "certificate for browsers from this deployment's own CA (PEM, made by dexafix secrets init); the Admin page then offers it for HTTPS")
+	c.Flags().String("web-tls-key-file", envOr("DEXAFIX_WEB_TLS_KEY_FILE", ""), "private key of --web-tls-cert-file (PEM)")
+	c.Flags().String("yow-tls-cert-file", envOr("DEXAFIX_YOW_TLS_CERT_FILE", ""), "certificate for YOW scales from this deployment's own CA (PEM, made by dexafix secrets init); used while none is saved on the Admin page")
+	c.Flags().String("yow-tls-key-file", envOr("DEXAFIX_YOW_TLS_KEY_FILE", ""), "private key of --yow-tls-cert-file (PEM)")
+	c.Flags().String("tls-ca-file", envOr("DEXAFIX_TLS_CA_FILE", ""), "certificate of that CA (PEM, never its key), shown on the Admin page so that people can trust it")
+}
+
+func issuedCertificates(cmd *cobra.Command) (mainbackend.IssuedCertificates, error) {
+	var f mainbackend.IssuedCertificates
+	f.WebCert, _ = cmd.Flags().GetString("web-tls-cert-file")
+	f.WebKey, _ = cmd.Flags().GetString("web-tls-key-file")
+	f.YowCert, _ = cmd.Flags().GetString("yow-tls-cert-file")
+	f.YowKey, _ = cmd.Flags().GetString("yow-tls-key-file")
+	f.CA, _ = cmd.Flags().GetString("tls-ca-file")
+	if (f.WebCert == "") != (f.WebKey == "") {
+		return f, errors.New("--web-tls-cert-file and --web-tls-key-file go together")
+	}
+	if (f.YowCert == "") != (f.YowKey == "") {
+		return f, errors.New("--yow-tls-cert-file and --yow-tls-key-file go together")
+	}
+	return f, nil
 }
 
 // internalServerTLS returns the TLS configuration of the internal listener, or nil for plain HTTP.

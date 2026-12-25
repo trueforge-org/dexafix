@@ -60,7 +60,7 @@ const (
 	settingTLSMode  = "tls.mode"
 	settingTLSCert  = "tls.cert"  // PEM chain, stored encrypted with the other settings
 	settingTLSKey   = "tls.key"   // PEM private key, stored encrypted
-	settingTLSNames = "tls.names" // names for a self-signed certificate
+	settingTLSNames = "tls.names" // names for a self-signed certificate, from when the Admin page asked for them
 	settingHTTP3    = "http3.enabled"
 	settingHTTPS    = "tls.port" // TCP port for HTTPS; HTTP/3 uses the same number on UDP
 

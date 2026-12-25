@@ -69,6 +69,7 @@ func TestServeAPIRunsUntilItIsStopped(t *testing.T) {
 		"--service-secret-file", service, "--worker-secret-file", "withings=" + worker, "--yow-secret-file", yow, "--health-listen", health,
 		"--internal-tls-cert-file", filepath.Join(mtlsDir, "api.pem"), "--internal-tls-key-file", filepath.Join(mtlsDir, "api.key"),
 		"--internal-tls-client-ca-file", filepath.Join(mtlsDir, "ca.pem"),
+		"--web-tls-cert-file", filepath.Join(mtlsDir, "api.pem"), "--web-tls-key-file", filepath.Join(mtlsDir, "api.key"),
 		"--maintenance=false", "--force-password-login"}, sqliteArgs(t)...)
 	if err := runUntilServing(t, "http://"+health+"/readyz", args...); err != nil {
 		t.Fatalf("a stopped api process must end without an error: %v", err)
@@ -125,6 +126,10 @@ func TestServeAPIStopsWithAnErrorWhenItCannotStart(t *testing.T) {
 			[]string{"--service-secret-file", service, "--worker-secret-file", "withings=" + worker, "--yow-secret-file", worker}, "yow"},
 		"a yow secret without an internal listener": {
 			[]string{"--internal-listen", "", "--yow-secret-file", worker}, "--internal-listen"},
+		"a web certificate without its key": {
+			[]string{"--service-secret-file", service, "--web-tls-cert-file", missing}, "--web-tls-key-file"},
+		"a scale certificate without its key": {
+			[]string{"--service-secret-file", service, "--yow-tls-cert-file", missing}, "--yow-tls-key-file"},
 		"a body url without its secret": {
 			[]string{"--service-secret-file", service, "--body-url", "http://127.0.0.1:1"}, "body-secret-file"},
 		"internal TLS files that cannot be read": {

@@ -38,7 +38,7 @@ func certAndKey(t *testing.T) (certPEM, keyPEM string) {
 
 func TestAdminTLSChangesTellTheAdministratorWhatHappenedOrFailCleanly(t *testing.T) {
 	cert, key := certAndKey(t)
-	self := url.Values{"mode": {"selfsigned"}, "port": {"9443"}, "names": {"localhost, 127.0.0.1"}}
+	self := url.Values{"mode": {"selfsigned"}, "port": {"9443"}}
 	upload := url.Values{"mode": {"upload"}, "cert": {cert}, "key": {key}}
 	runAdminChanges(t, []adminChange{
 		{name: "a certificate mode that does not exist", path: "/admin/tls", form: url.Values{"mode": {"magic"}}, wantFlash: "Choose off"},
@@ -54,10 +54,9 @@ func TestAdminTLSChangesTellTheAdministratorWhatHappenedOrFailCleanly(t *testing
 				t.Fatal(err)
 			}
 		}, path: "/admin/tls", form: url.Values{"mode": {"upload"}}, wantFlash: "could not be used"},
-		{name: "a self-signed certificate with a name that has a space", path: "/admin/tls", form: formWith(self, "names", "bad name"), wantFlash: "host name or an IP address"},
 		{name: "a self-signed certificate when an old certificate cannot be removed", setup: failing("DeleteSetting:" + settingTLSCert), path: "/admin/tls", form: self},
 		{name: "a self-signed certificate when the key cannot be removed", setup: failing("DeleteSetting:" + settingTLSKey), path: "/admin/tls", form: self},
-		{name: "a self-signed certificate when the names cannot be stored", setup: failing("PutSetting:" + settingTLSNames), path: "/admin/tls", form: self},
+		{name: "turning TLS off when the old names cannot be removed", setup: failing("DeleteSetting:" + settingTLSNames), path: "/admin/tls", form: url.Values{"mode": {"off"}}},
 		{name: "a self-signed certificate with HTTP/3", path: "/admin/tls", form: formWith(self, "http3", "1"), wantFlash: "HTTP/3 listens on UDP port 9443"},
 		{name: "turning TLS off", path: "/admin/tls", form: url.Values{"mode": {"off"}}, wantFlash: "TLS is off"},
 		{name: "a change when the mode cannot be stored", setup: failing("PutSetting:" + settingTLSMode), path: "/admin/tls", form: self},

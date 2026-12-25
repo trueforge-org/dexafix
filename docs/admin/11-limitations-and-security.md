@@ -13,11 +13,16 @@
   shares the proxy's address and the forwarding headers are ignored. Trust only
   ranges that nothing else can send from. See
   [Running behind a reverse proxy](05-reverse-proxy.md).
-- **Self-signed HTTPS certificates** are trusted by no browser or app until
-  someone adds them, and browsers use HTTP/3 only with a trusted certificate.
-  Use an uploaded certificate for public access. The private key of an uploaded
-  or generated certificate is stored encrypted. There is no redirect from HTTP
-  to HTTPS yet. See [HTTPS, HTTP/2 and HTTP/3](05-reverse-proxy.md#https-http2-and-http3).
+- **The default HTTPS certificate** is trusted by no browser or app until someone
+  adds the CA that issued it (or, without `secrets init`, the certificate itself),
+  and browsers use HTTP/3 only with a trusted certificate. Use an uploaded
+  certificate for public access. The private key of an uploaded certificate, or of
+  one the api generated, is stored encrypted. There is no redirect from HTTP to
+  HTTPS yet. See [The default certificate](05-reverse-proxy.md#default-certificate).
+- **Whoever has `./secrets/ca_key` can pose as any website** to the devices that
+  trust your CA. Only the `init` container, which has no network, reads it; keep
+  the folder and its backups private. It opens nothing between the containers,
+  whose certificates come from other CAs.
 - **Passkeys need HTTPS** (or `localhost`) in the browser, and belong to the host
   name the browser used, with the port in the origin. Changing the host name, for
   example moving to a new domain, makes existing passkeys unusable: each user

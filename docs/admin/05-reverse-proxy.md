@@ -159,13 +159,11 @@ speak it to the backend.
 
 Set it on the Admin page, under **HTTPS, HTTP/2 and HTTP/3**:
 
-- **Certificate**: either upload a PEM certificate chain and a PEM private key,
-  or let DexaFix generate a self-signed certificate. An uploaded key is stored
-  encrypted and is never shown again. Leave both fields empty to keep the saved
-  certificate.
-- A **self-signed** certificate is ECDSA P-256, valid 365 days, and renewed
-  automatically 30 days before it expires. Its names are the names you give, or
-  else the base URL's host plus `localhost`, `127.0.0.1` and `::1`.
+- **Use the default self-signed certificate**: turns HTTPS on with a certificate
+  DexaFix makes and renews. See [The default certificate](#default-certificate).
+- **Or your own certificate**: upload a PEM certificate chain and a PEM private
+  key, with the default certificate off. The key is stored encrypted and is never
+  shown again. Leave both fields empty to keep the saved certificate.
 - **HTTPS port**: 8443 by default. It must differ from the plain HTTP port. HTTPS
   runs on its own listener, so a bad certificate or port cannot lock you out of
   the plain one. HTTP/2 and HTTP/1.1 are offered by ALPN on TLS 1.2 and later.
@@ -182,12 +180,61 @@ With Docker, publish both ports, and the UDP one for HTTP/3:
 docker run -p 8080:8080 -p 8443:8443 -p 8443:8443/udp -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:rolling
 ```
 
-Browsers and apps trust a self-signed certificate only once you add it to their
-trust store, and browsers use HTTP/3 only with a trusted certificate. There is
-no redirect from HTTP to HTTPS yet.
+Browsers use HTTP/3 only with a certificate they trust. There is no redirect from
+HTTP to HTTPS yet.
 
 Passkeys belong to the address you open, port included. Use the HTTPS address
 for them, such as `https://dexa.example.com:8443`, and not the plain HTTP one.
+
+### The default certificate {#default-certificate}
+
+**With the [Compose deployment](06-split-deployment.md#the-recommended-deployment-deploy)**,
+the `init` container keeps a CA (certificate authority) of your own and issues two
+certificates from it: one for browsers and one for
+[YOW scales](12-yow-scales.md#yow-certificate). Your devices need to trust that CA
+once. A renewed certificate then needs nothing.
+
+1. Name the server in a `.env` file next to the Compose file: every host name or
+   IP address people open it by, separated by commas, without `https://` or a port.
+   `localhost`, `127.0.0.1` and `::1` are always included.
+
+   ```bash
+   DEXAFIX_TLS_NAMES=dexa.example.com,192.0.2.10
+   DEXAFIX_YOW_TLS_NAMES=yow.example.com
+   ```
+
+2. Run `docker compose up -d`. After a change of names `init` issues the
+   certificate again, and the running containers pick it up within seconds.
+3. Turn on **Use the default self-signed certificate** on the Admin page.
+4. Trust the CA on each device. Its certificate is `./secrets/ca_cert` on the
+   host, and the Admin page shows it under the toggle. Save it as `dexafix-ca.crt`
+   and add it as a trusted **root** or **authority** in the settings of the system
+   or the browser (Firefox has a list of its own). To check it:
+
+   ```bash
+   curl --cacert dexafix-ca.crt https://dexa.example.com:8443/healthz
+   ```
+
+The CA is valid for 100 years and `init` never replaces it. A certificate is valid
+for 397 days, and `init` issues a new one when less than half of that is left, so
+run `docker compose up -d` at least once every half year.
+
+The CA's private key, `./secrets/ca_key`, never leaves that folder: only `init` can
+read it. **Keep it private and back it up**: whoever has it can pose as any
+website to the devices that trust the CA. If it leaks, or to start over, delete
+`ca_key` and `ca_cert`, run `docker compose up -d`, remove the old CA from your
+devices and trust the new one.
+
+**Without `init`**, such as with a single `dexafix serve`, the api process generates
+the web certificate itself. It is ECDSA P-256, valid 365 days and renewed 30 days
+before it expires, and it covers the base URL's host, `localhost`, `127.0.0.1` and
+`::1`. There is no CA, so devices trust the certificate itself, again after each
+renewal.
+
+**Upgrading.** The Admin page no longer asks for the names of a self-signed
+certificate. A Compose deployment that used one now serves the certificate from the
+CA: put the names in `DEXAFIX_TLS_NAMES` and trust the CA. Without `init`, names
+typed before stay in use until you turn HTTPS off.
 
 ## Behind a CDN or caching proxy
 

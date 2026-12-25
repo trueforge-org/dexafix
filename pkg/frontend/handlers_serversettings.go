@@ -23,6 +23,7 @@ func (s *Frontend) adminSaveYOW(w http.ResponseWriter, r *http.Request, _ models
 		Enabled: r.PostFormValue("yow_enabled") != "", Host: r.PostFormValue("yow_host"),
 		BindAddress: r.PostFormValue("yow_bind_address") != "", PublicOrigin: r.PostFormValue("yow_public_origin"),
 		CertPEM: r.PostFormValue("yow_tls_cert"), KeyPEM: r.PostFormValue("yow_tls_key"), ClearCert: r.PostFormValue("yow_clear_cert") != "",
+		DefaultCert: r.PostFormValue("yow_default_cert") != "",
 	})
 	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }

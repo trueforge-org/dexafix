@@ -125,8 +125,7 @@ type SMTPView struct {
 // TLSView is the secure connections section, without what only the frontend knows (whether its
 // listener could bind).
 type TLSView struct {
-	Mode        string // off, upload or selfsigned
-	Names       string // names for a self-signed certificate, as typed
+	Mode        string // off, upload or selfsigned (the default certificate)
 	Active      bool   // a certificate is in force
 	Subject     string
 	CertNames   string
@@ -135,6 +134,7 @@ type TLSView struct {
 	HTTP3       bool
 	HTTP3Active bool
 	Port        string
+	CACert      string // the CA that issues the default certificate (PEM), if any, for people to trust; never its key
 }
 
 // AdminPage is the data of the Admin page.
@@ -172,6 +172,10 @@ type YOWView struct {
 	PublicOrigin string
 	CertSaved    bool   // an ECDSA P-256 certificate and its key are stored
 	CertInfo     string // subject and expiry of the stored certificate, for people
+	// DefaultInfo describes the default certificate, which secrets init issues; empty when there is
+	// none. DefaultCert says that it is the one in use.
+	DefaultInfo string
+	DefaultCert bool
 	// FirmwareStore says whether firmware goes through the server, and FirmwareDays how long an
 	// image is kept (0: without end).
 	FirmwareStore bool
@@ -188,6 +192,7 @@ type YOWForm struct {
 	CertPEM      string
 	KeyPEM       string
 	ClearCert    bool
+	DefaultCert  bool // use the default certificate; ignored where there is none
 }
 
 // AdminSaveYOW stores the YOW scales settings.
@@ -335,8 +340,8 @@ func (c *Client) AdminTestSMTP(ctx context.Context) (AdminResult, error) {
 
 // TLSForm is the text of the TLS form, as typed.
 type TLSForm struct {
-	Mode, Port, Cert, Key, Names string
-	HTTP3                        bool
+	Mode, Port, Cert, Key string
+	HTTP3                 bool
 }
 
 func (c *Client) AdminSaveTLS(ctx context.Context, f TLSForm) (AdminResult, error) {

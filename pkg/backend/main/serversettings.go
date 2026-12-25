@@ -47,7 +47,8 @@ const (
 	settingYowBind               = "yow_bind_address"
 	settingYowOrigin             = "yow_public_origin"
 	settingYowCert               = "yow_tls_cert"
-	settingYowKey                = "yow_tls_key" // stored encrypted like every setting
+	settingYowKey                = "yow_tls_key"     // stored encrypted like every setting
+	settingYowDefaultCert        = "yow_tls_default" // use the default certificate; unset means while none is stored
 	settingHouseholdCreation     = "household_creation"
 	settingFirmwareStore         = "yow_firmware_store"
 	settingFirmwareDays          = "yow_firmware_days"
@@ -73,6 +74,7 @@ type liveSettings struct {
 	tlsMode                string        // off, upload or selfsigned
 	tlsCert                *tls.Certificate
 	tlsInfo                *tlsutil.Info
+	tlsIssued              issuedPair // the default certificate when secrets init issued it; other pairs are in the store
 	http3                  bool
 	httpsPort              string // TCP port for HTTPS, and UDP port for HTTP/3
 	workers                workerSettings
@@ -215,7 +217,13 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 	if l.tlsMode != apiclient.TLSUpload && l.tlsMode != apiclient.TLSSelfSigned {
 		l.tlsMode = apiclient.TLSOff
 	}
-	l.tlsCert, l.tlsInfo = s.loadCertificate(ctx, l.tlsMode, l.baseURL, generate)
+	if l.tlsMode == apiclient.TLSSelfSigned && s.issued.hasWeb() {
+		// secrets init issues the default certificate here, so none is generated.
+		l.tlsIssued, _, _ = s.issued.get()
+		l.tlsCert, l.tlsInfo = l.tlsIssued.cert, l.tlsIssued.info
+	} else {
+		l.tlsCert, l.tlsInfo = s.loadCertificate(ctx, l.tlsMode, l.baseURL, generate)
+	}
 	l.httpsPort = defaultHTTPSPort
 	if v, err := s.settingValue(ctx, settingHTTPS); err != nil {
 		return err
