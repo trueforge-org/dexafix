@@ -13,12 +13,10 @@ import (
 	winbluetooth "github.com/saltosystems/winrt-go/windows/devices/bluetooth"
 	"github.com/saltosystems/winrt-go/windows/devices/enumeration"
 	"github.com/saltosystems/winrt-go/windows/foundation"
-
-	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 )
 
 // Names are what the bridge tells the server about the Bluetooth of this system.
-func Names() []string { return []string{"WinRT GATT"} }
+func Names() []string { return []string{"WinRT GATT", "Winsock RFCOMM"} }
 
 const windows = true
 
@@ -120,5 +118,3 @@ func (p *peripheral) Pair(ctx context.Context) error {
 	}
 	return nil
 }
-
-func classicRadio(func(string, ...any)) scale.Backend { return noClassic{} }

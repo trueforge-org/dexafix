@@ -63,8 +63,8 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
   `../bridge/ble/`)
 - `bridge/src/yow_bridge/transports/classic_linux.py` (the Classic scan filter, connecting, reading,
   writing and closing, and the BlueZ steps of Linux, in `../bridge/classic/`; the model a name stands for, in `../bridge/scale/`)
-- `bridge/src/yow_bridge/transports/classic_macos.py` (presence, and a discovery that does not
-  answer, in `../bridge/classic/`)
+- `bridge/src/yow_bridge/transports/classic_macos.py` (presence, a discovery that does not
+  answer, and the IOBluetooth steps of macOS, in `../bridge/classic/`)
 - `bridge/src/yow_bridge/firmware/__init__.py` (`inspect*`, `apply`, `STOCK_PROFILES` and `BLOCKED`,
   in `../patch/`; `atomic_write`, in `../bridge/agent/`; `generate`, its download and cache code and `RELEASES` are not translated)
 - `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)

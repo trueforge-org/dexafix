@@ -151,6 +151,11 @@ var Mirror = map[string]string{
 	"bridgeclassic.serialConn.RequestDisconnection": "bridge/src/yow_bridge/transports/classic_linux.py#Profile.RequestDisconnection",
 	"bridgeclassic.serialConn.Release":              "bridge/src/yow_bridge/transports/classic_linux.py#Profile.Release",
 	"bridgeclassic.serialConn.Close":                "bridge/src/yow_bridge/transports/classic_linux.py#Transport.close",
+	"bridgeclassic.IOBluetooth.Scan":                "bridge/src/yow_bridge/transports/classic_macos.py#Backend.scan",
+	"bridgeclassic.IOBluetooth.Open":                "bridge/src/yow_bridge/transports/classic_macos.py#Backend.connect",
+	"bridgeclassic.macConn.report":                  "bridge/src/yow_bridge/transports/classic_macos.py#Delegate.rfcommChannelData_data_length_",
+	"bridgeclassic.macConn.Write":                   "bridge/src/yow_bridge/transports/classic_macos.py#Transport.write",
+	"bridgeclassic.macConn.Close":                   "bridge/src/yow_bridge/transports/classic_macos.py#Transport.disconnect",
 	"bridgeclassic.serialConn.watchBus":             "bridge/src/yow_bridge/transports/classic_linux.py#Transport.watch_bus",
 
 	// pkg/yow/patch (patch)
