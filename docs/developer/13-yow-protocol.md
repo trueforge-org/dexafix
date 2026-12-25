@@ -305,7 +305,7 @@ The credential is derived from the token and the attempt, so the same request ma
 | 401 | `Invalid, expired, or already used invitation` (also a malformed request) |
 | 409 | `Disconnect the current bridge before replacing it` (the invitation is used up) |
 | 413 | `request too large` |
-| 429 | `Too many attempts; try again later` (10 failures of one address in 10 minutes) |
+| 429 | `Too many attempts; try again later` (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted) |
 | 503 | `service unavailable` |
 | 404 | `not found` (YOW is off) |
 
@@ -321,7 +321,7 @@ A WebSocket with the headers `Authorization: Bearer <credential>` and `X-YOW-Bri
 | 401 | `unauthorized`: unknown, expired or revoked credential, or the person may no longer have a bridge |
 | 404 | YOW is off |
 | 409 | `Bridge already connected`: another run holds the bridge |
-| 429 | `Too many attempts; try again later` |
+| 429 | `Too many attempts; try again later` (wrong credentials only, as for the exchange), or the request rate of the address |
 | 503 | `Too many bridge connections` or `service unavailable` |
 
 | Close code | Meaning |

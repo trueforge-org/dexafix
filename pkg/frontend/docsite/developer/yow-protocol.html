@@ -699,7 +699,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td>429</td>
-<td><code>Too many attempts; try again later</code> (10 failures of one address in 10 minutes)</td>
+<td><code>Too many attempts; try again later</code> (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted)</td>
 </tr>
 <tr>
 <td>503</td>
@@ -740,7 +740,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td>429</td>
-<td><code>Too many attempts; try again later</code></td>
+<td><code>Too many attempts; try again later</code> (wrong credentials only, as for the exchange), or the request rate of the address</td>
 </tr>
 <tr>
 <td>503</td>
