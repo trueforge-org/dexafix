@@ -164,7 +164,7 @@ jobs:
   yow:
     name: Test (YourOwnWeigh tools)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       # The commit of YourOwnWeigh that DexaFix follows; a test keeps it equal to
       # pkg/yow/upstream/UPSTREAM.md. Its code is third-party: tools/yowcheck runs it only inside a
@@ -194,6 +194,62 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
       - name: Run govulncheck
         run: govulncheck ./...
+
+  # The bridge program is a module of its own (bridge/), built and tested on each system it is for:
+  # its window and Bluetooth code only compile there (macOS needs cgo and Apple's SDK). macOS runs on
+  # the Intel runner: jobs for the arm64 ones (macos-latest) waited for capacity until GitHub gave
+  # them up. Its arm64 build is compiled there too.
+  bridge:
+    name: Bridge (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # GitHub does not always have a runner for ARM macOS: its job may be dropped without failing CI.
+    continue-on-error: ${{ matrix.optional == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, cgo: "1", race: "-race"}
+          # Windows is built without cgo, which the race detector would need.
+          - {os: windows-latest, cgo: "0", race: ""}
+          - {os: macos-15-intel, cgo: "1", race: "-race"}
+          - {os: macos-latest, cgo: "1", race: "-race", optional: true}
+    defaults:
+      run:
+        shell: bash
+        working-directory: bridge
+    env:
+      CGO_ENABLED: ${{ matrix.cgo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: bridge/go.mod
+          cache: true
+          cache-dependency-path: bridge/go.sum
+      - name: Install what the window needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc pkg-config dbus libwayland-dev libx11-dev libx11-xcb-dev \
+            libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+      - name: go vet
+        run: go vet ./...
+      - name: go build
+        run: go build -trimpath ./...
+      - name: go build (the other architecture)
+        if: runner.os != 'Linux' && !matrix.optional
+        run: GOARCH=arm64 go build -trimpath ./...
+      - name: go test
+        # The matrix's flag is empty on Windows.
+        run: go test ${{ matrix.race }} -count=1 ./...
+      - name: go mod tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }}
+          "$(go env GOPATH)/bin/govulncheck" ./...
 
   build:
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}

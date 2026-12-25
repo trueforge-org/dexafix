@@ -1,6 +1,9 @@
 <h1 id="alternatives-to-the-yow-bridge-a-proposal">Alternatives to the YOW Bridge: a proposal</h1>
-<p>Status: <strong>proposal</strong>, investigated on 2026-12-22. Of it, only the
-<a href="#server-side-go-patcher">server-side Go patcher</a> is built. It adds to the
+<p>Status: investigated on 2026-12-22. The <a href="#server-side-go-patcher">server-side Go patcher</a> is built.
+Decided on 2026-12-24: <strong>both</strong> a Go bridge program (Option B) and the browser bridge (Option C3) are
+made, the program first, because it is the better place to build the shared core. See the
+<a href="/docs/developer/dexafix-bridge-plan">plan</a>. The Go program is built for Bluetooth LE, not tried on hardware; the
+browser bridge is not. It adds to the
 <a href="/docs/developer/yow-design">YOW design</a>, sections 7 and 24.</p>
 <p>YOW means <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a>, read at commit <code>d5dcefd</code>.
 Marks used below: <strong>code</strong> (read in the code or docs of YOW or DexaFix), <strong>web</strong> (read in a source
@@ -10,13 +13,11 @@ No scale or Bluetooth hardware was available, and nothing from YOW was run.</p>
 <ol>
 <li><strong>Build the Go patcher first.</strong> It is small, needs no hardware and changes nothing on the bridge.
 It cannot silently produce a wrong image: every result must match YOW's pinned SHA-256.</li>
-<li><strong>Then try the browser</strong>, starting with a read-only probe page on a real scale.</li>
-<li><strong>If that works, build the browser bridge for Bluetooth LE scales with the protocol in Go on the
-server.</strong> The page only moves bytes between the scale and our server.</li>
-<li><strong>Keep YOW's Python bridge</strong> as the supported path until the new one has flashed real scales, and
-for what the browser cannot do.</li>
-<li><strong>Do not build a separate Go command-line bridge</strong> unless the browser experiment fails. The same
-Go core would make it possible later.</li>
+<li><strong>Then build a Go bridge program</strong> with a small window, with the message framing, the scale
+session and the firmware transfer in a core that has the transport behind an interface.</li>
+<li><strong>Then the browser bridge</strong>, with that core on the server and the page only moving bytes. Start
+with a read-only probe page on a real scale.</li>
+<li><strong>Keep YOW's Python bridge</strong> working until ours have flashed real scales.</li>
 </ol>
 <h2 id="what-the-bridge-does-today">What the bridge does today</h2>
 <p>The server hands commands to a local Python program over an authenticated WebSocket
@@ -560,8 +561,9 @@ not.</li>
 </tr>
 </tbody>
 </table></div>
-<p>If phase 2 or 3 fails, stop at phase 1 and keep Option A. Build Option B only if users cannot manage
-Python and the browser is not possible.</p>
+<p>These are the phases of the browser bridge. The Go bridge program comes first, with its own
+<a href="/docs/developer/dexafix-bridge-plan">plan</a>, and gives phase 4 its core. If phase 2 or 3 fails, the browser
+bridge stops there.</p>
 <h2 id="what-only-real-hardware-can-show">What only real hardware can show</h2>
 <ul>
 <li>Whether Chrome can pair with each model on macOS, Windows, Android and Linux, including WBS13's

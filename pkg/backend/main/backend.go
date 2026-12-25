@@ -239,7 +239,8 @@ func (s *Backend) PublicHandler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 	budget := s.publicGate()
-	return edge.LogRequests(s.proxyHeaders(edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.withAuth(apiOnly)))))))
+	limited := edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.dexafixBridgeExchange(s.withAuth(apiOnly))))))
+	return edge.LogRequests(s.proxyHeaders(s.dexafixBridgeSocket(limited)))
 }
 
 // copEntry is the same-origin check for one base URL.
@@ -289,7 +290,9 @@ func (s *Backend) apiMux() *http.ServeMux {
 
 // APIHandler serves the public API, authenticated, without the load budget and the edge handling of
 // PublicHandler: the combined process mounts it on the pages' handler, which does both.
-func (s *Backend) APIHandler() http.Handler { return s.withAuth(s.apiMux()) }
+func (s *Backend) APIHandler() http.Handler {
+	return s.dexafixBridgeSocket(s.dexafixBridgeExchange(s.withAuth(s.apiMux())))
+}
 
 // DisableInternalBudget removes the load budget of the internal API, and of the worker endpoints.
 // The combined process uses it: there is no flood protection between the halves of one process.

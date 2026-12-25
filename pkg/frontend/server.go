@@ -16,7 +16,9 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
+	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
 	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
@@ -108,10 +110,15 @@ func (s *Frontend) Handler() http.Handler {
 		h = s.frontendLimiter()(h)
 	}
 	// The panel's socket stays open: it goes around the limits of requests, not around who may ask.
-	pages, socket := h, s.ownerBridgeSocket()
+	pages, socket, program := h, s.ownerBridgeSocket(), s.programBridgeSocket()
 	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == ownerBridgeSocketPath && r.Method == http.MethodGet {
 			socket.ServeHTTP(w, r)
+			return
+		}
+		// The DexaFix bridge's socket stays open too. Only an upgrade goes around the limits.
+		if r.URL.Path == bridgeapi.PathSocket && socketproxy.Upgrade(r) && (s.apiHandler != nil || s.apiUpstream != nil) {
+			program.ServeHTTP(w, r)
 			return
 		}
 		pages.ServeHTTP(w, r)

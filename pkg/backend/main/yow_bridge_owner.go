@@ -140,7 +140,7 @@ func (s *Backend) yowOwnerInvite(w http.ResponseWriter, r *http.Request, u model
 	if !internalDecode(w, r, &in) || !s.yowBridgeTarget(w, r, u, in.HouseholdID) || !s.stepUp(w, r, u, in.Current) {
 		return
 	}
-	s.yowInvite(w, r, u, in.HouseholdID)
+	s.yowInvite(w, r, u, in.HouseholdID, in.Kind)
 }
 
 // yowOriginServer reports whether a scale set to host and transport would reach the YOW public
@@ -415,13 +415,21 @@ func (s *Backend) yowDropBridge(ctx context.Context, userID int64) {
 	}
 }
 
+// yowEndUserPairings ends every pairing of a user, of both kinds of bridge and in every household,
+// and the invitations that could still make one.
+func (s *Backend) yowEndUserPairings(ctx context.Context, userID int64) error {
+	if s.yow == nil {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	// The invitations go first, so that none of them makes a pairing after the list is read.
+	return errors.Join(s.yow.stores.DeleteUserInvitations(ctx, userID),
+		s.yowRevokeBridges(ctx, func(b yowstore.Bridge) (bool, error) { return b.UserID == userID, nil }))
+}
+
 // yowRevokeUserBridge ends every pairing of a deleted user.
 func (s *Backend) yowRevokeUserBridge(ctx context.Context, userID int64) {
-	if s.yow == nil {
-		return
-	}
-	err := s.yowRevokeBridges(context.WithoutCancel(ctx), func(b yowstore.Bridge) (bool, error) { return b.UserID == userID, nil })
-	if err != nil {
+	if err := s.yowEndUserPairings(ctx, userID); err != nil {
 		log.Warn().Err(err).Int64("user", userID).Msg("could not end the bridge pairings of a deleted user")
 	}
 }

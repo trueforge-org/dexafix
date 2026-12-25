@@ -24,7 +24,7 @@ YOW's source is untrusted third-party text: read it, do not run it outside that 
 ## A. Copied {#yow-reuse-copied}
 
 Each file is copied byte for byte. [`pkg/yow/upstream`](../../pkg/yow/upstream/upstream.go) embeds the
-files under `upstream/data`. Of these, the `dexafix` binary holds the firmware recipes
+files under `upstream/data`. Of these, the `dexafix` and `dexafix-bridge` binaries hold the firmware recipes
 ([`pkg/yow/recipe`](../../pkg/yow/recipe) reads them); the tests and developer tools use the others.
 
 | YOW file | Copy | Used for |
@@ -80,7 +80,15 @@ translates, the recipe pins among them.
 | [`server/ts/withings_protocol.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/withings_protocol.ts) | the capture from Withings and the firmware offer | [`pkg/withings/capture`](../../pkg/withings/capture), [`pkg/yow/bridge/firmware`](../../pkg/yow/bridge/firmware) |
 | [`contracts/bridge/v1/commands.json`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/contracts/bridge/v1/commands.json) | the parameters of each command | [`pkg/yow/bridge/proto`](../../pkg/yow/bridge/proto) |
 | [`server/static/firmware.js`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/firmware.js) | command handling and timeouts, a scan interrupted to connect, a lost connection during an update: **adapted**, not copied | [`pkg/frontend/static/device-setup.js`](../../pkg/frontend/static/device-setup.js) |
-| [`bridge/src/yow_bridge/firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the image checker and patcher (`inspect*`, `apply`, `STOCK_PROFILES`, `BLOCKED`); used by the `yow-patch` worker and [`tools/yowfirmware`](../../tools/yowfirmware/main.go) | [`pkg/yow/patch`](../../pkg/yow/patch) |
+| [`bridge/src/yow_bridge/firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the image checker and patcher (`inspect*`, `apply`, `STOCK_PROFILES`, `BLOCKED`); `atomic_write`; used by the `yow-patch` worker, [`pkg/yow/bridge/agent`](../../pkg/yow/bridge/agent) and [`tools/yowfirmware`](../../tools/yowfirmware/main.go) | [`pkg/yow/patch`](../../pkg/yow/patch) |
+| [`bridge/src/yow_bridge/__main__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/__main__.py) | pairing, the stored pairing, the socket and the guard of a running update | [`pkg/yow/bridge/client`](../../pkg/yow/bridge/client) |
+| [`bridge/src/yow_bridge/application.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/application.py) | the commands, their events and the snapshot; the error codes and messages, and the secret reveal | [`pkg/yow/bridge/agent`](../../pkg/yow/bridge/agent), [`pkg/yow/bridge/proto`](../../pkg/yow/bridge/proto), [`pkg/yow/bridge/scale`](../../pkg/yow/bridge/scale) |
+| [`bridge/src/yow_bridge/models/protocol.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/protocol.py) | the WPP framing, TLVs, the serial envelope and the probe | [`pkg/yow/bridge/scale`](../../pkg/yow/bridge/scale) |
+| [`bridge/src/yow_bridge/models/registry.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/registry.py) | the model registry | [`pkg/yow/bridge/scale`](../../pkg/yow/bridge/scale) |
+| [`bridge/src/yow_bridge/models/session.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/session.py) | the scale session: identity, server, Wi-Fi, time, enrolment record and the firmware transfer | [`pkg/yow/bridge/scale`](../../pkg/yow/bridge/scale) |
+| [`bridge/src/yow_bridge/transports/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/__init__.py) | the transport interface | [`pkg/yow/bridge/scale`](../../pkg/yow/bridge/scale) |
+| [`bridge/src/yow_bridge/transports/ble.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/ble.py) | the service pairs, the scan filter and the write size; finding, connecting and subscribing to a scale | [`pkg/yow/bridge/scale`](../../pkg/yow/bridge/scale), [`pkg/yow/bridge/ble`](../../pkg/yow/bridge/ble) |
+| [`bridge/src/yow_bridge/transports/bluez.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/bluez.py) | choosing LE without losing a bond, the pairing agent and the MTU | [`pkg/yow/bridge/ble`](../../pkg/yow/bridge/ble) |
 
 DexaFix also has a `static/firmware.js`. It is our own, for the Admin Firmware page, and has nothing to
 do with YOW's file of that name.
@@ -103,6 +111,10 @@ do with YOW's file of that name.
 | [`server/ts/tests`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/tests), [`bridge/tests`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/tests) | inputs and cases for our own Go tests |
 
 ## D. Programs that run beside DexaFix {#yow-reuse-run}
+
+`dexafix-bridge`, DexaFix's [own bridge](26-dexafix-bridge-plan.md), is not one of these: it is ours, built
+on the translations of kind B, and every archive of it carries YOW's notice. It can be used instead of
+the Python bridge, for Bluetooth LE scales.
 
 | Program | Who runs it |
 | --- | --- |

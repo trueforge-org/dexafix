@@ -31,8 +31,8 @@ func isSimulator(pkg string) bool {
 // mountFiles is the allow-list of packages outside the two trees that may import them: the mount files of
 // design section 16.3, the manual simulator command tools/yowsim (design section 23) and the
 // developer tools tools/yowsync (16.5) and tools/yowfirmware
-// (the patcher's command line). Add a package here with its mount file.
-var mountFiles = map[string]bool{"tools/yowsim": true, "tools/yowsync": true, "tools/yowfirmware": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
+// (the patcher's command line) and tools/yowbridge (the bridge without a window). Add a package here with its mount file.
+var mountFiles = map[string]bool{"tools/yowsim": true, "tools/yowsync": true, "tools/yowfirmware": true, "tools/yowbridge": true, "cmd": true, "pkg/app": true, "pkg/backend/main": true, "pkg/workers/builtin": true}
 
 func list(t *testing.T, format string, args ...string) string {
 	t.Helper()
@@ -103,13 +103,15 @@ func TestNoProductionCodeImportsTheYOWSimulators(t *testing.T) {
 
 // The simulators stay independent of the code they test (design section 23, rule 1).
 func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
-	deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/withings/scalesim"))
-	if len(deps) < 10 {
-		t.Fatalf("suspiciously few dependencies: %v", deps)
-	}
-	for _, d := range deps {
-		if strings.HasPrefix(d, module) {
-			t.Errorf("scalesim depends on %s", d)
+	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim"} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
+		}
+		for _, d := range deps {
+			if strings.HasPrefix(d, module) {
+				t.Errorf("%s depends on %s", pkg, d)
+			}
 		}
 	}
 }
@@ -145,7 +147,7 @@ func TestTheGenericGatewayKnowsNothingOfYOW(t *testing.T) {
 }
 
 // The capture and firmware workers follow the worker rules (design section 16.1): no backend, frontend, store or
-// database library. Its checks are pure and may be imported by the backend, which must not import the
+// database library, and so do the agent and the client of the bridge program. Its checks are pure and may be imported by the backend, which must not import the
 // worker itself.
 func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 	forbidden := []string{module + "pkg/backend", module + "pkg/store", module + "pkg/frontend", module + "pkg/app", module + "pkg/mailer",
@@ -154,6 +156,8 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 		"pkg/withings/capture":      nil,
 		"pkg/yow/bridge/firmware":   nil,
 		"pkg/yow/patchworker":       nil,
+		"pkg/yow/bridge/agent":      {module + "pkg/workers"},
+		"pkg/yow/bridge/client":     {module + "pkg/workers"},
 		"pkg/withings/capturecheck": {module + "pkg/workers", module + "pkg/withings/capture"},
 	} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
@@ -219,14 +223,19 @@ func TestTheYOWAndWithingsTreesAreApart(t *testing.T) {
 // The pure packages use the standard library and each other only, and those of pkg/yow none of
 // pkg/withings.
 func TestThePurePackagesStayPure(t *testing.T) {
-	yow := []string{"yow/upstream", "yow/profile", "yow/bridge/proto", "yow/bridge/record"}
+	yow := []string{"yow/upstream", "yow/profile", "yow/bridge/proto", "yow/bridge/record", "yow/bridge/scale"}
 	allowed := map[string][]string{
 		"yow/upstream": nil, "yow/profile": nil, "yow/bridge/record": nil,
 		"yow/bridge/proto": yow,
-		"yow/recipe":       {"yow/upstream", "yow/profile"},
-		"yow/patch":        {"yow/profile", "yow/recipe"},
-		"withings/model":   {"yow/profile"},
-		"withings/proto":   {"withings/model", "yow/profile", "yow/upstream"},
+		"yow/bridge/scale": {"yow/profile"},
+		// The order of the Bluetooth steps; the libraries of each system are in bridge/.
+		"yow/bridge/ble": {"yow/bridge/scale"},
+		// The test transport is the only one of the scale core's users that is pure.
+		"yow/bridge/scale/tcpscale": {"yow/bridge/scale"},
+		"yow/recipe":                {"yow/upstream", "yow/profile"},
+		"yow/patch":                 {"yow/profile", "yow/recipe"},
+		"withings/model":            {"yow/profile"},
+		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
@@ -235,6 +244,16 @@ func TestThePurePackagesStayPure(t *testing.T) {
 			if strings.Contains(first, ".") && !slices.Contains(may, strings.TrimPrefix(imp, module+"pkg/")) {
 				t.Errorf("the pure package pkg/%s imports %s", rel, imp)
 			}
+		}
+	}
+}
+
+// The scale core does no I/O of its own: it is also meant to run in a browser.
+func TestTheScaleCoreDoesNoIO(t *testing.T) {
+	out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/yow/bridge/scale")
+	for _, imp := range strings.Fields(out) {
+		if imp == "os" || imp == "net" || imp == "syscall" || strings.HasPrefix(imp, "net/") || strings.HasPrefix(imp, "os/") {
+			t.Errorf("pkg/yow/bridge/scale imports %s", imp)
 		}
 	}
 }
@@ -253,8 +272,9 @@ func TestTheBridgeSimulatorImportsNoYOWProtocolCode(t *testing.T) {
 	}
 }
 
-// Firmware images are parsed by the patch worker and tools/yowfirmware only, never by a process
-// that holds the database, the keys or the pages (they use pkg/yow/recipe for what to expect).
+// Firmware images are parsed by the patch worker, tools/yowfirmware and the bridge's agent (which
+// checks an image before it goes to a scale, as YOW's bridge does) only, never by a process that
+// holds the database, the keys or the pages (they use pkg/yow/recipe for what to expect).
 func TestTheBackendAndTheFrontendNeverDependOnThePatcher(t *testing.T) {
 	for _, pattern := range []string{"pkg/backend/...", "pkg/frontend"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pattern))
@@ -264,5 +284,20 @@ func TestTheBackendAndTheFrontendNeverDependOnThePatcher(t *testing.T) {
 		if slices.Contains(deps, module+"pkg/yow/patch") {
 			t.Errorf("%s depends on pkg/yow/patch", pattern)
 		}
+	}
+}
+
+func TestOnlyTheListedPackagesImportThePatcher(t *testing.T) {
+	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"...")
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		pkg, imports, _ := strings.Cut(line, " ")
+		if slices.Contains(strings.Split(imports, ","), module+"pkg/yow/patch") {
+			got = append(got, strings.TrimPrefix(pkg, module))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"pkg/yow/bridge/agent", "pkg/yow/patchworker", "tools/yowfirmware"}; !slices.Equal(got, want) {
+		t.Errorf("pkg/yow/patch is imported by %v, want %v", got, want)
 	}
 }

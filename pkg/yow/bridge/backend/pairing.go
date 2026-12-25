@@ -23,7 +23,7 @@ import (
 // Store is the part of the YOW tables the bridge uses.
 type Store interface {
 	CreateInvitation(ctx context.Context, inv bridgerecord.Invitation) error
-	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (bridgerecord.Invitation, error)
+	ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (bridgerecord.Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
 	PairBridge(ctx context.Context, b bridgerecord.Bridge, now time.Time) error
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (bridgerecord.Bridge, error)
@@ -41,25 +41,26 @@ var (
 
 // Invite makes a new invitation of a user, for a household (0: none), to the server at origin; the
 // user's earlier ones for that household stop working. sessionHash is that of the session that asks, kept with the
-// pairing.
-func (b *Broker) Invite(ctx context.Context, userID, householdID int64, sessionHash, origin string) (bridgeproto.Invitation, error) {
+// pairing. kind is that of the bridge it is for (bridgerecord.KindYOW or KindDexaFix); it works on the door of that kind only.
+func (b *Broker) Invite(ctx context.Context, userID, householdID int64, sessionHash, origin, kind string) (bridgeproto.Invitation, error) {
 	now := time.Now()
 	if _, err := b.cfg.Store.PurgeInvitations(ctx, now); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	token, expires := bridgeproto.NewToken(), now.Add(bridgeproto.InvitationTTL)
 	if err := b.cfg.Store.CreateInvitation(ctx, bridgerecord.Invitation{TokenHash: bridgeproto.Hash(token),
-		UserID: userID, HouseholdID: householdID, SessionHash: sessionHash, ExpiresAt: expires}); err != nil {
+		UserID: userID, HouseholdID: householdID, Kind: kind, SessionHash: sessionHash, ExpiresAt: expires}); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	return bridgeproto.Invitation{Version: bridgeproto.Version, Server: origin, Token: token, ExpiresAt: expires.Unix()}, nil
 }
 
 // Exchange trades an invitation for a credential. The same token and attempt may be repeated while
-// the invitation would still be valid, so that a bridge whose reply was lost can try again.
+// the invitation would still be valid, so that a bridge whose reply was lost can try again. kind is
+// that of the door the bridge came to: an invitation of another kind is as unknown as a wrong one.
 //
 // yow:mirror server/ts/bridge.ts#exchange
-func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) (bridgeproto.ExchangeResponse, error) {
+func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest, kind string) (bridgeproto.ExchangeResponse, error) {
 	var none bridgeproto.ExchangeResponse
 	now := time.Now()
 	credential := bridgeproto.DeriveCredential(req.Token, req.AttemptID)
@@ -67,14 +68,14 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) 
 	switch old, err := b.cfg.Store.BridgeByCredential(ctx, hash, now); {
 	case err == nil:
 		// The bridge was made when the invitation was used: this is the retry of that attempt.
-		if old.ExpiresAt.Sub(now) < bridgeproto.CredentialTTL-bridgeproto.InvitationTTL {
+		if old.Kind != kind || old.ExpiresAt.Sub(now) < bridgeproto.CredentialTTL-bridgeproto.InvitationTTL {
 			return none, ErrBadInvitation
 		}
 		return bridgeproto.ExchangeResponse{Credential: credential, HelperID: old.HelperID, ExpiresAt: old.ExpiresAt.Unix()}, nil
 	case !errors.Is(err, bridgerecord.ErrNotFound):
 		return none, err
 	}
-	inv, err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), now)
+	inv, err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), kind, now)
 	switch {
 	case errors.Is(err, bridgerecord.ErrNotFound):
 		return none, ErrBadInvitation
@@ -83,7 +84,7 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest) 
 	}
 	// The new pairing replaces the user's earlier one for the household, unless that is connected. That is asked after
 	// the invitation, so that only somebody who holds one learns that a bridge is live.
-	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, UserID: inv.UserID, HouseholdID: inv.HouseholdID, SessionHash: inv.SessionHash,
+	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, UserID: inv.UserID, HouseholdID: inv.HouseholdID, Kind: inv.Kind, SessionHash: inv.SessionHash,
 		CreatedAt: now, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
 	switch err := b.cfg.Store.PairBridge(ctx, br, now); {
 	case errors.Is(err, bridgerecord.ErrLive):

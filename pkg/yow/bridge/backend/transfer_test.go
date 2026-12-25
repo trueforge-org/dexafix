@@ -33,6 +33,10 @@ type shelf struct {
 	// unreadable: Load fails
 	unreadable bool
 	failure    error // of Save
+	// for a DexaFix bridge
+	wantErr, stateErr error
+	stuck             bool // Want does not answer
+	states            []FirmwareState
 }
 
 func pinOf(data []byte, version int) yowprofile.Image {
@@ -51,6 +55,40 @@ func (s *shelf) Plan(_ context.Context, _ Actor, model string) (FirmwarePlan, bo
 		s.mu.Lock()
 	}
 	return FirmwarePlan{Pin: s.pin, Stored: s.image != nil}, s.on && model == "WBS13"
+}
+
+// Want and State are what a DexaFix bridge's firmware.generate asks: wanted, then the states of
+// State, the last of them again and again.
+func (s *shelf) Want(ctx context.Context, _ Actor, _ string) (FirmwarePlan, error) {
+	if s.stuck {
+		<-ctx.Done()
+		return FirmwarePlan{}, ctx.Err()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return FirmwarePlan{Pin: s.pin}, s.wantErr
+}
+
+func (s *shelf) State(ctx context.Context, _ string) (FirmwareState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stateErr != nil {
+		return FirmwareState{}, s.stateErr
+	}
+	st := FirmwareState{Stored: s.image != nil, Stock: s.image != nil}
+	if len(s.states) > 0 {
+		st = s.states[0]
+		if len(s.states) > 1 {
+			s.states = s.states[1:]
+		}
+	}
+	return st, ctx.Err()
+}
+
+func (s *shelf) set(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f()
 }
 
 func (s *shelf) Load(context.Context, string) ([]byte, error) {
@@ -598,7 +636,7 @@ func TestTheSimulatorTakesAndGivesAnImage(t *testing.T) {
 		}
 		r.b.cfg.Firmware = s
 		r.srv.Config.Handler.(*http.ServeMux).HandleFunc("/api/bridge/socket", func(w http.ResponseWriter, q *http.Request) {
-			r.b.ServeBridge(w, q, r.br, r.cred, q.Header.Get(bridgeproto.HeaderRun))
+			r.b.ServeBridge(w, q, r.br, r.cred, q.Header.Get(bridgeproto.HeaderRun), func() {})
 		})
 		sim := bridgesim.New(scale)
 		sim.Server, sim.Credential, sim.PingInterval = r.srv.URL, r.cred, -1
@@ -723,7 +761,7 @@ func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
 			h := f.r.b.localHelper(admin.holder())
 			g := command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`)
 			f.r.b.mu.Lock()
-			f.r.b.startTransfer(h, g, func(tr *transfer) {
+			f.r.b.startTransfer(h, g, time.Minute, func(tr *transfer) {
 				happen(f, tr)
 				f.r.b.handOver(tr, nil)
 			})
@@ -737,5 +775,68 @@ func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
 			}
 			f.take("device.probe") // the first thing the bridge gets
 		})
+	}
+}
+
+// reload opens another panel of the holder and returns the operation it is shown.
+func (f *flow) reload() (*peer, string, map[string]any) {
+	f.t.Helper()
+	p, code := f.r.dial("/ui")
+	if p == nil {
+		f.t.Fatal(code)
+	}
+	ready := p.next("ready")
+	snap, _ := ready["snapshot"].(map[string]any)
+	op, _ := snap["activeOperation"].(map[string]any)
+	return p, ready["clientId"].(string), op
+}
+
+func TestAPanelThatOpensDuringTheWaitFollowsAndStopsIt(t *testing.T) {
+	f := newOwnFlow(t, Timings{}, false, working)
+	f.generate()
+	f.stage("accepted", stageStock)
+	f.panel.ws.CloseNow()
+	p, client, op := f.reload()
+	if op["operationId"] != "o-g" || op["name"] != "firmware.generate" || op["state"] != "running" || op["stage"] != stageStock {
+		t.Fatalf("%v", op)
+	}
+	if got := p.next("progress")["progress"].(map[string]any)["stage"]; got != stageStock {
+		t.Fatal(got)
+	}
+	f.client = client
+	if err := f.command("c", "operation.cancel", `{"operationId":"o-g"}`); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if e := p.next("error"); e["id"] == "g" {
+			if e["error"].(map[string]any)["code"] != "CANCELLED" {
+				t.Fatalf("%v", e)
+			}
+			break
+		}
+	}
+	if _, _, op := f.reload(); op != nil {
+		t.Fatalf("still active: %v", op)
+	}
+}
+
+func TestAPanelThatOpensDuringTheTransferGetsItsResult(t *testing.T) {
+	f := newFlow(t, patient, true)
+	f.generate()
+	begin := f.take("artifact.begin")
+	f.panel.ws.CloseNow()
+	p, _, op := f.reload()
+	if op["stage"] != stageSending || op["bytesTotal"] != float64(len(testImage)) || op["bytesDone"] != float64(0) {
+		t.Fatalf("%v", op)
+	}
+	f.result(begin, map[string]any{"transferId": "t1", "nextOffset": 0})
+	for sent := 0; sent < len(testImage); {
+		c := f.take("artifact.chunk")
+		sent = min(sent+chunkBytes, len(testImage))
+		f.result(c, map[string]any{"nextOffset": sent})
+	}
+	f.result(f.take("artifact.finish"), map[string]any{"artifactId": "art", "model": "WBS13", "sha256": f.shelf.pin.SHA256, "size": len(testImage)})
+	if res := p.next("result"); res["id"] != "g" || res["result"].(map[string]any)["artifactId"] != "art" {
+		t.Fatalf("%v", res)
 	}
 }

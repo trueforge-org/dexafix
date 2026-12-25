@@ -27,6 +27,9 @@ import (
 //
 // Nothing a panel sends chooses what is sent or read: the image sent is the one the server holds for
 // the model, and only bytes with the pinned size and hash are kept.
+//
+// A DexaFix bridge makes no image: its firmware.generate is never forwarded. The server waits, within
+// a bound, for the workers to make what is missing and sends the stored image, or says what is missing.
 
 const (
 	serverPrefix = "srv-"
@@ -38,10 +41,31 @@ const (
 
 	stageSending = "Sending the stored image to the bridge"
 	stageSaving  = "Saving a copy"
+	stageStock   = "Waiting for the server to download the stock firmware"
+	stagePatch   = "Waiting for the server to patch the firmware"
 )
 
 // ErrTransferring refuses a command while the server moves a firmware image to or from the bridge.
 var ErrTransferring = errors.New("The server is moving a firmware image; wait until it is done")
+
+// Why the server has no image for a DexaFix bridge; the panel shows their texts.
+var (
+	ErrStoreOff   = errors.New("The firmware store is off on this server. Ask your administrator to turn it on.")
+	ErrNoFirmware = errors.New("The server has no firmware for this model.")
+
+	errNoStock = errors.New("The server does not have the stock firmware for this model yet. Try again later, " +
+		"or ask your administrator to check the firmware downloads.")
+	errNoPatch = errors.New("The server does not have the patched firmware for this model yet. Try again later, " +
+		"or ask your administrator to check the firmware patching.")
+	errStoreRead = errors.New("The server could not read its firmware store; try again.")
+)
+
+// FirmwareState is how far the server is with the patched image of a model.
+type FirmwareState struct {
+	Stored  bool // the patched image is in the store
+	Stock   bool // the stock image is
+	Working bool // a download of the stock image or a patch of it is queued or runs
+}
 
 // FirmwarePlan is what the firmware store wants for a firmware.generate.
 type FirmwarePlan struct {
@@ -55,6 +79,11 @@ type Firmware interface {
 	// there is no pin for the model). It is asked on the path of the bridge's messages, so it reads
 	// no image.
 	Plan(ctx context.Context, actor Actor, model string) (FirmwarePlan, bool)
+	// Want asks the workers for what is missing of the patched image of a model, for a bridge that
+	// makes none: ErrStoreOff or ErrNoFirmware when there will never be one.
+	Want(ctx context.Context, actor Actor, model string) (FirmwarePlan, error)
+	// State tells how far that is: ErrStoreOff when the store was turned off meanwhile.
+	State(ctx context.Context, model string) (FirmwareState, error)
 	// Load reads the stored image that Plan told of.
 	Load(ctx context.Context, model string) ([]byte, error)
 	// Save keeps an image read from a bridge. Its size and hash are the pinned ones.
@@ -81,12 +110,17 @@ type transfer struct {
 	canceled bool
 	waiting  string
 	replies  chan bridgeproto.Event
+	// preparing: nothing moves yet, the server waits for the image.
+	preparing bool
+	// stage, done and total are how far it is, for a panel that opens meanwhile.
+	stage       string
+	done, total int
 }
 
-// startTransfer makes the transfer of a line and runs it. The caller holds mu, the line has none and
-// the broker is not closed.
-func (b *Broker) startTransfer(h *helperConn, c bridgeproto.Command, run func(*transfer)) {
-	ctx, cancel := context.WithTimeout(h.ctx, b.t.Transfer)
+// startTransfer makes the transfer of a line and runs it within timeout. The caller holds mu, the
+// line has none and the broker is not closed.
+func (b *Broker) startTransfer(h *helperConn, c bridgeproto.Command, timeout time.Duration, run func(*transfer)) {
+	ctx, cancel := context.WithTimeout(h.ctx, timeout)
 	t := &transfer{h: h, ctx: ctx, cancel: cancel, command: c, replies: make(chan bridgeproto.Event, 1)}
 	h.line.transfer = t
 	b.wg.Add(1)
@@ -127,6 +161,11 @@ func (b *Broker) duringTransfer(l *line, c bridgeproto.Command, target string) (
 		t.canceled = true
 		t.cancel()
 		return true, true, nil
+	case c.Name == bridgeproto.CmdDisconnect && t.preparing:
+		// The scale may be let go of while the server waits: that ends the wait too.
+		t.canceled = true
+		t.cancel()
+		return false, false, nil
 	}
 	return true, false, ErrTransferring
 }
@@ -183,22 +222,44 @@ func (b *Broker) ask(t *transfer, name string, params map[string]any) (bridgepro
 	}
 }
 
-// progress tells the panel how far the transfer of its command is.
+// progress tells the panels how far the transfer is.
 func (b *Broker) progress(t *transfer, kind, stage string, done, total int) {
-	c := t.command
-	p := map[string]any{"operationId": c.OperationID, "name": c.Name, "state": "running", "stage": stage}
-	if total > 0 {
-		p["bytesDone"], p["bytesTotal"] = done, total
-	}
-	b.toPanel(t, bridgeproto.BrowserEvent{Kind: kind, Progress: marshal(p)})
+	b.mu.Lock()
+	t.stage, t.done, t.total = stage, done, total
+	p := t.state()
+	b.mu.Unlock()
+	b.toPanel(t, bridgeproto.BrowserEvent{Kind: kind, Progress: p})
 }
 
-// toPanel gives the panel of the command an event of the server about it.
+// state is the operation of the transfer, as a panel sees one. The caller holds mu.
+func (t *transfer) state() json.RawMessage {
+	c := t.command
+	p := map[string]any{"operationId": c.OperationID, "name": c.Name, "state": "running", "stage": t.stage}
+	if t.total > 0 {
+		p["bytesDone"], p["bytesTotal"] = t.done, t.total
+	}
+	return marshal(p)
+}
+
+// withTransfer puts the transfer in a snapshot as its active operation, so that a panel that opens
+// meanwhile can follow and stop it. The caller holds mu.
+func withTransfer(snap json.RawMessage, t *transfer) json.RawMessage {
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(snap, &m) // the bridge may not have told of itself yet
+	if m == nil {
+		m = map[string]json.RawMessage{}
+	}
+	m["activeOperation"] = t.state()
+	return marshal(m)
+}
+
+// toPanel gives the panels of the holder an event of the server about the command: the one that sent
+// it may have been reloaded since.
 func (b *Broker) toPanel(t *transfer, e bridgeproto.BrowserEvent) {
 	c := t.command
 	e.Protocol, e.Version = bridgeproto.Protocol, bridgeproto.Version
 	e.ID, e.OperationID, e.Name = c.ID, c.OperationID, c.Name
-	b.send(t.h.line, c.ReplyTo, marshal(e))
+	b.toHolder(t.h.line, marshal(e))
 }
 
 func (b *Broker) toPanelError(t *transfer, code, message string, retryable bool) {
@@ -247,6 +308,109 @@ func (b *Broker) disconnected(t *transfer) {
 	b.toPanelError(t, "BRIDGE_DISCONNECTED", "The bridge was disconnected while the image was sent; try again.", true)
 }
 
+// startImage answers the firmware.generate of a DexaFix bridge's panel. The caller holds mu, as for
+// startTransfer.
+func (b *Broker) startImage(h *helperConn, actor Actor, c bridgeproto.Command, model string) {
+	b.startTransfer(h, c, b.t.Prepare+b.t.Transfer, func(t *transfer) { b.serveImage(t, actor, model) })
+	h.line.transfer.preparing = true
+}
+
+// serveImage waits for the stored image of a model and gives it to the bridge. Whatever goes wrong,
+// the command is never forwarded: the bridge makes no image.
+func (b *Broker) serveImage(t *transfer, actor Actor, model string) {
+	pin, err := b.awaitImage(t, actor, model)
+	var artifact json.RawMessage
+	sending := false
+	b.mu.Lock()
+	t.preparing = false
+	b.mu.Unlock()
+	if err == nil { // a cancel or a disconnect that just came has ended ctx: nothing is sent then
+		sending = true
+		ctx, cancel := context.WithTimeout(t.ctx, b.t.Transfer)
+		defer cancel()
+		t.ctx = ctx
+		var image []byte
+		b.progress(t, bridgeproto.KindProgress, stageSending, 0, pin.Size)
+		if image, err = b.cfg.Firmware.Load(t.ctx, model); err == nil {
+			artifact, err = b.upload(t, model, pin, image)
+		}
+	}
+	b.mu.Lock()
+	canceled := t.canceled
+	b.mu.Unlock()
+	if b.ctx.Err() != nil { // the server stops
+		return
+	}
+	b.endTransfer(t)
+	switch {
+	case canceled:
+		b.cancelled(t)
+	case t.h.gone.Load() || t.h.ctx.Err() != nil:
+		if sending {
+			b.disconnected(t)
+		} else {
+			b.toPanelError(t, "BRIDGE_DISCONNECTED", "The bridge was disconnected while the server prepared the image; try again.", true)
+		}
+	case sending && err != nil:
+		log.Warn().Err(err).Msg("could not send the stored image to a DexaFix bridge")
+		b.toPanelError(t, "FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+	case errors.Is(err, ErrStoreOff):
+		b.toPanelError(t, "FIRMWARE_STORE_OFF", err.Error(), false)
+	case errors.Is(err, ErrNoFirmware):
+		b.toPanelError(t, "FIRMWARE_UNAVAILABLE", err.Error(), false)
+	case err != nil:
+		b.toPanelError(t, "FIRMWARE_NOT_READY", err.Error(), true)
+	default:
+		b.cfg.Firmware.Sent(b.ctx, actor, model, pin)
+		b.toPanel(t, bridgeproto.BrowserEvent{Kind: bridgeproto.KindResult, Result: artifact})
+	}
+}
+
+// awaitImage asks for the patched image of a model and waits until it is stored, telling the panel
+// what it waits for. It gives up at once when nothing is being made.
+func (b *Broker) awaitImage(t *transfer, actor Actor, model string) (yowprofile.Image, error) {
+	var none yowprofile.Image
+	if b.cfg.Firmware == nil {
+		return none, ErrStoreOff
+	}
+	ctx, cancel := context.WithTimeout(t.ctx, b.t.Prepare)
+	defer cancel()
+	plan, err := b.cfg.Firmware.Want(ctx, actor, model)
+	missing, kind := errStoreRead, bridgeproto.KindAccepted
+	for err == nil {
+		var st FirmwareState
+		if st, err = b.cfg.Firmware.State(ctx, model); err != nil {
+			break
+		}
+		if st.Stored {
+			return plan.Pin, nil
+		}
+		stage := stageStock
+		missing = errNoStock
+		if st.Stock {
+			stage, missing = stagePatch, errNoPatch
+		}
+		if !st.Working {
+			return none, missing
+		}
+		b.progress(t, kind, stage, 0, 0)
+		kind = bridgeproto.KindProgress
+		select {
+		case <-ctx.Done():
+			return none, missing
+		case <-time.After(b.t.Poll):
+		}
+	}
+	switch {
+	case errors.Is(err, ErrStoreOff), errors.Is(err, ErrNoFirmware):
+		return none, err
+	case ctx.Err() != nil:
+		return none, missing
+	}
+	log.Error().Err(err).Msg("could not read the firmware store for a DexaFix bridge")
+	return none, errStoreRead
+}
+
 // handOver sends the panel's command to the bridge after all, unless the person stopped it or the
 // bridge was replaced in the meantime: both are looked at in the step that sends it.
 func (b *Broker) handOver(t *transfer, save *saveWanted) {
@@ -273,7 +437,10 @@ func (b *Broker) handOver(t *transfer, save *saveWanted) {
 	case !current:
 		b.disconnected(t)
 	case err != nil:
+		b.announce(l, b.listening(l))
 		b.toPanelError(t, "refused", err.Error(), true)
+	default:
+		b.announce(l, b.listening(l)) // the transfer is no longer the active operation
 	}
 }
 
@@ -324,7 +491,7 @@ func (b *Broker) upload(t *transfer, model string, pin yowprofile.Image, image [
 
 // saveImage reads the image the bridge made, keeps it, and only then passes the result of
 // firmware.generate on. It is passed on whatever becomes of the copy.
-func (b *Broker) saveImage(t *transfer, want saveWanted, artifactID string, out bridgeproto.BrowserEvent, to string) {
+func (b *Broker) saveImage(t *transfer, want saveWanted, artifactID string, out bridgeproto.BrowserEvent) {
 	b.progress(t, bridgeproto.KindProgress, stageSaving, 0, 0)
 	image, err := b.download(t, artifactID, want.pin)
 	if err == nil {
@@ -337,7 +504,7 @@ func (b *Broker) saveImage(t *transfer, want saveWanted, artifactID string, out 
 		log.Warn().Err(err).Msg("could not keep a copy of the firmware image")
 	}
 	b.endTransfer(t)
-	b.send(t.h.line, to, marshal(out))
+	b.toHolder(t.h.line, marshal(out))
 }
 
 // download reads an artifact of the bridge, which must be exactly the pinned image.

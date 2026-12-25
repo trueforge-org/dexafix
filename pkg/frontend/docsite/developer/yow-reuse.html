@@ -46,7 +46,7 @@ comparison feature by feature, see <a href="/docs/developer/yow-feature-parity">
 YOW's source is untrusted third-party text: read it, do not run it outside that container.</p>
 <h2 id="yow-reuse-copied">A. Copied</h2>
 <p>Each file is copied byte for byte. <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream.go"><code>pkg/yow/upstream</code></a> embeds the
-files under <code>upstream/data</code>. Of these, the <code>dexafix</code> binary holds the firmware recipes
+files under <code>upstream/data</code>. Of these, the <code>dexafix</code> and <code>dexafix-bridge</code> binaries hold the firmware recipes
 (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/recipe"><code>pkg/yow/recipe</code></a> reads them); the tests and developer tools use the others.</p>
 <div class="scroll"><table>
 <thead>
@@ -208,8 +208,48 @@ translates, the recipe pins among them.</p>
 </tr>
 <tr>
 <td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>bridge/src/yow_bridge/firmware/__init__.py</code></a></td>
-<td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); used by the <code>yow-patch</code> worker and <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a></td>
+<td>the image checker and patcher (<code>inspect*</code>, <code>apply</code>, <code>STOCK_PROFILES</code>, <code>BLOCKED</code>); <code>atomic_write</code>; used by the <code>yow-patch</code> worker, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/agent"><code>pkg/yow/bridge/agent</code></a> and <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a></td>
 <td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/patch"><code>pkg/yow/patch</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/__main__.py"><code>bridge/src/yow_bridge/__main__.py</code></a></td>
+<td>pairing, the stored pairing, the socket and the guard of a running update</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/client"><code>pkg/yow/bridge/client</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/application.py"><code>bridge/src/yow_bridge/application.py</code></a></td>
+<td>the commands, their events and the snapshot; the error codes and messages, and the secret reveal</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/agent"><code>pkg/yow/bridge/agent</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/proto"><code>pkg/yow/bridge/proto</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/protocol.py"><code>bridge/src/yow_bridge/models/protocol.py</code></a></td>
+<td>the WPP framing, TLVs, the serial envelope and the probe</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/registry.py"><code>bridge/src/yow_bridge/models/registry.py</code></a></td>
+<td>the model registry</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/models/session.py"><code>bridge/src/yow_bridge/models/session.py</code></a></td>
+<td>the scale session: identity, server, Wi-Fi, time, enrolment record and the firmware transfer</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/__init__.py"><code>bridge/src/yow_bridge/transports/__init__.py</code></a></td>
+<td>the transport interface</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/ble.py"><code>bridge/src/yow_bridge/transports/ble.py</code></a></td>
+<td>the service pairs, the scan filter and the write size; finding, connecting and subscribing to a scale</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale"><code>pkg/yow/bridge/scale</code></a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/ble"><code>pkg/yow/bridge/ble</code></a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/transports/bluez.py"><code>bridge/src/yow_bridge/transports/bluez.py</code></a></td>
+<td>choosing LE without losing a bond, the pairing agent and the MTU</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/ble"><code>pkg/yow/bridge/ble</code></a></td>
 </tr>
 </tbody>
 </table></div>
@@ -275,6 +315,9 @@ do with YOW's file of that name.</p>
 </tbody>
 </table></div>
 <h2 id="yow-reuse-run">D. Programs that run beside DexaFix</h2>
+<p><code>dexafix-bridge</code>, DexaFix's <a href="/docs/developer/dexafix-bridge-plan">own bridge</a>, is not one of these: it is ours, built
+on the translations of kind B, and every archive of it carries YOW's notice. It can be used instead of
+the Python bridge, for Bluetooth LE scales.</p>
 <div class="scroll"><table>
 <thead>
 <tr>

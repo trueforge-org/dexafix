@@ -119,6 +119,10 @@ func (c closing) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return deadlined{conn}, rw, nil
 }
 
+// Closing is w for a proxy of its own that passes an upgrade on: its connection to the caller cannot be
+// half closed, as for Handler's.
+func Closing(w http.ResponseWriter) http.ResponseWriter { return closing{w} }
+
 // deadlined is a connection without CloseWrite whose writes to a peer that reads nothing end.
 type deadlined struct{ net.Conn }
 

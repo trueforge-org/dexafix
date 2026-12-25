@@ -32,7 +32,11 @@ func (f *faultStack) storeImage(data string) string {
 
 func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	fs := newScalesStack(t)
-	page := fs.get("/admin/firmware")
+	// The store is on until it is turned off.
+	contains(t, fs.get("/admin/firmware").body, `value="1" checked`)
+	page := fs.followed(fs.post("/admin/firmware/settings", v("days", "90")))
+	contains(t, page.body, "The firmware settings were saved.")
+	page = fs.get("/admin/firmware")
 	contains(t, page.body, "No image is stored", "No job was asked for", "Turn the store on before", "Body Smart (WBS13)", "not possible",
 		"Type in a scale that is not registered")
 	if strings.Contains(page.body, "Ask for this scale") {

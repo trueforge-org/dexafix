@@ -14,11 +14,20 @@ var (
 	ErrLive      = errors.New("yow: the user has a bridge for the household that is connected")
 )
 
+// The kinds of a bridge: whose program it is. It decides the door a credential works on and who makes
+// the firmware image.
+const (
+	KindYOW     = "yow"     // YOW's Python bridge, on the gateway
+	KindDexaFix = "dexafix" // our own program, on the main server
+)
+
 // Bridge is a registered bridge helper. Only the hash of its credential is kept. It belongs to the
 // user who paired it, for one household (0: none); a user has one for each.
 type Bridge struct {
 	HelperID, CredentialHash string
 	UserID, HouseholdID      int64
+	// Kind is KindYOW or KindDexaFix; empty is KindYOW.
+	Kind string
 	// SessionHash is the hash of the session that made the invitation the bridge was paired with.
 	SessionHash          string
 	CreatedAt, ExpiresAt time.Time
@@ -36,6 +45,8 @@ func (b Bridge) Connected(now time.Time) bool {
 type Invitation struct {
 	TokenHash           string
 	UserID, HouseholdID int64
+	// Kind is the bridge it is for: KindYOW or KindDexaFix; empty is KindYOW.
+	Kind string
 	// SessionHash is the hash of the session that asked for it.
 	SessionHash string
 	ExpiresAt   time.Time

@@ -16,7 +16,8 @@ import (
 //   - a changed or reset password ends every session of the user, and so does an administrator
 //     setting one (internalPasswordChange, internalAdminSetPassword, the reset step). These run
 //     before the password is written, and fail the request when they fail, so a password is never
-//     changed while the old sessions could still be used;
+//     changed while the old sessions could still be used. They end the user's bridge pairings and
+//     invitations too (endUserAccess);
 //   - deleting an account ends them too (internalAdminDeleteUser). Even if that call fails the
 //     session is dead, because the user row is read on every request and no longer exists;
 //   - a session expires by itself (sessionTTL).
@@ -27,6 +28,16 @@ type sessionStore interface {
 	GetSession(ctx context.Context, tokenHash string) (models.Session, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 	DeleteUserSessions(ctx context.Context, userID int64) error
+}
+
+// endUserAccess ends what a password protected and would outlive it: every session of the user, and
+// their bridge pairings and invitations. A change or reset of a password calls it before and after
+// the password is written.
+func (s *Backend) endUserAccess(ctx context.Context, userID int64) error {
+	if err := s.sessions.DeleteUserSessions(ctx, userID); err != nil {
+		return err
+	}
+	return s.yowEndUserPairings(ctx, userID)
 }
 
 // valkeySessions keeps the sessions in Valkey. The user is not a copy: UserBySession asks the

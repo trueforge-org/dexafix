@@ -16,7 +16,8 @@ read, run beside DexaFix or not used, is in
   reading and comparison only, and DexaFix neither runs nor compiles YOW's sources. The files under
   `data/` are embedded as data; the firmware recipes hold YOW's replacement bytes for the scale's
   firmware. The one place YOW's code runs is `tools/yowcheck` (the CI job `yow`): YOW's scale check
-  and bridge (`--simulate`) against DexaFix, and YOW's `apply` and `inspect` of firmware images
+  and bridge (with `--simulate`, and against the simulated scales of `../yowtest/wppsim`) against
+  DexaFix, and YOW's `apply` and `inspect` of firmware images
   against `../patch/`, inside a throwaway container without mounts, variables of the caller or a
   network.
 
@@ -46,8 +47,22 @@ A file copied unchanged elsewhere, as a test fixture:
 Files whose code Go or JavaScript translates. Each Go symbol that does so carries a
 `// yow:mirror <path>#<symbol>` comment, and `mirror.go` maps the symbol to the same text:
 
+- `bridge/src/yow_bridge/__main__.py` (pairing, the stored pairing and the socket, in
+  `../bridge/client/`, and the guard of a running update)
+- `bridge/src/yow_bridge/application.py` (the commands, their events and the snapshot, in
+  `../bridge/agent/` and `../bridge/proto/`; the error codes and messages, and the secret reveal, in
+  `../bridge/scale/`)
+- `bridge/src/yow_bridge/models/protocol.py` (the WPP framing, in `../bridge/scale/`)
+- `bridge/src/yow_bridge/models/registry.py` (the model registry, in `../bridge/scale/`)
+- `bridge/src/yow_bridge/models/session.py` (the scale session and the firmware transfer, in
+  `../bridge/scale/`)
+- `bridge/src/yow_bridge/transports/__init__.py` (the transport interface, in `../bridge/scale/`)
+- `bridge/src/yow_bridge/transports/ble.py` (the service pairs, the scan filter and the write size,
+  in `../bridge/scale/`; finding, connecting and subscribing, in `../bridge/ble/`)
+- `bridge/src/yow_bridge/transports/bluez.py` (choosing LE, pairing, the agent and the MTU, in
+  `../bridge/ble/`)
 - `bridge/src/yow_bridge/firmware/__init__.py` (`inspect*`, `apply`, `STOCK_PROFILES` and `BLOCKED`,
-  in `../patch/`; `generate`, its download and cache code and `RELEASES` are not translated)
+  in `../patch/`; `atomic_write`, in `../bridge/agent/`; `generate`, its download and cache code and `RELEASES` are not translated)
 - `server/static/firmware.js` (adapted in `../../frontend/static/device-setup.js`, which says so)
 - `server/ts/app.ts`
 - `server/ts/body_type.ts`

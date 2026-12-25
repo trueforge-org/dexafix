@@ -1,6 +1,6 @@
 <h1 id="yow-internals">YOW internals</h1>
 <p>This page is for people who change the YOW support. It says how the parts fit together. The wire formats are in the <a href="/docs/developer/yow-protocol">protocol reference</a>, the reasons in the <a href="/docs/developer/yow-design">design</a>, and running it in the <a href="/docs/admin/yow-scales">admin guide</a>.</p>
-<p><strong>Not tried on real hardware.</strong> Everything here is tested with simulators and, in <code>tools/yowcheck</code>, with YOW's own scale check and its bridge in <code>--simulate</code> mode. No scale or Bluetooth device has been used.</p>
+<p><strong>Not tried on real hardware.</strong> Everything here is tested with simulators and, in <code>tools/yowcheck</code>, with YOW's own scale check and its bridge in <code>--simulate</code> mode and on simulated scales beside DexaFix's bridge. No scale or Bluetooth device has been used.</p>
 <p>The internal routes named here are not an interface. They may change with any commit.</p>
 <h2 id="yow-pieces">The pieces</h2>
 <pre><code class="language-text">scale ──HTTP/HTTPS──┐
@@ -53,12 +53,20 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 <td>the bridge contract, broker, records and the firmware worker</td>
 </tr>
 <tr>
+<td><code>pkg/yow/bridge/{scale,agent,client,ble}</code></td>
+<td>DexaFix's <a href="#yow-bridge-program-internals">bridge program</a>: scale protocol, commands, server connection, order of the Bluetooth steps</td>
+</tr>
+<tr>
+<td><code>pkg/shared/bridgeapi</code></td>
+<td>the DexaFix bridge's routes and invitation type</td>
+</tr>
+<tr>
 <td><code>pkg/yow/profile</code>, <code>backup</code>, <code>upstream</code></td>
 <td>model profiles and firmware pins, the YOW backup reader, the files copied from YOW</td>
 </tr>
 </tbody>
 </table></div>
-<p>Only <code>cmd</code>, <code>pkg/app</code>, <code>pkg/backend/main</code>, <code>pkg/workers/builtin</code>, <code>tools/yowsim</code> and <code>tools/yowsync</code> may import <code>pkg/yow</code> or <code>pkg/withings</code>. <code>pkg/yow/boundary_test.go</code> checks this and the other limits, such as that <code>pkg/yow</code> never imports <code>pkg/withings</code>.</p>
+<p>Only <code>cmd</code>, <code>pkg/app</code>, <code>pkg/backend/main</code>, <code>pkg/workers/builtin</code>, <code>tools/yowsim</code>, <code>tools/yowsync</code>, <code>tools/yowfirmware</code> and <code>tools/yowbridge</code> may import <code>pkg/yow</code> or <code>pkg/withings</code> (and the module <code>bridge/</code>, which the test does not see, uses <code>pkg/yow</code>). <code>pkg/yow/boundary_test.go</code> checks this and the other limits, such as that <code>pkg/yow</code> never imports <code>pkg/withings</code>.</p>
 <h2 id="yow-gateway-internals">The gateway and its secret</h2>
 <p><code>dexafix serve yow</code> has no database and no keys. It needs <code>--backend-url</code>, <code>--yow-secret-file</code> and at least one of <code>--yow-listen</code> and <code>--yow-tls-listen</code>. The mutual TLS client flags and <code>--health-listen</code> work as for <code>serve web</code>. <code>dexafix serve</code> accepts the two listen flags too, and then runs the gateway in the same process with a random secret.</p>
 <p>It polls its settings (on or off, host, certificate, trusted proxies, PROXY protocol) every 30 seconds and sends a heartbeat every 30 seconds. It answers 503 until it has settings, and <code>/readyz</code> fails when they are older than 2 minutes.</p>
@@ -88,6 +96,13 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 </table></div>
 <p>A scale call that the api cannot serve becomes a 503 at the gateway, so the scale keeps its reading.</p>
 <p>Inside the api a scale request is outside traffic: it passes a per-address limit (10 a second, burst 60) and then takes a slot of the public API's budget, which is at most half of the database connections.</p>
+<h2 id="yow-bridge-program-internals">DexaFix's bridge program</h2>
+<pre><code class="language-text">dexafix-bridge (bridge/) ──HTTPS, WebSocket──&gt; /api/v1/bridge/* (api, or web --api-upstream)
+  ui ─&gt; app ─&gt; client ─&gt; agent ─&gt; scale ─&gt; Transport &lt;─ ble &lt;─ radio (BlueZ, WinRT, CoreBluetooth)
+</code></pre>
+<p><code>bridge/</code> is a Go module of its own (<code>replace =&gt; ../</code>), so that Gio and the Bluetooth libraries stay out of the server. <code>internal/ui</code> only draws, <code>internal/app</code> is the program without its window, <code>internal/radio</code> holds each system's calls. <code>scale</code> has no I/O of its own, behind <code>Backend</code> and <code>Transport</code>. The state folder holds <code>pairing.json</code> (mode 0600) and the journal. The agent checks every image with <code>patch.Inspect</code> before flashing and never patches.</p>
+<p>The api mounts the door in front of its request budget (<code>pkg/backend/main/yow_bridge_mount.go</code>); <code>serve web</code> passes its socket upgrade around its limits too. For a <code>dexafix</code> pairing the broker (<code>transfer.go</code>) answers <code>firmware.generate</code> itself and never forwards it. The <a href="/docs/developer/yow-protocol#yow-dexafix-door">protocol page</a> has the routes and error codes.</p>
+<p><code>go run ./tools/yowbridge --scale 127.0.0.1:9000 --state-dir /tmp/bridge &lt; invitation.json</code> runs the client and agent without a window or Bluetooth, on the simulated scale of <code>yowsim wpp</code>.</p>
 <h2 id="yow-login-internals">Login and sessions</h2>
 <p><code>scalebackend.Service</code> in <code>pkg/withings/backend</code> answers. One-time codes and sessions are in <code>yow_login_codes</code> and <code>yow_sessions</code>, or in Valkey under <code>yow:</code> when <code>serve api</code> has <code>--valkey-url</code>. Failed logins use the server's failed-attempt counters, under keyed hashes. Session ids are stored hashed. The roster of a scale is cached for 60 seconds per process and dropped when slots, members or readings change.</p>
 <p>The device a scale is (label, time zone, enabled, battery, last seen) is a generic <code>shared_devices</code> row. The YOW tables link to it by id, in code, without a foreign key.</p>
@@ -137,7 +152,7 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 <p>The worker <code>yow-capture</code> (job <code>yow.capture</code>) logs in at <code>https://scalews.withings.net</code> as the scale, reads the session settings and people, <code>/v2/screen</code> and <code>/v2/summary</code>, and ends the session. It talks to that origin only, over verified HTTPS, and follows no redirect. The secret is in the job lease only.</p>
 <p>The api checks the result (<code>capturecheck.Check</code>) and seals it into <code>yow_scales.captured</code>. The first captured list is kept; settings and display replies are taken only while the scale has none; the WS-30 and WS-50 take the people only. The job is queued for a WBS06 and a WBS04 at enrolment, and on request for every model without its own list. A user who is not an administrator is limited to one per scale in 10 minutes, 3 per household and 20 in all per day.</p>
 <h2 id="yow-firmware-internals">Firmware store and worker</h2>
-<p>The store is off by default. It keeps stock and patched images in <code>yow_firmware</code>, at most 64 images and 64 MiB, 32 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.</p>
+<p>The store is on unless it was saved off. It keeps stock and patched images in <code>yow_firmware</code>, at most 64 images and 64 MiB, 32 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.</p>
 <p>The worker <code>yow-firmware</code> (job <code>yow.firmware</code>) downloads only from <code>cdnfw.withings.net</code> and, to look up an offer, <code>scalews.withings.net</code>. There are four modes:</p>
 <div class="scroll"><table>
 <thead>
@@ -166,7 +181,7 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 </tbody>
 </table></div>
 <p>A <code>known</code> job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. <code>known-all</code> queues one job for every image that is not stored. The api computes size and hash again before storing.</p>
-<p>With the store on, <code>firmware.generate</code> from a panel is handled by the broker (<code>transfer.go</code>). If the patched image is stored, the server sends it to the bridge with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code> and answers the panel itself. If not, the bridge makes it, and the server reads it back with <code>artifact.read</code> and keeps it only if its size and hash are the pinned ones. The server's own commands have ids that start with <code>srv-</code>, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model.</p>
+<p>With the store on, <code>firmware.generate</code> from a panel is handled by the broker (<code>transfer.go</code>). If the patched image is stored, the server sends it to the bridge with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code> and answers the panel itself. If not, YOW's bridge makes it, and the server reads it back with <code>artifact.read</code> and keeps it only if its size and hash are the pinned ones. The server's own commands have ids that start with <code>srv-</code>, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model. A DexaFix bridge makes no image: the server waits for the workers and then sends the stored one.</p>
 <h3 id="yow-patch-internals">Patching and checking</h3>
 <pre><code class="language-text">admin button, a stored stock image, or a set-up
   └─&gt; job yow.patch (names and hashes only)
@@ -216,7 +231,7 @@ minutes for a single patch or check, and an hour for <strong>Patch all</strong> 
 </tr>
 <tr>
 <td><code>yow_bridges</code>, <code>yow_bridge_invitations</code></td>
-<td>pairings and invitations</td>
+<td>pairings and invitations, each with its <code>kind</code> (<code>yow</code> or <code>dexafix</code>, migration <code>00003</code>)</td>
 </tr>
 <tr>
 <td><code>yow_login_codes</code>, <code>yow_sessions</code></td>
@@ -281,7 +296,9 @@ go run ./tools/yowsim bridge --invitation-file invitation.json --model WBS13 --s
 </code></pre>
 <p>The URL is that of the YOW listener. The scale and its secret must be enrolled first, and YOW turned on. The secret comes from a file or <code>YOWSIM_SECRET</code>, never from the command line.</p>
 <h2 id="yow-check">Checking against YOW</h2>
-<p><code>tools/yowcheck/run.sh</code> (the CI job <code>yow</code>) checks out YOW at the pinned commit and builds DexaFix. It runs YOW's <code>tools/check_worker_scale_api.py</code> against the gateway, then pairs YOW's Python bridge with <code>--simulate</code> and walks the wizard with it. Last it turns the firmware store on: one new bridge makes the image and the server reads it back, and a second bridge without a stock image gets it from the server. YOW's code runs only in a throwaway container without mounts or network. It needs Docker, git, curl, Go and Python 3. The one part the driver plays itself is the capture worker.</p>
+<p><code>tools/yowcheck/run.sh</code> (the CI job <code>yow</code>) checks out YOW at the pinned commit and builds DexaFix. It runs YOW's <code>tools/check_worker_scale_api.py</code> against the gateway, then pairs YOW's Python bridge with <code>--simulate</code> and walks the wizard with it. It turns the firmware store on: one new bridge makes the image and the server reads it back, and a second bridge without a stock image gets it from the server. YOW's code runs only in a throwaway container without mounts or network. It needs Docker, git, curl, Go and Python 3. The driver plays the capture and the firmware download worker itself.</p>
+<p>It also compares YOW's bridge with <a href="/docs/developer/dexafix-bridge-plan">DexaFix's own</a> (<code>tools/yowbridge</code>). Both walk the wizard on a simulated scale of every Bluetooth LE model (<code>yowsim wpp</code>; YOW's bridge over <code>tcp_bridge.py</code>), once without a fault and once for every fault of the simulator. For each walk, <code>parity.py</code> compares what the scale received, what the panel got for each command and what the server holds of the scale, after replacing ids, times and addresses. Any difference that it does not list with a reason fails the run. A walk after a fault that only shows after the firmware update starts with an updated scale.</p>
+<p>Not compared: unasked messages to the panel (connection and snapshot), how many progress messages a stage has (and, for a failed transfer, whether there was one for the bytes), where a disconnect falls in the scale's record, a cancelled command, a restarted bridge, and anything of Bluetooth itself. With <code>YOWCHECK_OUT=DIR</code> the run copies its logs and observations to <code>DIR</code>.</p>
 <p>Three differences from YOW's check are deliberate and listed in <code>check_scale_api.py</code>: the dummy secret, the captured list sent at every login, and <code>/v2/weather</code> answering 200.</p>
 <p><code>dexafix tls-check &lt;host[:port]&gt;</code> checks a YOW address for what a scale accepts. The reverse-proxy recipes are in the <a href="/docs/admin/yow-scales">admin guide</a>.</p>
 <h2 id="yow-update">Updating from YOW</h2>

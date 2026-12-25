@@ -433,7 +433,7 @@ func (s *Backend) internalAdminSetPassword(w http.ResponseWriter, r *http.Reques
 	}
 	ctx := r.Context()
 	// The sessions end first, so the password is never set while the old sessions could be used.
-	if err := s.sessions.DeleteUserSessions(ctx, t.ID); err != nil {
+	if err := s.endUserAccess(ctx, t.ID); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -442,7 +442,7 @@ func (s *Backend) internalAdminSetPassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	// A sign-in with the old password between the first delete and the write must not survive.
-	if err := s.sessions.DeleteUserSessions(ctx, t.ID); err != nil {
+	if err := s.endUserAccess(ctx, t.ID); err != nil {
 		internalError(w, err)
 		return
 	}

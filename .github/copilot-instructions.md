@@ -4,7 +4,7 @@ This is a condensed summary. The full, canonical instructions are in [`AGENTS.md
 
 ## Repository
 
-DexaFix is one Go binary that corrects smart-scale readings with DEXA scans. It runs as one process (`serve`) or as separate ones (`serve web`, `serve api`, optionally `serve body`, any number of `serve worker`, and `serve yow` for YourOwnWeigh scales):
+DexaFix's server is one Go binary that corrects smart-scale readings with DEXA scans. It runs as one process (`serve`) or as separate ones (`serve web`, `serve api`, optionally `serve body`, any number of `serve worker`, and `serve yow` for YourOwnWeigh scales). The one other program is the desktop bridge `dexafix-bridge` (the Go module `bridge/`, with its own `go.mod`; test it inside that folder):
 
 - `pkg/frontend`: the web process. Pages (Go templates and htmx), static files, HTTP/HTTPS/HTTP3 listeners. **No database access.**
 - `pkg/backend/main`: the main backend. Store, keys, every security decision, internal API (`/internal/v1`), public API (`/api/v1`).
@@ -14,7 +14,7 @@ DexaFix is one Go binary that corrects smart-scale readings with DEXA scans. It 
 - `pkg/store`: the `Store` interface and the SQL implementation for SQLite and PostgreSQL.
 - `pkg/gateway`: the generic skeleton of the YOW gateway. **No database, keys or decisions.**
 - `pkg/app`, `cmd`: the single-process mode and the command line.
-- `pkg/yow` (YourOwnWeigh: bridge, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files and `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware` import them; firmware images are parsed only by the `yow-patch` worker and `tools/yowfirmware` (`pkg/yow/patch`), never by the api; `// yow:mirror` marks copies and direct translations of YOW code only.
+- `pkg/yow` (YourOwnWeigh: bridge, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files, `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware`, `tools/yowbridge` and `bridge/` import them; firmware images are parsed only by the `yow-patch` worker, `tools/yowfirmware` and the bridge's agent (`pkg/yow/patch`), never by the api; `// yow:mirror` marks copies and direct translations of YOW code only.
 
 - Households share devices. A guest or child profile is a row of `users` that **can never sign in**: every query over users must decide whether it means accounts or profiles.
 

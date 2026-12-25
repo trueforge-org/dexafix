@@ -19,6 +19,23 @@ import (
 // openPostgres opens the stores in a schema of their own of DEXAFIX_TEST_POSTGRES_DSN (a URL).
 func openPostgres(t *testing.T) (*sqlstore.Store, *SQL) {
 	t.Helper()
+	s := openPostgresAt(t, postgresSchema(t))
+	return s, NewSQL(s.DB(), s.Sealer())
+}
+
+func openPostgresAt(t *testing.T, dsn string) *sqlstore.Store {
+	t.Helper()
+	s, err := sqlstore.Open(ctx, sqlstore.DriverPostgres, dsn, append(Options(), sqlstore.WithCipher(cipherOf(t, 1)))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// postgresSchema makes an empty schema and returns the address of it.
+func postgresSchema(t *testing.T) string {
+	t.Helper()
 	dsn := os.Getenv("DEXAFIX_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("DEXAFIX_TEST_POSTGRES_DSN is not set")
@@ -40,12 +57,7 @@ func openPostgres(t *testing.T) (*sqlstore.Store, *SQL) {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	s, err := sqlstore.Open(ctx, sqlstore.DriverPostgres, u.String(), append(Options(), sqlstore.WithCipher(cipherOf(t, 1)))...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s, NewSQL(s.DB(), s.Sealer())
+	return u.String()
 }
 
 func TestPairingAndInvitationsOnPostgreSQL(t *testing.T) {
@@ -57,7 +69,7 @@ func TestPairingAndInvitationsOnPostgreSQL(t *testing.T) {
 	var used, paired atomic.Int32
 	for i := range 8 {
 		wg.Go(func() {
-			if inv, err := y.ConsumeInvitation(ctx, "tok", t0); err == nil && inv.UserID == 1 && inv.HouseholdID == 9 {
+			if inv, err := y.ConsumeInvitation(ctx, "tok", "yow", t0); err == nil && inv.UserID == 1 && inv.HouseholdID == 9 {
 				used.Add(1)
 			}
 			id := fmt.Sprintf("h%d", i)

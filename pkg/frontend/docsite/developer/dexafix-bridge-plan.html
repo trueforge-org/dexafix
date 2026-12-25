@@ -1,0 +1,240 @@
+<h1 id="plan-a-dexafix-bridge-our-own-desktop-program">Plan: a DexaFix bridge, our own desktop program</h1>
+<p>Status: <strong>phases 1 to 5 built</strong> (approved on 2026-12-24); 6 and 7 not started. See <a href="#bridge-plan-state">state</a>. It adds to the <a href="/docs/developer/yow-design">YOW design</a> and the
+<a href="/docs/developer/bridge-alternatives-plan">bridge alternatives</a>.</p>
+<h2 id="bridge-plan-state">State</h2>
+<p>What follows the next heading is the plan as approved. What is built is described in
+<a href="/docs/developer/yow-design">design section 25</a> and <a href="/docs/developer/yow-internals#yow-bridge-program-internals">the internals</a>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 to 3: simulator, core, server</td>
+<td>built; compared with YOW's bridge on simulated scales by <code>tools/yowcheck</code></td>
+</tr>
+<tr>
+<td>4: <code>bridge/</code> module, window and Bluetooth LE for Linux, Windows, macOS</td>
+<td>built</td>
+</tr>
+<tr>
+<td>5: release and CI jobs, documentation</td>
+<td>written; the release has not run with the bridge jobs</td>
+</tr>
+<tr>
+<td>6: Bluetooth Classic</td>
+<td>not built</td>
+</tr>
+<tr>
+<td>7: browser bridge</td>
+<td>not built</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Not tried:</strong></p>
+<ul>
+<li>any real scale or Bluetooth adapter, so no flashing on any system;</li>
+<li>the windows on Windows and macOS (never looked at);</li>
+<li>the macOS packaging (never run);</li>
+<li>the first launch of the unsigned program on any system;</li>
+<li>pairing through a reverse proxy.</li>
+</ul>
+<h2 id="context">Context</h2>
+<p>Setting up a YOW scale today needs YOW's Python bridge: install Python, use a terminal. We add
+<code>dexafix-bridge</code>, a double-clickable program with a small status window, released next to the server
+binary. Firmware is patched <strong>only by the server</strong>. YOW's bridge keeps working unchanged. The binary
+comes first; the browser bridge of <code>docs/developer/16-bridge-alternatives-plan.md</code> follows later and
+reuses the same Go core.</p>
+<p>Decided with the user:</p>
+<ul>
+<li>Bluetooth LE first (all models except WS-30, WS-50, WBS06 on stock 551). Classic is a later phase.</li>
+<li>The bridge connects to the <strong>main server address</strong>. The scale keeps its own separate entrypoint
+(YOW public origin, ports 80/443). These are two different addresses.</li>
+<li>The firmware store is <strong>on by default</strong>.</li>
+<li>Binaries are <strong>unsigned</strong> (ad-hoc on macOS), with first-launch steps documented.</li>
+<li>It is tested side by side with YOW's bridge for functional parity.</li>
+</ul>
+<p><strong>Limit:</strong> no scale or Bluetooth hardware is available here. Parity with YOW against a simulator does
+not prove that real flashing works. The docs say &quot;not tried on hardware&quot; until someone has.</p>
+<h2 id="design">Design</h2>
+<h3 id="contract">Contract</h3>
+<p>Our bridge speaks the existing <code>yow.bridge</code> v1 envelopes and commands, so the broker, relay, wizard,
+step-up, audit and household isolation are reused. Only the door and the firmware path differ.</p>
+<h3 id="server">Server</h3>
+<ol>
+<li><strong>Door.</strong> <code>POST /api/v1/bridge/exchange</code> and <code>GET /api/v1/bridge/socket</code> on the api's public
+listener (mounted from <code>pkg/backend/main/yow_*.go</code>, beside <code>yow_bridge_mount.go</code>). Same failure
+limiter, caps and credential rules. The YOW gateway routes are untouched.
+<ul>
+<li>The socket skips the request budget and timeouts in the api, in <code>serve web --api-upstream</code> and in
+single-process <code>serve</code> (as <code>ownerBridgeSocket</code> / <code>socketChain</code> do in
+<code>pkg/frontend/handlers_yow_bridge.go</code>). Path constants go in <code>pkg/shared</code>, because the frontend
+may not import <code>pkg/yow</code>.</li>
+</ul>
+</li>
+<li><strong>Bridge kind.</strong> New YOW migration <code>00003</code> (SQLite and PostgreSQL): <code>kind</code> (<code>yow</code>, <code>dexafix</code>) on
+<code>yow_bridges</code> and <code>yow_bridge_invitations</code>. A credential works only on the door of its kind.</li>
+<li><strong>Invitation.</strong> The wizard offers &quot;DexaFix bridge&quot; or &quot;YOW bridge&quot;. Ours carries the base URL and
+a <code>type</code> field; YOW's is unchanged. <code>device.set_server</code> keeps using the YOW public origin.</li>
+<li><strong>Firmware</strong> (<code>pkg/yow/bridge/backend/transfer.go</code>, <code>yow_firmware_mount.go</code>). For a <code>dexafix</code>
+bridge, <code>firmware.generate</code> is never forwarded:
+<ul>
+<li>patched image stored: send it (existing <code>sendImage</code>);</li>
+<li>missing: queue the stock download and patch (existing <code>wantStockFirmware</code>, <code>wantPatched</code>, same
+daily caps), show progress, wait with a bounded timeout, then send; otherwise a retryable error
+that says what is missing;</li>
+<li>store off: an error telling the user to ask the administrator.
+YOW's bridge behaves as before.</li>
+</ul>
+</li>
+<li><strong>Store default.</strong> <code>yow_mount.go</code> <code>loadYowSettings</code>: unset means on. An installation that saved
+&quot;off&quot; stays off. YOW itself stays off by default.</li>
+</ol>
+<h3 id="go-core-root-module-no-cgo-100--covered">Go core (root module, no cgo, 100 % covered)</h3>
+<p>All translated from YOW's bridge, with <code>// yow:mirror</code> and entries in <code>mirror.go</code>, <code>UPSTREAM.md</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Contents</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/yow/bridge/scale</code></td>
+<td>WPP framing, session (probe, server, Wi-Fi, time, enrol, complete), OTA, behind a <code>Transport</code>/<code>Backend</code> interface. No I/O of its own, so the browser bridge can reuse it</td>
+<td><code>models/protocol.py</code>, <code>session.py</code>, <code>registry.py</code></td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/agent</code></td>
+<td>commands, one operation at a time, cancel, dedupe, device id and generation, artifacts, snapshot</td>
+<td><code>application.py</code></td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/client</code></td>
+<td>pairing, socket, heartbeat, backoff, stored pairing (0600), no stop during a flash</td>
+<td><code>__main__.py</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Reuse <code>pkg/yow/bridge/proto</code> (add the event encoding) and the pins in <code>pkg/yow/profile</code>.</li>
+<li>The bridge never patches. It does check images with <code>patch.Inspect</code> before flashing, as YOW does
+(classification, structure, model). This widens the &quot;only the worker and <code>yowfirmware</code> parse an
+image&quot; rule; <code>boundary_test.go</code> and <code>yow.instructions.md</code> change with it.</li>
+<li>Keep YOW's safety rules exactly: never retry START or a chunk, WBS13 window 15, no cancel after
+START, probe again after an unknown outcome.</li>
+</ul>
+<h3 id="the-program-bridge-its-own-go-module">The program (<code>bridge/</code>, its own Go module)</h3>
+<p>A separate <code>bridge/go.mod</code> (with <code>replace =&gt; ../</code>) keeps the GUI, Bluetooth and cgo dependencies out
+of the server binary and out of the root <code>go build ./...</code>.</p>
+<ul>
+<li><strong>GUI (Gio):</strong> paste invitation, server and scale state, progress bar, log without secrets,
+disconnect/forget, refuses to close during a flash. The set-up steps stay in the web wizard.</li>
+<li><strong>Bluetooth LE</strong>, one adapter per system behind <code>Transport</code>:
+<ul>
+<li>Linux: BlueZ over <code>godbus</code> (force LE, pairing agent, MTU), following <code>bluez.py</code>;</li>
+<li>Windows: <code>tinygo.org/x/bluetooth</code> plus <code>winrt-go</code> pairing and the late-MTU wait;</li>
+<li>macOS: <code>tinygo.org/x/bluetooth</code> (CoreBluetooth pairs by itself), with our own timeouts.
+Writes are always with response, as YOW.</li>
+</ul>
+</li>
+<li>Platform code cannot be covered in CI. This is a stated exception to the 100 % rule, limited to the
+adapters and window drawing; all logic lives in the core or in GUI-free code with tests.</li>
+</ul>
+<h3 id="release">Release</h3>
+<ul>
+<li><code>release.yaml</code>: a matrix job builds the bridge: Linux amd64/arm64 (native, <code>tar.gz</code> with
+<code>.desktop</code>), Windows amd64/arm64 (<code>CGO_ENABLED=0</code>, <code>-H windowsgui</code>, zip), macOS universal <code>.app</code>
+(ad-hoc signed, <code>NSBluetoothAlwaysUsageDescription</code>, zip).</li>
+<li>The GoReleaser job needs it, downloads into a gitignored folder and lists the files in
+<code>release.extra_files</code> and <code>checksum.extra_files</code> (both in the free edition), so cosign and
+provenance cover them. A step asserts the file count. <code>THIRD_PARTY_NOTICES</code> goes in each archive.</li>
+<li><code>ci.yaml</code>: build, vet, test, tidy and <code>govulncheck</code> for <code>bridge/</code> on each system.</li>
+</ul>
+<h2 id="parity-testing">Parity testing</h2>
+<ol>
+<li><code>pkg/yow/yowtest/wppsim</code>: a simulated scale that speaks WPP bytes over TCP and records every frame.
+Built independently of the core, with faults (error frame, disconnect mid-OTA, missing
+acknowledgment, wrong reply, unsupported identity, per-model quirks).</li>
+<li><strong>First run YOW's Python bridge against it</strong>, through a TCP transport that our <code>tools/yowcheck</code>
+driver plugs in without changing YOW's code. This validates the simulator before our core exists.</li>
+<li><code>tools/yowbridge</code>: a headless run of our <code>client</code> + <code>agent</code> with the TCP transport.</li>
+<li><code>tools/yowcheck</code> walks the wizard twice against the same server, once per bridge, for every LE
+model and every fault, and compares:
+<ul>
+<li>the bytes the scale received (times and ids normalised);</li>
+<li>the events and errors the panel got;</li>
+<li>the resulting server state (scale enrolled, settings, firmware version).
+Intended differences (server-side firmware) are listed in design section 22; any other fails CI.</li>
+</ul>
+</li>
+<li>Port the cases of YOW's <code>bridge/tests/test_protocol.py</code> as Go table tests.</li>
+</ol>
+<h2 id="phases-each-a-pr-from-featdexafix-bridge">Phases (each a PR, from <code>feat/dexafix-bridge</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>wppsim</code>, and YOW's bridge running against it in <code>yowcheck</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Core packages and <code>tools/yowbridge</code>; parity job green for reads and settings</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Server: door, <code>kind</code>, invitation choice, store default, firmware wait; parity green including OTA</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>bridge/</code> module: GUI and Linux BLE; then Windows and macOS</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Release and CI jobs; docs</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Later: Classic (Linux, Windows, then macOS, whose main-thread run loop must coexist with the GUI)</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Later: browser bridge on the same core</td>
+</tr>
+</tbody>
+</table></div>
+<p>Implementation goes to sub-agents per package; test and lint runs to <code>haiku-triage</code>; code and security
+review after phases 2, 3 and 4.</p>
+<h2 id="documentation">Documentation</h2>
+<ul>
+<li><code>16-bridge-alternatives-plan.md</code>: <strong>remove</strong> the &quot;no Go bridge unless the browser fails&quot; advice
+(summary, comparison, phases). Both are planned, the binary first, sharing the core.</li>
+<li><code>12-yow-design.md</code>: a new section and goal for our bridge, store default (24.8), deviations (22).</li>
+<li>Developer 05, 13, 14, 25; admin 12 (download, first launch on each system, the two addresses,
+WebSocket through a reverse proxy, store default, workers needed); user 07.</li>
+<li>Link on the wizard page (<code>templates/device_setup.html</code>); <code>go generate ./pkg/frontend</code>.</li>
+<li><code>AGENTS.md</code>, <code>yow.instructions.md</code> (add <code>bridge/**</code>), <code>ci-release.instructions.md</code> (no longer &quot;one
+binary&quot;), <code>copilot-instructions.md</code>.</li>
+</ul>
+<h2 id="verification">Verification</h2>
+<ul>
+<li><code>gofmt -l .</code>, <code>go build ./... &amp;&amp; go vet ./...</code>, <code>go test -race ./...</code>, split mode, PostgreSQL,
+merged coverage 100 % for the root module; the same build and tests inside <code>bridge/</code>.</li>
+<li><code>tools/yowcheck/run.sh</code>: the existing YOW checks plus the two-bridge comparison.</li>
+<li>Run the split deployment and pair <code>tools/yowbridge</code> through web's <code>/api/</code> proxy and through a
+reverse proxy; confirm the YOW bridge still pairs on the gateway.</li>
+<li>A snapshot release (<code>workflow_dispatch</code>) produces and checksums all bridge files.</li>
+<li>Window: run on Linux under a virtual display and look at a screenshot. Windows and macOS windows,
+and all real Bluetooth, need a person with that hardware; the PR lists exactly what was not tried.</li>
+</ul>

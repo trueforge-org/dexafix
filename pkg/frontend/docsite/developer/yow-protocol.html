@@ -1,9 +1,9 @@
 <h1 id="yow-protocol">YOW protocol reference</h1>
-<p>This page is the contract of what a scale on <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware and YOW's bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the <a href="/docs/developer/yow-design">design</a>. How the parts fit together is in <a href="/docs/developer/yow-internals">YOW internals</a>.</p>
-<p><strong>Not tried on real hardware.</strong> No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and <code>tools/yowcheck</code> runs YOW's own scale check and its bridge in <code>--simulate</code> mode. Where this page says what a scale does with a value, that is YOW's code, not something seen here.</p>
+<p>This page is the contract of what a scale on <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware and a bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the <a href="/docs/developer/yow-design">design</a>. How the parts fit together is in <a href="/docs/developer/yow-internals">YOW internals</a>.</p>
+<p><strong>Not tried on real hardware.</strong> No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and <code>tools/yowcheck</code> runs YOW's own scale check, its bridge in <code>--simulate</code> mode, and both bridges on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.</p>
 <p>The YOW sources are pinned to the commit in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
 <h2 id="yow-routes">Where the routes are</h2>
-<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes and the two bridge routes, and nothing else.</p>
+<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes and the two routes of YOW's bridge, and nothing else. The <a href="#yow-dexafix-door">DexaFix bridge</a> uses two routes on the public listener instead.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -653,7 +653,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <h2 id="device-settings-read-from-withings">Device settings read from Withings</h2>
 <p>Some models need what the scale had at Withings. A worker reads it once: see <a href="/docs/developer/yow-internals#yow-capture-internals">YOW internals</a>.</p>
 <h2 id="yow-bridge-api">Bridge API</h2>
-<p>The bridge is YOW's program on a computer with Bluetooth. It connects out to the <strong>public origin</strong> of the YOW listeners.</p>
+<p>A bridge is a program on a computer with Bluetooth: YOW's, or DexaFix's own (<code>dexafix-bridge</code>). Both speak this contract. YOW's connects out to the <strong>public origin</strong> of the YOW listeners; DexaFix's has <a href="#yow-dexafix-door">a door of its own</a>.</p>
 <h3 id="pairing">Pairing</h3>
 <pre><code class="language-text">browser (web)              api                        bridge (YOW listener)
   | POST /bridge/invitations |                               |
@@ -699,7 +699,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td>429</td>
-<td><code>Too many attempts; try again later</code> (10 failures of one address in 10 minutes)</td>
+<td><code>Too many attempts; try again later</code> (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted)</td>
 </tr>
 <tr>
 <td>503</td>
@@ -740,7 +740,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td>429</td>
-<td><code>Too many attempts; try again later</code></td>
+<td><code>Too many attempts; try again later</code> (wrong credentials only, as for the exchange), or the request rate of the address</td>
 </tr>
 <tr>
 <td>503</td>
@@ -783,6 +783,73 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tbody>
 </table></div>
 <p>One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person.</p>
+<h3 id="yow-dexafix-door">The DexaFix bridge's door</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>As</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/v1/bridge/exchange</code></td>
+<td><code>POST /api/bridge/exchange</code> above</td>
+</tr>
+<tr>
+<td><code>GET /api/v1/bridge/socket</code></td>
+<td><code>GET /api/bridge/socket</code> above</td>
+</tr>
+</tbody>
+</table></div>
+<p>They are on the api's public listener (also through <code>serve web --api-upstream</code>, and in <code>dexafix serve</code>). The bodies, headers, statuses, limits and close codes are the same. Differences:</p>
+<ul>
+<li>The invitation is <code>{&quot;version&quot;:1,&quot;type&quot;:&quot;dexafix&quot;,&quot;server&quot;:&quot;&lt;base URL&gt;&quot;,&quot;token&quot;:…,&quot;expiresAt&quot;:…}</code>. <code>server</code> is the <strong>Base URL</strong>, <code>https</code> or <code>http</code> on a loopback address. <code>type</code> is how the program knows which routes to use; YOW's invitation has none.</li>
+<li>The invitation and the credential work on this door only, and YOW's on YOW's only.</li>
+<li>The socket is outside the request budget and timeouts; only a WebSocket upgrade is. Each address has a request rate limit (429, <code>Retry-After</code>).</li>
+<li><code>firmware.generate</code> is never sent to the bridge. The server answers it: <code>accepted</code>, <code>progress</code> with the stage (<code>Waiting for the server to download the stock firmware</code>, <code>Waiting for the server to patch the firmware</code>, <code>Sending the stored image to the bridge</code>), then the <code>result</code>. It sends the image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. It waits at most 5 minutes for the image.</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Error code</th>
+<th>Meaning</th>
+<th>Retryable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FIRMWARE_STORE_OFF</code></td>
+<td>the firmware store is off</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>FIRMWARE_UNAVAILABLE</code></td>
+<td>no pinned image for the model</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>FIRMWARE_NOT_READY</code></td>
+<td>the stock or patched image is not there</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>FIRMWARE_SEND_FAILED</code></td>
+<td>the image did not reach the bridge</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>BRIDGE_DISCONNECTED</code></td>
+<td>the bridge went away meanwhile</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>CANCELLED</code></td>
+<td>the person cancelled</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
 <h3 id="envelopes">Envelopes</h3>
 <pre><code class="language-json">{&quot;protocol&quot;:&quot;yow.bridge&quot;,&quot;version&quot;:1,&quot;kind&quot;:&quot;command&quot;,&quot;id&quot;:&quot;&lt;id&gt;&quot;,&quot;operationId&quot;:&quot;&lt;id&gt;&quot;,
  &quot;name&quot;:&quot;device.probe&quot;,&quot;parameters&quot;:{},&quot;deviceId&quot;:&quot;&lt;id&gt;&quot;,&quot;connectionGeneration&quot;:1,&quot;replyTo&quot;:&quot;&lt;ui id&gt;&quot;}
@@ -907,7 +974,7 @@ device.complete_setup, device.disconnect
 <tbody>
 <tr>
 <td><code>POST /bridge/invitations</code></td>
-<td><code>{&quot;household_id&quot;:1,&quot;current&quot;:&quot;&lt;password&gt;&quot;}</code></td>
+<td><code>{&quot;household_id&quot;:1,&quot;current&quot;:&quot;&lt;password&gt;&quot;,&quot;kind&quot;:&quot;dexafix&quot;}</code> (<code>kind</code>: <code>yow</code>, the default, or <code>dexafix</code>)</td>
 <td>the invitation</td>
 </tr>
 <tr>

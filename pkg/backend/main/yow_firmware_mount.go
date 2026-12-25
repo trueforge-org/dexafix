@@ -321,6 +321,54 @@ func (y yowFirmware) Plan(ctx context.Context, a bridgebackend.Actor, model stri
 	return plan, true
 }
 
+// Want asks for what is missing of the patched image of a model, for a DexaFix bridge, which makes
+// none itself.
+func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, error) {
+	var none bridgebackend.FirmwarePlan
+	if !y.s.cfg().yow.firmwareStore {
+		return none, bridgebackend.ErrStoreOff
+	}
+	if _, ok := firmwarePin(model); !ok {
+		return none, bridgebackend.ErrNoFirmware
+	}
+	plan, ok := y.Plan(ctx, a, model)
+	if !ok {
+		return none, errors.New("the firmware store could not be read")
+	}
+	return plan, nil
+}
+
+// State tells whether the patched image of a model is stored, and whether a worker still makes it.
+func (y yowFirmware) State(ctx context.Context, model string) (bridgebackend.FirmwareState, error) {
+	s := y.s
+	var st bridgebackend.FirmwareState
+	if !s.cfg().yow.firmwareStore {
+		return st, bridgebackend.ErrStoreOff
+	}
+	pin, _ := firmwarePin(model) // Want found it
+	// The jobs are read first: one that ends has stored its image before, and the download of the
+	// stock image has queued the patch before.
+	jobs, err := s.store.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware, bridgeapi.KindPatch},
+		States: []string{models.JobQueued, models.JobRunning}, Limit: 1000})
+	if err != nil {
+		return st, err
+	}
+	all, err := s.yow.stores.ListFirmware(ctx)
+	if err != nil {
+		return st, err
+	}
+	stock := firmwareKey(firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: pin.Model})
+	patched := patchKey(patchJob{Mode: bridgeapi.PatchBuild, Model: pin.Model})
+	for _, j := range jobs {
+		st.Working = st.Working || j.DedupeKey == stock || j.DedupeKey == patched
+	}
+	for _, f := range all {
+		st.Stock = st.Stock || f.SHA256 == pin.Stock.SHA256
+		st.Stored = st.Stored || f.SHA256 == pin.Patched.SHA256
+	}
+	return st, nil
+}
+
 // wantStockFirmware queues the download of a stock image. Anybody who may flash causes it, and it
 // makes a worker call Withings, so it is counted in the database: per model, whoever asked, at most
 // once an hour and a few times a day, however the earlier downloads ended.

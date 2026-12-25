@@ -230,9 +230,12 @@ type Registry interface {
 
 	// CreateInvitation adds an invitation and ends the earlier ones of the same user.
 	CreateInvitation(ctx context.Context, inv Invitation) error
-	// ConsumeInvitation uses an invitation once: ErrNotFound when unknown, used or expired.
-	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (Invitation, error)
+	// ConsumeInvitation uses an invitation once: ErrNotFound when unknown, used, expired or for a
+	// bridge of another kind (which leaves it as it was).
+	ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
+	// DeleteUserInvitations removes every invitation of a user.
+	DeleteUserInvitations(ctx context.Context, userID int64) error
 	// CreateBridge adds a bridge; a user has one that is not revoked for each household.
 	CreateBridge(ctx context.Context, b Bridge) error
 	// PairBridge revokes the user's earlier pairing for b's household and adds b, in one transaction: ErrLive while

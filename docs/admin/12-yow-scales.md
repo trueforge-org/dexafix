@@ -6,7 +6,8 @@ This page covers running the server side, [setting up a scale](#yow-setup), [hou
 
 ## What comes from YOW {#yow-from-yow}
 
-The patched firmware and the Python bridge are YOW's; you run the bridge on your own computer. The
+The patched firmware and the Python bridge are YOW's; you run a bridge on your own computer, either
+YOW's or the [DexaFix bridge](#yow-bridge-program), which is translated from it. The
 server is DexaFix's own code, parts of it translated from YOW's. DexaFix keeps copies of some YOW
 files, among them its firmware recipes, which it can apply to stock images itself
 ([patching](#yow-firmware-patch)). The developer page
@@ -319,27 +320,32 @@ All of these are on the **YOW scales** card of the Admin page and apply within 3
 | On | off | Accept scale traffic. While off, the scale route answers 404, the bridge and the Scale setup page are disconnected, and no bridge command is accepted. |
 | Host name | empty | When set, the `Host` header of a scale request must match it. |
 | Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
-| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup). Its host name must be the **Host name** above, unless that is empty. |
+| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup): the scale is pointed at it, and YOW's bridge connects to it. Its host name must be the **Host name** above, unless that is empty. |
 | Certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener. |
 
 ## Setting up a scale with the bridge {#yow-setup}
 
-Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (**Admin**, then **Setup wizard**) takes a scale from its original firmware to a scale that syncs to this server. It drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. **Not tried against a real scale yet.** The page was run in a headless browser against a simulated bridge. YOW's own bridge, in its simulation mode, is driven by an automated test that sends what the page sends, without the page itself.
+Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (**Admin**, then **Setup wizard**) takes a scale from its original firmware to a scale that syncs to this server. It drives a **bridge**, a small program that runs on a computer with Bluetooth near the scale. You choose which one in step 1:
+
+- **YOW bridge**, YOW's Python program. It builds the patched firmware itself.
+- **DexaFix bridge**, DexaFix's [own program](#yow-bridge-program) with a window. The server makes the firmware.
+
+**Not tried against a real scale or Bluetooth hardware yet, with either bridge.** The page was run in a headless browser against a simulated bridge. An automated test walks the wizard's commands with both bridges on simulated scales, without the page itself.
 
 Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
 
 Before you start:
 
 - A scale belongs to one [household](#yow-households). In the wizard you choose the household when you pair the bridge. A scale added with **No household** starts unbound: [put it in a household](#yow-bind) afterwards.
-- Turn **On** and set the **Public origin** on the [YOW scales card](#yow-settings). Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the YOW listener answers the bridge with 404. The bridge connects to that address, so it must reach the YOW listener (`https`, or `http` on the same computer only).
-- Install the bridge as [YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge).
+- Turn **On** and set the **Public origin** on the [YOW scales card](#yow-settings). Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the YOW listener answers YOW's bridge with 404.
+- Get a bridge, and check that it can reach [its address](#yow-bridge-addresses): install YOW's as [YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge), or download the [DexaFix bridge](#yow-bridge-program).
 
 Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, **Cancel** and, when the bridge says a failure can be retried, **Try again**.
 
-1. **Pair the bridge.** Choose the household the scales are for (or none), enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
+1. **Pair the bridge.** Choose the household the scales are for (or none), choose the **Bridge program**, enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
 2. **Find and connect.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), **Scan**, then **Connect** on the scale in the list.
 3. **Check the scale.** The page probes it and shows the model, address and firmware. **Read configuration** shows the server and Wi-Fi network the scale has, where its firmware can tell.
-4. **Firmware.** **Generate firmware** lets the bridge build it, or choose your own image file, enter your password and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose **Install firmware**.
+4. **Firmware.** **Generate firmware** lets YOW's bridge build it; for the DexaFix bridge the [server makes it](#yow-bridge-program-firmware). Or choose your own image file, enter your password and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose **Install firmware**.
    - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware.
    - `FLASH UNKNOWN` is asked for any other image. Its application has not been verified and could leave the scale unable to start.
    - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
@@ -350,11 +356,78 @@ Every step needs the one before it. A button stays off while the bridge or the s
 8. **Add the scale.** Label, time zone and your password. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its [settings copied from Withings](#yow-capture).
 9. **Finish.** **Complete setup**, then **Disconnect**. [Put the scale in a household](#yow-bind), then put people on it on the [Scales page](#yow-slots).
 
+### The two addresses {#yow-bridge-addresses}
+
+A set-up uses two addresses of your server. They are different, and both must work:
+
+| Who connects | To | Set where |
+| --- | --- | --- |
+| The scale, and YOW's bridge | the YOW listeners (ports 80 and 443) | **Public origin** on the [YOW scales card](#yow-settings) |
+| The DexaFix bridge, and your browser | DexaFix itself, under `/api/` | **Base URL** under [Network and retention](09-the-admin-page.md#admin-network) |
+
+For the DexaFix bridge the **Base URL** must be `https` (`http` only for `localhost` or a loopback address, when the bridge runs on the server's own computer). Without it the page refuses to make the invitation. The computer of the bridge must trust the certificate. YOW must still be **On** with a **Public origin**, because that is where the scale is pointed.
+
+### The DexaFix bridge {#yow-bridge-program}
+
+`dexafix-bridge` is a program with one window. It talks to the scale over Bluetooth and to DexaFix over one WebSocket. You paste the invitation into it; the steps of the set-up stay in the browser.
+
+**Not tried on real hardware or Bluetooth.** It was tested against simulated scales only. The Windows and macOS windows have never been looked at, and the macOS archive has never been built by the release. The Windows and macOS Bluetooth code has never run against a device.
+
+It reaches **Bluetooth LE** scales only. A WS-30 or WS-50 needs Bluetooth Classic: use YOW's bridge for them. The same goes for a Body (WBS06) on stock firmware 551, which YOW found must be flashed over Classic.
+
+#### Download {#yow-bridge-program-download}
+
+The archives are attached to each [release](https://github.com/trueforge-org/dexafix/releases) that includes the bridge, and listed in its signed `checksums.txt`.
+
+| System | File | Needs |
+| --- | --- | --- |
+| Linux, x86-64 or arm64 | `dexafix-bridge_<version>_linux_amd64.tar.gz` or `..._arm64.tar.gz` | BlueZ, a Wayland or X11 desktop with OpenGL (EGL) or Vulkan libraries; built on Ubuntu 24.04, so an older C library may not run it |
+| Windows, x86-64 or arm64 | `dexafix-bridge_<version>_windows_amd64.zip` or `..._arm64.zip` | Bluetooth LE |
+| macOS 13 or later, Intel or Apple silicon | `dexafix-bridge_<version>_darwin_universal.zip` | Bluetooth LE |
+
+#### First launch {#yow-bridge-program-first-launch}
+
+The program is **not signed** by a certificate, so Windows and macOS warn about it. Check the download against `checksums.txt` first. These steps follow how the systems treat unsigned programs; **they were not tried** with these files.
+
+- **Linux.** Extract into a folder of its own, for example `mkdir dexafix-bridge && tar -xzf dexafix-bridge_<version>_linux_amd64.tar.gz -C dexafix-bridge`, then run `./dexafix-bridge/dexafix-bridge`. The `.desktop` file in the archive expects the program on your `PATH`. If BlueZ asks for a passkey, pair the scale in the system's Bluetooth settings first.
+- **Windows.** Extract the zip and start `dexafix-bridge.exe`. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **macOS.** Unzip and move **DexaFix Bridge** to Applications. The app is only ad-hoc signed, so the first start is blocked. Open **System Settings**, **Privacy & Security**, and choose **Open Anyway** (on macOS 13 and 14 you can instead Control-click the app and choose **Open**). Then allow it to use Bluetooth.
+
+#### Use {#yow-bridge-program-use}
+
+1. In the wizard, choose **DexaFix bridge**, make the invitation and copy it.
+2. In the program, choose **Paste** (or paste into the field), then **Connect**. It shows the server, the connection, the scale, what it is doing and a log without secrets.
+3. Do the other steps in the browser.
+
+The program keeps the pairing and reconnects with it at the next start. **Forget pairing** removes it from the computer only: the server accepts it until it ends, so also choose **End the pairing** on the scale's set-up page (or an administrator chooses **Revoke**). **Reconnect** appears when the server refused the pairing. The window does not close during a firmware update. The program then also asks the system not to sleep or shut down, and says so in its log when the system refuses. That does not stop closing the lid, the power button or a forced shutdown, so avoid those. This was not tried on a real system.
+
+The pairing is kept in `dexafix-bridge` in your user settings folder: `~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows. `--state-dir <folder>` chooses another, for a second copy paired with another household. `--version` prints the version.
+
+#### Firmware with the DexaFix bridge {#yow-bridge-program-firmware}
+
+The bridge never builds an image. When you choose **Generate firmware**, the server sends it the patched image from the [firmware store](#yow-firmware-store). It needs:
+
+- the store on (the default);
+- the workers `yow-firmware` and `yow-patch`, unless the image is already stored. `dexafix serve` starts them; in the Compose file they are in the `yow` profile ([Workers](07-workers.md));
+- `yow-firmware` able to reach Withings for a stock image that is not stored yet.
+
+A missing image is downloaded and patched while the page waits, up to 5 minutes, and then sent. The bridge checks the image before it installs it. If the page says the server has no firmware yet, look under **Jobs** on the Firmware page and try again.
+
+#### Through a reverse proxy {#yow-bridge-program-proxy}
+
+The DexaFix bridge uses `POST /api/v1/bridge/exchange` and the WebSocket `GET /api/v1/bridge/socket` under the **Base URL**. A proxy in front must:
+
+- send `/api/` to DexaFix (to the api process in a [split deployment](06-split-deployment.md), or to web started with `--api-upstream`);
+- pass the WebSocket upgrade on `/api/v1/bridge/socket` (nginx needs `proxy_http_version 1.1` and the `Upgrade` and `Connection` headers) and keep the `Authorization` header;
+- not answer with a redirect or ask for a sign-in of its own on those two paths.
+
+Set **Trusted proxies**, so that wrong invitations are counted against the bridge's address and not the proxy's. After 10 in 10 minutes further wrong ones are refused; a right invitation or pairing still works from that address. The bridge was **not tried through a reverse proxy**.
+
 ### Bridges of household owners {#yow-owner-bridges}
 
 The server lets every owner of a household pair a bridge of their own for that household, and several can be paired at the same time. A person who owns several households keeps one for each, all connected at once. Each person sees only their own bridges.
 
-One running copy of YOW's bridge pairs once. For a second household, start a second copy with its own `--state-dir`. That has not been tried with YOW's bridge.
+One running copy of a bridge pairs once. For a second household, start a second copy with its own `--state-dir`. That has not been tried with either bridge.
 
 On one api process a person has at most 4 bridge connections (2 for one pairing, so that it can reconnect) and 8 open wizard pages (4 for one household), and 10 invitations a day over all households. An owner who is not an administrator:
 
@@ -371,8 +444,13 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 | Message | Meaning and what to do |
 | --- | --- |
 | "Turn YOW scales on first.", "Turn YOW scales on and set the YOW public origin first." | Set both on the Admin page. |
+| "The DexaFix bridge connects to DexaFix itself: set the public address (an https one) on the Admin page first." | Set the **Base URL** to an `https` address ([the two addresses](#yow-bridge-addresses)). |
+| "FIRMWARE_STORE_OFF: …" | DexaFix bridge only. Turn the [firmware store](#yow-firmware-store) on. |
+| "FIRMWARE_NOT_READY: …" | DexaFix bridge only. The stock or patched image is not there. Look under **Jobs** and check that the workers run, then try again. |
+| "FIRMWARE_UNAVAILABLE: …" | DexaFix bridge only. The server has no firmware recipe for this model. |
+| "This bridge reaches Bluetooth LE scales only. …" | DexaFix bridge only. Use YOW's bridge for a WS-30 or WS-50. |
 | "Enter your current password to make this change.", "Too many wrong passwords. Try again later." | The password of the step was missing or wrong. Accounts without a password leave it empty and must have signed in recently ("Sign in again to make this change."). |
-| "Local Python bridge is disconnected", "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
+| "Local Python bridge is disconnected" (said for either bridge), "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
 | "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |
 | "Too many commands; slow down", "Too many pending commands" | Wait a moment and repeat the step. |
 | "No final answer. Check the bridge's terminal." | The page stopped waiting. The bridge may still be working. After a firmware update, probe the scale before anything else: **Install firmware** stays off until then. |
@@ -388,14 +466,16 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 
 ## The firmware store {#yow-firmware-store}
 
-The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **off** until you turn it on. **Admin**, then **Firmware**, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.
+The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **on** until you turn it off; an installation that saved it off keeps it off. **Admin**, then **Firmware**, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.
+
+**Upgrading.** Earlier versions had the store off by default. If you use YOW scales and never saved the firmware settings, it is on after the upgrade. Set-ups then also queue downloads of stock images from Withings, those with YOW's bridge included, and keep the images in the database. Turn it off on the Firmware page if you do not want that; the [DexaFix bridge](#yow-bridge-program-firmware) then cannot install firmware.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Keep firmware on this server and send it to bridges | off | Store images and send them. Turning it off stops both; kept images stay. |
+| Keep firmware on this server and send it to bridges | on | Store images and send them. Turning it off stops both; kept images stay. |
 | Days to keep an image | 90 | Counted from when the image was last stored. `0` keeps images without end. |
 
-With the store on, when **Generate firmware** is chosen for a scale whose firmware version DexaFix has reviewed (pinned):
+With the store on, when **Generate firmware** is chosen with YOW's bridge for a model whose images DexaFix has reviewed (pinned) (for the DexaFix bridge see [its firmware](#yow-bridge-program-firmware)):
 
 - If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.
 - If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.

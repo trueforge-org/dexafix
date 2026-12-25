@@ -404,6 +404,11 @@
               "level": 2
             },
             {
+              "id": "yow-owner-bridge-program",
+              "title": "The DexaFix bridge",
+              "level": 3
+            },
+            {
               "id": "yow-import",
               "title": "Import your YourOwnWeigh history",
               "level": 2
@@ -1009,6 +1014,16 @@
               "id": "yow-setup",
               "title": "Setting up a scale with the bridge",
               "level": 2
+            },
+            {
+              "id": "yow-bridge-addresses",
+              "title": "The two addresses",
+              "level": 3
+            },
+            {
+              "id": "yow-bridge-program",
+              "title": "The DexaFix bridge",
+              "level": 3
             },
             {
               "id": "yow-owner-bridges",
@@ -2158,6 +2173,11 @@
               "id": "2413-deleting-weigh-ins-and-guest-and-child-profiles",
               "title": "24.13 Deleting weigh-ins, and guest and child profiles",
               "level": 3
+            },
+            {
+              "id": "25-dexafixs-own-bridge-program",
+              "title": "25. DexaFix's own bridge program",
+              "level": 2
             }
           ]
         },
@@ -2266,6 +2286,11 @@
               "level": 3
             },
             {
+              "id": "yow-dexafix-door",
+              "title": "The DexaFix bridge's door",
+              "level": 3
+            },
+            {
               "id": "envelopes",
               "title": "Envelopes",
               "level": 3
@@ -2319,6 +2344,11 @@
             {
               "id": "yow-gateway-internals",
               "title": "The gateway and its secret",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-program-internals",
+              "title": "DexaFix's bridge program",
               "level": 2
             },
             {
@@ -3558,6 +3588,199 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "dexafix-bridge-plan",
+          "title": "Plan: a DexaFix bridge, our own desktop program",
+          "toc": [
+            {
+              "id": "bridge-plan-state",
+              "title": "State",
+              "level": 2
+            },
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "design",
+              "title": "Design",
+              "level": 2
+            },
+            {
+              "id": "contract",
+              "title": "Contract",
+              "level": 3
+            },
+            {
+              "id": "server",
+              "title": "Server",
+              "level": 3
+            },
+            {
+              "id": "go-core-root-module-no-cgo-100--covered",
+              "title": "Go core (root module, no cgo, 100 % covered)",
+              "level": 3
+            },
+            {
+              "id": "the-program-bridge-its-own-go-module",
+              "title": "The program (bridge/, its own Go module)",
+              "level": 3
+            },
+            {
+              "id": "release",
+              "title": "Release",
+              "level": 3
+            },
+            {
+              "id": "parity-testing",
+              "title": "Parity testing",
+              "level": 2
+            },
+            {
+              "id": "phases-each-a-pr-from-featdexafix-bridge",
+              "title": "Phases (each a PR, from feat/dexafix-bridge)",
+              "level": 2
+            },
+            {
+              "id": "documentation",
+              "title": "Documentation",
+              "level": 2
+            },
+            {
+              "id": "verification",
+              "title": "Verification",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-backport-candidates",
+          "title": "What could go back to YourOwnWeigh",
+          "toc": [
+            {
+              "id": "before-proposing-anything",
+              "title": "Before proposing anything",
+              "level": 2
+            },
+            {
+              "id": "ranked-candidates",
+              "title": "Ranked candidates",
+              "level": 2
+            },
+            {
+              "id": "1-the-scale-check-script-disagrees-with-the-server",
+              "title": "1. The scale check script disagrees with the server",
+              "level": 3
+            },
+            {
+              "id": "2-a-simulated-scale-under-the-real-bridge",
+              "title": "2. A simulated scale under the real bridge",
+              "level": 3
+            },
+            {
+              "id": "3-move-a-reading-to-the-right-person",
+              "title": "3. Move a reading to the right person",
+              "level": 3
+            },
+            {
+              "id": "4-a-lost-session-reply-loses-the-roster-change",
+              "title": "4. A lost session reply loses the roster change",
+              "level": 3
+            },
+            {
+              "id": "5-one-bad-value-rejects-the-whole-upload",
+              "title": "5. One bad value rejects the whole upload",
+              "level": 3
+            },
+            {
+              "id": "6-mutated-firmware-images",
+              "title": "6. Mutated firmware images",
+              "level": 3
+            },
+            {
+              "id": "7-certificate-check",
+              "title": "7. Certificate check",
+              "level": 3
+            },
+            {
+              "id": "security-notes-on-the-scale-login",
+              "title": "Security notes on the scale login",
+              "level": 2
+            },
+            {
+              "id": "smaller-ideas",
+              "title": "Smaller ideas",
+              "level": 2
+            },
+            {
+              "id": "not-worth-offering",
+              "title": "Not worth offering",
+              "level": 2
+            },
+            {
+              "id": "keeping-this-current",
+              "title": "Keeping this current",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "device-security-improvements",
+          "title": "Security improvements for scales, bridges and Withings sync",
+          "toc": [
+            {
+              "id": "top-priorities",
+              "title": "Top priorities",
+              "level": 2
+            },
+            {
+              "id": "how-to-read-the-tables",
+              "title": "How to read the tables",
+              "level": 2
+            },
+            {
+              "id": "security-scale-link",
+              "title": "Scale to server",
+              "level": 2
+            },
+            {
+              "id": "security-bridge-programs",
+              "title": "Bridge programs",
+              "level": 2
+            },
+            {
+              "id": "security-bridge-link",
+              "title": "Bridge to server",
+              "level": 2
+            },
+            {
+              "id": "security-withings-sync",
+              "title": "How Withings syncs",
+              "level": 2
+            },
+            {
+              "id": "the-scales-own-protocol",
+              "title": "The scale's own protocol",
+              "level": 3
+            },
+            {
+              "id": "dexafixs-withings-cloud-sync",
+              "title": "DexaFix's Withings cloud sync",
+              "level": 3
+            },
+            {
+              "id": "security-doc-gaps",
+              "title": "Where other pages overstate or lag",
+              "level": 2
+            },
+            {
+              "id": "not-checked",
+              "title": "Not checked",
+              "level": 2
+            }
+          ]
         }
       ]
     }
@@ -3586,6 +3809,7 @@
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",
+    "bridge-plan-state": "developer/dexafix-bridge-plan",
     "calibration": "user/estimates",
     "calibration-idea-body-paced-bias": "developer/calibration-ideas",
     "calibration-idea-body-paced-bias-tried": "developer/calibration-ideas",
@@ -3669,6 +3893,11 @@
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",
+    "security-bridge-link": "developer/device-security-improvements",
+    "security-bridge-programs": "developer/device-security-improvements",
+    "security-doc-gaps": "developer/device-security-improvements",
+    "security-scale-link": "developer/device-security-improvements",
+    "security-withings-sync": "developer/device-security-improvements",
     "sleep-page": "user/scans-and-readings",
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",
@@ -3688,7 +3917,15 @@
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
     "yow-bind": "admin/yow-scales",
+    "yow-bridge-addresses": "admin/yow-scales",
     "yow-bridge-api": "developer/yow-protocol",
+    "yow-bridge-program": "admin/yow-scales",
+    "yow-bridge-program-download": "admin/yow-scales",
+    "yow-bridge-program-firmware": "admin/yow-scales",
+    "yow-bridge-program-first-launch": "admin/yow-scales",
+    "yow-bridge-program-internals": "developer/yow-internals",
+    "yow-bridge-program-proxy": "admin/yow-scales",
+    "yow-bridge-program-use": "admin/yow-scales",
     "yow-bridge-rights": "developer/yow-internals",
     "yow-browser-routes": "developer/yow-protocol",
     "yow-capture": "admin/yow-scales",
@@ -3698,6 +3935,7 @@
     "yow-claim": "user/yow-scales",
     "yow-commands": "developer/yow-protocol",
     "yow-ctp": "developer/yow-protocol",
+    "yow-dexafix-door": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
     "yow-firmware-go-port": "developer/yow-firmware-patching",
@@ -3728,6 +3966,7 @@
     "yow-mapping": "developer/yow-protocol",
     "yow-models": "admin/yow-scales",
     "yow-move": "user/yow-scales",
+    "yow-owner-bridge-program": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
     "yow-patch-internals": "developer/yow-internals",

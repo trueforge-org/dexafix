@@ -336,7 +336,8 @@ func TestTheFirmwareSettings(t *testing.T) {
 		}
 		return v.YOW.FirmwareStore, v.YOW.FirmwareDays
 	}
-	if on, days := view(); on || days != defaultFirmwareDays {
+	// The store is on until it is turned off; a saved "off" stays off (below).
+	if on, days := view(); !on || days != defaultFirmwareDays {
 		t.Fatal(on, days)
 	}
 	for _, days := range []int{-1, maxSettingDays + 1} {
