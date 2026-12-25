@@ -26,6 +26,8 @@ var Files = []string{
 	"bridge/src/yow_bridge/transports/__init__.py",
 	"bridge/src/yow_bridge/transports/ble.py",
 	"bridge/src/yow_bridge/transports/bluez.py",
+	"bridge/src/yow_bridge/transports/classic_linux.py",
+	"bridge/src/yow_bridge/transports/classic_macos.py",
 	"contracts/bridge/v1/command.schema.json",
 	"contracts/bridge/v1/commands.json",
 	"contracts/time/v1/vectors.json",
@@ -133,6 +135,16 @@ var Mirror = map[string]string{
 	"bridgeble.BlueZ.pair":         "bridge/src/yow_bridge/transports/bluez.py#BlueZ.pair",
 	"bridgeble.BlueZ.agent":        "bridge/src/yow_bridge/transports/bluez.py#BlueZ.agent",
 	"bridgeble.BlueZ.notifyMTU":    "bridge/src/yow_bridge/transports/bluez.py#BlueZ.notify_mtu",
+
+	// pkg/yow/bridge/classic (bridgeclassic)
+	"bridgeclassic.Backend.Scan":    "bridge/src/yow_bridge/transports/classic_linux.py#Backend.scan",
+	"bridgeclassic.scan.report":     "bridge/src/yow_bridge/transports/classic_macos.py#Backend.remember",
+	"bridgeclassic.isScale":         "bridge/src/yow_bridge/transports/classic_linux.py#scale_candidate",
+	"bridgeclassic.Backend.Connect": "bridge/src/yow_bridge/transports/classic_linux.py#Backend.connect",
+	"bridgeclassic.link.read":       "bridge/src/yow_bridge/transports/classic_linux.py#Transport.read",
+	"bridgeclassic.link.Write":      "bridge/src/yow_bridge/transports/classic_linux.py#Transport.write",
+	"bridgeclassic.link.Close":      "bridge/src/yow_bridge/transports/classic_linux.py#Transport.close",
+	"scale.ClassicModel":            "bridge/src/yow_bridge/transports/classic_linux.py#candidate_model",
 
 	// pkg/yow/patch (patch)
 	"patch.Checker.Inspect":       "bridge/src/yow_bridge/firmware/__init__.py#inspect",

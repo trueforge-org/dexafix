@@ -86,6 +86,18 @@ func Models() []string {
 	return out
 }
 
+// ClassicModel is the model a classic device name belongs to. It is a hint: the probe decides.
+//
+// yow:mirror bridge/src/yow_bridge/transports/classic_linux.py#candidate_model
+func ClassicModel(name string) (string, bool) {
+	for _, m := range models {
+		if m.classic && m.name.MatchString(name) {
+			return m.key, true
+		}
+	}
+	return "", false
+}
+
 // classicModelFor finds the model that connects over classic whose probe identity matches.
 //
 // yow:mirror bridge/src/yow_bridge/models/registry.py#classic_model_for
