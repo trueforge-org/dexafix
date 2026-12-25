@@ -153,8 +153,9 @@ adapters and window drawing; all logic lives in the core or in GUI-free code wit
 (ad-hoc signed, <code>NSBluetoothAlwaysUsageDescription</code>, zip).</li>
 <li>The GoReleaser job needs it, downloads into a gitignored folder and lists the files in
 <code>release.extra_files</code> and <code>checksum.extra_files</code> (both in the free edition), so cosign and
-provenance cover them. A step asserts the file count. <code>THIRD_PARTY_NOTICES</code> goes in each archive.</li>
-<li><code>ci.yaml</code>: build, vet, test, tidy and <code>govulncheck</code> for <code>bridge/</code> on each system.</li>
+provenance cover them. A step asserts that the Linux and Windows archives are there; the macOS
+one is left out when GitHub had no macOS runner. <code>THIRD_PARTY_NOTICES</code> goes in each archive.</li>
+<li><code>ci.yaml</code>: build, vet, test, tidy and <code>govulncheck</code> for <code>bridge/</code> on each system (optional on macOS).</li>
 </ul>
 <h2 id="parity-testing">Parity testing</h2>
 <ol>

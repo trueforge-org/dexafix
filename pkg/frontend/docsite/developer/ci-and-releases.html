@@ -16,7 +16,9 @@ service container and <code>DEXAFIX_TEST_POSTGRES_DSN</code>, so the Postgres mi
 Coverage goes to Codecov with the flags <code>unit</code> and <code>postgres</code>.</li>
 <li><strong>govulncheck</strong>: known vulnerabilities in dependencies and the standard library. The version is pinned in <code>GOVULNCHECK_VERSION</code> at the top of the workflow and must be kept current: an old release analyses newer Go code with an old copy of <code>golang.org/x/tools</code> and can crash at random (exit status 2, <code>panic: unexpected expr</code>) instead of reporting. A real finding exits with status 3.</li>
 <li><strong>Bridge</strong>: vet, build, test, tidy and <code>govulncheck</code> of the module <code>bridge/</code> (the desktop
-<a href="/docs/developer/dexafix-bridge-plan">bridge program</a>) on Linux, Windows and macOS.</li>
+<a href="/docs/developer/dexafix-bridge-plan">bridge program</a>) on Linux, Windows and macOS. The two
+macOS jobs are optional: GitHub often has no runner for them, so look at the jobs themselves to see
+whether macOS was tested.</li>
 <li><strong>Build</strong>: cross-compile for linux/amd64, linux/arm64, darwin/arm64, windows/amd64, plus
 <code>goreleaser check</code> and a snapshot release.</li>
 </ul>
@@ -30,16 +32,18 @@ the in-app docs in the binary are regenerated from <code>docs/</code>, and publi
 <li>a GitHub release with <code>tar.gz</code> (zip on Windows) archives for linux/darwin/windows on amd64/arm64,
 <code>checksums.txt</code>, a keyless cosign signature of it (<code>checksums.txt.sigstore.json</code>), SBOMs, and a
 changelog grouped by conventional-commit prefix;</li>
-<li>the five archives of <code>dexafix-bridge</code> (Linux amd64 and arm64 <code>tar.gz</code>, Windows amd64 and arm64
-zip, a macOS universal <code>.app</code> in a zip);</li>
+<li>the archives of <code>dexafix-bridge</code> (Linux amd64 and arm64 <code>tar.gz</code>, Windows amd64 and arm64
+zip, and a macOS universal <code>.app</code> in a zip when it could be built);</li>
 <li>build provenance attestations for the release artifacts.</li>
 </ul>
 <p>GoReleaser cannot build the bridge (it needs cgo and each system's libraries), so a matrix job named
 <code>bridge</code> runs <code>bridge/packaging/package.sh</code> first. The release job downloads the archives into
-<code>bridge-dist/</code>, where <code>.goreleaser.yaml</code> attaches and checksums them, and fails unless there are five.
+<code>bridge-dist/</code>, where <code>.goreleaser.yaml</code> attaches and checksums them. Before it
+publishes, it fails unless the four Linux and Windows archives are there. The macOS job is optional:
+GitHub often has no macOS runner and drops the job after about 15 minutes. The release job waits for
+that, warns, and goes on without the macOS archive.
 Every archive carries <code>LICENSE</code>, <code>THIRD_PARTY_NOTICES</code> and the licences of the linked libraries
-(<code>bridge/packaging/licenses.sh</code>). The programs are not signed (macOS: ad-hoc). The release has not
-yet run with these jobs.</p>
+(<code>bridge/packaging/licenses.sh</code>). The programs are not signed (macOS: ad-hoc).</p>
 <p>Run the Release workflow manually (workflow_dispatch) for a dry run that builds a snapshot only.</p>
 <p>Every third-party action is pinned to a commit SHA with its version in a comment, because the
 release job holds write and signing permissions. Renovate proposes the updates. The GoReleaser

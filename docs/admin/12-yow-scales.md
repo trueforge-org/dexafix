@@ -364,7 +364,7 @@ It reaches **Bluetooth LE** scales, and **Bluetooth Classic** scales (a WS-30, a
 
 #### Download {#yow-bridge-program-download}
 
-The archives are attached to each [release](https://github.com/trueforge-org/dexafix/releases) that includes the bridge, and listed in its signed `checksums.txt`.
+The archives are attached to each [release](https://github.com/trueforge-org/dexafix/releases) that includes the bridge, and listed in its signed `checksums.txt`. A release may lack the macOS file, when it could not be built; then take it from another release that has it.
 
 | System | File | Needs |
 | --- | --- | --- |

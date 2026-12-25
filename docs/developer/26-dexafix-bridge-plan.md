@@ -114,8 +114,9 @@ of the server binary and out of the root `go build ./...`.
   (ad-hoc signed, `NSBluetoothAlwaysUsageDescription`, zip).
 - The GoReleaser job needs it, downloads into a gitignored folder and lists the files in
   `release.extra_files` and `checksum.extra_files` (both in the free edition), so cosign and
-  provenance cover them. A step asserts the file count. `THIRD_PARTY_NOTICES` goes in each archive.
-- `ci.yaml`: build, vet, test, tidy and `govulncheck` for `bridge/` on each system.
+  provenance cover them. A step asserts that the Linux and Windows archives are there; the macOS
+  one is left out when GitHub had no macOS runner. `THIRD_PARTY_NOTICES` goes in each archive.
+- `ci.yaml`: build, vet, test, tidy and `govulncheck` for `bridge/` on each system (optional on macOS).
 
 ## Parity testing
 
