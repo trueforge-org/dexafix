@@ -35,7 +35,9 @@ var exit = os.Exit
 
 func main() {
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// A hang-up can close what the log is written to: that must not end the program either.
+	signal.Ignore(syscall.SIGPIPE)
 	exit(run(os.Args[1:], os.Stdin, os.Stderr, signals))
 }
 

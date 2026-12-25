@@ -75,7 +75,9 @@ func loop(w *gioapp.Window, a *app.App, version string) error {
 	ui.lines.ScrollToEnd = true
 	var ops op.Ops
 	for {
-		switch e := w.Event().(type) {
+		event := w.Event()
+		guardView(w, event)
+		switch e := event.(type) {
 		case gioapp.DestroyEvent:
 			return e.Err
 		case *gioapp.ClosingEvent:
@@ -184,7 +186,7 @@ func (ui *window) paired(gtx c, v app.View) d {
 		children = append(children, layout.Rigid(ui.space(4)), layout.Rigid(material.ProgressBar(ui.theme, v.Progress).Layout))
 	}
 	if v.Flashing {
-		label := material.Body1(ui.theme, "Updating the firmware. Keep this window open, the computer awake and the scale close by.")
+		label := material.Body1(ui.theme, "Updating the firmware. Keep this window open, do not close the lid or shut down, and keep the scale close by.")
 		label.Color = warning
 		children = append(children, layout.Rigid(ui.space(8)), layout.Rigid(label.Layout))
 	}

@@ -31,6 +31,8 @@ type Options struct {
 	HTTP    *http.Client          // nil: the default client
 	Timings *bridgeclient.Timings // nil: the client's defaults
 	Print   func(line string)     // where log lines also go; may be nil
+	// KeepAwake keeps the computer awake during a firmware update; it may be nil.
+	KeepAwake func() (release func(), err error)
 	// Changed is called when View changed. It may be nil. It can be called with the bridge's locks
 	// held: it must neither block nor call a method of the App.
 	Changed func()
@@ -43,6 +45,10 @@ type Options struct {
 // App is the running program. It is safe for concurrent use.
 type App struct {
 	o Options
+
+	// life is held while a client is started or stopped, so that only one ever runs. It is taken
+	// before mu and never by what the client calls back.
+	life sync.Mutex
 
 	mu      sync.Mutex
 	client  *bridgeclient.Client
@@ -99,6 +105,13 @@ func (a *App) fail(err error) {
 
 // Start resumes a stored pairing, if there is one.
 func (a *App) Start() {
+	a.life.Lock()
+	defer a.life.Unlock()
+	a.start()
+}
+
+// start is Start with life held.
+func (a *App) start() {
 	pairing, err := bridgeclient.Load(a.o.StateDir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -148,13 +161,24 @@ func (a *App) exchange(text string) error {
 		return fmt.Errorf("Could not store the pairing: %w", err)
 	}
 	a.logf("Paired with %s", pairing.Server)
+	a.life.Lock()
+	defer a.life.Unlock()
 	return a.connect(pairing)
 }
 
-// connect runs the bridge of a pairing until it is stopped or refused.
+var errRunning = errors.New("The bridge already runs")
+
+// connect runs the bridge of a pairing until it is stopped or refused. It refuses while there is a
+// client. life is held.
 func (a *App) connect(pairing bridgeclient.Pairing) error {
+	a.mu.Lock()
+	running := a.client != nil
+	a.mu.Unlock()
+	if running {
+		return errRunning
+	}
 	client, err := bridgeclient.New(bridgeclient.Options{
-		Agent:   bridgeagent.Config{StateDir: a.o.StateDir, Backend: a.o.Backend, Version: a.o.Version, Backends: a.o.Backends, Inspect: a.o.inspect},
+		Agent:   bridgeagent.Config{StateDir: a.o.StateDir, Backend: a.o.Backend, Version: a.o.Version, Backends: a.o.Backends, Inspect: a.o.inspect, KeepAwake: a.o.KeepAwake},
 		Pairing: pairing, UserAgent: a.userAgent(), HTTP: a.o.HTTP, Timings: a.o.Timings,
 		Logf: a.logf, Changed: a.o.Changed,
 	})
@@ -179,7 +203,7 @@ func (a *App) connect(pairing bridgeclient.Pairing) error {
 }
 
 // stop ends the running bridge and waits for it, which disconnects the scale. It returns false,
-// and stops nothing, during a firmware update.
+// and stops nothing, during a firmware update. life is held.
 func (a *App) stop() bool {
 	a.mu.Lock()
 	client, done := a.client, a.done
@@ -201,10 +225,14 @@ func (a *App) stop() bool {
 const (
 	closeRefused  = "The window stays open: a firmware update is running and cannot be cancelled. Closing now could leave the scale unusable."
 	forgetRefused = "Not now: a firmware update is running and cannot be cancelled. Wait until it is finished."
+	forgotten     = "The pairing was removed from this computer, but the server still accepts it. " +
+		"Also choose End the pairing on the scale's set-up page in DexaFix."
 )
 
 // Forget stops the bridge and removes the stored pairing. It waits for the bridge to stop.
 func (a *App) Forget() {
+	a.life.Lock()
+	defer a.life.Unlock()
 	if !a.stop() {
 		a.say(forgetRefused)
 		return
@@ -214,14 +242,16 @@ func (a *App) Forget() {
 		return
 	}
 	a.logf("The pairing was removed from this computer")
-	a.say("")
+	a.say(forgotten)
 }
 
 // Reconnect starts the stored pairing again after the server refused it.
 func (a *App) Reconnect() {
+	a.life.Lock()
+	defer a.life.Unlock()
 	if a.stop() {
 		a.say("")
-		a.Start()
+		a.start()
 	}
 }
 
@@ -240,7 +270,12 @@ func (a *App) Shutdown() {
 	a.mu.Lock()
 	a.closing = true
 	a.mu.Unlock()
-	for !a.stop() {
+	stop := func() bool {
+		a.life.Lock()
+		defer a.life.Unlock()
+		return a.stop()
+	}
+	for !stop() {
 		time.Sleep(100 * time.Millisecond)
 	}
 }

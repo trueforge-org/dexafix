@@ -29,7 +29,15 @@ static void dexafixSetBusy(int busy) { dexafixBusy = busy; }
 */
 import "C"
 
-import "log"
+import (
+	"log"
+
+	gioapp "gioui.org/app"
+	"gioui.org/io/event"
+)
+
+// Quitting is held back by the application, not by a window.
+func guardView(*gioapp.Window, event.Event) {}
 
 func guardQuit() bool {
 	if C.dexafixGuardQuit() == 0 {

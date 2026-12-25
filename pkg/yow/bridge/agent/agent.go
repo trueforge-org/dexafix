@@ -32,6 +32,11 @@ const (
 	maxArtifacts = 4
 )
 
+// maxCandidates bounds the scales a scan keeps, the strongest signals: the list is sent to the
+// server, which reads a message of limited size, and anyone near can advertise as a scale. YOW has
+// no bound.
+const maxCandidates = 50
+
 // Config makes an Agent. StateDir and Backend are required.
 type Config struct {
 	// StateDir holds the journal of the last firmware transfer.
@@ -52,6 +57,9 @@ type Config struct {
 	CloseWait    time.Duration    // for the callback of a disconnect; 0: 1 s
 	// Inspect checks a firmware image for a model; nil: patch.Inspect (YOW's recipes).
 	Inspect func(image []byte, model string) (patch.Report, error)
+	// KeepAwake, which may be nil, keeps the computer from sleeping or shutting down while a firmware
+	// image is transferred; release is called afterwards. An error is logged and the transfer goes on.
+	KeepAwake func() (release func(), err error)
 }
 
 // Operation is the state of a long command, the "progress" of an event.

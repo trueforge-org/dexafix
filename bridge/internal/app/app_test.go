@@ -164,7 +164,7 @@ func TestPairingResumingAndForgetting(t *testing.T) {
 	<-s.sockets
 	eventually(t, b, connected)
 	b.Forget()
-	if v := b.View(); v.Phase != PhaseInvite || v.Notice != "" {
+	if v := b.View(); v.Phase != PhaseInvite || v.Notice != forgotten {
 		t.Fatalf("forgotten: %+v", v)
 	}
 	if _, err := os.Stat(filepath.Join(a.o.StateDir, "pairing.json")); !errors.Is(err, os.ErrNotExist) {
@@ -185,6 +185,36 @@ func TestARefusedBridgeStopsAndCanReconnect(t *testing.T) {
 	a.Reconnect()
 	<-s.sockets
 	eventually(t, a, func(v View) bool { return connected(v) && v.Notice == "" })
+}
+
+func TestOverlappingReconnectsLeaveNoBridgeRunning(t *testing.T) {
+	s := newServer(t)
+	s.sockets = make(chan *websocket.Conn, 1000)
+	a, _ := newApp(t)
+	a.Pair(s.invitation())
+	eventually(t, a, connected)
+	var all sync.WaitGroup
+	for range 20 {
+		all.Go(a.Reconnect)
+		all.Go(a.Start) // refused: a bridge runs
+	}
+	all.Wait()
+	eventually(t, a, connected)
+	a.Shutdown()
+	// Every socket there ever was ends: no client was left behind.
+	for len(s.sockets) > 0 {
+		ws := <-s.sockets
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		for {
+			if _, _, err := ws.Read(ctx); err != nil {
+				break
+			}
+		}
+		if ctx.Err() != nil {
+			t.Fatal("a bridge still runs")
+		}
+		cancel()
+	}
 }
 
 func TestPairingFails(t *testing.T) {
@@ -234,6 +264,9 @@ func TestStartWithAPairingThatCannotBeUsed(t *testing.T) {
 	b, _ := newApp(t)
 	if err := b.connect(bridgeclient.Pairing{Server: "https://example.com"}); err != nil {
 		t.Fatal(err)
+	}
+	if err := b.connect(bridgeclient.Pairing{Server: "https://example.com"}); !errors.Is(err, errRunning) {
+		t.Fatalf("a second client: %v", err)
 	}
 	b.Shutdown()
 	c, _ := newApp(t, func(o *Options) { o.StateDir = filepath.Join(blocked, "x") })
@@ -327,7 +360,12 @@ func TestNothingEndsAFirmwareUpdate(t *testing.T) {
 	t.Cleanup(func() { _ = l.Close(); <-served })
 	g := gated{gate: make(chan struct{}), waiting: make(chan struct{}), writes: new(atomic.Int64)}
 	s := newServer(t)
+	var awake atomic.Int32
 	a, _ := newApp(t, func(o *Options) {
+		o.KeepAwake = func() (func(), error) {
+			awake.Add(1)
+			return func() { awake.Add(-1) }, nil
+		}
 		o.Backend = func(string) scale.Backend { g := g; g.Backend = tcpscale.New(l.Addr().String()); return g }
 		o.inspect = func(data []byte, model string) (patch.Report, error) {
 			sum := sha256.Sum256(data)
@@ -391,6 +429,9 @@ func TestNothingEndsAFirmwareUpdate(t *testing.T) {
 	artifact := run("finish", "artifact.finish", message{"transferId": transfer}, on)["artifactId"]
 	send("install", "firmware.install", message{"artifactId": artifact, "sha256": sha, "confirmation": "FLASH UNKNOWN"}, on)
 	<-g.waiting
+	if awake.Load() != 1 {
+		t.Fatal("the computer may sleep during the update")
+	}
 	eventually(t, a, func(v View) bool { return v.Flashing && strings.HasPrefix(v.Operation, "Updating the firmware") })
 
 	if a.Close() || a.View().Notice != closeRefused {
@@ -414,6 +455,9 @@ func TestNothingEndsAFirmwareUpdate(t *testing.T) {
 	case <-ended:
 	case <-time.After(20 * time.Second):
 		t.Fatal("never shut down")
+	}
+	if awake.Load() != 0 {
+		t.Fatal("the computer is still kept awake")
 	}
 	if sim.State().ImageSize != 3000 {
 		t.Fatal("the transfer did not finish: ", sim.State())

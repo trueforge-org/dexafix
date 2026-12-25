@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/trueforge-org/dexafix/bridge/internal/app"
+	"github.com/trueforge-org/dexafix/bridge/internal/power"
 	"github.com/trueforge-org/dexafix/bridge/internal/radio"
 	"github.com/trueforge-org/dexafix/bridge/internal/ui"
 )
@@ -35,7 +36,8 @@ func main() {
 	bridge := app.New(app.Options{
 		StateDir: *stateDir, Version: version,
 		Backend: radio.Factory(logger.Printf), Backends: radio.Names(),
-		Print: func(line string) { logger.Print(line) },
+		KeepAwake: power.KeepAwake,
+		Print:     func(line string) { logger.Print(line) },
 		Changed: func() {
 			select {
 			case changed <- struct{}{}:
@@ -45,7 +47,9 @@ func main() {
 	})
 
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// A hang-up can close what the log is written to: that must not end the program either.
+	signal.Ignore(syscall.SIGPIPE)
 	go func() {
 		for range signals {
 			if bridge.Close() { // refused during a firmware update

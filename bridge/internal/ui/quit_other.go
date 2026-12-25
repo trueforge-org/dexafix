@@ -1,8 +1,15 @@
-//go:build !darwin || ios
+//go:build !windows && (!darwin || ios)
 
 package ui
 
-// Only macOS ends a program without asking its window.
+import (
+	gioapp "gioui.org/app"
+	"gioui.org/io/event"
+)
+
+// Only macOS and Windows end a program without its window's close button.
 func guardQuit() bool { return false }
+
+func guardView(*gioapp.Window, event.Event) {}
 
 func setBusy(bool) {}

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -783,5 +784,68 @@ func TestWriteFileReplacesTheWholeFile(t *testing.T) {
 	}
 	if runtime.GOOS == "linux" && WriteFile("/proc/dexafix-test", nil) == nil {
 		t.Fatal("where nothing can be made")
+	}
+}
+
+func TestAScanKeepsTheStrongestScales(t *testing.T) {
+	r := newRig(t, wppsim.Options{Model: "WBS06"})
+	r.h.set(func() {
+		r.h.scan = func(_ context.Context, found func(scale.Candidate)) (bool, error) {
+			found(scale.Candidate{DeviceID: "no-signal"})
+			for i := range maxCandidates + 10 {
+				rssi := -100 + i
+				found(scale.Candidate{DeviceID: fmt.Sprint(i), RSSI: &rssi})
+			}
+			weak := -120
+			found(scale.Candidate{DeviceID: "too-weak", RSSI: &weak})
+			return true, nil
+		}
+	})
+	scan := r.command("device.scan.start", message{"model": "WBS06", "durationSeconds": 1})
+	r.accept(scan)
+	got := r.end(scan)["result"].(message)["candidates"].([]any)
+	ids := map[string]bool{}
+	for _, c := range got {
+		ids[c.(message)["deviceId"].(string)] = true
+	}
+	// The one without a signal and the ten weakest made room.
+	if len(got) != maxCandidates || ids["no-signal"] || ids["too-weak"] || ids["9"] || !ids["10"] || !ids[fmt.Sprint(maxCandidates+9)] {
+		t.Fatal(len(got), ids)
+	}
+}
+
+func TestTheComputerIsKeptAwakeForAnUpdate(t *testing.T) {
+	for name, refused := range map[string]error{"held": nil, "refused": errors.New("no inhibitor")} {
+		t.Run(name, func(t *testing.T) {
+			var held, released, during atomic.Int64
+			r := newRig(t, wppsim.Options{}, func(c *Config) {
+				c.KeepAwake = func() (func(), error) {
+					if refused != nil {
+						return nil, refused
+					}
+					held.Add(1)
+					return func() { released.Add(1) }, nil
+				}
+			})
+			r.probed()
+			a := r.upload("WBS06", image('c', 2000))
+			r.h.set(func() {
+				r.h.write = func(context.Context, []byte) error {
+					during.Store(held.Load() - released.Load())
+					return nil
+				}
+			})
+			r.result("firmware.install", install(a, "FLASH UNKNOWN"))
+			want := int64(1)
+			if refused != nil {
+				want = 0
+				if !r.logged("Could not keep the computer awake") {
+					t.Fatal("not logged")
+				}
+			}
+			if during.Load() != want || held.Load() != want || released.Load() != want {
+				t.Fatal(during.Load(), held.Load(), released.Load())
+			}
+		})
 	}
 }

@@ -247,5 +247,13 @@ func (a *Agent) useArtifact(ctx context.Context, c command) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.cfg.KeepAwake != nil {
+		release, err := a.cfg.KeepAwake()
+		if err != nil {
+			a.cfg.Logf("Could not keep the computer awake during the update, so keep it awake yourself: %v", err)
+		} else {
+			defer release()
+		}
+	}
 	return session.Install(ctx, image.data, func(stage string, done, total int) { a.progress(c, stage, done, total) })
 }

@@ -27,6 +27,10 @@ type bus struct {
 	signals chan *dbus.Signal
 	done    chan struct{}
 
+	// owner is the unique name that owns org.bluez, "" without one. Signals of others are dropped:
+	// any program on the bus can send one. Only openBus and then dispatch use it.
+	owner string
+
 	mu      sync.Mutex
 	watches map[int]watch
 	next    int
@@ -56,6 +60,10 @@ func openBus(ctx context.Context, connect func(...dbus.ConnOption) (*dbus.Conn, 
 		}
 		b := &bus{conn: r.conn, signals: make(chan *dbus.Signal, 512), done: make(chan struct{}), watches: map[int]watch{}}
 		b.conn.Signal(b.signals)
+		if err := b.followOwner(ctx); err != nil {
+			_ = r.conn.Close()
+			return nil, err
+		}
 		go b.dispatch()
 		return b, nil
 	case <-ctx.Done():
@@ -68,6 +76,27 @@ func openBus(ctx context.Context, connect func(...dbus.ConnOption) (*dbus.Conn, 
 	}
 }
 
+const (
+	daemon       = "org.freedesktop.DBus"
+	ownerChanged = daemon + ".NameOwnerChanged"
+)
+
+// followOwner asks who owns org.bluez and to be told when that changes. The signals about it wait
+// for dispatch, which has them in order.
+func (b *bus) followOwner(ctx context.Context) error {
+	err := b.conn.AddMatchSignalContext(ctx, dbus.WithMatchSender(daemon), dbus.WithMatchInterface(daemon),
+		dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, bluez))
+	if err != nil {
+		return busError(err)
+	}
+	err = b.conn.BusObject().CallWithContext(ctx, daemon+".GetNameOwner", 0, bluez).Store(&b.owner)
+	var reply dbus.Error
+	if errors.As(err, &reply) && reply.Name == daemon+".Error.NameHasNoOwner" {
+		return nil // BlueZ is not there, or not started yet
+	}
+	return busError(err)
+}
+
 func (b *bus) dispatch() {
 	for {
 		select {
@@ -77,7 +106,13 @@ func (b *bus) dispatch() {
 			if !ok {
 				return
 			}
-			if s.Name != properties+".PropertiesChanged" || len(s.Body) < 2 {
+			if s.Name == ownerChanged && s.Sender == daemon && len(s.Body) == 3 {
+				if name, _ := s.Body[0].(string); name == bluez {
+					b.owner, _ = s.Body[2].(string)
+				}
+				continue
+			}
+			if s.Sender != b.owner || s.Name != properties+".PropertiesChanged" || len(s.Body) < 2 {
 				continue
 			}
 			iface, _ := s.Body[0].(string)

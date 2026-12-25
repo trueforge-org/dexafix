@@ -399,7 +399,7 @@ The program is **not signed** by a certificate, so Windows and macOS warn about 
 2. In the program, choose **Paste** (or paste into the field), then **Connect**. It shows the server, the connection, the scale, what it is doing and a log without secrets.
 3. Do the other steps in the browser.
 
-The program keeps the pairing and reconnects with it at the next start. **Forget pairing** removes it from the computer. **Reconnect** appears when the server refused the pairing. The window does not close during a firmware update. Keep the computer awake then.
+The program keeps the pairing and reconnects with it at the next start. **Forget pairing** removes it from the computer only: the server accepts it until it ends, so also choose **End the pairing** on the scale's set-up page (or an administrator chooses **Revoke**). **Reconnect** appears when the server refused the pairing. The window does not close during a firmware update. The program then also asks the system not to sleep or shut down, and says so in its log when the system refuses. That does not stop closing the lid, the power button or a forced shutdown, so avoid those. This was not tried on a real system.
 
 The pairing is kept in `dexafix-bridge` in your user settings folder: `~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows. `--state-dir <folder>` chooses another, for a second copy paired with another household. `--version` prints the version.
 

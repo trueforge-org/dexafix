@@ -246,6 +246,92 @@ func TestBlueZOverARealBus(t *testing.T) {
 	}
 }
 
+func TestOnlyTheOwnerOfBlueZIsBelieved(t *testing.T) {
+	address := privateBus(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// BlueZ is not there yet.
+	b, err := openBus(ctx, func(opts ...dbus.ConnOption) (*dbus.Conn, error) { return dbus.Connect(address, opts...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	got := make(chan string, 100)
+	stop, err := b.Watch(ctx, bridgeble.ObjectPath(devPath), func(iface string, _ map[string]any) { got <- iface })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	peer := func() *dbus.Conn {
+		conn, err := dbus.Connect(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	// send addresses the signal to us, which no match rule holds back.
+	send := func(from *dbus.Conn, path dbus.ObjectPath, iface, member string, body ...any) {
+		message := &dbus.Message{Type: dbus.TypeSignal, Body: body, Headers: map[dbus.HeaderField]dbus.Variant{
+			dbus.FieldPath: dbus.MakeVariant(path), dbus.FieldInterface: dbus.MakeVariant(iface),
+			dbus.FieldMember: dbus.MakeVariant(member), dbus.FieldDestination: dbus.MakeVariant(b.conn.Names()[0]),
+			dbus.FieldSignature: dbus.MakeVariant(dbus.SignatureOf(body...)),
+		}}
+		if call := from.Send(message, nil); call != nil && call.Err != nil {
+			t.Fatal(call.Err)
+		}
+		// A round trip: the daemon has the signal.
+		if err := from.BusObject().Call("org.freedesktop.DBus.Peer.Ping", 0).Err; err != nil {
+			t.Fatal(err)
+		}
+	}
+	changed := func(from *dbus.Conn, what string) {
+		send(from, devPath, properties, "PropertiesChanged", what, map[string]dbus.Variant{}, []string{})
+	}
+	own := func(conn *dbus.Conn) {
+		if reply, err := conn.RequestName(bluez, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+			t.Fatal(reply, err)
+		}
+	}
+	next := func(want string) {
+		t.Helper()
+		select {
+		case iface := <-got:
+			if iface != want {
+				t.Fatalf("got %q, want %q", iface, want)
+			}
+		case <-ctx.Done():
+			t.Fatalf("never got %q", want)
+		}
+	}
+	first, second, other := peer(), peer(), peer()
+	changed(other, "nobody owns it")
+	own(first)
+	changed(other, "a stranger")
+	// Nobody but the daemon says who the owner is.
+	send(other, "/org/freedesktop/DBus", daemon, "NameOwnerChanged", bluez, first.Names()[0], other.Names()[0])
+	changed(other, "a stranger who says it is the owner")
+	changed(first, "first")
+	next("first")
+	if _, err := first.ReleaseName(bluez); err != nil {
+		t.Fatal(err)
+	}
+	own(second)
+	changed(first, "the old owner")
+	changed(second, "second")
+	next("second")
+
+	// The owner that is there when the bus is opened.
+	later, err := openBus(ctx, func(opts ...dbus.ConnOption) (*dbus.Conn, error) { return dbus.Connect(address, opts...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer later.Close()
+	if later.owner != second.Names()[0] {
+		t.Fatalf("owner %q", later.owner)
+	}
+}
+
 func TestTheBusReportsErrors(t *testing.T) {
 	address := privateBus(t)
 	start(t, address)

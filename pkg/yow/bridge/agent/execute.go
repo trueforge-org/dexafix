@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -185,8 +186,19 @@ func (a *Agent) scan(c command) (any, error) {
 		defer a.mu.Unlock()
 		if i := slices.IndexFunc(a.candidates, func(x scale.Candidate) bool { return x.DeviceID == found.DeviceID }); i >= 0 {
 			a.candidates[i] = found
-		} else {
+		} else if len(a.candidates) < maxCandidates {
 			a.candidates = append(a.candidates, found)
+		} else {
+			weakest := 0
+			for j, x := range a.candidates {
+				if signal(x) < signal(a.candidates[weakest]) {
+					weakest = j
+				}
+			}
+			if signal(found) <= signal(a.candidates[weakest]) {
+				return
+			}
+			a.candidates[weakest] = found
 		}
 		a.emit(bridgeproto.KindCandidate, c.raw, map[string]any{"candidate": found})
 	})
@@ -199,6 +211,14 @@ func (a *Agent) scan(c command) (any, error) {
 	defer a.mu.Unlock()
 	// opCtx ends when the operation was cancelled, not when only its scan was stopped.
 	return map[string]any{"candidates": append([]scale.Candidate{}, a.candidates...), "stopped": true}, a.opCtx.Err()
+}
+
+// signal is the strength of a candidate; one without is the weakest.
+func signal(c scale.Candidate) int {
+	if c.RSSI == nil {
+		return math.MinInt
+	}
+	return *c.RSSI
 }
 
 func (a *Agent) connect(ctx context.Context, c command) (any, error) {
