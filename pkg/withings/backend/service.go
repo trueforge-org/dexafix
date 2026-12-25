@@ -3,6 +3,7 @@ package scalebackend
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/netip"
@@ -34,7 +35,6 @@ const (
 	// closedSession marks a session that was deleted: it opens nothing, and a second delete is
 	// answered like the first. No client address has this key.
 	closedSession = "closed"
-	dummySecret   = "0123456789abcdef"
 	textUnavail   = "service unavailable"
 	textQuota     = "upload quota reached"
 )
@@ -78,6 +78,9 @@ type Service struct {
 	c      Config
 	mu     sync.Mutex
 	roster map[int64]rosterEntry
+	// dummySecret is what a login of an unknown or disabled scale is checked against. It is random,
+	// so that nobody can send a hash that matches it and so changes how long the check takes.
+	dummySecret string
 }
 
 type rosterEntry struct {
@@ -96,7 +99,9 @@ func New(c Config) *Service {
 	if c.Verify == nil {
 		c.Verify = scaleproto.VerifyLogin
 	}
-	return &Service{c: c, roster: map[int64]rosterEntry{}}
+	var dummy [8]byte          // as long as a scale's secret: 16 hex digits
+	_, _ = rand.Read(dummy[:]) // never fails: since Go 1.24 a broken random source ends the program
+	return &Service{c: c, roster: map[int64]rosterEntry{}, dummySecret: hex.EncodeToString(dummy[:])}
 }
 
 // Enabled reports whether the YOW scales setting is on.
@@ -261,12 +266,12 @@ func (c *call) failureKeys(mac string) (pair, byMAC, byAddr string) {
 }
 
 // lookup finds the scale of a MAC and its device. known is false for an unknown or disabled scale.
+// An unknown MAC reads a device too (id 0, which no device has), so that it costs what a known one
+// does.
 func (c *call) lookup(mac string) (sc yowstore.Scale, dev Device, m devicemodel.Model, known bool, err error) {
 	sc, err = c.s.c.Store.ScaleByMAC(c.ctx, mac)
-	if errors.Is(err, yowstore.ErrNotFound) {
-		return sc, dev, m, false, nil
-	}
-	if err != nil {
+	found := err == nil
+	if err != nil && !errors.Is(err, yowstore.ErrNotFound) {
 		return sc, dev, m, false, err
 	}
 	dev, err = c.s.c.Members.Device(c.ctx, sc.DeviceID)
@@ -276,8 +281,8 @@ func (c *call) lookup(mac string) (sc yowstore.Scale, dev Device, m devicemodel.
 	if err != nil {
 		return sc, dev, m, false, err
 	}
-	m, found := devicemodel.Lookup(sc.Model)
-	return sc, dev, m, found && dev.Enabled, nil
+	m, hasModel := devicemodel.Lookup(sc.Model)
+	return sc, dev, m, found && hasModel && dev.Enabled, nil
 }
 
 // newSession is /session action=new (design 6.3).
@@ -300,7 +305,9 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 	pair, byMAC, byAddr := c.failureKeys(mac)
 	// The attempt is counted before it is checked, so that parallel ones cannot all pass the cap. A
 	// pair or a scale that is already locked out counts nothing more, so the lock ends.
-	allowed := known && !s.c.Failures.Blocked(ctx, pair, PairMax) && !s.c.Failures.Blocked(ctx, byMAC, MACMax) &&
+	// A MAC no scale has is counted like one that has, under its own keys, so that both cost the same
+	// reads and writes; known alone decides who may log in.
+	allowed := macOK && !s.c.Failures.Blocked(ctx, pair, PairMax) && !s.c.Failures.Blocked(ctx, byMAC, MACMax) &&
 		s.c.Failures.Attempt(ctx, pair, PairMax)
 	codes, err := s.c.Store.LiveCodes(ctx, c.now, CodeTTL)
 	if err != nil {
@@ -312,15 +319,15 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 	}
 	// An unknown or disabled scale costs the same hashes as a known one: the same list of codes is
 	// checked against a dummy secret.
-	checked, secret := dummyModel(f), dummySecret
+	checked, secret := dummyModel(f), s.dummySecret
 	if known {
 		checked, secret = model, sc.Secret
 		if !scaleproto.LoginShapeOK(checked, f) {
-			s.c.Verify(dummyModel(f), f, dummySecret, texts)
+			s.c.Verify(dummyModel(f), f, s.dummySecret, texts)
 		}
 	}
 	once, matched := s.c.Verify(checked, f, secret, texts)
-	if matched && allowed {
+	if matched && allowed && known {
 		matched = false
 		for _, code := range codes {
 			if code.Code != once {
@@ -340,12 +347,13 @@ func (c *call) newSession(f scaleproto.Form) scaleapi.ScaleCallResponse {
 		matched = false
 	}
 	if !matched {
-		// Every failure counts for the address. Only one of a known scale whose pair was not locked
-		// counts for the scale, and not from an address that keeps failing: so neither a locked pair
-		// nor guessing at made-up scales from one address locks a scale out of every address.
+		// Every failure counts for the address. Only one whose pair was not locked counts for the MAC,
+		// and not from an address that keeps failing: so neither a locked pair nor guessing from one
+		// address locks a scale out of every address. A made-up MAC has keys of its own, so it locks
+		// out no real scale.
 		noisy := s.c.Failures.Blocked(ctx, byAddr, AddrMax)
 		s.c.Failures.Fail(ctx, byAddr)
-		if known {
+		if macOK {
 			if allowed && !noisy {
 				s.c.Failures.Fail(ctx, byMAC)
 			}

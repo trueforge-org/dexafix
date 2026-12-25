@@ -262,7 +262,9 @@ type yowAudit struct{ s *Backend }
 
 func (a yowAudit) Record(ctx context.Context, e scalebackend.Event) {
 	if noisyAudit[e.Action] {
-		if ok, _ := a.s.auditNoise.allow(e.Action+"|"+e.Addr, time.Now()); !ok {
+		// One entry per address (IPv6 by its /64), whichever scale or MAC it tried: failed logins
+		// name made-up scales too, and one entry per MAC would let them fill the log.
+		if ok, _ := a.s.auditNoise.allow(e.Action+"|"+scalebackend.AddrKey(e.Addr), time.Now()); !ok {
 			return
 		}
 	}

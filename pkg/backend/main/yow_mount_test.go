@@ -600,9 +600,16 @@ func TestTheYowAuditPortWritesOnceForNoisyEventsAndSurvivesAStoreFailure(t *test
 	if n := e.f.called("AddAuditEvent"); n != 1 {
 		t.Fatalf("%d audit writes for a repeated noisy event", n)
 	}
+	// IPv6 addresses of one /64 are one source, whichever scale they name.
+	for i, addr := range []string{"2001:db8::1", "2001:db8::2", "2001:db8::ffff:1"} {
+		a.Record(ctx, scalebackend.Event{Action: scalebackend.AuditLoginFailed, DeviceID: int64(i), Addr: addr})
+	}
+	if n := e.f.called("AddAuditEvent"); n != 2 {
+		t.Fatalf("%d audit writes after three addresses of one /64", n)
+	}
 	e.f.failOn("AddAuditEvent")
 	a.Record(ctx, scalebackend.Event{Action: scalebackend.AuditUpload, DeviceID: 7, Addr: "1.2.3.4"})
-	if n := e.f.called("AddAuditEvent"); n != 2 {
+	if n := e.f.called("AddAuditEvent"); n != 3 {
 		t.Fatalf("%d audit writes", n)
 	}
 }

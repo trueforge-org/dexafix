@@ -874,7 +874,7 @@ bridge ─wss──────────────┤                   │
 <p>Mirrors <code>newSession</code> (<code>YOW:server/ts/scale_api.ts</code> l.495–711), <code>canonicalMac</code> (l.79), <code>sameHex</code> (l.94) and <code>ws30MD5</code> (<code>YOW:server/ts/ws30_md5.ts</code>).</p>
 <ol>
 <li>
-<p><strong>Find the scale.</strong> Normalise <code>auth</code>: strip <code>:</code> and <code>-</code>, then uppercase. Look up the scale in <code>yow_scales</code>. Disabled or unknown scales get 403 with the same text and timing as a wrong hash.</p>
+<p><strong>Find the scale.</strong> Normalise <code>auth</code>: strip <code>:</code> and <code>-</code>, then uppercase. Look up the scale in <code>yow_scales</code>. Disabled or unknown scales get 403 with the same text as a wrong hash, and a failed login makes the same database and Valkey calls for them (below).</p>
 </li>
 <li>
 <p><strong>Check the hash.</strong> <code>material = &quot;&lt;auth as sent&gt;:&lt;secret&gt;:&lt;once&gt;&quot;</code>. The hash function comes from the <strong>model stored for that MAC</strong>, never from the request:</p>
@@ -882,7 +882,9 @@ bridge ─wss──────────────┤                   │
 <li>SHA‑256 models: <code>hash</code> is 64 hex, and the form must carry <code>hashmethod=sha256</code>;</li>
 <li>WS‑30 and WS‑50: <code>hash</code> is 32 hex MD5, and the form must not carry <code>hashmethod</code>.</li>
 </ul>
-<p>The hash is compared in constant time against the live one-time codes, newest first (at most 1024). The code that matches is used up. For an <strong>unknown or disabled MAC</strong> the server still computes the same number of hashes against a dummy secret, so timing does not tell known from unknown.</p>
+<p>The hash is compared in constant time against the live one-time codes, newest first (at most 1024). The code that matches is used up. For an <strong>unknown or disabled MAC</strong> the server still computes the same number of hashes against a random dummy secret, and never accepts the result.</p>
+<p><strong>What a failed login costs</strong> is the same for a known, an unknown and a disabled MAC: the scale and device reads (an unknown MAC reads device 0, which does not exist), the lockout reads and writes under the MAC's own keys (so a made-up MAC locks out no real scale), and the audit entry (<code>device=0</code> for an unknown MAC; one per client address, IPv6 per /64, per minute, whichever MAC it tried, so the entry kept may name no scale although a later try did). The price is that made-up MACs add rows: up to three keyed hashes per failed login (pair, MAC, address) instead of one, two once the address has failed 30 times. The request limit per address bounds the rate and the rows expire.</p>
+<p><strong>What is still unequal:</strong> for a MAC that has a scale the api also opens its two sealed columns, and reading a row that exists (the scale, its device) costs the database slightly more than finding none; this is small against the network but not zero. So the timing is close, not proven identical. A MAC is not a secret (it is on the scale and on the LAN); what protects a scale is its secret.</p>
 </li>
 <li>
 <p><strong>Refuse to start a session (503)</strong> when:</p>
@@ -2495,7 +2497,7 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td>3</td>
 <td>Guessing a scale's login</td>
-<td>Every guess needs a fresh one-time code (32 per address per 120 s). Failed logins are counted per (MAC, address) and, at a higher count, per MAC (<code>auth_failures</code>/Valkey) and fail closed. Unknown and known MACs get the same reply and timing. The hash is compared in constant time.</td>
+<td>Every guess needs a fresh one-time code (32 per address per 120 s). Failed logins are counted per (MAC, address) and, at a higher count, per MAC (<code>auth_failures</code>/Valkey) and fail closed. Unknown and known MACs get the same reply, the same hashes and the same database or Valkey calls (section 6.3 says what remains unequal). The hash is compared in constant time.</td>
 <td>api</td>
 </tr>
 <tr>
@@ -2938,7 +2940,7 @@ bridge ─wss──────────────┤                   │
 <td>S2</td>
 <td>Unknown MACs could be told apart from known ones by timing (a known MAC costs a hash)</td>
 <td>medium</td>
-<td>A dummy hash is computed for unknown or disabled MACs; same reply and status</td>
+<td>A dummy hash is computed for unknown or disabled MACs; same reply, status and database or Valkey calls (small differences remain)</td>
 <td>6.3</td>
 </tr>
 <tr>
@@ -3008,7 +3010,7 @@ bridge ─wss──────────────┤                   │
 <td>S12</td>
 <td>The audit log could be flooded by one entry per upload group</td>
 <td>low</td>
-<td>One audit entry per session (with the counts), not per group. Failed logins are summarised per MAC and minute</td>
+<td>One audit entry per session (with the counts), not per group. Failed logins are summarised per client address and minute</td>
 <td>6.4</td>
 </tr>
 <tr>
@@ -3136,7 +3138,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li><strong>Security tests:</strong>
 <ul>
-<li>the S1 pool exhaustion and the S2 timing parity (a deterministic test: an unknown MAC costs the same number of hash computations as a known one);</li>
+<li>the S1 pool exhaustion and the S2 timing parity (deterministic tests: an unknown MAC costs the same number of hash computations as a known one, and a failed login makes the same store, counter and audit calls);</li>
 <li>the S3 identical replies for existing and missing logins;</li>
 <li>the S5 oversize and malformed bridge messages are refused;</li>
 <li>the S6 commands without step-up are refused;</li>
