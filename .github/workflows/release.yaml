@@ -27,7 +27,7 @@ jobs:
           - {os: windows, arch: amd64, runner: ubuntu-24.04}
           - {os: windows, arch: arm64, runner: ubuntu-24.04}
           # Both architectures on the Intel runner: jobs for macos-latest (arm64) are not picked up.
-          - {os: darwin, arch: universal, runner: macos-15-intel}
+          - {os: darwin, arch: universal, runner: macos-latest}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +64,7 @@ jobs:
   release:
     name: GoReleaser
     runs-on: ubuntu-latest
+    needs: bridge
     permissions:
       contents: write # create the GitHub release and upload assets
       id-token: write # keyless cosign signing and attestations
