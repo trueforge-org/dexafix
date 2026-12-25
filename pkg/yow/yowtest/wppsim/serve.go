@@ -103,7 +103,11 @@ func (s *Scale) serveConn(c net.Conn) {
 		if err != nil || kind != msgWrite {
 			return
 		}
-		s.event("write", "hex", hex.EncodeToString(data), "ota", l.ota != nil)
+		keys := []any{"hex", hex.EncodeToString(data), "ota", l.ota != nil}
+		if s.classic {
+			keys = append(keys, "serial", true)
+		}
+		s.event("write", keys...)
 		l.receive(data)
 	}
 }
@@ -116,9 +120,53 @@ type link struct {
 	buffer []byte
 	ota    *transfer
 	owner  *ownerWrite
+	serial []byte // of a Classic stream, what is not yet a whole packet
+	probed bool   // an identity probe was left unanswered
 }
 
 func (l *link) receive(data []byte) {
+	if l.s.classic {
+		l.stream(data)
+		return
+	}
+	l.take(data)
+}
+
+// stream reads the packets of the serial stream: a reset is echoed and forgets a half received frame,
+// and the bytes of a data packet are a piece of the WPP stream, or of the image.
+func (l *link) stream(data []byte) {
+	l.serial = append(l.serial, data...)
+	for !l.closed && len(l.serial) >= 2 {
+		if l.serial[0] != 1 || l.serial[1] > 1 {
+			l.closed = true
+			return
+		}
+		if l.serial[1] == 0 {
+			l.serial, l.buffer = l.serial[2:], nil
+			if !l.s.faults.NoResetEcho {
+				l.send([]byte{1, 0})
+			}
+			continue
+		}
+		if len(l.serial) < 4 {
+			return
+		}
+		n := int(binary.BigEndian.Uint16(l.serial[2:]))
+		if n < 1 || n > maxPayload {
+			l.closed = true
+			return
+		}
+		if len(l.serial) < 4+n {
+			return
+		}
+		piece := slices.Clone(l.serial[4 : 4+n])
+		l.serial = l.serial[4+n:]
+		l.take(piece)
+	}
+}
+
+// take handles a piece of the WPP stream, or of the image during an update.
+func (l *link) take(data []byte) {
 	if l.ota != nil {
 		l.chunk(data)
 		return
@@ -139,8 +187,27 @@ func (l *link) receive(data []byte) {
 	}
 }
 
-// notify sends one frame, in pieces when the notification is too small for it (or on purpose).
+// notify sends one frame: over Classic in data packets of the serial stream, several when the replies
+// are fragmented on purpose.
 func (l *link) notify(data []byte) {
+	if l.s.classic {
+		size := maxPayload
+		if f := l.s.faults.Fragment; f > 0 {
+			size = f
+		}
+		var stream []byte
+		for piece := range slices.Chunk(data, size) {
+			stream = binary.BigEndian.AppendUint16(append(stream, 1, 1), uint16(len(piece)))
+			stream = append(stream, piece...)
+		}
+		data = stream
+	}
+	l.send(data)
+}
+
+// send writes bytes to the bridge, in pieces when the notification is too small for them (or on
+// purpose).
+func (l *link) send(data []byte) {
 	size := l.s.maxWrite()
 	if f := l.s.faults.Fragment; f > 0 {
 		size = f

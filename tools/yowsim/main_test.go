@@ -276,6 +276,21 @@ func TestTheSimulatedScaleServesUntilInterrupted(t *testing.T) {
 	}
 }
 
+func TestTheClassicFlagsReachTheSimulatedScale(t *testing.T) {
+	t.Setenv("YOWSIM_SECRET", "")
+	var got wppsim.Hello
+	old := serveScale
+	defer func() { serveScale = old }()
+	serveScale = func(s *wppsim.Scale, l net.Listener) error {
+		got = s.Hello()
+		return l.Close()
+	}
+	code, out, errs := call("wpp", "--model", "WBS06", "--classic", "--max-write", "255", "--no-reset-echo", "--drop-first-probe")
+	if code != 0 || got.MaxWrite != 255 || got.ModelCandidate != "WBS03" || !strings.Contains(out, `"firmware": 551`) {
+		t.Fatal(code, got, out, errs)
+	}
+}
+
 func TestSimulatedScaleErrors(t *testing.T) {
 	t.Setenv("YOWSIM_SECRET", "")
 	missing := filepath.Join(t.TempDir(), "none", "file")
@@ -290,6 +305,8 @@ func TestSimulatedScaleErrors(t *testing.T) {
 		"unwritable record":   {2, []string{"--record", missing}},
 		"bad model":           {2, []string{"--model", "WS30"}},
 		"bad address":         {1, []string{"--listen", "nowhere"}},
+		"classic Body Smart":  {2, []string{"--classic"}},
+		"write limit over LE": {2, []string{"--max-write", "255"}},
 	} {
 		if code, _, errs := call(append([]string{"wpp"}, c.args...)...); code != c.code || errs == "" {
 			t.Errorf("%s: %d %q", name, code, errs)

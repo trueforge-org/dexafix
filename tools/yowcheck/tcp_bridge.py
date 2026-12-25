@@ -1,5 +1,6 @@
 """Run YourOwnWeigh's bridge with a TCP link instead of Bluetooth, against the simulated scale of
-`yowsim wpp` (pkg/yow/yowtest/wppsim, which documents the messages).
+`yowsim wpp` (pkg/yow/yowtest/wppsim, which documents the messages). It stands for both of YOW's
+backends: for a Classic scale the writes and notifications are pieces of the serial stream.
 
 It replaces the function that picks YOW's Bluetooth backend and then starts `yow_bridge` as
 `python -m yow_bridge` would, with the same arguments. YOW's files stay as they are. The address of
@@ -37,7 +38,7 @@ async def open_scale(kind):
 
 
 class Backend:
-    """What transports/ble.py gives the application, over TCP."""
+    """What transports/ble.py, or classic_linux.py, gives the application, over TCP."""
 
     def __init__(self):
         self.devices = set()

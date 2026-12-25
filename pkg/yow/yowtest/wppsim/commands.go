@@ -14,12 +14,24 @@ func (l *link) handle(command uint16, payload []byte) {
 	}
 	switch command {
 	case cmdProbe:
+		if l.s.faults.DropProbe && l.s.classic && !l.probed {
+			l.probed = true
+			return
+		}
 		l.probe()
 	case cmdMTU:
+		if l.s.classic { // no Classic firmware is asked for it
+			l.refuse(command, errUnknownCommand)
+			return
+		}
 		l.mtu()
 	case cmdOwner:
 		if !l.s.owner() {
 			l.refuse(command, errUnknownCommand)
+			return
+		}
+		if l.s.ws() {
+			l.classicServer(payload)
 			return
 		}
 		l.server(payload)
@@ -52,7 +64,11 @@ func (l *link) probe() {
 	data = append(data, text(s.profile.name)...)
 	data = append(data, text(strings.ToLower(st.MAC))...)
 	data = append(data, text(s.secret)...)
-	data = number(data, 0xFFFFFF) // hardware version
+	hardware := 0xFFFFFF
+	if s.ws() {
+		hardware = 0 // not checked of a WS-30 or WS-50
+	}
+	data = number(data, hardware)
 	data = append(data, text("wppsim-"+st.Model)...)
 	data = number(data, bootloader)
 	data = number(data, st.Firmware)
@@ -118,14 +134,47 @@ func (l *link) server(payload []byte) {
 	}
 }
 
-// readWiFi tells the stored network, never its password. With none stored the reply is empty.
+// classicServer is the owner command of the WS-30 and WS-50: one command reads the stored server (0)
+// and one writes it (1). They take plain HTTP only.
+func (l *link) classicServer(payload []byte) {
+	v, ok := value(payload, cmdOwner)
+	if !ok || len(v) < 3 || v[0] != 1 {
+		l.refuse(cmdOwner, errRejected)
+		return
+	}
+	answer := func(data ...byte) { l.reply(cmdOwner, tlv(cmdOwner, data)) }
+	switch op, n := v[1], int(v[2]); {
+	case op == 0 && len(v) == 3:
+		host := l.s.State().ServerHost
+		if host == "" {
+			answer(1, 0, 2, 0)
+			return
+		}
+		answer(append([]byte{1, 0, 0, byte(len(host))}, host...)...)
+	case op == 1 && n >= 1 && n <= classicHostLimit && len(v) == 3+n:
+		host := string(v[3:])
+		l.s.update(func(s *State) { s.ServerHost, s.ServerScheme = host, "http" })
+		l.s.event("server", "host", host, "transport", "http")
+		answer(append([]byte{1, 1, 0, byte(n)}, host...)...)
+	default:
+		l.refuse(cmdOwner, errRejected)
+	}
+}
+
+// readWiFi tells the stored network, without its password but on a WS-30 or WS-50, whose reply holds
+// it. With none stored the reply is empty.
 func (l *link) readWiFi() {
-	ssid := l.s.State().SSID
+	st := l.s.State()
+	ssid := st.SSID
 	if ssid == "" {
 		l.reply(cmdReadWiFi, nil)
 		return
 	}
-	l.reply(cmdReadWiFi, tlv(tlvWiFi, append(text(ssid), 0)))
+	password := ""
+	if l.s.ws() {
+		password = st.Password
+	}
+	l.reply(cmdReadWiFi, tlv(tlvWiFi, append(text(ssid), text(password)...)))
 }
 
 func (l *link) joinWiFi(payload []byte) {
@@ -175,8 +224,13 @@ func (l *link) start(payload []byte) {
 	}
 	l.s.event("ota_start", "size", size)
 	l.ota = &transfer{size: size}
-	// Not a TLV: a status byte, the chunk size and the window.
-	l.reply(cmdOTAStart, append(append([]byte{0}, u16(l.s.maxWrite())...), byte(l.s.profile.window)))
+	// Not a TLV: a status byte, the chunk size and the window. A Classic scale names its own chunk
+	// size whatever the link takes.
+	packet := l.s.profile.packet
+	if packet == 0 {
+		packet = l.s.maxWrite()
+	}
+	l.reply(cmdOTAStart, append(append([]byte{0}, u16(packet)...), byte(l.s.profile.window)))
 }
 
 // chunk takes one raw piece of the image. After the last one the scale runs the new version and

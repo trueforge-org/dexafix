@@ -156,7 +156,7 @@ func TestEveryModelProbesItsIdentityAndMTU(t *testing.T) {
 		"WBS04":  {"Body Cardio", "WBS04", 12, 2231, 101, true},
 		"WBS06":  {"Body", "WBS06", 4, 1181, 127, false},
 	}
-	for _, model := range Models {
+	for _, model := range Models[:5] { // the Bluetooth LE ones
 		t.Run(model, func(t *testing.T) {
 			w := want[model]
 			b := newBench(t, Options{Model: strings.ToLower(model)})
