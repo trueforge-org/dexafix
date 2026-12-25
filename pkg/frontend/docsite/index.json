@@ -3832,6 +3832,62 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "browser-flashing",
+          "title": "Can a web page flash the scales?",
+          "toc": [
+            {
+              "id": "answer",
+              "title": "Answer",
+              "level": 2
+            },
+            {
+              "id": "what-the-transfer-needs",
+              "title": "What the transfer needs",
+              "level": 2
+            },
+            {
+              "id": "write-size",
+              "title": "Write size",
+              "level": 3
+            },
+            {
+              "id": "pairing",
+              "title": "Pairing",
+              "level": 3
+            },
+            {
+              "id": "per-model",
+              "title": "Per model",
+              "level": 2
+            },
+            {
+              "id": "per-platform",
+              "title": "Per platform",
+              "level": 2
+            },
+            {
+              "id": "how-it-would-be-built",
+              "title": "How it would be built",
+              "level": 2
+            },
+            {
+              "id": "bricking-what-a-page-can-and-cannot-do",
+              "title": "Bricking: what a page can and cannot do",
+              "level": 2
+            },
+            {
+              "id": "the-first-experiment",
+              "title": "The first experiment",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
         }
       ]
     }

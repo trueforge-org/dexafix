@@ -64,3 +64,4 @@ For people who change the code or write scripts against the API.
 27. [What could go back to YourOwnWeigh](developer/27-yow-backport-candidates.md): the fixes, test tools and ideas worth offering to YOW, ranked, and what is not worth offering.
 28. [Security improvements for scales, bridges and Withings sync](developer/28-device-security-improvements.md): design limits, known weaknesses and hardening ideas, with priorities.
 29. [Plan: Bluetooth Classic in the DexaFix bridge](developer/29-bridge-classic-plan.md): how Classic differs from LE, what Linux, Windows and macOS need for it, how it is simulated and the phases (not implemented).
+30. [Can a web page flash the scales?](developer/30-browser-flashing.md): whether DexaFix could update scale firmware from the browser, per model and browser, what it cannot protect against and a first experiment (not implemented).
