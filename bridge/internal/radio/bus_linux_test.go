@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	bridgeble "github.com/trueforge-org/dexafix/pkg/yow/bridge/ble"
+	bridgeclassic "github.com/trueforge-org/dexafix/pkg/yow/bridge/classic"
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 )
 
@@ -263,6 +265,15 @@ func TestOnlyTheOwnerOfBlueZIsBelieved(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
+	// A scan's subscription hears the owner only, too.
+	added := make(chan bridgeble.ObjectPath, 100)
+	if err := b.Subscribe(ctx, func(s bridgeclassic.Signal) {
+		if s.Member == bridgeclassic.InterfacesAdded {
+			added <- s.Path
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	peer := func() *dbus.Conn {
 		conn, err := dbus.Connect(address)
 		if err != nil {
@@ -312,6 +323,19 @@ func TestOnlyTheOwnerOfBlueZIsBelieved(t *testing.T) {
 	// Nobody but the daemon says who the owner is.
 	send(other, "/org/freedesktop/DBus", daemon, "NameOwnerChanged", bluez, first.Names()[0], other.Names()[0])
 	changed(other, "a stranger who says it is the owner")
+	add := func(from *dbus.Conn, path dbus.ObjectPath) {
+		send(from, "/", objectManager, "InterfacesAdded", path, map[string]map[string]dbus.Variant{})
+	}
+	add(other, "/stranger")
+	add(first, "/owned")
+	select {
+	case path := <-added:
+		if path != "/owned" {
+			t.Fatalf("added %q", path)
+		}
+	case <-ctx.Done():
+		t.Fatal("nothing added")
+	}
 	changed(first, "first")
 	next("first")
 	if _, err := first.ReleaseName(bluez); err != nil {
@@ -427,18 +451,350 @@ func TestTheBusReportsErrors(t *testing.T) {
 	}
 }
 
-func TestClassicModelsAreRefused(t *testing.T) {
+func TestTheBackendFollowsTheModel(t *testing.T) {
 	backend := Factory(func(string, ...any) {})
 	for _, model := range []string{"WBS02", "WBS03"} {
-		b := backend(model)
-		if err := b.Scan(context.Background(), nil); err != errClassic {
-			t.Errorf("%s: %v", model, err)
-		}
-		if _, err := b.Connect(context.Background(), "x", nil, nil); err != errClassic {
-			t.Errorf("%s: %v", model, err)
+		if _, ok := backend(model).(*bridgeclassic.Backend); !ok {
+			t.Errorf("%s: not the Classic backend", model)
 		}
 	}
-	if _, ok := backend("WBS06").(*bridgeble.BlueZ); !ok || !slices.Equal(Names(), []string{"BlueZ GATT"}) {
+	if _, ok := backend("WBS06").(*bridgeble.BlueZ); !ok || !slices.Equal(Names(), []string{"BlueZ GATT", "BlueZ RFCOMM"}) {
 		t.Fatal("the LE backend")
 	}
 }
+
+// The systems without Classic say so.
+func TestNoClassicRefuses(t *testing.T) {
+	if err := (noClassic{}).Scan(context.Background(), nil); err != errClassic {
+		t.Error(err)
+	}
+	if _, err := (noClassic{}).Connect(context.Background(), "x", nil, nil); err != errClassic {
+		t.Error(err)
+	}
+}
+
+// fakeSerial is org.bluez with a WS-30: its ConnectProfile hands one end of a socket pair to the
+// registered profile, as BlueZ hands over the RFCOMM socket.
+type fakeSerial struct {
+	conn *dbus.Conn
+
+	mu        sync.Mutex
+	calls     []string
+	profile   dbus.ObjectPath
+	agent     dbus.ObjectPath
+	peer      *os.File // the scale's end
+	refusePIN bool
+}
+
+const (
+	serialDevice = dbus.ObjectPath("/org/bluez/hci0/dev_00_24_E4_00_00_01")
+	addedDevice  = dbus.ObjectPath("/org/bluez/hci0/dev_00_24_E4_00_00_02")
+)
+
+func (f *fakeSerial) call(name string) *dbus.Error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, name)
+	return nil
+}
+
+func device(address, name string) map[string]dbus.Variant {
+	return map[string]dbus.Variant{"Address": dbus.MakeVariant(address), "Name": dbus.MakeVariant(name)}
+}
+
+func startSerial(t *testing.T, address string) *fakeSerial {
+	t.Helper()
+	conn, err := dbus.Connect(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	f := &fakeSerial{conn: conn}
+	export := func(table map[string]any, path dbus.ObjectPath, iface string) {
+		if err := conn.ExportMethodTable(table, path, iface); err != nil {
+			t.Fatal(err)
+		}
+	}
+	export(map[string]any{"GetManagedObjects": func() (map[dbus.ObjectPath]map[string]map[string]dbus.Variant, *dbus.Error) {
+		paired := device("00:24:E4:00:00:01", "WS-30")
+		paired["Paired"] = dbus.MakeVariant(true)
+		return map[dbus.ObjectPath]map[string]map[string]dbus.Variant{
+			hciPath:      {"org.bluez.Adapter1": {"Powered": dbus.MakeVariant(true)}},
+			serialDevice: {"org.bluez.Device1": paired},
+		}, nil
+	}}, "/", "org.freedesktop.DBus.ObjectManager")
+	export(map[string]any{
+		"SetDiscoveryFilter": func(filter map[string]dbus.Variant) *dbus.Error {
+			return f.call("filter " + filter["Transport"].Value().(string))
+		},
+		"StartDiscovery": func() *dbus.Error {
+			// A second scale is heard.
+			props := device("00:24:E4:00:00:02", "WS-50")
+			err := conn.Emit("/", "org.freedesktop.DBus.ObjectManager.InterfacesAdded", addedDevice,
+				map[string]map[string]dbus.Variant{"org.bluez.Device1": props})
+			if err == nil {
+				err = conn.Emit(addedDevice, "org.freedesktop.DBus.Properties.PropertiesChanged", "org.bluez.Device1",
+					map[string]dbus.Variant{"RSSI": dbus.MakeVariant(int16(-50))}, []string{"Alias"})
+			}
+			if err == nil {
+				err = conn.Emit("/", "org.freedesktop.DBus.ObjectManager.InterfacesRemoved", addedDevice, []string{"org.bluez.Device1"})
+			}
+			if err != nil {
+				return dbus.MakeFailedError(err)
+			}
+			return f.call("StartDiscovery")
+		},
+		"StopDiscovery": func() *dbus.Error { return f.call("StopDiscovery") },
+	}, hciPath, "org.bluez.Adapter1")
+	export(map[string]any{"RegisterAgent": func(path dbus.ObjectPath, capability string) *dbus.Error {
+		f.mu.Lock()
+		f.agent = path
+		f.mu.Unlock()
+		return f.call("RegisterAgent " + capability)
+	}}, "/org/bluez", "org.bluez.AgentManager1")
+	export(map[string]any{"RegisterProfile": func(path dbus.ObjectPath, uuid string, options map[string]dbus.Variant) *dbus.Error {
+		f.mu.Lock()
+		f.profile = path
+		f.mu.Unlock()
+		return f.call("RegisterProfile " + uuid + " " + options["Role"].Value().(string))
+	}}, "/org/bluez", "org.bluez.ProfileManager1")
+	export(map[string]any{"ConnectProfile": func(sender dbus.Sender, _ string) *dbus.Error {
+		f.mu.Lock()
+		profile, agent, refuse := f.profile, f.agent, f.refusePIN
+		f.mu.Unlock()
+		if refuse {
+			_ = conn.Object(string(sender), agent).Call("org.bluez.Agent1.RequestPinCode", 0, serialDevice)
+			return dbus.NewError("org.bluez.Error.Failed", []any{"authentication failed"})
+		}
+		object := conn.Object(string(sender), profile)
+		hand := func(to dbus.ObjectPath) (*os.File, error) {
+			fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+			if err != nil {
+				return nil, err
+			}
+			defer syscall.Close(fds[0])
+			_ = syscall.SetNonblock(fds[1], true)
+			end := os.NewFile(uintptr(fds[1]), "scale")
+			err = object.Call("org.bluez.Profile1.NewConnection", 0, to, dbus.UnixFD(fds[0]), map[string]dbus.Variant{}).Err
+			if err != nil {
+				_ = end.Close()
+				return nil, err
+			}
+			return end, nil
+		}
+		if _, err := hand("/org/bluez/hci0/dev_other"); err == nil {
+			return dbus.MakeFailedError(errors.New("another device's socket was taken"))
+		}
+		end, err := hand(serialDevice)
+		if err != nil {
+			return dbus.MakeFailedError(err)
+		}
+		f.mu.Lock()
+		f.peer = end
+		f.mu.Unlock()
+		return f.call("ConnectProfile")
+	}}, serialDevice, "org.bluez.Device1")
+	if reply, err := conn.RequestName("org.bluez", dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatal(reply, err)
+	}
+	return f
+}
+
+// classicOn is the Classic backend on a private bus.
+func classicOn(address string) *bridgeclassic.Backend {
+	radio := &bridgeclassic.BlueZ{Dial: func(ctx context.Context) (bridgeclassic.Bus, error) {
+		return openBus(ctx, func(opts ...dbus.ConnOption) (*dbus.Conn, error) { return dbus.Connect(address, opts...) })
+	}}
+	return &bridgeclassic.Backend{Radio: radio}
+}
+
+func scanBoth(t *testing.T, ctx context.Context, backend *bridgeclassic.Backend) {
+	t.Helper()
+	scanning, stop := context.WithCancel(ctx)
+	defer stop()
+	found := map[string]string{}
+	if err := backend.Scan(scanning, func(c scale.Candidate) {
+		found[c.DeviceID] = c.Presence
+		if found["00:24:E4:00:00:02"] == "seen" {
+			stop()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if found["00:24:E4:00:00:01"] != "paired_only" || found["00:24:E4:00:00:02"] != "seen" {
+		t.Fatalf("found %v", found)
+	}
+}
+
+func TestClassicOverARealBus(t *testing.T) {
+	address := privateBus(t)
+	fake := startSerial(t, address)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	backend := classicOn(address)
+	scanBoth(t, ctx, backend)
+
+	for _, end := range []string{"the scale", "us"} {
+		received, lost := make(chan []byte, 10), make(chan struct{}, 2)
+		link, err := backend.Connect(ctx, "00:24:E4:00:00:01", func(d []byte) { received <- d }, func() { lost <- struct{}{} })
+		if err != nil {
+			t.Fatal(err)
+		}
+		fake.mu.Lock()
+		peer := fake.peer
+		fake.mu.Unlock()
+		if _, err := peer.Write([]byte{1, 0}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-received:
+			if !slices.Equal(got, []byte{1, 0}) {
+				t.Fatalf("received %v", got)
+			}
+		case <-ctx.Done():
+			t.Fatal("nothing received")
+		}
+		if err := link.Write(ctx, []byte{4, 5}); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, 2)
+		if _, err := io.ReadFull(peer, got); err != nil || !slices.Equal(got, []byte{4, 5}) {
+			t.Fatal(got, err)
+		}
+		if end == "us" {
+			if err := link.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// Our end of the socket is closed, not only forgotten.
+			if _, err := peer.Read(got); err != io.EOF {
+				t.Fatalf("the scale's end: %v", err)
+			}
+		}
+		_ = peer.Close()
+		select {
+		case <-lost:
+		case <-ctx.Done():
+			t.Fatal("the lost link was not seen")
+		}
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	connect := []string{"RegisterAgent NoInputNoOutput", "RegisterProfile 00001101-0000-1000-8000-00805f9b34fb client", "ConnectProfile"}
+	want := slices.Concat([]string{"filter bredr", "StartDiscovery", "StopDiscovery"}, connect, connect)
+	if !slices.Equal(fake.calls, want) {
+		t.Fatalf("calls %v", fake.calls)
+	}
+}
+
+func TestClassicRefusesAPIN(t *testing.T) {
+	address := privateBus(t)
+	fake := startSerial(t, address)
+	fake.mu.Lock()
+	fake.refusePIN = true
+	fake.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	backend := classicOn(address)
+	scanBoth(t, ctx, backend)
+	_, err := backend.Connect(ctx, "00:24:E4:00:00:01", nil, nil)
+	if err == nil || err.Error() != "Pair in Linux Bluetooth settings first" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOnlyBlueZMayCallTheProfile(t *testing.T) {
+	address := privateBus(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	peer := func() *dbus.Conn {
+		conn, err := dbus.Connect(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	owner, stranger := peer(), peer()
+	if reply, err := owner.RequestName(bluez, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatal(reply, err)
+	}
+	b, err := openBus(ctx, func(opts ...dbus.ConnOption) (*dbus.Conn, error) { return dbus.Connect(address, opts...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	p := &countingProfile{}
+	if err := b.ExportProfile("/profile", p); err != nil {
+		t.Fatal(err)
+	}
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	calls := map[string][]any{
+		"Release": nil, "RequestDisconnection": {serialDevice},
+		"NewConnection": {serialDevice, dbus.UnixFD(null.Fd()), map[string]dbus.Variant{}},
+	}
+	for method, args := range calls {
+		call := func(from *dbus.Conn) error {
+			return from.Object(b.conn.Names()[0], "/profile").CallWithContext(ctx, "org.bluez.Profile1."+method, 0, args...).Err
+		}
+		var refused dbus.Error
+		before := p.calls.Load()
+		if err := call(stranger); !errors.As(err, &refused) || refused.Name != "org.bluez.Error.Rejected" || p.calls.Load() != before {
+			t.Errorf("%s of a stranger: %v", method, err)
+		}
+		if err := call(owner); err != nil || p.calls.Load() != before+1 {
+			t.Errorf("%s of BlueZ: %v", method, err)
+		}
+	}
+	// A profile that refuses says so to BlueZ.
+	p.refuse.Store(true)
+	var refused dbus.Error
+	err = owner.Object(b.conn.Names()[0], "/profile").CallWithContext(ctx, "org.bluez.Profile1.NewConnection", 0, calls["NewConnection"]...).Err
+	if !errors.As(err, &refused) || refused.Name != "org.bluez.Error.Rejected" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestWhatIsNotAnObjectSignalOrASocketIsRefused(t *testing.T) {
+	for _, s := range []*dbus.Signal{
+		{Name: properties + ".PropertiesChanged"},
+		{Name: objectManager + ".Other", Body: []any{1, 2}},
+	} {
+		if _, ok := objectSignal(s); ok {
+			t.Errorf("%s was taken", s.Name)
+		}
+	}
+	if _, err := socket(-1); err == nil {
+		t.Error("no error")
+	}
+	address := privateBus(t)
+	b, err := openBus(context.Background(), func(opts ...dbus.ConnOption) (*dbus.Conn, error) { return dbus.Connect(address, opts...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	ended, end := context.WithCancel(context.Background())
+	end()
+	if err := b.Subscribe(ended, nil); err == nil {
+		t.Error("subscribed")
+	}
+}
+
+type countingProfile struct {
+	calls  atomic.Int32
+	refuse atomic.Bool
+}
+
+func (p *countingProfile) NewConnection(_ bridgeble.ObjectPath, stream io.ReadWriteCloser) error {
+	p.calls.Add(1)
+	_ = stream.Close()
+	if p.refuse.Load() {
+		return errors.New("no")
+	}
+	return nil
+}
+func (p *countingProfile) RequestDisconnection(bridgeble.ObjectPath) { p.calls.Add(1) }
+func (p *countingProfile) Release()                                  { p.calls.Add(1) }

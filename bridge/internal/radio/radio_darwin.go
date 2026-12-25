@@ -2,7 +2,11 @@
 
 package radio
 
-import "context"
+import (
+	"context"
+
+	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
+)
 
 // Names are what the bridge tells the server about the Bluetooth of this system.
 func Names() []string { return []string{"CoreBluetooth"} }
@@ -14,3 +18,5 @@ const mtuHeader = 3
 
 // Pair is never asked for: CoreBluetooth pairs by itself when a protected characteristic is used.
 func (p *peripheral) Pair(context.Context) error { return nil }
+
+func classicRadio(func(string, ...any)) scale.Backend { return noClassic{} }

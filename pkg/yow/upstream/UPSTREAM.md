@@ -62,7 +62,7 @@ Files whose code Go or JavaScript translates. Each Go symbol that does so carrie
 - `bridge/src/yow_bridge/transports/bluez.py` (choosing LE, pairing, the agent and the MTU, in
   `../bridge/ble/`)
 - `bridge/src/yow_bridge/transports/classic_linux.py` (the Classic scan filter, connecting, reading,
-  writing and closing, in `../bridge/classic/`; the model a name stands for, in `../bridge/scale/`)
+  writing and closing, and the BlueZ steps of Linux, in `../bridge/classic/`; the model a name stands for, in `../bridge/scale/`)
 - `bridge/src/yow_bridge/transports/classic_macos.py` (presence, and a discovery that does not
   answer, in `../bridge/classic/`)
 - `bridge/src/yow_bridge/firmware/__init__.py` (`inspect*`, `apply`, `STOCK_PROFILES` and `BLOCKED`,

@@ -1,6 +1,7 @@
 // Package radio gives the bridge the Bluetooth of the system it runs on. The order of the steps is
-// in pkg/yow/bridge/ble; here are only the calls of each system's library: BlueZ over D-Bus on Linux,
-// WinRT and CoreBluetooth through tinygo.org/x/bluetooth on Windows and macOS.
+// in pkg/yow/bridge/ble and, for Bluetooth Classic, pkg/yow/bridge/classic; here are only the calls
+// of each system's library: BlueZ over D-Bus on Linux, WinRT and CoreBluetooth through
+// tinygo.org/x/bluetooth on Windows and macOS.
 package radio
 
 import (
@@ -10,12 +11,12 @@ import (
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
-// Factory returns the backend for a new scan of a model (YOW's key). Only Bluetooth LE is there yet:
-// the WS-30 and WS-50 need Bluetooth Classic.
+// Factory returns the backend for a new scan of a model (YOW's key). Bluetooth Classic, which the
+// WS-30 and WS-50 need, is there on Linux only.
 func Factory(logf func(format string, args ...any)) func(model string) scale.Backend {
 	return func(model string) scale.Backend {
 		if p, ok := yowprofile.Lookup(model); ok && p.Classic() {
-			return noClassic{}
+			return classicRadio(logf)
 		}
 		return lowEnergy(logf)
 	}
