@@ -27,11 +27,10 @@ type bus struct {
 	signals chan *dbus.Signal
 	done    chan struct{}
 
-	// owner is the unique name that owns org.bluez, "" without one. Signals of others are dropped:
-	// any program on the bus can send one. Only openBus and then dispatch use it.
-	owner string
-
-	mu      sync.Mutex
+	mu sync.Mutex
+	// owner is the unique name that owns org.bluez, "" without one. Signals and calls of others are
+	// refused: any program on the bus can send them. dispatch keeps it up to date.
+	owner   string
 	watches map[int]watch
 	next    int
 }
@@ -108,11 +107,14 @@ func (b *bus) dispatch() {
 			}
 			if s.Name == ownerChanged && s.Sender == daemon && len(s.Body) == 3 {
 				if name, _ := s.Body[0].(string); name == bluez {
-					b.owner, _ = s.Body[2].(string)
+					owner, _ := s.Body[2].(string)
+					b.mu.Lock()
+					b.owner = owner
+					b.mu.Unlock()
 				}
 				continue
 			}
-			if s.Sender != b.owner || s.Name != properties+".PropertiesChanged" || len(s.Body) < 2 {
+			if s.Sender != b.ownerName() || s.Name != properties+".PropertiesChanged" || len(s.Body) < 2 {
 				continue
 			}
 			iface, _ := s.Body[0].(string)
@@ -131,6 +133,12 @@ func (b *bus) dispatch() {
 			}
 		}
 	}
+}
+
+func (b *bus) ownerName() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.owner
 }
 
 // plain turns a D-Bus value into the plain Go value bridgeble expects.
@@ -259,9 +267,12 @@ func (b *bus) Watch(ctx context.Context, path bridgeble.ObjectPath, changed func
 	}, nil
 }
 
-// agent is the org.bluez.Agent1 object; every method asks the policy.
-func agent(policy func(string, bridgeble.ObjectPath) error) map[string]any {
-	ask := func(method string, device dbus.ObjectPath) *dbus.Error {
+// agent is the org.bluez.Agent1 object; every method takes calls of BlueZ only and asks the policy.
+func agent(owner func() string, policy func(string, bridgeble.ObjectPath) error) map[string]any {
+	ask := func(sender dbus.Sender, method string, device dbus.ObjectPath) *dbus.Error {
+		if string(sender) != owner() {
+			return dbus.NewError("org.bluez.Error.Rejected", []any{"Only BlueZ may call this"})
+		}
 		err := policy(method, bridgeble.ObjectPath(device))
 		if err == nil {
 			return nil
@@ -274,18 +285,26 @@ func agent(policy func(string, bridgeble.ObjectPath) error) map[string]any {
 		return dbus.NewError(name, []any{message})
 	}
 	return map[string]any{
-		"Release":              func() *dbus.Error { return ask("Release", "") },
-		"Cancel":               func() *dbus.Error { return ask("Cancel", "") },
-		"RequestAuthorization": func(d dbus.ObjectPath) *dbus.Error { return ask("RequestAuthorization", d) },
-		"AuthorizeService":     func(d dbus.ObjectPath, _ string) *dbus.Error { return ask("AuthorizeService", d) },
-		"RequestConfirmation":  func(d dbus.ObjectPath, _ uint32) *dbus.Error { return ask("RequestConfirmation", d) },
-		"RequestPinCode":       func(d dbus.ObjectPath) (string, *dbus.Error) { return "", ask("RequestPinCode", d) },
-		"RequestPasskey":       func(d dbus.ObjectPath) (uint32, *dbus.Error) { return 0, ask("RequestPasskey", d) },
+		"Release":              func(s dbus.Sender) *dbus.Error { return ask(s, "Release", "") },
+		"Cancel":               func(s dbus.Sender) *dbus.Error { return ask(s, "Cancel", "") },
+		"RequestAuthorization": func(s dbus.Sender, d dbus.ObjectPath) *dbus.Error { return ask(s, "RequestAuthorization", d) },
+		"AuthorizeService": func(s dbus.Sender, d dbus.ObjectPath, _ string) *dbus.Error {
+			return ask(s, "AuthorizeService", d)
+		},
+		"RequestConfirmation": func(s dbus.Sender, d dbus.ObjectPath, _ uint32) *dbus.Error {
+			return ask(s, "RequestConfirmation", d)
+		},
+		"RequestPinCode": func(s dbus.Sender, d dbus.ObjectPath) (string, *dbus.Error) {
+			return "", ask(s, "RequestPinCode", d)
+		},
+		"RequestPasskey": func(s dbus.Sender, d dbus.ObjectPath) (uint32, *dbus.Error) {
+			return 0, ask(s, "RequestPasskey", d)
+		},
 	}
 }
 
 func (b *bus) ExportAgent(path bridgeble.ObjectPath, policy func(string, bridgeble.ObjectPath) error) error {
-	return b.conn.ExportMethodTable(agent(policy), dbus.ObjectPath(path), bridgeble.AgentInterface)
+	return b.conn.ExportMethodTable(agent(b.ownerName, policy), dbus.ObjectPath(path), bridgeble.AgentInterface)
 }
 
 func (b *bus) Close() error {

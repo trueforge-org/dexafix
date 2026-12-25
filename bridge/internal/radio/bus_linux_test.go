@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -327,8 +328,53 @@ func TestOnlyTheOwnerOfBlueZIsBelieved(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer later.Close()
-	if later.owner != second.Names()[0] {
-		t.Fatalf("owner %q", later.owner)
+	if later.ownerName() != second.Names()[0] {
+		t.Fatalf("owner %q", later.ownerName())
+	}
+}
+
+func TestOnlyBlueZMayCallThePairingAgent(t *testing.T) {
+	address := privateBus(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	peer := func() *dbus.Conn {
+		conn, err := dbus.Connect(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	owner, stranger := peer(), peer()
+	if reply, err := owner.RequestName(bluez, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+		t.Fatal(reply, err)
+	}
+	b, err := openBus(ctx, func(opts ...dbus.ConnOption) (*dbus.Conn, error) { return dbus.Connect(address, opts...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	var asked atomic.Int32
+	if err := b.ExportAgent("/agent", func(string, bridgeble.ObjectPath) error { asked.Add(1); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	device := dbus.ObjectPath(devPath)
+	calls := map[string][]any{
+		"Release": nil, "Cancel": nil, "RequestAuthorization": {device}, "AuthorizeService": {device, "x"},
+		"RequestConfirmation": {device, uint32(1)}, "RequestPinCode": {device}, "RequestPasskey": {device},
+	}
+	for method, args := range calls {
+		call := func(from *dbus.Conn) error {
+			return from.Object(b.conn.Names()[0], "/agent").CallWithContext(ctx, "org.bluez.Agent1."+method, 0, args...).Err
+		}
+		var refused dbus.Error
+		before := asked.Load()
+		if err := call(stranger); !errors.As(err, &refused) || refused.Name != "org.bluez.Error.Rejected" || asked.Load() != before {
+			t.Errorf("%s of a stranger: %v, policy asked %d times", method, err, asked.Load()-before)
+		}
+		if err := call(owner); err != nil || asked.Load() != before+1 {
+			t.Errorf("%s of BlueZ: %v", method, err)
+		}
 	}
 }
 
