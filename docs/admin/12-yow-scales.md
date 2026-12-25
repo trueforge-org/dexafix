@@ -373,7 +373,7 @@ For the DexaFix bridge the **Base URL** must be `https` (`http` only for `localh
 
 **Not tried on real hardware or Bluetooth.** It was tested against simulated scales only. The Windows and macOS windows have never been looked at, and the macOS archive has never been built by the release. The Windows and macOS Bluetooth code has never run against a device.
 
-It reaches **Bluetooth LE** scales only. A WS-30 or WS-50 needs Bluetooth Classic: use YOW's bridge for them. The same goes for a Body (WBS06) on stock firmware 551, which YOW found must be flashed over Classic.
+It reaches **Bluetooth LE** scales, and **Bluetooth Classic** scales (a WS-30, a WS-50, or a Body/WBS06 on stock firmware 551) on Linux, Windows and macOS. The Classic radio support is **written but not tried on real hardware**, so if ours cannot reach one of those models, use YOW's bridge for it.
 
 #### Download {#yow-bridge-program-download}
 

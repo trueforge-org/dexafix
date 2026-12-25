@@ -160,6 +160,11 @@
 <td>done; simulated scales only</td>
 </tr>
 <tr>
+<td>new</td>
+<td>Bluetooth Classic in the DexaFix bridge: WS-30, WS-50 and a Body on 551 (<a href="/docs/developer/bridge-classic-plan">plan</a>)</td>
+<td>done; simulator and <code>tools/yowcheck</code> only, no radio tested</td>
+</tr>
+<tr>
 <td>final</td>
 <td>one test run of everything: all test modes, 100 % coverage, the YOW tools, Compose, code and security review</td>
 <td>done</td>
@@ -3655,7 +3660,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>A compatibility table in the admin docs</strong> with the YOW commit and version each part was checked against, and the models tested on hardware. <code>docs/developer/14-yow-internals.md</code> explains how to repeat the checks after a YOW sync.</li>
 </ol>
 <p><strong>Rule:</strong> any change that makes us deviate from YOW's observable behaviour is listed in this section, with a setting to turn it off when it could keep a scale from working.</p>
-<p><strong>DexaFix's own bridge</strong> is compared with YOW's by <code>tools/yowcheck</code> (<a href="/docs/developer/yow-internals#yow-check">how</a>). The one intended difference is the firmware: ours builds none. The server sends it the image it holds (24.7), so during <code>firmware.generate</code> the panel is told of the server's work instead of the bridge's stages, and the image has the server's file name. On the simulated scale the two bridges send the same bytes. This says nothing about real hardware.</p>
+<p><strong>DexaFix's own bridge</strong> is compared with YOW's by <code>tools/yowcheck</code> (<a href="/docs/developer/yow-internals#yow-check">how</a>). The one intended difference is the firmware: ours builds none. The server sends it the image it holds (24.7), so during <code>firmware.generate</code> the panel is told of the server's work instead of the bridge's stages, and the image has the server's file name. On the simulated scale the two bridges send the same bytes. This says nothing about real hardware. Both bridges are walked over Bluetooth LE and, since the Classic phase, over Bluetooth Classic too (WS-30, WS-50 and a Body on 551); that comparison still covers the protocol only, never the radios, which no automated test can reach.</p>
 <h2 id="23-simulators-in-our-own-tests">23. Simulators in our own tests</h2>
 <p>YOW has a simulated bridge (<code>--simulate</code>, <code>YOW:bridge/src/yow_bridge/simulation.py</code>) that runs the whole setup without Bluetooth. We build the same for <strong>both</strong> YOW clients, in Go, and use them in every test level. Then the scale protocol and the bridge flow are tested end to end without hardware, in CI, on every commit.</p>
 <p><strong>The packages</strong> (test support, <code>pkg/withings/scalesim</code> and <code>pkg/yow/yowtest/bridgesim</code>):</p>
@@ -4432,5 +4437,5 @@ bridge ─wss──────────────┤                   │
 <li><strong>Kind.</strong> A pairing and an invitation have a <code>kind</code>, <code>yow</code> or <code>dexafix</code> (YOW migration <code>00003</code>). A credential works on the door of its kind only.</li>
 <li><strong>Firmware.</strong> The server waits (at most 5 minutes) for the <code>yow-firmware</code> and <code>yow-patch</code> workers, then sends the stored pinned image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. The bridge checks it with <code>patch.Inspect</code> and never patches.</li>
 <li><strong>Code.</strong> The Go translation of YOW's bridge is in <code>pkg/yow/bridge/{scale,agent,client,ble}</code> (marked <code>yow:mirror</code>); the window and each system's Bluetooth calls are in the module <code>bridge/</code>.</li>
-<li><strong>Scope.</strong> Bluetooth LE only. Classic (WS-30, WS-50, WBS06 on stock 551) and a browser bridge are not built.</li>
+<li><strong>Scope.</strong> Bluetooth LE and Bluetooth Classic (WS-30, WS-50, and a Body/WBS06 on stock 551). The Classic radio backends for Linux, Windows and macOS are written but <strong>not tried on real hardware or Bluetooth</strong>; the simulator and <code>tools/yowcheck</code> prove the Classic protocol, not the radios (<a href="/docs/developer/bridge-classic-plan">Classic plan</a>). A browser bridge is not built.</li>
 </ul>
