@@ -3781,6 +3781,57 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "bridge-classic-plan",
+          "title": "Plan: Bluetooth Classic in the DexaFix bridge",
+          "toc": [
+            {
+              "id": "how-classic-differs-from-le",
+              "title": "How Classic differs from LE",
+              "level": 2
+            },
+            {
+              "id": "what-our-code-already-has",
+              "title": "What our code already has",
+              "level": 2
+            },
+            {
+              "id": "shared-design",
+              "title": "Shared design",
+              "level": 2
+            },
+            {
+              "id": "linux",
+              "title": "Linux",
+              "level": 2
+            },
+            {
+              "id": "windows",
+              "title": "Windows",
+              "level": 2
+            },
+            {
+              "id": "macos",
+              "title": "macOS",
+              "level": 2
+            },
+            {
+              "id": "simulator-and-parity",
+              "title": "Simulator and parity",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
         }
       ]
     }
