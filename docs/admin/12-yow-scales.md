@@ -228,28 +228,11 @@ Add a **Proxy Host** for `yow.example.com`: scheme `http`, forward host `yow`, p
 
   Without it, a client on a private network address could send `X-Real-IP` and DexaFix would record that as its address.
 
-For your own certificate, add a **Custom Certificate** with the **Certificate Key**, the **Certificate** and the **Intermediate Certificate**.
+**The certificate.** Give this host a **Custom Certificate**, which changes nothing for the manager's other hosts. Make an ECDSA P-256 one as under [The TLS certificate](#yow-certificate), and add its key as the **Certificate Key** and the certificate as the **Certificate**. A scale does not verify it, so a self-signed one is enough for scales. Other clients do verify certificates: whether YOW's own bridge, which connects to this name, accepts a self-signed one was not tried.
 
-**Let's Encrypt in the manager needs a fix.** **Key Type** `ECDSA 256` produced a **P-384** key, because the image's `/etc/letsencrypt.ini` sets `elliptic-curve = secp384r1`. A scale's handshake fails with it. Replace the file before you request the certificate:
+If you need a publicly trusted certificate, get an ECDSA P-256 one outside the manager and add it the same way, with its **Intermediate Certificate**. Renewing it is then your job. This was not run with real Let's Encrypt.
 
-```yaml
-services:
-  proxy:
-    configs:
-      - source: certbot
-        target: /etc/letsencrypt.ini
-configs:
-  certbot:
-    content: |
-      text = True
-      non-interactive = True
-      webroot-path = /data/letsencrypt-acme-challenge
-      key-type = ecdsa
-      elliptic-curve = secp256r1
-      preferred-chain = ISRG Root X2
-```
-
-This is the file of version 2.17.1 with the curve and the chain changed. It applies to every certificate the manager requests. A certificate that already exists keeps its old curve, so request it again. The test added a `server =` line to use Pebble.
+**Do not use the manager's Let's Encrypt for this host.** Its **Key Type** `ECDSA 256` produced a **P-384** key, which a scale's handshake fails with. The curve is set in `/etc/letsencrypt.ini`, one file for the whole manager: changing it also changes the certificates of your other hosts.
 
 ### TCP passthrough {#yow-proxy-passthrough}
 
@@ -293,7 +276,11 @@ tcp:
 
 ``HostSNI(`*`)`` takes every connection on 443, also without a server name. So that port cannot serve other HTTPS sites: give the scales an IP address of their own if you have some.
 
-**Nginx Proxy Manager.** The manager's own default site listens on 443, so a Stream with incoming port 443 does not start; the error is only in `/data/logs/fallback_error.log`. Add a **Stream** with **Incoming Port** `8443`, **Forward Host** `yow`, port `8443`, TCP, and map port 443 of an IP address of its own to the container's 8443 (`"192.0.2.10:443:8443"`). Keep the Proxy Host, without a certificate, for port 80. For the PROXY protocol, put this line in `/data/nginx/custom/server_stream_tcp.conf` in the manager's data volume and reload Nginx (`nginx -s reload`). It applies to **every** TCP stream of that manager:
+**Nginx Proxy Manager.** The manager's own default site listens on 443, so a Stream with incoming port 443 does not start; the error is only in `/data/logs/fallback_error.log`. Add a **Stream** with **Incoming Port** `8443`, **Forward Host** `yow`, port `8443`, TCP, and map port 443 of an IP address of its own to the container's 8443 (`"192.0.2.10:443:8443"`). Keep the Proxy Host, without a certificate, for port 80. If the manager publishes `443:443` on every address, you must first limit that to its other address, which needs the container to be recreated.
+
+For the PROXY protocol, put the line below in `/data/nginx/custom/server_stream_tcp.conf` in the manager's data volume and reload Nginx (`nginx -s reload`). It applies to **every** TCP stream of that manager, so **do not add it if the manager has other streams**.
+
+To leave the manager's HTTPS and streams as they are, publish the gateway's port 8443 as port 443 of the separate address yourself (`"192.0.2.10:443:8443"` on the `yow` service), without a Stream. The manager must still not listen on that address. This variant was not run.
 
 ```text
 proxy_protocol on;

@@ -238,24 +238,9 @@ tls:
 <p>Without it, a client on a private network address could send <code>X-Real-IP</code> and DexaFix would record that as its address.</p>
 </li>
 </ul>
-<p>For your own certificate, add a <strong>Custom Certificate</strong> with the <strong>Certificate Key</strong>, the <strong>Certificate</strong> and the <strong>Intermediate Certificate</strong>.</p>
-<p><strong>Let's Encrypt in the manager needs a fix.</strong> <strong>Key Type</strong> <code>ECDSA 256</code> produced a <strong>P-384</strong> key, because the image's <code>/etc/letsencrypt.ini</code> sets <code>elliptic-curve = secp384r1</code>. A scale's handshake fails with it. Replace the file before you request the certificate:</p>
-<pre><code class="language-yaml">services:
-  proxy:
-    configs:
-      - source: certbot
-        target: /etc/letsencrypt.ini
-configs:
-  certbot:
-    content: |
-      text = True
-      non-interactive = True
-      webroot-path = /data/letsencrypt-acme-challenge
-      key-type = ecdsa
-      elliptic-curve = secp256r1
-      preferred-chain = ISRG Root X2
-</code></pre>
-<p>This is the file of version 2.17.1 with the curve and the chain changed. It applies to every certificate the manager requests. A certificate that already exists keeps its old curve, so request it again. The test added a <code>server =</code> line to use Pebble.</p>
+<p><strong>The certificate.</strong> Give this host a <strong>Custom Certificate</strong>, which changes nothing for the manager's other hosts. Make an ECDSA P-256 one as under <a href="#yow-certificate">The TLS certificate</a>, and add its key as the <strong>Certificate Key</strong> and the certificate as the <strong>Certificate</strong>. A scale does not verify it, so a self-signed one is enough for scales. Other clients do verify certificates: whether YOW's own bridge, which connects to this name, accepts a self-signed one was not tried.</p>
+<p>If you need a publicly trusted certificate, get an ECDSA P-256 one outside the manager and add it the same way, with its <strong>Intermediate Certificate</strong>. Renewing it is then your job. This was not run with real Let's Encrypt.</p>
+<p><strong>Do not use the manager's Let's Encrypt for this host.</strong> Its <strong>Key Type</strong> <code>ECDSA 256</code> produced a <strong>P-384</strong> key, which a scale's handshake fails with. The curve is set in <code>/etc/letsencrypt.ini</code>, one file for the whole manager: changing it also changes the certificates of your other hosts.</p>
 <h3 id="yow-proxy-passthrough">TCP passthrough</h3>
 <p>The proxy forwards the TCP connection on 443, so DexaFix uses its own <a href="#yow-certificate">YOW certificate</a>, and its replies reach the scale byte for byte. A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.</p>
 <p>Without the PROXY protocol every scale appears with the proxy's address, and they share the per-address limits. So turn on <strong>Accept the PROXY protocol from the trusted proxies</strong> and make the proxy send it.</p>
@@ -291,7 +276,9 @@ tcp:
         version: 2
 </code></pre>
 <p><code>HostSNI(`*`)</code> takes every connection on 443, also without a server name. So that port cannot serve other HTTPS sites: give the scales an IP address of their own if you have some.</p>
-<p><strong>Nginx Proxy Manager.</strong> The manager's own default site listens on 443, so a Stream with incoming port 443 does not start; the error is only in <code>/data/logs/fallback_error.log</code>. Add a <strong>Stream</strong> with <strong>Incoming Port</strong> <code>8443</code>, <strong>Forward Host</strong> <code>yow</code>, port <code>8443</code>, TCP, and map port 443 of an IP address of its own to the container's 8443 (<code>&quot;192.0.2.10:443:8443&quot;</code>). Keep the Proxy Host, without a certificate, for port 80. For the PROXY protocol, put this line in <code>/data/nginx/custom/server_stream_tcp.conf</code> in the manager's data volume and reload Nginx (<code>nginx -s reload</code>). It applies to <strong>every</strong> TCP stream of that manager:</p>
+<p><strong>Nginx Proxy Manager.</strong> The manager's own default site listens on 443, so a Stream with incoming port 443 does not start; the error is only in <code>/data/logs/fallback_error.log</code>. Add a <strong>Stream</strong> with <strong>Incoming Port</strong> <code>8443</code>, <strong>Forward Host</strong> <code>yow</code>, port <code>8443</code>, TCP, and map port 443 of an IP address of its own to the container's 8443 (<code>&quot;192.0.2.10:443:8443&quot;</code>). Keep the Proxy Host, without a certificate, for port 80. If the manager publishes <code>443:443</code> on every address, you must first limit that to its other address, which needs the container to be recreated.</p>
+<p>For the PROXY protocol, put the line below in <code>/data/nginx/custom/server_stream_tcp.conf</code> in the manager's data volume and reload Nginx (<code>nginx -s reload</code>). It applies to <strong>every</strong> TCP stream of that manager, so <strong>do not add it if the manager has other streams</strong>.</p>
+<p>To leave the manager's HTTPS and streams as they are, publish the gateway's port 8443 as port 443 of the separate address yourself (<code>&quot;192.0.2.10:443:8443&quot;</code> on the <code>yow</code> service), without a Stream. The manager must still not listen on that address. This variant was not run.</p>
 <pre><code class="language-text">proxy_protocol on;
 </code></pre>
 <p><strong>nginx</strong> passes TCP with its <code>stream</code> module; see <a href="/docs/admin/reverse-proxy#proxy-protocol">PROXY protocol</a>. That recipe and Caddy's layer 4 plugin were not run with scales.</p>
