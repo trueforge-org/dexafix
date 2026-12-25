@@ -421,7 +421,7 @@ The DexaFix bridge uses `POST /api/v1/bridge/exchange` and the WebSocket `GET /a
 - pass the WebSocket upgrade on `/api/v1/bridge/socket` (nginx needs `proxy_http_version 1.1` and the `Upgrade` and `Connection` headers) and keep the `Authorization` header;
 - not answer with a redirect or ask for a sign-in of its own on those two paths.
 
-Set **Trusted proxies**, so that wrong invitations are counted against the bridge's address and not the proxy's. The bridge was **not tried through a reverse proxy**.
+Set **Trusted proxies**, so that wrong invitations are counted against the bridge's address and not the proxy's. After 10 in 10 minutes further wrong ones are refused; a right invitation or pairing still works from that address. The bridge was **not tried through a reverse proxy**.
 
 ### Bridges of household owners {#yow-owner-bridges}
 

@@ -189,7 +189,7 @@ func (s *Backend) internalPasswordChange(w http.ResponseWriter, r *http.Request,
 	// A changed password signs out everywhere else and revokes API tokens, which would otherwise
 	// keep working for whoever stole the old session. The sessions go first: if that fails the
 	// password stays as it was, and it is never changed while the old sessions could be used.
-	if err := s.sessions.DeleteUserSessions(ctx, u.ID); err != nil {
+	if err := s.endUserAccess(ctx, u.ID); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -199,7 +199,7 @@ func (s *Backend) internalPasswordChange(w http.ResponseWriter, r *http.Request,
 	}
 	// Somebody who signed in with the old password between the first delete and the write has a
 	// session that would outlive the change: end those too, before the new session is made.
-	if err := s.sessions.DeleteUserSessions(ctx, u.ID); err != nil {
+	if err := s.endUserAccess(ctx, u.ID); err != nil {
 		internalError(w, err)
 		return
 	}

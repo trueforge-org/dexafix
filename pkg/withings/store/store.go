@@ -234,6 +234,8 @@ type Registry interface {
 	// bridge of another kind (which leaves it as it was).
 	ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
+	// DeleteUserInvitations removes every invitation of a user.
+	DeleteUserInvitations(ctx context.Context, userID int64) error
 	// CreateBridge adds a bridge; a user has one that is not revoked for each household.
 	CreateBridge(ctx context.Context, b Bridge) error
 	// PairBridge revokes the user's earlier pairing for b's household and adds b, in one transaction: ErrLive while

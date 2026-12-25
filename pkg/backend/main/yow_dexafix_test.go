@@ -244,14 +244,23 @@ func TestACredentialAndAnInvitationWorkOnTheDoorOfTheirKindOnly(t *testing.T) {
 		})
 	}
 
-	// Guesses of one address lock both routes.
+	// Guesses of one address lock the wrong ones out of both routes, and no right one.
+	wrong := upgrade(strings.Repeat("0", 64))
 	for range maxBridgeFailures {
-		send(t, "GET", public+sharedbridge.PathSocket, "", upgrade(strings.Repeat("0", 64)))
+		send(t, "GET", public+sharedbridge.PathSocket, "", wrong)
 	}
-	if code, body := send(t, "GET", public+sharedbridge.PathSocket, "", upgrade(ours)); code != 429 {
+	if code, body := send(t, "GET", public+sharedbridge.PathSocket, "", wrong); code != 429 {
 		t.Fatal(code, body)
 	}
-	if code, body := exchange(public+sharedbridge.PathExchange, own.Token); code != 429 {
+	if code, body := exchange(public+sharedbridge.PathExchange, strings.Repeat("0", 64)); code != 429 {
+		t.Fatal(code, body)
+	}
+	noRun = upgrade(ours)
+	delete(noRun, bridgeproto.HeaderRun) // answered after the credential was accepted
+	if code, body := send(t, "GET", public+sharedbridge.PathSocket, "", noRun); code != 400 {
+		t.Fatal(code, body)
+	}
+	if code, body := exchange(public+sharedbridge.PathExchange, own.Token); code != 200 {
 		t.Fatal(code, body)
 	}
 }

@@ -382,6 +382,11 @@ func (s *SQL) PurgeInvitations(ctx context.Context, now time.Time) (int64, error
 	return n, nil
 }
 
+func (s *SQL) DeleteUserInvitations(ctx context.Context, userID int64) error {
+	_, err := s.db.NewDelete().Model((*invitationRow)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	return err
+}
+
 func (r *bridgeRow) bridge() Bridge {
 	return Bridge{HelperID: r.HelperID, CredentialHash: r.CredentialHash, UserID: r.UserID, HouseholdID: r.HouseholdID, Kind: r.Kind, SessionHash: r.SessionHash,
 		CreatedAt: utc(r.CreatedAt), ExpiresAt: utc(r.ExpiresAt), Revoked: r.Revoked,

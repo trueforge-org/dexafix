@@ -537,6 +537,8 @@ The same form also takes a **pasted** record, for scales set up with YOW's own t
 Where it differs from 7.1 to 7.4:
 
 - **One bridge per person and household**, several at once (section 24.4). Each person who is an owner of a household, or an administrator, pairs their own for each household. A new exchange revokes that user's earlier pairing for that household only, a new invitation ends that user's earlier ones for it, and the relay has one channel per bridge, `yow-bridge:<helper_id>`. The api and the web process serve the routes under `/bridge/`, which the set-up wizard of the household and admin pages uses; all but the invitation name the household in the query (`?household=N`, 0 for none). Admin → Scales lists all pairings and can end them.
+- **A changed or reset password ends the pairings** of that person, of both kinds of bridge and in every household, and their open invitations, as it ends their sessions. So does an administrator setting a password. Removing the second step does not. The request fails, and the password stays, when this cannot be done. An exchange that is under way at that very moment may still finish.
+- **Wrong invitations and credentials** of an address (an IPv6 one by its /64), 10 in 10 minutes, are answered 429 from then on. The invitation or credential is looked at first, so a right one gets in from the same address: others may share it. Each attempt therefore costs a lookup, bounded by the rates in front of these routes; a token or credential has 256 bits and is not guessable at any rate.
 - **Turning YOW off ends the pairings** at the next ping or panel recheck, like any other loss of the right.
 - **The hour after pairing** (question 1 of 24.12) counts only for the session that asked for the invitation; its hash is kept with the invitation and the bridge.
 - **The other owners are told** (24.6, H3) of a pairing, of an accepted `firmware.install` or `device.set_server` (the same one at most once in 10 minutes) and of an enrolment.
@@ -566,7 +568,7 @@ The api process checks which secret was presented on every route. The service se
 | --- | --- | --- | --- | --- |
 | `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body []byte, Close bool, Model string}` | `yow_secret`; the YOW scales setting is on |
 | `GET /internal/v1/yow/bridge/socket` | gateway (WebSocket proxy) | header `X-Dexafix-Yow-Bridge: <bearer>`, run id | upgrade | `yow_secret` plus the bridge credential |
-| `POST /internal/v1/yow/bridge/exchange` | gateway | `{Token, AttemptID, ClientAddr}` | `{Credential, HelperID, ExpiresAt}` | `yow_secret`; failures counted per client address |
+| `POST /internal/v1/yow/bridge/exchange` | gateway | `{Token, AttemptID, ClientAddr}` | `{Credential, HelperID, ExpiresAt}` | `yow_secret`; failures counted per client address (7.5) |
 | `POST /internal/v1/bridge/invitations` | set-up page | `{HouseholdID, Current}` | `{Invitation json}` | owner of that household, or admin; password and second factor |
 | `POST /internal/v1/bridge/commands` | set-up page | `BridgeCommand{Name, Parameters, DeviceID, OperationID, ConnectionGeneration}` | `{ID}` | one's own bridge; section 24.3 |
 | `GET /internal/v1/bridge/ui-socket` | set-up page (WebSocket proxy) | — | upgrade | owner or admin |

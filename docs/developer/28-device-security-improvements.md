@@ -52,13 +52,13 @@ Both bridges follow YOW's contract: the server drives, the bridge does. Ours fol
 
 ## Bridge to server {#security-bridge-link}
 
-What already holds: invitations are single use, last 10 minutes, are stored hashed and need step-up to make; credentials are stored hashed, revocable and tied to one kind of door; a bridge's events pass an allow-list and reach only its own user's pages.
+What already holds: invitations are single use, last 10 minutes, are stored hashed and need step-up to make; credentials are stored hashed, revocable and tied to one kind of door; a changed or reset password ends a person's pairings and invitations; a bridge's events pass an allow-list and reach only its own user's pages.
 
 | ID | Issue, who and what they gain | Severity | Now | Improvement (effort) | Whose |
 | --- | --- | --- | --- | --- | --- |
 | C1 | The invitation is copied by hand. Whoever uses it first is the user's bridge: it receives the commands, with the Wi-Fi password, and can answer them falsely. | medium | partly: short life, co-owners are told | Show the new bridge's system and address and confirm it before the first command (small). | ours |
-| C2 | A credential is a bearer token for 7 days, on the gateway door (YOW) or the public listener (ours). | medium | partly: TLS, revoke, ends on loss of rights | Shorter life, end it after set-up or idleness, or bind it to a key held by the bridge (medium). | ours; YOW's contract sets the form |
-| C3 | The DexaFix bridge's two routes are on the public listener and take no session. Anyone can spend server effort on them. Guessing a 256-bit token is not practical. | low | mostly: rates, failure counts, 4 KB body, socket caps | A setting that turns this door off by itself (small). | ours |
+| C2 | A credential is a bearer token for 7 days, on the gateway door (YOW) or the public listener (ours). | medium | partly: TLS, revoke, ends on loss of rights and on a password change | Shorter life, end it after set-up or idleness, or bind it to a key held by the bridge (medium). | ours; YOW's contract sets the form |
+| C3 | The DexaFix bridge's two routes are on the public listener and take no session. Anyone can spend server effort on them. Guessing a 256-bit token is not practical. | low | mostly: rates, wrong attempts refused after 10 (a right one still gets in), 4 KB body, socket caps | A setting that turns this door off by itself (small). | ours |
 | C4 | A hostile bridge can send false events and a false enrolment record, within what its own user may do. | low | partly: allow-list, limits, record checks | As S8. | ours |
 | C5 | The Wi-Fi password passes browser, web, api and, between instances, a relay table. | low | partly: sealed there, deleted on delivery or after 30 s | Mutual TLS across hosts (small). | ours |
 | C6 | Firmware fetched from a pasted address, or with no published hash, is checked by HTTPS alone. | low to medium | partly: admin only, shown as not verified, never sent by set-up | Let the administrator give the expected SHA-256 (small). | ours |

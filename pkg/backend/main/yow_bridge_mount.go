@@ -224,14 +224,23 @@ func (s *Backend) yowBridgeExchange(w http.ResponseWriter, r *http.Request) {
 // its /64. The audit record keeps the whole address.
 func bridgeFailureKey(addr string) string { return "yowbridge:" + scalebackend.AddrKey(addr) }
 
-// bridgeExchange trades an invitation of a bridge of kind for its credential, for the bridge at addr.
-func (s *Backend) bridgeExchange(w http.ResponseWriter, r *http.Request, kind, addr string, body []byte) {
-	ctx := r.Context()
-	key := bridgeFailureKey(addr)
+// bridgeWrong answers a wrong invitation or credential of the bridge at addr. It is counted, and once
+// the address used up its tries it is refused without being counted. It is asked only after the
+// invitation or credential was looked at, so that wrong ones never keep a valid bridge behind the same
+// address out; how often an address asks is bounded by the rates in front of these routes.
+func (s *Backend) bridgeWrong(w http.ResponseWriter, r *http.Request, addr, msg string) {
+	ctx, key := r.Context(), bridgeFailureKey(addr)
 	if s.limiter.blockedWithin(ctx, key, maxBridgeFailures, bridgeFailureWindow) {
 		bridgeRefuse(w, http.StatusTooManyRequests, bridgeproto.MsgTooManyAttempts)
 		return
 	}
+	s.limiter.Fail(ctx, key)
+	bridgeRefuse(w, http.StatusUnauthorized, msg)
+}
+
+// bridgeExchange trades an invitation of a bridge of kind for its credential, for the bridge at addr.
+func (s *Backend) bridgeExchange(w http.ResponseWriter, r *http.Request, kind, addr string, body []byte) {
+	ctx := r.Context()
 	req, err := bridgeproto.ParseExchangeRequest(body)
 	var out bridgeproto.ExchangeResponse
 	if err == nil {
@@ -241,8 +250,7 @@ func (s *Backend) bridgeExchange(w http.ResponseWriter, r *http.Request, kind, a
 	}
 	switch {
 	case errors.Is(err, bridgebackend.ErrBadInvitation):
-		s.limiter.Fail(ctx, key)
-		bridgeRefuse(w, http.StatusUnauthorized, err.Error())
+		s.bridgeWrong(w, r, addr, err.Error())
 	case errors.Is(err, bridgebackend.ErrBusy):
 		bridgeRefuse(w, http.StatusConflict, err.Error())
 	case err != nil:
@@ -269,11 +277,6 @@ func (s *Backend) yowBridgeSocket(w http.ResponseWriter, r *http.Request) {
 // the door of kind. admitted is called once the socket is about to open.
 func (s *Backend) bridgeSocket(w http.ResponseWriter, r *http.Request, kind, addr, authorization string, admitted func()) {
 	ctx := r.Context()
-	key := bridgeFailureKey(addr)
-	if s.limiter.blockedWithin(ctx, key, maxBridgeFailures, bridgeFailureWindow) {
-		bridgeRefuse(w, http.StatusTooManyRequests, bridgeproto.MsgTooManyAttempts)
-		return
-	}
 	credential, ok := bridgeproto.BearerCredential(authorization)
 	var br yowstore.Bridge
 	err := yowstore.ErrNotFound
@@ -285,8 +288,7 @@ func (s *Backend) bridgeSocket(w http.ResponseWriter, r *http.Request, kind, add
 	}
 	switch {
 	case errors.Is(err, yowstore.ErrNotFound):
-		s.limiter.Fail(ctx, key)
-		bridgeRefuse(w, http.StatusUnauthorized, "unauthorized")
+		s.bridgeWrong(w, r, addr, "unauthorized")
 		return
 	case err != nil:
 		log.Error().Err(err).Msg("bridge socket")

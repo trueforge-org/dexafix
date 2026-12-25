@@ -37,6 +37,7 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_bridge_invitations", "create invitation", func(y *SQL) error { return y.CreateInvitation(ctx, Invitation{TokenHash: "x", ExpiresAt: later}) }},
 		{"yow_bridge_invitations", "consume invitation", func(y *SQL) error { _, err := y.ConsumeInvitation(ctx, "x", "yow", t0); return err }},
 		{"yow_bridge_invitations", "purge invitations", func(y *SQL) error { _, err := y.PurgeInvitations(ctx, t0); return err }},
+		{"yow_bridge_invitations", "delete user invitations", func(y *SQL) error { return y.DeleteUserInvitations(ctx, 1) }},
 		{"yow_bridges", "create bridge", func(y *SQL) error { return y.CreateBridge(ctx, Bridge{HelperID: "z"}) }},
 		{"yow_bridges", "bridge by credential", func(y *SQL) error { _, err := y.BridgeByCredential(ctx, "c", t0); return err }},
 		{"yow_bridges", "list bridges", func(y *SQL) error { _, err := y.ListBridges(ctx); return err }},

@@ -178,7 +178,7 @@
 </tbody>
 </table></div>
 <h2 id="security-bridge-link">Bridge to server</h2>
-<p>What already holds: invitations are single use, last 10 minutes, are stored hashed and need step-up to make; credentials are stored hashed, revocable and tied to one kind of door; a bridge's events pass an allow-list and reach only its own user's pages.</p>
+<p>What already holds: invitations are single use, last 10 minutes, are stored hashed and need step-up to make; credentials are stored hashed, revocable and tied to one kind of door; a changed or reset password ends a person's pairings and invitations; a bridge's events pass an allow-list and reach only its own user's pages.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -203,7 +203,7 @@
 <td>C2</td>
 <td>A credential is a bearer token for 7 days, on the gateway door (YOW) or the public listener (ours).</td>
 <td>medium</td>
-<td>partly: TLS, revoke, ends on loss of rights</td>
+<td>partly: TLS, revoke, ends on loss of rights and on a password change</td>
 <td>Shorter life, end it after set-up or idleness, or bind it to a key held by the bridge (medium).</td>
 <td>ours; YOW's contract sets the form</td>
 </tr>
@@ -211,7 +211,7 @@
 <td>C3</td>
 <td>The DexaFix bridge's two routes are on the public listener and take no session. Anyone can spend server effort on them. Guessing a 256-bit token is not practical.</td>
 <td>low</td>
-<td>mostly: rates, failure counts, 4 KB body, socket caps</td>
+<td>mostly: rates, wrong attempts refused after 10 (a right one still gets in), 4 KB body, socket caps</td>
 <td>A setting that turns this door off by itself (small).</td>
 <td>ours</td>
 </tr>

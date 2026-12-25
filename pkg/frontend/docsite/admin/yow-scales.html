@@ -458,7 +458,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <li>pass the WebSocket upgrade on <code>/api/v1/bridge/socket</code> (nginx needs <code>proxy_http_version 1.1</code> and the <code>Upgrade</code> and <code>Connection</code> headers) and keep the <code>Authorization</code> header;</li>
 <li>not answer with a redirect or ask for a sign-in of its own on those two paths.</li>
 </ul>
-<p>Set <strong>Trusted proxies</strong>, so that wrong invitations are counted against the bridge's address and not the proxy's. The bridge was <strong>not tried through a reverse proxy</strong>.</p>
+<p>Set <strong>Trusted proxies</strong>, so that wrong invitations are counted against the bridge's address and not the proxy's. After 10 in 10 minutes further wrong ones are refused; a right invitation or pairing still works from that address. The bridge was <strong>not tried through a reverse proxy</strong>.</p>
 <h3 id="yow-owner-bridges">Bridges of household owners</h3>
 <p>The server lets every owner of a household pair a bridge of their own for that household, and several can be paired at the same time. A person who owns several households keeps one for each, all connected at once. Each person sees only their own bridges.</p>
 <p>One running copy of a bridge pairs once. For a second household, start a second copy with its own <code>--state-dir</code>. That has not been tried with either bridge.</p>

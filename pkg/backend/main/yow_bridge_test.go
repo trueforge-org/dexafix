@@ -670,6 +670,11 @@ func TestInvitationsAreUsedOnceExpireAndAreRefusedPolitely(t *testing.T) {
 	if code != 429 {
 		t.Fatalf("after many failures: %d", code)
 	}
+	// A right credential is still looked at (the bad run id is answered after it), a wrong one is not.
+	if _, err := second.Dial(ctx); !errors.As(err, &status) || status.Code != 400 {
+		t.Fatalf("a right credential after many failures: %v", err)
+	}
+	second.Credential = strings.Repeat("0", 64)
 	if _, err := second.Dial(ctx); !errors.As(err, &status) || status.Code != 429 {
 		t.Fatalf("the socket too: %v", err)
 	}

@@ -335,7 +335,7 @@ func (s *Backend) internalReset(w http.ResponseWriter, r *http.Request) {
 	}
 	// The reset signs the user out everywhere. The sessions table is emptied by CompletePasswordReset
 	// itself; in Valkey it is done here first, and the reset fails if it cannot be.
-	if err := s.sessions.DeleteUserSessions(ctx, u.ID); err != nil {
+	if err := s.endUserAccess(ctx, u.ID); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -347,7 +347,7 @@ func (s *Backend) internalReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A sign-in with the old password between the delete above and the reset must not survive.
-	if err := s.sessions.DeleteUserSessions(ctx, u.ID); err != nil {
+	if err := s.endUserAccess(ctx, u.ID); err != nil {
 		internalError(w, err)
 		return
 	}
