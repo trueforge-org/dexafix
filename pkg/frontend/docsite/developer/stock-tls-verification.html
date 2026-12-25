@@ -1,0 +1,273 @@
+<h1 id="stock-firmware-tls-verification-on-https-scales">Stock firmware TLS verification on HTTPS scales</h1>
+<p>Status: <strong>analysis only, no hardware tested.</strong> This page records what the <em>stock</em>
+Withings firmware does when it makes an HTTPS connection, model by model, so we
+can judge whether DexaFix could re-enable server-certificate verification with
+its <strong>own CA</strong>. Today <a href="https://github.com/yourownweigh/YourOwnWeigh">YourOwnWeigh</a>
+(YOW) patches that verification <em>off</em> for the owner's server (see
+<a href="/docs/developer/device-security-improvements">device security improvements</a>, finding S1):
+HTTPS to a self-hosted server is encrypted but not authenticated, so anyone who
+can redirect a scale's traffic can impersonate the server.</p>
+<h2 id="why-this-page-exists">Why this page exists</h2>
+<p>YOW's per-model <code>firmware/&lt;model&gt;/README.md</code> files describe the stock TLS path
+and name the code addresses they patch. This page <strong>verifies those claims
+against the real stock binaries</strong> and <strong>fills the gaps</strong> YOW left open — chiefly
+what the stock verifier actually checks (hostname? validity? which algorithm?)
+and how big a certificate the stock record buffers can hold. That tells us the
+exact constraints on a DexaFix CA and server certificate.</p>
+<h2 id="method">Method</h2>
+<p>For each model we downloaded the public stock image from the Withings CDN at the
+URL and SHA-256 pinned in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>pkg/yow/profile/firmware.go</code></a>, verified size
+and hash, and disassembled the Thumb-2 code windows around the addresses YOW
+cites, using <code>capstone</code>. Compiled-in certificates were parsed with
+<code>openssl x509</code>. We did <strong>not</strong> execute any firmware, and this page reproduces no
+firmware bytes — it describes behaviour and cites addresses only. The reverse
+engineering here is for interoperability and a defensive security improvement on
+scales the operator runs.</p>
+<h2 id="the-shared-picture">The shared picture</h2>
+<p>All five HTTPS models (WBS13, WBS05, WBS05S, WBS06, WBS04) follow the same
+pattern, now confirmed against each binary:</p>
+<ul>
+<li>The stock TLS stack offers <strong>Ed25519 only</strong> in its ClientHello and verifies the
+server against a <strong>single compiled-in, self-issued Ed25519 model CA</strong> — not a
+public root store.</li>
+<li>The trust anchor is one fixed DER certificate (about 230 bytes), self-signed,
+<code>CA:TRUE</code>, with a ~100-year validity window and a <code>CN</code> that is the model name,
+not a DNS name.</li>
+<li>No hostname or SAN comparison was found on any verify path (strongly suggesting
+identity is bound by the private model CA, not by name), though the verifier's
+inner date/depth checks were not fully traced on any model.</li>
+<li>The record buffers are small — an 800-byte encrypted-record cap and a
+~512–534-byte reader — sized for the vendor's tiny Ed25519 certificate.</li>
+</ul>
+<p>YOW's patch, only when an owner server is configured, disables the verifier and
+the factory client identity, widens the ClientHello to the common RSA/ECDSA/
+Ed25519 schemes, and raises the record limits so a public-CA chain fits.</p>
+<p>So re-enabling verification against a DexaFix CA means, per model: <strong>keep the
+stock verifier installed</strong> (do not apply YOW's bypass), <strong>replace the embedded
+model-CA bytes</strong> with our own <strong>Ed25519</strong> CA, and have the DexaFix TLS server
+present an <strong>Ed25519</strong> leaf signed by it. A publicly trusted (RSA/ECDSA)
+certificate cannot work without further patching: the stock verifier has only an
+Ed25519 code path. A single small Ed25519 leaf fits the stock record cap; adding
+any chain certificate overflows it and needs the record-limit bump too. Every
+model needs its own patch, its own CA location, and <strong>its own test on a real
+scale</strong> — a wrong image can stop a scale syncing or brick it, and WBS04 has no
+recovery path. WS-30 and WS-50 are HTTP-only and out of scope.</p>
+<p>The per-model detail follows. Addresses are runtime Thumb virtual addresses; each
+section gives its application base. For every model, all of YOW's pinned stock
+patch-site bytes were read back from the real binary and matched.</p>
+<h2 id="wbs13-body-smart-stock-1311">WBS13 Body Smart (stock 1311)</h2>
+<p>Application base <code>0x08008000</code>, file offset <code>VA - 0x08008000 + 0x58</code>.</p>
+<p><strong>Stock verification path.</strong> HTTPS setup is at <code>0x0805E670</code>. It writes the TLS
+callback table into the connection object, calls the verifier installer
+<code>0x08028640</code>, then the client-identity initializer via the trampoline
+<code>0x08070F1A</code> (<code>b.w 0x08028654</code>). The installer stores the function pointer
+<code>0x080285FC</code> into connection slot <code>+0x24</code> — the <code>verify_certificate</code> hook, the
+exact slot YOW's <code>tls_http_read.c</code> zeroes. The verifier (<code>0x080285FC</code> →
+<code>0x08028534</code>) parses the compiled-in model CA with the X.509 parser <code>0x804C2E0</code>,
+parses the server chain, then runs the chain/signature verifier <code>0x804BC40</code>;
+failure returns error <code>0x2a</code>. There is no hostname or SAN comparison in that
+routine. The CertificateVerify callback <code>0x080284DC</code> accepts only a 64-byte
+signature (<code>cmp r2, #0x40</code>) and calls the Ed25519 verifier <code>0x8070BA8</code>.</p>
+<p><strong>The model CA.</strong> Compiled in at <code>0x080A9BF7</code>, 230-byte DER: version 3, serial
+16, issuer == subject <code>CN=WBS13</code>, Ed25519 key and signature, <code>CA:TRUE</code> (critical)
+with no other extensions, valid 2022-11-03 .. 2122-11-02. The scale also loads a
+factory client identity (DBLIB items <code>0x12B</code>/<code>0x12C</code>, an Ed25519 cert plus key)
+for client auth to the vendor host.</p>
+<p><strong>ClientHello and algorithm.</strong> The signature-scheme writer at <code>0x0804CD82</code> emits
+a single 2-byte entry, Ed25519 (<code>0x0807</code>); the CertificateVerify algorithm check
+at <code>0x0804E776</code> is <code>cmp #0x807</code>. Stock is Ed25519-only end to end.</p>
+<p><strong>Record limits.</strong> max_fragment_length is forced to 1 (512-byte fragments,
+<code>0x0804E374</code>); the record buffers are 800 bytes (<code>0x0804E98E</code>, <code>0x0804EA0A</code>); the
+whole-record reader limit is 534 bytes including the 5-byte header
+(<code>0x0805EB24</code>). YOW bumps these to 4096.</p>
+<p><strong>What YOW disables.</strong> Only with an owner target, <code>yow_tls_client_init</code> zeroes
+connection slots <code>+0x24</code> (verify), <code>+0x10</code>/<code>+0x14</code> (client-cert iovec and count)
+and <code>+0x20</code> (sign). Owner HTTPS is then encrypted but unauthenticated and sends
+no client certificate. Without an owner target the stock verifier and client
+identity stay active.</p>
+<p><strong>Installing our own CA.</strong> Keep <code>verify_certificate</code> (<code>0x080285FC</code>) installed and
+replace the model-CA bytes at <code>0x080A9BF7</code>. The CA must be Ed25519, self-issued,
+<code>CA:TRUE</code>; a short-CN Ed25519 CA lands near 230 bytes and fits the slot (a larger
+cert needs relocation). The server must present an Ed25519 leaf signed by this CA
+and sign CertificateVerify with Ed25519. A single small leaf (the CA is the
+built-in anchor) fits the ~512/534-byte record limit; an extra chain cert or any
+RSA/ECDSA cert overflows it and needs the record-limit bump at <code>0x0804E98E</code>,
+<code>0x0804EA0A</code> and <code>0x0805EB24</code>. Open unknowns: whether the chain verifier
+<code>0x804BC40</code> enforces notBefore/notAfter, the chain-depth limit, and which read
+path bounds the TLS 1.3 Certificate record.</p>
+<h2 id="wbs05-body-stock-1651">WBS05 Body+ (stock 1651)</h2>
+<p>Application base <code>0x4000</code>, file offset <code>VA - 0x4000 + 0x84</code>.</p>
+<p><strong>Stock verification path.</strong> At <code>0x4c568</code> the handshake loads a verify-callback
+pointer (<code>[[r5]+0x24]</code>) and, if non-null, calls it with the chain pointers at
+<code>[r5+0x158]</code>/<code>[r5+0x15c]</code>; a non-zero return goes to the handshake error path
+<code>0x4c0ce</code>. The surrounding block enforces Ed25519: <code>0x4c716</code> compares a scheme
+field to <code>0x807</code>, <code>0x4c732</code> invokes the verify pointer, <code>0x4c75c</code> turns a
+non-zero verify result into error 7. YOW's patch branches over the callback,
+<code>nop</code>s the scheme check, and forces &quot;verified OK&quot;.</p>
+<p><strong>The model CA.</strong> Embedded at VA <code>0x7e285</code> (file <code>0x7a309</code>), 230-byte DER:
+self-signed <code>CN=WBS05</code>, serial 5, Ed25519 key and signature, <code>CA:TRUE</code>
+(critical), valid 2020-03-24 .. 2120-03-23. (A separate ~155-byte Ed25519
+structure near file <code>0x71942</code> is not a parseable certificate — device key or
+CSR-style material, not a trust anchor.)</p>
+<p><strong>ClientHello and algorithm.</strong> The scheme-list writer at <code>0x4b12e</code> writes a
+single scheme <code>0x0807</code> (Ed25519) via the byte-append helper <code>0x6235c</code>. Stock
+advertises Ed25519 only. Stock also requires the server to accept
+max_fragment_length (<code>0x4c1d8</code>: the acceptance byte must equal 1).</p>
+<p><strong>Record limits.</strong> The record-length validator caps at 800 bytes (<code>0x320</code>) for
+one content type or 512 otherwise (<code>0x4cd4a</code>, <code>0x4cdee</code>), rejecting over-length
+records with TLS error <code>0x16</code>. The receive hook <code>0x2ee0c</code> reads 512 bytes via the
+stock reader <code>0x4e26c</code> into the HTTP parser <code>0x7910</code>. YOW raises both caps to
+4096. (YOW also reports a stock reader overflow — more bytes copied than the
+caller's capacity — reproduced by emulation; not re-derived here since we do not
+execute the firmware.)</p>
+<p><strong>What YOW disables.</strong> The TLS patches turn the verifier, the Ed25519 scheme
+check, the MFL requirement and the client identity off for owner HTTPS, leaving
+it encrypted but unauthenticated.</p>
+<p><strong>Installing our own CA.</strong> Do not apply YOW's TLS patches. Replace the CA at file
+<code>0x7a309</code> (VA <code>0x7e285</code>) with our own self-signed Ed25519 <code>CA:TRUE</code> root; keep the
+DER small (230 bytes) or the surrounding length field and the app/container CRCs
+must be recomputed. The server certificate must be Ed25519 and its TLS
+Certificate message must fit the 800-byte record cap (a single short leaf fits;
+a two-cert chain risks exceeding 800). The server must support RFC 6066
+max_fragment_length and echo it, with fragments inside 512 bytes. Open unknowns:
+hostname/SAN matching (the CA has no SAN, suggesting none), notBefore/notAfter
+enforcement, and chain depth.</p>
+<h2 id="wbs05s-body-stock-171">WBS05S Body+ (stock 171)</h2>
+<p>Application base <code>0x08004000</code>, file offset <code>VA - 0x08004000 + 0x68</code>. Of all the
+models this is the clearest case: server verification hangs off two adjacent
+install calls, so re-enabling it with our own CA is nearly a one-line change.</p>
+<p><strong>Stock verification path.</strong> At set-up the firmware installs two things in a row:
+<code>0x0804b714</code> (<code>bl 0x0801ec60</code>) installs the chain <strong>verifier</strong>, whose callback
+<code>0x0801ec1c</code> loads a trust-anchor descriptor at <code>0x08062f78</code> — a <code>{pointer, length}</code> pair <code>{0x08078f91, 232}</code> — and tail-calls the chain checker <code>0x0801eb54</code>;
+<code>0x0804b71e</code> (<code>bl 0x08054a98</code>) installs the scale's factory client identity. The
+per-device client certificate is not in the firmware; only the anchor is.</p>
+<p><strong>The model CA.</strong> At VA <code>0x08078f91</code>, 232-byte DER: self-signed <code>CN=WBS05s</code>,
+serial 13, Ed25519 key and signature, <code>CA:TRUE</code> (critical), valid 2021-12-06 ..
+2121-12-05.</p>
+<p><strong>ClientHello and algorithm.</strong> The ClientHello writer <code>0x0803bb02</code> emits a single
+scheme, Ed25519 (<code>0x0807</code>); the CertificateVerify handler <code>0x0803d4f8</code> accepts
+only <code>0x0807</code>. Stock demands max_fragment_length be accepted (<code>0x0803d0f4</code>).</p>
+<p><strong>Record limits.</strong> The encrypted-record limit is 800 bytes (<code>0x320</code>) in two
+places (<code>0x0803d70e</code>, <code>0x0803d78a</code>); the HTTP reader limit is 534 bytes
+(<code>0x0804bb88</code>, read call <code>0x08024136</code>). YOW reports a live Let's Encrypt chain's
+Certificate message is ~4,347 bytes — far over these limits and even over an
+interim 4096 — so it raises the record limit to 8192 and the reader to 4101 with
+a 4,352-byte staging buffer.</p>
+<p><strong>What YOW disables.</strong> For owner HTTPS only, YOW's shim at <code>0x0804b71e</code> skips the
+factory client identity <strong>and</strong> zeroes the verifier slot the preceding
+<code>0x0804b714</code> call set. It also (always) widens the ClientHello to 13 schemes,
+accepts a declined fragment, bumps the limits, and NOPs a stock server-triggered
+Wi-Fi firmware download/flash (<code>0x0802d658</code> → <code>0x0802cfc4</code>).</p>
+<p><strong>Installing our own CA.</strong> Because the anchor is a single <code>{ptr,len}</code> descriptor
+(<code>0x08062f78</code>) to one 232-byte cert, keep the <code>0x0804b714</code>/<code>0x0804b71e</code> calls as
+stock (no disable shim) and swap the embedded anchor for our own self-signed
+Ed25519 <code>CA:TRUE</code> cert, updating the descriptor's length word. Our CA and server
+leaf should be Ed25519. The record limits very likely need YOW's 8192/4101 bump
+once a leaf + intermediate are sent (the buffer grows by doubling, so this is a
+policy limit, not a fixed allocation); a single-cert setup might fit stock limits
+but is untested. Open unknowns: hostname/SAN matching (none located; the CN is a
+model name), the chain-depth policy in <code>0x0801eb54</code>, and whether real replies stay
+under the limits.</p>
+<h2 id="wbs06-body-and-wbs04-body-cardio-stock-1181--2231">WBS06 Body and WBS04 Body Cardio (stock 1181 / 2231)</h2>
+<p>These two scales run the same compiler build, so their TLS code is identical and
+YOW's patches differ only in address. Application base <code>0x4000</code>, file offset
+<code>VA - 0x4000 + 0x84</code> for both. The stock path uses mbedTLS
+(<code>mbedtls_x509_crt_verify_with_profile</code>, called at WBS06 <code>0x26B7C</code> → <code>0x463FC</code>,
+WBS04 <code>0x2BA0C</code> → <code>0x50D58</code>).</p>
+<p><strong>Stock verification path.</strong> The ClientHello writer advertises one scheme,
+Ed25519 <code>0x0807</code> (WBS06 <code>0x474BE</code>, WBS04 <code>0x51E1A</code>). The Certificate handler
+invokes an X.509 parse/chain callback (WBS06 <code>0x488F8</code> <code>cbz r0</code> guarding
+<code>blx r4</code>, WBS04 <code>0x53254</code>) that verifies the server chain against one embedded
+Ed25519 model CA. The CertificateVerify scheme must equal <code>0x0807</code> (WBS06
+<code>0x48AA6</code>, WBS04 <code>0x53402</code>), the leaf's Ed25519 key verifies the signature (WBS06
+<code>0x48AD6</code>, WBS04 <code>0x5341E</code>), and a non-zero result aborts.</p>
+<p><strong>The model CA.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>WBS06</th>
+<th>WBS04</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Location (file)</td>
+<td><code>0x74D40</code>, 230 bytes</td>
+<td><code>0x8757B</code>, 230 bytes</td>
+</tr>
+<tr>
+<td>Pointer / length</td>
+<td>ptr VA <code>0x78CBC</code>, len 230</td>
+<td>ptr VA <code>0x8B4F7</code>, len 230</td>
+</tr>
+<tr>
+<td>Subject = Issuer</td>
+<td><code>CN=WBS06</code> (self-signed)</td>
+<td><code>CN=WBS04</code> (self-signed)</td>
+</tr>
+<tr>
+<td>Serial</td>
+<td>7</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Key / signature</td>
+<td>Ed25519 / Ed25519</td>
+<td>Ed25519 / Ed25519</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td>2019-10-24 → 2119-10-23</td>
+<td>2020-03-24 → 2120-03-23</td>
+</tr>
+<tr>
+<td>CA:TRUE</td>
+<td>yes (critical)</td>
+<td>yes (critical)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each image references its CA through a <code>(pointer VA, length)</code> pair, so the anchor
+is one fixed 230-byte blob, not a multi-cert store.</p>
+<p><strong>Record limits.</strong> The encrypted-record cap is 800 bytes (<code>0x320</code>; WBS06
+<code>0x490DA</code>/<code>0x4917E</code>, WBS04 <code>0x53A36</code>/<code>0x53ADA</code>), the other arm 512; the HTTP
+receive loop reads in 512-byte chunks (WBS06 <code>0x2C724</code>, WBS04 <code>0x317D0</code>);
+max_fragment_length must be accepted (WBS06 <code>0x48568</code>, WBS04 <code>0x52EC4</code>). An
+Ed25519 leaf plus the 230-byte anchor fits one ≤800-byte record; an RSA/ECDSA
+chain does not, which is why YOW also raises the limit to 4096 and stages reads in
+a 6144-byte buffer.</p>
+<p><strong>WBS04 == WBS06.</strong> The TLS dispatcher, CertificateVerify and fragment code are
+the same compiler output; every stock byte at the patched opcodes is identical
+across the two models, as is each YOW replacement. The only differences inside
+these windows are PC-relative <code>BL</code> displacements to model-specific helper
+addresses; relative conditional branches are byte-identical. This confirms YOW's
+&quot;byte-identical dispatcher, addresses differ&quot; claim.</p>
+<p><strong>What YOW disables.</strong> The release patch skips the X.509 chain callback
+unconditionally (<code>cbz</code> → <code>b.n</code>), replaces the single-Ed25519 ClientHello with a
+table of RSA/ECDSA schemes, NOPs the CertificateVerify scheme check, skips the
+Ed25519 verify call, and forces the result to success — so the scale
+authenticates nothing.</p>
+<p><strong>Installing our own CA.</strong> Overwrite the 230-byte DER at WBS06 <code>0x74D40</code> / WBS04
+<code>0x8757B</code> with our own self-signed Ed25519 <code>CA:TRUE</code> cert (short CN, ~230 bytes to
+match the stock length so the pointer/length pair is untouched) and recompute
+every CRC (app, header, descriptor, section and whole-image, as in YOW's
+<code>recalculate_crcs</code>); keep the callback and <code>verify_with_profile</code> call stock. The
+reverse-proxy leaf and its signature must be Ed25519, issued directly by our model
+CA with no intermediate, and the Certificate message must stay within the 800-byte
+record cap. Open unknowns: hostname/SAN checking (not determined; identity is
+bound through the private CA, not a name) and the exact chain-depth and expiry
+flags in the mbedTLS verify profile. <strong>Flashing risk:</strong> WBS04 has no UART
+recovery; its dual-slot &quot;lowest version wins&quot; scheme is the only safety net, so
+test on a WBS06 (recoverable) first.</p>
+<h2 id="what-this-does-not-establish">What this does not establish</h2>
+<p>This is static analysis of the stock images, cross-checked against YOW's
+published patches; no scale or Bluetooth hardware was involved. On every model the
+verifier's inner certificate checks (validity dates, chain depth, any hostname
+logic) were not fully traced, and the record-overflow behaviour YOW reports rests
+on YOW's emulation. Nothing here has been flashed or tested on a real scale, and
+the firmware changes above are described, not built. The next step with no
+hardware is to prototype the per-model CA swap and CRC recompute in a patcher and
+diff it against a known-good YOW image; a real scale is required before any of
+this is called working.</p>

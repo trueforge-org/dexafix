@@ -3888,6 +3888,52 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "stock-tls-verification",
+          "title": "Stock firmware TLS verification on HTTPS scales",
+          "toc": [
+            {
+              "id": "why-this-page-exists",
+              "title": "Why this page exists",
+              "level": 2
+            },
+            {
+              "id": "method",
+              "title": "Method",
+              "level": 2
+            },
+            {
+              "id": "the-shared-picture",
+              "title": "The shared picture",
+              "level": 2
+            },
+            {
+              "id": "wbs13-body-smart-stock-1311",
+              "title": "WBS13 Body Smart (stock 1311)",
+              "level": 2
+            },
+            {
+              "id": "wbs05-body-stock-1651",
+              "title": "WBS05 Body+ (stock 1651)",
+              "level": 2
+            },
+            {
+              "id": "wbs05s-body-stock-171",
+              "title": "WBS05S Body+ (stock 171)",
+              "level": 2
+            },
+            {
+              "id": "wbs06-body-and-wbs04-body-cardio-stock-1181--2231",
+              "title": "WBS06 Body and WBS04 Body Cardio (stock 1181 / 2231)",
+              "level": 2
+            },
+            {
+              "id": "what-this-does-not-establish",
+              "title": "What this does not establish",
+              "level": 2
+            }
+          ]
         }
       ]
     }
