@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	gioui.org v0.10.3
 	github.com/coder/websocket v1.8.17
-	github.com/go-ole/go-ole v1.2.6
+	github.com/go-ole/go-ole v1.3.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/saltosystems/winrt-go v0.0.0-20261016124014-b298124d7472
 	github.com/trueforge-org/dexafix v0.0.0
