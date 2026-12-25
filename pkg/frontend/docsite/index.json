@@ -404,6 +404,11 @@
               "level": 2
             },
             {
+              "id": "yow-owner-bridge-program",
+              "title": "The DexaFix bridge",
+              "level": 3
+            },
+            {
               "id": "yow-import",
               "title": "Import your YourOwnWeigh history",
               "level": 2
@@ -1009,6 +1014,16 @@
               "id": "yow-setup",
               "title": "Setting up a scale with the bridge",
               "level": 2
+            },
+            {
+              "id": "yow-bridge-addresses",
+              "title": "The two addresses",
+              "level": 3
+            },
+            {
+              "id": "yow-bridge-program",
+              "title": "The DexaFix bridge",
+              "level": 3
             },
             {
               "id": "yow-owner-bridges",
@@ -2158,6 +2173,11 @@
               "id": "2413-deleting-weigh-ins-and-guest-and-child-profiles",
               "title": "24.13 Deleting weigh-ins, and guest and child profiles",
               "level": 3
+            },
+            {
+              "id": "25-dexafixs-own-bridge-program",
+              "title": "25. DexaFix's own bridge program",
+              "level": 2
             }
           ]
         },
@@ -2266,6 +2286,11 @@
               "level": 3
             },
             {
+              "id": "yow-dexafix-door",
+              "title": "The DexaFix bridge's door",
+              "level": 3
+            },
+            {
               "id": "envelopes",
               "title": "Envelopes",
               "level": 3
@@ -2319,6 +2344,11 @@
             {
               "id": "yow-gateway-internals",
               "title": "The gateway and its secret",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-program-internals",
+              "title": "DexaFix's bridge program",
               "level": 2
             },
             {
@@ -3564,6 +3594,11 @@
           "title": "Plan: a DexaFix bridge, our own desktop program",
           "toc": [
             {
+              "id": "bridge-plan-state",
+              "title": "State",
+              "level": 2
+            },
+            {
               "id": "context",
               "title": "Context",
               "level": 2
@@ -3774,6 +3809,7 @@
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",
+    "bridge-plan-state": "developer/dexafix-bridge-plan",
     "calibration": "user/estimates",
     "calibration-idea-body-paced-bias": "developer/calibration-ideas",
     "calibration-idea-body-paced-bias-tried": "developer/calibration-ideas",
@@ -3881,7 +3917,15 @@
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
     "yow-bind": "admin/yow-scales",
+    "yow-bridge-addresses": "admin/yow-scales",
     "yow-bridge-api": "developer/yow-protocol",
+    "yow-bridge-program": "admin/yow-scales",
+    "yow-bridge-program-download": "admin/yow-scales",
+    "yow-bridge-program-firmware": "admin/yow-scales",
+    "yow-bridge-program-first-launch": "admin/yow-scales",
+    "yow-bridge-program-internals": "developer/yow-internals",
+    "yow-bridge-program-proxy": "admin/yow-scales",
+    "yow-bridge-program-use": "admin/yow-scales",
     "yow-bridge-rights": "developer/yow-internals",
     "yow-browser-routes": "developer/yow-protocol",
     "yow-capture": "admin/yow-scales",
@@ -3891,6 +3935,7 @@
     "yow-claim": "user/yow-scales",
     "yow-commands": "developer/yow-protocol",
     "yow-ctp": "developer/yow-protocol",
+    "yow-dexafix-door": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
     "yow-firmware-go-port": "developer/yow-firmware-patching",
@@ -3921,6 +3966,7 @@
     "yow-mapping": "developer/yow-protocol",
     "yow-models": "admin/yow-scales",
     "yow-move": "user/yow-scales",
+    "yow-owner-bridge-program": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
     "yow-patch-internals": "developer/yow-internals",

@@ -1,7 +1,28 @@
 # Plan: a DexaFix bridge, our own desktop program
 
-Status: **approved on 2026-12-24, being built**. It adds to the [YOW design](12-yow-design.md) and the
+Status: **phases 1 to 5 built** (approved on 2026-12-24); 6 and 7 not started. See [state](#bridge-plan-state). It adds to the [YOW design](12-yow-design.md) and the
 [bridge alternatives](16-bridge-alternatives-plan.md).
+
+## State {#bridge-plan-state}
+
+What follows the next heading is the plan as approved. What is built is described in
+[design section 25](12-yow-design.md) and [the internals](14-yow-internals.md#yow-bridge-program-internals).
+
+| Phase | State |
+| --- | --- |
+| 1 to 3: simulator, core, server | built; compared with YOW's bridge on simulated scales by `tools/yowcheck` |
+| 4: `bridge/` module, window and Bluetooth LE for Linux, Windows, macOS | built |
+| 5: release and CI jobs, documentation | written; the release has not run with the bridge jobs |
+| 6: Bluetooth Classic | not built |
+| 7: browser bridge | not built |
+
+**Not tried:**
+
+- any real scale or Bluetooth adapter, so no flashing on any system;
+- the windows on Windows and macOS (never looked at);
+- the macOS packaging (never run);
+- the first launch of the unsigned program on any system;
+- pairing through a reverse proxy.
 
 ## Context
 

@@ -3,7 +3,8 @@
 Status: investigated on 2026-12-22. The [server-side Go patcher](#server-side-go-patcher) is built.
 Decided on 2026-12-24: **both** a Go bridge program (Option B) and the browser bridge (Option C3) are
 made, the program first, because it is the better place to build the shared core. See the
-[plan](26-dexafix-bridge-plan.md). It adds to the
+[plan](26-dexafix-bridge-plan.md). The Go program is built for Bluetooth LE, not tried on hardware; the
+browser bridge is not. It adds to the
 [YOW design](12-yow-design.md), sections 7 and 24.
 
 YOW means [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh), read at commit `d5dcefd`.

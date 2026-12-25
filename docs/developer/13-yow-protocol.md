@@ -1,14 +1,14 @@
 # YOW protocol reference {#yow-protocol}
 
-This page is the contract of what a scale on [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware and YOW's bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the [design](12-yow-design.md). How the parts fit together is in [YOW internals](14-yow-internals.md).
+This page is the contract of what a scale on [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware and a bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the [design](12-yow-design.md). How the parts fit together is in [YOW internals](14-yow-internals.md).
 
-**Not tried on real hardware.** No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and `tools/yowcheck` runs YOW's own scale check and its bridge in `--simulate` mode. Where this page says what a scale does with a value, that is YOW's code, not something seen here.
+**Not tried on real hardware.** No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and `tools/yowcheck` runs YOW's own scale check, its bridge in `--simulate` mode, and both bridges on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.
 
 The YOW sources are pinned to the commit in `pkg/yow/upstream/UPSTREAM.md`.
 
 ## Where the routes are {#yow-routes}
 
-The **YOW listeners** (`--yow-listen`, plain HTTP, and `--yow-tls-listen`, HTTPS) serve the scale routes and the two bridge routes, and nothing else.
+The **YOW listeners** (`--yow-listen`, plain HTTP, and `--yow-tls-listen`, HTTPS) serve the scale routes and the two routes of YOW's bridge, and nothing else. The [DexaFix bridge](#yow-dexafix-door) uses two routes on the public listener instead.
 
 | Method and path | Who calls | Authentication |
 | --- | --- | --- |
@@ -270,7 +270,7 @@ Some models need what the scale had at Withings. A worker reads it once: see [YO
 
 ## Bridge API {#yow-bridge-api}
 
-The bridge is YOW's program on a computer with Bluetooth. It connects out to the **public origin** of the YOW listeners.
+A bridge is a program on a computer with Bluetooth: YOW's, or DexaFix's own (`dexafix-bridge`). Both speak this contract. YOW's connects out to the **public origin** of the YOW listeners; DexaFix's has [a door of its own](#yow-dexafix-door).
 
 ### Pairing
 
@@ -334,6 +334,29 @@ A WebSocket with the headers `Authorization: Bearer <credential>` and `X-YOW-Bri
 | 4000 | no ping for 45 seconds, or replaced by a reconnect of the same run |
 
 One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person.
+
+### The DexaFix bridge's door {#yow-dexafix-door}
+
+| Route | As |
+| --- | --- |
+| `POST /api/v1/bridge/exchange` | `POST /api/bridge/exchange` above |
+| `GET /api/v1/bridge/socket` | `GET /api/bridge/socket` above |
+
+They are on the api's public listener (also through `serve web --api-upstream`, and in `dexafix serve`). The bodies, headers, statuses, limits and close codes are the same. Differences:
+
+- The invitation is `{"version":1,"type":"dexafix","server":"<base URL>","token":…,"expiresAt":…}`. `server` is the **Base URL**, `https` or `http` on a loopback address. `type` is how the program knows which routes to use; YOW's invitation has none.
+- The invitation and the credential work on this door only, and YOW's on YOW's only.
+- The socket is outside the request budget and timeouts; only a WebSocket upgrade is. Each address has a request rate limit (429, `Retry-After`).
+- `firmware.generate` is never sent to the bridge. The server answers it: `accepted`, `progress` with the stage (`Waiting for the server to download the stock firmware`, `Waiting for the server to patch the firmware`, `Sending the stored image to the bridge`), then the `result`. It sends the image with `artifact.begin`, `chunk` and `finish`. It waits at most 5 minutes for the image.
+
+| Error code | Meaning | Retryable |
+| --- | --- | --- |
+| `FIRMWARE_STORE_OFF` | the firmware store is off | no |
+| `FIRMWARE_UNAVAILABLE` | no pinned image for the model | no |
+| `FIRMWARE_NOT_READY` | the stock or patched image is not there | yes |
+| `FIRMWARE_SEND_FAILED` | the image did not reach the bridge | yes |
+| `BRIDGE_DISCONNECTED` | the bridge went away meanwhile | yes |
+| `CANCELLED` | the person cancelled | yes |
 
 ### Envelopes
 
@@ -414,7 +437,7 @@ The user must be an administrator or an owner of a household. The household is n
 
 | Method and path | Body | Reply |
 | --- | --- | --- |
-| `POST /bridge/invitations` | `{"household_id":1,"current":"<password>"}` | the invitation |
+| `POST /bridge/invitations` | `{"household_id":1,"current":"<password>","kind":"dexafix"}` (`kind`: `yow`, the default, or `dexafix`) | the invitation |
 | `POST /bridge/commands?household=1` | the envelope without `protocol` and `version`, with `current` for risky commands | 202 `{"accepted":true,"id":…,"operationId":…}` |
 | `GET /bridge/status?household=1` | | `{connected, helperId?, householdId?, run?, lastPing?, expiresAt?, enabled, origin?, paired?}` |
 | `POST /bridge/revoke?household=1` | none | `{"revoked":true}` |

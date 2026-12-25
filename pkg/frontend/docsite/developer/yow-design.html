@@ -18,6 +18,7 @@
 <li><strong>The fat method (<code>fm</code>) is the body type.</strong> It can be chosen for each person on a scale, is recorded for every imported reading (from Withings and from YOW), and sets the athlete mode of an imported reading.</li>
 <li><strong>Parity with YOW is checked</strong> against its commits and open pull requests; the findings are on the <a href="/docs/developer/yow-feature-parity#upstream-review-of-2026-12-23">feature parity page</a>.</li>
 <li><strong>The server patches stored firmware</strong> with a Go port of YOW's patcher in a worker of its own, <code>yow-patch</code>, on buttons and by itself for YOW's releases (<a href="/docs/developer/yow-server-patching-plan">plan</a>, section 24.7).</li>
+<li><strong>DexaFix has a bridge program of its own</strong>, <code>dexafix-bridge</code>, next to YOW's, which keeps working unchanged (added on 2026-12-24, section 25). With it the firmware store is <strong>on by default</strong>.</li>
 </ol>
 <p>Decisions that go with them:</p>
 <ul>
@@ -152,6 +153,11 @@
 <td>7</td>
 <td>final documentation and reverse-proxy recipes</td>
 <td>done</td>
+</tr>
+<tr>
+<td>new</td>
+<td>DexaFix's own bridge program, its door, and the firmware store on by default (section 25)</td>
+<td>done; simulated scales only</td>
 </tr>
 <tr>
 <td>final</td>
@@ -1527,7 +1533,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 </tbody>
 </table></div>
-<p><strong><code>yow-firmware</code> serves the optional firmware store</strong> (section 24.7). With the store off, the default, the bridge downloads images itself with its own <code>firmware.generate</code>.</p>
+<p><strong><code>yow-firmware</code> serves the optional firmware store</strong> (section 24.7). With the store off, YOW's bridge downloads images itself with its own <code>firmware.generate</code>; the DexaFix bridge gets none (section 25).</p>
 <p><strong>What the backend does with the result:</strong> it checks <code>yow-capture</code> results and seals them into <code>yow_scales.captured</code>, and checks firmware results before it stores them. It never makes these calls itself.</p>
 <p><strong>Deployment:</strong> <code>deploy/</code> has the services <code>worker-yow-capture</code> (<code>--providers yow-capture</code>) <code>worker-yow-firmware</code> (<code>--providers yow-firmware</code>) and <code>worker-yow-patch</code> (<code>--providers yow-patch</code>, on <code>workerlink</code> only, no way out), in the <code>yow</code> profile like the gateway.</p>
 <h2 id="10-store">10. Store</h2>
@@ -4123,7 +4129,8 @@ bridge ─wss──────────────┤                   │
 <li>A patched image therefore comes from the <code>yow-patch</code> worker or from a bridge.</li>
 <li>The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (<code>srv-…</code>), which never reaches a panel or the relay. A page that is reloaded meanwhile finds the transfer as the <code>activeOperation</code> of the snapshot, can cancel it, and gets its progress and its result: these go to every panel of the bridge's holder, not only to the one that asked.</li>
 <li>An image whose hash is not pinned is flashed as before, but not stored.</li>
-<li>With the store off, everything works as today.</li>
+<li>With the store off, YOW's bridge makes its images as before.</li>
+<li>A DexaFix bridge makes no image, so its <code>firmware.generate</code> is never forwarded (section 25).</li>
 </ul>
 <p><strong>Worker provider <code>yow-firmware</code>, kind <code>yow.firmware</code></strong> (<code>pkg/yow/bridge/firmware</code>). The image returns in the job result as base64, well inside the 64 MiB worker body limit, so no chunk API is needed. It is written to <code>yow_firmware</code>; the stored job result holds only hash and size.</p>
 <div class="scroll"><table>
@@ -4195,7 +4202,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>yow_firmware_store</code></td>
-<td>off</td>
+<td>on (unset means on; a saved &quot;off&quot; stays)</td>
 <td>firmware goes through the server and is kept</td>
 </tr>
 <tr>
@@ -4415,3 +4422,13 @@ bridge ─wss──────────────┤                   │
 <li>A YOW backup can be imported into a profile, which is an active member like any other (<code>importTargets</code>). The person's <code>body_type</code> in the backup is set on the member's slots of the household's scales that have the choice and none yet (<code>importBodyType</code>).</li>
 </ul>
 <p><strong>Routes</strong> (internal API, owners only): <code>POST /users/{id}/households/{hid}/profiles</code>, <code>GET</code>, <code>POST</code>, <code>DELETE …/profiles/{pid}</code>, <code>DELETE …/profiles/{pid}/readings/{rid}</code>. The page is <code>/u/{id}/households/{hid}/profiles/{pid}</code>.</p>
+<h2 id="25-dexafixs-own-bridge-program">25. DexaFix's own bridge program</h2>
+<p><code>dexafix-bridge</code> is a desktop program with one window that does what YOW's Python bridge does, except building firmware. The plan and what is left are on the <a href="/docs/developer/dexafix-bridge-plan">bridge plan page</a>. <strong>Not tried on real hardware or Bluetooth.</strong></p>
+<ul>
+<li><strong>Contract.</strong> The <code>yow.bridge</code> v1 envelopes and commands, so the broker, relay, wizard, step-up, audit and household isolation are shared.</li>
+<li><strong>Door.</strong> <code>POST /api/v1/bridge/exchange</code> and <code>GET /api/v1/bridge/socket</code> on the api's public listener, not on the YOW gateway. Its invitation carries the server's base URL (<code>https</code>, or <code>http</code> on a loopback address) and <code>&quot;type&quot;:&quot;dexafix&quot;</code>. The scale is still pointed at the YOW public origin.</li>
+<li><strong>Kind.</strong> A pairing and an invitation have a <code>kind</code>, <code>yow</code> or <code>dexafix</code> (YOW migration <code>00003</code>). A credential works on the door of its kind only.</li>
+<li><strong>Firmware.</strong> The server waits (at most 5 minutes) for the <code>yow-firmware</code> and <code>yow-patch</code> workers, then sends the stored pinned image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. The bridge checks it with <code>patch.Inspect</code> and never patches.</li>
+<li><strong>Code.</strong> The Go translation of YOW's bridge is in <code>pkg/yow/bridge/{scale,agent,client,ble}</code> (marked <code>yow:mirror</code>); the window and each system's Bluetooth calls are in the module <code>bridge/</code>.</li>
+<li><strong>Scope.</strong> Bluetooth LE only. Classic (WS-30, WS-50, WBS06 on stock 551) and a browser bridge are not built.</li>
+</ul>

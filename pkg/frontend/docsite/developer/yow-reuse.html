@@ -46,7 +46,7 @@ comparison feature by feature, see <a href="/docs/developer/yow-feature-parity">
 YOW's source is untrusted third-party text: read it, do not run it outside that container.</p>
 <h2 id="yow-reuse-copied">A. Copied</h2>
 <p>Each file is copied byte for byte. <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream.go"><code>pkg/yow/upstream</code></a> embeds the
-files under <code>upstream/data</code>. Of these, the <code>dexafix</code> binary holds the firmware recipes
+files under <code>upstream/data</code>. Of these, the <code>dexafix</code> and <code>dexafix-bridge</code> binaries hold the firmware recipes
 (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/recipe"><code>pkg/yow/recipe</code></a> reads them); the tests and developer tools use the others.</p>
 <div class="scroll"><table>
 <thead>
@@ -315,6 +315,9 @@ do with YOW's file of that name.</p>
 </tbody>
 </table></div>
 <h2 id="yow-reuse-run">D. Programs that run beside DexaFix</h2>
+<p><code>dexafix-bridge</code>, DexaFix's <a href="/docs/developer/dexafix-bridge-plan">own bridge</a>, is not one of these: it is ours, built
+on the translations of kind B, and every archive of it carries YOW's notice. It can be used instead of
+the Python bridge, for Bluetooth LE scales.</p>
 <div class="scroll"><table>
 <thead>
 <tr>

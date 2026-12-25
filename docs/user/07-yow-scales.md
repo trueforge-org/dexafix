@@ -104,16 +104,21 @@ At most 50 readings at a time and 200 a day. Both people are told. A reading tha
 
 ## Set up a scale {#yow-owner-setup}
 
-An owner can set up a scale for their household: **Add a scale** on the household's page. The page drives YOW's **bridge**, a small program that runs on a computer with Bluetooth near the scale. [Install it as YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge). Your administrator must have turned YOW scales on.
+An owner can set up a scale for their household: **Add a scale** on the household's page. The page drives a **bridge**, a small program that runs on a computer with Bluetooth near the scale. Choose one of two:
 
-**Not tried against a real scale or YOW's bridge yet.** Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+- the **DexaFix bridge**, a program with one window ([download and use](#yow-owner-bridge-program));
+- the **YOW bridge**, from the YourOwnWeigh project: [install it as YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge).
+
+Your administrator must have turned YOW scales on. For the DexaFix bridge, the server also needs a public `https` address.
+
+**Not tried against a real scale or Bluetooth hardware yet, with either bridge.** Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
 
 The steps, in the order of the page:
 
-1. **Pair the bridge.** Enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried with YOW's bridge). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once.
+1. **Pair the bridge.** Choose the **Bridge program**, enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried with either bridge). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once.
 2. **Find and connect** the scale. Put it in setup mode, choose its kind, **Scan**, then **Connect**.
 3. **Check the scale.** The page shows its model, address and firmware.
-4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH`, enter your password and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done.
+4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH`, enter your password and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done. With the DexaFix bridge the server always sends it: it may first have to download and patch it, which the page shows. If it says the image is not there yet, try again later or ask your administrator.
 5. **Server.** The address is the public address of your DexaFix server; you cannot change it. This needs your password.
 6. **Wi-Fi.** A 2.4 GHz WPA2 network. Its password goes through the server to the bridge and is not kept.
 7. **Clock.** Give the time zone.
@@ -123,6 +128,20 @@ The steps, in the order of the page:
 The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, you cannot set them up: ask your administrator. An administrator is also the one to install an image of their own or one DexaFix does not know.
 
 With two-step verification on, the page asks for a code when a step needs one. Enter it, then do the step again. The other owners of the household are told when you pair a bridge, install firmware or set the server.
+
+### The DexaFix bridge {#yow-owner-bridge-program}
+
+Download the file for your computer from the [releases](https://github.com/trueforge-org/dexafix/releases) (Linux, Windows or macOS). The program is not signed, so Windows and macOS warn at the first start:
+
+- **Linux:** extract the archive and run `dexafix-bridge`.
+- **Windows:** extract the zip and start `dexafix-bridge.exe`. At "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **macOS:** unzip and open **DexaFix Bridge**. When it is blocked, open **System Settings**, **Privacy & Security**, and choose **Open Anyway**. Allow it to use Bluetooth.
+
+Paste the invitation into the window and choose **Connect**. Keep the window open during the set-up. It does not close during a firmware update.
+
+It works with Bluetooth LE scales, so not with a WS-30 or WS-50, nor for flashing a Body (WBS06) on stock firmware 551. Use the YOW bridge for those.
+
+**Not tried:** real scales and Bluetooth, these first-start steps, and how the window looks on Windows and macOS. The [administrator's guide](../admin/12-yow-scales.md#yow-bridge-program) has more.
 
 ## Import your YourOwnWeigh history {#yow-import}
 

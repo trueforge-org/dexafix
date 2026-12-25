@@ -24,7 +24,7 @@ YOW's source is untrusted third-party text: read it, do not run it outside that 
 ## A. Copied {#yow-reuse-copied}
 
 Each file is copied byte for byte. [`pkg/yow/upstream`](../../pkg/yow/upstream/upstream.go) embeds the
-files under `upstream/data`. Of these, the `dexafix` binary holds the firmware recipes
+files under `upstream/data`. Of these, the `dexafix` and `dexafix-bridge` binaries hold the firmware recipes
 ([`pkg/yow/recipe`](../../pkg/yow/recipe) reads them); the tests and developer tools use the others.
 
 | YOW file | Copy | Used for |
@@ -111,6 +111,10 @@ do with YOW's file of that name.
 | [`server/ts/tests`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/tests), [`bridge/tests`](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/tests) | inputs and cases for our own Go tests |
 
 ## D. Programs that run beside DexaFix {#yow-reuse-run}
+
+`dexafix-bridge`, DexaFix's [own bridge](26-dexafix-bridge-plan.md), is not one of these: it is ours, built
+on the translations of kind B, and every archive of it carries YOW's notice. It can be used instead of
+the Python bridge, for Bluetooth LE scales.
 
 | Program | Who runs it |
 | --- | --- |

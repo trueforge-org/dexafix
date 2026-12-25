@@ -1,6 +1,47 @@
 <h1 id="plan-a-dexafix-bridge-our-own-desktop-program">Plan: a DexaFix bridge, our own desktop program</h1>
-<p>Status: <strong>approved on 2026-12-24, being built</strong>. It adds to the <a href="/docs/developer/yow-design">YOW design</a> and the
+<p>Status: <strong>phases 1 to 5 built</strong> (approved on 2026-12-24); 6 and 7 not started. See <a href="#bridge-plan-state">state</a>. It adds to the <a href="/docs/developer/yow-design">YOW design</a> and the
 <a href="/docs/developer/bridge-alternatives-plan">bridge alternatives</a>.</p>
+<h2 id="bridge-plan-state">State</h2>
+<p>What follows the next heading is the plan as approved. What is built is described in
+<a href="/docs/developer/yow-design">design section 25</a> and <a href="/docs/developer/yow-internals#yow-bridge-program-internals">the internals</a>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 to 3: simulator, core, server</td>
+<td>built; compared with YOW's bridge on simulated scales by <code>tools/yowcheck</code></td>
+</tr>
+<tr>
+<td>4: <code>bridge/</code> module, window and Bluetooth LE for Linux, Windows, macOS</td>
+<td>built</td>
+</tr>
+<tr>
+<td>5: release and CI jobs, documentation</td>
+<td>written; the release has not run with the bridge jobs</td>
+</tr>
+<tr>
+<td>6: Bluetooth Classic</td>
+<td>not built</td>
+</tr>
+<tr>
+<td>7: browser bridge</td>
+<td>not built</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Not tried:</strong></p>
+<ul>
+<li>any real scale or Bluetooth adapter, so no flashing on any system;</li>
+<li>the windows on Windows and macOS (never looked at);</li>
+<li>the macOS packaging (never run);</li>
+<li>the first launch of the unsigned program on any system;</li>
+<li>pairing through a reverse proxy.</li>
+</ul>
 <h2 id="context">Context</h2>
 <p>Setting up a YOW scale today needs YOW's Python bridge: install Python, use a terminal. We add
 <code>dexafix-bridge</code>, a double-clickable program with a small status window, released next to the server

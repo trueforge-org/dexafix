@@ -20,6 +20,8 @@
   service container and `DEXAFIX_TEST_POSTGRES_DSN`, so the Postgres migrations are exercised.
   Coverage goes to Codecov with the flags `unit` and `postgres`.
 - **govulncheck**: known vulnerabilities in dependencies and the standard library. The version is pinned in `GOVULNCHECK_VERSION` at the top of the workflow and must be kept current: an old release analyses newer Go code with an old copy of `golang.org/x/tools` and can crash at random (exit status 2, `panic: unexpected expr`) instead of reporting. A real finding exits with status 3.
+- **Bridge**: vet, build, test, tidy and `govulncheck` of the module `bridge/` (the desktop
+  [bridge program](26-dexafix-bridge-plan.md)) on Linux, Windows and macOS.
 - **Build**: cross-compile for linux/amd64, linux/arm64, darwin/arm64, windows/amd64, plus
   `goreleaser check` and a snapshot release.
 
@@ -36,7 +38,16 @@ the in-app docs in the binary are regenerated from `docs/`, and publishes:
 - a GitHub release with `tar.gz` (zip on Windows) archives for linux/darwin/windows on amd64/arm64,
   `checksums.txt`, a keyless cosign signature of it (`checksums.txt.sigstore.json`), SBOMs, and a
   changelog grouped by conventional-commit prefix;
+- the five archives of `dexafix-bridge` (Linux amd64 and arm64 `tar.gz`, Windows amd64 and arm64
+  zip, a macOS universal `.app` in a zip);
 - build provenance attestations for the release artifacts.
+
+GoReleaser cannot build the bridge (it needs cgo and each system's libraries), so a matrix job named
+`bridge` runs `bridge/packaging/package.sh` first. The release job downloads the archives into
+`bridge-dist/`, where `.goreleaser.yaml` attaches and checksums them, and fails unless there are five.
+Every archive carries `LICENSE`, `THIRD_PARTY_NOTICES` and the licences of the linked libraries
+(`bridge/packaging/licenses.sh`). The programs are not signed (macOS: ad-hoc). The release has not
+yet run with these jobs.
 
 Run the Release workflow manually (workflow_dispatch) for a dry run that builds a snapshot only.
 
