@@ -25,3 +25,6 @@ dexafix-userdata.json
 
 # the bridge archives release.yaml hands to GoReleaser (and what bridge/packaging makes by hand)
 /bridge-dist/
+
+# downloaded stock firmware images (data only, never committed)
+/firmware-files/

@@ -215,7 +215,7 @@ The importer accepts the first two (a person's body type goes to their slots) an
 | [80](https://github.com/TomAnthony/YourOwnWeigh/pull/80) | Apple Health metrics | Nothing, unless we add the sync. Changes the backup (receipts per metric) |
 | [70](https://github.com/TomAnthony/YourOwnWeigh/pull/70) | WS-50 body composition on the server | Not taken: to be closed for PR 92 |
 | [31](https://github.com/TomAnthony/YourOwnWeigh/pull/31) (draft) | WS-30 backup Wi-Fi: firmware and new bridge commands | New commands in the copied contract and the setup wizard. Unlikely to merge soon |
-| [30](https://github.com/TomAnthony/YourOwnWeigh/pull/30) | WS-30 over Bluetooth Classic on Windows | Nothing on the server |
+| [30](https://github.com/TomAnthony/YourOwnWeigh/pull/30) | WS-30 over Bluetooth Classic on Windows | Our DexaFix bridge has its own Windows Classic backend (our design, not read from this PR, not tried on hardware); the server is unchanged |
 
 ### Looked at, nothing to do
 

@@ -130,10 +130,10 @@ func flag(v any) bool   { x, _ := v.(bool); return x }
 
 func pathOf(v any) ObjectPath { p, _ := v.(ObjectPath); return p }
 
-// adapter is the first powered adapter.
+// Adapter is the first powered adapter.
 //
 // yow:mirror bridge/src/yow_bridge/transports/bluez.py#BlueZ.adapter
-func adapter(objects Objects) (ObjectPath, error) {
+func Adapter(objects Objects) (ObjectPath, error) {
 	for _, path := range slices.Sorted(maps.Keys(objects)) {
 		if flag(objects[path][ifAdapter]["Powered"]) {
 			return path, nil
@@ -190,7 +190,7 @@ func (b *BlueZ) Scan(ctx context.Context, found func(scale.Candidate)) error {
 	if err != nil {
 		return scanError(ctx, err)
 	}
-	radio, err := adapter(objects)
+	radio, err := Adapter(objects)
 	if err != nil {
 		return err
 	}

@@ -2,8 +2,8 @@
 // Each message is one type byte, the length as a big-endian uint32 and the payload. To scan, the
 // client sends 'S' and the server answers one 'H' and closes. To connect, the client sends 'C' and
 // the server answers 'H', after which the connection is the BLE link: 'W' from the client is one ATT
-// write and 'N' from the server one notification. Closing the connection disconnects. The 'H' payload
-// is the JSON of Hello.
+// write and 'N' from the server one notification. For a Classic scale the two carry pieces of the
+// serial stream instead. Closing the connection disconnects. The 'H' payload is the JSON of Hello.
 package tcpscale
 
 import (

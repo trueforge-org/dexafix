@@ -9,8 +9,9 @@
 // variable YOWSIM_INVITATION) and answers the server's commands until it is interrupted; then it
 // prints what was done to the simulated scale.
 //
-// wpp is the other side: a Bluetooth LE scale that speaks its byte protocol over TCP (package
-// wppsim), for a bridge program without Bluetooth. It prints the address it listens on and serves
+// wpp is the other side: a Bluetooth LE or Classic scale that speaks its byte protocol over TCP
+// (package wppsim), for a bridge program without Bluetooth. WBS03 and WBS02 (WS-30, WS-50) are
+// Classic, and --classic makes a WBS06 the Body on firmware 551. It prints the address it listens on and serves
 // until it is interrupted; then it prints what the scale holds. --record writes what it received,
 // and the fault flags make it fail on purpose. Its secret is a fixed simulated one unless one is given.
 //
@@ -216,7 +217,11 @@ func wpp(args []string, stdout, stderr io.Writer) int {
 		secretFile  = fs.String("secret-file", "", "file with the scale secret, 16 hex digits (else YOWSIM_SECRET, else a simulated one)")
 		firmware    = fs.Int("firmware", 0, "running firmware version (default: the model's stock one)")
 		target      = fs.Int("target", 0, "version after an update (default: YOW's for the model)")
-		mtu         = fs.Int("mtu", 0, "ATT MTU of the link (default 247)")
+		mtu         = fs.Int("mtu", 0, "ATT MTU of a Bluetooth LE link (default 247)")
+		classic     = fs.Bool("classic", false, "a WBS06 on stock firmware 551, over Bluetooth Classic (WBS03 and WBS02 are Classic anyway)")
+		maxWrite    = fs.Int("max-write", 0, "fault: the largest write of a Classic link (default 516)")
+		noEcho      = fs.Bool("no-reset-echo", false, "fault: a Classic scale does not echo the reset")
+		dropProbe   = fs.Bool("drop-first-probe", false, "fault: a Classic scale leaves the first identity probe of each link unanswered")
 		record      = fs.String("record", "", "file for what the scale receives and does, one JSON object per line")
 		errorCmd    = fs.Uint("error", 0, "fault: answer this command with an error frame")
 		wrongReply  = fs.Uint("wrong-reply", 0, "fault: answer this command with another command number")
@@ -235,9 +240,10 @@ func wpp(args []string, stdout, stderr io.Writer) int {
 	if *errorCmd > 0xFFFF || *wrongReply > 0xFFFF {
 		return fail(2, errors.New("a command number has 16 bits"))
 	}
-	o := wppsim.Options{Model: *model, MAC: *mac, Firmware: *firmware, Target: *target, MTU: *mtu,
+	o := wppsim.Options{Model: *model, MAC: *mac, Firmware: *firmware, Target: *target, MTU: *mtu, Classic: *classic, MaxWrite: *maxWrite,
 		Faults: wppsim.Faults{ErrorCommand: uint16(*errorCmd), WrongReplyCommand: uint16(*wrongReply),
-			DisconnectAfter: *disconnect, DropAck: *dropAck, Unsupported: *unsupported, Fragment: *fragment}}
+			DisconnectAfter: *disconnect, DropAck: *dropAck, Unsupported: *unsupported, Fragment: *fragment,
+			NoResetEcho: *noEcho, DropProbe: *dropProbe}}
 	var err error
 	if *secretFile != "" || os.Getenv("YOWSIM_SECRET") != "" {
 		if o.Secret, err = readSecret(*secretFile); err != nil {

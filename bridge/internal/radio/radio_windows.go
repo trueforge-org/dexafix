@@ -16,7 +16,7 @@ import (
 )
 
 // Names are what the bridge tells the server about the Bluetooth of this system.
-func Names() []string { return []string{"WinRT GATT"} }
+func Names() []string { return []string{"WinRT GATT", "Winsock RFCOMM"} }
 
 const windows = true
 

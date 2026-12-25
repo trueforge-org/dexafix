@@ -5,7 +5,7 @@ package radio
 import "context"
 
 // Names are what the bridge tells the server about the Bluetooth of this system.
-func Names() []string { return []string{"CoreBluetooth"} }
+func Names() []string { return []string{"CoreBluetooth", "IOBluetooth"} }
 
 const windows = false
 

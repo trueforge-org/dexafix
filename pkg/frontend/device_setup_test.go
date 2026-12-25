@@ -28,7 +28,8 @@ func TestTheScaleSetupPageIsFilledFromTheYowSettings(t *testing.T) {
 	}
 	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "http://yow.example.com:8090")))
 	page = fs.get("/admin/scales/setup")
-	for _, want := range []string{`data-enabled="true"`, `id="server-host" value="yow.example.com"`, `value="http" selected`, `href="/admin/scales/setup" class="active"`} {
+	for _, want := range []string{`data-enabled="true"`, `id="server-host" value="yow.example.com"`, `value="http" selected`, `href="/admin/scales/setup" class="active"`,
+		`<option value="WBS03">Body on firmware 551 (Bluetooth Classic)</option>`} {
 		if !strings.Contains(page.body, want) {
 			t.Errorf("the page lacks %q", want)
 		}

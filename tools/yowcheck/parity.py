@@ -99,12 +99,14 @@ def received(entries, names):
             continue
         if event == "write":
             data = bytearray.fromhex(entry["hex"])
-            # A frame is 01, command, length, then type, length and value.
-            command = int.from_bytes(data[1:3], "big")
-            if command == 0x170 and len(data) > 11 and data[10] in (2, 3, 4):
-                data[11] = 0  # the id of a server write is random
-            if command == 0x501 and len(data) >= 13:
-                data[9:13] = bytes(4)  # the time now
+            # A frame is 01, command, length, then type, length and value. Over Classic it is in a
+            # data packet of the serial stream: 01 01 and a length of two bytes.
+            at = 4 if entry.get("serial") and data[:2] == b"\x01\x01" else 0
+            command = int.from_bytes(data[at + 1:at + 3], "big")
+            if command == 0x170 and len(data) > at + 11 and data[at + 10] in (2, 3, 4):
+                data[at + 11] = 0  # the id of a server write is random (LE only: Classic has 0 and 1)
+            if command == 0x501 and len(data) >= at + 13:
+                data[at + 9:at + 13] = bytes(4)  # the time now
             out.append("write " + scrub(data.hex(), {k.encode().hex(): v.encode().hex() for k, v in names.items()}))
             continue
         fields = dict(entry)

@@ -63,6 +63,7 @@ The detailed design of households and the firmware store is [section 24](#24-hou
 | new | server-side patching: recipes, `pkg/yow/patch`, the `yow-patch` worker (goal 15) | done |
 | 7 | final documentation and reverse-proxy recipes | done |
 | new | DexaFix's own bridge program, its door, and the firmware store on by default (section 25) | done; simulated scales only |
+| new | Bluetooth Classic in the DexaFix bridge: WS-30, WS-50 and a Body on 551 ([plan](29-bridge-classic-plan.md)) | done; simulator and `tools/yowcheck` only, no radio tested |
 | final | one test run of everything: all test modes, 100 % coverage, the YOW tools, Compose, code and security review | done |
 
 No real scale or Bluetooth hardware has been tested. Firmware image bytes currently pass through the message relay between the browser and the bridge, which differs from finding S7 in section 17.
@@ -1382,7 +1383,7 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 
 **Rule:** any change that makes us deviate from YOW's observable behaviour is listed in this section, with a setting to turn it off when it could keep a scale from working.
 
-**DexaFix's own bridge** is compared with YOW's by `tools/yowcheck` ([how](14-yow-internals.md#yow-check)). The one intended difference is the firmware: ours builds none. The server sends it the image it holds (24.7), so during `firmware.generate` the panel is told of the server's work instead of the bridge's stages, and the image has the server's file name. On the simulated scale the two bridges send the same bytes. This says nothing about real hardware.
+**DexaFix's own bridge** is compared with YOW's by `tools/yowcheck` ([how](14-yow-internals.md#yow-check)). The one intended difference is the firmware: ours builds none. The server sends it the image it holds (24.7), so during `firmware.generate` the panel is told of the server's work instead of the bridge's stages, and the image has the server's file name. On the simulated scale the two bridges send the same bytes. This says nothing about real hardware. Both bridges are walked over Bluetooth LE and, since the Classic phase, over Bluetooth Classic too (WS-30, WS-50 and a Body on 551); that comparison still covers the protocol only, never the radios, which no automated test can reach.
 
 ## 23. Simulators in our own tests
 
@@ -1745,4 +1746,4 @@ A profile's username is `~` and its id, which no account can have, so it takes n
 - **Kind.** A pairing and an invitation have a `kind`, `yow` or `dexafix` (YOW migration `00003`). A credential works on the door of its kind only.
 - **Firmware.** The server waits (at most 5 minutes) for the `yow-firmware` and `yow-patch` workers, then sends the stored pinned image with `artifact.begin`, `chunk` and `finish`. The bridge checks it with `patch.Inspect` and never patches.
 - **Code.** The Go translation of YOW's bridge is in `pkg/yow/bridge/{scale,agent,client,ble}` (marked `yow:mirror`); the window and each system's Bluetooth calls are in the module `bridge/`.
-- **Scope.** Bluetooth LE only. Classic (WS-30, WS-50, WBS06 on stock 551) and a browser bridge are not built.
+- **Scope.** Bluetooth LE and Bluetooth Classic (WS-30, WS-50, and a Body/WBS06 on stock 551). The Classic radio backends for Linux, Windows and macOS are written but **not tried on real hardware or Bluetooth**; the simulator and `tools/yowcheck` prove the Classic protocol, not the radios ([Classic plan](29-bridge-classic-plan.md)). A browser bridge is not built.

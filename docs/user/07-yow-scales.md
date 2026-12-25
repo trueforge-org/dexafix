@@ -139,7 +139,7 @@ Download the file for your computer from the [releases](https://github.com/truef
 
 Paste the invitation into the window and choose **Connect**. Keep the window open during the set-up. It does not close during a firmware update.
 
-It works with Bluetooth LE scales, so not with a WS-30 or WS-50, nor for flashing a Body (WBS06) on stock firmware 551. Use the YOW bridge for those.
+It works with Bluetooth LE scales and, on Linux, Windows and macOS, with Bluetooth Classic scales (a WS-30, a WS-50, or a Body/WBS06 on stock firmware 551). The Classic support has not been tried on real hardware yet, so if it cannot reach one of those, use the YOW bridge for it.
 
 **Not tried:** real scales and Bluetooth, these first-start steps, and how the window looks on Windows and macOS. The [administrator's guide](../admin/12-yow-scales.md#yow-bridge-program) has more.
 

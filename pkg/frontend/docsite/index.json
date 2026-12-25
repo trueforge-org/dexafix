@@ -3781,6 +3781,159 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "bridge-classic-plan",
+          "title": "Plan: Bluetooth Classic in the DexaFix bridge",
+          "toc": [
+            {
+              "id": "how-classic-differs-from-le",
+              "title": "How Classic differs from LE",
+              "level": 2
+            },
+            {
+              "id": "what-our-code-already-has",
+              "title": "What our code already has",
+              "level": 2
+            },
+            {
+              "id": "shared-design",
+              "title": "Shared design",
+              "level": 2
+            },
+            {
+              "id": "linux",
+              "title": "Linux",
+              "level": 2
+            },
+            {
+              "id": "windows",
+              "title": "Windows",
+              "level": 2
+            },
+            {
+              "id": "macos",
+              "title": "macOS",
+              "level": 2
+            },
+            {
+              "id": "simulator-and-parity",
+              "title": "Simulator and parity",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "browser-flashing",
+          "title": "Can a web page flash the scales?",
+          "toc": [
+            {
+              "id": "answer",
+              "title": "Answer",
+              "level": 2
+            },
+            {
+              "id": "what-the-transfer-needs",
+              "title": "What the transfer needs",
+              "level": 2
+            },
+            {
+              "id": "write-size",
+              "title": "Write size",
+              "level": 3
+            },
+            {
+              "id": "pairing",
+              "title": "Pairing",
+              "level": 3
+            },
+            {
+              "id": "per-model",
+              "title": "Per model",
+              "level": 2
+            },
+            {
+              "id": "per-platform",
+              "title": "Per platform",
+              "level": 2
+            },
+            {
+              "id": "how-it-would-be-built",
+              "title": "How it would be built",
+              "level": 2
+            },
+            {
+              "id": "bricking-what-a-page-can-and-cannot-do",
+              "title": "Bricking: what a page can and cannot do",
+              "level": 2
+            },
+            {
+              "id": "the-first-experiment",
+              "title": "The first experiment",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "stock-tls-verification",
+          "title": "Stock firmware TLS verification on HTTPS scales",
+          "toc": [
+            {
+              "id": "why-this-page-exists",
+              "title": "Why this page exists",
+              "level": 2
+            },
+            {
+              "id": "method",
+              "title": "Method",
+              "level": 2
+            },
+            {
+              "id": "the-shared-picture",
+              "title": "The shared picture",
+              "level": 2
+            },
+            {
+              "id": "wbs13-body-smart-stock-1311",
+              "title": "WBS13 Body Smart (stock 1311)",
+              "level": 2
+            },
+            {
+              "id": "wbs05-body-stock-1651",
+              "title": "WBS05 Body+ (stock 1651)",
+              "level": 2
+            },
+            {
+              "id": "wbs05s-body-stock-171",
+              "title": "WBS05S Body+ (stock 171)",
+              "level": 2
+            },
+            {
+              "id": "wbs06-body-and-wbs04-body-cardio-stock-1181--2231",
+              "title": "WBS06 Body and WBS04 Body Cardio (stock 1181 / 2231)",
+              "level": 2
+            },
+            {
+              "id": "what-this-does-not-establish",
+              "title": "What this does not establish",
+              "level": 2
+            }
+          ]
         }
       ]
     }

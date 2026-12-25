@@ -6,8 +6,9 @@ against the gateway and then pairs YOW's Python bridge (--simulate) and walks th
 it, as static/device-setup.js does. It then turns the firmware store on and flashes with two more
 bridges: the server reads the image one of them made, and sends it to the other. Before that it
 walks the wizard with a bridge that is not simulated (tcp_bridge.py), against a simulated scale of
-every Bluetooth LE model that speaks the Bluetooth byte protocol (yowsim wpp), and checks what the
-scale received.
+every Bluetooth LE and Classic model that speaks the Bluetooth byte protocol (yowsim wpp), and checks
+what the scale received. A Body on stock firmware 551 is only updated over Classic, so its walk ends
+after the update.
 
 The walks against the simulated scales are made twice against the same server, with YOW's bridge and
 with DexaFix's own (tools/yowbridge), for every model, once as they should go and once for every fault
@@ -53,8 +54,14 @@ ZONE = "Europe/Berlin"
 # one stands in for it (check_scale_api.py).
 WBS06_MAC, WBS06_SECRET = "24E42F123456", "0123456789abcde6"
 WS30_MAC, WS30_SECRET = "001122334466", "0123456789abcdef"
-# The models of `yowsim wpp`: all that a bridge reaches over Bluetooth LE.
+# The models of `yowsim wpp` over Bluetooth LE, and over Classic: the WS-30 (WBS03), the WS-50
+# (WBS02) and the Body on stock firmware 551, which is not a model of its own.
 LE_MODELS = ("WBS13", "WBS05", "WBS05S", "WBS04", "WBS06")
+BODY_551 = "WBS06-551"
+CLASSIC_MODELS = ("WBS03", "WBS02", BODY_551)
+MODELS = LE_MODELS + CLASSIC_MODELS
+# What the server calls the Classic models.
+OUR_NAMES = {"WS30": "WBS03", "WS50": "WBS02"}
 # The faults of the simulator, as flags of `yowsim wpp`. Each walk has one.
 COMMANDS = {"probe": 0x101, "mtu": 0x155, "server": 0x170, "read-wifi": 0x104, "join-wifi": 0x103,
             "time": 0x501, "complete": 0x113, "ota-start": 0x401}
@@ -76,11 +83,23 @@ FAULTS = {
 # updated, so that the image is not sent again for each.
 AFTER_UPDATE = {f"{kind} {name}" for kind in ("error at", "wrong reply to")
                 for name in ("server", "read-wifi", "join-wifi", "time", "complete")}
+# The faults of a Classic link: it has no MTU exchange, and no ATT MTU.
+CLASSIC_FAULTS = {
+    **{name: flags for name, flags in FAULTS.items()
+       if name.split()[-1] not in ("mtu", "MTU") and "--mtu" not in flags},
+    "no reset echo": ["--no-reset-echo"],
+    "first probe unanswered": ["--drop-first-probe"],
+    # Below the 512 bytes of a Body's packets and below the 252 of the others, with the framing.
+    "small write limit": ["--max-write", "255"],
+}
+# A Body on 551 is asked for nothing but its identity and the update.
+BODY_551_FAULTS = {name: flags for name, flags in CLASSIC_FAULTS.items()
+                   if not name.startswith(("error at", "wrong reply to")) or name.endswith(("probe", "ota-start"))}
 # An update takes the time of its windows: a larger MTU makes the walks that are not about the MTU
 # shorter. The walks without a fault keep the usual one.
 FAULT_MTU = "515"
 # The faults a bridge is expected to get through.
-HARMLESS = {"fragmented notifications", "small MTU"}
+HARMLESS = {"fragmented notifications", "small MTU", "no reset echo", "first probe unanswered"}
 # What the server tells the wizard while its firmware store moves an image.
 SENDING, SAVING = "Sending the stored image to the bridge", "Saving a copy"
 
@@ -228,7 +247,7 @@ def download_firmware(args, worker_secret, stop, done):
             continue
         payload = lease["job"]["payload"]
         check(payload["mode"] == "pinned", f"the server asked for another download: {payload}")
-        recipe = args.recipes[payload["model"]]
+        recipe = args.recipes[OUR_NAMES.get(payload["model"], payload["model"])]
         image = (args.stock / f"{recipe['sourceSha256']}.bin").read_bytes()
         result = {"offered": True, "model": payload["model"], "version": recipe["stockVersion"],
                   "source_url": recipe["url"].replace("http:", "https:", 1), "sha256": recipe["sourceSha256"],
@@ -458,8 +477,10 @@ def firmware_store(args, stack, admin, owner, household):
     unpair(owner, household, bridge)
 
 
-def weigh_in(mac, secret, name, grams):
-    """One session of the enrolled scale: it logs in with what the bridge enrolled and uploads."""
+def weigh_in(mac, secret, name, grams, classic=False):
+    """One session of the enrolled scale: it logs in with what the bridge enrolled and uploads. A
+    WS-30 or WS-50 (classic) proves itself with MD5 and names no hash method, and without a roster
+    captured from Withings it is told no people: it uploads for a number nobody has."""
     opener = urllib.request.build_opener()
     address = ":".join(mac[i:i + 2] for i in range(0, 12, 2))
 
@@ -470,11 +491,16 @@ def weigh_in(mac, secret, name, grams):
         return reply.get("body")
 
     once = post("/once", action="get")["once"]
-    session = post("/session", action="new", auth=address, hashmethod="sha256",
-                   hash=hashlib.sha256(f"{address}:{secret}:{once}".encode()).hexdigest())
-    users = session["sp"]["users"]
-    check([u["fn"] for u in users] == [name], f"the scale's people are {users}")
-    user = users[0]["id"]
+    digest, method = (hashlib.md5, {}) if classic else (hashlib.sha256, {"hashmethod": "sha256"})
+    session = post("/session", action="new", auth=address, **method,
+                   hash=digest(f"{address}:{secret}:{once}".encode()).hexdigest())
+    if classic:
+        check("sp" not in session, f"the scale was told of people: {session}")
+        user = 4242  # no place on the scale has this number
+    else:
+        users = session["sp"]["users"]
+        check([u["fn"] for u in users] == [name], f"the scale's people are {users}")
+        user = users[0]["id"]
     groups = {"measuregrps": [{"meastime": int(time.time()) - 30, "measures": [{"value": grams, "type": 1, "unit": -3}]}]}
     post("/measure", action="batchstore", sessionid=session["sessionid"], macaddress=address, userid=str(user),
          devtype="1", category="1", attribstatus="0", measuregrps=json.dumps(groups))
@@ -501,7 +527,8 @@ class Walk:
 
     def connect(self, model):
         """Scan, connect and probe. It returns the identity."""
-        scan = self.do("device.scan.start", {"model": model, "durationSeconds": 1})
+        # The wizard scans for a Body on 551 over Classic as for a WS-30.
+        scan = self.do("device.scan.start", {"model": "WBS03" if model == BODY_551 else model, "durationSeconds": 1})
         self.panel.snapshot.update(deviceId=scan["candidates"][0]["deviceId"])
         connection = self.do("device.connect")
         self.panel.snapshot.update(deviceId=connection["deviceId"], connectionGeneration=connection["connectionGeneration"])
@@ -526,7 +553,7 @@ def walk(walking, owner, household, model, recipe, updated=False):
     seen = {}
     check(not walking.do("bridge.describe")["simulated"], "the bridge is simulated")
     probe = seen["probe"] = walking.connect(model)
-    check(probe["model"] == model and probe["supported"], f"probed {probe}")
+    check(probe["model"] == model.removesuffix("-551") and probe["supported"], f"probed {probe}")
     running = recipe["version"] if updated else recipe["stockVersion"]
     check(probe["firmwareVersion"] == running, f"the scale has firmware {probe['firmwareVersion']}")
     walking.do("device.disconnect")
@@ -534,8 +561,9 @@ def walk(walking, owner, household, model, recipe, updated=False):
     seen["stock_configuration"] = walking.do("device.read_configuration")
     if not updated:
         update(walking, model, recipe, seen)
-    page = owner.get(f"/u/{owner.id}/households/{household}/setup")
-    host = re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
+    if model == BODY_551:
+        return None, after_551(walking, owner, household, seen)
+    host = suggested_host(owner, household)
     seen["server"] = walking.do("device.set_server", {"host": host, "transport": "http"}, current=PASSWORD)
     check(seen["server"]["readbackMatches"], "the scale did not store the server")
     seen["wifi"] = walking.do("device.connect_wifi", {"ssid": "Home", "password": "wifi-password"})
@@ -552,9 +580,32 @@ def walk(walking, owner, household, model, recipe, updated=False):
     return host, seen
 
 
+def suggested_host(owner, household):
+    """The server the set-up page suggests to an owner: the host of the public origin."""
+    page = owner.get(f"/u/{owner.id}/households/{household}/setup")
+    return re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
+
+
+def after_551(walking, owner, household, seen):
+    """Over Classic the new firmware gets no settings: the bridge refuses them and says to use
+    Bluetooth LE."""
+    probe = seen["updated"]
+    check(probe["transport"] == "classic" and not any(probe["capabilities"].values())
+          and "Scan BLE" in (probe["connectionWarning"] or ""), f"after the update {probe}")
+    seen["configuration"] = walking.do("device.read_configuration")
+    try:  # the only server that the web process passes on to the bridge
+        walking.do("device.set_server", {"host": suggested_host(owner, household), "transport": "http"}, current=PASSWORD)
+    except Failed as error:
+        seen["refused"] = str(error)
+    check("refused" in seen, "the server of a Body was set over Classic")
+    walking.do("device.disconnect")
+    walking.state()
+    return seen
+
+
 def update(walking, model, recipe, seen):
     """Install the firmware and connect to the scale again."""
-    image = seen["image"] = walking.do("firmware.generate", {"model": model})
+    image = seen["image"] = walking.do("firmware.generate", {"model": model.removesuffix("-551")})
     check(image["sha256"] == recipe["outputSha256"], f"the generated image is {image['sha256']}")
     walking.do("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
                                     "confirmation": "FLASH"}, current=PASSWORD, timeout=600)
@@ -589,13 +640,16 @@ def fault_walk(walking, owner, household, model, recipe, updated=False):
 
 
 def check_record(record, recipe, host):
-    """What the simulated scale received."""
+    """What the simulated scale received. With no host only the update was expected."""
     events = {}
     for entry in record:
         events.setdefault(entry["event"], []).append(entry)
     check("refused" not in events, f"the scale refused commands: {events.get('refused')}")
     image = [(e["size"], e["sha256"], e["firmware"]) for e in events.get("ota", [])]
     check(image == [(recipe["outputSize"], recipe["outputSha256"], recipe["version"])], f"the scale was updated with {image}")
+    if host is None:
+        check(not {"server", "wifi", "time", "setup_complete"} & set(events), f"the scale was set up: {list(events)}")
+        return
     stored = [(e["host"], e["transport"]) for e in events.get("server", [])]
     check(stored == [(host, "http")], f"the scale's server: {stored}")
     wifi = [(e["ssid"], e["password"]) for e in events.get("wifi", [])]
@@ -654,7 +708,8 @@ class Rig:
         """Walk to a new simulated scale with these faults. It returns what walking returned and
         what was observed: the panel, the scale's record and the server."""
         record = self.stack.state / f"{self.name}-{case}.jsonl"
-        program = [self.args.yowsim, "wpp", "--listen", self.listen, "--model", model, "--record", str(record),
+        simulated = ["WBS06", "--classic"] if model == BODY_551 else [model]
+        program = [self.args.yowsim, "wpp", "--listen", self.listen, "--model", *simulated, "--record", str(record),
                    "--mac", ":".join(self.mac[i:i + 2] for i in range(0, 12, 2)), *flags]
         sim = self.stack.start(f"scale-{self.name}-{case}", program,
                                env={"HOME": str(self.stack.state), "YOWSIM_SECRET": self.secret}, quiet=True)
@@ -703,11 +758,11 @@ def happy_walks(args, stack, admin, kind):
     # scale is told sixteen characters of one.
     rigs = {model: Rig(args, stack, admin, kind, f"{kind}-{index}", f"0200001{number}{index:04X}",
                        9000 + 10 * number + index)
-            for index, model in enumerate(LE_MODELS)}
+            for index, model in enumerate(MODELS)}
 
     def walking(model, rig):
         (host, _), entries, observed = rig.run(model, model, [], walk)
-        check_happy(args, admin, rig, model, entries, host, 80000 + 1000 * number + 100 * LE_MODELS.index(model))
+        check_happy(args, admin, rig, model, entries, host, 80000 + 1000 * number + 100 * MODELS.index(model))
         return observed
 
     return side_by_side(rigs, walking)
@@ -718,34 +773,46 @@ def check_happy(args, admin, rig, model, entries, host, grams):
     owner = rig.owner
     recipe = args.recipes[model]
     check_record(entries, recipe, host)
+    if model == BODY_551:
+        return  # it has no server yet: it is set up over Bluetooth LE
 
     step(f"DexaFix has the {model}")
     check(rig.mac in scale_ids(admin), f"the {model} is not on the page: {scale_ids(admin)}")
     # The server answers a Body (WBS06) and a Body Cardio (WBS04) only after their settings
     # were copied from Withings, which this walk does not do.
     if model not in ("WBS06", "WBS04"):
-        weigh_in(rig.mac, rig.secret, owner.names[0], grams)
-        check(f"{grams / 1000:.1f}" in owner.get(f"/u/{owner.id}/scale"), f"the reading of the {model} is not on the owner's page")
+        classic = model in CLASSIC_MODELS
+        weigh_in(rig.mac, rig.secret, owner.names[0], grams, classic)
+        if classic:  # nobody's yet: it waits on the scale's page for the owner
+            page = owner.get(f"/u/{owner.id}/scales/{scale_ids(admin)[rig.mac]}").partition('id="unassigned"')[2]
+        else:
+            page = owner.get(f"/u/{owner.id}/scale")
+        check(f"{grams / 1000:.1f}" in page, f"the reading of the {model} is not on the owner's page")
+
+
+def faults_of(model):
+    if model in LE_MODELS:
+        return FAULTS
+    return BODY_551_FAULTS if model == BODY_551 else CLASSIC_FAULTS
 
 
 def fault_walks(args, stack, admin):
     """Every bridge walks into every fault of every model. It returns what was observed, by
     (kind, model, fault). The bridges, the models and two halves of the faults run side by side: the
-    waits for a silent scale are long."""
-    halves = [list(FAULTS)[0::2], list(FAULTS)[1::2]]
-    rigs = {}
-    for number, kind in enumerate(BRIDGES):
-        for index, model in enumerate(LE_MODELS):
-            for half in range(len(halves)):
-                # One paired bridge and one scale for all the faults of a half.
-                rigs[kind, model, half] = Rig(args, stack, admin, kind, f"{kind}-faults-{model.lower()}-{half}",
-                                              f"020000{2 + half}{number}{index:04X}", 9100 + 100 * half + 10 * number + index)
+    waits for a silent scale are long. The Bluetooth LE models go first and the Classic ones after
+    them: the server holds only so many bridge sockets at once."""
+    halves = {model: [list(faults_of(model))[0::2], list(faults_of(model))[1::2]] for model in MODELS}
+
+    def rig(number, kind, model, half):
+        index = MODELS.index(model)
+        return Rig(args, stack, admin, kind, f"{kind}-faults-{index}-{half}",
+                   f"020000{2 + half}{number}{index:04X}", 9100 + 100 * half + 10 * number + index)
 
     def walking(key, rig):
         (kind, model, half), out = key, {}
-        for number, fault in enumerate(halves[half]):
-            flags, updated = list(FAULTS[fault]), fault in AFTER_UPDATE
-            if "--mtu" not in flags:
+        for number, fault in enumerate(halves[model][half]):
+            flags, updated = list(faults_of(model)[fault]), fault in AFTER_UPDATE
+            if model in LE_MODELS and "--mtu" not in flags:
                 flags += ["--mtu", FAULT_MTU]
             if updated:
                 flags += ["--firmware", str(args.recipes[model]["version"])]
@@ -756,7 +823,14 @@ def fault_walks(args, stack, admin):
                   f"({time.monotonic() - started:.0f} s)", flush=True)
         return out
 
-    return {case: seen for part in side_by_side(rigs, walking).values() for case, seen in part.items()}
+    out = {}
+    for models in (LE_MODELS, CLASSIC_MODELS):
+        # One paired bridge and one scale for all the faults of a half.
+        rigs = {(kind, model, half): rig(number, kind, model, half)
+                for number, kind in enumerate(BRIDGES) for model in models for half in range(2)}
+        for part in side_by_side(rigs, walking).values():
+            out.update(part)
+    return out
 
 
 def compare(cases):
@@ -867,7 +941,10 @@ def run(args, stack):
 
     unpair(owner, household, bridge)
 
-    args.recipes = {m: json.loads((args.yow / f"bridge/src/yow_bridge/firmware/recipes/{m}.json").read_text()) for m in LE_MODELS}
+    args.recipes = {m: json.loads((args.yow / f"bridge/src/yow_bridge/firmware/recipes/{m}.json").read_text())
+                    for m in LE_MODELS + ("WBS03", "WBS02")}
+    # The same image as over Bluetooth LE, onto the older stock firmware.
+    args.recipes[BODY_551] = {**args.recipes["WBS06"], "stockVersion": 551}
     # YOW's bridge patches the firmware itself while the store is off.
     yow_walks = happy_walks(args, stack, admin, "yow")
 
@@ -887,8 +964,8 @@ def run(args, stack):
             if downloads.done() or downloads.exception(30):
                 print(f"    the download worker: {downloads.exception() or 'done'}", flush=True)
         downloads.result()
-    check(len(downloaded) >= len(LE_MODELS) - 1, f"the server asked for the stock images of {downloaded} only")
-    compare_later = [(f"{m}", yow_walks[m], own_walks[m]) for m in LE_MODELS]
+    check(len(downloaded) >= len(MODELS) - 2, f"the server asked for the stock images of {downloaded} only")
+    compare_later = [(f"{m}", yow_walks[m], own_walks[m]) for m in MODELS]
 
     step("both bridges walk into every fault")
     faults = fault_walks(args, stack, admin)
@@ -896,7 +973,7 @@ def run(args, stack):
         check(fault in HARMLESS or failure or fault.startswith("fifth"), f"{kind}, {model}: the {fault} went unnoticed")
         check(fault not in HARMLESS or not failure, f"{kind}, {model}: {fault}: {failure}")
     compare_later += [(f"{m}, {fault}", faults["yow", m, fault][1], faults["dexafix", m, fault][1])
-                      for m in LE_MODELS for fault in FAULTS]
+                      for m in MODELS for fault in faults_of(m)]
     compare(compare_later)
 
 

@@ -386,7 +386,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <h3 id="yow-bridge-program">The DexaFix bridge</h3>
 <p><code>dexafix-bridge</code> is a program with one window. It talks to the scale over Bluetooth and to DexaFix over one WebSocket. You paste the invitation into it; the steps of the set-up stay in the browser.</p>
 <p><strong>Not tried on real hardware or Bluetooth.</strong> It was tested against simulated scales only. The Windows and macOS windows have never been looked at, and the macOS archive has never been built by the release. The Windows and macOS Bluetooth code has never run against a device.</p>
-<p>It reaches <strong>Bluetooth LE</strong> scales only. A WS-30 or WS-50 needs Bluetooth Classic: use YOW's bridge for them. The same goes for a Body (WBS06) on stock firmware 551, which YOW found must be flashed over Classic.</p>
+<p>It reaches <strong>Bluetooth LE</strong> scales, and <strong>Bluetooth Classic</strong> scales (a WS-30, a WS-50, or a Body/WBS06 on stock firmware 551) on Linux, Windows and macOS. The Classic radio support is <strong>written but not tried on real hardware</strong>, so if ours cannot reach one of those models, use YOW's bridge for it.</p>
 <h4 id="yow-bridge-program-download">Download</h4>
 <p>The archives are attached to each <a href="https://github.com/trueforge-org/dexafix/releases">release</a> that includes the bridge, and listed in its signed <code>checksums.txt</code>.</p>
 <div class="scroll"><table>
