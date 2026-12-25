@@ -8,7 +8,7 @@ require (
 	github.com/go-ole/go-ole v1.2.6
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/saltosystems/winrt-go v0.0.0-20261016124014-b298124d7472
-	github.com/trueforge-org/dexafix v0.0.0
+	github.com/trueforge-org/dexafix v0.0.16
 	golang.org/x/sys v0.51.0
 	tinygo.org/x/bluetooth v0.17.0
 )
