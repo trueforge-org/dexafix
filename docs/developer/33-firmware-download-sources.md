@@ -68,7 +68,7 @@ label print only the last three bytes (for example `69:B2:30`), and the full MAC
 (`00:24:E4:69:B2:30`); the API expects it colon-separated and lowercase. On a unit in the `A4:7E:FA`
 block that last-three-bytes shorthand is ambiguous, because the prefix is no longer implied.
 
-Observed on the maintainer's own units, which show how the two blocks split by era:
+Real MACs, which show how the two blocks split by era. The maintainer's own units:
 
 | Device | MAC | Block |
 | --- | --- | --- |
@@ -76,7 +76,18 @@ Observed on the maintainer's own units, which show how the two blocks split by e
 | Sleep mat | `00:24:e4:fc:b0:38` | `00:24:E4` (older) |
 | Body Scan | `a4:7e:fa:43:d8:2c` | `A4:7E:FA` (newer) |
 
-These are the maintainer's own devices, recorded deliberately; do not add anyone else's MAC.
+And examples found in public sources:
+
+| MAC | Device | Where it was posted |
+| --- | --- | --- |
+| `00:24:e4:1b:6f:96` | Smart Body Analyzer | UNSW IoT device dataset |
+| `00:24:e4:08:15:87` | WS-30 | an `hcitool scan` write-up (retinal.dehy.de) |
+| `00:24:e4:69:b2:30` | (illustration) | Withings' own developer guide |
+| `a4:7e:fa:3a:7e:4e` | a Withings device | Withings support community post |
+| `a4:7e:fa:15:32:54` | a scale | Withings support community post |
+
+A MAC is not a secret — a Bluetooth scan or the serial label reveals it — so these are only device
+identifiers, with no account or personal data attached.
 
 ## Images with a known public address
 

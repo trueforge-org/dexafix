@@ -67,7 +67,7 @@ exactly these prefixes.</p>
 label print only the last three bytes (for example <code>69:B2:30</code>), and the full MAC prepends the prefix
 (<code>00:24:E4:69:B2:30</code>); the API expects it colon-separated and lowercase. On a unit in the <code>A4:7E:FA</code>
 block that last-three-bytes shorthand is ambiguous, because the prefix is no longer implied.</p>
-<p>Observed on the maintainer's own units, which show how the two blocks split by era:</p>
+<p>Real MACs, which show how the two blocks split by era. The maintainer's own units:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -94,7 +94,45 @@ block that last-three-bytes shorthand is ambiguous, because the prefix is no lon
 </tr>
 </tbody>
 </table></div>
-<p>These are the maintainer's own devices, recorded deliberately; do not add anyone else's MAC.</p>
+<p>And examples found in public sources:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>MAC</th>
+<th>Device</th>
+<th>Where it was posted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>00:24:e4:1b:6f:96</code></td>
+<td>Smart Body Analyzer</td>
+<td>UNSW IoT device dataset</td>
+</tr>
+<tr>
+<td><code>00:24:e4:08:15:87</code></td>
+<td>WS-30</td>
+<td>an <code>hcitool scan</code> write-up (retinal.dehy.de)</td>
+</tr>
+<tr>
+<td><code>00:24:e4:69:b2:30</code></td>
+<td>(illustration)</td>
+<td>Withings' own developer guide</td>
+</tr>
+<tr>
+<td><code>a4:7e:fa:3a:7e:4e</code></td>
+<td>a Withings device</td>
+<td>Withings support community post</td>
+</tr>
+<tr>
+<td><code>a4:7e:fa:15:32:54</code></td>
+<td>a scale</td>
+<td>Withings support community post</td>
+</tr>
+</tbody>
+</table></div>
+<p>A MAC is not a secret — a Bluetooth scan or the serial label reveals it — so these are only device
+identifiers, with no account or personal data attached.</p>
 <h2 id="images-with-a-known-public-address">Images with a known public address</h2>
 <p>These are the images <code>download-firmware.sh</code> fetches. Size and SHA-256 are computed from our own first
 download (the vendor publishes neither for most of them), and are pinned in the script and, for the
