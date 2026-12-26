@@ -269,7 +269,7 @@ services:
   # The failed sign-in counters, the single-use values and the sessions (see the top of this file).
   valkey:
     <<: [*limits-valkey, *logging]
-    image: ghcr.io/trueforge-org/valkey:9@sha256:7c358fce35009fa5db66d5482205c8f1a688856864b48f1a0cb39284c62a9490
+    image: ghcr.io/trueforge-org/valkey:9@sha256:f2778efd16b465e183d98722b9bca6dd493d28e0b61f9c563f9accb980b20b91
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
