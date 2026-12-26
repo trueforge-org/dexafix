@@ -6,8 +6,11 @@
 # in the Go code, so this script never drifts from the pins:
 #   - pkg/yow/profile/firmware.go   (the recipe-pinned stock image of each model)
 #   - pkg/withings/model/firmware.go (otherFirmware: known images no recipe pins)
-# Together these are what model.KnownFirmware() returns. A few images have no
-# published hash; they are downloaded but marked "not verified".
+# Together these are what model.KnownFirmware() returns, which now covers more
+# Withings Wi-Fi devices than scales (Thermo, Sleep, the Aura mat and dock, the
+# Home camera); see docs/developer/33-firmware-download-sources.md for every
+# address and its source, and for the devices whose address is not yet known. A
+# few images have no published hash; they are downloaded but marked "not verified".
 #
 # Only stock images are downloadable: the patched YOW images are built locally
 # (the yow-patch worker / tools/yowfirmware), not served by Withings.

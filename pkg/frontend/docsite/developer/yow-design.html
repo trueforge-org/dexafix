@@ -4129,7 +4129,7 @@ bridge ─wss──────────────┤                   │
 <ul>
 <li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>
 <li><strong>Not sealed.</strong> Firmware is public vendor code, not personal data. The hash is checked on every read.</li>
-<li><strong>Limits.</strong> 2 MiB for an image a bridge can take, 32 MiB for one that is only stored (the largest known image is about 21 MB), 64 images and 64 MiB in all. A full store refuses; it never deletes silently.</li>
+<li><strong>Limits.</strong> 2 MiB for an image a bridge can take, 40 MiB for one that is only stored (the largest known image, the Aura dock, is about 34 MB), 64 images and 120 MiB in all. A full store refuses; it never deletes silently.</li>
 <li><strong>Retention.</strong> Maintenance deletes images whose <code>stored_at</code> is older than the setting; 0 keeps them. Storing the same image again renews the date.</li>
 </ul>
 <p><strong>Set-up flow with the store on.</strong> The browser still sends <code>firmware.generate</code>. The instance that holds the bridge decides:</p>

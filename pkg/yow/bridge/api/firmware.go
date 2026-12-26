@@ -39,8 +39,10 @@ const (
 const (
 	// FirmwareHost is the only host an image is downloaded from.
 	FirmwareHost = "cdnfw.withings.net"
-	// MaxFirmwareBytes is the biggest image that is downloaded and stored.
-	MaxFirmwareBytes = 32 << 20
+	// MaxFirmwareBytes is the biggest image that is downloaded and stored. It must equal
+	// yowstore.MaxFirmwareBytes; it fits the largest known image (the Aura dock, about 34 MB) and
+	// keeps the base64 job result under the api's 64 MiB worker body limit.
+	MaxFirmwareBytes = 40 << 20
 	// maxFirmwareURL bounds an address.
 	maxFirmwareURL = 1024
 )

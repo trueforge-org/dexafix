@@ -1588,7 +1588,7 @@ See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to
 
 - **In the database, not in files.** The api containers are read-only and may be several; backup and `db copy` then work as usual.
 - **Not sealed.** Firmware is public vendor code, not personal data. The hash is checked on every read.
-- **Limits.** 2 MiB for an image a bridge can take, 32 MiB for one that is only stored (the largest known image is about 21 MB), 64 images and 64 MiB in all. A full store refuses; it never deletes silently.
+- **Limits.** 2 MiB for an image a bridge can take, 40 MiB for one that is only stored (the largest known image, the Aura dock, is about 34 MB), 64 images and 120 MiB in all. A full store refuses; it never deletes silently.
 - **Retention.** Maintenance deletes images whose `stored_at` is older than the setting; 0 keeps them. Storing the same image again renews the date.
 
 **Set-up flow with the store on.** The browser still sends `firmware.generate`. The instance that holds the bridge decides:

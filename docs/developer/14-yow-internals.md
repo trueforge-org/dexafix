@@ -113,7 +113,7 @@ The api checks the result (`capturecheck.Check`) and seals it into `yow_scales.c
 
 ## Firmware store and worker {#yow-firmware-internals}
 
-The store is on unless it was saved off. It keeps stock and patched images in `yow_firmware`, at most 64 images and 64 MiB, 32 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.
+The store is on unless it was saved off. It keeps stock and patched images in `yow_firmware`, at most 64 images and 120 MiB, 40 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.
 
 The worker `yow-firmware` (job `yow.firmware`) downloads only from `cdnfw.withings.net` and, to look up an offer, `scalews.withings.net`. There are four modes:
 

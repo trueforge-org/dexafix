@@ -474,7 +474,7 @@ With the store on, when **Generate firmware** is chosen with YOW's bridge for a 
 - If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.
 - If the patched image is missing and the stock image is stored, the server also queues [building it](#yow-firmware-patch), with the same limit. This set-up still uses the bridge; a later one gets the server's copy.
 
-The store holds at most 64 images and 64 MiB, and an image is at most 32 MiB. A full store refuses new images; it never deletes one to make room.
+The store holds at most 64 images and 120 MiB, and an image is at most 40 MiB. A full store refuses new images; it never deletes one to make room.
 
 ### Images {#yow-firmware-images}
 
@@ -503,10 +503,10 @@ DexaFix has a list of stock images whose address at Withings is publicly known: 
 - Choose a device and a version and press **Download**, or press **Download all missing** to queue every image you do not have yet.
 - The list is stored with the server. Newer versions are not found by themselves.
 - The WS-50 version 1701 has no published hash. It is downloaded over HTTPS only and shown as **Not verified**.
-- The addresses of devices other than the scales come from third-party research. Whether Withings still serves them was not tried.
+- The addresses of devices other than the scales come from third-party research (see [where the images come from](../developer/33-firmware-download-sources.md)); every image with a pinned hash was downloaded once and verified.
 - Only scale images with a recipe can be flashed. The others can be stored and downloaded.
 - The days setting applies to these images too. Set it to `0` to keep them.
-- All known images together are about 35 MB of the store's 64 MiB.
+- The scale images are about 1 MB each. The Aura dock and Home camera images are 21–34 MB, so a few of them fill much of the store's 120 MiB; keep only the ones you need.
 
 #### Asking Withings for a scale
 

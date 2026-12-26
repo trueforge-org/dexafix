@@ -3995,6 +3995,37 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "firmware-download-sources",
+          "title": "Where the stock firmware images come from",
+          "toc": [
+            {
+              "id": "how-an-address-is-formed",
+              "title": "How an address is formed",
+              "level": 2
+            },
+            {
+              "id": "the-one-reliable-route-to-a-suffixed-address-the-device-itself",
+              "title": "The one reliable route to a suffixed address: the device itself",
+              "level": 2
+            },
+            {
+              "id": "images-with-a-known-public-address",
+              "title": "Images with a known public address",
+              "level": 2
+            },
+            {
+              "id": "devices-with-a-known-version-but-no-obtainable-address",
+              "title": "Devices with a known version but no obtainable address",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
         }
       ]
     }

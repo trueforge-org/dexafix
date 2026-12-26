@@ -1,0 +1,291 @@
+<h1 id="where-the-stock-firmware-images-come-from">Where the stock firmware images come from</h1>
+<p>This page records the public addresses of Withings stock firmware images and where each one was
+found, so that the collection in <code>firmware-files/</code> (fetched by
+<a href="https://github.com/trueforge-org/dexafix/blob/main/download-firmware.sh"><code>download-firmware.sh</code></a>; see
+<a href="/docs/developer/firmware-analysis">reverse-engineering the stock images</a>) can be reproduced and extended.</p>
+<p>It lists <strong>Wi-Fi devices only</strong>. Bluetooth-only products (the Pulse and Go trackers, the Activité and
+ScanWatch watches, the first blood-pressure monitor) are out of scope, because DexaFix and
+YourOwnWeigh only ever face a device over the network.</p>
+<p>Nothing here is a secret. A firmware image is public vendor code served without authentication from a
+content-delivery host. The device secrets, which are what protect a scale, are never on this host and
+are never in this repository.</p>
+<h2 id="how-an-address-is-formed">How an address is formed</h2>
+<p>Every image lives at:</p>
+<pre><code class="language-text">https://cdnfw.withings.net/&lt;model&gt;/&lt;model&gt;_&lt;version&gt;[_&lt;suffix&gt;].bin
+</code></pre>
+<p>The <code>&lt;model&gt;</code> folder sometimes differs from the marketing name: the WS-50 is <code>wbs02</code>, the WS-30 is
+<code>wbs03</code>. Older files (before roughly 2016) have <strong>no suffix</strong>; newer ones carry a six-character
+<code>&lt;suffix&gt;</code> of mixed-case letters and digits.</p>
+<p><strong>The suffix cannot be computed.</strong> It is a random, server-side token. It is not an encoding (hex,
+base64 or base62) of any MD5, SHA-1 or SHA-256 of the file name, the version or the image bytes; this
+was checked against every image whose suffix is known. With about 57 billion (62^6) possibilities it
+is not guessable either, and probing the vendor's server to find one is not acceptable. So an image
+whose published name omits the suffix cannot be downloaded from its name alone.</p>
+<h2 id="the-one-reliable-route-to-a-suffixed-address-the-device-itself">The one reliable route to a suffixed address: the device itself</h2>
+<p>The address of a current image is handed out by the vendor only to the device it belongs to. A scale
+logs in (<code>POST /once</code>, then <code>/session</code> with <code>hash = H(mac:secret:once)</code>), reports an older
+<code>currentfw</code>, and the session reply carries the offer in <code>syp.blc</code> (the URL) and <code>syp.sha1</code>. This is
+what the <code>lookup</code> mode of the firmware worker does (<code>lookupWithingsFirmware</code>), driven from
+Admin → Firmware with a registered scale's MAC and secret.</p>
+<p>There is <strong>no way to obtain an offer without a genuine unit of that model</strong>: the login needs the
+per-device secret (not guessable, and the login is rate-limited), and the vendor serves only the
+firmware of the model that authenticated. One model's credentials cannot ask for another model's
+image.</p>
+<h2 id="images-with-a-known-public-address">Images with a known public address</h2>
+<p>These are the images <code>download-firmware.sh</code> fetches. Size and SHA-256 are computed from our own first
+download (the vendor publishes neither for most of them), and are pinned in the script and, for the
+newer additions, in the Go catalogue <code>pkg/withings/model/firmware.go</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Model</th>
+<th>Version</th>
+<th>Path under the host</th>
+<th>Bytes</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Smart</td>
+<td>WBS13</td>
+<td>1311</td>
+<td><code>wbs13/wbs13_1311_lb2w93.bin</code></td>
+<td>1,213,984</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>Body</td>
+<td>WBS06</td>
+<td>1181</td>
+<td><code>wbs06/wbs06_1181_XFUxfc.bin</code></td>
+<td>897,172</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>Body</td>
+<td>WBS06</td>
+<td>551</td>
+<td><code>wbs06/wbs06_551_z7Q6Dr.bin</code></td>
+<td>838,532</td>
+<td>YOW <code>docs/wbs06-v551.md</code></td>
+</tr>
+<tr>
+<td>Body Cardio</td>
+<td>WBS04</td>
+<td>2231</td>
+<td><code>wbs04/wbs04_2231_1xHtQN.bin</code></td>
+<td>973,212</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>Body Cardio</td>
+<td>WBS04</td>
+<td>1751</td>
+<td><code>wbs04/wbs04_1751_2NataR.bin</code></td>
+<td>902,512</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Body+</td>
+<td>WBS05</td>
+<td>1651</td>
+<td><code>wbs05/wbs05_1651_LJ24pf.bin</code></td>
+<td>919,180</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>Body+</td>
+<td>WBS05S</td>
+<td>171</td>
+<td><code>wbs05s/wbs05s_171_jm1oTs.bin</code></td>
+<td>983,600</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>WS-30</td>
+<td>WBS03</td>
+<td>921</td>
+<td><code>wbs03/wbs03_921_dR7wKb.bin</code></td>
+<td>742,812</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>WS-50</td>
+<td>WBS02</td>
+<td>1721</td>
+<td><code>wbs02/wbs02_1721_qrH14m.bin</code></td>
+<td>752,448</td>
+<td>recipe (YOW)</td>
+</tr>
+<tr>
+<td>WS-50</td>
+<td>WBS02</td>
+<td>1701</td>
+<td><code>wbs02/wbs02_1701.bin</code></td>
+<td>752,636</td>
+<td>Quarant dataset</td>
+</tr>
+<tr>
+<td>WS-50</td>
+<td>WBS02</td>
+<td>1521</td>
+<td><code>wbs02/wbs02_1521.bin</code></td>
+<td>700,692</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Thermo</td>
+<td>SCT01</td>
+<td>1401</td>
+<td><code>sct01/sct01_1401_ZVjZyU.bin</code></td>
+<td>813,080</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Sleep / Sleep Analyzer</td>
+<td>WSM02</td>
+<td>6201</td>
+<td><code>wsm02/wsm02_6201_ecJHuz.bin</code></td>
+<td>914,360</td>
+<td>OpenThings</td>
+</tr>
+<tr>
+<td>Sleep / Sleep Analyzer</td>
+<td>WSM02</td>
+<td>1531</td>
+<td><code>wsm02/wsm02_1531_fMvB9s.bin</code></td>
+<td>863,768</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Aura sleep mat</td>
+<td>WSM01</td>
+<td>711</td>
+<td><code>wsm01/wsm01_711.bin</code></td>
+<td>273,936</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Aura sleep mat</td>
+<td>WSM01</td>
+<td>1231</td>
+<td><code>wsm01/wsm01_1231.bin</code></td>
+<td>250,500</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Aura sleep dock</td>
+<td>WSD01</td>
+<td>607</td>
+<td><code>wsd01/wsd01_607.bin</code></td>
+<td>34,283,696</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Aura sleep dock</td>
+<td>WSD01</td>
+<td>905</td>
+<td><code>wsd01/wsd01_905.bin</code></td>
+<td>21,713,072</td>
+<td>auraOS README</td>
+</tr>
+<tr>
+<td>Aura sleep dock</td>
+<td>WSD01</td>
+<td>1008</td>
+<td><code>wsd01/wsd01_1008.bin</code></td>
+<td>21,713,072</td>
+<td>code</td>
+</tr>
+<tr>
+<td>Aura sleep dock</td>
+<td>WSD01</td>
+<td>1206</td>
+<td><code>wsd01/wsd01_1206_xPN4x8.bin</code></td>
+<td>22,220,976</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+<tr>
+<td>Home camera</td>
+<td>WBP02</td>
+<td>168</td>
+<td><code>wbp02/wbp02_168.bin</code></td>
+<td>32,125,106</td>
+<td>FHEM <code>32_withings.pm</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Sleep, Sleep Analyzer and Sleep Rx are the same WSM02 firmware family; no separate Sleep Rx image code
+exists in any public source. The Aura sleep mat (WSM01) and dock (WSD01) are the two halves of the
+Aura, which is a Wi-Fi device.</p>
+<h2 id="devices-with-a-known-version-but-no-obtainable-address">Devices with a known version but no obtainable address</h2>
+<p>The version is known from a reverse-engineering write-up, but the random suffix was withheld by the
+only source, so the address cannot be formed. Add it to <code>download-firmware.sh</code> and the Go catalogue
+once a real unit's <code>lookup</code> (above) reveals it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Model</th>
+<th>Known version(s)</th>
+<th>Why not available</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BeamO</td>
+<td>SCT02</td>
+<td>781</td>
+<td>suffix withheld by the publisher</td>
+</tr>
+<tr>
+<td>BPM Connect</td>
+<td>WPM05</td>
+<td>1501</td>
+<td>suffix withheld</td>
+</tr>
+<tr>
+<td>BPM Vision</td>
+<td>WPM08</td>
+<td>221</td>
+<td>suffix withheld</td>
+</tr>
+<tr>
+<td>Body Scan 2</td>
+<td>WBS15</td>
+<td>1781, 1811, 1831</td>
+<td>suffix withheld (SHA-256 of all three are published)</td>
+</tr>
+<tr>
+<td>Aura sleep dock</td>
+<td>WSD01</td>
+<td>1301</td>
+<td>no address published</td>
+</tr>
+</tbody>
+</table></div>
+<p>No public address was found at all for the newer scales Body Scan (WBS08), Body Comp (WBS12), Body Pro
+(WBS09/WBS14) or BodyFit (WBS16). The <code>wbs08/wbs08_1181.bin</code> string that appears in YourOwnWeigh's
+tests is a placeholder in a unit test, not a real address (it returns 404).</p>
+<h2 id="sources">Sources</h2>
+<ul>
+<li><a href="https://github.com/firstnameinitial/withings-aura-os"><code>firstnameinitial/withings-aura-os</code></a> — the
+auraOS project for the Aura dock; its README names the dock firmware versions.</li>
+<li><a href="https://github.com/tomanthony/YourOwnWeigh"><code>tomanthony/YourOwnWeigh</code></a> — the project DexaFix's
+scale support is built on; its firmware recipes pin the seven scale stock addresses.</li>
+<li><a href="https://github.com/nphil/openthings"><code>nphil/openthings</code></a> — a Home Assistant integration for the
+Sleep mat, Body+ and Thermo; its firmware builder pins the WSM02 stock address.</li>
+<li><a href="https://github.com/rworne/withings-ble-protocol-study"><code>rworne/withings-ble-protocol-study</code></a> — a
+protocol study that names the BeamO, BPM Connect, BPM Vision and Body Scan 2 versions and hashes but
+withholds the download suffixes.</li>
+<li><a href="https://github.com/ianmarmour/anvil"><code>ianmarmour/anvil</code></a> — an independent firmware archive manifest
+that confirms the scale stock addresses, sizes and hashes.</li>
+<li>The FHEM home-automation module
+<a href="https://github.com/mhop/fhem-mirror/blob/master/fhem/FHEM/32_withings.pm"><code>32_withings.pm</code></a> — an old
+comment block listing the older image names for most device families.</li>
+<li><a href="https://github.com/SureshotM6/scanwatch_ble"><code>SureshotM6/scanwatch_ble</code></a> and
+<a href="https://github.com/pierosavi/withings-local"><code>pierosavi/withings-local</code></a> — background on the host
+and the firmware-offer mechanism.</li>
+</ul>

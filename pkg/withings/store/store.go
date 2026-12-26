@@ -36,13 +36,19 @@ const (
 	// PoolCap is the number of live one-time codes kept; past it the oldest code of the busiest
 	// address is dropped.
 	PoolCap = 1024
-	// MaxFirmwareBytes bounds one stored firmware image (design 24.7).
-	MaxFirmwareBytes = 32 << 20
-	// MaxBridgeFirmwareBytes bounds an image that a bridge can take.
+	// MaxFirmwareBytes bounds one stored firmware image (design 24.7). It must equal
+	// bridgeapi.MaxFirmwareBytes. The largest known image is the Aura dock (about 34 MB), and a
+	// larger cap would push the base64 job result past the api's 64 MiB body limit.
+	MaxFirmwareBytes = 40 << 20
+	// MaxBridgeFirmwareBytes bounds an image that a bridge can take. The large dock, camera, mat and
+	// thermometer images have no recipe and are store-and-download only, never flashed, so this is
+	// unchanged.
 	MaxBridgeFirmwareBytes = 2 << 20
-	// MaxFirmwareImages and MaxFirmwareTotal bound the whole firmware store.
+	// MaxFirmwareImages and MaxFirmwareTotal bound the whole firmware store. The total is a whole
+	// multiple of MaxFirmwareBytes (3 images) so the store can hold the large Aura dock and Home
+	// camera images alongside the scales.
 	MaxFirmwareImages = 64
-	MaxFirmwareTotal  = 64 << 20
+	MaxFirmwareTotal  = 120 << 20
 )
 
 // The kinds, origins and checks of a firmware image.
