@@ -63,6 +63,10 @@ the era a unit was made, so a MAC cannot tell you which model a device is. A pla
 repository's tests therefore looks like <code>00:24:E4:xx:xx:xx</code>. Public Bluetooth scans confirm both
 blocks are in active use, and tools such as openwithings and openthings recognise a Withings device by
 exactly these prefixes.</p>
+<p>Withings' own developer documentation shows that a device's serial is its MAC: the app and the serial
+label print only the last three bytes (for example <code>69:B2:30</code>), and the full MAC prepends the prefix
+(<code>00:24:E4:69:B2:30</code>); the API expects it colon-separated and lowercase. On a unit in the <code>A4:7E:FA</code>
+block that last-three-bytes shorthand is ambiguous, because the prefix is no longer implied.</p>
 <p>Observed on the maintainer's own units, which show how the two blocks split by era:</p>
 <div class="scroll"><table>
 <thead>
@@ -341,23 +345,37 @@ approval is therefore explicitly device-bound&quot; (<code>docs/BODY_SCAN_2.md</
 &quot;authenticated, device-associated operations, not anonymous public firmware queries. A standalone
 client must satisfy the relevant identity/session and challenge requirements; a firmware image alone is
 insufficient&quot; (<code>docs/BPM_VISION.md</code>).</p>
-<p>For the newer models the session proof is a <strong>live signature over a fresh server challenge, made by a
-key held inside the device</strong>:</p>
+<p>How a unit proves itself depends on the model. The study maps two kinds of credential, and both live
+only inside the device.</p>
+<p><strong>A complete account certificate baked in</strong> — a manufacturer-issued TLS 1.3 client certificate
+(<code>CN=account:&lt;id&gt;</code>, Ed25519-signed by a model-specific CA, ~99-year validity):</p>
 <ul>
-<li>BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with a per-device
-Ed25519 key that is separate from the account certificate's key (<code>docs/BEAMO.md</code>,
-<code>docs/BODY_SCAN_2.md</code>): the study saw device proofs that do not verify against the account
-certificate, direct evidence of a distinct key held in the unit. Whether that key sits in a true
-hardware secure element or merely in the device's flash is not something a black-box study can
-settle, but either way reading it out needs a physical unit — and that unit only yields its own
-model's image, so it is no shortcut.</li>
-<li>BPM Connect (WPM05) uses the simpler path in the captured setup (<code>docs/BPM_CONNECT.md</code>), but still
-needs that unit's own credential.</li>
+<li><strong>Body Scan 2 (WBS15)</strong> is documented using one: it completes the TLS 1.3 handshake with the
+certificate, even offline and after a factory reset, and the study's tampered-certificate tests were
+rejected with <code>bad_certificate</code> — reusing the metadata, or even the accepted public key, was not
+enough (<code>docs/BODY_SCAN_2.md</code>).</li>
+<li><strong>BeamO (SCT02)</strong> firmware 781 <em>ships</em> the same TLS stack and can present a provisioned client
+certificate, but the captures did not negotiate TLS and it is not established that retail units carry
+one (<code>docs/BEAMO.md</code>) — a capability, not a confirmed fact.</li>
 </ul>
-<p>So there is no no-hardware spoof: the challenge is fresh (no replay) and signed by a per-device key you
-do not have. And even with the physical unit there is no shortcut — you would let the real device sign,
-which is exactly the <code>lookup</code> route above, and it returns only that unit's own model. A BeamO cannot be
-made to hand back a Body Scan 2 image, because the offer is bound to the device's stored MAC and model.</p>
+<p><strong>Just a live signature over a fresh challenge</strong> — the <code>0x09B2</code> device proof, where the device signs
+the server's challenge with an in-device Ed25519 key (scheme <code>0x0807</code>):</p>
+<ul>
+<li><strong>BeamO (SCT02)</strong>, <strong>BPM Vision (WPM08)</strong> and <strong>Body Scan 2 (WBS15)</strong> all do this. On BeamO the
+device-proof key is the <em>same</em> Ed25519 keypair as its TLS client certificate; on Body Scan 2 the
+study notes the server-session signing key is <em>separate</em> from the TLS and association keys
+(<code>docs/BEAMO.md</code>, <code>docs/BODY_SCAN_2.md</code>).</li>
+<li><strong>BPM Connect (WPM05)</strong> showed neither the <code>0x09B2</code> proof nor the <code>0x09C1</code> negotiation in the
+captured setup (<code>docs/BPM_CONNECT.md</code>): a simpler path, but it still needs that unit's own credential.</li>
+</ul>
+<p>Either way the secret — the certificate's private key, or the device-proof key — lives in the unit and
+is never published. Whether it sits in a hardware secure element or merely in flash is not something a
+black-box study can settle, but reading it out needs a physical unit.</p>
+<p>So there is no no-hardware spoof: the challenge is fresh (no replay) and answered with a per-device
+credential you do not have. And even with the physical unit there is no shortcut — you would let the
+real device authenticate, which is exactly the <code>lookup</code> route above, and it returns only that unit's
+own model. A BeamO cannot be made to hand back a Body Scan 2 image, because the offer is bound to the
+device's stored MAC and model.</p>
 <p>Note that the two signing layers are separate, and the one that blocks us is not the image. A firmware
 image is <strong>signed but not encrypted</strong>: the <code>.bin</code> files are plain binaries (the device verifies the
 signature before flashing, but the payload is readable, which is why they can be collected and analysed
@@ -385,6 +403,9 @@ blocks <code>00:24:E4</code> (2009) and <code>A4:7E:FA</code> (2022).</li>
 <li><a href="https://github.com/totruok/openwithings"><code>totruok/openwithings</code></a> and
 <a href="https://github.com/nphil/openthings"><code>nphil/openthings</code></a> — Bluetooth tools that recognise a Withings
 device by its OUI; the latter's issue #4 records the <code>A4:7E:FA</code> block.</li>
+<li><a href="https://developer.withings.com/developer-guide/v3/tutorials/find-device-serial-number/">Withings developer guide, &quot;Find a device serial number&quot;</a>
+— the serial is the MAC; the label shows only the last three bytes, and the API wants the full
+colon-separated lowercase form.</li>
 <li>The FHEM home-automation module
 <a href="https://github.com/mhop/fhem-mirror/blob/master/fhem/FHEM/32_withings.pm"><code>32_withings.pm</code></a> — an old
 comment block listing the older image names for most device families.</li>

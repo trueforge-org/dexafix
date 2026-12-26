@@ -63,6 +63,11 @@ repository's tests therefore looks like `00:24:E4:xx:xx:xx`. Public Bluetooth sc
 blocks are in active use, and tools such as openwithings and openthings recognise a Withings device by
 exactly these prefixes.
 
+Withings' own developer documentation shows that a device's serial is its MAC: the app and the serial
+label print only the last three bytes (for example `69:B2:30`), and the full MAC prepends the prefix
+(`00:24:E4:69:B2:30`); the API expects it colon-separated and lowercase. On a unit in the `A4:7E:FA`
+block that last-three-bytes shorthand is ambiguous, because the prefix is no longer implied.
+
 Observed on the maintainer's own units, which show how the two blocks split by era:
 
 | Device | MAC | Block |
@@ -140,23 +145,39 @@ approval is therefore explicitly device-bound" (`docs/BODY_SCAN_2.md`), and that
 client must satisfy the relevant identity/session and challenge requirements; a firmware image alone is
 insufficient" (`docs/BPM_VISION.md`).
 
-For the newer models the session proof is a **live signature over a fresh server challenge, made by a
-key held inside the device**:
+How a unit proves itself depends on the model. The study maps two kinds of credential, and both live
+only inside the device.
 
-- BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with a per-device
-  Ed25519 key that is separate from the account certificate's key (`docs/BEAMO.md`,
-  `docs/BODY_SCAN_2.md`): the study saw device proofs that do not verify against the account
-  certificate, direct evidence of a distinct key held in the unit. Whether that key sits in a true
-  hardware secure element or merely in the device's flash is not something a black-box study can
-  settle, but either way reading it out needs a physical unit — and that unit only yields its own
-  model's image, so it is no shortcut.
-- BPM Connect (WPM05) uses the simpler path in the captured setup (`docs/BPM_CONNECT.md`), but still
-  needs that unit's own credential.
+**A complete account certificate baked in** — a manufacturer-issued TLS 1.3 client certificate
+(`CN=account:<id>`, Ed25519-signed by a model-specific CA, ~99-year validity):
 
-So there is no no-hardware spoof: the challenge is fresh (no replay) and signed by a per-device key you
-do not have. And even with the physical unit there is no shortcut — you would let the real device sign,
-which is exactly the `lookup` route above, and it returns only that unit's own model. A BeamO cannot be
-made to hand back a Body Scan 2 image, because the offer is bound to the device's stored MAC and model.
+- **Body Scan 2 (WBS15)** is documented using one: it completes the TLS 1.3 handshake with the
+  certificate, even offline and after a factory reset, and the study's tampered-certificate tests were
+  rejected with `bad_certificate` — reusing the metadata, or even the accepted public key, was not
+  enough (`docs/BODY_SCAN_2.md`).
+- **BeamO (SCT02)** firmware 781 *ships* the same TLS stack and can present a provisioned client
+  certificate, but the captures did not negotiate TLS and it is not established that retail units carry
+  one (`docs/BEAMO.md`) — a capability, not a confirmed fact.
+
+**Just a live signature over a fresh challenge** — the `0x09B2` device proof, where the device signs
+the server's challenge with an in-device Ed25519 key (scheme `0x0807`):
+
+- **BeamO (SCT02)**, **BPM Vision (WPM08)** and **Body Scan 2 (WBS15)** all do this. On BeamO the
+  device-proof key is the *same* Ed25519 keypair as its TLS client certificate; on Body Scan 2 the
+  study notes the server-session signing key is *separate* from the TLS and association keys
+  (`docs/BEAMO.md`, `docs/BODY_SCAN_2.md`).
+- **BPM Connect (WPM05)** showed neither the `0x09B2` proof nor the `0x09C1` negotiation in the
+  captured setup (`docs/BPM_CONNECT.md`): a simpler path, but it still needs that unit's own credential.
+
+Either way the secret — the certificate's private key, or the device-proof key — lives in the unit and
+is never published. Whether it sits in a hardware secure element or merely in flash is not something a
+black-box study can settle, but reading it out needs a physical unit.
+
+So there is no no-hardware spoof: the challenge is fresh (no replay) and answered with a per-device
+credential you do not have. And even with the physical unit there is no shortcut — you would let the
+real device authenticate, which is exactly the `lookup` route above, and it returns only that unit's
+own model. A BeamO cannot be made to hand back a Body Scan 2 image, because the offer is bound to the
+device's stored MAC and model.
 
 Note that the two signing layers are separate, and the one that blocks us is not the image. A firmware
 image is **signed but not encrypted**: the `.bin` files are plain binaries (the device verifies the
@@ -186,6 +207,9 @@ actually owns.
 - [`totruok/openwithings`](https://github.com/totruok/openwithings) and
   [`nphil/openthings`](https://github.com/nphil/openthings) — Bluetooth tools that recognise a Withings
   device by its OUI; the latter's issue #4 records the `A4:7E:FA` block.
+- [Withings developer guide, "Find a device serial number"](https://developer.withings.com/developer-guide/v3/tutorials/find-device-serial-number/)
+  — the serial is the MAC; the label shows only the last three bytes, and the API wants the full
+  colon-separated lowercase form.
 - The FHEM home-automation module
   [`32_withings.pm`](https://github.com/mhop/fhem-mirror/blob/master/fhem/FHEM/32_withings.pm) — an old
   comment block listing the older image names for most device families.
