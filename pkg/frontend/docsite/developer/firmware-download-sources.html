@@ -49,7 +49,7 @@ anything without the per-device secret.</p>
 <tr>
 <td><code>00:24:E4</code></td>
 <td>2009</td>
-<td>the scales, Thermo and the other older Wi-Fi devices</td>
+<td>the scales, Thermo, the sleep mats and the other older Wi-Fi devices</td>
 </tr>
 <tr>
 <td><code>A4:7E:FA</code></td>
@@ -62,7 +62,35 @@ anything without the per-device secret.</p>
 the era a unit was made, so a MAC cannot tell you which model a device is. A placeholder MAC in this
 repository's tests therefore looks like <code>00:24:E4:xx:xx:xx</code>. Public Bluetooth scans confirm both
 blocks are in active use, and tools such as openwithings and openthings recognise a Withings device by
-exactly these prefixes. Do not record a real unit's full MAC here; it identifies one person's device.</p>
+exactly these prefixes.</p>
+<p>Observed on the maintainer's own units, which show how the two blocks split by era:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>MAC</th>
+<th>Block</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sleep mat</td>
+<td><code>00:24:e4:fc:b2:08</code></td>
+<td><code>00:24:E4</code> (older)</td>
+</tr>
+<tr>
+<td>Sleep mat</td>
+<td><code>00:24:e4:fc:b0:38</code></td>
+<td><code>00:24:E4</code> (older)</td>
+</tr>
+<tr>
+<td>Body Scan</td>
+<td><code>a4:7e:fa:43:d8:2c</code></td>
+<td><code>A4:7E:FA</code> (newer)</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are the maintainer's own devices, recorded deliberately; do not add anyone else's MAC.</p>
 <h2 id="images-with-a-known-public-address">Images with a known public address</h2>
 <p>These are the images <code>download-firmware.sh</code> fetches. Size and SHA-256 are computed from our own first
 download (the vendor publishes neither for most of them), and are pinned in the script and, for the
@@ -350,6 +378,13 @@ withholds the download suffixes. We keep
 <a href="/docs/research/about-the-withings-ble-study">a copy of it</a>.</li>
 <li><a href="https://github.com/ianmarmour/anvil"><code>ianmarmour/anvil</code></a> — an independent firmware archive manifest
 that confirms the scale stock addresses, sizes and hashes.</li>
+<li>The IEEE MAC registry via public lookups
+(<a href="https://maclookup.app/vendors/withings">maclookup.app</a>,
+<a href="https://www.netify.ai/resources/macs/brands/withings">netify.ai</a>) — Withings holds the two MA-L
+blocks <code>00:24:E4</code> (2009) and <code>A4:7E:FA</code> (2022).</li>
+<li><a href="https://github.com/totruok/openwithings"><code>totruok/openwithings</code></a> and
+<a href="https://github.com/nphil/openthings"><code>nphil/openthings</code></a> — Bluetooth tools that recognise a Withings
+device by its OUI; the latter's issue #4 records the <code>A4:7E:FA</code> block.</li>
 <li>The FHEM home-automation module
 <a href="https://github.com/mhop/fhem-mirror/blob/master/fhem/FHEM/32_withings.pm"><code>32_withings.pm</code></a> — an old
 comment block listing the older image names for most device families.</li>

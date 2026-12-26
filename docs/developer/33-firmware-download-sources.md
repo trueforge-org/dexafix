@@ -54,14 +54,24 @@ anything without the per-device secret.
 
 | OUI prefix | Registered | Seen on |
 | --- | --- | --- |
-| `00:24:E4` | 2009 | the scales, Thermo and the other older Wi-Fi devices |
+| `00:24:E4` | 2009 | the scales, Thermo, the sleep mats and the other older Wi-Fi devices |
 | `A4:7E:FA` | 2022 | newer devices; Home Assistant integrations note the old `00:24:E4`-only check misses it |
 
 The prefix identifies the vendor, **not the model**: both blocks span many products, split roughly by
 the era a unit was made, so a MAC cannot tell you which model a device is. A placeholder MAC in this
 repository's tests therefore looks like `00:24:E4:xx:xx:xx`. Public Bluetooth scans confirm both
 blocks are in active use, and tools such as openwithings and openthings recognise a Withings device by
-exactly these prefixes. Do not record a real unit's full MAC here; it identifies one person's device.
+exactly these prefixes.
+
+Observed on the maintainer's own units, which show how the two blocks split by era:
+
+| Device | MAC | Block |
+| --- | --- | --- |
+| Sleep mat | `00:24:e4:fc:b2:08` | `00:24:E4` (older) |
+| Sleep mat | `00:24:e4:fc:b0:38` | `00:24:E4` (older) |
+| Body Scan | `a4:7e:fa:43:d8:2c` | `A4:7E:FA` (newer) |
+
+These are the maintainer's own devices, recorded deliberately; do not add anyone else's MAC.
 
 ## Images with a known public address
 
@@ -169,6 +179,13 @@ actually owns.
   [a copy of it](../research/01-about-the-withings-ble-study.md).
 - [`ianmarmour/anvil`](https://github.com/ianmarmour/anvil) — an independent firmware archive manifest
   that confirms the scale stock addresses, sizes and hashes.
+- The IEEE MAC registry via public lookups
+  ([maclookup.app](https://maclookup.app/vendors/withings),
+  [netify.ai](https://www.netify.ai/resources/macs/brands/withings)) — Withings holds the two MA-L
+  blocks `00:24:E4` (2009) and `A4:7E:FA` (2022).
+- [`totruok/openwithings`](https://github.com/totruok/openwithings) and
+  [`nphil/openthings`](https://github.com/nphil/openthings) — Bluetooth tools that recognise a Withings
+  device by its OUI; the latter's issue #4 records the `A4:7E:FA` block.
 - The FHEM home-automation module
   [`32_withings.pm`](https://github.com/mhop/fhem-mirror/blob/master/fhem/FHEM/32_withings.pm) — an old
   comment block listing the older image names for most device families.
