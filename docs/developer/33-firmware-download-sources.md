@@ -96,6 +96,43 @@ No public address was found at all for the newer scales Body Scan (WBS08), Body 
 (WBS09/WBS14) or BodyFit (WBS16). The `wbs08/wbs08_1181.bin` string that appears in YourOwnWeigh's
 tests is a placeholder in a unit test, not a real address (it returns 404).
 
+## Why the offer cannot be spoofed
+
+A natural idea is to imitate one of these devices on the wire and read the suffixed address out of the
+vendor's session reply, instead of owning a unit. The protocol study
+[`rworne/withings-ble-protocol-study`](https://github.com/rworne/withings-ble-protocol-study) settles
+that this does not work.
+
+The firmware offer is an **authenticated, device-bound** operation, not an anonymous public query. The
+study states it plainly: requesting a firmware offer "is not anonymous … device-session creation uses
+the stored hardware MAC identity together with device-specific authentication/proof material …
+approval is therefore explicitly device-bound" (`docs/BODY_SCAN_2.md`), and that these are
+"authenticated, device-associated operations, not anonymous public firmware queries. A standalone
+client must satisfy the relevant identity/session and challenge requirements; a firmware image alone is
+insufficient" (`docs/BPM_VISION.md`).
+
+For the newer models the session proof is a **live signature over a fresh server challenge, made by a
+key held inside the device**:
+
+- BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with an Ed25519
+  device-proof key that lives in the device's secure storage and is not extractable (`docs/BEAMO.md`,
+  `docs/BODY_SCAN_2.md`). The study notes these proofs do not even verify against the account
+  certificate's key — they are signed by a separate key held only in the device.
+- BPM Connect (WPM05) uses the simpler path in the captured setup (`docs/BPM_CONNECT.md`), but still
+  needs that unit's own credential.
+
+So there is no no-hardware spoof: the challenge is fresh (no replay) and signed by a per-device key you
+do not have. And even with the physical unit there is no shortcut — you would let the real device sign,
+which is exactly the `lookup` route above, and it returns only that unit's own model. A BeamO cannot be
+made to hand back a Body Scan 2 image, because the offer is bound to the device's stored MAC and model.
+
+Note that the two signing layers are separate, and the one that blocks us is not the image. A firmware
+image is **signed but not encrypted**: the `.bin` files are plain binaries (the device verifies the
+signature before flashing, but the payload is readable, which is why they can be collected and analysed
+at all). Image signing is not what stops us — the lock is on the **offer request** that yields the URL.
+DexaFix never imitates a device it does not have; it only ever fetches firmware for a device a user
+actually owns.
+
 ## Sources
 
 - [`firstnameinitial/withings-aura-os`](https://github.com/firstnameinitial/withings-aura-os) — the
