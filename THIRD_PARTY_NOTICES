@@ -1,7 +1,7 @@
 Third-party notices
 
-DexaFix is licensed under the terms in the LICENSE file. It also contains code copied or translated
-from the software below, which keeps its own copyright and licence.
+DexaFix is licensed under the terms in the LICENSE file. It also contains code and documents
+copied or translated from the projects below, which keep their own copyright and licence.
 
 ================================================================================
 YourOwnWeigh
@@ -17,6 +17,39 @@ pkg/yow/upstream/UPSTREAM.md names the files and the pinned commit.
 MIT License
 
 Copyright (c) 2026 Tom Anthony and YourOwnWeigh contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+Withings BLE Protocol Study
+https://github.com/rworne/withings-ble-protocol-study
+
+Written by Robert Worne. docs/research/withings-ble-protocol-study/ is a copy of the repository at
+commit 4cdb5099fcb6badb68ccd69a292af85ed61a634f. Its only change is that the metadata (such as the
+location) was removed from three photos. The binary embeds its documents, converted to HTML, and
+its images (pkg/frontend/docsite/), and shows them under /docs with the author's name.
+docs/research/01-about-the-withings-ble-study.md says more.
+================================================================================
+
+MIT License
+
+Copyright (c) 2026 Robert Worne
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
