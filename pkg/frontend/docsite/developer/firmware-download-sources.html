@@ -31,6 +31,38 @@ Admin → Firmware with a registered scale's MAC and secret.</p>
 per-device secret (not guessable, and the login is rate-limited), and the vendor serves only the
 firmware of the model that authenticated. One model's credentials cannot ask for another model's
 image.</p>
+<h3 id="the-mac-a-lookup-needs">The MAC a lookup needs</h3>
+<p>A <code>lookup</code> is keyed by the unit's MAC. Withings holds two IEEE MA-L blocks, so every genuine device's
+MAC begins with one of these vendor prefixes; the lower three bytes are assigned per unit and are
+printed on the device (older scales carry it in the battery compartment). The MAC is not a secret — a
+Bluetooth scan reveals it — but it is not guessable, and on its own it cannot ask the vendor for
+anything without the per-device secret.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>OUI prefix</th>
+<th>Registered</th>
+<th>Seen on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>00:24:E4</code></td>
+<td>2009</td>
+<td>the scales, Thermo and the other older Wi-Fi devices</td>
+</tr>
+<tr>
+<td><code>A4:7E:FA</code></td>
+<td>2022</td>
+<td>newer devices; Home Assistant integrations note the old <code>00:24:E4</code>-only check misses it</td>
+</tr>
+</tbody>
+</table></div>
+<p>The prefix identifies the vendor, <strong>not the model</strong>: both blocks span many products, split roughly by
+the era a unit was made, so a MAC cannot tell you which model a device is. A placeholder MAC in this
+repository's tests therefore looks like <code>00:24:E4:xx:xx:xx</code>. Public Bluetooth scans confirm both
+blocks are in active use, and tools such as openwithings and openthings recognise a Withings device by
+exactly these prefixes. Do not record a real unit's full MAC here; it identifies one person's device.</p>
 <h2 id="images-with-a-known-public-address">Images with a known public address</h2>
 <p>These are the images <code>download-firmware.sh</code> fetches. Size and SHA-256 are computed from our own first
 download (the vendor publishes neither for most of them), and are pinned in the script and, for the
@@ -284,10 +316,13 @@ insufficient&quot; (<code>docs/BPM_VISION.md</code>).</p>
 <p>For the newer models the session proof is a <strong>live signature over a fresh server challenge, made by a
 key held inside the device</strong>:</p>
 <ul>
-<li>BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with an Ed25519
-device-proof key that lives in the device's secure storage and is not extractable (<code>docs/BEAMO.md</code>,
-<code>docs/BODY_SCAN_2.md</code>). The study notes these proofs do not even verify against the account
-certificate's key — they are signed by a separate key held only in the device.</li>
+<li>BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with a per-device
+Ed25519 key that is separate from the account certificate's key (<code>docs/BEAMO.md</code>,
+<code>docs/BODY_SCAN_2.md</code>): the study saw device proofs that do not verify against the account
+certificate, direct evidence of a distinct key held in the unit. Whether that key sits in a true
+hardware secure element or merely in the device's flash is not something a black-box study can
+settle, but either way reading it out needs a physical unit — and that unit only yields its own
+model's image, so it is no shortcut.</li>
 <li>BPM Connect (WPM05) uses the simpler path in the captured setup (<code>docs/BPM_CONNECT.md</code>), but still
 needs that unit's own credential.</li>
 </ul>
@@ -311,7 +346,8 @@ scale support is built on; its firmware recipes pin the seven scale stock addres
 Sleep mat, Body+ and Thermo; its firmware builder pins the WSM02 stock address.</li>
 <li><a href="https://github.com/rworne/withings-ble-protocol-study"><code>rworne/withings-ble-protocol-study</code></a> — a
 protocol study that names the BeamO, BPM Connect, BPM Vision and Body Scan 2 versions and hashes but
-withholds the download suffixes.</li>
+withholds the download suffixes. We keep
+<a href="/docs/research/about-the-withings-ble-study">a copy of it</a>.</li>
 <li><a href="https://github.com/ianmarmour/anvil"><code>ianmarmour/anvil</code></a> — an independent firmware archive manifest
 that confirms the scale stock addresses, sizes and hashes.</li>
 <li>The FHEM home-automation module

@@ -44,6 +44,25 @@ per-device secret (not guessable, and the login is rate-limited), and the vendor
 firmware of the model that authenticated. One model's credentials cannot ask for another model's
 image.
 
+### The MAC a lookup needs
+
+A `lookup` is keyed by the unit's MAC. Withings holds two IEEE MA-L blocks, so every genuine device's
+MAC begins with one of these vendor prefixes; the lower three bytes are assigned per unit and are
+printed on the device (older scales carry it in the battery compartment). The MAC is not a secret — a
+Bluetooth scan reveals it — but it is not guessable, and on its own it cannot ask the vendor for
+anything without the per-device secret.
+
+| OUI prefix | Registered | Seen on |
+| --- | --- | --- |
+| `00:24:E4` | 2009 | the scales, Thermo and the other older Wi-Fi devices |
+| `A4:7E:FA` | 2022 | newer devices; Home Assistant integrations note the old `00:24:E4`-only check misses it |
+
+The prefix identifies the vendor, **not the model**: both blocks span many products, split roughly by
+the era a unit was made, so a MAC cannot tell you which model a device is. A placeholder MAC in this
+repository's tests therefore looks like `00:24:E4:xx:xx:xx`. Public Bluetooth scans confirm both
+blocks are in active use, and tools such as openwithings and openthings recognise a Withings device by
+exactly these prefixes. Do not record a real unit's full MAC here; it identifies one person's device.
+
 ## Images with a known public address
 
 These are the images `download-firmware.sh` fetches. Size and SHA-256 are computed from our own first
@@ -114,10 +133,13 @@ insufficient" (`docs/BPM_VISION.md`).
 For the newer models the session proof is a **live signature over a fresh server challenge, made by a
 key held inside the device**:
 
-- BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with an Ed25519
-  device-proof key that lives in the device's secure storage and is not extractable (`docs/BEAMO.md`,
-  `docs/BODY_SCAN_2.md`). The study notes these proofs do not even verify against the account
-  certificate's key — they are signed by a separate key held only in the device.
+- BeamO (SCT02), BPM Vision (WPM08) and Body Scan 2 (WBS15) sign the challenge with a per-device
+  Ed25519 key that is separate from the account certificate's key (`docs/BEAMO.md`,
+  `docs/BODY_SCAN_2.md`): the study saw device proofs that do not verify against the account
+  certificate, direct evidence of a distinct key held in the unit. Whether that key sits in a true
+  hardware secure element or merely in the device's flash is not something a black-box study can
+  settle, but either way reading it out needs a physical unit — and that unit only yields its own
+  model's image, so it is no shortcut.
 - BPM Connect (WPM05) uses the simpler path in the captured setup (`docs/BPM_CONNECT.md`), but still
   needs that unit's own credential.
 
@@ -143,7 +165,8 @@ actually owns.
   Sleep mat, Body+ and Thermo; its firmware builder pins the WSM02 stock address.
 - [`rworne/withings-ble-protocol-study`](https://github.com/rworne/withings-ble-protocol-study) — a
   protocol study that names the BeamO, BPM Connect, BPM Vision and Body Scan 2 versions and hashes but
-  withholds the download suffixes.
+  withholds the download suffixes. We keep
+  [a copy of it](../research/01-about-the-withings-ble-study.md).
 - [`ianmarmour/anvil`](https://github.com/ianmarmour/anvil) — an independent firmware archive manifest
   that confirms the scale stock addresses, sizes and hashes.
 - The FHEM home-automation module

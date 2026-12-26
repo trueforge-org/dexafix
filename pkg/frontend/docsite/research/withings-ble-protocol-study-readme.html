@@ -1,0 +1,345 @@
+<h1 id="withings-ble-protocol-study">Withings BLE Protocol Study</h1>
+<p><strong>Terminology:</strong> Nerve Health Score (<strong>NHS</strong>) and Electro-Dermal Activity (<strong>EDA</strong>).</p>
+<p><strong>Independent research into the Bluetooth Low Energy protocols used by Withings health-monitoring devices.</strong></p>
+<h2 id="scope-and-disclosure-policy">Scope and disclosure policy</h2>
+<p>This study documents BLE interoperability through packet captures, experiments on personally owned hardware and static firmware analysis. It describes credential roles, authentication exchanges and general storage characteristics. It omits secret values, device-internal credential identifiers, implementation addresses, retrieval procedures and privileged diagnostic operations. Protocol identifiers and byte offsets in transmitted messages remain part of the specification.</p>
+<p><strong>Requests for firmware files, firmware download URLs, certificate contents, private keys or other secrets will not be fulfilled.</strong></p>
+<p><strong>For practical answers about custom firmware, regional features and independent operation, see the <a href="/docs/research/withings-ble-protocol-study-docs-tldr">TL;DR / owner FAQ</a>.</strong></p>
+<p>This repository documents an educational investigation into how Withings devices communicate over Bluetooth Low Energy (BLE), including device discovery, authentication, provisioning, user configuration, measurement retrieval, and binary signal transfers.</p>
+<p>The objective is to document observed protocol behavior and provide enough technical information for other developers and researchers to reproduce, verify, and extend the findings.</p>
+<p><strong>This is an independent research project and is not affiliated with, endorsed by, or supported by Withings.</strong></p>
+<p><strong>New tool:</strong> <a href="/docs/research/withings-ble-protocol-study-tools-bodyscan-2-wpp-emulator-readme">Body Scan 2 WPP Protocol Emulator for Raspberry Pi 4</a> — simulates an existing scale for pairing with the Withings app. Pairing only; private device inputs are not included.</p>
+<p>For the device identity, local-access and firmware-approval trust boundaries, see the <a href="/docs/research/withings-ble-protocol-study-docs-security-design">Security Design overview and flowcharts</a>.</p>
+<h2 id="research-overview">Research Overview</h2>
+<p>The investigation explores several aspects of the Withings BLE protocol:</p>
+<ul>
+<li><strong>Device discovery:</strong> BLE advertising, GATT services, characteristics, and device identification.</li>
+<li><strong>Authentication:</strong> Device challenges, credential-based authentication, and session establishment.</li>
+<li><strong>Provisioning:</strong> Device ownership, user registration, configuration, and feature settings.</li>
+<li><strong>Measurements:</strong> Retrieval and decoding of stored physiological measurements.</li>
+<li><strong>Binary signals:</strong> Downloading ECG recordings and digital stethoscope audio.</li>
+<li><strong>Synchronization:</strong> Understanding how devices track and acknowledge downloaded recordings.</li>
+<li><strong>Protocol analysis:</strong> Reconstructing application-level messages from Bluetooth packet captures.</li>
+<li><strong>Firmware:</strong> firmware architecture, update authorization, configuration storage, and display graphics with recovered colors.</li>
+</ul>
+<p>The research focuses on documenting actual protocol exchanges and distinguishing verified behavior from hypotheses and unresolved questions.</p>
+<h2 id="devices-investigated">Devices Investigated</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Research Areas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Withings BeamO</td>
+<td>Authentication, regional provisioning, ECG/stethoscope retrieval, signed updates, firmware architecture, graphics and hidden-menu findings</td>
+</tr>
+<tr>
+<td>Withings BPM Vision</td>
+<td>Pairing, provisioning, regional BP classification, per-user features, signed updates, firmware architecture, Sonix controller and display graphics</td>
+</tr>
+<tr>
+<td>Withings BPM Connect</td>
+<td>Pairing, ownership provisioning, regional BP classification, signed firmware and firmware architecture</td>
+</tr>
+<tr>
+<td>Withings Body Smart</td>
+<td>Provisioning, legacy feature lists, ordered screens, BIA processing, update paths, firmware architecture and color graphics</td>
+</tr>
+<tr>
+<td>Withings Body Scan 2</td>
+<td>TLS-over-BLE, provisioning and menus, measurement retrieval, signed updates, firmware revision comparisons, architecture and display graphics</td>
+</tr>
+</tbody>
+</table></div>
+<p>Protocol behavior may vary by device model, firmware version, and configuration.</p>
+<p>Findings for one device should not automatically be assumed to apply to other models.</p>
+<h2 id="key-findings">Key Findings</h2>
+<h3 id="withings-proprietary-protocol-wpp">Withings Proprietary Protocol (WPP)</h3>
+<p>The devices communicate using a structured application-level protocol over BLE.</p>
+<p>Messages contain command identifiers and typed data fields (TLVs).</p>
+<p>The research documents message framing, byte ordering, command structures, and the handling of fragmented transfers.</p>
+<h3 id="authentication">Authentication</h3>
+<p>The investigation identified and reproduced a challenge-response authentication mechanism used by previously provisioned devices.</p>
+<p>The documented implementation uses device-specific credentials and SHA-1 challenge-response calculations.</p>
+<p>Initial provisioning uses separate negotiation commands, including <code>0x09B2</code> and <code>0x09C1</code>. Captured behavior differs between devices: BeamO and BPM Vision successfully respond to <code>0x09C1</code>, while Body Smart returns error <code>−3</code> and continues provisioning.</p>
+<p>BPM Connect captures also demonstrate an existing-association <code>0x0128</code> authentication exchange that returned error <code>−6</code> during repeated pairing attempts. The cause remains unresolved.</p>
+<p>These observations establish device-specific differences in authentication behavior without establishing distinct formal WPP protocol versions.</p>
+<h4 id="body-scan-2-tls-authentication">Body Scan 2 TLS authentication</h4>
+<p>Body Scan 2 uses TLS 1.3 over BLE, with the scale acting as the TLS client and the local application acting as the TLS server.</p>
+<p>An independent implementation successfully established authenticated communication using a valid, existing account-specific Ed25519 certificate and associated authentication credentials.</p>
+<p>The same certificate was also accepted during TLS authentication after a complete factory reset, before the device was re-associated with its previous account.</p>
+<p>These results establish that existing authentication material can be reused for local communication. They do not establish whether independently generated or replacement credentials can be installed.</p>
+<p>The complete certificate validation policy and requirements for independent initial provisioning remain unresolved.</p>
+<p>See <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">Body Scan 2 TLS Authentication</a>.</p>
+<h3 id="local-usb-c-debug-interface">Local USB-C debug interface</h3>
+<p>The <a href="/docs/research/withings-ble-protocol-study-docs-usb-c-debug-interface">USB-C interface report</a> summarizes observations on BeamO, BPM Vision and Body Scan 2. These observations are independent of the BLE protocol.</p>
+<h3 id="verified-retained-firmware-packages">Verified retained firmware packages</h3>
+<p>Two complete SPI-flash reads preserved CRC-valid firmware packages in both banks of each tested device:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th style="text-align:right">Bank 0 package</th>
+<th style="text-align:right">Bank 1 package</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BeamO</td>
+<td style="text-align:right">781</td>
+<td style="text-align:right">691</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-beamo#verified-flash-bank-packages-and-revision-comparison">Package format and revision comparison</a></td>
+</tr>
+<tr>
+<td>Body Scan 2</td>
+<td style="text-align:right">1831</td>
+<td style="text-align:right">1811</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#verified-retained-firmware-packages">Verified retained packages</a></td>
+</tr>
+<tr>
+<td>BPM Vision</td>
+<td style="text-align:right">221</td>
+<td style="text-align:right">121</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision#verified-retained-firmware-packages">Verified retained packages</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Each listed package matched between reads and passed its directory and component CRC checks. Extracted BeamO 781 and BPM Vision 221 packages also matched their corresponding downloads <strong>byte-for-byte</strong>. Other storage changed during acquisition, so whole-flash agreement and firmware-package agreement remain separate results. These observations do not establish a universal bank-selection policy or a validated restoration procedure. Firmware binaries and private flash images are not distributed here.</p>
+<h3 id="device-held-information">Device-held information</h3>
+<p>The device uses locally held credentials for authentication. The protocol description covers the role of each exchange. Internal credential locations and lookup procedures are omitted.</p>
+<h3 id="device-provisioning">Device Provisioning</h3>
+<p>The investigation documents observed commands for:</p>
+<ul>
+<li>Device identification.</li>
+<li>Ownership credential installation (<code>0x0134</code>), including the Withings account ID, KL, and advertiser key.</li>
+<li>User configuration.</li>
+<li>Primary device configuration.</li>
+<li>Secondary per-user configuration.</li>
+<li>Feature settings.</li>
+<li>Provisioning completion.</li>
+</ul>
+<p>Experiments demonstrated that device-level and per-user feature settings can affect which functions are available.</p>
+<p>The meaning of some feature identifiers remains unknown.</p>
+<p>Analysis of captured provisioning traffic established that the four-byte identifier in TLV <code>0x0135</code> is the Withings account ID, distinct from the user ID and device ID. TLV <code>0x0136</code> carries the advertiser key.</p>
+<p>The detailed binary structures are documented in <code>docs/COMMAND_REFERENCE.md</code>.</p>
+<h3 id="bpm-connect-reference">BPM Connect reference</h3>
+<p><a href="/docs/research/withings-ble-protocol-study-docs-bpm-connect">BPM Connect firmware 1501</a> covers the completed BLE setup sequence, failed existing-association exchanges, session configuration, clarified WPP commands (<code>0x0131</code> feature/mask query returning <code>−3</code> on 1501, <code>0x014A</code> <code>measureInterval</code> get, <code>0x014B</code>/<code>0x014C</code> triple-measurement intervals <code>30</code>/<code>60</code>/<code>90</code>/<code>120</code>), blood-pressure classification tables and firmware architecture. Independent verification confirms its older firmware package is Ed25519-signed; the newer challenge-bound update flow is not assumed.</p>
+<h3 id="measurement-retrieval">Measurement Retrieval</h3>
+<p>Stored measurement records can be retrieved and decoded through the WPP interface.</p>
+<p>The research includes the numerical measurement representation, measurement session identifiers, and user associations.</p>
+<h3 id="ecg-and-digital-stethoscope-recordings">ECG and Digital Stethoscope Recordings</h3>
+<p>The BeamO investigation successfully recovered ECG and digital stethoscope recordings over BLE.</p>
+<p>The recordings were decoded independently of the official application.</p>
+<p><strong>Example: Recovered ECG recording</strong></p>
+<p>The ECG data contains two interleaved waveform streams, sampled at 500 Hz. Their interpretation as raw and filtered streams is provisional.</p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/beamo_ecg_two_streams.png" alt="BeamO ECG waveform streams"></p>
+<p><strong>Example: Recovered digital stethoscope waveform</strong></p>
+<p>The stethoscope recording uses G.711 A-law encoded audio sampled at 4,000 Hz.</p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/beamo_stethoscope_waveform_example.png" alt="BeamO stethoscope waveform"></p>
+<p>The illustrations were generated from recovered recordings and contain no identifying information.</p>
+<h3 id="signal-download-and-synchronization">Signal Download and Synchronization</h3>
+<p>The investigation identified the mechanism used to retrieve and acknowledge stored binary recordings.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>WPP Command</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x010F</code></td>
+<td>Retrieve stored measurement inventory</td>
+</tr>
+<tr>
+<td><code>0x0147</code></td>
+<td>Retrieve the next pending signal recording</td>
+</tr>
+<tr>
+<td><code>0x0148</code></td>
+<td>Acknowledge a recording and advance the pending-recording queue</td>
+</tr>
+</tbody>
+</table></div>
+<p>A recording can be associated with its parent measurement session using identifiers contained in the transfer metadata.</p>
+<h2 id="technical-documentation">Technical Documentation</h2>
+<h3 id="device-references">Device references</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Consolidated reference</th>
+<th>Firmware covered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 2</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">Protocol, provisioning, menus and firmware</a></td>
+<td>Revision-specific findings identified in the reference</td>
+</tr>
+<tr>
+<td>BeamO</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-beamo">Protocol, provisioning and firmware</a></td>
+<td>691, 771 and 781; package and recording-duration comparison</td>
+</tr>
+<tr>
+<td>BPM Vision</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">Protocol, provisioning and firmware</a></td>
+<td>221; retained package 121</td>
+</tr>
+<tr>
+<td>BPM Connect</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-bpm-connect">Protocol, provisioning and firmware</a></td>
+<td>1501</td>
+</tr>
+<tr>
+<td>Sleep (WSM02)</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-sleep">Protocol, configuration and firmware</a></td>
+<td>6201 (firmware); 6251 (live pairing trace)</td>
+</tr>
+<tr>
+<td>Body Smart</td>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-body-smart">Protocol, provisioning and firmware</a></td>
+<td>1311</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each reference groups the device’s setup, configuration and firmware findings in one place. Graphics catalogs distinguish glyph masks from confirmed color rendering; firmware capabilities do not establish availability on every retail unit or user profile.</p>
+<h3 id="shared-protocol-references">Shared protocol references</h3>
+<p><strong><a href="/docs/research/withings-ble-protocol-study-docs-protocol">Read the complete BLE protocol research report</a></strong></p>
+<p>The report contains protocol structures, command identifiers, TLV definitions, authentication details, provisioning sequences, measurement formats, binary signal decoding, and reproduction guidance.</p>
+<p>It also identifies unresolved questions and areas where further research is needed.</p>
+<p><strong><a href="/docs/research/withings-ble-protocol-study-docs-command-reference">WPP Command &amp; TLV Reference</a></strong></p>
+<p>A quick-reference guide to commands, data structures, authentication, provisioning, and measurement transfers — including resolved <code>0x09D5</code> feature-tag timestamps/status fields, <code>0x0131</code>, <code>0x014A</code>, and <code>0x0106</code> Wi-Fi connect-result status codes.</p>
+<h3 id="beamo-protocol-provisioning-and-firmware">BeamO: protocol, provisioning and firmware</h3>
+<p><a href="/docs/research/withings-ble-protocol-study-docs-beamo">BeamO protocol, provisioning and firmware</a> documents the complete captured setup and refresh flows, regional feature lists, per-profile activation, feature-name mappings and firmware <strong><code>691</code>, <code>771</code>, and <code>781</code></strong> comparisons. It distinguishes Guest settings from inherited defaults, separates ECG Requires Review (<code>tag 12</code> metadata + display gate) from user ECG activation, notes no separate Afib tag exists, identifies tags <code>133</code>/<code>134</code> as partner cloud AI (<code>StethoMe AI 3.3.0.1</code> / <code>eMurmur Heart AI 2.2.1.1</code>), and confirms tag <code>49</code> (Eyes-Closed Mode) is a scale-display feature.</p>
+<p>Firmware 691/771/781 coverage includes:</p>
+<ul>
+<li>firmware architecture, certificate/key roles, device proof, signed update approval, and the shared 8-tag allow-list across all three builds.</li>
+<li>Regional and per-user provisioning, including the distinction between review requirements and ECG activation.</li>
+<li>Glyph tables, recovered color heart composites, symbol colors, <code>T21</code> thermometer-screen animation, and mapped <code>T19</code> screen references.</li>
+<li>The hidden Extra menu, credits/T-Rex intro-only <code>T20</code> stub across <code>691</code>/<code>771</code>/<code>781</code>, and on-device photos (<code>beamo_extra_menu.jpg</code>, <code>beamo_game_menu.jpg</code>, <code>beamo_press_to_play.jpg</code>).</li>
+<li>Audio support and its remaining uncertainties.</li>
+<li>A confirmed increase in the normal stethoscope recording target from <strong>15 seconds in 691 to 20 seconds in 781</strong>, with additional recording-quality diagnostics.</li>
+</ul>
+<p><a href="/docs-files/research/withings-ble-protocol-study/docs/images/beamo/color-composites.png">View recovered color composites</a> · <a href="/docs-files/research/withings-ble-protocol-study/docs/images/beamo/color-symbols.png">View colored symbols</a> · <a href="/docs-files/research/withings-ble-protocol-study/docs/images/beamo/beamo_extra_menu.jpg">View Extra menu photo</a> · <a href="/docs/research/withings-ble-protocol-study-docs-beamo-localized-strings">View localized UI strings (550)</a></p>
+<h3 id="bpm-vision-protocol-provisioning-and-firmware">BPM Vision: protocol, provisioning and firmware</h3>
+<p><a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">BPM Vision: protocol, provisioning and firmware</a> covers the setup sequence, association and session transfers, supported device feature tags, per-user ECG selection, and the distinction between BP classification region, Wi-Fi country and language. Three sanitized JSON examples accompany the report, with application feature lists distinguished from device permissions.</p>
+<p>Firmware 221 coverage includes:</p>
+<ul>
+<li>Five component images (<code>121 → 221</code> comparison and 2,927-byte SPI flash diff accounted for), bootloader CRC/FUS-SHCI checks, the Sonix 5-stage UART IAP update, shared Wi-Fi, and the resolved <strong>STM32WB55 wireless coprocessor image (<code>1.19.1.2</code>)</strong>.</li>
+<li>Separate device-proof signing and firmware-update approval, including the signature binding to firmware hash, device identity and a fresh challenge.</li>
+<li>Certificate and public-key roles in authentication and update approval.</li>
+<li>US/EU BP classification tables, shared <code>WPM08</code>/<code>WPM07</code> EU ECG e-label versions and UDIs, <code>mit</code> (<code>30</code>/<code>60</code>/<code>90</code>/<code>120</code>) triple-measurement interval clarification, and the distinction between firmware ECG/Afib capabilities and profile eligibility.</li>
+<li><strong><code>ST7789V2</code> <code>320 × 240</code> LCD</strong> + PWM backlight, <strong>5 languages / 445 localized UI strings</strong>, <strong>70</strong> shell commands, and <strong>1,580 nonempty glyphs</strong> across 15 verified tables (<strong>171 symbols/image layers</strong>, complete contact sheets, and recovered color composites).</li>
+</ul>
+<p><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/color-composites.png">View the color heart reconstruction</a> · <a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/icons-1.png">View symbol and status glyphs</a> · <a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/icons-2.png">View illustration layers</a></p>
+<h3 id="body-scan-2-consolidated-reference">Body Scan 2: consolidated reference</h3>
+<p>Firmware and protocol coverage includes:</p>
+<ul>
+<li>TLS-over-BLE transport, device proof, association, configuration delivery, ordered per-user menus, and resolved embedded screen IDs (<code>1–26</code>, including <code>weather</code>, <code>WATER</code>, <code>BONE</code>, <code>aqi</code>, and <code>icg</code>/<code>ICG</code> vs. <code>VA</code>).</li>
+<li>Authenticated local measurement retrieval, introductory guidance tracking, and interpretation of recorded ECG/risk fields.</li>
+<li>Challenge-bound firmware approval, firmware architecture, certificate/key roles, shared Wi-Fi components, weather/AQI cloud-sync forecast caching (<code>v2/weather</code>), and high-level resolved internal behaviors.</li>
+<li>Revision history for <strong>1781, 1811 and 1831</strong>, including high-level BIA changes and force-gauge calibration diagnostics/Hall-sensor checking (<code>0x3E</code> vs. screen-ready <code>0x4C</code>).</li>
+<li>The separate display firmware (<code>640 × 172</code> backlit TFT/IPS LCD over SPI despite legacy <code>oled</code> naming), <strong>86 graphics tables</strong>, <strong>14 text/number font tables</strong>, localized UI strings (<strong>5 languages, 635 strings</strong>), runtime tints/composites/animation groups, regenerated glyph contact sheets, coprocessor subsystems, and procedural celebration graphics.</li>
+</ul>
+<p>The <a href="/docs/research/withings-ble-protocol-study-tools-bodyscan-2-wpp-emulator-readme">Raspberry Pi 4 WPP emulator</a> reproduces selected discovery, TLS and WPP exchanges for pairing an existing scale identity. It does not take measurements, create additional device identities or replace the physical scale. Stop it with Ctrl-C once pairing succeeds.</p>
+<p><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/glyphs-complete.png">View the complete graphics sheet</a> · <a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/runtime-tints-and-animations.png">View runtime tints and animations</a> · <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#firmware-revision-history">View firmware revision history</a> · <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">View firmware architecture</a></p>
+<h3 id="body-smart-protocol-provisioning-and-firmware">Body Smart: protocol, provisioning and firmware</h3>
+<p><a href="/docs/research/withings-ble-protocol-study-docs-body-smart">Body Smart firmware 1311</a> combines captured setup behavior with the firmware architecture, authentication, retained feature profiles, ordered screens, local composition processing, update paths and display assets.</p>
+<p>Coverage includes:</p>
+<ul>
+<li>The <strong>legacy <code>0x0987</code> feature-list transfer</strong> used after rejected <code>0x09C3</code> attempts, with seven supported profile IDs and target-specific storage.</li>
+<li>Decoded 18-byte screen records, screen capability/version negotiation and separate custom-content transfers.</li>
+<li>MAX30009 acquisition, BIA error/retry handling and high-level composition outputs; proprietary equations and calibration contents are omitted.</li>
+<li>Device-proof signing, certificate roles, older streaming updates and native integrity checks, with their limits stated explicitly.</li>
+<li><strong>93 graphics/font tables</strong>, <strong>423 nonempty glyphs</strong> and <strong>89 reconstructed color images</strong>, using a 16-color RGB444 palette.</li>
+</ul>
+<p><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/color-composites-1.png">View color illustrations</a> · <a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/color-composites-2.png">More color illustrations</a> · <a href="/docs/research/withings-ble-protocol-study-docs-body-smart">View firmware architecture</a> · <a href="/docs/research/withings-ble-protocol-study-docs-body-smart#5-feature-configuration-and-retained-profiles">View feature protocol</a></p>
+<h3 id="sleep-protocol-configuration-and-firmware">Sleep: protocol, configuration and firmware</h3>
+<p>A live pairing and initial setup trace is confirmed on <strong>firmware <code>6251</code></strong> (plaintext WPP over SMP legacy Just Works link-layer-encrypted GATT on handle <code>0x000C</code> / CCCD <code>0x000D</code>, no <code>WPPS</code>/TLS 1.3, <code>0x0131</code> → <code>−3</code>, and a <code>542</code>-byte <code>0x010D</code> session JSON confirming <code>mm</code>/<code>ps</code>/<code>apnea</code>/<code>highfreqsync</code>/<code>livezcr</code>). <a href="/docs/research/withings-ble-protocol-study-docs-sleep">View Sleep details</a>.</p>
+<p><strong>Example: Anonymized Sleep intervals</strong></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/sleep/interval-example.png" alt="Anonymized 20-minute Sleep interval excerpt"></p>
+<p>This randomly selected continuous excerpt retains original values but replaces original dates/times with elapsed minutes and omits user/device identifiers. Sleep-state codes are shown as stored. <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/sleep/interval-example.csv">Anonymized CSV</a>.</p>
+<h3 id="body-scan-2-authenticated-local-measurement-retrieval-october-2026">Body Scan 2: authenticated local measurement retrieval (October 2026)</h3>
+<p>An independent Python implementation successfully established authenticated communication with a previously provisioned Body Scan 2 (model 19) over BLE.</p>
+<p>Using valid, existing authentication material associated with the device, including its TLS certificate, KL, and advertiser key, the implementation successfully:</p>
+<ol>
+<li>Established a TLS 1.3 connection using <code>TLS_CHACHA20_POLY1305_SHA256</code>.</li>
+<li>Completed the existing-association WPP authentication exchange.</li>
+<li>Retrieved stored measurement data using <code>0x010F</code> GET_STATE and GET_ALL.</li>
+<li>Decoded measurement metadata, numerical values, and associated attributes.</li>
+</ol>
+<p>The retrieved data included session metadata (<code>0x0116</code>), numerical measurements (<code>0x0117</code>), additional attributes, and a transfer-completion marker (<code>0x0100</code>).</p>
+<p>No explicit measurement acknowledgment, synchronization-completion, or deletion command was sent during the independent retrieval. Persistence of the retrieved records was not independently established.</p>
+<p><strong>Established:</strong> A previously provisioned Body Scan 2 can be accessed independently using its existing authentication credentials.</p>
+<p><strong>Not yet established:</strong> Arbitrary replacement of BS2 TLS certificate/key material, creation of a new factory-certified device identity, or complete factory-reset provisioning using entirely independently generated credentials. KL replacement is a separate, demonstrated capability.</p>
+<p>The individual roles and necessity of each credential have not yet been independently isolated.</p>
+<h2 id="protocol-emulator">Protocol emulator</h2>
+<p>The <a href="/docs/research/withings-ble-protocol-study-tools-bodyscan-2-wpp-emulator-readme">Body Scan 2 WPP Protocol Emulator</a> is a Raspberry Pi 4 proof of concept for studying selected BLE, TLS and WPP exchanges with the official app. Its README describes installation, private configuration fields, simulated behavior and unsupported operations. Device-specific inputs are deliberately absent; the example configuration contains placeholders only.</p>
+<p><strong>The emulator uses an existing scale's identity and matching credentials for pairing experiments. It does not provide a way to create or register additional fictitious scales.</strong></p>
+<p><strong>Pairing only:</strong> the emulator does not produce measurements or upload measurement records. Stop it with Ctrl-C after successful pairing; leaving it running can cause the app to attempt pairing again.</p>
+<p>The emulator does not contact Withings servers itself, but the official app can communicate with Withings services during a test. It is not a complete scale implementation or a standalone replacement for Withings. The repository's disclosure policy applies to the required private inputs.</p>
+<h2 id="research-methodology">Research Methodology</h2>
+<p>The investigation used commercially available, unmodified Withings devices and standard Bluetooth development tools.</p>
+<p>Authentication experiments used valid, pre-existing credentials associated with personally owned devices.</p>
+<p>Local BLE experiments and app-mediated exchanges are distinguished in the relevant documentation. The emulator itself makes no backend requests; an official app used alongside it may contact Withings services.</p>
+<p>Methods included:</p>
+<ol>
+<li>Capturing Bluetooth communications during normal device operation.</li>
+<li>Examining application-level messages and their binary structures.</li>
+<li>Comparing observed exchanges across devices and sessions.</li>
+<li>Developing independent software to reproduce selected protocol operations.</li>
+<li>Recovering and decoding stored measurement data.</li>
+<li>Comparing experimental results against observed device behavior.</li>
+</ol>
+<p>The research distinguishes among:</p>
+<p><strong>Verified:</strong> Behavior directly observed in captured communications or independently reproduced.</p>
+<p><strong>Implemented:</strong> Behavior demonstrated by experimental software but not necessarily validated across multiple devices.</p>
+<p><strong>Unresolved:</strong> Behavior that has not yet been conclusively established.</p>
+<h2 id="experimental-boundaries">Experimental Boundaries</h2>
+<p>This project was conducted for educational and interoperability research.</p>
+<ul>
+<li>No devices were jailbroken or physically modified.</li>
+<li>No device firmware was modified.</li>
+<li>No encryption protections were defeated or bypassed.</li>
+<li>Independent BLE experiments did not require direct communication with manufacturer-operated services.</li>
+<li>Devices subjected to experimental modifications were factory-reset and restored to their original manufacturer-supported configuration before being re-associated with Withings services. Modified experimental configurations were not connected to manufacturer-operated services.</li>
+</ul>
+<p>Captured Wi-Fi provisioning exchanges may be discussed for protocol documentation, but the independent provisioning implementation was restricted to BLE communication.</p>
+<p>The project does not provide or require access to another person's device credentials or private health data.</p>
+<h2 id="reproducing-the-research">Reproducing the Research</h2>
+<p>Researchers interested in reproducing these findings should begin with the <a href="/docs/research/withings-ble-protocol-study-docs-protocol">protocol report</a>.</p>
+<p>The report describes the BLE transport, WPP message format, authentication, provisioning, measurement retrieval, and binary signal transfers.</p>
+<p>Where possible, protocol findings are documented independently of the experimental application's source code.</p>
+<p>Not all research software is included in this repository.</p>
+<h2 id="contributing">Contributing</h2>
+<p>Additional protocol captures, independently verified command definitions, firmware comparisons, and documentation improvements are welcome.</p>
+<p>Contributors should:</p>
+<ul>
+<li>Use only devices and data they are authorized to access.</li>
+<li>Remove personal information and credentials from submitted examples.</li>
+<li>Identify device models and firmware versions when known.</li>
+<li>Distinguish observed behavior from interpretations.</li>
+<li>Provide reproducible evidence for new protocol findings.</li>
+</ul>
+<h2 id="acknowledgments">Acknowledgments</h2>
+<p>This project benefited from the publicly available research and source code of the <strong>withings-local</strong> project, particularly its work on Withings BLE communication, authentication, and protocol structures.</p>
+<p>That work provided valuable reference material during the investigation. The findings presented here were further developed and validated through independent BLE packet captures, protocol analysis, and experiments with actual Withings devices.</p>
+<p>Thanks to the withings-local contributors for sharing their work with the community.</p>
+<p>This project also acknowledges the <strong>YourOwnWeigh</strong> project, in particular for its firmware work, which provided valuable reference material for this study.</p>
+<h2 id="license">License</h2>
+<p>Source code released in this repository is licensed under the <strong>MIT License</strong>. See <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE">LICENSE</a>.</p>
+<h2 id="disclaimer">Disclaimer</h2>
+<p><strong>THIS PROJECT IS PROVIDED FOR EDUCATIONAL AND RESEARCH PURPOSES ONLY, WITHOUT WARRANTY OF ANY KIND.</strong></p>
+<p>The information and software are provided <em>as is</em>, without warranties of merchantability, fitness for a particular purpose, or noninfringement.</p>
+<p>Undocumented device behavior may change with firmware updates.</p>
+<p>This research is not intended for medical diagnosis, treatment, or clinical decision-making.</p>
+<p>Withings and associated product names are trademarks of their respective owners.</p>
+<p>This project is independent and unaffiliated with Withings.</p>
+<p>For the complete research disclaimer and experimental methodology, see <a href="/docs/research/withings-ble-protocol-study-disclaimer">DISCLAIMER.md</a>.</p>

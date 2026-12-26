@@ -695,6 +695,8 @@ form.fields.card > * + * { margin-top: 0; }
 .docs-toc li { margin: .15rem 0; }
 .docs-toc ul { margin: .15rem 0 .35rem; padding-left: 1rem; list-style: none; }
 .docs-body { min-width: 0; }
+.docs-body img { max-width: 100%; height: auto; }
+.docs-credit { margin: .75rem 0 1.25rem; padding: .25rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); font-size: .875rem; }
 .docs-body section { padding: 1.25rem 0; border-top: 1px solid var(--line); scroll-margin-top: 4.5rem; }
 .docs-body section:first-child { border-top: 0; padding-top: 0; }
 .docs-body h2 { font-size: 1.35rem; margin-bottom: .75rem; }

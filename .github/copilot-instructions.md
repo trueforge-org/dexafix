@@ -32,7 +32,7 @@ Do not mix them. (1) The estimates today (`pkg/estimate/estimate.go`; a user can
 - The api has four secrets that must differ, one per door: service (web), worker (per provider), body and yow (the YOW gateway, `/internal/v1/yow` only). Each door matches the mutual TLS role exactly. The gateway container is on `yow-public` and `yowlink` only; `link` is web and api only, the workers use `workerlink` and `egress`. `yow.instructions.md` has the rules of the YOW code.
 - Secrets are never flag values or URL parts; flags take file paths. Do not log secrets, tokens or cookies.
 - v0.0.1 is released: never edit `00001_init.sql`. Every schema change is a new numbered migration, same file name for both SQLite and PostgreSQL, with a working `Down`.
-- Keep user-visible strings and status codes. Keep `docs/` true (user, admin and developer folders) and run `go generate ./pkg/frontend` so the in-app docs follow.
+- Keep user-visible strings and status codes. Keep `docs/` true (user, admin and developer folders; never edit the copies in `docs/research/`) and run `go generate ./pkg/frontend` so the in-app docs follow.
 - Do not weaken a test to make it pass.
 - Keep the merged coverage of the test modes at 100% of statements: new and changed code comes with tests in the same commit, and error branches are covered by making the real thing fail (see `tests.instructions.md`).
 

@@ -276,7 +276,7 @@ func (s *Frontend) frontendLimiter() func(http.Handler) http.Handler {
 		MaxInFlight: frontendMaxInFlight, MaxQueue: frontendMaxQueue, MaxWait: 2 * time.Second,
 		Rate: frontendRate, Burst: frontendBurst,
 		Skip: func(r *http.Request) bool {
-			return strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" || r.URL.Path == "/readyz"
+			return isAsset(r.URL.Path) || r.URL.Path == "/healthz" || r.URL.Path == "/readyz"
 		},
 	}
 	signIn := &edge.Limiter{Rate: signInRate, Burst: signInBurst, Key: func(r *http.Request) string { return "signin:" + edge.IPKey(r) }}

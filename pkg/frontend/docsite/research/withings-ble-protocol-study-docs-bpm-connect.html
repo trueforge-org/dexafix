@@ -1,0 +1,291 @@
+<h1 id="bpm-connect-protocol-provisioning-and-firmware">BPM Connect: protocol, provisioning and firmware</h1>
+<p><strong>Updated:</strong> 2026-12-05<br>
+<strong>Scope:</strong> WPM05 / BPM Connect firmware 1501, captured BLE setup, configuration, diagnostics, firmware components and update verification.</p>
+<p><strong>Related:</strong> <a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">BPM Vision</a>, <a href="/docs/research/withings-ble-protocol-study-docs-command-reference">WPP command reference</a>, <a href="/docs/research/withings-ble-protocol-study-docs-protocol">protocol</a>.</p>
+<h2 id="1-device-and-configuration-layers">1. Device and configuration layers</h2>
+<p>The captured device identifies as <strong>BPM Connect</strong>, with firmware <strong>1501</strong> and bootloader <strong>7</strong>. The firmware namespace is <strong>WPM05</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Existing association</td>
+<td>Authenticate an already-associated device through <code>0x0128</code></td>
+</tr>
+<tr>
+<td>Association installation</td>
+<td>Supply ownership credentials through <code>0x0134</code></td>
+</tr>
+<tr>
+<td>Session configuration</td>
+<td>Transfer session, device and user settings through <code>0x010D</code></td>
+</tr>
+<tr>
+<td>Radio country</td>
+<td>Apply Wi-Fi regulatory configuration through <code>0x0108</code></td>
+</tr>
+<tr>
+<td>Locale</td>
+<td>Apply presentation settings through <code>0x0109</code></td>
+</tr>
+<tr>
+<td>BP classification region</td>
+<td>Select a classification table independently of radio country</td>
+</tr>
+</tbody>
+</table></div>
+<p>A radio-country setting is not a universal medical-feature entitlement. Session feature arrays likewise should not be treated as an unrestricted device-feature switch.</p>
+<h2 id="2-captured-setup-sequence">2. Captured setup sequence</h2>
+<p>The supplied exchanges include repeated unsuccessful existing-association authentication attempts and a completed setup. The successful connection carries directly framed WPP messages; no application-level TLS envelope is visible. This does not establish whether BLE link encryption was enabled throughout, or that all firmware communication uses this transport.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant H as Host
+    participant D as BPM Connect
+    H-&gt;&gt;D: 0x0101 Identity
+    D--&gt;&gt;H: Identity and capability fields
+    H-&gt;&gt;D: 0x0111 Connection reason
+    D--&gt;&gt;H: TLV 0x0118
+    H-&gt;&gt;D: 0x0105 Battery
+    D--&gt;&gt;H: TLV 0x0107
+    H-&gt;&gt;D: Signal and setup queries
+    H-&gt;&gt;D: Wi-Fi query and scan
+    D--&gt;&gt;H: Network entries and terminator
+    H-&gt;&gt;D: 0x0134 Association credentials
+    D--&gt;&gt;H: Acknowledgement
+    H-&gt;&gt;D: Radio country and locale
+    H-&gt;&gt;D: 0x010D Session JSON chunks
+    D--&gt;&gt;H: Acknowledgement
+    H-&gt;&gt;D: 0x0113 Setup operation
+    D--&gt;&gt;H: Empty response
+    H-&gt;&gt;D: 0x0110 Disconnect
+    D--&gt;&gt;H: Empty response
+</code></pre>
+<p>This sequence describes the observed connection, not a mandatory recipe for every setup. In particular, it does not establish that an independent host can create valid backend sessions or ownership credentials.</p>
+<h3 id="21-commands-and-payload-shapes">2.1 Commands and payload shapes</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Observed use</th>
+<th>Response or fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0101</code></td>
+<td>Identity</td>
+<td>TLV <code>0x0101</code> with 76-byte identity; TLV <code>0x012C</code> with one byte</td>
+</tr>
+<tr>
+<td><code>0x0111</code></td>
+<td>Connection reason</td>
+<td>TLV <code>0x0118</code>, two bytes</td>
+</tr>
+<tr>
+<td><code>0x0105</code></td>
+<td>Battery</td>
+<td>TLV <code>0x0107</code>, two bytes</td>
+</tr>
+<tr>
+<td><code>0x010F</code></td>
+<td>Signal-related request</td>
+<td>TLV <code>0x0114</code>, two bytes</td>
+</tr>
+<tr>
+<td><code>0x0147</code></td>
+<td>Signal-related query</td>
+<td>Empty <code>0x0100</code> TLV in this exchange</td>
+</tr>
+<tr>
+<td><code>0x014A</code></td>
+<td>WPM parameter get (<code>measureInterval</code>)</td>
+<td>Empty response in this capture</td>
+</tr>
+<tr>
+<td><code>0x0135</code></td>
+<td>Setup operation</td>
+<td>Empty response</td>
+</tr>
+<tr>
+<td><code>0x0104</code></td>
+<td>Wi-Fi-related query</td>
+<td>TLV <code>0x0104</code>, 18 bytes; exact encoding unresolved here</td>
+</tr>
+<tr>
+<td><code>0x0102</code></td>
+<td>Wi-Fi scan</td>
+<td>Nine <code>0x0103</code> network entries, then empty <code>0x0100</code> terminator</td>
+</tr>
+<tr>
+<td><code>0x0134</code></td>
+<td>Association credential installation</td>
+<td>TLVs <code>0x0135</code> (37 bytes) and <code>0x0136</code> (33 bytes); acknowledgement</td>
+</tr>
+<tr>
+<td><code>0x0131</code></td>
+<td>Feature/mask query (<code>0x0131</code> get → TLV <code>0x0133</code> <code>u32</code> mask)</td>
+<td>General error <code>−3</code> (unsupported on BPM Connect 1501)</td>
+</tr>
+<tr>
+<td><code>0x0108</code></td>
+<td>Wi-Fi country</td>
+<td>TLV <code>0x0108</code>, five bytes</td>
+</tr>
+<tr>
+<td><code>0x0109</code></td>
+<td>Locale</td>
+<td>TLVs <code>0x010D</code> (six bytes), <code>0x010E</code> (one byte)</td>
+</tr>
+<tr>
+<td><code>0x010D</code></td>
+<td>Session JSON</td>
+<td>Six <code>0x0112</code> chunks and an empty <code>0x0100</code> terminator</td>
+</tr>
+<tr>
+<td><code>0x0113</code></td>
+<td>Setup operation</td>
+<td>Empty response; not interpreted as proof of a particular backend action</td>
+</tr>
+<tr>
+<td><code>0x0110</code></td>
+<td>Disconnect</td>
+<td>Empty response on the successful connection</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="22-authentication-failures">2.2 Authentication failures</h3>
+<p>Other connections follow identity with an existing-association <code>0x0128</code> exchange. The device returns general error <code>0x0100</code>, whose error TLV <code>0x0110</code> identifies command <code>0x0128</code> and status <strong>−6</strong>. A subsequent disconnect request can return <strong>−5</strong>.</p>
+<p>The captures establish rejection, not its cause. Stale credentials, association state and other explanations remain unproven. The completed setup is a separate connection; its success should not be presented as a demonstrated repair for those failures.</p>
+<p>No <code>0x09B2</code> device-proof or <code>0x09C1</code> negotiation command occurs in the completed setup analyzed here. Their absence in this exchange does not prove their absence from every WPM05 version or operating mode.</p>
+<h2 id="3-session-and-user-configuration">3. Session and user configuration</h2>
+<p>The completed JSON transfer contains <strong>352 content bytes</strong>. Six chunk values carry 358 bytes in total because each includes a one-byte framing field. Five values are 64 bytes and the final value is 38 bytes.</p>
+<p>The following is a synthetic structural example, not a credential template or a reproduction of a real user's settings:</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;sessionid&quot;: &quot;[REDACTED]&quot;,
+    &quot;ind&quot;: {&quot;stp&quot;: 0, &quot;lg&quot;: &quot;en&quot;, &quot;mit&quot;: 0, &quot;mcr&quot;: 0, &quot;ft&quot;: []},
+    &quot;syp&quot;: {&quot;utc&quot;: 0, &quot;fwupd&quot;: &quot;[REDACTED]&quot;},
+    &quot;sp&quot;: {
+      &quot;users&quot;: [{
+        &quot;id&quot;: 1001, &quot;sn&quot;: &quot;Example&quot;, &quot;fn&quot;: &quot;User&quot;,
+        &quot;wt&quot;: 70.0, &quot;ht&quot;: 1.70, &quot;agt&quot;: 0, &quot;sx&quot;: 0,
+        &quot;fm&quot;: 0, &quot;cr&quot;: 0, &quot;att&quot;: 0, &quot;ft&quot;: []
+      }]
+    },
+    &quot;duration&quot;: 0,
+    &quot;creation_time&quot;: 0
+  }
+}
+</code></pre>
+<p>The field names and nesting are observed. Dummy numeric values are not asserted to be accepted settings. <code>ind.mcr</code> participates in classification-region handling; language and radio country remain separate. The user <code>ft</code> array is not independently mapped here to a universal list of device permissions.</p>
+<h2 id="5-firmware-architecture">5. Firmware architecture</h2>
+<p>The package information below describes the tested firmware. Internal address maps are omitted.</p>
+<p>The image is referenced publicly as <code>wpm05_1501_[REDACTED].bin</code>.</p>
+<ul>
+<li>File size: <strong>950,756 bytes</strong> (<code>0xE81E4</code>).</li>
+<li>SHA-256: <code>ba5daa1fc92e6dbc246f73ef57170d4ce175b1e687206c7af751a5283889b307</code>.</li>
+</ul>
+<h2 id="6-update-signatures-and-security-objects">6. Update signatures and security objects</h2>
+<h3 id="61-independently-verified-package-signature">6.1 Independently verified package signature</h3>
+<p>Signature verification confirmed the integrity of the signed package content for the examined revision.</p>
+<h3 id="62-distinction-from-newer-devices">6.2 Distinction from newer devices</h3>
+<p>A valid package signature establishes integrity and authorization under the embedded verification key. It does not establish that a device will accept every replay, downgrade or transfer context.</p>
+<p>Conversely, this result does not demonstrate the newer Body Scan 2 challenge-bound firmware authorization sequence on BPM Connect. The observed setup uses older association/configuration operations. Firmware authenticity, account authentication, backend download access and update-session approval are separate questions.</p>
+<p>No standalone firmware-download authorization or private signing credential is supplied by this document.</p>
+<h2 id="7-blood-pressure-classification">7. Blood-pressure classification</h2>
+<p>The firmware contains two classification tables. The selector-0 table has six rows with EU-style labels; selector 1 has five rows with US-style labels. The classifier evaluates systolic and diastolic upper bounds separately and selects the more severe row.</p>
+<p>These are <strong>embedded firmware display categories</strong>, not current clinical guidance or diagnostic advice. Values are shown to document device behavior.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Label</th>
+<th style="text-align:right">Systolic interval in table</th>
+<th style="text-align:right">Diastolic interval in table</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Optimal</td>
+<td style="text-align:right">0–119</td>
+<td style="text-align:right">0–79</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Normal</td>
+<td style="text-align:right">120–129</td>
+<td style="text-align:right">80–84</td>
+</tr>
+<tr>
+<td>0</td>
+<td>High Normal</td>
+<td style="text-align:right">130–139</td>
+<td style="text-align:right">85–89</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Hypertension Grade 1</td>
+<td style="text-align:right">140–159</td>
+<td style="text-align:right">90–99</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Hypertension Grade 2</td>
+<td style="text-align:right">160–179</td>
+<td style="text-align:right">100–109</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Hypertension Grade 3</td>
+<td style="text-align:right">180–280</td>
+<td style="text-align:right">110–280</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Normal</td>
+<td style="text-align:right">0–119</td>
+<td style="text-align:right">0–79</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Elevated</td>
+<td style="text-align:right">120–129</td>
+<td style="text-align:right">0–79</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Hypertension Stage 1</td>
+<td style="text-align:right">130–139</td>
+<td style="text-align:right">80–89</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Hypertension Stage 2</td>
+<td style="text-align:right">140–179</td>
+<td style="text-align:right">90–119</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Hypertensive crisis</td>
+<td style="text-align:right">180–280</td>
+<td style="text-align:right">120–280</td>
+</tr>
+</tbody>
+</table></div>
+<p>A row does not require both values to be inside its printed intervals: the classifier's independent comparisons matter. Table fields also encode display colors: green, amber and red. Exact screen appearance depends on the display path.</p>
+<h3 id="71-region-and-measurement-parameter-operations">7.1 Region and measurement parameter operations</h3>
+<p>Firmware handlers implement classification-region get/set commands <strong><code>0x014D</code> / <code>0x014E</code></strong>. Region values are restricted to 0 or 1 and stored in persistent record <strong><code>0x011F</code></strong>. The setter refuses to overwrite an already-present classification region, reporting an error. This is not a general-purpose region-unlock operation.</p>
+<p>The firmware also handles WPM parameter operations <strong><code>0x014A</code> / <code>0x014B</code> / <code>0x014C</code></strong>, backed by persistent record <strong><code>0x0034</code></strong>, a 12-byte state structure. Command <strong><code>0x014A</code></strong> queries <code>measureInterval</code>, and the setter accepts <strong><code>30</code>, <code>60</code>, <code>90</code>, and <code>120</code></strong>—the <strong>x3 (triple) measurement interval time</strong> between consecutive readings in triple mode. No explicit unit literal (<code>seconds</code> vs. <code>minutes</code>) is hardcoded in the parameter enum itself, so units remain unverified even though <code>30/60/90/120</code> seconds aligns with triple-measurement rest intervals.</p>
+<p>These handlers are firmware findings, not operations exercised by the supplied successful setup.</p>
+<h2 id="8-display-auxiliary-firmware-and-console">8. Display, auxiliary firmware and console</h2>
+<p>The main image contains an <strong>STLED524</strong> display-driver path, including image/mask dimension and depth checks. It is not the same asset format as the newer high-resolution display tables cataloged for Body Scan 2, BeamO and BPM Vision.</p>
+<p>No complete bitmap catalog or color reconstruction is claimed here. A scanner for the newer rectangle-glyph tables did not identify those tables in this image; that does not mean BPM Connect contains no graphics. Display colors and bitmap masks must be traced through this older driver before an illustrated catalog can be reliable.</p>
+<p>Firmware also contains an auxiliary-controller update path. The type-9 component's exact controller assignment remains unresolved; its presence alone is insufficient to label it a display image or to identify a controller model.</p>
+<p>Static firmware analysis of revision <code>1501</code> indicates a <strong>62-command local serial debug shell</strong> with no USB CDC virtual serial driver and no shell-over-WPP capability. Physical routing (candidate Micro-USB vs. internal pads) and activation remain <strong>unverified on hardware</strong>. No USB-C console wiring is asserted.</p>
+<h2 id="9-evidence-summary">9. Evidence summary</h2>
+<p>Static analysis supports the behavior described in this report. Packet captures establish the messages exchanged, while device tests establish the observed effects. Conclusions apply to the revisions listed here.</p>

@@ -1,6 +1,6 @@
 # Documentation
 
-The [README](../README.md) gives an overview. The pages are in three groups, one for each reader. The same pages are served inside the app at `/docs`.
+The [README](../README.md) gives an overview. The pages are in three groups, one for each reader, and a fourth with research by others. The same pages are served inside the app at `/docs`.
 
 ## Using DexaFix (`user/`)
 
@@ -68,3 +68,9 @@ For people who change the code or write scripts against the API.
 31. [Stock firmware TLS verification](developer/31-stock-tls-verification.md): what each HTTPS scale's stock firmware checks in a TLS handshake, verified against the real images, and what it would take to re-enable server verification with our own CA (analysis only, not implemented).
 32. [Reverse-engineering the stock firmware images](developer/32-firmware-analysis.md): the process for taking every stock image apart with REA and Ghidra — the toolchain, the batch helper, the per-image steps and output, and the honest limits (analysis only; results are not committed).
 33. [Where the stock firmware images come from](developer/33-firmware-download-sources.md): the public address of every known Withings Wi-Fi firmware image, how the download name is formed, why the random suffix cannot be guessed, the devices whose address is still unknown, and the sources.
+
+## Withings protocol research (`research/`)
+
+Copies of research by others, kept here so that it is not lost. It is not DexaFix's own work.
+
+1. [About the Withings BLE Protocol Study](research/01-about-the-withings-ble-study.md): Robert Worne's study of how Withings devices talk over Bluetooth: who wrote it, its licence, what each document holds, and how to update the copy.

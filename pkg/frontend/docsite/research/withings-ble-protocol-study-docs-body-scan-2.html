@@ -1,0 +1,2789 @@
+<h1 id="body-scan-2-protocol-provisioning-menus-and-firmware">Body Scan 2: protocol, provisioning, menus and firmware</h1>
+<p><strong>Terminology:</strong> Nerve Health Score (<strong>NHS</strong>) and Electro-Dermal Activity (<strong>EDA</strong>).</p>
+<p>See the <a href="/docs/research/withings-ble-protocol-study-docs-security-design">Security Design overview and flowcharts</a> for the separation between factory identity, local access, provisioning, firmware approval and boot integrity.</p>
+<p>Updated: December 20, 2026</p>
+<ul>
+<li>
+<p><a href="#scope-and-version-coverage">Scope and version coverage</a></p>
+</li>
+<li>
+<p><a href="#architecture-and-ordered-setup">Architecture and ordered setup</a></p>
+</li>
+<li>
+<p><a href="#ble-transport-and-wpp-framing">BLE transport and WPP framing</a></p>
+</li>
+<li>
+<p><a href="#tls-transport-certificates-and-offline-access">TLS transport, certificates and offline access</a></p>
+</li>
+<li>
+<p><a href="#connection-authentication-and-credential-roles">Connection authentication and credential roles</a></p>
+</li>
+<li>
+<p><a href="#association-and-session-transfer">Association and session transfer</a></p>
+</li>
+<li>
+<p><a href="#network-locale-region-and-units">Network, locale, region and units</a></p>
+</li>
+<li>
+<p><a href="#device-and-per-user-feature-provisioning">Device and per-user feature provisioning</a></p>
+</li>
+<li>
+<p><a href="#per-user-menus-and-screen-configuration">Per-user menus and screen configuration</a></p>
+</li>
+<li>
+<p><a href="#device-authentication-for-server-sessions">Device authentication for server sessions</a></p>
+</li>
+<li>
+<p><a href="#firmware-requests-approval-and-update-transfer">Firmware requests, approval and update transfer</a></p>
+</li>
+<li>
+<p><a href="#authenticated-local-measurement-retrieval">Authenticated local measurement retrieval</a></p>
+</li>
+<li>
+<p><a href="#recorded-ecg-and-risk-result-fields">Recorded ECG and risk-result fields</a></p>
+</li>
+<li>
+<p><a href="#firmware-revision-history">Firmware revision history</a></p>
+</li>
+<li>
+<p><a href="#measurement-algorithms-and-sensor-calibration">Measurement algorithms and sensor calibration</a></p>
+</li>
+<li>
+<p><a href="#main-processor-and-hardware-security-capabilities">Main processor and hardware security capabilities</a></p>
+</li>
+<li>
+<p><a href="#display-firmware-and-glyphs">Display firmware and glyphs</a></p>
+</li>
+<li>
+<p><a href="#per-user-monthly-nhs-and-eda-context">Per-user monthly NHS and EDA context</a></p>
+</li>
+<li>
+<p><a href="#protocol-emulator">Raspberry Pi 4 pairing emulator</a></p>
+</li>
+<li>
+<p><a href="#serial-debug-interface">Serial debug interface</a></p>
+</li>
+<li>
+<p><a href="#boot-and-native-synchronization-observations">Boot and native synchronization observations</a></p>
+</li>
+<li>
+<p><a href="#completion-limitations-and-remaining-questions">Completion, limitations and remaining questions</a></p>
+</li>
+</ul>
+<h2 id="scope-and-version-coverage">Scope and version coverage</h2>
+<p>This reference consolidates Body Scan 2 / WBS15 transport, authentication, setup, feature provisioning, user menus, firmware updates and identified measurement behavior. Body Scan 2 is model <strong>19</strong> in the account-service model context; <code>WBS15</code> is its device-family code. These identifiers have different roles from a manufacturing identifier or an individual device identity.</p>
+<p>This is an independent interoperability document, not an official Withings specification. Wire-format findings, observed outcomes, constructed examples and unresolved behavior are distinguished throughout. Complete independent factory-reset provisioning has <strong>not</strong> been demonstrated.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Material</th>
+<th>Version scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLS handshake and certificate-acceptance observations</td>
+<td>1781</td>
+</tr>
+<tr>
+<td>Detailed feature-table lookup, accepted-ID insertion and measurement gates</td>
+<td>Detailed 1811 findings; corresponding accepted-ID, ECG-selection, profile-lookup and weight-cap behavior also established in 1831; accepted-ID set checked in 1781</td>
+</tr>
+<tr>
+<td>Detailed structured-menu replacement and persistence</td>
+<td>1811</td>
+</tr>
+<tr>
+<td>Eighteen-byte menu decoder</td>
+<td>1811 and 1831</td>
+</tr>
+<tr>
+<td>Secure-update handler structure and error handling</td>
+<td>1781, 1811 and 1831</td>
+</tr>
+<tr>
+<td>Device-proof signing path and direct network-secret path</td>
+<td>Version-qualified findings in the relevant sections</td>
+</tr>
+<tr>
+<td>Body-composition and calibration changes</td>
+<td>1781 → 1811 → 1831</td>
+</tr>
+</tbody>
+</table></div>
+<p>All account/device identities, private credentials, signatures and firmware-download access suffixes are omitted or replaced. Numeric users 100001–100003, account 200001 and association 300001 are synthetic aliases. Original private material and firmware packages are not included.</p>
+<h2 id="architecture-and-ordered-setup">Architecture and ordered setup</h2>
+<p>Three participants have different responsibilities:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Participant</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Client</td>
+<td>Establish transport, authenticate, request authorized configuration, select the applicable setup systems, serialize WPP and handle responses</td>
+</tr>
+<tr>
+<td>Service</td>
+<td>Supply account/device association state, session configuration, profile settings, screen configuration and update offers/approval material</td>
+</tr>
+<tr>
+<td>Scale</td>
+<td>Authenticate peers, answer challenges, parse WPP, assemble multi-packet transfers, persist supported configuration and enforce measurement/update rules</td>
+</tr>
+</tbody>
+</table></div>
+<p>The client has separate connection, handshake, setup, Wi-Fi, synchronization and upgrade coordinators. A system appearing in a coordinator's ordered plan does not mean that the system emits a command for every device. Capabilities, association state, pending synchronization and returned settings control which work is performed.</p>
+<p>Consequently, a compatible implementation needs a <strong>state machine</strong>, not a recording replay. Fresh challenges, server-selected values and legitimate credentials cannot be replaced by constants from an earlier installation.</p>
+<h3 id="ordered-setup-systems">Ordered setup systems</h3>
+<p>The setup coordinator branches on whether a specific user ID was supplied.</p>
+<h3 id="account-level-branch-no-supplied-user-id">Account-level branch: no supplied user ID</h3>
+<pre><code class="language-text">Identity
+Account Association
+Device Sync
+Association Key
+Set Session
+Feature Mask
+Localization
+Screens Set
+Feature Tags
+Weight Unit
+Temperature Unit
+</code></pre>
+<h3 id="user-level-branch-a-supplied-user-id">User-level branch: a supplied user ID</h3>
+<pre><code class="language-text">Identity
+User Association
+User Set
+Device Sync
+Association Key
+Set Session
+Feature Mask
+Localization
+Screens Set
+Feature Tags
+Weight Unit
+Temperature Unit
+</code></pre>
+<p>The user-level branch additionally schedules the shared framework's classification, workout-status, wear-position, shortcut, luminosity, glance, workout-screen, hand-position, time, goal, alarm, tracker-unit, notification, temperature-calibration and activity-class systems. These are <strong>generic capability-gated steps</strong>, not a claim that the scale implements watch-specific settings.</p>
+<p>The sequence above is the ordered setup-system plan. It does not incorporate every operation of the outer installation UI, every server round trip, Wi-Fi selection or an optional firmware-update cycle into a single verified chronological transcript.</p>
+<p>Notable consequences:</p>
+<ul>
+<li>Session transfer precedes menu transfer in this plan.</li>
+<li>Menu transfer precedes the separate feature-tag system.</li>
+<li>Account association and user association are different branches.</li>
+<li>Returning to an already installed device can follow synchronization rather than installation.</li>
+<li>A dedicated feature refresh schedules Set Session followed by Feature Tags; a feature update need not repeat full setup.</li>
+</ul>
+<h3 id="configuration-objects">Configuration objects</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Returned object</th>
+<th>Client use</th>
+<th>WPP destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Association response: <code>accountid</code>, <code>associationid</code>, <code>kl</code>, <code>advertise_key</code></td>
+<td>Establish/store authorized association state</td>
+<td>Association-key installation uses <code>0x0134</code>; do not confuse account and association IDs</td>
+</tr>
+<tr>
+<td>Session document</td>
+<td>Transfer the applicable scale/profile configuration</td>
+<td><code>0x010D</code>, with <code>0x0112</code> chunks</td>
+</tr>
+<tr>
+<td><code>device_features</code>, <code>user_features[].featureids</code></td>
+<td>Build device/profile feature records</td>
+<td><code>0x09C3</code>, target <code>0x0145</code>, records <code>0x09D5</code></td>
+</tr>
+<tr>
+<td><code>user_screens[].screens</code>, optional device/custom screen configuration</td>
+<td>Build ordered screen objects and any required custom-content transfers</td>
+<td>Capability negotiation <code>0x050D</code>; structured list <code>0x050C</code> / <code>0x0516</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not send an entire feature endpoint response as the session document, or send screen JSON verbatim as a screen-list payload. The client transforms these objects into different wire structures.</p>
+<h2 id="ble-transport-and-wpp-framing">BLE transport and WPP framing</h2>
+<p>The application side acts as the TLS server; the scale acts as TLS client. Account-context selection precedes protected WPP communication. The TLS transport characteristic is:</p>
+<pre><code class="language-text">Service:        00000000-0000-5749-5448-494E47530000
+Characteristic: 00000005-0000-5749-5448-494E47530000
+</code></pre>
+<p>Discover characteristics by UUID rather than assuming fixed ATT handles. BLE fragments, TLS records and WPP frames have separate boundaries.</p>
+<pre><code class="language-text">WPP frame:
+    version:u8 | command:BE16 | payload_length:BE16 | payload
+
+TLV inside payload:
+    type:BE16 | value_length:BE16 | value[value_length]
+</code></pre>
+<p>The established frame version is <code>1</code>. Frame length excludes its five-byte header; TLV length excludes its four-byte header.</p>
+<p>An empty TLV <code>0x0100</code> terminates several logical configuration transfers. It is distinct from command <code>0x0100</code>. Buffer and parse complete frames, while keeping logical transfer state across frames.</p>
+<h3 id="command-index">Command index</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Role</th>
+<th>Important structures / qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x09BF</code></td>
+<td>TLS/account-context selection</td>
+<td>Mode TLV <code>0x0961</code>, context string TLV <code>0x0207</code>; precedes protected WPP</td>
+</tr>
+<tr>
+<td><code>0x0101</code></td>
+<td>Probe/identity</td>
+<td>Identity TLV <code>0x0101</code>; authentication may be required before identity continuation</td>
+</tr>
+<tr>
+<td><code>0x0128</code></td>
+<td>Existing-association authentication</td>
+<td>Challenge/proof TLVs <code>0x0122</code>, <code>0x0123</code>, application information <code>0x012A</code></td>
+</tr>
+<tr>
+<td><code>0x0111</code></td>
+<td>Connection reason</td>
+<td>Distinct from measurement/profile settings</td>
+</tr>
+<tr>
+<td><code>0x0105</code></td>
+<td>Battery information</td>
+<td>Battery response structure</td>
+</tr>
+<tr>
+<td><code>0x09B2</code></td>
+<td>Device challenge/proof</td>
+<td>Request <code>0x09C2</code>; response <code>0x09C3</code>, <code>0x09C4</code></td>
+</tr>
+<tr>
+<td><code>0x09C1</code></td>
+<td>Secure firmware-update start</td>
+<td>Response <code>0x0961</code>, <code>0x09D3</code>; distinct from <code>0x09B2</code></td>
+</tr>
+<tr>
+<td><code>0x0102</code></td>
+<td>Wi-Fi scan</td>
+<td>Network-entry structures; credentials omitted</td>
+</tr>
+<tr>
+<td><code>0x0103</code></td>
+<td>Wi-Fi configuration</td>
+<td>Credential/result structures; no actual values published</td>
+</tr>
+<tr>
+<td><code>0x0108</code></td>
+<td>Wi-Fi country</td>
+<td>TLV <code>0x0108</code>; separate from medical classification region</td>
+</tr>
+<tr>
+<td><code>0x011A</code></td>
+<td>Language/locale</td>
+<td>TLV <code>0x0121</code></td>
+</tr>
+<tr>
+<td><code>0x010D</code></td>
+<td>Session/profile configuration</td>
+<td>Length-prefixed chunk TLV <code>0x0112</code>; completion TLV <code>0x0100</code></td>
+</tr>
+<tr>
+<td><code>0x0112</code></td>
+<td>Additional setup/settings stage</td>
+<td>Exact stage contents are context-dependent</td>
+</tr>
+<tr>
+<td><code>0x0113</code></td>
+<td>Setup completion stage</td>
+<td>Do not treat as proof that every feature was activated</td>
+</tr>
+<tr>
+<td><code>0x0110</code></td>
+<td>Disconnect</td>
+<td>Response/completion distinct from feature application</td>
+</tr>
+</tbody>
+</table></div>
+<p>This is a command index, not a universal packet order. Operations may recur during installation or synchronization.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Additional command</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x050D</code></td>
+<td>Query menu capability/count and screen protocol version</td>
+</tr>
+<tr>
+<td><code>0x050C</code></td>
+<td>Transfer the ordered screen list using <code>0x0516</code> records</td>
+</tr>
+<tr>
+<td><code>0x09C2</code></td>
+<td>Submit secure-update approval in <code>0x09D4</code></td>
+</tr>
+<tr>
+<td><code>0x0967</code></td>
+<td>Announce firmware and negotiate transfer position</td>
+</tr>
+<tr>
+<td><code>0x0968</code></td>
+<td>Transfer firmware chunks and exchange progress</td>
+</tr>
+<tr>
+<td><code>0x0151</code></td>
+<td>Associated reboot operation</td>
+</tr>
+</tbody>
+</table></div>
+<p>Command and TLV identifiers have separate namespaces. Command <code>0x0112</code> is not session-chunk TLV <code>0x0112</code>; command <code>0x0135</code> is not automatically ownership TLV <code>0x0135</code>. TLV <code>0x0145</code> targets a profile in feature configuration but has a different meaning in other command contexts.</p>
+<h2 id="tls-transport-certificates-and-offline-access">TLS transport, certificates and offline access</h2>
+<p>An accepted certificate in the documented authentication context had these properties:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Observed value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Format</td>
+<td>X.509 v3</td>
+</tr>
+<tr>
+<td>Subject</td>
+<td>Account-specific identity</td>
+</tr>
+<tr>
+<td>Issuer</td>
+<td><code>WBS15</code></td>
+</tr>
+<tr>
+<td>Public key</td>
+<td>Ed25519</td>
+</tr>
+<tr>
+<td>Certificate signature</td>
+<td>Ed25519</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td>Approximately 99 years</td>
+</tr>
+<tr>
+<td>Basic constraints</td>
+<td><code>CA:FALSE</code></td>
+</tr>
+<tr>
+<td>Extended key usage</td>
+<td>TLS server and client authentication</td>
+</tr>
+</tbody>
+</table></div>
+<p>The subject identifies an account rather than a particular scale. Controlled two-account testing on firmware <code>1781</code> documents the structure and device-side enforcement of these manufacturer-issued account-level certificates (see <a href="/docs/research/withings-ble-protocol-study-docs-security-design#account-level-certificate-characteristics-and-normal-vs-pairing-authorization">Account-level certificate characteristics and normal-vs-pairing authorization</a>; retrieval methods and key data are omitted): certificates use <code>CN=account:&lt;account-id&gt;</code>, are Ed25519-signed by the model-specific CA (<code>WBS15</code> for model <code>19</code>; <code>WBS16</code> for model <code>20</code>), carry ~99-year validity (August 2125 / November 2125), and use distinct keys across separate accounts.</p>
+<h3 id="certificate-acceptance-outcomes">Certificate acceptance outcomes</h3>
+<p>Three configurations were presented to both a previously paired device and a fully factory-reset device:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Presented certificate</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Previously accepted certificate</td>
+<td>TLS handshake completed</td>
+</tr>
+<tr>
+<td>Reconstructed certificate with a new keypair, preserving identity fields and extensions</td>
+<td>Rejected</td>
+</tr>
+<tr>
+<td>Reconstructed certificate retaining the accepted public key, but with a different certificate signature</td>
+<td>Rejected</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rejected certificates produced the TLS fatal alert <strong><code>bad_certificate</code> (42 / <code>0x2A</code>)</strong>. The alternative certificates retained the subject, issuer, serial number, validity period, and extensions of the accepted certificate.</p>
+<p>Separate two-account testing on firmware <code>1781</code> further confirms distinct <strong>normal-operation vs. pairing-mode</strong> authorization policies:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device state</th>
+<th>Account certificate (both <code>CN=WBS15</code>-signed)</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Normal operation</td>
+<td>Associated account (Account A)</td>
+<td>TLS 1.3 + WPP <code>0x0128</code> + <code>GET_ALL</code> succeeded</td>
+</tr>
+<tr>
+<td>Normal operation</td>
+<td>Unassociated account (Account B), with or without Account A's ID at init</td>
+<td>Rejected with <strong><code>bad_certificate</code></strong></td>
+</tr>
+<tr>
+<td>Pairing mode</td>
+<td>Unassociated account (Account B)</td>
+<td>TLS 1.3 established; received <code>0x0101</code> (<code>TLVs=0101,012c</code>), WPP auth not completed</td>
+</tr>
+<tr>
+<td>After failed pairing</td>
+<td>Account A / Account B</td>
+<td>Account A stayed authorized (<code>GET_ALL</code> succeeded); Account B rejected with <strong><code>bad_certificate</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>These results show that matching certificate metadata—or even reusing the accepted public key—is not sufficient, and that <strong>normal operation additionally rejects unrelated valid <code>CN=WBS15</code>-signed account certificates</strong>; the exact internal check enforcing that additional normal-mode rejection has not yet been traced.</p>
+<h3 id="handshake-and-offline-behavior">Handshake and offline behavior</h3>
+<ol>
+<li>Connect over BLE, discover the appropriate GATT attributes and enable notifications.</li>
+<li>Send pre-TLS initialization with account context.</li>
+<li>Receive the scale's TLS <code>ClientHello</code>.</li>
+<li>Complete the application's TLS-server handshake with an accepted certificate and matching private key.</li>
+<li>Exchange WPP inside TLS application records.</li>
+</ol>
+<p>The documented successful negotiation was TLS 1.3 with <code>TLS_CHACHA20_POLY1305_SHA256</code>. An unacceptable certificate was rejected before encrypted provisioning commands could proceed.</p>
+<p>An already accepted account certificate completed TLS without internet connectivity, including after a full factory reset. This demonstrates offline <strong>TLS authentication</strong>, not complete offline account association or setup. The long certificate validity does not establish indefinite access or an unlimited credential lifetime.</p>
+<p>On macOS, CoreBluetooth peripheral identifiers changed between discovery sessions. Discover the device afresh and use the resulting peripheral object. Advertised names are not authenticated device identities.</p>
+<p>Earlier uncertainty about whether session configuration used text or binary structures is superseded by the session and TLV formats below. While the manufacturer-issued certificate structure, validity period, tampered-certificate outcomes, and normal-vs-pairing acceptance policies are now documented above and in <a href="/docs/research/withings-ble-protocol-study-docs-security-design#account-level-certificate-characteristics-and-normal-vs-pairing-authorization">SECURITY_DESIGN.md</a>, whether an independent revocation mechanism exists and complete offline enrollment remain unresolved.</p>
+<h2 id="connection-authentication-and-credential-roles">Connection authentication and credential roles</h2>
+<p>The connection coordinator's named systems are <strong>Probe</strong>, <strong>Connection Reason</strong>, and <strong>Identity</strong>. The handshake coordinator separately handles account-context/SNI selection. Their existence does not establish one universal order of all transport and application operations in every installation.</p>
+<p>Relevant operations:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x09BF</code></td>
+<td>Account-context selection; mode <code>0x0961</code> and context string <code>0x0207</code></td>
+</tr>
+<tr>
+<td><code>0x0101</code></td>
+<td>Probe/identity</td>
+</tr>
+<tr>
+<td><code>0x0128</code></td>
+<td>Existing-association authentication</td>
+</tr>
+<tr>
+<td><code>0x0111</code></td>
+<td>Connection reason</td>
+</tr>
+<tr>
+<td><code>0x0105</code></td>
+<td>Battery information</td>
+</tr>
+</tbody>
+</table></div>
+<p>The context string is of the form <code>account:&lt;ACCOUNT_ID&gt;</code>. The account identity, association identity and individual measurement-user identity are different categories.</p>
+<p>Existing-association authentication uses a host proof of the form:</p>
+<pre><code class="language-text">SHA1(binary_device_challenge || MAC_ASCII || KL_ASCII)
+</code></pre>
+<p>The exact text representation matters. A hexadecimal-looking textual key must not automatically be converted to raw bytes. The reciprocal device proof is separate. TLS credentials, association keys and the device's server-session signing key are also separate.</p>
+<h3 id="connection-reason">Connection reason</h3>
+<p>Command <code>0x0111</code> returns TLV <code>0x0118</code> with a big-endian uint16 reason. The examined BS2 1831 advertising paths pass <strong>1 (User request)</strong>, which is why the emulator uses that default. A state-dependent WUP condition can replace the reply with <strong>9 (WUP synchronization request)</strong>. Neither value selects Wi-Fi versus BLE-only setup.</p>
+<p>The <a href="/docs/research/withings-ble-protocol-study-docs-command-reference#0x0111--connection-reason">shared reason table</a> also defines <strong>2 (Device request)</strong> and distinct firmware-update reasons. Reason 2 is not established as a dedicated pending-measurements flag; the communication handler considers synchronization and firmware state separately. Defined shared constants do not establish that BS2 emits every reason.</p>
+<h3 id="separate-credential-roles">Separate credential roles</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Credential or field</th>
+<th>Role established here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Device factory/network secret</td>
+<td>Input to the appropriate secret/nonce session calculation</td>
+</tr>
+<tr>
+<td>KL/shared association key (<code>ZSECRETKEY</code>)</td>
+<td>BLE association challenge-response authentication</td>
+</tr>
+<tr>
+<td>Advertiser key (<code>ZADVERTISEKEY</code>)</td>
+<td>Recognizing protected BLE advertisements</td>
+</tr>
+<tr>
+<td>Account session</td>
+<td>Account operations; not interchangeable with a device session</td>
+</tr>
+<tr>
+<td>Device session</td>
+<td>Select/authenticate the device context used for the firmware offer</td>
+</tr>
+</tbody>
+</table></div>
+<p>KL and the advertiser key are distinct from the separate <code>secret</code> property consumed by the legacy web-session builder. Neither should be silently substituted for it.</p>
+<p>During account association, a response can provide <code>associationid</code>, <code>accountid</code>, <code>kl</code> and <code>advertise_key</code>. Those fields establish association material, not the presence of the separate factory secret or device signing key. Real values and identities are intentionally omitted.</p>
+<h2 id="device-held-information">Device-held information</h2>
+<p>The device uses locally held credentials for authentication. The protocol description covers the role of each exchange. Internal credential locations and lookup procedures are omitted.</p>
+<h2 id="association-and-session-transfer">Association and session transfer</h2>
+<p>Command <strong><code>0x0134</code></strong> installs the separate association and advertiser values.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th>Value layout</th>
+<th>Length rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0135</code></td>
+<td><code>owner_id:BE32 | secret_length:u8 | secret_text</code></td>
+<td><code>5 + secret_length</code></td>
+</tr>
+<tr>
+<td><code>0x0136</code></td>
+<td><code>key_length:u8 | advertiser_key_text</code></td>
+<td><code>1 + key_length</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A compatible 32-character representation gives:</p>
+<pre><code class="language-text">TLV 0x0135:
+    &lt;OWNER_ID_REDACTED:4&gt; | 20 | &lt;SECRET_TEXT_REDACTED:32&gt;
+
+TLV 0x0136:
+    20 | &lt;ADVERTISER_KEY_TEXT_REDACTED:32&gt;
+</code></pre>
+<p>For those lengths, the TLV values occupy 37 and 33 bytes; with both TLV headers the WPP payload is 78 bytes, and the complete frame is 83 bytes. The secret and advertiser key are separate values. Their contents, acquisition and distribution are not specified here.</p>
+<p>The credential owner field must not be confused with the target user ID in a feature-setting message. The exact upstream owner-ID correspondence for a particular installation is not asserted without a matching transaction.</p>
+<h3 id="association-response-example">Association response example</h3>
+<p>This is a partial structural illustration with synthetic identifiers and redacted credentials, not a complete replay payload.</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;accountid&quot;: 200001,
+    &quot;associationid&quot;: 300001,
+    &quot;kl&quot;: &quot;&lt;REDACTED_ASSOCIATION_KEY&gt;&quot;,
+    &quot;advertise_key&quot;: &quot;&lt;REDACTED_ADVERTISER_KEY&gt;&quot;
+  }
+}
+</code></pre>
+<h3 id="sessionprofile-document-transfer">Session/profile document transfer</h3>
+<p>Each session data structure is TLV <code>0x0112</code> with a length-prefixed text chunk:</p>
+<pre><code class="language-text">chunk_length:u8 | chunk_text[chunk_length]
+</code></pre>
+<p>Remove the length byte from <strong>each</strong> chunk before combining content. A 64-byte TLV value, for example, can contain one length byte and 63 content bytes. That is a valid encoding example, not an assertion about chunk counts in an unavailable setup transcript.</p>
+<p>The logical sequence is:</p>
+<pre><code class="language-text">0x010D with one or more 0x0112 data structures
+    [additional complete WPP frames as needed]
+0x010D with empty 0x0100 completion structure
+0x010D device response
+</code></pre>
+<p>The receiver maintains document parsing state across chunks and finalizes it at completion. Session data can include owner/session information, user profiles, classification region, locale, time settings and other configuration. Actual credentials, profile contents and personal values are omitted.</p>
+<p>A partial session/profile JSON illustration appears in <a href="#partial-session-document">Partial session document</a> in this section. Preserve real field types and unknown fields in authorized documents; the feature response is not interchangeable with the session document.</p>
+<p>The client fragments the session text and sends the completion marker after the data chunks. This describes a logical transfer, not a required BLE notification size. A complete session document still requires the authorized profile fields and values; the inline illustration is not a replacement payload.</p>
+<h3 id="partial-session-document">Partial session document</h3>
+<p>This partial structural example uses synthetic identifiers and is not a complete session replay payload.</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;sessionid&quot;: &quot;&lt;REDACTED_SESSION_TOKEN&gt;&quot;,
+    &quot;ind&quot;: {
+      &quot;mcr&quot;: 1
+    },
+    &quot;sp&quot;: {
+      &quot;users&quot;: [
+        {
+          &quot;id&quot;: 100001,
+          &quot;fn&quot;: &quot;Example User A&quot;,
+          &quot;sn&quot;: &quot;A&quot;
+        },
+        {
+          &quot;id&quot;: 100002,
+          &quot;fn&quot;: &quot;Example User B&quot;,
+          &quot;sn&quot;: &quot;B&quot;
+        },
+        {
+          &quot;id&quot;: 100003,
+          &quot;fn&quot;: &quot;Example User C&quot;,
+          &quot;sn&quot;: &quot;C&quot;
+        }
+      ]
+    }
+  }
+}
+</code></pre>
+<h2 id="network-locale-region-and-units">Network, locale, region and units</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Operation</th>
+<th>Qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wi-Fi scan</td>
+<td><code>0x0102</code></td>
+<td>Network discovery is separate from medical eligibility</td>
+</tr>
+<tr>
+<td>Wi-Fi configuration</td>
+<td><code>0x0103</code></td>
+<td>Credentials are omitted from examples</td>
+</tr>
+<tr>
+<td>Wi-Fi country</td>
+<td><code>0x0108</code> / <code>0x0108</code></td>
+<td><code>operation:u8, status:u8, length:u8, country_text</code>; operations 0=set, 1=get, 2=delete</td>
+</tr>
+<tr>
+<td>Language/locale</td>
+<td><code>0x011A</code> / <code>0x0121</code></td>
+<td>Length-prefixed presentation-language string</td>
+</tr>
+<tr>
+<td>Weight unit</td>
+<td><code>0x0112</code> / <code>0x0119</code></td>
+<td>Separate unit structure; command <code>0x0112</code> is not session-chunk TLV <code>0x0112</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The Wi-Fi coordinator separately defines settings-query, scan and localization systems. User choice/network operations also involve surrounding installation UI. Do not infer the timing of all network steps from the setup coordinator alone.</p>
+<h3 id="region-storage">Region storage</h3>
+<p>Classification region (<code>mcr</code>) is stored under persistent configuration key <strong><code>0x011F</code></strong>, independently of the feature-tag table. The reviewed application path accepts values <strong>0</strong> and <strong>1</strong> and persists changes. This must not be confused with the Wi-Fi country setting.</p>
+<p>The existence of the field does not establish which server-side policy selected it. Device identity, user authorization and regional eligibility must not be collapsed into one inferred region switch.</p>
+<h2 id="device-and-per-user-feature-provisioning">Device and per-user feature provisioning</h2>
+<p>Configuration has separate device-level, named-user, explicit profile-0 and measurement-behavior layers. No universal AND, OR or inheritance rule is established between them.</p>
+<h3 id="feature-transfer-format-and-transaction">Feature transfer format and transaction</h3>
+<p>Command <strong><code>0x09C3</code></strong> carries the following structures.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th style="text-align:right">Value length</th>
+<th>Value structure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0145</code></td>
+<td style="text-align:right">4</td>
+<td><code>target_user_id:BE32</code></td>
+</tr>
+<tr>
+<td><code>0x09D5</code></td>
+<td style="text-align:right">12</td>
+<td><code>start_time:BE32 | end_time:BE32 | feature_id:BE16 | status:BE16</code></td>
+</tr>
+<tr>
+<td><code>0x0100</code></td>
+<td style="text-align:right">0</td>
+<td>Apply/completion marker</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first two BE32 fields are <code>start_time</code> and <code>end_time</code> Unix timestamps (<code>0</code> when unset). The final BE16 <code>status</code> field uses bit <code>0</code> (mask <code>0x0001</code>) as the active flag (<code>0</code> inactive, <code>1</code> active). The profile table and boolean lookups described in this document retain/use the ID/value pair; they do not establish a device-side scheduling rule for those time fields.</p>
+<p>A target selection groups the feature records that follow it. Target selection and the logical transfer can span several complete WPP frames. Keep the selected target across frame boundaries until another target is selected or the transfer ends.</p>
+<p>For the reviewed configuration path:</p>
+<ol>
+<li>Select a target with <code>0x0145</code>.</li>
+<li>Clear that target's working profile slot before adding its supplied records.</li>
+<li>Accept only supported IDs, up to the per-profile capacity.</li>
+<li>Preserve target and record-count state across subsequent message fragments/frames.</li>
+<li>Apply/persist the assembled table when the empty <code>0x0100</code> marker arrives.</li>
+<li>Return a response for <code>0x09C3</code>.</li>
+</ol>
+<p>Consequently this operation is not necessarily a single-tag patch of an otherwise immutable profile. Sending a new target block can replace that profile's working record set. Unsupported IDs may be skipped even when the command receives an acknowledgment.</p>
+<p>The following is a <strong>constructed serialization example</strong>, not an actual setup packet. It encodes tag4 on for reserved target0, with zero time fields:</p>
+<pre><code class="language-hex">01 09 C3 00 18
+   01 45 00 04 00 00 00 00
+   09 D5 00 0C 00 00 00 00 00 00 00 00 00 04 00 01
+</code></pre>
+<p>The payload is 24 bytes: an eight-byte target TLV and a sixteen-byte feature TLV. A separate completion frame would be:</p>
+<pre><code class="language-hex">01 09 C3 00 04 01 00 00 00
+</code></pre>
+<h3 id="accepted-profile-tags">Accepted profile tags</h3>
+<p>Versions 1781 and 1811 accept this ten-ID set in the reviewed profile-tag insertion paths:</p>
+<pre><code class="language-text">50, 67, 59, 78, 87, 4, 12, 27, 61, 30
+</code></pre>
+<p>An acknowledgment does not prove that an unsupported tag was retained. A feature name likewise does not establish that the device implements or exposes that feature.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">ID</th>
+<th>Feature name</th>
+<th>Body Scan 2 behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><strong>4</strong></td>
+<td>ECG SW1</td>
+<td>Legacy ECG activation/analysis path and algorithm selection</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>12</strong></td>
+<td>ECG Requires Review</td>
+<td>Separate review/result-handling state associated with hidden ECG presentation; not the user ECG authorization switch</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>27</strong></td>
+<td>ECG SW2</td>
+<td>Preferred newer ECG analysis variant when enabled</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>30</strong></td>
+<td>Electrodermal Activity</td>
+<td>Changes nerve-response/EDA-related measurement and display configuration</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>50</strong></td>
+<td>Pacemaker Mode</td>
+<td>Changes measurement modes through a dedicated pacemaker-mode branch</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>59</strong></td>
+<td>Japan Mode</td>
+<td>Changes the reviewed software weight-cap behavior from 200 kg to 150 kg</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>61</strong></td>
+<td>WBS Auto</td>
+<td>Participates in automatic measurement/long-mode eligibility checks alongside elapsed time, other modes and measurement state</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>67</strong></td>
+<td>Athlete Mode</td>
+<td>Supplies an athlete-mode parameter to body-composition/BIA processing</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>78</strong></td>
+<td>WBS Sudo Instant Result</td>
+<td>Selects an immediate-result path associated with Sudoscan/EDA processing</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>87</strong></td>
+<td>PWV Instant Result</td>
+<td>Controls a configuration choice associated with vascular/PWV instant results</td>
+</tr>
+</tbody>
+</table></div>
+<p>The instant-result names do not specify calculation formulas. Pacemaker-mode configuration is not a demonstration of medical safety. The software weight-cap behavior does not by itself establish the hardware's load capacity.</p>
+<h3 id="referenced-features-outside-the-accepted-set">Referenced features outside the accepted set</h3>
+<p>Some additional feature checks exist but the corresponding IDs are not accepted through the reviewed insertion paths:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">ID</th>
+<th>Name</th>
+<th>Identified behavior / limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><strong>49</strong></td>
+<td>Eyes-Closed Mode</td>
+<td>A cross-profile helper can search for this ID; acceptance through the reviewed configuration paths is not established</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>48</strong></td>
+<td>Pregnancy</td>
+<td>Referenced in measurement/long-mode restrictions</td>
+</tr>
+<tr>
+<td style="text-align:right"><strong>98</strong></td>
+<td>Always display the BIA values</td>
+<td>A profile-0 check affects BIA error-handling behavior</td>
+</tr>
+</tbody>
+</table></div>
+<p>These may be retained, legacy or otherwise inaccessible paths. Do not infer that transmitting one of these IDs enables the corresponding behavior.</p>
+<p>IDs <strong>3, 15 and 34</strong> are also outside the accepted set, even though they occur in a returned device/user configuration discussed below. Returned configuration and the subset used by the device must remain distinct.</p>
+<h3 id="profile-storage-and-lookup">Profile storage and lookup</h3>
+<p>The feature table supports <strong>nine profile slots</strong>, with capacity for <strong>twelve tag records per slot</strong>. Twelve is storage capacity; the accepted set contains ten IDs.</p>
+<p>Each profile slot occupies <strong>52 bytes</strong>: a four-byte user identifier and twelve four-byte tag records. The table is <strong>468 bytes (<code>0x1D4</code>)</strong> and uses persistent configuration key <strong><code>0x013B</code></strong>. These storage dimensions are separate from the big-endian WPP wire representation.</p>
+<p>Each profile slot has a user identifier and tag ID/value pairs. The normal lookup matches the requested profile exactly. It does not automatically inherit profile 0's value when a named user's tag is missing.</p>
+<p>The presence-aware lookup distinguishes:</p>
+<ul>
+<li>Missing tag: <code>−1</code>.</li>
+<li>Existing tag, off: success with output value 0.</li>
+<li>Existing tag, on: success with output value 1.</li>
+</ul>
+<p>The boolean consumers discussed here use the stored value's low bit. This observation must not be generalized to every WPP setting.</p>
+<p>Some operations explicitly request <strong>profile 0</strong>, including the Japan-mode weight-cap check and the PWV instant-result configuration check. An explicit profile-0 lookup is not a generic inheritance rule for all users.</p>
+<h3 id="cross-profile-lookup-uses-the-first-occurrence">Cross-profile lookup uses the first occurrence</h3>
+<p>A separate helper searches all nine slots for a tag and returns the value of the <strong>first matching record</strong>. It does not combine all profiles into “on if any profile is on.”</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Earlier slot</th>
+<th>Later slot</th>
+<th style="text-align:right">Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tag off</td>
+<td>Same tag on</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Tag on</td>
+<td>Same tag off</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td>Tag absent</td>
+<td>Tag on</td>
+<td style="text-align:right">1</td>
+</tr>
+</tbody>
+</table></div>
+<p>The existence of this helper does not establish that every feature uses it, or that an unsupported tag can be installed through normal provisioning.</p>
+<h3 id="ecg-variant-selection">ECG variant selection</h3>
+<p>The ECG selector follows this rule for the requested user:</p>
+<pre><code class="language-text">if tag 27 is on:
+    select ECG SW2 (27)
+else if tag 4 is on:
+    select ECG SW1 (4)
+else:
+    select basic/no-library variant (80)
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>User tags</th>
+<th style="text-align:right">Selected variant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Neither listed</td>
+<td style="text-align:right">80</td>
+</tr>
+<tr>
+<td><code>4=1</code></td>
+<td style="text-align:right">4</td>
+</tr>
+<tr>
+<td><code>27=1</code></td>
+<td style="text-align:right">27</td>
+</tr>
+<tr>
+<td><code>27=0, 4=1</code></td>
+<td style="text-align:right">4</td>
+</tr>
+<tr>
+<td><code>27=1, 4=1</code></td>
+<td style="text-align:right">27</td>
+</tr>
+</tbody>
+</table></div>
+<p>This is enabled-value fallback. An explicitly off 27 permits the selector to try 4. Activation and other measurement checks must be considered separately.</p>
+<p>For the relevant ECG signal type (<code>0x82</code>), the associated version selection is:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Algorithm version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Basic variant</td>
+<td>0 from the version helper</td>
+</tr>
+</tbody>
+</table></div>
+<p>A zero version return does not mean that no signal processing of any kind occurs.</p>
+<h3 id="ecg-requires-review-is-separate">ECG Requires Review is separate</h3>
+<p>Tag <strong>12</strong> is named <strong>ECG Requires Review</strong> and has a separate result-handling check. It must not be relabeled as the user ECG authorization switch.</p>
+<p>The device owner confirms that <strong>Body Scan 2 also records the hidden ECG while withholding the waveform and results from the user</strong>, as observed on BeamO. This establishes the scale's hidden presentation behavior. It does not establish the full review-clearing workflow or make tag 12 the user ECG authorization switch.</p>
+<p>No independently established standalone Afib authorization ID is claimed here. User activation, review state, algorithm selection and backend eligibility are separate concepts.</p>
+<h3 id="approved-user-provisioning-state">Approved-user provisioning state</h3>
+<p>The device owner confirms that Body Scan 2 is the only scale in the supplied configuration context and that <strong>all three named users have ECG approved and unlocked</strong>.</p>
+<p>The repeated returned configuration has the following states:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th style="text-align:right">Device-level state</th>
+<th style="text-align:right">Each of the three approved users</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 — SpO2 Non-Medical</td>
+<td style="text-align:right">On</td>
+<td style="text-align:right">On</td>
+</tr>
+<tr>
+<td>4 — ECG SW1</td>
+<td style="text-align:right"><strong>Off</strong></td>
+<td style="text-align:right"><strong>On</strong></td>
+</tr>
+<tr>
+<td>12 — ECG Requires Review</td>
+<td style="text-align:right">On</td>
+<td style="text-align:right">Not listed</td>
+</tr>
+<tr>
+<td>34 — Pulse Wave Velocity</td>
+<td style="text-align:right">On</td>
+<td style="text-align:right">On</td>
+</tr>
+<tr>
+<td>30 — Electrodermal Activity</td>
+<td style="text-align:right">On</td>
+<td style="text-align:right">On</td>
+</tr>
+<tr>
+<td>50 — Pacemaker Mode</td>
+<td style="text-align:right">Off</td>
+<td style="text-align:right">Off</td>
+</tr>
+<tr>
+<td>67 — Athlete Mode</td>
+<td style="text-align:right">Off</td>
+<td style="text-align:right">Off</td>
+</tr>
+<tr>
+<td>87 — PWV Instant Result</td>
+<td style="text-align:right">On</td>
+<td style="text-align:right">Not listed</td>
+</tr>
+<tr>
+<td>61 — WBS Auto</td>
+<td style="text-align:right">On</td>
+<td style="text-align:right">On</td>
+</tr>
+</tbody>
+</table></div>
+<p>The important ECG comparison is:</p>
+<pre><code class="language-text">Device:        ECG SW1 off; ECG Requires Review on.
+Approved user: ECG SW1 on; ECG Requires Review not listed.
+</code></pre>
+<p>This establishes that a device-level tag4 value of off does not universally prohibit approved users from using ECG. It is inconsistent with treating that value as a mandatory global AND gate. The exact-profile ECG selector separately supports selecting a named user's enabled tag4.</p>
+<p>This is an observed <strong>approved-user state</strong>, not proof that manually changing tag4 reproduces the complete authorization workflow. Nor does the table imply that every returned ID is retained by the device: IDs3 and34 are outside the accepted set discussed earlier.</p>
+<p>The returned device-level and user-level states are established; their exact transformation into a particular official WPP write is not claimed. Different configuration contexts must not be silently merged into one set of installed values.</p>
+<h3 id="japan-mode-software-weight-cap">Japan-mode software weight cap</h3>
+<p>The reviewed weight-cap behavior checks tag59 for <strong>profile 0</strong>:</p>
+<pre><code class="language-text">tag59 off or absent: maximum 200 kg
+ tag59 on:           maximum 150 kg
+</code></pre>
+<p>Representative checked cases:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Input</th>
+<th>Profile-0 setting</th>
+<th style="text-align:right">Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">149 kg</td>
+<td>Tag absent</td>
+<td style="text-align:right">149 kg</td>
+</tr>
+<tr>
+<td style="text-align:right">175 kg</td>
+<td>Tag absent</td>
+<td style="text-align:right">175 kg</td>
+</tr>
+<tr>
+<td style="text-align:right">250 kg</td>
+<td>Tag absent</td>
+<td style="text-align:right">200 kg</td>
+</tr>
+<tr>
+<td style="text-align:right">149 kg</td>
+<td><code>59=1</code></td>
+<td style="text-align:right">149 kg</td>
+</tr>
+<tr>
+<td style="text-align:right">175 kg</td>
+<td><code>59=1</code></td>
+<td style="text-align:right">150 kg</td>
+</tr>
+<tr>
+<td style="text-align:right">175 kg</td>
+<td><code>59=0</code></td>
+<td style="text-align:right">175 kg</td>
+</tr>
+</tbody>
+</table></div>
+<p>These describe the software cap, not a physical load test or personal measurements.</p>
+<h3 id="device-and-named-user-feature-json-example">Device and named-user feature JSON example</h3>
+<p>This example preserves the documented feature configuration while using synthetic profile aliases. Session fields and feature values must not be merged by an assumed universal inheritance rule.</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;device_features&quot;: [
+      {
+        &quot;id&quot;: 3,
+        &quot;active&quot;: true
+      },
+      {
+        &quot;id&quot;: 4,
+        &quot;active&quot;: false
+      },
+      {
+        &quot;id&quot;: 12,
+        &quot;active&quot;: true
+      },
+      {
+        &quot;id&quot;: 34,
+        &quot;active&quot;: true
+      },
+      {
+        &quot;id&quot;: 30,
+        &quot;active&quot;: true
+      },
+      {
+        &quot;id&quot;: 50,
+        &quot;active&quot;: false
+      },
+      {
+        &quot;id&quot;: 67,
+        &quot;active&quot;: false
+      },
+      {
+        &quot;id&quot;: 87,
+        &quot;active&quot;: true
+      },
+      {
+        &quot;id&quot;: 61,
+        &quot;active&quot;: true
+      }
+    ],
+    &quot;user_features&quot;: [
+      {
+        &quot;userid&quot;: 100001,
+        &quot;featureids&quot;: [
+          {
+            &quot;id&quot;: 3,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 4,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 34,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 30,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 50,
+            &quot;active&quot;: false
+          },
+          {
+            &quot;id&quot;: 67,
+            &quot;active&quot;: false
+          },
+          {
+            &quot;id&quot;: 61,
+            &quot;active&quot;: true
+          }
+        ]
+      },
+      {
+        &quot;userid&quot;: 100002,
+        &quot;featureids&quot;: [
+          {
+            &quot;id&quot;: 3,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 4,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 34,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 30,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 50,
+            &quot;active&quot;: false
+          },
+          {
+            &quot;id&quot;: 67,
+            &quot;active&quot;: false
+          },
+          {
+            &quot;id&quot;: 61,
+            &quot;active&quot;: true
+          }
+        ]
+      },
+      {
+        &quot;userid&quot;: 100003,
+        &quot;featureids&quot;: [
+          {
+            &quot;id&quot;: 3,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 4,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 34,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 30,
+            &quot;active&quot;: true
+          },
+          {
+            &quot;id&quot;: 50,
+            &quot;active&quot;: false
+          },
+          {
+            &quot;id&quot;: 67,
+            &quot;active&quot;: false
+          },
+          {
+            &quot;id&quot;: 61,
+            &quot;active&quot;: true
+          }
+        ]
+      }
+    ]
+  }
+}
+</code></pre>
+<h2 id="per-user-menus-and-screen-configuration">Per-user menus and screen configuration</h2>
+<p>Before sending menu content, the screen system can query command <code>0x050D</code>.</p>
+<p>The established scale response supplies:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0206</code></td>
+<td><code>BE32(16)</code></td>
+<td>Maximum screen count advertised by this handler</td>
+</tr>
+<tr>
+<td><code>0x0961</code></td>
+<td><code>u8(1)</code></td>
+<td>Partner-screen protocol version</td>
+</tr>
+</tbody>
+</table></div>
+<p>The client reads both values. Its structured screen-list branch is selected when the required settings are present and the returned version is <code>1</code>; there is also an older data-list branch. The version field is a screen protocol version, not firmware revision 1.</p>
+<p>The screen system can skip a transfer when it considers device screens already synchronized. After successful work, a supported pending-screen-sync flag is cleared. Therefore, a missing screen transfer during a later connection is not proof that menu provisioning has ceased to exist.</p>
+<p>Custom text/image content is transferred separately using command <code>0x0152</code>. See the <a href="/docs/research/withings-ble-protocol-study-docs-protocol#bs2-custom-screen-images-command-0x0152">custom-screen bitmap format</a>; an ordered screen list alone is not the image payload.</p>
+<h3 id="structured-menu-records-and-replacement">Structured menu records and replacement</h3>
+<p>Command <strong><code>0x050C</code></strong>, repeated TLV <strong><code>0x0516</code></strong>, each with exactly <strong>18 value bytes</strong>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Offset</th>
+<th style="text-align:right">Width</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td style="text-align:right">4</td>
+<td>Screen/app identifier, big-endian unsigned 32-bit</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td>Target user identifier, big-endian unsigned 32-bit</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">4</td>
+<td>Start timestamp, big-endian unsigned 32-bit</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">4</td>
+<td>End timestamp, big-endian unsigned 32-bit</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td style="text-align:right">1</td>
+<td>Embedded screen identifier</td>
+</tr>
+<tr>
+<td style="text-align:right">17</td>
+<td style="text-align:right">1</td>
+<td>Screen source</td>
+</tr>
+</tbody>
+</table></div>
+<p>The client-side screen objects carry these six fields. Missing optional start/end dates become zero in the structured-record builder. Supplied dates are converted to Unix seconds and then unsigned integers; fractions are truncated. Identifiers must fit the corresponding widths. The structured builder skips objects missing the required web-service identifier, embedded identifier or screen-source value.</p>
+<p><strong>Version scope:</strong> the 18-byte receiver format is established for 1811 and the same decoder is present in 1831. The detailed replacement and persistence behavior below is established for the reviewed 1811 handler; matching decoder bytes alone do not establish every surrounding behavior in another release.</p>
+<h3 id="example-with-invented-identity">Example with invented identity</h3>
+<p>Screen 66, embedded screen 11, source 1, target user 100001, no time bounds:</p>
+<pre><code class="language-text">Screen ID:   00000042
+User ID:     000186A1
+Start:       00000000
+End:         00000000
+Embedded ID: 0B
+Source:      01
+</code></pre>
+<p>Complete constructed WPP frame:</p>
+<pre><code class="language-hex">01 05 0C 00 16
+   05 16 00 12
+      00 00 00 42 00 01 86 A1
+      00 00 00 00 00 00 00 00 0B 01
+</code></pre>
+<p>Completion is a separate logical marker:</p>
+<pre><code class="language-hex">01 05 0C 00 04 01 00 00 00
+</code></pre>
+<p>These are encoding examples, not sufficient instructions to install a factory-reset scale. No real user is represented. The complete selected 11-entry screen list appears in the <a href="#ordered-user-menu-json-example">ordered user-menu JSON example</a> in this section.</p>
+<h3 id="where-rank-status-and-parent-information-go">Where rank, status and parent information go</h3>
+<p>There are <strong>no separate rank, activation-status or parent-ID fields</strong> in this 18-byte structure. Screen order is represented by record order in the submitted list. Selection/status handling, dependencies and ordering must occur before this serialization boundary. Their exact complete upstream policy is not established merely by the record format.</p>
+<p>Do not append <code>rank</code>, <code>parent_screen_id</code> or <code>deactivable_status</code> to the wire structure. In particular, <code>deactivable_status: 6</code> is not embedded screen 6, nor a six-byte field.</p>
+<h3 id="receiver-behavior">Receiver behavior</h3>
+<ol>
+<li>Create a working copy of the current user/configuration table when processing the first screen record.</li>
+<li>Match the target user against an existing user slot.</li>
+<li>The first record for a matched user clears that user's working screen list.</li>
+<li>Append subsequent records for that user in arrival order, including across complete WPP payload/frame boundaries.</li>
+<li>Retain at most 16 screen entries for the matched profile in this handler.</li>
+<li>Preserve the existing embedded-screen lists of profiles not touched by the transfer.</li>
+<li>At the empty <code>0x0100</code> marker, perform the configuration commit and release the working transfer state.</li>
+</ol>
+<p>The working user table has eight user slots in this path. Do not confuse that with the separate feature table's nine slots, which include profile-0 handling.</p>
+<p>For <code>source == 1</code>, the stored screen entry retains the <strong>embedded screen byte</strong>. For other sources, it retains the <strong>32-bit screen/app identifier</strong>. Nonembedded records also participate in separate custom-content bookkeeping. An arbitrary non-1 source is not thereby established as a valid, supported custom-screen type.</p>
+<p>An omitted profile is not an instruction to erase its menu. An explicit protocol for clearing a profile to a genuinely empty list is not established here; do not assume that sending only a completion marker does that. Likewise, a screen-list record is not a substitute for installing the corresponding user/profile first.</p>
+<h3 id="json-structure">JSON structure</h3>
+<p>The complete inline screen configuration below preserves all screen records, field values and ordering for three profiles. Only the user identifiers are replaced, using the same aliases as the other examples. This is a sanitized configuration example, rather than a constructed list of hypothetical selections.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning and limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>body.user_screens</code></td>
+<td>Separate menu configuration for each user</td>
+</tr>
+<tr>
+<td><code>userid</code></td>
+<td>Target user; synthetic aliases 100001–100003 in this document</td>
+</tr>
+<tr>
+<td><code>screens</code></td>
+<td>Ordered screen records belonging to that user</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>Screen/configuration identifier; distinct from <code>embeddedid</code></td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Screen-source discriminator; all records in this example use 1</td>
+</tr>
+<tr>
+<td><code>embeddedid</code></td>
+<td>Embedded screen identifier consumed with its source; not a feature tag</td>
+</tr>
+<tr>
+<td><code>rank</code></td>
+<td>Explicit display ordering; contiguous ranks beginning at 1 in these lists</td>
+</tr>
+<tr>
+<td><code>parent_screen_id</code></td>
+<td>Relationship to another screen's <code>id</code>; not its embedded ID</td>
+</tr>
+<tr>
+<td><code>deactivable_status</code></td>
+<td>Optional activation/deactivation status code; values 2 and 6 occur here, but their exact flag meanings are not established</td>
+</tr>
+<tr>
+<td><code>body.device_screens</code></td>
+<td>Separate device-level list; empty in this configuration</td>
+</tr>
+</tbody>
+</table></div>
+<p>An omitted optional status is not an explicit zero or an explicit enabled flag. Do not reinterpret <code>deactivable_status: 2</code> or <code>6</code> as a Boolean. Similarly, an empty device-level list does not mean that the users have no screens. Some screen responses can contain empty user lists; their interpretation requires the operation's context and cannot automatically be treated as a command to erase a menu.</p>
+<h3 id="actual-ordering-by-profile">Actual ordering by profile</h3>
+<p>Each row below identifies the screen at that rank, using <code>id / embeddedid</code>. All have <code>source: 1</code>. A dash means that the profile has no entry at that rank.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Rank</th>
+<th>Profile 100001</th>
+<th>Profile 100002</th>
+<th>Profile 100003</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>66 / 11</td>
+<td>66 / 11</td>
+<td>66 / 11</td>
+</tr>
+<tr>
+<td>2</td>
+<td>109 / 2</td>
+<td>116 / 1</td>
+<td>116 / 1</td>
+</tr>
+<tr>
+<td>3</td>
+<td>116 / 1</td>
+<td>54 / 16</td>
+<td>54 / 16</td>
+</tr>
+<tr>
+<td>4</td>
+<td>54 / 16</td>
+<td>41 / 15</td>
+<td>58 / 12</td>
+</tr>
+<tr>
+<td>5</td>
+<td>302 / 22</td>
+<td>253 / 20</td>
+<td>118 / 3</td>
+</tr>
+<tr>
+<td>6</td>
+<td>253 / 20</td>
+<td>466 / 26</td>
+<td>65 / 10</td>
+</tr>
+<tr>
+<td>7</td>
+<td>466 / 26</td>
+<td>58 / 12</td>
+<td>—</td>
+</tr>
+<tr>
+<td>8</td>
+<td>58 / 12</td>
+<td>118 / 3</td>
+<td>—</td>
+</tr>
+<tr>
+<td>9</td>
+<td>118 / 3</td>
+<td>465 / 25</td>
+<td>—</td>
+</tr>
+<tr>
+<td>10</td>
+<td>465 / 25</td>
+<td>464 / 23</td>
+<td>—</td>
+</tr>
+<tr>
+<td>11</td>
+<td>464 / 23</td>
+<td>65 / 10</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>The first two example profiles each have 11 records; the third has 6. The first profile includes screens 109/2 and 302/22, while the second instead includes 41/15 and 65/10. Screen 58/12 explicitly names screen 118 as its parent in all three lists. The child precedes that parent in rank order; do not reorder the list merely to put parents first.</p>
+<p>Screen 66/11 has <code>deactivable_status: 6</code> for all three profiles. Screen 65/10, present in profiles 100002 and 100003, has status 2. These are configuration status values, not the feature IDs 6 and 2.</p>
+<h3 id="scale-side-behavior">Scale-side behavior</h3>
+<p>The per-user screen representation has separate source and screen-value fields. In the embedded-source path (<code>source: 1</code>), the scale uses the embedded screen value in its measurement-selection logic. It also has an explicit no-screen-list path that skips measurements in that selection routine. Consequently, the menu participates in measurement selection as well as display selection; it is not safe to describe every entry as purely cosmetic. Other feature, user and measurement conditions still apply.</p>
+<p>The reviewed profile representation reserves 16 eight-byte screen entries. This is an internal representation limit for that version, not a claim that the application's picker always offers 16 choices or that every source has the same identifier width. The embedded-source path reads a byte-sized screen value; another source path handles a wider value.</p>
+<p>The application separately models scale screens, embedded screen IDs, screen sources and activation status. These distinctions support keeping the JSON fields separate. A generic device-screen-type label refers to a different concept and must not be used as a shortcut to name scale metric screens.</p>
+<h3 id="user-visible-menu-labels-and-selected-profile-alignment">User-visible menu labels and selected-profile alignment</h3>
+<p>The supplied full menu, in its displayed order, is:</p>
+<ol>
+<li>Weight</li>
+<li>BMI</li>
+<li>Fat Mass</li>
+<li>Muscle Mass</li>
+<li>Visceral Fat</li>
+<li>Body Water</li>
+<li>Bone Mass</li>
+<li>ECG 6-Lead</li>
+<li>SpO2</li>
+<li>Pulse Wave Velocity</li>
+<li>Heart Rate</li>
+<li>Vascular Age</li>
+<li>Nerve Response</li>
+<li>Weather</li>
+<li>Air Quality</li>
+</ol>
+<p>The supplied selected menu has 11 entries, matching the first profile's record count and order. The table below aligns those labels positionally with profile alias <strong>100001</strong>. The selections and labels are user-confirmed; the ID-to-name associations are inferred from that ordered alignment, rather than independently verified for each identifier.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Selected rank</th>
+<th>Screen ID</th>
+<th>Embedded ID</th>
+<th>User-visible label</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>66</td>
+<td>11</td>
+<td>Weight</td>
+</tr>
+<tr>
+<td>2</td>
+<td>109</td>
+<td>2</td>
+<td>BMI</td>
+</tr>
+<tr>
+<td>3</td>
+<td>116</td>
+<td>1</td>
+<td>Fat Mass</td>
+</tr>
+<tr>
+<td>4</td>
+<td>54</td>
+<td>16</td>
+<td>Muscle Mass</td>
+</tr>
+<tr>
+<td>5</td>
+<td>302</td>
+<td>22</td>
+<td>Visceral Fat</td>
+</tr>
+<tr>
+<td>6</td>
+<td>253</td>
+<td>20</td>
+<td>ECG 6-Lead</td>
+</tr>
+<tr>
+<td>7</td>
+<td>466</td>
+<td>26</td>
+<td>SpO2</td>
+</tr>
+<tr>
+<td>8</td>
+<td>58</td>
+<td>12</td>
+<td>Pulse Wave Velocity</td>
+</tr>
+<tr>
+<td>9</td>
+<td>118</td>
+<td>3</td>
+<td>Heart Rate</td>
+</tr>
+<tr>
+<td>10</td>
+<td>465</td>
+<td>25</td>
+<td>Vascular Age <em>(firmware <code>embeddedid=25</code> dispatches to <code>icg</code>/<code>ICG</code>)</em></td>
+</tr>
+<tr>
+<td>11</td>
+<td>464</td>
+<td>23</td>
+<td>Nerve Response</td>
+</tr>
+</tbody>
+</table></div>
+<p>Body Water, Bone Mass, Weather and Air Quality are not selected in the supplied menu. Component 11's embedded-screen dispatch table (detailed under <a href="#display-firmware-and-glyphs">Display firmware and glyphs</a>) resolves all four IDs plus <code>41/15</code> and <code>65/10</code>: <strong><code>10</code> = <code>weather</code></strong> (<code>65/10</code>), <strong><code>14</code> = <code>WATER</code></strong> (Body Water), <strong><code>15</code> = <code>BONE</code></strong> (<code>41/15</code>, Bone Mass), and <strong><code>21</code> = <code>aqi</code></strong> (Air Quality). It also shows <code>465/25</code> dispatches to <code>icg</code>/<code>ICG</code>, whereas <strong><code>18</code></strong> is the <code>VA</code> screen.</p>
+<p>Under this alignment, the explicit parent relationship connects Pulse Wave Velocity (screen 58) to Heart Rate (screen 118). This is consistent with a cardiovascular grouping, but the relationship does not by itself establish all display or measurement dependencies.</p>
+<p>The JSON example deliberately keeps its original field structure. This label table is explanatory metadata, not an additional field that the scale is known to accept.</p>
+<h3 id="ordered-user-menu-json-example">Ordered user-menu JSON example</h3>
+<p>This example retains the documented screen ordering with synthetic profile aliases.</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;user_screens&quot;: [
+      {
+        &quot;userid&quot;: 100001,
+        &quot;screens&quot;: [
+          {
+            &quot;id&quot;: 66,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 11,
+            &quot;deactivable_status&quot;: 6,
+            &quot;rank&quot;: 1
+          },
+          {
+            &quot;id&quot;: 109,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 2,
+            &quot;rank&quot;: 2
+          },
+          {
+            &quot;id&quot;: 116,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 1,
+            &quot;rank&quot;: 3
+          },
+          {
+            &quot;id&quot;: 54,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 16,
+            &quot;rank&quot;: 4
+          },
+          {
+            &quot;id&quot;: 302,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 22,
+            &quot;rank&quot;: 5
+          },
+          {
+            &quot;id&quot;: 253,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 20,
+            &quot;rank&quot;: 6
+          },
+          {
+            &quot;id&quot;: 466,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 26,
+            &quot;rank&quot;: 7
+          },
+          {
+            &quot;id&quot;: 58,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 12,
+            &quot;parent_screen_id&quot;: 118,
+            &quot;rank&quot;: 8
+          },
+          {
+            &quot;id&quot;: 118,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 3,
+            &quot;rank&quot;: 9
+          },
+          {
+            &quot;id&quot;: 465,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 25,
+            &quot;rank&quot;: 10
+          },
+          {
+            &quot;id&quot;: 464,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 23,
+            &quot;rank&quot;: 11
+          }
+        ]
+      },
+      {
+        &quot;userid&quot;: 100002,
+        &quot;screens&quot;: [
+          {
+            &quot;id&quot;: 66,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 11,
+            &quot;deactivable_status&quot;: 6,
+            &quot;rank&quot;: 1
+          },
+          {
+            &quot;id&quot;: 116,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 1,
+            &quot;rank&quot;: 2
+          },
+          {
+            &quot;id&quot;: 54,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 16,
+            &quot;rank&quot;: 3
+          },
+          {
+            &quot;id&quot;: 41,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 15,
+            &quot;rank&quot;: 4
+          },
+          {
+            &quot;id&quot;: 253,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 20,
+            &quot;rank&quot;: 5
+          },
+          {
+            &quot;id&quot;: 466,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 26,
+            &quot;rank&quot;: 6
+          },
+          {
+            &quot;id&quot;: 58,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 12,
+            &quot;parent_screen_id&quot;: 118,
+            &quot;rank&quot;: 7
+          },
+          {
+            &quot;id&quot;: 118,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 3,
+            &quot;rank&quot;: 8
+          },
+          {
+            &quot;id&quot;: 465,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 25,
+            &quot;rank&quot;: 9
+          },
+          {
+            &quot;id&quot;: 464,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 23,
+            &quot;rank&quot;: 10
+          },
+          {
+            &quot;id&quot;: 65,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 10,
+            &quot;deactivable_status&quot;: 2,
+            &quot;rank&quot;: 11
+          }
+        ]
+      },
+      {
+        &quot;userid&quot;: 100003,
+        &quot;screens&quot;: [
+          {
+            &quot;id&quot;: 66,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 11,
+            &quot;deactivable_status&quot;: 6,
+            &quot;rank&quot;: 1
+          },
+          {
+            &quot;id&quot;: 116,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 1,
+            &quot;rank&quot;: 2
+          },
+          {
+            &quot;id&quot;: 54,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 16,
+            &quot;rank&quot;: 3
+          },
+          {
+            &quot;id&quot;: 58,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 12,
+            &quot;parent_screen_id&quot;: 118,
+            &quot;rank&quot;: 4
+          },
+          {
+            &quot;id&quot;: 118,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 3,
+            &quot;rank&quot;: 5
+          },
+          {
+            &quot;id&quot;: 65,
+            &quot;source&quot;: 1,
+            &quot;embeddedid&quot;: 10,
+            &quot;deactivable_status&quot;: 2,
+            &quot;rank&quot;: 6
+          }
+        ]
+      }
+    ],
+    &quot;device_screens&quot;: []
+  }
+}
+</code></pre>
+<p>Menu ordering must be preserved independently of parent relationships.</p>
+<h2 id="device-authentication-for-server-sessions">Device authentication for server sessions</h2>
+<pre><code class="language-text">authentication_hash = SHA256(MAC + &quot;:&quot; + stored_secret + &quot;:&quot; + server_nonce)
+</code></pre>
+<p>That request specifies <code>hashmethod=sha256</code>. It is separate from both the legacy MD5 calculation and the newer BLE challenge/proof path described below. A model can contain more than one authentication path; “newer device” does not mean “only one authentication mechanism.”</p>
+<p>No write of this factory secret has been established as part of the normal account-association sequence documented here. That supports treating it separately from keys installed during ordinary pairing. The manufacturing process that originally chooses it is not established.</p>
+<h3 id="device-generated-proof">Device-generated proof</h3>
+<p>The newer device-session request supplies challenge data, a device-produced signature and a signature-method identifier. An illustrative partial request is:</p>
+<pre><code class="language-json">{
+  &quot;action&quot;: &quot;new&quot;,
+  &quot;auth&quot;: &quot;&lt;REDACTED_DEVICE_MAC&gt;&quot;,
+  &quot;hash&quot;: &quot;&lt;BASE64_DEVICE_SIGNATURE&gt;&quot;,
+  &quot;challenge&quot;: &quot;&lt;BASE64_CHALLENGE_DATA&gt;&quot;,
+  &quot;hashmethod&quot;: &quot;2055&quot;,
+  &quot;mfgid&quot;: &quot;&lt;REDACTED_MANUFACTURING_ID&gt;&quot;,
+  &quot;currentfw&quot;: &quot;1831&quot;,
+  &quot;httpslink&quot;: &quot;3&quot;,
+  &quot;appname&quot;: &quot;wiscaleNG&quot;,
+  &quot;apppfm&quot;: &quot;ios&quot;,
+  &quot;appliver&quot;: &quot;202611052&quot;,
+  &quot;callctx&quot;: &quot;foreground,syncForSCALEInstall&quot;
+}
+</code></pre>
+<p>In the BS2 path covered here:</p>
+<ol>
+<li>The client sends platform-random challenge material using WPP command <code>0x09B2</code>.</li>
+<li>The device adds its own random material.</li>
+<li>The response carries challenge metadata and signature material in the corresponding WPP structures.</li>
+<li>The client submits the encoded challenge/signature in the server-session request.</li>
+</ol>
+<p>The method identifier is <code>0x0807</code>, decimal <strong>2055</strong>. The signature is supplied in the request's <code>hash</code> field; that field name does not mean it is the same type of hash as the legacy MD5 value.</p>
+<h3 id="confirmed-distinction-between-ble-tls-and-device-proof">Confirmed distinction between BLE TLS and device proof</h3>
+<p>Additional protocol observations on December 1, 2026 establish the following:</p>
+<ul>
+<li>The examined account-specific certificate and matching Ed25519 private key were accepted for BLE TLS client authentication by the official application. Identity, connection-reason and battery exchanges then proceeded over the protected channel.</li>
+<li>The application subsequently requested a separate device proof using <code>0x09B2</code> / <code>0x09C2</code>. Acceptance at the TLS layer therefore does not satisfy this later stage.</li>
+<li>Three previously observed BS2 device-session proofs, each comprising a 64-byte signed message and a 64-byte signature, did <strong>not</strong> verify against that same account certificate's public key. This is direct evidence that those device proofs were signed with a different key.</li>
+<li>A response signed with the account key and using the identified proof structures, including the completion marker, did not advance setup. The application repeated its proof requests and eventually reported an error. Complete encrypted response records were observed arriving at the application's Bluetooth interface, so an omitted BLE fragment is not supported as the explanation for that exchange. These observations do not expose the exact server-side rejection reason.</li>
+</ul>
+<p>The resulting credential distinction is: <strong>BLE TLS access credential</strong> authenticates the protected connection; <strong>device-proof private key</strong> produces the scale's later device-identity signature. A certificate permitting both TLS client and server authentication does not establish that its key is registered for device proof.</p>
+<p>A standalone client would obtain the real device's proof and submit it when creating the session. Generating a fresh valid proof without the device, using only the credentials examined here, has not been established. Replay lifetime, nonce reuse and server enforcement are not assumed.</p>
+<h3 id="device-proof-wpp-structures">Device-proof WPP structures</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th>Wire-level contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x09C2</code>, request</td>
+<td>Length-prefixed host challenge</td>
+</tr>
+<tr>
+<td><code>0x09C3</code>, response</td>
+<td>Length-prefixed host challenge, length-prefixed 32-byte device-generated value, four-byte metadata field</td>
+</tr>
+<tr>
+<td><code>0x09C4</code>, response</td>
+<td>Length-prefixed 64-byte signature</td>
+</tr>
+<tr>
+<td><code>0x0100</code>, response completion</td>
+<td>Empty TLV marking the end of the logical proof response</td>
+</tr>
+</tbody>
+</table></div>
+<p>For the 32-byte challenge form, the length prefix is <code>20</code> (hex). A 64-byte signature uses prefix <code>40</code>. Prefix bytes are framing and are not part of the signed challenge message. The identified response ends with the four bytes <code>01 00 00 00</code>: TLV type <code>0x0100</code>, length zero. This is a completion structure inside command <code>0x09B2</code>, not command <code>0x0100</code>.</p>
+<p>For a 32-byte host challenge and a 32-byte device-generated value, the complete response has:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th style="text-align:right">Value bytes</th>
+<th style="text-align:right">Including TLV header</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x09C3</code>: host length + host bytes + device length + device bytes + metadata</td>
+<td style="text-align:right">70</td>
+<td style="text-align:right">74</td>
+</tr>
+<tr>
+<td><code>0x09C4</code>: signature length + signature bytes</td>
+<td style="text-align:right">65</td>
+<td style="text-align:right">69</td>
+</tr>
+<tr>
+<td><code>0x0100</code>: completion</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">4</td>
+</tr>
+<tr>
+<td>Total WPP payload</td>
+<td style="text-align:right"></td>
+<td style="text-align:right"><strong>147</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>With the five-byte WPP header, the complete frame is <strong>152 bytes</strong>. The application parser stores the challenge reply and signature fields, and marks the exchange finished when it encounters <code>0x0100</code>. An omitted completion marker can leave the logical exchange unfinished even when both data fields have arrived.</p>
+<p>The identified proof is Ed25519 over:</p>
+<pre><code class="language-text">host_challenge_bytes || device_generated_bytes_32
+</code></pre>
+<p>This device proof is separate from the account certificate used in TLS, the KL-based existing-association proof and the firmware-update challenge. The exact conversion of these response fields into every upstream provisioning request is outside the established WPP mapping here.</p>
+<h2 id="firmware-requests-approval-and-update-transfer">Firmware requests, approval and update transfer</h2>
+<p>Firmware handling has four independent layers: connection authentication, device-session creation, update approval, and transfer/image validation. Satisfying one is not proof that the others have succeeded.</p>
+<h3 id="request-identity-and-account-attribution">Request identity and account attribution</h3>
+<p><strong>Requesting a firmware offer or secure-update approval is not anonymous.</strong> The authenticated flow identifies a particular device, not merely a product family or firmware revision:</p>
+<ul>
+<li>Device-session creation uses the stored hardware MAC identity in the authentication request, together with device-specific authentication/proof material. The firmware-offer request then carries the resulting device session identifier.</li>
+<li>The approval signature covers that same stored MAC identity as well as the firmware hash and current challenge. Approval is therefore explicitly device-bound.</li>
+<li>The service can also observe the connection's source network address. A randomized BLE advertising address does not anonymize the stored device identity used by the authenticated service flow.</li>
+</ul>
+<p>These are identity and correlation properties of the protocol, not a claim about particular logging, retention or monitoring practices. They establish that the request can be attributed to the associated hardware and account, not which person physically initiated it.</p>
+<p>The account certificate, its private key, KL and advertiser key are not all necessarily transmitted in each firmware request. The private key is used for the applicable cryptographic operation rather than being sent as a request field; the session and association provide the correlation. Downloading an already obtained file URL from a CDN is a separate operation from obtaining the authenticated device-bound firmware offer or approval.</p>
+<h3 id="firmware-offer-request">Firmware offer request</h3>
+<pre><code class="language-http">POST https://scalews.withings.net/cgi-bin/v2/firmware
+Content-Type: application/x-www-form-urlencoded
+</code></pre>
+<p>JSON below is a readable representation of <strong>URL-encoded form fields</strong>, not a JSON HTTP-body requirement:</p>
+<pre><code class="language-json">{
+  &quot;action&quot;: &quot;getupdate&quot;,
+  &quot;sessionid&quot;: &quot;&lt;REDACTED_DEVICE_SESSION&gt;&quot;,
+  &quot;currentfw&quot;: &quot;1830&quot;,
+  &quot;httpslink&quot;: &quot;1&quot;,
+  &quot;final&quot;: &quot;0&quot;,
+  &quot;challenge&quot;: &quot;&lt;REDACTED_DEVICE_UPDATE_CHALLENGE&gt;&quot;,
+  &quot;callctx&quot;: &quot;foreground,Upgrade,WBS15&quot;,
+  &quot;appname&quot;: &quot;wiscaleNG&quot;,
+  &quot;apppfm&quot;: &quot;ios&quot;,
+  &quot;appliver&quot;: &quot;&lt;APPLICATION_BUILD&gt;&quot;
+}
+</code></pre>
+<p>This is an illustrative field arrangement. Operation context varies; use the actual challenge and session required by the authorized operation. <code>final=0</code> occurs in documented requests, but its complete semantics are unresolved. Some other device paths use different <code>httpslink</code> values; do not generalize this example across transports.</p>
+<p>The authenticated device session selects the device. Lowering <code>currentfw</code> can cause an available offer, but does not select an arbitrary historical version. Changing the <code>WBS15</code> context token while keeping a session is not established as a target-model override. Status 0 without a usable URL is not a download offer.</p>
+<h3 id="firmware-response">Firmware response</h3>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;url&quot;: &quot;https://cdnfw.withings.net/wbs15/wbs15_1831_REDACTED.bin&quot;,
+    &quot;version&quot;: &quot;1831&quot;,
+    &quot;md5&quot;: &quot;&lt;MD5_HEX&gt;&quot;,
+    &quot;sha1&quot;: &quot;&lt;SHA1_HEX&gt;&quot;,
+    &quot;signature&quot;: &quot;&lt;FIRMWARE_SIGNATURE_HEX&gt;&quot;,
+    &quot;sha512&quot;: &quot;&lt;SHA512_HEX&gt;&quot;
+  }
+}
+</code></pre>
+<p>The final filename component is access information and is intentionally redacted. The corresponding earlier names are <code>wbs15_1811_REDACTED.bin</code> and <code>wbs15_1781_REDACTED.bin</code>. These are identified revisions, not a continuously maintained latest-version list. Checksums and authorization signatures have different purposes.</p>
+<h3 id="embedded-firmware-approval-verification-key">Embedded firmware-approval verification key</h3>
+<p>This is a <strong>32-byte raw Ed25519 public key</strong>, referenced by the secure-update verifier. It is public verification material; no corresponding private key is identified in the firmware image. Its bytes are identical across these revisions.</p>
+<p>Cryptographically confirmed approved-message layout:</p>
+<pre><code class="language-text">SHA512_bytes[64] || stored_device_MAC_bytes[6] || current_update_challenge[32]
+</code></pre>
+<p>The resulting 102 binary bytes are verified with Ed25519. A firmware 1831 approval signature was successfully verified with this key and the corresponding message; the firmware file's SHA-512 matched the authenticated hash. A signature over this structure is not a signature directly over the whole firmware file. The key can verify approvals, not create them.</p>
+<h3 id="secure-update-negotiation">Secure-update negotiation</h3>
+<p>The response uses mode/status-like TLV <code>0x0961</code> and a length-prefixed 32-byte field in TLV <code>0x09D3</code>. Its purpose and lifecycle are separate from <code>0x09B2</code>.</p>
+<pre><code class="language-text">0x09D3 value:
+    20 | &lt;32_CHALLENGE_BYTES_REDACTED&gt;
+</code></pre>
+<p>Do not substitute the challenge from one operation for another merely because both have 32 bytes. A firmware-availability check is not proof that an image was transferred or installed. Download URLs, access tokens and actual challenge/signature values are not part of this publication.</p>
+<p>The secure-update sequence is:</p>
+<ol>
+<li>Initial device/server authentication negotiation uses <code>0x09B2</code>.</li>
+<li>Secure-update negotiation uses <code>0x09C1</code>; the response includes <code>0x09D3</code>, carrying a length byte and a 32-byte random challenge.</li>
+<li>The client submits <code>0x09C2</code> with structure <code>0x09D4</code>, containing two length-prefixed 64-byte fields: update hash material and signature material.</li>
+<li>The device verifies the approval and responds with status in <code>0x0918</code>.</li>
+<li>After acceptance, the client announces firmware and transfers chunks with <code>0x0967</code> / <code>0x0968</code>.</li>
+</ol>
+<p>The firmware approval uses <strong>Ed25519 over exactly 102 binary bytes</strong>, concatenated in this order:</p>
+<pre><code class="language-text">SHA512_bytes[64] || device_MAC_bytes[6] || update_challenge_bytes[32]
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th style="text-align:right">Length</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td style="text-align:right">64</td>
+<td>Binary SHA-512 value supplied with the firmware offer</td>
+</tr>
+<tr>
+<td><code>0x40</code></td>
+<td style="text-align:right">6</td>
+<td>Stored device MAC address, as six bytes in displayed address order</td>
+</tr>
+<tr>
+<td><code>0x46</code></td>
+<td style="text-align:right">32</td>
+<td>Update challenge generated for this negotiation</td>
+</tr>
+</tbody>
+</table></div>
+<p>Hexadecimal text, address colons, TLV headers and length-prefix bytes are <strong>not</strong> part of this signed message. The MAC here is the stored device identity, not a randomized BLE advertising address. The verifier requires an existing generated challenge and records approval only after successful verification.</p>
+<p>The file-authentication chain is:</p>
+<p>Consequently, verifying this signature directly over the firmware file, or using the WBS15 CA public key, is not the verification operation performed by this approval path. The <code>signature</code> field is an update authorization bound to the hash, device identity and challenge; it is not a signature over the firmware file alone. Actual device identifiers, challenges and approval signatures are intentionally omitted.</p>
+<p>Observed failure handling includes:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Handling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing <code>0x09D4</code></td>
+<td><code>SIGN mandatory in SECURE FWUPDATE SIGN cmd</code></td>
+</tr>
+<tr>
+<td>Incorrect field lengths</td>
+<td><code>Sign info size mismatch</code></td>
+</tr>
+<tr>
+<td>Verification failure</td>
+<td><code>Hash sign mismatch</code>; status <code>2</code></td>
+</tr>
+<tr>
+<td>No generated challenge</td>
+<td><code>Secure update no random generated</code>; status <code>3</code></td>
+</tr>
+<tr>
+<td>Successful verification</td>
+<td>Approval recorded; observed response status <code>0</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The BS2 handler family has the same field-size requirements and error handling as the documented secure-update sequence. Its use in the encrypted live BS2 exchange is inferred from the matching implementation; a complete plaintext BS2 update transcript is not asserted here.</p>
+<h3 id="chunk-transfer-and-resumption">Chunk transfer and resumption</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command / TLV</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0967</code> / <code>0x096E</code></td>
+<td>Announce image and transfer metadata</td>
+</tr>
+<tr>
+<td><code>0x0967</code> / <code>0x096F</code></td>
+<td>Obtain transfer position and chunk parameters</td>
+</tr>
+<tr>
+<td><code>0x0968</code> / <code>0x0970</code></td>
+<td>Send image chunks and exchange progress</td>
+</tr>
+<tr>
+<td><code>0x0151</code></td>
+<td>Associated reboot operation; state-dependent</td>
+</tr>
+</tbody>
+</table></div>
+<p>Transfer resumption is separate from approval. Approval from an earlier challenge must not be assumed reusable after a new challenge. Stored image/header/component consistency checks do not replace vendor authorization. CRC repairs alone do not satisfy the BS2 secure-update approval path.</p>
+<h3 id="older-device-comparison">Older-device comparison</h3>
+<p>Older streaming implementations use <code>0x0401</code> to start/negotiate a transfer, raw data for image content, <code>0x0402</code> acknowledgements and <code>0x0403</code> completion. Body Smart has a demonstrated application-image path based on package/component CRC checks; that result must not be carried over to Body Scan 2. Presence of older handlers or the newer chunking commands does not establish an alternative BS2 installation path without secure approval.</p>
+<h3 id="standalone-client-and-hardware-dependence">Standalone client and hardware dependence</h3>
+<p>Handle expired sessions by authenticating again. Status 501 with an invalid-session error means the session was rejected; it is not evidence about whether a requested model or revision exists. Avoid repeated identical requests after rejection. Preserve the offered filename, use <code>-2</code>, <code>-3</code>, etc. on collisions, finish downloads through temporary files, and keep account/session credentials out of CDN download requests.</p>
+<p>Downloading an image is not installing it. Cross-model firmware compatibility is not established.</p>
+<h2 id="authenticated-local-measurement-retrieval">Authenticated local measurement retrieval</h2>
+<p>Authenticated local retrieval has been demonstrated on a previously provisioned Body Scan 2, model 19, using existing legitimate authentication material.</p>
+<p>The documented conversation established TLS 1.3 with <code>TLS_CHACHA20_POLY1305_SHA256</code>, completed the existing-association WPP authentication exchange, and retrieved stored measurements through <strong><code>0x010F</code> GET_STATE and GET_ALL</strong> operations.</p>
+<p>Returned records included session metadata (<code>0x0116</code>), numerical measurements (<code>0x0117</code>), additional attributes, and transfer completion (<code>0x0100</code>). A completion TLV must not be confused with a command to acknowledge, delete or permanently consume the returned records.</p>
+<h2 id="per-user-monthly-nhs-and-eda-context">Per-user monthly NHS and EDA context</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>JSON field</th>
+<th>Role in the reviewed processing path</th>
+<th style="text-align:right">Offset within a 380-byte profile slot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>edamcgs</code></td>
+<td>EDA, current-month guided input</td>
+<td style="text-align:right"><code>0x15C</code></td>
+</tr>
+<tr>
+<td><code>edamcr</code></td>
+<td>EDA, current-month non-guided input</td>
+<td style="text-align:right"><code>0x160</code></td>
+</tr>
+<tr>
+<td><code>edamlgs</code></td>
+<td>EDA, previous-month guided input</td>
+<td style="text-align:right"><code>0x164</code></td>
+</tr>
+<tr>
+<td><code>edamlr</code></td>
+<td>EDA, previous-month non-guided input</td>
+<td style="text-align:right"><code>0x168</code></td>
+</tr>
+<tr>
+<td><code>nhsmcgs</code></td>
+<td>NHS, current-month guided input</td>
+<td style="text-align:right"><code>0x16C</code></td>
+</tr>
+<tr>
+<td><code>nhsmcr</code></td>
+<td>NHS, current-month non-guided input</td>
+<td style="text-align:right"><code>0x170</code></td>
+</tr>
+<tr>
+<td><code>nhsmlgs</code></td>
+<td>NHS, previous-month guided input</td>
+<td style="text-align:right"><code>0x174</code></td>
+</tr>
+<tr>
+<td><code>nhsmlr</code></td>
+<td>NHS, previous-month non-guided input</td>
+<td style="text-align:right"><code>0x178</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="pwv-history-and-additional-response-fields">PWV history and additional response fields</h3>
+<p>The returned session can also contain longer names such as <code>nhsmmrval</code>, <code>edammrval</code>, <code>escmmrval</code> and related timestamps. Those names are absent from the inspected firmware-1831 string/schema mapping; the response alone does not establish that this build consumes them. Likewise, the observed <code>ecg</code> field is not mapped by the inspected per-user descriptor list, and its numeric values are not assigned an authorization enum here.</p>
+<p>Introductory guidance screens are tracked per user in a versioned per-user measurement-settings record (separate from the guided-measurement fields above). Each user slot stores <code>tuto_count</code> (incremented up to a cap of <code>255</code>): the first three uses (<code>tuto_count</code> <code>0–2</code>) select <code>tuto_state = 3</code>, and the fourth use onward (<code>tuto_count &gt; 2</code>) selects <code>tuto_state = 2</code>. A separate <code>force_tuto_count</code> field is stored in the same slot; its display trigger remains untraced.</p>
+<h2 id="recorded-ecg-and-risk-result-fields">Recorded ECG and risk-result fields</h2>
+<p>The following result enumeration applies to diagnosis type <strong><code>0x82</code> (130)</strong> in the documented 1811 result path. It is a classification, not a score out of 100.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Firmware label</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>-3</td>
+<td>Hidden</td>
+</tr>
+<tr>
+<td>-2</td>
+<td>Undefined</td>
+</tr>
+<tr>
+<td>-1</td>
+<td>Not processed</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Negative</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Positive</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Inconclusive</td>
+</tr>
+<tr>
+<td>3</td>
+<td>No signal</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Other</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Noise</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Low Heart rate</td>
+</tr>
+<tr>
+<td>7</td>
+<td>high heart rate</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Inconclusive US</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Negative normal HR</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Negative high HR</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Positive normal HR</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Positive high HR</td>
+</tr>
+<tr>
+<td>13</td>
+<td>No diagnosis</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are stored result classifications, not a 0–100 score. The device result path carries handle ECG diagnosis and heart rate separately. This establishes a result path on the device, not the internal detection formula.</p>
+<h3 id="other-risk-fields">Other risk fields</h3>
+<p>No trustworthy enum or producer-to-export mapping is established for <strong>Checked Atrial Fibrillation</strong> or <strong>Hypertension Risk Notification</strong>.</p>
+<p>Do not apply type-130's meaning of code 4 (Other) to Checked Atrial Fibrillation: it is a separate exported measurement type. Likewise no conclusion that hypertension result 0 means normal follows from this mapping.</p>
+<p>The existing CSV metadata description of Checked Atrial Fibrillation, and earlier comments calling it feature enablement, remain provisional pending a verified mapping.</p>
+<h2 id="firmware-revision-history">Firmware revision history</h2>
+<h3 id="1831">1831</h3>
+<p>Compared with 1811:</p>
+<ul>
+<li>Revised force-sensor temperature calibration, including additional calibration checks and failure handling.</li>
+<li>Added clock validation before scheduling temperature calibration.</li>
+<li>Retains the segment-level body-composition smoothing correction introduced in 1811.</li>
+<li>No additional body-composition formula adjustment has been identified.</li>
+<li>No change has been identified in the reviewed provisioning behavior.</li>
+</ul>
+<p><strong>Expected relevance:</strong> Weight measurement and temperature compensation. Changes in measured weight can indirectly influence body-composition estimates, but this should not be described as a confirmed BIA accuracy improvement.</p>
+<h3 id="1811">1811</h3>
+<p>Compared with 1781:</p>
+<ul>
+<li><strong>Corrected fat-free mass versus muscle mass handling in segment-level body-composition smoothing.</strong> These are distinct quantities: fat-free mass includes muscle and other non-fat tissue.</li>
+<li><strong>Corrected the normalization basis from fat mass + muscle mass to fat mass + fat-free mass.</strong> The corresponding muscle proportion now uses muscle mass rather than fat-free mass as its numerator.</li>
+<li><strong>Corrected coordinated result handling.</strong> Updates how the smoothing process places and reads fat-free and muscle values for individual segments, including the remaining segment derived from the totals. This is more than a change to display labels.</li>
+<li>No broader recalibration of the whole-body composition model has been established.</li>
+</ul>
+<p><strong>Expected relevance:</strong> Segment-level fat, fat-free mass and muscle results. This correction does not establish that whole-body estimates became more accurate or that all reported body-composition discrepancies were resolved.</p>
+<h3 id="1781">1781</h3>
+<p>Baseline for this comparison; no earlier firmware is covered.</p>
+<ul>
+<li>Uses the earlier segment-level smoothing behavior corrected in 1811.</li>
+<li>Predates the additional force-sensor temperature-calibration handling identified in 1831.</li>
+</ul>
+<p><strong>Interpretation:</strong> The later segment-smoothing correction does not mean that every measurement recorded with 1781 is incorrect, or that every body-composition metric is affected.</p>
+<p>These are unofficial, non-exhaustive differences. They do not establish better accuracy against reference measurements.</p>
+<h2 id="measurement-algorithms-and-sensor-calibration">Measurement algorithms and sensor calibration</h2>
+<h3 id="proprietary-bia-equations">Proprietary BIA equations</h3>
+<p>The actual BIA measurement and body-composition prediction equations, coefficients, and complete algorithm implementations are proprietary and will not be published, just as credentials and other secrets will not be published. This document limits its discussion to high-level behavior, data flow, metric definitions, and identified changes between firmware revisions. The normalization ratios below explain fat, fat-free and muscle bookkeeping; they do not disclose the impedance-to-composition prediction equations.</p>
+<h3 id="force-sensor-temperature-calibration">Force-sensor temperature calibration</h3>
+<p>1831 rejects a time before <strong>December 18, 2024 at 00:00 UTC</strong> when scheduling its temperature-calibration alarm. The diagnostic is:</p>
+<pre><code class="language-text">[FORCE] Invalid time, temp calib alarm not set
+</code></pre>
+<p>The corresponding 1811 scheduler lacks that check. Avoiding an uninitialized clock is a plausible purpose, not a documented product requirement.</p>
+<p>Internal force-gauge temperature-calibration command <strong><code>0x57</code></strong> retains the four-byte request <code>01 00 0F 00</code>, while its expected response grows from <strong>28 to 32 bytes</strong>. This is an internal subsystem exchange, not WPP command <code>0x0057</code>.</p>
+<p>Both success and failure diagnostics add <code>init_std</code>, alongside standard error, temperature delta and initial sensor temperature. Component 11 adds the corresponding <code>Init_std</code> field (<code>Std_error=%lu, Init_std=%lu)</code>). Its precise physical unit and numerical acceptance threshold remain unresolved; it is not a new body-temperature reading or a statement about displayed weight precision.</p>
+<p>1831 checks the handle Hall-sensor state (internal command <strong><code>0x3E</code></strong>, 100 ms timeout) before calibration and again after a nominally successful response; failing either check aborts or rejects the result with failure code <strong><code>-6</code></strong>. The check passes only when the command succeeds and returns <strong><code>0</code></strong>. (By contrast, the measurement-screen-ready check is internal command <strong><code>0x4C</code></strong>.) It handles transport failure separately and initializes failure-report fields. The persistent calibration-record size in this path remains <strong>24 bytes</strong>.</p>
+<p>The standard-error diagnostic changes from signed <code>%ld</code> to unsigned <code>%lu</code>. That formatting change does not establish different CSV precision.</p>
+<h3 id="body-composition-algorithm-identifiers">Body-composition algorithm identifiers</h3>
+<p>The identifier's encoding is not assumed to be a public semantic version.</p>
+<h3 id="segment-smoothing-correction-in-1811">Segment smoothing correction in 1811</h3>
+<p>The correction concerns <strong>historical post-calculation smoothing</strong>, rather than an established replacement of the base BIA prediction model. The historical buffer has capacity for 16 records. Capacity does not mean 16 days or that all 16 records are present and usable.</p>
+<p>The per-segment input triple represents <strong>fat mass, fat-free mass, muscle mass</strong>. The associated measurement identifiers are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>174 / <code>0xAE</code></td>
+<td>Segment fat mass in mass units</td>
+</tr>
+<tr>
+<td>173 / <code>0xAD</code></td>
+<td>Segment fat-free mass</td>
+</tr>
+<tr>
+<td>175 / <code>0xAF</code></td>
+<td>Segment muscle mass</td>
+</tr>
+</tbody>
+</table></div>
+<p>The normalization changes are:</p>
+<pre><code class="language-text">1781:
+    denominator       = fat + muscle
+    fat proportion    = fat / denominator
+    muscle-path ratio = fat-free / denominator
+
+1811 and retained in 1831:
+    denominator       = fat + fat-free
+    fat proportion    = fat / denominator
+    muscle proportion = muscle / denominator
+</code></pre>
+<p>The corresponding reconstruction and caller change their second/third-field interpretation together. Segment fat is reconstructed from its fat proportion, fat-free mass is the remaining segment mass, and muscle is reconstructed from its muscle proportion. Four segments are processed in a loop; the fifth is derived from residual totals. The correction includes the fifth segment's fat-free/muscle destinations.</p>
+<p>This is more than a display-label change. It also does not mean that two exported metric names were simply exchanged or that every measurement from 1781 is invalid. No numerical correction factor for historical user measurements is established.</p>
+<h3 id="body-composition-in-1831-versus-1811">Body composition in 1831 versus 1811</h3>
+<p>The corresponding input/output path retains its arithmetic, field handling, error masks, output scaling and rounding in the examined regions. Inputs include sex, body mode, age, height, weight and impedance/phase values. Athlete-mode selection remains present without an identified new correction.</p>
+<p>The result path covers fat mass, fat-free mass, water, muscle mass, bone mass, skeletal muscle, visceral-fat index, BMR, metabolic age, fat-mass index, muscle index and skeletal-muscle index. No new formula change is established in this path between 1811 and 1831.</p>
+<p>The corresponding provisioning behavior retains the ten accepted feature IDs, ECG variant precedence, exact-user lookup, first-occurrence cross-profile lookup, missing-versus-off distinction and Japan-mode cap. The feature table remains nine 52-byte slots with twelve tag positions per slot. This does not establish every authorization/display workflow or every menu behavior in 1831.</p>
+<p>No additional BIA accuracy improvement is established for 1831. Temperature-dependent weight changes can indirectly alter composition results because weight is an input; that dependency does not demonstrate a new fat/muscle model or corrected accuracy against reference measurements.</p>
+<h3 id="bia-sweep-raw-record-0xac-and-metric-audit-1831">BIA sweep, raw record <code>0xAC</code>, and metric audit (1831)</h3>
+<p>Static review of revision <code>1831</code> establishes the following high-level behavior (proprietary BIA equations, mux/register tables, and internal firmware/flash addresses are omitted):</p>
+<ul>
+<li><strong>13-frequency sweep (1–800 kHz):</strong> the scale sweeps 8 electrode paths across 13 frequencies (<code>1</code>, <code>5</code>, <code>10</code>, <code>20</code>, <code>30</code>, <code>40</code>, <code>50</code>, <code>100</code>, <code>150</code>, <code>200</code>, <code>250</code>, <code>500</code>, <code>800 kHz</code>), <strong>but only three frequencies (<code>5</code>, <code>50</code>, <code>250 kHz</code>, magnitude-only) feed the local whole-body and segmental body-composition library</strong>; phase angles are not used locally.</li>
+<li><strong>Frequency label &amp; position-ID cautions:</strong> the lowest local-BIA table entry is stored as <code>5,000 Hz</code> (<code>5 kHz</code>), whereas some external notes label <code>z6</code> as <code>6.25 kHz</code>. In the firmware's position-name table, ID <strong><code>10</code> is <code>Left leg</code> and <code>11</code> is <code>Right leg</code></strong> (some external scripts swap them).</li>
+<li><strong><code>500</code> &amp; <code>800 kHz</code> failure handling:</strong> failures at <code>500</code> or <code>800 kHz</code> have <strong>zero numerical effect</strong> on local body composition and cannot block computation or structured upload of lower frequencies, though they share the sweep loop's retry counter.</li>
+<li><strong>Raw record <code>0xAC</code> (48 bytes) and debug gating:</strong> every sweep attempt emits a 48-byte raw <code>0xAC</code> record (timestamp, frequency, electrode/mux identifiers, high/low-current <code>Z</code> and phase, status/retry/mode metadata) to a local circular FIFO. <code>500</code>/<code>800 kHz</code> and raw <code>0xAC</code> records are <strong>absent from ordinary structured BIA uploads</strong> and appear in HTTP <code>type=5</code> or BLE raw-data dumps <strong>only when debug-mask bit <code>0x10</code> is enabled</strong> (<code>type=6</code> excludes <code>0xAC</code>).</li>
+<li><strong>&quot;6-zone&quot; / cellular age / ACM / metabolic efficiency audit (stock 1831):</strong> outputs cover whole-body metrics, <strong>5 segments</strong> (left/right arm, left/right leg, and residual torso), and visceral-fat index (<code>[1.0, 20.0]</code>). No separate local abdomen/core zone, cellular age, active cell mass (ACM/BCM), or metabolic efficiency computation is present in stock <code>1831</code>. Firmware alone cannot establish whether the backend enables debug-mask bit <code>0x10</code>, consumes <code>0xAC</code> from <code>type=5</code> dumps, or computes additional metrics off-device.</li>
+</ul>
+<h2 id="firmware-architecture">Firmware architecture</h2>
+<p>The package information below describes the tested firmware. Internal address maps are omitted.</p>
+<h3 id="main-processor-and-hardware-security-capabilities">Main processor and hardware security capabilities</h3>
+<p>The mainboard photograph in the FCC documentation identifies the application/BLE MCU as <strong>STM32WBA62PG</strong>. Hardware sources are the <a href="https://fccid.io/XNAWBS15">XNAWBS15 filing index</a> and its <a href="https://fccid.io/XNAWBS15/Internal-Photos/Internal-Photos-1-9293457">internal photographs, part 1</a> and <a href="https://fccid.io/XNAWBS15/Internal-Photos/Internal-Photos-2-9293458">part 2</a>, hosted by an FCC-exhibit mirror.</p>
+<p>This is an Arm <strong>Cortex-M33</strong> with TrustZone, rated up to <strong>100 MHz</strong>, with <strong>1 MiB internal flash</strong>, <strong>256 KiB SRAM</strong>, and a <strong>UFBGA121</strong> package. These are chip specifications, not measured operating frequency or free application-memory capacity. See the <a href="https://www.st.com/en/microcontrollers-microprocessors/stm32wba62pg.html">ST part page</a> and <a href="https://www.st.com/resource/en/datasheet/stm32wba62pg.pdf">WBA6 datasheet, device feature table</a>.</p>
+<p>The MCU provides AES/secure AES, a hardware random-number generator and memory/security controls suitable for protected key handling and secure firmware updates. Authenticated serial access and encrypted update delivery are feasible on this hardware in principle; TLS is already used over BLE. Current TrustZone use, complete boot-chain enforcement and the feasibility of migrating every installed unit remotely remain unverified. Hardware capabilities do not establish enabled Withings protections. See the <a href="/docs/research/withings-ble-protocol-study-docs-security-design#existing-hardware-and-firmware-update-feasibility">hardening addendum</a>.</p>
+<h3 id="unpopulated-cellular-provision">Unpopulated cellular provision</h3>
+<p>The FCC mainboard photographs show an unpopulated cellular connection area, including the <strong><code>J1100</code> / <code>CELL</code></strong> footprint. This is a hardware provision, not an installed modem. <strong>No cellular Body Scan 2 variant has been announced as of December 12, 2026.</strong> The footprint does not establish a planned release or a cellular feature that users can enable on retail units. See the <a href="https://fccid.io/XNAWBS15">XNAWBS15 internal-photo exhibits</a>.</p>
+<h3 id="package-identification">Package identification</h3>
+<p>The access-bearing filename suffixes are omitted deliberately.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Revision</th>
+<th>Public label</th>
+<th style="text-align:right">Bytes</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1781</td>
+<td><code>wbs15_1781_REDACTED.bin</code></td>
+<td style="text-align:right">1,709,844</td>
+<td><code>e1dd0b8378189ed357370f122159477a1781784c4e885516c017ae6f08d92b16</code></td>
+</tr>
+<tr>
+<td>1811</td>
+<td><code>wbs15_1811_REDACTED.bin</code></td>
+<td style="text-align:right">1,710,148</td>
+<td><code>3fde0abb7c648f8f44c8c8ef8834260f101877e93eee230222d62ae38372caf8</code></td>
+</tr>
+<tr>
+<td>1831</td>
+<td><code>wbs15_1831_REDACTED.bin</code></td>
+<td style="text-align:right">1,710,660</td>
+<td><code>0add0af1bcf825c4c1c23996d017449c5550edee2bbc62606332393e86c1a519</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="verified-retained-firmware-packages">Verified retained firmware packages</h3>
+<p>Two complete reads of the tested unit's 16 MiB SPI flash retained both of these native packages:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Bank</th>
+<th style="text-align:right">Application revision</th>
+<th style="text-align:right">Complete package bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 / FWBLK1</td>
+<td style="text-align:right">1831</td>
+<td style="text-align:right">1,710,660</td>
+</tr>
+<tr>
+<td>1 / FWBLK2</td>
+<td style="text-align:right">1811</td>
+<td style="text-align:right">1,710,148</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both packages matched <strong>byte-for-byte between reads</strong> and passed the directory and every component CRC check. The extracted package extents end after the last four-byte-aligned component, excluding unused bank padding. This confirms that the tested unit retained a complete older 1811 package alongside 1831; it does not establish that every unit retains those revisions or that an older revision can be installed through the normal update path.</p>
+<h3 id="package-and-component-changes-in-1831">Package and component changes in 1831</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th style="text-align:right">1811</th>
+<th style="text-align:right">1831</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Total package bytes</td>
+<td style="text-align:right">1,710,148</td>
+<td style="text-align:right">1,710,660</td>
+</tr>
+<tr>
+<td>Main application component, type 1</td>
+<td style="text-align:right">798,504</td>
+<td style="text-align:right">798,880</td>
+</tr>
+<tr>
+<td>Component type 11</td>
+<td style="text-align:right">408,576</td>
+<td style="text-align:right">408,712</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 512-byte growth comprises 376 bytes in the main application and 136 in component 11. Components 4, 9, 13 and 15 are identical after accounting for their relocated package positions. Component numbers are package identifiers; component 11 is identified below as the secondary application containing display/graphics routines.</p>
+<p>The changed components have October 30, 2026 build timestamps; corresponding earlier components have October 12 and September 9 timestamps. These are build timestamps, not release dates.</p>
+<p>The SHA-256 identifier of the documented 1831 package is:</p>
+<pre><code class="language-text">0add0af1bcf825c4c1c23996d017449c5550edee2bbc62606332393e86c1a519
+</code></pre>
+<p>This package checksum is not a credential or a download-access suffix.</p>
+<h3 id="component-13-wi-fi-firmware-identification">Component 13: Wi-Fi firmware identification</h3>
+<p>Component 13 contains executable Wi-Fi subsystem firmware.</p>
+<p>The build banner specifies version <strong>7.45.96_TOB (test)</strong>, build revision <code>gc019aadd</code>, date <strong>Tue 2022-02-22 11:27:48 CST</strong> (timezone text as stored), microcode <strong>1043.20736</strong>, and firmware identifier <strong>01-cb831533</strong>. The <code>(test)</code> text is part of the embedded version; it does not establish that the BS2 is operating in an experimental mode.</p>
+<p><code>43430a1</code> identifies the target family/revision named by this radio firmware. The feature string includes station/access-point, packet-filter, keepalive and other driver capabilities; compiled-in feature names do not establish that each mode is exposed or enabled by the scale. CLM data is consistent with radio regulatory/channel configuration, not evidence of a medical-feature region selector. No mapping from this data to ECG/SpO2 market eligibility is established.</p>
+<h3 id="limits-and-use">Limits and use</h3>
+<ul>
+<li>Verify the package SHA-256 before applying any offset from this document.</li>
+<li>Component CRCs, a CA certificate, an update-approval public key and a device-proof private key have distinct purposes.</li>
+<li>Certificate/key bytes are not reproduced here; proprietary artwork appears only in the accompanying labeled contact sheets.</li>
+<li>No complete external-flash partition map, physical persistent-record placement, hardware debug unlock procedure or full peripheral-register map is asserted.</li>
+<li>Setup, provisioning and update behavior are covered in the preceding sections of this document.</li>
+</ul>
+<h2 id="display-firmware-and-glyphs">Display firmware and glyphs</h2>
+<h3 id="secondary-application-graphics-and-display-assets-revision-1831">Secondary application: graphics and display assets, revision 1831</h3>
+<p>The display inventory covers text, numerals, icons, layered composites and gradients. Palettes use RGB565 in the identified drawing paths. Several glyphs combine into a single colored image; table or glyph count is not image count. Wi-Fi, Bluetooth and QR-like symbols are present in the identified collections. Birthday/New Year fireworks are procedurally drawn rather than stored as a single fireworks image. Asset presence does not by itself establish new or enabled medical capabilities.</p>
+<h3 id="display-hardware-controller-driver-and-init-sequence-component-11-revision-1831">Display hardware, controller driver and init sequence (component 11, revision 1831)</h3>
+<p>Although the internal IPC and shell interfaces retain legacy <code>oled</code> naming (commands <code>0x2B–0x2F</code>), the driver behavior indicates a <strong>backlit TFT/IPS LCD</strong> rather than a self-emissive OLED panel: contrast control is a no-op stub, and component 11 implements a <strong>separate backlight driver</strong> (commands <code>0x30–0x32</code>). No exact panel or controller-IC part number appears in the binary strings.</p>
+<ul>
+<li><strong>Resolution &amp; pixel format:</strong> <strong><code>640 × 172</code></strong> pixels, <strong>big-endian RGB565</strong>, streamed directly over <strong>SPI</strong> in 128-pixel (<code>256</code>-byte) chunks with no full-screen RAM framebuffer (<code>220 KiB</code>).</li>
+<li><strong>Display commands:</strong> <code>0x2A</code> (<code>CASET</code>), <code>0x2B</code> (<code>RASET</code>), <code>0x2C</code> (<code>RAMWR</code>) for windowed writes, <code>0x28</code> (<code>DISPOFF</code>), <code>0x29</code> (<code>DISPON</code>), and <code>0x36</code> (<code>MADCTL</code>: <code>0x00</code> normal, <code>0x05</code> flipped).</li>
+<li><strong>Control GPIOs:</strong> D/C (<code>PC12</code>), enable/power (<code>PC2</code>), and reset (<code>PC13</code>, pulsed low 11 ms → high 11 ms → low 21 ms → high 121 ms).</li>
+<li><strong>Display &amp; backlight internal commands:</strong> <code>0x2B</code> init, <code>0x2C</code> on, <code>0x2D</code> showtest (<code>edges</code>, <code>block</code>, <code>line</code>, <code>rect_circle_arc</code>, <code>ellipse_arc</code>), <code>0x2E</code> off, <code>0x2F</code> release, and <code>0x30–0x32</code> backlight init/set/release.</li>
+<li><strong>31-command panel init sequence (identical in 1811 and 1831):</strong> unlocks with <code>0xBB</code> (<code>00 00 00 00 00 00 5A A5</code>), writes configuration/timing/power registers (<code>0xA0</code>, <code>0xA2</code>, <code>0xD0</code>, <code>0xA3</code>, <code>0xC1</code>, <code>0xC3–0xC9</code>, <code>0xCF</code>, <code>0xD5–0xD9</code>, <code>0xDD</code>, <code>0xDF</code>) and gamma tables (<code>0xE0–0xE5</code>), relocks with <code>0xBB</code> (<code>00×8</code>), then executes <code>0x11</code> (<code>SLPOUT</code>, +201 ms), <code>0x22</code> (all pixels off), and <code>0x29</code> (<code>DISPON</code>, +101 ms).</li>
+</ul>
+<h3 id="embedded-screen-id-dispatch-table-component-11-revision-1831">Embedded screen ID dispatch table (component 11, revision 1831)</h3>
+<p>Component 11 maps <code>embeddedid</code> values <code>1–26</code> (<code>source == 1</code>) to screen definitions with a firmware screen name and display timeout in milliseconds:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right"><code>embeddedid</code></th>
+<th>Hex</th>
+<th>Firmware screen name</th>
+<th style="text-align:right">Timeout (ms)</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td><code>0x01</code></td>
+<td><code>FAT</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>116/1</code></td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td><code>0x02</code></td>
+<td><code>BMI</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>109/2</code></td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td><code>0x03</code></td>
+<td><code>HR</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>118/3</code></td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td><code>0x06</code></td>
+<td><code>weight</code></td>
+<td style="text-align:right">5,000</td>
+<td>Alternate weight screen (<code>66/11</code> routed separately)</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td><code>0x08</code></td>
+<td><code>steps</code></td>
+<td style="text-align:right">3,000</td>
+<td>Steps</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td><code>0x0A</code></td>
+<td><code>weather</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>65/10</code>; gates <code>v2/weather</code> fetch</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td><code>0x0C</code></td>
+<td><code>PWV</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>58/12</code></td>
+</tr>
+<tr>
+<td style="text-align:right">14</td>
+<td><code>0x0E</code></td>
+<td><code>WATER</code></td>
+<td style="text-align:right">3,000</td>
+<td>Body Water</td>
+</tr>
+<tr>
+<td style="text-align:right">15</td>
+<td><code>0x0F</code></td>
+<td><code>BONE</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>41/15</code> (Bone Mass)</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td><code>0x10</code></td>
+<td><code>MUSCLE</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>54/16</code></td>
+</tr>
+<tr>
+<td style="text-align:right">18</td>
+<td><code>0x12</code></td>
+<td><code>VA</code></td>
+<td style="text-align:right">3,000</td>
+<td>Vascular Age</td>
+</tr>
+<tr>
+<td style="text-align:right">19</td>
+<td><code>0x13</code></td>
+<td><code>nhs</code> / <code>sudo</code></td>
+<td style="text-align:right">0 / 3,000</td>
+<td>Dynamic on nerve-health status</td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td><code>0x14</code></td>
+<td><code>ecg_inprogress</code> / <code>ecg_result</code> / <code>HR INC</code></td>
+<td style="text-align:right">0–4,000</td>
+<td>Matches <code>253/20</code> (dynamic state)</td>
+</tr>
+<tr>
+<td style="text-align:right">21</td>
+<td><code>0x15</code></td>
+<td><code>aqi</code></td>
+<td style="text-align:right">3,000</td>
+<td>Air Quality; gates <code>v2/weather</code> fetch</td>
+</tr>
+<tr>
+<td style="text-align:right">22</td>
+<td><code>0x16</code></td>
+<td><code>VISCERAL</code></td>
+<td style="text-align:right">3,000</td>
+<td>Matches <code>302/22</code></td>
+</tr>
+<tr>
+<td style="text-align:right">23</td>
+<td><code>0x17</code></td>
+<td><code>eda</code> / <code>sudo</code></td>
+<td style="text-align:right">0 / 3,000</td>
+<td>Matches <code>464/23</code> (dynamic on nerve-health status)</td>
+</tr>
+<tr>
+<td style="text-align:right">25</td>
+<td><code>0x19</code></td>
+<td><code>icg</code> / <code>ICG</code></td>
+<td style="text-align:right">0 / 3,000</td>
+<td>Matches <code>465/25</code>; dispatches to <code>cardio_icg</code>, not <code>VA</code> (<code>18</code>)</td>
+</tr>
+<tr>
+<td style="text-align:right">26</td>
+<td><code>0x1A</code></td>
+<td><code>spo2_inprogress</code> / <code>spo2_result</code> / <code>SPO2 INC</code></td>
+<td style="text-align:right">0–3,000</td>
+<td>Matches <code>466/26</code> (dynamic state)</td>
+</tr>
+</tbody>
+</table></div>
+<p>IDs <code>4, 5, 7, 9, 11, 13, 17, 24</code> log <code>[warn][SCALE] Screen %u not implemented</code>. Additional non-menu UI screens present in component 11 include <code>wbli</code>, <code>wresult</code>, <code>wcalib</code>, <code>zcalib</code>, <code>home</code>, <code>ko_screen</code>, <code>Charging</code>, <code>BIRTHDAY</code>, <code>NEWYEAR</code>, <code>BYE</code>, <code>esc</code>, <code>longevity</code>, <code>start_app</code>, <code>updating</code>, <code>setup_inprogress</code>, <code>setup_ok</code>, <code>setup_ng</code>, <code>PAIRING</code>, <code>info_menu</code>, <code>main_menu</code>, <code>reset_menu</code>, <code>unit_menu</code>, <code>unit_ok</code>, <code>demo_menu</code>, <code>CALIB_MENU</code>, <code>DEMO MISSIONS</code>, <code>DYNAMIC</code>, and <code>LongevityButtons</code>.</p>
+<p>The graphics inventory contains <strong>86</strong> descriptors spanning formats <code>0–6</code> (<code>0</code>: 1, <code>1</code>: 4, <code>2</code>: 8, <code>3</code>: 27, <code>4</code>: 26, <code>5</code>: 7, <code>6</code>: 13), including assets up to <code>256×256</code> and full-height <code>238×172</code>. (<code>T17</code> is the sole <code>fmt=0</code> table.)</p>
+<h3 id="glyph-contact-sheets">Glyph contact sheets</h3>
+<p>The accompanying sheets show <strong>184 identified non-text entries</strong>: 68 reconstructed combined images and 116 standalone glyphs from component 11. Combined images preserve identified palettes; four standalone glyphs use recovered RGB565 foreground colors from direct drawing call sites; the others are explicitly marked monochrome masks, not assertions of white on-device appearance. Regenerated sheets apply <code>Table 36</code>'s 3-state battery runtime tint (<code>0%</code> orange, <code>1–99%</code> blue, <code>100%</code> mint), zoom <code>Table 19</code> glyph <code>51</code>, and mark runtime-tinted overrides, composites and animation/state pairs with colored borders and labels. Table/glyph labels correspond to the extraction inventory. Text/number fonts, empty slots and redundant per-layer masks are excluded. These are identified assets, not proof that every graphic encoding or procedurally drawn screen is included.</p>
+<p><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/glyphs-complete.png">Complete contact sheet</a></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/glyphs-sheet-1.png" alt="Graphics sheet 1 of 4"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/glyphs-sheet-2.png" alt="Graphics sheet 2 of 4"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/glyphs-sheet-3.png" alt="Graphics sheet 3 of 4"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/glyphs-sheet-4.png" alt="Graphics sheet 4 of 4"></p>
+<h3 id="runtime-tints-composites-and-animation-groups">Runtime tints, composites and animation groups</h3>
+<p>Re-checking component 11 (<code>wbs15_1831</code>) against its glyph renderer and sprite helpers identifies several cases where the original contact sheets lacked runtime color overrides, composite pairing or animation grouping.</p>
+<p>Packed rectangle encodings used by the glyph renderer are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Format</th>
+<th style="text-align:right">Bytes/rect</th>
+<th>Decoded <code>(x, y, w, h)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><code>0</code></td>
+<td style="text-align:right">2 (<code>u16</code> LE)</td>
+<td><code>(u &amp; 0xF, (u &gt;&gt; 4) &amp; 0xF, ((u &gt;&gt; 8) &amp; 0xF) + 1, (u &gt;&gt; 12) + 1)</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>1</code></td>
+<td style="text-align:right">2 (<code>u16</code> LE)</td>
+<td><code>(u &amp; 0x3F, (u &gt;&gt; 6) &amp; 0x1F, 1, (u &gt;&gt; 11) + 1)</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>2</code></td>
+<td style="text-align:right">2 (<code>u16</code> LE)</td>
+<td><code>(u &amp; 0x1F, (u &gt;&gt; 5) &amp; 0x3F, (u &gt;&gt; 11) + 1, 1)</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>3</code></td>
+<td style="text-align:right">3</td>
+<td><code>(b0 &amp; 0x3F, b1 &amp; 0x3F, (b2 &amp; 0x3F) + 1, ((b0 &gt;&gt; 6) | ((b1 &gt;&gt; 4) &amp; 0x0C) | ((b2 &gt;&gt; 2) &amp; 0x30)) + 1)</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>4</code></td>
+<td style="text-align:right">3</td>
+<td><code>(b0, b1, 1, b2 + 1)</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>5</code></td>
+<td style="text-align:right">3</td>
+<td><code>(b0, b1, b2 + 1, 1)</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>6</code></td>
+<td style="text-align:right">4</td>
+<td><code>(b0, b1, b2 + 1, b3 + 1)</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong><code>Table 36</code> (<code>188×90</code>, battery pill outline):</strong> stored with ROM placeholder color <code>0x0000</code>, so the original sheet 3 rendered it solid black. At runtime, it is tinted <strong><code>0xFC40</code> (<code>#FF8900</code>)</strong> at <code>0%</code>, <strong><code>0x001F</code> (<code>#0000FF</code>)</strong> at <code>1–99%</code>, and <strong><code>0x07F2</code> (<code>#00FF94</code>)</strong> at <code>100%</code>. Regenerated sheet 3 displays all three states as vertical color bands on the pill outline.</li>
+<li><strong>Other runtime-tinted sprite overrides:</strong> <code>T21</code> battery silhouette and <code>T34</code> Wi-Fi-off icon → <code>0x7BEF</code> (<code>#7B7D7B</code>); <code>T24</code> down triangle, <code>T32</code> up triangle, and <code>T64</code> fast-forward arrows → <code>0x7CDF</code> (<code>#7B99FF</code>); <code>T55</code> question mark → <code>0x0000</code> (black); <code>T56</code> (<code>26×28</code>), <code>T63</code> (<code>60×65</code>), and <code>T66</code> (<code>60×65</code>) are stored as <code>0xFFFF</code> in ROM and tinted <strong><code>0xCD7C</code> (<code>#CDAEE6</code>)</strong> at runtime. For <code>T63</code> and <code>T66</code>, the tint comes from a category-color lookup (<code>0, 1, 2, 4</code> → <code>0xCD7C</code> <code>#CDAEE6</code>; <code>3, 5, 6</code> → <code>0xE310</code> <code>#E66183</code> for <code>T18</code> glyph <code>66</code>; <code>&gt; 6</code> → <code>0xFFFF</code>). A separate helper tints only non-<code>0x0000</code> layers (used for <code>T67</code>).</li>
+<li><strong>Confirmed entries &amp; tiny glyph:</strong> <code>T14</code> (<code>90×86</code>) and <code>T15</code> (<code>41×39</code>) gradient Withings heart logos layer glyphs <code>33–92</code> using a 60-entry RGB888 gradient (<code>#B6C2FB</code> → <code>#617DDB</code> → <code>#8286B6</code> → <code>#F77D4D</code> → <code>#E74141</code> → <code>#CA3939</code>), matching sheet 1. <code>T19</code> glyph tints <code>34</code>/<code>35</code>/<code>37</code> (<code>0x9D7F</code>, <code>0x07F2</code>, <code>0xF800</code>) match sheet 3; <code>T19</code> glyph <code>51</code> contains a single <code>1×7</code>-pixel rectangle at <code>(0, 235)</code>, making it invisible when thumbnailed at full <code>256×256</code> scale (zoomed in regenerated sheet 3 and the annotated sheet below).</li>
+<li><strong>Status-icon composites:</strong> <strong>17</strong> entries pair base shapes (<code>T70</code>/<code>T71</code>) with overlay glyphs (<code>T68</code>/<code>T69</code>/<code>T72</code>/<code>T73</code>/<code>T74</code>) and RGB565 tints (<code>0x7BEF</code>, <code>0x0000</code>, <code>0x06AF</code>, <code>0xC986</code>, <code>0xFAA0</code>, <code>0x07F2</code>). All 66 sprite headers <code>T20–T85</code> are directly referenced in component 11.</li>
+<li><strong>Composite and animation/state groupings:</strong>
+<ul>
+<li><code>T20</code> (<code>112×108</code> rounded frame) + <code>T15</code> (<code>41×39</code> heart logo) drawn centered as a composite.</li>
+<li><code>T18</code> glyphs <code>53–64</code>: 12-frame clockwise rotating spinner.</li>
+<li><code>T18</code> glyphs <code>88–92</code>: 5-frame rotating sync-arrows animation.</li>
+<li><code>T80</code>/<code>T81</code> (left foot dim/lit) and <code>T82</code>/<code>T83</code> (right foot dim/lit): foot-placement indicator pairs.</li>
+<li><code>T76</code>/<code>T77</code> (left arrow off/on) and <code>T78</code>/<code>T79</code> (right arrow off/on): button state pairs.</li>
+<li><code>T57</code>/<code>T58</code> (<code>208×145</code>): left/right handle-grip tutorial pair.</li>
+<li><code>T59</code>/<code>T84</code> (<code>195×172</code>) and <code>T85</code> (<code>238×172</code>): multi-angle handle-pull posture tutorial frames.</li>
+<li><strong>Shared-font geometry pairs in <code>Table 18</code> (no color assigned in BS2):</strong> <code>g83</code>+<code>g84</code> (CPU outline + centered die), <code>g93</code>+<code>g94</code> (globe + upper-right pin), and <code>g95</code>+<code>g96</code> (factory + adjacent pillar, meeting along <code>x=30</code>), plus matching <code>23×23</code> checkbox glyphs <code>g85</code>–<code>g87</code>. Across revisions <code>1781</code>, <code>1811</code> and <code>1831</code>, component 11 only holds direct references to <code>Table 18</code> glyphs <code>g38</code> and <code>g66</code>, so these pairs are not called by Body Scan 2 UI code.</li>
+</ul>
+</li>
+<li><strong>Cellular icon:</strong> <code>T18</code> glyph <code>109</code> is an <code>LTE-M</code> icon, consistent with the unpopulated cellular footprint (<code>J1100</code>/<code>CELL</code>) on the mainboard; it does not establish active cellular hardware on this unit.</li>
+</ul>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-scan-2/runtime-tints-and-animations.png" alt="Runtime tints, composites and animation groups"></p>
+<h3 id="textnumber-fonts-t0t13-and-localized-strings-component-11-revision-1831">Text/number fonts (<code>T0–T13</code>) and localized strings (component 11, revision 1831)</h3>
+<p>Component 11 stores <strong>14 text/number font tables</strong>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Table</th>
+<th style="text-align:right">Format</th>
+<th>Size (<code>w×h</code>)</th>
+<th>Char range</th>
+<th style="text-align:right">Slots</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><code>T0</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>33×34</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T1</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>37×25</code></td>
+<td><code>65..90</code></td>
+<td style="text-align:right">26</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T2</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>56×46</code></td>
+<td><code>48..90</code></td>
+<td style="text-align:right">43</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T3</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>31×31</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T4</code></td>
+<td style="text-align:right"><code>6</code></td>
+<td><code>69×61</code></td>
+<td><code>44..93</code></td>
+<td style="text-align:right">50</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T5</code></td>
+<td style="text-align:right"><code>6</code></td>
+<td><code>59×81</code></td>
+<td><code>45..58</code></td>
+<td style="text-align:right">14</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T6</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>28×32</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T7</code></td>
+<td style="text-align:right"><code>6</code></td>
+<td><code>50×78</code></td>
+<td><code>42..59</code></td>
+<td style="text-align:right">18</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T8</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>28×32</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T9</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>39×45</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T10</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>34×39</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T11</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>31×35</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T12</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>20×23</code></td>
+<td><code>65..255</code></td>
+<td style="text-align:right">191</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>T13</code></td>
+<td style="text-align:right"><code>3</code></td>
+<td><code>24×28</code></td>
+<td><code>32..255</code></td>
+<td style="text-align:right">224</td>
+</tr>
+</tbody>
+</table></div>
+<p>Localized UI text covers <strong>5 languages</strong> (<code>en_EN</code>, <code>fr_FR</code>, <code>de_DE</code>, <code>es_ES</code>, <code>it_IT</code>) with <strong>127 strings per language</strong> (<strong>635</strong> total; see the <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2-localized-strings">localized strings table</a>).</p>
+<h3 id="component-11-coprocessor-subsystems-and-revision-diff">Component 11 coprocessor subsystems and revision diff</h3>
+<p>Beyond the display/graphics stack, component 11 hosts coprocessor-side drivers for Hall sensors (left/right handle-dock sensing), the <code>LP5817</code> LED driver, haptics, optical PPG/SpO2 (<code>MAX86174</code>), force gauge (<code>DF880x</code>), and handle ECG (capture, lead-off detection, streaming, and QRS/noise feature extraction).</p>
+<p>Across revisions <code>1781</code>, <code>1811</code> and <code>1831</code>, component 11 is <strong>byte-for-byte identical</strong> in <code>1781</code> and <code>1811</code> (<code>408,576</code> B, internal version <strong><code>1170</code></strong>). In <code>1831</code> (<code>408,712</code> B, internal version <strong><code>1210</code></strong>, <code>+136</code> B), all <strong>78</strong> internal inter-MCU (<code>WUCP</code>) opcodes and the 31-command display init sequence remain unchanged; the only string changes are the build timestamp and the force-gauge temperature-calibration diagnostic (<code>Std_error=%ld)</code> → <code>Std_error=%lu, Init_std=%lu)</code>).</p>
+<p>The artwork remains the property of its respective rights holder. No firmware binary or credentials are included. Asset presence does not establish feature enablement or medical authorization.</p>
+<h2 id="serial-debug-interface">Serial debug interface</h2>
+<p>Local hardware testing now confirms readable serial debug output and an interactive <code>shell&gt;</code> prompt through the USB-C connector. Continuity testing on the detached daughterboard maps <code>DBG_RX</code> to USB D+ (A6/B6), <code>DBG_TX</code> to D− (A7/B7), and GND to A1/B1. TP105 connects to both SBU contacts, which are tied together on the tested daughterboard.</p>
+<p>The working external arrangement uses a 3.3 V TTL UART adapter, common ground, adapter TXD to D+, adapter RXD to D−, and a verified <strong>3.3 V supply connected directly to SBU1</strong>. An earlier BS2 arrangement used a 10 kΩ resistor in that supply-to-SBU path. The resistor prevented reliable shell communication on BPM Vision; removing it restored operation, and the owner confirmed interactive shells on all three tested models without it. VBUS is left unconnected. Terminal settings are <strong>1,000,000 baud, 8N1, flow control off</strong>. The exact mainboard name and detection logic of TP105 remain unresolved; these observations do not establish a universal bootloader unlock sequence.</p>
+<h2 id="boot-and-native-synchronization-observations">Boot and native synchronization observations</h2>
+<p>A firmware-1831 startup trace establishes the following local sequence. This is a representative boot/synchronization, not a guarantee that every wake-up performs all stages.</p>
+<h3 id="firmware-selection-and-component-startup">Firmware selection and component startup</h3>
+<p>The main bootloader reports version <strong>6</strong>, validates both firmware blocks by CRC, and finds the internal image matches firmware block 1 before normal startup. <code>FIRST_BOOT</code> in this trace is a boot-path message, not evidence of a factory reset: stored locale, database contents and network configuration remain available.</p>
+<p>A separate <code>WSFLASH</code> component-update sequence reports bootloader version <strong>11</strong>, compares its bootloader and firmware CRCs, and reports that neither requires updating. Its final “Firmware upgrade OK, reboot!” message therefore does <strong>not</strong> establish that new firmware was installed. The later <code>WUCP task started</code> message belongs to this component communication sequence; the two reported bootloader versions must not be collapsed into one version field.</p>
+<h3 id="external-firmware-banks-and-internal-image-validation">External firmware banks and internal-image validation</h3>
+<p>CRC-based boot validation and the normal updater's cryptographic approval are separate. No public-key verification was identified in this traced boot-validation path, and no DFU mode or unguarded alternate WPP firmware-transfer path was identified. See <a href="/docs/research/withings-ble-protocol-study-docs-security-design#alternate-offline-update-paths-and-direct-flash-manipulation-risk">alternate offline update paths and direct flash-manipulation risk</a> in the security overview.</p>
+<h3 id="weather-and-air-quality-forecast-caching-1831">Weather and air-quality forecast caching (1831)</h3>
+<p>The scale fetches weather and air quality <strong>directly from the Withings cloud service during normal cloud sync</strong> (not over BLE from the phone), rather than during a weigh-in or via a dedicated morning weather alarm.</p>
+<ul>
+<li><strong>Sync gate:</strong> scans all 8 user profiles and fetches forecasts if any profile contains embedded screen <strong><code>10</code> (<code>weather</code>)</strong> or <strong><code>21</code> (<code>aqi</code>)</strong> (<code>source == 1</code>), or if an internal feature check passes.</li>
+<li><strong>Alarm types (<code>alarm_manager</code>):</strong> <code>WIFI connect</code>, <code>WIFI update</code>, <code>WIFI polling</code>, <code>Bluetooth polling</code>, <code>Tare</code>, <code>Bluetooth update</code>, and <code>Force Temp Calib</code> (no weather-specific alarm exists; refreshes happen opportunistically on post-measurement sync or scheduled <code>WIFI polling</code>).</li>
+<li><strong>Request:</strong> HTTPS call to the device's configured web-service host at path <code>v2/weather</code> with form body:
+<pre><code class="language-text">action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t&amp;airquality=1
+</code></pre>
+Location is resolved server-side from the authenticated device <code>sessionid</code> (no coordinates are transmitted).</li>
+<li><strong>Parsed JSON schema:</strong> expects <code>body.series.w[]</code> (<code>ti</code>: uint32, <code>te</code>: float, <code>ic</code>: uint8) and <code>body.series.aq[]</code> (<code>ti</code>: uint32, <code>aqi</code>: uint16).</li>
+<li><strong>Persistent cache layout (72 bytes, 8 slots):</strong> persisted when slot 0 has a nonzero timestamp, storing <code>uint32[8]</code> <code>time</code> (Unix timestamps), <code>int16[8]</code> <code>te</code> (temperature), <code>int16[8]</code> <code>ic</code> (weather icon code), and <code>uint8[8]</code> <code>aqi</code> (air quality index).</li>
+</ul>
+<p>Inspected state held half-day forecast slots spanning roughly 3.5 days, allowing offline display immediately when stepping onto the scale before the post-measurement sync runs. The main application forwards updates to component 11 via the internal AQI/weather IPC command (<code>0x49</code>). Specific forecast timestamps, locations and values are omitted.</p>
+<h3 id="additional-resolved-internal-behaviors-1831">Additional resolved internal behaviors (1831)</h3>
+<p>The following internal behaviors previously left partial or unresolved are established at a high level; internal record identifiers, memory addresses and secret values are omitted:</p>
+<ul>
+<li><strong>BLE address randomization:</strong> the device persists a 16-byte BLE Identity Resolving Key (<code>IRK</code>), auto-generated via RNG if absent, and uses it to derive Resolvable Private Addresses.</li>
+<li><strong>Diagnostic and mode flags:</strong> persistent debug <code>trace</code>, <code>wpp_trace</code>, and demo-mode states are stored as empty presence flags rather than payload-bearing records.</li>
+<li><strong>Cardio AFE mux override:</strong> a separate <code>uint32</code> setting overrides cardio/ECG-IPG <code>afe_mux</code> configuration (default <code>1</code>; not a Bluetooth connection setting).</li>
+<li><strong>Calibration and impedance verification:</strong> factory/calibration persistence uses a <code>factory save</code> record containing a <code>uint32</code> selector and two <code>68</code>-byte blocks (internal block layout remains unresolved). Impedance-frequency processing uses 13 frequency entries validated across 8 channels/paths (remaining field semantics unresolved). Per-frequency <code>zverif</code> records store impedance-verification values (13 observed, max 15 slots; negative entries log <code>[CALIB] zverif failed</code>).</li>
+<li><strong>User and storage state:</strong> the user/measurement identifier and attribute table (<code>[HANDLE_USERS]</code>) is iterated alongside baby-mode state (complete layout remains unresolved), and a WFTL state byte is read before inspecting the persistent flash region (exact bit semantics remain unresolved).</li>
+</ul>
+<h2 id="protocol-emulator">Protocol emulator</h2>
+<p>The <a href="/docs/research/withings-ble-protocol-study-tools-bodyscan-2-wpp-emulator-readme">Body Scan 2 WPP Protocol Emulator</a>, under <code>tools/BodyScan-2-WPP-Emulator/</code>, is a Raspberry Pi 4 proof of concept for <strong>pairing experiments with the official Withings app</strong>. It reproduces selected BLE advertising, GATT, TLS and WPP responses, including identity, device proof, simulated Wi-Fi, feature/menu settings and empty custom-screen completion.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Existing-device pairing</td>
+<td>Uses an existing scale's identity and matching credentials, supplied separately by the user</td>
+</tr>
+<tr>
+<td>App device entry</td>
+<td>Treated as the original scale, not a new independent device; an already-paired physical scale continues to work</td>
+</tr>
+<tr>
+<td>Measurements</td>
+<td>Not implemented; it does not take measurements or upload measurement records</td>
+</tr>
+<tr>
+<td>Wi-Fi/settings</td>
+<td>Simulated; does not change the Pi's connection or configure a physical scale</td>
+</tr>
+<tr>
+<td>Previously-associated authentication (<code>0x0128</code>)</td>
+<td>Implemented and confirmed in a live user test (<code>0x0122</code> challenge, 21-byte <code>0x0123</code> SHA-1 proof or accepted zero marker, reciprocal proof appended to <code>0x0101</code>)</td>
+</tr>
+<tr>
+<td>App-selected BLE-only setup</td>
+<td>Implemented and confirmed in a live user test (<code>0x0102</code> scan runs before choosing <strong>None</strong>, which skips <code>0x0103</code> and continues through setup)</td>
+</tr>
+<tr>
+<td>Firmware image transfer and nonempty custom-screen content</td>
+<td>Not implemented (empty <code>0x0152</code> terminator is acknowledged)</td>
+</tr>
+<tr>
+<td>New device identities</td>
+<td>Does not provide a way to create or register additional fictitious scales</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Stop the emulator with Ctrl-C as soon as pairing succeeds.</strong> If it remains running, the app can attempt pairing again. This tool is not intended to run continuously as a measurement or synchronization service.</p>
+<p>The repository contains placeholder configuration only. Private identity data, certificates and keys must be supplied separately; the disclosure policy applies. The emulator itself makes no backend requests, but the official app used during the experiment can communicate with Withings services. See the tool's README for installation, configuration formats and usage.</p>
+<h2 id="completion-limitations-and-remaining-questions">Completion, limitations and remaining questions</h2>
+<p>Setup completion and disconnect are separate operations (<code>0x0113</code> and <code>0x0110</code> in the established command map). A successful command response is not evidence that every desired feature or screen is usable.</p>
+<p>Later synchronization has its own systems for session/profile updates, measurements, signals, events, features, menus, locale and units. Menu synchronization can be skipped when the client's synchronized flag says no update is required. Keep transport completion, logical-document completion, persistence completion and user-facing setup completion distinct.</p>
+<h3 id="remaining-work">Remaining work</h3>
+<p>The strongest newly resolved parts are the complete structured menu record with its multi-packet replacement behavior, and the live-tested <strong>reset-device</strong>, <strong>previously-associated (<code>0x0128</code>)</strong>, and <strong>app-selected BLE-only</strong> pairing sequences in the protocol emulator (<code>0x0102</code> scan → network or <strong>None</strong> → <code>0x0134</code> → <code>0x010D</code> → <code>0x050D</code> → <code>0x050C</code> → <code>0x09C3</code> → empty <code>0x0152</code> → <code>0x0112</code> → <code>0x0113</code> → <code>0x0110</code>). The emulator also codifies observed session framing (<code>0x010D</code>/<code>0x0112</code> up to 64 KiB with optional trailing NUL), <code>0x050D</code> capabilities (<code>16</code> screens/user), and common error statuses (<code>−3</code> unsupported / <code>0x0131</code>, <code>−4</code> invalid category or <code>0x0128</code> layout, <code>−5</code> invalid unit value, <code>−6</code> unexpected/invalid <code>0x0128</code> proof).</p>
+<p>These remaining areas must not be silently filled with guesses:</p>
+<ul>
+<li>Actual mid-onboarding firmware download/installation and post-upgrade reconnect orchestration (not implemented in the emulator).</li>
+<li>The complete upstream screen-selection policy: active-state filtering, dependency handling, rank normalization, nonembedded content and every fallback branch.</li>
+<li>A complete authorized session document schema and the full meaning/default behavior of every profile field (beyond the established <code>0x010D</code>/<code>0x0112</code> framing and documented fields).</li>
+<li>Server-side credential issuance/replacement and recovery from interruption at each onboarding stage (device-side <code>0x09C1</code>/<code>0x09C2</code> firmware-approval verification and <code>0x0128</code> mutual auth are established).</li>
+<li>A verified device-side way to clear/request an empty user menu, rather than omitting the profile or replacing it with a nonempty list.</li>
+<li>Complete timeout, retry, capability and error/status tables across every firmware version.</li>
+<li>Whether the backend enables debug-mask bit <code>0x10</code>, consumes <code>0xAC</code> records from <code>type=5</code> dumps, or computes any 6th abdomen/core zone, cellular age, ACM, or metabolic efficiency metric off-device.</li>
+<li>Whether an independent revocation mechanism exists for long-lived account-level certificates, and the exact internal check causing normal-mode <code>bad_certificate</code> rejection of an unassociated valid <code>CN=WBS15</code>-signed account certificate.</li>
+</ul>
+<p>The existence of defined WPP messages makes an independent client feasible to investigate. It does not establish hardware-free device authentication, the ability to manufacture vendor approval signatures, or complete independent factory enrollment.</p>
+<p>Full feature eligibility, per-user authorization, ECG review clearing and instant-result behavior must not be inferred from one feature flag. Configuration behavior does not establish clinical validity, regulatory authorization, or suitability for diagnosis or treatment.</p>
+<p>This study is independent of Withings. For the generic WPP command catalogue and other device families, see <a href="/docs/research/withings-ble-protocol-study-docs-command-reference">COMMAND_REFERENCE.md</a> and <a href="/docs/research/withings-ble-protocol-study-docs-protocol">PROTOCOL.md</a>. All Body Scan 2 findings consolidated here stand on their stated version and evidence limits.</p>

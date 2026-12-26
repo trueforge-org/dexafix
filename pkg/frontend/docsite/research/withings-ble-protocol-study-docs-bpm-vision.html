@@ -1,0 +1,760 @@
+<h1 id="bpm-vision-protocol-provisioning-and-firmware">BPM Vision: protocol, provisioning and firmware</h1>
+<p>See the <a href="/docs/research/withings-ble-protocol-study-docs-security-design">Security Design overview and flowcharts</a> for the separation between factory identity, local access, provisioning, firmware approval and boot integrity.</p>
+<p><strong>Updated:</strong> 2026-12-20</p>
+<p><strong>Scope:</strong> BPM Vision firmware 221: WPP setup, device authentication, configuration, regional classification, update security, component architecture and display graphics; retained package 121 and confirmed serial-shell behavior.</p>
+<p><strong>Related:</strong> <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">Body Scan 2 provisioning</a>, <a href="/docs/research/withings-ble-protocol-study-docs-command-reference">WPP command reference</a>, <a href="/docs/research/withings-ble-protocol-study-docs-beamo">BeamO</a>.</p>
+<p>The document is not an official authorization specification. Device-supported tags, application feature lists, region settings and user eligibility are separate concepts. A supported tag is not proof that a particular device or user is authorized to use it.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li>
+<p><a href="#1-configuration-layers">Configuration layers</a></p>
+</li>
+<li>
+<p><a href="#2-device-and-version-scope">Device and version scope</a></p>
+</li>
+<li>
+<p><a href="#3-provisioning-stages">Provisioning stages</a></p>
+</li>
+<li>
+<p><a href="#main-mcu-and-bootloader">Main MCU and bootloader</a></p>
+</li>
+<li>
+<p><a href="#13-security-objects-and-firmware-updates">Security objects and firmware updates</a></p>
+</li>
+<li>
+<p><a href="#14-measurement-and-classification-behavior">Measurement and classification behavior</a></p>
+</li>
+<li>
+<p><a href="#15-graphics-colors-and-composites">Graphics, colors and composites</a></p>
+</li>
+<li>
+<p><a href="#16-diagnostics-and-unresolved-capabilities">Diagnostics and unresolved capabilities</a></p>
+</li>
+</ul>
+<p>The setup and configuration sections below preserve the established provisioning findings. The firmware sections extend them with the package layout, independent controller images, security roles and illustrated display catalog. Described capabilities are not a claim that every retail unit or profile exposes them.</p>
+<h2 id="1-configuration-layers">1. Configuration layers</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Account/association</td>
+<td>Establish ownership context and device association credentials</td>
+</tr>
+<tr>
+<td>User profiles</td>
+<td>Identify individual measurement users and supply profile configuration</td>
+</tr>
+<tr>
+<td>Session indicators</td>
+<td>Carry configuration such as language, classification region and application feature lists</td>
+</tr>
+<tr>
+<td>Device profile 0</td>
+<td>Explicit target for device-level feature operations</td>
+</tr>
+<tr>
+<td>Named-user feature profiles</td>
+<td>Store selected per-user feature states</td>
+</tr>
+<tr>
+<td>Blood-pressure classification region</td>
+<td>Select EU or US classification behavior</td>
+</tr>
+<tr>
+<td>Wi-Fi country</td>
+<td>Configure radio country independently of classification</td>
+</tr>
+<tr>
+<td>Language/locale</td>
+<td>Configure presentation language independently of classification</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not combine all these layers into a single “country” or universal feature-enable switch. In particular, the radio country and the BP classification region use different stored settings.</p>
+<h2 id="2-device-and-version-scope">2. Device and version scope</h2>
+<p>The device identifies as <strong>BPM Vision</strong>. Firmware version <strong>221</strong> is the version covered here. The image and protocol paths use <strong>WPM08</strong>; application firmware-check context also uses <strong>WM08</strong>. Those spellings occur in different namespaces and should not be silently treated as an error.</p>
+<p>The <a href="https://support.withings.com/hc/en-us/article_attachments/40009329405841">Withings BPM Vision product guide</a> lists regulatory model <strong>WPM07</strong>, reference <strong>WPM07-08</strong>, and FCC ID <strong>XNAWPM07</strong>. The <a href="https://fccid.io/XNAWPM07">filing index</a> is titled <strong>BPM Pro 2</strong>, the medical-monitoring version of the Vision platform with an added <strong>cellular daughtercard</strong>. The common mainboard provides the CPU evidence below. Regulatory identifiers and firmware-family names retain their respective meanings.</p>
+<p>Both <code>WPM08</code> (BPM Vision) and <code>WPM07</code> (BPM Pro 2) share the same three EU ECG regulatory/software entries: <strong>Withings ECG App Display</strong> (<code>2.2.3</code>, <code>AW_E_LABEL_ECG-APP-DSP_EU_B</code>, UDI <code>(01) 03700546711459</code>), <strong>Withings ECG Device Display</strong> (<code>1.0.0</code>, <code>AW_E_LABEL_ECG-DVC-DSP_EU_B</code>, UDI <code>(01) 03700546711466</code>), and <strong>Withings ECG Monitor 2</strong> (<code>6.4.1</code>, <code>AW_E_LABEL_ECGSW2_EU_B</code>, UDI <code>(01) 03700546711442</code>).</p>
+<p>The identity response includes a firmware version, a bootloader value, a manufacturing identifier and a device address. The manufacturing identifier's market encoding is unresolved. Its presence is not evidence of an independently decoded US/EU retail designation.</p>
+<p>The device's displayed <strong>CE 0123</strong> marking is not a demonstrated provisioning-region field and is not used here to infer its configuration.</p>
+<h2 id="3-provisioning-stages">3. Provisioning stages</h2>
+<p>The established Wi-Fi setup sequence has these logical stages:</p>
+<ol>
+<li>Identify the device and query connection/battery state.</li>
+<li>Exchange device challenges.</li>
+<li>Negotiate the secure-update stage.</li>
+<li>Discover/configure Wi-Fi and apply radio country and language.</li>
+<li>Repeat the challenge operation around association setup.</li>
+<li>Install association credentials.</li>
+<li>Repeat the challenge operation after credential installation.</li>
+<li>Transfer session/profile JSON.</li>
+<li>Reapply Wi-Fi country and locale.</li>
+<li>Apply a separate feature-profile transfer.</li>
+<li>Complete setup and disconnect.</li>
+</ol>
+<p>The sequence includes three <code>0x09B2</code> challenge stages. A separate BLE-only path can use a different number. They are not <code>0x0128</code> existing-association authentication exchanges. This is a representative setup sequence, not a requirement that every connection repeats all steps.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant A as Official application
+    participant D as BPM Vision
+    participant S as Withings service
+    A-&gt;&gt;D: Identity, connection reason and battery
+    A-&gt;&gt;D: 0x09B2 host challenge
+    D--&gt;&gt;A: Device proof and fresh randomness
+    A-&gt;&gt;D: 0x09C1 update negotiation
+    D--&gt;&gt;A: Update mode and fresh challenge
+    A-&gt;&gt;D: Wi-Fi scan, country, language and credentials
+    A-&gt;&gt;S: Device association and session configuration
+    S--&gt;&gt;A: Association context and configuration
+    A-&gt;&gt;D: 0x0134 association credentials
+    A-&gt;&gt;D: Additional 0x09B2 challenge stages
+    D--&gt;&gt;A: Device proof responses
+    A-&gt;&gt;D: 0x010D session JSON chunks
+    D--&gt;&gt;A: Transfer acknowledgement
+    A-&gt;&gt;D: 0x09C3 feature profile transfer
+    A-&gt;&gt;D: Completion and disconnect
+</code></pre>
+<p>The diagram groups related operations; the numbered stages above preserve their logical ordering, including repeated challenges. It does not imply that the service exchange happens only once or that every connection follows this entire sequence.</p>
+<h3 id="31-framing-and-transport">3.1 Framing and transport</h3>
+<p>WPP frames use:</p>
+<pre><code class="language-text">version:u8 | command:BE16 | payload_length:BE16 | payload
+</code></pre>
+<p>The version byte is <code>01</code>. The length excludes the five-byte header. Repeated structures inside the payload use:</p>
+<pre><code class="language-text">type:BE16 | value_length:BE16 | value[value_length]
+</code></pre>
+<p>The structure length excludes its four-byte header. Multi-byte integers in the documented wire layouts are big-endian.</p>
+<p>A BLE write/notification boundary is not a universal application-frame boundary. Preserve direction and connection identity, check declared lengths and maintain transfer state across related frames. Discover services and characteristics rather than hardcoding an ATT handle.</p>
+<p>BPM Vision's documented setup uses directly recognizable WPP messages. The Body Scan 2 TLS-over-BLE transport description must not be copied into this device's setup as though it had been established here.</p>
+<h3 id="32-command-map">3.2 Command map</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Role</th>
+<th>Important qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0101</code></td>
+<td>Probe/device identity</td>
+<td>Identifying fields omitted from examples</td>
+</tr>
+<tr>
+<td><code>0x0111</code></td>
+<td>Connection reason</td>
+<td>Separate from feature authorization</td>
+</tr>
+<tr>
+<td><code>0x0105</code></td>
+<td>Battery</td>
+<td>Operational state</td>
+</tr>
+<tr>
+<td><code>0x09B2</code></td>
+<td>Device challenge exchange</td>
+<td>Repeated at multiple setup stages</td>
+</tr>
+<tr>
+<td><code>0x09C1</code></td>
+<td>Secure-update negotiation</td>
+<td>Returns mode and challenge structures</td>
+</tr>
+<tr>
+<td><code>0x0102</code></td>
+<td>Wi-Fi scan</td>
+<td>Network records contain private information</td>
+</tr>
+<tr>
+<td><code>0x0103</code></td>
+<td>Wi-Fi configuration</td>
+<td>Credentials are omitted</td>
+</tr>
+<tr>
+<td><code>0x0104</code></td>
+<td>Wi-Fi operational stage</td>
+<td>Exact role should retain context</td>
+</tr>
+<tr>
+<td><code>0x0109</code></td>
+<td>Wi-Fi operational stage</td>
+<td>Do not infer feature eligibility from success</td>
+</tr>
+<tr>
+<td><code>0x0108</code></td>
+<td>Wi-Fi country</td>
+<td>Structure <code>0x0108</code></td>
+</tr>
+<tr>
+<td><code>0x011A</code></td>
+<td>Locale/language</td>
+<td>Structure <code>0x0121</code></td>
+</tr>
+<tr>
+<td><code>0x0134</code></td>
+<td>Association credential installation</td>
+<td>Structures <code>0x0135</code> and <code>0x0136</code></td>
+</tr>
+<tr>
+<td><code>0x010D</code></td>
+<td>Session/profile transfer</td>
+<td>Length-prefixed <code>0x0112</code> chunks</td>
+</tr>
+<tr>
+<td><code>0x09C3</code></td>
+<td>Feature-profile transfer</td>
+<td>Target <code>0x0145</code>, records <code>0x09D5</code>, completion <code>0x0100</code></td>
+</tr>
+<tr>
+<td><code>0x014D</code></td>
+<td>Get classification region</td>
+<td>Supported separately; not present as a standalone command in this setup</td>
+</tr>
+<tr>
+<td><code>0x014E</code></td>
+<td>Set classification region</td>
+<td>Supported separately; session JSON supplies the region in this setup</td>
+</tr>
+<tr>
+<td><code>0x0113</code></td>
+<td>Setup completion</td>
+<td>Does not establish every feature's usable state</td>
+</tr>
+<tr>
+<td><code>0x0110</code></td>
+<td>Disconnect</td>
+<td>Distinct from feature application</td>
+</tr>
+</tbody>
+</table></div>
+<p>Command and structure identifiers are separate namespaces. For example, command <code>0x09C3</code> configures feature profiles, whereas structure <code>0x09C3</code> belongs to the <code>0x09B2</code> challenge response. Structure <code>0x0145</code> is a profile target here; it can mean a signal identifier under a different command.</p>
+<h3 id="33-device-challenge-and-secure-update-stages">3.3 Device challenge and secure-update stages</h3>
+<p>The <code>0x09B2</code> request carries structure <code>0x09C2</code>, 33 bytes long in this exchange. The device responds with a 70-byte <code>0x09C3</code> structure, followed by a 65-byte <code>0x09C4</code> structure and empty completion structure <code>0x0100</code>.</p>
+<p>These values contain challenge/proof material and are omitted. The outer lengths and sequence alone do not establish the cryptographic primitive or which account/device attributes are covered by the proof.</p>
+<p>An empty <code>0x09C1</code> request receives:</p>
+<ul>
+<li>Structure <code>0x0961</code>, length 1.</li>
+<li>Structure <code>0x09D3</code>, length 33.</li>
+</ul>
+<p>This distinguishes the device's successful negotiation from devices that reject the stage. It does not by itself provide a firmware download URL, complete an update or establish a regional entitlement.</p>
+<h3 id="34-association-credentials">3.4 Association credentials</h3>
+<p>Command <code>0x0134</code> contains:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>Value layout</th>
+<th>Length in this setup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0135</code></td>
+<td>Owner/context <code>BE32</code>, then <code>length:u8</code>, then secret text</td>
+<td>37 bytes</td>
+</tr>
+<tr>
+<td><code>0x0136</code></td>
+<td><code>length:u8</code>, then advertiser-key text</td>
+<td>33 bytes</td>
+</tr>
+</tbody>
+</table></div>
+<p>These lengths are consistent with a four-byte owner/context plus a length-prefixed 32-byte secret representation, and a separately length-prefixed 32-byte advertiser-key representation. Their textual representation must not be confused with the same number of decoded key bytes.</p>
+<p>The device acknowledges with an empty <code>0x0100</code> structure. Account, association and measurement-user identifiers must remain distinct. Exact API-to-wire identity mapping is not asserted merely because fields have similar names.</p>
+<p>The <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/examples/BPM_VISION_ASSOCIATION_RESPONSE_ILLUSTRATION.json">association JSON illustration</a> is a <strong>constructed partial shape</strong>, not a complete recorded transaction. It shows which identity categories and secret placeholders need to remain separate. It is not an executable association payload.</p>
+<h3 id="35-sessionprofile-transfer">3.5 Session/profile transfer</h3>
+<p>Command <code>0x010D</code> carries repeated structure <code>0x0112</code>. Each value begins with a one-byte text length:</p>
+<pre><code class="language-text">chunk_text_length:u8 | chunk_text[chunk_text_length]
+</code></pre>
+<p>Remove the prefix from <strong>each</strong> chunk before concatenating. In this setup there are ten 64-byte structure values, each holding 63 text bytes, followed by one two-byte structure value holding one text byte: <strong>631 JSON text bytes</strong> in total.</p>
+<p>The application then sends an empty <code>0x0100</code> structure under command <code>0x010D</code>; the device responds with an empty <code>0x010D</code> command payload. Transfer completion is not the same as proof that every included field controls a physical device feature.</p>
+<p>The JSON has status 0 and a body containing session state, indicators, synchronization settings and three users. Its indicators include <code>mcr: 1</code>, so BP classification is supplied without a separate <code>0x014E</code> command in this setup.</p>
+<p>The <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/examples/BPM_VISION_SESSION_CONFIGURATION_SANITIZED.json">sanitized session example</a> preserves the indicator values and feature lists, replaces identities, and omits demographics, measurements, time values and other fields. It is a <strong>partial sanitized configuration</strong>, not the complete 631-byte wire document. Its byte count and chunk count will therefore differ from the original transfer.</p>
+<h3 id="36-feature-profile-transfer">3.6 Feature-profile transfer</h3>
+<p>The separate <code>0x09C3</code> transfer in this setup contains only:</p>
+<ol>
+<li>Target structure <code>0x0145</code>, length 4, with value <strong>0</strong>.</li>
+<li>Empty completion structure <code>0x0100</code>.</li>
+</ol>
+<p>There are <strong>no <code>0x09D5</code> feature records</strong> in that transfer. The device acknowledges with an empty <code>0x0100</code> structure.</p>
+<p>The non-secret frame is:</p>
+<pre><code class="language-text">01 09 C3 00 0C
+01 45 00 04 00 00 00 00
+01 00 00 00
+</code></pre>
+<p>The payload is 12 bytes; the full frame is 17 bytes. The <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/examples/BPM_VISION_FEATURE_TRANSFER_SANITIZED.json">structured JSON representation</a> is an explanatory representation of this WPP transfer, not JSON sent over BLE.</p>
+<p>This transfer selects/clears the target working slot and commits the resulting configuration. It must not be rewritten in documentation as an unseen list of ECG permissions. Nor does this one transfer prove that no later operation can update user features.</p>
+<h2 id="4-supported-device-feature-records">4. Supported device feature records</h2>
+<p>The profile insertion filter accepts these five feature IDs:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Application label</th>
+<th>Qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>12</strong></td>
+<td>ECG Requires Review</td>
+<td>Separate from user ECG algorithm selection; exact BPM Vision display/review-clearing behavior is unresolved</td>
+</tr>
+<tr>
+<td><strong>27</strong></td>
+<td>ECG SW2</td>
+<td>Used by per-user ECG selection and distinct presence/enabled checks</td>
+</tr>
+<tr>
+<td><strong>95</strong></td>
+<td>Retake BP due to low HTN</td>
+<td>Label identifies a retake-related feature; exact trigger policy remains unresolved</td>
+</tr>
+<tr>
+<td><strong>96</strong></td>
+<td>Retake BP due to medium HTN</td>
+<td>Exact trigger thresholds/workflow remain unresolved</td>
+</tr>
+<tr>
+<td><strong>97</strong></td>
+<td>Retake BP due to low HTN</td>
+<td>The application's label duplicates ID 95; do not silently relabel this as high HTN</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are device-profile feature IDs, not measurement results or BP classification values.</p>
+<p>The generic ECG selector also contains an older ID <strong>4</strong> (<code>ECG SW1</code>) fallback. However, ID 4 is not in this version's accepted insertion set. A reference in shared selection code does not establish that this provisioning route can install it.</p>
+<p>For command <code>0x09C3</code>, a feature record uses structure <code>0x09D5</code> with a 12-byte value:</p>
+<pre><code class="language-text">start_time:BE32 | end_time:BE32 | feature_id:BE16 | status:BE16
+</code></pre>
+<p>The first two BE32 fields are <code>start_time</code> and <code>end_time</code> Unix timestamps (<code>0</code> when unset), and the final BE16 <code>status</code> uses bit <code>0</code> (mask <code>0x0001</code>) as the active flag (<code>0</code> inactive, <code>1</code> active). No such feature records occur in the separate transfer described above.</p>
+<h2 id="5-per-user-storage-and-lookup">5. Per-user storage and lookup</h2>
+<p>There are six storage positions but five accepted IDs. Capacity and accepted-ID count are different properties.</p>
+<p>Feature lookup uses an exact user identifier. Profile 0 is explicitly selectable; it is not automatic inheritance for every named user. The Boolean getter uses the stored value's low bit. A missing feature returns false in the Boolean lookup.</p>
+<p>A separate presence-aware getter distinguishes “record missing” from “record present with value off.” This distinction is used in ECG-related eligibility logic; presence and permission must not be treated as synonymous.</p>
+<p>The ECG selection order is:</p>
+<pre><code class="language-text">user's enabled ID 27 -&gt; selection 27
+otherwise user's enabled ID 4 -&gt; selection 4
+otherwise -&gt; fallback 80
+</code></pre>
+<p>Fallback 80 is the selector's result; it is not proof that tag 80 can be installed through this profile filter. Eligibility also has separate profile/region-related conditions, so algorithm selection alone is not a complete user-authorization decision.</p>
+<h2 id="6-application-feature-lists-are-not-device-entitlement-lists">6. Application feature lists are not device entitlement lists</h2>
+<p>The session's <code>body.ind.ft</code> and <code>body.sp.users[].ft</code> arrays contain application feature identifiers. They are not the same representation as explicit device feature records with values.</p>
+<h3 id="61-device-contextsession-indicator-list">6.1 Device-context/session indicator list</h3>
+<p>The supplied list is:</p>
+<p><code>57, 83, 84, 85, 106, 107</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Application label</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>57</td>
+<td>How to Use</td>
+</tr>
+<tr>
+<td>83</td>
+<td>Share Healthcare Professional</td>
+</tr>
+<tr>
+<td>84</td>
+<td>Share Family</td>
+</tr>
+<tr>
+<td>85</td>
+<td>Share Device</td>
+</tr>
+<tr>
+<td>106</td>
+<td>How to change the cuff</td>
+</tr>
+<tr>
+<td>107</td>
+<td>Hot [sic] to read your measurement</td>
+</tr>
+</tbody>
+</table></div>
+<p>ID 107 retains the application's spelling; its wording appears to be a typo. These labels concern tutorials/sharing rather than an ECG or Afib enable bit. The label of a sharing feature is not evidence that health data was actually shared.</p>
+<h3 id="62-per-user-session-lists">6.2 Per-user session lists</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Synthetic profile</th>
+<th>IDs in the supplied list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100001</td>
+<td>100, 114, 135</td>
+</tr>
+<tr>
+<td>100002</td>
+<td>100, 105</td>
+</tr>
+<tr>
+<td>100003</td>
+<td>100, 105</td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Application label</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>AI Health Assistant</td>
+</tr>
+<tr>
+<td>105</td>
+<td>New Home page</td>
+</tr>
+<tr>
+<td>114</td>
+<td>Zendesk SDK</td>
+</tr>
+<tr>
+<td>135</td>
+<td>AI Health Assistant Progressive Rollout</td>
+</tr>
+</tbody>
+</table></div>
+<p>These describe application capabilities/rollout state, not device-side ECG authorization. Do not reinterpret the absence of device tag 27 from these lists as a complete statement of the user's ECG eligibility.</p>
+<h2 id="7-blood-pressure-classification-region">7. Blood-pressure classification region</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Classification selection</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0</strong></td>
+<td>EU</td>
+</tr>
+<tr>
+<td><strong>1</strong></td>
+<td>US</td>
+</tr>
+</tbody>
+</table></div>
+<p>The standalone setter accepts 0 and 1 and rejects other values. A separate configuration route reads <code>body.ind.mcr</code> from session JSON and updates the stored classification selection when an accepted value is supplied. Missing or unsupported values bypass that update.</p>
+<p>The documented session transfer has <strong><code>mcr: 1</code></strong>, which supplies US BP classification. No standalone <code>0x014D</code>/<code>0x014E</code> exchange appears in the same setup sequence.</p>
+<p>The regional classifier applies different BP category tables. A classification-region setting is not equivalent to an ECG/Afib entitlement, and changing it alone is not established as a feature-unlock mechanism.</p>
+<h2 id="8-wi-fi-country-and-language">8. Wi-Fi country and language</h2>
+<p>The application sets Wi-Fi country <strong>US</strong> twice in the setup. Command and structure are both <code>0x0108</code>; the value layout is:</p>
+<pre><code class="language-text">operation:u8 | status:u8 | text_length:u8 | country_text
+</code></pre>
+<p>For the documented set operation:</p>
+<pre><code class="language-text">00 00 02 55 53
+</code></pre>
+<p>The Wi-Fi initialization path has an <strong>FR fallback</strong> if the country setting is absent. That is a radio default, not proof that an individual device was sold in France or has EU medical feature permissions.</p>
+<p>Locale is supplied separately using command <code>0x011A</code>, structure <code>0x0121</code>. The setup sends <strong>en</strong>, while the session indicator contains <strong>en_EN</strong>. These are different representations in different configuration fields, not evidence that either determines retail market authorization.</p>
+<p>The session indicators also contain <code>stp: 51</code> and <code>mit: 60</code>. <strong><code>mit</code></strong> is the <strong>x3 (triple) measurement interval time</strong> key (<code>measureInterval</code>), accepting only <strong><code>30</code>, <code>60</code>, <code>90</code>, and <code>120</code></strong> (explicit unit literal unverified, though <code>30/60/90/120</code> seconds aligns with triple-measurement rest intervals); the full semantics of <code>stp: 51</code> are not established here. The companion manual classification-region key is <code>mcru</code>.</p>
+<h2 id="9-menus-and-user-selection">9. Menus and user selection</h2>
+<p>The session provides three named profiles. Their real identities and demographic fields are omitted from the public examples. Per-user feature state must be associated with the correct profile alias, not applied indiscriminately to every user.</p>
+<p>No Body Scan 2-style per-user metric-screen list or ranked menu configuration is established for BPM Vision by this setup. Its tutorial/sharing flags should not be documented as selectable measurement screens. No <code>0x050C</code>/<code>0x050D</code> menu transfer is established here.</p>
+<p>A complete menu/page enumeration would require separate confirmation. In particular, the existence of ECG-related feature handling does not prove that an ECG page appears for every profile or market.</p>
+<h2 id="10-what-determines-the-retail-region">10. What determines the retail region?</h2>
+<p>This setup establishes that the application supplies US Wi-Fi country and US BP classification, and that named-user feature state is separately representable. It does <strong>not</strong> establish how the service chooses those values or the ECG/Afib permissions associated with a physical unit.</p>
+<p>The following remain unresolved:</p>
+<ul>
+<li>Whether market-specific permissions are selected from the manufacturing identifier, registered device identity, a sales/SKU record, account properties or a combination.</li>
+<li>Whether another stored setting represents a manufacturing/sales-region designation.</li>
+<li>Whether US and EU retail devices differ in any initial identity field beyond what has been demonstrated here.</li>
+<li>The full eligibility/review workflow for each ECG-related profile.</li>
+<li>The exact behavior controlled by retake tags 95, 96 and 97.</li>
+</ul>
+<p>The device address and manufacturing identifier can identify a registered unit, but their presence alone does not reveal the service's decision rules. Regulatory markings, Wi-Fi country, display language and BP classification must not be substituted for a demonstrated retail-market field.</p>
+<h2 id="11-json-example-guide">11. JSON example guide</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/examples/BPM_VISION_SESSION_CONFIGURATION_SANITIZED.json">Session configuration</a></td>
+<td>Partial sanitized session structure; actual non-secret indicators and feature lists retained, identities replaced, personal values omitted</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/examples/BPM_VISION_ASSOCIATION_RESPONSE_ILLUSTRATION.json">Association response illustration</a></td>
+<td>Constructed partial example distinguishing account/association identifiers and redacted credentials</td>
+</tr>
+<tr>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/examples/BPM_VISION_FEATURE_TRANSFER_SANITIZED.json">Feature transfer representation</a></td>
+<td>Explanatory JSON representation of the target-0/terminator WPP transfer; not an additional JSON API</td>
+</tr>
+</tbody>
+</table></div>
+<p>None of these examples contains sufficient credentials to associate with a device. The partial session document is not a wire-ready substitute for a complete session response. Illustrative fields must not be mistaken for a fully reproduced transaction.</p>
+<h2 id="12-firmware-architecture">12. Firmware architecture</h2>
+<p>The package information below describes the tested firmware. Internal address maps are omitted.</p>
+<h3 id="package-identity">Package identity</h3>
+<p>Public filename notation: <strong><code>wpm08_221_[REDACTED].bin</code></strong>. The download-access suffix is deliberately omitted.</p>
+<ul>
+<li>File size: <strong>1,247,316 bytes</strong> (<code>0x130854</code>).</li>
+<li>SHA-256: <code>51c582f252c52ddb15185970cf0d39986c8b6d5aff6fb086ecc1da8de55e1830</code>.</li>
+<li>Format: little-endian container version 1; 100-byte directory comprising five 20-byte entries.</li>
+<li>All five component CRC-32 values and the header CRC match their declared values. CRC is corruption detection, distinct from signature authorization.</li>
+</ul>
+<h3 id="verified-retained-firmware-packages">Verified retained firmware packages</h3>
+<p>Two complete reads of the tested unit's 8 MiB SPI flash contained the following packages:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Bank</th>
+<th style="text-align:right">Application revision</th>
+<th style="text-align:right">Complete package bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td style="text-align:right">221</td>
+<td style="text-align:right">1,247,316</td>
+</tr>
+<tr>
+<td>1</td>
+<td style="text-align:right">121</td>
+<td style="text-align:right">1,240,996</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both packages matched between reads and passed their header and all component CRC checks. The extracted <strong>221 package matches the corresponding downloaded file byte-for-byte</strong>. Package 121 uses the same native container format: a 108-byte header, five 20-byte directory entries, and component types 1, 4, 9, 12 and 13. Its header CRC is <code>31441CCD</code>. Unused bank padding is not part of either extracted package.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Length</th>
+<th>Descriptor version</th>
+<th>CRC-32</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>0x098E48</code></td>
+<td>121</td>
+<td><code>7B21F3F6</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>0x008000</code></td>
+<td>1</td>
+<td><code>C51582C9</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>0x010000</code></td>
+<td>0</td>
+<td><code>2EE568E9</code></td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>0x01345C</code></td>
+<td><code>0x01130102</code></td>
+<td><code>0EF63C8B</code></td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>0x06AC94</code></td>
+<td>0</td>
+<td><code>2ABEEC19</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Between <code>121</code> and <code>221</code>, component 1 grows from <strong>626,248 to 632,568 bytes</strong> (<code>+6,320</code> B; build timestamps May 28 → November 5, 2025). Notable additions include <strong>Italian (<code>it_IT</code>) UI localization</strong>, updated English/French/German/Spanish ECG wording, chunked-update start logging, <code>ecg test &lt;diag&gt;</code>, <code>fake2 ... vasistas_type</code> (renamed from <code>activity_type</code>), and <code>[ADC]</code> channel-range text (<code>1-%d</code>). Components 4, 9, 12 and 13 are <strong>byte-for-byte unchanged</strong>.</p>
+<p>The complete flash reads differed by <strong>2,927 bytes outside both firmware packages</strong>, accounted for by writable database state (<code>7</code> bytes and <code>9</code> bytes in the two ping-pong banks, including reset-context history, connection extras and BPM history/lab state), <strong>64 bytes</strong> in the WFTL persistent region, and <strong>2,847 bytes</strong> in the raw-recording region (both erased <code>0xFF</code> in Read 1 and written in Read 2). Both complete images were retained; unchanged packages do not imply that all device storage stayed constant. These observations establish retained firmware revisions and package integrity, not successful restoration or acceptance of an older revision by the normal update path. No firmware files or private flash images are distributed here.</p>
+<h3 id="main-mcu-and-bootloader">Main MCU and bootloader</h3>
+<p>The reported <strong><code>WB55VGY6</code></strong> mainboard marking in the <a href="https://fccid.io/XNAWPM07/Internal-Photos/Internal-Photos-7840372">XNAWPM07 internal-photo exhibit 7840372</a>, hosted by an FCC-exhibit mirror, identifies <strong>STM32WB55VGY6</strong>. It has a <strong>Cortex-M4 application core</strong> rated up to <strong>64 MHz</strong>, a <strong>Cortex-M0+ wireless core</strong> rated up to <strong>32 MHz</strong>, <strong>1 MiB internal flash</strong>, <strong>256 KiB SRAM</strong>, and a <strong>WLCSP100</strong> package. It is the same WB55VG device variant as the likely BeamO MCU, in a different package. These are chip specifications, not measured clocks or free application-memory capacity. <a href="https://www.st.com/en/microcontrollers-microprocessors/stm32wb55vg.html">ST WB55VG specifications and ordering table</a>.</p>
+<p>The Vision firmware's WB register map and wireless-stack/FUS startup evidence agree with the processor family identified in the shared-mainboard photographs. WB55 supplies hardware cryptography, memory protections and FUS customer-key storage with protected AES key loading, but no Cortex-M4 TrustZone. Authenticated serial access and encrypted firmware updates are feasible in principle on the existing MCU; present use of protected key storage and complete boot-chain enforcement remain unverified. <a href="https://wiki.st.com/stm32mcu/wiki/Connectivity:STM32WB_FUS">ST FUS documentation</a>. See the <a href="/docs/research/withings-ble-protocol-study-docs-security-design#existing-hardware-and-firmware-update-feasibility">hardening addendum</a>.</p>
+<p>The type-4 bootloader (version 1, December 20, 2024 build timestamp) performs external-table and component CRC-32 checks (<code>[FWBLK]</code>), compares internal flash against both banks, and handles STM32WB55 wireless-coprocessor updates (<code>[WCO]</code>) via ST <strong>FUS/SHCI</strong> with FUS version checks. As on Body Scan 2 and BeamO, no public-key signature verification was identified in the traced boot-validation path. No DFU mode or unguarded alternate WPP firmware-transfer path was identified; see <a href="/docs/research/withings-ble-protocol-study-docs-security-design#alternate-offline-update-paths-and-direct-flash-manipulation-risk">alternate offline update paths and direct flash-manipulation risk</a>.</p>
+<h3 id="sonix-controller">Sonix controller</h3>
+<p>The type-9 payload is not a second main Cortex-M bootloader; its header is non-Cortex-M (carrying <code>DFRM:01000</code> / <code>CRCFRM:07311b</code> markers). The main application updates it over UART through a <strong>5-stage in-application programming (IAP) sequence</strong>: IAP entry (38,400 / 115,200 bps, <code>GOIAP</code>) → key check → handshake → ROM update (<code>IAP 7</code>) → exit, followed by a post-update boot wait. Its internal instruction-set mapping and complete responsibility split remain unresolved. Blood-pressure controller commands and factory/calibration operations are present, but this document does not attribute every medical algorithm to a particular processor.</p>
+<h3 id="shared-auxiliary-and-wi-fi-images">Shared auxiliary and Wi-Fi images</h3>
+<p>Types <strong>12 and 13 are byte-for-byte identical to the corresponding components in BeamO firmware 781</strong>. Type 12 (<code>0x01130102</code>, <code>78,940</code> B, CRC <code>0x0EF63C8B</code>) ends with little-endian FUS footer magic <strong><code>0xD3A12C5E</code></strong>, identifying it as STMicroelectronics' encrypted <strong>STM32WB55 wireless coprocessor firmware (<code>1.19.1.2</code>)</strong>, installed by the bootloader via FUS/SHCI rather than executed as a plain Cortex-M image.</p>
+<p>Type 13 identifies a Broadcom <code>43430a1</code> SDIO Wi-Fi build, <code>7.45.96_TOB (test)</code>. This is a component's internal build string, not a statement that the complete BPM Vision release is a test release. Its independent image/address space must not be interpreted with the main MCU mapping.</p>
+<h2 id="13-security-objects-and-firmware-updates">13. Security objects and firmware updates</h2>
+<h3 id="separate-security-roles">Separate security roles</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Role and limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Association secret and advertiser key</td>
+<td>Association/advertising context; distinct from update-signing authority</td>
+</tr>
+<tr>
+<td>Update challenge and approval state</td>
+<td>Fresh challenge, approval flag and accepted hash; no values published</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="device-proof">Device proof</h3>
+<p>This is a different operation from authorizing a firmware update. A certificate, association key, valid firmware file and device-proof signing material have separate roles; they must not be treated as interchangeable credentials.</p>
+<h3 id="signed-update-approval">Signed update approval</h3>
+<pre><code class="language-text">firmware SHA-512: 64 binary bytes
+    || device MAC: 6 binary bytes
+    || fresh device challenge: 32 bytes
+</code></pre>
+<p>The signature is 64 bytes. The signed message is therefore <strong>102 bytes</strong>, not the entire firmware file and not the textual hexadecimal spelling of its SHA-512. This matches the newer update family documented for Body Scan 2 and BeamO.</p>
+<p>Consequences:</p>
+<ul>
+<li>Identical firmware files can have different valid approval signatures for different sessions.</li>
+<li>A signature from another challenge or device identity does not authorize the same file in a new session.</li>
+<li>Verifying the response signature directly against the <code>.bin</code> file uses the wrong message.</li>
+<li>A correct file checksum does not itself authorize installation.</li>
+<li>This establishes challenge-bound approval; it does not claim that every remaining update/boot check has been fully reconstructed.</li>
+</ul>
+<h3 id="update-request-context">Update-request context</h3>
+<p>The native session builder includes <code>auth</code>, <code>hash</code>, <code>mfgid</code>, <code>currentfw</code>, battery and network context. The update request includes a session identifier, current firmware and challenge. These are authenticated, device-associated operations, <strong>not anonymous public firmware queries</strong>. A standalone client must satisfy the relevant identity/session and challenge requirements; a firmware image alone is insufficient.</p>
+<p>No download-access suffixes, credentials, real request identifiers, proofs or nonce values are supplied here.</p>
+<h2 id="14-measurement-and-classification-behavior">14. Measurement and classification behavior</h2>
+<h3 id="blood-pressure">Blood pressure</h3>
+<p>The region selection described in section 7 chooses between two firmware tables. The classifier independently evaluates systolic and diastolic upper limits and returns the more severe resulting class. These are descriptions of firmware behavior, not medical guidance.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Ordered upper-bound pairs: systolic / diastolic → returned class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>US (<code>1</code>)</td>
+<td><code>119/79 → 0</code>; <code>129/79 → 1</code>; <code>139/89 → 2</code>; <code>179/119 → 3</code>; <code>280/280 → 4</code></td>
+</tr>
+<tr>
+<td>EU (<code>0</code>)</td>
+<td><code>119/79 → 0</code>; <code>129/84 → 0</code>; <code>139/89 → 1</code>; <code>159/99 → 2</code>; <code>179/109 → 3</code>; <code>280/280 → 4</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>These pairs summarize each table row's upper bounds, not a requirement that both readings fall in the same row. Unsupported region values, or values outside the classifier's bounded tables, return an error. This low-level category code is not itself a notification, a complete diagnosis or proof of a long-term hypertension-risk assessment.</p>
+<h3 id="ecg-afib-and-eligibility">ECG, Afib and eligibility</h3>
+<p>The firmware includes ECG recording, result-screen and eligibility handling. Present English presentation strings include:</p>
+<ul>
+<li>“No signs of AFib” and “Atrial fibrillation”.</li>
+<li>“To enable ECG, follow the tutorial in the app and wait for next sync.”</li>
+<li>“ECG not available due to age restrictions”.</li>
+</ul>
+<p>ECG diagnostics describe a <strong>500 Hz</strong> input recording path. This confirms that ECG-related firmware is present; it does not prove universal hardware availability, medical authorization, activation for a given profile or a hidden user-accessible ECG mode. The per-user feature selection and review distinctions in sections 5–6 still apply.</p>
+<p>Cuff connection, placement, air-leakage results, factory calibration and pressure-controller messages are also present. Actual proprietary measurement equations and confidential calibration material are not published.</p>
+<h2 id="15-graphics-colors-and-composites">15. Graphics, colors and composites</h2>
+<h3 id="display-hardware-localized-strings-and-shell-inventory-revision-221">Display hardware, localized strings and shell inventory (revision 221)</h3>
+<p>Although legacy shell commands retain <code>oled</code> naming, BPM Vision 221 drives an <strong><code>ST7789V2</code></strong> TFT/IPS LCD (<code>st7789v2 init/deinit/fill</code>) at <strong><code>320 × 240</code></strong> with a separate PWM <strong><code>backlight</code></strong> (<code>0–100%</code>). Panel initialization writes <code>GCTRL</code> (<code>0xB7 0x46</code>), <code>FRCTRL2</code> (<code>0xC6 0x0F</code>), <code>VDVSET</code> (<code>0xC4 0x20</code>), <code>VRHS</code> (<code>0xC3 0x0F</code>), <code>MADCTL</code> (<code>0x36 0xA0</code>), <code>VCOMS</code> (<code>0xBB 0x1B</code>), 14-byte negative/positive gamma tables (<code>0xE1</code>/<code>0xE0</code>), <code>0xD6 0xA1</code>, <code>PWCTRL1</code> (<code>0xD0 0xA4 0xA1</code>), <code>LCMCTRL</code> (<code>0xC0 0x2C</code>), <code>PORCTRL</code> (<code>0xB2 0x0C 0x0C 0x00 0x33 0x33</code>), <code>INVON</code> (<code>0x21</code>), <code>DISPON</code> (<code>0x29</code>), and <code>COLMOD</code> (<code>0x3A 0x55</code>, RGB565). All <strong>15</strong> RRE graphics tables (<code>1,580</code> nonempty glyphs) verified with <strong><code>0</code> out-of-bounds</strong> rectangles.</p>
+<p>Localized UI text covers <strong>5 languages</strong> (<code>en_EN</code>, <code>fr_FR</code>, <code>de_DE</code>, <code>es_ES</code>, <code>it_IT</code>) with <strong>89 strings per language</strong> (<strong>445</strong> total; see the <a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision-localized-strings">localized strings table</a>). The serial shell registers <strong>70</strong> commands, naming peripherals and subsystems including <code>st7789v2</code>, <code>backlight</code>, <code>oled</code>, <code>bq25170</code> (charger), <code>sonix</code> (daughterboard MCU), <code>bpm</code>, <code>ecg</code>, <code>rre_font</code>, <code>screen_test</code>, <code>timelimit</code>, <code>trace</code>, <code>wpp_trace</code>, <code>dblib</code>, <code>spiflash</code>, <code>wftl</code>, <code>sfs</code>, <code>uslib</code>, <code>wslib</code>, <code>vasistas</code>, <code>wlog</code>, and <code>wpm</code>.</p>
+<h3 id="catalog-and-rendering">Catalog and rendering</h3>
+<p>The graphics are rectangle-run masks, not self-contained PNG images. Descriptor fields select packed rectangle formats, dimensions, code range, rectangle data and index arrays. Colors come from drawing state or a palette. A white mask sheet therefore does <strong>not</strong> mean the screen displays that image in white.</p>
+<h3 id="symbol-and-illustration-sheets">Symbol and illustration sheets</h3>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/icons-1.png" alt="BPM Vision symbol masks, page 1"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/icons-2.png" alt="BPM Vision illustration and composite masks, page 2"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/icons-3.png" alt="BPM Vision heart layers, page 3"></p>
+<p>Notable groups:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T09/033–038</td>
+<td>Measurement/history, settings, users, power and help-style menu symbols</td>
+</tr>
+<tr>
+<td>T11/043–054</td>
+<td>Twelve radial segments; compatible with a progress/spinner drawing, not twelve independent capabilities</td>
+</tr>
+<tr>
+<td>T11/062–068, 073, 094–098</td>
+<td>Bluetooth, Wi-Fi, LTE-M, signal strength and power/connectivity graphics</td>
+</tr>
+<tr>
+<td>T12/033–036</td>
+<td>Phone/onboarding outlines and fixed QR graphics; not personalized user QR data</td>
+</tr>
+<tr>
+<td>T13/033–042</td>
+<td>Instrument, cuff, arm and tubing illustration layers</td>
+</tr>
+<tr>
+<td>T13/043–045</td>
+<td>Clock/seated-posture instruction graphics</td>
+</tr>
+<tr>
+<td>T13/048–053</td>
+<td>Layered control/touch illustrations</td>
+</tr>
+<tr>
+<td>T14/033–092</td>
+<td>Color layers of one heart logo; <strong>not</strong> an animation sequence</td>
+</tr>
+</tbody>
+</table></div>
+<p>An LTE-M icon is evidence of a UI asset, not proof that every retail hardware variant has an enabled cellular modem. The same caution applies to all capability-looking symbols.</p>
+<h3 id="recovered-color-information">Recovered color information</h3>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/color-composites.png" alt="BPM Vision reconstructed color heart"></p>
+<p>The reconstruction combines all 60 masks with the corresponding palette colors. Separate direct drawing paths also establish colored warning, status and cuff/control layers:</p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/traced-symbol-colors.png" alt="BPM Vision directly traced symbol colors"></p>
+<p>Those colored samples are confirmed drawing uses, not a universal color assigned to each glyph. Some masks are deliberately drawn black to erase or cut out part of a composite. Colors can also be supplied dynamically, so the illustrated set is a lower bound on recovered color usage.</p>
+<h3 id="complete-fontglyph-listing">Complete font/glyph listing</h3>
+<p>The complete sheets include text and nontext masks. They preserve every nonempty glyph in descriptor order; empty code slots are omitted.</p>
+<ul>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-1.png">All glyphs, sheet 1</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-2.png">All glyphs, sheet 2</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-3.png">All glyphs, sheet 3</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-4.png">All glyphs, sheet 4</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-5.png">All glyphs, sheet 5</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-6.png">All glyphs, sheet 6</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-7.png">All glyphs, sheet 7</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-8.png">All glyphs, sheet 8</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-9.png">All glyphs, sheet 9</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-10.png">All glyphs, sheet 10</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-11.png">All glyphs, sheet 11</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-12.png">All glyphs, sheet 12</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-13.png">All glyphs, sheet 13</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-14.png">All glyphs, sheet 14</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-15.png">All glyphs, sheet 15</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-16.png">All glyphs, sheet 16</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-17.png">All glyphs, sheet 17</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-18.png">All glyphs, sheet 18</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-19.png">All glyphs, sheet 19</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-20.png">All glyphs, sheet 20</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-21.png">All glyphs, sheet 21</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-22.png">All glyphs, sheet 22</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-23.png">All glyphs, sheet 23</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-24.png">All glyphs, sheet 24</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/bpm-vision/all-glyphs-25.png">All glyphs, sheet 25</a></li>
+</ul>
+<p>Machine-readable companion inventories: <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/bpm-vision/tables.json">tables</a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/bpm-vision/glyphs.json">glyphs</a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/bpm-vision/color-composites.json">heart palette and composition</a>, and <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/bpm-vision/symbol-color-calls.json">direct symbol-color uses</a>.</p>
+<h2 id="16-diagnostics-and-unresolved-capabilities">16. Diagnostics and unresolved capabilities</h2>
+<p>The firmware contains factory-test/calibration handling, ECG diagnostics, a serial diagnostic shell, USB charger/status handling and the internal Sonix programming path. Local hardware testing now confirms <strong>readable output, an interactive <code>shell&gt;</code> prompt and complete command responses through the USB-C connector</strong>. The <strong>10 kΩ resistor between 3.3 V and SBU</strong>, initially added as a safety precaution, prevented reliable communication on the tested BPM Vision. Removing it and connecting verified 3.3 V directly to SBU restored shell operation. Earlier partial output and the “Withings (shell)” LCD state must not be interpreted as absence of the shell. See <a href="/docs/research/withings-ble-protocol-study-docs-usb-c-debug-interface">USB-C serial debug interface</a> for the resistor findings, schematic and measured BS2 contact mapping. This is TTL UART routing on USB contacts, not USB serial enumeration.</p>
+<h3 id="console-startup-and-runtime-limit-revision-221">Console startup and runtime limit, revision 221</h3>
+<p>Hardware startup observation on firmware <code>221</code> confirmed the November 5, 2025 build timestamp, daughterboard/Sonix coprocessor firmware <strong><code>1.0.1</code></strong> with valid factory calibration and matching configuration, manufacturing/PLS test-station timestamps, and an LPC log entry following a <code>GPIO</code> wakeup.</p>
+<p>No BeamO-style T-Rex asset group, hidden game menu or confirmed game entry path has been established in this firmware. No embedded audio bank or confirmed playback/codec path has been identified in this pass. These are bounded findings, not proof that all possible hidden features or sounds are absent. (Component 12 is now resolved as the STM32WB55 encrypted wireless-coprocessor image <code>1.19.1.2</code>.)</p>
+<p>Remaining questions include the Sonix image's internal instruction-set mapping and exact processor/measurement responsibility split; complete screen transitions and dynamic color assignments; and service-side retail/eligibility policy. No conclusion about a hardware region should be drawn from a shared firmware image alone.</p>
+<h2 id="17-evidence-summary">17. Evidence summary</h2>
+<p>Static analysis supports the behavior described in this report. Packet captures establish the messages exchanged, while device tests establish the observed effects. Conclusions apply to the revisions listed here.</p>

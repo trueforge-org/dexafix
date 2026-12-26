@@ -859,7 +859,9 @@ Hub (WUP01). No firmware URL, hash or OTA/signature detail was found for any of 
   usable download URLs, so every URL cited from it in section 10 above is incomplete by the source's own
   design, not by this page's choice. Its
   [issue #5](https://github.com/rworne/withings-ble-protocol-study/issues/5) (WBS16 BLE/TLS findings) was
-  only read as a page summary, not directly, and is marked **web, summarised** accordingly
+  only read as a page summary, not directly, and is marked **web, summarised** accordingly. A copy of
+  the study at a later commit, and a direct reading of issue #5, are in
+  [our documentation](../research/01-about-the-withings-ble-study.md)
 - [`TomAnthony/YourOwnWeigh` issue #36](https://github.com/TomAnthony/YourOwnWeigh/issues/36) (WBS16
   firmware-signing discussion, cross-referencing `rworne`'s research, **web, summarised**); its
   [issue #8](https://github.com/TomAnthony/YourOwnWeigh/issues/8) (WBS04 firmware offer/SHA-1, **web**,

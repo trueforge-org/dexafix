@@ -1,0 +1,310 @@
+<h1 id="withings-device-security-design">Withings Device Security Design</h1>
+<h2 id="scope">Scope</h2>
+<p>This overview explains the security boundaries identified in the device references, particularly Body Scan 2 (WBS15), BeamO (SCT02) and BPM Vision (WPM08). Findings apply to the examined firmware versions and code paths. Older scales can have materially different update and authentication behavior.</p>
+<p>The repository documents mechanisms and experiments on personally owned hardware. It does not distribute credential or certificate contents, private keys, usable firmware download URLs, firmware binaries, or instructions for manipulating Withings services to obtain them. Requests for those materials will not be fulfilled. Proprietary measurement equations are not published.</p>
+<h2 id="the-design-in-brief">The design in brief</h2>
+<p>Several independent layers protect different operations:</p>
+<ol>
+<li>A factory-provisioned device identity identifies an existing physical device.</li>
+<li>Account-associated credentials permit particular local communication and association flows.</li>
+<li>Fresh challenge/response exchanges demonstrate possession of private signing material.</li>
+<li>Server-supplied provisioning establishes applicable features, regional settings and user configuration.</li>
+<li>A separate firmware-approval authority authorizes an image for a particular device and update challenge.</li>
+</ol>
+<p>Access to one layer does not automatically grant authority over the others. In particular, a device private key is not the vendor's certificate-issuing key or firmware-approval signing key.</p>
+<h2 id="security-flow-at-a-glance">Security flow at a glance</h2>
+<p>These diagrams separate related security operations. They are not a claim that every model or every connection performs all of them in one fixed sequence. The TLS-over-BLE branch is specific to the examined BS2 path; the examined BeamO pairing path uses WPP without that additional TLS layer.</p>
+<pre><code class="language-mermaid">%%{init: {&quot;flowchart&quot;: {&quot;htmlLabels&quot;: false, &quot;padding&quot;: 24}, &quot;themeVariables&quot;: {&quot;fontFamily&quot;: &quot;Arial, sans-serif&quot;, &quot;fontSize&quot;: &quot;16px&quot;}}}%%
+flowchart TD
+    Factory[&quot;Factory-provisioned&lt;br/&gt;device identity&quot;] --&gt; DeviceCert[&quot;Device certificate&lt;br/&gt;and signing material&quot;]
+    DeviceCert --&gt; NativeTLS[&quot;Backend TLS&lt;br/&gt;client identity&quot;]
+    DeviceCert --&gt; Proof[&quot;Fresh WPP&lt;br/&gt;device proof&quot;]
+    NativeTLS --&gt; Service[&quot;Withings services&quot;]
+    Proof --&gt; Service
+    Account[&quot;Account BLE certificate&lt;br/&gt;and private key&quot;] --&gt; BLE[&quot;BS2 TLS over BLE&quot;]
+    BLE --&gt; WPP[&quot;Protected local&lt;br/&gt;WPP exchanges&quot;]
+    KL[&quot;Matching&lt;br/&gt;association KL&quot;] --&gt; Association[&quot;Association&lt;br/&gt;authentication&quot;]
+    WPP --&gt; Association
+    Association --&gt; Local[&quot;Authenticated&lt;br/&gt;measurement retrieval&quot;]
+    Service --&gt; Config[&quot;Device and user&lt;br/&gt;provisioning&quot;]
+    Config --&gt; Features[&quot;Region and&lt;br/&gt;feature settings&quot;]
+    Vendor[&quot;Vendor update&lt;br/&gt;signing authority&quot;] --&gt; Approval[&quot;Firmware approval&quot;]
+    Approval --&gt; Update[&quot;Verify approval&lt;br/&gt;before installation&quot;]
+</code></pre>
+<p><strong>Separate credentials, separate authority:</strong> installing a custom KL was demonstrated on BeamO and BS2. BS2 still required the Withings-issued BLE TLS certificate and private key. Neither a custom KL nor a device identity key supplies the separate vendor firmware-approval signing authority.</p>
+<h3 id="modern-firmware-update-approval">Modern firmware-update approval</h3>
+<pre><code class="language-mermaid">%%{init: {&quot;flowchart&quot;: {&quot;htmlLabels&quot;: false, &quot;padding&quot;: 24}, &quot;themeVariables&quot;: {&quot;fontFamily&quot;: &quot;Arial, sans-serif&quot;, &quot;fontSize&quot;: &quot;16px&quot;}}}%%
+flowchart TD
+    Image[&quot;Firmware image&quot;] --&gt; Hash[&quot;Compute SHA-512&quot;]
+    Identity[&quot;Stored device MAC&quot;] --&gt; Message[&quot;Image hash, MAC&lt;br/&gt;and update challenge&quot;]
+    Challenge[&quot;Fresh device&lt;br/&gt;update challenge&quot;] --&gt; Message
+    Hash --&gt; Message
+    Message --&gt; Signed[&quot;Vendor-signed approval&quot;]
+    Signed --&gt; Verify[&quot;Verify signature&lt;br/&gt;with approval key&quot;]
+    Verify --&gt; Result{&quot;Approval and&lt;br/&gt;image hash valid?&quot;}
+    Result --&gt;|Yes| Install[&quot;Continue normal&lt;br/&gt;update installation&quot;]
+    Result --&gt;|No| Reject[&quot;Reject approval&lt;br/&gt;or image&quot;]
+</code></pre>
+<p>This represents the verified modern approval construction, not an assertion about every older Withings model. Downloading a file, authenticating a device, approving an update and checking boot-time integrity are distinct operations.</p>
+<h2 id="1-factory-identity-an-existing-device-not-an-arbitrary-new-one">1. Factory identity: an existing device, not an arbitrary new one</h2>
+<p>The examined devices keep factory identity material in a logical ROM database. Here, ROM describes the database category. It does not establish that the underlying storage is physically immutable. The protocol distinguishes device identity, account association and firmware approval.</p>
+<p>The issuer signature binds the certificate subject to its public key. Altering either invalidates the signature.</p>
+<h3 id="lifetime-and-renewal">Lifetime and renewal</h3>
+<p>The observed certificates have expiry dates roughly a century after the family CA's issuance. This strongly suggests an identity intended to last for the device's useful life, rather than routine short-term renewal. It does not prove when an individual certificate was installed, whether the manufacturer retains individual private keys, or whether a supported replacement/revocation procedure exists. Those procedures are not established by this research.</p>
+<h3 id="device-held-information">Device-held information</h3>
+<p>The device uses locally held credentials for authentication. The protocol description covers the role of each exchange. Internal credential locations and lookup procedures are omitted.</p>
+<h2 id="2-account-access-is-separate-from-factory-identity">2. Account access is separate from factory identity</h2>
+<p>Account-specific certificate/key material issued during post-manufacturing provisioning has been used successfully for BS2 local TLS-over-BLE access. Association KL and advertiser values have their own roles and lifecycles.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Material</th>
+<th>Purpose in the identified paths</th>
+<th>What it does not establish</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Account-specific BLE TLS certificate/key</td>
+<td>Authenticated local transport</td>
+<td>A newly certified factory device identity</td>
+</tr>
+<tr>
+<td>Association KL</td>
+<td>Previously-associated challenge/response (<code>0x0128</code>); arbitrary replacement demonstrated on BeamO and BS2</td>
+<td>Replacement of BS2 TLS credentials or authority to sign firmware approvals</td>
+</tr>
+<tr>
+<td>Advertiser key</td>
+<td>Association/advertising-related identity handling</td>
+<td>Device firmware-signing authority</td>
+</tr>
+<tr>
+<td>Factory device secret</td>
+<td>Native application-level session authentication</td>
+<td>Interchangeability with an Ed25519 private key</td>
+</tr>
+<tr>
+<td>Device certificate and corresponding signing material</td>
+<td>Native TLS client identity and identified device-proof operations</td>
+<td>Possession of a vendor CA or firmware-approval private key</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are separate roles, even when a particular implementation reuses device signing material for more than one operation.</p>
+<h3 id="tls-over-ble-on-body-scan-2">TLS over BLE on Body Scan 2</h3>
+<p>The scale acts as the TLS client and the local app as the TLS server. The application data inside that transport is WPP. Valid existing account-specific TLS certificate/key material has established protected communication. Acceptance of independently generated replacement <strong>TLS certificate/key material</strong> has not been demonstrated; the complete TLS trust policy remains unresolved. This limitation concerns TLS credentials, not association KL replacement.</p>
+<h4 id="account-level-certificate-characteristics-and-normal-vs-pairing-authorization">Account-level certificate characteristics and normal-vs-pairing authorization</h4>
+<p>Controlled testing using two independent accounts and a physically owned <strong>Body Scan 2 (<code>WBS15</code>, firmware <code>1781</code>)</strong> clarifies the structure and device-side enforcement of manufacturer-issued account-level TLS certificates <em>(retrieval methods and key data are intentionally omitted)</em>:</p>
+<ul>
+<li><strong>Identity, issuer, and validity:</strong> Issued client certificates use <code>CN=account:&lt;account-id&gt;</code> as the subject, carry <code>TLS Web Server Authentication</code> and <code>TLS Web Client Authentication</code> EKUs, are signed with <strong>Ed25519</strong> by the model-specific CA (<code>CN=WBS15</code> for model <code>19</code> / Body Scan 2; <code>CN=WBS16</code> for model <code>20</code> / Body Fit), and carry ~99-year validity periods (August 2125 for <code>WBS15</code>; November 2125 for <code>WBS16</code>). Separate accounts received distinct private keys.</li>
+<li><strong>Normal-operation vs. pairing-mode authorization:</strong> During normal operation, the associated account (<strong>Account A</strong>) completed TLS 1.3 (<code>TLS_CHACHA20_POLY1305_SHA256</code>), WPP mutual authentication (<code>0x0128</code>), and <code>GET_ALL</code>. An unassociated account (<strong>Account B</strong>) holding a valid <code>CN=WBS15</code>-signed certificate was <strong>rejected with TLS alert <code>bad_certificate</code></strong>—even when supplying Account A's ID during initialization—demonstrating that normal operation does not accept arbitrary <code>CN=WBS15</code>-signed account certificates. In <strong>pairing mode</strong>, Account B completed TLS 1.3 and received <code>0x0101</code> (<code>TLVs=0101,012c</code>), without completing WPP mutual authentication or retrieving measurements; afterward, Account A remained authorized and Account B was again rejected with <code>bad_certificate</code>. The exact internal check enforcing the normal-mode rejection alongside CA-chain verification has not been fully traced.</li>
+<li><strong>Revocation status:</strong> Whether an independent revocation mechanism exists for these long-lived certificates is not established by these tests.</li>
+</ul>
+<h3 id="replaceable-association-kl-demonstrated-on-beamo-and-body-scan-2">Replaceable association KL: demonstrated on BeamO and Body Scan 2</h3>
+<p>Arbitrary association KL values were successfully installed and accepted on the tested BeamO and BS2. An independent local client using the matching chosen KL retrieved measurements. This establishes that local measurement access does not require retaining the original association KL.</p>
+<p>On <strong>BS2</strong>, the independent client still required the <strong>Withings-issued account-specific TLS certificate and matching private key</strong> to establish the TLS-over-BLE connection. The custom KL was then used for the separate WPP association-authentication exchange inside that protected transport. Choosing a KL did not bypass or replace TLS certificate authentication.</p>
+<p>The official Withings app does not automatically acquire an independently chosen key. Replacing the device's KL can break official-app BLE communication because its expected association credentials no longer match; that breakage was demonstrated on BeamO. A custom client must use the installed key. Acceptance by the device does not update the app or service's copy.</p>
+<p>These results establish replaceable local association credentials on both tested models. They do <strong>not</strong> establish arbitrary replacement of BS2 TLS certificates, issuance of a new factory identity, or firmware-approval authority.</p>
+<p>BeamO's examined pairing exchanges carry WPP without this additional TLS-over-BLE layer. Bluetooth link encryption/bonding and application-layer TLS are different mechanisms; absence of the latter does not by itself establish a completely unencrypted radio link.</p>
+<h2 id="3-fresh-device-proof">3. Fresh device proof</h2>
+<p>WPP command <code>0x09B2</code> requests a device proof. In the examined modern handlers, the device combines a host challenge with fresh device-generated randomness and signs the combination using Ed25519.</p>
+<pre><code class="language-text">Signed device-proof message:
+    host challenge || fresh device-generated randomness
+</code></pre>
+<p>The identified response carries challenge metadata, the signature, and an empty completion TLV. These fields demonstrate possession of signing material; they do not mint a new identity certificate.</p>
+<p>A recorded response is not a general replacement for a signer responding to a new challenge. However, the complete server-side replay policy, challenge lifetime and nonce-reuse enforcement have not been independently established. “Fresh challenge design” must not be presented as proof that every implementation is immune to replay.</p>
+<p>The device-proof challenge, the local TLS exchange, the KL-based association challenge, and the firmware-update challenge are different operations.</p>
+<h2 id="4-provisioning-controls-regional-and-user-features">4. Provisioning controls regional and user features</h2>
+<p>On the tested US BeamO, locally supplied EU provisioning enabled the corresponding features. Subsequent synchronization restored the server-directed US configuration. This establishes that a local feature change is not a permanent change to the authoritative regional assignment.</p>
+<p>The device certificate identifies the unit; the supplied decoded certificate fields do not contain an explicit US/EU feature list. How the service originally assigns a device's region is outside the established findings.</p>
+<p>Separate layers remain important:</p>
+<ul>
+<li>Device-level capability/configuration.</li>
+<li>Per-user feature settings and authorization.</li>
+<li>Selected screens and menus.</li>
+<li>Result handling, review state and display behavior.</li>
+</ul>
+<p>An enabled feature flag is not proof of complete functionality, medical authorization, or a newly assigned device region. A factory reset does not establish a change to the service's device identity or regional assignment.</p>
+<h2 id="5-firmware-approval-a-different-signing-authority">5. Firmware approval: a different signing authority</h2>
+<p>The cryptographically verified BS2 approval message is:</p>
+<pre><code class="language-text">SHA-512 of firmware [64 bytes]
+    || stored device MAC [6 bytes]
+    || current update challenge [32 bytes]
+</code></pre>
+<p>The 102-byte message is verified with Ed25519. A supplied approval signature verified against the identified key and message, and the downloaded image's computed SHA-512 matched the authenticated hash.</p>
+<p>Each element protects a different property:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Security purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Firmware SHA-512</td>
+<td>Binds approval to the exact image bytes</td>
+</tr>
+<tr>
+<td>Stored MAC identity</td>
+<td>Binds approval to the identified device</td>
+</tr>
+<tr>
+<td>Current challenge</td>
+<td>Binds approval to the update challenge context</td>
+</tr>
+<tr>
+<td>Vendor signature</td>
+<td>Prevents a party holding only public verification material from issuing new approvals</td>
+</tr>
+</tbody>
+</table></div>
+<p>BeamO and BPM Vision contain corresponding modern approval constructions in the examined firmware. The strongest offline cryptographic verification described here is the BS2 result; device-specific evidence and limits remain in their references.</p>
+<h3 id="why-the-same-image-can-have-different-approval-signatures">Why the same image can have different approval signatures</h3>
+<p>Identical firmware bytes have the same hash, but a fresh challenge changes the signed approval message. Consequently, different approvals for the same image are expected. Such an approval is not simply a permanent detached signature over the firmware file alone.</p>
+<p>An old approval must not be assumed valid for a new challenge or another device. Transfer resumption, challenge lifetime and approval state must be considered separately; their existence does not establish unrestricted replay.</p>
+<h3 id="why-a-device-key-does-not-unlock-custom-firmware">Why a device key does not unlock custom firmware</h3>
+<p>The private material in a scale can prove that scale's identity. It does not give the holder the vendor's separate update-approval signing authority.</p>
+<p>Changing image bytes changes the hash. Repairing CRCs does not create a valid vendor approval for the new hash. Likewise, having a legitimate image and a public verification key does not create the missing approval for a new device/challenge context.</p>
+<p>No general custom-firmware installation bypass has been demonstrated for the examined BS2 modern update path. This is a bounded finding, not proof that every possible physical attack, debug capability, bootloader path or future flaw is impossible.</p>
+<h2 id="6-older-update-designs-are-different">6. Older update designs are different</h2>
+<p>Some older scales, and specific Body Smart versions, have demonstrated modification paths through projects such as <a href="https://github.com/TomAnthony/YourOwnWeigh/">YourOwnWeigh</a>. Compatibility is model- and version-specific.</p>
+<p>Update transport, component CRC checks, image signatures and challenge-bound installation approval are separate questions. An older streaming transport does not automatically mean “unsigned,” and an Ed25519 device-proof handler does not establish that every image installation verifies an Ed25519 approval.</p>
+<p>Success with one model must not be promoted to a universal Withings firmware bypass. Consult the relevant device reference rather than grouping every device by the appearance of its update commands.</p>
+<h2 id="7-debug-access-and-secure-boot-are-separate-boundaries">7. Debug access and secure boot are separate boundaries</h2>
+<p>Interactive serial shells are confirmed on BS2, BeamO and BPM Vision. On the tested BPM Vision, removing a resistor that prevented reliable communication restored the prompt and complete command responses; see the <a href="/docs/research/withings-ble-protocol-study-docs-usb-c-debug-interface">USB-C serial guide</a>. Local interfaces can expose configuration, records and diagnostic state. Their availability means that remote protocol protections must not be mistaken for strong confidentiality against an owner with physical debug access.</p>
+<p>Nevertheless, shell access does not automatically provide the vendor's CA private key, firmware-approval key, or authority to alter backend policy.</p>
+<p>The inspected BS2 bootloader checks a CRC-protected component directory in each of two external firmware banks, validates the relevant component payload CRCs, and compares the internal bootloader/application against a valid external bank. The expected component CRCs are stored in the firmware-bank directory; they are not hard-coded expected image checksums in the bootloader. Package-header and aligned component checksums were independently reproduced for revisions 1781, 1811 and 1831.</p>
+<p>Complete two-read SPI acquisitions also preserved CRC-valid package pairs on the tested units: BeamO <strong>781/691</strong>, BS2 <strong>1831/1811</strong>, and BPM Vision <strong>221/121</strong>. Every listed package matched across reads. Extracted BeamO 781 and BPM Vision 221 additionally matched their corresponding downloaded packages byte-for-byte. This establishes unchanged native package storage on those units, not a cryptographic signature check, rollback authorization or a successful restoration. Mutable and other storage changed while the firmware packages remained stable; whole-flash agreement is a separate property.</p>
+<p><strong>No public-key signature verification was identified in this traced boot-validation path. CRC checks are not cryptographic signatures.</strong> The normal WPP update path and the boot-integrity path therefore establish different boundaries: vendor approval is required by the normal update mechanism examined here, while the inspected boot checks establish checksum consistency.</p>
+<pre><code class="language-mermaid">%%{init: {&quot;flowchart&quot;: {&quot;htmlLabels&quot;: false, &quot;padding&quot;: 24}, &quot;themeVariables&quot;: {&quot;fontFamily&quot;: &quot;Arial, sans-serif&quot;, &quot;fontSize&quot;: &quot;16px&quot;}}}%%
+flowchart TD
+    Boot[&quot;BS2 bootloader starts&quot;] --&gt; Banks[&quot;Check bank directories&lt;br/&gt;and component CRCs&quot;]
+    Banks --&gt; Valid{&quot;Any usable bank?&quot;}
+    Valid --&gt;|Yes| Match[&quot;Compare internal images&lt;br/&gt;with valid banks&quot;]
+    Match --&gt; Same{&quot;Internal images&lt;br/&gt;match a valid bank?&quot;}
+    Same --&gt;|Yes| Normal[&quot;Continue normal boot&quot;]
+    Same --&gt;|No| Select[&quot;Select valid bank&lt;br/&gt;using version rules&quot;]
+    Select --&gt; Restore[&quot;Restore application&lt;br/&gt;and check written bytes&quot;]
+    Valid --&gt;|No| Failure[&quot;Bank validation failed&lt;br/&gt;Recovery not guaranteed&quot;]
+</code></pre>
+<p>If one external bank fails validation, the selection logic can use the other valid bank. This is conditional redundancy, <strong>not a guarantee against bricking</strong>: the bootloader, a usable remaining image and the required storage operations must still function. The diagram does not establish that all failures automatically recover or that every reset takes the restore path.</p>
+<h3 id="alternate-offline-update-paths-and-direct-flash-manipulation-risk">Alternate offline update paths and direct flash-manipulation risk</h3>
+<p>Inspection of the examined firmware and serial debug shells found <strong>no DFU mode</strong> and <strong>no alternate unguarded WPP firmware-transfer command</strong> capable of bypassing the normal challenge-bound approval flow.</p>
+<p>In theory, the only identified offline alternative would be using raw flash controls exposed by the serial debug shell to modify stored firmware directly. At a high level—without addresses, offsets, commands, or implementation details—that would require:</p>
+<ol>
+<li>Modifying stored firmware so the update/integrity check accepts an image without a valid vendor signature, or replacing the stored firmware payload directly.</li>
+<li>Recomputing and updating the matching checksum/integrity metadata expected by the bootloader so the altered image passes boot-time consistency checks.</li>
+<li>Rebooting so the device executes or restores the modified image.</li>
+</ol>
+<p>This approach has <strong>not</strong> been demonstrated or validated, and it is <strong>strongly discouraged</strong> for several reasons:</p>
+<ul>
+<li><strong>High risk of bricking:</strong> Interrupting a write, losing power, or leaving the bootloader or its checksum metadata inconsistent can render the device permanently unbootable with no guaranteed recovery path.</li>
+<li><strong>No guarded-update safety:</strong> Direct flash edits bypass the atomic staging, validation, redundancy, and rollback handling of the normal update pipeline.</li>
+<li><strong>Risk of destroying irreplaceable device data:</strong> Accidental erases or mis-aligned writes can wipe factory-provisioned device identity, certificates, keys, or calibration data that cannot be recreated from a firmware package.</li>
+<li><strong>Broken integrity and safety guarantees:</strong> On health and measurement devices, bypassing vendor integrity checks undermines trust in measurement accuracy, coprocessor compatibility (e.g., radio/controller firmware pairing), and security boundaries.</li>
+<li><strong>Fragile across updates:</strong> Any subsequent vendor update can overwrite modifications, leave components mismatched, or fail unexpectedly.</li>
+</ul>
+<p>No step-by-step procedure, addresses, offsets, or commands for modifying flash contents are provided in this repository.</p>
+<p>The application update-approval mechanism must not be relabeled as proof of an immutable hardware root of trust or cryptographic verification of every image at every boot stage. Hardware debug protections, key isolation, complete secure-boot coverage and every alternate programming path remain incompletely characterized.</p>
+<h2 id="8-what-can-reasonably-be-concluded">8. What can reasonably be concluded</h2>
+<p>These boundaries are substantial, but they are not a comprehensive security certification. Local diagnostic access, long-lived credentials, server trust policy, revocation and boot-chain enforcement require separate assessment. The research establishes particular mechanisms and outcomes, not the absence of every possible weakness.</p>
+<h2 id="device-references">Device references</h2>
+<ul>
+<li><a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">BPM Vision: device proof and signed update approval</a></li>
+<li><a href="/docs/research/withings-ble-protocol-study-docs-body-smart">Body Smart: model-specific update and configuration behavior</a></li>
+<li><a href="/docs/research/withings-ble-protocol-study-docs-command-reference">WPP command reference</a></li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/tools/BodyScan-2-WPP-Emulator">Pairing-only emulator: scope and existing-device identity requirement</a></li>
+</ul>
+<h2 id="addendum-potential-hardening-and-its-effect-on-future-research">Addendum: potential hardening and its effect on future research</h2>
+<p><strong>Assessment date:</strong> December 12, 2026.</p>
+<p>This is an architectural assessment of possible future controls, not a claim that Withings plans to introduce them or that the examined devices already implement them. Authenticated diagnostic access and firmware confidentiality could substantially restrict the local inspection methods documented in this study. Their effectiveness would also depend on a protected boot chain and consistent recovery and rollback policy.</p>
+<h3 id="authenticated-diagnostic-access">Authenticated diagnostic access</h3>
+<p>A TLS-based session over a serial transport is one possible implementation. <strong>Encryption of that session alone would not restrict who may connect</strong>: the diagnostic client or operator must also be authenticated and authorized. TLS server authentication and client authentication are distinct; client authentication is optional in the base TLS 1.3 protocol. See <a href="https://www.rfc-editor.org/rfc/rfc8446.html#section-2">RFC 8446, protocol overview</a>. No TLS-over-serial implementation is established on the examined devices.</p>
+<p>The MCU's hardware-debug interface and the firmware's UART command shell are separate interfaces. Hardware debug authentication or readout protection does not automatically authenticate the serial shell; the firmware must enforce authorization there too.</p>
+<h3 id="firmware-confidentiality">Firmware confidentiality</h3>
+<p>Encrypting distributed firmware packages could make new releases less accessible for inspection. The protection would need to address more than the download: the examined BeamO and BPM Vision stored complete packages that matched their corresponding downloads byte-for-byte. Protecting distribution alone would not establish confidentiality of installed or staged copies.</p>
+<p>A broader design would protect decryption keys and control access to decrypted code, memory and stored packages, using the facilities available on the hardware. Firmware confidentiality, executable authenticity and memory protection are complementary properties. ST's <a href="https://wiki.st.com/stm32mcu/wiki/Security:STiRoT">STiRoT security overview</a> illustrates that separation; citing it does not establish that STiRoT is present on, or compatible with, the devices examined here.</p>
+<h3 id="protected-boot-recovery-and-rollback-policy">Protected boot, recovery and rollback policy</h3>
+<p>The restrictions would need consistent enforcement in the application, bootloader, recovery mechanisms and permitted older images. A protected root of trust authenticates executable firmware before running it; a rollback policy controls which older revisions remain acceptable. ST's <a href="https://wiki.st.com/stm32mcu/wiki/Security:Introduction_to_Secure_boot_and_Secure_firmware_update">secure-boot introduction</a> describes the authentication boundary, while <a href="https://www.st.com/en/embedded-software/x-cube-sbsfu.html">X-CUBE-SBSFU</a> includes anti-rollback among its secure-update capabilities.</p>
+<p>For BS2, the inspected boot-validation path establishes CRC consistency without establishing public-key signature verification at that stage. Its separate challenge-bound update approval must not be treated as proof of a complete protected boot chain. Whether the existing hardware and manufacturing configuration could enforce all of these proposed controls through a firmware update remains unresolved.</p>
+<h3 id="existing-hardware-and-firmware-update-feasibility">Existing hardware and firmware-update feasibility</h3>
+<p>The identified processors support substantial hardening without a board replacement. Capability does not establish that a protection is enabled, nor that an ordinary application update can safely migrate every deployed unit to a new security configuration.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Identified application MCU</th>
+<th>Relevant hardware</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#main-processor-and-hardware-security-capabilities">Body Scan 2</a></td>
+<td><strong>STM32WBA62PG</strong>, identified from the FCC mainboard photograph</td>
+<td>Cortex-M33 with TrustZone; AES/secure AES, hardware random-number generation and memory/security controls</td>
+</tr>
+<tr>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-beamo#main-processor-and-hardware-security-capabilities">BeamO</a></td>
+<td><strong>STM32WB55VGQ6</strong>, high-confidence marking interpretation</td>
+<td>Cortex-M4 application core and Cortex-M0+ wireless core; hardware cryptography, memory protections and FUS customer-key storage; UFBGA129 package</td>
+</tr>
+<tr>
+<td><a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision#main-mcu-and-bootloader">BPM Vision</a></td>
+<td><strong>STM32WB55VGY6</strong>, mainboard marking in the shared XNAWPM07 filing</td>
+<td>WB family corroborated by Vision firmware; same WB55VG variant and relevant security capabilities as BeamO; WLCSP100 package</td>
+</tr>
+</tbody>
+</table></div>
+<p>All three identified parts have 1 MiB internal flash and 256 KiB SRAM. These capacities are shared with firmware/system functions, not a measurement of unused space. The WB55 devices lack TrustZone on the application core. Their separate wireless core and protected key services must not be described as equivalent to a general TrustZone application environment. <a href="https://www.st.com/en/microcontrollers-microprocessors/stm32wba62pg.html">ST WBA62PG specifications</a>, <a href="https://www.st.com/en/microcontrollers-microprocessors/stm32wb55vg.html">ST WB55VG specifications</a>.</p>
+<p>Cellular hardware is separate from this application-MCU comparison. BPM Pro 2 adds a cellular daughtercard to the Vision platform, and <a href="/docs/research/withings-ble-protocol-study-docs-beamo#cellular-hardware-variant">BeamO has a cellular-equipped configuration</a>. BS2 has an <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#unpopulated-cellular-provision">unpopulated cellular provision</a>, with no announced cellular variant as of the assessment date. The security configuration and firmware of any cellular modem are outside this MCU assessment.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Proposed protection</th>
+<th>BS2</th>
+<th>BeamO and BPM Vision</th>
+<th>What an update would need</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authenticate the serial shell and sensitive diagnostic commands</td>
+<td>Feasible in application software</td>
+<td>Feasible in application software</td>
+<td>Enforce authorization before access; provision and protect the authorization material</td>
+</tr>
+<tr>
+<td>TLS over serial with client authorization</td>
+<td>Plausible; BLE TLS already exists</td>
+<td>Plausible; available code/RAM budget needs checking</td>
+<td>Serial framing, TLS integration, credentials and authorization policy; TLS is optional for implementing shell authentication</td>
+</tr>
+<tr>
+<td>Encrypt distributed and externally staged firmware</td>
+<td>Feasible in principle</td>
+<td>Feasible in principle</td>
+<td>A matching update/bootloader format and protected decryption keys</td>
+</tr>
+<tr>
+<td>Authenticate executable images at boot and restrict rollback</td>
+<td>Hardware provides suitable building blocks; retrofit unverified</td>
+<td>Hardware provides suitable building blocks; retrofit unverified</td>
+<td>Protected boot code and trust material, authenticated recovery, and a protected version policy</td>
+</tr>
+<tr>
+<td>Isolate sensitive application code and keys with TrustZone</td>
+<td>Supported by the MCU; current use unverified</td>
+<td>Requires a different application processor</td>
+<td>Secure/nonsecure firmware partitioning and protection configuration</td>
+</tr>
+</tbody>
+</table></div>
+<p>For <strong>BS2</strong>, TrustZone and secure AES offer building blocks for isolating security functions and key use. This does not establish their current configuration. On-the-fly decryption of executable external memory has not been established for this part and is not required for encrypted package installation. <a href="https://www.st.com/resource/en/datasheet/stm32wba62pg.pdf">ST WBA6 datasheet</a>.</p>
+<p>For <strong>BeamO and BPM Vision</strong>, lack of TrustZone does not prevent encrypted updates or protected boot. ST's <a href="https://www.st.com/en/embedded-software/x-cube-sbsfu.html">X-CUBE-SBSFU</a> supports STM32WB, and its <a href="https://www.st.com/resource/en/user_manual/dm00414687-getting-started-with-the-xcubesbsfu-stm32cube-expansion-package-stmicroelectronics.pdf">user manual</a> describes encrypted external staging without an on-the-fly decryption engine. WB55 <a href="https://wiki.st.com/stm32mcu/wiki/Connectivity:STM32WB_FUS">FUS customer-key services</a> can keep AES key registers inaccessible to the application core. Use of these services by Withings has not been demonstrated, and citing ST's implementation does not identify it as the implementation shipped in these devices.</p>
+<p><strong>Encrypted update packages do not imply encrypted execution.</strong> A device can decrypt a package into protected internal executable flash. Confidentiality then also depends on readout controls, runtime isolation and diagnostic permissions. Hardware AES alone provides none of those access policies.</p>
+<p>The unresolved part is deployment: a complete retrofit may require bootloader replacement, nonvolatile protection configuration and secure key provisioning in addition to an application update. Existing boot/recovery behavior, available space and current manufacturing settings determine whether that transition can be performed remotely. The available evidence supports hardware feasibility for the first four protections above, not a demonstrated migration procedure or a guarantee against every physical inspection method.</p>
+<h3 id="practical-assessment">Practical assessment</h3>
+<p>Strong diagnostic authentication combined with effective firmware confidentiality could substantially obstruct this study's current acquisition methods on future releases and updated units in the short and medium term. The identified MCUs do not inherently require replacement to implement these controls; a complete protected deployment remains unverified. There is no established timetable or guarantee that these measures would stop all protocol research. Their strength would depend on implementation, key protection, readout controls and boot/recovery enforcement across the relevant components.</p>
+<p>Previously retained firmware images and published protocol findings would remain available for offline study. Future hardening could restrict acquisition of new information; it cannot retract information already obtained. Package integrity, update authorization, firmware confidentiality and diagnostic access should therefore continue to be evaluated separately.</p>

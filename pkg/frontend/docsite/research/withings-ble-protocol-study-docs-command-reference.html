@@ -1,0 +1,1311 @@
+<h1 id="withings-ble--wpp--command--tlv-reference">Withings BLE / WPP — Command &amp; TLV Reference</h1>
+<p><strong>Terminology:</strong> Nerve Health Score (<strong>NHS</strong>) and Electro-Dermal Activity (<strong>EDA</strong>).</p>
+<blockquote>
+<p><strong>Project:</strong> <code>withings-ble-protocol-study</code><br>
+<strong>Status:</strong> Independent research notes; incomplete, model/firmware-dependent<br>
+<strong>Updated:</strong> 2026-12-11<br>
+<strong>Companion:</strong> <a href="/docs/research/withings-ble-protocol-study-docs-protocol">Protocol research report</a></p>
+</blockquote>
+<p>This reference is a <strong>developer lookup table</strong>, not an official protocol specification. It summarizes the provided BLE capture analysis, provisioning experiments, and BeamO Explorer source. Command meanings are <strong>context-specific</strong>: a command number and a TLV number occupy separate namespaces. No identifying data, device keys, passwords, or personal measurements are reproduced here.</p>
+<p><strong>Evidence labels:</strong> <strong>Captured</strong> = observed in analyzed BLE exchanges; <strong>Tested</strong> = reproduced by experimental software; <strong>Implemented</strong> = decoded/sent in supplied application source; <strong>External</strong> = documented by another independent project but not necessarily independently verified for each device; <strong>Unresolved</strong> = meaning or layout incomplete. These labels are not claims of interoperability across all Withings devices.</p>
+<h3 id="body-scan-2-authenticated-measurement-retrieval-verified-october-2026">Body Scan 2 authenticated measurement retrieval (verified October 2026)</h3>
+<p>On a Body Scan 2 (model 19), the application protocol was carried inside a locally established TLS 1.3 connection (<code>TLS_CHACHA20_POLY1305_SHA256</code>). The observed BLE characteristic was <code>00000005-0000-5749-5448-494e47530000</code>. An existing-association WPP challenge-response exchange (<code>0x0101</code> / <code>0x0128</code>) completed successfully before stored-measurement requests were accepted.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Complete WPP request (hex)</th>
+<th>Observed response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET_STATE</td>
+<td><code>01 01 0F 00 06 01 14 00 02 00 00</code></td>
+<td><code>0x010F</code> with <code>0x0114</code>, <code>0x0115</code></td>
+</tr>
+<tr>
+<td>GET_ALL</td>
+<td><code>01 01 0F 00 06 01 14 00 02 01 00</code></td>
+<td><code>0x010F</code> frames with <code>0x0116</code>, <code>0x0117</code>, other TLVs, ending in empty <code>0x0100</code> TLV</td>
+</tr>
+</tbody>
+</table></div>
+<p>The experiment used valid, pre-existing authentication
+material associated with the test device.</p>
+<p>The independent implementation performed authentication
+locally over BLE without calling remote authentication
+services.</p>
+<p>details are intentionally outside the scope of this
+publication.</p>
+<p>No explicit deletion, acknowledgment, or
+synchronization-completion command was sent.</p>
+<h2 id="1-transport-and-framing">1. Transport and framing</h2>
+<p>Observed Withings GATT identifiers in the study:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Element</th>
+<th>UUID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service</td>
+<td><code>00000000-0000-5749-5448-494E47530000</code></td>
+</tr>
+<tr>
+<td>WPP data characteristic</td>
+<td><code>00000004-0000-5749-5448-494E47530000</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A WPP message has a <strong>five-byte header</strong>, followed by TLVs:</p>
+<pre><code class="language-text">01 CC CC LL LL [TT TT NN NN VALUE...]...
+│  │     │       └─ repeated TLVs: type (BE16), length (BE16), value
+│  │     └───────── payload length (BE16), excludes 5-byte header
+│  └─────────────── command (BE16)
+└────────────────── version/prefix 0x01
+</code></pre>
+<p>Integers in WPP framing are big-endian. <strong>Do not equate an ATT notification with one complete WPP message.</strong> Accumulate bytes until <code>5 + payload_length</code> bytes are available; parse every TLV with bounds checks. Some large logical transfers span multiple complete WPP frames and terminate with a zero-length <code>0x0100</code> TLV.</p>
+<p>This termination behavior has been observed for measurement
+inventory and binary-signal transfers. It should not be
+assumed for every command or payload type. Preserve frame boundaries and ordering in forensic logs. The supplied Swift decoder implements buffering across notifications.</p>
+<p><strong>Exact constructed example (valid WPP encoding; not represented as a captured packet):</strong></p>
+<pre><code class="language-hex">01 01 0F 00 06  01 14 00 02 01 00
+|  cmd   len     TLV    len   value
+</code></pre>
+<p>This encodes inventory command <code>0x010F</code> with TLV <code>0x0114 = 01 00</code>.</p>
+<h3 id="direction-and-response-matching">Direction and response matching</h3>
+<ul>
+<li><strong>Host → device:</strong> command request; <strong>device → host:</strong> response or asynchronous device message.</li>
+<li>A command may be returned with bit <code>0x4000</code> set in observed processing. The BeamO downloader matches <code>(command &amp; ~0x4000) == 0x0147</code>; broader interpretation of the bit is <strong>not fully established</strong>.</li>
+<li>Distinguish <strong>command <code>0x0100</code></strong> (general error; external reference) from <strong>TLV <code>0x0100</code></strong> (empty terminator/status marker).</li>
+</ul>
+<h2 id="2-command-index">2. Command index</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Direction / role</th>
+<th>Description</th>
+<th>Evidence / caution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0100</code></td>
+<td>Device → host</td>
+<td>General WPP error response</td>
+<td>Live BeamO −3 response; other codes require context; see §8</td>
+</tr>
+<tr>
+<td><code>0x0101</code></td>
+<td>Host ↔ device</td>
+<td>Probe / identification</td>
+<td>Captured; identity payload varies</td>
+</tr>
+<tr>
+<td><code>0x0102</code></td>
+<td>Host ↔ device</td>
+<td>Wi-Fi network scan</td>
+<td>Captured; <strong>documentation only</strong></td>
+</tr>
+<tr>
+<td><code>0x0103</code></td>
+<td>Host ↔ device</td>
+<td>Wi-Fi credentials / result</td>
+<td>Captured; <strong>documentation only</strong></td>
+</tr>
+<tr>
+<td><code>0x0104</code></td>
+<td>Host ↔ device</td>
+<td>Additional Wi-Fi-related operation</td>
+<td>Captured, unresolved</td>
+</tr>
+<tr>
+<td><code>0x0105</code></td>
+<td>Host ↔ device</td>
+<td>Battery information</td>
+<td>Captured / external; field layout not asserted</td>
+</tr>
+<tr>
+<td><code>0x0108</code></td>
+<td>Host ↔ device</td>
+<td>Wi-Fi country configuration</td>
+<td>Captured; separate from medical-feature/classification region</td>
+</tr>
+<tr>
+<td><code>0x0109</code></td>
+<td>Host ↔ device</td>
+<td>Post-Wi-Fi operation</td>
+<td>Captured, unresolved</td>
+</tr>
+<tr>
+<td><code>0x010D</code></td>
+<td>Host → device</td>
+<td>Primary configuration JSON</td>
+<td>Captured / tested; see §4</td>
+</tr>
+<tr>
+<td><code>0x010F</code></td>
+<td>Host ↔ device</td>
+<td>Stored numeric measurement inventory</td>
+<td>Implemented; see §5</td>
+</tr>
+<tr>
+<td><code>0x0110</code></td>
+<td>Host ↔ device</td>
+<td>Disconnect</td>
+<td>Captured / firmware; not interchangeable with setup-OK 0x0113</td>
+</tr>
+<tr>
+<td><code>0x0111</code></td>
+<td>Host ↔ device</td>
+<td>Connection reason</td>
+<td>Defined reason values; BS2 1831 response verified; see below</td>
+</tr>
+<tr>
+<td><code>0x0112</code></td>
+<td>Host ↔ device</td>
+<td>User-unit/settings operation</td>
+<td>BeamO parser reads TLV 0x0119; other model stages remain context-dependent</td>
+</tr>
+<tr>
+<td><code>0x0113</code></td>
+<td>Host ↔ device</td>
+<td>Setup completion/acknowledgment</td>
+<td>Captured / external</td>
+</tr>
+<tr>
+<td><code>0x011A</code></td>
+<td>Host → device</td>
+<td>Language configuration</td>
+<td>Captured</td>
+</tr>
+<tr>
+<td><code>0x0128</code></td>
+<td>Host ↔ device</td>
+<td>Existing-association challenge/response</td>
+<td>Offline verified / implemented; see §3</td>
+</tr>
+<tr>
+<td><code>0x0134</code></td>
+<td>Host → device</td>
+<td>Association / owner key installation</td>
+<td>Tested; sensitive payload</td>
+</tr>
+<tr>
+<td><code>0x014D</code></td>
+<td>Host ↔ device</td>
+<td>Get BP classification region</td>
+<td>BPM Vision 221 firmware; see §4</td>
+</tr>
+<tr>
+<td><code>0x014E</code></td>
+<td>Host → device</td>
+<td>Set BP classification region</td>
+<td>BPM Vision 221 firmware; accepts 0/1</td>
+</tr>
+<tr>
+<td><code>0x0147</code></td>
+<td>Host ↔ device</td>
+<td>Fetch current pending binary signal</td>
+<td>Implemented; see §6</td>
+</tr>
+<tr>
+<td><code>0x0148</code></td>
+<td>Host ↔ device</td>
+<td>Acknowledge signal; advance pending queue</td>
+<td>Implemented; see §6</td>
+</tr>
+<tr>
+<td><code>0x0501</code></td>
+<td>Host ↔ device</td>
+<td>Set time</td>
+<td>External; not characterized here</td>
+</tr>
+<tr>
+<td><code>0x0502</code></td>
+<td>Host ↔ device</td>
+<td>Clock drift information</td>
+<td>External; not characterized here</td>
+</tr>
+<tr>
+<td><code>0x050C</code></td>
+<td>Host → device</td>
+<td>Configure ordered display screens</td>
+<td>Body Smart partially decoded; BS2 structured records decoded</td>
+</tr>
+<tr>
+<td><code>0x050D</code></td>
+<td>Host ↔ device</td>
+<td>Query screen capability/protocol</td>
+<td>Body Smart partially decoded; BS2 count/version decoded</td>
+</tr>
+<tr>
+<td><code>0x09B2</code></td>
+<td>Host ↔ device</td>
+<td>Device challenge/proof</td>
+<td>Ed25519 construction established on BS2, BeamO and BPM Vision; see §3</td>
+</tr>
+<tr>
+<td><code>0x09C1</code></td>
+<td>Host ↔ device</td>
+<td>Secure-update negotiation</td>
+<td>Mode and length-prefixed fresh challenge; see §3</td>
+</tr>
+<tr>
+<td><code>0x09C3</code></td>
+<td>Host → device</td>
+<td>Secondary target-specific settings</td>
+<td>Captured / tested; see §4</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="additional-indexed-operations">Additional indexed operations</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Direction / role</th>
+<th>Description</th>
+<th>Evidence / caution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0131</code></td>
+<td>Host ↔ device</td>
+<td>Feature/mask query (reply TLV <code>0x0133</code> <code>p_mask</code> <code>u32</code>)</td>
+<td>Returns <code>−3</code> on BPM Connect 1501 and Sleep 6251; device-dependent</td>
+</tr>
+<tr>
+<td><code>0x0144</code></td>
+<td>Host ↔ device</td>
+<td>Get locale information</td>
+<td>Registered BeamO handler; not waveform-chunk TLV 0x0144</td>
+</tr>
+<tr>
+<td><code>0x014A</code></td>
+<td>Host ↔ device</td>
+<td>WPM parameter get (<code>measureInterval</code>)</td>
+<td>Valid triple-measurement intervals: <code>30</code>, <code>60</code>, <code>90</code>, <code>120</code></td>
+</tr>
+<tr>
+<td><code>0x0151</code></td>
+<td>Host → device</td>
+<td>Reboot</td>
+<td>Registered BeamO / BS2 update path; state-changing</td>
+</tr>
+<tr>
+<td><code>0x0155</code></td>
+<td>Host ↔ device</td>
+<td>MTU exchange</td>
+<td>Registered BeamO handler; payload not expanded here</td>
+</tr>
+<tr>
+<td><code>0x0156</code></td>
+<td>Host → device</td>
+<td>WUP device setting</td>
+<td>Registered BeamO name; complete semantics unresolved</td>
+</tr>
+<tr>
+<td><code>0x0808</code></td>
+<td>Host ↔ Sleep</td>
+<td>Timestamp-selected interval retrieval</td>
+<td>Sleep firmware: timestamp/count request and interval reply</td>
+</tr>
+<tr>
+<td><code>0x080A</code></td>
+<td>Sleep → host in inspected path</td>
+<td>General-setting response</td>
+<td>Reply ID used by Sleep 0x080B handler; not universal request echo</td>
+</tr>
+<tr>
+<td><code>0x0967</code></td>
+<td>Host ↔ device</td>
+<td>Firmware availability / transfer-position negotiation</td>
+<td>Firmware-established modern update path</td>
+</tr>
+<tr>
+<td><code>0x0968</code></td>
+<td>Host ↔ device</td>
+<td>Firmware chunk transfer/progress</td>
+<td>Firmware-established modern update path</td>
+</tr>
+<tr>
+<td><code>0x0987</code></td>
+<td>Host → Body Smart</td>
+<td>Legacy per-target feature-list transfer</td>
+<td>Body Smart 1311: 0x0145 target, 0x099C entries, 0x0100 finish</td>
+</tr>
+<tr>
+<td><code>0x098B</code></td>
+<td>Host → device</td>
+<td>Bootstrap redirect</td>
+<td>Registered BeamO handler; sensitive configuration operation</td>
+</tr>
+<tr>
+<td><code>0x098C</code></td>
+<td>Host → device</td>
+<td>Bootstrap reboot</td>
+<td>Registered BeamO handler; state-changing</td>
+</tr>
+<tr>
+<td><code>0x0997</code></td>
+<td>Host ↔ device</td>
+<td>Gateway MAC retrieval</td>
+<td>Registered BeamO handler; not necessarily device MAC</td>
+</tr>
+<tr>
+<td><code>0x09BF</code></td>
+<td>Host → BS2 before TLS</td>
+<td>TLS/account-context selection</td>
+<td>Mode 0x0961 and context 0x0207; precedes encrypted WPP</td>
+</tr>
+<tr>
+<td><code>0x09C2</code></td>
+<td>Host → device</td>
+<td>Secure-update approval submission</td>
+<td>BS2 0x09D4 approval structure; separate from proof request TLV 0x09C2</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Do not infer direction or precise payload structure from the name alone.</strong> For commands not expanded below, consult the full report and original captures.</p>
+<h3 id="0x0111--connection-reason"><code>0x0111</code> — connection reason</h3>
+<p>An empty request asks why the device is communicating. The verified BS2 1831 response uses command <code>0x0111</code> with TLV <strong><code>0x0118</code></strong>, containing a <strong>big-endian unsigned 16-bit reason</strong>. Command and TLV identifiers occupy separate namespaces.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Value</th>
+<th>Defined name</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td><code>Unknown</code></td>
+<td>Unknown reason</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td><code>UserReq</code></td>
+<td>User request</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td><code>DeviceReq</code></td>
+<td>Device request</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td><code>FirmUpdate</code></td>
+<td>Firmware update</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td><code>ReadyToUpdate</code></td>
+<td>Ready to update</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td><code>RescueFw</code></td>
+<td>Rescue firmware</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td><code>Training</code></td>
+<td>Training</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td><code>Event</code></td>
+<td>Event</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td><code>BatLvlInfo</code></td>
+<td>Battery-level information</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td><code>WupSyncReq</code></td>
+<td>WUP synchronization request; the acronym's expansion remains unresolved</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td><code>FeatureTagsSync</code></td>
+<td>Feature-tag synchronization</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are shared protocol constants, not evidence that every model emits every value. The values were checked against their constant definitions and returned numeric values; the BS2-specific conditions below are established separately from firmware 1831.</p>
+<p><strong>Reason 2 is broader than a measurement-availability flag.</strong> In the examined reason handler, when synchronization is requested, it selects the <code>connectDeviceReq</code> state, subject to current communication state. Without a synchronization request, the handler instead takes its <code>connectWithoutSync</code> path. A firmware-status-dependent branch can reinterpret reason 2 as reason 3 when firmware is rebooting, with a capability-dependent exception. No pending-measurement count check was identified in these decision paths. Pending measurements remain a possible motivation, not an established exclusive meaning.</p>
+<p><strong>BS2 firmware 1831:</strong> the three identified direct calls to the BLE advertising setter pass reason <strong>1</strong>. Its connection-reason response handler can override the stored value with <strong>9</strong> when persistent record <strong>307 (<code>0x0133</code>, WUP device setting) equals 1</strong> and a separate operating-state flag is clear. The advertisement builder sets flag <code>0x02</code> for stored reasons <strong>2, 3 or 10</strong>; recognizing those values does not establish a BS2 path that generates each of them.</p>
+<p>A reason-1 exchange is:</p>
+<pre><code class="language-hex"># Request: command 0x0111, empty payload
+01 01 11 00 00
+
+# Response: TLV 0x0118, two-byte reason 1
+01 01 11 00 06 01 18 00 02 00 01
+</code></pre>
+<p>The BS2 emulator defaults to <strong>1 (User request)</strong> because that matches the examined advertising paths and its working setup flow. It is not a dedicated pairing flag, an authentication mode, or the Wi-Fi/BLE-only selector. Network selection occurs later in the app; selecting <strong>None</strong> skips the Wi-Fi join.</p>
+<h2 id="3-identification-and-authentication">3. Identification and authentication</h2>
+<h3 id="0x0101--probe--identity"><code>0x0101</code> — probe / identity</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th>Role</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0101</code></td>
+<td>Length-prefixed identity data (reported name, MAC, firmware and related fields)</td>
+<td>Captured; detailed offsets require per-device validation</td>
+</tr>
+<tr>
+<td><code>0x012C</code></td>
+<td>Additional identification field observed in some responses</td>
+<td>Captured; unresolved</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not fabricate firmware subversions or device IDs from an app screen if they are absent from the captured BLE message.</p>
+<h3 id="0x0128--already-associated-mutual-authentication"><code>0x0128</code> — already-associated mutual authentication</h3>
+<p>Observed TLVs include <code>0x0122</code> (device challenge), <code>0x0123</code> (authentication response), and <code>0x012A</code> (application probe/challenge). The previously verified host digest construction is:</p>
+<pre><code class="language-python">import hashlib
+host_proof = hashlib.sha1(device_challenge + mac_ascii + kl_ascii).digest()
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Encoding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>device_challenge</code></td>
+<td>16 raw bytes from current device exchange</td>
+</tr>
+<tr>
+<td><code>mac_ascii</code></td>
+<td>Lowercase MAC address as ASCII, preserving separators</td>
+</tr>
+<tr>
+<td><code>kl_ascii</code></td>
+<td>Existing association key, ASCII bytes; <strong>never publish</strong></td>
+</tr>
+<tr>
+<td><code>host_proof</code></td>
+<td>20-byte SHA-1 digest</td>
+</tr>
+</tbody>
+</table></div>
+<p>Prior analysis reported three exact digest matches in BeamO traces. The supplied Swift code additionally verifies the reciprocal device proof. This mechanism requires an <strong>authorized, existing association key</strong>; it does not defeat or bypass encryption.</p>
+<h4 id="body-scan-2--tls-authentication-and-measurement-retrieval">Body Scan 2 — TLS authentication and measurement retrieval</h4>
+<p>Body Scan 2 (model 19) uses TLS 1.3 over BLE for authenticated WPP communication.</p>
+<p>Observed properties:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLS version</td>
+<td>TLS 1.3</td>
+</tr>
+<tr>
+<td>TLS client</td>
+<td>Body Scan 2</td>
+</tr>
+<tr>
+<td>TLS server</td>
+<td>Local BLE application</td>
+</tr>
+<tr>
+<td>Cipher suite</td>
+<td><code>TLS_CHACHA20_POLY1305_SHA256</code></td>
+</tr>
+<tr>
+<td>Certificate algorithm</td>
+<td>Ed25519</td>
+</tr>
+<tr>
+<td>Application protocol</td>
+<td>WPP over TLS</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Previously provisioned devices</strong></p>
+<p>A previously provisioned Body Scan 2 can be accessed using valid, existing authentication material associated with that device, including:</p>
+<ul>
+<li>An account-specific TLS certificate and corresponding private key.</li>
+<li>The existing association key (KL).</li>
+<li>The existing advertiser key.</li>
+</ul>
+<p>Using these credentials, an independent BLE implementation has successfully:</p>
+<ol>
+<li>Established a TLS 1.3 connection.</li>
+<li>Completed authentication.</li>
+<li>Communicated with the device using WPP.</li>
+<li>Retrieved stored measurement data.</li>
+</ol>
+<p>The authenticated TLS connection has also been established successfully after a complete factory reset, before the device was re-associated with its previous account.</p>
+<p><strong>Authentication versus provisioning</strong></p>
+<p>These experiments establish that existing authentication material can be reused for independent communication with a previously provisioned device.</p>
+<p>The following remain unverified:</p>
+<ul>
+<li>Arbitrary replacement of BS2 TLS certificate/key material.</li>
+<li>Installation of a new accepted TLS certificate without manufacturer involvement.</li>
+<li>Independent replacement of advertiser keys in this particular BS2 access experiment; do not infer this solely from the custom-KL result.</li>
+<li>Complete factory-reset provisioning using entirely independently generated credentials, including TLS credentials and factory identity.</li>
+</ul>
+<p>Local association-key replacement, TLS access, factory identity and complete provisioning are separate findings. See the <a href="/docs/research/withings-ble-protocol-study-docs-security-design#replaceable-association-kl-demonstrated-on-beamo-and-body-scan-2">security overview</a> for their boundaries.</p>
+<p>See <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">Body Scan 2 TLS Authentication</a> for additional details.</p>
+<h4 id="bpm-connect-0x0128-authentication-observations">BPM Connect: <code>0x0128</code> authentication observations</h4>
+<p>During repeated BPM Connect pairing attempts, the device initiated an existing-association authentication exchange using WPP command <code>0x0128</code>.</p>
+<p>The captured sequence was:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Direction</th>
+<th>Command</th>
+<th>Observed contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Device → host</td>
+<td><code>0x0128</code></td>
+<td>TLV <code>0x0122</code> (35 bytes)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Host → device</td>
+<td><code>0x0128</code></td>
+<td>TLVs <code>0x012A</code> (6 bytes), <code>0x0123</code> (21 bytes), and <code>0x0122</code> (35 bytes)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Device → host</td>
+<td><code>0x0100</code></td>
+<td>Error TLV <code>0x0110</code>, reporting <code>0x0128</code> error <code>−6</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Host → device</td>
+<td><code>0x0110</code></td>
+<td>Subsequent command</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Device → host</td>
+<td><code>0x0100</code></td>
+<td>Error TLV <code>0x0110</code>, reporting <code>0x0110</code> error <code>−5</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Captured authentication error:</p>
+<pre><code class="language-text">01 01 00 00 0A 01 10 00 06 01 28 FF FF FF FA
+</code></pre>
+<p>The <code>0x0128</code> response reports signed error code <code>−6</code>.</p>
+<p>The subsequent <code>0x0110</code> response reports signed error code <code>−5</code>.</p>
+<p>Both errors were returned promptly. The official application remained on its configuration screen until a later application-level timeout.</p>
+<p><strong>Interpretation:</strong> The precise cause of error <code>−6</code> remains unresolved. The captures do not establish that the association key was incorrect or that a BLE transport timeout caused the authentication failure.</p>
+<p>A later connection in the longer BPM Connect capture successfully completed provisioning without a visible repeat of this <code>0x0128</code> exchange on that connection.</p>
+<h3 id="0x09b2--0x09c1--device-proof-and-secure-update-negotiation"><code>0x09B2</code> / <code>0x09C1</code> — device proof and secure-update negotiation</h3>
+<p>For the 32-byte host-challenge form:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th>Value layout</th>
+<th style="text-align:right">Value length</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x09C2</code>, request</td>
+<td><code>20</code> followed by 32 host-challenge bytes</td>
+<td style="text-align:right">33</td>
+</tr>
+<tr>
+<td><code>0x09C3</code>, response</td>
+<td>Host length + host bytes + device length + 32 device bytes + four-byte metadata</td>
+<td style="text-align:right">70</td>
+</tr>
+<tr>
+<td><code>0x09C4</code>, response</td>
+<td><code>40</code> followed by 64 signature bytes</td>
+<td style="text-align:right">65</td>
+</tr>
+<tr>
+<td><code>0x0100</code>, response</td>
+<td>Empty completion marker</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The completion marker is a TLV inside <code>0x09B2</code>, not command <code>0x0100</code>. Likewise, response TLV <code>0x09C3</code> is not feature-configuration command <code>0x09C3</code>.</p>
+<p><code>0x09C1</code> is a <strong>secure firmware-update negotiation</strong>, separate from device proof. Its identified response carries TLV <code>0x0961</code> with observed byte <code>01</code>, and TLV <code>0x09D3</code> containing a length byte <code>20</code> plus a 32-byte fresh update challenge (<strong>33 value bytes</strong>). The full semantics of every mode/status value are not established.</p>
+<h3 id="firmware-approval-distinct-from-device-proof">Firmware approval: distinct from device proof</h3>
+<p>The identified newer update verifiers on Body Scan 2, BeamO and BPM Vision verify a 64-byte Ed25519 signature over:</p>
+<pre><code class="language-text">firmware_sha512_binary_64 || device_mac_binary_6 || fresh_update_challenge_32
+</code></pre>
+<p>The documented BPM Vision Wi-Fi setup includes three <code>0x09B2</code> stages; the independent BLE-only path used two. These are not <code>0x0128</code> existing-association exchanges. The reason for every repeat is not established.</p>
+<hr>
+<h4 id="body-smart-0x09c1-behavior">Body Smart: <code>0x09C1</code> behavior</h4>
+<p>During initial provisioning, Body Smart responds to the empty <code>0x09C1</code> request with a WPP error rather than the <code>0x0961</code> and <code>0x09D3</code> TLVs observed on BeamO and BPM Vision.</p>
+<p>Request:</p>
+<pre><code class="language-text">01 09 C1 00 00
+</code></pre>
+<p>Response:</p>
+<pre><code class="language-text">01 01 00 00 0A 01 10 00 06 09 C1 FF FF FF FD
+</code></pre>
+<p>The response contains error TLV <code>0x0110</code>, identifying command <code>0x09C1</code> and reporting signed error code <code>−3</code>.</p>
+<p>The provisioning sequence continues after this response.</p>
+<p><strong>Observed compatibility difference:</strong> BeamO and BPM Vision successfully respond to <code>0x09C1</code>, while the captured Body Smart firmware returns <code>−3</code>. This does not establish whether the difference is caused by firmware version, device capabilities, or provisioning state.</p>
+<h2 id="4-provisioning-and-feature-configuration">4. Provisioning and feature configuration</h2>
+<h3 id="0x0134--association-keys"><code>0x0134</code> — association keys</h3>
+<p>Installs account-association information and authentication
+credentials, including the KL and advertiser key.</p>
+<p>The command has been observed during provisioning on
+multiple device families.</p>
+<p>The source of the installed credentials is not established
+by this BLE exchange. Their generation and distribution
+are outside the scope of this reference.</p>
+<p>The observed request contains two TLVs:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th style="text-align:right">Length</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0135</code></td>
+<td style="text-align:right">37 bytes</td>
+<td>Account ID followed by length-prefixed KL</td>
+</tr>
+<tr>
+<td><code>0x0136</code></td>
+<td style="text-align:right">33 bytes</td>
+<td>Length-prefixed advertiser key</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="tlv-0x0135--account-identifier-and-kl">TLV <code>0x0135</code> — account identifier and KL</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th style="text-align:right">Size</th>
+<th>Format</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td style="text-align:right">4</td>
+<td>Big-endian <code>uint32</code></td>
+<td>Withings account ID</td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align:right">1</td>
+<td><code>uint8</code></td>
+<td>KL length</td>
+</tr>
+<tr>
+<td>5</td>
+<td style="text-align:right">Variable</td>
+<td>ASCII</td>
+<td>KL</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the analyzed captures, the KL is 32 ASCII bytes, preceded by the length byte <code>0x20</code>.</p>
+<p><strong>The account ID is distinct from the user ID and device ID.</strong> These identifiers must not be used interchangeably.</p>
+<h4 id="tlv-0x0136--advertiser-key">TLV <code>0x0136</code> — advertiser key</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th style="text-align:right">Size</th>
+<th>Format</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td style="text-align:right">1</td>
+<td><code>uint8</code></td>
+<td>Advertiser-key length</td>
+</tr>
+<tr>
+<td>1</td>
+<td style="text-align:right">Variable</td>
+<td>ASCII</td>
+<td>Advertiser key</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the analyzed captures, the advertiser key is 32 ASCII bytes, preceded by the length byte <code>0x20</code>.</p>
+<h4 id="security-considerations">Security considerations</h4>
+<p>The KL and advertiser key are sensitive association credentials. Never include actual credentials or unredacted ownership packets in public documentation, test fixtures, or examples.</p>
+<h3 id="0x010d--sessionconfiguration-transfer"><code>0x010D</code> — session/configuration transfer</h3>
+<p>Command <code>0x010D</code> is associated with transferring session
+and configuration information.</p>
+<p>JSON structures have been identified in some configurations,
+but the command's payload encoding should not be assumed
+to be identical across device families.</p>
+<p>The following is an illustrative configuration structure,
+not a universal <code>0x010D</code> payload definition:</p>
+<pre><code class="language-json">{
+  &quot;body&quot;: {
+    &quot;ind&quot;: {&quot;ft&quot;: [&quot;&lt;feature IDs from actual capture&gt;&quot;], &quot;mcr&quot;: &quot;&lt;captured value&gt;&quot;},
+    &quot;sp&quot;: {&quot;users&quot;: [{&quot;id&quot;: &quot;&lt;user ID&gt;&quot;, &quot;ft&quot;: [&quot;&lt;per-user feature IDs&gt;&quot;]}]}
+  }
+}
+</code></pre>
+<p><strong>Cross-device limitation:</strong> Body Smart and Body Scan 2
+both exhibit session-configuration stages during provisioning.
+This does not establish that their payloads have identical
+serialization, field layouts, or transport requirements.</p>
+<p>Body Scan 2 exchanges occur within its TLS-protected
+communication channel.</p>
+<p><strong>The JSON above is a schematic field map, not a captured packet or a valid provisioning payload.</strong> Preserve all unknown keys and original types in an actual extractor. Keep account IDs, user IDs, and target IDs consistently remapped while preserving their respective identity relationships. Do not assume account IDs and user IDs are interchangeable. Target <code>0</code> remains <code>0</code>; on the inspected BeamO firmware it is the Guest/no-selected-user slot, not an inherited global default.</p>
+<h3 id="0x09c3--secondary-settings"><code>0x09C3</code> — secondary settings</h3>
+<p>Target selection can span WPP frames. Preserve the current target across frames and apply the transfer on the empty <code>0x0100</code> marker. Command context matters: TLV <code>0x0145</code> is a target here, but a signal ID in <code>0x0148</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th style="text-align:right">Length</th>
+<th>Interpretation</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0145</code></td>
+<td style="text-align:right">4</td>
+<td>Target ID, BE <code>uint32</code>; <code>0</code> Guest on BeamO firmware 781; nonzero per-user; other models require verification</td>
+<td>Captured / tested</td>
+</tr>
+<tr>
+<td><code>0x09D5</code></td>
+<td style="text-align:right">12</td>
+<td><code>start_time:BE32</code>, <code>end_time:BE32</code>, <code>feature_id:BE16</code>, <code>status:BE16</code> (<code>0</code> = unset timestamps; bit <code>0</code> / mask <code>0x0001</code> = active)</td>
+<td>Captured / protocol-defined</td>
+</tr>
+<tr>
+<td><code>0x0100</code></td>
+<td style="text-align:right">0</td>
+<td>Marker/status</td>
+<td>Captured</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Constructed encoding example (not from a capture):</strong> set feature 27 (<code>0x001B</code>) to 1 for target 0 (Guest in the inspected BeamO path):</p>
+<pre><code class="language-hex">01 09 C3 00 18
+   01 45 00 04 00 00 00 00
+   09 D5 00 0C 00 00 00 00 00 00 00 00 00 1B 00 01
+</code></pre>
+<p><code>0x0018</code> is the 24-byte TLV payload length (8 + 16). This example illustrates the observed field encoding; it does <strong>not</strong> claim that one command alone enables a device feature. Primary <code>ind.ft</code>, any per-user JSON feature lists, and secondary target-specific values are distinct layers. The analyzed BeamO session JSON has no named-user <code>ft</code> fields; effective profile tags arrive later over WPP.</p>
+<h3 id="beamo-feature-ids-and-firmware-behavior">BeamO feature IDs and firmware behavior</h3>
+<p>The following feature labels and device behaviors are distinguished: a label alone does not establish retention, activation or eligibility.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Feature label</th>
+<th>BeamO qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 / 15</td>
+<td>SpO2 Non-Medical / SpO2 Medical</td>
+<td>Tag 3 takes precedence when present; otherwise tag 15 is checked</td>
+</tr>
+<tr>
+<td>4 / 27</td>
+<td>ECG SW1 / ECG SW2</td>
+<td>Legacy/newer ECG algorithm paths; activation precedence differs by consumer</td>
+</tr>
+<tr>
+<td>12</td>
+<td>ECG Requires Review</td>
+<td>Owner-observed: records ECG while hiding waveform and results; not the ECG authorization switch</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Eyes-Closed Mode</td>
+<td>Scale-display feature hiding numerical body measurements on scale screens; accepted by BeamO firmware 781 with no BeamO consumer</td>
+</tr>
+<tr>
+<td>57</td>
+<td>How to Use</td>
+<td>Tutorial/help feature</td>
+</tr>
+<tr>
+<td>80</td>
+<td>ECG No Library</td>
+<td>Basic ECG activation/fallback mode</td>
+</tr>
+<tr>
+<td>81</td>
+<td>Body Temperature</td>
+<td>Temperature activation</td>
+</tr>
+<tr>
+<td>82</td>
+<td>Heart Respiratory Sounds</td>
+<td>Stethoscope recording activation</td>
+</tr>
+<tr>
+<td>83 / 84 / 85</td>
+<td>Share Healthcare Professional / Share Family / Share Device</td>
+<td>App-level sharing features</td>
+</tr>
+<tr>
+<td>133 / 134</td>
+<td>StethoMe medical / eMurmur medical</td>
+<td>Medical stethoscope-analysis labels; exact execution/activation paths unresolved</td>
+</tr>
+</tbody>
+</table></div>
+<p>Firmware 781's inspected per-profile filter accepts only <strong>3, 12, 15, 27, 49, 80, 81 and 82</strong>. An acknowledgment does not prove that unsupported IDs were retained. A selected user's missing tag does not inherit Guest's value; missing and explicitly off are distinct states. The device-level <code>body.ind.ft</code> list is not a proven firmware default/override mechanism.</p>
+<p>See <a href="/docs/research/withings-ble-protocol-study-docs-beamo">BeamO consolidated reference</a> for capture comparisons, profile-specific settings, precedence rules and evidence limitations.</p>
+<h3 id="bpm-vision-feature-profile-qualification">BPM Vision feature-profile qualification</h3>
+<p>Firmware 221 accepts profile tags <strong>12, 27, 95, 96 and 97</strong>. ECG selection can still check legacy tag 4 before fallback 80; a consumer checking a tag does not prove the profile writer accepts it. The documented target-0 transfer contained a target and completion marker, with <strong>no <code>0x09D5</code> feature entries</strong>. Do not infer that the session indicator list <code>57, 83, 84, 85, 106, 107</code> was sent as device-profile tags. See <a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">BPM Vision provisioning</a>.</p>
+<h3 id="bpm-vision-classification-region-commands">BPM Vision: classification-region commands</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Direction</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x014D</code></td>
+<td>Host ↔ device</td>
+<td>Get stored BP classification region</td>
+</tr>
+<tr>
+<td><code>0x014E</code></td>
+<td>Host → device</td>
+<td>Set BP classification region; accepts 0 (EU) or 1 (US)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="0x050c--0x050d--display-screen-configuration"><code>0x050C</code> / <code>0x050D</code> — display-screen configuration</h3>
+<p>Body Smart supports a separate display-configuration exchange
+following the main session configuration.</p>
+<p>Observed operations:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Operation</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x050D</code></td>
+<td>Query screen configuration</td>
+<td>Captured</td>
+</tr>
+<tr>
+<td><code>0x050C</code></td>
+<td>Set screen configuration</td>
+<td>Captured</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>0x050C</code> configuration contains repeated TLV <code>0x0516</code>
+records.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Observed format</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TLV type</td>
+<td><code>0x0516</code></td>
+<td>Confirmed</td>
+</tr>
+<tr>
+<td>TLV value length</td>
+<td>18 bytes</td>
+<td>Confirmed for observed records</td>
+</tr>
+<tr>
+<td>Value bytes 0–3</td>
+<td>Big-endian screen identifier</td>
+<td>Partially decoded</td>
+</tr>
+<tr>
+<td>Value bytes 4–17</td>
+<td>Additional screen configuration</td>
+<td>Unresolved</td>
+</tr>
+</tbody>
+</table></div>
+<p>The observed screen identifiers, in transmission order, were:</p>
+<p><code>66, 68, 116, 54, 40, 302</code></p>
+<p>These identifiers have not been reliably mapped to individual
+user-visible screens.</p>
+<p>The presence of a screen configuration record does not
+necessarily establish that the corresponding screen is enabled.</p>
+<p>Screen configuration is distinct from the main session transfer
+and from secondary feature configuration (<code>0x09C3</code>).</p>
+<p>These observations are specific to the investigated Body Smart
+configuration and should not be assumed to apply identically
+to other device families.</p>
+<h3 id="body-scan-2-decoded-screen-protocol-version-1">Body Scan 2: decoded screen protocol version 1</h3>
+<p>Do not project the Body Smart uncertainties above onto the separately decoded BS2 path. Its <code>0x050D</code> capability response carries <code>0x0206 = BE32(16)</code> (maximum screen count) and <code>0x0961 = u8(1)</code> (screen protocol version). Here TLV <code>0x0961</code> has screen-negotiation context, distinct from its update-negotiation use.</p>
+<p>For structured <code>0x050C</code> transfers, each repeated <code>0x0516</code> has 18 value bytes:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Value offset</th>
+<th style="text-align:right">Width</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td style="text-align:right">4</td>
+<td>Screen/app identifier, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td>Target user identifier, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">4</td>
+<td>Start timestamp, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">4</td>
+<td>End timestamp, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td style="text-align:right">1</td>
+<td>Embedded screen identifier</td>
+</tr>
+<tr>
+<td style="text-align:right">17</td>
+<td style="text-align:right">1</td>
+<td>Screen source</td>
+</tr>
+</tbody>
+</table></div>
+<p>Optional absent start/end dates become zero in the structured builder. The screen-list order is meaningful. A synchronized later connection may omit this transfer. Screen-list provisioning and feature configuration are different operations; a listed screen alone does not establish authorization to use its measurement. See <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#structured-menu-records-and-replacement">BS2 menu provisioning</a> for replacement behavior, identifiers and custom-content details.</p>
+<h3 id="captured-setup-order-representative-not-universal">Captured setup order (representative; not universal)</h3>
+<pre><code class="language-text">0x0101 → 0x09B2 → 0x09C1 → 0x0134 → 0x09B2
+       → 0x010D → 0x0108 → 0x011A → 0x09C3
+       → 0x0112 / 0x0113 / 0x0110
+</code></pre>
+<p>Additional Body Smart observations establish that display
+configuration can be performed separately from session and
+feature configuration, using <code>0x050D</code> and <code>0x050C</code>.</p>
+<p>The representative sequence above is not a complete command
+trace for every device family.</p>
+<p>Body Scan 2 uses a TLS-protected transport for its observed
+authenticated WPP exchanges. Similar provisioning stages
+do not imply identical command ordering or payload encoding.</p>
+<p>The independent provisioning experiment did <strong>not</strong> transmit Wi-Fi provisioning messages or communicate with vendor servers.</p>
+<h2 id="5-stored-numeric-measurements-0x010f">5. Stored numeric measurements: <code>0x010F</code></h2>
+<p><strong>Request (implemented):</strong> TLV <code>0x0114</code> with value <code>01 00</code> (<code>GET_ALL</code> in the supplied code).</p>
+<pre><code class="language-hex">01 01 0F 00 06 01 14 00 02 01 00
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Response TLV</th>
+<th style="text-align:right">Length</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0116</code></td>
+<td style="text-align:right">Variable</td>
+<td>New measurement/session header; BE <code>uint32</code> user ID at offsets 6–9; BE <code>uint32</code> session ID in final four bytes</td>
+</tr>
+<tr>
+<td><code>0x0117</code></td>
+<td style="text-align:right">8</td>
+<td>Numeric measurement belonging to current session</td>
+</tr>
+<tr>
+<td><code>0x0993</code></td>
+<td style="text-align:right">1</td>
+<td>Stethoscope position code associated with current session (when present)</td>
+</tr>
+<tr>
+<td><code>0x0100</code></td>
+<td style="text-align:right">0</td>
+<td>Logical inventory terminator</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>0x0117</code> eight-byte layout:</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Byte offset</th>
+<th style="text-align:right">Size</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td style="text-align:right">4</td>
+<td>Signed BE <code>int32</code> mantissa</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">2</td>
+<td>BE <code>uint16</code> measurement type</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td style="text-align:right">2</td>
+<td>Signed BE <code>int16</code> decimal exponent</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>value = mantissa × 10^exponent</code>. Unknown measurement types must be preserved rather than guessed. The inventory <code>0x0116</code> header is <strong>not</strong> the same structure as the signal-transfer <code>0x0116</code> metadata below.</p>
+<h2 id="6-binary-signals-0x0147-and-0x0148">6. Binary signals: <code>0x0147</code> and <code>0x0148</code></h2>
+<h3 id="0x0147--fetch-pending-fifo-head"><code>0x0147</code> — fetch pending FIFO head</h3>
+<p><strong>Request:</strong> no TLVs, exactly:</p>
+<pre><code class="language-hex">01 01 47 00 00
+</code></pre>
+<p><strong>Response:</strong> accumulate WPP messages associated with <code>0x0147</code> until TLV <code>0x0100</code> terminates the logical transfer.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th style="text-align:right">Value size</th>
+<th>Meaning / layout</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0116</code></td>
+<td style="text-align:right">23</td>
+<td>Signal ID BE <code>uint32</code> at offset 0; parent session ID BE <code>uint32</code> at offset 19; intervening 15 bytes not fully decoded</td>
+<td>Implemented</td>
+</tr>
+<tr>
+<td><code>0x0143</code></td>
+<td style="text-align:right">8</td>
+<td>Opaque signal descriptor; retain byte-for-byte for ACK</td>
+<td>Implemented</td>
+</tr>
+<tr>
+<td><code>0x0146</code></td>
+<td style="text-align:right">12</td>
+<td>Signal header; expected total binary payload length BE <code>uint32</code> at offset 4</td>
+<td>Implemented</td>
+</tr>
+<tr>
+<td><code>0x0144</code></td>
+<td style="text-align:right">Variable</td>
+<td>First byte <code>N</code>, followed by <strong>exactly N</strong> waveform bytes</td>
+<td>Implemented</td>
+</tr>
+<tr>
+<td><code>0x0100</code></td>
+<td style="text-align:right">0</td>
+<td>End of signal; if no signal metadata/data, empty queue</td>
+<td>Implemented</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Constructed TLV chunk example (not captured):</strong> <code>01 44 00 04 03 AA BB CC</code> encodes three waveform bytes <code>AA BB CC</code> preceded by the count byte <code>03</code>.</p>
+<p><strong>Validation:</strong> require correct metadata/descriptor/header sizes; verify each chunk count; concatenate only the data bytes; reject overrun and require assembled length to equal the declared length before considering transfer complete. The supplied assembler caps expected length at 64 MiB.</p>
+<h3 id="0x0148--acknowledge-and-advance"><code>0x0148</code> — acknowledge and advance</h3>
+<p><strong>Request TLVs:</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th style="text-align:right">Length</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0145</code></td>
+<td style="text-align:right">4</td>
+<td>Signal ID BE <code>uint32</code></td>
+</tr>
+<tr>
+<td><code>0x0143</code></td>
+<td style="text-align:right">8</td>
+<td>Exact eight descriptor bytes received in <code>0x0147</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Constructed WPP request (illustrative ID and descriptor, not a captured packet):</strong></p>
+<pre><code class="language-hex">01 01 48 00 14
+   01 45 00 04 00 00 00 01
+   01 43 00 08 00 0D 01 F4 00 02 10 02
+</code></pre>
+<p>This is a <strong>state-changing</strong> acknowledgment: the next <code>0x0147</code> can return the next pending signal. It does <strong>not</strong> transmit a numeric queue offset. Whether the device deletes or merely marks the acknowledged signal is unknown. A read-only client omits <code>0x0148</code> and therefore only inspects the current FIFO head.</p>
+<p><strong>Recommended safe sequence:</strong> <code>0x0147</code> → validate → persist binary file durably → read back and compare → save metadata → <strong>only with authorization</strong> send <code>0x0148</code> → await response → repeat.</p>
+<h3 id="associating-a-recording-with-its-measurement">Associating a recording with its measurement</h3>
+<p>The signal <code>0x0116</code> parent ID (offset 19) matches the numeric inventory <code>0x0116</code> session ID (final four bytes). Join by <strong>ID</strong>, not by timestamp or arrival order. A <code>0x0993</code> position code may annotate a stethoscope session (implemented codes include heart 15–19, lung 20–27, general 28).</p>
+<h3 id="observed-binary-formats">Observed binary formats</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Descriptor / codec</th>
+<th>Decoding supported in supplied source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ECG</td>
+<td>Descriptor <code>00 0D 01 F4 00 02 10 02</code></td>
+<td>Two interleaved signed 16-bit <strong>little-endian</strong> streams at 500 frames/s; raw/filtered labels provisional</td>
+</tr>
+<tr>
+<td>Stethoscope</td>
+<td>G.711 A-law</td>
+<td>8-bit compressed mono audio, 4,000 samples/s; decode to signed 16-bit PCM</td>
+</tr>
+</tbody>
+</table></div>
+<p>The waveform illustrations in the repository were generated from recovered recordings. The examples are for <strong>binary format demonstration</strong>, not medical interpretation. Other descriptors remain possible.</p>
+<h3 id="additional-cross-device-commands-and-evidence-limits">Additional cross-device commands and evidence limits</h3>
+<p>Body Smart 1311 uses legacy command <code>0x0987</code>: target TLV <code>0x0145</code> (four bytes), repeated <code>0x099C</code> entries (ten bytes: two BE32 fields of unresolved meaning, then retained BE16 feature ID), and empty <code>0x0100</code> finish marker. This stores presence lists, not the newer <code>0x09C3</code> / twelve-byte <code>0x09D5</code> tag/value form. See <a href="/docs/research/withings-ble-protocol-study-docs-body-smart#5-feature-configuration-and-retained-profiles">Body Smart</a>.</p>
+<p>For BS2, <code>0x09BF</code> account-context selection precedes TLS on characteristic <code>00000005-0000-5749-5448-494e47530000</code>; the host is TLS server and scale TLS client. WPP runs inside TLS after negotiation. The context is <code>account:&lt;SYNTHETIC_ACCOUNT_ID&gt;</code>, encoded as a length-prefixed string in TLV <code>0x0207</code>, accompanied by one-byte mode TLV <code>0x0961</code> with value 1. This is not the later device-signing proof. See <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#ble-transport-and-wpp-framing">BS2 transport</a>.</p>
+<p>Other registered BeamO names are listed in the command index with conservative labels. Registration proves a handler exists in the inspected build, not that every payload or entitlement is understood. Firmware availability (<code>0x0967</code>), chunks (<code>0x0968</code>), secure approval (<code>0x09C2</code>) and device proof (<code>0x09B2</code>) are different operations; consult the device references for verified structures. External SPI-flash dictionary commands are not promoted to device-supported commands without handler or live evidence.</p>
+<h2 id="7-wi-fi-capture-documentation-only">7. Wi-Fi (capture documentation only)</h2>
+<p>These messages were observed in official-app setup captures; they are <strong>not used by the independent BLE-only provisioning runner</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command / TLV</th>
+<th>Observed function</th>
+<th>Limitations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0102</code> response / <code>0x0103</code></td>
+<td>Network scan entries</td>
+<td>Network name may be sensitive</td>
+</tr>
+<tr>
+<td><code>0x0103</code> request / <code>0x0104</code></td>
+<td><code>[SSID length:1][SSID][password length:1][password]</code></td>
+<td><strong>Never publish raw payload</strong></td>
+</tr>
+<tr>
+<td><code>0x0103</code> response / <code>0x0106</code></td>
+<td>First byte: setup status</td>
+<td>Only <code>0x02</code> associated with displayed Wi-Fi authentication failure in experiment</td>
+</tr>
+<tr>
+<td><code>0x0103</code> response / <code>0x010A</code></td>
+<td>Additional network/device data</td>
+<td>Mostly unknown</td>
+</tr>
+<tr>
+<td><code>0x0109</code> / <code>0x010D</code>, <code>0x010E</code></td>
+<td>Interface settings / Wi-Fi enable controls in the inspected firmware</td>
+<td>Other internal fields remain model-dependent</td>
+</tr>
+</tbody>
+</table></div>
+<p>Observed <code>0x0106</code> <code>p_wifi</code> status byte definitions: <code>0x00</code> <code>SUCCESS</code>, <code>0x01</code> <code>FAIL</code>, <code>0x02</code> <code>BADPWD</code>, <code>0x03</code> <code>NOSSID</code>, <code>0x04</code> <code>LOWRSSI</code>, <code>0x05</code> <code>NOANSWER</code>, <code>0x06</code> <code>REFUSED</code>, <code>0x07</code> <code>ETHDOWN</code>. The full <code>0x0106</code> payload also carries <code>p_dhcp</code>, <code>p_dns_resolv</code>, <code>p_web_srv_ip</code>, <code>p_http</code> (<code>2</code> = <code>PARSE_ERROR</code>), <code>p_ws_assoc</code> (<code>2</code> = <code>BLINDCODE</code>, <code>3</code> = <code>TOOMANYUSERS</code>, <code>4</code> = <code>PROASSOCIATIONMISMATCH</code>), and <code>p_blindcode</code>. These Wi-Fi status bytes are <strong>not</strong> WPP general error codes.</p>
+<h2 id="8-general-errors-and-unresolved-areas">8. General errors and unresolved areas</h2>
+<p>External independent documentation describes <strong>command <code>0x0100</code></strong> containing <strong>TLV <code>0x0110</code></strong>, with the originating command and signed 32-bit error code. Reported codes include:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Code</th>
+<th>External description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><code>-2</code></td>
+<td>Busy</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>-3</code></td>
+<td>Unsupported</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>-4</code></td>
+<td>Rejected</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>-5</code></td>
+<td>Unauthenticated</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>-8</code></td>
+<td>Invalid arguments</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>-9</code></td>
+<td>Arguments not set</td>
+</tr>
+</tbody>
+</table></div>
+<p>The general-error layout and <strong>−3 unknown/unsupported command</strong> result are now live-observed on BeamO for 0x096D/0x096E. The remaining descriptions derive from external references and are not established as exhaustive or universally applicable. Preserve the original error bytes and command context.</p>
+<p>Additional unresolved areas include the complete binary layout of Body Smart display configuration (<code>0x050C</code>), the mapping of screen identifiers to user-visible screens, cross-device session-configuration serialization, and Body Scan 2 certificate trust-policy requirements.</p>
+<h2 id="9-research-and-publication-guidance">9. Research and publication guidance</h2>
+<ul>
+<li>Record <strong>device model, observed firmware, capture source, command, direction, and offset</strong> for every new claim.</li>
+<li>Separate <strong>captured hex</strong> from <strong>constructed demonstration packets</strong>; do not silently promote an implementation assumption to protocol fact.</li>
+<li>Keep unknown TLVs as raw bytes in private local analysis, but redact secrets and identifying content in published output.</li>
+<li>Never publish KL, advertiser keys, account identifiers, SSIDs/passwords, raw personal databases, or unsanitized packet captures.</li>
+<li>Do not assume a command works identically on another model or firmware.</li>
+<li>Treat <code>0x0148</code> as state-changing and potentially irreversible from the perspective of pending synchronization.</li>
+</ul>
+<p>See <a href="/docs/research/withings-ble-protocol-study-docs-protocol">PROTOCOL.md</a> for the full experimental narrative, caveats, and reproduction roadmap. This project is independent educational research; it is not affiliated with Withings, does not defeat encryption, and is provided without warranty. Released code is under the repository's MIT license.</p>
+<h2 id="bs2-response-framing-and-unit-operations">BS2 response framing and unit operations</h2>
+<p>The <a href="/docs/research/withings-ble-protocol-study-docs-protocol#bs2-configuration-responses-and-completion-framing">BS2 configuration-response table</a> adds firmware-1831 acknowledgment shapes for <code>0x0104</code>, <code>0x0109</code>, <code>0x010D</code>, <code>0x011A</code>, <code>0x0134</code>, <code>0x050D</code>, <code>0x09C3</code>, <code>0x050C</code>, <code>0x0112</code> and <code>0x0113</code>. In particular, five-byte header-only replies and nine-byte replies containing an empty <code>0x0100</code> TLV are distinct. Feature and menu transfers retain state across WPP frames until their logical end marker.</p>
+<p>For unit command <code>0x0112</code>, TLV <code>0x0119</code> is six bytes: operation <code>u8</code>, status <code>i8</code>, category <code>BE16</code>, unit code <code>BE16</code>. The linked protocol section records accepted categories/codes and contextual error statuses. Command <code>0x0131</code> is a feature/mask query returning TLV <code>0x0133</code> (<code>p_mask</code> <code>u32</code>) where supported, and <code>−3</code> on unsupported devices such as BPM Connect 1501 and Sleep 6251.</p>
+<h2 id="device-held-information">Device-held information</h2>
+<p>The device uses locally held credentials for authentication. The protocol description covers the role of each exchange. Internal credential locations and lookup procedures are omitted.</p>

@@ -44,6 +44,7 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /docs", s.docsLanding)
 	mux.HandleFunc("GET /docs/{section}/{page}", s.docsArticle)
+	mux.HandleFunc("GET /docs-files/{path...}", s.docsFile)
 	s.legalRoutes(mux)
 	s.statusRoutes(mux)
 	s.authRoutes(mux)

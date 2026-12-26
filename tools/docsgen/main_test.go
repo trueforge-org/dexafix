@@ -69,7 +69,7 @@ func TestGenerateWritesPagesAndIndex(t *testing.T) {
 	if first.Title != "First" || len(first.TOC) != 2 || first.TOC[1].Title != "Deep code heading" || first.TOC[1].Level != 3 {
 		t.Errorf("first page = %+v", first)
 	}
-	if len(idx.Sections) != 3 || idx.Sections[2].Pages[0].Slug != "notes" {
+	if len(idx.Sections) != 4 || idx.Sections[2].Pages[0].Slug != "notes" {
 		t.Errorf("sections = %+v", idx.Sections)
 	}
 }
@@ -141,5 +141,89 @@ func TestMainExitsWithTheCodeOfRun(t *testing.T) {
 	main()
 	if got != 1 {
 		t.Errorf("exit code %d, want 1 for a docs folder that is not a valid pattern", got)
+	}
+}
+
+// copied is good() with a copy of somebody else's repository.
+func copied() map[string]string {
+	m := good()
+	const dir = "research/withings-ble-protocol-study/"
+	m["research/01-about.md"] = "# About\n\n[start](withings-ble-protocol-study/README.md#start) [data](withings-ble-protocol-study/docs/data.json) ![i](withings-ble-protocol-study/docs/a.png)\n"
+	m[dir+"README.md"] = "# Study\n\n## Start\n\n[dev](docs/BIG_DEVICE.md#part) [gone](docs/GONE.md#x) [no part](docs/BIG_DEVICE.md#none) [lost](#lost) [folder](docs) [pic](docs/a.png)\n"
+	m[dir+"DISCLAIMER.md"] = "# Disclaimer\n"
+	m[dir+"docs/BIG_DEVICE.md"] = "## Part\n\n![picture](a.png)\n"
+	m[dir+"docs/a.png"] = "PNG"
+	m[dir+"docs/unused.png"] = "PNG"
+	m[dir+"docs/data.json"] = "{}"
+	return m
+}
+
+func TestACopiedRepositoryBecomesPagesWithCredit(t *testing.T) {
+	out := t.TempDir()
+	if err := generate(tree(t, copied()), out); err != nil {
+		t.Fatal(err)
+	}
+	var idx Index
+	data, _ := os.ReadFile(filepath.Join(out, "index.json"))
+	if err := json.Unmarshal(data, &idx); err != nil {
+		t.Fatal(err)
+	}
+	var slugs []string
+	for _, p := range idx.Sections[3].Pages {
+		slugs = append(slugs, p.Slug)
+		if (p.Credit == nil) != (p.Slug == "about") {
+			t.Errorf("%s: credit = %+v", p.Slug, p.Credit)
+		}
+	}
+	const prefix = "withings-ble-protocol-study-"
+	if got, want := strings.Join(slugs, " "), "about "+prefix+"readme "+prefix+"disclaimer "+prefix+"docs-big-device"; got != want {
+		t.Fatalf("pages = %s, want %s", got, want)
+	}
+	device := idx.Sections[3].Pages[3]
+	source := upstreams[0].source
+	if device.Title != "BIG_DEVICE.md" || device.Credit.Author != "Robert Worne" ||
+		device.Credit.Original != source+"/docs/BIG_DEVICE.md" || device.Credit.LicenseURL != repoBlob+"docs/research/withings-ble-protocol-study/LICENSE" {
+		t.Errorf("a page without a title: %+v, credit %+v", device, device.Credit)
+	}
+	for page, wants := range map[string][]string{
+		"about": {`href="/docs/research/` + prefix + `readme#start"`,
+			`href="` + repoBlob + `docs/research/withings-ble-protocol-study/docs/data.json"`,
+			`<img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/a.png"`},
+		prefix + "readme": {`href="/docs/research/` + prefix + `docs-big-device#part"`,
+			`href="` + source + `/docs/GONE.md#x"`, `href="` + source + `/docs/BIG_DEVICE.md#none"`,
+			`href="` + source + `/README.md#lost"`,
+			`href="` + repoBlob + `docs/research/withings-ble-protocol-study/docs"`,
+			`href="/docs-files/research/withings-ble-protocol-study/docs/a.png"`},
+	} {
+		html, _ := os.ReadFile(filepath.Join(out, "research", page+".html"))
+		for _, want := range wants {
+			if !strings.Contains(string(html), want) {
+				t.Errorf("%s lacks %s:\n%s", page, want, html)
+			}
+		}
+	}
+	files := filepath.Join(out, "files", "research", "withings-ble-protocol-study", "docs")
+	if b, err := os.ReadFile(filepath.Join(files, "a.png")); err != nil || string(b) != "PNG" {
+		t.Errorf("the image was not copied: %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(files, "unused.png")); !os.IsNotExist(err) {
+		t.Error("an image that no page uses was copied")
+	}
+}
+
+func TestACopiedRepositoryReportsFileSystemFailures(t *testing.T) {
+	const dir = "research/withings-ble-protocol-study/"
+	for name, file := range map[string]string{
+		"a folder named like a page":   dir + "docs/x.md/x",
+		"a folder named like an image": dir + "docs/x.png/x",
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := copied()
+			m[file] = "x"
+			m[dir+"README.md"] = "# Study\n\n## Start\n\n![x](docs/x.png)\n"
+			if err := generate(tree(t, m), t.TempDir()); err == nil {
+				t.Error("no error")
+			}
+		})
 	}
 }
