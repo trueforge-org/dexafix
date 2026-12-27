@@ -43,6 +43,15 @@ func (a *Agent) run(ctx context.Context, t *task, c command) {
 		done.State, done.Result = StateComplete, raw(result)
 		if private[c.name] {
 			done.Result = raw(map[string]bool{"available": true})
+			// Show the scale's secret as early as YOW does: right after reveal_secret
+			// hands it over, before it is replaced on the wire and before anything else.
+			if c.name == bridgeproto.CmdRevealSecret {
+				if result, ok := result.(map[string]string); ok {
+					if secret, ok := result["secret"]; ok && secret != "" {
+						a.cfg.Logf("The scale's secret is %q", secret)
+					}
+				}
+			}
 		}
 		a.cfg.Logf("%s complete", c.name)
 	case !started && ctx.Err() != nil && errors.Is(err, context.Canceled):
