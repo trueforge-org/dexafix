@@ -5,6 +5,9 @@ Status: **proposal**, investigated on 2026-12-22. Nothing here is built. It buil
 [bridge alternatives](16-bridge-alternatives-plan.md) and the
 [feature comparison](17-yow-feature-parity.md).
 
+**For iOS this page is replaced by the [iPhone app plan](34-ios-app-plan.md)** (2026-12-27). What it says about
+Android, stores and licences still stands.
+
 Marks used below: **code** (read in this repository), **web** (read in a source listed at the end),
 **inferred** (our reasoning, not confirmed) and **device** (only a real phone or scale can show it).
 No phone, store account or scale was used, and nothing was built or run.

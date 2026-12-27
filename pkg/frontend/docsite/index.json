@@ -4036,6 +4036,52 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "ios-app-plan",
+          "title": "Plan: a DexaFix app for iPhone",
+          "toc": [
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "answers-to-the-two-questions",
+              "title": "Answers to the two questions",
+              "level": 2
+            },
+            {
+              "id": "1-server-sign-in-and-the-public-api",
+              "title": "1. Server: sign-in and the public API",
+              "level": 2
+            },
+            {
+              "id": "2-the-app",
+              "title": "2. The app",
+              "level": 2
+            },
+            {
+              "id": "3-flashing-scales-possible-for-bluetooth-le-models",
+              "title": "3. Flashing scales: possible for Bluetooth LE models",
+              "level": 2
+            },
+            {
+              "id": "4-phases",
+              "title": "4. Phases",
+              "level": 2
+            },
+            {
+              "id": "5-verification",
+              "title": "5. Verification",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            }
+          ]
         }
       ]
     },
