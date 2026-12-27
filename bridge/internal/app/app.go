@@ -384,7 +384,7 @@ func scaleText(s bridgeagent.Snapshot) string {
 	if s.Device == nil {
 		return "Scale connected, not identified yet"
 	}
-	return clean(fmt.Sprintf("Connected: %s (%s), firmware %d", s.Device.Name, s.Device.Model, s.Device.FirmwareVersion), 200)
+	return clean(fmt.Sprintf("Connected: %s (%s), firmware %d, secret %s", s.Device.Name, s.Device.Model, s.Device.FirmwareVersion, s.Device.Secret), 200)
 }
 
 func operationText(op bridgeagent.Operation) (string, float32) {
