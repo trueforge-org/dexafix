@@ -256,7 +256,7 @@ jobs:
   ios-kit:
     name: iPhone app (Swift package)
     runs-on: ubuntu-latest
-    container: swift:6.2
+    container: swift:6.4.4
     outputs:
       changed: ${{ steps.changed.outputs.ios }}
     steps:
