@@ -627,6 +627,21 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </tr>
 </tbody>
 </table></div>
+<h2 id="yow-scale-observations">Scale observations</h2>
+<p>Open <strong>Admin → Scale observations</strong> to see successful identity checks from the paired
+bridge during setup. Each check creates a row even if the scale is never enrolled
+or if it was checked before. The finder is the signed-in account that sent the
+probe, not a name supplied by the bridge. The list shows the model, name, MAC,
+firmware, hardware, bootloader and rescue versions, Bluetooth transport and the
+bridge's support status when reported. Pages show up to 50 rows, newest first.</p>
+<p>The inventory does not store passive scan results, failed checks, credentials,
+Wi-Fi settings or raw replies. It works independently of the firmware store and
+has no automatic expiry. Deleting a finder account removes the association with
+that account but keeps the scale observation.</p>
+<p>To save the credentials needed for a supported scale to sign in, explicitly enroll
+it in the <a href="#yow-setup">setup wizard</a> or <a href="#yow-enrol">paste its enrollment record</a>.
+Enrollment stores the required scale credential separately, encrypted at rest
+when the server has an encryption key. The inventory never reads or shows it.</p>
 <h2 id="yow-firmware-store">The firmware store</h2>
 <p>The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is <strong>on</strong> until you turn it off; an installation that saved it off keeps it off. <strong>Admin</strong>, then <strong>Firmware</strong>, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.</p>
 <p><strong>Upgrading.</strong> Earlier versions had the store off by default. If you use YOW scales and never saved the firmware settings, it is on after the upgrade. Set-ups then also queue downloads of stock images from Withings, those with YOW's bridge included, and keep the images in the database. Turn it off on the Firmware page if you do not want that; the <a href="#yow-bridge-program-firmware">DexaFix bridge</a> then cannot install firmware.</p>

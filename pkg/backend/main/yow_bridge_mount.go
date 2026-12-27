@@ -69,7 +69,7 @@ var stepUpCommands = map[string]bool{
 // initYowBridge builds the broker; it runs with initYow.
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
-		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Timings: yowBridgeTimings,
+		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Observe: s.yowObserveScale, Timings: yowBridgeTimings,
 		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)

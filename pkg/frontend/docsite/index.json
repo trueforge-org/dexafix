@@ -1051,6 +1051,11 @@
               "level": 3
             },
             {
+              "id": "yow-scale-observations",
+              "title": "Scale observations",
+              "level": 2
+            },
+            {
               "id": "yow-firmware-store",
               "title": "The firmware store",
               "level": 2
@@ -7126,6 +7131,7 @@
     "yow-routes": "developer/yow-protocol",
     "yow-scale-endpoints": "developer/yow-protocol",
     "yow-scale-errors": "developer/yow-protocol",
+    "yow-scale-observations": "admin/yow-scales",
     "yow-scale-owners": "user/yow-scales",
     "yow-scales": "admin/yow-scales",
     "yow-scales-user": "user/yow-scales",

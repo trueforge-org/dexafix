@@ -139,6 +139,7 @@ var adminSections = []struct {
 	{Section: "households", Label: "Households", Path: adminHouseholdsPath, Sub: true},
 	{Section: "firmware", Label: "Firmware", Path: adminFirmwarePath, Sub: true},
 	{Section: "setup", Label: "Setup wizard", Path: "/admin/scales/setup", Sub: true},
+	{Section: "scale-observations", Label: "Scale observations", Path: "/admin/scale-observations", Sub: true},
 	{Section: "withings-model", Label: "Withings model", Path: "/admin/withings-model"},
 	{Section: "audit", Label: "Audit log", Path: "/admin/audit"},
 	{Section: "status", Label: "Status", Path: "/admin/status"},

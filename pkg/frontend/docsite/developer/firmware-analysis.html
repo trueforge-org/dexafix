@@ -17,10 +17,12 @@ For historical context on the Aura dock, see
 <a href="https://courk.cc/reverse-engineering-exploitation-connected-clock">the published Aura study</a>.</p>
 <h2 id="local-files-and-repeatable-inventory">Local files and repeatable inventory</h2>
 <p>The catalog is committed and rendered in the app. Keep source images,
-extracted files, carved sections, decompilation, logs and working evidence in
-<code>firmware-files/</code>, which Git ignores. The local batch was organized as
-<code>firmware-files/&lt;device&gt;/&lt;image&gt;_stock.bin</code>, with working outputs in the sibling
-<code>&lt;image&gt;_stock/</code> folder. The downloader writes a flat layout by default.</p>
+extracted files, carved sections, decompilation, logs and original write-ups
+in <code>docs/research/firmware-analysis/_local/</code>. Git ignores this folder, and the
+app does not render it. Images live at <code>_local/&lt;device&gt;/&lt;image&gt;_stock.bin</code>,
+with working outputs in the sibling <code>&lt;image&gt;_stock/</code> folder. The downloader
+still writes a flat layout to <code>firmware-files/</code> by default; both locations
+are ignored.</p>
 <p>Run <code>./tools/firmware-inventory.sh</code> from the repository root to verify the local
 copies against the catalog and print their sizes and hashes. The script accepts
 both layouts; it neither downloads nor modifies files.</p>
