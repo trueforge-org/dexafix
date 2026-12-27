@@ -50,6 +50,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 ditto -x -k "$zip" "$work"
 app="$work/DexaFix Bridge.app"
-lipo "$app/Contents/MacOS/dexafix-bridge" -verify_arch arm64 x86_64 || fail "the program is not universal: $zip"
+archs="$(lipo -archs "$app/Contents/MacOS/dexafix-bridge")"
+for arch in arm64 x86_64; do
+  case " $archs " in
+    *" $arch "*) ;;
+    *) fail "the program is not universal, it has only $archs: $zip" ;;
+  esac
+done
 codesign --verify --strict "$app" || fail "the signature does not verify: $zip"
 echo "Done: $zip"
