@@ -8,7 +8,9 @@ package bridgeble
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +130,36 @@ func once(f func()) func() {
 }
 
 func sameUUID(a, b string) bool { return strings.EqualFold(a, b) }
+
+// withingsModels names the models that are known to have no support, by the model number that is the
+// fourth group of a WPP service UUID.
+var withingsModels = map[uint64]string{10: "Body Scan (WBS08)"}
+
+// noWPP is the error of a scale without a known WPP pair. A Withings service of another model says
+// which scale it is, which helps more than the message about the pair.
+func noWPP(services []string, suffix string) error {
+	for _, s := range services {
+		s = strings.ToLower(s)
+		model, ok := strings.CutPrefix(s, "00000020-5749-5448-")
+		if !ok {
+			continue
+		}
+		model, ok = strings.CutSuffix(model, "-000000000000")
+		if !ok || slices.ContainsFunc(scale.WPPServices(), func(k scale.WPPService) bool { return sameUUID(k.Service, s) }) {
+			continue
+		}
+		n, err := strconv.ParseUint(model, 16, 16)
+		if err != nil || n == 0 {
+			continue
+		}
+		name, ok := withingsModels[n]
+		if !ok {
+			name = fmt.Sprintf("Withings model %d", n)
+		}
+		return failure("This is a " + name + ", which is not supported: there is no firmware for it, so it stays with Withings")
+	}
+	return failure(errNoWPP + suffix)
+}
 
 func since(t time.Time) time.Duration { return time.Since(t).Round(time.Millisecond) }
 

@@ -464,8 +464,9 @@ func (b *BlueZ) open(ctx context.Context, bus Bus, path ObjectPath, receive func
 	b.logf("Connected; BlueZ lists services %v", serviceUUIDs(objects, path))
 	pair, ch, found := findCharacteristic(objects, path)
 	if !found {
-		logServices(b.logf, serviceUUIDs(objects, path))
-		return nil, failure(errNoWPP + "; remove the scale's old Classic pairing in Linux Bluetooth settings and retry")
+		services := serviceUUIDs(objects, path)
+		logServices(b.logf, services)
+		return nil, noWPP(services, "; remove the scale's old Classic pairing in Linux Bluetooth settings and retry")
 	}
 	// Establish LE before Pair: asking an older BlueZ to pair a disconnected dual-mode device can
 	// select BR/EDR, which shows the serial port service instead of GATT.

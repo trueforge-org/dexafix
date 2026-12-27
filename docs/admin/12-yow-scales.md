@@ -523,6 +523,7 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 | "FIRMWARE_NOT_READY: …" | DexaFix bridge only. The stock or patched image is not there. Look under **Jobs** and check that the workers run, then try again. |
 | "FIRMWARE_UNAVAILABLE: …" | DexaFix bridge only. The server has no firmware recipe for this model. |
 | "A recognised Withings WPP service and characteristic were not found" | The bridge connected, but the scale listed none of the services it knows. Put the scale in setup mode again, close the Withings app on phones nearby, then scan and connect. If it still fails, the DexaFix bridge's log says which services the scale listed: choose **Copy log** and include it in a report. |
+| "This is a Body Scan (WBS08), which is not supported …", "This is a Withings model … , which is not supported …" | DexaFix bridge only. The scale is of another model than the [supported ones](#yow-models), and cannot be flashed. Its readings can still come in through [Withings](../user/04-withings-and-strength-level.md). |
 | "This bridge reaches Bluetooth LE scales only. …" | DexaFix bridge only. Use YOW's bridge for a WS-30 or WS-50. |
 | "Local Python bridge is disconnected" (said for either bridge), "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
 | "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |

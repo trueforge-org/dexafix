@@ -214,7 +214,7 @@ func (c *Central) findWPP(ctx context.Context, p Peripheral) (scale.WPPService, 
 			c.logf("%s", line)
 		}
 	}
-	return scale.WPPService{}, nil, failure(errNoWPP)
+	return scale.WPPService{}, nil, noWPP(services, "")
 }
 
 // yow:mirror bridge/src/yow_bridge/transports/ble.py#Backend.connect

@@ -3636,6 +3636,11 @@ bridge ─wss──────────────┤                   │
 <td>Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only</td>
 </tr>
 <tr>
+<td>Unsupported models in DexaFix's bridge</td>
+<td><strong>deviation</strong></td>
+<td>A scale whose only Withings service is of another model is refused with a message that names it (&quot;This is a Body Scan (WBS08), which is not supported …&quot;). YOW's bridge says that the WPP service and characteristic were not found</td>
+</tr>
+<tr>
 <td>Time zone and <code>ctp</code></td>
 <td>followed</td>
 <td>Tested with YOW's <code>contracts/time/v1/vectors.json</code></td>

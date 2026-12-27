@@ -566,6 +566,10 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <td>The bridge connected, but the scale listed none of the services it knows. Put the scale in setup mode again, close the Withings app on phones nearby, then scan and connect. If it still fails, the DexaFix bridge's log says which services the scale listed: choose <strong>Copy log</strong> and include it in a report.</td>
 </tr>
 <tr>
+<td>&quot;This is a Body Scan (WBS08), which is not supported …&quot;, &quot;This is a Withings model … , which is not supported …&quot;</td>
+<td>DexaFix bridge only. The scale is of another model than the <a href="#yow-models">supported ones</a>, and cannot be flashed. Its readings can still come in through <a href="/docs/user/withings-and-strength-level">Withings</a>.</td>
+</tr>
+<tr>
 <td>&quot;This bridge reaches Bluetooth LE scales only. …&quot;</td>
 <td>DexaFix bridge only. Use YOW's bridge for a WS-30 or WS-50.</td>
 </tr>

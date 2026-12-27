@@ -1372,6 +1372,7 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 | Recognition weight | **deviation** | Seeded from the body service's latest weight when slots are saved, or at a login while a slot has none (the one body call a login can make); an administrator may type another. YOW asks for it in the profile form |
 | Invalid values in an upload | **deviation** | A value out of range is left out (the rest of the group is stored) and answered 200, so that the scale does not send it forever. A repeated group replaces its unassigned copy |
 | Load limits | **addition** | Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only |
+| Unsupported models in DexaFix's bridge | **deviation** | A scale whose only Withings service is of another model is refused with a message that names it ("This is a Body Scan (WBS08), which is not supported …"). YOW's bridge says that the WPP service and characteristic were not found |
 | Time zone and `ctp` | followed | Tested with YOW's `contracts/time/v1/vectors.json` |
 | `/v2/*` replies | minimal, as YOW | Per model; WBS06 replays captured data |
 | Firmware offers | never sent, as YOW | |

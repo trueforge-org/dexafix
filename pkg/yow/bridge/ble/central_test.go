@@ -314,6 +314,25 @@ func TestAScaleWithoutAKnownPairIsDescribed(t *testing.T) {
 	}
 }
 
+func TestAnUnsupportedModelIsNamed(t *testing.T) {
+	const unsupported = ", which is not supported: there is no firmware for it, so it stays with Withings"
+	for service, want := range map[string]string{
+		"00000020-5749-5448-000A-000000000000": "This is a Body Scan (WBS08)" + unsupported,
+		"00000020-5749-5448-0013-000000000000": "This is a Withings model 19" + unsupported,
+		"00000020-5749-5448-0000-000000000000": errNoWPP,
+		"00000020-5749-5448-zzzz-000000000000": errNoWPP,
+		"00000020-5749-5448-000a-000000000001": errNoWPP,
+		wbs06.Service:                          errNoWPP,
+	} {
+		p := peripheral()
+		p.services, p.chars = []string{service}, nil
+		c, _ := central(p)
+		if _, err := connect(c, nil); err == nil || err.Error() != want {
+			t.Fatalf("%s: got %v, want %s", service, err, want)
+		}
+	}
+}
+
 func TestConnectingFails(t *testing.T) {
 	boom := errors.New("boom")
 	for name, tc := range map[string]struct {

@@ -278,14 +278,14 @@ func TestStartWithAPairingThatCannotBeUsed(t *testing.T) {
 func TestTheLogIsBoundedAndClean(t *testing.T) {
 	a, _ := newApp(t)
 	for range maxLog + 5 {
-		a.logf("one\ntwo\u202e %s", strings.Repeat("x", 500))
+		a.logf("one\ntwo\u202e %s", strings.Repeat("x", 1500))
 	}
 	a.Logf("The scale listed service %s", "abc")
 	log := a.View().Log
 	if !strings.HasSuffix(log[len(log)-1], "The scale listed service abc") {
 		t.Fatalf("the Bluetooth line: %q", log[len(log)-1])
 	}
-	if len(log) != maxLog || strings.ContainsAny(log[0], "\n\u202e") || len([]rune(log[0])) > 420 {
+	if len(log) != maxLog || strings.ContainsAny(log[0], "\n\u202e") || len([]rune(log[0])) > 1020 {
 		t.Fatalf("%d lines, %q", len(log), log[0])
 	}
 }
