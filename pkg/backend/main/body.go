@@ -98,6 +98,10 @@ func (b bodyService) DeleteReading(ctx context.Context, u models.User, id int64)
 	return bodyErr(b.c.DeleteReading(ctx, b.subject(u), id))
 }
 
+func (b bodyService) DeleteReadingFromSource(ctx context.Context, u models.User, id int64, source string) error {
+	return bodyErr(b.c.DeleteReadingFromSource(ctx, b.subject(u), id, source))
+}
+
 func (b bodyService) Measurements(ctx context.Context, u models.User, p bodyapi.Page) ([]models.Measurement, string, error) {
 	m, next, err := b.c.Measurements(ctx, b.subject(u), p)
 	return m, next, bodyErr(err)

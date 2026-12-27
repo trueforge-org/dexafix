@@ -420,6 +420,11 @@ func (s *BodyStore) DeleteScaleReading(ctx context.Context, userID, id int64) er
 	return s.deleteOwned(ctx, (*scaleRow)(nil), userID, id)
 }
 
+// DeleteScaleReadingFromSource deletes a reading only when it has that source, in one statement.
+func (s *BodyStore) DeleteScaleReadingFromSource(ctx context.Context, userID, id int64, source string) error {
+	return s.deleteOwned(ctx, (*scaleRow)(nil), userID, id, func(q *bun.DeleteQuery) { q.Where("source = ?", source) })
+}
+
 func (s *BodyStore) DeleteScaleReadings(ctx context.Context, userID int64, ids []int64) (int, error) {
 	var deleted int
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -441,9 +446,13 @@ func (s *BodyStore) DeleteScaleReadings(ctx context.Context, userID int64, ids [
 	return deleted, err
 }
 
-func (s *BodyStore) deleteOwned(ctx context.Context, model any, userID, id int64) error {
+func (s *BodyStore) deleteOwned(ctx context.Context, model any, userID, id int64, more ...func(*bun.DeleteQuery)) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		res, err := tx.NewDelete().Model(model).Where("id = ?", id).Where("user_id = ?", userID).Exec(ctx)
+		q := tx.NewDelete().Model(model).Where("id = ?", id).Where("user_id = ?", userID)
+		for _, f := range more {
+			f(q)
+		}
+		res, err := q.Exec(ctx)
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,21 @@
+{{define "content"}}
+{{with .AppScales}}
+<div class="login-stack">
+  <div class="card fields">
+  {{if .Invalid}}
+    <h1>This request is not valid</h1>
+    <p>Close this window and start the scale set-up again in the DexaFix app.</p>
+  {{else}}
+    <h1>Set up a scale</h1>
+    {{if .Households}}
+    <p>Choose the household the scale is for.</p>
+    <ul>{{range .Households}}<li><a href="{{.Href}}">{{.Name}}</a></li>{{end}}</ul>
+    {{else}}
+    <p>You do not own a household yet. A scale is set up by an owner of a household: make one under Households, or ask an owner to add the scale.</p>
+    <p><a href="/u/{{$.User.ID}}/households?open=1">Households</a></p>
+    {{end}}
+  {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}

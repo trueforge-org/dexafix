@@ -57,6 +57,7 @@ type TokenView struct {
 	Created  string
 	LastUsed string
 	Expires  string
+	App      bool // the token of the phone app
 }
 
 type LinkedProvider struct {

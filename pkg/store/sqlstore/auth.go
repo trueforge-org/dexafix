@@ -48,6 +48,7 @@ type tokenRow struct {
 	UserID     int64      `bun:"user_id"`
 	Name       string     `bun:"name"`
 	Prefix     string     `bun:"prefix"`
+	Scope      string     `bun:"scope"`
 	TokenHash  string     `bun:"token_hash"`
 	CreatedAt  time.Time  `bun:"created_at"`
 	LastUsedAt *time.Time `bun:"last_used_at"`
@@ -459,7 +460,7 @@ func (s *Store) CreateAccessToken(ctx context.Context, t *models.AccessToken) er
 		return err
 	}
 	t.CreatedAt = now()
-	row := tokenRow{UserID: t.UserID, Name: t.Name, Prefix: t.Prefix, TokenHash: t.Hash, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt}
+	row := tokenRow{UserID: t.UserID, Name: t.Name, Prefix: t.Prefix, Scope: t.Scope, TokenHash: t.Hash, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt}
 	if _, err := s.db.NewInsert().Model(&row).Exec(ctx); err != nil {
 		if isFK(err) {
 			return store.ErrNotFound
@@ -477,7 +478,7 @@ func (s *Store) ListAccessTokens(ctx context.Context, userID int64) ([]models.Ac
 	}
 	out := make([]models.AccessToken, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, models.AccessToken{ID: r.ID, UserID: r.UserID, Name: r.Name, Prefix: r.Prefix, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt})
+		out = append(out, models.AccessToken{ID: r.ID, UserID: r.UserID, Name: r.Name, Prefix: r.Prefix, Scope: r.Scope, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt})
 	}
 	return out, nil
 }
@@ -498,23 +499,23 @@ func (s *Store) DeleteAccessToken(ctx context.Context, userID, id int64) error {
 	return nil
 }
 
-func (s *Store) UserByTokenHash(ctx context.Context, tokenHash string) (models.User, error) {
+func (s *Store) UserByTokenHash(ctx context.Context, tokenHash string) (models.User, models.AccessToken, error) {
 	var tok tokenRow
 	t := now()
 	err := s.db.NewSelect().Model(&tok).Where("token_hash = ?", tokenHash).
 		Where("expires_at IS NULL OR expires_at > ?", t).Scan(ctx)
 	if err != nil {
-		return models.User{}, notFound(err)
+		return models.User{}, models.AccessToken{}, notFound(err)
 	}
 	if _, err := s.db.NewUpdate().Model((*tokenRow)(nil)).Set("last_used_at = ?", t).Where("id = ?", tok.ID).
 		Where("last_used_at IS NULL OR last_used_at < ?", t.Add(-tokenTouchInterval)).Exec(ctx); err != nil {
-		return models.User{}, err
+		return models.User{}, models.AccessToken{}, err
 	}
 	u, err := s.GetUser(ctx, tok.UserID)
 	if err == nil && u.IsProfile() {
-		return models.User{}, store.ErrNotFound
+		return models.User{}, models.AccessToken{}, store.ErrNotFound
 	}
-	return u, err
+	return u, models.AccessToken{ID: tok.ID, UserID: tok.UserID, Scope: tok.Scope}, err
 }
 
 // ---- settings ----

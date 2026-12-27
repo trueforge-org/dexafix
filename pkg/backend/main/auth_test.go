@@ -195,7 +195,7 @@ func TestPersonalAccessTokens(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %v %v", list, err)
 	}
-	if _, err := st.UserByTokenHash(ctx, token); err == nil {
+	if _, _, err := st.UserByTokenHash(ctx, token); err == nil {
 		t.Fatal("token must be stored only as a hash")
 	}
 	if list[0].LastUsedAt == nil {

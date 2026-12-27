@@ -44,7 +44,7 @@ func (s *Backend) securityView(r *http.Request, u models.User, newToken string) 
 	}
 	for _, t := range tokens {
 		view.Tokens = append(view.Tokens, tokenView{
-			ID: t.ID, Name: t.Name, Prefix: t.Prefix, Created: t.CreatedAt.UTC().Format(dateLayout),
+			ID: t.ID, Name: t.Name, Prefix: t.Prefix, App: t.Scope == models.ScopeApp, Created: t.CreatedAt.UTC().Format(dateLayout),
 			LastUsed: dayOrDash(t.LastUsedAt, "Never"), Expires: dayOrDash(t.ExpiresAt, "Never"),
 		})
 	}

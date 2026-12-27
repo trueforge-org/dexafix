@@ -236,6 +236,20 @@ func (s *Service) deleteReading(w http.ResponseWriter, r *http.Request, c bodyap
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// deleteReadingFromSource deletes a reading only when it has the named source. It is a route of
+// its own, so that a body service that does not know it answers "not found" and deletes nothing.
+func (s *Service) deleteReadingFromSource(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {
+	id, ok := itemID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.DeleteScaleReadingFromSource(r.Context(), c.Subject, id, r.PathValue("source")); err != nil {
+		storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // ---- import ----
 
 func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bodyapi.Claims) {

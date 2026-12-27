@@ -227,6 +227,12 @@ func (c *Client) DeleteReading(ctx context.Context, u Subject, id int64) error {
 	return err
 }
 
+// DeleteReadingFromSource removes one of the user's readings, only when it has that source.
+func (c *Client) DeleteReadingFromSource(ctx context.Context, u Subject, id int64, source string) error {
+	_, err := c.call(ctx, http.MethodDelete, userPath(u.ID, "/readings/"+strconv.FormatInt(id, 10)+"/source/"+url.PathEscape(source)), nil, u.ID, ScopeWrite, nil, nil, nil, nil)
+	return err
+}
+
 // Measurements lists a user's measurements of one kind (p.Kind; empty for every kind), newest first.
 // next is empty on the last page.
 func (c *Client) Measurements(ctx context.Context, u Subject, p Page) (ms []models.Measurement, next string, err error) {

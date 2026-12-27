@@ -240,7 +240,7 @@ func (s *Backend) PublicHandler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 	budget := s.publicGate()
-	limited := edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.dexafixBridgeExchange(s.withAuth(apiOnly))))))
+	limited := edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.dexafixBridgeExchange(s.appTokenExchange(s.withAuth(apiOnly, mux)))))))
 	return edge.LogRequests(s.proxyHeaders(s.dexafixBridgeSocket(limited)))
 }
 
@@ -279,20 +279,33 @@ func (s *Backend) crossOriginGuard(next http.Handler) http.Handler {
 	})
 }
 
+// routeMux is where the routes of the public API are registered: a mux, or a test's recorder.
+type routeMux interface {
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
+
 // apiMux has the routes of the public API.
 func (s *Backend) apiMux() *http.ServeMux {
 	mux := http.NewServeMux()
+	s.publicRoutes(mux)
+	return mux
+}
+
+// publicRoutes registers every route of the public API. Those behind the authentication are closed
+// to the phone app's token unless appRoutes lists them.
+func (s *Backend) publicRoutes(mux routeMux) {
 	s.apiRoutes(mux)
+	s.appRoutes(mux)
 	s.integrationAPIRoutes(mux)
 	s.exportAPIRoutes(mux)
 	s.auditRoutes(mux)
-	return mux
 }
 
 // APIHandler serves the public API, authenticated, without the load budget and the edge handling of
 // PublicHandler: the combined process mounts it on the pages' handler, which does both.
 func (s *Backend) APIHandler() http.Handler {
-	return s.dexafixBridgeSocket(s.dexafixBridgeExchange(s.withAuth(s.apiMux())))
+	mux := s.apiMux()
+	return s.dexafixBridgeSocket(s.dexafixBridgeExchange(s.appTokenExchange(s.withAuth(mux, mux))))
 }
 
 // DisableInternalBudget removes the load budget of the internal API, and of the worker endpoints.

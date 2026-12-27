@@ -136,7 +136,7 @@ func TestCopyIncludesAccounts(t *testing.T) {
 	if id, err := dst.GetIdentity(ctx, models.ProviderLocal, "1"); err != nil || id.Secret != "hash" {
 		t.Fatalf("identity: %+v %v", id, err)
 	}
-	if _, err := dst.UserByTokenHash(ctx, "h"); err != nil {
+	if _, _, err := dst.UserByTokenHash(ctx, "h"); err != nil {
 		t.Fatalf("token: %v", err)
 	}
 	if v, err := dst.GetSetting(ctx, "k"); err != nil || v != "v" {

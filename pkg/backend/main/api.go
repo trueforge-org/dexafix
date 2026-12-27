@@ -175,7 +175,7 @@ type apiUserJSON struct {
 
 func apiUserOf(u models.User) apiUserJSON { return apiUserJSON{User: u, Name: u.Username} }
 
-func (s *Backend) apiRoutes(mux *http.ServeMux) {
+func (s *Backend) apiRoutes(mux routeMux) {
 	mux.HandleFunc("GET /api/v1/users", s.apiAdmin(func(w http.ResponseWriter, r *http.Request) {
 		us, err := s.store.ListUsers(r.Context())
 		if err != nil {
@@ -329,6 +329,16 @@ func (s *Backend) apiRoutes(mux *http.ServeMux) {
 		if len(in) > maxBatchItems {
 			badRequest(w, "batch too large")
 			return
+		}
+		// The phone app writes what a person types and what Apple Health holds, never in the name
+		// of an import.
+		if limitedToken(r) {
+			for i := range in {
+				if src := in[i].Source; src != "" && src != models.SourceManual && src != models.SourceAppleHealth {
+					appScopeForbidden(w)
+					return
+				}
+			}
 		}
 		batch := make([]models.ScaleReading, len(in))
 		for i := range in {

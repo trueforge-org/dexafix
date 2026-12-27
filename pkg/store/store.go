@@ -171,6 +171,9 @@ type BodyStore interface {
 	// ListScaleReadingsPage lists one page. The cursor is non-nil when there are older readings.
 	ListScaleReadingsPage(ctx context.Context, userID int64, f ListFilter) ([]models.ScaleReading, *Cursor, error)
 	DeleteScaleReading(ctx context.Context, userID, id int64) error
+	// DeleteScaleReadingFromSource is DeleteScaleReading for a reading of that source only; one of
+	// another source is ErrNotFound and stays.
+	DeleteScaleReadingFromSource(ctx context.Context, userID, id int64, source string) error
 	// DeleteScaleReadings deletes the user's readings with these ids in one transaction and returns
 	// how many there were; ids that do not exist, or belong to somebody else, are not an error. The
 	// body version grows once, and only when something was deleted.
@@ -395,8 +398,9 @@ type Store interface {
 	DeleteAccessToken(ctx context.Context, userID, id int64) error
 	// DeleteUserAccessTokens revokes every access token of a user.
 	DeleteUserAccessTokens(ctx context.Context, userID int64) error
-	// UserByTokenHash returns the user of an unexpired token and records its use, or ErrNotFound.
-	UserByTokenHash(ctx context.Context, tokenHash string) (models.User, error)
+	// UserByTokenHash returns the user of an unexpired token and the token itself (id and scope),
+	// and records its use, or ErrNotFound.
+	UserByTokenHash(ctx context.Context, tokenHash string) (models.User, models.AccessToken, error)
 
 	// GetSetting returns a server-wide setting, or ErrNotFound.
 	GetSetting(ctx context.Context, name string) (string, error)
