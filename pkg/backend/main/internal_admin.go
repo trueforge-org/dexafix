@@ -39,6 +39,7 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/users/{id}/withings-verbose", s.internalAdmin(s.internalAdminSetWithingsVerbose))
 	mux.HandleFunc("POST "+p+"/users/{id}/strengthlevel-push", s.internalAdmin(s.internalAdminSetStrengthLevelPush))
 	mux.HandleFunc("POST "+p+"/users/{id}/password", s.internalAdmin(s.internalAdminSetPassword))
+	s.internalAdminReviewRoutes(mux)
 	mux.HandleFunc("POST "+p+"/analytics", s.internalAdmin(s.internalAdminSaveAnalytics))
 	mux.HandleFunc("POST "+p+"/ads-txt", s.internalAdmin(s.internalAdminSaveAdsTxt))
 	mux.HandleFunc("DELETE "+p+"/users/{id}", s.internalAdmin(s.internalAdminDeleteUser))
@@ -175,13 +176,14 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		return
 	}
 	for _, x := range users {
+		exempt := x.ReviewUser && policy == require2FAEveryone && slices.Contains(ids[x.ID], models.ProviderLocal)
 		signIn := strings.Join(ids[x.ID], ", ")
 		if signIn == "" {
 			signIn = "None"
 		}
 		view.Users = append(view.Users, apiclient.AdminUser{ID: x.ID, Username: x.Username, FirstName: x.FirstName, LastName: x.LastName, Email: x.Email, Admin: x.IsAdmin(), Self: x.ID == u.ID,
 			Created: x.CreatedAt.UTC().Format(dateLayout), SignIn: signIn, StrengthLevel: x.StrengthLevelAuto,
-			StrengthLevelBulk: x.StrengthLevelBulk, WithingsAuto: x.WithingsAutoAllowed, WithingsVerbose: x.WithingsVerboseAllowed, StrengthLevelPush: x.StrengthLevelPushAllowed, TwoFactor: twoFactor[x.ID], JobPriority: x.JobPriority})
+			StrengthLevelBulk: x.StrengthLevelBulk, WithingsAuto: x.WithingsAutoAllowed, WithingsVerbose: x.WithingsVerboseAllowed, StrengthLevelPush: x.StrengthLevelPushAllowed, TwoFactor: twoFactor[x.ID], JobPriority: x.JobPriority, Review: x.ReviewUser, TwoFactorExempt: exempt})
 	}
 	events, err := s.store.ListAuditEvents(ctx, store.AuditFilter{Limit: auditPageSize})
 	if err != nil {
@@ -282,6 +284,10 @@ func (s *Backend) internalAdminSetRole(w http.ResponseWriter, r *http.Request, _
 	role := models.RoleUser
 	if in.Role == models.RoleAdmin {
 		role = models.RoleAdmin
+	}
+	if role == models.RoleAdmin && t.ReviewUser {
+		adminMsg(w, t.Username+" is a review user and cannot be an administrator: their password is given to Apple.")
+		return
 	}
 	switch err := s.store.SetUserRole(r.Context(), t.ID, role); {
 	case errors.Is(err, store.ErrLastAdmin):

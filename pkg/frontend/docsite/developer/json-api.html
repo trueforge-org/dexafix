@@ -149,7 +149,8 @@ batch that breaks one of these is refused as a whole with a 400 that names the
 item. Do not use the name of a provider (<code>withings</code>) for readings of your own: the
 next import from that provider treats them as its own and may replace them. Once
 you have connected a provider, a batch with its name as the <code>source</code> is refused
-with a 400; before that the name is still accepted, as it always was.</p>
+with a 400; before that the name is still accepted, as it always was. The names
+<code>yow</code> and <code>review</code> are reserved for the server and always refused with a 400.</p>
 <p>Readings also take <code>method</code> (<code>scale</code> by default, or <code>hydrostatic</code>, <code>bodpod</code>,
 <code>caliper</code>, <code>tape</code>, <code>visual-ai</code>, <code>manual-entry</code>) and <code>athlete_mode</code>. When <code>athlete_mode</code> is left
 out, the user's default applies. A re-import never changes the method or athlete

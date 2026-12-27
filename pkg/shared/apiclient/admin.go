@@ -74,6 +74,9 @@ type AdminUser struct {
 	StrengthLevel bool
 	// StrengthLevelBulk is whether the user may also run the multi-day sync on Add data.
 	StrengthLevelBulk bool
+	// Review says the account is a review user, which holds made-up data, and TwoFactorExempt that
+	// this exempts it from "two-step verification for everyone".
+	Review, TwoFactorExempt bool
 	// WithingsAuto is whether the user may switch on the daily Withings sync.
 	WithingsAuto bool
 	// WithingsVerbose is whether the user may switch on the verbose Withings details.
@@ -252,6 +255,22 @@ func (c *Client) AdminSetPassword(ctx context.Context, id int64, password string
 
 func (c *Client) AdminDeleteUser(ctx context.Context, id int64) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodDelete, adminUserPath(id, ""), nil)
+}
+
+// AdminMakeReviewUser turns an account without data into a review user and fills it with made-up data.
+func (c *Client) AdminMakeReviewUser(ctx context.Context, id int64) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, adminUserPath(id, "/review"), nil)
+}
+
+// AdminRefreshReviewData writes the made-up data of a review user anew. username is what the
+// administrator typed to confirm.
+func (c *Client) AdminRefreshReviewData(ctx context.Context, id int64, username string) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, adminUserPath(id, "/review/refresh"), map[string]string{"username": username})
+}
+
+// AdminStopReviewUser removes the made-up data and the mark of a review user.
+func (c *Client) AdminStopReviewUser(ctx context.Context, id int64, username string) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, adminUserPath(id, "/review/stop"), map[string]string{"username": username})
 }
 
 // AdminRemoveTwoFactor removes a user's second step.

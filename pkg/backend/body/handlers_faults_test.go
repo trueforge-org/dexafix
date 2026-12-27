@@ -62,6 +62,13 @@ func (f *faultyStore) ListDexaScansPage(ctx context.Context, userID int64, fl st
 	return f.BodyStore.ListDexaScansPage(ctx, userID, fl)
 }
 
+func (f *faultyStore) DeleteBodyDataFromSource(ctx context.Context, userID int64, source string) error {
+	if err := f.err("DeleteBodyDataFromSource"); err != nil {
+		return err
+	}
+	return f.BodyStore.DeleteBodyDataFromSource(ctx, userID, source)
+}
+
 func (f *faultyStore) DeleteDexaScan(ctx context.Context, userID, id int64) error {
 	if err := f.err("DeleteDexaScan"); err != nil {
 		return err

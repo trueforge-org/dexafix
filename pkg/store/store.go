@@ -253,6 +253,9 @@ type BodyStore interface {
 	// grows in the same transaction as each change, so a reader never sees new data under an old
 	// version, whichever process made the change.
 	BodyVersion(ctx context.Context, userID int64) (int64, error)
+	// DeleteBodyDataFromSource removes the scale readings, measurements and series of one source that
+	// a user has, in one transaction. Scans have no source and stay.
+	DeleteBodyDataFromSource(ctx context.Context, userID int64, source string) error
 	// DeleteUserBodyData removes all of a user's scans and readings.
 	DeleteUserBodyData(ctx context.Context, userID int64) error
 	// BodyUserIDs lists the users that have body data, in id order.
@@ -309,6 +312,9 @@ type Store interface {
 	// SetUserStrengthLevelBulk allows or forbids the multi-day sync on the settings page. It only
 	// has an effect for users who may sync at all.
 	SetUserStrengthLevelBulk(ctx context.Context, userID int64, enabled bool) error
+	// SetUserReview marks an account as a review user, or takes the mark away. Marking an
+	// administrator is ErrInvalid, and a profile ErrNotFound.
+	SetUserReview(ctx context.Context, userID int64, on bool) error
 	// SetUserWithingsAutoAllowed lets an administrator allow or forbid the daily Withings sync.
 	// Forbidding it also clears the user's own switch.
 	SetUserWithingsAutoAllowed(ctx context.Context, userID int64, allowed bool) error

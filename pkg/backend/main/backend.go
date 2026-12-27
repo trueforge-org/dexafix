@@ -65,6 +65,8 @@ func publicInFlight(st store.Store) int {
 type Backend struct {
 	bg *jobs.Group // background jobs, stopped by Close
 
+	reviewMu sync.Mutex // one change of review data at a time, see internal_admin_review.go
+
 	store store.Store
 	body  bodyService // scans, readings and estimates live in the body service, see body.go
 

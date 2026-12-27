@@ -44,24 +44,24 @@
   <div class="scroll" tabindex="0" role="region" aria-label="Users"><table>
     <thead><tr><th>Username</th><th>Name</th><th>E-mail</th><th>Role</th><th>Sign-in</th><th>Two-step</th><th>Created</th><th>Actions</th></tr></thead>
     <tbody>{{range .Users}}<tr>
-      <td>{{.Username}}{{if .Self}} <small>you</small>{{end}}</td>
+      <td>{{.Username}}{{if .Self}} <small>you</small>{{end}}{{if .Review}} <span class="status">review user</span>{{end}}</td>
       <td>{{.FirstName}} {{.LastName}}</td>
       <td>{{.Email}}</td>
       <td>{{if .Admin}}<span class="status on">Admin</span>{{else}}<span class="status">User</span>{{end}}</td>
       <td>{{.SignIn}}</td>
-      <td>{{if .TwoFactor}}On{{else}}Off{{end}}</td>
+      <td>{{if .TwoFactor}}On{{else}}Off{{if .TwoFactorExempt}}, exempt{{end}}{{end}}</td>
       <td>{{.Created}}</td>
       <td><details class="manage"><summary>Manage<span class="sr-only"> {{.Username}}</span></summary>
       <dl class="stats phone-only">
         <div><dt>Name</dt><dd>{{.FirstName}} {{.LastName}}</dd></div>
         <div><dt>E-mail</dt><dd>{{.Email}}</dd></div>
         <div><dt>Sign-in</dt><dd>{{.SignIn}}</dd></div>
-        <div><dt>Two-step</dt><dd>{{if .TwoFactor}}On{{else}}Off{{end}}</dd></div>
+        <div><dt>Two-step</dt><dd>{{if .TwoFactor}}On{{else}}Off{{if .TwoFactorExempt}}, exempt{{end}}{{end}}</dd></div>
         <div><dt>Created</dt><dd>{{.Created}}</dd></div>
       </dl>
       <div class="row-actions">
         {{if .Admin}}<span>Job priority: first</span>{{else}}<form method="post" action="/admin/users/{{.ID}}/priority"><label>Job priority <input type="number" name="priority" value="{{.JobPriority}}" min="1" max="100" required style="width:4.5rem" aria-label="Job priority of {{.Username}}" title="1 to 100: a higher number goes first. Administrators always go before everyone."></label><button class="secondary" type="submit">Set</button></form>{{end}}
-        <form method="post" action="/admin/users/{{.ID}}/role"><input type="hidden" name="role" value="{{if .Admin}}user{{else}}admin{{end}}"><button class="secondary" type="submit">{{if .Admin}}Remove admin{{else}}Make admin{{end}}</button></form>
+        {{if not .Review}}<form method="post" action="/admin/users/{{.ID}}/role"><input type="hidden" name="role" value="{{if .Admin}}user{{else}}admin{{end}}"><button class="secondary" type="submit">{{if .Admin}}Remove admin{{else}}Make admin{{end}}</button></form>{{end}}
         <form method="post" action="/admin/users/{{.ID}}/strengthlevel"><input type="hidden" name="enabled" value="{{if .StrengthLevel}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user store their Strength Level login and sync body readings to it automatically">{{if .StrengthLevel}}Disable Strength Level sync{{else}}Enable Strength Level sync{{end}}</button></form>
         {{if .StrengthLevel}}<form method="post" action="/admin/users/{{.ID}}/strengthlevel-bulk"><input type="hidden" name="enabled" value="{{if .StrengthLevelBulk}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user run the sync of many days (adding and optionally updating) from their Add data page">{{if .StrengthLevelBulk}}Disallow multi-day sync{{else}}Allow multi-day sync{{end}}</button></form>{{end}}
         <form method="post" action="/admin/users/{{.ID}}/withings-auto"><input type="hidden" name="enabled" value="{{if .WithingsAuto}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user switch on a daily sync of their last two days from Withings. It stays off until they switch it on on the Add data page.">{{if .WithingsAuto}}Disallow daily Withings sync{{else}}Allow daily Withings sync{{end}}</button></form>
@@ -70,6 +70,11 @@
         {{if $.PasswordEnabled}}<form method="post" action="/admin/users/{{.ID}}/reset-link"><button class="secondary" type="submit" title="Makes a one-time link that lets {{.Username}} choose a new password">Reset link</button>{{if $.ResetByEmail}}{{if .Email}} <label class="check"><input type="checkbox" name="email" value="1"> E-mail it</label>{{end}}{{end}}</form>{{end}}
         <form method="post" action="/admin/users/{{.ID}}/password"><input type="password" name="password" minlength="8" maxlength="72" required placeholder="New password" aria-label="New password for {{.Username}}" autocomplete="new-password"><button class="secondary" type="submit">Set</button></form>
         {{if .TwoFactor}}<form method="post" action="/admin/users/{{.ID}}/2fa/delete" data-confirm="Remove two-step verification for {{.Username}}? They lose their recovery codes too."><button class="secondary" type="submit">Remove two-step</button></form>{{end}}
+        {{if .Review}}
+        <p class="help">Review user: all their data is made up, and their password is given to Apple. The data does not grow by itself, so refresh it before each app submission.{{if .TwoFactor}} Apple's reviewers cannot pass two-step verification: use Remove two-step.{{end}}</p>
+        <form method="post" action="/admin/users/{{.ID}}/review/refresh"><input type="text" name="username" required placeholder="Type {{.Username}}" aria-label="Type {{.Username}} to refresh the review data" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="secondary" type="submit">Refresh review data</button></form>
+        <form method="post" action="/admin/users/{{.ID}}/review/stop"><input type="text" name="username" required placeholder="Type {{.Username}}" aria-label="Type {{.Username}} to stop being a review user" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="secondary" type="submit">Stop being a review user</button></form>
+        {{else if not .Admin}}<form method="post" action="/admin/users/{{.ID}}/review" data-confirm="Make {{.Username}} a review user? The account is filled with made-up health data, and its password is meant to be given to Apple."><button class="secondary" type="submit" title="For an app store review: fills an account without data with made-up health data">Make review user</button></form>{{end}}
         {{if not .Self}}<form method="post" action="/admin/users/{{.ID}}/delete" data-confirm="Delete {{.Username}} and all their data? This cannot be undone."><button class="link" type="submit">Delete</button></form>{{end}}
       </div></details></td>
     </tr>{{end}}</tbody>

@@ -167,6 +167,10 @@ func (b bodyService) Export(ctx context.Context, u models.User) (bodyapi.Export,
 	return e, bodyErr(err)
 }
 
+func (b bodyService) DeleteReviewData(ctx context.Context, userID int64) error {
+	return bodyErr(b.c.DeleteReviewData(ctx, userID))
+}
+
 func (b bodyService) Stats(ctx context.Context) (bodyapi.Stats, error) {
 	s, err := b.c.Stats(ctx)
 	return s, bodyErr(err)

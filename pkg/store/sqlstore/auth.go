@@ -268,7 +268,11 @@ func (s *Store) SetUserRole(ctx context.Context, userID int64, role string) erro
 		return err
 	}
 	if role == models.RoleAdmin {
-		return s.guarded(ctx, userID, `UPDATE users SET role = ? WHERE id = ?`, role, userID)
+		err := s.guarded(ctx, userID, `UPDATE users SET role = ? WHERE id = ? AND review_user = ?`, role, userID, false)
+		if errors.Is(err, store.ErrLastAdmin) { // nothing changed, and the user exists: a review user
+			err = fmt.Errorf("%w: a review user cannot be an administrator", store.ErrInvalid)
+		}
+		return err
 	}
 	return s.guarded(ctx, userID, `UPDATE users SET role = ? WHERE id = ? AND `+moreThanOneAdmin, role, userID)
 }

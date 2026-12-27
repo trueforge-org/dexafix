@@ -196,6 +196,18 @@ func (s *BodyStore) DeleteUserBodyData(ctx context.Context, userID int64) error 
 	})
 }
 
+// DeleteBodyDataFromSource removes what one source wrote for a user.
+func (s *BodyStore) DeleteBodyDataFromSource(ctx context.Context, userID int64, source string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		for _, m := range []any{(*scaleRow)(nil), (*measurementRow)(nil), (*seriesRow)(nil)} {
+			if _, err := tx.NewDelete().Model(m).Where("user_id = ?", userID).Where("source = ?", source).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		return bumpBodyVersion(ctx, tx, userID)
+	})
+}
+
 // BodyUserIDs lists the users that have a scan, a reading or a counter.
 func (s *BodyStore) BodyUserIDs(ctx context.Context) ([]int64, error) {
 	var ids []int64

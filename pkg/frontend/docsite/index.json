@@ -855,6 +855,11 @@
               "level": 2
             },
             {
+              "id": "review-users",
+              "title": "Review users",
+              "level": 3
+            },
+            {
               "id": "strengthlevel-permissions",
               "title": "Strength Level permissions",
               "level": 3
@@ -6985,6 +6990,7 @@
     "proxy-login": "admin/reverse-proxy",
     "registration": "user/accounts-and-sign-in",
     "resync-day": "user/estimates",
+    "review-users": "admin/the-admin-page",
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",

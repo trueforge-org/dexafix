@@ -5,6 +5,11 @@
   restart and are shared by all backend processes on it. On a public
   deployment, limit sign-in attempts at the reverse proxy too. See
   [Storage and rate limiting](../user/02-accounts-and-sign-in.md#storage-and-rate-limiting).
+- **A review user is exempt from required two-step verification.** While *Everyone*
+  must use it, an account that an administrator made a review user, and that has a
+  password, signs in with the password alone, and that password is given to an
+  app store. It holds only made-up data and is never an administrator. End it when
+  the review is over. See [Review users](09-the-admin-page.md#review-users).
 - **Height and names are not encrypted.** Protect the database
   file or Postgres database and its backups with disk or database encryption.
   Losing the encryption key makes the encrypted values unreadable. See
