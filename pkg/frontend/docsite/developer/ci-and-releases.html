@@ -44,6 +44,12 @@ GitHub often has no macOS runner and drops the job after about 15 minutes. The r
 that, warns, and goes on without the macOS archive.
 Every archive carries <code>LICENSE</code>, <code>THIRD_PARTY_NOTICES</code> and the licences of the linked libraries
 (<code>bridge/packaging/licenses.sh</code>). The programs are not signed (macOS: ad-hoc).</p>
+<p>To build the macOS archive yourself, on a Mac with Go and the Xcode command line tools:</p>
+<pre><code class="language-sh">bridge/packaging/build-macos.sh v1.0.0
+</code></pre>
+<p>It runs the same <code>package.sh</code>, checks that the program has both architectures and that its signature
+verifies, and leaves the zip in <code>bridge-dist/</code>. Without a version it takes the one <code>git describe</code>
+gives; a second argument names another output folder.</p>
 <p>Run the Release workflow manually (workflow_dispatch) for a dry run that builds a snapshot only.</p>
 <p>Every third-party action is pinned to a commit SHA with its version in a comment, because the
 release job holds write and signing permissions. Renovate proposes the updates. The GoReleaser

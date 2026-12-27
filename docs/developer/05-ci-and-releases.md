@@ -53,6 +53,16 @@ that, warns, and goes on without the macOS archive.
 Every archive carries `LICENSE`, `THIRD_PARTY_NOTICES` and the licences of the linked libraries
 (`bridge/packaging/licenses.sh`). The programs are not signed (macOS: ad-hoc).
 
+To build the macOS archive yourself, on a Mac with Go and the Xcode command line tools:
+
+```sh
+bridge/packaging/build-macos.sh v1.0.0
+```
+
+It runs the same `package.sh`, checks that the program has both architectures and that its signature
+verifies, and leaves the zip in `bridge-dist/`. Without a version it takes the one `git describe`
+gives; a second argument names another output folder.
+
 Run the Release workflow manually (workflow_dispatch) for a dry run that builds a snapshot only.
 
 Every third-party action is pinned to a commit SHA with its version in a comment, because the
