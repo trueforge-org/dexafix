@@ -5,3 +5,4 @@ DerivedData/
 .build/
 .swiftpm/
 xcuserdata/
+.mac_known_hosts
