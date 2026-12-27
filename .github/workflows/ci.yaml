@@ -260,8 +260,6 @@ jobs:
         include:
           - {goos: linux, goarch: amd64}
           - {goos: linux, goarch: arm64}
-          - {goos: darwin, goarch: arm64}
-          - {goos: windows, goarch: amd64}
     env:
       CGO_ENABLED: "0"
       GOOS: ${{ matrix.goos }}

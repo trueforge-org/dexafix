@@ -24,7 +24,7 @@
   [bridge program](26-dexafix-bridge-plan.md)) on Linux, Windows and macOS. The two
   macOS jobs are optional: GitHub often has no runner for them, so look at the jobs themselves to see
   whether macOS was tested.
-- **Build**: cross-compile for linux/amd64, linux/arm64, darwin/arm64, windows/amd64, plus
+- **Build**: cross-compile for linux/amd64 and linux/arm64, plus
   `goreleaser check` and a snapshot release.
 
 ### Cutting a release
@@ -37,7 +37,7 @@ git push origin v1.0.0
 `.github/workflows/release.yaml` runs GoReleaser, whose `before` hook runs `go generate ./pkg/frontend` so
 the in-app docs in the binary are regenerated from `docs/`, and publishes:
 
-- a GitHub release with `tar.gz` (zip on Windows) archives for linux/darwin/windows on amd64/arm64,
+- a GitHub release with `tar.gz` archives for Linux amd64 and arm64,
   `checksums.txt`, a keyless cosign signature of it (`checksums.txt.sigstore.json`), SBOMs, and a
   changelog grouped by conventional-commit prefix;
 - the archives of `dexafix-bridge` (Linux amd64 and arm64 `tar.gz`, Windows amd64 and arm64
@@ -47,13 +47,13 @@ the in-app docs in the binary are regenerated from `docs/`, and publishes:
 GoReleaser cannot build the bridge (it needs cgo and each system's libraries), so a matrix job named
 `bridge` runs `bridge/packaging/package.sh` first. The release job downloads the archives into
 `bridge-dist/`, where `.goreleaser.yaml` attaches and checksums them. Before it
-publishes, it fails unless the four Linux and Windows archives are there. The macOS job is optional:
+publishes, it fails unless the four Linux and Windows bridge archives are there. The macOS job is optional:
 GitHub often has no macOS runner and drops the job after about 15 minutes. The release job waits for
 that, warns, and goes on without the macOS archive.
 Every archive carries `LICENSE`, `THIRD_PARTY_NOTICES` and the licences of the linked libraries
 (`bridge/packaging/licenses.sh`). The programs are not signed (macOS: ad-hoc).
 
-To build the macOS archive yourself, on a Mac with Go and the Xcode command line tools:
+To build the macOS bridge archive yourself, on a Mac with Go and the Xcode command line tools:
 
 ```sh
 bridge/packaging/build-macos.sh v1.0.0

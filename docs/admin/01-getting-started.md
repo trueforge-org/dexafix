@@ -30,5 +30,6 @@ page. See [Running behind a reverse proxy](05-reverse-proxy.md#https-http2-and-h
 Settings such as the base URL, trusted proxies and the e-mail server are also
 on the Admin page, not in flags: see [Configuration](02-configuration.md#settings-on-the-admin-page).
 
-`.goreleaser.yaml` builds release binaries for linux, darwin and windows on
-amd64 and arm64.
+`.goreleaser.yaml` builds release binaries for Linux only, on amd64 and arm64.
+macOS and Windows can run the server in a Linux container (Docker Desktop in
+Linux container mode, or any other container runtime).

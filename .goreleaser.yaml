@@ -18,7 +18,7 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
-    goos: [linux, darwin, windows]
+    goos: [linux]
     goarch: [amd64, arm64]
     # main.Version is copied to cmd.Version at startup (see main.go)
     ldflags:
@@ -28,9 +28,6 @@ archives:
   - id: default
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
     files:
       - README.md
       - LICENSE
