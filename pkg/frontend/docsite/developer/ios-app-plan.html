@@ -100,14 +100,9 @@ an estimate that changes after a new scan <strong>replaces</strong> the earlier 
 </code></pre>
 <p>iOS 17 or later, SwiftUI, no third-party packages.</p>
 <h2 id="building-and-testing">Building and testing</h2>
-<ul>
-<li><strong>Swift logic:</strong> <code>swift test</code> of <code>DexaFixKit</code> on Linux, in CI.</li>
-<li><strong>App:</strong> needs Xcode, so a Mac. The CI job on a macOS runner is optional, because GitHub often has none for
-this repository.</li>
-<li><strong>By hand on an iPhone:</strong> each sign-in kind, the first sync, no duplicates after a new scan, removing the
-samples, and background sync.</li>
-<li><strong>Signing:</strong> a developer's own team in <code>ios/Config/Local.xcconfig</code>, which git ignores. CI builds unsigned.</li>
-</ul>
+<p>The Swift package is tested on Linux, in CI. The app needs a Mac with Xcode, which the devcontainer can use over
+SSH. The steps, the manual tests and signing are in
+<a href="/docs/developer/ios-development">Building and testing the iPhone app</a>.</p>
 <h2 id="before-a-release">Before a release</h2>
 <p>Not part of this work, and each still open: a paid developer account, whether the AGPL and the store terms
 go together (see the <a href="/docs/developer/mobile-app-plan#licence">mobile app plan</a>), and a public server with the review

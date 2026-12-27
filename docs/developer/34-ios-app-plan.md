@@ -72,12 +72,9 @@ iOS 17 or later, SwiftUI, no third-party packages.
 
 ## Building and testing
 
-- **Swift logic:** `swift test` of `DexaFixKit` on Linux, in CI.
-- **App:** needs Xcode, so a Mac. The CI job on a macOS runner is optional, because GitHub often has none for
-  this repository.
-- **By hand on an iPhone:** each sign-in kind, the first sync, no duplicates after a new scan, removing the
-  samples, and background sync.
-- **Signing:** a developer's own team in `ios/Config/Local.xcconfig`, which git ignores. CI builds unsigned.
+The Swift package is tested on Linux, in CI. The app needs a Mac with Xcode, which the devcontainer can use over
+SSH. The steps, the manual tests and signing are in
+[Building and testing the iPhone app](36-ios-development.md).
 
 ## Before a release
 

@@ -70,6 +70,7 @@ For people who change the code or write scripts against the API.
 33. [Where the stock firmware images come from](developer/33-firmware-download-sources.md): the public address of every known Withings Wi-Fi firmware image, how the download name is formed, why the random suffix cannot be guessed, the devices whose address is still unknown, and the sources.
 34. [iPhone app plan](developer/34-ios-app-plan.md): a small app in `ios/` that writes the corrected values to Apple Health, how it signs in, its read-only token and the review user for Apple (being built).
 35. [Later additions to the iPhone app](developer/35-ios-app-later.md): importing from Health, showing data and setting up scales over Bluetooth: what exists, what is missing and the risks (not in the app).
+36. [Building and testing the iPhone app](developer/36-ios-development.md): what runs on Linux and what needs Xcode, setting up a Mac for builds from the devcontainer, running on your own iPhone and the manual tests.
 
 ## Withings protocol research (`research/`)
 
