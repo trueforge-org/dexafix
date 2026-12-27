@@ -1,12 +1,25 @@
 <h1 id="plan-a-dexafix-app-for-iphone">Plan: a DexaFix app for iPhone</h1>
-<p>Status: <strong>approved on 2026-12-27, being built</strong> on the branch <code>feat/ios-app</code>. Nothing here works until its
-phase is ticked in the pull request, and nothing has been tried on an iPhone or a real scale.</p>
-<h2 id="context">Context</h2>
-<p>DexaFix has no phone app. This one will, in order of importance, <strong>sync with Apple Health</strong>, <strong>show the user's data</strong> and, if possible, <strong>flash scales over Bluetooth</strong>. The <a href="/docs/developer/mobile-app-plan">mobile app plan</a> is only a proposal (Android first, own repository, no flashing on iOS). This plan replaces it for iOS: iOS first, in this repository, in <code>ios/</code>.</p>
-<p>Decided: a native SwiftUI core + Health + Bluetooth scale setup; sign-in through the browser; Health sync out, plus opt-in import; build by CI and on a developer's Mac.</p>
-<h2 id="answers-to-the-two-questions">Answers to the two questions</h2>
-<p><strong>Should it use the public API? Yes: <code>/api/v1</code>, extended a little.</strong> Not <code>/internal/v1</code>: that needs the service secret (and mutual TLS), trusts its caller's headers and changes between releases. The public API already serves estimates, readings, scans, measurements and settings, and accepts batch upserts by <code>external_id</code>. Reverse proxies already route <code>/api/</code> to the api process, so split, single-process and mutual TLS deployments work without new ports, and <strong>the app holds no certificate and no server secret</strong>.</p>
-<p><strong>Does it work with all our sign-in methods? Yes, because the app never signs in itself.</strong> It opens our own sign-in page in the system browser sheet (<code>ASWebAuthenticationSession</code>) and gets a token of its own afterwards.</p>
+<p>Status: <strong>being built</strong> on the branch <code>feat/ios-app</code> (approved on 2026-12-27, made smaller the same day).
+Nothing has been tried on an iPhone yet.</p>
+<h2 id="scope">Scope</h2>
+<p>The first app does one thing: it <strong>writes DexaFix's corrected values to Apple Health</strong>. It reads nothing from
+Health, shows only the latest values, and changes nothing on the server. What may follow is on the page
+<a href="/docs/developer/ios-app-later">later additions to the iPhone app</a>.</p>
+<p>With it comes a <strong>review user</strong>: an administrator can fill an account with made-up health data, because
+Apple's review needs a working account.</p>
+<h2 id="public-api-and-sign-in">Public API and sign-in</h2>
+<p>The app uses the public API, <code>/api/v1</code>. It does not use <code>/internal/v1</code>, which needs the service secret and
+changes between releases. A reverse proxy already sends <code>/api/</code> to the api process, so no deployment needs
+another port, and the app holds no server secret or certificate.</p>
+<p>The app never handles a password. It opens the server's own pages in the system browser sheet
+(<code>ASWebAuthenticationSession</code>) and gets a token of its own (authorization code with PKCE, RFC 8252):</p>
+<ol>
+<li>The app checks <code>GET /api/v1/info</code> and opens <code>/app/authorize</code> with a challenge, a state and the phone's name.</li>
+<li>The person signs in as usual and is brought back to that page.</li>
+<li>&quot;Allow this phone?&quot; needs a recent sign-in, or the password and second factor again.</li>
+<li>The browser returns to <code>dexafix://signed-in</code> with a code that is valid for one minute and works once.</li>
+<li>The app sends the code and its verifier to <code>POST /api/v1/app/token</code> and keeps the token in the Keychain.</li>
+</ol>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -16,180 +29,86 @@ phase is ticked in the pull request, and nothing has been tried on an iPhone or 
 </thead>
 <tbody>
 <tr>
-<td>Password, second step, forced enrolment</td>
-<td>our existing pages, unchanged</td>
+<td>Password, second step, enforced enrolment</td>
+<td>the existing pages</td>
 </tr>
 <tr>
 <td>Passkeys</td>
-<td>the page runs on the server's own origin, so no associated domain is needed</td>
+<td>the page is on the server's own origin, so no associated domain is needed</td>
 </tr>
 <tr>
 <td>OpenID Connect, Sign in with Apple</td>
-<td>the provider returns to our existing callback; no new redirect address at the provider</td>
+<td>the provider returns to the existing callback; nothing changes at the provider</td>
 </tr>
 <tr>
 <td>Password change or reset</td>
-<td>already revokes all access tokens; the app gets 401 and asks to sign in again</td>
+<td>revokes all access tokens; the app asks to sign in again</td>
 </tr>
 <tr>
 <td>Private CA</td>
-<td>works once the user installs and trusts the root in iOS; the app never offers &quot;trust anyway&quot;</td>
+<td>works once its root is installed and trusted in iOS; the app has no &quot;trust anyway&quot;</td>
 </tr>
 <tr>
-<td>A proxy with its own login in front (Authelia and the like)</td>
-<td><code>/api/</code> must bypass it; documented</td>
-</tr>
-<tr>
-<td>Apple code signing</td>
-<td>the user's own team in an uncommitted <code>Local.xcconfig</code>; CI builds unsigned; no key in git</td>
+<td>A proxy with a login of its own</td>
+<td>must let <code>/api/</code> through</td>
 </tr>
 </tbody>
 </table></div>
-<h2 id="1-server-sign-in-and-the-public-api">1. Server: sign-in and the public API</h2>
-<p><strong>Flow</strong> (authorization code with PKCE, RFC 8252)</p>
-<ol>
-<li>App checks <code>GET /api/v1/info</code>, then opens <code>/app/authorize?challenge=…&amp;state=…&amp;device=…</code> in the browser sheet.</li>
-<li>Not signed in: the backend keeps the request in a sealed cookie of 10 minutes, and <code>completeSignIn</code> (<code>pkg/backend/main/auth.go</code>) returns there. Today there is <strong>no</strong> return path after sign-in, so this is new. The page is also reached from the landing page when the cookie is present, which covers forced enrolment and Apple's cross-site POST.</li>
-<li>The page &quot;Allow this phone?&quot; lists what the app may do. It needs a session of at most 10 minutes (<code>reauthWindow</code>); an older one needs the password (<code>checkReauth</code>) and a code if the account has two-step.</li>
-<li>The code is a sealed value (<code>sealValue</code>) of 60 seconds holding user, challenge and device name, spent once with <code>UseNonce</code>, so it works across replicas and with Valkey; no new table.</li>
-<li>The answer is a same-origin page that goes to <code>dexafix://signed-in?code=…&amp;state=…</code> by a link and a <code>Refresh</code> header, not by redirecting the form: browsers may apply our <code>form-action 'self'</code> to such a redirect.</li>
-<li>App sends code and verifier to <code>POST /api/v1/app/token</code> and keeps the token in the Keychain (this device only).</li>
-</ol>
+<p><strong>The token is read-only.</strong> Migration <code>00017</code> gives access tokens a scope. The scope <code>app</code> opens four routes:
+<code>GET /info</code>, <code>GET /me</code>, <code>GET /users/{id}/estimates</code> and <code>DELETE /app/token</code> (signing itself out). Every other
+route refuses it, also for an administrator, and a new route is closed to it until somebody lists it. The token
+lasts a year, is shown under Settings, Security with the phone's name and can be revoked there.</p>
+<h2 id="writing-to-apple-health">Writing to Apple Health</h2>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>New public route</th>
-<th>Purpose</th>
+<th>DexaFix</th>
+<th>Apple Health</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>GET /api/v1/info</code></td>
-<td>no sign-in: product, API features; no version number</td>
+<td><code>weight_kg</code></td>
+<td>body mass</td>
 </tr>
 <tr>
-<td><code>POST /api/v1/app/token</code></td>
-<td>no sign-in: code + verifier for a token; mounted and rate-limited like <code>/api/v1/bridge/exchange</code>, failures counted per address</td>
+<td><code>fat_ratio_pct</code></td>
+<td>body fat percentage, as a fraction</td>
 </tr>
 <tr>
-<td><code>DELETE /api/v1/app/token</code></td>
-<td>the app signs itself out</td>
-</tr>
-<tr>
-<td><code>GET /api/v1/me</code></td>
-<td>id, name, time zone, units</td>
-</tr>
-<tr>
-<td><code>DELETE /api/v1/users/{id}/scale-readings/{rid}</code></td>
-<td>only readings with source <code>applehealth</code>, for samples removed from Health</td>
+<td><code>fat_free_mass_kg</code></td>
+<td>lean body mass</td>
 </tr>
 </tbody>
 </table></div>
-<p><strong>App tokens are limited.</strong> Migration <code>00017_token_scope.sql</code> (both databases) adds <code>scope</code> to <code>access_tokens</code>: empty is today's full token, <code>app</code> opens only an allow-list of routes (own data) and is refused everywhere else, including all administrator routes, even for an administrator. <code>UserByTokenHash</code> returns the scope and the check sits in one place in the auth chain. App tokens last one year, are listed in Settings, Security with the phone's name, can be revoked there, and are audited. <code>db copy</code> carries the column.</p>
-<h2 id="2-the-app">2. The app</h2>
-<p>iOS 17 or later, SwiftUI, Swift Charts, no third-party Swift packages.</p>
+<ul>
+<li>Apple's lean body mass is everything but fat. DexaFix's own <code>lean_mass_kg</code> leaves out bone, so it is not used.</li>
+<li>Each value has a switch of its own.</li>
+<li>There is one sample for each day and value. It carries HealthKit's sync identifier and a rising version, so
+an estimate that changes after a new scan <strong>replaces</strong> the earlier sample.</li>
+<li>The app touches only its own samples and can remove them all.</li>
+<li>The samples say that they are estimates.</li>
+<li>Sync runs when the app opens, on <strong>Sync now</strong>, and in the background when iOS allows it.</li>
+</ul>
+<h2 id="parts">Parts</h2>
 <pre><code class="language-text">ios/
-  DexaFix.xcodeproj   app target; folder-synchronised, so files need no project edits
-  App/                screens, HealthKit, Keychain, browser sheet, Core Bluetooth
-  DexaFixKit/         Swift package without Apple-only frameworks: API client, models,
-                      PKCE, sync planning, units. Tested on Linux
-  core/               Go module: a small gomobile facade over pkg/yow/bridge
-  scripts/            build-core.sh, build.sh, test.sh for the Mac
-  README.md           build, sign and run on your own iPhone
+  DexaFix.xcodeproj   the app target; new files need no project edits
+  App/                screens, HealthKit, Keychain, the browser sheet
+  DexaFixKit/         Swift package without Apple-only frameworks; tested on Linux
+  fixtures/           example API answers: a Go test keeps them true, the Swift tests read them
+  scripts/            build and test
 </code></pre>
-<p><strong>Showing data</strong> (from existing endpoints): Today (corrected weight, body fat, lean mass with uncertainty), Trends (charts with scans marked), History (readings, scans, measurements such as blood pressure), add a reading or scan, and settings. Values are shown in the user's units. The last answers are cached for offline use in a protected file left out of backups. Households, integrations, admin, ECG and heart series open in the browser.</p>
-<p><strong>Apple Health, out:</strong> weight, body fat % and lean body mass, each with its own switch.</p>
+<p>iOS 17 or later, SwiftUI, no third-party packages.</p>
+<h2 id="building-and-testing">Building and testing</h2>
 <ul>
-<li>One sample per day, with HealthKit's sync identifier (server, user, day, type) and a rising sync version, so a corrected estimate <strong>replaces</strong> the old one. It never touches other apps' samples, and &quot;Remove from Health&quot; deletes ours.</li>
-<li>Apple's lean body mass is everything but fat, so it gets <code>fat_free_mass_kg</code>, not our <code>lean_mass_kg</code> (which leaves out bone). Metadata says the values are estimates.</li>
+<li><strong>Swift logic:</strong> <code>swift test</code> of <code>DexaFixKit</code> on Linux, in CI.</li>
+<li><strong>App:</strong> needs Xcode, so a Mac. The CI job on a macOS runner is optional, because GitHub often has none for
+this repository.</li>
+<li><strong>By hand on an iPhone:</strong> each sign-in kind, the first sync, no duplicates after a new scan, removing the
+samples, and background sync.</li>
+<li><strong>Signing:</strong> a developer's own team in <code>ios/Config/Local.xcconfig</code>, which git ignores. CI builds unsigned.</li>
 </ul>
-<p><strong>Apple Health, in:</strong> off by default; the user picks source apps.</p>
-<ul>
-<li>Sent to <code>POST …/scale-readings</code> with source <code>applehealth</code> and the sample's UUID as <code>external_id</code>, so a repeat makes no duplicate.</li>
-<li>Our own samples are never read back. Days that already have a reading from another source are skipped, and the screen warns that a second scale, or the Withings app next to the Withings import, affects the estimates.</li>
-<li>Deleted samples are withdrawn from the server.</li>
-</ul>
-<p>Sync runs when the app opens, on <strong>Sync now</strong>, and in the background when iOS allows it; failed uploads stay queued. This reverses &quot;Apple Health sync: no&quot; in the <a href="/docs/developer/yow-design">YOW design</a>.</p>
-<h2 id="3-flashing-scales-possible-for-bluetooth-le-models">3. Flashing scales: possible for Bluetooth LE models</h2>
-<p><strong>Design: the app is a DexaFix bridge.</strong> It reuses the Go core of the desktop bridge (<code>pkg/yow/bridge/{agent,client,ble,scale}</code>), which compiles for <code>ios/arm64</code> without changes, through gomobile. Swift supplies only the radio (<code>bridgeble.Radio</code>) with Core Bluetooth. The scale protocol and flash safety rules are not written twice.</p>
-<ul>
-<li>The existing set-up wizard opens <strong>inside the app</strong> (<code>SFSafariViewController</code>), so the app stays in front with its bridge running. Step-up, roles, audit and <code>FLASH</code> confirmation stay as they are. The user signs in once in that view.</li>
-<li>The wizard gets an &quot;Open in the DexaFix app&quot; button, <code>dexafix://pair?…</code>; today an invitation can only be copied and pasted. Another app could claim our scheme, so the app opens the wizard with a challenge, the invitation stores it, and the exchange needs the verifier (YOW migration <code>00004</code>). Desktop invitations work as before.</li>
-<li>During a flash the screen stays on, leaving is warned against, and the transfer runs on the phone to its end even if the server connection drops. The chunk size comes from the write-<strong>without</strong>-response limit, because iOS reports 512 for writes with response whatever the link carries.</li>
-<li>Pairing the phone replaces that person's desktop bridge for the same household (existing rule); the app says so.</li>
-</ul>
-<div class="scroll"><table>
-<thead>
-<tr>
-<th>Scale</th>
-<th>iPhone</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Body Smart (WBS13), Body+ (WBS05, WBS05S), Body Cardio (WBS04), Body (WBS06)</td>
-<td>yes, over Bluetooth LE</td>
-</tr>
-<tr>
-<td>Body on stock 551, WS-30, WS-50</td>
-<td><strong>no</strong>: Bluetooth Classic, which iOS does not give to apps; the app points to the desktop bridge</td>
-</tr>
-</tbody>
-</table></div>
-<p><strong>Risk:</strong> no DexaFix bridge has ever flashed a real scale, on any system, and an interrupted flash may break one. Flashing is marked experimental, and the first try should be probe-only, on a scale one can afford to lose.</p>
-<h2 id="4-phases">4. Phases</h2>
-<div class="scroll"><table>
-<thead>
-<tr>
-<th>#</th>
-<th>Contents</th>
-<th>Checked by</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1</td>
-<td>server: scope, authorize flow, new routes, docs</td>
-<td>Go tests, all modes</td>
-</tr>
-<tr>
-<td>2</td>
-<td><code>DexaFixKit</code>; example API answers in <code>ios/</code> that a Go test keeps true and the Swift tests read</td>
-<td>Linux</td>
-</tr>
-<tr>
-<td>3</td>
-<td>app: connect, sign in, show data, add</td>
-<td>Mac</td>
-</tr>
-<tr>
-<td>4</td>
-<td>Health out, then in</td>
-<td>Mac, iPhone</td>
-</tr>
-<tr>
-<td>5</td>
-<td>Go facade, Core Bluetooth, wizard hand-over</td>
-<td>Linux (simulated scale), Mac, iPhone and scale</td>
-</tr>
-<tr>
-<td>6</td>
-<td>user, admin and developer docs; <code>ios.instructions.md</code> with its symlink; <code>AGENTS.md</code>, Copilot summary; Renovate; final review</td>
-<td></td>
-</tr>
-</tbody>
-</table></div>
-<p>Phase 5 also adds <code>ios/core</code> to the allowed importers in <code>pkg/yow/boundary_test.go</code>.</p>
-<p><strong>Critical existing files:</strong> <code>pkg/backend/main/{auth,api,sealed,hardening,security,yow_bridge_mount}.go</code>, <code>pkg/store/sqlstore/{auth,copy}.go</code>, <code>pkg/shared/apiclient</code>, <code>pkg/shared/bridgeapi</code>, <code>pkg/frontend/{auth,server}.go</code>, <code>pkg/frontend/static/device-setup.js</code>, <code>.github/workflows/ci.yaml</code>.</p>
-<h2 id="5-verification">5. Verification</h2>
-<ul>
-<li><strong>Go:</strong> <code>gofmt</code>, build, vet; tests in the plain, split and PostgreSQL modes, 100 % merged coverage. New cases: a replayed, expired or altered code; wrong verifier; every sign-in kind returning to the page; an <code>app</code> token against <strong>every</strong> public route; upgrade of existing tokens.</li>
-<li><strong>Swift logic:</strong> <code>swift test</code> for <code>DexaFixKit</code> in a new Linux CI job, on every change in <code>ios/</code>.</li>
-<li><strong>Bridge core:</strong> Go tests of the facade with the simulated scale (<code>wppsim</code>, <code>tcpscale</code>), including a dropped server connection during a flash.</li>
-<li><strong>App build:</strong> a macOS CI job builds unsigned and runs simulator tests. It must be optional: in the CI runs of 2026-12-25 to 27, <code>macos-latest</code> never finished and <code>macos-15-intel</code> succeeded 3 times, otherwise the jobs were cancelled. <strong>So a developer's Mac is the build that counts:</strong> <code>ios/scripts/test.sh</code> does the same there.</li>
-<li><strong>By hand on an iPhone</strong> (list in <code>ios/README.md</code>): each sign-in kind, Health without duplicates after a new scan, background sync, probing a scale, then flashing.</li>
-</ul>
-<h2 id="limits">Limits</h2>
-<p>The development container has no Xcode, so the app is compiled in CI or on a Mac only. HealthKit background
-delivery, Core Bluetooth and flashing need a real iPhone, and flashing a real scale. The pull request says what was not tried.</p>
-<p><strong>Not included:</strong> App Store or TestFlight release (needs a paid account, a decision on AGPL and the store terms, a demo server), Android, push notifications.</p>
+<h2 id="before-a-release">Before a release</h2>
+<p>Not part of this work, and each still open: a paid developer account, whether the AGPL and the store terms
+go together (see the <a href="/docs/developer/mobile-app-plan#licence">mobile app plan</a>), and a public server with the review
+user on it that Apple can reach.</p>
