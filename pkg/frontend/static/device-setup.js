@@ -77,8 +77,9 @@
     return e;
   }
 
-  // command sends one command and resolves with its result.
-  function command(name, parameters) {
+  // command sends one command and resolves with its result. extra members join the top level of the
+  // envelope: deviceId and connectionGeneration of the scale to connect to, for example.
+  function command(name, parameters, extra) {
     if (!clientId || !connected) { return Promise.reject(new Error("The bridge is not connected.")); }
     var id = uuid(), operationId = uuid(), install = name === "firmware.install";
     return new Promise(function (resolve, reject) {
@@ -104,7 +105,7 @@
         deviceId: snapshot.deviceId === undefined ? null : snapshot.deviceId,
         connectionGeneration: snapshot.connectionGeneration === undefined ? null : snapshot.connectionGeneration,
       };
-      request("commands", body).catch(function (error) { entry.settle(error); });
+      request("commands", Object.assign(body, extra || {})).catch(function (error) { entry.settle(error); });
     });
   }
 
