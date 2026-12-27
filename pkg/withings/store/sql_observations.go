@@ -18,6 +18,7 @@ type ScaleObservation struct {
 	Model      string
 	Name       string
 	MAC        string
+	Secret     string
 	Firmware   *uint32
 	Hardware   *uint32
 	Bootloader *uint32

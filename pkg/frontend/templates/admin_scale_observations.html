@@ -6,12 +6,12 @@
   {{if not .Available}}
   <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
   {{else}}
-  <p class="help">Successful identity checks, newest first. Times are in {{$.Timezone}}. A dash means the bridge did not report a value or the finder account was deleted.</p>
+  <p class="help">Successful identity checks, newest first. Times are in {{$.Timezone}}. The secret is shown once, during probe, so an owner can pair the scale. A dash means the bridge did not report a value or the finder account was deleted.</p>
   {{if .Rows}}
   <div class="scroll" tabindex="0" role="region" aria-label="Identified scales"><table>
-    <thead><tr><th scope="col">Observed</th><th scope="col">Finder</th><th scope="col">Model</th><th scope="col">Name</th><th scope="col">MAC</th><th scope="col">Firmware</th><th scope="col">Hardware</th><th scope="col">Bootloader</th><th scope="col">Rescue</th><th scope="col">Transport</th><th scope="col">Bridge support</th></tr></thead>
+    <thead><tr><th scope="col">Observed</th><th scope="col">Finder</th><th scope="col">Secret</th><th scope="col">Model</th><th scope="col">Name</th><th scope="col">MAC</th><th scope="col">Firmware</th><th scope="col">Hardware</th><th scope="col">Bootloader</th><th scope="col">Rescue</th><th scope="col">Transport</th><th scope="col">Bridge support</th></tr></thead>
     <tbody>{{range .Rows}}<tr>
-      <td>{{.At}}</td><td>{{if .Finder}}{{.Finder}}{{else}}—{{end}}</td>
+      <td>{{.At}}</td><td>{{if .Finder}}{{.Finder}}{{else}}—{{end}}</td><td>{{if .Secret}}<code>{{.Secret}}</code>{{else}}—{{end}}</td>
       <td>{{if .Model}}{{.Model}}{{else}}—{{end}}</td><td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}—{{end}}</td>
       <td>{{with .Firmware}}{{.}}{{else}}—{{end}}</td><td>{{with .Hardware}}{{.}}{{else}}—{{end}}</td><td>{{with .Bootloader}}{{.}}{{else}}—{{end}}</td><td>{{with .Rescue}}{{.}}{{else}}—{{end}}</td>
       <td>{{if .Transport}}{{.Transport}}{{else}}—{{end}}</td>

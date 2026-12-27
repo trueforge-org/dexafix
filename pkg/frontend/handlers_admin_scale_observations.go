@@ -31,6 +31,9 @@ func (s *Frontend) adminScaleObservationsPage(w http.ResponseWriter, r *http.Req
 	v := &scaleObservationsView{Available: available, Older: page.Next, HasNewer: before != ""}
 	for _, row := range page.Rows {
 		view := scaleObservationRow{YOWScaleObservation: row, At: whenIn(time.Unix(row.ObservedAt, 0), u), Support: "—"}
+		if row.Secret != "" {
+			view.Secret = row.Secret
+		}
 		if row.Supported != nil {
 			view.Support = "Not supported"
 			if *row.Supported {

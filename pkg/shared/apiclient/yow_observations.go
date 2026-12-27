@@ -5,13 +5,15 @@ import (
 	"net/url"
 )
 
-// YOWScaleObservation is the non-secret result of one intentional scale setup action.
+// YOWScaleObservation is the result of one intentional scale setup action. It carries the scale's
+// secret, which the admin list records.
 type YOWScaleObservation struct {
 	ObservedAt int64   `json:"observed_at"`
 	Finder     string  `json:"finder"`
 	Model      string  `json:"model"`
 	Name       string  `json:"name"`
 	MAC        string  `json:"mac"`
+	Secret     string  `json:"secret"`
 	Firmware   *uint32 `json:"firmware"`
 	Hardware   *uint32 `json:"hardware"`
 	Bootloader *uint32 `json:"bootloader"`

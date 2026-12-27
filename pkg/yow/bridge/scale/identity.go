@@ -15,7 +15,8 @@ type identity struct {
 	supported bool
 }
 
-// Identity is the probed identity as the server and the panel see it: never the secret.
+// Identity is the probed identity as the server and the panel see it, including the secret.
+// Show the scale's secret during probe and save it to the admin list for scale connection attempts.
 type Identity struct {
 	Name              string       `json:"name"`
 	MAC               string       `json:"mac"`
@@ -30,6 +31,7 @@ type Identity struct {
 	Transport         string       `json:"transport"`
 	ConnectionWarning *string      `json:"connectionWarning"`
 	SecretAvailable   bool         `json:"secretAvailable"`
+	Secret            string       `json:"secret,omitempty"`
 	Capabilities      Capabilities `json:"capabilities"`
 }
 
@@ -223,7 +225,7 @@ func (s *Session) Identity() (Identity, error) {
 		Name: id.name, MAC: id.mac, HardwareVersion: id.hardwareVersion, Identifier: id.identifier,
 		BootloaderVersion: id.bootloaderVersion, FirmwareVersion: id.firmwareVersion, RescueVersion: id.rescueVersion,
 		Model: id.model, ObservedAt: timestamp(id.observed), Supported: id.supported, Transport: s.kind,
-		ConnectionWarning: warning, SecretAvailable: id.secret != "", Capabilities: caps,
+		ConnectionWarning: warning, SecretAvailable: id.secret != "", Secret: id.secret, Capabilities: caps,
 	}, nil
 }
 

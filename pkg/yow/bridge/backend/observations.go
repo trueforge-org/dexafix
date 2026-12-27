@@ -10,12 +10,13 @@ import (
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
 
-// Observation is the small, non-secret projection of a terminal bridge reply. No device ID,
-// probe identifier, raw error, credential, or configuration is carried across this boundary.
+// Observation is the small projection of a terminal bridge reply. It carries the identity of a
+// successfully probed scale, including its secret, which the admin list records.
 type Observation struct {
 	Model      string  `json:"model"`
 	Name       string  `json:"name"`
 	MAC        string  `json:"mac"`
+	Secret     string  `json:"secret"`
 	Firmware   *uint32 `json:"firmwareVersion"`
 	Hardware   *uint32 `json:"hardwareVersion"`
 	Bootloader *uint32 `json:"bootloaderVersion"`
@@ -51,6 +52,7 @@ func observationReply(h *helperConn, reply bridgeproto.BrowserEvent, route pendi
 	o.MAC = observationMAC(o.MAC)
 	o.Model = observationText(o.Model, 32)
 	o.Name = observationText(o.Name, 128)
+	o.Secret = observationSecret(o.Secret)
 	if o.Model == "" && o.MAC == "" {
 		return Observation{}, false
 	}
@@ -58,6 +60,12 @@ func observationReply(h *helperConn, reply bridgeproto.BrowserEvent, route pendi
 		o.Transport = ""
 	}
 	return o, true
+}
+
+// observationSecret keeps the secret as the scale reported it. It is never validated beyond what the
+// probe already checked: an empty secret means the scale gave none.
+func observationSecret(s string) string {
+	return strings.TrimSpace(s)
 }
 
 func observationMAC(s string) string {

@@ -19,7 +19,7 @@ func (s *Backend) yowObserveScale(ctx context.Context, finderID int64, o bridgeb
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := s.yow.stores.AddScaleObservation(ctx, yowstore.ScaleObservation{
-		FinderID: &finderID, ObservedAt: at, Model: o.Model, Name: o.Name, MAC: o.MAC,
+		FinderID: &finderID, ObservedAt: at, Model: o.Model, Name: o.Name, MAC: o.MAC, Secret: o.Secret,
 		Firmware: o.Firmware, Hardware: o.Hardware, Bootloader: o.Bootloader, Rescue: o.Rescue,
 		Transport: o.Transport, Supported: o.Supported,
 	}); err != nil {
@@ -48,8 +48,9 @@ func (s *Backend) yowAdminScaleObservations(w http.ResponseWriter, r *http.Reque
 	for _, row := range rows {
 		out.Rows = append(out.Rows, apiclient.YOWScaleObservation{
 			ObservedAt: row.ObservedAt.Unix(), Finder: row.Finder,
-			Model: row.Model, Name: row.Name, MAC: row.MAC, Firmware: row.Firmware, Hardware: row.Hardware,
-			Bootloader: row.Bootloader, Rescue: row.Rescue, Transport: row.Transport, Supported: row.Supported,
+			Model: row.Model, Name: row.Name, MAC: row.MAC, Secret: row.Secret,
+			Firmware: row.Firmware, Hardware: row.Hardware, Bootloader: row.Bootloader, Rescue: row.Rescue,
+			Transport: row.Transport, Supported: row.Supported,
 		})
 	}
 	internalJSON(w, http.StatusOK, out)
