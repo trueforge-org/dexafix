@@ -91,7 +91,11 @@ has to be the public callback address, for example
 Scales that run YOW firmware talk to a gateway of their own, on a host name of
 their own, with limits on the certificate that the usual recipes do not meet.
 See [Behind a reverse proxy](12-yow-scales.md#yow-proxy) for Caddy, Traefik,
-Nginx Proxy Manager and TCP passthrough.
+Nginx Proxy Manager and TCP passthrough. If the gateway uses a certificate of
+[your own CA](#default-certificate), let the proxy pass its HTTPS through.
+Nginx Proxy Manager can do that
+[next to its other sites](12-yow-scales.md#yow-proxy-npm-passthrough). A proxy that ends
+HTTPS can [mount that certificate](#proxy-certificates) instead.
 
 ## PROXY protocol
 
@@ -225,6 +229,9 @@ website to the devices that trust the CA. If it leaks, or to start over, delete
 `ca_key` and `ca_cert`, run `docker compose up -d`, remove the old CA from your
 devices and trust the new one.
 
+A reverse proxy that ends HTTPS itself can use these certificates too: see
+[The certificates in a reverse proxy](#proxy-certificates).
+
 **Without `init`**, such as with a single `dexafix serve`, the api process generates
 the web certificate itself. It is ECDSA P-256, valid 365 days and renewed 30 days
 before it expires, and it covers the base URL's host, `localhost`, `127.0.0.1` and
@@ -235,6 +242,68 @@ renewal.
 certificate. A Compose deployment that used one now serves the certificate from the
 CA: put the names in `DEXAFIX_TLS_NAMES` and trust the CA. Without `init`, names
 typed before stay in use until you turn HTTPS off.
+
+### The certificates in a reverse proxy {#proxy-certificates}
+
+`init` puts a copy of both certificates on the host, in `./secrets/proxy`:
+
+| Folder | Certificate | Files |
+| --- | --- | --- |
+| `./secrets/proxy/web` | for browsers (`DEXAFIX_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
+| `./secrets/proxy/yow` | for YOW scales and bridges (`DEXAFIX_YOW_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
+
+A proxy on the same machine can mount that folder and present the certificates
+itself. `init` replaces a copy whenever it issues that certificate again, and only
+then.
+
+- **Mount the folder, not the files.** A renewed file is a new file, and a file that
+  is mounted by itself stays the old one.
+- **Mount only `./secrets/proxy`**, read-only. `./secrets` itself holds the
+  encryption keys and the CA's key.
+- **Reload the proxy after every `docker compose up -d` of DexaFix.** Most proxies
+  read a certificate only when they start or reload, and `init` cannot reach
+  yours. For Nginx in a container named `npm`:
+
+  ```bash
+  docker compose up -d && docker exec npm nginx -s reload
+  ```
+
+- **The proxy must read the files as root.** The keys belong to `568:568` with mode
+  `0400`.
+- Start DexaFix once before the proxy. Otherwise Docker makes the folder as root, and
+  `init` stops and says how to give it back.
+
+**Nginx Proxy Manager** needs each certificate added once on its screens. These steps
+follow from its code (version 2.17.1) and were not run.
+
+1. In the manager's Compose file, mount the folder and run `docker compose up -d`.
+   Do not mount it below `/data`: the manager changes the owner of everything in there.
+
+   ```yaml
+   volumes:
+     - /path/to/dexafix/secrets/proxy:/dexafix-certs:ro
+   ```
+
+2. Add a **Custom Certificate** with the two files of `web` (read them with `sudo`).
+   Do the same with `yow` if you need it.
+3. Find the number of each certificate with
+   `docker exec npm ls /data/custom_ssl`, and replace its files with links. For
+   number 5 and `web`:
+
+   ```bash
+   docker exec npm sh -c 'cd /data/custom_ssl/npm-5 &&
+     ln -sf /dexafix-certs/web/fullchain.pem fullchain.pem &&
+     ln -sf /dexafix-certs/web/privkey.pem privkey.pem &&
+     nginx -t && nginx -s reload'
+   ```
+
+4. Choose the certificate in the **Proxy Host**.
+
+The manager keeps showing the expiry date of the file you added. Leave its `PUID` at the
+default: as another user Nginx could not read the keys, and would not start for any site.
+
+For the YOW name, [passthrough](12-yow-scales.md#yow-proxy-npm-passthrough) is the better
+way: it needs no reload, and it also serves a scale that sends no server name.
 
 ## Behind a CDN or caching proxy
 

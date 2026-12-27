@@ -3,6 +3,7 @@ package cmd
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,14 +37,16 @@ func TestSecretsInitKeepsItsCAOnTheHostAndSharesOnlyCertificates(t *testing.T) {
 	}
 	caKey := readFile(t, d["host"], fileCAKey)
 	for name, dir := range d {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range entries {
-			if (name != "host" || e.Name() != fileCAKey) && strings.Contains(readFile(t, dir, e.Name()), caKey) {
-				t.Errorf("%s/%s holds the CA's private key", name, e.Name())
+		if err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() {
+				return err
 			}
+			if path != filepath.Join(d["host"], fileCAKey) && strings.Contains(readFile(t, filepath.Dir(path), e.Name()), caKey) {
+				t.Errorf("%s: %s holds the CA's private key", name, path)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	pool := x509.NewCertPool()
@@ -148,5 +151,80 @@ func TestSecretsInitRefusesACertificateNameThatIsNotOne(t *testing.T) {
 	o.yowNames = []string{"https://yow.example.com"}
 	if err := o.run(); err == nil || !strings.Contains(err.Error(), "--yow-name") {
 		t.Errorf("%v", err)
+	}
+}
+
+// A reverse proxy that ends TLS itself mounts the copies in the host directory, so they have to follow
+// what the server presents, and nothing else may be beside them.
+func TestSecretsInitCopiesTheCertificatesForAReverseProxy(t *testing.T) {
+	o, d := testInit(t)
+	o.webNames, o.yowNames = []string{"dexa.example.com"}, []string{"yow.example.com"}
+	pairs := []struct{ dir, cert, key string }{
+		{filepath.Join(d["host"], "proxy", "web"), fileWebTLSCert, fileWebTLSKey},
+		{filepath.Join(d["host"], "proxy", "yow"), fileYowTLSCert, fileYowTLSKey},
+	}
+	// check runs init and compares the copies with the api directory.
+	check := func(when string) {
+		t.Helper()
+		if err := o.run(); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		for _, p := range pairs {
+			initLeaf(t, p.dir, "fullchain.pem", "privkey.pem") // the two belong together
+			if readFile(t, p.dir, "fullchain.pem") != readFile(t, d["api"], p.cert) || readFile(t, p.dir, "privkey.pem") != readFile(t, d["api"], p.key) {
+				t.Errorf("%s: %s is not the pair of the api directory", when, p.dir)
+			}
+			if got := mode(t, p.dir, "privkey.pem"); got != 0o400 {
+				t.Errorf("%s: the key in %s has mode %o", when, p.dir, got)
+			}
+			if entries, _ := os.ReadDir(p.dir); len(entries) != 2 {
+				t.Errorf("%s: %s holds %v", when, p.dir, entries)
+			}
+		}
+	}
+	stat := func() (out []os.FileInfo) {
+		for _, p := range pairs {
+			fi, err := os.Stat(filepath.Join(p.dir, "fullchain.pem"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fi)
+		}
+		return out
+	}
+	check("the first run")
+	first := stat()
+	check("a second run")
+	second := stat()
+	for i := range pairs {
+		if !os.SameFile(first[i], second[i]) {
+			t.Errorf("a run without a new certificate replaced the copy in %s", pairs[i].dir)
+		}
+	}
+
+	// A deployment of before this feature has certificates and no copies.
+	if err := os.RemoveAll(filepath.Join(d["host"], "proxy")); err != nil {
+		t.Fatal(err)
+	}
+	check("without the copies")
+
+	old := readFile(t, pairs[0].dir, "fullchain.pem")
+	o.webNames = []string{"new.example.com"}
+	check("another name")
+	if readFile(t, pairs[0].dir, "fullchain.pem") == old {
+		t.Error("the copy did not follow the new certificate")
+	}
+	o.validity *= 3 // less than half of the validity is left
+	check("a renewal")
+}
+
+// Without the api directory there are no certificates, and no empty folders that suggest them.
+func TestSecretsInitMakesNoProxyFolderWithoutCertificates(t *testing.T) {
+	o, d := testInit(t)
+	if err := (initOptions{hostDir: d["host"], validity: o.validity, uid: -1, gid: -1}).run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(d["host"], "proxy")); !os.IsNotExist(err) {
+		t.Errorf("proxy: %v", err)
 	}
 }

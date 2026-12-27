@@ -22,7 +22,9 @@
 - **Whoever has `./secrets/ca_key` can pose as any website** to the devices that
   trust your CA. Only the `init` container, which has no network, reads it; keep
   the folder and its backups private. It opens nothing between the containers,
-  whose certificates come from other CAs.
+  whose certificates come from other CAs. A reverse proxy may mount
+  `./secrets/proxy` and nothing else of that folder: whoever reads it can pose as
+  this server's own names until the certificates expire.
 - **Passkeys need HTTPS** (or `localhost`) in the browser, and belong to the host
   name the browser used, with the port in the origin. Changing the host name, for
   example moving to a new domain, makes existing passkeys unusable: each user

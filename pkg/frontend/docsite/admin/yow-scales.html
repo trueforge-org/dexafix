@@ -122,7 +122,7 @@ result:          ok
 <li><strong>Trusted proxies</strong> (Admin page, <strong>Network and retention</strong>) set to the proxy's address or network. DexaFix then takes the scale's address from the proxy, and does not hold the proxy to the gateway's 8 connections per address. The setting is for the whole server, so list only a range that nothing but your proxies can send from.</li>
 <li>A certificate that the <strong>bridge's computer trusts</strong>, if you <a href="#yow-setup">set up scales with the bridge</a> through this name. A scale does not check the certificate, but the simulated bridge used here does.</li>
 </ul>
-<p><strong>What was run.</strong> Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the <code>yow</code> profile. It was checked with <code>dexafix tls-check</code>, a simulated WBS13 (<code>tools/yowsim</code>) over HTTP and HTTPS, and a simulated bridge that paired and held its WebSocket. ACME ran against <a href="https://github.com/letsencrypt/pebble">Pebble</a>, a test server. <strong>Not run:</strong> real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; YOW's own bridge; publishing the proxy's ports on a host (the test reached the proxy over a Docker network).</p>
+<p><strong>What was run.</strong> Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the <code>yow</code> profile. It was checked with <code>dexafix tls-check</code>, a simulated WBS13 (<code>tools/yowsim</code>) over HTTP and HTTPS, and a simulated bridge that paired and held its WebSocket. ACME ran against <a href="https://github.com/letsencrypt/pebble">Pebble</a>, a test server. <strong>Not run:</strong> real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; YOW's own bridge; publishing the proxy's ports on a host (the test reached the proxy over a Docker network, also port 4443 of <a href="#yow-proxy-npm-passthrough">Nginx Proxy Manager's passthrough</a>).</p>
 <h3 id="yow-proxy-network">The Compose network</h3>
 <p>Put this in a <code>docker-compose.override.yaml</code>. The proxy reaches the gateway on a network of its own, and the gateway no longer publishes ports:</p>
 <pre><code class="language-yaml">services:
@@ -227,7 +227,7 @@ tls:
 <p>The test added <code>caServer</code> to use Pebble. Until the first certificate arrives, Traefik logs that it uses its own.</p>
 <h3 id="yow-proxy-npm">Nginx Proxy Manager</h3>
 <p>The settings below were applied through the manager's API; the screens were not clicked through.</p>
-<p><strong>Read this first.</strong> A Proxy Host answers only a client that sends the server name: the manager refuses any other handshake (<code>tls: unrecognized name</code>). Whether a scale sends it is not known. Use a <a href="#yow-proxy-passthrough">Stream</a> for HTTPS scales unless you have tried yours.</p>
+<p><strong>Read this first.</strong> For HTTPS, let the manager <a href="#yow-proxy-npm-passthrough">pass the connection through</a> instead: that works next to its other sites, on the same address, and keeps DexaFix's own certificate. In the set-up below the manager ends TLS. A Proxy Host then answers only a client that sends the server name: the manager refuses any other handshake (<code>tls: unrecognized name</code>). Whether a scale sends it is not known.</p>
 <p>Add a <strong>Proxy Host</strong> for <code>yow.example.com</code>: scheme <code>http</code>, forward host <code>yow</code>, port <code>8090</code>, <strong>Websockets Support</strong> on. Then:</p>
 <ul>
 <li>
@@ -241,10 +241,11 @@ tls:
 </li>
 </ul>
 <p><strong>The certificate.</strong> Give this host a <strong>Custom Certificate</strong>, which changes nothing for the manager's other hosts. Make an ECDSA P-256 one as under <a href="#yow-certificate">The TLS certificate</a>, and add its key as the <strong>Certificate Key</strong> and the certificate as the <strong>Certificate</strong>. A scale does not verify it, so a self-signed one is enough for scales. Other clients do verify certificates: whether YOW's own bridge, which connects to this name, accepts a self-signed one was not tried.</p>
+<p>To use the certificate of this deployment's own CA, <a href="/docs/admin/reverse-proxy#proxy-certificates">mount it</a>.</p>
 <p>If you need a publicly trusted certificate, get an ECDSA P-256 one outside the manager and add it the same way, with its <strong>Intermediate Certificate</strong>. Renewing it is then your job. This was not run with real Let's Encrypt.</p>
 <p><strong>Do not use the manager's Let's Encrypt for this host.</strong> Its <strong>Key Type</strong> <code>ECDSA 256</code> produced a <strong>P-384</strong> key, which a scale's handshake fails with. The curve is set in <code>/etc/letsencrypt.ini</code>, one file for the whole manager: changing it also changes the certificates of your other hosts.</p>
 <h3 id="yow-proxy-passthrough">TCP passthrough</h3>
-<p>The proxy forwards the TCP connection on 443, so DexaFix uses its own <a href="#yow-certificate">YOW certificate</a>, and its replies reach the scale byte for byte. A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.</p>
+<p>The proxy forwards the TCP connection on 443, so DexaFix uses its own <a href="#yow-certificate">YOW certificate</a>, and its replies reach the scale byte for byte. Use this when that certificate comes from <a href="/docs/admin/reverse-proxy#default-certificate">this deployment's own CA</a>: a bridge that trusts the CA must see that certificate, not one of the proxy's own. (A proxy that ends TLS can also <a href="/docs/admin/reverse-proxy#proxy-certificates">mount it</a>.) A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.</p>
 <p>Without the PROXY protocol every scale appears with the proxy's address, and they share the per-address limits. So turn on <strong>Accept the PROXY protocol from the trusted proxies</strong> and make the proxy send it.</p>
 <p><strong>Traefik.</strong> <code>dynamic.yml</code>, with the same <code>traefik.yml</code> and no certificates:</p>
 <pre><code class="language-yaml">http:
@@ -278,17 +279,84 @@ tcp:
         version: 2
 </code></pre>
 <p><code>HostSNI(`*`)</code> takes every connection on 443, also without a server name. So that port cannot serve other HTTPS sites: give the scales an IP address of their own if you have some.</p>
-<p><strong>Nginx Proxy Manager.</strong> The manager's own default site listens on 443, so a Stream with incoming port 443 does not start; the error is only in <code>/data/logs/fallback_error.log</code>. Add a <strong>Stream</strong> with <strong>Incoming Port</strong> <code>8443</code>, <strong>Forward Host</strong> <code>yow</code>, port <code>8443</code>, TCP, and map port 443 of an IP address of its own to the container's 8443 (<code>&quot;192.0.2.10:443:8443&quot;</code>). Keep the Proxy Host, without a certificate, for port 80. If the manager publishes <code>443:443</code> on every address, you must first limit that to its other address, which needs the container to be recreated.</p>
-<p>For the PROXY protocol, put the line below in <code>/data/nginx/custom/server_stream_tcp.conf</code> in the manager's data volume and reload Nginx (<code>nginx -s reload</code>). It applies to <strong>every</strong> TCP stream of that manager, so <strong>do not add it if the manager has other streams</strong>.</p>
-<p>To leave the manager's HTTPS and streams as they are, publish the gateway's port 8443 as port 443 of the separate address yourself (<code>&quot;192.0.2.10:443:8443&quot;</code> on the <code>yow</code> service), without a Stream. The manager must still not listen on that address. This variant was not run.</p>
-<pre><code class="language-text">proxy_protocol on;
-</code></pre>
+<p><strong>Nginx Proxy Manager</strong> has two ways, below.</p>
 <p><strong>nginx</strong> passes TCP with its <code>stream</code> module; see <a href="/docs/admin/reverse-proxy#proxy-protocol">PROXY protocol</a>. That recipe and Caddy's layer 4 plugin were not run with scales.</p>
+<h3 id="yow-proxy-npm-passthrough">Nginx Proxy Manager: passthrough</h3>
+<p>The manager can keep ending TLS for your other sites, DexaFix's own pages among them, and pass the YOW name through untouched, all on one IP address. A Stream made on its screens cannot do that, because it has no host name. Nginx can: it reads the server name at the start of the TLS connection, without decrypting anything.</p>
+<pre><code class="language-text">443 -&gt; manager, port 4443 -&gt; yow.example.com, or no name: the gateway, port 8443
+                          -&gt; any other name: the manager's own sites
+80  -&gt; manager, port 80   -&gt; Proxy Host yow.example.com: the gateway, port 8090
+</code></pre>
+<p>The gateway and the manager share a network, as in <a href="#yow-proxy-network">The Compose network</a>. Do the steps in this order: HTTPS for all sites of the manager is down between steps 3 and 4.</p>
+<ol>
+<li>
+<p><strong>DexaFix.</strong> On the Admin page, under <strong>Network and retention</strong>:</p>
+<ul>
+<li>set <strong>Trusted proxies</strong> to every address the manager connects from. If it reaches the pages over another network than the gateway, list both networks;</li>
+<li>turn on <strong>Accept the PROXY protocol from the trusted proxies</strong>. Without it the gateway drops the connections of step 3.</li>
+</ul>
+<p>For the certificate, put <code>DEXAFIX_YOW_TLS_NAMES=yow.example.com</code> in <code>.env</code>, run <code>docker compose --profile yow up -d</code>, and turn on <strong>Use the default self-signed certificate</strong> on the <strong>YOW scales</strong> card. Set <strong>Public origin</strong> there to <code>https://yow.example.com</code>.</p>
+</li>
+<li>
+<p><strong>Port 80.</strong> Add a <strong>Proxy Host</strong> for <code>yow.example.com</code>: scheme <code>http</code>, forward host <code>yow</code>, port <code>8090</code>, <strong>Websockets Support</strong> on, <strong>no certificate</strong>, <strong>Force SSL</strong> off, and nothing in its custom Nginx configuration.</p>
+</li>
+<li>
+<p><strong>Port 443.</strong> Make three files in the folder <code>nginx/custom</code> of the manager's data volume (<code>/data/nginx/custom</code> in the container; make the folder if it is not there).</p>
+<p><code>stream.conf</code> chooses by name:</p>
+<pre><code class="language-nginx">map $ssl_preread_server_name $dexafix_tls {
+    yow.example.com  yow:8443;
+    &quot;&quot;               yow:8443;        # a client that sends no name
+    default          127.0.0.1:443;   # the manager's own sites
+}
+server {
+    listen 4443;
+    listen [::]:4443;
+    resolver 127.0.0.11 valid=10s;    # Docker's DNS
+    ssl_preread on;
+    proxy_protocol on;
+    proxy_pass $dexafix_tls;
+}
+</code></pre>
+<p><code>http.conf</code> makes the manager's own port 443 accept the PROXY protocol. Written once, this holds for all its sites:</p>
+<pre><code class="language-nginx">server {
+    listen 443 ssl proxy_protocol;
+    server_name proxy-protocol.invalid;
+    ssl_reject_handshake on;
+}
+</code></pre>
+<p><code>server_proxy.conf</code> makes every Proxy Host take the visitor's address from it:</p>
+<pre><code class="language-nginx">set_real_ip_from 127.0.0.1;
+real_ip_header proxy_protocol;
+</code></pre>
+</li>
+<li>
+<p><strong>The port.</strong> In the manager's Compose file, change <code>&quot;443:443&quot;</code> to <code>&quot;443:4443&quot;</code>, and leave port 80 as it is. Run <code>docker compose up -d</code> there, which makes the container again. Then check the files with <code>nginx -t</code> in the container.</p>
+</li>
+</ol>
+<p>What to know about it:</p>
+<ul>
+<li><strong>Do not leave out the last two files.</strong> All visitors of the manager's sites would then have the address <code>127.0.0.1</code>, and DexaFix would count everybody's failed sign-ins together.</li>
+<li><strong>A Proxy Host with a <code>real_ip_header</code> line of its own</strong>, such as the one <a href="#yow-proxy-npm">above</a>, must lose that line. Otherwise Nginx refuses the whole configuration (<code>&quot;real_ip_header&quot; directive is duplicate</code>).</li>
+<li><strong>Behind a CDN</strong>, or another proxy in front of the manager, <code>server_proxy.conf</code> replaces the manager's own way to find the visitor's address (<code>X-Real-IP</code>). That was not tried.</li>
+<li><strong>Port 80 is not passed on byte for byte.</strong> Plain HTTP names the host only inside the request, so the manager has to read the request, and rewrites its headers. Only an IP address of its own avoids that.</li>
+<li><strong>If the gateway is down</strong>, the manager still starts and serves its other sites.</li>
+<li><strong>If the gateway runs on another machine</strong>, use that machine's address and published ports instead of <code>yow:8443</code> and <code>yow:8090</code>. This was not run.</li>
+</ul>
+<p><strong>With an IP address of its own</strong> for the scales, a Stream made on the screens is enough. The manager's own sites listen on 443, so a Stream with incoming port 443 does not start; the error is only in <code>/data/logs/fallback_error.log</code>. Add a <strong>Stream</strong> with <strong>Incoming Port</strong> <code>8443</code>, <strong>Forward Host</strong> <code>yow</code>, port <code>8443</code>, TCP, and map port 443 of that address to the container's 8443 (<code>&quot;192.0.2.10:443:8443&quot;</code>). Keep the Proxy Host, without a certificate, for port 80. If the manager publishes <code>443:443</code> on every address, you must first limit that to its other address, which needs the container to be recreated.</p>
+<p>For the PROXY protocol, put this line in <code>/data/nginx/custom/server_stream_tcp.conf</code> and reload Nginx (<code>nginx -s reload</code>). It applies to <strong>every</strong> TCP stream made on the screens, so <strong>do not add it if the manager has other streams</strong>:</p>
+<pre><code class="language-nginx">proxy_protocol on;
+</code></pre>
+<p>To leave the manager as it is, publish the gateway's port 8443 as port 443 of the separate address yourself (<code>&quot;192.0.2.10:443:8443&quot;</code> on the <code>yow</code> service), without a Stream. The manager must still not listen on that address. This variant was not run.</p>
 <h3 id="yow-proxy-check">Check the result</h3>
 <pre><code class="language-bash">dexafix tls-check yow.example.com        # with the server name
 dexafix tls-check 192.0.2.10             # the proxy's address: no server name is sent
 curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirect
 </code></pre>
+<p>With <a href="#yow-proxy-passthrough">passthrough</a> and the default certificate, this shows that the certificate of your own CA arrives (<code>Verify return code: 0 (ok)</code>; <code>ca_cert</code> is in <code>./secrets</code> next to DexaFix's Compose file):</p>
+<pre><code class="language-bash">openssl s_client -connect yow.example.com:443 -servername yow.example.com \
+  -CAfile ca_cert -verify_hostname yow.example.com &lt;/dev/null
+</code></pre>
+<p>Then look at the audit log on the Admin page: a sign-in and a weigh-in must have the address of the browser and the scale, not the proxy's.</p>
 <p>Both <code>tls-check</code> runs should end with <code>result:          ok</code>. Through a proxy with a certificate and intermediate, <code>chain length</code> is 2.</p>
 <h2 id="yow-settings">Settings</h2>
 <p>All of these are on the <strong>YOW scales</strong> card of the Admin page and apply within 30 seconds, without a restart.</p>
