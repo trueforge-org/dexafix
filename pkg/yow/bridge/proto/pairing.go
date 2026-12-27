@@ -46,6 +46,9 @@ type Invitation struct {
 type ExchangeRequest struct {
 	Token     string `json:"token"`
 	AttemptID string `json:"attemptId"`
+	// Verifier answers the challenge of an invitation that has one; only the DexaFix server makes
+	// those. It is left out otherwise, as YOW's bridge does.
+	Verifier string `json:"verifier,omitempty"`
 }
 
 // ExchangeResponse is its reply. ExpiresAt is in Unix seconds.
@@ -78,6 +81,7 @@ func ParseExchangeRequest(raw []byte) (ExchangeRequest, error) {
 	var r ExchangeRequest
 	r.Token, _ = jsonString(m["token"])
 	r.AttemptID, _ = jsonString(m["attemptId"])
+	r.Verifier, _ = jsonString(m["verifier"]) // one that is no text is none
 	if !ValidToken(r.Token) || !ValidID(r.AttemptID) {
 		return ExchangeRequest{}, bad
 	}
@@ -103,6 +107,12 @@ func Hash(value string) string {
 // yow:mirror server/ts/bridge.ts#exchange
 func DeriveCredential(token, attemptID string) string {
 	return Hash("yow-bridge-v1:" + token + ":" + attemptID)
+}
+
+// DeriveBoundCredential is the credential when a verifier was shown: a repeated exchange gets the
+// same one only with the same verifier. challenge is that of the verifier.
+func DeriveBoundCredential(token, attemptID, challenge string) string {
+	return Hash("dexafix-bridge-bound-v1:" + token + ":" + challenge + ":" + attemptID)
 }
 
 // BearerCredential takes the credential from the Authorization header.

@@ -49,5 +49,7 @@ type Invitation struct {
 	Kind string
 	// SessionHash is the hash of the session that asked for it.
 	SessionHash string
-	ExpiresAt   time.Time
+	// Challenge, when not empty, is what the verifier of an exchange must answer (bridgeapi.Challenge).
+	Challenge string
+	ExpiresAt time.Time
 }

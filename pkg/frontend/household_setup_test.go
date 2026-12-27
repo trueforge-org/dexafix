@@ -170,3 +170,32 @@ func TestTheWizardsCallsReachTheOwnBridge(t *testing.T) {
 		t.Errorf("anonymous status: %d", res.code)
 	}
 }
+
+func TestTheWizardOpenedByThePhoneApp(t *testing.T) {
+	const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+	fs := setupStack(t, "https://yow.example.com")
+	res := fs.get(setupPage + "?app=" + challenge)
+	contains(t, res.body, `data-app="`+challenge+`"`, `id="open-app"`, "Open in the DexaFix app", "replaces your other bridge for this household",
+		`data-verify="/u/1/households/7/verify?back=setup&amp;app=`+challenge+`"`)
+	for _, absent := range []string{`id="bridge-kind"`, `id="help-yow"`, "Download the DexaFix bridge"} {
+		if strings.Contains(res.body, absent) {
+			t.Errorf("the app's page has %q", absent)
+		}
+	}
+	// Anything else is ignored.
+	for _, query := range []string{"", "?app=", "?app=short", "?app=%3Cscript%3E" + challenge[8:]} {
+		body := fs.get(setupPage + query).body
+		contains(t, body, `id="bridge-kind"`)
+		if strings.Contains(body, "data-app") || strings.Contains(body, "open-app") || strings.Contains(body, "&amp;app=") {
+			t.Error(query, "is taken for the app")
+		}
+	}
+
+	// The two-step code leads back to the app's page.
+	fs.fail(answering(200, `{"need":false}`), "GET", "/users/1/step-up")
+	for query, want := range map[string]string{"&app=" + challenge: setupPage + "?app=" + challenge, "&app=nonsense": setupPage} {
+		if res := fs.get("/u/1/households/7/verify?back=setup" + query); res.code != http.StatusSeeOther || res.header.Get("Location") != want {
+			t.Error(query, res.code, res.header.Get("Location"))
+		}
+	}
+}

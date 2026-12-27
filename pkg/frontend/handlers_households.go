@@ -319,7 +319,11 @@ func householdBack(w http.ResponseWriter, r *http.Request, u models.User) (back,
 	// Only these places: never an address from the request.
 	switch r.URL.Query().Get("back") {
 	case "setup":
-		return back + "/setup", householdVerifyPath(u.ID, hid, true), true
+		back, verify = back+"/setup", householdVerifyPath(u.ID, hid, true)
+		if c := appChallenge(r); c != "" { // the phone app's wizard stays the phone app's
+			back, verify = back+"?app="+c, verify+"&app="+c
+		}
+		return back, verify, true
 	case "import":
 		return back + "/import", importVerifyPath(u.ID, hid), true
 	}

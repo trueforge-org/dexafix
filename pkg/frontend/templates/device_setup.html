@@ -10,12 +10,14 @@
 {{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}Turn YOW scales on and set the public origin on the <a href="/admin/integrations#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}</p>{{end}}
 {{if and (not .Admin) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
-<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}">
+<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}"{{with .AppChallenge}} data-app="{{.}}"{{end}}>
 
 <section class="card" aria-labelledby="h-pair">
   <div class="card-head"><h2 id="h-pair">1. Pair the bridge</h2><span id="bridge-status" class="badge" role="status">Connecting to the server</span></div>
-  <p id="help-dexafix" class="help" hidden>The DexaFix bridge is a small program that runs on a computer with Bluetooth near the scale. <a href="https://github.com/trueforge-org/dexafix/releases" target="_blank" rel="noopener">Download the DexaFix bridge</a>. Make an invitation and paste it into the bridge. It is valid for 10 minutes and works once. The server makes the firmware: the bridge only installs it. <a href="{{if .Admin}}{{docsURL "yow-bridge-program"}}{{else}}{{docsURL "yow-owner-bridge-program"}}{{end}}">How to start and use it</a>.</p>
+{{if .AppChallenge}}  <p class="help">Your phone is the bridge. Make an invitation, then open it in the DexaFix app. It is valid for 10 minutes and works once. Pairing the phone replaces your other bridge for this household.</p>
+{{else}}  <p id="help-dexafix" class="help" hidden>The DexaFix bridge is a small program that runs on a computer with Bluetooth near the scale. <a href="https://github.com/trueforge-org/dexafix/releases" target="_blank" rel="noopener">Download the DexaFix bridge</a>. Make an invitation and paste it into the bridge. It is valid for 10 minutes and works once. The server makes the firmware: the bridge only installs it. <a href="{{if .Admin}}{{docsURL "yow-bridge-program"}}{{else}}{{docsURL "yow-owner-bridge-program"}}{{end}}">How to start and use it</a>.</p>
   <p id="help-yow" class="help">The bridge is a small program of the YourOwnWeigh project that runs on a computer with Bluetooth near the scale. <a href="https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge" target="_blank" rel="noopener">How to install the bridge</a>. Make an invitation and paste it into the bridge. It is valid for 10 minutes and works once.</p>
+{{end}}
   <p id="bridge-detail" class="help"></p>
   <p class="help">Each household has its own pairing: you can keep a bridge paired for every household you set scales up for, each with its own running copy of the bridge. {{if .Admin}}The pairing here is that of the household chosen below.{{else}}The pairing here adds scales to {{.HouseholdName}}.{{end}}</p>
   <form id="invite-form" method="post" class="stack">
@@ -23,20 +25,30 @@
       <option value="0">No household</option>
       {{range .Households}}<option value="{{.ID}}"{{if eq .ID $chosen}} selected{{end}}>{{.Name}}</option>{{end}}
     </select></label>{{end}}
-    <label>Bridge program <select id="bridge-kind">
+{{if not .AppChallenge}}    <label>Bridge program <select id="bridge-kind">
       <option value="yow">YOW bridge</option>
       <option value="dexafix">DexaFix bridge</option>
     </select></label>
+{{end}}
     <label>Your password <input type="password" id="invite-password" autocomplete="current-password"></label>
     <div class="form-actions">
       <button type="button" id="revoke" class="danger start" hidden>End the pairing</button>
       <button type="submit" id="invite">Make invitation</button>
     </div>
   </form>
-  <div id="invitation" hidden class="stack">
+{{if .AppChallenge}}  <div id="invitation" hidden class="stack">
+    <p><a id="open-app" class="button">Open in the DexaFix app</a></p>
+    <details>
+      <summary>The app did not open</summary>
+      <label>Invitation <textarea id="invitation-text" rows="4" readonly spellcheck="false"></textarea></label>
+      <div class="form-actions"><button type="button" id="copy" class="secondary">Copy invitation</button></div>
+    </details>
+  </div>
+{{else}}  <div id="invitation" hidden class="stack">
     <label>Invitation <textarea id="invitation-text" rows="4" readonly spellcheck="false"></textarea></label>
     <div class="form-actions"><button type="button" id="copy" class="secondary">Copy invitation</button></div>
   </div>
+{{end}}
 </section>
 
 <section class="card" aria-labelledby="h-scan">

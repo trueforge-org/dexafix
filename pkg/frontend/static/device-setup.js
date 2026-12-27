@@ -16,6 +16,8 @@
   var admin = root.getAttribute("data-admin") === "true";
   var household = Number(root.getAttribute("data-household")) || 0;
   var of = "?household=" + household;
+  // Set when the DexaFix phone app opened the page: the invitation is for it alone.
+  var app = root.getAttribute("data-app") || "";
   var originTransport = $("server-transport").value;
   var HTTP_ONLY = { WBS02: true, WBS03: true };
   var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
@@ -325,6 +327,7 @@
       if (connected) {
         $("invitation").hidden = true;
         $("invitation-text").value = "";
+        if (app) { $("open-app").removeAttribute("href"); }
         if (!was && !busy) { say("The bridge is connected. Scan for the scale."); }
       }
       if (!artifact && device()) {
@@ -445,10 +448,16 @@
   submit("invite-form", function () {
     var current = take("invite-password");
     action("Making an invitation.", async function () {
-      var invitation = await request("invitations", { household_id: household, current: current, kind: $("bridge-kind").value });
-      current = "";
+      var asked = { household_id: household, current: current, kind: app ? "dexafix" : $("bridge-kind").value };
+      if (app) { asked.challenge = app; }
+      var invitation = await request("invitations", asked);
+      current = asked.current = "";
       $("invitation-text").value = JSON.stringify(invitation);
       $("invitation").hidden = false;
+      if (app) {
+        $("open-app").href = "dexafix://pair?invitation=" + encodeURIComponent(JSON.stringify(invitation));
+        return "Open the invitation in the DexaFix app.";
+      }
       return "Paste the invitation into the bridge.";
     });
   });
@@ -458,8 +467,10 @@
     $("help-dexafix").hidden = !own;
     $("help-yow").hidden = own;
   }
-  $("bridge-kind").addEventListener("change", showKind);
-  showKind();
+  if (!app) {
+    $("bridge-kind").addEventListener("change", showKind);
+    showKind();
+  }
   // An administrator's wizard is about one household at a time: choosing another opens its own.
   if (admin) {
     $("invite-household").addEventListener("change", function () {

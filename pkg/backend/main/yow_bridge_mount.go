@@ -305,18 +305,23 @@ func (s *Backend) bridgeSocket(w http.ResponseWriter, r *http.Request, kind, add
 
 // The messages of an invitation for the DexaFix bridge that cannot be made.
 const (
-	msgBridgeKind    = "Choose a DexaFix bridge or a YOW bridge."
-	msgBridgeBaseURL = "The DexaFix bridge connects to DexaFix itself: set the public address (an https one) on the Admin page first."
+	msgBridgeKind      = "Choose a DexaFix bridge or a YOW bridge."
+	msgBridgeChallenge = "The app's pairing request is not valid. Start again from the DexaFix app."
+	msgBridgeBaseURL   = "The DexaFix bridge connects to DexaFix itself: set the public address (an https one) on the Admin page first."
 )
 
 // yowInvite answers with a new invitation of a person for a household (0: none), for a bridge of kind
-// ("" is YOW's). The caller checked who asks.
-func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.User, householdID int64, kind string) {
+// ("" is YOW's), with an optional challenge for one of ours. The caller checked who asks.
+func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.User, householdID int64, kind, challenge string) {
 	if kind == "" {
 		kind = bridgerecord.KindYOW
 	}
 	if kind != bridgerecord.KindYOW && kind != bridgerecord.KindDexaFix {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msgBridgeKind)
+		return
+	}
+	if challenge != "" && (kind != bridgerecord.KindDexaFix || !dexafixbridge.ValidChallenge(challenge)) {
+		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msgBridgeChallenge)
 		return
 	}
 	y := s.cfg().yow
@@ -346,7 +351,7 @@ func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.Use
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many invitations today; try again tomorrow.")
 		return
 	}
-	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, yowSessionHash(r), server, kind)
+	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, yowSessionHash(r), server, kind, challenge)
 	if err != nil {
 		if derr := s.store.DeleteAuditEvent(context.WithoutCancel(r.Context()), e.ID); derr != nil {
 			log.Warn().Err(derr).Msg("could not take back the record of an invitation")

@@ -49,8 +49,11 @@ func TestSlotsFromBeforeTheBodyTypeAreKept(t *testing.T) {
 func TestBridgesFromBeforeTheKindAreYOWs(t *testing.T) {
 	check := func(t *testing.T, reopen func(t *testing.T) *sqlstore.Store) {
 		s := reopen(t)
-		if _, err := s.MigrateDomainDown(ctx, DomainName); err != nil {
-			t.Fatal(err)
+		// Down past the challenge of invitations, then past the kind.
+		for range 2 {
+			if _, err := s.MigrateDomainDown(ctx, DomainName); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := s.ExecForTests(ctx, "INSERT INTO yow_bridges (helper_id, credential_hash, user_id, household_id, created_at, expires_at)"+
 			" VALUES ('h', 'c', 1, 2, ?, ?)", t0, t0.Add(time.Hour)); err != nil {
@@ -67,10 +70,10 @@ func TestBridgesFromBeforeTheKindAreYOWs(t *testing.T) {
 		if err != nil || b.Kind != bridgerecord.KindYOW {
 			t.Fatalf("%+v %v", b, err)
 		}
-		if _, err := y.ConsumeInvitation(ctx, "t", bridgerecord.KindDexaFix, t0); !errors.Is(err, ErrNotFound) {
+		if _, err := y.ConsumeInvitation(ctx, "t", bridgerecord.KindDexaFix, "", t0); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("the door of another kind: %v", err)
 		}
-		if inv, err := y.ConsumeInvitation(ctx, "t", bridgerecord.KindYOW, t0); err != nil || inv.Kind != bridgerecord.KindYOW {
+		if inv, err := y.ConsumeInvitation(ctx, "t", bridgerecord.KindYOW, "", t0); err != nil || inv.Kind != bridgerecord.KindYOW {
 			t.Fatalf("%+v %v", inv, err)
 		}
 		// And the kind of a new one is kept.

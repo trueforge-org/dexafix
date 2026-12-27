@@ -2,6 +2,7 @@ package yowstore
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"time"
@@ -80,6 +81,7 @@ type invitationRow struct {
 	HouseholdID int64     `bun:"household_id"`
 	Kind        string    `bun:"kind"`
 	SessionHash string    `bun:"session_hash"`
+	Challenge   string    `bun:"challenge"`
 	ExpiresAt   time.Time `bun:"expires_at"`
 	UsedAt      time.Time `bun:"used_at,nullzero"`
 }
@@ -344,7 +346,8 @@ func (s *SQL) CreateInvitation(ctx context.Context, inv Invitation) error {
 			return err
 		}
 		_, err := tx.NewInsert().Model(&invitationRow{TokenHash: inv.TokenHash, UserID: inv.UserID,
-			HouseholdID: inv.HouseholdID, Kind: kindOr(inv.Kind), SessionHash: inv.SessionHash, ExpiresAt: utc(inv.ExpiresAt)}).Exec(ctx)
+			HouseholdID: inv.HouseholdID, Kind: kindOr(inv.Kind), SessionHash: inv.SessionHash, Challenge: inv.Challenge,
+			ExpiresAt: utc(inv.ExpiresAt)}).Exec(ctx)
 		return err
 	})
 }
@@ -357,7 +360,7 @@ func kindOr(kind string) string {
 	return kind
 }
 
-func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (Invitation, error) {
+func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash, kind, challenge string, now time.Time) (Invitation, error) {
 	var r invitationRow
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// The update claims it: of several at once one changes the row.
@@ -365,12 +368,19 @@ func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash, kind string, now
 			Where("token_hash = ?", tokenHash).Where("kind = ?", kind).Where("used_at IS NULL").Where("expires_at > ?", utc(now)).Exec(ctx)); err != nil {
 			return err
 		}
-		return tx.NewSelect().Model(&r).Where("token_hash = ?", tokenHash).Scan(ctx)
+		if err := tx.NewSelect().Model(&r).Where("token_hash = ?", tokenHash).Scan(ctx); err != nil {
+			return err
+		}
+		// Rolled back: a wrong verifier does not use the invitation up.
+		if r.Challenge != "" && subtle.ConstantTimeCompare([]byte(r.Challenge), []byte(challenge)) != 1 {
+			return ErrNotFound
+		}
+		return nil
 	})
 	if err != nil {
 		return Invitation{}, err
 	}
-	return Invitation{TokenHash: r.TokenHash, UserID: r.UserID, HouseholdID: r.HouseholdID, Kind: r.Kind, SessionHash: r.SessionHash, ExpiresAt: utc(r.ExpiresAt)}, nil
+	return Invitation{TokenHash: r.TokenHash, Challenge: r.Challenge, UserID: r.UserID, HouseholdID: r.HouseholdID, Kind: r.Kind, SessionHash: r.SessionHash, ExpiresAt: utc(r.ExpiresAt)}, nil
 }
 
 func (s *SQL) PurgeInvitations(ctx context.Context, now time.Time) (int64, error) {

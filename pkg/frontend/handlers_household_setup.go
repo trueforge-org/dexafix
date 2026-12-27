@@ -6,6 +6,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 )
 
 // User -> Households -> Add a scale: the setup wizard for the owners of a household.
@@ -24,6 +25,14 @@ func ownerServer(origin string) (host, transport string) {
 	return o.Hostname(), o.Scheme
 }
 
+// appChallenge is the challenge the DexaFix phone app opened a page with, "" without a valid one.
+func appChallenge(r *http.Request) string {
+	if c := r.URL.Query().Get("app"); bridgeapi.ValidChallenge(c) {
+		return c
+	}
+	return ""
+}
+
 func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u models.User) {
 	hid, ok := pathNumber(w, r, "hid")
 	if !ok {
@@ -40,6 +49,9 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 	}
 	v := &scaleSetupView{TimeZone: u.Timezone, HouseholdID: h.ID, HouseholdName: h.Name,
 		Back: householdPath(u.ID, hid), Verify: householdVerifyPath(u.ID, hid, true)}
+	if v.AppChallenge = appChallenge(r); v.AppChallenge != "" {
+		v.Verify += "&app=" + v.AppChallenge // only base64url characters
+	}
 	st, err := s.api.BridgeStatus(r.Context(), h.ID)
 	switch {
 	case apiclient.IsCode(err, apiclient.CodeNotFound): // no YOW support: the api has no such route

@@ -459,3 +459,16 @@ func TestAMessageOfTheBridgeRepeatsTheCommand(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAnExchangeMayShowAVerifier(t *testing.T) {
+	token := NewToken()
+	for member, want := range map[string]string{``: "", `,"verifier":"v"`: "v", `,"verifier":7`: ""} {
+		r, err := ParseExchangeRequest([]byte(`{"token":"` + token + `","attemptId":"a"` + member + `}`))
+		if err != nil || r.Verifier != want {
+			t.Error(member, r.Verifier, err)
+		}
+	}
+	if DeriveBoundCredential(token, "a", "c") == DeriveCredential(token, "a") || DeriveBoundCredential(token, "a", "c") == DeriveBoundCredential(token, "a", "d") {
+		t.Fatal("the credential does not depend on the challenge")
+	}
+}

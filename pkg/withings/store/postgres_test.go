@@ -69,7 +69,7 @@ func TestPairingAndInvitationsOnPostgreSQL(t *testing.T) {
 	var used, paired atomic.Int32
 	for i := range 8 {
 		wg.Go(func() {
-			if inv, err := y.ConsumeInvitation(ctx, "tok", "yow", t0); err == nil && inv.UserID == 1 && inv.HouseholdID == 9 {
+			if inv, err := y.ConsumeInvitation(ctx, "tok", "yow", "", t0); err == nil && inv.UserID == 1 && inv.HouseholdID == 9 {
 				used.Add(1)
 			}
 			id := fmt.Sprintf("h%d", i)

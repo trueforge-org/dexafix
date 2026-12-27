@@ -257,17 +257,17 @@ func TestInvitationsAreSingleUseAndExpire(t *testing.T) {
 	if err := y.CreateInvitation(ctx, Invitation{TokenHash: "late", UserID: 2, ExpiresAt: t0.Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.ConsumeInvitation(ctx, "late", "yow", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := y.ConsumeInvitation(ctx, "late", "yow", "", t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired: %v", err)
 	}
-	if _, err := y.ConsumeInvitation(ctx, "nope", "yow", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := y.ConsumeInvitation(ctx, "nope", "yow", "", t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 	// Exactly one of several racing consumers wins.
 	wins := make(chan bool, 8)
 	for i := 0; i < 8; i++ {
 		go func() {
-			inv, err := y.ConsumeInvitation(ctx, "tok", "yow", t0)
+			inv, err := y.ConsumeInvitation(ctx, "tok", "yow", "", t0)
 			wins <- err == nil && inv.UserID == 1 && inv.HouseholdID == 9
 		}()
 	}
@@ -382,7 +382,7 @@ func TestAUserHasOnePairingForEachHousehold(t *testing.T) {
 		if got, err := y.BridgeOfUser(ctx, 1, household, t0); err != nil || got.HelperID != fmt.Sprintf("h%d", household) || !got.Connected(t0) {
 			t.Fatal(household, got, err)
 		}
-		if _, err := y.ConsumeInvitation(ctx, fmt.Sprintf("t%d", household), "yow", t0); err != nil {
+		if _, err := y.ConsumeInvitation(ctx, fmt.Sprintf("t%d", household), "yow", "", t0); err != nil {
 			t.Fatal(household, err)
 		}
 	}
@@ -408,7 +408,7 @@ func TestANewInvitationEndsOnlyTheEarlierOnesOfTheSameUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	for token, want := range map[string]error{"a1": ErrNotFound, "a2": nil, "b1": nil} {
-		if _, err := y.ConsumeInvitation(ctx, token, "yow", t0); !errors.Is(err, want) {
+		if _, err := y.ConsumeInvitation(ctx, token, "yow", "", t0); !errors.Is(err, want) {
 			t.Errorf("%s: %v", token, err)
 		}
 	}
@@ -463,5 +463,24 @@ func TestPairingReplacesOnlyTheUsersOwnBridgeUnlessItIsLive(t *testing.T) {
 	}
 	if got, err := y.BridgeOfUser(ctx, 1, 3, t0); err != nil || got.HelperID != "a2" {
 		t.Fatal(got, err)
+	}
+}
+
+// An invitation with a challenge stays unused until the matching one is shown.
+func TestAnInvitationWithAChallengeIsNotUsedUpByAnother(t *testing.T) {
+	_, y := open(t)
+	if err := y.CreateInvitation(ctx, Invitation{TokenHash: "bound", UserID: 1, Kind: "dexafix", Challenge: "right", ExpiresAt: t0.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []string{"", "wrong"} {
+		if _, err := y.ConsumeInvitation(ctx, "bound", "dexafix", wrong, t0); !errors.Is(err, ErrNotFound) {
+			t.Fatal(wrong, err)
+		}
+	}
+	if inv, err := y.ConsumeInvitation(ctx, "bound", "dexafix", "right", t0); err != nil || inv.Challenge != "right" {
+		t.Fatalf("%+v %v", inv, err)
+	}
+	if _, err := y.ConsumeInvitation(ctx, "bound", "dexafix", "right", t0); !errors.Is(err, ErrNotFound) {
+		t.Fatal("used twice:", err)
 	}
 }

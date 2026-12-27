@@ -41,6 +41,9 @@ type BridgeInviteForm struct {
 	Current     string `json:"current,omitempty"`
 	// Kind is the bridge program the invitation is for: "yow" (YOW's, also when empty) or "dexafix".
 	Kind string `json:"kind,omitempty"`
+	// Challenge, for a "dexafix" invitation only, binds it to the program that holds the verifier
+	// (bridgeapi.Challenge): the DexaFix phone app.
+	Challenge string `json:"challenge,omitempty"`
 }
 
 // AdminYOWBridge is the pairing of somebody, as an administrator sees it: never what the bridge

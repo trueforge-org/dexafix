@@ -62,11 +62,11 @@ func (f *faults) CreateInvitation(ctx context.Context, inv yowstore.Invitation) 
 	return f.Store.CreateInvitation(ctx, inv)
 }
 
-func (f *faults) ConsumeInvitation(ctx context.Context, h, kind string, now time.Time) (yowstore.Invitation, error) {
+func (f *faults) ConsumeInvitation(ctx context.Context, h, kind, challenge string, now time.Time) (yowstore.Invitation, error) {
 	if err := f.hit("ConsumeInvitation"); err != nil {
 		return yowstore.Invitation{}, err
 	}
-	return f.Store.ConsumeInvitation(ctx, h, kind, now)
+	return f.Store.ConsumeInvitation(ctx, h, kind, challenge, now)
 }
 
 func (f *faults) PurgeInvitations(ctx context.Context, now time.Time) (int64, error) {
@@ -380,13 +380,13 @@ func TestThePairingFailsClosedWhenTheStoreDoes(t *testing.T) {
 	ctx := context.Background()
 	for _, call := range []string{"PurgeInvitations", "CreateInvitation"} {
 		r.f.fail(call, 1)
-		if _, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example", bridgerecord.KindYOW); !errors.Is(err, errFault) {
+		if _, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example", bridgerecord.KindYOW, ""); !errors.Is(err, errFault) {
 			t.Errorf("%s: %v", call, err)
 		}
 	}
 	r.f.heal()
 	for _, call := range []string{"BridgeByCredential", "ConsumeInvitation", "PairBridge"} {
-		inv, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example", bridgerecord.KindYOW)
+		inv, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example", bridgerecord.KindYOW, "")
 		if err != nil {
 			t.Fatal(err)
 		}

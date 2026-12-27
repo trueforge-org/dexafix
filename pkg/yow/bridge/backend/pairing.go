@@ -16,6 +16,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
 )
@@ -23,7 +24,7 @@ import (
 // Store is the part of the YOW tables the bridge uses.
 type Store interface {
 	CreateInvitation(ctx context.Context, inv bridgerecord.Invitation) error
-	ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (bridgerecord.Invitation, error)
+	ConsumeInvitation(ctx context.Context, tokenHash, kind, challenge string, now time.Time) (bridgerecord.Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
 	PairBridge(ctx context.Context, b bridgerecord.Bridge, now time.Time) error
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (bridgerecord.Bridge, error)
@@ -42,28 +43,36 @@ var (
 // Invite makes a new invitation of a user, for a household (0: none), to the server at origin; the
 // user's earlier ones for that household stop working. sessionHash is that of the session that asks, kept with the
 // pairing. kind is that of the bridge it is for (bridgerecord.KindYOW or KindDexaFix); it works on the door of that kind only.
-func (b *Broker) Invite(ctx context.Context, userID, householdID int64, sessionHash, origin, kind string) (bridgeproto.Invitation, error) {
+// challenge, when not empty, is one that the exchange must answer with its verifier.
+func (b *Broker) Invite(ctx context.Context, userID, householdID int64, sessionHash, origin, kind, challenge string) (bridgeproto.Invitation, error) {
 	now := time.Now()
 	if _, err := b.cfg.Store.PurgeInvitations(ctx, now); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	token, expires := bridgeproto.NewToken(), now.Add(bridgeproto.InvitationTTL)
 	if err := b.cfg.Store.CreateInvitation(ctx, bridgerecord.Invitation{TokenHash: bridgeproto.Hash(token),
-		UserID: userID, HouseholdID: householdID, Kind: kind, SessionHash: sessionHash, ExpiresAt: expires}); err != nil {
+		UserID: userID, HouseholdID: householdID, Kind: kind, SessionHash: sessionHash, Challenge: challenge, ExpiresAt: expires}); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	return bridgeproto.Invitation{Version: bridgeproto.Version, Server: origin, Token: token, ExpiresAt: expires.Unix()}, nil
 }
 
 // Exchange trades an invitation for a credential. The same token and attempt may be repeated while
-// the invitation would still be valid, so that a bridge whose reply was lost can try again. kind is
+// the invitation would still be valid, so that a bridge whose reply was lost can try again; with the
+// same verifier, when it showed one. kind is
 // that of the door the bridge came to: an invitation of another kind is as unknown as a wrong one.
 //
 // yow:mirror server/ts/bridge.ts#exchange
 func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest, kind string) (bridgeproto.ExchangeResponse, error) {
 	var none bridgeproto.ExchangeResponse
 	now := time.Now()
-	credential := bridgeproto.DeriveCredential(req.Token, req.AttemptID)
+	credential, challenge := bridgeproto.DeriveCredential(req.Token, req.AttemptID), ""
+	// Only our own door knows of verifiers. The credential of a bound exchange depends on it, so a
+	// repeat with another verifier, or none, finds nothing and the used invitation refuses it.
+	if kind == bridgerecord.KindDexaFix && req.Verifier != "" {
+		challenge = bridgeapi.Challenge(req.Verifier)
+		credential = bridgeproto.DeriveBoundCredential(req.Token, req.AttemptID, challenge)
+	}
 	hash := bridgeproto.Hash(credential)
 	switch old, err := b.cfg.Store.BridgeByCredential(ctx, hash, now); {
 	case err == nil:
@@ -75,7 +84,7 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest, 
 	case !errors.Is(err, bridgerecord.ErrNotFound):
 		return none, err
 	}
-	inv, err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), kind, now)
+	inv, err := b.cfg.Store.ConsumeInvitation(ctx, bridgeproto.Hash(req.Token), kind, challenge, now)
 	switch {
 	case errors.Is(err, bridgerecord.ErrNotFound):
 		return none, ErrBadInvitation

@@ -31,6 +31,9 @@ type scaleSetupView struct {
 	HouseholdName string
 	Back          string // the page the wizard was opened from
 	Verify        string // where the two-step code is entered
+	// AppChallenge is set when the DexaFix phone app opened the wizard (an owner's page only): the
+	// invitation is made for that app and given to it as a link.
+	AppChallenge string
 }
 
 // scaleSetup takes the suggestions from the YOW settings: the public origin, or else the YOW host.

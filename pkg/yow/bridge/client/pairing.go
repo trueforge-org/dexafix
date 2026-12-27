@@ -109,16 +109,28 @@ func httpClient(base *http.Client) *http.Client {
 // ExchangeTimeout is how long pairing may take.
 const ExchangeTimeout = 20 * time.Second
 
+// ExchangeOption changes an exchange.
+type ExchangeOption func(*bridgeproto.ExchangeRequest)
+
+// WithVerifier answers the challenge of an invitation that was made with one; "" sends none.
+func WithVerifier(verifier string) ExchangeOption {
+	return func(r *bridgeproto.ExchangeRequest) { r.Verifier = verifier }
+}
+
 // Exchange trades an invitation for a pairing. base may be nil.
 //
 // yow:mirror bridge/src/yow_bridge/__main__.py#exchange
-func Exchange(ctx context.Context, base *http.Client, in Invitation, userAgent string) (Pairing, error) {
+func Exchange(ctx context.Context, base *http.Client, in Invitation, userAgent string, options ...ExchangeOption) (Pairing, error) {
 	origin, err := serverURL(in.Server)
 	if err != nil {
 		return Pairing{}, err
 	}
 	path, _ := paths(in.Type)
-	body, _ := json.Marshal(bridgeproto.ExchangeRequest{Token: in.Token, AttemptID: bridgeproto.NewToken()[:32]})
+	request := bridgeproto.ExchangeRequest{Token: in.Token, AttemptID: bridgeproto.NewToken()[:32]}
+	for _, o := range options {
+		o(&request)
+	}
+	body, _ := json.Marshal(request) // strings
 	ctx, cancel := context.WithTimeout(ctx, ExchangeTimeout)
 	defer cancel()
 	// The origin was parsed and the path is ours: this cannot fail.

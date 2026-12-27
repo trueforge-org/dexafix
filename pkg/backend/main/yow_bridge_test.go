@@ -1091,7 +1091,7 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 	r.serve(sim)
 	p.connected()
 
-	inv, err := other.b.yow.bridge.Invite(ctx, second.ID, 0, "", "http://"+other.gw, "yow")
+	inv, err := other.b.yow.bridge.Invite(ctx, second.ID, 0, "", "http://"+other.gw, "yow", "")
 	if err != nil {
 		t.Fatal(err)
 	}
