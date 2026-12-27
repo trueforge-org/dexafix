@@ -15,7 +15,7 @@
       <td>{{if .Model}}{{.Model}}{{else}}—{{end}}</td><td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}—{{end}}</td>
       <td>{{with .Firmware}}{{.}}{{else}}—{{end}}</td><td>{{with .Hardware}}{{.}}{{else}}—{{end}}</td><td>{{with .Bootloader}}{{.}}{{else}}—{{end}}</td><td>{{with .Rescue}}{{.}}{{else}}—{{end}}</td>
       <td>{{if .Transport}}{{.Transport}}{{else}}—{{end}}</td>
-      <td>{{with .Supported}}{{if eq . true}}Supported{{else}}Not supported{{end}}{{else}}—{{end}}</td>
+      <td>{{.Support}}</td>
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}

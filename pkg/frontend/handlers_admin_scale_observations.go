@@ -17,7 +17,7 @@ type scaleObservationsView struct {
 
 type scaleObservationRow struct {
 	apiclient.YOWScaleObservation
-	At string
+	At, Support string
 }
 
 func (s *Frontend) adminScaleObservationsPage(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -30,7 +30,14 @@ func (s *Frontend) adminScaleObservationsPage(w http.ResponseWriter, r *http.Req
 	}
 	v := &scaleObservationsView{Available: available, Older: page.Next, HasNewer: before != ""}
 	for _, row := range page.Rows {
-		v.Rows = append(v.Rows, scaleObservationRow{YOWScaleObservation: row, At: whenIn(time.Unix(row.ObservedAt, 0), u)})
+		view := scaleObservationRow{YOWScaleObservation: row, At: whenIn(time.Unix(row.ObservedAt, 0), u), Support: "—"}
+		if row.Supported != nil {
+			view.Support = "Not supported"
+			if *row.Supported {
+				view.Support = "Supported"
+			}
+		}
+		v.Rows = append(v.Rows, view)
 	}
 	s.render(w, "admin_scale_observations.html", http.StatusOK, pageData{
 		Title: "Scale observations · DexaFix", Tab: "admin", Section: "scale-observations", User: &u,
