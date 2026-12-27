@@ -35,13 +35,13 @@ func TestTheScaleCallsUseTheDocumentedRoutes(t *testing.T) {
 	if l, err := c.AdminYOWScales(ctx); err != nil || len(l) != 1 || l[0].ID != 3 {
 		t.Fatal(l, err)
 	}
-	if r, err := c.AdminYOWEnroll(ctx, YOWEnrollForm{Device: json.RawMessage(`{"a":1}`), Label: "x", Current: "pw"}); err != nil || r.Scale == nil || r.Scale.ID != 3 {
+	if r, err := c.AdminYOWEnroll(ctx, YOWEnrollForm{Device: json.RawMessage(`{"a":1}`), Label: "x"}); err != nil || r.Scale == nil || r.Scale.ID != 3 {
 		t.Fatal(r, err)
 	}
 	if r, err := c.AdminYOWSaveScale(ctx, 3, YOWScaleForm{Label: "x", Enabled: true}); err != nil || r.Message != "ok" {
 		t.Fatal(r, err)
 	}
-	if r, err := c.AdminYOWDeleteScale(ctx, 3, YOWDeleteForm{Current: "pw"}); err != nil || r.Message != "ok" {
+	if r, err := c.AdminYOWDeleteScale(ctx, 3); err != nil || r.Message != "ok" {
 		t.Fatal(r, err)
 	}
 	if r, err := c.AdminYOWSaveSlots(ctx, 3, []YOWSlot{{Username: "ana", ShortName: "A"}}); err != nil || r.Scale == nil {
@@ -54,7 +54,7 @@ func TestTheScaleCallsUseTheDocumentedRoutes(t *testing.T) {
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("%v", got)
 	}
-	if !strings.Contains(bodies[1], `"device":{"a":1}`) || !strings.Contains(bodies[3], `"current":"pw"`) || !strings.HasPrefix(bodies[4], `[{`) {
+	if !strings.Contains(bodies[1], `"device":{"a":1}`) || bodies[3] != "" || !strings.HasPrefix(bodies[4], `[{`) {
 		t.Fatalf("%q", bodies)
 	}
 }

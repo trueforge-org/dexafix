@@ -331,7 +331,7 @@ func yowRecord(t *testing.T, model, mac string, edit func(map[string]any)) json.
 
 func (r *adminRig) enroll(model, mac, label string) apiclient.YOWScale {
 	r.t.Helper()
-	res, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: yowRecord(r.t, model, mac, nil), Label: label, TimeZone: "Europe/Amsterdam", Current: testPassword})
+	res, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: yowRecord(r.t, model, mac, nil), Label: label, TimeZone: "Europe/Amsterdam"})
 	if err != nil || res.Scale == nil {
 		r.t.Fatalf("enrol: %+v %v", res, err)
 	}
@@ -366,7 +366,7 @@ func TestAdminEnrolsListsAndNeverReturnsTheSecret(t *testing.T) {
 		t.Fatalf("the secret is in the list: %s", raw)
 	}
 	// Enrolling the same MAC again updates the scale in place and keeps its label and settings.
-	res, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: yowRecord(t, "WBS13", "020000000001", func(m map[string]any) { m["session_secret"] = "fedcba9876543210" }), Current: testPassword})
+	res, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: yowRecord(t, "WBS13", "020000000001", func(m map[string]any) { m["session_secret"] = "fedcba9876543210" })})
 	if err != nil || res.Scale == nil || res.Scale.ID != got.ID || res.Scale.Label != "Bathroom" || res.Scale.TimeZone != "Europe/Amsterdam" || !strings.Contains(res.Message, "already known") {
 		t.Fatal(res, err)
 	}
@@ -403,7 +403,6 @@ func TestEnrolmentRefusalsAreMessagesAndAWrongPasswordIsRefused(t *testing.T) {
 		"not an obj":   {Device: json.RawMessage(`"x"`)},
 		"missing body": {},
 	} {
-		f.Current = testPassword
 		res, err := r.api.AdminYOWEnroll(r.ctx(), f)
 		if name == "missing body" {
 			if err == nil && res.Message == "" {
@@ -414,10 +413,6 @@ func TestEnrolmentRefusalsAreMessagesAndAWrongPasswordIsRefused(t *testing.T) {
 		if err != nil || res.Scale != nil || res.Message == "" {
 			t.Errorf("%s: %+v %v", name, res, err)
 		}
-	}
-	_, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: good, Current: "wrong"})
-	if err == nil {
-		t.Fatal("a record was accepted without the password")
 	}
 	if list, _ := r.api.AdminYOWScales(r.ctx()); len(list) != 0 {
 		t.Fatal("a scale exists after refusals", list)

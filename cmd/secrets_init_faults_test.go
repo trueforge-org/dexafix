@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,12 +18,13 @@ func initFiles(t *testing.T) (all []struct{ key, name string }) {
 		t.Fatal(err)
 	}
 	for key, dir := range dirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
+		if err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				all = append(all, struct{ key, name string }{key, strings.TrimPrefix(path, dir+"/")})
+			}
+			return err
+		}); err != nil {
 			t.Fatal(err)
-		}
-		for _, e := range entries {
-			all = append(all, struct{ key, name string }{key, e.Name()})
 		}
 	}
 	return all

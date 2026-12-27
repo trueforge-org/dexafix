@@ -974,12 +974,12 @@ device.complete_setup, device.disconnect
 <tbody>
 <tr>
 <td><code>POST /bridge/invitations</code></td>
-<td><code>{&quot;household_id&quot;:1,&quot;current&quot;:&quot;&lt;password&gt;&quot;,&quot;kind&quot;:&quot;dexafix&quot;}</code> (<code>kind</code>: <code>yow</code>, the default, or <code>dexafix</code>)</td>
+<td><code>{&quot;household_id&quot;:1,&quot;kind&quot;:&quot;dexafix&quot;}</code> (<code>kind</code>: <code>yow</code>, the default, or <code>dexafix</code>)</td>
 <td>the invitation</td>
 </tr>
 <tr>
 <td><code>POST /bridge/commands?household=1</code></td>
-<td>the envelope without <code>protocol</code> and <code>version</code>, with <code>current</code> for risky commands</td>
+<td>the envelope without <code>protocol</code> and <code>version</code></td>
 <td>202 <code>{&quot;accepted&quot;:true,&quot;id&quot;:…,&quot;operationId&quot;:…}</code></td>
 </tr>
 <tr>
@@ -1024,7 +1024,7 @@ device.complete_setup, device.disconnect
 </tr>
 </tbody>
 </table></div>
-<p><strong>Risky commands</strong> (<code>firmware.install</code>, <code>device.set_server</code>, <code>device.enroll</code>, <code>device.reveal_secret</code>, <code>artifact.begin</code>) and the invitation need the password in <code>current</code>, and a recent code from a person with two-step verification (403, code <code>step_up_required</code>). A person without a password is checked at pairing: for one hour the session that paired needs no new proof. The other <code>artifact.*</code> commands need the code only.</p>
+<p><strong>Risky commands</strong> (<code>firmware.install</code>, <code>device.set_server</code>, <code>device.enroll</code>, <code>device.reveal_secret</code> and every <code>artifact.*</code> command) and the invitation need a recent code from a person with two-step verification (403, code <code>step_up_required</code>). No password is sent.</p>
 <p><strong>Owners who are not administrators</strong> get 403 for <code>device.reveal_secret</code> and <code>artifact.*</code>, for <code>FLASH UNKNOWN</code>, for an image that is not one of the pinned patched ones, and for a <code>device.set_server</code> that is not the public origin.</p>
 <h3 id="admin-pages">Admin pages</h3>
 <p>Administrators only, with a second-factor code when the account has two-step verification. These are HTML forms, not JSON.</p>
@@ -1042,7 +1042,7 @@ device.complete_setup, device.disconnect
 </tr>
 <tr>
 <td><code>POST /admin/scales/enroll</code></td>
-<td><code>record</code>, <code>label</code>, <code>time_zone</code>, <code>current</code></td>
+<td><code>record</code>, <code>label</code>, <code>time_zone</code></td>
 </tr>
 <tr>
 <td><code>POST /admin/scales/{id}</code></td>
@@ -1050,7 +1050,7 @@ device.complete_setup, device.disconnect
 </tr>
 <tr>
 <td><code>POST /admin/scales/{id}/delete</code></td>
-<td><code>current</code></td>
+<td>none</td>
 </tr>
 <tr>
 <td><code>POST /admin/scales/{id}/slots</code></td>
@@ -1082,15 +1082,15 @@ device.complete_setup, device.disconnect
 </tr>
 <tr>
 <td><code>POST /admin/firmware/fetch</code></td>
-<td><code>current</code>, <code>mode</code>, <code>model</code>, <code>url</code>, <code>scale</code> or <code>mac</code>, <code>secret</code>, <code>model_code</code>, <code>version</code>, <code>manufacturer</code></td>
+<td><code>mode</code>, <code>model</code>, <code>url</code>, <code>scale</code> or <code>mac</code>, <code>secret</code>, <code>model_code</code>, <code>version</code>, <code>manufacturer</code></td>
 </tr>
 <tr>
 <td><code>POST /admin/firmware/{sha256}/delete</code></td>
-<td><code>current</code></td>
+<td>none</td>
 </tr>
 <tr>
 <td><code>POST /admin/firmware/patch</code></td>
-<td><code>current</code>, <code>mode</code> (<code>one</code> or <code>all</code>), <code>model</code>, <code>recipe</code></td>
+<td><code>mode</code> (<code>one</code> or <code>all</code>), <code>model</code>, <code>recipe</code></td>
 </tr>
 <tr>
 <td><code>POST /admin/firmware/{sha256}/verify</code></td>
@@ -1155,4 +1155,4 @@ device.complete_setup, device.disconnect
 </tr>
 </tbody>
 </table></div>
-<p>Moving readings: 1 to 50 per request and 200 a day, with the password and a recent code. Owners see the last 90 days.</p>
+<p>Moving readings: 1 to 50 per request and 200 a day, with a recent code from a person with two-step verification. Owners see the last 90 days.</p>

@@ -333,7 +333,7 @@ func (s *Backend) patchReady(w http.ResponseWriter) bool {
 
 func (s *Backend) yowFirmwarePatch(w http.ResponseWriter, r *http.Request, u models.User) {
 	var in apiclient.YOWFirmwarePatch
-	if !s.patchReady(w) || !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
+	if !s.patchReady(w) || !internalDecode(w, r, &in) {
 		return
 	}
 	invalid := func(msg string) { internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msg) }

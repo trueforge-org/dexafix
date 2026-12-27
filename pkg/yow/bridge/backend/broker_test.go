@@ -380,13 +380,13 @@ func TestThePairingFailsClosedWhenTheStoreDoes(t *testing.T) {
 	ctx := context.Background()
 	for _, call := range []string{"PurgeInvitations", "CreateInvitation"} {
 		r.f.fail(call, 1)
-		if _, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example", bridgerecord.KindYOW); !errors.Is(err, errFault) {
+		if _, err := r.b.Invite(ctx, admin.UserID, 0, "https://yow.example", bridgerecord.KindYOW); !errors.Is(err, errFault) {
 			t.Errorf("%s: %v", call, err)
 		}
 	}
 	r.f.heal()
 	for _, call := range []string{"BridgeByCredential", "ConsumeInvitation", "PairBridge"} {
-		inv, err := r.b.Invite(ctx, admin.UserID, 0, "", "https://yow.example", bridgerecord.KindYOW)
+		inv, err := r.b.Invite(ctx, admin.UserID, 0, "https://yow.example", bridgerecord.KindYOW)
 		if err != nil {
 			t.Fatal(err)
 		}

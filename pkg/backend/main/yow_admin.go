@@ -195,7 +195,7 @@ func (s *Backend) yowAdminList(w http.ResponseWriter, r *http.Request, _ models.
 
 func (s *Backend) yowAdminEnroll(w http.ResponseWriter, r *http.Request, u models.User) {
 	var in apiclient.YOWEnrollForm
-	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
+	if !internalDecode(w, r, &in) {
 		return
 	}
 	refuse := func(msg string) { internalJSON(w, http.StatusOK, apiclient.YOWEnrollResult{Message: msg}) }
@@ -279,10 +279,6 @@ func (s *Backend) yowAdminSave(w http.ResponseWriter, r *http.Request, _ models.
 func (s *Backend) yowAdminDelete(w http.ResponseWriter, r *http.Request, u models.User) {
 	id, _, ok := s.yowTarget(w, r)
 	if !ok {
-		return
-	}
-	var in apiclient.YOWDeleteForm
-	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
 		return
 	}
 	dev, err := s.removeScale(r.Context(), id)

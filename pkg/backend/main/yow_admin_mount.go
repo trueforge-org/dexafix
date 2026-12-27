@@ -35,8 +35,7 @@ func init() {
 }
 
 // yowAdminRoutes mounts the scale management routes (design section 8). They exist only where the
-// YOW tables do (WithYOW); each is behind internalAdmin, the administrator's step-up. Enrolling
-// and deleting also ask for the password again (checkReauth), because a record holds a secret.
+// YOW tables do (WithYOW); each is behind internalAdmin, the administrator's step-up.
 func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
 	s.yowBridgeRoutes(mux)
 	s.yowFirmwareRoutes(mux)

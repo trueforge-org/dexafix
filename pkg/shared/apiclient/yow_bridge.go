@@ -35,10 +35,9 @@ func bridgeQuery(household int64) string {
 }
 
 // BridgeInviteForm asks for an invitation of one's own bridge for a household; HouseholdID 0 (no
-// household) is for administrators only. Current is the password.
+// household) is for administrators only.
 type BridgeInviteForm struct {
-	HouseholdID int64  `json:"household_id"`
-	Current     string `json:"current,omitempty"`
+	HouseholdID int64 `json:"household_id"`
 	// Kind is the bridge program the invitation is for: "yow" (YOW's, also when empty) or "dexafix".
 	Kind string `json:"kind,omitempty"`
 }
@@ -113,7 +112,7 @@ func (c *Client) BridgeInvite(ctx context.Context, f BridgeInviteForm) (YOWInvit
 }
 
 // BridgeCommand sends a command to one's own bridge of a household: the envelope as the browser made
-// it, with "current" (the password) for the commands that need it.
+// it.
 func (c *Client) BridgeCommand(ctx context.Context, household int64, command json.RawMessage) (YOWCommandResult, error) {
 	var out YOWCommandResult
 	err := c.Post(ctx, ownerBridge+"/commands"+bridgeQuery(household), command, &out)

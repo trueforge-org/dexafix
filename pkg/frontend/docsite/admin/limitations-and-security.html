@@ -22,7 +22,9 @@ HTTPS yet. See <a href="/docs/admin/reverse-proxy#default-certificate">The defau
 <li><strong>Whoever has <code>./secrets/ca_key</code> can pose as any website</strong> to the devices that
 trust your CA. Only the <code>init</code> container, which has no network, reads it; keep
 the folder and its backups private. It opens nothing between the containers,
-whose certificates come from other CAs.</li>
+whose certificates come from other CAs. A reverse proxy may mount
+<code>./secrets/proxy</code> and nothing else of that folder: whoever reads it can pose as
+this server's own names until the certificates expire.</li>
 <li><strong>Passkeys need HTTPS</strong> (or <code>localhost</code>) in the browser, and belong to the host
 name the browser used, with the port in the origin. Changing the host name, for
 example moving to a new domain, makes existing passkeys unusable: each user
@@ -122,6 +124,13 @@ at most ten redirects and never one from <code>https</code> to <code>http</code>
 (<code>HTTPS_PROXY</code>) they may dial the proxy's private address. Without a running
 <code>oidc</code> worker nobody can sign in with a provider, and without a <code>mail</code> worker
 no e-mail goes out; the api process never falls back to connecting itself.</li>
+<li><strong>Scale, firmware and household actions do not ask for the password again.</strong>
+Pairing a bridge, flashing, setting a scale's server, enrolling or removing a
+scale, firmware changes, household owner changes, moving readings and imports
+need only a signed-in session, plus a two-step code for an account that has
+two-step verification. Somebody who holds a signed-in browser or a stolen
+session can do them. Turn two-step verification on, at least for
+administrators and household owners.</li>
 <li><strong>Sensitive changes need a recent sign-in when there is no password.</strong> A user
 who signs in with a provider or a passkey only, or any user while password
 sign-in is off, must have signed in within the last 10 minutes to make a

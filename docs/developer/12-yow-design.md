@@ -22,11 +22,12 @@ These goals were added while the work was under way. **Where an older section be
 14. **Parity with YOW is checked** against its commits and open pull requests; the findings are on the [feature parity page](17-yow-feature-parity.md#upstream-review-of-2026-12-23).
 15. **The server patches stored firmware** with a Go port of YOW's patcher in a worker of its own, `yow-patch`, on buttons and by itself for YOW's releases ([plan](24-yow-server-patching-plan.md), section 24.7).
 16. **DexaFix has a bridge program of its own**, `dexafix-bridge`, next to YOW's, which keeps working unchanged (added on 2026-12-24, section 25). With it the firmware store is **on by default**.
+17. **No password again after sign-in** (2026-12-27). No scale, bridge, firmware, household, profile, import or move action asks for the password, or for a recent sign-in. A recent second-factor code is still asked from an account that has two-step verification. Only the account-security actions (password, e-mail, two-step verification, passkeys, access tokens, provider links) still ask. It replaces the password step-up in sections 6.5, 21.3 and 24.
 
 Decisions that go with them:
 
 - **Who may create a household** is an administrator setting: administrators only by default, or any user.
-- **Risky owner actions** (pairing a bridge, flashing, setting the server, enrolling) need the password again, plus the second factor if the account has one. Two-factor sign-in is not required.
+- **Risky owner actions** (pairing a bridge, flashing, setting the server, enrolling) need the second factor if the account has one (changed by goal 17: no password again). Two-factor sign-in is not required.
 - **What is stored:** both the stock and the patched images. A worker downloads the stock image from Withings with the address and hash pinned by YOW's recipe. The patched image is read from the bridge (`artifact.read`) and can be sent back to a bridge (`artifact.begin`, `chunk`, `finish`; at most 2 MiB, and only for models that have a recipe). The server can also build the patched image itself, in the `yow-patch` worker (goal 15). The backend still makes no outgoing connection.
 
 What this replaces:
@@ -431,7 +432,7 @@ A scale is shared by a household, and the scale itself sometimes picks the wrong
 - **How a move is done in the body service.** A new body store method, `MoveScaleReading`, runs in **one transaction** and **never goes through `plan()`**: `plan()` would drop the reading when the target already has a reading of another source that day, and `Reconcile` is several separate writes. The method re-seals the row for the target user (the sealing context contains the user id and the row uid), inserts it with the same `ExternalID` (a conflict means the target already has it, and the move is refused), records `moved_from`, deletes the original and bumps both users' `data_version`. `ClaimUnattributed` works the same way. The caller presents **two** signed tokens (source and target user), both **device-bound** (below). The body service checks `device_ref` in SQL, and the device in the opened data. Both users' estimate caches are invalidated.
 - **A move that did not happen** (the target has the reading, or it is gone) is taken out of the audit log again and does not count against the daily limit; the members are checked before each reading of a batch. A failure without an answer keeps the record.
 - **Lost pointers.** The owner page recreates the pointer of an unassigned weigh-in that has none, and assigning asks the body service, not the pointer. Both apply the 90-day window.
-- **Step-up.** Moving a reading needs the owner's recent sign-in or password confirmation, the same step-up as personal access tokens.
+- **Step-up.** Moving a reading needs a recent second-factor code from an owner who has two-step verification.
 - **Audit.** Every move, assignment, invite, acceptance, role change and removal is written to the audit log for the owner and both affected users. The affected user sees a notice on their Scales page ("Alex moved a reading of 18 Dec, 07:12 to you").
 - **Undo.** The previous owner of a moved reading is stored with it (`moved_from`, in the body service), so an owner can move it back. The affected user can always **reject** a reading that was moved to them, which sends it back to the scale's unassigned list.
 - **Recognition.** After a move, the reference weight `wt` of both users is recomputed for the next session, as in `refreshRecognitionWeight` (`YOW:server/ts/recognition.ts`).
@@ -449,7 +450,7 @@ Sources:
 
 | Step | Who | Route (listener) | Request | Reply |
 | --- | --- | --- | --- | --- |
-| 1 | owner or admin in the browser | `POST /bridge/invitations` (main; cookie, password and second factor, CSRF) | `{household_id, current}` | `{"version":1,"server":"<YOW origin>","token":"<64 hex>","expiresAt":<unix>}`, valid 10 minutes, shown once with a copy button. The token is stored hashed |
+| 1 | owner or admin in the browser | `POST /bridge/invitations` (main; cookie, second factor, CSRF) | `{household_id}` | `{"version":1,"server":"<YOW origin>","token":"<64 hex>","expiresAt":<unix>}`, valid 10 minutes, shown once with a copy button. The token is stored hashed |
 | 2 | bridge | `POST /api/bridge/exchange` (YOW) | `{"token":"<64 hex>","attemptId":"<id>"}` | `{"credential":"<secret>","helperId":"<id>","expiresAt":<unix>}`, valid 7 days. The credential is stored hashed. The invitation is used up, and a second exchange gets 401 |
 | 3 | bridge | `GET /api/bridge/socket` (YOW, WebSocket) | headers `Authorization: Bearer <credential>`, `X-YOW-Bridge-Run: <random per process>` | upgrade. **401** if the credential is expired or revoked; **409** if another run of the same bridge is still connected |
 | — | owner or admin | `POST /bridge/revoke` (main) | — | one's own bridge is revoked and its socket closed; an admin ends any pairing from Admin → Scales |
@@ -503,7 +504,7 @@ The bridge requires `wss` except on loopback, and refuses server URLs with a pat
 In the wizard the api takes the record straight from the bridge's `device.enroll` result in the relay. The browser only confirms the label and time zone, and never sees the secret. The paste form below is the only way a browser sends a record. Checking it mirrors `parseDeviceRecord` (`YOW:server/ts/app.ts` l.472); see also `YOW:server/ts/tests/model_enrollment.test.ts`.
 
 - **Route:** `POST /admin/scales/enroll` (main, admin, CSRF).
-- **Form fields:** `record` (the enrolment record, at most 4 KB), `label`, `time_zone` and `current` (the password).
+- **Form fields:** `record` (the enrolment record, at most 4 KB), `label` and `time_zone`.
 - **Format:** `YOW-BLE-device-v1`, or `YOW-Classic-device-v1` for classic models.
 
 ```json
@@ -545,13 +546,12 @@ Where it differs from 7.1 to 7.4:
 - **A changed or reset password ends the pairings** of that person, of both kinds of bridge and in every household, and their open invitations, as it ends their sessions. So does an administrator setting a password. Removing the second step does not. The request fails, and the password stays, when this cannot be done. An exchange that is under way at that very moment may still finish.
 - **Wrong invitations and credentials** of an address (an IPv6 one by its /64), 10 in 10 minutes, are answered 429 from then on. The invitation or credential is looked at first, so a right one gets in from the same address: others may share it. Each attempt therefore costs a lookup, bounded by the rates in front of these routes; a token or credential has 256 bits and is not guessable at any rate.
 - **Turning YOW off ends the pairings** at the next ping or panel recheck, like any other loss of the right.
-- **The hour after pairing** (question 1 of 24.12) counts only for the session that asked for the invitation; its hash is kept with the invitation and the bridge.
 - **The other owners are told** (24.6, H3) of a pairing, of an accepted `firmware.install` or `device.set_server` (the same one at most once in 10 minutes) and of an enrolment.
 - **A bridge that reads slowly** has a queue of 32 messages and one writer; a full queue refuses the command (429), and a command already queued on that socket is not queued again.
 - **4 of the 32 bridge sockets and 16 of the 128 panels** of an instance are kept for administrators. One person has at most 4 bridge sockets and 8 panels on an instance, over all households (section 24.4).
 - **An owner's `device.set_server`** takes the transport of the public origin too, and an ASCII host only. The host is the name of the origin without its port: the scale uses 80 or 443, and YOW's bridge refuses a name with a port. So with an `https` origin, a model that only speaks `http` is set up by an administrator.
-- **The rest of a transfer** (`artifact.chunk`, `finish`, `read`, `discard`) asks for the second factor's code, not the password, which each chunk would ask again.
-- **Uploading an image** (`artifact.begin`) asks for the password.
+- **The rest of a transfer** (`artifact.chunk`, `finish`, `read`, `discard`) asks for the second factor's code, as its start does.
+- **Uploading an image** (`artifact.begin`) asks for the second factor's code.
 - **A repeated exchange** (same token and attempt) is recognised by the bridge row it made, for as long as the invitation lived. The invitation is used before the check for a connected bridge, so a 409 costs the invitation; YOW keeps it.
 - **No Valkey notify** yet: across instances a message waits for the next poll (250 ms, 1 s or 5 s).
 - **A command that reaches the bridge's instance over the relay** and cannot be sent there comes back as an `error` event with code `refused`, not as an HTTP status.
@@ -589,7 +589,7 @@ The api process checks which secret was presented on every route. The service se
 | `POST /internal/v1/users/{id}/devices/unassigned/{uid}` | user page | `{Action: "claim"\|"reject"}` | — | own data, and a member of that scale. A claim moves the group in the body service to that user |
 | `…/internal/v1/users/{id}/households…`, `…/internal/v1/admin/households…` | household and admin pages | section 24.9 | — | section 24.3 |
 | `GET /internal/v1/users/{id}/devices/scales/{scale}` | owner page | — | `OwnerDeviceView{Scale, Members []{UserID, Name, ShortName, Owner, State}, Readings []{ID, UserID, MeasuredAt, WeightKg, FatRatioPct}, Unassigned []…}` (only readings **taken on this scale**, last 90 days, paged) | **owner of that scale** (section 6.5) |
-| `POST /internal/v1/users/{id}/devices/scales/{scale}/move` | owner page | `{ReadingIDs, ToUserID, Current}` (1 to 50) | — | owner; both users are active members; the reading was taken on this scale; step-up |
+| `POST /internal/v1/users/{id}/devices/scales/{scale}/move` | owner page | `{ReadingIDs, ToUserID}` (1 to 50) | — | owner; both users are active members; the reading was taken on this scale; step-up |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/readings/{rid}/reject` | user page | — | — | own data; the reading was moved or assigned to them |
 | `POST /internal/v1/users/{id}/devices/notices/read` | user page | `{IDs}` | — | own data |
 | `POST /internal/v1/users/{id}/devices/scales/{scale}/unassigned/{uid}/assign` | owner page | `{ToUserID}` | — | owner; the target is an active member |
@@ -1002,7 +1002,7 @@ Compose: `yow` is on `yow-public` and `yowlink` **only**. `yowlink` is a new int
 | 5 | Sniffing on the LAN (WS‑30/WS‑50 over HTTP; or any scale, since its TLS verifies nothing) | **Cannot be fixed on our side.** It is documented as a limitation: an attacker on the path can read readings and session ids, and fake the server. The MD5 hash leaks material for an offline attack on the 64-bit secret. Advice: keep HTTP-only scales on a separate VLAN or LAN-only listener with firewall rules; disable a scale and re-enroll it (new secret, via the bridge) if it may have been exposed. | docs |
 | 6 | Fake readings with a stolen session or secret | Readings land only for **active members** of that scale. Untrusted timestamps are not attributed automatically. Owners and users can reject readings. Every scale write is audited with the MAC and the address. | api, body |
 | 7 | Device secret leaking | Sealed at rest. Never in the gateway, web, browser or logs. The api strips it from relayed bridge events. A worker sees it only inside a `yow.capture` lease. Deleting a scale wipes it. | api |
-| 8 | Bridge takeover | The invitation is single use, lasts 10 minutes, is stored hashed and needs admin with 2FA and step-up. The credential is hashed, lasts 7 days and can be revoked. One run lock (409 for a second run). A credential works on the gateway only. Commands come only from the admin's UI, so a bridge can send events but never commands. `firmware.install` needs the typed `FLASH`, and is audited. | api |
+| 8 | Bridge takeover | The invitation is single use, lasts 10 minutes, is stored hashed and needs an admin or household owner, with a second-factor code if they have one. The credential is hashed, lasts 7 days and can be revoked. One run lock (409 for a second run). A credential works on the gateway only. Commands come only from the admin's UI, so a bridge can send events but never commands. `firmware.install` needs the typed `FLASH`, and is audited. | api |
 | 9 | Wi-Fi password exposure | Sent from the browser to the relay to the bridge. **Sealed** in `relay_messages` and deleted on delivery. Never logged or stored elsewhere. | api |
 | 10 | An owner overreaching | An owner sees and moves **only readings taken on their scale** (`Source: yow` and the scale's MAC), between **active members who consented**. The body service checks again, with tokens scoped to one user and one MAC, so even a bug in the api cannot move other readings. Moving needs step-up. Everything is audited and notified. Users can reject a move or leave the scale. | api, body |
 | 11 | Body data outside the body layer | Unassigned and moved readings live only in the body service, encrypted with the body key. The main database holds pointers and candidate ids, plus **one sealed derived value per member, the recognition weight** (`yow_slots.reference`): an explicit exception, because a login must not call the body service (section 18). The gateway and web see no readings (except the owner page's own view, served through the api as today). | body |
@@ -1140,7 +1140,7 @@ This is a second look at sections 5 to 11 against our code. Each finding has bee
 | S3 | Inviting a member "by login name" tells an owner whether a login exists | medium (user enumeration) | The reply is identical for existing and missing logins ("If that user exists, they have been invited"); invitations show on the invited user's page only. At most 10 invites per owner per day, 20 pending per scale | 6.5, 8 |
 | S4 | An owner can read body data of other members (weight, fat, impedance) | medium (privacy) | Already limited to readings taken on that scale and to consenting members. Added: an owner never sees DEXA scans, estimates or other sources; impedance and `Raw` are not shown on the owner page (weight and fat % only); the consent text states exactly this; the audit log records each owner page view per day, shown to the member | 6.5, 11 |
 | S5 | Events from the bridge are untrusted input that the admin's browser renders (XSS) and the api relays (memory, parsing) | high | Every bridge message is validated against `command.schema.json` and `bridgeproto` before it is relayed, with a 64 KiB cap and a depth limit. Unknown fields and kinds are dropped. The page writes events as text (`textContent`), never as HTML. `error.message` is length-capped. A CSP `connect-src 'self'` and `script-src 'self'` apply to the wizard page | 7.2, 11 |
-| S6 | The UI WebSocket and the admin routes drive flashing and `set_server`: a hijacked admin session could re-point or brick a scale | high | The UI socket checks the `Origin` header, the cookie and 2FA, as the admin routes do. `firmware.install`, `device.set_server`, `device.enroll` and `device.reveal_secret` each need a **fresh step-up** (a password or second factor within 5 minutes), in addition to the typed `FLASH`. Commands are rate limited per admin and audited with their parameters (never the Wi-Fi password) | 7.2 |
+| S6 | The UI WebSocket and the admin routes drive flashing and `set_server`: a hijacked admin session could re-point or brick a scale | high | The UI socket checks the `Origin` header, the cookie and 2FA, as the admin routes do. `firmware.install`, `device.set_server`, `device.enroll` and `device.reveal_secret` each need a recent second-factor code from an account that has one, in addition to the typed `FLASH`. A session of an account without one is not asked for anything (accepted, goal 17). Commands are rate limited per admin and audited with their parameters (never the Wi-Fi password) | 7.2 |
 | S7 | A malicious or buggy bridge could push huge binary artifacts (`artifact.*`) through the relay and the database | medium (DoS, storage) | As built, artifact chunks pass through the relay, under the 64 KiB message cap and the rate limits; only administrators send them from the browser, and the api stores only images with a pinned hash from a bridge. Store limits are in section 24.7 | 7.2, 24.7 |
 | S8 | A scale with a stolen secret could fill the body database with unattributed groups | medium | Per scale: at most 500 unattributed rows (the oldest are dropped, and an owner is notified), at most 200 groups per day, at most 32 groups per upload. Every scale write is rate limited per MAC as well as per address | 6.4, 10 |
 | S9 | Session ids and the login hash cross plain HTTP on the LAN for WS‑30 and WS‑50 (and, on HTTPS, firmware does not verify the certificate) | accepted | Documented limitation (threat 5 in 15.2). Added: a session is bound to its MAC, and to the address too when `yow_bind_address` is on; a session id is useless without a one-time-code login, and **a stolen session id can only upload readings for the same MAC**, never read anything or change settings | 6.1, 15.2 |
@@ -1322,7 +1322,7 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 
 ### 21.3 Admin step-up
 
-`needsAdminStepUp` does nothing for an admin without 2FA. So `firmware.install`, `device.set_server`, `device.enroll`, `device.reveal_secret`, the bridge invitation and moving a reading also require the existing **`checkReauth(recent)`** (`pkg/backend/main/security.go`), the step-up that personal access tokens use. A request is refused without it.
+`needsAdminStepUp` does nothing for an admin without 2FA. The review asked for a password step-up on the risky commands on top of it; goal 17 removed that.
 
 **21.4 Our hooks that YOW's tables need** (generic, no "yow" in their names)
 
@@ -1450,7 +1450,7 @@ This section takes precedence over 6.5 (owners per scale), 7.1, 7.3 and 7.5 (one
 - A **household** is a group of users with **owners** and **members** who share devices. A device belongs to at most one household.
 - Every household owner can register devices with their own bridge, and several owners can do so at the same time. The Python bridge is unchanged.
 - An admin setting says who may create a household: administrators only (default) or any user.
-- Risky owner actions need the password again, plus the second factor for a user who has one. Nobody is forced to turn 2FA on.
+- Risky owner actions need the second factor for a user who has one, and no password (goal 17). Nobody is forced to turn 2FA on.
 - Optionally, firmware goes through our server and is kept for a set time, both stock and patched.
 
 ### 24.2 Data model
@@ -1493,7 +1493,7 @@ YOW schema, in `pkg/withings/store/migrations/*/00001_init.sql`:
 
 ### 24.3 Who may do what
 
-"Step-up" is the password again (`checkReauth`), plus a recent code when the user has a second factor.
+"Step-up" is a recent code from a user who has a second factor, and nothing for one who has not.
 
 | Action | Admin | Owner | Member | Other user |
 | --- | --- | --- | --- | --- |
@@ -1516,9 +1516,9 @@ YOW schema, in `pkg/withings/store/migrations/*/00001_init.sql`:
 
 A creator who is not an administrator becomes the first owner. An administrator may name another first owner, who is added directly, told by a notice and audited.
 
-`needsAdminStepUp` and its cookie become generic (`needsSecondFactor`). Owner routes that need step-up use a guard that answers `CodeStepUp`, and the frontend shows the existing code page. The code is asked once per window, the password at each risky command.
+`needsAdminStepUp` and its cookie become generic (`needsSecondFactor`). Owner routes that need step-up use a guard that answers `CodeStepUp`, and the frontend shows the existing code page. The code is asked once per window.
 
-**Deviation, firmware list and download:** as built, the two `GET` routes of the firmware store need an administrator who passed the second-factor step-up, and not the password again, because a `GET` has no body to carry it. Fetch, delete and patch need both. Verify needs the step-up only, as it changes no image.
+**Deviation, firmware list and download:** as built, the two `GET` routes of the firmware store need an administrator who passed the second-factor step-up, as do fetch, delete, patch and verify.
 
 ### 24.4 One bridge per person and household
 
@@ -1697,7 +1697,7 @@ The work goes on with these defaults until the user says otherwise.
 
 | # | Question | Recommended default |
 | --- | --- | --- |
-| 1 | SSO-only users: 10 minutes since sign-in is too short for a whole set-up | The check at pairing counts for that bridge for 60 minutes, for users without a password only |
+| 1 | SSO-only users: 10 minutes since sign-in is too short for a whole set-up | Settled by goal 17: no recent sign-in is needed |
 | 2 | May a user be in several households? | Yes, as with several scales today |
 | 3 | More than 8 members, choosing who is on which scale? | No; 8 per household for now |
 | 4 | Retention default, and counted from when? | 90 days from when the image was last stored |

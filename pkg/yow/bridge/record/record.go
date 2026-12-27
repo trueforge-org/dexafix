@@ -27,9 +27,7 @@ type Bridge struct {
 	HelperID, CredentialHash string
 	UserID, HouseholdID      int64
 	// Kind is KindYOW or KindDexaFix; empty is KindYOW.
-	Kind string
-	// SessionHash is the hash of the session that made the invitation the bridge was paired with.
-	SessionHash          string
+	Kind                 string
 	CreatedAt, ExpiresAt time.Time
 	Revoked              bool
 	RunID                string
@@ -46,8 +44,6 @@ type Invitation struct {
 	TokenHash           string
 	UserID, HouseholdID int64
 	// Kind is the bridge it is for: KindYOW or KindDexaFix; empty is KindYOW.
-	Kind string
-	// SessionHash is the hash of the session that asked for it.
-	SessionHash string
-	ExpiresAt   time.Time
+	Kind      string
+	ExpiresAt time.Time
 }

@@ -62,12 +62,10 @@ func TestAHouseholdIsMadeJoinedAndLeftThroughThePages(t *testing.T) {
 	}
 
 	change := url.Values{"do": {"owner"}, "member": {"2"}}
-	shows(t, visitor(t, root, ts.URL, "/u/1/households/1/members", change), "Enter your current password")
-	change.Set("current", testPassword)
 	shows(t, visitor(t, root, ts.URL, "/u/1/households/1/members", change), "The owners were saved.", "sam (owner)")
 	shows(t, visitor(t, root, ts.URL, "/u/1/households/1", url.Values{"name": {"Cabin"}}), "<h1>Cabin</h1>")
 	shows(t, visitor(t, root, ts.URL, "/u/1/households/1/leave", nil), "You left the household.", "You are not in a household")
-	shows(t, visitor(t, sam, ts.URL, "/u/2/households/1/delete", url.Values{"current": {testPassword}}), "The household was deleted.", "You are not in a household")
+	shows(t, visitor(t, sam, ts.URL, "/u/2/households/1/delete", nil), "The household was deleted.", "You are not in a household")
 }
 
 func TestAnOwnerKeepsAScaleThroughTheHouseholdPage(t *testing.T) {
@@ -99,7 +97,7 @@ func TestAnOwnerKeepsAScaleThroughTheHouseholdPage(t *testing.T) {
 	if d, err := r.st.GetSharedDevice(context.Background(), r.scale); err != nil || d.Enabled {
 		t.Error("the scale was not switched off", d, err)
 	}
-	shows(t, visitor(t, owner, ts.URL, scale+"/delete", url.Values{"current": {testPassword}}), "The scale was removed.", "This household has no scale yet")
+	shows(t, visitor(t, owner, ts.URL, scale+"/delete", nil), "The scale was removed.", "This household has no scale yet")
 }
 
 func TestAnAdministratorMakesAndDeletesAHouseholdThroughTheAdminPage(t *testing.T) {
@@ -109,7 +107,7 @@ func TestAnAdministratorMakesAndDeletesAHouseholdThroughTheAdminPage(t *testing.
 	signup(t, ts, sam, "sam")
 
 	shows(t, visitor(t, root, ts.URL, "/admin/households", url.Values{"name": {"Home"}, "first_owner": {"sam"}}), "The household was created.", "<h2>Home</h2>")
-	shows(t, visitor(t, root, ts.URL, "/admin/households/1/delete", url.Values{"current": {testPassword}}), "The household was deleted.", "There is no household yet")
+	shows(t, visitor(t, root, ts.URL, "/admin/households/1/delete", nil), "The household was deleted.", "There is no household yet")
 	if code, _ := body(t, sam, ts.URL+"/admin/households"); code != http.StatusNotFound {
 		t.Error("a user saw the admin page", code)
 	}

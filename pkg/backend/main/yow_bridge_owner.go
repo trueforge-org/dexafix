@@ -17,7 +17,6 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
-	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
 
@@ -31,9 +30,6 @@ const (
 	ownerBridgeUISocket = ownerBridgePrefix + "/ui-socket"
 	adminBridgesPath    = apiclient.Prefix + "/admin/yow/bridges"
 
-	// bridgePairingProof is how long the check at pairing counts for someone without a password, whose
-	// sign-in is too old for a whole set-up after ten minutes. It counts for the session that paired.
-	bridgePairingProof = time.Hour
 	// bridgeNoticeEvery is how often the same command of one person is told to the other owners.
 	bridgeNoticeEvery = 10 * time.Minute
 
@@ -137,7 +133,7 @@ func (s *Backend) yowBridgeTarget(w http.ResponseWriter, r *http.Request, u mode
 
 func (s *Backend) yowOwnerInvite(w http.ResponseWriter, r *http.Request, u models.User) {
 	var in apiclient.BridgeInviteForm
-	if !internalDecode(w, r, &in) || !s.yowBridgeTarget(w, r, u, in.HouseholdID) || !s.stepUp(w, r, u, in.Current) {
+	if !internalDecode(w, r, &in) || !s.yowBridgeTarget(w, r, u, in.HouseholdID) || !s.recentCode(w, r, u) {
 		return
 	}
 	s.yowInvite(w, r, u, in.HouseholdID, in.Kind)
@@ -178,41 +174,11 @@ func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
 	return ""
 }
 
-// yowRiskyCommand reports whether a command of one's own bridge asks for the password again (design
-// section 24.3).
-func yowRiskyCommand(name string) bool {
-	return stepUpCommands[name] || name == bridgeproto.CmdArtifactBegin
-}
-
-// yowCommandProof asks for what a risky command needs: a recent code from someone with two-step
-// verification, and the password. Someone without a password was checked when they paired, which
-// counts for an hour for that bridge and the session that paired it.
-func (s *Backend) yowCommandProof(w http.ResponseWriter, r *http.Request, u models.User, household int64, current string) bool {
-	ctx := r.Context()
-	_, hasPassword, err := s.localPassword(ctx, u.ID)
-	if err == nil && !hasPassword {
-		var st bridgebackend.Status
-		var need bool
-		if st, err = s.yow.bridge.Status(ctx, u.ID, household); err == nil {
-			need, err = s.needsSecondFactor(r, u)
-		}
-		// The pairing lasts a fixed time from the moment it was made, which its end tells.
-		if err == nil && !need && st.SessionHash != "" && st.SessionHash == yowSessionHash(r) && time.Until(st.ExpiresAt) > bridgeproto.CredentialTTL-bridgePairingProof {
-			return true
-		}
-	}
-	if err != nil {
-		internalError(w, err)
-		return false
-	}
-	return s.stepUp(w, r, u, current)
-}
-
 func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64) {
 	if s.yowOff(w) {
 		return
 	}
-	cmd, current, ok := yowReadCommand(w, r, u)
+	cmd, ok := yowReadCommand(w, r, u)
 	if !ok {
 		return
 	}
@@ -222,17 +188,10 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 			return
 		}
 	}
-	switch {
-	case yowRiskyCommand(cmd.Name):
-		if !s.yowCommandProof(w, r, u, household, current) {
-			return
-		}
-	case strings.HasPrefix(cmd.Name, "artifact."):
-		// The rest of a transfer is many commands: a recent code from someone with two-step
-		// verification, and not the password each time.
-		if !s.recentCode(w, r, u) {
-			return
-		}
+	// A risky command, and every step of a transfer, asks for a recent code from someone with two-step
+	// verification (design section 24.3).
+	if (stepUpCommands[cmd.Name] || strings.HasPrefix(cmd.Name, "artifact.")) && !s.recentCode(w, r, u) {
+		return
 	}
 	s.yowSendCommand(w, r, u, household, cmd)
 }

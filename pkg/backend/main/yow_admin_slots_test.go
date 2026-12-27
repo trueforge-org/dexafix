@@ -130,17 +130,11 @@ func TestCaptureIsQueuedOnceAndNotAgainWithinTenMinutes(t *testing.T) {
 	}
 }
 
-func TestDeletingAScaleNeedsThePasswordAndKeepsTheReadings(t *testing.T) {
+func TestDeletingAScaleAsksForNoPasswordAndKeepsTheReadings(t *testing.T) {
 	r := newAdminRig(t)
 	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
 	ctx := context.Background()
-	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: "wrong"}); err == nil {
-		t.Fatal("deleted with a wrong password")
-	}
-	if _, err := r.reg.ScaleByDevice(ctx, sc.ID); err != nil {
-		t.Fatal("the scale went away anyway")
-	}
-	res, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword})
+	res, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID)
 	if err != nil || !strings.Contains(res.Message, "removed") {
 		t.Fatal(res, err)
 	}
@@ -150,7 +144,7 @@ func TestDeletingAScaleNeedsThePasswordAndKeepsTheReadings(t *testing.T) {
 	if _, err := r.st.GetSharedDevice(ctx, sc.ID); err == nil {
 		t.Fatal("the device is still there")
 	}
-	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword}); !apiclient.IsCode(err, apiclient.CodeNotFound) {
+	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID); !apiclient.IsCode(err, apiclient.CodeNotFound) {
 		t.Fatalf("twice: %v", err)
 	}
 }
@@ -178,7 +172,7 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 	wbs06 := yowRecord(t, "WBS06", "02:00:00:00:00:0a", nil)
 	enrolNew := func(rec []byte) func() error {
 		return func() error {
-			_, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: rec, Current: testPassword})
+			_, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: rec})
 			return err
 		}
 	}
@@ -234,11 +228,11 @@ func TestStoreFailuresOfTheScalePagesAreErrors(t *testing.T) {
 		{"slots: view slots", "ListSlots", 2, slots},
 		{"slots: view users", "ListUsers", 2, slots},
 		{"delete: scale", "DeleteScale", 1, func() error {
-			_, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword})
+			_, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID)
 			return err
 		}},
 		{"delete: device", "DeleteSharedDevice", 1, func() error {
-			_, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword})
+			_, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID)
 			return err
 		}},
 	}

@@ -118,7 +118,7 @@ func TestTheScalesPageSaysSoWhenTheServerHasNoYowSupport(t *testing.T) {
 }
 
 func enrolForm(record string) url.Values {
-	return v("record", record, "label", "Bathroom", "time_zone", "Europe/Amsterdam", "current", testPassword)
+	return v("record", record, "label", "Bathroom", "time_zone", "Europe/Amsterdam")
 }
 
 func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
@@ -173,10 +173,8 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 	if page = fs.followed(fs.post("/admin/scales/1/capture", nil)); !strings.Contains(page.body, "nothing to capture") {
 		t.Fatal("capture", page.body)
 	}
-	if res := fs.post("/admin/scales/1/delete", v("current", "wrong")); res.code == http.StatusSeeOther {
-		t.Fatal("deleted with a wrong password")
-	}
-	page = fs.followed(fs.post("/admin/scales/1/delete", v("current", testPassword)))
+	contains(t, fs.get("/admin/scales").body, `data-confirm="Remove Kitchen? This cannot be undone."`)
+	page = fs.followed(fs.post("/admin/scales/1/delete", nil))
 	if !strings.Contains(page.body, "removed") || strings.Contains(page.body, "Kitchen") {
 		t.Fatalf("%s", page.body)
 	}

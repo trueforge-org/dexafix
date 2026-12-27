@@ -116,10 +116,7 @@ func TestTheWizardsCallsReachTheOwnBridge(t *testing.T) {
 	if res.code != http.StatusOK || !strings.Contains(res.body, `"enabled":true`) || !strings.Contains(res.body, `"origin":"http://yow.example.com"`) {
 		t.Fatalf("status: %d %s", res.code, res.body)
 	}
-	if res := fs.postJSON("/bridge/invitations", `{"household_id":0,"current":"wrong password"}`); res.code != http.StatusUnprocessableEntity {
-		t.Fatalf("wrong password: %d %s", res.code, res.body)
-	}
-	res = fs.postJSON("/bridge/invitations", `{"household_id":0,"current":"`+testPassword+`"}`)
+	res = fs.postJSON("/bridge/invitations", `{"household_id":0}`)
 	if res.code != http.StatusOK || !strings.Contains(res.body, `"token"`) {
 		t.Fatalf("invitation: %d %s", res.code, res.body)
 	}

@@ -536,6 +536,11 @@
               "level": 3
             },
             {
+              "id": "proxy-certificates",
+              "title": "The certificates in a reverse proxy",
+              "level": 3
+            },
+            {
               "id": "behind-a-cdn-or-caching-proxy",
               "title": "Behind a CDN or caching proxy",
               "level": 2
@@ -1003,6 +1008,11 @@
             {
               "id": "yow-proxy-passthrough",
               "title": "TCP passthrough",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-npm-passthrough",
+              "title": "Nginx Proxy Manager: passthrough",
               "level": 3
             },
             {
@@ -4103,6 +4113,47 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "ios-development",
+          "title": "Building and testing the iPhone app",
+          "toc": [
+            {
+              "id": "what-can-be-checked-where",
+              "title": "What can be checked where",
+              "level": 2
+            },
+            {
+              "id": "ios-mac-setup",
+              "title": "Set up the Mac",
+              "level": 2
+            },
+            {
+              "id": "what-goes-to-the-mac",
+              "title": "What goes to the Mac",
+              "level": 2
+            },
+            {
+              "id": "run-on-your-iphone",
+              "title": "Run on your iPhone",
+              "level": 2
+            },
+            {
+              "id": "test-by-hand",
+              "title": "Test by hand",
+              "level": 2
+            },
+            {
+              "id": "ci",
+              "title": "CI",
+              "level": 2
+            },
+            {
+              "id": "ios-not-tried",
+              "title": "What has not been tried",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -6882,6 +6933,8 @@
     "household-weigh-ins": "user/yow-scales",
     "households": "user/yow-scales",
     "how-estimates-work": "user/estimates",
+    "ios-mac-setup": "developer/ios-development",
+    "ios-not-tried": "developer/ios-development",
     "kalman-additions-together": "developer/kalman-smoother",
     "kalman-backtest": "developer/kalman-smoother",
     "kalman-em": "developer/kalman-smoother",
@@ -6911,6 +6964,7 @@
     "provider-subject-claim": "admin/the-admin-page",
     "provider-type": "admin/the-admin-page",
     "providers": "admin/the-admin-page",
+    "proxy-certificates": "admin/reverse-proxy",
     "registration": "user/accounts-and-sign-in",
     "resync-day": "user/estimates",
     "rotating-the-key": "admin/encryption-key",
@@ -7006,6 +7060,7 @@
     "yow-proxy-check": "admin/yow-scales",
     "yow-proxy-network": "admin/yow-scales",
     "yow-proxy-npm": "admin/yow-scales",
+    "yow-proxy-npm-passthrough": "admin/yow-scales",
     "yow-proxy-passthrough": "admin/yow-scales",
     "yow-proxy-traefik": "admin/yow-scales",
     "yow-readings": "user/yow-scales",

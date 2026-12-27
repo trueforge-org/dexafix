@@ -72,8 +72,8 @@ func (c *Client) UpdateProfile(ctx context.Context, userID, householdID, profile
 }
 
 // DeleteProfile removes a profile and its readings (with step-up).
-func (c *Client) DeleteProfile(ctx context.Context, userID, householdID, profileID int64, current string) (DeviceResult, error) {
-	return c.householdDo(ctx, http.MethodDelete, profilePath(userID, householdID, profileID, ""), PasswordForm{Current: current})
+func (c *Client) DeleteProfile(ctx context.Context, userID, householdID, profileID int64) (DeviceResult, error) {
+	return c.householdDo(ctx, http.MethodDelete, profilePath(userID, householdID, profileID, ""), nil)
 }
 
 // DeleteProfileReading removes one reading of a profile.

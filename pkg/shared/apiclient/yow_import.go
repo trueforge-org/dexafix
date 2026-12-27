@@ -48,11 +48,10 @@ type ImportPreview struct {
 }
 
 // ImportConfirm imports a previewed backup. People maps a person of the backup to a user of the
-// household; who is not in it is skipped. Current is the password.
+// household; who is not in it is skipped.
 type ImportConfirm struct {
-	Data    string          `json:"data"`
-	People  map[int64]int64 `json:"people"`
-	Current string          `json:"current,omitempty"`
+	Data   string          `json:"data"`
+	People map[int64]int64 `json:"people"`
 }
 
 // HouseholdImportPreview reads a backup (owners).

@@ -90,7 +90,7 @@ func setBaseURL(t *testing.T, b *Backend, address string) {
 
 func (p *bridgePerson) ownInvitation(n bridgeNode, household int64) apiclient.YOWInvitation {
 	p.r.t.Helper()
-	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: household, Current: testPassword, Kind: "dexafix"})
+	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: household, Kind: "dexafix"})
 	if err != nil {
 		p.r.t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestAnInvitationForTheDexaFixBridgeNamesTheServerItself(t *testing.T) {
 	ann := r.person("ann", true)
 	home := r.household("Home", ann)
 	invite := func(kind string) (apiclient.YOWInvitation, error) {
-		return r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: home.ID, Current: testPassword, Kind: kind})
+		return r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: home.ID, Kind: kind})
 	}
 	refused := func(t *testing.T, kind, message string) {
 		t.Helper()
@@ -204,7 +204,7 @@ func TestACredentialAndAnInvitationWorkOnTheDoorOfTheirKindOnly(t *testing.T) {
 	}
 
 	other := r.household("Other", ann)
-	yows, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: other.ID, Current: testPassword})
+	yows, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: other.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestTheDexaFixBridgeIsSentTheImageByTheServer(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	install := map[string]any{"artifactId": res["artifactId"], "sha256": res["sha256"], "confirmation": "FLASH"}
-	if m := panel.run("firmware.install", install, withPassword); m["kind"] != "result" {
+	if m := panel.run("firmware.install", install, nil); m["kind"] != "result" {
 		t.Fatalf("%v", m)
 	}
 	log := auditText(t, r.b)

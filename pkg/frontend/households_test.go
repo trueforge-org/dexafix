@@ -162,18 +162,18 @@ func TestEveryHouseholdChangeReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 		refused         string
 	}{
 		{"rename", home, v("name", "New"), "POST", own, `{"name":"New"}`, home, home},
-		{"delete", home + "/delete", v("current", "pw"), "DELETE", own, `{"current":"pw"}`, list, home},
+		{"delete", home + "/delete", nil, "DELETE", own, ``, list, home},
 		{"invite", home + "/members", v("do", "invite", "login", " sam "), "POST", own + "/members", `{"invite":"sam"}`, home, home},
 		{"withdraw", home + "/members", v("do", "cancel", "login", "sam"), "POST", own + "/members", `{"cancel":"sam"}`, home, home},
-		{"remove", home + "/members", v("do", "remove", "member", "2", "current", "pw"), "POST", own + "/members", `{"remove":2,"current":"pw"}`, home, home},
+		{"remove", home + "/members", v("do", "remove", "member", "2"), "POST", own + "/members", `{"remove":2}`, home, home},
 		{"remove yourself", home + "/members", v("do", "remove", "member", "1"), "POST", own + "/members", `{"remove":1}`, list, home},
-		{"make owner", home + "/members", v("do", "owner", "member", "2", "current", "pw"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":true},"current":"pw"}`, home, home},
+		{"make owner", home + "/members", v("do", "owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":true}}`, home, home},
 		{"take owner", home + "/members", v("do", "not-owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":false}}`, home, home},
 		{"no change chosen", home + "/members", nil, "POST", own + "/members", `{}`, home, home},
 		{"accept", home + "/answer", v("action", "accept"), "POST", own + "/answer", `{"action":"accept"}`, list, list},
 		{"leave", home + "/leave", nil, "POST", own + "/leave", ``, list, home},
 		{"save scale", home + "/devices/4", v("label", "Bath", "time_zone", "UTC", "enabled", "1"), "POST", own + "/devices/4", `{"label":"Bath","time_zone":"UTC","enabled":true}`, home, home},
-		{"remove scale", home + "/devices/4/delete", v("current", "pw"), "DELETE", own + "/devices/4", `{"current":"pw"}`, home, home},
+		{"remove scale", home + "/devices/4/delete", nil, "DELETE", own + "/devices/4", ``, home, home},
 		{"recapture", home + "/devices/4/capture", nil, "POST", own + "/devices/4/capture", ``, home, home},
 	}
 	fs := newFaultStack(t)
