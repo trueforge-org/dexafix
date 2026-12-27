@@ -68,7 +68,8 @@ For people who change the code or write scripts against the API.
 31. [Stock firmware TLS verification](developer/31-stock-tls-verification.md): what each HTTPS scale's stock firmware checks in a TLS handshake, verified against the real images, and what it would take to re-enable server verification with our own CA (analysis only, not implemented).
 32. [Reverse-engineering the stock firmware images](developer/32-firmware-analysis.md): the process for taking every stock image apart with REA and Ghidra — the toolchain, the batch helper, the per-image steps and output, and the honest limits (analysis only; results are not committed).
 33. [Where the stock firmware images come from](developer/33-firmware-download-sources.md): the public address of every known Withings Wi-Fi firmware image, how the download name is formed, why the random suffix cannot be guessed, the devices whose address is still unknown, and the sources.
-34. [iPhone app plan](developer/34-ios-app-plan.md): a native app in `ios/` with Apple Health sync, the user's data and Bluetooth scale setup, how it signs in and which public API routes it needs (being built).
+34. [iPhone app plan](developer/34-ios-app-plan.md): a small app in `ios/` that writes the corrected values to Apple Health, how it signs in, its read-only token and the review user for Apple (being built).
+35. [Later additions to the iPhone app](developer/35-ios-app-later.md): importing from Health, showing data and setting up scales over Bluetooth: what exists, what is missing and the risks (not in the app).
 
 ## Withings protocol research (`research/`)
 
