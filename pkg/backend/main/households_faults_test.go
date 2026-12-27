@@ -74,7 +74,7 @@ func TestTheHouseholdPagesFailCleanly(t *testing.T) {
 	r.breaks("RenameHousehold", 1, rename)
 	r.breaks("GetHousehold", 1, func() error { return done(r.api.AdminRenameHousehold(r.ctx(), r.house, "x")) })
 
-	del := func() error { return done(r.api.DeleteHousehold(alex.ctx, alex.ID, r.house, testPassword)) }
+	del := func() error { return done(r.api.DeleteHousehold(alex.ctx, alex.ID, r.house)) }
 	for _, m := range []string{"GetTOTP", "ListHouseholdMembers", "ListHouseholdDevices", "DeleteSharedDevice", "GetSharedDevice"} {
 		r.breaks(m, 1, del)
 	}
@@ -88,7 +88,7 @@ func TestTheHouseholdPagesFailCleanly(t *testing.T) {
 		return done(r.api.HouseholdSaveScale(alex.ctx, alex.ID, r.house, r.scale, apiclient.YOWScaleForm{Label: "x"}))
 	})
 	remove := func() error {
-		return done(r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale, testPassword))
+		return done(r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale))
 	}
 	r.breaks("DeleteScale", 1, remove)
 
@@ -157,7 +157,7 @@ func TestMembershipChangesFailCleanly(t *testing.T) {
 		t.Error("the membership should be gone", r.state(sam))
 	}
 
-	owner := members(apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: kim.ID, Owner: true}, Current: testPassword})
+	owner := members(apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: kim.ID, Owner: true}})
 	r.breaks("GetHouseholdMember", 2, owner)
 	r.breaks("GetTOTP", 1, owner)
 	r.breaks("SetHouseholdMemberOwner", 1, owner)
@@ -297,7 +297,7 @@ func TestOwnerViewsOfOddScales(t *testing.T) {
 	}
 	// Telling the members about a removed scale is only logged.
 	r.survives("ListHouseholdMembers", 1, func() (apiclient.DeviceResult, error) {
-		return r.api.HouseholdDeleteScale(r.alex.ctx, r.alex.ID, r.house, r.scale, testPassword)
+		return r.api.HouseholdDeleteScale(r.alex.ctx, r.alex.ID, r.house, r.scale)
 	})
 	// Without the YOW tables a household has no scales to look after.
 	yow := r.b.yow
@@ -354,7 +354,7 @@ func TestBindingAndTheAdministratorsViewFailCleanly(t *testing.T) {
 	}
 	// A scale that somebody else enrolled a moment ago is refused to the administrator too.
 	r.b.yow.stores.Registry = late{r.b.yow.stores.Registry}
-	res, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: yowRecord(t, "WBS13", devScaleMAC, nil), Current: testPassword})
+	res, err := r.api.AdminYOWEnroll(r.ctx(), apiclient.YOWEnrollForm{Device: yowRecord(t, "WBS13", devScaleMAC, nil)})
 	if err != nil || res.Scale != nil || res.Message != string(yowRegisteredMsg) {
 		t.Fatal(res, err)
 	}

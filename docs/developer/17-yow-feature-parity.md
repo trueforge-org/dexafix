@@ -130,7 +130,7 @@ The bridge is YOW's program. "Done" here means DexaFix's side of it.
 | Personal access tokens | No | Yes | DexaFix only |
 | Audit log | Scale diagnostics | Security events per user | DexaFix only |
 | Encryption of body data at rest | Not in the app | Yes | DexaFix only |
-| Password again for risky scale actions | Typed `FLASH` only | Yes | DexaFix only (branch) |
+| Two-step code for risky scale actions (accounts with two-step verification) | Typed `FLASH` only | Yes | DexaFix only |
 | Docker | One container, own proxy | Compose: web, api, body, workers, PostgreSQL; `yow` profile | Done: scale part is branch only |
 | Local run with SQLite | Node and Caddy | One binary | Done |
 | Free hosting on Cloudflare (Worker, D1) | Yes | No | Not planned: DexaFix is a Go server |

@@ -132,7 +132,7 @@ func (s *Frontend) adminScaleEnroll(w http.ResponseWriter, r *http.Request, _ mo
 		return
 	}
 	res, err := s.api.AdminYOWEnroll(r.Context(), apiclient.YOWEnrollForm{
-		Device: json.RawMessage(record), Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Current: r.PostFormValue("current"),
+		Device: json.RawMessage(record), Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"),
 	})
 	s.scalesDone(w, r, res.Message, err)
 }
@@ -153,7 +153,7 @@ func (s *Frontend) adminScaleDelete(w http.ResponseWriter, r *http.Request, _ mo
 	if !ok {
 		return
 	}
-	res, err := s.api.AdminYOWDeleteScale(r.Context(), id, apiclient.YOWDeleteForm{Current: r.PostFormValue("current")})
+	res, err := s.api.AdminYOWDeleteScale(r.Context(), id)
 	s.scalesDone(w, r, res.Message, err)
 }
 

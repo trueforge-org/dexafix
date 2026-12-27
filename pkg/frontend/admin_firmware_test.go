@@ -70,11 +70,11 @@ func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 		t.Fatal("an anonymous visitor got an image")
 	}
 
-	contains(t, fs.followed(fs.post("/admin/firmware/fetch", v("mode", "pinned", "model", "WBS06", "current", testPassword))).body, "Turn YOW scales on first.")
+	contains(t, fs.followed(fs.post("/admin/firmware/fetch", v("mode", "pinned", "model", "WBS06"))).body, "Turn YOW scales on first.")
 	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1")))
 	// Without a worker a fetch is refused with a reason; the secret that was typed is nowhere after.
 	const secret = "feedfacefeedface"
-	lookup := v("mode", "lookup", "mac", "02:00:00:00:00:22", "secret", secret, "model_code", "WBS06", "version", "1", "current", testPassword)
+	lookup := v("mode", "lookup", "mac", "02:00:00:00:00:22", "secret", secret, "model_code", "WBS06", "version", "1")
 	res = fs.post("/admin/firmware/fetch", lookup)
 	if strings.Contains(res.header.Get("Location"), secret) {
 		t.Fatal("the secret is in the address")
@@ -89,8 +89,8 @@ func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	}
 
 	del := "/admin/firmware/" + sha + "/delete"
-	contains(t, fs.followed(fs.post(del, v("current", "wrong"))).body, sha[:8])
-	contains(t, fs.followed(fs.post(del, v("current", testPassword))).body, "The firmware image was deleted.", "No image is stored")
+	contains(t, fs.get("/admin/firmware").body, `data-confirm="Delete this firmware image? This cannot be undone."`)
+	contains(t, fs.followed(fs.post(del, nil)).body, "The firmware image was deleted.", "No image is stored")
 	if res := fs.post("/admin/firmware/nope/delete", nil); res.code != http.StatusNotFound {
 		t.Errorf("%d", res.code)
 	}
@@ -104,10 +104,10 @@ func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
 		form url.Values
 		body string
 	}{
-		{v("mode", "pinned", "model", "WBS06", "current", "pw"), `{"current":"pw","mode":"pinned","model":"WBS06"}`},
-		{v("mode", "url", "model", "New", "url", "https://cdnfw.withings.net/x"), `{"current":"","mode":"url","model":"New","url":"https://cdnfw.withings.net/x"}`},
-		{v("mode", "lookup", "scale", "3", "version", "7", "manufacturer", "9"), `{"current":"","mode":"lookup","scaleId":3,"currentFirmware":7,"manufacturerId":9}`},
-		{v("mode", "lookup", "mac", " aa ", "secret", " bb ", "model_code", " cc "), `{"current":"","mode":"lookup","mac":"aa","secret":"bb","modelCode":"cc"}`},
+		{v("mode", "pinned", "model", "WBS06"), `{"mode":"pinned","model":"WBS06"}`},
+		{v("mode", "url", "model", "New", "url", "https://cdnfw.withings.net/x"), `{"mode":"url","model":"New","url":"https://cdnfw.withings.net/x"}`},
+		{v("mode", "lookup", "scale", "3", "version", "7", "manufacturer", "9"), `{"mode":"lookup","scaleId":3,"currentFirmware":7,"manufacturerId":9}`},
+		{v("mode", "lookup", "mac", " aa ", "secret", " bb ", "model_code", " cc "), `{"mode":"lookup","mac":"aa","secret":"bb","modelCode":"cc"}`},
 	} {
 		sent = nil
 		if res := fs.post("/admin/firmware/fetch", c.form); !flashed(res, "/admin/firmware", "The+download+was+queued.") {
@@ -208,8 +208,8 @@ func TestKnownFirmwareIsChosenByDeviceAndVersion(t *testing.T) {
 		form url.Values
 		body string
 	}{
-		{v("mode", "known", "model", "WBS06", "known_version", "551", "current", "pw"), `{"current":"pw","mode":"known","model":"WBS06","version":551}`},
-		{v("mode", "known-all", "current", "pw"), `{"current":"pw","mode":"known-all"}`},
+		{v("mode", "known", "model", "WBS06", "known_version", "551"), `{"mode":"known","model":"WBS06","version":551}`},
+		{v("mode", "known-all"), `{"mode":"known-all"}`},
 	} {
 		sent = nil
 		if res := fs.post("/admin/firmware/fetch", c.form); !flashed(res, "/admin/firmware", "2+downloads+were+queued.") {
@@ -234,8 +234,8 @@ func TestTheFirmwarePatchAndCheckForms(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{"patch", v("mode", "one", "model", "WBS06", "recipe", "mine", "current", "pw"), `patch {"current":"pw","mode":"one","model":"WBS06","recipe":"mine"}`},
-		{"patch", v("mode", "all", "current", "pw"), `patch {"current":"pw","mode":"all"}`},
+		{"patch", v("mode", "one", "model", "WBS06", "recipe", "mine"), `patch {"mode":"one","model":"WBS06","recipe":"mine"}`},
+		{"patch", v("mode", "all"), `patch {"mode":"all"}`},
 		{sha + "/verify", nil, sha + "/verify"},
 	} {
 		sent = nil

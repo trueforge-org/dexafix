@@ -109,7 +109,7 @@ type AdminYOWFirmware struct {
 	Recipes []YOWFirmwareRecipe `json:"recipes"`
 }
 
-// YOWFirmwareFetch asks a worker for an image. Current is the administrator's password.
+// YOWFirmwareFetch asks a worker for an image.
 //
 // Mode "pinned" needs Model. Mode "url" needs URL (an https address on cdnfw.withings.net) and Model,
 // the name to keep it under. Mode "lookup" asks Withings as a real scale: a registered one (ScaleID),
@@ -117,7 +117,6 @@ type AdminYOWFirmware struct {
 // means the registered scale's version. Mode "known" needs Model (the device) and Version of one known
 // image; mode "known-all" asks for every known image that is not stored.
 type YOWFirmwareFetch struct {
-	Current         string `json:"current"`
 	Mode            string `json:"mode"`
 	Model           string `json:"model,omitempty"`
 	URL             string `json:"url,omitempty"`
@@ -130,14 +129,13 @@ type YOWFirmwareFetch struct {
 	Version         int    `json:"version,omitempty"`
 }
 
-// YOWFirmwarePatch asks the patch worker for images. Current is the administrator's password. Mode
+// YOWFirmwarePatch asks the patch worker for images. Mode
 // "one" builds the image of Model and Recipe (an own recipe's id, empty for YOW's release); mode
 // "all" builds every missing image of every model whose stock image is stored.
 type YOWFirmwarePatch struct {
-	Current string `json:"current"`
-	Mode    string `json:"mode"`
-	Model   string `json:"model,omitempty"`
-	Recipe  string `json:"recipe,omitempty"`
+	Mode   string `json:"mode"`
+	Model  string `json:"model,omitempty"`
+	Recipe string `json:"recipe,omitempty"`
 }
 
 // YOWFirmwareFetched says what became of a fetch, a patch or a check. JobID is the job to follow in
@@ -145,11 +143,6 @@ type YOWFirmwarePatch struct {
 type YOWFirmwareFetched struct {
 	Message string `json:"message"`
 	JobID   string `json:"jobId"`
-}
-
-// YOWFirmwareDelete is the password that deletes an image.
-type YOWFirmwareDelete struct {
-	Current string `json:"current"`
 }
 
 // AdminYOWFirmware lists the stored images, the models and the latest downloads.
@@ -181,9 +174,9 @@ func (c *Client) AdminYOWFirmwareFetch(ctx context.Context, f YOWFirmwareFetch) 
 }
 
 // AdminYOWFirmwareDelete removes one image.
-func (c *Client) AdminYOWFirmwareDelete(ctx context.Context, sha256 string, f YOWFirmwareDelete) (AdminResult, error) {
+func (c *Client) AdminYOWFirmwareDelete(ctx context.Context, sha256 string) (AdminResult, error) {
 	var out AdminResult
-	_, err := c.Do(ctx, http.MethodDelete, adminFirmware+"/"+url.PathEscape(sha256), f, &out)
+	_, err := c.Do(ctx, http.MethodDelete, adminFirmware+"/"+url.PathEscape(sha256), nil, &out)
 	return out, err
 }
 

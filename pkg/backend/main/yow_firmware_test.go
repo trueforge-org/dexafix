@@ -167,7 +167,7 @@ func TestTheSetUpKeepsTheImageAndTheNextSetUpGetsItFromTheServer(t *testing.T) {
 	panel.gen = panel.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
 	panel.run("device.probe", nil)
 	image := generate()
-	if m := panel.run("firmware.install", map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"}, withPassword); m["kind"] != "result" {
+	if m := panel.run("firmware.install", map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"}, nil); m["kind"] != "result" {
 		t.Fatalf("%v", m)
 	}
 	s.s.Close()
@@ -505,7 +505,7 @@ func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
 	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	fetch := apiclient.YOWFirmwareFetch{Current: testPassword, Mode: "pinned", Model: "WBS13"}
+	fetch := apiclient.YOWFirmwareFetch{Mode: "pinned", Model: "WBS13"}
 
 	list, err := r.api.AdminYOWFirmware(r.ctx())
 	// By model and version: the one a person keeps has version 0.
@@ -537,18 +537,10 @@ func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
 	if list, err = r.api.AdminYOWFirmware(r.ctx()); err != nil || len(list.Jobs) != 1 || list.Jobs[0].Mode != "pinned" || list.Jobs[0].What != "WBS13" || list.Jobs[0].State != models.JobQueued {
 		t.Fatalf("%+v %v", list.Jobs, err)
 	}
-	if _, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: "wrong password"}); err == nil {
-		t.Fatal("deleted with a wrong password")
-	}
-	wrong := fetch
-	wrong.Current = "wrong password"
-	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), wrong); err == nil {
-		t.Fatal("fetched with a wrong password")
-	}
-	if res, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword}); err != nil || res.Message == "" {
+	if res, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256); err != nil || res.Message == "" {
 		t.Fatal(res, err)
 	}
-	if _, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword}); !apiclient.IsCode(err, apiclient.CodeNotFound) {
+	if _, err := r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256); !apiclient.IsCode(err, apiclient.CodeNotFound) {
 		t.Fatal(err)
 	}
 	log := auditText(t, r.b)
@@ -570,7 +562,7 @@ func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
 			},
 			"fetch": func(c context.Context) error { _, err := client.AdminYOWFirmwareFetch(c, fetch); return err },
 			"delete": func(c context.Context) error {
-				_, err := client.AdminYOWFirmwareDelete(c, f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword})
+				_, err := client.AdminYOWFirmwareDelete(c, f.SHA256)
 				return err
 			},
 		}
@@ -604,7 +596,6 @@ func TestWhatAFetchRefuses(t *testing.T) {
 	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
 	typed := apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:02", Secret: flowSecret, ModelCode: "wbs06", CurrentFirmware: 1181}
 	try := func(f apiclient.YOWFirmwareFetch) error {
-		f.Current = testPassword
 		_, err := r.api.AdminYOWFirmwareFetch(r.ctx(), f)
 		return err
 	}
@@ -698,13 +689,13 @@ func TestTheFirmwareRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 	_, err = r.api.AdminYOWFirmwareDownload(r.ctx(), f.SHA256)
 	unavailable("download", err)
 	r.faults.set("DeleteFirmware", 1)
-	_, err = r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256, apiclient.YOWFirmwareDelete{Current: testPassword})
+	_, err = r.api.AdminYOWFirmwareDelete(r.ctx(), f.SHA256)
 	unavailable("delete", err)
 	r.faults.set("", 0)
 	breakTable(t, r.st, "worker_jobs")
 	_, err = r.api.AdminYOWFirmware(r.ctx())
 	unavailable("jobs", err)
-	_, err = r.api.AdminYOWFirmwareFetch(r.ctx(), apiclient.YOWFirmwareFetch{Current: testPassword, Mode: "pinned", Model: "WBS13"})
+	_, err = r.api.AdminYOWFirmwareFetch(r.ctx(), apiclient.YOWFirmwareFetch{Mode: "pinned", Model: "WBS13"})
 	unavailable("queue", err)
 	breakTable(t, r.st, "yow_firmware")
 	_, err = r.api.AdminYOWFirmware(r.ctx())
@@ -915,7 +906,6 @@ func TestAFetchByAddressAndALookupGoThroughTheWorker(t *testing.T) {
 	wait(func() bool { ok, _ := r.b.workerOnline(ctx, bridgeapi.KindFirmware); return ok })
 	finish := func(f apiclient.YOWFirmwareFetch) models.Job {
 		t.Helper()
-		f.Current = testPassword
 		out, err := r.api.AdminYOWFirmwareFetch(r.ctx(), f)
 		if err != nil {
 			t.Fatal(err)
@@ -969,7 +959,6 @@ func TestKnownImagesAreFetchedOneByOneOrAllAtOnce(t *testing.T) {
 	}))
 	t.Cleanup(fake.Close)
 	fetch := func(f apiclient.YOWFirmwareFetch) (apiclient.YOWFirmwareFetched, error) {
-		f.Current = testPassword
 		return r.api.AdminYOWFirmwareFetch(r.ctx(), f)
 	}
 	says := func(f apiclient.YOWFirmwareFetch, say string) {

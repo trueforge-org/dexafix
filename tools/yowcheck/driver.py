@@ -329,20 +329,18 @@ class Panel:
             if done(message):
                 return message
 
-    def command(self, name, parameters=None, current=None, timeout=60):
-        reply = self.ask(name, parameters, current, timeout)
+    def command(self, name, parameters=None, timeout=60):
+        reply = self.ask(name, parameters, timeout)
         check(reply["kind"] == "result", f"{name}: {reply.get('error')}")
         print(f"    {name}: ok", flush=True)
         return reply.get("result") or {}
 
-    def ask(self, name, parameters=None, current=None, timeout=60):
+    def ask(self, name, parameters=None, timeout=60):
         """Send a command and return its result or its error."""
         ident = uuid.uuid4().hex
         body = {"id": ident, "operationId": uuid.uuid4().hex, "name": name, "parameters": parameters or {},
                 "replyTo": self.client, "deviceId": self.snapshot.get("deviceId"),
                 "connectionGeneration": self.snapshot.get("connectionGeneration")}
-        if current is not None:
-            body["current"] = current
         self.stages, self.messages = set(), []
         self.person.api("/bridge/commands" + self.of, body)
 
@@ -378,7 +376,7 @@ def flash(panel):
     check(image["classification"] == "known_release", f"the generated image is {image['classification']}")
     # An owner installs only an image whose hash DexaFix pins: this is YOW's output against our pins.
     panel.command("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
-                                       "confirmation": "FLASH"}, current=PASSWORD, timeout=180)
+                                       "confirmation": "FLASH"}, timeout=180)
     probe = panel.command("device.probe")
     check(probe["firmwareVersion"] == 103, f"after the update the scale has firmware {probe['firmwareVersion']}")
     return image, stages
@@ -391,11 +389,11 @@ def wizard(owner, household):
     # The server the page suggests to an owner: the host of the public origin.
     page = owner.get(f"/u/{owner.id}/households/{household}/setup")
     host = re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
-    stored = panel.command("device.set_server", {"host": host, "transport": "http"}, current=PASSWORD)
+    stored = panel.command("device.set_server", {"host": host, "transport": "http"})
     check(stored["readbackMatches"], "the scale did not store the server")
     check(panel.command("device.connect_wifi", {"ssid": "Home", "password": "wifi-password"})["joinStatus"] == "success", "no Wi-Fi")
     panel.command("device.set_time", {"timeZone": ZONE})
-    enrolled = panel.command("device.enroll", {"approved": True, "label": "Bridge scale", "timeZone": ZONE}, current=PASSWORD)
+    enrolled = panel.command("device.enroll", {"approved": True, "label": "Bridge scale", "timeZone": ZONE})
     check("session_secret" not in enrolled["device"], "the scale's secret reached the browser")
     check(panel.command("device.complete_setup")["acknowledged"], "the set-up was not completed")
     panel.command("device.disconnect")
@@ -426,7 +424,7 @@ BRIDGES = {"yow": yow_tcp, "dexafix": own_tcp}
 
 def pair(args, stack, owner, household, name, stock, program=yow_simulated, env=None, kind="yow"):
     """Start a bridge and pair it, with or without the stock images it patches."""
-    invitation = owner.api("/bridge/invitations", {"household_id": household, "current": PASSWORD, "kind": kind})
+    invitation = owner.api("/bridge/invitations", {"household_id": household, "kind": kind})
     cache = stack.state / name
     (cache / "firmware" / "stock").mkdir(parents=True)
     for image in args.stock.iterdir() if stock else ():
@@ -517,8 +515,8 @@ class Walk:
     def __init__(self, panel):
         self.panel, self.steps = panel, []
 
-    def do(self, name, parameters=None, current=None, timeout=200, step=None):
-        reply = self.panel.ask(name, parameters, current, timeout)
+    def do(self, name, parameters=None, timeout=200, step=None):
+        reply = self.panel.ask(name, parameters, timeout)
         ok = reply["kind"] == "result"
         self.steps.append((step or name, parity.panel_events(self.panel.messages, ok)))
         if not ok:
@@ -564,14 +562,14 @@ def walk(walking, owner, household, model, recipe, updated=False):
     if model == BODY_551:
         return None, after_551(walking, owner, household, seen)
     host = suggested_host(owner, household)
-    seen["server"] = walking.do("device.set_server", {"host": host, "transport": "http"}, current=PASSWORD)
+    seen["server"] = walking.do("device.set_server", {"host": host, "transport": "http"})
     check(seen["server"]["readbackMatches"], "the scale did not store the server")
     seen["wifi"] = walking.do("device.connect_wifi", {"ssid": "Home", "password": "wifi-password"})
     check(seen["wifi"]["joinStatus"] == "success" and seen["wifi"]["storedSsidMatches"], f"no Wi-Fi: {seen['wifi']}")
     walking.do("device.set_time", {"timeZone": ZONE})
     seen["configuration"] = walking.do("device.read_configuration")
     check(seen["configuration"]["server"].get("host") == host, f"the scale reads back {seen['configuration']}")
-    seen["enrolled"] = walking.do("device.enroll", {"approved": True, "label": f"{model} scale", "timeZone": ZONE}, current=PASSWORD)
+    seen["enrolled"] = walking.do("device.enroll", {"approved": True, "label": f"{model} scale", "timeZone": ZONE})
     check("session_secret" not in seen["enrolled"]["device"], "the scale's secret reached the browser")
     seen["completed"] = walking.do("device.complete_setup")
     check(seen["completed"]["acknowledged"], "the set-up was not completed")
@@ -594,7 +592,7 @@ def after_551(walking, owner, household, seen):
           and "Scan BLE" in (probe["connectionWarning"] or ""), f"after the update {probe}")
     seen["configuration"] = walking.do("device.read_configuration")
     try:  # the only server that the web process passes on to the bridge
-        walking.do("device.set_server", {"host": suggested_host(owner, household), "transport": "http"}, current=PASSWORD)
+        walking.do("device.set_server", {"host": suggested_host(owner, household), "transport": "http"})
     except Failed as error:
         seen["refused"] = str(error)
     check("refused" in seen, "the server of a Body was set over Classic")
@@ -608,7 +606,7 @@ def update(walking, model, recipe, seen):
     image = seen["image"] = walking.do("firmware.generate", {"model": model.removesuffix("-551")})
     check(image["sha256"] == recipe["outputSha256"], f"the generated image is {image['sha256']}")
     walking.do("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
-                                    "confirmation": "FLASH"}, current=PASSWORD, timeout=600)
+                                    "confirmation": "FLASH"}, timeout=600)
     walking.panel.lost()  # the scale restarts
     probe = seen["updated"] = walking.connect(model)
     check(probe["firmwareVersion"] == recipe["version"], f"after the update the scale has firmware {probe['firmwareVersion']}")
@@ -905,7 +903,7 @@ def run(args, stack):
     step("enrol the two scales of YOW's check script")
     for text in (record("WBS06", "Body", WBS06_MAC, WBS06_SECRET, "YOW-BLE-device-v1", 4, 127, 0xFFFFFF),
                  record("WBS03", "WS-30", WS30_MAC, WS30_SECRET, "YOW-Classic-device-v1", 15, 101, 0)):
-        admin.form("/admin/scales/enroll", record=text, label=json.loads(text)["name"], time_zone=ZONE, current=PASSWORD)
+        admin.form("/admin/scales/enroll", record=text, label=json.loads(text)["name"], time_zone=ZONE)
     scales = scale_ids(admin)
     check({WBS06_MAC, WS30_MAC} <= set(scales), f"the scales are not on the page: {scales}")
     for number in (scales[WBS06_MAC], scales[WS30_MAC]):

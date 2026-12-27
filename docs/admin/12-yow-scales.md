@@ -416,18 +416,18 @@ Before you start:
 
 Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, **Cancel** and, when the bridge says a failure can be retried, **Try again**.
 
-1. **Pair the bridge.** Choose the household the scales are for (or none), choose the **Bridge program**, enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
+1. **Pair the bridge.** Choose the household the scales are for (or none), choose the **Bridge program**, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
 2. **Find and connect.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), **Scan**, then **Connect** on the scale in the list.
 3. **Check the scale.** The page probes it and shows the model, address and firmware. **Read configuration** shows the server and Wi-Fi network the scale has, where its firmware can tell.
-4. **Firmware.** **Generate firmware** lets YOW's bridge build it; for the DexaFix bridge the [server makes it](#yow-bridge-program-firmware). Or choose your own image file, enter your password and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose **Install firmware**.
+4. **Firmware.** **Generate firmware** lets YOW's bridge build it; for the DexaFix bridge the [server makes it](#yow-bridge-program-firmware). Or choose your own image file and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation and choose **Install firmware**.
    - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware.
    - `FLASH UNKNOWN` is asked for any other image. Its application has not been verified and could leave the scale unable to start.
    - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
    - Afterwards, **Probe** again (or scan and connect) to see the running version.
-5. **Server.** The name and connection come from the public origin. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself. This needs your password.
+5. **Server.** The name and connection come from the public origin. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself.
 6. **Wi-Fi.** A 2.4 GHz WPA2 network. The password goes through the server to the bridge and is not kept.
 7. **Clock.** Give the time zone; the server computes the clock values.
-8. **Add the scale.** Label, time zone and your password. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its [settings copied from Withings](#yow-capture).
+8. **Add the scale.** Label and time zone. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its [settings copied from Withings](#yow-capture).
 9. **Finish.** **Complete setup**, then **Disconnect**. [Put the scale in a household](#yow-bind), then put people on it on the [Scales page](#yow-slots).
 
 ### The two addresses {#yow-bridge-addresses}
@@ -507,7 +507,7 @@ On one api process a person has at most 4 bridge connections (2 for one pairing,
 
 - enrols scales into the household of their pairing only, at most 5 new scales and 20 attempts a day. A scale of another household, or one without a household, is refused, and the owners of the other household get a notice (at most one a day);
 - may only install a patched release that DexaFix knows, and only set the public origin as the scale's server. They cannot flash an unknown image, upload an image or reveal the secret;
-- gives the password again for risky steps, and a two-step code if their account has one.
+- gives a two-step code for risky steps if their account has one. No step asks for the password again.
 
 These limits protect an honest owner from a mistake. Someone with their own computer can do anything to their own scale. The pairing ends when the owner stops being an owner, or YOW is turned off.
 
@@ -523,7 +523,6 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 | "FIRMWARE_NOT_READY: …" | DexaFix bridge only. The stock or patched image is not there. Look under **Jobs** and check that the workers run, then try again. |
 | "FIRMWARE_UNAVAILABLE: …" | DexaFix bridge only. The server has no firmware recipe for this model. |
 | "This bridge reaches Bluetooth LE scales only. …" | DexaFix bridge only. Use YOW's bridge for a WS-30 or WS-50. |
-| "Enter your current password to make this change.", "Too many wrong passwords. Try again later." | The password of the step was missing or wrong. Accounts without a password leave it empty and must have signed in recently ("Sign in again to make this change."). |
 | "Local Python bridge is disconnected" (said for either bridge), "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
 | "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |
 | "Too many commands; slow down", "Too many pending commands" | Wait a moment and repeat the step. |
@@ -566,11 +565,11 @@ Each image shows its model, version, kind (stock or patched), where it came from
 - **sha1**: the SHA-1 hash that Withings sent over HTTPS.
 - **none**: shown as **Not verified**.
 
-**Download** saves the file to your computer. **Verify** [checks it](#yow-firmware-verify). **Delete** asks for your password (leave it empty if you sign in without one). There is no download for owners.
+**Download** saves the file to your computer. **Verify** [checks it](#yow-firmware-verify). **Delete** asks you to confirm. There is no download for owners.
 
 ### Fetching firmware {#yow-firmware-fetch}
 
-A fetch needs the store on, YOW scales **On**, and a running `yow-firmware` worker. It asks for your password. The worker downloads from `cdnfw.withings.net` only. There are these ways:
+A fetch needs the store on, YOW scales **On**, and a running `yow-firmware` worker. The worker downloads from `cdnfw.withings.net` only. There are these ways:
 
 | Way | What you give | Check |
 | --- | --- | --- |
@@ -616,7 +615,7 @@ It needs the store on, YOW scales **On** and a running `yow-patch` worker. `dexa
 | One model's patched image | **Models with a recipe**, **Patch** beside a model whose stock image is stored, then **Build patched image** |
 | Every missing image | **Patch stored firmware**, then **Patch all** |
 
-Both ask for your password (leave it empty if you sign in without one). The work is queued: follow it under **Jobs** and reload the page. Fetch the stock image [first](#yow-firmware-fetch).
+The work is queued: follow it under **Jobs** and reload the page. Fetch the stock image [first](#yow-firmware-fetch).
 
 The server also builds YOW's patched image by itself: when a reviewed stock image is downloaded, and when a set-up misses the patched one. From a set-up this is at most once an hour and 4 times a day for each model. A missing worker or a full store is written to the log and fails nothing. A damaged stored stock image makes the job fail and is not deleted by itself: delete it and fetch it again.
 
@@ -638,7 +637,7 @@ A scale that was set up with YOW's tools has an **enrolment record**: a small JS
 
 1. Open **Admin**, then **Scales**.
 2. Paste the record under **Paste an enrolment record**, give the scale a label and its time zone (an IANA name such as `Europe/Amsterdam`; the label defaults to the model).
-3. Enter your password (leave it empty if you sign in without one) and choose **Enrol scale**. If you have two-step verification you are asked for a code first, as on every Admin page.
+3. Choose **Enrol scale**. If you have two-step verification you are asked for a code first, as on every Admin page.
 4. [Put the new scale in a household](#yow-bind). A pasted scale is in none, and nobody can be on it until then.
 
 Only administrators can paste a record.
@@ -657,7 +656,7 @@ People share scales through a **household**: a group of users with at least one 
 - make a member an owner, take the role away, or remove a person;
 - rename a household, or delete it.
 
-Changing who is an owner, removing an owner and deleting a household ask for your password. Deleting a household removes its scales; the readings stay with their people. The person added, removed or given a role is told by a notice.
+Changing who is an owner, removing an owner and deleting a household do not ask for your password; an account with two-step verification is asked for a code. Deleting a household removes its scales; the readings stay with their people. The person added, removed or given a role is told by a notice.
 
 Owners can add [guest and child profiles](../user/07-yow-scales.md#household-profiles) to their household: people who cannot sign in. The page lists them as members marked **Profile, cannot sign in**. They are not accounts: they are not in the user list or the user counts, you cannot set a password, role or anything else for them, and you do not see their readings. A household that loses its last account is removed with its profiles and their readings. An ownerless household keeps its profiles until an owner is set.
 
@@ -667,7 +666,7 @@ What a member agrees to by joining, and what owners may do, is in [Members and r
 
 - An invitation must be accepted before the person is a member. The inviter gets the same answer whether or not the account exists. One person can send 10 invitations a day, and 20 can wait per household. An unanswered invitation is removed after 30 days, and at once when its sender stops being an owner or leaves. A person who declined cannot be invited again for 30 days.
 - An owner sees only the readings taken on the household's scales in the last 90 days, by current members, with weight and fat percentage. Never other sources, DEXA scans, estimates or impedance.
-- An owner can move such a reading to another member, after confirming their password and, with two-step verification, a recent code: at most 50 at a time and 200 a day. Both people are told.
+- An owner can move such a reading to another member, with a recent code if they have two-step verification: at most 50 at a time and 200 a day. Both people are told.
 - A member can leave. The last owner cannot leave while other members remain.
 
 An owner who has set up a scale knows its secret or could read it from the scale. A removed owner still knows it and it cannot be changed: if you do not trust that person, remove the scale and set it up again.
@@ -698,7 +697,7 @@ A weigh-in goes to a person only when the scale names exactly one person on it. 
 
 - **The scale may sync** off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.
 - **Recapture settings** asks for a new [copy from Withings](#yow-capture). It can be pressed once in 10 minutes per scale, by an administrator or by an owner. Owners have further limits: 3 copies a day for a household and 20 a day for the server. The models that keep their own list of people (WBS13, WBS05, WBS05S) have no such button.
-- **Remove this scale** (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.
+- **Remove this scale** (it asks you to confirm) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.
 
 ## Copying settings from Withings {#yow-capture}
 
@@ -732,7 +731,7 @@ Unlike YOW, the server sends the list at every login, not once after a change. I
 ## Security {#yow-security}
 
 - A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.
-- Enrolling by pasting a record needs an administrator. Removing a scale needs an administrator or an owner of its household, and the password again, with a two-step code for an account that has one.
+- Enrolling by pasting a record needs an administrator. Removing a scale needs an administrator or an owner of its household, and a two-step code for an account that has one.
 - The Admin pages ask an administrator with two-step verification for a code.
 - Failed scale logins are counted over 5 minutes and limited, and the answer for an unknown or disabled scale looks like a wrong hash.
 - Scale requests are limited per scale address and share the load limit of the public API.

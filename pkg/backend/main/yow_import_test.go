@@ -71,7 +71,7 @@ func (r *devRig) preview(p person) apiclient.ImportPreview {
 }
 
 func (r *devRig) importAs(p person, data string, people map[int64]int64) (apiclient.DeviceResult, error) {
-	return r.api.HouseholdImport(p.ctx, p.ID, r.house, apiclient.ImportConfirm{Data: data, People: people, Current: testPassword})
+	return r.api.HouseholdImport(p.ctx, p.ID, r.house, apiclient.ImportConfirm{Data: data, People: people})
 }
 
 func TestAYOWBackupIsPreviewedThenImportedOnceForTheChosenMembers(t *testing.T) {
@@ -202,10 +202,6 @@ func TestAnImportIsRefusedUnlessEveryRuleHolds(t *testing.T) {
 		if err != nil || !res.Refused || res.Message != c.msg {
 			t.Errorf("%s: %+v %v", name, res, err)
 		}
-	}
-	res, err := r.api.HouseholdImport(alex.ctx, alex.ID, r.house, apiclient.ImportConfirm{Data: data, People: map[int64]int64{1: kim.ID}, Current: "wrong"})
-	if !apiclient.IsCode(err, apiclient.CodeInvalid) {
-		t.Error("a wrong password", res, err)
 	}
 	if _, err := r.importAs(alex, "!!", nil); !apiclient.IsCode(err, apiclient.CodeInvalid) {
 		t.Error("broken data", err)
@@ -371,13 +367,11 @@ func TestABackupIsImportedThroughThePages(t *testing.T) {
 		t.Fatal("the secret is in the page")
 	}
 	data := regexp.MustCompile(`name="data" value="([^"]+)"`).FindStringSubmatch(page)[1]
-	confirm := url.Values{"data": {html.UnescapeString(data)}, "to_1": {strconv.FormatInt(sam.ID, 10)}, "to_2": {""}, "current": {testPassword}}
+	confirm := url.Values{"data": {html.UnescapeString(data)}, "to_1": {strconv.FormatInt(sam.ID, 10)}, "to_2": {""}}
 	shows(t, visitor(t, owner, ts.URL, base+"/import/confirm", confirm), "Imported. sam: 2 new")
 	if len(r.readings(sam)) != 2 {
 		t.Fatal(r.readings(sam))
 	}
-	confirm.Set("current", "wrong")
-	shows(t, visitor(t, owner, ts.URL, base+"/import/confirm", confirm), "password")
 
 	// What cannot be read leads back with the reason.
 	for name, c := range map[string]struct {

@@ -67,7 +67,7 @@ is stored with the image.</li>
 <li>Patching a stock image when it arrives has no cap of its own. A set-up asks at most once an hour and
 4 times a day per model.</li>
 <li>A damaged stored stock image makes the job fail and is not deleted by itself.</li>
-<li><strong>Verify</strong> asks for the second-factor step-up and not the password.</li>
+<li><strong>Verify</strong>, like patching, asks for the second-factor step-up only.</li>
 <li>The binary embeds YOW's recipes, so it now holds their replacement bytes
 (<a href="/docs/developer/yow-reuse#yow-reuse-licence">licence</a>).</li>
 </ul>
@@ -927,7 +927,7 @@ exists. The Compose file of this branch needs the next DexaFix release as well a
 </tr>
 <tr>
 <td>backend</td>
-<td>lease and apply; wrong hash or size refused; patch one and all; automatic on arrival and from <code>Plan</code> with its caps; no worker; wrong password, no step-up, non-admin; store off and full; damaged stock image</td>
+<td>lease and apply; wrong hash or size refused; patch one and all; automatic on arrival and from <code>Plan</code> with its caps; no worker; no step-up, non-admin; store off and full; damaged stock image</td>
 </tr>
 <tr>
 <td>secrets</td>

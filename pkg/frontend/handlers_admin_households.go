@@ -79,7 +79,7 @@ func (s *Frontend) adminHouseholdDelete(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return
 	}
-	res, err := s.api.AdminDeleteHousehold(r.Context(), hid, r.PostFormValue("current"))
+	res, err := s.api.AdminDeleteHousehold(r.Context(), hid)
 	s.adminSaid(w, r, adminHouseholdsPath, res.Message, err)
 }
 

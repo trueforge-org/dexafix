@@ -273,7 +273,7 @@ func TestOnlyOwnersManageAHouseholdAndOnlyAdministratorsTheAdminRoutes(t *testin
 			return r.api.RenameHousehold(p.ctx, u, h, "Mine")
 		},
 		"delete": func(p person, u, h int64) (apiclient.DeviceResult, error) {
-			return r.api.DeleteHousehold(p.ctx, u, h, testPassword)
+			return r.api.DeleteHousehold(p.ctx, u, h)
 		},
 		"members": func(p person, u, h int64) (apiclient.DeviceResult, error) {
 			return r.api.HouseholdMembers(p.ctx, u, h, apiclient.HouseholdMembersForm{Invite: "out"})
@@ -282,7 +282,7 @@ func TestOnlyOwnersManageAHouseholdAndOnlyAdministratorsTheAdminRoutes(t *testin
 			return r.api.HouseholdSaveScale(p.ctx, u, h, r.scale, form)
 		},
 		"delete scale": func(p person, u, h int64) (apiclient.DeviceResult, error) {
-			return r.api.HouseholdDeleteScale(p.ctx, u, h, r.scale, testPassword)
+			return r.api.HouseholdDeleteScale(p.ctx, u, h, r.scale)
 		},
 		"capture": func(p person, u, h int64) (apiclient.DeviceResult, error) {
 			return r.api.HouseholdCapture(p.ctx, u, h, r.scale)
@@ -315,7 +315,7 @@ func TestOnlyOwnersManageAHouseholdAndOnlyAdministratorsTheAdminRoutes(t *testin
 		},
 		"rename": func() (apiclient.DeviceResult, error) { return r.api.AdminRenameHousehold(alex.ctx, r.house, "x") },
 		"delete": func() (apiclient.DeviceResult, error) {
-			return r.api.AdminDeleteHousehold(alex.ctx, r.house, testPassword)
+			return r.api.AdminDeleteHousehold(alex.ctx, r.house)
 		},
 		"members": func() (apiclient.DeviceResult, error) {
 			return r.api.AdminHouseholdMembers(alex.ctx, r.house, apiclient.HouseholdMembersForm{Add: "out"})
@@ -340,8 +340,8 @@ func TestOnlyOwnersManageAHouseholdAndOnlyAdministratorsTheAdminRoutes(t *testin
 
 func TestOwnersManageMembersAndTheLastOwnerStays(t *testing.T) {
 	r, alex, sam, kim := home(t)
-	owner := func(p, target person, on bool, current string) (apiclient.DeviceResult, error) {
-		return r.members(p, apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: target.ID, Owner: on}, Current: current})
+	owner := func(p, target person, on bool) (apiclient.DeviceResult, error) {
+		return r.members(p, apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: target.ID, Owner: on}})
 	}
 	view := func(p person) apiclient.HouseholdView {
 		t.Helper()
@@ -360,33 +360,31 @@ func TestOwnersManageMembersAndTheLastOwnerStays(t *testing.T) {
 	}
 	res, err := r.api.HouseholdLeave(alex.ctx, alex.ID, r.house)
 	want(t, "the last owner leaves", res, err, 0, true)
-	res, err = owner(alex, alex, false, testPassword)
+	res, err = owner(alex, alex, false)
 	want(t, "the last owner steps down", res, err, 0, true)
-	res, err = r.members(alex, apiclient.HouseholdMembersForm{Remove: alex.ID, Current: testPassword})
+	res, err = r.members(alex, apiclient.HouseholdMembersForm{Remove: alex.ID})
 	want(t, "the last owner removes themselves", res, err, 0, true)
 	res, err = r.members(alex, apiclient.HouseholdMembersForm{Remove: 999})
 	want(t, "remove a stranger", res, err, 404, false)
-	res, err = owner(alex, person{User: models.User{ID: 999}}, true, testPassword)
+	res, err = owner(alex, person{User: models.User{ID: 999}}, true)
 	want(t, "promote a stranger", res, err, 404, false)
 	waiting := r.person("waiting")
 	r.invite(alex, "waiting")
-	res, err = owner(alex, waiting, true, testPassword)
+	res, err = owner(alex, waiting, true)
 	want(t, "promote a pending invitation", res, err, 404, false)
 	res, err = r.members(alex, apiclient.HouseholdMembersForm{Remove: waiting.ID})
 	want(t, "remove a pending invitation by id", res, err, 404, false)
 
-	res, err = owner(alex, sam, true, "")
-	want(t, "promote without the password", res, err, 422, false)
-	res, err = owner(alex, sam, true, testPassword)
+	res, err = owner(alex, sam, true)
 	want(t, "promote", res, err, 0, false)
-	res, err = owner(alex, alex, false, testPassword)
+	res, err = owner(alex, alex, false)
 	want(t, "step down", res, err, 0, false)
-	res, err = owner(sam, alex, true, testPassword)
+	res, err = owner(sam, alex, true)
 	want(t, "promote back", res, err, 0, false)
 	// Invitations of an owner who is demoted are dropped.
 	pat := r.person("pat")
 	r.invite(alex, "pat")
-	res, err = owner(sam, alex, false, testPassword)
+	res, err = owner(sam, alex, false)
 	want(t, "demote", res, err, 0, false)
 	if r.state(pat) != "none" {
 		t.Errorf("pat: %s", r.state(pat))
@@ -410,11 +408,11 @@ func TestOwnersManageMembersAndTheLastOwnerStays(t *testing.T) {
 	}
 	res, err = r.api.DeviceSlot(sam.ctx, sam.ID, r.scale, apiclient.DeviceSlotForm{UserID: kim.ID, ShortName: "ki"})
 	want(t, "slot of a former member", res, err, 404, false)
-	// An owner removes another owner with the password, and can remove themselves then.
+	// An owner removes another owner, and can remove themselves then.
 	r.join(kim, true)
-	res, err = r.members(sam, apiclient.HouseholdMembersForm{Remove: kim.ID, Current: "wrong"})
-	want(t, "remove an owner with a wrong password", res, err, 422, false)
-	res, err = r.members(sam, apiclient.HouseholdMembersForm{Remove: sam.ID, Current: testPassword})
+	res, err = r.members(sam, apiclient.HouseholdMembersForm{Remove: kim.ID})
+	want(t, "remove an owner", res, err, 0, false)
+	res, err = r.members(sam, apiclient.HouseholdMembersForm{Remove: sam.ID})
 	want(t, "remove oneself", res, err, 0, false)
 	for _, a := range []string{auditHouseholdOwner, auditHouseholdRemove, auditHouseholdLeave, auditDeviceSlot} {
 		if len(r.events(a)) == 0 {
@@ -471,9 +469,7 @@ func TestOwnersLookAfterTheScales(t *testing.T) {
 		t.Errorf("%+v %v", v.Scales, err)
 	}
 
-	res, err = r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale, "wrong")
-	want(t, "delete with a wrong password", res, err, 422, false)
-	res, err = r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale, testPassword)
+	res, err = r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale)
 	want(t, "delete", res, err, 0, false)
 	if _, err := r.st.GetSharedDevice(ctx, r.scale); err == nil {
 		t.Error("the device is still there")
@@ -481,13 +477,11 @@ func TestOwnersLookAfterTheScales(t *testing.T) {
 	if n := r.notices(sam); len(n) != 1 || n[0] != "alex removed Upstairs." && !strings.Contains(n[0], "Upstairs") {
 		t.Errorf("sam: %q", n)
 	}
-	res, err = r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale, testPassword)
+	res, err = r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale)
 	want(t, "delete twice", res, err, 404, false)
 
 	// Deleting the household removes its other scale.
-	res, err = r.api.DeleteHousehold(alex.ctx, alex.ID, r.house, "wrong")
-	want(t, "delete the household with a wrong password", res, err, 422, false)
-	res, err = r.api.DeleteHousehold(alex.ctx, alex.ID, r.house, testPassword)
+	res, err = r.api.DeleteHousehold(alex.ctx, alex.ID, r.house)
 	want(t, "delete the household", res, err, 0, false)
 	if _, err := r.st.GetSharedDevice(ctx, body); err == nil {
 		t.Error("the scale of the household stayed")
@@ -541,9 +535,9 @@ func TestTheAdministratorManagesEveryHousehold(t *testing.T) {
 	}
 	got, err = members(apiclient.HouseholdMembersForm{Remove: pat.ID})
 	want(t, "remove an invitation", got, err, 0, false)
-	got, err = members(apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: kim.ID, Owner: true}, Current: testPassword})
+	got, err = members(apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: kim.ID, Owner: true}})
 	want(t, "make an owner", got, err, 0, false)
-	got, err = members(apiclient.HouseholdMembersForm{Remove: sam.ID, Current: testPassword})
+	got, err = members(apiclient.HouseholdMembersForm{Remove: sam.ID})
 	want(t, "remove an owner", got, err, 0, false)
 	if n := r.notices(sam); !slices.ContainsFunc(n, func(s string) bool { return strings.HasPrefix(s, "An administrator removed you") }) {
 		t.Errorf("sam: %q", n)
@@ -552,12 +546,12 @@ func TestTheAdministratorManagesEveryHousehold(t *testing.T) {
 	want(t, "rename", got, err, 0, false)
 	got, err = r.api.AdminRenameHousehold(r.ctx(), 999, "x")
 	want(t, "rename nothing", got, err, 404, false)
-	got, err = r.api.AdminDeleteHousehold(r.ctx(), r.house, testPassword)
+	got, err = r.api.AdminDeleteHousehold(r.ctx(), r.house)
 	want(t, "delete", got, err, 0, false)
 	if !slices.ContainsFunc(r.notices(kim), func(s string) bool { return strings.HasPrefix(s, "An administrator deleted") }) {
 		t.Errorf("kim: %q", r.notices(kim))
 	}
-	got, err = r.api.AdminDeleteHousehold(r.ctx(), r.house, testPassword)
+	got, err = r.api.AdminDeleteHousehold(r.ctx(), r.house)
 	want(t, "delete twice", got, err, 404, false)
 }
 
@@ -597,7 +591,7 @@ func TestAnOwnerWithTwoStepVerificationEntersACodeFirst(t *testing.T) {
 	if err := r.st.ConfirmTOTP(ctx, alex.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	promote := apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: sam.ID, Owner: true}, Current: testPassword}
+	promote := apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: sam.ID, Owner: true}}
 	if _, err := r.members(alex, promote); !apiclient.IsCode(err, apiclient.CodeStepUp) {
 		t.Fatal("promoted without a code", err)
 	}

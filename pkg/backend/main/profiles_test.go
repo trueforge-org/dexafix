@@ -107,10 +107,10 @@ func TestOwnersLookAfterTheProfilesOfTheirHousehold(t *testing.T) {
 		t.Fatal(owner.Readings, err)
 	}
 	rid := owner.Readings[0].ID
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{rid}, ToUserID: alex.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{rid}, ToUserID: alex.ID})
 	want(t, "move away", res, err, 0, false)
 	back := r.readings(alex)[0].ID
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{back}, ToUserID: kid.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{back}, ToUserID: kid.ID})
 	want(t, "move to the profile", res, err, 0, false)
 	if len(r.notices(person{User: kid})) != 0 {
 		t.Error("a profile got a notice")
@@ -146,7 +146,7 @@ func TestOwnersLookAfterTheProfilesOfTheirHousehold(t *testing.T) {
 				return r.api.UpdateProfile(c.p.ctx, c.p.ID, r.house, kid.ID, kidForm)
 			},
 			"remove": func() (apiclient.DeviceResult, error) {
-				return r.api.DeleteProfile(c.p.ctx, c.p.ID, r.house, kid.ID, testPassword)
+				return r.api.DeleteProfile(c.p.ctx, c.p.ID, r.house, kid.ID)
 			},
 			"delete a reading": func() (apiclient.DeviceResult, error) {
 				return r.api.DeleteProfileReading(c.p.ctx, c.p.ID, r.house, kid.ID, view.Readings[0].ID)
@@ -157,9 +157,9 @@ func TestOwnersLookAfterTheProfilesOfTheirHousehold(t *testing.T) {
 		}
 	}
 	// An account is not reached as a profile, and nor is a profile of no household of the owner.
-	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kim.ID, testPassword)
+	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kim.ID)
 	want(t, "a member as a profile", res, err, 404, false)
-	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, 0, testPassword)
+	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, 0)
 	want(t, "no profile", res, err, 404, false)
 	res, err = r.api.DeleteProfileReading(alex.ctx, alex.ID, r.house, kid.ID, 0)
 	want(t, "no reading", res, err, 404, false)
@@ -173,16 +173,9 @@ func TestOwnersLookAfterTheProfilesOfTheirHousehold(t *testing.T) {
 		t.Error("the reading stayed")
 	}
 
-	// Removal needs the password, and takes the readings and the slot.
+	// Removal takes the readings and the slot, and asks for no password.
 	r.weigh(person{User: kid}, devNow, 26, "k1")
-	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID, "wrong password 123")
-	if apiclient.StatusOf(err) == 0 && !res.Refused {
-		t.Fatal("removed with a wrong password", res, err)
-	}
-	if !r.isThere(kid.ID) || len(r.bodyReadings(kid)) != 1 {
-		t.Fatal("a refused removal changed something")
-	}
-	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID, testPassword)
+	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID)
 	want(t, "remove", res, err, 0, false)
 	r.nothingOf(kid)
 	for action, n := range map[string]int{auditProfileCreate: 1, auditProfileUpdate: 1, auditProfileDelete: 1, auditProfileReadingDelete: 1} {
@@ -297,8 +290,8 @@ func TestNoDoorOpensForAProfile(t *testing.T) {
 	want(t, "invite", res, err, 0, false) // the neutral reply
 	for name, f := range map[string]apiclient.HouseholdMembersForm{
 		"remove":    {Remove: kid.ID},
-		"owner":     {Owner: &apiclient.HouseholdOwnerForm{UserID: kid.ID, Owner: true}, Current: testPassword},
-		"not owner": {Owner: &apiclient.HouseholdOwnerForm{UserID: kid.ID}, Current: testPassword},
+		"owner":     {Owner: &apiclient.HouseholdOwnerForm{UserID: kid.ID, Owner: true}},
+		"not owner": {Owner: &apiclient.HouseholdOwnerForm{UserID: kid.ID}},
 	} {
 		res, err := r.members(alex, f)
 		if apiclient.StatusOf(err) != 404 {
@@ -407,7 +400,7 @@ func TestAProfilesDataLivesAndGoesWithItsHousehold(t *testing.T) {
 	}
 	t.Run("the household is deleted", func(t *testing.T) {
 		r, alex, _, kid := setup(t)
-		res, err := r.api.DeleteHousehold(alex.ctx, alex.ID, r.house, testPassword)
+		res, err := r.api.DeleteHousehold(alex.ctx, alex.ID, r.house)
 		want(t, "delete", res, err, 0, false)
 		r.nothingOf(kid)
 	})
@@ -486,14 +479,14 @@ func TestTheProfileRoutesFailCleanly(t *testing.T) {
 		return r.api.UpdateProfile(alex.ctx, alex.ID, r.house, kid.ID, kidForm)
 	}
 	remove := func() (apiclient.DeviceResult, error) {
-		return r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID, testPassword)
+		return r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID)
 	}
 	r.failing("GetUser", 1, see)
 	r.failing("CreateProfile", 1, add)
 	r.failing("UpdateProfile", 1, change)
 	r.failing("DeleteProfile", 1, remove)
 	r.failing("ListProfiles", 1, func() (apiclient.DeviceResult, error) {
-		return r.api.DeleteHousehold(alex.ctx, alex.ID, r.house, testPassword)
+		return r.api.DeleteHousehold(alex.ctx, alex.ID, r.house)
 	})
 	r.failing("ListProfiles", 1, func() (apiclient.DeviceResult, error) { return r.api.HouseholdLeave(sam.ctx, sam.ID, r.house) })
 	r.failing("ListProfiles", 1, func() (apiclient.DeviceResult, error) {
@@ -598,7 +591,7 @@ func TestAnOwnerKeepsProfilesThroughThePages(t *testing.T) {
 			t.Error(bad, resp.StatusCode)
 		}
 	}
-	shows(t, visitor(t, owner, ts.URL, base+"/delete", url.Values{"current": {testPassword}}), "The profile and its readings were removed.")
+	shows(t, visitor(t, owner, ts.URL, base+"/delete", url.Values{}), "The profile and its readings were removed.")
 	r.nothingOf(kid)
 }
 
@@ -631,9 +624,9 @@ func TestAReadingOfARemovedProfileCanStillBeSentBack(t *testing.T) {
 	kid := r.profile(alex, kidForm)
 	res, err := r.api.DeviceAssign(alex.ctx, alex.ID, r.scale, r.park("p", devNow, 25), kid.ID)
 	want(t, "assign", res, err, 0, false)
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{r.bodyReadings(kid)[0].ID}, ToUserID: kim.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{r.bodyReadings(kid)[0].ID}, ToUserID: kim.ID})
 	want(t, "move away", res, err, 0, false)
-	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID, testPassword)
+	res, err = r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID)
 	want(t, "remove", res, err, 0, false)
 	res, err = r.api.DeviceSendBack(kim.ctx, kim.ID, r.scale, r.readings(kim)[0].ID)
 	want(t, "send back", res, err, 0, false)

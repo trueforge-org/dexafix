@@ -63,9 +63,8 @@
           <option value="not-owner">Take the owner role away</option>
           <option value="remove">Remove from the household</option>
         </select></label>
-        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
       </div>
-      <p class="help">Changing who is an owner, and removing an owner, needs your password (leave it empty if you sign in without one). Only an active member can be made an owner.</p>
+      <p class="help">Only an active member can be made an owner.</p>
       <div class="form-actions"><button type="submit">Apply</button></div>
     </form>
     {{else}}<p class="help">Nobody is in this household.</p>{{end}}
@@ -101,9 +100,8 @@
     </form>
     <details>
       <summary>Delete this household</summary>
-      <form method="post" action="{{$base}}/delete" class="stack">
-        <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
-        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      <form method="post" action="{{$base}}/delete" class="stack" data-confirm="Delete {{.Name}}? This cannot be undone.">
+        <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners.</p>
         <div class="form-actions"><button class="danger" type="submit">Delete {{.Name}}</button></div>
       </form>
     </details>

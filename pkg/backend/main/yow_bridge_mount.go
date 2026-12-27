@@ -59,8 +59,8 @@ func init() {
 	auditLabels[auditYowTold] = "Household owners told of a setup bridge change"
 }
 
-// stepUpCommands change what a scale runs or obey, or reveal its secret: the password again (design
-// section 21.3).
+// stepUpCommands change what a scale runs or obey, or reveal its secret: a recent two-step code
+// (design section 21.3).
 var stepUpCommands = map[string]bool{
 	bridgeproto.CmdFirmwareInstall: true, bridgeproto.CmdSetServer: true,
 	bridgeproto.CmdEnroll: true, bridgeproto.CmdRevealSecret: true,
@@ -346,7 +346,7 @@ func (s *Backend) yowInvite(w http.ResponseWriter, r *http.Request, u models.Use
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, "Too many invitations today; try again tomorrow.")
 		return
 	}
-	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, yowSessionHash(r), server, kind)
+	inv, err := s.yow.bridge.Invite(r.Context(), u.ID, householdID, server, kind)
 	if err != nil {
 		if derr := s.store.DeleteAuditEvent(context.WithoutCancel(r.Context()), e.ID); derr != nil {
 			log.Warn().Err(derr).Msg("could not take back the record of an invitation")
@@ -363,18 +363,12 @@ func loopbackName(host string) bool {
 	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
 }
 
-// yowBrowserCommand reads the command of a browser: the password is taken out, and the time of
+// yowBrowserCommand reads the command of a browser: the time of
 // device.set_time is put in here, from the zone the panel named or the person's own.
-func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeproto.Command, current string, err error) {
+func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeproto.Command, err error) {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil || m == nil {
-		return cmd, "", bridgeproto.ErrNotJSON
-	}
-	if v, ok := m["current"]; ok {
-		if json.Unmarshal(v, &current) != nil {
-			return cmd, "", bridgeproto.ErrInvalid
-		}
-		delete(m, "current")
+		return cmd, bridgeproto.ErrNotJSON
 	}
 	var name string
 	_ = json.Unmarshal(m["name"], &name) // checked by the parser
@@ -392,13 +386,12 @@ func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeprot
 		}
 		ctp, err := scaleproto.ZoneTriplet(zone, now.Unix())
 		if err != nil {
-			return cmd, "", err
+			return cmd, err
 		}
 		m["parameters"], _ = json.Marshal(map[string]int64{"utcSeconds": now.Unix(), "goff": int64(ctp.Goff), "dst": ctp.Dst, "ngoff": int64(ctp.Ngoff)})
 	}
 	raw, _ = json.Marshal(m) // decoded JSON
-	cmd, err = bridgeproto.ParseBrowserCommand(raw)
-	return cmd, current, err
+	return bridgeproto.ParseBrowserCommand(raw)
 }
 
 // yowOff refuses the calls of the bridge while YOW scales are turned off.
@@ -410,28 +403,18 @@ func (s *Backend) yowOff(w http.ResponseWriter) bool {
 	return true
 }
 
-// yowReadCommand reads the command of a request and the password beside it.
-func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (bridgeproto.Command, string, bool) {
+// yowReadCommand reads the command of a request.
+func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (bridgeproto.Command, bool) {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bridgeproto.MaxMessageBytes+4096))
 	var cmd bridgeproto.Command
-	var current string
 	if err == nil {
-		cmd, current, err = yowBrowserCommand(raw, u, time.Now())
+		cmd, err = yowBrowserCommand(raw, u, time.Now())
 	}
 	if err != nil {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Invalid bridge command")
-		return cmd, "", false
+		return cmd, false
 	}
-	return cmd, current, true
-}
-
-// yowSessionHash is the hash of the session of a signed-in request.
-func yowSessionHash(r *http.Request) string {
-	var token string
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		token = c.Value
-	}
-	return hashToken(token)
+	return cmd, true
 }
 
 // yowSendCommand gives a command of a person to their bridge of a household and answers what became

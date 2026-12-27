@@ -126,7 +126,7 @@ func (p *bridgePerson) call(n bridgeNode, method, path, body string) (int, map[s
 func (p *bridgePerson) pair(n bridgeNode, b *bridgesim.Bridge, householdID int64) {
 	t := p.r.t
 	t.Helper()
-	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: householdID, Current: testPassword})
+	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: householdID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,9 +250,9 @@ func TestTwoOwnersSetUpTheirScalesAndSeeNothingOfEachOther(t *testing.T) {
 		s.p.device = found[0].(map[string]any)["deviceId"].(string)
 		s.p.gen = result(s.p, "device.connect", nil)["connectionGeneration"]
 		result(s.p, "device.probe", nil)
-		result(s.p, "device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, withPassword)
+		result(s.p, "device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, nil)
 		result(s.p, "device.connect_wifi", map[string]any{"ssid": s.ssid, "password": "wifi-battery-staple"})
-		result(s.p, "device.enroll", map[string]any{"approved": true, "label": s.who.u.Username + "'s scale"}, withPassword)
+		result(s.p, "device.enroll", map[string]any{"approved": true, "label": s.who.u.Username + "'s scale"}, nil)
 	}
 	for i, s := range sets {
 		sc, err := r.reg.ScaleByMAC(context.Background(), strings.ReplaceAll(s.mac, ":", ""))
@@ -347,7 +347,7 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 		{"another server", "device.set_server", map[string]any{"host": "evil.example", "transport": "https"}, bridgeServerHostMsg},
 		{"another port", "device.set_server", map[string]any{"host": "yow.example:8443", "transport": "https"}, bridgeServerHostMsg},
 	} {
-		if _, code, out := p.command(tc.command, tc.params, withPassword); code != 403 || errorText(out) != tc.why {
+		if _, code, out := p.command(tc.command, tc.params, nil); code != 403 || errorText(out) != tc.why {
 			t.Errorf("%s: %d %v", tc.name, code, out)
 		}
 	}
@@ -359,29 +359,22 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 		{"device.set_server", map[string]any{"host": "YOW.example:443", "transport": "https"}},
 		{"device.enroll", map[string]any{"approved": true}},
 	} {
-		if _, code, out := p.command(tc.command, tc.params, nil); code != 422 {
-			t.Errorf("%s without the password: %d %v", tc.command, code, out)
-		}
-		if _, code, out := p.command(tc.command, tc.params, withPassword); code != 202 {
+		if _, code, out := p.command(tc.command, tc.params, nil); code != 202 {
 			t.Errorf("%s: %d %v", tc.command, code, out)
 		}
 	}
-	// The administrator may send all of it; what changes a scale or an image asks for the password.
+	// The administrator may send all of it.
 	for _, tc := range []struct {
 		command string
 		params  map[string]any
-		risky   bool
 	}{
-		{"device.reveal_secret", nil, true},
-		{"artifact.begin", begin, true},
-		{"firmware.install", install(strings.Repeat("0", 64), bridgeproto.FlashUnknown), true},
-		{"device.set_server", map[string]any{"host": "evil.example", "transport": "https"}, true},
-		{"artifact.read", map[string]any{"artifactId": "a", "offset": 0}, false},
+		{"device.reveal_secret", nil},
+		{"artifact.begin", begin},
+		{"firmware.install", install(strings.Repeat("0", 64), bridgeproto.FlashUnknown)},
+		{"device.set_server", map[string]any{"host": "evil.example", "transport": "https"}},
+		{"artifact.read", map[string]any{"artifactId": "a", "offset": 0}},
 	} {
-		if _, code, out := pr.command(tc.command, tc.params, nil); (code == 422) != tc.risky {
-			t.Errorf("%s: %d %v", tc.command, code, out)
-		}
-		if _, code, out := pr.command(tc.command, tc.params, withPassword); code != 202 {
+		if _, code, out := pr.command(tc.command, tc.params, nil); code != 202 {
 			t.Errorf("%s: %d %v", tc.command, code, out)
 		}
 	}
@@ -391,7 +384,7 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 		}
 	}
 	r.origin("")
-	if _, code, out := p.command("device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, withPassword); code != 403 {
+	if _, code, out := p.command("device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, nil); code != 403 {
 		t.Error("without an origin:", code, out)
 	}
 	if err := r.st.PutSetting(context.Background(), settingYowEnabled, valueDisabled); err != nil {
@@ -441,7 +434,7 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 	r.household("Elsewhere", elsewhere)
 	nobody := &bridgePerson{r: r}
 	invite := func(p *bridgePerson, household int64) (int, map[string]any) {
-		return p.call(r.bridgeNode, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(household, 10)+`,"current":"`+testPassword+`"}`)
+		return p.call(r.bridgeNode, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(household, 10)+`}`)
 	}
 	for _, tc := range []struct {
 		name      string
@@ -511,10 +504,6 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 	if code, out := owner.call(r.bridgeNode, "POST", "/bridge/invitations", "nonsense"); code != 400 {
 		t.Error(code, out)
 	}
-	if code, _ := owner.call(r.bridgeNode, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(h.ID, 10)+`,"current":"wrong password"}`); code != 422 {
-		t.Error("a wrong password:", code)
-	}
-
 	// The socket, through the web process.
 	refused := func(name string, p *bridgePerson, hdr http.Header, want int) {
 		t.Helper()
@@ -561,18 +550,18 @@ func TestAnOwnersInvitationsAreLimited(t *testing.T) {
 		if i%2 == 0 {
 			h = b
 		}
-		if _, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID, Current: testPassword}); err != nil {
+		if _, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID}); err != nil {
 			t.Fatal(i, err)
 		}
 	}
 	var apiErr *apiclient.Error
-	_, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: a.ID, Current: testPassword})
+	_, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: a.ID})
 	if !errors.As(err, &apiErr) || apiErr.Status != 429 || apiErr.Message != "Too many invitations today; try again tomorrow." {
 		t.Fatal(err)
 	}
 }
 
-func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
+func TestTheSecondFactorAtPairingAndRiskyCommands(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ctx := context.Background()
 	ann, sso := r.person("ann", true), r.person("sso", false)
@@ -580,47 +569,24 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 	r.join(h, ann, sso, true)
 	enroll := json.RawMessage(`{"id":"a","operationId":"b","name":"device.enroll","parameters":{"approved":true},"replyTo":"u` + strconv.FormatInt(sso.u.ID, 10) + `-h` + strconv.FormatInt(h.ID, 10) + `-x"}`)
 
-	// Someone without a password signed in a moment ago pairs; an hour of commands follows.
+	// Neither a password nor a recent sign-in is asked for.
+	if err := r.st.ExecForTests(ctx, "UPDATE sessions SET created_at = ?", time.Now().Add(-time.Hour).UTC()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := r.client.BridgeInvite(sso.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.st.ExecForTests(ctx, "UPDATE sessions SET created_at = ?", time.Now().Add(-time.Hour).UTC()); err != nil {
-		t.Fatal(err)
-	}
-	// Without a bridge the old sign-in is not enough for anything risky.
-	var apiErr *apiclient.Error
-	if _, err := r.client.BridgeInvite(sso.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID}); !errors.As(err, &apiErr) || apiErr.Status != 401 {
-		t.Fatal(err)
-	}
-	pairing := func(id string, age time.Duration) {
+	pairing := func(id string) {
 		t.Helper()
 		now := time.Now()
 		if err := r.reg.PairBridge(ctx, yowstore.Bridge{HelperID: id, CredentialHash: id, UserID: sso.u.ID, HouseholdID: h.ID,
-			SessionHash: hashToken(sso.token), CreatedAt: now.Add(-age), ExpiresAt: now.Add(bridgeproto.CredentialTTL - age), RunID: "run", RunLeaseUntil: now.Add(time.Minute)}, now); err != nil {
+			CreatedAt: now, ExpiresAt: now.Add(bridgeproto.CredentialTTL), RunID: "run", RunLeaseUntil: now.Add(time.Minute)}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	pairing("fresh", 59*time.Minute)
+	pairing("fresh")
 	if _, err := r.client.BridgeCommand(sso.ctx(), h.ID, enroll); err != nil {
-		t.Fatal("within the hour:", err)
-	}
-	// Another session of the same person, a stolen one say, gets nothing from that pairing.
-	stolen := &bridgePerson{r: r, u: sso.u, token: "stolen-session-token-0123456789abcdef"}
-	if err := r.st.CreateSession(ctx, hashToken(stolen.token), sso.u.ID, "password", time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.st.ExecForTests(ctx, "UPDATE sessions SET created_at = ?", time.Now().Add(-time.Hour).UTC()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.client.BridgeCommand(stolen.ctx(), h.ID, enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
-		t.Fatal("another session:", err)
-	}
-	if err := r.client.BridgeRevoke(sso.ctx(), h.ID); err != nil {
-		t.Fatal(err)
-	}
-	pairing("old", 61*time.Minute)
-	if _, err := r.client.BridgeCommand(sso.ctx(), h.ID, enroll); !errors.As(err, &apiErr) || apiErr.Status != 401 {
-		t.Fatal("after the hour:", err)
+		t.Fatal("a risky command:", err)
 	}
 
 	// Two-step verification asks for a code first, at pairing and at a risky command.
@@ -631,14 +597,14 @@ func TestTheSecondFactorAndTheHourAfterPairing(t *testing.T) {
 		if err := r.st.ConfirmTOTP(ctx, p.u.ID, 1); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID, Current: testPassword}); !apiclient.IsCode(err, apiclient.CodeStepUp) {
+		if _, err := r.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: h.ID}); !apiclient.IsCode(err, apiclient.CodeStepUp) {
 			t.Fatal(err)
 		}
 	}
 	if err := r.client.BridgeRevoke(sso.ctx(), h.ID); err != nil {
 		t.Fatal(err)
 	}
-	pairing("fresh-2", time.Minute)
+	pairing("fresh-2")
 	if _, err := r.client.BridgeCommand(sso.ctx(), h.ID, enroll); !apiclient.IsCode(err, apiclient.CodeStepUp) {
 		t.Fatal(err)
 	}
@@ -653,7 +619,6 @@ func TestLosingTheRightEndsTheBridgeAtOnce(t *testing.T) {
 		home     models.Household
 	}
 	members := func(w world, p *bridgePerson, f apiclient.HouseholdMembersForm) error {
-		f.Current = testPassword
 		_, err := w.r.client.HouseholdMembers(p.ctx(), p.u.ID, w.home.ID, f)
 		return err
 	}
@@ -667,7 +632,7 @@ func TestLosingTheRightEndsTheBridgeAtOnce(t *testing.T) {
 			return err
 		},
 		"the household's end": func(w world) error {
-			_, err := w.r.client.DeleteHousehold(w.ann.ctx(), w.ann.u.ID, w.home.ID, testPassword)
+			_, err := w.r.client.DeleteHousehold(w.ann.ctx(), w.ann.u.ID, w.home.ID)
 			return err
 		},
 		"the account's end": func(w world) error {
@@ -995,19 +960,6 @@ func TestTheAdministratorsPanelClosesWithTheRole(t *testing.T) {
 	}
 }
 
-// The session that asked for the invitation is the one the pairing remembers.
-func TestAPairingRemembersTheSessionThatAskedForIt(t *testing.T) {
-	r := newOwnerRig(t, nil)
-	ann := r.person("ann", true)
-	h := r.household("Home", ann)
-	sim, _ := r.bridge()
-	ann.pair(r.bridgeNode, sim, h.ID)
-	br, err := r.reg.BridgeOfUser(context.Background(), ann.u.ID, h.ID, time.Now())
-	if err != nil || br.SessionHash != hashToken(ann.token) {
-		t.Fatal(br.SessionHash, err)
-	}
-}
-
 // The other owners are told of a pairing, a change of firmware or server, and an enrolment.
 func TestTheOtherOwnersAreToldWhatABridgeDoes(t *testing.T) {
 	r := newOwnerRig(t, nil)
@@ -1042,21 +994,21 @@ func TestTheOtherOwnersAreToldWhatABridgeDoes(t *testing.T) {
 	p.gen = p.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
 	p.run("device.probe", nil)
 	server := map[string]any{"host": "yow.example", "transport": "https"}
-	p.run("device.set_server", server, withPassword)
-	p.run("device.set_server", server, withPassword)
+	p.run("device.set_server", server, nil)
+	p.run("device.set_server", server, nil)
 	const changed = `ann asked their setup bridge to change the server of a scale of the household "Home".`
 	if count(ben, changed) != 1 {
 		t.Fatal("set_server, once for the same:", notices(ben))
 	}
 	for _, f := range yowprofile.Firmwares() {
-		p.command("firmware.install", map[string]any{"artifactId": "a", "sha256": f.Patched.SHA256, "confirmation": "FLASH"}, withPassword)
+		p.command("firmware.install", map[string]any{"artifactId": "a", "sha256": f.Patched.SHA256, "confirmation": "FLASH"}, nil)
 		break
 	}
 	if count(ben, `to install firmware on a scale of the household "Home".`) != 1 {
 		t.Fatal("install:", notices(ben))
 	}
 	for range 2 {
-		p.run("device.enroll", map[string]any{"approved": true, "label": "Bathroom"}, withPassword)
+		p.run("device.enroll", map[string]any{"approved": true, "label": "Bathroom"}, nil)
 	}
 	for _, want := range []string{`ann added the scale "Bathroom" to the household "Home".`, `ann set up the scale "Bathroom" of the household "Home" again.`} {
 		if count(ben, want) != 1 {
@@ -1087,7 +1039,7 @@ func TestTheReservedSocketsAreForAdministrators(t *testing.T) {
 	}
 }
 
-// The rest of an upload, and reading an image, ask for the code and not the password.
+// The rest of an upload, and reading an image, ask for the code.
 func TestTheRestOfATransferAsksForTheCode(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ctx := context.Background()
@@ -1173,7 +1125,7 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 		return ann.web(n, "POST", "/bridge/commands"+of(home.ID), body)
 	}
 
-	code, inv := ann.web(n, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(home.ID, 10)+`,"current":"`+testPassword+`"}`)
+	code, inv := ann.web(n, "POST", "/bridge/invitations", `{"household_id":`+strconv.FormatInt(home.ID, 10)+`}`)
 	if code != 200 {
 		t.Fatalf("invitation: %d %v", code, inv)
 	}
@@ -1193,10 +1145,7 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 	p.gen = p.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
 	p.run("device.probe", nil)
 	enrol := map[string]any{"approved": true, "label": "Bathroom"}
-	if _, code, out := p.command("device.enroll", enrol, nil); code != 422 {
-		t.Fatalf("without the password: %d %v", code, out)
-	}
-	if m := p.run("device.enroll", enrol, withPassword); m["kind"] != "result" {
+	if m := p.run("device.enroll", enrol, nil); m["kind"] != "result" {
 		t.Fatalf("%v", m)
 	}
 	if scales, err := r.reg.ListScales(context.Background()); err != nil || len(scales) != 1 {
@@ -1260,9 +1209,9 @@ func TestOnePersonKeepsABridgeForEachHousehold(t *testing.T) {
 		s.p.device = found[0].(map[string]any)["deviceId"].(string)
 		s.p.gen = result(s.p, "device.connect", nil)["connectionGeneration"]
 		result(s.p, "device.probe", nil)
-		result(s.p, "device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, withPassword)
+		result(s.p, "device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, nil)
 		result(s.p, "device.connect_wifi", map[string]any{"ssid": s.ssid, "password": "wifi-battery-staple"})
-		result(s.p, "device.enroll", map[string]any{"approved": true, "label": s.house.Name + " scale"}, withPassword)
+		result(s.p, "device.enroll", map[string]any{"approved": true, "label": s.house.Name + " scale"}, nil)
 	}
 	for i, s := range sets {
 		sc, err := r.reg.ScaleByMAC(context.Background(), strings.ReplaceAll(s.mac, ":", ""))

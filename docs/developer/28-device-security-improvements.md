@@ -96,7 +96,7 @@ The [design page](12-yow-design.md) is a plan, and parts of it no longer match t
 - Threat 7 (section 15.2) says the device secret is never in the web process or browser. A pasted record and the firmware lookup form are (S9).
 - Threat 8 describes an administrator-only bridge with required two-step verification. Household owners pair too, two-step verification is optional, and our bridge uses the public listener.
 - Threat 12 says each YOW worker reaches one fixed origin. `yow-firmware` reaches two hosts, also over plain HTTP (W7).
-- Finding S6 (section 17.1) promises a fresh step-up within 5 minutes. The code asks for the password with each risky command; someone without a password is checked at pairing, for one hour.
+- Finding S6 (section 17.1) promises a fresh step-up within 5 minutes. The code asks only for a second-factor code, and only from an account that has one; no password is asked again (design goal 17).
 - Finding S9 says a stolen session id cannot read anything. It can fetch the display replies of that scale.
 - Finding S8's daily quota is per instance (S10).
 

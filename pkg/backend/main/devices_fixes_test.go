@@ -143,7 +143,7 @@ func TestASendBackKeepsItsCandidateWhenThePointerIsThereAlready(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam, kim := r.household()
 	ids := r.weigh(sam, devNow, 66, "a", "b")
-	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 	want(t, "move", res, err, 0, false)
 	moves, err := r.st.ListDeviceMoves(context.Background(), r.scale, 0)
 	if err != nil || len(moves) != 2 {
@@ -193,7 +193,7 @@ func TestAMoveThatDidNotHappenIsNeitherLoggedNorCounted(t *testing.T) {
 	})
 	r.b.store = devFaults{r.b.store, r.faults}
 	move := func() (apiclient.DeviceResult, error) {
-		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 	}
 	res, err := move()
 	want(t, "gone", res, err, 0, true)
@@ -222,7 +222,7 @@ func TestABatchMoveStopsWhenItsMembersChange(t *testing.T) {
 					}
 				}
 			})
-			res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+			res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 			want(t, "move", res, err, 0, true)
 			said := map[string]string{"the target": notAMemberMsg, "the source": "2 could not be moved: Its owner is no longer"}[leaver]
 			if res.Done != 1 || !strings.Contains(res.Message, said) || len(r.events(auditDeviceMove)) != 1 {
@@ -236,7 +236,7 @@ func TestABatchMoveStopsWhenItsMembersChange(t *testing.T) {
 		ids := r.weigh(sam, devNow, 66, "a")
 		r.b.store = devFaults{r.b.store, r.faults}
 		r.failing("ListHouseholdMembers", 3, func() (apiclient.DeviceResult, error) {
-			return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+			return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 		})
 		if len(r.readings(sam)) != 1 {
 			t.Error("the reading moved")

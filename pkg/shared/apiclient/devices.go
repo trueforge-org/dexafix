@@ -123,12 +123,10 @@ type DeviceAction struct {
 	Action string `json:"action"`
 }
 
-// DeviceMoveForm moves readings taken on the device to another member. Current is the person's
-// password (empty when they have none and the session is recent).
+// DeviceMoveForm moves readings taken on the device to another member.
 type DeviceMoveForm struct {
 	ReadingIDs []int64 `json:"reading_ids"`
 	ToUserID   int64   `json:"to_user_id"`
-	Current    string  `json:"current,omitempty"`
 }
 
 // DeviceAssignForm gives an unassigned weigh-in to a member.

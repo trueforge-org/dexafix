@@ -32,7 +32,7 @@ Nothing here was tried on a real scale.
 - Patching a stock image when it arrives has no cap of its own. A set-up asks at most once an hour and
   4 times a day per model.
 - A damaged stored stock image makes the job fail and is not deleted by itself.
-- **Verify** asks for the second-factor step-up and not the password.
+- **Verify**, like patching, asks for the second-factor step-up only.
 - The binary embeds YOW's recipes, so it now holds their replacement bytes
   ([licence](25-yow-reuse.md#yow-reuse-licence)).
 
@@ -386,7 +386,7 @@ No new script, no inline code ([template rules](../../.github/instructions/front
 | `pkg/yow/recipe`, `pkg/yow/patch` | synthetic builders for the 3 containers; one failing case per check; `Apply` refusals; own-recipe rules; `Repair`; fuzz |
 | `patchworker`, `tools/yowfirmware`, `tools/yowsync` | each mode, command and error |
 | store | new origins, SQLite and PostgreSQL |
-| backend | lease and apply; wrong hash or size refused; patch one and all; automatic on arrival and from `Plan` with its caps; no worker; wrong password, no step-up, non-admin; store off and full; damaged stock image |
+| backend | lease and apply; wrong hash or size refused; patch one and all; automatic on arrival and from `Plan` with its caps; no worker; no step-up, non-admin; store off and full; damaged stock image |
 | secrets | the `yow-patch` secret opens only its kind; `secrets init` makes it; Compose test ([`deploy_test.go`](../../deploy_test.go)) |
 | frontend and split | both routes across a real TCP split |
 

@@ -561,11 +561,7 @@ func (s *Backend) yowFirmwareDownload(w http.ResponseWriter, r *http.Request, _ 
 	_, _ = w.Write(f.Data)
 }
 
-func (s *Backend) yowFirmwareDelete(w http.ResponseWriter, r *http.Request, u models.User) {
-	var in apiclient.YOWFirmwareDelete
-	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
-		return
-	}
+func (s *Backend) yowFirmwareDelete(w http.ResponseWriter, r *http.Request, _ models.User) {
 	// A damaged image must be deletable too, so it is not loaded first.
 	sha := r.PathValue("sha256")
 	if err := s.yow.stores.DeleteFirmware(r.Context(), sha); err != nil {
@@ -675,7 +671,7 @@ func (s *Backend) yowFirmwareFetch(w http.ResponseWriter, r *http.Request, u mod
 		return
 	}
 	var in apiclient.YOWFirmwareFetch
-	if !internalDecode(w, r, &in) || !s.internalConfirmPassword(w, r, u, in.Current) {
+	if !internalDecode(w, r, &in) {
 		return
 	}
 	invalid := func(msg string) { internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msg) }

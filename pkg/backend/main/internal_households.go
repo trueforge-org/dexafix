@@ -72,12 +72,6 @@ func (s *Backend) householdCreation() string {
 	return apiclient.HouseholdsByAdmins
 }
 
-// stepUp asks for what a risky change of a household needs: a recent code from someone with
-// two-step verification, and the password.
-func (s *Backend) stepUp(w http.ResponseWriter, r *http.Request, u models.User, current string) bool {
-	return s.recentCode(w, r, u) && s.internalConfirmPassword(w, r, u, current)
-}
-
 // recentCode asks someone with two-step verification for a recent code.
 func (s *Backend) recentCode(w http.ResponseWriter, r *http.Request, u models.User) bool {
 	need, err := s.needsSecondFactor(r, u)
@@ -353,8 +347,7 @@ func (s *Backend) internalHouseholdDelete(w http.ResponseWriter, r *http.Request
 // deleteHousehold removes the scales of the household and then the household. who is how the other
 // members are told who did it.
 func (s *Backend) deleteHousehold(w http.ResponseWriter, r *http.Request, u models.User, who string, h models.Household) {
-	var in apiclient.PasswordForm
-	if !internalDecode(w, r, &in) || !s.stepUp(w, r, u, in.Current) {
+	if !s.recentCode(w, r, u) {
 		return
 	}
 	ctx := r.Context()
@@ -618,9 +611,9 @@ func (s *Backend) changeMembers(w http.ResponseWriter, r *http.Request, by house
 	case in.Add != "":
 		s.addMember(w, r, by.User, h, strings.TrimSpace(in.Add))
 	case in.Remove != 0:
-		s.removeMember(w, r, by, h, in.Remove, in.Current)
+		s.removeMember(w, r, by, h, in.Remove)
 	default:
-		s.setOwner(w, r, by, h, *in.Owner, in.Current)
+		s.setOwner(w, r, by, h, *in.Owner)
 	}
 }
 
@@ -773,7 +766,7 @@ func (s *Backend) addMember(w http.ResponseWriter, r *http.Request, admin models
 const noSuchUserMsg = "There is no user with that username or e-mail address."
 
 // removeMember takes a member out. Removing an owner takes the role away, which needs step-up.
-func (s *Backend) removeMember(w http.ResponseWriter, r *http.Request, by householdActor, h models.Household, userID int64, current string) {
+func (s *Backend) removeMember(w http.ResponseWriter, r *http.Request, by householdActor, h models.Household, userID int64) {
 	ctx := r.Context()
 	m, err := s.store.GetHouseholdMember(ctx, h.ID, userID)
 	// An owner withdraws an invitation by name; only an administrator sees it by id.
@@ -784,7 +777,7 @@ func (s *Backend) removeMember(w http.ResponseWriter, r *http.Request, by househ
 		internalError(w, err)
 		return
 	}
-	if m.Owner && !s.stepUp(w, r, by.User, current) {
+	if m.Owner && !s.recentCode(w, r, by.User) {
 		return
 	}
 	if !s.dropMember(w, r, by.ID, h.ID, userID) {
@@ -798,13 +791,13 @@ func (s *Backend) removeMember(w http.ResponseWriter, r *http.Request, by househ
 }
 
 // setOwner gives or takes the owner role of an active member, and tells them.
-func (s *Backend) setOwner(w http.ResponseWriter, r *http.Request, by householdActor, h models.Household, f apiclient.HouseholdOwnerForm, current string) {
+func (s *Backend) setOwner(w http.ResponseWriter, r *http.Request, by householdActor, h models.Household, f apiclient.HouseholdOwnerForm) {
 	ctx := r.Context()
 	if _, err := s.activeMembership(ctx, h.ID, f.UserID); err != nil {
 		internalError(w, err)
 		return
 	}
-	if !s.stepUp(w, r, by.User, current) {
+	if !s.recentCode(w, r, by.User) {
 		return
 	}
 	switch err := s.store.SetHouseholdMemberOwner(ctx, by.ID, h.ID, f.UserID, f.Owner); {
@@ -878,8 +871,7 @@ func (s *Backend) internalHouseholdScaleDelete(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	var in apiclient.PasswordForm
-	if !internalDecode(w, r, &in) || !s.stepUp(w, r, u, in.Current) {
+	if !s.recentCode(w, r, u) {
 		return
 	}
 	dev, err := s.removeScale(r.Context(), d.ID)

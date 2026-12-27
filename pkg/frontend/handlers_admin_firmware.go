@@ -197,7 +197,7 @@ func (s *Frontend) adminFirmwareFetch(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	res, err := s.api.AdminYOWFirmwareFetch(r.Context(), apiclient.YOWFirmwareFetch{
-		Current: r.PostFormValue("current"), Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), URL: r.PostFormValue("url"),
+		Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), URL: r.PostFormValue("url"),
 		ScaleID: scale, MAC: strings.TrimSpace(r.PostFormValue("mac")), Secret: strings.TrimSpace(r.PostFormValue("secret")),
 		ModelCode: strings.TrimSpace(r.PostFormValue("model_code")), CurrentFirmware: int(version), ManufacturerID: int(maker),
 		Version: int(known),
@@ -263,13 +263,13 @@ func (s *Frontend) adminFirmwareDelete(w http.ResponseWriter, r *http.Request, _
 	if !ok {
 		return
 	}
-	res, err := s.api.AdminYOWFirmwareDelete(r.Context(), sha, apiclient.YOWFirmwareDelete{Current: r.PostFormValue("current")})
+	res, err := s.api.AdminYOWFirmwareDelete(r.Context(), sha)
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }
 
 func (s *Frontend) adminFirmwarePatch(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminYOWFirmwarePatch(r.Context(), apiclient.YOWFirmwarePatch{
-		Current: r.PostFormValue("current"), Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), Recipe: r.PostFormValue("recipe"),
+		Mode: r.PostFormValue("mode"), Model: r.PostFormValue("model"), Recipe: r.PostFormValue("recipe"),
 	})
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }
