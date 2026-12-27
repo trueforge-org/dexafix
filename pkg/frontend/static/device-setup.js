@@ -223,7 +223,7 @@
     $("connection-warning").textContent = warning || "";
     $("connection-warning").hidden = !warning;
     if (d) {
-      [["Model", NAMES[d.model] || d.name], ["Address", d.mac], ["Firmware", d.firmwareVersion], ["Bootloader", d.bootloaderVersion],
+      [["Model", NAMES[d.model] || d.name], ["Address", d.mac], ["Secret", d.secret], ["Firmware", d.firmwareVersion], ["Bootloader", d.bootloaderVersion],
         ["Connection", d.transport === "classic" ? "Bluetooth Classic" : "Bluetooth LE"]].forEach(function (pair) {
         var term = document.createElement("dt"), value = document.createElement("dd");
         term.textContent = pair[0];

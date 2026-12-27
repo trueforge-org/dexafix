@@ -41,6 +41,9 @@ func (a *Agent) run(ctx context.Context, t *task, c command) {
 	case err == nil:
 		kind, members = bridgeproto.KindResult, map[string]any{"result": result}
 		done.State, done.Result = StateComplete, raw(result)
+		if identity, ok := result.(scale.Identity); ok && identity.Secret != "" {
+			a.cfg.Logf("The scale's secret is %q", identity.Secret)
+		}
 		if private[c.name] {
 			done.Result = raw(map[string]bool{"available": true})
 			// Show the scale's secret as early as YOW does: right after reveal_secret
