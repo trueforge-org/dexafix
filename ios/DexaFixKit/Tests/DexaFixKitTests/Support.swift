@@ -38,7 +38,11 @@ final class MockTransport: Transport, @unchecked Sendable {
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let stub = next(request)
-        if let code = stub.failure { throw URLError(URLError.Code(rawValue: code)) }
+        if let raw = stub.failure {
+            // The initialiser is optional on Linux and not on Apple's systems.
+            let code: URLError.Code? = URLError.Code(rawValue: raw)
+            throw URLError(code ?? .unknown)
+        }
         guard let url = request.url,
               let response = HTTPURLResponse(url: url, statusCode: stub.status, httpVersion: "HTTP/1.1",
                                              headerFields: stub.headers)

@@ -252,11 +252,11 @@ jobs:
           "$(go env GOPATH)/bin/govulncheck" ./...
 
   # The iPhone app (ios/). What needs no Apple framework is tested on Linux, because GitHub often has
-  # no macOS runner for this repository: the Swift package DexaFixKit and the Go bridge core.
+  # no macOS runner for this repository: the Swift package DexaFixKit.
   ios-kit:
     name: iPhone app (Swift package)
     runs-on: ubuntu-latest
-    container: swift:6.2
+    container: swift:6.4.4
     outputs:
       changed: ${{ steps.changed.outputs.ios }}
     steps:
@@ -270,37 +270,13 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # Without a base to compare with (a manual or weekly run) it counts as changed.
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" && git diff --quiet "$BASE" HEAD -- ios pkg/yow/bridge .github/workflows/ci.yaml; then
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" && git diff --quiet "$BASE" HEAD -- ios .github/workflows/ci.yaml; then
             echo "ios=false" >> "$GITHUB_OUTPUT"
           else
             echo "ios=true" >> "$GITHUB_OUTPUT"
           fi
       - name: swift build and test
         run: ios/scripts/test-kit.sh
-
-  ios-core:
-    name: iPhone app (bridge core)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ios/core
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: ios/core/go.mod
-          cache: true
-          cache-dependency-path: ios/core/go.sum
-      - name: go vet
-        run: go vet ./...
-      - name: go build for the iPhone
-        run: GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build ./...
-      - name: go test
-        run: go test -race -count=1 ./...
-      - name: go mod tidy
-        run: |
-          go mod tidy
-          git diff --exit-code go.mod go.sum
 
   ios-app:
     name: iPhone app (Xcode)
@@ -312,13 +288,6 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: ios/core/go.mod
-          cache: true
-          cache-dependency-path: ios/core/go.sum
-      - name: Build the bridge core
-        run: ios/scripts/build-core.sh
       - name: Build the app and run its tests in a simulator
         run: ios/scripts/build.sh test
 

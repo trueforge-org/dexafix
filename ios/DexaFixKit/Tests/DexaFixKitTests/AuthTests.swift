@@ -83,17 +83,15 @@ final class AuthFlowTests: XCTestCase {
         XCTAssertEqual(
             AppLinks.authorizeURL(server: server, challenge: "c", state: "s", device: "Sam's phone\n& co")?.absoluteString,
             "https://dexa.example/app/authorize?challenge=c&state=s&device=Sam%27s%20phone%26%20co")
-        XCTAssertEqual(AppLinks.scalesURL(server: server, challenge: "c")?.absoluteString,
-                       "https://dexa.example/app/scales?challenge=c")
         XCTAssertEqual(AppLinks.cleanDeviceName("\t"), "iPhone")
         XCTAssertEqual(AppLinks.cleanDeviceName(String(repeating: "x", count: 99)).count, 64)
     }
 
-    private func parse(_ text: String, state: String? = "st") throws -> AppCallback {
-        try AppCallback.parse(URL(string: text)!, expectedState: state, server: try testServer())
+    private func parse(_ text: String, state: String = "st") throws -> AppCallback {
+        try AppCallback.parse(URL(string: text)!, expectedState: state)
     }
 
-    private func assertRefused(_ text: String, _ expected: AppCallback.ParseError, state: String? = "st",
+    private func assertRefused(_ text: String, _ expected: AppCallback.ParseError, state: String = "st",
                                line: UInt = #line) {
         XCTAssertThrowsError(try parse(text, state: state), line: line) { error in
             XCTAssertEqual(error as? AppCallback.ParseError, expected, line: line)
@@ -108,31 +106,14 @@ final class AuthFlowTests: XCTestCase {
     func testRefusedCallbacks() {
         assertRefused("dexafix://signed-in?code=abc&state=other", .wrongState)
         assertRefused("dexafix://signed-in?code=abc", .wrongState)
-        assertRefused("dexafix://signed-in?code=abc&state=st", .wrongState, state: nil)
+        assertRefused("dexafix://signed-in?code=abc&state=", .wrongState, state: "")
         assertRefused("dexafix://signed-in?error=access_denied&state=x", .wrongState)
         assertRefused("dexafix://signed-in?state=st", .unknown)
         assertRefused("dexafix://signed-in?code=a&code=b&state=st", .unknown)
         assertRefused("dexafix://signed-in?error=other&state=st", .unknown)
         assertRefused("https://signed-in?code=abc&state=st", .unknown)
-        assertRefused("dexafix://other?code=abc&state=st", .unknown)
+        assertRefused("dexafix://pair?code=abc&state=st", .unknown)
         assertRefused("dexafix://signed-in/x?code=abc&state=st", .unknown)
-        assertRefused("dexafix://pair", .invalidInvitation)
-    }
-
-    private func pairURL(_ json: String) -> String {
-        "dexafix://pair?invitation=" + URLText.encode(json)
-    }
-
-    func testPair() throws {
-        let json = #"{"version":1,"server":"https://dexa.example","token":"t+/=","expiresAt":1790000000,"type":"dexafix"}"#
-        guard case .pair(let invitation) = try parse(pairURL(json)) else { return XCTFail("not a pair") }
-        XCTAssertEqual(invitation.json, json)
-        XCTAssertEqual(invitation.expiresAt, 1_790_000_000)
-
-        assertRefused(pairURL(#"{"version":1,"server":"https://evil.example","token":"t","type":"dexafix"}"#), .wrongServer)
-        assertRefused(pairURL(#"{"version":2,"server":"https://dexa.example","token":"t","type":"dexafix"}"#), .invalidInvitation)
-        assertRefused(pairURL(#"{"version":1,"server":"https://dexa.example","token":"t"}"#), .invalidInvitation)
-        assertRefused(pairURL("nonsense"), .invalidInvitation)
     }
 
     func testRedirectsAreRefused() throws {

@@ -11,7 +11,6 @@ case "${1:-}" in "") action=build ;; test) action=test ;; *) fail "usage: $0 [te
 [ "$(uname -s)" = Darwin ] || fail "this needs macOS"
 xcodebuild -version > /dev/null 2>&1 || fail "Xcode is missing: install it and run sudo xcode-select -s /Applications/Xcode.app"
 cd "$(dirname "$0")/.."
-[ -d BridgeCore.xcframework ] || scripts/build-core.sh
 if [ -n "${DEXAFIX_SIMULATOR:-}" ]; then
   destination="platform=iOS Simulator,name=$DEXAFIX_SIMULATOR"
 else

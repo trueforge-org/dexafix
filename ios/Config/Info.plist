@@ -8,17 +8,6 @@
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>DexaFix</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>dexafix</string>
-			</array>
-		</dict>
-	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationCategoryType</key>
@@ -28,17 +17,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>DexaFix uses Bluetooth to set up your scale and to update its firmware, only when you start it.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>DexaFix reads weigh-ins from the apps you choose and sends them to your own DexaFix server.</string>
+	<string>DexaFix does not read your Health data. It only writes its own estimates.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>DexaFix writes your corrected weight, body fat and lean body mass to Apple Health.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>DexaFix connects to your own server, which may be on your home network.</string>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>bluetooth-central</string>
 		<string>fetch</string>
 	</array>
 	<key>UILaunchScreen</key>

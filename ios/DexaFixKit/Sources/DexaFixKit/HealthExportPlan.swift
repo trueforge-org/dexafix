@@ -76,6 +76,22 @@ public struct ExportState: Sendable, Equatable, Codable {
     }
 }
 
+/// What `HealthExportPlan.make` found.
+public enum HealthExportOutcome: Sendable, Equatable {
+    /// Carry it out.
+    case ready(HealthExportPlan)
+    /// The server answered with no days at all although samples were written before. The plan would
+    /// delete them: ask the person, and carry it out only when they agree.
+    case emptyAnswer(deletion: HealthExportPlan)
+
+    public var plan: HealthExportPlan {
+        switch self {
+        case .ready(let plan): return plan
+        case .emptyAnswer(let plan): return plan
+        }
+    }
+}
+
 public struct HealthExportPlan: Sendable, Equatable {
     /// Oldest first.
     public let writes: [ExportSample]
@@ -87,11 +103,11 @@ public struct HealthExportPlan: Sendable, Equatable {
     }
 
     /// `days` must be the whole answer of the estimates call: a day that is not in it is deleted.
-    /// Types that are not selected are left alone unless `removeUnselected` is set.
+    /// Types that are not selected are left alone.
     public static func make(
         days: [EstimateDay], selected: Set<HealthType>, state: ExportState, server: ServerAddress,
-        userID: Int64, timeZone: TimeZone, now: Date, removeUnselected: Bool = false
-    ) -> HealthExportPlan {
+        userID: Int64, timeZone: TimeZone, now: Date
+    ) -> HealthExportOutcome {
         let prefix = identifierPrefix(server: server, userID: userID)
         var writes: [ExportSample] = []
         var present = Set<String>()
@@ -118,14 +134,12 @@ public struct HealthExportPlan: Sendable, Equatable {
             }
         }
         var deletes: [String] = []
-        for (identifier, old) in state.written where identifier.hasPrefix(prefix) {
-            if selected.contains(old.type) {
-                if !present.contains(identifier) { deletes.append(identifier) }
-            } else if removeUnselected {
-                deletes.append(identifier)
-            }
+        for (identifier, old) in state.written where identifier.hasPrefix(prefix) && selected.contains(old.type) {
+            if !present.contains(identifier) { deletes.append(identifier) }
         }
-        return HealthExportPlan(writes: writes, deletes: deletes.sorted())
+        let plan = HealthExportPlan(writes: writes, deletes: deletes.sorted())
+        if days.isEmpty && !plan.deletes.isEmpty { return .emptyAnswer(deletion: plan) }
+        return .ready(plan)
     }
 
     /// The state after all of the plan succeeded.
