@@ -3952,56 +3952,16 @@
         },
         {
           "slug": "firmware-analysis",
-          "title": "Reverse-engineering the stock firmware images",
+          "title": "Stock firmware analysis",
           "toc": [
             {
-              "id": "what-is-analysed-and-where-it-goes",
-              "title": "What is analysed, and where it goes",
+              "id": "what-was-recorded",
+              "title": "What was recorded",
               "level": 2
             },
             {
-              "id": "toolchain",
-              "title": "Toolchain",
-              "level": 2
-            },
-            {
-              "id": "how-a-target-is-opened",
-              "title": "How a target is opened",
-              "level": 2
-            },
-            {
-              "id": "concurrency-and-memory",
-              "title": "Concurrency and memory",
-              "level": 2
-            },
-            {
-              "id": "the-batch-helper",
-              "title": "The batch helper",
-              "level": 2
-            },
-            {
-              "id": "what-each-images-folder-contains",
-              "title": "What each image's folder contains",
-              "level": 2
-            },
-            {
-              "id": "the-scale-images-step-by-step",
-              "title": "The scale images, step by step",
-              "level": 2
-            },
-            {
-              "id": "the-wsd01-linux-appliance",
-              "title": "The WSD01 Linux appliance",
-              "level": 2
-            },
-            {
-              "id": "rules-followed-throughout",
-              "title": "Rules followed throughout",
-              "level": 2
-            },
-            {
-              "id": "limits",
-              "title": "Limits",
+              "id": "local-files-and-repeatable-inventory",
+              "title": "Local files and repeatable inventory",
               "level": 2
             }
           ]
@@ -4098,7 +4058,7 @@
     {
       "id": "research",
       "title": "Withings protocol research",
-      "blurb": "For people who study how Withings devices work: copies of research by others, kept here so that it is not lost. It is not ours; each page names its author.",
+      "blurb": "For people who study how Withings devices work: firmware analysis and copies of research by others. Copied pages name their authors.",
       "pages": [
         {
           "slug": "about-the-withings-ble-study",
@@ -6792,6 +6752,156 @@
             "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
             "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/tools/packetlogger/README.md"
           }
+        },
+        {
+          "slug": "firmware-analysis-readme",
+          "title": "Stock firmware catalog",
+          "toc": [
+            {
+              "id": "thermo-thermometer-sct01",
+              "title": "Thermo thermometer (SCT01)",
+              "level": 2
+            },
+            {
+              "id": "withings-home-camera-wbp02",
+              "title": "Withings Home camera (WBP02)",
+              "level": 2
+            },
+            {
+              "id": "body-cardio-scale-wbs04",
+              "title": "Body Cardio scale (WBS04)",
+              "level": 2
+            },
+            {
+              "id": "body-scale-wbs05",
+              "title": "Body+ scale (WBS05)",
+              "level": 2
+            },
+            {
+              "id": "body-scale-wbs05s-wbs05s",
+              "title": "Body+ scale (WBS05S) (WBS05S)",
+              "level": 2
+            },
+            {
+              "id": "body-scale-wbs06",
+              "title": "Body scale (WBS06)",
+              "level": 2
+            },
+            {
+              "id": "body-smart-scale-wbs13",
+              "title": "Body Smart scale (WBS13)",
+              "level": 2
+            },
+            {
+              "id": "ws-30-scale-ws30",
+              "title": "WS-30 scale (WS30)",
+              "level": 2
+            },
+            {
+              "id": "ws-50-scale-ws50",
+              "title": "WS-50 scale (WS50)",
+              "level": 2
+            },
+            {
+              "id": "aura-connected-alarm-clock-wsd01",
+              "title": "Aura Connected Alarm Clock (WSD01)",
+              "level": 2
+            },
+            {
+              "id": "aura-sleep-mat-wsm01",
+              "title": "Aura sleep mat (WSM01)",
+              "level": 2
+            },
+            {
+              "id": "sleep--sleep-analyzer-mat-wsm02",
+              "title": "Sleep / Sleep Analyzer mat (WSM02)",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-sct01-sct01-1401-readme",
+          "title": "Thermo thermometer — firmware 1401"
+        },
+        {
+          "slug": "firmware-analysis-wbp02-wbp02-168-readme",
+          "title": "Withings Home camera — firmware 168"
+        },
+        {
+          "slug": "firmware-analysis-wbs04-wbs04-1751-readme",
+          "title": "Body Cardio scale — firmware 1751"
+        },
+        {
+          "slug": "firmware-analysis-wbs04-wbs04-2231-readme",
+          "title": "Body Cardio scale — firmware 2231"
+        },
+        {
+          "slug": "firmware-analysis-wbs05-wbs05-1651-readme",
+          "title": "Body+ scale — firmware 1651"
+        },
+        {
+          "slug": "firmware-analysis-wbs05s-wbs05s-171-readme",
+          "title": "Body+ scale (WBS05S) — firmware 171"
+        },
+        {
+          "slug": "firmware-analysis-wbs06-wbs06-1181-readme",
+          "title": "Body scale — firmware 1181"
+        },
+        {
+          "slug": "firmware-analysis-wbs06-wbs06-551-readme",
+          "title": "Body scale — firmware 551"
+        },
+        {
+          "slug": "firmware-analysis-wbs13-wbs13-1311-readme",
+          "title": "Body Smart scale — firmware 1311"
+        },
+        {
+          "slug": "firmware-analysis-ws30-ws30-921-readme",
+          "title": "WS-30 scale — firmware 921"
+        },
+        {
+          "slug": "firmware-analysis-ws50-ws50-1521-readme",
+          "title": "WS-50 scale — firmware 1521"
+        },
+        {
+          "slug": "firmware-analysis-ws50-ws50-1701-readme",
+          "title": "WS-50 scale — firmware 1701"
+        },
+        {
+          "slug": "firmware-analysis-ws50-ws50-1721-readme",
+          "title": "WS-50 scale — firmware 1721"
+        },
+        {
+          "slug": "firmware-analysis-wsd01-wsd01-1008-readme",
+          "title": "Aura Connected Alarm Clock — firmware 1008"
+        },
+        {
+          "slug": "firmware-analysis-wsd01-wsd01-1206-readme",
+          "title": "Aura Connected Alarm Clock — firmware 1206"
+        },
+        {
+          "slug": "firmware-analysis-wsd01-wsd01-607-readme",
+          "title": "Aura Connected Alarm Clock — firmware 607"
+        },
+        {
+          "slug": "firmware-analysis-wsd01-wsd01-905-readme",
+          "title": "Aura Connected Alarm Clock — firmware 905"
+        },
+        {
+          "slug": "firmware-analysis-wsm01-wsm01-1231-readme",
+          "title": "Aura sleep mat — firmware 1231"
+        },
+        {
+          "slug": "firmware-analysis-wsm01-wsm01-711-readme",
+          "title": "Aura sleep mat — firmware 711"
+        },
+        {
+          "slug": "firmware-analysis-wsm02-wsm02-1531-readme",
+          "title": "Sleep / Sleep Analyzer mat — firmware 1531"
+        },
+        {
+          "slug": "firmware-analysis-wsm02-wsm02-6201-readme",
+          "title": "Sleep / Sleep Analyzer mat — firmware 6201"
         }
       ]
     }

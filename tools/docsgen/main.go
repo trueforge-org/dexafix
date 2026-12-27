@@ -35,7 +35,7 @@ var sections = []Section{
 	{ID: "user", Title: "Using DexaFix", Blurb: "For people who use the web interface: accounts, scans, readings, estimates and imports."},
 	{ID: "admin", Title: "Running a server", Blurb: "For the administrator who installs, configures and runs DexaFix."},
 	{ID: "developer", Title: "Developing DexaFix", Blurb: "For people who change the code or write scripts against the JSON API."},
-	{ID: "research", Title: "Withings protocol research", Blurb: "For people who study how Withings devices work: copies of research by others, kept here so that it is not lost. It is not ours; each page names its author."},
+	{ID: "research", Title: "Withings protocol research", Blurb: "For people who study how Withings devices work: firmware analysis and copies of research by others. Copied pages name their authors."},
 }
 
 // upstream is a repository of somebody else, copied into a folder of a section. Its files are never
@@ -175,6 +175,28 @@ func generate(docs, out string) error {
 			}
 		}
 	}
+	// The first-party firmware collection is separate from the copied research.
+	const section = "research"
+	const collection = section + "/firmware-analysis"
+	root := os.DirFS(docs)
+	readme, _ := fs.Glob(root, collection+"/README.md") // fixed, valid patterns
+	reports, _ := fs.Glob(root, collection+"/*/*/*.md")
+	researchSlugs := map[string]string{}
+	for _, p := range pages {
+		if p.section == section {
+			researchSlugs[p.slug] = p.src
+		}
+	}
+	for _, src := range append(readme, reports...) {
+		slug := pathSlug(section, src)
+		if other, dup := researchSlugs[slug]; dup {
+			return fmt.Errorf("%s and %s share the slug %q", other, src, slug)
+		}
+		researchSlugs[slug] = src
+		if err := add(&parsed{section: section, slug: slug, src: src}); err != nil {
+			return err
+		}
+	}
 	if len(pages) == 0 {
 		return fmt.Errorf("no pages found under %s", docs)
 	}
@@ -295,10 +317,11 @@ func (u *upstream) pages(docs string) []string {
 	return found
 }
 
-// slug makes the last part of a page's address from its path, folder included, so that two README
-// files differ.
-func (u *upstream) slug(src string) string {
-	name := strings.TrimSuffix(strings.TrimPrefix(src, u.section+"/"), ".md")
+func (u *upstream) slug(src string) string { return pathSlug(u.section, src) }
+
+// pathSlug makes the last part of a nested page's address from its path within the section.
+func pathSlug(section, src string) string {
+	name := strings.TrimSuffix(strings.TrimPrefix(src, section+"/"), ".md")
 	return strings.ToLower(strings.NewReplacer("/", "-", "_", "-").Replace(name))
 }
 

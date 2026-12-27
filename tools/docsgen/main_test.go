@@ -158,6 +158,87 @@ func copied() map[string]string {
 	return m
 }
 
+const firmwareDir = "research/firmware-analysis/"
+
+func TestFirmwareCollectionRendersOnlyItsPagesWithoutCredit(t *testing.T) {
+	out := t.TempDir()
+	files := copied()
+	files[firmwareDir+"README.md"] = "# Collection\n\n[Report](device/v1/notes.md#report-overview)\n"
+	files[firmwareDir+"device/v1/notes.md"] = "# First report\n\n## Overview {#report-overview}\n\n[Newer](../v2/notes.md#summary) [Index](../../../../index.md)\n"
+	files[firmwareDir+"device/v2/notes.md"] = "# Later report\n\n## Summary\n\n[Collection](../../README.md)\n"
+	// Out-of-scope markdown is not even parsed (these files have no title).
+	for _, ignored := range []string{
+		"developer/nested/notes.md", "research/other/device/v1/notes.md",
+		firmwareDir + "notes.md", firmwareDir + "device/README.md", firmwareDir + "device/v1/extra/notes.md",
+	} {
+		files[ignored] = "No title\n"
+	}
+	// Use the explicit id in a cross-page link, just as numbered first-party pages do.
+	files["developer/02-notes.md"] += "\n[Report](../" + firmwareDir + "device/v1/notes.md#report-overview)\n"
+	if err := generate(tree(t, files), out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "index.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx Index
+	if err := json.Unmarshal(data, &idx); err != nil {
+		t.Fatal(err)
+	}
+	const first = "firmware-analysis-device-v1-notes"
+	const later = "firmware-analysis-device-v2-notes"
+	const readme = "firmware-analysis-readme"
+	pages := idx.Sections[3].Pages
+	if len(pages) != 7 {
+		t.Fatalf("research pages = %+v, want four existing and three collection pages", pages)
+	}
+	for i, want := range []Page{{Slug: readme, Title: "Collection"}, {Slug: first, Title: "First report"}, {Slug: later, Title: "Later report"}} {
+		if got := pages[4+i]; got.Slug != want.Slug || got.Title != want.Title || got.Credit != nil {
+			t.Errorf("collection page = %+v, want slug %q, title %q and no credit", got, want.Slug, want.Title)
+		}
+	}
+	if got := idx.Anchors["report-overview"]; got != "research/"+first {
+		t.Errorf("report-overview points to %q", got)
+	}
+	for page, wants := range map[string][]string{
+		"developer/notes":    {`href="/docs/research/` + first + `#report-overview"`},
+		"research/" + readme: {`href="/docs/research/` + first + `#report-overview"`},
+		"research/" + first:  {`href="/docs/research/` + later + `#summary"`, `href="/docs"`},
+		"research/" + later:  {`href="/docs/research/` + readme + `"`},
+	} {
+		html, err := os.ReadFile(filepath.Join(out, page+".html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(html), want) {
+				t.Errorf("%s lacks %s:\n%s", page, want, html)
+			}
+		}
+	}
+}
+
+func TestFirmwareCollectionReportsInvalidPages(t *testing.T) {
+	const page = firmwareDir + "device/v1/notes.md"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"missing title", map[string]string{page: "## Notes\n"}, "no # title"},
+		{"missing heading", map[string]string{page: "# Notes\n\n[x](other.md#missing)\n", firmwareDir + "device/v1/other.md": "# Other\n"}, "heading that does not exist"},
+		{"directory named like a page", map[string]string{page + "/child": ""}, "notes.md"},
+		{"colliding slug", map[string]string{page: "# Notes\n", "research/01-firmware-analysis-device-v1-notes.md": "# Top-level page\n"}, `share the slug "firmware-analysis-device-v1-notes"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := generate(tree(t, tc.files), t.TempDir()); err == nil || !strings.Contains(err.Error(), page) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want the page path and %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestACopiedRepositoryBecomesPagesWithCredit(t *testing.T) {
 	out := t.TempDir()
 	if err := generate(tree(t, copied()), out); err != nil {
