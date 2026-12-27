@@ -170,6 +170,7 @@ func TestFirmwareCollectionRendersOnlyItsPagesWithoutCredit(t *testing.T) {
 	for _, ignored := range []string{
 		"developer/nested/notes.md", "research/other/device/v1/notes.md",
 		firmwareDir + "notes.md", firmwareDir + "device/README.md", firmwareDir + "device/v1/extra/notes.md",
+		firmwareDir + "_local/device/private.md",
 	} {
 		files[ignored] = "No title\n"
 	}
@@ -216,6 +217,15 @@ func TestFirmwareCollectionRendersOnlyItsPagesWithoutCredit(t *testing.T) {
 				t.Errorf("%s lacks %s:\n%s", page, want, html)
 			}
 		}
+	}
+}
+
+func TestFirmwareCollectionRejectsEmbeddingLocalImages(t *testing.T) {
+	files := good()
+	files[firmwareDir+"README.md"] = "# Collection\n\n![Private](_local/device/private.png)\n"
+	files[firmwareDir+"_local/device/private.png"] = "local test fixture"
+	if err := generate(tree(t, files), t.TempDir()); err == nil || !strings.Contains(err.Error(), "cannot embed local firmware artifact") {
+		t.Fatalf("generate error = %v, want local artifact error", err)
 	}
 }
 

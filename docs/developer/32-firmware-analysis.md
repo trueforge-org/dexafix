@@ -23,10 +23,12 @@ For historical context on the Aura dock, see
 ## Local files and repeatable inventory
 
 The catalog is committed and rendered in the app. Keep source images,
-extracted files, carved sections, decompilation, logs and working evidence in
-`firmware-files/`, which Git ignores. The local batch was organized as
-`firmware-files/<device>/<image>_stock.bin`, with working outputs in the sibling
-`<image>_stock/` folder. The downloader writes a flat layout by default.
+extracted files, carved sections, decompilation, logs and original write-ups
+in `docs/research/firmware-analysis/_local/`. Git ignores this folder, and the
+app does not render it. Images live at `_local/<device>/<image>_stock.bin`,
+with working outputs in the sibling `<image>_stock/` folder. The downloader
+still writes a flat layout to `firmware-files/` by default; both locations
+are ignored.
 
 Run `./tools/firmware-inventory.sh` from the repository root to verify the local
 copies against the catalog and print their sizes and hashes. The script accepts

@@ -131,6 +131,8 @@ func run(args []string, stderr io.Writer) int {
 
 var numbered = regexp.MustCompile(`^\d+-(.+)\.md$`)
 
+const localFirmware = "research/firmware-analysis/_local/"
+
 // generate reads every page and rewrites the output folder.
 func generate(docs, out string) error {
 	md := goldmark.New(
@@ -188,6 +190,9 @@ func generate(docs, out string) error {
 		}
 	}
 	for _, src := range append(readme, reports...) {
+		if strings.HasPrefix(src, localFirmware) {
+			continue
+		}
 		slug := pathSlug(section, src)
 		if other, dup := researchSlugs[slug]; dup {
 			return fmt.Errorf("%s and %s share the slug %q", other, src, slug)
@@ -266,7 +271,11 @@ func generate(docs, out string) error {
 			if link != nil && entering {
 				dest, err := rewrite(string(*link), p, docs, byFile)
 				if name, ok := strings.CutPrefix(dest, filesURL); ok && err == nil {
-					err = copyFile(filepath.Join(docs, name), filepath.Join(out, "files", name))
+					if strings.HasPrefix(path.Clean(name), localFirmware) {
+						err = fmt.Errorf("cannot embed local firmware artifact: %s", name)
+					} else {
+						err = copyFile(filepath.Join(docs, name), filepath.Join(out, "files", name))
+					}
 				}
 				if err != nil && rerr == nil {
 					rerr = fmt.Errorf("%s: %w", p.src, err)

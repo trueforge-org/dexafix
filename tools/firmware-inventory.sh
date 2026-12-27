@@ -10,8 +10,10 @@ import sys
 
 if len(sys.argv) > 2:
     sys.exit('usage: firmware-inventory.sh [IMAGE_DIR]')
-source = Path(sys.argv[1]) if len(sys.argv) == 2 else Path('firmware-files')
 catalog = Path('docs/research/firmware-analysis')
+source = Path(sys.argv[1]) if len(sys.argv) == 2 else catalog / '_local'
+if len(sys.argv) == 1 and not source.is_dir():
+    source = Path('firmware-files')  # default location of the downloader
 pages = sorted(catalog.glob('*/*/README.md'))
 if not pages:
     sys.exit('firmware catalog is empty')
