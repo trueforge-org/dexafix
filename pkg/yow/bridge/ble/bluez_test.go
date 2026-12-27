@@ -361,6 +361,27 @@ func TestBlueZConnectFailures(t *testing.T) {
 	}
 }
 
+func TestBlueZLogsTheServicesOfAScaleWithoutAKnownPair(t *testing.T) {
+	bus := world()
+	b := bluez(t, bus)
+	log := &logged{}
+	b.Logf = log.logf
+	bus.hasNotBearer()
+	delete(bus.objects, chPath)
+	listed := serviceUUIDs(bus.objects, dev)
+	if _, err := dial(b, nil); err == nil || !strings.HasPrefix(err.Error(), errNoWPP) {
+		t.Fatalf("got %v", err)
+	}
+	if len(listed) == 0 {
+		t.Fatal("the world has no service")
+	}
+	for _, uuid := range listed {
+		if !slices.Contains(log.lines, "The scale listed service "+uuid) {
+			t.Fatalf("log %q lacks %s", log.lines, uuid)
+		}
+	}
+}
+
 // hasNotBearer makes prepare leave the device alone, so that Connect is used.
 func (f *fakeBus) hasNotBearer() { f.device()["PreferredBearer"] = "le" }
 
@@ -385,7 +406,7 @@ func TestBlueZAFailingCleanUpIsLoggedAndTheFirstErrorKept(t *testing.T) {
 	if _, err := dial(b, nil); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("got %v", err)
 	}
-	if len(log.lines) != 1 {
+	if !slices.ContainsFunc(log.lines, func(l string) bool { return strings.HasPrefix(l, "BLE clean-up") }) {
 		t.Fatalf("log %v", log.lines)
 	}
 }

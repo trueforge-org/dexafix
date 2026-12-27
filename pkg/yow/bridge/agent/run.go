@@ -57,7 +57,10 @@ func (a *Agent) run(ctx context.Context, t *task, c command) {
 		}
 		kind, members = bridgeproto.KindError, map[string]any{"error": detail}
 		done.State, done.Error = StateFailed, &detail
-		a.cfg.Logf("%s: %s", c.name, detail.Message)
+		a.cfg.Logf("%s failed: %s (code %s, retryable %t, error type %T)", c.name, detail.Message, detail.Code, detail.Retryable, err)
+		if detail.Message != err.Error() {
+			a.cfg.Logf("%s cause: %v", c.name, err)
+		}
 	}
 	event := a.emit(kind, c.raw, members)
 	a.active, a.task, a.stopScan = done, nil, nil

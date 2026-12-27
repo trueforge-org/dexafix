@@ -128,3 +128,16 @@ func once(f func()) func() {
 }
 
 func sameUUID(a, b string) bool { return strings.EqualFold(a, b) }
+
+func since(t time.Time) time.Duration { return time.Since(t).Round(time.Millisecond) }
+
+// logServices tells what a scale without a known WPP pair did list, one line each, so that a report of
+// it says whether discovery gave nothing or something else.
+func logServices(logf func(string, ...any), services []string) {
+	if len(services) == 0 {
+		logf("The scale listed no services")
+	}
+	for _, s := range services {
+		logf("The scale listed service %s", s)
+	}
+}

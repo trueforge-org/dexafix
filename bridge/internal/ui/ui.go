@@ -4,8 +4,11 @@ package ui
 
 import (
 	"image/color"
+	"io"
 	"log"
 	"os"
+	"strings"
+	"unicode/utf8"
 
 	gioapp "gioui.org/app"
 	"gioui.org/font/gofont"
@@ -37,7 +40,9 @@ type window struct {
 
 	invitation                        widget.Editor
 	paste, connect, forget, reconnect widget.Clickable
-	page, lines                       widget.List
+	copyLog                           widget.Clickable
+	logText                           widget.Editor
+	notice                            widget.Selectable
 }
 
 // Run shows the window and ends the process when it is closed. changed receives a value when the
@@ -71,8 +76,7 @@ func loop(w *gioapp.Window, a *app.App, version string) error {
 	ui := &window{app: a, version: version, theme: material.NewTheme()}
 	ui.theme.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	ui.invitation = widget.Editor{SingleLine: true, Submit: true, Mask: '•', MaxLen: 4096}
-	ui.page.Axis, ui.lines.Axis = layout.Vertical, layout.Vertical
-	ui.lines.ScrollToEnd = true
+	ui.logText = widget.Editor{ReadOnly: true}
 	var ops op.Ops
 	for {
 		event := w.Event()
@@ -96,6 +100,7 @@ func loop(w *gioapp.Window, a *app.App, version string) error {
 func (ui *window) layout(gtx c) d {
 	v := ui.app.View()
 	ui.events(gtx, v)
+	ui.showLog(strings.Join(v.Log, "\n"))
 	return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx c) d {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(material.H5(ui.theme, "DexaFix bridge").Layout),
@@ -107,6 +112,7 @@ func (ui *window) layout(gtx c) d {
 				}
 				label := material.Body1(ui.theme, v.Notice)
 				label.Color = warning
+				label.State = &ui.notice
 				return layout.Inset{Bottom: unit.Dp(12)}.Layout(gtx, label.Layout)
 			}),
 			layout.Rigid(func(gtx c) d {
@@ -120,13 +126,28 @@ func (ui *window) layout(gtx c) d {
 			}),
 			layout.Rigid(ui.space(12)),
 			layout.Rigid(ui.note("Log")),
+			layout.Rigid(ui.space(4)),
 			layout.Flexed(1, func(gtx c) d {
-				return material.List(ui.theme, &ui.lines).Layout(gtx, len(v.Log), func(gtx c, i int) d {
-					return material.Caption(ui.theme, v.Log[i]).Layout(gtx)
-				})
+				gtx.Constraints.Min = gtx.Constraints.Max
+				editor := material.Editor(ui.theme, &ui.logText, "")
+				editor.TextSize = unit.Sp(12)
+				return editor.Layout(gtx)
 			}),
+			layout.Rigid(ui.space(8)),
+			layout.Rigid(ui.buttons(button{&ui.copyLog, "Copy log"})),
 		)
 	})
+}
+
+// showLog puts the log into its box, which can be selected and copied from, and follows its end.
+// While something is selected the text stays as it is, so that new lines do not undo the selection.
+func (ui *window) showLog(s string) {
+	if s == ui.logText.Text() || ui.logText.SelectionLen() != 0 {
+		return
+	}
+	ui.logText.SetText(s)
+	end := utf8.RuneCountInString(s)
+	ui.logText.SetCaret(end, end)
 }
 
 // events acts on what was pressed since the last frame. What waits for the bridge runs aside, so
@@ -135,6 +156,15 @@ func (ui *window) events(gtx c, v app.View) {
 	if ui.paste.Clicked(gtx) {
 		ui.invitation.SetText("")
 		gtx.Execute(clipboard.ReadCmd{Tag: &ui.invitation})
+	}
+	if ui.copyLog.Clicked(gtx) {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(strings.Join(v.Log, "\n")))})
+	}
+	// The log takes no input; this reads away what its editor reports.
+	for {
+		if _, ok := ui.logText.Update(gtx); !ok {
+			break
+		}
 	}
 	submit := ui.connect.Clicked(gtx)
 	for {

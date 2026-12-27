@@ -385,6 +385,17 @@ func findCharacteristic(objects Objects, device ObjectPath) (scale.WPPService, O
 	return scale.WPPService{}, "", false
 }
 
+// serviceUUIDs lists the GATT services BlueZ has of a device.
+func serviceUUIDs(objects Objects, device ObjectPath) []string {
+	var out []string
+	for _, path := range slices.Sorted(maps.Keys(objects)) {
+		if props := objects[path][ifService]; pathOf(props["Device"]) == device {
+			out = append(out, text(props["UUID"]))
+		}
+	}
+	return out
+}
+
 // notifyMTU asks BlueZ for the real ATT MTU, which it tells only with an acquired handle.
 //
 // yow:mirror bridge/src/yow_bridge/transports/bluez.py#BlueZ.notify_mtu
@@ -415,12 +426,16 @@ func (b *BlueZ) Connect(ctx context.Context, deviceID string, receive func([]byt
 	if err != nil {
 		return nil, fmt.Errorf("Could not reach the Bluetooth service: %w", err)
 	}
+	started := time.Now()
+	b.logf("Connecting to %s (%s)", deviceID, path)
 	if err := b.prepare(ctx, bus, path); err != nil {
+		b.logf("Preparing the LE link failed after %s: %v (%s)", since(started), err, busErrorName(err))
 		_ = bus.Close()
 		return nil, err
 	}
 	l, err := b.open(ctx, bus, path, receive, once(disconnected))
 	if err != nil {
+		b.logf("Setting up the link failed after %s: %v (%s)", since(started), err, busErrorName(err))
 		// A link BlueZ made for us is not left behind, nor an attempt still under way: giving up
 		// our wait does not stop it, Disconnect does.
 		b.cleanup(bus, path, ifDevice, "Disconnect")
@@ -446,12 +461,15 @@ func (b *BlueZ) open(ctx context.Context, bus Bus, path ObjectPath, receive func
 	if err != nil {
 		return nil, err
 	}
+	b.logf("Connected; BlueZ lists services %v", serviceUUIDs(objects, path))
 	pair, ch, found := findCharacteristic(objects, path)
 	if !found {
+		logServices(b.logf, serviceUUIDs(objects, path))
 		return nil, failure(errNoWPP + "; remove the scale's old Classic pairing in Linux Bluetooth settings and retry")
 	}
 	// Establish LE before Pair: asking an older BlueZ to pair a disconnected dual-mode device can
 	// select BR/EDR, which shows the serial port service instead of GATT.
+	b.logf("Using service %s, characteristic %s; pairing", pair.Service, pair.Characteristic)
 	if err := b.pair(ctx, bus, path); err != nil {
 		return nil, err
 	}
@@ -459,6 +477,7 @@ func (b *BlueZ) open(ctx context.Context, bus Bus, path ObjectPath, receive func
 	if err != nil {
 		return nil, err
 	}
+	b.logf("Paired; ATT MTU %d; subscribing to notifications", mtu)
 	// Let BlueZ release the temporary handle before subscribing.
 	pause(ctx, t.Settle)
 

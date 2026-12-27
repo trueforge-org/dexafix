@@ -102,6 +102,7 @@ func (a *Agent) Accept(ctx context.Context, raw map[string]json.RawMessage) {
 	defer a.cfg.OnChange()
 	after, err := a.accept(ctx, raw)
 	if err != nil {
+		a.cfg.Logf("A command of the server was refused: %v", err)
 		a.mu.Lock()
 		a.emit(bridgeproto.KindError, raw, map[string]any{"error": scale.Describe(err)})
 		a.mu.Unlock()

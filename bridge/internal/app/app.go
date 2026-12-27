@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -59,7 +60,7 @@ type App struct {
 	log     []string
 }
 
-const maxLog = 200
+const maxLog = 2000
 
 // New makes an App. Nothing happens before Start or Pair.
 func New(o Options) *App {
@@ -77,9 +78,12 @@ func New(o Options) *App {
 
 func (a *App) userAgent() string { return "DexaFix-bridge/" + a.o.Version }
 
+// Logf keeps a line of the Bluetooth layer for the window, as logf does.
+func (a *App) Logf(format string, args ...any) { a.logf(format, args...) }
+
 // logf keeps a line for the window. It is never given a secret.
 func (a *App) logf(format string, args ...any) {
-	line := a.o.Now().Format("15:04:05") + " " + clean(fmt.Sprintf(format, args...), 400)
+	line := a.o.Now().Format("15:04:05") + " " + clean(fmt.Sprintf(format, args...), 1000)
 	a.mu.Lock()
 	if len(a.log) >= maxLog {
 		a.log = a.log[1:]
@@ -99,7 +103,7 @@ func (a *App) say(notice string) {
 
 // fail shows an error and keeps it in the log.
 func (a *App) fail(err error) {
-	a.logf("%v", err)
+	a.logf("Error: %v (%T)", err, err)
 	a.say(clean(err.Error(), 400))
 }
 
@@ -107,6 +111,7 @@ func (a *App) fail(err error) {
 func (a *App) Start() {
 	a.life.Lock()
 	defer a.life.Unlock()
+	a.logf("DexaFix bridge %s on %s/%s, Bluetooth: %s, verbose log", a.o.Version, runtime.GOOS, runtime.GOARCH, strings.Join(a.o.Backends, ", "))
 	a.start()
 }
 

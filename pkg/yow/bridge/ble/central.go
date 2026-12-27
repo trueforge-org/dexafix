@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 )
@@ -48,6 +49,12 @@ type Characteristic interface {
 	Notify(ctx context.Context, receive func([]byte)) error
 	// Write is one write with response.
 	Write(data []byte) error
+}
+
+// describer is a Peripheral that can also list what else it has, for the log of a scale that has no
+// known pair.
+type describer interface {
+	Describe(ctx context.Context) []string
 }
 
 // Central is the scale.Backend of a Radio. A Central holds the devices of its last scan: a new scan
@@ -103,6 +110,9 @@ func (c *Central) Scan(ctx context.Context, found func(scale.Candidate)) error {
 			c.seen = append(c.seen, a.ID)
 		}
 		c.mu.Unlock()
+		if !known {
+			c.logf("Scan found %q (%s), advertised services %v", name, a.ID, a.Services)
+		}
 		found(candidate(a.ID, name, a.RSSI))
 	})
 	if ctx.Err() != nil {
@@ -124,15 +134,21 @@ func (c *Central) Connect(ctx context.Context, deviceID string, receive func([]b
 	t := c.timings()
 	lost := once(disconnected)
 	undo := func(p Peripheral) { _ = run(context.Background(), t.Disconnect, p.Disconnect) }
+	started := time.Now()
+	c.logf("Connecting to %s", deviceID)
 	p, err := bounded(ctx, t.Connect, func() (Peripheral, error) { return c.Radio.Connect(ctx, deviceID, lost) }, undo)
 	if err != nil {
+		c.logf("Connecting failed after %s: %v (%T)", since(started), err, err)
 		return nil, c.unreachable(ctx, err)
 	}
+	c.logf("Connected after %s", since(started))
 	transport, err := c.open(ctx, p, receive)
 	if err != nil {
+		c.logf("Setting up the link failed after %s: %v (%T)", since(started), err, err)
 		undo(p)
 		return nil, err
 	}
+	c.logf("Ready after %s, profile %s, writes of up to %d bytes", since(started), transport.info.WPPProfile, transport.maxWrite)
 	var closing sync.Once
 	var closeErr error
 	transport.shut = func() error {
@@ -159,10 +175,13 @@ func (c *Central) unreachable(ctx context.Context, err error) error {
 // yow:mirror bridge/src/yow_bridge/transports/ble.py#find_wpp
 func (c *Central) findWPP(ctx context.Context, p Peripheral) (scale.WPPService, Characteristic, error) {
 	t := c.timings()
+	c.logf("Discovering services")
 	services, err := bounded(ctx, t.Discover, func() ([]string, error) { return p.Services(ctx) }, nil)
 	if err != nil {
+		c.logf("Discovering services failed: %v (%T)", err, err)
 		return scale.WPPService{}, nil, c.unreachable(ctx, err)
 	}
+	c.logf("The scale listed %d services: %v", len(services), services)
 	for _, pair := range scale.WPPServices() {
 		if !slices.ContainsFunc(services, func(u string) bool { return sameUUID(u, pair.Service) }) {
 			continue
@@ -176,10 +195,23 @@ func (c *Central) findWPP(ctx context.Context, p Peripheral) (scale.WPPService, 
 			return answer{ch, found}, err
 		}, nil)
 		if err != nil {
+			c.logf("Discovering the characteristics of %s failed: %v (%T)", pair.Service, err, err)
 			return scale.WPPService{}, nil, c.unreachable(ctx, err)
 		}
 		if a.found {
 			return pair, a.c, nil
+		}
+		c.logf("Service %s has no characteristic %s", pair.Service, pair.Characteristic)
+	}
+	logServices(c.logf, services)
+	// Windows fails when asked for the characteristics of some of a WBS13's services.
+	if d, ok := p.(describer); ok && !c.Windows {
+		lines, err := bounded(ctx, t.Discover, func() ([]string, error) { return d.Describe(ctx), nil }, nil)
+		if err != nil {
+			c.logf("Listing the characteristics failed: %v", err)
+		}
+		for _, line := range lines {
+			c.logf("%s", line)
 		}
 	}
 	return scale.WPPService{}, nil, failure(errNoWPP)
@@ -192,10 +224,13 @@ func (c *Central) open(ctx context.Context, p Peripheral, receive func([]byte)) 
 	if err != nil {
 		return nil, err
 	}
+	c.logf("Using service %s, characteristic %s", pair.Service, pair.Characteristic)
 	mtu, err := p.MTU(ch)
 	if err != nil {
+		c.logf("Reading the MTU failed: %v", err)
 		return nil, err
 	}
+	c.logf("ATT MTU %d; subscribing to notifications", mtu)
 	if c.Windows {
 		// WinRT reports the default 23 until the MTU exchange ends, about 1.5 s after connecting.
 		// Reading it early capped a transfer at 20-byte writes.
@@ -215,6 +250,7 @@ func (c *Central) open(ctx context.Context, p Peripheral, receive func([]byte)) 
 	if err := notify(); err != nil {
 		// The WPP characteristic is protected. macOS pairs implicitly; WinRT may not.
 		if !c.Windows || errors.Is(err, context.Canceled) {
+			c.logf("Subscribing failed: %v (%T)", err, err)
 			return nil, err
 		}
 		c.logf("Notify refused (%v); pairing with Windows", err)

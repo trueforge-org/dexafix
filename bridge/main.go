@@ -33,9 +33,13 @@ func main() {
 	changed := make(chan struct{}, 1)
 	// The log has no secrets. Without a console (Windows) it is only in the window.
 	logger := log.New(os.Stderr, "", log.LstdFlags)
-	bridge := app.New(app.Options{
+	// The Bluetooth layer logs into the window too: a program started without a terminal has no other
+	// place. It logs only once the app runs commands, so bridge is set by then.
+	var bridge *app.App
+	bridge = app.New(app.Options{
 		StateDir: *stateDir, Version: version,
-		Backend: radio.Factory(logger.Printf), Backends: radio.Names(),
+		Backend:   radio.Factory(func(format string, args ...any) { bridge.Logf(format, args...) }),
+		Backends:  radio.Names(),
 		KeepAwake: power.KeepAwake,
 		Print:     func(line string) { logger.Print(line) },
 		Changed: func() {

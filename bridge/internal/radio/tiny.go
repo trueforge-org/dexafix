@@ -183,6 +183,26 @@ func (p *peripheral) Characteristic(_ context.Context, service, uuid string) (br
 	return nil, false, nil
 }
 
+// Describe lists every service and characteristic, for the log of a scale that has no known pair. It
+// is not asked for on Windows, where this fails on a WBS13.
+func (p *peripheral) Describe(context.Context) []string {
+	p.mu.Lock()
+	services := slices.Clone(p.services)
+	p.mu.Unlock()
+	var out []string
+	for _, s := range services {
+		all, err := s.DiscoverCharacteristics(nil)
+		if err != nil {
+			out = append(out, "Service "+s.UUID().String()+": listing its characteristics failed: "+err.Error())
+			continue
+		}
+		for _, c := range all {
+			out = append(out, "Service "+s.UUID().String()+" has characteristic "+c.UUID().String())
+		}
+	}
+	return out
+}
+
 func (p *peripheral) MTU(c bridgeble.Characteristic) (int, error) {
 	n, err := c.(*characteristic).c.GetMTU()
 	return int(n) + mtuHeader, err

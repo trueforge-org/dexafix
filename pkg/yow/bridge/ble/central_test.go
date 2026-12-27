@@ -3,6 +3,7 @@ package bridgeble
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -27,7 +28,7 @@ type logged struct {
 func (l *logged) logf(format string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.lines = append(l.lines, format)
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
 }
 
 type fakeCharacteristic struct {
@@ -234,6 +235,82 @@ func TestAnIdentityOnlyPairIsFound(t *testing.T) {
 	}
 	if link.Info() != other.Info() || !link.Info().IdentityOnly {
 		t.Fatalf("info %+v", link.Info())
+	}
+}
+
+func TestAScaleWithoutAKnownPairIsLogged(t *testing.T) {
+	listed := "0000180a-0000-1000-8000-00805f9b34fb"
+	for name, tc := range map[string]struct {
+		services []string
+		want     []string
+	}{
+		"nothing":         {nil, []string{"The scale listed no services"}},
+		"another service": {[]string{listed}, []string{"The scale listed service " + listed}},
+		"a known service without its characteristic": {[]string{wbs06.Service}, []string{
+			"Service " + wbs06.Service + " has no characteristic " + wbs06.Characteristic,
+			"The scale listed service " + wbs06.Service,
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := peripheral()
+			p.services, p.chars = tc.services, nil
+			c, _ := central(p)
+			log := &logged{}
+			c.Logf = log.logf
+			if _, err := connect(c, nil); err == nil || err.Error() != errNoWPP {
+				t.Fatalf("got %v", err)
+			}
+			for _, want := range tc.want {
+				if !slices.Contains(log.lines, want) {
+					t.Fatalf("log %q lacks %q", log.lines, want)
+				}
+			}
+		})
+	}
+}
+
+type describing struct {
+	*fakePeripheral
+	release chan struct{} // non-nil: Describe waits for it
+}
+
+func (d describing) Describe(context.Context) []string {
+	if d.release != nil {
+		<-d.release
+	}
+	return []string{"described"}
+}
+
+type describingRadio struct {
+	*fakeRadio
+	p describing
+}
+
+func (r describingRadio) Connect(context.Context, string, func()) (Peripheral, error) {
+	return r.p, nil
+}
+
+func TestAScaleWithoutAKnownPairIsDescribed(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	for name, tc := range map[string]struct {
+		release chan struct{}
+		want    string
+	}{"listed": {nil, "described"}, "listing hangs": {release, "Listing the characteristics failed: context deadline exceeded"}} {
+		t.Run(name, func(t *testing.T) {
+			p := peripheral()
+			p.chars = nil
+			c, radio := central(p)
+			c.Radio = describingRadio{radio, describing{p, tc.release}}
+			log := &logged{}
+			c.Logf = log.logf
+			if _, err := connect(c, nil); err == nil || err.Error() != errNoWPP {
+				t.Fatalf("got %v", err)
+			}
+			if !slices.Contains(log.lines, tc.want) {
+				t.Fatalf("log %q lacks %q", log.lines, tc.want)
+			}
+		})
 	}
 }
 
