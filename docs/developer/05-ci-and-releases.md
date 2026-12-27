@@ -20,6 +20,10 @@
   service container and `DEXAFIX_TEST_POSTGRES_DSN`, so the Postgres migrations are exercised.
   Coverage goes to Codecov with the flags `unit` and `postgres`.
 - **govulncheck**: known vulnerabilities in dependencies and the standard library. The version is pinned in `GOVULNCHECK_VERSION` at the top of the workflow and must be kept current: an old release analyses newer Go code with an old copy of `golang.org/x/tools` and can crash at random (exit status 2, `panic: unexpected expr`) instead of reporting. A real finding exits with status 3.
+- **Bridge**: vet, build, test, tidy and `govulncheck` of the module `bridge/` (the desktop
+  [bridge program](26-dexafix-bridge-plan.md)) on Linux, Windows and macOS. The two
+  macOS jobs are optional: GitHub often has no runner for them, so look at the jobs themselves to see
+  whether macOS was tested.
 - **Build**: cross-compile for linux/amd64, linux/arm64, darwin/arm64, windows/amd64, plus
   `goreleaser check` and a snapshot release.
 
@@ -36,7 +40,28 @@ the in-app docs in the binary are regenerated from `docs/`, and publishes:
 - a GitHub release with `tar.gz` (zip on Windows) archives for linux/darwin/windows on amd64/arm64,
   `checksums.txt`, a keyless cosign signature of it (`checksums.txt.sigstore.json`), SBOMs, and a
   changelog grouped by conventional-commit prefix;
+- the archives of `dexafix-bridge` (Linux amd64 and arm64 `tar.gz`, Windows amd64 and arm64
+  zip, and a macOS universal `.app` in a zip when it could be built);
 - build provenance attestations for the release artifacts.
+
+GoReleaser cannot build the bridge (it needs cgo and each system's libraries), so a matrix job named
+`bridge` runs `bridge/packaging/package.sh` first. The release job downloads the archives into
+`bridge-dist/`, where `.goreleaser.yaml` attaches and checksums them. Before it
+publishes, it fails unless the four Linux and Windows archives are there. The macOS job is optional:
+GitHub often has no macOS runner and drops the job after about 15 minutes. The release job waits for
+that, warns, and goes on without the macOS archive.
+Every archive carries `LICENSE`, `THIRD_PARTY_NOTICES` and the licences of the linked libraries
+(`bridge/packaging/licenses.sh`). The programs are not signed (macOS: ad-hoc).
+
+To build the macOS archive yourself, on a Mac with Go and the Xcode command line tools:
+
+```sh
+bridge/packaging/build-macos.sh v1.0.0
+```
+
+It runs the same `package.sh`, checks that the program has both architectures and that its signature
+verifies, and leaves the zip in `bridge-dist/`. Without a version it takes the one `git describe`
+gives; a second argument names another output folder.
 
 Run the Release workflow manually (workflow_dispatch) for a dry run that builds a snapshot only.
 

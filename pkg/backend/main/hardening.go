@@ -68,7 +68,11 @@ func newFailureLimiter(st StateStore) *failureLimiter { return &failureLimiter{s
 
 // Blocked reports whether key already used up its attempts.
 func (l *failureLimiter) Blocked(ctx context.Context, key string, max int) bool {
-	n, err := l.st.CountFailures(ctx, key, l.now().Add(-failWindow))
+	return l.blockedWithin(ctx, key, max, failWindow)
+}
+
+func (l *failureLimiter) blockedWithin(ctx context.Context, key string, max int, window time.Duration) bool {
+	n, err := l.st.CountFailures(ctx, key, l.now().Add(-window))
 	if err != nil {
 		log.Error().Err(err).Msg("count failed attempts: treating the key as blocked")
 		return true
@@ -82,11 +86,15 @@ func (l *failureLimiter) Blocked(ctx context.Context, key string, max int) bool 
 // resets the key when the attempt turns out to be right, so a correct code or password costs
 // nothing. An error from the state store refuses (fails closed).
 func (l *failureLimiter) Attempt(ctx context.Context, key string, max int) bool {
+	return l.attemptWithin(ctx, key, max, failWindow)
+}
+
+func (l *failureLimiter) attemptWithin(ctx context.Context, key string, max int, window time.Duration) bool {
 	if err := l.st.RecordFailure(ctx, key, l.now()); err != nil {
 		log.Error().Err(err).Msg("record an attempt: refusing it")
 		return false
 	}
-	n, err := l.st.CountFailures(ctx, key, l.now().Add(-failWindow))
+	n, err := l.st.CountFailures(ctx, key, l.now().Add(-window))
 	if err != nil {
 		log.Error().Err(err).Msg("count attempts: refusing the attempt")
 		return false

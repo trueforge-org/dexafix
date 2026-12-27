@@ -43,3 +43,11 @@ func TestValidSexAcceptsTheThreeValuesAndNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestWithingsFamilyIsWithingsAndYOWOnly(t *testing.T) {
+	for source, want := range map[string]bool{"withings": true, SourceYOW: true, "": false, "manual": false, "Withings": false, "yow2": false} {
+		if got := WithingsFamily(source); got != want {
+			t.Errorf("WithingsFamily(%q) = %v, want %v", source, got, want)
+		}
+	}
+}

@@ -92,15 +92,22 @@ type Backend struct {
 	workerSecrets []workerSecret // accepted by the worker endpoints, each for its providers
 	workerBudget  *edge.Limiter  // load budget of the worker endpoints; nil in the combined process
 	leaseBudget   *edge.Limiter  // how often one worker secret may ask for a job; nil in the combined process
-	leasePolls    chan struct{}  // worker requests waiting for a job
-	completing    sync.Map       // job ids whose result is being applied right now
-	lastSweep     atomic.Int64   // when this process last ended expired leases (UnixNano)
+	yowSecrets    [][32]byte     // accepted by the gateway's door, see internal_yow.go
+	yowBudget     *edge.Limiter  // load budget of the gateway's door; nil in the combined process
+	publicOnce    sync.Once
+	publicLimiter *edge.Limiter // see publicGate
+	yow           *yowFeature   // the YOW scale protocol, see yow_mount.go; nil without WithYOW
+	devices       deviceHooks   // the feature that runs the shared devices
+	leasePolls    chan struct{} // worker requests waiting for a job
+	completing    sync.Map      // job ids whose result is being applied right now
+	lastSweep     atomic.Int64  // when this process last ended expired leases (UnixNano)
 
 	auditNoise *auditNoise
 	proxy      edge.Proxy
 	limiter    *failureLimiter // failed sign-in attempts, counted in the database or in Valkey
 	nonces     nonceStore      // sealed values that were already used, recorded in the database
 	sessions   sessionStore    // the sessions: the database, or Valkey with WithState
+	issued     issuedCerts     // the certificates from the deployment's own CA, see issuedcerts.go
 	noCertGen  bool            // do not generate or renew the self-signed certificate on our own
 
 	// keyRefresh remembers when a provider's signing keys were last asked for (a throttle, not state).
@@ -156,11 +163,16 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	if s.body.c == nil {
 		return nil, errors.New("a backend needs a body service for the scans, readings and estimates: pass WithBody")
 	}
+	s.devices = noDeviceHooks{}
+	s.initYow()
 	// The providers that ship with the program; their settings are read below.
 	s.addWorkerProvider(withingsProvider())
 	s.addWorkerProvider(strengthLevelProviderSpec())
 	s.addWorkerProvider(oidcProviderSpec())
 	s.addWorkerProvider(mailProviderSpec())
+	s.addWorkerProvider(yowCaptureProvider())
+	s.addWorkerProvider(yowFirmwareProvider())
+	s.addWorkerProvider(yowPatchProvider())
 	s.authChain = []authStep{{methodSession, s.authSession}, {methodToken, s.authBearer}, {methodToken, s.authBasic}}
 	ctx := context.Background()
 	var err error
@@ -173,17 +185,26 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	s.publicSlots = publicInFlight(st)
 	s.workerBudget = newWorkerBudget()
 	s.leaseBudget = newLeaseBudget()
+	s.yowBudget = newYowBudget()
 	s.internalBudget = &edge.Limiter{
 		MaxInFlight: internalMaxInFlight, MaxQueue: internalMaxQueue, MaxWait: budgetMaxWait,
 		Rate: internalRate, Burst: internalBurst,
-		Skip: func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/healthz") },
+		// The YOW panel's sockets stay open: they have a cap of their own and hold no slot of the budget.
+		Skip: func(r *http.Request) bool {
+			return strings.HasSuffix(r.URL.Path, "/healthz") || r.URL.Path == ownerBridgeUISocket
+		},
 	}
 	return s, nil
 }
 
 // Close cancels the background jobs and waits for them to stop. Call it after the HTTP servers
 // have been shut down.
-func (s *Backend) Close() { s.bg.Stop() }
+func (s *Backend) Close() {
+	if s.yow != nil {
+		s.yow.bridge.Close() // the sockets first: they use the store
+	}
+	s.bg.Stop()
+}
 
 // WrapListener makes ln understand the PROXY protocol according to the current settings. Wrap the
 // listener once at start; it costs nothing while the setting is off.
@@ -218,12 +239,9 @@ func (s *Backend) PublicHandler() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
-	budget := &edge.Limiter{
-		MaxInFlight: s.publicInFlightOrDefault(), MaxQueue: publicMaxQueue, MaxWait: budgetMaxWait,
-		Rate: publicRate, Burst: publicBurst,
-		Skip: func(r *http.Request) bool { return r.URL.Path == "/healthz" },
-	}
-	return edge.LogRequests(s.proxyHeaders(edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.withAuth(apiOnly)))))))
+	budget := s.publicGate()
+	limited := edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.dexafixBridgeExchange(s.withAuth(apiOnly))))))
+	return edge.LogRequests(s.proxyHeaders(s.dexafixBridgeSocket(limited)))
 }
 
 // copEntry is the same-origin check for one base URL.
@@ -273,12 +291,14 @@ func (s *Backend) apiMux() *http.ServeMux {
 
 // APIHandler serves the public API, authenticated, without the load budget and the edge handling of
 // PublicHandler: the combined process mounts it on the pages' handler, which does both.
-func (s *Backend) APIHandler() http.Handler { return s.withAuth(s.apiMux()) }
+func (s *Backend) APIHandler() http.Handler {
+	return s.dexafixBridgeSocket(s.dexafixBridgeExchange(s.withAuth(s.apiMux())))
+}
 
 // DisableInternalBudget removes the load budget of the internal API, and of the worker endpoints.
 // The combined process uses it: there is no flood protection between the halves of one process.
 func (s *Backend) DisableInternalBudget() {
-	s.internalBudget, s.workerBudget, s.leaseBudget = nil, nil, nil
+	s.internalBudget, s.workerBudget, s.leaseBudget, s.yowBudget = nil, nil, nil, nil
 }
 
 // OnSettingsChange sets a function that is called after the settings in force change. The combined
@@ -289,10 +309,12 @@ func (s *Backend) OnSettingsChange(f func()) { s.onSettings = f }
 var settingsPollInterval = 5 * time.Second
 
 // StartSettingsPoll reloads the settings when another process (a second backend, or the
-// `settings reset-network` command) changed them, until Close.
+// `settings reset-network` command) changed them, or `secrets init` issued a certificate again,
+// until Close.
 func (s *Backend) StartSettingsPoll() {
 	s.bg.Start(func() {
 		seen, _ := s.store.SettingsGeneration(s.bg.Ctx)
+		newCert := false // stays true until a reload put the certificate in force
 		t := time.NewTicker(settingsPollInterval)
 		defer t.Stop()
 		for {
@@ -301,6 +323,7 @@ func (s *Backend) StartSettingsPoll() {
 				return
 			case <-t.C:
 			}
+			newCert = s.issued.refresh() || newCert
 			g, err := s.store.SettingsGeneration(s.bg.Ctx)
 			if err != nil {
 				if s.bg.Ctx.Err() == nil {
@@ -308,16 +331,29 @@ func (s *Backend) StartSettingsPoll() {
 				}
 				continue
 			}
-			if g == seen {
+			if g == seen && !newCert {
 				continue
 			}
 			if err := s.reloadSettings(s.bg.Ctx); err != nil {
 				log.Error().Err(err).Msg("reload the changed settings")
 				continue
 			}
-			seen = g
+			seen, newCert = g, false
 		}
 	})
+}
+
+// publicGate is the load budget of outside traffic: the public API and, for their slots, the YOW
+// scales.
+func (s *Backend) publicGate() *edge.Limiter {
+	s.publicOnce.Do(func() {
+		s.publicLimiter = &edge.Limiter{
+			MaxInFlight: s.publicInFlightOrDefault(), MaxQueue: publicMaxQueue, MaxWait: budgetMaxWait,
+			Rate: publicRate, Burst: publicBurst,
+			Skip: func(r *http.Request) bool { return r.URL.Path == "/healthz" },
+		}
+	})
+	return s.publicLimiter
 }
 
 func (s *Backend) publicInFlightOrDefault() int {

@@ -48,13 +48,14 @@ type ClientPair struct{ Cert, Key string }
 const (
 	RoleWeb    = "web"
 	RoleWorker = "worker"
+	RoleYow    = "yow" // the YOW gateway (serve yow)
 )
 
 // ClientRole is the role the client certificate of a TLS request names, or "" when it names none (a
 // certificate made without roles, or a connection that is not TLS). A role in a certificate lets the
 // api process keep the doors apart even though both clients hold a certificate of the same CA: the
 // web process's certificate does not open the worker endpoints, and a worker's does not open the
-// web process's.
+// web process's. Each door of the api process accepts its own role only (or none, for an older set).
 func ClientRole(r *http.Request) string {
 	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
 		return ""
@@ -90,11 +91,11 @@ func GenerateValid(serverNames []string, serverCN, clientCN string, validity tim
 	return generate(serverNames, serverCN, []clientSpec{{cn: clientCN}}, validity)
 }
 
-// GenerateRoles is GenerateValid with a client certificate for each of the roles (RoleWeb and
-// RoleWorker): same CA, one certificate and key each, the role in the certificate. ClientCert is the
+// GenerateRoles is GenerateValid with a client certificate for each of the roles (RoleWeb,
+// RoleWorker and RoleYow): same CA, one certificate and key each, the role in the certificate. ClientCert is the
 // web one.
 func GenerateRoles(serverNames []string, serverCN string, validity time.Duration) (Bundle, error) {
-	return generate(serverNames, serverCN, []clientSpec{{cn: "DexaFix web", role: RoleWeb}, {cn: "DexaFix worker", role: RoleWorker}}, validity)
+	return generate(serverNames, serverCN, []clientSpec{{cn: "DexaFix web", role: RoleWeb}, {cn: "DexaFix worker", role: RoleWorker}, {cn: "DexaFix yow", role: RoleYow}}, validity)
 }
 
 type clientSpec struct{ cn, role string }

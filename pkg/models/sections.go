@@ -2,7 +2,7 @@ package models
 
 import "sort"
 
-// MeasurementSections are the sections of the Heart and General pages. A section lists every
+// MeasurementSections are the sections of the Heart, Sleep and Wellbeing pages. A section lists every
 // measurement that has at least one of its values, whatever the kind of the measurement is: pulse
 // wave velocity and the nerve health scores arrive on the same group as a weigh-in, and ECG
 // intervals and blood oxygen are kept as "other". The page of "other" measurements leaves out
@@ -41,8 +41,8 @@ func HasAnyKey(values map[string]float64, keys []string) bool {
 	return false
 }
 
-// SectionKeys returns the keys of every section, sorted: the values that the Heart and General
-// pages show.
+// SectionKeys returns the keys of every section, sorted: the values that the Heart, Sleep and
+// Wellbeing pages show.
 func SectionKeys() []string {
 	var keys []string
 	for _, ks := range MeasurementSections {

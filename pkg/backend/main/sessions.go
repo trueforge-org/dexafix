@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
 // sessionStore is where the sessions live: the database (store.Store) or, with WithState, Valkey
@@ -15,7 +16,8 @@ import (
 //   - a changed or reset password ends every session of the user, and so does an administrator
 //     setting one (internalPasswordChange, internalAdminSetPassword, the reset step). These run
 //     before the password is written, and fail the request when they fail, so a password is never
-//     changed while the old sessions could still be used;
+//     changed while the old sessions could still be used. They end the user's bridge pairings and
+//     invitations too (endUserAccess);
 //   - deleting an account ends them too (internalAdminDeleteUser). Even if that call fails the
 //     session is dead, because the user row is read on every request and no longer exists;
 //   - a session expires by itself (sessionTTL).
@@ -28,6 +30,16 @@ type sessionStore interface {
 	DeleteUserSessions(ctx context.Context, userID int64) error
 }
 
+// endUserAccess ends what a password protected and would outlive it: every session of the user, and
+// their bridge pairings and invitations. A change or reset of a password calls it before and after
+// the password is written.
+func (s *Backend) endUserAccess(ctx context.Context, userID int64) error {
+	if err := s.sessions.DeleteUserSessions(ctx, userID); err != nil {
+		return err
+	}
+	return s.yowEndUserPairings(ctx, userID)
+}
+
 // valkeySessions keeps the sessions in Valkey. The user is not a copy: UserBySession asks the
 // database for the user row of the session, so a changed role, a deleted account or a renamed user
 // is seen at once, as with the sessions table.
@@ -38,12 +50,29 @@ type valkeySessions struct {
 	}
 }
 
+// CreateSession refuses a profile, which never signs in; the store does the same for the sessions
+// table.
+func (v valkeySessions) CreateSession(ctx context.Context, tokenHash string, userID int64, method string, expires time.Time) error {
+	u, err := v.users.GetUser(ctx, userID)
+	if err == nil && u.IsProfile() {
+		err = store.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return v.SessionState.CreateSession(ctx, tokenHash, userID, method, expires)
+}
+
 func (v valkeySessions) UserBySession(ctx context.Context, tokenHash string) (models.User, error) {
 	sess, err := v.GetSession(ctx, tokenHash)
 	if err != nil {
 		return models.User{}, err
 	}
-	return v.users.GetUser(ctx, sess.UserID)
+	u, err := v.users.GetUser(ctx, sess.UserID)
+	if err == nil && u.IsProfile() {
+		return models.User{}, store.ErrNotFound
+	}
+	return u, err
 }
 
 // liveSessions is the number of sessions for the Admin page: Valkey's when it holds them, else the

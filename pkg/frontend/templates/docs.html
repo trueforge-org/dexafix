@@ -15,6 +15,9 @@
 </nav>
 <article class="docs-body" data-audience="{{$d.Section.ID}}">
   <p class="docs-crumbs"><a href="/docs">Documentation</a> › {{$d.Section.Title}}</p>
+  {{with $d.Page.Credit}}<aside class="docs-credit" aria-label="Attribution">
+    <p>This page is part of the <strong>{{.Project}}</strong> by <strong>{{.Author}}</strong>, copied here under the <a href="{{.LicenseURL}}" rel="noopener">{{.License}}</a>. It is the author's work and findings, not DexaFix's, and is not affiliated with Withings. Diagrams show as text here: <a href="{{.Original}}" rel="noopener">read the original on GitHub</a>.</p>
+  </aside>{{end}}
   {{$d.Body}}
 </article>
 </div>

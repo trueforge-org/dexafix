@@ -79,9 +79,11 @@ func TestTheContextOfAScanComesBackFromThePublicAPI(t *testing.T) {
 func TestTheAdminPageHasNoSwitchForTheCovariatesAndTheForbesPrior(t *testing.T) {
 	ts, root, _ := newAuthServer(t)
 	signup(t, ts, root, "root")
-	page := string(mustGet(t, root, ts.URL+"/admin"))
-	if strings.Contains(page, "error_covariates") || strings.Contains(page, "forbes_prior") {
-		t.Fatal("the admin page still offers a switch for an always-on correction")
+	for _, p := range []string{"/admin", "/admin/users", "/admin/sign-in", "/admin/server", "/admin/integrations", "/admin/site", "/admin/audit"} {
+		page := string(mustGet(t, root, ts.URL+p))
+		if strings.Contains(page, "error_covariates") || strings.Contains(page, "forbes_prior") {
+			t.Fatalf("%s still offers a switch for an always-on correction", p)
+		}
 	}
 }
 

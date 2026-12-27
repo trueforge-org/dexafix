@@ -1,0 +1,327 @@
+<h1 id="can-a-web-page-flash-the-scales">Can a web page flash the scales?</h1>
+<p>Status: investigated on 2026-12-25, <strong>not built, not tried on hardware</strong>. It goes further than the browser
+option (C3) of the <a href="/docs/developer/bridge-alternatives-plan#c3-in-detail">bridge alternatives</a> on flashing only.</p>
+<p>Marks: <strong>code</strong> (read here), <strong>web</strong> (a source listed at the end), <strong>inferred</strong> (our reasoning),
+<strong>unconfirmed</strong> (no source settled it) and <strong>hardware</strong> (only a real scale can show it).</p>
+<h2 id="answer">Answer</h2>
+<p><strong>Yes, on paper, for some browsers.</strong> Nothing in the way of flashing forbids it. The transfer is ordinary
+writes and notifications over one GATT characteristic, or a serial stream over Bluetooth Classic (<strong>code</strong>).
+It is <strong>not possible</strong> on an iPhone or iPad, in Safari, or over Bluetooth LE in Firefox (<strong>web</strong>).
+Whether it works on a real scale is unknown.</p>
+<p><strong>Recommendation:</strong> do not build browser flashing yet. Run the <a href="#the-first-experiment">read-only experiment</a>. Build
+only if it passes, the desktop bridge has flashed real scales, and people need no install or Android.</p>
+<h2 id="what-the-transfer-needs">What the transfer needs</h2>
+<p>All <strong>code</strong>, from <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale/ota.go"><code>ota.go</code></a> and
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale/session.go"><code>session.go</code></a>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Detail</th>
+<th>In a browser</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GATT service and characteristic</td>
+<td>One pair per model: <code>000000X0-5749-5448-00YY-000000000000</code> and <code>00000024-...</code>, with <code>YY</code> 07 (<code>WBS06</code>), 10 (<code>WBS13</code>), 05, 06 and 0d</td>
+<td>List all five in <code>optionalServices</code>. None is on the GATT blocklist (<strong>web</strong>)</td>
+</tr>
+<tr>
+<td>Write type</td>
+<td>Always with response</td>
+<td><code>writeValueWithResponse()</code>, at most 512 bytes (<strong>web</strong>)</td>
+</tr>
+<tr>
+<td>Sequence</td>
+<td><code>0x401</code> START with the length, raw chunks, an empty <code>0x402</code> after each window, <code>0x403</code></td>
+<td>Plain writes and notifications</td>
+</tr>
+<tr>
+<td>Chunk size</td>
+<td>The least of the scale's offer (at most 512 on LE), the link's write limit and the size the scale gave in command <code>0x155</code></td>
+<td>See <a href="#write-size">write size</a></td>
+</tr>
+<tr>
+<td>Window</td>
+<td>1 to 32 packets; <code>WBS13</code> must say 15, <code>WBS06</code> over Classic 4 of 512 bytes</td>
+<td>No limit from the browser</td>
+</tr>
+<tr>
+<td>Timeouts</td>
+<td>90 s for START, 60 s for an acknowledgment, 90 s for completion, 30 s for a write</td>
+<td>A frozen or sleeping page misses them</td>
+</tr>
+<tr>
+<td>Pairing</td>
+<td><code>WBS13</code>'s characteristic needs encryption</td>
+<td>The browser and system do it; see <a href="#pairing">pairing</a></td>
+</tr>
+<tr>
+<td>Reconnects</td>
+<td><strong>None during a transfer.</strong> Nothing is resent or resumed</td>
+<td>A lost link ends the update</td>
+</tr>
+<tr>
+<td>Image</td>
+<td>0.76 MB (<code>WBS02</code>) to 1.22 MB (<code>WBS13</code>), checked by size and SHA-256</td>
+<td>Fits in memory easily</td>
+</tr>
+</tbody>
+</table></div>
+<p>START matters most: it erases a flash slot before the first chunk arrives
+(<a href="/docs/developer/yow-firmware-discovery">discovery notes</a>). About 5,000 writes follow for <code>WBS13</code> at 244 bytes each
+(<strong>inferred</strong>). How long that takes has never been measured.</p>
+<h3 id="write-size">Write size</h3>
+<p>A page cannot read the ATT MTU (<strong>web</strong>; a proposed Chrome addition covers only writes without response).
+This matters less than <a href="/docs/developer/bridge-alternatives-plan#c3-in-detail">document 16</a> feared:</p>
+<ul>
+<li><code>WBS13</code> answers <code>0x155</code> with value <code>0x992</code>, the link's MTU minus 3, as the scale sees it (<strong>code</strong>). The
+page needs nothing from the browser.</li>
+<li>The other BLE models answer with a list of sizes, and the code takes the smallest (<strong>code</strong>). Whether it
+follows the link's MTU is <strong>hardware</strong>. If it says more than the link carries, the system would use a long
+write, which no one has shown the scale to accept.</li>
+</ul>
+<h3 id="pairing">Pairing</h3>
+<p>A page has no call to pair. Chromium's notes say macOS and Android pair by themselves, and that Windows and
+Linux need the browser to start it (<strong>web</strong>). Its older status table marks on-demand pairing only for Android
+and macOS. Our desktop bridge pairs explicitly on Windows (<strong>code</strong>). So <code>WBS13</code> on Windows is <strong>unconfirmed</strong>.</p>
+<h2 id="per-model">Per model</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Update link</th>
+<th>Browser route</th>
+<th>Judgement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WBS13</code> Body Smart</td>
+<td>LE</td>
+<td>Web Bluetooth</td>
+<td>Best case for write size; pairing is the risk</td>
+</tr>
+<tr>
+<td><code>WBS05</code> Body+</td>
+<td>LE (Classic also allowed)</td>
+<td>Web Bluetooth</td>
+<td>Likely; write size is <strong>hardware</strong></td>
+</tr>
+<tr>
+<td><code>WBS05S</code> later Body+</td>
+<td>LE</td>
+<td>Web Bluetooth</td>
+<td>The same</td>
+</tr>
+<tr>
+<td><code>WBS04</code> Body Cardio</td>
+<td>LE</td>
+<td>Web Bluetooth</td>
+<td>The same</td>
+</tr>
+<tr>
+<td><code>WBS06</code> Body</td>
+<td>LE</td>
+<td>Web Bluetooth</td>
+<td>The same; a page cannot force LE on this dual-mode scale (<strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td><code>WBS06</code> on stock 551</td>
+<td>Classic only</td>
+<td>Web Serial</td>
+<td>Needs the system to pair it first, and 516-byte writes; <strong>hardware</strong></td>
+</tr>
+<tr>
+<td><code>WBS03</code> WS-30, <code>WBS02</code> WS-50</td>
+<td>Classic only</td>
+<td>Web Serial</td>
+<td>Plausible: the serial port profile needs no allow-list (<strong>web</strong>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The page sends the same serial packets as <a href="/docs/developer/bridge-classic-plan">Classic in the bridge</a>.</p>
+<h2 id="per-platform">Per platform</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Browser and system</th>
+<th>Bluetooth LE</th>
+<th>Classic (Web Serial)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chrome, Edge: macOS, Windows</td>
+<td>Yes</td>
+<td>Yes (Bluetooth ports from Chrome 117)</td>
+</tr>
+<tr>
+<td>Chrome: ChromeOS</td>
+<td>Yes</td>
+<td>Yes, from 117</td>
+</tr>
+<tr>
+<td>Chrome: Android</td>
+<td>Yes</td>
+<td>Yes, from Chrome 138</td>
+</tr>
+<tr>
+<td>Chrome: Linux</td>
+<td>Only with the experimental web platform flag; unsupported</td>
+<td>Yes, from 117; test it</td>
+</tr>
+<tr>
+<td>Firefox desktop</td>
+<td>No</td>
+<td>Web Serial from 151; a WS scale through a system serial port is <strong>unconfirmed</strong></td>
+</tr>
+<tr>
+<td>Firefox Android</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Safari, and any browser on iOS</td>
+<td>No</td>
+<td>No</td>
+</tr>
+</tbody>
+</table></div>
+<p>All <strong>web</strong>; Android Classic shipped in 138, not 137 as document 16 expected. Both APIs need HTTPS or localhost
+and a click to open the chooser. Reopening a scale without it (<code>getDevices()</code>) is behind a flag (<strong>web</strong>).</p>
+<h2 id="how-it-would-be-built">How it would be built</h2>
+<p><strong>Compile the Go bridge to WebAssembly. Do not write the protocol again in JavaScript.</strong></p>
+<p>Document 16 recommends C3: Go on the server, the page a byte pipe, but the transfer loop in the page. Those
+do not fit together. A page that runs the loop must frame and decode <code>0x402</code> and <code>0x403</code> and apply every
+limit. That is a second, untested copy of the code that can brick a scale. Keeping the loop on the server
+avoids it, but then a lost network stops an update half way.</p>
+<p><code>scale</code> and <code>agent</code> already build with <code>GOOS=js GOARCH=wasm</code> (<strong>code</strong>, run on 2026-12-25). The agent is
+5.9 MB, or 1.5 MB with gzip. It keeps YOW's rules, the image inspection and the typed <code>FLASH</code> consent.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Work</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scale.Backend</code></td>
+<td>About 200 lines of <code>syscall/js</code> or JavaScript around Web Bluetooth and Web Serial</td>
+</tr>
+<tr>
+<td>Journal of the last update</td>
+<td><code>agent</code> writes a file; a page needs an interface over <code>localStorage</code></td>
+</tr>
+<tr>
+<td>Server socket</td>
+<td><code>client</code> does not build for wasm, and a browser WebSocket cannot send an <code>Authorization</code> header. Add a cookie-authenticated, same-origin door in <code>web</code> that proxies to the api</td>
+</tr>
+<tr>
+<td>CSP</td>
+<td><code>'wasm-unsafe-eval'</code> on this page only, and no third-party scripts</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td>The Go parts against <code>wppsim</code>; the JavaScript adapter has no test tooling</td>
+</tr>
+</tbody>
+</table></div>
+<p>The page then is one more <code>yow.bridge</code> v1 bridge: the broker, wizard, step-up, audit and stored firmware
+stay as they are. The page never patches.</p>
+<p>The cost: the scale's secret and the Wi-Fi password pass through page memory, where a script injection could
+read them. Today the secret never reaches a browser (<a href="/docs/developer/yow-design">design 7.4</a>).</p>
+<h2 id="bricking-what-a-page-can-and-cannot-do">Bricking: what a page can and cannot do</h2>
+<p>A page keeps the bridge's protocol protections: pinned images, inspection, no resend, no cancel after
+START. An interrupted update probably leaves the running slot usable (<strong>inferred</strong>, not guaranteed).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Desktop bridge (<strong>code</strong>)</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Server or network lost</td>
+<td>Continues</td>
+<td>Continues, if the loop runs in the page</td>
+</tr>
+<tr>
+<td>Window or tab closed, reload</td>
+<td>Refuses to close during an update</td>
+<td>Ends it. <code>beforeunload</code> can only ask (<strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td>Idle sleep</td>
+<td>Holds a system power assertion</td>
+<td>A screen wake lock keeps the screen on while the page is visible</td>
+</tr>
+<tr>
+<td>Lid closed, sleep chosen</td>
+<td>Not stopped</td>
+<td>Not stopped (<strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td>Another tab or window in front</td>
+<td>No effect</td>
+<td>The wake lock is released (<strong>web</strong>)</td>
+</tr>
+<tr>
+<td>Browser crash, discard or update</td>
+<td>Not applicable</td>
+<td>Ends it</td>
+</tr>
+</tbody>
+</table></div>
+<p>Hidden tabs need care:</p>
+<ul>
+<li>Chrome does not drop a GATT link because a tab is hidden; its code then stops only advertisement watching
+(<strong>web</strong>). Its Energy Saver freezing exempts pages that control a Bluetooth or serial device (<strong>web</strong>).</li>
+<li>Chrome slows timers in hidden pages, after five minutes to once a minute for chained ones (<strong>web</strong>). Go on
+wasm sleeps with <code>setTimeout</code>, and the loop pauses after each window. So the page build must not wait on a
+timer there (<strong>inferred</strong>).</li>
+<li>Web Bluetooth is not available in a Web Worker (<strong>web</strong>), so the LE loop cannot move there.</li>
+<li>What Android does to the link when the screen locks or the user switches app is <strong>unconfirmed</strong>. Treat
+a phone as usable only while the page stays in front.</li>
+</ul>
+<p>A page cannot promise to finish. The GATT blocklist also bans some unsigned firmware update services
+(<strong>web</strong>); the scales are not on it, but could be added (<strong>inferred</strong>).</p>
+<h2 id="the-first-experiment">The first experiment</h2>
+<p>A static page on <code>localhost</code>, no server code, about 150 lines of JavaScript. It flashes nothing and sends
+only the two requests the probe already sends:</p>
+<ol>
+<li>Choose the scale, connect, subscribe.</li>
+<li>Identity: write <code>01 01 01 00 0a 01 2a 00 06 01 01 00 00 00 01</code>.</li>
+<li>Write size: write <code>01 01 55 00 06 09 90 00 02 02 00</code> and show the sizes in the reply.</li>
+<li>Repeat the identity request every five seconds for ten minutes, with the tab hidden and, on Android, the
+screen locked. Log gaps and disconnects.</li>
+</ol>
+<p><strong>Never show or log the identity reply as it is: it holds the scale's secret.</strong></p>
+<p>Run it on Windows, macOS and Android, with a <code>WBS13</code> and one other BLE model. Note the negotiated MTU from a
+Bluetooth trace (on Linux <code>btmon</code>, on Android the HCI log). For a WS-30 or WS-50, do steps 2 and 4 over Web
+Serial.</p>
+<p>This settles pairing, subscribing, the write size and whether a hidden page keeps its link. If a system
+fails, do not offer it. If a scale reports more than MTU minus 3, do not flash that model from a page until a
+long write is proven on a spare scale.</p>
+<p>Then probe and settings, then flashing a spare scale with a wired recovery route (YOW documents one for only
+some models), one model and system at a time, off by default.</p>
+<h2 id="sources">Sources</h2>
+<p>Read on 2026-12-25: the Web Bluetooth
+<a href="https://github.com/WebBluetoothCG/web-bluetooth/blob/main/index.bs">specification source</a>,
+<a href="https://github.com/WebBluetoothCG/web-bluetooth/blob/main/implementation-status.md">status table</a> and
+<a href="https://github.com/WebBluetoothCG/registries/blob/master/gatt_blocklist.txt">GATT blocklist</a>; Chromium's
+<a href="https://github.com/chromium/chromium/blob/main/content/browser/bluetooth/README.md">Bluetooth notes</a>,
+<a href="https://github.com/chromium/chromium/blob/main/content/browser/bluetooth/web_bluetooth_service_impl.cc">visibility code</a>
+and <a href="http://www.mail-archive.com/blink-dev@chromium.org/msg17805.html">proposed write size property</a>; MDN data for
+<a href="https://github.com/mdn/browser-compat-data/blob/main/api/Bluetooth.json">Web Bluetooth</a> and
+<a href="https://github.com/mdn/browser-compat-data/blob/main/api/Serial.json">Web Serial</a>; the
+<a href="https://serial.spec.whatwg.org/">Web Serial specification</a> and
+<a href="https://developer.chrome.com/blog/serial-over-bluetooth">serial over Bluetooth</a>;
+<a href="https://github.com/WebKit/standards-positions/issues/570">WebKit's position</a>;
+<a href="https://developer.chrome.com/blog/timer-throttling-in-chrome-88">timer throttling</a>,
+<a href="https://developer.chrome.com/blog/freezing-on-energy-saver">freezing</a> and
+<a href="https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API">Screen Wake Lock</a>.</p>

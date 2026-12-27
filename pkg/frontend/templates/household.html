@@ -1,0 +1,177 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+{{with .Household}}
+{{$base := printf "/u/%d/households/%d" $uid .ID}}
+{{$owner := .Owner}}
+{{$self := .Self}}
+<div class="page-head"><h1>{{.Name}}</h1></div>
+<p><a href="/u/{{$uid}}/households">&larr; Households</a> · <a href="/u/{{$uid}}/scales">Your scales</a></p>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+
+<section class="card flush" id="members">
+  <div class="card-head"><h2>Members {{help "household-roles"}}</h2></div>
+  {{if not $owner}}<p class="help">You see the owners and yourself.</p>{{end}}
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Role</th>{{if $owner}}<th scope="col"><span class="sr-only">Actions</span></th>{{end}}</tr></thead>
+    <tbody>{{range .Members}}{{if not .Profile}}<tr>
+      <td>{{.Name}}{{if eq .UserID $self}} <small>you</small>{{end}}{{if .Missing}}<p class="help">Has no {{.Missing}}, so a scale of the household is not told about them.</p>{{end}}</td>
+      <td>{{if .Owner}}<span class="badge">Owner</span>{{else}}Member{{end}}</td>
+      {{if $owner}}<td>{{if and (not .Owner) (ne .UserID $self)}}<form method="post" action="{{$base}}/members"><input type="hidden" name="do" value="remove"><input type="hidden" name="member" value="{{.UserID}}"><button class="link" type="submit">Remove</button></form>{{end}}</td>{{end}}
+    </tr>{{end}}{{end}}</tbody>
+  </table></div>
+</section>
+
+{{if $owner}}
+<section class="card" id="manage">
+  <h2>Manage members</h2>
+  <div class="section">
+    <h3>Invite</h3>
+    <p class="help">The person answers on their Households page, after reading what joining means: you will see and can move the readings taken on the household's scales.</p>
+    <form method="post" action="{{$base}}/members" class="stack">
+      <input type="hidden" name="do" value="invite">
+      <label>User name or e-mail address <input type="text" name="login" maxlength="254" autocomplete="off" required></label>
+      <div class="form-actions"><button type="submit">Invite</button></div>
+    </form>
+    <details>
+      <summary>Withdraw an invitation</summary>
+      <form method="post" action="{{$base}}/members" class="stack">
+        <input type="hidden" name="do" value="cancel">
+        <label>User name or e-mail address <input type="text" name="login" maxlength="254" autocomplete="off" required></label>
+        <div class="form-actions"><button type="submit" class="secondary">Withdraw invitation</button></div>
+      </form>
+    </details>
+  </div>
+  <div class="section">
+    <h3>Owners</h3>
+    <p class="help">Owners manage the members and the scales. Changing who is an owner, and removing an owner, needs your password (leave it empty if you sign in without one).</p>
+    <form method="post" action="{{$base}}/members" class="stack">
+      <div class="form-row">
+        <label>Member <select name="member" required><option value="">Choose a member</option>{{range .Members}}{{if not .Profile}}<option value="{{.UserID}}">{{.Name}}{{if .Owner}} (owner){{end}}</option>{{end}}{{end}}</select></label>
+        <label>Change <select name="do" required>
+          <option value="owner">Make an owner</option>
+          <option value="not-owner">Take the owner role away</option>
+          <option value="remove">Remove from the household</option>
+        </select></label>
+        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      </div>
+      <div class="form-actions"><button type="submit">Apply</button></div>
+    </form>
+  </div>
+</section>
+{{end}}
+
+{{if $owner}}
+<section class="card" id="profiles">
+  <h2>Guest and child profiles {{help "household-profiles"}}</h2>
+  <p class="help">People who cannot sign in but use the household's scales. They count among the household's 8 members. Only owners see them and their readings.</p>
+  <ul>{{range .Members}}{{if .Profile}}<li><a href="{{$base}}/profiles/{{.UserID}}">{{.Name}}</a>{{if .Missing}} <small>has no {{.Missing}}, so a scale of the household is not told about them</small>{{end}}</li>{{end}}{{end}}</ul>
+  <details>
+    <summary>Add a profile</summary>
+    <form method="post" action="{{$base}}/profiles" class="stack">
+      <div class="form-row">
+        <label>Name <input type="text" name="name" maxlength="64" required autocomplete="off"></label>
+        <input type="hidden" name="height_units" value="{{heightUnit $.User}}">
+        {{if eq (heightUnit $.User) "ft"}}<label>Height (ft) <input type="text" name="height_ft" inputmode="numeric"></label>
+        <label>Height (in) <input type="text" name="height_in" inputmode="decimal"></label>
+        {{else}}<label>Height (cm) <input type="number" name="height_cm" step="0.1" min="50" max="280" inputmode="decimal"></label>{{end}}
+        <label>Birth date <input type="date" name="birth_date"></label>
+        <label>Sex <select name="sex"><option value="">Not entered</option><option value="male">Male</option><option value="female">Female</option><option value="intersex">Intersex</option></select></label>
+      </div>
+      <div class="form-actions"><button type="submit">Add profile</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+
+{{if not $owner}}
+<section class="card flush" id="scales">
+  <div class="card-head"><h2>Scales</h2></div>
+  {{if .Scales}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Scale</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">State</th></tr></thead>
+    <tbody>{{range .Scales}}<tr>
+      <td>{{.Label}}</td><td>{{.TimeZone}}</td><td>{{if .LastSeen}}{{.LastSeen}}{{else}}never{{end}}</td><td>{{if .Enabled}}On{{else}}Off{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>This household has no scale yet.</p></div>{{end}}
+</section>
+{{else}}
+{{if or .Waiting .Unread .WaitingPager.Paged}}<section class="card flush" id="unassigned">
+  <div class="card-head"><h2>Unassigned weigh-ins {{help "household-weigh-ins"}}</h2></div>
+  {{range .Unread}}<p class="notice" role="alert">The weigh-ins of {{.}} could not be read. Try again later.</p>{{end}}
+  {{if .Waiting}}{{$members := .Members}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Scale</th><th scope="col">Date</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col">Why</th><th scope="col">Assign to</th></tr></thead>
+    <tbody>{{range .Waiting}}<tr>
+      <td>{{.Scale}}</td><td>{{.When}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td><td>{{.Why}}</td>
+      <td><form method="post" action="{{$base}}/devices/{{.DeviceID}}/assign/{{.ID}}" class="form-actions">
+        <select name="to" required aria-label="Member for the weigh-in of {{.When}}"><option value="">Choose a member</option>{{range $members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select>
+        <button type="submit">Assign</button>
+      </form>
+      <form method="post" action="{{$base}}/devices/{{.DeviceID}}/unassigned/{{.ID}}/delete" data-confirm="Delete the weigh-in of {{.When}}? This cannot be undone."><button class="link" type="submit">Delete</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{if or .WaitingPager.Next .WaitingPager.Paged}}<nav class="pager" aria-label="Pages of unassigned weigh-ins">
+    {{if .WaitingPager.Paged}}<a href="{{$base}}">Newest weigh-ins</a>{{end}}
+    {{if .WaitingPager.Next}}<a href="{{$base}}?waiting={{.WaitingPager.Next}}#unassigned">Older weigh-ins</a>{{end}}
+  </nav>{{end}}
+</section>{{end}}
+<section class="card" id="scales">
+  <div class="card-head"><h2>Scales</h2></div>
+  {{if not .Scales}}<p class="help">This household has no scale yet.</p>{{end}}
+  <p class="help">Add a scale that runs YOW firmware with the bridge on your computer. Times are in {{$.Timezone}}.</p>
+  <div class="form-actions"><a class="button" href="{{$base}}/setup">Add a scale</a></div>
+  <p class="help">Did you run YourOwnWeigh before? <a href="{{$base}}/import">Import its history</a>.</p>
+</section>
+<datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
+{{range .Scales}}
+<section class="card" id="scale-{{.DeviceID}}">
+  <h2>{{.Label}}</h2>
+  <p class="help">Last seen: {{if .LastSeen}}{{.LastSeen}}{{else}}never{{end}}.{{if .Battery}} Battery {{.Battery}} %.{{end}} {{.PlacesTaken}} of 8 places taken.{{if .CaptureState}} Capture: {{.CaptureState}}.{{end}}</p>
+  {{if .CaptureError}}<p class="notice" role="alert">The last capture failed: {{.CaptureError}}</p>{{end}}
+  <p><a href="/u/{{$uid}}/scales/{{.DeviceID}}">Slots and readings</a></p>
+  <form method="post" action="{{$base}}/devices/{{.DeviceID}}" class="stack">
+    <div class="form-row">
+      <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
+      <label>Time zone <input type="text" name="time_zone" value="{{.TimeZone}}" maxlength="64" list="timezones" placeholder="Europe/Amsterdam"></label>
+      <label class="check"><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> The scale may sync</label>
+    </div>
+    <div class="form-actions">
+      {{if .CanCapture}}<button type="submit" class="secondary start" form="capture-{{.DeviceID}}">Recapture settings</button>{{end}}
+      <button type="submit">Save</button>
+    </div>
+  </form>
+  {{if .CanCapture}}<form method="post" action="{{$base}}/devices/{{.DeviceID}}/capture" id="capture-{{.DeviceID}}"></form>{{end}}
+  <details>
+    <summary>Remove this scale</summary>
+    <form method="post" action="{{$base}}/devices/{{.DeviceID}}/delete" class="stack">
+      <p class="help">The scale stops syncing, and its slots and unclaimed weigh-ins go. The readings it uploaded stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+
+<section class="card" id="settings">
+  <h2>Household</h2>
+  <form method="post" action="{{$base}}" class="stack">
+    <label>Name <input type="text" name="name" value="{{.Name}}" maxlength="64" required></label>
+    <div class="form-actions"><button type="submit">Rename</button></div>
+  </form>
+</section>
+{{end}}
+
+<section class="card" id="leave">
+  <h2>{{if $owner}}Leave or delete{{else}}Leave{{end}}</h2>
+  <p class="help">Leaving takes you off all the household's scales. Your readings stay yours. The last owner cannot leave while other members remain.</p>
+  <form method="post" action="{{$base}}/leave" class="form-actions"><button type="submit" class="danger">Leave household</button></form>
+  {{if $owner}}<details>
+    <summary>Delete this household</summary>
+    <form method="post" action="{{$base}}/delete" class="stack">
+      <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
+      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+      <div class="form-actions"><button class="danger" type="submit">Delete {{.Name}}</button></div>
+    </form>
+  </details>{{end}}
+</section>
+{{end}}
+{{end}}

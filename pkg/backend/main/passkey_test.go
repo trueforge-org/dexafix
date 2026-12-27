@@ -287,7 +287,7 @@ func pkRegister(t *testing.T, site pkSite, uid int64, sess *http.Cookie, name, c
 	payload := pkJSON(t, map[string]any{"id": k.cred(), "rawId": k.cred(), "type": "public-key",
 		"response": map[string]any{"attestationObject": pkB64(att), "clientDataJSON": pkB64(cdj)}})
 	resp, body = site.postJSON(t, fmt.Sprintf("/u/%d/passkeys/finish", uid), payload, sess, ceremony)
-	if resp.StatusCode != 200 || !strings.Contains(body, `"redirect"`) {
+	if resp.StatusCode != 200 || !strings.Contains(body, fmt.Sprintf(`"redirect":"/u/%d/settings/security?msg=Passkey+added`, uid)) {
 		t.Fatalf("finish registration: %d %s", resp.StatusCode, body)
 	}
 }
@@ -436,7 +436,7 @@ func TestPasskeyRegisterAndSignIn(t *testing.T) {
 		t.Fatalf("sign count %d after the second sign-in, want 2", keys[0].SignCount)
 	}
 
-	resp, body = site.get(t, fmt.Sprintf("/u/%d/settings", uid), sess)
+	resp, body = site.get(t, fmt.Sprintf("/u/%d/settings/security", uid), sess)
 	if resp.StatusCode != 200 || !strings.Contains(body, `id="passkeys"`) || !strings.Contains(body, "Laptop") {
 		t.Fatalf("settings do not list the passkey: %d", resp.StatusCode)
 	}
@@ -709,7 +709,7 @@ func TestPasskeyManage(t *testing.T) {
 	})
 
 	t.Run("the admin page shows passkey sign-in", func(t *testing.T) {
-		resp, body := site.get(t, "/admin", aliceSess)
+		resp, body := site.get(t, "/admin/users", aliceSess)
 		if resp.StatusCode != 200 {
 			t.Fatalf("admin page: %d", resp.StatusCode)
 		}
@@ -813,7 +813,7 @@ func TestPasskeyUI(t *testing.T) {
 	ts, _, _ := newAuthServer(t)
 	site := pkSiteOf(t, ts)
 	uid, sess := pkSignUp(t, ts, "alice")
-	settings := fmt.Sprintf("/u/%d/settings", uid)
+	settings := fmt.Sprintf("/u/%d/settings/security", uid)
 
 	resp, body := site.get(t, "/")
 	if resp.StatusCode != 200 || !strings.Contains(body, `id="passkey-login"`) || !strings.Contains(body, "passkey.js") {

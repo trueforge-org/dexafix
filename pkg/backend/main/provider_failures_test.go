@@ -304,7 +304,7 @@ func TestAProviderThatDoesNotCompleteTheSignInIsReportedToTheVisitor(t *testing.
 	t.Run("a visitor who was linking is sent back to the settings with the message", func(t *testing.T) {
 		state, cookie, _ := g.beginProvider("idp", map[string]any{"Link": true, "Current": testPassword}, session)
 		out := g.callback("idp", state, cookie, map[string]string{"error": "access_denied"})
-		if !strings.HasPrefix(out.Redirect, fmt.Sprintf("/u/%d/settings", uid)) || !strings.Contains(out.Redirect, "did+not+complete") {
+		if !strings.HasPrefix(out.Redirect, fmt.Sprintf("/u/%d/settings/security?", uid)) || !strings.Contains(out.Redirect, "did+not+complete") {
 			t.Fatalf("%+v", out)
 		}
 	})

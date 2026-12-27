@@ -127,6 +127,9 @@ func (s *Backend) afterJob(ctx context.Context, j models.Job) {
 	if models.JobActive(j.State) {
 		return
 	}
+	if spec := s.kinds[j.Kind]; spec != nil && spec.Ended != nil {
+		spec.Ended(ctx, s, j)
+	}
 	ks := s.cfg().workers.Kinds[j.Kind]
 	if j.Origin == models.JobOriginSchedule && (j.State == models.JobSucceeded || j.State == models.JobFailed) {
 		s.recordScheduledResult(ctx, j, ks)

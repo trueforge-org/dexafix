@@ -699,6 +699,9 @@ func (s *Store) SetUserJobPriority(ctx context.Context, userID int64, priority i
 	if priority < models.MinJobPriority || priority > models.MaxJobPriority {
 		return fmt.Errorf("%w: the priority is a number from %d to %d", store.ErrInvalid, models.MinJobPriority, models.MaxJobPriority)
 	}
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	res, err := s.db.NewUpdate().Model((*userRow)(nil)).Set("job_priority = ?", priority).Where("id = ?", userID).Exec(ctx)
 	if err != nil {
 		return err

@@ -290,7 +290,10 @@ func TestSelfSignedCertificateIsMadeOnlyByTheBackendThatMayGenerate(t *testing.T
 	}
 
 	// An administrator's explicit change still generates, wherever it is served.
-	body := `{"Mode":"` + apiclient.TLSSelfSigned + `","Names":"changed.example.com"}`
+	body := `{"Mode":"` + apiclient.TLSSelfSigned + `"}`
+	if err := st.PutSetting(ctx, settingTLSNames, "changed.example.com"); err != nil { // from an earlier version
+		t.Fatal(err)
+	}
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	restricted.internalAdminSaveTLS(w, r, models.User{})

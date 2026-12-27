@@ -147,7 +147,7 @@ func TestBacktestKalmanOnTheRealExport(t *testing.T) {
 	raw := daily(readings, nil, loc)["fat_ratio_pct"]
 	var tErr, kErr []float64
 	for _, d := range held {
-		r, ok1 := raw[d][group{models.MethodScale, false}]
+		r, ok1 := raw[d][group{method: models.MethodScale}]
 		x, ok2 := ta[d]
 		y, ok3 := ka[d]
 		if ok1 && ok2 && ok3 {

@@ -129,6 +129,16 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET "+p+"/users", global(s.userIDsHandler))
 	mux.HandleFunc("POST "+p+"/withings-model", global(s.withingsModelHandler))
 	mux.HandleFunc("GET "+p+"/withings-versions", global(s.withingsVersionsHandler))
+	dev := s.deviceGuard
+	mux.HandleFunc("GET "+p+"/devices/{device}/readings", dev(bodyapi.ScopeDeviceMove, false, false, s.listDeviceReadings))
+	mux.HandleFunc("POST "+p+"/devices/{device}/readings/{item}/move", dev(bodyapi.ScopeDeviceMove, true, true, s.moveDeviceReading))
+	mux.HandleFunc("POST "+p+"/devices/{device}/readings/{item}/unassign", dev(bodyapi.ScopeDeviceMove, true, false, s.unassignDeviceReading))
+	mux.HandleFunc("GET "+p+"/devices/{device}/unattributed", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.listUnattributed))
+	mux.HandleFunc("POST "+p+"/devices/{device}/unattributed", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.addUnattributed))
+	mux.HandleFunc("GET "+p+"/devices/{device}/unattributed/{item}", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.getUnattributed))
+	mux.HandleFunc("DELETE "+p+"/devices/{device}/unattributed/{item}", dev(bodyapi.ScopeDeviceUnattributed, false, false, s.deleteUnattributed))
+	mux.HandleFunc("POST "+p+"/devices/{device}/unattributed/{item}/claim", dev(bodyapi.ScopeDeviceUnattributed, false, true, s.claimUnattributed))
+	mux.HandleFunc("POST "+p+"/unattributed/purge", global(s.purgeUnattributed))
 	return mux
 }
 
@@ -187,6 +197,8 @@ func storeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		fail(w, bodyapi.CodeNotFound, "not found")
+	case errors.Is(err, store.ErrExists):
+		fail(w, bodyapi.CodeConflict, "already exists")
 	case errors.Is(err, store.ErrInvalid):
 		fail(w, bodyapi.CodeInvalid, err.Error())
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

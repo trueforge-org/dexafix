@@ -99,7 +99,7 @@ func dropOutliers(readings []models.ScaleReading) []models.ScaleReading {
 	byGroup := map[group][]*models.ScaleReading{}
 	for i := range readings {
 		r := &readings[i]
-		g := group{r.Method, r.AthleteMode}
+		g := groupOf(*r)
 		if g.method == "" {
 			g.method = models.MethodScale
 		}

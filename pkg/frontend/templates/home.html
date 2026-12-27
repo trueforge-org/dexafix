@@ -1,0 +1,53 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+{{$docs := docsURL "how-estimates-work"}}
+{{with .Home}}
+<div class="page-head">
+  <h1>{{.Greeting}}, {{.Name}} {{help "home-page"}}</h1>
+  <small>Today {{.Today}}</small>
+</div>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+
+{{if .Todo}}<section class="card" id="attention">
+  <h2>Needs attention</h2>
+  <ul class="link-list">{{range .Todo}}
+    <li><span><span aria-hidden="true">!</span> {{.Text}}</span><a class="button secondary" href="{{.Button.Href}}">{{.Button.Label}}<span class="sr-only">: {{.Text}}</span></a></li>{{end}}
+  </ul>
+</section>{{end}}
+
+{{if .Steps}}<section class="card" id="steps">
+  <h2>Three steps to your first corrected estimate</h2>
+  <ol class="home-steps">{{range .Steps}}
+    <li{{if .Done}} class="done"{{end}}><span><span aria-hidden="true">{{if .Done}}&#10003;{{else}}&#9744;{{end}}</span> {{.Label}}<span class="sr-only">{{if .Done}} (done){{else}} (to do){{end}}</span></span>
+      {{if .Links}}<span class="home-step-links">{{range .Links}}<a class="button secondary" href="{{.Href}}">{{.Label}}</a>{{end}}</span>{{end}}</li>{{end}}
+  </ol>
+  {{if .NoScan}}<p class="help">No DEXA scan yet? Your scale readings are shown{{if .Averaged}} and averaged{{end}}, but not corrected.</p>{{end}}
+  <p class="help">{{if .NoHealth}}Heart and temperature appear here after a Withings import. {{end}}<a href="{{$docs}}">How it works &rarr;</a></p>
+</section>{{end}}
+
+{{if .Down}}<p class="notice" role="status">Your body composition figures are not available right now. Try again in a moment.</p>{{end}}
+{{with .Body}}
+<section id="body" aria-labelledby="body-title">
+  <div class="card-head"><h2 id="body-title">Body composition</h2><a href="/u/{{$uid}}/estimates">Open Body &rarr;</a></div>
+  {{with $.Home.BodyAge}}<p class="help">{{.}}</p>{{end}}
+  {{template "tiles" .Tiles}}
+  {{if or .Chart .Note}}<div class="card">
+    <h3>Last 90 days</h3>
+    {{with .Chart}}{{template "linechart" .}}{{end}}
+    {{if .Warning}}<p class="chart-warning" role="note">{{.Warning}}</p>{{end}}
+    {{if .Skipped}}<p class="help">{{.Skipped}}</p>{{end}}
+    {{if .Note}}<div class="empty"><p>{{.Note}}</p></div>{{end}}
+  </div>{{end}}
+</section>
+{{end}}
+
+{{if .Cards}}<div class="add-grid home-cards">{{range .Cards}}
+  <section class="card">
+    <div class="card-head"><h2>{{.Title}}</h2><a href="{{.Href}}">Open<span class="sr-only"> {{.Title}}</span> &rarr;</a></div>
+    <ul class="home-values">{{range .Rows}}
+      <li><span>{{.Label}}</span> <strong>{{if .Href}}<a href="{{.Href}}">{{.Value}}</a>{{else}}{{.Value}}{{end}}</strong> <small>{{.Age}}</small></li>{{end}}
+    </ul>
+  </section>{{end}}
+</div>{{end}}
+{{end}}
+{{end}}

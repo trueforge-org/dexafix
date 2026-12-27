@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/url"
 	"sort"
@@ -218,8 +219,9 @@ func (w *Worker) getECG(ctx context.Context, accessToken string, start, end time
 		var sig heartSignalBody
 		form := url.Values{"action": {"get"}, "signalid": {id}}
 		if err := w.callRetry(ctx, "/v2/heart", accessToken, form, &sig); err != nil {
-			if ctx.Err() != nil {
-				return err
+			if done := ctx.Err(); done != nil {
+				// A refusal that arrived as the job ended: the end of the job is what is told.
+				return fmt.Errorf("%w: %w", done, err)
 			}
 			continue // one signal that cannot be fetched is tried again with the next import
 		}

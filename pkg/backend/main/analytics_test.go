@@ -156,7 +156,7 @@ func TestAdminSavesAnalyticsAndPublicPagesOfferTheChoice(t *testing.T) {
 	}
 
 	// Somebody who is signed in never gets it, on any page, and keeps the strict policy.
-	for _, p := range []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/settings", "/admin"} {
+	for _, p := range []string{"/docs", "/status", "/terms", "/privacy", "/u/1/estimates", "/u/1/scale", "/u/1/add", "/u/1/add/reading", "/u/1/settings", "/u/1/settings/body", "/u/1/settings/security", "/u/1/settings/data", "/admin", "/admin/users", "/admin/sign-in", "/admin/server", "/admin/integrations", "/admin/site", "/admin/audit"} {
 		resp := mustGetResp(t, root, ts.URL+p)
 		page := bodyOf(t, resp)
 		if strings.Contains(page, `id="consent"`) || strings.Contains(page, "consent.js") || strings.Contains(page, "data-consent-open") {
@@ -178,7 +178,7 @@ func TestAdminSavesAnalyticsAndPublicPagesOfferTheChoice(t *testing.T) {
 	}
 
 	// The admin form shows what is saved, and an empty form turns it all off again.
-	if _, page := body(t, root, ts.URL+"/admin"); !strings.Contains(page, `value="`+testGA+`"`) || !strings.Contains(page, `action="/admin/analytics"`) {
+	if _, page := body(t, root, ts.URL+"/admin/site"); !strings.Contains(page, `value="`+testGA+`"`) || !strings.Contains(page, `action="/admin/analytics"`) {
 		t.Error("the admin page does not show the saved identifiers")
 	}
 	if msg := flashOf(t, post(t, root, ts.URL+"/admin/analytics", analyticsForm("", "", ""))); !strings.Contains(msg, "off") {
@@ -271,7 +271,7 @@ func TestAdminSavesAdsTxtAndItIsServedAtTheRoot(t *testing.T) {
 	if page := bodyOf(t, mustGetResp(t, anon, ts.URL+"/")); strings.Contains(page, `id="consent"`) {
 		t.Error("ads.txt alone made the public pages offer a choice")
 	}
-	if page := bodyOf(t, mustGetResp(t, root, ts.URL+"/admin")); !strings.Contains(page, line) {
+	if page := bodyOf(t, mustGetResp(t, root, ts.URL+"/admin/site")); !strings.Contains(page, line) {
 		t.Error("the Admin page does not show the saved ads.txt")
 	}
 

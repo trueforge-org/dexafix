@@ -16,13 +16,16 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
+	"github.com/trueforge-org/dexafix/pkg/shared/socketproxy"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "dexa.html", "scale.html", "heart.html", "ecg.html", "general.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -41,6 +44,7 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /docs", s.docsLanding)
 	mux.HandleFunc("GET /docs/{section}/{page}", s.docsArticle)
+	mux.HandleFunc("GET /docs-files/{path...}", s.docsFile)
 	s.legalRoutes(mux)
 	s.statusRoutes(mux)
 	s.authRoutes(mux)
@@ -48,24 +52,38 @@ func (s *Frontend) Handler() http.Handler {
 	s.twoFactorRoutes(mux)
 	s.resetRoutes(mux)
 	s.passkeyRoutes(mux)
-	mux.HandleFunc("GET /u/{id}", s.user(s.home))
+	mux.HandleFunc("GET /u/{id}", s.user(s.homePage))
+	mux.HandleFunc("GET /u/{id}/attention", s.attentionBadge)
 
-	mux.HandleFunc("GET /u/{id}/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaPage(w, r, u, "", http.StatusOK) }))
+	mux.HandleFunc("GET /u/{id}/add", s.user(s.addPage))
+	mux.HandleFunc("GET /u/{id}/add/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaForm(w, r, u, "", http.StatusOK) }))
+	mux.HandleFunc("GET /u/{id}/add/reading", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.readingForm(w, u, "", http.StatusOK) }))
+
+	mux.HandleFunc("GET /u/{id}/dexa", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.dexaPage(w, r, u) }))
 	mux.HandleFunc("POST /u/{id}/dexa", s.user(s.dexaCreate))
 	mux.HandleFunc("POST /u/{id}/dexa/{item}/delete", s.user(s.dexaDelete))
 
-	mux.HandleFunc("GET /u/{id}/scale", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.scalePage(w, r, u, "", http.StatusOK) }))
+	mux.HandleFunc("GET /u/{id}/scale", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) { s.scalePage(w, r, u) }))
 	mux.HandleFunc("POST /u/{id}/scale", s.user(s.scaleCreate))
 	mux.HandleFunc("POST /u/{id}/scale/{item}/delete", s.user(s.scaleDelete))
 	s.measurementsRoutes(mux)
+	s.deviceRoutes(mux)
+	s.householdRoutes(mux)
+	s.householdProfileRoutes(mux)
+	s.householdSetupRoutes(mux)
+	s.adminHouseholdRoutes(mux)
+	s.adminFirmwareRoutes(mux)
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/uncertainty", s.user(s.uncertaintySave))
-	mux.HandleFunc("GET /u/{id}/settings", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
-		s.settingsPage(w, r, u, "", flashParam(r), http.StatusOK)
-	}))
+	for _, sec := range settingsSections {
+		mux.HandleFunc("GET /u/{id}/"+sec.Path, s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
+			s.settingsPage(w, r, u, sec.Section, "", flashParam(r), http.StatusOK)
+		}))
+	}
 	mux.HandleFunc("POST /u/{id}/settings", s.user(s.settingsSave))
+	mux.HandleFunc("POST /u/{id}/units", s.user(s.unitsSave))
 	mux.HandleFunc("POST /u/{id}/withings/auto", s.user(s.withingsAuto))
 	mux.HandleFunc("POST /u/{id}/withings/verbose", s.user(s.withingsVerbose))
 	mux.HandleFunc("GET /u/{id}/withings-details", s.user(s.withingsDetailsPage))
@@ -88,11 +106,39 @@ func (s *Frontend) Handler() http.Handler {
 	sameOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.cop.Load().Handler(guarded).ServeHTTP(w, r)
 	})
-	var h http.Handler = s.altSvc(edge.SecureHeaders(edge.Compress(edge.LimitBody(sameOrigin))))
+	var h http.Handler = s.altSvc(edge.SecureHeaders(edge.Compress(limitBody(sameOrigin))))
 	if !s.unlimited { // shed floods here, before they become calls to the backend
 		h = s.frontendLimiter()(h)
 	}
+	// The panel's socket stays open: it goes around the limits of requests, not around who may ask.
+	pages, socket, program := h, s.ownerBridgeSocket(), s.programBridgeSocket()
+	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == ownerBridgeSocketPath && r.Method == http.MethodGet {
+			socket.ServeHTTP(w, r)
+			return
+		}
+		// The DexaFix bridge's socket stays open too. Only an upgrade goes around the limits.
+		if r.URL.Path == bridgeapi.PathSocket && socketproxy.Upgrade(r) && (s.apiHandler != nil || s.apiUpstream != nil) {
+			program.ServeHTTP(w, r)
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})
 	return edge.LogRequests(s.proxyHeaders(h))
+}
+
+// limitBody is edge.LimitBody with a larger limit for the two forms of an import, which carry a file.
+// Their handlers read the body only for a signed-in user.
+func limitBody(next http.Handler) http.Handler {
+	small := edge.LimitBody(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && importPath.MatchString(r.URL.Path) {
+			r.Body = http.MaxBytesReader(w, r.Body, apiclient.MaxImportForm)
+			next.ServeHTTP(w, r)
+			return
+		}
+		small.ServeHTTP(w, r)
+	})
 }
 
 // pageData is the data passed to every template.
@@ -104,9 +150,11 @@ type pageData struct {
 	Error  string
 	Fields []field
 	Rows   []row
+	// Units are those of the weight inputs of the scale or DEXA form.
+	Units units.Weight
 	// Details are the rows of the Withings details page.
 	Details []detailRow
-	// Sections are the lists of the Heart and General pages.
+	// Sections are the lists of the Heart, Sleep and Wellbeing pages.
 	Sections []sectionView
 	// ECG is one recording (the ECG page); ECGs, ECGPager and HeartDay are the recordings list and
 	// the heart rate through a day on the Heart page, and RangeKey the range of its charts.
@@ -115,7 +163,7 @@ type pageData struct {
 	ECGPager *pager
 	HeartDay *heartDayView
 	RangeKey string
-	// Ranges are the range links above the charts of the Heart and General pages.
+	// Ranges are the range links above the charts of the Heart, Sleep and Wellbeing pages.
 	Ranges []chartOption
 	// Devices are the devices Withings lists, on the first page of the Withings details.
 	Devices []deviceView
@@ -132,6 +180,7 @@ type pageData struct {
 	AthleteDefault bool                // preset of the athlete-mode checkbox
 	Ranking        []rankRow           // settings page
 	Saved          string
+	Section        string // settings pages: which one; empty for the default page (profile)
 
 	Msg      string // flash message shown at the top of the estimates page
 	Withings *integrationView
@@ -147,19 +196,38 @@ type pageData struct {
 	Overview    *overviewView // summary above the estimates table, nil without data
 	Pager       *pager        // scale page: links to older readings
 
+	Home      *homeView      // the Home page
 	Login     *loginView     // sign-in page
 	TwoFactor *twoFactorView // second step of a sign-in
 	Reset     *resetView     // password reset pages
 
+	// LastScan, LastReading and SendingScales are for the overview of Add data: the dates of the
+	// newest entries (empty without one) and the shared scales the person is on.
+	LastScan      string
+	LastReading   string
+	SendingScales []apiclient.MyDevice
+
 	SLSend        bool                   // estimates page: show the button that sends one day to Strength Level
-	StrengthLevel *slView                // settings page: only for users an administrator has enabled it for
+	StrengthLevel *slView                // Add data: only for users an administrator has enabled it for
 	Security      *securityView          // settings page: password, tokens and linked accounts
 	Workers       *apiclient.WorkersPage // the workers page of the Admin section
+	YOWScales     *yowScalesView         // the scales page of the Admin section
+	ScaleSetup    *scaleSetupView        // the scale setup wizard of the Admin section
+	MyScales      *devicesView           // the person's own Scales page
+	OwnerScale    *ownerScaleView        // the page of one scale, for its owners
 	WithingsModel *wmView                // the Withings model page of the Admin section
 	Status        *statusView            // the status page
-	Admin         *adminView             // admin page
-	Track         *trackingView          // optional analytics and ads: set for a public page only
-	Docs          *docsView              // the documentation pages
+	Households    *householdsView        // the person's Households page
+	Household     *householdView         // the page of one household
+	// Import is the import of a YourOwnWeigh backup into a household.
+	Import *importView
+	// Profile is a guest or child profile of a household.
+	Profile       *profileView
+	AllHouseholds *adminHouseholdsView // the households page of the Admin section
+	Firmware      *firmwareView        // the firmware page of the Admin section
+	Admin         *adminView           // admin page
+	Track         *trackingView        // optional analytics and ads: set for a public page only
+	Docs          *docsView            // the documentation pages
 }
 
 func (s *Frontend) render(w http.ResponseWriter, page string, status int, data pageData) {
@@ -220,8 +288,4 @@ func userPath(id int64, tab string) string {
 		p += "/" + tab
 	}
 	return p
-}
-
-func (s *Frontend) home(w http.ResponseWriter, r *http.Request, u models.User) {
-	http.Redirect(w, r, userPath(u.ID, "estimates"), http.StatusSeeOther)
 }

@@ -111,6 +111,20 @@ func (f *faultyStore) DeleteScaleReadings(ctx context.Context, userID int64, ids
 	return f.BodyStore.DeleteScaleReadings(ctx, userID, ids)
 }
 
+func (f *faultyStore) UpsertScaleReadingsOnDevice(ctx context.Context, userID int64, deviceRef string, rs []models.ScaleReading) (int, error) {
+	if err := f.err("UpsertScaleReadings"); err != nil {
+		return 0, err
+	}
+	return f.BodyStore.UpsertScaleReadingsOnDevice(ctx, userID, deviceRef, rs)
+}
+
+func (f *faultyStore) UpsertMeasurementsOnDevice(ctx context.Context, userID int64, deviceRef string, ms []models.Measurement) (int, error) {
+	if err := f.err("UpsertMeasurements"); err != nil {
+		return 0, err
+	}
+	return f.BodyStore.UpsertMeasurementsOnDevice(ctx, userID, deviceRef, ms)
+}
+
 func (f *faultyStore) UpsertMeasurements(ctx context.Context, userID int64, ms []models.Measurement) (int, error) {
 	if err := f.err("UpsertMeasurements"); err != nil {
 		return 0, err
@@ -229,7 +243,7 @@ func (r *rig) send(t *testing.T, method, path string, scope bodyapi.Scope, withP
 	t.Helper()
 	tok := r.token(r.users[0].ID, scope)
 	if !withParams {
-		tok = must.Value(r.signer.Sign(r.users[0].ID, scope, nil, time.Now()))
+		tok = must.Value(r.signer.Sign(r.users[0].ID, scope, "", nil, time.Now()))
 	}
 	req, err := http.NewRequest(method, r.ts.URL+bodyapi.Prefix+"/users/"+itoa(r.users[0].ID)+path, strings.NewReader(body))
 	if err != nil {

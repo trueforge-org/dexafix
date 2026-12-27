@@ -72,7 +72,7 @@ type AdminUser struct {
 	SignIn    string
 	// StrengthLevel is whether the user may sync to Strength Level automatically.
 	StrengthLevel bool
-	// StrengthLevelBulk is whether the user may also run the multi-day sync from Settings.
+	// StrengthLevelBulk is whether the user may also run the multi-day sync on Add data.
 	StrengthLevelBulk bool
 	// WithingsAuto is whether the user may switch on the daily Withings sync.
 	WithingsAuto bool
@@ -112,6 +112,7 @@ type ServerSettingsView struct {
 	AllowPrivateMail      bool // the mail server may be on a private network address
 	AuditDays             string
 	KeyReminderDays       string
+	UnattributedDays      string
 }
 
 // SMTPView is what the Admin page shows and saves for e-mail.
@@ -124,8 +125,7 @@ type SMTPView struct {
 // TLSView is the secure connections section, without what only the frontend knows (whether its
 // listener could bind).
 type TLSView struct {
-	Mode        string // off, upload or selfsigned
-	Names       string // names for a self-signed certificate, as typed
+	Mode        string // off, upload or selfsigned (the default certificate)
 	Active      bool   // a certificate is in force
 	Subject     string
 	CertNames   string
@@ -134,6 +134,7 @@ type TLSView struct {
 	HTTP3       bool
 	HTTP3Active bool
 	Port        string
+	CACert      string // the CA that issues the default certificate (PEM), if any, for people to trust; never its key
 }
 
 // AdminPage is the data of the Admin page.
@@ -156,6 +157,47 @@ type AdminPage struct {
 	SMTP            SMTPView
 	ResetByEmail    bool // users can ask for a reset e-mail
 	TLS             TLSView
+	YOW             YOWView
+	// HouseholdCreation says who may create a household: admins or users.
+	HouseholdCreation string
+}
+
+// YOWView is the YOW scales card of the Admin page. Available is false when this server was built
+// without the YOW tables (nothing to show).
+type YOWView struct {
+	Available    bool
+	Enabled      bool
+	Host         string
+	BindAddress  bool
+	PublicOrigin string
+	CertSaved    bool   // an ECDSA P-256 certificate and its key are stored
+	CertInfo     string // subject and expiry of the stored certificate, for people
+	// DefaultInfo describes the default certificate, which secrets init issues; empty when there is
+	// none. DefaultCert says that it is the one in use.
+	DefaultInfo string
+	DefaultCert bool
+	// FirmwareStore says whether firmware goes through the server, and FirmwareDays how long an
+	// image is kept (0: without end).
+	FirmwareStore bool
+	FirmwareDays  int
+}
+
+// YOWForm is the YOW scales form as typed. A certificate is replaced only when CertPEM is not empty
+// (and KeyPEM must come with it); ClearCert removes both.
+type YOWForm struct {
+	Enabled      bool
+	Host         string
+	BindAddress  bool
+	PublicOrigin string
+	CertPEM      string
+	KeyPEM       string
+	ClearCert    bool
+	DefaultCert  bool // use the default certificate; ignored where there is none
+}
+
+// AdminSaveYOW stores the YOW scales settings.
+func (c *Client) AdminSaveYOW(ctx context.Context, f YOWForm) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/yow/settings", f)
 }
 
 // AdminPage fetches the page; edit is the slug of the provider to edit, or empty.
@@ -262,9 +304,9 @@ func (c *Client) AdminSaveWithings(ctx context.Context, f WithingsForm) (AdminRe
 
 // ServerForm is the text of the server settings form, as typed.
 type ServerForm struct {
-	BaseURL, TrustedProxies, AuditDays, KeyReminderDays string
-	ProxyProtocol                                       bool
-	AllowPrivateProviders, AllowPrivateMail             bool
+	BaseURL, TrustedProxies, AuditDays, KeyReminderDays, UnattributedDays string
+	ProxyProtocol                                                         bool
+	AllowPrivateProviders, AllowPrivateMail                               bool
 }
 
 func (c *Client) AdminSaveServer(ctx context.Context, f ServerForm) (AdminResult, error) {
@@ -298,8 +340,8 @@ func (c *Client) AdminTestSMTP(ctx context.Context) (AdminResult, error) {
 
 // TLSForm is the text of the TLS form, as typed.
 type TLSForm struct {
-	Mode, Port, Cert, Key, Names string
-	HTTP3                        bool
+	Mode, Port, Cert, Key string
+	HTTP3                 bool
 }
 
 func (c *Client) AdminSaveTLS(ctx context.Context, f TLSForm) (AdminResult, error) {

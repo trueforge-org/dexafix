@@ -32,7 +32,7 @@ func newRecoveryDB(t *testing.T) recoveryDB {
 	k, _ := sqlstore.ParseKey(key)
 	c, _ := sqlstore.NewCipher(k)
 	dsn := "file:" + filepath.Join(dir, "d.db")
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, dsn, sqlstore.WithCipher(c))
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, dsn, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func emailSealedWithAnotherKey(t *testing.T) string {
 		t.Fatal(err)
 	}
 	dsn := newDSN(t)
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, dsn, sqlstore.WithCipher(c))
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, dsn, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

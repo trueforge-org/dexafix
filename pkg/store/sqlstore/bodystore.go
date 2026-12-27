@@ -156,6 +156,7 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 		meas  []measurementRow
 		devs  []deviceRow
 		ser   []seriesRow
+		unat  []unattributedRow
 	)
 	if err = db.NewSelect().Model(&scale).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
 		return
@@ -186,6 +187,12 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 	}
 	if len(ser) > 0 {
 		return ser[0].Data, seriesContext(ser[0].UserID, ser[0].RowUID), true, nil
+	}
+	if err = db.NewSelect().Model(&unat).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
+		return
+	}
+	if len(unat) > 0 {
+		return unat[0].Data, unattributedContext(unat[0].ScaleRef, unat[0].RowUID), true, nil
 	}
 	return "", "", false, nil
 }
@@ -322,6 +329,19 @@ func (b *BodyStore) encryptExisting(ctx context.Context) error {
 				return err
 			}
 		}
+		var unat []unattributedRow
+		if err := tx.NewSelect().Model(&unat).Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range unat {
+			if !needs(r.Data) {
+				continue
+			}
+			enc := b.cipher.seal(r.Data, unattributedContext(r.ScaleRef, r.RowUID))
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*unattributedRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Where("data = ?", r.Data), fmt.Sprintf("unattributed reading %d", r.ID)); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -343,7 +363,7 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 	err := b.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		stats = BodyRekeyStats{}
 		if !dryRun { // writers wait on PostgreSQL; every update below also checks what it read
-			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices", "series"); err != nil {
+			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices", "series", "unattributed_readings"); err != nil {
 				return err
 			}
 		}
@@ -462,6 +482,26 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 				continue
 			}
 			if _, err := tx.NewUpdate().Model((*seriesRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var unat []unattributedRow
+		if err := tx.NewSelect().Model(&unat).OrderExpr("id").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range unat {
+			enc, err := reseal(fmt.Sprintf("unattributed reading %d", r.ID), r.Data, unattributedContext(r.ScaleRef, r.RowUID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Changed++
+			if dryRun {
+				continue
+			}
+			if _, err := tx.NewUpdate().Model((*unattributedRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

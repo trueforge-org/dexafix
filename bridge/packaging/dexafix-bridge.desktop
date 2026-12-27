@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DexaFix Bridge
+Comment=Sets up a scale over Bluetooth for a DexaFix server
+Exec=dexafix-bridge
+Terminal=false
+Categories=Utility;

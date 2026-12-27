@@ -1,0 +1,104 @@
+package patch
+
+import (
+	"encoding/hex"
+	"errors"
+	"slices"
+
+	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
+)
+
+// ApplyCustom builds the image of a sealed own recipe from the stock image: the stock image itself
+// or YOW's release, then the recipe's writes into the application, then the checksums. It gives the
+// recipe's output only.
+func (c Checker) ApplyCustom(stock []byte, own recipe.Custom) ([]byte, error) {
+	out, _, err := c.buildCustom(stock, own, false)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) != own.OutputSize || digest(out) != own.OutputSHA256 {
+		return nil, errors.New("Generated image differs from the recipe")
+	}
+	return out, nil
+}
+
+// Seal returns the recipe with its missing before-hashes, its output size and its output hash filled
+// in. A before-hash that is there must still hold.
+func (c Checker) Seal(stock []byte, own recipe.Custom) (recipe.Custom, error) {
+	out, writes, err := c.buildCustom(stock, own, true)
+	if err != nil {
+		return recipe.Custom{}, err
+	}
+	own.Writes, own.OutputSize, own.OutputSHA256 = writes, len(out), digest(out)
+	return own, nil
+}
+
+func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte, []recipe.Write, error) {
+	p, err := profileOf(c.Recipe.Model)
+	if err != nil {
+		return nil, nil, err
+	}
+	if own.Model != p.Name && own.Model != p.YOWKey {
+		return nil, nil, errors.New("Recipe is for another model")
+	}
+	var base []byte
+	switch own.Base {
+	case recipe.BaseYOW:
+		if base, err = c.Apply(stock); err != nil {
+			return nil, nil, err
+		}
+	case recipe.BaseStock:
+		if len(stock) != c.Recipe.SourceSize || digest(stock) != c.Recipe.SourceSHA256 {
+			return nil, nil, errors.New("Stock image hash/length mismatch")
+		}
+		if _, err := c.Inspect(stock); err != nil {
+			return nil, nil, err
+		}
+		base = stock
+	default:
+		return nil, nil, errors.New("Unknown recipe base")
+	}
+	appStart, appSize, err := application(base, p.YOWKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The last word of the application and the word the running code reads are versions.
+	last := appStart + appSize - 4
+	runtime := c.Recipe.ExpansionAt - 4
+	if p.YOWKey == "WBS13" {
+		runtime = c.Recipe.RuntimeVersionOffset
+	}
+	out := slices.Clone(base)
+	writes := slices.Clone(own.Writes)
+	end := appStart
+	for i, w := range writes {
+		value, err := hex.DecodeString(w.Hex)
+		if err != nil || len(value) != w.Length || w.Length <= 0 {
+			return nil, nil, errors.New("Invalid replacement bytes")
+		}
+		if w.Offset < end || w.Offset > last || w.Length > last-w.Offset {
+			return nil, nil, errors.New("Write outside the application, over its version word or out of order")
+		}
+		end = w.Offset + w.Length
+		if w.Offset < runtime+4 && end > runtime {
+			return nil, nil, errors.New("Write over the running version word")
+		}
+		before := digest(out[w.Offset:end])
+		if seal && w.BeforeSHA256 == "" {
+			writes[i].BeforeSHA256 = before
+		} else if w.BeforeSHA256 != before {
+			return nil, nil, errors.New("Invalid replacement preimage")
+		}
+		copy(out[w.Offset:end], value)
+	}
+	// The writes stay inside the application, so the layout is still the base's.
+	checksums(out, p.YOWKey, appStart, appSize)
+	report, err := c.Inspect(out)
+	if err != nil {
+		return nil, nil, err
+	}
+	if report.Class != Custom {
+		return nil, nil, errors.New("Recipe gives a known image, not one of its own")
+	}
+	return out, writes, nil
+}

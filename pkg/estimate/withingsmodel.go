@@ -30,6 +30,8 @@ import (
 	"math"
 	"sort"
 	"strconv"
+
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"time"
 )
 
@@ -138,7 +140,9 @@ type WithingsFit struct {
 type WithingsVariant struct {
 	Device string `json:"device,omitempty"`
 	Algo   string `json:"algo,omitempty"`
-	N      int    `json:"n"`
+	// Mode is the fat method when it is not the standard one: "athlete" or "standard_plus_5".
+	Mode string `json:"mode,omitempty"`
+	N    int    `json:"n"`
 }
 
 // WithingsMonth is one calendar month of readings.
@@ -173,10 +177,20 @@ type WithingsEra struct {
 	Fit      *WithingsFit `json:"fit,omitempty"`
 }
 
+// WithingsModeFit is the fit of the readings of one fat method other than the one of Overall.
+type WithingsModeFit struct {
+	Mode     string       `json:"mode,omitempty"` // as WithingsVariant.Mode
+	Readings int          `json:"readings"`
+	Fit      *WithingsFit `json:"fit,omitempty"`
+}
+
 // WithingsModel is the result of FitWithingsModel.
 type WithingsModel struct {
-	Readings   int                `json:"readings"`
+	Readings int `json:"readings"`
+	// Overall, and the fit of each month and era, use the readings of one fat method only, the one
+	// with most readings there: the methods have formulas of their own. Modes are the other methods'.
 	Overall    *WithingsFit       `json:"overall,omitempty"`
+	Modes      []WithingsModeFit  `json:"modes,omitempty"`
 	Months     []WithingsMonth    `json:"months"`
 	Boundaries []WithingsBoundary `json:"boundaries"`
 	Eras       []WithingsEra      `json:"eras"`
@@ -576,8 +590,11 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 	if len(points) == 0 {
 		return out
 	}
-	overall := fitFFM(points)
-	out.Overall = overall
+	byMode := splitByMode(points)
+	out.Overall = fitFFM(byMode[0])
+	for _, pts := range byMode[1:] {
+		out.Modes = append(out.Modes, WithingsModeFit{Mode: pts[0].Mode(), Readings: len(pts), Fit: fitFFM(pts)})
+	}
 	combinations, chainFits := buildChain(points)
 	out.Combinations = combinations
 
@@ -589,7 +606,7 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 		months[i] = byMonth[k]
 		stats[i] = ratioStats(months[i])
 		residuals[i] = residualStats(months[i], chainFits)
-		fits[i] = fitFFM(months[i])
+		fits[i] = fitFFM(splitByMode(months[i])[0])
 	}
 
 	for i, k := range keys {
@@ -766,7 +783,7 @@ func FitWithingsModel(points []WithingsPoint) WithingsModel {
 		for i := s; i < end; i++ {
 			pts = append(pts, months[i]...)
 		}
-		out.Eras = append(out.Eras, WithingsEra{Start: keys[s], End: keys[end-1], Readings: len(pts), Evidence: evidence[s], Fit: fitFFM(pts)})
+		out.Eras = append(out.Eras, WithingsEra{Start: keys[s], End: keys[end-1], Readings: len(pts), Evidence: evidence[s], Fit: fitFFM(splitByMode(pts)[0])})
 	}
 	return out
 }
@@ -839,26 +856,26 @@ func variantsOf(pts []WithingsPoint) ([]WithingsVariant, map[string]int) {
 			}
 			fm[strconv.Itoa(*p.FM)]++
 		}
-		if p.Device == "" && p.Algo == "" {
+		if p.Device == "" && p.Algo == "" && p.Mode() == "" {
 			continue
 		}
 		found := false
 		for i := range out {
-			if out[i].Device == p.Device && out[i].Algo == p.Algo {
+			if out[i].Device == p.Device && out[i].Algo == p.Algo && out[i].Mode == p.Mode() {
 				out[i].N++
 				found = true
 				break
 			}
 		}
 		if !found {
-			out = append(out, WithingsVariant{Device: p.Device, Algo: p.Algo, N: 1})
+			out = append(out, WithingsVariant{Device: p.Device, Algo: p.Algo, Mode: p.Mode(), N: 1})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].N != out[j].N {
 			return out[i].N > out[j].N
 		}
-		return out[i].Device+"|"+out[i].Algo < out[j].Device+"|"+out[j].Algo
+		return out[i].Device+"|"+out[i].Algo+"|"+out[i].Mode < out[j].Device+"|"+out[j].Algo+"|"+out[j].Mode
 	})
 	return out, fm
 }
@@ -880,7 +897,7 @@ func knownCuts(months [][]WithingsVariant) []knownCut {
 			continue
 		}
 		top := vs[0]
-		if last != nil && (top.Device != last.Device || top.Algo != last.Algo) {
+		if last != nil && (top.Device != last.Device || top.Algo != last.Algo || top.Mode != last.Mode) {
 			var ev []string
 			if top.Device != last.Device {
 				ev = append(ev, "scale "+orUnknown(last.Device)+" → "+orUnknown(top.Device))
@@ -888,11 +905,52 @@ func knownCuts(months [][]WithingsVariant) []knownCut {
 			if top.Algo != last.Algo {
 				ev = append(ev, "algorithm "+orUnknown(last.Algo)+" → "+orUnknown(top.Algo))
 			}
+			if top.Mode != last.Mode {
+				ev = append(ev, "fat method "+modeName(last.Mode)+" → "+modeName(top.Mode))
+			}
 			cuts = append(cuts, knownCut{at: i, evidence: ev})
 		}
 		last = &top
 	}
 	return cuts
+}
+
+// Mode is the fat method of a point when it is not the standard one, else "": a reading without a
+// known fm counts as standard.
+func (p *WithingsPoint) Mode() string {
+	if p.FM != nil {
+		if m := models.FatMethodOf(*p.FM); m == models.FatMethodAthlete || m == models.FatMethodStandardPlus5 {
+			return string(m)
+		}
+	}
+	return ""
+}
+
+func modeName(mode string) string {
+	if mode == "" {
+		return "standard"
+	}
+	return mode
+}
+
+// splitByMode splits points by fat method, the method with most points first (standard before
+// athlete before plus 5 when equal). There is always at least one part.
+func splitByMode(points []WithingsPoint) [][]WithingsPoint {
+	by := map[string][]WithingsPoint{}
+	for _, p := range points {
+		by[p.Mode()] = append(by[p.Mode()], p)
+	}
+	out := [][]WithingsPoint{}
+	for _, m := range []string{"", string(models.FatMethodAthlete), string(models.FatMethodStandardPlus5)} {
+		if len(by[m]) > 0 {
+			out = append(out, by[m])
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
+	if len(out) == 0 {
+		out = append(out, nil)
+	}
+	return out
 }
 
 func orUnknown(s string) string {

@@ -11,16 +11,28 @@ const (
 	maxFlashLen = 300
 )
 
+// flashRedirect goes back to the estimates page with a message.
 func flashRedirect(w http.ResponseWriter, r *http.Request, userID int64, msg string) {
+	pageRedirect(w, r, userID, "estimates", msg)
+}
+
+// addRedirect goes to the Add data page with a message.
+func addRedirect(w http.ResponseWriter, r *http.Request, userID int64, msg string) {
+	pageRedirect(w, r, userID, "add", msg)
+}
+
+func pageRedirect(w http.ResponseWriter, r *http.Request, userID int64, page, msg string) {
 	if len(msg) > maxFlashLen {
 		msg = msg[:maxFlashLen]
 	}
-	http.Redirect(w, r, userPath(userID, "estimates")+"?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
+	http.Redirect(w, r, userPath(userID, page)+"?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
 }
 
 // integrationPageRoutes registers the pages of imports and the OAuth flow. Everything is per user.
 func (s *Frontend) integrationPageRoutes(mux *http.ServeMux) {
-	// POST /u/{id}/import/{provider} with an optional day form value (the estimates page buttons), or all=1 for the whole history (Settings).
+	// POST /u/{id}/import/{provider} with an optional day form value (a row of the daily table), or
+	// all=1 for the whole history (Add data). back=body, sent by the estimates page, returns there;
+	// it is a fixed word, never an address taken from the request.
 	mux.HandleFunc("POST /u/{id}/import/{provider}", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
 		var f apiclient.Flash
 		var err error
@@ -33,7 +45,11 @@ func (s *Frontend) integrationPageRoutes(mux *http.ServeMux) {
 			s.fail(w, err)
 			return
 		}
-		flashRedirect(w, r, u.ID, f.Message)
+		if r.PostFormValue("back") == "body" {
+			flashRedirect(w, r, u.ID, f.Message)
+			return
+		}
+		addRedirect(w, r, u.ID, f.Message)
 	}))
 
 	// OAuth: connect sends the user to the provider; the provider returns to the fixed callback URL.
@@ -54,7 +70,7 @@ func (s *Frontend) integrationPageRoutes(mux *http.ServeMux) {
 			s.fail(w, err)
 			return
 		}
-		flashRedirect(w, r, f.UserID, f.Message)
+		addRedirect(w, r, f.UserID, f.Message)
 	})
 
 	mux.HandleFunc("POST /u/{id}/integrations/{provider}/disconnect", s.user(func(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -63,6 +79,6 @@ func (s *Frontend) integrationPageRoutes(mux *http.ServeMux) {
 			s.fail(w, err)
 			return
 		}
-		flashRedirect(w, r, u.ID, f.Message)
+		addRedirect(w, r, u.ID, f.Message)
 	}))
 }

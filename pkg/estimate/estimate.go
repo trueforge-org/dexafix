@@ -3,7 +3,7 @@
 //
 // Per field, the estimate is built in these steps:
 //
-//  1. Per day and per group (measurement method + athlete mode) the first reading at or after
+//  1. Per day and per group (measurement method + athlete mode, and fat method 5 apart) the first reading at or after
 //     MorningHour (04:00) is used, not the average of the day: food, drink and exercise move the
 //     impedance, so the morning's readings speak about the same conditions as each other and as a
 //     scan (a scan with a time is compared with the reading nearest to it instead, within PairWindow,
@@ -46,6 +46,15 @@
 //     body fat %, lean mass, FMI, LMI, FFMI and Physique Score have one too; BMI never does.
 //
 // For every field a DEXA value on its own day wins over the calibrated series.
+//
+// Two options, both off by default, take a step out:
+//
+//   - Options.NoWeightSmoothing: no 7-day average in step 5 for any field; a day with a reading keeps
+//     it, and the rest is as in step 6. The Kalman smoother is not a 7-day average and is not affected.
+//   - Options.NoDexaCalibration: nothing is corrected from DEXA scans. No Kalman smoother and no
+//     Forbes prior (step 3), so the fat-free mass is the series of steps 5 and 6 like the other
+//     fields; no factors (step 4); bone is the scale's (step 8). A day with a scan still shows the
+//     scan's own values, and the A/G ratio, which only a scan has, is still held.
 package estimate
 
 import (
@@ -139,6 +148,12 @@ type Options struct {
 	// KeepOutliers keeps readings that are far from the other readings of their group (see
 	// dropOutliers). By default they are left out. It exists for the backtest.
 	KeepOutliers bool
+	// NoWeightSmoothing leaves out the 7-day average: a day with a reading shows that reading (see
+	// buildSeries). The zero value averages.
+	NoWeightSmoothing bool
+	// NoDexaCalibration corrects no value from DEXA scans: no Kalman smoother, no calibration
+	// factors and the scale's bone mass. The zero value calibrates.
+	NoDexaCalibration bool
 	// noCovariates leaves out the correction of readings to the conditions of a morning reading,
 	// a small per-group regression on the hour, the weekday and the water (see adjustForCovariates).
 	// The correction is always on; the field exists for the backtests and the tests of the plain
@@ -162,6 +177,7 @@ type Value struct {
 	// Method and AthleteMode name the reading group the value is based on (empty for DEXA).
 	Method      string `json:"method,omitempty"`
 	AthleteMode bool   `json:"athlete_mode,omitempty"`
+	FatPlus5    bool   `json:"fat_plus5,omitempty"`
 	// Corrected is set only on a fat-free mass the smoother estimated from scans. Values calculated
 	// from it are not marked.
 	Corrected bool `json:"corrected,omitempty"`
@@ -187,6 +203,7 @@ type Calibration struct {
 	Date        time.Time          `json:"date"`
 	Method      string             `json:"method"`
 	AthleteMode bool               `json:"athlete_mode"`
+	FatPlus5    bool               `json:"fat_plus5,omitempty"`
 	Factors     map[string]float64 `json:"factors"`
 	// Offsets is deprecated: calibrations used to be an offset on body fat %. It is always empty
 	// and only kept so that clients reading it keep working.
@@ -292,10 +309,24 @@ func dexaGet(d *models.DexaScan, key string) *float64 {
 	return nil
 }
 
-// group is a measurement method combined with athlete mode.
+// group is a measurement method combined with athlete mode and, for a scale that adds 5 points to
+// the body fat (fat method 5), that method.
 type group struct {
 	method  string
 	athlete bool
+	plus5   bool
+}
+
+func groupOf(r models.ScaleReading) group {
+	return group{r.Method, r.AthleteMode, r.StandardPlus5()}
+}
+
+// before orders the groups of one method: normal before athlete, and standard before plus 5.
+func (g group) before(o group) bool {
+	if g.athlete != o.athlete {
+		return o.athlete
+	}
+	return !g.plus5 && o.plus5
 }
 
 // ranker orders groups by accuracy.
@@ -332,7 +363,7 @@ func (r ranker) better(a, b group) bool {
 	if a.athlete != b.athlete {
 		return a.athlete == r.athleteDefault
 	}
-	return false
+	return !a.plus5 && b.plus5
 }
 
 // MorningHour is the hour (local time) from which a reading counts as the morning's. Food, drink
@@ -408,7 +439,7 @@ func daily(readings []models.ScaleReading, measurements []models.Measurement, lo
 	for i := range readings {
 		r := &readings[i]
 		d := localDay(r.MeasuredAt, loc)
-		g := group{r.Method, r.AthleteMode}
+		g := groupOf(*r)
 		if g.method == "" {
 			g.method = models.MethodScale
 		}
@@ -487,8 +518,9 @@ func (s *series) at(d time.Time) (*seriesDay, bool) {
 // MaxSeriesDays is the longest series of days one field is computed over: about 50 years.
 const MaxSeriesDays = 50 * 366
 
-// buildSeries selects the best reading per day, fills missing days and smooths the result.
-func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Time) *series {
+// buildSeries selects the best reading per day, fills missing days and, unless average is false,
+// smooths the result.
+func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Time, average bool) *series {
 	if len(byDay) == 0 {
 		return nil
 	}
@@ -567,7 +599,7 @@ func buildSeries(byDay map[time.Time]map[group]float64, rk ranker, today time.Ti
 				count++
 			}
 		}
-		if count >= MinWindowReadings {
+		if average && count >= MinWindowReadings {
 			s.days[i].smooth = sum / float64(count)
 		} else {
 			s.days[i].smooth = s.days[i].raw
@@ -651,7 +683,7 @@ func nearestReading(readings []models.ScaleReading, g group, at time.Time, dayWe
 	found := false
 	for i := range readings {
 		r := &readings[i]
-		rg := group{r.Method, r.AthleteMode}
+		rg := groupOf(*r)
 		if rg.method == "" {
 			rg.method = models.MethodScale
 		}
@@ -912,7 +944,7 @@ func calculatedValue(source Value, value float64) Value {
 	// The number is calculated from source, so its origin, group and raw reading are source's too:
 	// an own reading of the same field (a scale's fat mass) would otherwise be shown next to a
 	// value it did not produce.
-	v := Value{Origin: source.Origin, Method: source.Method, AthleteMode: source.AthleteMode}
+	v := Value{Origin: source.Origin, Method: source.Method, AthleteMode: source.AthleteMode, FatPlus5: source.FatPlus5}
 	if v.Origin == OriginDexa {
 		v.Origin = OriginMeasured // calculated, not a value of the scan itself
 	}
@@ -976,7 +1008,12 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 	}
 	sort.Slice(dexaDays, func(i, j int) bool { return dexaDays[i].Before(dexaDays[j]) })
 	dayWeight := dayWeights(readings, o.Location)
-	for _, d := range dexaDays {
+	// Without calibration there are no factors and no smoother.
+	calibrated := dexaDays
+	if o.NoDexaCalibration {
+		calibrated = nil
+	}
+	for _, d := range calibrated {
 		target, ok := dexaFFM(dexaDay[d])
 		if !ok {
 			continue
@@ -1018,11 +1055,14 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			in.weights[d] = *w
 		}
 	}
-	sm := smoothShare(in)
+	var sm *shareSmoother // nil means not smoothed; its methods take that
+	if !o.NoDexaCalibration {
+		sm = smoothShare(in)
+	}
 	var cals []Calibration
 	for id, factor := range calFactors {
 		cals = append(cals, Calibration{
-			Date: id.date, Method: id.grp.method, AthleteMode: id.grp.athlete,
+			Date: id.date, Method: id.grp.method, AthleteMode: id.grp.athlete, FatPlus5: id.grp.plus5,
 			Factors: map[string]float64{ffmKey: factor}, Offsets: map[string]float64{},
 		})
 	}
@@ -1034,18 +1074,18 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 		if a.Method != b.Method {
 			return a.Method < b.Method
 		}
-		return !a.AthleteMode && b.AthleteMode
+		return group{a.Method, a.AthleteMode, a.FatPlus5}.before(group{b.Method, b.AthleteMode, b.FatPlus5})
 	})
 
 	all := map[string]*series{}
 	for _, f := range Fields {
-		all[f.Key] = buildSeries(byField[f.Key], rk, today)
+		all[f.Key] = buildSeries(byField[f.Key], rk, today, !o.NoWeightSmoothing)
 	}
 	sm.claim(all[ffmKey])
 
 	// Bone mass comes from the scans that have it, not from the scale (see boneAt).
 	var boneDays []time.Time
-	for _, d := range dexaDays {
+	for _, d := range calibrated {
 		if _, ok := dexaDay[d]["bone_mass_kg"]; ok {
 			boneDays = append(boneDays, d)
 		}
@@ -1083,7 +1123,7 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			if !ok {
 				continue
 			}
-			v := Value{V: sd.smooth, Origin: sd.origin, Method: sd.grp.method, AthleteMode: sd.grp.athlete}
+			v := Value{V: sd.smooth, Origin: sd.origin, Method: sd.grp.method, AthleteMode: sd.grp.athlete, FatPlus5: sd.grp.plus5}
 			if sd.origin == OriginMeasured {
 				raw := sd.raw
 				v.Raw = &raw
@@ -1094,7 +1134,8 @@ func Compute(scans []models.DexaScan, readings []models.ScaleReading, o Options)
 			}
 			est.Values[f.Key] = v
 		}
-		if len(boneDays) == 0 {
+		// A scan's own bone mass (only possible here without calibration) keeps the scan's sd.
+		if len(boneDays) == 0 && est.Values["bone_mass_kg"].Origin != OriginDexa {
 			boneFormulaSD(est.Values)
 		}
 		deriveFromFFM(est.Values)

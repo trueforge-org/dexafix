@@ -1,0 +1,535 @@
+<h1 id="languages-and-units-plan">Languages and units plan</h1>
+<p><strong>Status: phase 1 is implemented</strong> (weight, body masses, height and the decimal
+comma); see <a href="/docs/user/using-the-app#units">Units</a>. The rest is a proposal:
+Fahrenheit, mmol/L and other languages than English. &quot;How it works today&quot;
+describes the code before phase 1.</p>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Store what is stored today</strong> (kg, cm, °C, mg/dL). Convert only where a
+person reads or types a value.</li>
+<li><strong>Units come first.</strong> They help people now and need little of the language
+work.</li>
+<li><strong>One unit choice per quantity</strong>, saved on the account, not one &quot;imperial&quot;
+switch.</li>
+<li><strong>Languages use a small catalog of our own</strong> (JSON files with message ids),
+with <code>golang.org/x/text</code> for language matching and plural rules.</li>
+<li><strong>The API and the exports do not change.</strong> Their field names carry the unit.</li>
+</ul>
+<h2 id="how-it-works-today">How it works today</h2>
+<p>This was read from the code, not tried in a browser.</p>
+<ul>
+<li>There is no language or unit setting. <code>base.html</code> says <code>lang=&quot;en&quot;</code> and nothing
+reads <code>Accept-Language</code>.</li>
+<li>Units are part of the field name (<code>weight_kg</code>, <code>height_cm</code>, <code>temperature_c</code>,
+<code>blood_glucose_mg_dl</code>) and of the label tables in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/forms.go"><code>forms.go</code></a>,
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/estimate/estimate.go"><code>estimate.go</code></a> and
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/models/measuretypes.go"><code>measuretypes.go</code></a>. Some templates also
+write <code>kg</code> or <code>cm</code> themselves.</li>
+<li>Values are formatted with <code>fmt.Sprintf</code> and <code>strconv.FormatFloat</code> in many
+places: tables, tiles, chart ticks and tooltips
+(<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/overview.go"><code>overview.go</code></a>), ECG and heart pages, the
+Scales pages and the smoother's explanation
+(<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/handlers_estimates.go"><code>handlers_estimates.go</code></a>).</li>
+<li>Dates are mostly ISO (<code>2006-01-02 15:04</code>) in the user's time zone. Device
+notices use <code>2 Jan, 15:04</code>, with English month names.</li>
+<li>Scan and reading forms use <code>type=&quot;number&quot;</code> inputs.
+<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/forms.go"><code>parseMeasures</code></a> also turns every comma into a
+dot, so a typed <code>1,234</code> in a text value means 1.234.</li>
+<li>Height is parsed by the <strong>backend</strong>
+(<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/backend/main/internal_security.go"><code>internal_security.go</code></a>), the
+scan and reading values by the frontend.</li>
+<li>A scan or reading cannot be edited, only added and deleted. Values that are
+edited and saved again include the height and a scale slot's reference weight.</li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/frontend/static/measure.js"><code>measure.js</code></a> calculates suggestions
+(fat mass from weight and fat %) from whatever numbers are in the form.</li>
+<li>The Strength Level worker sends <code>bodyweight</code> as kilograms rounded to one
+decimal (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/workers/strengthlevel/client.go"><code>client.go</code></a>).</li>
+<li>We found nothing in the scale protocol code or the
+<a href="/docs/developer/yow-design">YOW design</a> that tells a scale which unit to show. The
+<code>unit</code> in Withings data is a power of ten, not a unit of measure.</li>
+<li>YOW offers kg, lb and stone, and English and German
+(<a href="/docs/developer/yow-feature-parity">parity table</a>).</li>
+</ul>
+<h3 id="how-much-text-there-is">How much text there is</h3>
+<p>These are rough counts by script, meant to show the size only.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Amount</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Templates</td>
+<td>about 1,300 text fragments, 8,000 words</td>
+</tr>
+<tr>
+<td>of which admin pages (incl. scale setup and Withings model)</td>
+<td>about 3,500 words</td>
+</tr>
+<tr>
+<td>of which terms and privacy</td>
+<td>about 1,700 words</td>
+</tr>
+<tr>
+<td>Backend Go</td>
+<td>about 200 English sentences</td>
+</tr>
+<tr>
+<td>Frontend Go</td>
+<td>about 40 sentences, plus labels</td>
+</tr>
+<tr>
+<td><code>device-setup.js</code></td>
+<td>about 80 strings</td>
+</tr>
+<tr>
+<td>User guide, all docs</td>
+<td>about 12,000 and 117,000 words</td>
+</tr>
+</tbody>
+</table></div>
+<p>About 160 test lines, in about 30 test files, compare against English
+text. Keeping the English output byte for byte keeps them valid.</p>
+<h2 id="units">Units</h2>
+<h3 id="which-units">Which units</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Stored</th>
+<th>Choices</th>
+<th>Shown with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body weight</td>
+<td>kg</td>
+<td>kg, lb, st + lb</td>
+<td>kg 1 decimal, lb 1, st + lb 1</td>
+</tr>
+<tr>
+<td>Body masses (fat, lean, bone, muscle, water, VAT)</td>
+<td>kg</td>
+<td>follows weight; stone users get lb</td>
+<td>as today, 1 or 2</td>
+</tr>
+<tr>
+<td>Height</td>
+<td>cm</td>
+<td>cm, ft + in</td>
+<td>cm 1, inches 1</td>
+</tr>
+<tr>
+<td>Temperature</td>
+<td>°C</td>
+<td>°C, °F</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Blood glucose</td>
+<td>mg/dL</td>
+<td>mg/dL, mmol/L</td>
+<td>0 and 1</td>
+</tr>
+<tr>
+<td>Blood pressure</td>
+<td>mmHg</td>
+<td>mmHg only</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>Unchanged: percentages, BMI, FMI, LMI and FFMI (kg/m²), BMD (g/cm²), pulse,
+pulse wave velocity (m/s), VO2 max, impedance and the scores.</p>
+<p>Stone is used for body weight only. &quot;Fat mass 2 st 3 lb&quot; and a change of
+&quot;0 st 1 lb&quot; are hard to read.</p>
+<p>The defaults are what people see today: kg, cm, °C, mg/dL.</p>
+<h3 id="constants-and-rounding">Constants and rounding</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Conversion</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 lb</td>
+<td>0.45359237 kg (exact)</td>
+</tr>
+<tr>
+<td>1 st</td>
+<td>14 lb</td>
+</tr>
+<tr>
+<td>1 in</td>
+<td>2.54 cm (exact); 1 ft is 12 in</td>
+</tr>
+<tr>
+<td>°F</td>
+<td>°C × 9 / 5 + 32</td>
+</tr>
+<tr>
+<td>glucose mmol/L</td>
+<td>mg/dL / 18.016</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rules, each with a test:</p>
+<ul>
+<li><strong>Convert first, round last.</strong> Never round a stored value to fit a display.</li>
+<li><strong>Differences are not values.</strong> A change or a standard deviation of a
+temperature is multiplied by 9/5 only, without the 32. Tiles, chart bands,
+<code>±</code> and &quot;in 30 days&quot; texts all need this.</li>
+<li><strong>Round before splitting.</strong> Round the total pounds or inches, then split, so
+&quot;11 st 14.0 lb&quot; and &quot;5 ft 12 in&quot; cannot appear.</li>
+<li><strong>An untouched field keeps its stored value.</strong> 180 cm shows as 5 ft 10.9 in,
+which reads back as 180.09 cm. Send the shown text in a hidden field; if the
+input still equals it, the handler keeps the stored number.</li>
+<li>Entry keeps full precision: <code>180 lb</code> is stored as 81.6466266 kg and shows as
+180.0 again.</li>
+<li>Calculations (estimates, Kalman smoother, Withings model) stay in SI.</li>
+</ul>
+<h3 id="entry">Entry</h3>
+<ul>
+<li>Stone and feet use two inputs (<code>weight_st</code> and <code>weight_lb</code>, <code>height_ft</code> and
+<code>height_in</code>). An empty second part counts as 0.</li>
+<li>Every other field keeps its name (<code>weight_kg</code>), and the form sends a hidden
+<code>units</code> value that says what was typed. A form opened before the setting
+changed is then still read correctly.</li>
+<li>The scan form gets its own &quot;Units on this report&quot; choice, preset from the
+setting. A scan sheet does not have to use the person's daily units.</li>
+<li><code>measure.js</code> must add up the two stone inputs before it calculates, and write
+suggestions back in the same shape.</li>
+<li>Range checks stay in the backend, in SI. A message that names a limit
+(&quot;between 50 and 280 cm&quot;) needs an error code so that the frontend can say it
+in the user's unit. This is the first use of the codes described below.</li>
+</ul>
+<h3 id="where-the-code-goes">Where the code goes</h3>
+<p>A new package <code>pkg/shared/units</code>: pure functions that convert, format and parse,
+with no dependencies. The frontend uses it for pages and forms. The backend
+uses it only where it writes sentences that contain a value. The body service,
+the workers and the API do not use it.</p>
+<p>Charts convert their points before drawing, so ticks are round numbers in the
+chosen unit.</p>
+<h3 id="api-export-and-other-systems">API, export and other systems</h3>
+<ul>
+<li><code>/api/v1</code> and the exports stay in SI. A script must not get other numbers
+because someone changed a setting. The field names already say the unit.</li>
+<li>The profile export includes the preference, and the API may show it.</li>
+<li>Strength Level keeps getting kg. Before release, check what an account set to
+lb does with it. This was not verified.</li>
+<li>A YOW or Withings scale shows its own unit. Whether it follows a setting we
+could send was not found. Test on hardware before promising anything.</li>
+</ul>
+<h2 id="languages">Languages</h2>
+<h3 id="options">Options</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>For</th>
+<th>Against</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>golang.org/x/text/message</code></td>
+<td>from the Go team, plural rules, number formats</td>
+<td>English format strings are the keys; its extraction pipeline is marked as under development</td>
+</tr>
+<tr>
+<td><a href="https://github.com/nicksnyder/go-i18n">go-i18n</a> v2</td>
+<td>maintained, CLDR plurals, JSON/TOML/YAML</td>
+<td>a new dependency with format parsers we would not need</td>
+</tr>
+<tr>
+<td><a href="https://github.com/leonelquinteros/gotext">gotext</a> (PO files)</td>
+<td>familiar to translators, core has no dependencies per its README</td>
+<td>a new dependency; plural rules come from each file; <code>go.mod</code> not checked</td>
+</tr>
+<tr>
+<td>Own catalog plus <code>x/text</code></td>
+<td>small, ids, tests in our hands</td>
+<td>we write and keep about a few hundred lines</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Recommended: the own catalog.</strong> <code>golang.org/x/text</code> is already in <code>go.mod</code> as
+an indirect dependency. We would use <code>x/text/language</code> to match
+<code>Accept-Language</code> and <code>x/text/feature/plural</code> for plural forms. One source says
+its CLDR tables are old (version 32; not checked in the source). Check the
+plural forms of each language we add. If the own code grows, go-i18n is the
+fallback, so the files follow its JSON shape.</p>
+<p>It lives in <code>pkg/shared/i18n</code>, with <code>en.json</code> and one file per language,
+embedded. The current boundary rules in
+<a href="https://github.com/trueforge-org/dexafix/blob/main/AGENTS.md"><code>AGENTS.md</code></a> do not forbid <code>x/text</code>; the tests still have to
+confirm it.</p>
+<pre><code class="language-json">{
+  &quot;scan.saved&quot;: { &quot;other&quot;: &quot;Scan saved.&quot; },
+  &quot;import.readings&quot;: {
+    &quot;one&quot;: &quot;Imported {count} reading.&quot;,
+    &quot;other&quot;: &quot;Imported {count} readings.&quot;
+  }
+}
+</code></pre>
+<h3 id="message-ids-not-english-keys">Message ids, not English keys</h3>
+<p>Use ids (<code>settings.height.label</code>). Correcting an English typo then does not
+drop every translation, and two meanings of one word (&quot;Scale&quot;) stay apart.
+Placeholders are named (<code>{count}</code>), so a translator may reorder them. Never
+build a sentence from parts; write one message per sentence.</p>
+<h3 id="who-translates-what">Who translates what</h3>
+<p>The frontend translates, because it knows the request. The backend sends
+<strong>codes and values</strong>, not translated text.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Text</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Templates and frontend Go</td>
+<td><code>t &quot;id&quot;</code></td>
+</tr>
+<tr>
+<td>Labels (fields, measure types, methods, phases)</td>
+<td>look up by the key they already have; keep the English label for the API</td>
+</tr>
+<tr>
+<td>Backend errors</td>
+<td><code>apiclient.Error</code> gains <code>message_id</code> and <code>args</code>; <code>Message</code> stays English and is the fallback</td>
+</tr>
+<tr>
+<td>Flash messages (<code>?msg=</code>)</td>
+<td>carry id and arguments; the signature covers both</td>
+</tr>
+<tr>
+<td>Sign-in outcomes, integration states, job results</td>
+<td>same id and arguments</td>
+</tr>
+<tr>
+<td>Stored texts (device notices, sync summaries)</td>
+<td>new rows store id and arguments; old rows stay English</td>
+</tr>
+<tr>
+<td>Audit log</td>
+<td>translate the action label; details stay as stored</td>
+</tr>
+<tr>
+<td>Public API errors, logs, CLI</td>
+<td>stay English</td>
+</tr>
+<tr>
+<td>Text from Withings, a sign-in provider or the bridge</td>
+<td>shown as received</td>
+</tr>
+</tbody>
+</table></div>
+<p>Status codes and <code>apiclient</code> error codes do not change.</p>
+<p>In a split deployment, web and api can run different versions for a moment. An
+unknown id falls back to the English <code>Message</code>.</p>
+<h3 id="choosing-the-language">Choosing the language</h3>
+<ol>
+<li>The account setting, when signed in.</li>
+<li>A <code>lang</code> cookie, set by a small chooser in the footer.</li>
+<li><code>Accept-Language</code>.</li>
+<li>English.</li>
+</ol>
+<p><code>&lt;html lang&gt;</code> follows the choice. Pages are already <code>no-store</code>, so no cache can
+serve one person's language to another. The privacy page must mention the new
+cookie.</p>
+<p>The frontend parses its templates once at start. Parse one set per language,
+each with its own <code>t</code> function, so that rendering stays as cheap as today.</p>
+<p>Sentences that contain links (the terms, help texts) use placeholders such as
+<code>{link}...{/link}</code>. The helper escapes the text and inserts the tags itself.
+Translation files never contain HTML.</p>
+<h3 id="dates-and-numbers">Dates and numbers</h3>
+<ul>
+<li>Keep ISO dates and the 24-hour clock in all languages at first. It avoids
+month names and day/month confusion. Notices move from <code>2 Jan</code> to ISO.</li>
+<li>Browser date inputs already follow the browser's own locale.</li>
+<li>A decimal comma follows the language for <strong>output</strong> only. Input accepts both
+<code>,</code> and <code>.</code>, and refuses thousands separators, with a clear message, when both
+appear.</li>
+<li>Change the number inputs to <code>type=&quot;text&quot; inputmode=&quot;decimal&quot;</code>. With
+<code>type=&quot;number&quot;</code> the handling of a comma depends on the browser's locale (from
+web reports, not tested here). <code>measure.js</code> must then accept a comma too.</li>
+<li>SVG paths and CSS values are never localised.</li>
+</ul>
+<h3 id="javascript-under-the-security-policy">JavaScript under the security policy</h3>
+<p><code>script-src 'self'</code> allows no inline script. The page puts the strings for
+<code>device-setup.js</code> and <code>passkey.js</code> into <code>data-</code> attributes or a hidden
+<code>&lt;template&gt;</code>, filled by <code>t</code>. The script reads them from there. It does not need
+its own catalog files.</p>
+<h3 id="mail-documentation-and-legal-text">Mail, documentation and legal text</h3>
+<ul>
+<li>The backend writes the mails (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/backend/main/reset.go"><code>reset.go</code></a>),
+so it uses the catalog with the recipient's saved language. The mail worker
+only sends.</li>
+<li>The in-app docs stay in English. Translating 117,000 words cannot be kept
+true. A user guide in a second language can come later, as
+<code>docs/user-&lt;lang&gt;/</code>, only with someone who maintains it. <code>{{help}}</code> then falls
+back to English.</li>
+<li>Terms and privacy stay in English until a person has reviewed a translation.
+A translated page says that the English text applies.</li>
+</ul>
+<h3 id="right-to-left">Right to left</h3>
+<p>No right-to-left language at first. New CSS should use logical properties
+(<code>margin-inline-start</code>), so that adding <code>dir=&quot;rtl&quot;</code> later is not a rewrite.
+Charts would keep time running left to right.</p>
+<h3 id="translations-and-keeping-them-complete">Translations and keeping them complete</h3>
+<p>Translators edit the JSON files in pull requests. A web tool such as Weblate can
+come when there are more than one or two languages; whether it reads our files
+as they are must be tried first.</p>
+<p>Tests:</p>
+<ul>
+<li>every id used in a template or in Go exists in <code>en.json</code>, and no id is unused;</li>
+<li>every language has only known ids, the same placeholders as English and the
+plural forms its language needs;</li>
+<li>a language listed as <strong>complete</strong> has every id. Others may be partial and fall
+back to English, so a feature is not blocked by a missing translation;</li>
+<li>a <strong>pseudo language</strong> (for example <code>[Šçåñ šåvéð.]</code>) renders the main pages,
+and the test reports visible text that is still plain English;</li>
+<li>English pages read the same as before.</li>
+</ul>
+<p>The coverage rule (100 % merged) applies to the new packages as usual. Keep
+lookup and formatting free of branches that no test can reach.</p>
+<h2 id="settings-and-storage">Settings and storage</h2>
+<p>A card &quot;Units and language&quot; on the profile settings. Store the choices on the
+user in the main store (not secret, not sealed) through a new numbered
+migration for SQLite and PostgreSQL, using the next free number at that time.
+An empty column means the default. <code>db copy</code> and the profile export must carry
+them.</p>
+<h2 id="phases">Phases</h2>
+<p>Each phase ships on its own.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Phase</th>
+<th>Files mainly touched</th>
+<th>Tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Weight, masses and height: setting, display, entry, decimal comma</td>
+<td>new <code>pkg/shared/units</code>; migration, <code>pkg/models</code>, <code>pkg/store</code>; settings and backend profile code; <code>forms.go</code>, <code>overview.go</code>, the measure, estimates and device handlers; templates; <code>measure.js</code>; scale slot weights</td>
+<td>conversion and round trip; height unchanged on save; defaults give today's pages</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Temperature and glucose</td>
+<td>measurement handlers, <code>heart_charts.go</code>, detail pages</td>
+<td>differences in °F; chart axes</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Catalog and English extraction, a few pages at a time; no new language visible</td>
+<td>new <code>pkg/shared/i18n</code>; <code>server.go</code>, <code>frontend.go</code>, templates, frontend Go</td>
+<td>catalog checks; pseudo language; existing tests unchanged</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Codes from the backend: errors, flashes, notices, mail</td>
+<td><code>apiclient</code>, <code>pkg/backend/main</code>, frontend error rendering, maybe a migration for notices</td>
+<td>old <code>Message</code> still set; split test run</td>
+</tr>
+<tr>
+<td>5</td>
+<td>First second language, the chooser, decimal comma output, JavaScript strings; admin pages may stay English</td>
+<td>language file, footer, static files, privacy page</td>
+<td>completeness; language order</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Optional: user guide, legal text, more languages</td>
+<td><code>docs/</code>, <code>tools/docsgen</code></td>
+<td>docs links</td>
+</tr>
+</tbody>
+</table></div>
+<p>Update the <a href="/docs/user/using-the-app">user guide</a> with each phase and run
+<code>go generate ./pkg/frontend</code>. Phases 1, 3 and 4 need the plain, split and
+PostgreSQL test runs.</p>
+<p>The <a href="/docs/developer/ui-structure-plan">UI structure plan</a> rewrites many of the same
+templates. Do its navigation and page splits <strong>before phase 3</strong>, so strings are
+extracted once. Phases 1 and 2 do not have to wait.</p>
+<h2 id="not-covered">Not covered</h2>
+<ul>
+<li>Currencies, other calendars and translating user content.</li>
+<li>A time-format or date-format setting.</li>
+<li>Verified behaviour of browsers, scales or Strength Level.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Recommended answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Which second language?</td>
+<td>One that a maintainer reads well. German would match YOW.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Separate choices per quantity, or one &quot;imperial&quot; switch?</td>
+<td>Separate, with two preset buttons (metric, US). People mix them.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Guess units from the browser language?</td>
+<td>No. <code>en</code> says little about units. Ask on the profile, default metric.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Offer kPa for blood pressure?</td>
+<td>Not until someone asks.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Should the API offer converted values?</td>
+<td>No.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Translate the admin pages?</td>
+<td>Extract them with the rest, translate them last.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>May a release ship a partly translated language?</td>
+<td>Only if marked as beta in the chooser.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Localised dates later?</td>
+<td>Wait for requests; then a setting, not a guess.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Household members with different units on one scale page?</td>
+<td>The viewer's units.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sources">Sources</h2>
+<ul>
+<li><a href="https://pkg.go.dev/golang.org/x/text/message"><code>x/text</code> message</a>,
+<a href="https://pkg.go.dev/golang.org/x/text/feature/plural">plural</a> and
+<a href="https://github.com/golang/text/blob/master/message/pipeline/pipeline.go">pipeline source</a></li>
+<li><a href="https://github.com/nicksnyder/go-i18n/releases">go-i18n releases</a></li>
+<li><a href="https://github.com/leonelquinteros/gotext">gotext</a></li>
+</ul>

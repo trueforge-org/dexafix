@@ -125,7 +125,7 @@ func TestThePortOfHTTPSMustDifferFromThePortOfPlainHTTP(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 	fs.f.WrapListener(ln)
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	res := fs.post("/admin/tls", v("mode", "selfsigned", "port", port))
+	res := fs.post("/admin/tls", v("mode", "off", "default_cert", "1", "port", port))
 	if res.code != http.StatusSeeOther || !strings.Contains(res.header.Get("Location"), url.QueryEscape("must differ from the port of plain HTTP ("+port+")")) {
 		t.Fatalf("%d %v", res.code, res.header)
 	}
@@ -342,4 +342,20 @@ func TestTheFrontendStopsWaitingWhenItsContextEnds(t *testing.T) {
 	if err := f.RefreshConfig(ctx); err == nil {
 		t.Fatal("a cancelled refresh succeeded")
 	}
+}
+
+func TestTheDefaultCertificateIsATogglePerCard(t *testing.T) {
+	fs := newFaultStack(t)
+	page := fs.get("/admin/server").body
+	contains(t, page, `name="default_cert"`, "Use the default self-signed certificate")
+	if strings.Contains(page, `name="names"`) || strings.Contains(page, `value="selfsigned"`) || strings.Contains(page, "CA certificate (PEM)") {
+		t.Error("the page still asks how to make a self-signed certificate, or shows a CA there is not")
+	}
+	if res := fs.post("/admin/tls", v("default_cert", "1", "mode", "off", "cert", "x")); !strings.Contains(res.header.Get("Location"), url.QueryEscape("Turn off the default self-signed certificate")) {
+		t.Errorf("an own certificate beside the default one: %v", res.header)
+	}
+	if res := fs.post("/admin/tls", v("default_cert", "1", "mode", "off")); !strings.Contains(res.header.Get("Location"), url.QueryEscape("HTTPS is on")) {
+		t.Errorf("the default certificate: %v", res.header)
+	}
+	contains(t, fs.get("/admin/server").body, `name="default_cert" value="1" checked`)
 }

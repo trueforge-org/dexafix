@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -34,12 +35,19 @@ type profileExport struct {
 	Settings struct {
 		AthleteDefault bool     `json:"athlete_default"`
 		MethodRanking  []string `json:"method_ranking"`
-		HiddenColumns  []string `json:"hidden_columns"`
-		ChartFields    []string `json:"chart_fields"`
+		// WeightSmoothing and DexaCalibration say whether the estimates use the 7-day average and
+		// are corrected from DEXA scans.
+		WeightSmoothing bool     `json:"weight_smoothing"`
+		DexaCalibration bool     `json:"dexa_calibration"`
+		HiddenColumns   []string `json:"hidden_columns"`
+		ChartFields     []string `json:"chart_fields"`
 		// UncertaintyChart and UncertaintyTiles say whether the user sees the band around the graphs
 		// and the ± on the tiles of the estimates (the Kalman smoother gives the uncertainty).
 		UncertaintyChart bool `json:"uncertainty_chart"`
 		UncertaintyTiles bool `json:"uncertainty_tiles"`
+		// WeightUnit and HeightUnit are the units the pages show. The exported values are in kg and cm.
+		WeightUnit units.Weight `json:"weight_unit"`
+		HeightUnit units.Height `json:"height_unit"`
 	} `json:"settings"`
 	// Permissions are granted by an administrator.
 	Permissions struct {
@@ -98,6 +106,10 @@ type dataExport struct {
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
 	Measurements  []models.Measurement  `json:"measurements"`
 	Devices       []models.Device       `json:"devices"`
+	// HouseholdMemberships are the user's places in households, which share devices, and DeviceMoves
+	// the readings that were moved between users, where this user lost one, got one or did the move.
+	HouseholdMemberships []models.HouseholdMember `json:"household_memberships"`
+	DeviceMoves          []models.DeviceMove      `json:"device_moves"`
 }
 
 func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExport, error) {
@@ -115,9 +127,11 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 		e.Account.Sex = &u.Sex
 	}
 	e.Settings.AthleteDefault, e.Settings.MethodRanking = u.AthleteDefault, orEmpty(u.MethodRanking)
+	e.Settings.WeightSmoothing, e.Settings.DexaCalibration = !u.WeightSmoothingOff, !u.DexaCalibrationOff
 	e.Settings.HiddenColumns = orEmpty(u.HiddenColumns)
 	e.Settings.ChartFields = orEmpty(u.ChartFields)
 	e.Settings.UncertaintyChart, e.Settings.UncertaintyTiles = !u.HideSDChart, !u.HideSDTiles
+	e.Settings.WeightUnit, e.Settings.HeightUnit = units.ParseWeight(u.WeightUnit), units.ParseHeight(u.HeightUnit)
 	e.Permissions.StrengthLevelSync, e.Permissions.StrengthLevelBulkSync = u.StrengthLevelAuto, u.StrengthLevelBulk
 
 	ids, err := s.store.ListUserIdentities(ctx, u.ID)
@@ -169,6 +183,12 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 	}
 	e.DexaScans, e.ScaleReadings = orEmpty(body.DexaScans), orEmpty(body.ScaleReadings)
 	e.Measurements, e.Devices = orEmpty(body.Measurements), orEmpty(body.Devices)
+	if e.HouseholdMemberships, err = s.store.ListUserHouseholdMemberships(ctx, u.ID); err != nil {
+		return e, err
+	}
+	if e.DeviceMoves, err = s.store.ListUserDeviceMoves(ctx, u.ID); err != nil {
+		return e, err
+	}
 	return e, nil
 }
 

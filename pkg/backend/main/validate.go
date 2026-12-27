@@ -34,6 +34,17 @@ type valueRange struct {
 	lo, hi float64
 }
 
+// rangeError is a value outside its range. The limits go along, for the pages to say them in the
+// person's units.
+type rangeError struct {
+	name   string
+	lo, hi float64
+}
+
+func (e *rangeError) Error() string {
+	return fmt.Sprintf("%s must be between %g and %g", e.name, e.lo, e.hi)
+}
+
 // checkRanges rejects values outside what a body measurement can be. Absent (nil) values pass.
 func checkRanges(notes string, rs ...valueRange) error {
 	for _, r := range rs {
@@ -41,7 +52,7 @@ func checkRanges(notes string, rs ...valueRange) error {
 			continue
 		}
 		if math.IsNaN(*r.v) || math.IsInf(*r.v, 0) || *r.v < r.lo || *r.v > r.hi {
-			return fmt.Errorf("%s must be between %g and %g", r.name, r.lo, r.hi)
+			return &rangeError{r.name, r.lo, r.hi}
 		}
 	}
 	if len(notes) > 500 {

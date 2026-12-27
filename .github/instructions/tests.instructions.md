@@ -22,7 +22,7 @@ DEXAFIX_TEST_SPLIT=1 go test -race -count=1 ./pkg/backend/... ./pkg/frontend
 DEXAFIX_TEST_POSTGRES_DSN='postgres://postgres:x@HOST:5432/postgres?sslmode=disable' go test ./pkg/store/sqlstore/
 ```
 
-Research backtests in `pkg/estimate` that only log tables and take minutes (`TestBacktestCovForbesOnTheForbesWorlds`, `...OnWorldsWhereBothEffectsAreReal`) skip unless you pass `-args -backtest`; CI does not. The tests that assert something always run. CI gives each `go test` step `-timeout 60m`, because `-race` makes `pkg/backend/main` and `pkg/store/sqlstore` take most of the default ten minutes and the asserting backtests of `pkg/estimate` take more than 30 minutes on a CI runner.
+Research backtests in `pkg/estimate` that only log tables and take minutes (`TestBacktestCovForbesOnTheForbesWorlds`, `...OnWorldsWhereBothEffectsAreReal`) skip unless you pass `-args -backtest`; CI does not. The tests that assert something always run. CI gives its long `go test` steps `-timeout 60m`, because `-race` makes `pkg/backend/main` and `pkg/store/sqlstore` take more than the default ten minutes. `-race` made `pkg/estimate` take about an hour, so CI runs that package without it and only `TestConcurrentCalls` with it: add to that test what the server starts to call from `pkg/estimate`, and run the package with `-race` if it ever starts goroutines of its own.
 
 The output contains many JSON log lines: filter with `| grep -v '^{'`, or redirect to a file and grep for `^(ok|FAIL|--- FAIL|panic)`. In this repository test, lint and validation runs go to the `haiku-triage` agent (see `CLAUDE.md`).
 

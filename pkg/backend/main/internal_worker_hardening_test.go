@@ -153,6 +153,7 @@ func TestTooManyWorkersAreRefusedAtRegistration(t *testing.T) {
 // One worker secret may not ask for jobs faster than the lease budget allows.
 func TestLeasesAreRateLimitedPerSecret(t *testing.T) {
 	f := scopedFixture(t)
+	f.b.leaseBudget.Rate = 1e-9 // nothing refills during the test, however slow the machine is
 	body := `{"worker":"w","kinds":["` + demoKind + `"],"wait_seconds":0}`
 	limited := 0
 	for i := 0; i < leaseBurst+60; i++ {
@@ -161,8 +162,8 @@ func TestLeasesAreRateLimitedPerSecret(t *testing.T) {
 			limited++
 		}
 	}
-	if limited == 0 {
-		t.Fatal("a worker asked for jobs without limit")
+	if limited != 60 {
+		t.Fatalf("%d of the requests beyond the burst of %d were refused, want 60", limited, leaseBurst)
 	}
 	// Another secret has a budget of its own.
 	if code, _ := f.raw("POST", "/lease", map[string]string{workerapi.HeaderWorker: scriptWorkerSecret}, `{"worker":"w","kinds":["`+scriptKind+`"]}`); code == http.StatusTooManyRequests {

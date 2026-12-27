@@ -1,0 +1,266 @@
+<h1 id="plan-bluetooth-classic-in-the-dexafix-bridge">Plan: Bluetooth Classic in the DexaFix bridge</h1>
+<p>Status: <strong>not built</strong>. It is phase 6 of the <a href="/docs/developer/dexafix-bridge-plan">bridge plan</a>, made concrete. All of
+it goes into one pull request, one commit per phase. It covers the WS-30 (<code>WBS03</code>), the WS-50 (<code>WBS02</code>)
+and the Body (<code>WBS06</code>) on stock firmware 551, on Linux, Windows and macOS.</p>
+<p>Checked against our code and, as text only, YOW at the pinned commit
+<code>ae2e533867b6bdecddf050fd435c175dee791e78</code>. <strong>No scale or Bluetooth adapter is available</strong>, so nothing
+here has been tried on hardware.</p>
+<h2 id="how-classic-differs-from-le">How Classic differs from LE</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>Bluetooth LE (built)</th>
+<th>Classic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Link</td>
+<td>GATT characteristic, writes and notifications</td>
+<td>RFCOMM stream of the Serial Port Profile, UUID <code>0x1101</code></td>
+</tr>
+<tr>
+<td>Finding the channel</td>
+<td>known service UUIDs</td>
+<td>SDP query; no fixed channel number</td>
+</tr>
+<tr>
+<td>Discovery</td>
+<td>advertisements with the WPP service or a <code>body</code> name</td>
+<td>inquiry (BR/EDR); name <code>WS-?30</code> or <code>WS-?50</code>, or address <code>00:24:E4</code></td>
+</tr>
+<tr>
+<td>Also listed</td>
+<td>only what is advertising</td>
+<td>paired or connected devices that were not seen</td>
+</tr>
+<tr>
+<td>Framing</td>
+<td>WPP frames</td>
+<td><code>01 00</code> resets; <code>01 01</code>, a 2-byte length, then bytes; packets may split WPP frames</td>
+</tr>
+<tr>
+<td>First probe</td>
+<td>MTU exchange (<code>0x155</code>) follows</td>
+<td>reset, wait up to 1 s for its echo, 250 ms, probe with 5 s, retried once; no <code>0x155</code></td>
+</tr>
+<tr>
+<td>Packet size</td>
+<td>ATT MTU minus 3</td>
+<td>252 (WS-30, WS-50); 512 for dual-mode models, so 516 on the link</td>
+</tr>
+<tr>
+<td>Server setting</td>
+<td>pieces of 6 bytes</td>
+<td>one command each to read and write; plain HTTP only</td>
+</tr>
+<tr>
+<td>Enrolment record</td>
+<td><code>YOW-BLE-device-v1</code></td>
+<td><code>YOW-Classic-device-v1</code></td>
+</tr>
+<tr>
+<td>Firmware update</td>
+<td><code>0x401</code>, chunks, <code>0x402</code>, <code>0x403</code></td>
+<td>the same commands; WBS06 551 must offer 512 bytes and a window of 4</td>
+</tr>
+</tbody>
+</table></div>
+<p>Per model:</p>
+<ul>
+<li><strong>WS-30 and WS-50.</strong> Classic only, for everything: probe, enrolment, server, Wi-Fi, time, Complete Setup
+and update. The probed hardware version is not checked. YOW reports WS-30 updates and settings working
+from Linux. We found no such report for the WS-50 by itself.</li>
+<li><strong>WBS06 on stock 551.</strong> Classic is for the update only; configuration stays disabled. LE drops after
+about 40 seconds on the Mac YOW tested. YOW's Classic update passed once on macOS with a test harness.
+It is untested on Linux. Afterwards the user reconnects over LE.</li>
+<li><strong>WBS05 (Body+).</strong> The registry also allows its update over Classic. It works over LE, so we do not
+offer it as the way to update it, and do not block it either.</li>
+</ul>
+<h2 id="what-our-code-already-has">What our code already has</h2>
+<ul>
+<li><code>pkg/yow/bridge/scale</code>: the serial decoder and packets, reset and retry, one-command server read and
+write, capabilities, the 516-byte check before START, enrolment export and the WBS06 warnings. All are
+translated and tested against fakes. <code>Transport.Write</code> may be given a stream instead of one ATT write.</li>
+<li><code>pkg/yow/bridge/agent</code> and <code>client</code>: no change expected. A scan names a model, and the backend is
+picked from it.</li>
+<li>Server: patch recipes, enrolment checks and plain-HTTP handling for <code>WBS02</code> and <code>WBS03</code> exist.</li>
+<li>Missing: every <code>Backend</code> for Classic (<code>bridge/internal/radio</code> returns an error today), a simulated
+Classic scale, and <strong>a way in the set-up wizard to scan over Classic for a Body</strong>. The list has only
+&quot;Any Bluetooth LE scale&quot;, WS-30 and WS-50. YOW's page has a &quot;Scan Classic&quot; button that sends <code>WBS03</code>.
+We add an option &quot;Body on firmware 551 (Bluetooth Classic)&quot; with that value; it also helps with YOW's
+bridge. The probe then turns the session into <code>WBS06</code>.</li>
+</ul>
+<h2 id="shared-design">Shared design</h2>
+<p>A new pure package <code>pkg/yow/bridge/classic</code>, like <code>pkg/yow/bridge/ble</code>: the order of the steps, timeouts
+and clean-up over a small interface for each system, covered to 100 % with fakes. <code>bridge/internal/radio</code>
+holds only the system calls.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Rule (YOW's)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scan</td>
+<td>report <code>seen</code>, <code>paired_only</code> or <code>connected</code>; a remembered pairing is not presence</td>
+</tr>
+<tr>
+<td>Model hint</td>
+<td><code>WBS03</code> or <code>WBS02</code> by name, otherwise <code>WBS03</code>; the probe decides</td>
+</tr>
+<tr>
+<td>Connect</td>
+<td>only a device of the last scan; SDP and open, bounded; a late success is closed again</td>
+</tr>
+<tr>
+<td>Read</td>
+<td>copy each block and pass it on; end of stream means disconnected</td>
+</tr>
+<tr>
+<td>Write</td>
+<td>one at a time, 30 s; a failure closes the link and nothing is resent</td>
+</tr>
+</tbody>
+</table></div>
+<p>The scan must return when its context ends, even if a system call is still running. Otherwise a connect
+during a scan fails with &quot;Scan is still stopping&quot; after 5 seconds.</p>
+<h2 id="linux">Linux</h2>
+<ul>
+<li><strong>API:</strong> BlueZ over D-Bus, following YOW's <code>classic_linux.py</code>: discovery filter <code>bredr</code>, subscribe to
+signals before reading the objects, register a pairing agent and a client <code>Profile1</code> for the Serial Port
+UUID, call <code>ConnectProfile</code>, and receive the connected socket as a file descriptor in <code>NewConnection</code>.</li>
+<li><strong>Go:</strong> <code>github.com/godbus/dbus/v5</code>, already a dependency; it passes file descriptors. The descriptor is
+made non-blocking and wrapped in <code>os.NewFile</code>. No cgo for this part and no new library.</li>
+<li><strong>Writes:</strong> the kernel splits the stream, so <code>MaxWrite</code> is 516, as YOW's.</li>
+<li><strong>Pairing:</strong> BlueZ does it when the connection needs it. A PIN or passkey is refused, with the advice to
+pair in the system settings.</li>
+<li><strong>Risks:</strong> our LE path sets <code>PreferredBearer</code> to <code>le</code> on a dual-mode Body, and a Classic connect to the
+same BlueZ device afterwards is untried. Reject every <code>NewConnection</code> that is not for the chosen device,
+and close its descriptor.</li>
+<li><strong>Rejected:</strong> a raw <code>AF_BLUETOOTH</code> socket, which would need our own SDP client.</li>
+</ul>
+<h2 id="windows">Windows</h2>
+<p>YOW has <strong>no</strong> Windows Classic at the pinned commit, so this is our own design, with nothing to compare
+it with. Its open pull request 30 adds it (see <a href="/docs/developer/yow-feature-parity">the comparison</a>); we have not
+read it.</p>
+<ul>
+<li><strong>Socket:</strong> Winsock <code>AF_BTH</code>, <code>BTHPROTO_RFCOMM</code> through <code>golang.org/x/sys/windows</code>, which has
+<code>SockaddrBth</code>. With port 0 and the Serial Port service class, Windows does the SDP lookup itself. Go's
+<code>net</code> package does not know this family, so reading, writing and closing are our code.</li>
+<li><strong>Discovery:</strong> <code>BluetoothFindFirstDevice</code> with an inquiry (<code>bthprops.cpl</code>, loaded lazily). It also gives
+the remembered and connected devices. The call blocks for the whole inquiry and runs aside.</li>
+<li><strong>Pairing:</strong> first version: the user pairs in Windows Settings when the connect is refused, and the
+error says so. Later, if hardware shows a need: <code>BluetoothAuthenticateDeviceEx</code>. <code>winrt-go</code> generates no
+Classic device classes.</li>
+<li><strong>cgo:</strong> none, so the programs stay cross-compiled.</li>
+<li><strong>Confidence:</strong> fairly high that the socket calls work, as they are documented by Microsoft. Low that
+discovery and pairing behave well with a scale in setup mode. None of it can be shown without hardware.</li>
+<li><strong>Rejected:</strong> the virtual COM port, which needs the user to pair first and pick a port.</li>
+</ul>
+<h2 id="macos">macOS</h2>
+<ul>
+<li><strong>API:</strong> IOBluetooth, following <code>classic_macos.py</code>: inquiry (1 to 48 s) plus paired devices, SDP query
+and a poll of the cached services (25 s), <code>openRFCOMMChannelAsync</code> (60 s; a first open of over 25 s was
+seen), <code>MaxWrite</code> from the channel's MTU.</li>
+<li><strong>Go:</strong> our own small Objective-C file with cgo, as <code>quit_darwin.go</code> is. The program already needs cgo
+and already has <code>NSBluetoothAlwaysUsageDescription</code>. Link <code>-framework IOBluetooth</code>.</li>
+<li><strong>Main run loop:</strong> IOBluetooth calls its delegates on the run loop of the thread that asked. YOW pumps
+that loop itself. We must not: Gio's <code>app.Main</code> runs <code>[NSApp run]</code> on the main thread. So every call is
+sent there with <code>dispatch_async(dispatch_get_main_queue(), ...)</code> and the callbacks come back to Go.</li>
+<li><strong>Do not block the main thread.</strong> YOW uses <code>writeSync</code>; from the main queue that would freeze the window
+during an update. Use <code>writeAsync</code> and wait in Go for the completion callback.</li>
+<li><strong>Receive buffer:</strong> copy it before the callback returns. No Go or Objective-C exception may leave it.</li>
+<li><strong>Risks, all untested:</strong> this is the riskiest of the three. Callbacks for cached services may not come,
+the Bluetooth permission prompt may behave differently for IOBluetooth, and <code>writeAsync</code> with Apple's
+flow control has no YOW precedent. <code>tools/yowbridge</code> has no run loop and does not use this backend.</li>
+</ul>
+<h2 id="simulator-and-parity">Simulator and parity</h2>
+<ul>
+<li><code>pkg/yow/yowtest/wppsim</code> gets <code>WBS03</code>, <code>WBS02</code>, and <code>WBS06</code> on 551 over Classic. The TCP messages stay;
+after <code>C</code> the <code>W</code> and <code>N</code> messages carry pieces of the serial stream and <code>maxWrite</code> is 516. The serial
+packets are written again from YOW's behaviour, without importing our bridge.</li>
+<li>New faults: no echo of the reset, first probe unanswered, packets split anywhere, a write limit below
+516 (WBS06 must refuse before START), disconnect during an update, missing acknowledgment.</li>
+<li><code>tools/yowsim wpp</code> and <code>pkg/yow/bridge/scale/tcpscale</code> pass the new models through. <code>tcp_bridge.py</code>
+replaces YOW's backend for every model, so YOW's code stays unchanged.</li>
+<li><code>tools/yowcheck</code> walks each Classic model with both bridges and compares the bytes, the panel events and
+the server state, as for LE. A new difference needs a reason in <code>parity.py</code> and design section 22.</li>
+<li>Port YOW's Classic cases of <code>test_protocol.py</code> as table tests where ours lack them.</li>
+<li><strong>This proves the protocol, not the radios.</strong> No platform backend runs in <code>yowcheck</code>.</li>
+</ul>
+<h2 id="phases">Phases</h2>
+<p>Each is a commit. Test runs go to <code>haiku-triage</code>. &quot;Bridge checks&quot; means <code>go vet ./... &amp;&amp; go test ./...</code>
+inside <code>bridge/</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Work and files</th>
+<th>Check</th>
+<th>Unverified after it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Simulator and parity: <code>yowtest/wppsim</code>, <code>tools/yowsim</code>, <code>scale/tcpscale</code>, <code>tools/yowcheck</code>; fixes in <code>scale</code> if it finds any</td>
+<td><code>go test ./pkg/yow/...</code>; <code>tools/yowcheck/run.sh</code> (Docker, CI job <code>yow</code>)</td>
+<td>real firmware replies, OTA limits of WS-30 and WS-50</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Wizard option: <code>templates/device_setup.html</code>, <code>static/device-setup.js</code></td>
+<td><code>go test ./pkg/frontend/...</code>; both bridge kinds on the simulator</td>
+<td>a real WBS06 on 551</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Core <code>pkg/yow/bridge/classic</code>, <code>// yow:mirror</code>, <code>upstream/mirror.go</code>, <code>UPSTREAM.md</code>, <code>boundary_test.go</code>, <code>yow.instructions.md</code></td>
+<td><code>go test -race ./pkg/yow/...</code>, 100 % coverage</td>
+<td>nothing runs against a system yet</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Linux: <code>bridge/internal/radio</code> (<code>radio.go</code>, <code>bus_linux.go</code>, <code>radio_linux.go</code>)</td>
+<td>bridge checks, with a fake bus and a socket pair</td>
+<td>BlueZ itself, pairing, the dual-mode Body</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Windows: <code>radio_windows_classic.go</code></td>
+<td>bridge checks on the Windows runner; <code>GOOS=windows CGO_ENABLED=0</code> build for amd64 and arm64</td>
+<td>everything on a radio</td>
+</tr>
+<tr>
+<td>6</td>
+<td>macOS: <code>radio_darwin_classic.go</code> and its Objective-C file</td>
+<td>bridge checks and build on the macOS runners, both architectures</td>
+<td>everything on a radio, run loop with Gio, permission</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Docs: design sections 22 and 25, developer 14, 17, 25, 26; admin 12; user 07; messages that say Classic is missing; <code>go generate ./pkg/frontend</code></td>
+<td>plain and split tests; <code>markdownlint-cli2</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>radio.Names()</code> gains <code>BlueZ RFCOMM</code>, <code>IOBluetooth</code> and <code>Winsock RFCOMM</code> with its phase. The release
+workflow and <code>package.sh</code> need no change.</p>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>Ship untested platforms?</strong> A firmware update over a transport that no one has tried can fail half
+way. Proposal: ship all three, and say &quot;not tried on hardware&quot; in the program and the docs. The other
+choice is to allow discovery and settings but no update until someone has reported one.</li>
+<li><strong>Windows at all?</strong> Without hardware or a YOW reference it is the least certain part. It could wait
+until someone with a WS-30 or WS-50 can test it.</li>
+<li><strong>The YOW string</strong> &quot;Classic requires a Mac or Linux computer&quot; is in <code>scale</code> and in our wizard. With
+Windows Classic it is wrong for our bridge but right for YOW's. Proposal: keep it until Windows is
+tried, then change it and list the difference.</li>
+<li><strong>Testers.</strong> Who has a WS-30, a WS-50 or a Body on 551, and on which system?</li>
+<li><strong>Pull request 30</strong> of YOW: read it (as text) before phase 5?</li>
+</ol>

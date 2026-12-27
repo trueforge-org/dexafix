@@ -17,6 +17,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 )
 
 // maxAnswer bounds what a client reads from one answer.
@@ -74,6 +75,11 @@ func (c *Client) Health(ctx context.Context) error {
 // call makes one request. in is sent as JSON when not nil; a successful answer is decoded into out
 // when that is not nil. It returns the response so a caller can read headers; the body is closed.
 func (c *Client) call(ctx context.Context, method, path string, q url.Values, subject int64, scope Scope, params *EstimateParams, header http.Header, in, out any) (*http.Response, error) {
+	return c.callAs(ctx, method, path, q, subject, scope, "", params, header, in, out)
+}
+
+// callAs is call with the device a device scope is for.
+func (c *Client) callAs(ctx context.Context, method, path string, q url.Values, subject int64, scope Scope, device string, params *EstimateParams, header http.Header, in, out any) (*http.Response, error) {
 	u := *c.base
 	u.Path = c.base.Path + Prefix + path
 	u.RawQuery = q.Encode()
@@ -92,7 +98,7 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, su
 	for k, v := range header {
 		req.Header[k] = v
 	}
-	token, err := c.signer.Sign(subject, scope, params, c.now())
+	token, err := c.signer.Sign(subject, scope, device, params, c.now())
 	if err != nil {
 		return nil, fmt.Errorf("sign the token for the body service: %w", err)
 	}
@@ -390,4 +396,97 @@ func HTTPClient(tlsConfig *tls.Config) *http.Client {
 		MaxIdleConnsPerHost:   32,
 		IdleConnTimeout:       90 * time.Second,
 	}}
+}
+
+// ---- shared devices ----
+
+func devicePath(device, rest string) string { return "/devices/" + url.PathEscape(device) + rest }
+
+// DeviceReadings lists the readings taken on a device (the reference the main backend gave the
+// import), of every user, newest first. The owners of its household see them; next is empty on the
+// last page.
+func (c *Client) DeviceReadings(ctx context.Context, device string, p Page) (rs []models.DeviceReading, next string, err error) {
+	var a pageAnswer[models.DeviceReading]
+	_, err = c.callAs(ctx, http.MethodGet, devicePath(device, "/readings"), p.values(), 0, ScopeDeviceMove, device, nil, nil, nil, &a)
+	return a.Items, a.Next, err
+}
+
+// MoveReading moves a reading taken on the device from one user to another. deviceID is the
+// device's own identifier, which the reading must name. It returns the id of the reading in its new
+// place. ErrConflict means the target already has the reading.
+func (c *Client) MoveReading(ctx context.Context, device, deviceID string, from, to, readingID int64) (int64, error) {
+	target := must.Value(c.signer.Sign(to, ScopeDeviceMove, device, nil, c.now())) // no parameters: cannot fail
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	h := http.Header{HeaderTargetToken: {target}}
+	_, err := c.callAs(ctx, http.MethodPost, devicePath(device, "/readings/"+strconv.FormatInt(readingID, 10)+"/move"), nil,
+		from, ScopeDeviceMove, device, nil, h, DeviceMoveRequest{DeviceID: deviceID}, &out)
+	return out.ID, err
+}
+
+// AddUnattributed stores a group of the device that nobody owns yet. It returns its id.
+func (c *Client) AddUnattributed(ctx context.Context, device string, in UnattributedInput) (int64, error) {
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	_, err := c.callAs(ctx, http.MethodPost, devicePath(device, "/unattributed"), nil, 0, ScopeDeviceUnattributed, device, nil, nil, in, &out)
+	return out.ID, err
+}
+
+// Unattributed lists the groups of the device that nobody owns yet, newest first.
+func (c *Client) Unattributed(ctx context.Context, device string, p Page) (items []models.UnattributedReading, next string, err error) {
+	var a pageAnswer[models.UnattributedReading]
+	_, err = c.callAs(ctx, http.MethodGet, devicePath(device, "/unattributed"), p.values(), 0, ScopeDeviceUnattributed, device, nil, nil, nil, &a)
+	return a.Items, a.Next, err
+}
+
+// GetUnattributed returns one such group.
+func (c *Client) GetUnattributed(ctx context.Context, device string, id int64) (models.UnattributedReading, error) {
+	var out models.UnattributedReading
+	_, err := c.callAs(ctx, http.MethodGet, devicePath(device, "/unattributed/"+strconv.FormatInt(id, 10)), nil, 0, ScopeDeviceUnattributed, device, nil, nil, nil, &out)
+	return out, err
+}
+
+// DeleteUnattributed removes one such group.
+func (c *Client) DeleteUnattributed(ctx context.Context, device string, id int64) error {
+	_, err := c.callAs(ctx, http.MethodDelete, devicePath(device, "/unattributed/"+strconv.FormatInt(id, 10)), nil, 0, ScopeDeviceUnattributed, device, nil, nil, nil, nil)
+	return err
+}
+
+// ClaimUnattributed moves a group into the readings of the user u, in one step. deviceID is the
+// device's own identifier, which the group must name. ErrConflict means the user already has the
+// reading. The user's settings (u.Params) give the athlete mode of the stored reading. It returns
+// the id of the new reading (0 when the group held no weight).
+func (c *Client) ClaimUnattributed(ctx context.Context, device, deviceID string, id int64, u Subject) (int64, error) {
+	target, err := c.signer.Sign(u.ID, ScopeDeviceMove, device, &u.Params, c.now())
+	if err != nil {
+		return 0, fmt.Errorf("sign the token for the body service: %w", err)
+	}
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	h := http.Header{HeaderTargetToken: {target}}
+	_, err = c.callAs(ctx, http.MethodPost, devicePath(device, "/unattributed/"+strconv.FormatInt(id, 10)+"/claim"), nil,
+		0, ScopeDeviceUnattributed, device, nil, h, DeviceMoveRequest{DeviceID: deviceID}, &out)
+	return out.ID, err
+}
+
+// UnassignReading takes a reading of the user that was taken on the device back into the unassigned
+// groups of the device, with its measurements.
+func (c *Client) UnassignReading(ctx context.Context, device, deviceID string, user, readingID int64) (UnassignResult, error) {
+	var out UnassignResult
+	_, err := c.callAs(ctx, http.MethodPost, devicePath(device, "/readings/"+strconv.FormatInt(readingID, 10)+"/unassign"), nil,
+		user, ScopeDeviceMove, device, nil, nil, DeviceMoveRequest{DeviceID: deviceID}, &out)
+	return out, err
+}
+
+// PurgeUnattributed deletes the groups older than days days, of every device (admin scope, subject
+// 0), and returns how many there were.
+func (c *Client) PurgeUnattributed(ctx context.Context, days int) (int, error) {
+	var out struct {
+		Deleted int `json:"deleted"`
+	}
+	_, err := c.call(ctx, http.MethodPost, "/unattributed/purge", nil, 0, ScopeAdmin, nil, nil, PurgeRequest{Days: days}, &out)
+	return out.Deleted, err
 }

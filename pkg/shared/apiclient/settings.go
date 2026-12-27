@@ -131,11 +131,13 @@ func (c *Client) SettingsPage(ctx context.Context, userID int64, msg string) (Se
 	return p, err
 }
 
-// Settings is the estimation settings a user can save: whether new readings default to athlete mode
-// and the method ranking, best first.
+// Settings is the estimation settings a user can save: whether new readings default to athlete mode,
+// the method ranking, best first, and the switches that turn parts of the estimates off.
 type Settings struct {
-	AthleteDefault bool     `json:"athlete_default"`
-	MethodRanking  []string `json:"method_ranking"`
+	AthleteDefault     bool     `json:"athlete_default"`
+	MethodRanking      []string `json:"method_ranking"`
+	WeightSmoothingOff bool     `json:"weight_smoothing_off"`
+	DexaCalibrationOff bool     `json:"dexa_calibration_off"`
 }
 
 // SaveSettings stores the estimation settings.
@@ -185,4 +187,15 @@ func (c *Client) SaveHiddenColumns(ctx context.Context, userID int64, hidden []s
 	return c.Post(ctx, userPath(userID, "/estimates/columns"), struct {
 		Hidden []string `json:"hidden"`
 	}{hidden}, nil)
+}
+
+// Units are a user's choice of units; empty means the default (kg and cm).
+type Units struct {
+	Weight string `json:"weight"`
+	Height string `json:"height"`
+}
+
+// SaveUnits stores the units the user reads and types in.
+func (c *Client) SaveUnits(ctx context.Context, userID int64, in Units) error {
+	return c.Post(ctx, userPath(userID, "/units"), in, nil)
 }

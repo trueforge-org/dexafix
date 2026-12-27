@@ -3,12 +3,16 @@ package frontend
 //go:generate go run ../../tools/docsgen -docs ../../docs -out docsite
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
+	"path"
+	"strings"
+	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 )
@@ -34,9 +38,19 @@ type docsSection struct {
 }
 
 type docsPage struct {
-	Slug  string      `json:"slug"`
-	Title string      `json:"title"`
-	TOC   []docsEntry `json:"toc"`
+	Slug   string      `json:"slug"`
+	Title  string      `json:"title"`
+	TOC    []docsEntry `json:"toc"`
+	Credit *docsCredit `json:"credit"` // nil for our own pages
+}
+
+// docsCredit names who wrote a page that is not ours.
+type docsCredit struct {
+	Project    string `json:"project"`
+	Author     string `json:"author"`
+	License    string `json:"license"`
+	LicenseURL string `json:"license_url"`
+	Original   string `json:"original"`
 }
 
 type docsEntry struct {
@@ -96,7 +110,7 @@ func (d *docsIndex) help(id string) (template.HTML, error) {
 		`" target="_blank" rel="noopener" title="Help: what is this?" aria-label="Help">?</a>`), nil
 }
 
-// docsLanding serves /docs: the three audiences and their pages. It is public: signed-in visitors
+// docsLanding serves /docs: the sections and their pages. It is public: signed-in visitors
 // get their own navigation.
 func (s *Frontend) docsLanding(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
@@ -117,4 +131,24 @@ func (s *Frontend) docsArticle(w http.ResponseWriter, r *http.Request) {
 	data := pageData{Title: page.Title + " · DexaFix documentation", Tab: "docs", User: u, Track: s.trackingFor(u),
 		Docs: &docsView{Index: s.docs, Section: sec, Page: page, Body: template.HTML(body)}}
 	s.render(w, "docs.html", http.StatusOK, data)
+}
+
+// isAsset reports whether a path is an embedded file that is the same for everybody. A page can load
+// dozens of them, so they need no session and do not count towards the request rate.
+func isAsset(p string) bool {
+	return strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/docs-files/")
+}
+
+// docsFile serves an image of the documentation. An SVG can hold a script, so nothing in it may run
+// when somebody opens it on its own.
+func (s *Frontend) docsFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("path")
+	data, err := fs.ReadFile(docsite, "docsite/files/"+name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(data))
 }

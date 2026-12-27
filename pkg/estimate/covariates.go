@@ -100,7 +100,7 @@ func adjustForCovariates(readings []models.ScaleReading, water map[int64]float64
 		if _, ok := readingShare(r); !ok {
 			continue
 		}
-		g := group{r.Method, r.AthleteMode}
+		g := groupOf(*r)
 		if g.method == "" {
 			g.method = models.MethodScale
 		}

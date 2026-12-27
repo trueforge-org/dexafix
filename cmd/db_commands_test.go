@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +29,20 @@ func openForTests(t *testing.T, dsn string, opts ...sqlstore.Option) *sqlstore.S
 	}
 	t.Cleanup(func() { st.Close() })
 	return st
+}
+
+// latestMigration is the newest version of the main schema that the database at dsn knows, and the
+// name of its file.
+func latestMigration(t *testing.T, dsn string) (int64, string) {
+	t.Helper()
+	st := openForTests(t, dsn, sqlstore.WithoutMigrate())
+	defer st.Close()
+	all, err := st.MigrationStatus(context.Background())
+	if err != nil || len(all) == 0 {
+		t.Fatalf("migration status: %d %v", len(all), err)
+	}
+	last := all[len(all)-1].Source
+	return last.Version, filepath.Base(last.Path)
 }
 
 // damageMigrationTable replaces the table that records the applied migrations with one the
@@ -67,46 +83,29 @@ func TestDBMigrateWalksTheSchemaUpAndDown(t *testing.T) {
 	}
 
 	// Rolling back drops tables, so it wants --yes and says what it would drop.
+	latest, newest := latestMigration(t, dsn)
+	wantVersion := func(want int64, when string) {
+		t.Helper()
+		if out, _, err := migrate("version"); err != nil || strings.TrimSpace(out) != strconv.FormatInt(want, 10) {
+			t.Fatalf("version %s: %q %v, want %d", when, out, err, want)
+		}
+	}
 	_, errText, err := migrate("down")
-	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, "00013_drop_estimate_switches.sql") {
+	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(errText, newest) {
 		t.Fatalf("down without --yes: %v %q", err, errText)
 	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "13" {
-		t.Fatalf("a refused rollback changed the schema: %q %v", out, err)
+	wantVersion(latest, "after a refused rollback")
+	// One step at a time down to 8, so the Down section of each of these runs on its own.
+	for v := latest - 1; v >= 8; v-- {
+		if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
+			t.Fatalf("down --yes to %d: %q %v", v, out, err)
+		}
+		wantVersion(v, "after a rollback")
 	}
-	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
-		t.Fatalf("down --yes: %q %v", out, err)
-	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "12" {
-		t.Fatalf("version after the first rollback: %q %v", out, err)
-	}
-	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
-		t.Fatalf("down --yes from 12: %q %v", out, err)
-	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "11" {
-		t.Fatalf("version after the rollback of 12: %q %v", out, err)
-	}
-	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
-		t.Fatalf("down --yes once more: %q %v", out, err)
-	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "10" {
-		t.Fatalf("version after the rollback: %q %v", out, err)
-	}
-	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
-		t.Fatalf("down --yes again: %q %v", out, err)
-	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "9" {
-		t.Fatalf("version after the second step: %q %v", out, err)
-	}
-	if out, _, err = migrate("down", "--yes"); err != nil || !strings.Contains(out, "rolled back") {
-		t.Fatalf("second down --yes: %q %v", out, err)
-	}
-	if out, _, err = migrate("version"); err != nil || strings.TrimSpace(out) != "8" {
-		t.Fatalf("version after the second rollback: %q %v", out, err)
-	}
-	if out, _, err = migrate("up"); err != nil || !strings.Contains(out, "applied") || !strings.Contains(out, "00009_withings_verbose.sql") {
+	if out, _, err = migrate("up"); err != nil || !strings.Contains(out, "applied") || !strings.Contains(out, "00009_withings_verbose.sql") || !strings.Contains(out, newest) {
 		t.Fatalf("up after the rollback: %q %v", out, err)
 	}
+	wantVersion(latest, "after going up again")
 	if out, _, err = migrate("to", "0"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("to 0 without --yes: %q %v", out, err)
 	}
@@ -156,7 +155,8 @@ func TestDBMigrateRefusesADatabaseFromANewerRelease(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dsn := newDSN(t)
 			st := openForTests(t, dsn)
-			if err := st.ExecForTests(context.Background(), "INSERT INTO goose_db_version (version_id, is_applied) VALUES (14, 1)"); err != nil {
+			latest, _ := latestMigration(t, dsn)
+			if err := st.ExecForTests(context.Background(), fmt.Sprintf("INSERT INTO goose_db_version (version_id, is_applied) VALUES (%d, 1)", latest+1)); err != nil {
 				t.Fatal(err)
 			}
 			st.Close()
@@ -195,7 +195,7 @@ func TestDBMigrateRunsWithoutAContextFromTheRunner(t *testing.T) {
 func TestDBCopyMovesEveryRowAndSaysHowMany(t *testing.T) {
 	ctx := context.Background()
 	from, to := newDSN(t), newDSN(t)
-	src := openForTests(t, from)
+	src := openForTests(t, from, dbDomainOptions...)
 	if _, err := src.CreateUserWithIdentity(ctx, "alice", "alice@example.com", models.Identity{Provider: models.ProviderLocal, Secret: "h"}); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestDBCopyMovesEveryRowAndSaysHowMany(t *testing.T) {
 	if err != nil || !strings.Contains(out, "users:           1") || !strings.Contains(out, "audit events:") {
 		t.Fatalf("copy: %q %v", out, err)
 	}
-	dst := openForTests(t, to, sqlstore.RequireMigrated())
+	dst := openForTests(t, to, append([]sqlstore.Option{sqlstore.RequireMigrated()}, dbDomainOptions...)...)
 	if _, err := dst.GetUserByEmail(ctx, "alice@example.com"); err != nil {
 		t.Fatalf("the user did not arrive: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestDBCopyMovesEveryRowAndSaysHowMany(t *testing.T) {
 
 func TestDBCopyRefusesWhatItCannotDo(t *testing.T) {
 	migrated := newDSN(t)
-	openForTests(t, migrated)
+	openForTests(t, migrated, dbDomainOptions...)
 	cases := map[string]struct {
 		args []string
 		want string
@@ -246,7 +246,7 @@ func TestDBCopyRefusesWhatItCannotDo(t *testing.T) {
 func TestDBCopyRunsWithoutAContextFromTheRunner(t *testing.T) {
 	resetFlags(t)
 	from := newDSN(t)
-	openForTests(t, from)
+	openForTests(t, from, dbDomainOptions...)
 	dbCopyCmd.SetContext(nil)
 	dbCopyCmd.Flags().Set("from-dsn", from)
 	dbCopyCmd.Flags().Set("to-driver", "sqlite")
@@ -263,7 +263,7 @@ func TestDBRekeyRefusesWhatItCannotDo(t *testing.T) {
 	k, _ := sqlstore.ParseKey(oldKey)
 	c, _ := sqlstore.NewCipher(k)
 	encrypted := newDSN(t)
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, encrypted, sqlstore.WithCipher(c))
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, encrypted, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestDBRekeyBodyReportsValuesItCannotOpen(t *testing.T) {
 func TestDBRekeyRunsWithoutAContextFromTheRunner(t *testing.T) {
 	resetFlags(t)
 	dsn := newDSN(t)
-	openForTests(t, dsn)
+	openForTests(t, dsn, dbDomainOptions...)
 	dir := t.TempDir()
 	dbRekeyCmd.SetContext(nil)
 	dbRekeyCmd.Flags().Set("dsn", dsn)

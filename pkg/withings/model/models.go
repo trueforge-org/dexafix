@@ -1,0 +1,166 @@
+// Package devicemodel holds what the Withings scale protocol differs in per model, and the measure
+// types. It is pure data: it imports the standard library and pkg/yow/profile only.
+package devicemodel
+
+import (
+	"crypto/subtle"
+
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+)
+
+// Hash is the function of the login hash.
+type Hash string
+
+// The two login hashes: SHA-256 for the Bluetooth-era models and MD5 for the classic ones.
+const (
+	SHA256 Hash = "sha256"
+	MD5    Hash = "md5"
+)
+
+// Ind is the shape of the "ind" member of the session reply.
+type Ind string
+
+// IndNone leaves "ind" out (classic models), IndShort sends {stp,fm,ws} (WBS13) and IndFull adds
+// tmp and w (WBS06, WBS05, WBS05S and WBS04).
+const (
+	IndNone  Ind = "none"
+	IndShort Ind = "short"
+	IndFull  Ind = "full"
+)
+
+// SetupSettings are what a scale gets when it is first set up: whether it measures impedance
+// ("imt"), "f", and the local gravity "g" in 1e-4 m/s².
+type SetupSettings struct{ IMT, F, G int64 }
+
+// defaultSetup is what YOW sends: impedance on and standard gravity.
+var defaultSetup = SetupSettings{IMT: 1, F: 0, G: 98067}
+
+// Model is one supported scale model: its firmware profile and how it speaks.
+type Model struct {
+	yowprofile.Profile
+	// Hash is the login hash, and HashLength its length in hex digits. SendsHashMethod says that
+	// the form carries hashmethod=sha256 (and must not carry it otherwise).
+	Hash            Hash
+	HashLength      int
+	SendsHashMethod bool
+	// LocalRoster: the roster is built from our members alone (WBS13, WBS05, WBS05S). Without it a
+	// baseline captured from Withings is overlaid, and WBS06 and WBS04 also receive local people.
+	LocalRoster bool
+	// ClassicRoster: a classic model that takes the roster in the session reply (WS-50).
+	ClassicRoster bool
+	// ClassicGates: the model keeps its own settings and needs no captured fixtures (WS-30, WS-50).
+	ClassicGates bool
+	// AppendsLocalUsers: local people are laid over the captured roster (APPENDS_LOCAL_USERS).
+	AppendsLocalUsers bool
+	// SendsBirthDate: the roster carries "bd" (WBS04).
+	SendsBirthDate bool
+	// ReplaysFixtures: the captured /v2/screen and /v2/summary replies are replayed (WBS06).
+	ReplaysFixtures bool
+	// Ind is the shape of "ind" in the session reply.
+	Ind Ind
+	// IndFM, IndTemp and IndWeight are what "ind" carries (fm, tmp and w) until settings are
+	// captured: YOW stores 3, 11 and 1 (ordinary features, Celsius, kilograms) when it enrols a
+	// Body+, and 0 for every other model. The mask a scale reports at login is not sent back.
+	IndFM, IndTemp, IndWeight int
+	// RosterFeatureMask is the "fm" of a local roster entry (3, or 131 on WBS04): the body-fat
+	// calculation the scale uses for the person (models.FatMethodOf), despite the name.
+	RosterFeatureMask int
+	// BodyTypes: the scale picks its body-fat calculation from each person's "fm", so a body type
+	// can be chosen per person.
+	BodyTypes bool
+	// SetupSettings are the scale-wide settings ("imt", "f", "g" of "ind") sent to a scale with no
+	// capture of its own; a capture supplies its own values. Nil sends none and leaves what the scale
+	// stored. A factory reset clears them, and without them a Body+ stops measuring body composition
+	// (YOW issue 82).
+	SetupSettings *SetupSettings
+	// Rechargeable: a built-in battery.
+	Rechargeable bool
+	// Screens are the screens a person can choose on top of the base list; nil turns the choice off.
+	Screens []int
+	// TrailingNewline: the compact JSON replies end with a newline (the WBS13 capture tool does, the
+	// WS-30 one does not; whether any model needs either is unverified).
+	TrailingNewline bool
+}
+
+// traits is what each profile speaks, by name.
+var traits = map[string]Model{
+	"WBS13": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true},
+	"WBS05": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
+		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
+	"WBS05S": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
+		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
+	"WBS04": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, AppendsLocalUsers: true, SendsBirthDate: true, Ind: IndFull,
+		RosterFeatureMask: 131, Rechargeable: true, Screens: []int{3, 12, 6, 1, 14, 15, 16, 10, 2, 8, 18}, TrailingNewline: true,
+		BodyTypes: true, SetupSettings: &defaultSetup},
+	"WBS06": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, AppendsLocalUsers: true, ReplaysFixtures: true, Ind: IndFull,
+		RosterFeatureMask: 3, TrailingNewline: true},
+	"WS30": {Hash: MD5, HashLength: 32, ClassicGates: true, Ind: IndNone, RosterFeatureMask: 3},
+	"WS50": {Hash: MD5, HashLength: 32, ClassicGates: true, ClassicRoster: true, Ind: IndNone, RosterFeatureMask: 3,
+		Screens: []int{6, 1, 10, 3, 4, 5, 8}},
+}
+
+// Models returns the supported models, in the order of design section 2. The slices inside are
+// copies.
+//
+// yow:mirror server/ts/models.ts#SCALE_MODELS
+func Models() []Model {
+	profiles := yowprofile.Profiles()
+	out := make([]Model, len(profiles))
+	for i, p := range profiles {
+		out[i] = withTraits(p)
+	}
+	return out
+}
+
+func withTraits(p yowprofile.Profile) Model {
+	m := traits[p.Name]
+	m.Profile = p
+	m.Screens = append([]int(nil), m.Screens...)
+	if m.SetupSettings != nil {
+		c := *m.SetupSettings
+		m.SetupSettings = &c
+	}
+	return m
+}
+
+// Lookup finds a model by our name or by YOW's key. The protocol is always chosen from the model
+// stored for a scale, never from the request.
+func Lookup(name string) (Model, bool) {
+	p, ok := yowprofile.Lookup(name)
+	if !ok {
+		return Model{}, false
+	}
+	return withTraits(p), true
+}
+
+// IsBodyPlus reports whether the model is a WBS05 or its later WBS05S revision: one product with no
+// heart-rate sensor.
+func IsBodyPlus(name string) bool { return name == "WBS05" || name == "WBS05S" }
+
+// AppendsLocalUsers reports whether local people are laid over the captured roster of the model:
+// the WBS06 and the WBS04 (the WS-50 has a roster of its own, see Model.ClassicRoster).
+func AppendsLocalUsers(name string) bool {
+	m, ok := Lookup(name)
+	return ok && m.AppendsLocalUsers
+}
+
+// SendsRoster reports whether a session reply carries "sp" for this model, given that a roster
+// delivery was asked for (rosterEnabled): classic models take the roster only when they accept one,
+// and a local roster is always sent.
+func (m Model) SendsRoster(rosterEnabled bool) bool {
+	return (!m.Classic() || m.ClassicRoster) && (rosterEnabled || m.LocalRoster)
+}
+
+// SendsTimeZone reports whether a session reply carries "ctp": always, except on a classic model
+// that has no time zone set (it keeps the settings it has).
+func (m Model) SendsTimeZone(hasTimeZone bool) bool { return !m.Classic() || hasTimeZone }
+
+// ScreensFromRoster reports whether /v2/screen is built from the roster (WBS13, WBS05, WBS05S and
+// WBS04) instead of a captured reply.
+func (m Model) ScreensFromRoster() bool { return m.LocalRoster || m.Name == "WBS04" }
+
+// SameHex compares two strings in constant time (for equal lengths); strings of different length
+// are never equal.
+func SameHex(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}

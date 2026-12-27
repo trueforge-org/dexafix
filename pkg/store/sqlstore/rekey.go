@@ -22,6 +22,8 @@ type RekeyStats struct {
 	Providers    int
 	TOTP         int // two-step verification secrets re-encrypted
 	Jobs         int // queued or running worker jobs re-encrypted
+	Domains      int // sealed columns of registered migration domains re-encrypted
+	Devices      int // sealed values of shared devices re-encrypted
 	Body         int // scale readings and DEXA scans re-encrypted
 	Lookups      int // e-mail lookup hashes recomputed
 	Current      int // encrypted values already under the current key
@@ -29,7 +31,7 @@ type RekeyStats struct {
 
 // Changed is the number of values that were or would be rewritten.
 func (r RekeyStats) Changed() int {
-	return r.Emails + r.BirthDates + r.Sexes + r.Integrations + r.Settings + r.Providers + r.TOTP + r.Jobs + r.Body + r.Lookups
+	return r.Emails + r.BirthDates + r.Sexes + r.Integrations + r.Settings + r.Providers + r.TOTP + r.Jobs + r.Devices + r.Domains + r.Body + r.Lookups
 }
 
 // Rekey re-encrypts every encrypted value with the current key, recomputes the e-mail lookup
@@ -48,7 +50,7 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 		// the tables are locked against writers (reads go on) for the whole run; on every database
 		// each update also checks that the row still holds the value that was read.
 		if !dryRun {
-			if err := lockForRekey(ctx, tx, s.driver, "users", "user_integrations", "app_settings", "auth_providers", "user_totp", "worker_jobs"); err != nil {
+			if err := lockForRekey(ctx, tx, s.driver, append([]string{"users", "user_integrations", "app_settings", "auth_providers", "user_totp", "worker_jobs", "unattributed_refs", "relay_messages"}, s.domainRekeyTables()...)...); err != nil {
 				return err
 			}
 		}
@@ -279,6 +281,13 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 			}
 		}
 
+		if err := s.rekeyDevices(ctx, tx, dryRun, reseal, &stats); err != nil {
+			return err
+		}
+		if err := s.rekeyDomains(ctx, tx, dryRun, reseal, &stats); err != nil {
+			return err
+		}
+
 		if dryRun {
 			return nil
 		}
@@ -325,4 +334,56 @@ func exactlyOne(ctx context.Context, q *bun.UpdateQuery, what string) error {
 		return fmt.Errorf("%s changed while the keys were being replaced: stop every process that uses this database and run it again", what)
 	}
 	return nil
+}
+
+// rekeyDevices re-encrypts the sealed values of the shared devices: the candidates of the pointers to
+// readings that wait for an owner, and the payloads of the relay.
+func (s *Store) rekeyDevices(ctx context.Context, tx bun.Tx, dryRun bool, reseal func(kind, value, sealCtx string) (string, error), stats *RekeyStats) error {
+	var refs []unattributedRefRow
+	if err := tx.NewSelect().Model(&refs).OrderExpr("id").Scan(ctx); err != nil {
+		return err
+	}
+	for _, r := range refs {
+		enc, err := reseal(fmt.Sprintf("candidates of unattributed reading %d", r.ID), r.Candidates, unattributedRefContext(r.ID))
+		if err != nil {
+			return err
+		}
+		if enc == "" {
+			continue
+		}
+		stats.Devices++
+		if dryRun {
+			continue
+		}
+		if err := exactlyOne(ctx, tx.NewUpdate().Model((*unattributedRefRow)(nil)).Set("candidates = ?", enc).Where("id = ?", r.ID).Where("candidates = ?", r.Candidates), fmt.Sprintf("unattributed reading %d", r.ID)); err != nil {
+			return err
+		}
+	}
+	var last int64
+	for {
+		var msgs []relayRow
+		if err := tx.NewSelect().Model(&msgs).Where("id > ?", last).OrderExpr("id").Limit(rekeyPage).Scan(ctx); err != nil {
+			return err
+		}
+		if len(msgs) == 0 {
+			return nil
+		}
+		last = msgs[len(msgs)-1].ID
+		for _, r := range msgs {
+			enc, err := reseal(fmt.Sprintf("relay message %d", r.ID), r.Payload, relayContext(r.ID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Devices++
+			if dryRun {
+				continue
+			}
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*relayRow)(nil)).Set("payload = ?", enc).Where("id = ?", r.ID).Where("payload = ?", r.Payload), fmt.Sprintf("relay message %d", r.ID)); err != nil {
+				return err
+			}
+		}
+	}
 }

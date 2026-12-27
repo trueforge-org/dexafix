@@ -1,0 +1,806 @@
+<h1 id="withings-sleep-protocol-configuration-and-firmware">Withings Sleep: protocol, configuration and firmware</h1>
+<p><strong>Updated:</strong> 2026-12-04
+<strong>Scope:</strong> WSM02 firmware 6201: package structure, sensor processing, configuration, WPP paths, networking, update checks, security objects and stored/uploaded sleep data.
+<strong>Companions:</strong> <a href="/docs/research/withings-ble-protocol-study-docs-command-reference">WPP command reference</a>, <a href="/docs/research/withings-ble-protocol-study-docs-protocol">protocol report</a>, <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">Body Scan 2</a>, <a href="/docs/research/withings-ble-protocol-study-docs-beamo">BeamO</a>, <a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">BPM Vision</a>.</p>
+<p>This is an independent interoperability reference, not an official specification. Firmware-supported fields, configured eligibility, actual execution, server interpretation and user-visible features are separate claims. Unless otherwise stated, this document describes identified firmware paths rather than a completed live pairing or measurement-download experiment on Sleep.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li>
+<p><a href="#1-scope-and-evidence">1. Scope and evidence</a></p>
+</li>
+<li>
+<p><a href="#3-sensor-and-processing-architecture">3. Sensor and processing architecture</a></p>
+</li>
+<li>
+<p><a href="#4-settings-region-and-feature-availability">4. Settings, region and feature availability</a></p>
+</li>
+<li>
+<p><a href="#5-wpp-and-setup-responsibilities">5. WPP and setup responsibilities</a></p>
+</li>
+<li>
+<p><a href="#6-sleep-records-and-synchronization">6. Sleep records and synchronization</a></p>
+</li>
+<li>
+<p><a href="#7-networking-events-and-ifttt">7. Networking, events and IFTTT</a></p>
+</li>
+<li>
+<p><a href="#8-security-objects-and-tls">8. Security objects and TLS</a></p>
+</li>
+<li>
+<p><a href="#9-firmware-updates-and-recovery">9. Firmware updates and recovery</a></p>
+</li>
+<li>
+<p><a href="#10-display-sound-and-diagnostics">10. Display, sound and diagnostics</a></p>
+</li>
+<li>
+<p><a href="#12-remaining-questions">12. Remaining questions</a></p>
+</li>
+</ul>
+<h2 id="1-scope-and-evidence">1. Scope and evidence</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence category</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Firmware-established</td>
+<td>Identified executable path, descriptor, component or format in revision 6201</td>
+</tr>
+<tr>
+<td>Owner-confirmed</td>
+<td>User-visible setting or regional behavior reported by the owner</td>
+</tr>
+<tr>
+<td>Official documentation</td>
+<td>Public Withings/IFTTT description linked beside the claim</td>
+</tr>
+<tr>
+<td>Unresolved</td>
+<td>Meaning, exposure or execution not yet demonstrated</td>
+</tr>
+</tbody>
+</table></div>
+<p>The public filename notation is <strong><code>wsm02_6201_[REDACTED].bin</code></strong>. WSM02 identifies this firmware family; this document does not infer that every Sleep/Sleep Analyzer retail variant has identical hardware, medical eligibility or enabled features.</p>
+<p>The owner confirms these settings in the current application:</p>
+<ul>
+<li><strong>Sound Sensor — On/Off</strong>.</li>
+<li><strong>Increase Sensitivity — On/Off</strong>, for presence detection.</li>
+<li>IFTTT integration settings.</li>
+</ul>
+<p>The owner also confirms that medical sleep-apnea availability is region-dependent. These observations support the setting interpretations below; they do not expose the complete service-side eligibility policy.</p>
+<p>Revision <strong>6201</strong> is the primary analyzed image. A brief comparison against earlier revision <strong>1531</strong> (<code>wsm02_1531_[REDACTED].bin</code>) is included in section 2.2; firmware <strong><code>6251</code></strong> is observed live in section 5.4.</p>
+<h2 id="2-firmware-architecture">2. Firmware architecture</h2>
+<p>The package information below describes the tested firmware. Internal address maps are omitted.</p>
+<h3 id="21-package-identity">2.1 Package identity</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File size</td>
+<td><strong>914,360 bytes</strong> (<code>0x0DF3B8</code>)</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3</code></td>
+</tr>
+<tr>
+<td>Legacy outer-header revision field</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Outer-header firmware revision</td>
+<td><strong>6201</strong> (<code>0x1839</code>)</td>
+</tr>
+<tr>
+<td>Bootloader component version</td>
+<td><strong>6</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>This is not the same bare directory layout as the newer BeamO/BPM Vision packages. It has a <strong>44-byte legacy header</strong>, followed by a component directory and its CRC, then the component bodies and a final package CRC.</p>
+<h3 id="22-revision-comparison-1531-vs-6201">2.2 Revision comparison (<code>1531</code> vs. <code>6201</code>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th style="text-align:right"><code>wsm02_1531_[REDACTED].bin</code></th>
+<th style="text-align:right"><code>wsm02_6201_[REDACTED].bin</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Complete package size</td>
+<td style="text-align:right"><code>863,768</code> B (<code>0xD2E18</code>)</td>
+<td style="text-align:right"><code>914,360</code> B (<code>0xDF3B8</code>)</td>
+</tr>
+<tr>
+<td>Main application</td>
+<td style="text-align:right"><code>466,032</code> B</td>
+<td style="text-align:right"><code>498,260</code> B (<code>+32 KB</code>)</td>
+</tr>
+<tr>
+<td>Wi-Fi image</td>
+<td style="text-align:right"><code>0x58D1D</code></td>
+<td style="text-align:right">Identical</td>
+</tr>
+<tr>
+<td>Broadcom BT patch</td>
+<td style="text-align:right"><code>17,405</code> B</td>
+<td style="text-align:right"><code>35,769</code> B</td>
+</tr>
+<tr>
+<td>Bootloader</td>
+<td style="text-align:right"><code>16,384</code> B, <strong>rev <code>4</code></strong></td>
+<td style="text-align:right"><code>16,384</code> B, <strong>rev <code>6</code></strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Feature/protocol strings introduced between <code>1531</code> and <code>6201</code> (absent → present in <code>6201</code>) include <code>hrv_sdnn_1</code>, <code>hrv_rmssd</code>, <code>hrv_quality_score</code>, <code>afib_proba</code>, <code>apnea_hypopnea_index</code>, <code>breathing_event_probability</code>, <code>highfreqsync</code>, <code>livezcr</code>, <code>ed25519</code> (TLS client-cert helper), <code>WUP01</code>, and expanded <code>TLS</code> references. Peripheral clues in <code>6201</code> are consistent with a Freescale/NXP Kinetis-class Cortex-M part (exact part number remains unconfirmed from firmware alone).</p>
+<h2 id="3-sensor-and-processing-architecture">3. Sensor and processing architecture</h2>
+<h3 id="31-functional-pipeline">3.1 Functional pipeline</h3>
+<pre><code class="language-mermaid">flowchart TD
+    P[Pressure acquisition and calibration] --&gt; F[Signal processing and feature extraction]
+    M[Sound sensor acquisition] --&gt; F
+    F --&gt; O[Presence and in-bed state]
+    F --&gt; R[Heart and respiratory estimates]
+    F --&gt; N[Snoring and breathing-event features]
+    O --&gt; L[Live sleep-activity state machine]
+    R --&gt; V[Timestamped interval records]
+    N --&gt; V
+    L --&gt; V
+    V --&gt; B[Temporary and main storage banks]
+    B --&gt; U[Session summaries and interval uploads]
+    U --&gt; S[Withings service]
+</code></pre>
+<p>The diagram groups identified responsibilities; it is not a complete call graph or a claim that all estimates use identical sensor inputs.</p>
+<p>The acquisition code has separate pressure-data, sound-data, MCU-temperature and interval-computation events. Pump/valve control and pressure calibration are present. A microphone self-test path considers elapsed time and scheduling. These are pad-control functions, not evidence of a speaker/audio-playback feature.</p>
+<h3 id="32-local-classification-and-features">3.2 Local classification and features</h3>
+<p>Identified processing paths include presence detection and forest-style classifier evaluation. Diagnostic field names distinguish presence probability, asleep probability, wake-up probability, snoring classifier output, snoring intensity, signal quality and movement features. An alternate presence forest can be selected by a diagnostic setting.</p>
+<p>This establishes meaningful <strong>on-device processing</strong>. It does not establish that all final scores, medical interpretations or presentation decisions are completed exclusively on the pad. Actual equations, model coefficients and proprietary thresholds are not published.</p>
+<h3 id="33-live-activity-and-revision-of-recent-state">3.3 Live activity and revision of recent state</h3>
+<p>The local activity state machine handles:</p>
+<ul>
+<li>Entering and leaving bed.</li>
+<li>Falling asleep and waking up.</li>
+<li>Returning to bed after an interruption.</li>
+<li>Completing an activity after a sufficiently long absence.</li>
+<li>Restoring an existing activity and associating a service activity identifier.</li>
+<li>Capturing HRV-related start/end state.</li>
+</ul>
+<p>The firmware has <strong>temporary and main interval banks</strong>. When flushing temporary records into the main bank, an identified path can rewrite recent records to <code>AWAKE</code> based on the sleep-start state. Thus locally stored intervals are not necessarily irrevocable as soon as first created.</p>
+<h2 id="4-settings-region-and-feature-availability">4. Settings, region and feature availability</h2>
+<h3 id="41-separate-controls">4.1 Separate controls</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>User-facing or semantic control</th>
+<th>Firmware state</th>
+<th>Session key</th>
+<th>Persistent record</th>
+<th style="text-align:right">Width</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sound Sensor On/Off</strong></td>
+<td><code>mic_mute</code></td>
+<td><code>mm</code></td>
+<td><code>0x00F4</code></td>
+<td style="text-align:right">1 byte</td>
+<td>User-facing name owner-confirmed; session response applies microphone mute state (disabling the sound sensor disables Sleep Apnea estimation, as snoring data is used for it)</td>
+</tr>
+<tr>
+<td><strong>Increase Sensitivity On/Off</strong></td>
+<td>Sensitive presence</td>
+<td><code>ps</code></td>
+<td><code>0x0117</code></td>
+<td style="text-align:right">1 byte</td>
+<td>User-facing name owner-confirmed; independent presence-sensitivity setting</td>
+</tr>
+<tr>
+<td>Regional medical apnea availability</td>
+<td>Medical sleep-apnea enablement</td>
+<td><code>apnea</code></td>
+<td><code>0x0134</code></td>
+<td style="text-align:right">1 byte</td>
+<td>Firmware response application plus owner confirmation of regional availability</td>
+</tr>
+<tr>
+<td>Higher-frequency synchronization</td>
+<td>High-frequency sync</td>
+<td><code>highfreqsync</code></td>
+<td><code>0x018E</code></td>
+<td style="text-align:right">1 byte</td>
+<td>Firmware-established response setting; exact policy/interval unresolved</td>
+</tr>
+<tr>
+<td>Live signal option</td>
+<td>Live zero-crossing rate</td>
+<td><code>livezcr</code></td>
+<td><code>0x018F</code></td>
+<td style="text-align:right">1 byte</td>
+<td>Firmware-established response setting; full semantics unresolved</td>
+</tr>
+</tbody>
+</table></div>
+<p>The Sound Sensor control and the internal mute state have opposite naming polarity. Do not interpret <code>mic_mute = 1</code> as “sound sensor on.” The session-application path also performs microphone-related cleanup when muting is applied. This does not establish the complete effect on every derived measurement without further execution evidence.</p>
+<p>Sensitive presence is independently configurable; it must not be described as the same setting as microphone/snoring enablement or medical apnea eligibility.</p>
+<h3 id="42-how-settings-arrive">4.2 How settings arrive</h3>
+<p>This demonstrates that configuration can be delivered through the service/session-response path. Defined sleep-apnea protocol enumerations cover <code>status</code> values <code>{0, 1}</code> and AHI enum values <code>{15, 30, 150, 360}</code>; descriptive service/API keys include <code>mic_mute</code>, <code>apnea_activated</code>, <code>apnea_hypopnea_index</code>, <code>sleep_apnea_burden</code>, and <code>vasistas_apnea</code>. It does not establish that every UI toggle always takes the same route, or provide the complete JSON schema for every setup request.</p>
+<h3 id="43-region-is-not-just-wi-fi-country">4.3 Region is not just Wi-Fi country</h3>
+<p>Medical sleep-apnea availability is region-dependent, as confirmed by the owner. The firmware consumes a medical-apnea enablement field separately from its radio country and ordinary settings.</p>
+<p>The Wi-Fi country handler stores/configures radio country. No demonstrated mapping turns that radio country directly into medical-apnea eligibility. This report does not assign eligibility from manufacturing ID, current location, account country or SKU: the complete server-side decision policy remains unknown.</p>
+<p>The presence of apnea code/data and a stored enablement flag is not an authorization procedure, a diagnosis or proof of activation on every WSM02.</p>
+<h2 id="5-wpp-and-setup-responsibilities">5. WPP and setup responsibilities</h2>
+<h3 id="51-transport-scope">5.1 Transport scope</h3>
+<p>WSM02 contains WPP dispatch, Bluetooth networking and a TLS-capable WPP service path. The TLS setup code configures a client connection, a name/context and certificate handling; it is more than a generic unused “TLS” string.</p>
+<p>However, no Sleep pairing capture has been decoded as part of this reference. The presence of that path does <strong>not</strong> establish that every Sleep BLE connection uses BS2's exact TLS preamble, characteristics, handshake choices or setup ordering. A direct WPP fallback/bridge path also exists. Those routes must be confirmed against an actual Sleep exchange before claiming a universal transport.</p>
+<p>The common WPP framing reference remains:</p>
+<pre><code class="language-text">version:u8 | command:BE16 | payload_length:BE16 | payload
+TLV: type:BE16 | value_length:BE16 | value
+</code></pre>
+<p>Preserve command, TLV, storage-record and component-type namespaces independently. A firmware handler is not proof that a particular command has been successfully exercised on a live Sleep unit.</p>
+<h3 id="52-identified-sleep-specific-operations">5.2 Identified Sleep-specific operations</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Identified behavior</th>
+<th>Qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0808</code></td>
+<td>Retrieve timestamp-selected interval records</td>
+<td>Request carries <code>p_utc_start:u32</code> and <code>p_max:u16</code>; reply carries interval records (<code>p_utc</code>, <code>p_presence</code>, <code>p_sleep_stage</code>, <code>p_hr_median</code>, <code>p_rr_median</code>, plus <code>p_value_1..11</code> in v1 or <code>p_value_1..16</code> in v2)</td>
+</tr>
+<tr>
+<td><code>0x080B</code></td>
+<td>Apply general Sleep setting argument</td>
+<td>Extracts one byte and stores a zero-extended four-byte value (distinct from <strong>TLV</strong> <code>0x080B</code> <code>p_private_mode</code>, used in <code>0x0910</code> settings responses)</td>
+</tr>
+<tr>
+<td><code>0x080A</code></td>
+<td>Reply used by the general-setting handler</td>
+<td>Do not assume every response echoes the request's command ID</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>0x0808</code> request parser selects a structure numbered <code>0x0808</code>; that equality of command and structure IDs is contextual, not a universal WPP rule. The return path sends command <code>0x0808</code>, using a separate interval serializer. In the v1 interval structure, <code>p_hr_median</code>, <code>p_hr_variability</code>, <code>p_rr_median</code>, and <code>p_rr_frequency_{min,max}</code> are <code>u8</code> and <code>p_rr_amplitude_{min,max}</code> / <code>p_value_1..11</code> are <code>u16</code>; in v2, <code>p_hr_median</code> and <code>p_rr_median</code> widen to <code>u16</code>, <code>p_value_1..10</code> are <code>u32</code>, and <code>p_value_11..16</code> are <code>u16</code>.</p>
+<p>Within <code>0x0801..0x080B</code>, commands <code>0x0801–0x0803</code>, <code>0x0806–0x0809</code>, and <code>0x080B</code> are dispatched while <code>0x0804</code>, <code>0x0805</code>, and <code>0x080A</code> return <code>−1</code>. The command <code>0x080B</code> setting argument's full bitfield/semantic interpretation remains unresolved; it must not be labeled the Sound Sensor or Increase Sensitivity toggle (those use separate records in section 4).</p>
+<h3 id="53-generic-setup-and-ownership-paths">5.3 Generic setup and ownership paths</h3>
+<p>Firmware includes identification, connection-reason, Wi-Fi country, interface settings, Wi-Fi enable, session-chunk parsing, setup completion and association/session machinery. The session parser recognizes scale-session structures, a completion marker, and JSON parse completion. The historical generic name “scale session” is not evidence that Sleep is a scale.</p>
+<p>A defensible logical setup outline is:</p>
+<ol>
+<li>Discover and identify the device.</li>
+<li>Establish the selected transport/authentication context.</li>
+<li>Supply ownership/account and network configuration through the appropriate supported path.</li>
+<li>Transfer/apply session and user configuration.</li>
+<li>Apply Sleep-specific settings and complete setup.</li>
+<li>Calibrate and resume ordinary acquisition/synchronization.</li>
+</ol>
+<p>This is a responsibility outline. The live pairing and initial setup capture documented in section 5.4 confirms the packet-level sequence on firmware <strong><code>6251</code></strong>, without borrowing BS2's private-proof stage or BeamO's regional feature-tag lists.</p>
+<h3 id="54-live-pairing-and-initial-setup-trace-firmware-6251">5.4 Live pairing and initial setup trace (firmware 6251)</h3>
+<p>A local capture (<code>4,634</code> records; <code>58.21 s</code> total) documents a complete initial pairing and setup session on a Sleep (<code>WSM02</code>) unit reporting <strong>firmware <code>6251</code></strong> (newer than the <code>6201</code> firmware package analyzed elsewhere in this document; <code>bl/hw = 6</code>, <code>fw = 6251</code> in TLV <code>0x0101</code>). The setup runs across <code>25.39 s</code> ending with host disconnect (<code>reason=0x16</code>). All MAC addresses, SSIDs, passwords, keys, account/user identifiers, and timestamps are redacted.</p>
+<h4 id="transport-and-smp-pairing">Transport and SMP pairing</h4>
+<ul>
+<li><strong>Plaintext WPP over BLE link-layer-encrypted GATT</strong> — <strong>no <code>WPPS</code> / TLS 1.3</strong> (zero <code>0x09BF</code> SNI preambles and zero TLS record headers).</li>
+<li>The initial CCCD write (<code>0x000D = 01 00</code>) returned <strong><code>ATT_ERR 0x05</code> (<em>Insufficient Authentication</em>)</strong>, triggering <strong>SMP pairing</strong>:
+<ul>
+<li>Host <code>Pairing Request</code>: <code>io=0x04</code>, <code>oob=0x00</code>, <code>authReq=0x2D</code> (Bonding + MITM + SC + Keypress), <code>maxKeySize=16</code>, <code>initKeys=0x0B</code>, <code>respKeys=0x0B</code>.</li>
+<li>Device <code>Pairing Response</code>: <code>io=0x03</code> (NoInputNoOutput → <strong>legacy Just Works</strong>), <code>authReq=0x01</code> (Bonding only), <code>maxKeySize=16</code>, <code>initKeys=0x02</code>, <code>respKeys=0x03</code>.</li>
+<li>After link encryption enabled and key distribution completed, CCCD <code>0x000D = 01 00</code> succeeded.</li>
+</ul>
+</li>
+<li><strong>ATT handles:</strong> WPP traffic runs on attribute handle <strong><code>0x000C</code></strong> (Write Request host→device, Notification device→host; CCCD <strong><code>0x000D</code></strong>). Primary service discovery was cached by the host in this capture, so the 128-bit UUID of handle <code>0x000C</code> was not re-queried on the wire.</li>
+</ul>
+<h4 id="observed-wpp-setup-sequence-43-frames-on-0x000c">Observed WPP setup sequence (<code>43</code> frames on <code>0x000C</code>)</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">#</th>
+<th>Direction</th>
+<th style="text-align:right">Cmd</th>
+<th>TLVs / Result (redacted)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td>H→D</td>
+<td style="text-align:right"><code>0x0101</code></td>
+<td><code>0x012A</code> (6 B), <code>0x0976</code> (<code>0x01</code>)</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>D→H</td>
+<td style="text-align:right"><code>0x0101</code></td>
+<td><code>0x0101</code> (70 B identity, <code>fw=6251</code>), <code>0x012C</code> (<code>0x01</code>)</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0111</code></td>
+<td>Empty req → <code>0x0118</code> (<code>reason=1</code>, user request)</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0503</code></td>
+<td>Empty req → <code>0x0503</code> (18 B time/timezone reply)</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0104</code></td>
+<td>Empty req → empty reply (no stored Wi-Fi settings)</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0102</code></td>
+<td>Empty req → <strong>8</strong> × <code>0x0103</code> scan entries + empty <code>0x0100</code> terminator</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0103</code></td>
+<td><code>0x0104</code> (26 B Wi-Fi creds, redacted) → <code>0x0106</code> (14 B, <strong><code>p_wifi = 0x00</code> <code>SUCCESS</code></strong>), <code>0x010A</code> (7 B)</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0134</code></td>
+<td><code>0x0135</code> (37 B), <code>0x0136</code> (33 B) → empty <code>0x0100</code> ack</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0502</code></td>
+<td><code>0x0503</code> (24 B), <code>0x0513</code> (33 B) → empty reply</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0131</code></td>
+<td>Empty req → <code>0x0100</code> error TLV <code>0x0110</code> (<strong><code>orig_cmd=0x0131</code>, <code>err=-3</code></strong> unsupported)</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x010D</code></td>
+<td><strong>9 × <code>0x0112</code> chunks</strong> (<code>8×63 + 38 = 542</code> B JSON, no trailing NUL) + empty <code>0x0100</code> → empty reply</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0109</code></td>
+<td><code>0x010D</code> (<code>00 00 00 00 00 00</code>), <code>0x010E</code> (<code>0x01</code>) → empty reply</td>
+</tr>
+<tr>
+<td style="text-align:right">13</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0113</code></td>
+<td>Empty req → empty reply (setup complete)</td>
+</tr>
+<tr>
+<td style="text-align:right">14</td>
+<td>H↔D</td>
+<td style="text-align:right"><code>0x0110</code></td>
+<td>Empty req → empty reply (disconnect)</td>
+</tr>
+</tbody>
+</table></div>
+<p>No <code>0x0108</code> Wi-Fi country, <code>0x011A</code> locale, <code>0x09C3</code> feature-tag transfer, <code>0x0118</code> diagnostic export, <code>0x0808</code>, <code>0x080B</code>, <code>0x09B2</code>, <code>0x09C1</code>, or <code>0x09C2</code> appeared in this setup.</p>
+<h4 id="live-verified-0x010d-session-json-schema-542-b-synthetic-sample-data">Live-verified <code>0x010D</code> session JSON schema (<code>542</code> B; synthetic sample data)</h4>
+<p>This live transfer confirms all five Sleep session wire keys verbatim (<code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code>, <code>livezcr</code>). All identifying, demographic, timestamp, timezone, and session values below are synthetic sample data preserving the exact observed JSON structure and field types.</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;sessionid&quot;: &quot;00000000-0000-0000-0000-000000000000&quot;,
+    &quot;deviceid&quot;: 1000001,
+    &quot;sp&quot;: {
+      &quot;users&quot;: [
+        {
+          &quot;id&quot;: 100001,
+          &quot;sn&quot;: &quot;U1&quot;,
+          &quot;wt&quot;: 75.0,
+          &quot;ht&quot;: 1.75,
+          &quot;agt&quot;: 0.0,
+          &quot;sx&quot;: 0,
+          &quot;fm&quot;: 131,
+          &quot;cr&quot;: 1704067200,
+          &quot;att&quot;: 0,
+          &quot;ft&quot;: [100, 114, 135],
+          &quot;fn&quot;: &quot;User&quot;,
+          &quot;ln&quot;: &quot;One&quot;,
+          &quot;bd&quot;: 631152000
+        }
+      ]
+    },
+    &quot;ind&quot;: {
+      &quot;lg&quot;: &quot;en_EN&quot;,
+      &quot;imt&quot;: 1,
+      &quot;stp&quot;: 19,
+      &quot;f&quot;: 0,
+      &quot;g&quot;: 10000,
+      &quot;mm&quot;: false,
+      &quot;ps&quot;: false,
+      &quot;apnea&quot;: true,
+      &quot;highfreqsync&quot;: false,
+      &quot;livezcr&quot;: false,
+      &quot;ft&quot;: [2, 1]
+    },
+    &quot;syp&quot;: { &quot;utc&quot;: 1704067200, &quot;fwupd&quot;: &quot;false&quot; },
+    &quot;ctp&quot;: { &quot;goff&quot;: 0, &quot;dst&quot;: 1711846800, &quot;ngoff&quot;: 3600 },
+    &quot;duration&quot;: 900,
+    &quot;creation_time&quot;: 1704067200
+  }
+}
+</code></pre>
+<h2 id="6-sleep-records-and-synchronization">6. Sleep records and synchronization</h2>
+<h3 id="61-interval-upload-fields">6.1 Interval upload fields</h3>
+<p>The firmware constructs a device interval-upload format whose named columns include:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Identified field names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity/time</td>
+<td><code>userid</code>, <code>start_time</code></td>
+</tr>
+<tr>
+<td>Sleep state</td>
+<td><code>sleep_stage</code>, <code>sleep_stage_bef_rewrite</code>, <code>still_awake</code></td>
+</tr>
+<tr>
+<td>Cardiorespiratory</td>
+<td><code>hr_median</code>, <code>rr_median</code></td>
+</tr>
+<tr>
+<td>Sound</td>
+<td><code>snoring</code>, <code>mic_rms</code></td>
+</tr>
+<tr>
+<td>Acquisition context</td>
+<td><code>hrrr_gain</code>, <code>press_mean</code>, <code>mcu_temp</code></td>
+</tr>
+<tr>
+<td>Breathing/apnea</td>
+<td><code>breathing_event_probability</code>, <code>apnea_hypopnea_index</code></td>
+</tr>
+<tr>
+<td>Variability/quality</td>
+<td><code>hrv_sdnn_1</code>, <code>hrv_rmssd</code>, <code>hrv_quality_score</code></td>
+</tr>
+<tr>
+<td>Other classifier/feature outputs</td>
+<td><code>afib_proba</code>, <code>mvt_score</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>This is a <strong>device upload schema</strong>, not a claim about the customer's downloadable CSV headers. The HTTP body prefix is <code>action=store&amp;source=1&amp;type=4&amp;sessionid=%s&amp;mac=%s&amp;data=</code>, emitting <code>userid</code> followed by the interval fields (<code>hr_median</code>, <code>rr_median</code>, and <code>mcu_temp</code> are scaled by <code>÷ 10</code> formatted as <code>%d.%d</code>; <code>breathing_event_probability</code>, <code>apnea_hypopnea_index</code>, and <code>afib_proba</code> are <strong>signed 16-bit integers</strong>, explaining negative raw values). The exact meaning of negative sentinel values remains unresolved. <code>mcu_temp</code> is an internal acquisition field, not established as a core-body-temperature measurement.</p>
+<p>An <code>afib_proba</code> column confirms an available field name. It does <strong>not</strong> establish clinically valid AFib detection, active execution, a user notification feature, a configured entitlement or medical clearance. Likewise, the named HRV fields do not establish that every account/export exposes them.</p>
+<h3 id="62-session-summaries-and-detailed-metadata">6.2 Session summaries and detailed metadata</h3>
+<p>The firmware builds separate summary/detailed representations with fields including:</p>
+<ul>
+<li>Light, REM and deep-sleep durations.</li>
+<li>Wake-up duration/count, time to sleep, and time to wake up.</li>
+<li>Snoring duration/episode count and microphone-muted state.</li>
+<li>Breathing-event probability and apnea–hypopnea index.</li>
+<li><code>apnea_activated</code>, <code>apnea_medical_result</code>, <code>apnea_medical_status</code>.</li>
+<li>HRV-related start/end averages and <code>rmssd</code>.</li>
+<li>Sleep-stage and awake/asleep apnea accumulators.</li>
+</ul>
+<p>These are distinct representations. A summary field must not be equated automatically with one interval sample or with the final value displayed in the service.</p>
+<p>The medical-apnea result and status are separate fields. This document does not assign clinical meaning to undocumented status codes or publish the proprietary calculation.</p>
+<h3 id="63-local-storage-retry-and-acknowledgment">6.3 Local storage, retry and acknowledgment</h3>
+<p>The synchronization code tracks the last sent interval timestamp and a separate last-sent diagnostic timestamp. Iteration can include or exclude <code>NOT_IN_BED</code> records, depending on the operation. Activity upload success can remove the local activity entry; specific non-transient rejections and old activities also have deletion paths. A transient failure follows a different path.</p>
+<p>Therefore:</p>
+<ul>
+<li>Presence of a local record does not prove it has reached the service.</li>
+<li>Absence from one bank is not proof that no activity occurred.</li>
+<li>Diagnostic records and ordinary sleep records have separate paths/cursors.</li>
+<li>Upload completion and local retention behavior must be interpreted together.</li>
+</ul>
+<p>None of this establishes that Sleep uses BeamO's signal-download <code>0x0147</code>/<code>0x0148</code> FIFO rules. The Sleep-specific interval getter must be characterized on its own.</p>
+<p><strong>Timestamp-aligned values match exactly across the overlapping supplied CSV/database records for all ten mappings below.</strong> These mappings connect those two representations; assigning the corresponding firmware upload field is a semantic correlation unless its complete binary path has also been traced.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Firmware upload field / concept</th>
+<th>Export filename suffix after <code>raw_bed_</code></th>
+<th>Populated database column</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hr_median</code></td>
+<td><code>hr.csv</code></td>
+<td><code>ZHEARTRATE2</code></td>
+</tr>
+<tr>
+<td><code>rr_median</code></td>
+<td><code>respiratory-rate.csv</code></td>
+<td><code>ZRESPIRATORYRATE1</code></td>
+</tr>
+<tr>
+<td><code>sleep_stage</code></td>
+<td><code>sleep-state.csv</code></td>
+<td><code>ZSLEEPLEVEL</code></td>
+</tr>
+<tr>
+<td>Snoring interval value</td>
+<td><code>snoring.csv</code></td>
+<td><code>ZSNORINGDURATIONRATIO</code></td>
+</tr>
+<tr>
+<td><code>hrv_sdnn_1</code></td>
+<td><code>HR SD NN.csv</code></td>
+<td><code>ZHEARTRATESDNN1</code></td>
+</tr>
+<tr>
+<td><code>hrv_rmssd</code></td>
+<td><code>HR RMS SD.csv</code></td>
+<td><code>ZHEARTRATERMSSD1</code></td>
+</tr>
+<tr>
+<td><code>hrv_quality_score</code></td>
+<td><code>HRV Quality score.csv</code></td>
+<td><code>ZHEARTRATEVARIABILITYQUALITYSCORE</code></td>
+</tr>
+<tr>
+<td><code>mvt_score</code></td>
+<td><code>Movement score.csv</code></td>
+<td><code>ZMOVEMENTSCORE</code></td>
+</tr>
+<tr>
+<td><code>apnea_hypopnea_index</code></td>
+<td><code>Apnea Hypopnea Index.csv</code></td>
+<td><code>ZAPNEAHYPOPNEAINDEX1</code></td>
+</tr>
+<tr>
+<td><code>breathing_event_probability</code></td>
+<td><code>Breathing event probability.csv</code></td>
+<td><code>ZBREATHINGDISORDERPROBABILITY1</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Column suffixes such as <code>1</code>/<code>2</code> are literal schema names in this supplied version. Several similarly named unsuffixed columns are null for these rows. Choosing the first column containing “heart rate” or “apnea” would select the wrong storage slot. Other schema versions require independent column validation.</p>
+<h4 id="timing-and-array-expansion">Timing and array expansion</h4>
+<p>The populated exports have <code>start,duration,value</code> headers. A CSV row can contain <strong>arrays</strong> of durations and values, rather than one scalar measurement. Expand the arrays together; sample <code>i</code> starts at the row's <code>start</code> plus the sum of preceding durations. The examined duration arrays and the database agree on <strong>60 seconds per interval</strong>. File row count is therefore not sample count.</p>
+<p>The examined database timestamps use the <strong>2001-01-01 reference epoch</strong>. Adding <code>978307200</code> seconds converts them to Unix timestamps for matching the CSV's explicitly offset date/time strings. Match by normalized timestamp, not CSV row position: different metric files need not group their arrays into identical rows.</p>
+<h4 id="values-availability-and-unresolved-encoding">Values, availability and unresolved encoding</h4>
+<ul>
+<li>Populated HRV files confirm actual exported data, beyond the firmware merely declaring field names. <code>HR RMS SD.csv</code> maps to the database's RMSSD field; <code>HR RMS NN.csv</code> is a different filename and is empty in the supplied export.</li>
+<li>Snoring ratios and HRV-quality values span a 0–100 representation in the examined database. Their exact interpretation and firmware-to-export scaling still require context; the numbers alone do not establish a medical confidence percentage.</li>
+<li>Both apnea-related raw columns contain negative values. <strong>Do not treat a negative raw value as a valid clinical AHI or arbitrarily replace it with zero.</strong> The complete missing/invalid/packed-value encoding is unresolved.</li>
+<li>After timestamp alignment, the supplied raw breathing-event value equals <strong>twice the raw AHI value</strong> throughout their overlap; the same relation holds in the examined database rows. This is an observed representation relationship, not a physiological conversion, an independently validated probability or a rule proven across every version.</li>
+<li>Several additional bed export files exist with headers but no samples, including other HR/RR statistical, sound-intensity and raw-signal channels. File presence alone does not establish collected data or an enabled feature.</li>
+<li><code>Pressure.csv</code> is populated, but an exact database-column mapping is not established here. Its human-readable name alone does not establish physical pressure units or a calibrated mmHg quantity.</li>
+</ul>
+<h3 id="65-anonymized-interval-example">6.5 Anonymized interval example</h3>
+<p>The following randomly selected <strong>20-minute excerpt</strong> illustrates aligned one-minute heart-rate, respiratory-rate and sleep-state records. Original measurement values are retained. Original dates/times, account/user/device identifiers and database record keys have been removed; the horizontal axis is elapsed time only. Selection required a continuous interval with more than one stored sleep-state code; it is illustrative, not a claim about a typical night or a clinical assessment.</p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/sleep/interval-example.png" alt="Anonymized Withings Sleep interval excerpt"></p>
+<p>The sleep-state panel deliberately displays the numeric codes as stored, without assigning stage labels from another model. <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/sleep/interval-example.csv">Download the anonymized interval CSV</a>.</p>
+<h2 id="7-networking-events-and-ifttt">7. Networking, events and IFTTT</h2>
+<h3 id="71-native-service-traffic">7.1 Native service traffic</h3>
+<p>The firmware has its own Wi-Fi/HTTP(S) service client. Native paths construct session, association, event, interval-data and activity-summary requests. Parameters include device identity, manufacturing context, account/user associations and session identifiers. These are not anonymous uploads or anonymous firmware queries.</p>
+<p>The device can build and send its own records; this architecture does not require the phone to perform every ordinary upload. That does not imply that setup, account authorization or all presentation logic happens on the pad.</p>
+<h3 id="72-ifttt-responsibilities">7.2 IFTTT responsibilities</h3>
+<p>The owner confirms IFTTT settings in the application. Withings states that Sleep emits short Wi-Fi bursts for IFTTT events when entering/leaving bed. The supported IFTTT triggers are entering bed and leaving bed, with selectable time constraints. Sources: <a href="https://support.withings.com/hc/en-us/articles/4411175659793-Sleep-U-S-Does-my-device-emit-Bluetooth-or-Wi-Fi-signals-while-I-sleep">Withings radio-behavior explanation</a>, <a href="https://ifttt.com/WithingsSleep/triggers/bedin">IFTTT enter-bed trigger</a>, <a href="https://ifttt.com/WithingsSleep/triggers/bedout">IFTTT leave-bed trigger</a>.</p>
+<p>Firmware independently supplies the pieces expected for this architecture:</p>
+<ol>
+<li>Local in-bed/out-of-bed state and events.</li>
+<li>A native event request builder using <code>action=fire</code> against <code>v2/event</code>.</li>
+<li>Parameters for event type, timestamp, optional user context, optional application TTL and event data.</li>
+<li>Native Wi-Fi/service transport.</li>
+</ol>
+<p>The supported interpretation is: <strong>the pad detects occupancy and reports events; account/service integration delivers the IFTTT trigger; the application configures/link accounts and applets</strong>. The exact internal event-type-to-IFTTT mapping has not been traced end-to-end. This document does not claim that every <code>v2/event</code> message is an IFTTT event or that the pad executes the applet itself.</p>
+<p>There is no established direct pad-to-lightbulb automation engine here. The public setup describes linking Withings Sleep and IFTTT: <a href="https://support.withings.com/hc/en-us/articles/4411186183569-Sleep-U-S-Linking-my-device-to-IFTTT">Withings linking instructions</a>.</p>
+<h3 id="73-safe-structural-event-example">7.3 Safe structural event example</h3>
+<p>This illustrates <strong>field names and redaction</strong>, not a complete executable request. The event type and data schema are deliberately not invented:</p>
+<pre><code class="language-text">endpoint: v2/event
+body:     action=fire&amp;sessionid=%s&amp;type=%u&amp;epoch=%ld&amp;userid=%lu&amp;ttl_app=%ld&amp;data=%s
+
+action=fire
+sessionid=[REDACTED]
+type=[UNRESOLVED EVENT CODE]
+epoch=[REDACTED TIMESTAMP]
+userid=[REDACTED, OPTIONAL]
+ttl_app=[OPTIONAL DURATION]
+data=[REDACTED EVENT DATA; defaults to &quot;{}&quot; when empty]
+</code></pre>
+<h2 id="8-security-objects-and-tls">8. Security objects and TLS</h2>
+<p>Certificate presence, matching subject/issuer and a valid self-signature do not establish public trust-store acceptance, regional eligibility or possession of a private key. Certificate/key contents are omitted.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Persistent record</th>
+<th>Role in the identified path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x012C</code></td>
+<td>64-byte client signing-key material</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="83-tls-layers-are-context-dependent">8.3 TLS layers are context-dependent</h3>
+<p>At least three distinct contexts must remain separate:</p>
+<ul>
+<li>TLS-capable WPP service transport.</li>
+<li>Native HTTPS/service communication.</li>
+<li>Wi-Fi EAP-TLS code and exporter handling.</li>
+</ul>
+<p>The firmware contains TLS 1.3 client/server handshake support. That alone does not establish the negotiated version/cipher for every live connection. EAP-TLS-related functionality is not proof that all consumer setup routes use enterprise Wi-Fi authentication.</p>
+<p>No Sleep <code>0x09B2</code> proof or hash–MAC–challenge firmware-approval exchange is claimed solely because Ed25519 code/certificates are present.</p>
+<h2 id="9-firmware-updates-and-recovery">9. Firmware updates and recovery</h2>
+<h3 id="91-native-update-flow">9.1 Native update flow</h3>
+<p>The main service response can supply a firmware checksum and update URL. The device stores those response values and follows a download/update path, including chunked-download retry handling.</p>
+<p>Identified native session forms include device authentication/hash, manufacturing identity, current firmware, battery/network context, and an extended form declaring <code>hashmethod=sha256</code>. The corresponding hash formatter produces a 32-byte digest as 64 hexadecimal characters.</p>
+<p>That request authentication hash is <strong>not</strong> the same thing as the firmware payload checksum or a signature over the firmware. Device/session context is required; no anonymous standalone download procedure is established.</p>
+<h3 id="92-integrity-checks-actually-identified">9.2 Integrity checks actually identified</h3>
+<p>The chunked-update verifier initializes SHA-1 state, feeds downloaded data, finalizes a <strong>20-byte digest</strong>, and compares it with its expected checksum. Success and failure take distinct state transitions. The handler also uses staged external-flash update state.</p>
+<p>This is separate from the CRCs in section 2:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Identified purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Header/directory/package CRC-32</td>
+<td>Container corruption detection</td>
+</tr>
+<tr>
+<td>Aligned component CRC-32</td>
+<td>Individual component integrity, including radio padding</td>
+</tr>
+<tr>
+<td>Chunked-update SHA-1</td>
+<td>Compare downloaded content with the expected 20-byte digest</td>
+</tr>
+<tr>
+<td>Native request SHA-256</td>
+<td>Authentication/request construction context; not a payload signature</td>
+</tr>
+<tr>
+<td>TLS certificate/signature checks</td>
+<td>Connection trust/authentication context; not automatically firmware-signature enforcement</td>
+</tr>
+</tbody>
+</table></div>
+<p>The newer devices' Ed25519 approval over <strong>SHA-512 + MAC + challenge</strong> has <strong>not been established</strong> in this Sleep path. The <code>ed25519</code> references in <code>6201</code> belong to <strong>Picotls client-certificate TLS authentication</strong>, not firmware-image signing. Conversely, the identified digest/CRC checks do not prove that arbitrary modified images would be accepted: a complete installation/trust chain has not been demonstrated.</p>
+<p>The <code>CHKD</code> magic (<code>0x43484B44</code> big-endian) brackets the chunked-update parser (<code>0x100</code>-byte chunks), confirming that update/download framing differs from the flat on-disk package representation. The complete streamed envelope remains unresolved.</p>
+<h3 id="93-bootloader-and-recovery-states">9.3 Bootloader and recovery states</h3>
+<p>Bootloader version 6 has separate <strong>FIRST BOOT</strong>, <strong>UPDATE BOOT 1</strong>, <strong>UPDATE BOOT 2</strong>, <strong>GOLD BOOT</strong> and ordinary/default boot states. Its code distinguishes external candidate images, CRC validation, internal erase/program operations and fallback/recovery selection.</p>
+<p>Two update choices and a gold recovery choice are explicit in its diagnostics. These do not establish that the downloaded package includes three full main applications or that every bank can be replaced through a supported public interface.</p>
+<h2 id="10-display-sound-and-diagnostics">10. Display, sound and diagnostics</h2>
+<h3 id="101-status-led-and-sound-input">10.1 Status LED and sound input</h3>
+<p>Sleep has <strong>no display or glyph-based interface</strong>. Its local visual feedback is a <strong>multicolor status LED</strong>. The firmware contains a <strong>KTD2026 RGB LED-controller driver</strong>, with channel brightness, enable masks, steady output and timed flashing. This is status-indicator control, not an undiscovered screen renderer.</p>
+<h4 id="documented-user-visible-patterns">Documented user-visible patterns</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>LED pattern</th>
+<th>Documented meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flashing blue</td>
+<td>Not installed/paired; awaiting setup</td>
+</tr>
+<tr>
+<td>Steady blue</td>
+<td>Paired connection in setup mode</td>
+</tr>
+<tr>
+<td>Steady green</td>
+<td>Reset completion; also Wi-Fi configuration readiness or setup of an installed device</td>
+</tr>
+<tr>
+<td>Flashing red</td>
+<td>Inflation interrupted, possible bladder leakage, or reset-button hold</td>
+</tr>
+<tr>
+<td>Steady red</td>
+<td>Internet connection failure</td>
+</tr>
+<tr>
+<td>Flashing purple</td>
+<td>Setup/discovery window expired</td>
+</tr>
+<tr>
+<td>Flashing yellow</td>
+<td>No associated user / device dissociated</td>
+</tr>
+<tr>
+<td>Steady white</td>
+<td>Deflation in progress</td>
+</tr>
+</tbody>
+</table></div>
+<p>Source: <a href="https://support.withings.com/hc/en-us/articles/4411186284945-Sleep-U-S-What-does-the-color-of-the-LED-mean">Withings Sleep LED guide</a>. The guide describes a <strong>30-minute setup window</strong> before the purple timeout indication. Meanings can overlap: a green LED is not uniquely a successful reset, and red flashing is not uniquely a leak.</p>
+<h4 id="firmware-implementation-and-corroboration">Firmware implementation and corroboration</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Color used by the status calls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0000FF</code></td>
+<td>Blue</td>
+</tr>
+<tr>
+<td><code>0x00FF00</code></td>
+<td>Green</td>
+</tr>
+<tr>
+<td><code>0xFF0000</code></td>
+<td>Red</td>
+</tr>
+<tr>
+<td><code>0x800080</code></td>
+<td>Purple</td>
+</tr>
+<tr>
+<td><code>0xFFFF00</code></td>
+<td>Yellow</td>
+</tr>
+<tr>
+<td><code>0xFFFFFF</code></td>
+<td>White</td>
+</tr>
+</tbody>
+</table></div>
+<p>In the common helper, <strong>mode 1 is steady</strong> and <strong>mode 2 requests flashing with period 1000 and duty 50</strong>, consistent with nominal <strong>1000 ms / 50%</strong> timing in the controller interface. Hardware register conversion quantizes timing, so this is not a measured guarantee of precisely 500 ms on and 500 ms off.</p>
+<p>The lower-level mode dispatcher also supports off and an additional ramp/fade-style configuration. No separate user-visible Sleep status meaning is assigned to that additional mode. Brightness is scaled by controller state; color constants do not establish exact emitted luminance or colorimetry.</p>
+<h4 id="sound-input">Sound input</h4>
+<p><strong>Sound Sensor</strong> is an audio-input setting. Microphone acquisition, RMS/snoring features and a microphone self-test are present. No embedded sound bank or confirmed speaker/playback path is established. Input-processing code is not evidence of recorded speech uploads or a hidden music/game feature. There is no glyph sheet because this device has no display.</p>
+<h3 id="102-diagnostics-and-calibration">10.2 Diagnostics and calibration</h3>
+<p>Identified diagnostic/control areas include pressure calibration, pump/valve operation, microphone self-test, presence processing, raw/diagnostic record channels, network state and firmware recovery.</p>
+<p>A local control path logs a triple-click emptying operation. That establishes a code branch, not a verified user procedure: the precise input source, timing and entry conditions remain unresolved. Diagnostic facilities are not automatically supported consumer controls.</p>
+<p>Static firmware analysis of <code>6201</code> indicates a <strong>56-command local serial debug shell</strong> with no USB CDC virtual serial driver and no shell-over-WPP capability (earlier <code>1531</code> also contains the <code>shell&gt;</code> prompt and command table). Physical routing and activation remain <strong>unverified on hardware</strong>.</p>
+<h2 id="11-evidence-summary">11. Evidence summary</h2>
+<p>Static analysis supports the behavior described in this report. Packet captures establish the messages exchanged, while device tests establish the observed effects. Conclusions apply to the revisions listed here.</p>
+<h2 id="12-remaining-questions">12. Remaining questions</h2>
+<p>Resolved in <code>6201</code> / live <code>6251</code>:</p>
+<ul>
+<li><strong>Live Sleep pairing trace (<code>6251</code>, section 5.4):</strong> plaintext WPP over SMP legacy Just Works link-layer-encrypted GATT on handle <code>0x000C</code> (CCCD <code>0x000D</code>), no <code>WPPS</code>/TLS 1.3, 14-step setup (<code>0x0131</code> → <code>−3</code>, <code>0x010D</code> <code>542</code> B JSON confirming <code>mm</code>/<code>ps</code>/<code>apnea</code>/<code>highfreqsync</code>/<code>livezcr</code>). The 128-bit UUID for handle <code>0x000C</code> remains unconfirmed on the wire because primary service discovery was cached by the host.</li>
+<li><strong>Upload scaling and signedness (<code>6201</code>, section 6.1):</strong> <code>hr_median</code>/<code>rr_median</code>/<code>mcu_temp</code> scaled by <code>÷ 10</code>; <code>breathing_event_probability</code>, <code>apnea_hypopnea_index</code>, and <code>afib_proba</code> are signed 16-bit integers.</li>
+<li><strong><code>0x0801..0x080B</code> dispatch &amp; <code>0x080B</code> setting write (section 5.2):</strong> <code>0x0804</code>/<code>0x0805</code>/<code>0x080A</code> return <code>−1</code>; <code>0x080B</code> writes a zero-extended byte separate from section 4's named settings.</li>
+<li><strong><code>v2/event</code> POST body format (section 7.3):</strong> <code>action=fire&amp;sessionid=%s&amp;type=%u&amp;epoch=%ld&amp;userid=%lu&amp;ttl_app=%ld&amp;data=%s</code> (default <code>{}</code>).</li>
+<li><strong><code>1531</code> vs. <code>6201</code> diff &amp; <code>Ed25519</code>/<code>CHKD</code> scope (sections 2.2 and 9.2):</strong> bootloader rev <code>4→6</code>, added HRV/AFib/apnea/<code>highfreqsync</code>/<code>livezcr</code>/<code>WUP01</code>/<code>ed25519</code>, TLS-only <code>Ed25519</code>, and <code>CHKD</code> (<code>0x43484B44</code> BE) <code>0x100</code>-byte chunk parser.</li>
+</ul>
+<p>Still open:</p>
+<ul>
+<li>Exact negative <code>s16</code> sentinel/error meanings and which HRV/AFib fields are exposed per account configuration.</li>
+<li>Exact integer <code>type</code> codes and end-to-end mapping to IFTTT bed-entry/bed-exit triggers.</li>
+<li>Regional eligibility decision used by the service for medical apnea (server-side policy).</li>
+<li>Route selection and additional settings schemas beyond the live-confirmed <code>0x010D</code> JSON keys (<code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code>, <code>livezcr</code>).</li>
+<li>Complete streamed-update envelope and any additional installation/signature policy.</li>
+<li>Exact Kinetis-family MCU part number, physical debug-pad routing, and hardware verification of serial shell access.</li>
+</ul>
+<p>These gaps are not filled by assuming that another Withings model's commands, credentials, graphics or update policy apply unchanged.</p>

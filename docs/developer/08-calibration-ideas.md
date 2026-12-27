@@ -577,7 +577,6 @@ down-weighted with a robust loss instead of being averaged in.
 
 Status: not implemented.
 
-
 Most users will have zero, one or two scans. A slope (idea 3) cannot be fitted
 from that. But on a server with several
 users, the pairs of all of them can be pooled:
@@ -682,7 +681,6 @@ improve.
 ### 13. Visceral fat from android fat {#calibration-idea-vat}
 
 Status: partly. The android and gynoid fat mass estimate from the region share is built (below); an estimate of the visceral fat itself is not.
-
 
 Some DEXA machines report visceral fat (VAT) and some do not. A scan without it
 could get an estimate from the android region, which the scan always reports.

@@ -9,7 +9,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// The charts of the Heart and General pages: one per metric, above the table of its section. A chart
+// The charts of the Heart, Sleep and Wellbeing pages: one per metric, above the table of its section. A chart
 // draws the mean of each day's values, with a point at each, and joins days that lie at most
 // pointGapDays apart: blood pressure and the like are measured a few times a week, not daily.
 

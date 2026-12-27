@@ -33,7 +33,8 @@ func newStore(t *testing.T) *Store {
 	return s
 }
 
-func newPostgresStore(t *testing.T, dsn string) *Store {
+// newPostgresSchema makes a schema of the test's own and returns the DSN that works in it.
+func newPostgresSchema(t *testing.T, dsn string) string {
 	t.Helper()
 	ctx := context.Background()
 	admin, err := sql.Open("pgx", dsn)
@@ -56,7 +57,13 @@ func newPostgresStore(t *testing.T, dsn string) *Store {
 	if strings.Contains(dsn, "?") {
 		sep = "&"
 	}
-	s, err := Open(ctx, DriverPostgres, dsn+sep+"search_path="+schema)
+	return dsn + sep + "search_path=" + schema
+}
+
+func newPostgresStore(t *testing.T, dsn string) *Store {
+	t.Helper()
+	ctx := context.Background()
+	s, err := Open(ctx, DriverPostgres, newPostgresSchema(t, dsn))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +205,7 @@ func TestUserSettings(t *testing.T) {
 	if err != nil || got.AthleteDefault || !reflect.DeepEqual(got.MethodRanking, models.DefaultRanking()) {
 		t.Fatalf("defaults: %+v %v", got, err)
 	}
-	if err := s.UpdateUserSettings(ctx, u.ID, true, []string{"scale", "bogus", "caliper", "scale"}); err != nil {
+	if err := s.UpdateUserSettings(ctx, u.ID, store.UserSettings{AthleteDefault: true, MethodRanking: []string{"scale", "bogus", "caliper", "scale"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = s.GetUser(ctx, u.ID)
@@ -209,7 +216,7 @@ func TestUserSettings(t *testing.T) {
 	if us, _ := s.ListUsers(ctx); len(us) != 1 || !us[0].AthleteDefault {
 		t.Fatalf("list: %+v", us)
 	}
-	if err := s.UpdateUserSettings(ctx, 999, true, nil); !errors.Is(err, store.ErrNotFound) {
+	if err := s.UpdateUserSettings(ctx, 999, store.UserSettings{AthleteDefault: true, MethodRanking: nil}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("unknown user: %v", err)
 	}
 }

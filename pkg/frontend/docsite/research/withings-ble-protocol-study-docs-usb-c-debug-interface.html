@@ -1,0 +1,128 @@
+<h1 id="usb-c-serial-debug-interface">USB-C Serial Debug Interface</h1>
+<p>Local hardware testing confirmed the following results. These are observations on the tested units, not a supported manufacturer service procedure or a guarantee for every hardware/firmware revision.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Confirmed result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Scan 2 (WBS15)</td>
+<td>Readable serial debug output and an interactive <code>shell&gt;</code> prompt</td>
+</tr>
+<tr>
+<td>BeamO (SCT02)</td>
+<td>Interactive debug shell confirmed with the same external wiring arrangement</td>
+</tr>
+<tr>
+<td>BPM Vision (WPM08)</td>
+<td>Readable serial output, an interactive <code>shell&gt;</code> prompt and complete command responses; the 10 kΩ resistor in the 3.3 V-to-SBU path prevented reliable operation</td>
+</tr>
+</tbody>
+</table></div>
+<p>The arrangement uses a USB-C male breakout and a USB-to-TTL UART adapter connected to a computer. The contact-to-pad continuity mapping below was measured on the detached <strong>BS2 daughterboard</strong>; equivalent internal pad routing has not been independently mapped on the other devices.</p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/debug-shell/usb-c-uart-wiring.svg" alt="USB-C serial debug wiring with a direct 3.3 V-to-SBU connection, confirmed on Body Scan 2, BeamO and BPM Vision"></p>
+<h2 id="wiring">Wiring</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>USB-to-TTL adapter</th>
+<th>USB-C breakout contact</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TXD, 3.3 V logic</td>
+<td>D+ — A6/B6</td>
+<td>Device debug receive (<code>DBG_RX</code>)</td>
+</tr>
+<tr>
+<td>RXD</td>
+<td>D− — A7/B7</td>
+<td>Device debug transmit (<code>DBG_TX</code>)</td>
+</tr>
+<tr>
+<td>GND</td>
+<td>GND — A1/B1</td>
+<td>Common ground</td>
+</tr>
+<tr>
+<td>Verified 3.3 V output, <strong>connected directly</strong></td>
+<td>SBU1 — A8</td>
+<td>Detection-line bias; TP105 on the measured BS2 daughterboard</td>
+</tr>
+</tbody>
+</table></div>
+<p>On the tested daughterboard, <strong>SBU1 and SBU2 (B8) are connected together</strong> and connect to TP105. Only one SBU connection is needed. The exact mainboard signal name and detection logic for this line remain unconfirmed.</p>
+<p>Use the breakout's pin labels rather than assuming terminal positions or wire colors. D+ and D− here carry <strong>TTL UART</strong>, not USB data.</p>
+<h3 id="resistor-finding-bpm-vision">Resistor finding: BPM Vision</h3>
+<p>The earlier BS2 reference arrangement included a <strong>10 kΩ resistor between the verified 3.3 V supply and SBU as a safety precaution</strong>, intended to limit current during the initial wiring experiments. On the tested BPM Vision this prevented reliable shell communication: startup output was partial or garbled, and reconnecting USB could produce isolated apparent echoes without complete command responses.</p>
+<p><strong>Removing that resistor and connecting 3.3 V directly to SBU restored a readable <code>shell&gt;</code> prompt and complete command responses.</strong> The owner subsequently confirmed interactive shells on all three tested models with the resistor removed. The diagram above shows that corrected arrangement. This resistor was in the <strong>3.3 V-to-SBU detection path</strong>, not in TXD or RXD. The precise electrical reason for the failure with 10 kΩ has not been measured.</p>
+<h2 id="electrical-precautions">Electrical precautions</h2>
+<ul>
+<li>Use verified <strong>3.3 V UART logic</strong>, not RS-232 voltage levels.</li>
+<li>The adapter's verified 3.3 V output connects to the SBU detection line; it does not supply the device's operating power.</li>
+<li>Leave <strong>VBUS (5 V), CC1, CC2, and all other breakout contacts unconnected</strong>.</li>
+<li>Do not connect the scale's D+/D− contacts to a computer USB data port at the same time.</li>
+<li>Make wiring changes with the adapter disconnected, then check for shorts before reconnecting.</li>
+</ul>
+<h2 id="terminal-settings">Terminal settings</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baud rate</td>
+<td>1,000,000</td>
+</tr>
+<tr>
+<td>Data bits</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Parity</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Stop bits</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Hardware/software flow control</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Local echo</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Enter key</td>
+<td>Carriage return (<code>CR</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>A Python serial terminal can be opened with:</p>
+<pre><code class="language-sh">python3 -m serial.tools.miniterm /dev/cu.YOUR_SERIAL_ADAPTER 1000000 --rts 0 --dtr 0 --eol CR
+</code></pre>
+<p>This requires the <code>pyserial</code> package. Replace the device path with the adapter's actual serial port.</p>
+<h2 id="observed-behavior">Observed behavior</h2>
+<p>This arrangement produced readable runtime messages and, during a reboot, the WBS15 banner followed by:</p>
+<pre><code class="language-text">shell&gt;
+</code></pre>
+<p>Runtime logging and an interactive shell are distinct observations: seeing logs alone does not establish that command input is active. The prompt is a device firmware shell, not evidence of a Linux root account.</p>
+<p>Interactive shell operation is now confirmed on <strong>Body Scan 2, BeamO and BPM Vision</strong>, including complete command responses. A BPM Vision display reading “Withings (shell)” or an isolated echo alone was insufficient evidence during the earlier unsuccessful wiring tests. The later prompt and command responses resolve the interactive-access question for the tested unit.</p>
+<h3 id="bpm-vision-baud-rate-and-runtime-limit">BPM Vision baud rate and runtime limit</h3>
+<p>In firmware 221, both the bootloader and application console descriptors select <strong>1,000,000 baud</strong> on the same UART. The internal Sonix-controller UART's separate baud changes do not describe this console. No additional password or special key sequence was identified in the traced shell-entry path.</p>
+<p>The firmware has a <strong>20-minute power-on time limit</strong> that remains active during the observed shell session. Expiry prints <code>Time limit reached.</code> and deliberately triggers a fault dump. The registered command <code>timelimit off</code> clears its RAM enable flag; <code>timelimit on</code> sets it. The handler performs no database or flash write, and the loaded default enables the limit. See the <a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision#console-startup-and-runtime-limit-revision-221">BPM Vision console findings</a> for the code locations and distinction between timeout faults and serial-delivery failures.</p>
+<h2 id="evidence-boundaries">Evidence boundaries</h2>
+<p>The direct 3.3 V-to-SBU connection accompanies the latest working arrangement on the three tested models. Its exact detection threshold and whether the bias is required in every state remain unresolved; the detached-board continuity mapping is established only for BS2. Do not infer that SBU carries the UART stream: on the measured BS2 daughterboard the debug stream is routed through D+/D−.</p>
+<p>This is a local serial interface. Diagnostic database export over WPP is a separate protocol facility and does not establish an interactive BLE shell.</p>
+<h3 id="additional-static-only-shell-findings">Additional static-only shell findings</h3>
+<p>Firmware analysis also identifies local serial debug shells (no USB CDC virtual serial driver and no shell-over-WPP capability) on <strong>BPM Connect (<code>WPM05 1501</code>, 62 commands)</strong> and <strong>Sleep / Sleep Analyzer (<code>WSM02 6201</code>, 56 commands)</strong>. Physical routing and activation conditions on those models remain <strong>unverified on hardware</strong>.</p>

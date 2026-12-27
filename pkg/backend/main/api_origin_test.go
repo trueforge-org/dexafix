@@ -69,3 +69,13 @@ func TestAConnectedProvidersNameIsNotAUserSource(t *testing.T) {
 		t.Fatalf("broken lookup: %d", s)
 	}
 }
+
+// yow is reserved for the YOW scale's readings: refused always, connected or not, so a user cannot
+// post readings whose external ids collide with the scale's.
+func TestTheYOWSourceIsAlwaysRefusedOnThePublicAPI(t *testing.T) {
+	r := newJobRig(t)
+	body := `[{"measured_at":"2026-03-01T08:00:00Z","weight_kg":80,"source":"yow","external_id":"1"}]`
+	if s, b, _ := r.call("POST", "/scale-readings", body); s != 400 || !strings.Contains(b, "reserved") || !strings.Contains(b, "item 0") {
+		t.Fatalf("status %d %.120q", s, b)
+	}
+}

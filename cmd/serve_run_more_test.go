@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"bufio"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 )
@@ -64,12 +66,15 @@ func TestServeCombinedStopsWithAnErrorWhenAConnectionKeepsTheShutdownWaiting(t *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	if _, err := conn.Write([]byte("POST /login HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 100\r\n\r\nname=")); err != nil {
+	if _, err := conn.Write([]byte("POST /login HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 100\r\nExpect: 100-continue\r\n\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	// An answer on another connection shows that the server is past accepting the first one.
-	if code, _ := getStatus(t, "http://"+addr+"/healthz"); code != 200 {
-		t.Fatalf("healthz: %d", code)
+	// The server asks for the body once it is working on the request.
+	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.Contains(line, "100 Continue") {
+		t.Fatalf("no request in progress: %q %v", line, err)
 	}
 	stop()
 	if err := waitEnded(t, done); err == nil {

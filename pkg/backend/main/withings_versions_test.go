@@ -110,7 +110,7 @@ func TestTheWithingsDetailsPageShowsDevicesVersionsAndWhatWithingsSaysAboutEachV
 	}
 	for _, want := range []string{
 		"Body Scan (6)", "Body&#43;", "high", "1.2.3", "2025-01-05", "2026-02-06",
-		"algorithm 13.3.1.0, fm 131", "position 7, app 1/42", "13.3.1.0", "Body composition",
+		"algorithm 13.3.1.0, fm 131 (standard fat method)", "position 7, app 1/42", "13.3.1.0", "Body composition",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the details page lacks %q", want)

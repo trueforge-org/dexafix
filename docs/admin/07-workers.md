@@ -95,7 +95,7 @@ workers' door only to a certificate that is not the web process's. See
 | ---------------------- | ----------------------------- | ------- | ------------------------------------------------------------------------ |
 | `--backend-url`        | `DEXAFIX_BACKEND_URL`         | empty   | Required. Internal address of the api process.                           |
 | `--worker-secret-file` | `DEXAFIX_WORKER_SECRET_FILE`  | empty   | Required. The secret of this worker's provider, one per line (the first is sent). On `serve api` it is `PROVIDERS=FILE`, repeatable, and the variable is `DEXAFIX_WORKER_SECRET_FILES` (separated by `;`). |
-| `--providers`          | `DEXAFIX_WORKER_PROVIDERS`    | empty   | Comma-separated: `mail`, `oidc`, `strengthlevel`, `withings`. Empty runs all. |
+| `--providers`          | `DEXAFIX_WORKER_PROVIDERS`    | empty   | Comma-separated: `mail`, `oidc`, `strengthlevel`, `withings`, `yow-capture`, `yow-firmware`, `yow-patch`. Empty runs all. |
 | `--concurrency`        | `DEXAFIX_WORKER_CONCURRENCY`  | `2`     | Jobs this process runs at once, from 1 to 64.                            |
 | `--worker-id`          | `DEXAFIX_WORKER_ID`           | random  | Name of this worker on the Admin page.                                   |
 
@@ -137,6 +137,31 @@ or the SMTP password in the lease of the job and nowhere else; the message of a
 - An administrator who waits on the page (saving a provider, the test e-mail)
   waits for the worker for at most 20 and 50 seconds, and the test e-mail is
   tried once.
+
+## Copying YOW scale settings
+
+The `yow-capture` provider has one kind of job, `yow.capture`. It reads once, from
+`https://scalews.withings.net`, what a [YOW scale](12-yow-scales.md#yow-capture) had there.
+The job gets the scale's secret inside its lease only. It has its own worker secret,
+like every provider.
+
+## Downloading YOW firmware
+
+The `yow-firmware` provider has one kind of job, `yow.firmware`. It downloads scale firmware
+for the [store of images](12-yow-scales.md#yow-firmware-store) from `cdnfw.withings.net` and
+no other host: a reviewed (pinned) version, the newest version Withings offers a scale, or an
+address an administrator gave. For the lookup the job gets the scale's secret inside its lease
+only. The api process checks what comes back before it stores it. It has its own worker secret,
+like every provider.
+
+## Patching YOW firmware
+
+The `yow-patch` provider has one kind of job, `yow.patch`. It builds a patched image from a stored
+stock image, or checks a stored image, for the [Firmware page](12-yow-scales.md#yow-firmware-patch).
+The images travel with the job, so this worker **needs no way out**: it talks to the api process only.
+In the Compose file it is `worker-yow-patch`, on the `workerlink` network only, in the `yow` profile.
+`dexafix serve` runs it itself. It has its own worker secret, like every provider. The api process
+stores a built image only when its size and SHA-256 are the recipe's.
 
 ## Settings on the Admin page
 

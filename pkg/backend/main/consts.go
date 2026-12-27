@@ -46,7 +46,8 @@ const (
 	maxEmailLen     = 254
 	minHeightCm     = 50
 	maxHeightCm     = 280
-	minAgeYears     = 5   // the youngest age a birth date may give
+	minAgeYears     = 5   // the youngest age a birth date of an account may give
+	minProfileAge   = 1   // and of a guest or child profile: YourOwnWeigh's own minimum
 	maxAgeYears     = 120 // and the oldest
 
 	// reauthWindow is how recent the sign-in of a user without a password must be for a sensitive
@@ -59,7 +60,7 @@ const (
 	settingTLSMode  = "tls.mode"
 	settingTLSCert  = "tls.cert"  // PEM chain, stored encrypted with the other settings
 	settingTLSKey   = "tls.key"   // PEM private key, stored encrypted
-	settingTLSNames = "tls.names" // names for a self-signed certificate
+	settingTLSNames = "tls.names" // names for a self-signed certificate, from when the Admin page asked for them
 	settingHTTP3    = "http3.enabled"
 	settingHTTPS    = "tls.port" // TCP port for HTTPS; HTTP/3 uses the same number on UDP
 
@@ -94,10 +95,19 @@ func userPath(id int64, tab string) string {
 
 // settingsPath is the address of a user's settings page with a message to show.
 func settingsPath(userID int64, msg string) string {
+	return flashPath(userPath(userID, "settings"), msg)
+}
+
+// securityPath is settingsPath for the Security page of the settings.
+func securityPath(userID int64, msg string) string {
+	return flashPath(userPath(userID, "settings/security"), msg)
+}
+
+func flashPath(path, msg string) string {
 	if len(msg) > maxFlashLen {
 		msg = msg[:maxFlashLen]
 	}
-	return userPath(userID, "settings") + "?" + apiclient.FlashQuery(msg)
+	return path + "?" + apiclient.FlashQuery(msg)
 }
 
 // flashParam reads the message passed to a page after a redirect.

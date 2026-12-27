@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/mtls"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
@@ -33,6 +35,31 @@ func addBackendTLSFlags(c *cobra.Command) {
 	c.Flags().String("backend-client-cert-file", envOr("DEXAFIX_BACKEND_CLIENT_CERT_FILE", ""), "mutual TLS to the api process: client certificate of this process (PEM)")
 	c.Flags().String("backend-client-key-file", envOr("DEXAFIX_BACKEND_CLIENT_KEY_FILE", ""), "mutual TLS to the api process: private key of the client certificate (PEM)")
 	c.Flags().String("backend-server-name", envOr("DEXAFIX_BACKEND_SERVER_NAME", ""), "mutual TLS to the api process: the name its certificate must carry, if not the host of --backend-url")
+}
+
+// addIssuedCertificateFlags adds the files `dexafix secrets init` issues from the deployment's own CA.
+func addIssuedCertificateFlags(c *cobra.Command) {
+	c.Flags().String("web-tls-cert-file", envOr("DEXAFIX_WEB_TLS_CERT_FILE", ""), "certificate for browsers from this deployment's own CA (PEM, made by dexafix secrets init); the Admin page then offers it for HTTPS")
+	c.Flags().String("web-tls-key-file", envOr("DEXAFIX_WEB_TLS_KEY_FILE", ""), "private key of --web-tls-cert-file (PEM)")
+	c.Flags().String("yow-tls-cert-file", envOr("DEXAFIX_YOW_TLS_CERT_FILE", ""), "certificate for YOW scales from this deployment's own CA (PEM, made by dexafix secrets init); used while none is saved on the Admin page")
+	c.Flags().String("yow-tls-key-file", envOr("DEXAFIX_YOW_TLS_KEY_FILE", ""), "private key of --yow-tls-cert-file (PEM)")
+	c.Flags().String("tls-ca-file", envOr("DEXAFIX_TLS_CA_FILE", ""), "certificate of that CA (PEM, never its key), shown on the Admin page so that people can trust it")
+}
+
+func issuedCertificates(cmd *cobra.Command) (mainbackend.IssuedCertificates, error) {
+	var f mainbackend.IssuedCertificates
+	f.WebCert, _ = cmd.Flags().GetString("web-tls-cert-file")
+	f.WebKey, _ = cmd.Flags().GetString("web-tls-key-file")
+	f.YowCert, _ = cmd.Flags().GetString("yow-tls-cert-file")
+	f.YowKey, _ = cmd.Flags().GetString("yow-tls-key-file")
+	f.CA, _ = cmd.Flags().GetString("tls-ca-file")
+	if (f.WebCert == "") != (f.WebKey == "") {
+		return f, errors.New("--web-tls-cert-file and --web-tls-key-file go together")
+	}
+	if (f.YowCert == "") != (f.YowKey == "") {
+		return f, errors.New("--yow-tls-cert-file and --yow-tls-key-file go together")
+	}
+	return f, nil
 }
 
 // internalServerTLS returns the TLS configuration of the internal listener, or nil for plain HTTP.
@@ -102,6 +129,11 @@ Files written:
 
 Use --name for each host name or address the web process reaches the api process by.
 
+With --link yow it makes the client certificate of the YOW gateway (role yow) with a CA of its own:
+  yow-ca.pem      the CA: add it to the api process's client CAs
+  yow.pem, yow.key  the gateway's client certificate and key
+The api process's own certificate is the one of the web link.
+
 With --link body it makes the set for the link between the api process and the body service instead,
 with a CA of its own (a certificate of one link opens nothing of the other). There the body service
 is the server and the api process the client:
@@ -122,8 +154,8 @@ dexafix secrets mtls --link body --dir ./mtls-body --name body
 		if link == "" {
 			link = "web"
 		}
-		if link != "web" && link != "body" {
-			return fmt.Errorf("--link %q: use web (between the web and api processes) or body (between the api process and the body service)", link)
+		if link != "web" && link != "body" && link != "yow" {
+			return fmt.Errorf("--link %q: use web (between the web and api processes), body (between the api process and the body service) or yow (between the YOW gateway and the api process)", link)
 		}
 		if len(names) == 0 {
 			if link == "body" {
@@ -138,7 +170,15 @@ dexafix secrets mtls --link body --dir ./mtls-body --name body
 		}
 		var files []outFile
 		var summary string
-		if link == "body" {
+		if link == "yow" {
+			b = must.Value(mtls.GenerateRoles(names, "DexaFix api", 2*365*24*time.Hour)) // cannot fail: the validity is fixed
+			files = []outFile{
+				{"yow-ca.pem", b.CA, 0o644},
+				{"yow.pem", b.Roles[mtls.RoleYow].Cert, 0o644}, {"yow.key", b.Roles[mtls.RoleYow].Key, 0o600},
+			}
+			summary = `api process:  add yow-ca.pem to the file of --internal-tls-client-ca-file (after the CA of the web link: cat ca.pem yow-ca.pem > clients.pem)
+YOW gateway:  --backend-url https://` + names[0] + `:8081 --backend-ca-file ca.pem (the CA of the web link, which signed the api's certificate) --backend-client-cert-file yow.pem --backend-client-key-file yow.key`
+		} else if link == "body" {
 			b = must.Value(mtls.GenerateFor(names, "DexaFix body", "DexaFix api")) // cannot fail: the validity is fixed
 			files = []outFile{
 				{"ca.pem", b.CA, 0o644},
@@ -179,6 +219,6 @@ web process:  --backend-url https://` + names[0] + `:8081 --backend-ca-file ca.p
 func init() {
 	secretsMTLSCmd.Flags().String("dir", "mtls", "directory to write the files to")
 	secretsMTLSCmd.Flags().StringSlice("name", nil, "host name or address the web process reaches the api process by, or with --link body the api process reaches the body service by (repeatable)")
-	secretsMTLSCmd.Flags().String("link", "web", "which link the set is for: web (web and api processes) or body (api process and body service)")
+	secretsMTLSCmd.Flags().String("link", "web", "which link the set is for: web (web and api processes), body (api process and body service) or yow (YOW gateway and api process)")
 	secretsCmd.AddCommand(secretsMTLSCmd)
 }

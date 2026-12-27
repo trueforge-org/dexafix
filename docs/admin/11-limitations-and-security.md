@@ -13,11 +13,18 @@
   shares the proxy's address and the forwarding headers are ignored. Trust only
   ranges that nothing else can send from. See
   [Running behind a reverse proxy](05-reverse-proxy.md).
-- **Self-signed HTTPS certificates** are trusted by no browser or app until
-  someone adds them, and browsers use HTTP/3 only with a trusted certificate.
-  Use an uploaded certificate for public access. The private key of an uploaded
-  or generated certificate is stored encrypted. There is no redirect from HTTP
-  to HTTPS yet. See [HTTPS, HTTP/2 and HTTP/3](05-reverse-proxy.md#https-http2-and-http3).
+- **The default HTTPS certificate** is trusted by no browser or app until someone
+  adds the CA that issued it (or, without `secrets init`, the certificate itself),
+  and browsers use HTTP/3 only with a trusted certificate. Use an uploaded
+  certificate for public access. The private key of an uploaded certificate, or of
+  one the api generated, is stored encrypted. There is no redirect from HTTP to
+  HTTPS yet. See [The default certificate](05-reverse-proxy.md#default-certificate).
+- **Whoever has `./secrets/ca_key` can pose as any website** to the devices that
+  trust your CA. Only the `init` container, which has no network, reads it; keep
+  the folder and its backups private. It opens nothing between the containers,
+  whose certificates come from other CAs. A reverse proxy may mount
+  `./secrets/proxy` and nothing else of that folder: whoever reads it can pose as
+  this server's own names until the certificates expire.
 - **Passkeys need HTTPS** (or `localhost`) in the browser, and belong to the host
   name the browser used, with the port in the origin. Changing the host name, for
   example moving to a new domain, makes existing passkeys unusable: each user
@@ -37,6 +44,19 @@
 - **Estimates are cached in memory** by the body service, per user, for the 32
   most recently used users, and recomputed when the data, the settings that
   matter or the date change. See [Estimate cache](../developer/03-estimation-details.md#estimate-cache).
+- **Server-patched firmware was never flashed.** The server's YOW releases are
+  byte for byte what YOW's own patcher makes (compared in CI), but no scale was
+  tried with them, and YOW marks some releases as not yet tested on hardware.
+  An image of a DexaFix recipe has no such comparison (none ships). Flashing can
+  make a scale unusable. See [Patching and checking](12-yow-scales.md#yow-firmware-patch).
+- **Network isolation in Compose depends on the host.** On a Linux host the
+  workers and web share no network, and Docker (tested: Engine 29.10) does not
+  let one bridge network reach the container addresses of another. The YOW gateway's way out is closed only in
+  part by the Compose file; add the two firewall rules in
+  [The YOW gateway's network](06-split-deployment.md#the-yow-gateways-network).
+  Docker Desktop does not isolate the gateway or web's published port. A port
+  published on all addresses (`0.0.0.0`) is reachable from containers with a way
+  out, as from any other client.
 - **The internal link carries sessions, passwords and the TLS private key.** In
   a [split deployment](06-split-deployment.md) the web process calls the api
   process over it. The service secret says which web process may call, but it

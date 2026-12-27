@@ -81,7 +81,7 @@ Or run the container image. The key file is then inside the data volume, at
 `/config/dexafix.key`:
 
 ```bash
-docker run -p 8080:8080 -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:latest
+docker run -p 8080:8080 -v dexafix-data:/config ghcr.io/trueforge-org/dexafix:rolling
 ```
 
 Continue with [Getting started](docs/admin/01-getting-started.md).
@@ -98,9 +98,10 @@ The full documentation starts at [docs/index.md](docs/index.md).
 
 | Page | What you find there |
 | --- | --- |
-| [Using DexaFix](docs/user/01-using-the-app.md) | **Users:** the pages, accounts and sign-in, estimates, Withings and Strength Level, encryption and privacy. |
-| [Running a server](docs/admin/01-getting-started.md) | **Administrators:** getting started, configuration, commands, database, reverse proxy, split deployment, workers, body service, the Admin page, the encryption key, limitations and security. |
-| [Developing DexaFix](docs/developer/01-development.md) | **Developers:** development, JSON API, estimation details, internals, CI and releases, key rotation design, Withings model design, calibration ideas, Withings API notes, Withings algorithm findings, the Kalman smoother. |
+| [Using DexaFix](docs/user/01-using-the-app.md) | **Users:** the pages, accounts and sign-in, estimates, Withings and Strength Level, encryption and privacy, and shared scales that run YOW firmware. |
+| [Running a server](docs/admin/01-getting-started.md) | **Administrators:** getting started, configuration, commands, database, reverse proxy, split deployment, workers, body service, the Admin page, the encryption key, limitations and security, and scales that run YOW firmware. |
+| [Developing DexaFix](docs/developer/01-development.md) | **Developers:** development, JSON API, estimation details, internals, CI and releases, key rotation design, Withings model design, calibration ideas, Withings API notes, Withings algorithm findings, the Kalman smoother, the YourOwnWeigh design. |
+| [Withings protocol research](docs/research/01-about-the-withings-ble-study.md) | **Researchers:** a copy of the Withings BLE Protocol Study by Robert Worne (MIT): commands, set-up, security and firmware of six Withings devices. |
 
 ## 🔐 Security
 

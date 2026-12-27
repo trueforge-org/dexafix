@@ -20,7 +20,8 @@ type Claims struct {
 	Subject  int64           `json:"sub"` // the user; 0 for a call that is about no user in particular
 	Audience string          `json:"aud"`
 	Scope    Scope           `json:"scope"`
-	Expires  int64           `json:"exp"` // Unix seconds
+	Device   string          `json:"dev,omitempty"` // the device a device scope is for; empty for the other scopes
+	Expires  int64           `json:"exp"`           // Unix seconds
 	Params   *EstimateParams `json:"params,omitempty"`
 }
 
@@ -55,11 +56,17 @@ func NewSigner(priv ed25519.PrivateKey) *Signer {
 	return &Signer{kid: KeyID(priv.Public().(ed25519.PublicKey)), priv: priv}
 }
 
+// AllowsDevice reports whether the token is of the device scope need and for exactly this device.
+func (c Claims) AllowsDevice(need Scope, device string) bool {
+	return need.IsDevice() && c.Scope == need && c.Device != "" && c.Device == device
+}
+
 // Sign makes a token for subject and scope that expires MaxTokenAge after now. It fails when the
 // parameters cannot be encoded (a NaN height): a token without them would not mean what was asked.
-func (s *Signer) Sign(subject int64, scope Scope, params *EstimateParams, now time.Time) (string, error) {
+// device is the device a device scope is for and must be empty for the other scopes.
+func (s *Signer) Sign(subject int64, scope Scope, device string, params *EstimateParams, now time.Time) (string, error) {
 	payload, err := json.Marshal(Claims{
-		KeyID: s.kid, Subject: subject, Audience: Audience, Scope: scope,
+		KeyID: s.kid, Subject: subject, Audience: Audience, Scope: scope, Device: device,
 		Expires: now.Add(MaxTokenAge).Unix(), Params: params,
 	})
 	if err != nil {
@@ -111,8 +118,17 @@ func (v *Verifier) Verify(token string, now time.Time) (Claims, error) {
 	case c.Audience != Audience,
 		now.After(exp.Add(tokenSkew)),
 		exp.After(now.Add(MaxTokenAge + tokenSkew)),
-		c.Scope.rank() == 0:
+		!validScopeDevice(c.Scope, c.Device):
 		return Claims{}, errToken
 	}
 	return c, nil
+}
+
+// validScopeDevice says whether a scope and a device go together: a ranked scope has no device, a
+// device scope has one, and any other scope is unknown.
+func validScopeDevice(scope Scope, device string) bool {
+	if scope.IsDevice() {
+		return device != ""
+	}
+	return scope.rank() > 0 && device == ""
 }

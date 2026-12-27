@@ -5,13 +5,8 @@ import (
 	"net/http"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
-	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 )
-
-func settingsFlash(w http.ResponseWriter, r *http.Request, u models.User, msg string) {
-	http.Redirect(w, r, userPath(u.ID, "settings")+"?"+apiclient.FlashQuery(msg)+"#strengthlevel", http.StatusSeeOther)
-}
 
 func (s *Frontend) withingsAuto(w http.ResponseWriter, r *http.Request, u models.User) {
 	f, err := s.api.SetWithingsAuto(r.Context(), u.ID, r.PostFormValue("enabled") == "1")
@@ -19,7 +14,7 @@ func (s *Frontend) withingsAuto(w http.ResponseWriter, r *http.Request, u models
 		s.fail(w, err)
 		return
 	}
-	http.Redirect(w, r, userPath(u.ID, "settings")+"?"+apiclient.FlashQuery(f.Message)+"#withings", http.StatusSeeOther)
+	addRedirect(w, r, u.ID, f.Message)
 }
 
 func (s *Frontend) strengthLevelPush(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -28,7 +23,7 @@ func (s *Frontend) strengthLevelPush(w http.ResponseWriter, r *http.Request, u m
 		s.fail(w, err)
 		return
 	}
-	settingsFlash(w, r, u, f.Message)
+	addRedirect(w, r, u.ID, f.Message)
 }
 
 func (s *Frontend) strengthLevelSaveLogin(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -37,7 +32,7 @@ func (s *Frontend) strengthLevelSaveLogin(w http.ResponseWriter, r *http.Request
 		s.fail(w, err)
 		return
 	}
-	settingsFlash(w, r, u, f.Message)
+	addRedirect(w, r, u.ID, f.Message)
 }
 
 func (s *Frontend) strengthLevelSync(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -46,10 +41,10 @@ func (s *Frontend) strengthLevelSync(w http.ResponseWriter, r *http.Request, u m
 		s.fail(w, err)
 		return
 	}
-	settingsFlash(w, r, u, f.Message)
+	addRedirect(w, r, u.ID, f.Message)
 }
 
-// strengthLevelStatus renders only the progress block of a running sync. The settings page polls
+// strengthLevelStatus renders only the progress block of a running sync. The Add data page polls
 // it, which is far cheaper than rendering the whole page every two seconds.
 func (s *Frontend) strengthLevelStatus(w http.ResponseWriter, r *http.Request, u models.User) {
 	job, err := s.api.StrengthLevelStatus(r.Context(), u.ID)
@@ -58,7 +53,7 @@ func (s *Frontend) strengthLevelStatus(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	var buf bytes.Buffer
-	must.Do(s.tmpl["settings.html"].ExecuteTemplate(&buf, "slstatus", slView{UserID: u.ID, Job: job})) // an embedded template with typed data
+	must.Do(s.tmpl["add.html"].ExecuteTemplate(&buf, "slstatus", slView{UserID: u.ID, Job: job})) // an embedded template with typed data
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(buf.Bytes())
 }
@@ -78,5 +73,5 @@ func (s *Frontend) strengthLevelDeleteLogin(w http.ResponseWriter, r *http.Reque
 		s.fail(w, err)
 		return
 	}
-	settingsFlash(w, r, u, f.Message)
+	addRedirect(w, r, u.ID, f.Message)
 }

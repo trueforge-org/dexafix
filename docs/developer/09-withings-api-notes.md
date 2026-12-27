@@ -90,7 +90,7 @@ Each group holds `measures`; each measure is one value.
 | `type` | documented | what was measured, the *meastype*; see [the types](#measure-types) |
 | `position` | documented | the body position the value belongs to; see [the positions](#positions) |
 | `algo` | observed | the version of the algorithm that calculated the value; see below |
-| `fm` | observed | a flag field; **meaning unknown**; see below |
+| `fm` | observed | the "fat method": which body-fat calculation was selected for the person. Inferred, see below |
 | `algo_params` | observed | settings of the algorithm |
 | `apppfmid`, `appliver` | observed | the app that relayed a Bluetooth measurement |
 
@@ -124,22 +124,66 @@ Whether a version change changes the *numbers* is a question for that model.
 
 ### `fm`
 
-Values seen on weight and composition values: 3, 131, 4 and 0. 131 is 3 with the top bit (128) set. By
-device and year:
+`fm` names the body-fat calculation ("fat method") selected for the person. DexaFix keeps the number
+with each value and names it (`models.FatMethodOf`, `fat_method` beside `fm` in the JSON):
+
+| `fm` (low seven bits) | `fat_method` | Calculation |
+| --- | --- | --- |
+| 0, 1, 2, 6 | `none` | no body fat is calculated |
+| 3 | `standard` | the standard one |
+| 4 | `athlete` | the athlete one |
+| 5 | `standard_plus_5` | standard plus 5 percentage points |
+| 7, 8, 127 | `standard` | the firmware treats them as 3 |
+| anything else | (none) | unknown |
+
+The top bit changes nothing: 131 is 3.
+
+**What DexaFix does with it.** The athlete mode of an imported reading (`withings` and `yow`) follows
+`fm`: 4 is athlete mode, 3 and 5 are not; 0, an unknown number or no `fm` leave your default. A mode a
+person gave (`athlete_set`) is never replaced. It is worked out when a reading is read as well as when
+it is stored, so readings stored before follow it too, without a migration. The estimates and the
+[Withings model](07-withings-model-design.md#athlete-mode) keep 4 and 5 apart from 3.
+
+**The lag.** A change of athlete mode takes time to reach the values, so readings around a change can
+carry the new `fm` while their values were still calculated the old way. DexaFix takes `fm` as it is
+and assumes no delay, because nothing shows how long it is. Such readings count in the new group.
+
+**Where this comes from, and how sure it is.**
+
+- The table is a reading of the **WS-50 stock firmware** (v1721) by a YourOwnWeigh contributor
+  ([pull request 70, comment](https://github.com/TomAnthony/YourOwnWeigh/pull/70#issuecomment-7956015256)).
+  The names are the contributor's. Only 3 and 131 were confirmed on hardware.
+- YourOwnWeigh ([`server/ts/body_type.ts`](https://github.com/TomAnthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/body_type.ts))
+  offers 3 and 4 as the body types "Standard" and "Athlete" of a person on a Body+ or Body Cardio, and
+  reads a roster copied from Withings with `fm` 4 as an athlete. So this is the athlete mode.
+- That the **cloud API's** `fm` is this same code is **confirmed by the user of DexaFix** (2026-12-23).
+  The name and the values (0, 3, 4, 131) agree, and in the export every reading with `fm` 0 was a
+  weight without body composition. The few readings with `fm` 4 (one day on a Body+) had body fat
+  values like the days around them, which the user explains by the setting taking time to be applied.
+- It is the *selected* method, not proof of a formula. Blood pressure and heart rate values carry it
+  too, and a Body Scan (WBS13) does not choose its own calculation by `fm`
+  ([YOW's notes](https://github.com/TomAnthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/firmware/wbs13/v1311/BODY_COMPOSITION.md)).
+- The login reply's `ind.fm` is something else, a feature mask of the device. It is not decoded.
+
+Seen on weight and composition values, by device and year:
 
 | Device | 2023 | 2024 | 2025 | 2026 |
 | --- | --- | --- | --- | --- |
 | Body+ | 3 (240), 4 (8) | 0 (3), 3 (144), 131 (151) | 0 (7), 131 (128) | none |
 | Body Scan | none | none | 131 (82) | 0 (4), 3 (30), 131 (190) |
 
-What we ruled out: it does not follow how the measurement reached Withings. The delay between measuring
-and Withings receiving it (`created − date`) is the same for 3 and for 131 (median 31 s and 29 s on the
-Body+; 77 s for both on the Body Scan). The owner does not recall a setting that changed at the times it
-changed. It may be the athlete mode, a profile setting or an internal state; no one has tested it. The
-experiment in [the Withings model design](07-withings-model-design.md#athlete-mode) would settle it.
-Until then `fm` is kept and shown as a number, and nothing uses it. It changes in long runs, not at
-random, but the formulas fitted per run differ only about as much as the fit error, so nothing shows
-that it changes a formula; see [Withings algorithm findings](10-withings-algorithm.md#what-changed-with-the-algorithm-version-and-with-fm).
+It does not follow how the measurement reached Withings: the delay between measuring and receiving it
+(`created − date`) is the same for 3 and for 131. See also
+[Withings algorithm findings](10-withings-algorithm.md#what-changed-with-the-algorithm-version-and-with-fm).
+
+A reading imported before DexaFix kept `meta`, whose raw group was not kept either, has no `fm`; it
+stays unknown. Every other stored reading gets `fat_method` from its stored `fm` without a migration.
+
+A scale on YourOwnWeigh firmware does not send `fm` with an upload. For a Body+ and a Body Cardio
+DexaFix records, on a weigh-in with body composition of a known person, the `fm` the scale had for that
+person when it weighed. The scale measures before it asks for the roster, so DexaFix notes when each
+session reply brought a new value and labels only weigh-ins measured after that with it. An older one
+gets the previous value, or none when DexaFix never sent one. A group that is sent again keeps its label.
 
 ### `algo_params`
 
@@ -194,7 +238,7 @@ Types the export contained: 1, 4, 5, 6, 8, 9, 10, 11, 54, 76, 77, 88, 91, 123, 1
 | 135 to 138 | `qrs_interval`, `pr_interval`, `qt_interval`, `qtc_interval` | documented | ECG intervals; Withings does not give the unit (milliseconds is the convention). 16 groups |
 | 91, 155 | `pulse_wave_velocity_m_s`, `vascular_age` | documented | arrive as their own group beside the weigh-in on the Body Scan (`attrib` 8) |
 | 226, 227 | `basal_metabolic_rate`, `metabolic_age` | documented | calculated; the BMR has no unit in the API |
-| 168, 169 | `extracellular_water_kg`, `intracellular_water_kg` | documented | with the total (77) they are the nearest thing to the impedance the API gives |
+| 168, 169 | `extracellular_water_kg`, `intracellular_water_kg` | documented | with the total (77) they are the nearest thing to the impedance the cloud API gives (a WBS13 on YOW firmware sends the impedance itself: 177, 178, 189, the phases 201 to 203 and the status 207) |
 | 123 | `vo2_max_ml_min_kg` | documented | from the ScanWatch and the phone trackers; 16 groups |
 
 ## Devices
@@ -237,7 +281,7 @@ model of device. Nothing links to it, and it names no user.
 
 ## Open questions
 
-- What `fm` encodes, and whether it follows the athlete mode.
+- How long after a change of athlete mode the values follow the new formula. Nothing we have shows it.
 - Whether `attrib` 8 means "vascular sub-measurement" or something else.
 - What position 7 means on whole-body values.
 - Why `getmeas` does not return type 229 for this account, and whether it appears when asked for by

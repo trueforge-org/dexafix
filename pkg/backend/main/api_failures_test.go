@@ -171,6 +171,10 @@ func TestTheMeasurementsOfThePublicAPIFailCleanly(t *testing.T) {
 		if s, b, _ := r.call("POST", "/scale-readings", `[{"measured_at":"2026-03-01T08:00:00Z","weight_kg":80,"athlete_mode":true}]`); s != 200 || !strings.Contains(b, `"upserted":1`) {
 			t.Fatalf("status %d %.100q", s, b)
 		}
+		// Given by the person, it is marked so that an import's fat method does not replace it.
+		if s, b, _ := r.call("GET", "/scale-readings", ""); s != 200 || !strings.Contains(b, `"athlete_set":true`) {
+			t.Fatalf("status %d %.200q", s, b)
+		}
 	})
 	t.Run("readings without the body service", func(t *testing.T) {
 		if s := status(withoutBody(t), "POST", "/scale-readings", `[{"measured_at":"2026-03-01T08:00:00Z","weight_kg":80}]`); s != 503 {

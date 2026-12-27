@@ -20,6 +20,16 @@
               "level": 2
             },
             {
+              "id": "home-page",
+              "title": "Home",
+              "level": 2
+            },
+            {
+              "id": "add-data",
+              "title": "Add data",
+              "level": 2
+            },
+            {
               "id": "settings",
               "title": "Settings",
               "level": 2
@@ -27,6 +37,11 @@
             {
               "id": "profile-settings",
               "title": "Profile",
+              "level": 3
+            },
+            {
+              "id": "units",
+              "title": "Units",
               "level": 3
             },
             {
@@ -149,6 +164,11 @@
             {
               "id": "how-it-works",
               "title": "How it works",
+              "level": 2
+            },
+            {
+              "id": "estimate-switches",
+              "title": "Estimate switches",
               "level": 2
             },
             {
@@ -303,14 +323,110 @@
               "level": 3
             },
             {
+              "id": "sleep-page",
+              "title": "Sleep",
+              "level": 3
+            },
+            {
               "id": "general-page",
-              "title": "General",
+              "title": "Wellbeing",
               "level": 3
             },
             {
               "id": "other-measurements",
               "title": "Other measurements",
               "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "yow-scales",
+          "title": "Shared scales that run YOW firmware",
+          "toc": [
+            {
+              "id": "households",
+              "title": "Households",
+              "level": 2
+            },
+            {
+              "id": "yow-invitations",
+              "title": "Invitations and consent",
+              "level": 2
+            },
+            {
+              "id": "yow-slot",
+              "title": "Your slot on the scale",
+              "level": 2
+            },
+            {
+              "id": "yow-claim",
+              "title": "Weigh-ins to claim",
+              "level": 2
+            },
+            {
+              "id": "yow-received",
+              "title": "Readings moved to you",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-owners",
+              "title": "Household owners",
+              "level": 2
+            },
+            {
+              "id": "household-roles",
+              "title": "Members and roles",
+              "level": 3
+            },
+            {
+              "id": "household-weigh-ins",
+              "title": "Weigh-ins without an owner",
+              "level": 3
+            },
+            {
+              "id": "household-profiles",
+              "title": "Guest and child profiles",
+              "level": 3
+            },
+            {
+              "id": "the-households-scales",
+              "title": "The household's scales",
+              "level": 3
+            },
+            {
+              "id": "yow-move",
+              "title": "Moving a reading to the right person",
+              "level": 3
+            },
+            {
+              "id": "yow-owner-setup",
+              "title": "Set up a scale",
+              "level": 2
+            },
+            {
+              "id": "yow-owner-bridge-program",
+              "title": "The DexaFix bridge",
+              "level": 3
+            },
+            {
+              "id": "yow-import",
+              "title": "Import your YourOwnWeigh history",
+              "level": 2
+            },
+            {
+              "id": "yow-readings",
+              "title": "Where your readings show up",
+              "level": 2
+            },
+            {
+              "id": "yow-privacy",
+              "title": "Privacy",
+              "level": 2
+            },
+            {
+              "id": "yow-help",
+              "title": "Troubleshooting",
+              "level": 2
             }
           ]
         }
@@ -350,6 +466,11 @@
             {
               "id": "server-commands",
               "title": "Server commands",
+              "level": 2
+            },
+            {
+              "id": "tls-check",
+              "title": "tls-check",
               "level": 2
             },
             {
@@ -395,6 +516,11 @@
               "level": 2
             },
             {
+              "id": "yow-scales",
+              "title": "YOW scales",
+              "level": 2
+            },
+            {
               "id": "proxy-protocol",
               "title": "PROXY protocol",
               "level": 2
@@ -403,6 +529,16 @@
               "id": "https-http2-and-http3",
               "title": "HTTPS, HTTP/2 and HTTP/3",
               "level": 2
+            },
+            {
+              "id": "default-certificate",
+              "title": "The default certificate",
+              "level": 3
+            },
+            {
+              "id": "proxy-certificates",
+              "title": "The certificates in a reverse proxy",
+              "level": 3
             },
             {
               "id": "behind-a-cdn-or-caching-proxy",
@@ -446,6 +582,11 @@
               "level": 3
             },
             {
+              "id": "upgrading-to-separate-networks-for-web-and-the-workers",
+              "title": "Upgrading to separate networks for web and the workers",
+              "level": 3
+            },
+            {
               "id": "upgrading-from-a-version-without-the-oidc-and-mail-workers",
               "title": "Upgrading from a version without the oidc and mail workers",
               "level": 3
@@ -453,6 +594,16 @@
             {
               "id": "resource-limits",
               "title": "Resource limits",
+              "level": 3
+            },
+            {
+              "id": "the-yow-gateway",
+              "title": "The YOW gateway",
+              "level": 2
+            },
+            {
+              "id": "the-yow-gateways-network",
+              "title": "The YOW gateway's network",
               "level": 3
             },
             {
@@ -577,6 +728,21 @@
               "level": 2
             },
             {
+              "id": "copying-yow-scale-settings",
+              "title": "Copying YOW scale settings",
+              "level": 2
+            },
+            {
+              "id": "downloading-yow-firmware",
+              "title": "Downloading YOW firmware",
+              "level": 2
+            },
+            {
+              "id": "patching-yow-firmware",
+              "title": "Patching YOW firmware",
+              "level": 2
+            },
+            {
               "id": "settings-on-the-admin-page",
               "title": "Settings on the Admin page",
               "level": 2
@@ -664,6 +830,11 @@
           "title": "The Admin page",
           "toc": [
             {
+              "id": "admin-pages",
+              "title": "The pages",
+              "level": 2
+            },
+            {
               "id": "admin-status",
               "title": "Server status",
               "level": 2
@@ -739,6 +910,11 @@
               "level": 3
             },
             {
+              "id": "admin-yow",
+              "title": "YOW scales",
+              "level": 2
+            },
+            {
               "id": "admin-analytics",
               "title": "Analytics and ads",
               "level": 2
@@ -779,6 +955,167 @@
         {
           "slug": "limitations-and-security",
           "title": "Limitations and security"
+        },
+        {
+          "slug": "yow-scales",
+          "title": "Scales that run YOW firmware",
+          "toc": [
+            {
+              "id": "yow-from-yow",
+              "title": "What comes from YOW",
+              "level": 2
+            },
+            {
+              "id": "yow-models",
+              "title": "Supported models",
+              "level": 2
+            },
+            {
+              "id": "yow-listeners",
+              "title": "Listeners",
+              "level": 2
+            },
+            {
+              "id": "yow-certificate",
+              "title": "The TLS certificate",
+              "level": 2
+            },
+            {
+              "id": "yow-proxy",
+              "title": "Behind a reverse proxy",
+              "level": 2
+            },
+            {
+              "id": "yow-proxy-network",
+              "title": "The Compose network",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-caddy",
+              "title": "Caddy",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-traefik",
+              "title": "Traefik",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-npm",
+              "title": "Nginx Proxy Manager",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-passthrough",
+              "title": "TCP passthrough",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-npm-passthrough",
+              "title": "Nginx Proxy Manager: passthrough",
+              "level": 3
+            },
+            {
+              "id": "yow-proxy-check",
+              "title": "Check the result",
+              "level": 3
+            },
+            {
+              "id": "yow-settings",
+              "title": "Settings",
+              "level": 2
+            },
+            {
+              "id": "yow-setup",
+              "title": "Setting up a scale with the bridge",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-addresses",
+              "title": "The two addresses",
+              "level": 3
+            },
+            {
+              "id": "yow-bridge-program",
+              "title": "The DexaFix bridge",
+              "level": 3
+            },
+            {
+              "id": "yow-owner-bridges",
+              "title": "Bridges of household owners",
+              "level": 3
+            },
+            {
+              "id": "yow-setup-errors",
+              "title": "When something fails",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-store",
+              "title": "The firmware store",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-images",
+              "title": "Images",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-fetch",
+              "title": "Fetching firmware",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-patch",
+              "title": "Patching and checking",
+              "level": 3
+            },
+            {
+              "id": "yow-enrol",
+              "title": "Enrolling a scale by pasting its record",
+              "level": 2
+            },
+            {
+              "id": "yow-households",
+              "title": "Households",
+              "level": 2
+            },
+            {
+              "id": "yow-bind",
+              "title": "Putting a scale in a household",
+              "level": 2
+            },
+            {
+              "id": "yow-slots",
+              "title": "Putting people on a scale",
+              "level": 2
+            },
+            {
+              "id": "yow-unassigned",
+              "title": "Weigh-ins without an owner",
+              "level": 2
+            },
+            {
+              "id": "yow-manage",
+              "title": "Disabling, recapturing and removing",
+              "level": 2
+            },
+            {
+              "id": "yow-capture",
+              "title": "Copying settings from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-security",
+              "title": "Security",
+              "level": 2
+            },
+            {
+              "id": "yow-troubleshooting",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -866,6 +1203,11 @@
             {
               "id": "forbes-prior",
               "title": "Forbes prior",
+              "level": 2
+            },
+            {
+              "id": "switches",
+              "title": "Estimate switches",
               "level": 2
             },
             {
@@ -1462,6 +1804,4994 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "yow-design",
+          "title": "YourOwnWeigh scales and bridge: design",
+          "toc": [
+            {
+              "id": "current-goals-2026-12-23",
+              "title": "Current goals (2026-12-23)",
+              "level": 2
+            },
+            {
+              "id": "progress",
+              "title": "Progress",
+              "level": 2
+            },
+            {
+              "id": "1-context",
+              "title": "1. Context",
+              "level": 2
+            },
+            {
+              "id": "11-yow-sources-consulted",
+              "title": "1.1 YOW sources consulted",
+              "level": 3
+            },
+            {
+              "id": "2-supported-models",
+              "title": "2. Supported models",
+              "level": 2
+            },
+            {
+              "id": "3-architecture",
+              "title": "3. Architecture",
+              "level": 2
+            },
+            {
+              "id": "4-source-and-calibration",
+              "title": "4. Source and calibration",
+              "level": 2
+            },
+            {
+              "id": "measure-types",
+              "title": "Measure types",
+              "level": 3
+            },
+            {
+              "id": "5-listeners-and-routing",
+              "title": "5. Listeners and routing",
+              "level": 2
+            },
+            {
+              "id": "6-scale-protocol-wire-format",
+              "title": "6. Scale protocol: wire format",
+              "level": 2
+            },
+            {
+              "id": "61-common-rules",
+              "title": "6.1 Common rules",
+              "level": 3
+            },
+            {
+              "id": "62-endpoints",
+              "title": "6.2 Endpoints",
+              "level": 3
+            },
+            {
+              "id": "63-login-session-actionnew",
+              "title": "6.3 Login (/session action=new)",
+              "level": 3
+            },
+            {
+              "id": "64-readings-measure-actionbatchstore",
+              "title": "6.4 Readings (/measure action=batchstore)",
+              "level": 3
+            },
+            {
+              "id": "65-scale-owners-and-members",
+              "title": "6.5 Scale owners and members",
+              "level": 3
+            },
+            {
+              "id": "7-bridge-contract-yow-contractsbridgev1",
+              "title": "7. Bridge contract (YOW contracts/bridge/v1)",
+              "level": 2
+            },
+            {
+              "id": "71-pairing",
+              "title": "7.1 Pairing",
+              "level": 3
+            },
+            {
+              "id": "72-messages",
+              "title": "7.2 Messages",
+              "level": 3
+            },
+            {
+              "id": "73-enrolment",
+              "title": "7.3 Enrolment",
+              "level": 3
+            },
+            {
+              "id": "74-relay-across-processes",
+              "title": "7.4 Relay across processes",
+              "level": 3
+            },
+            {
+              "id": "75-the-broker-as-built",
+              "title": "7.5 The broker as built",
+              "level": 3
+            },
+            {
+              "id": "8-internal-api-internalv1",
+              "title": "8. Internal API (/internal/v1)",
+              "level": 2
+            },
+            {
+              "id": "9-workers",
+              "title": "9. Workers",
+              "level": 2
+            },
+            {
+              "id": "10-store",
+              "title": "10. Store",
+              "level": 2
+            },
+            {
+              "id": "admin-settings",
+              "title": "Admin settings",
+              "level": 3
+            },
+            {
+              "id": "11-gui",
+              "title": "11. GUI",
+              "level": 2
+            },
+            {
+              "id": "12-documentation",
+              "title": "12. Documentation",
+              "level": 2
+            },
+            {
+              "id": "121-user-documentation-docsuser07-yow-scalesmd-new",
+              "title": "12.1 User documentation: docs/user/07-yow-scales.md (new)",
+              "level": 3
+            },
+            {
+              "id": "122-admin-documentation-docsadmin12-yow-scalesmd-new",
+              "title": "12.2 Admin documentation: docs/admin/12-yow-scales.md (new)",
+              "level": 3
+            },
+            {
+              "id": "123-developer-documentation",
+              "title": "12.3 Developer documentation",
+              "level": 3
+            },
+            {
+              "id": "124-api-documentation",
+              "title": "12.4 API documentation",
+              "level": 3
+            },
+            {
+              "id": "125-agent-instructions",
+              "title": "12.5 Agent instructions",
+              "level": 3
+            },
+            {
+              "id": "126-index-and-in-app-docs",
+              "title": "12.6 Index and in-app docs",
+              "level": 3
+            },
+            {
+              "id": "13-order-of-work",
+              "title": "13. Order of work",
+              "level": 2
+            },
+            {
+              "id": "14-verification",
+              "title": "14. Verification",
+              "level": 2
+            },
+            {
+              "id": "15-security-review-how-yow-fits-the-onion-model",
+              "title": "15. Security review: how YOW fits the onion model",
+              "level": 2
+            },
+            {
+              "id": "151-layers",
+              "title": "15.1 Layers",
+              "level": 3
+            },
+            {
+              "id": "152-threats-and-controls",
+              "title": "15.2 Threats and controls",
+              "level": 3
+            },
+            {
+              "id": "153-what-changes-in-the-security-docs",
+              "title": "15.3 What changes in the security docs",
+              "level": 3
+            },
+            {
+              "id": "16-code-layout-the-withings-protocol-and-yow-code-kept-apart-from-ours",
+              "title": "16. Code layout: the Withings protocol and YOW code kept apart from ours",
+              "level": 2
+            },
+            {
+              "id": "161-the-two-trees",
+              "title": "16.1 The two trees",
+              "level": 3
+            },
+            {
+              "id": "162-our-code-improvements-yow-needs-kept-generic",
+              "title": "16.2 Our code: improvements YOW needs, kept generic",
+              "level": 3
+            },
+            {
+              "id": "163-mount-files-the-only-places-our-code-imports-pkgyow-and-pkgwithings",
+              "title": "16.3 Mount files: the only places our code imports pkg/yow and pkg/withings",
+              "level": 3
+            },
+            {
+              "id": "164-enforced-by-tests",
+              "title": "16.4 Enforced by tests",
+              "level": 3
+            },
+            {
+              "id": "165-updating-from-yow",
+              "title": "16.5 Updating from YOW",
+              "level": 3
+            },
+            {
+              "id": "17-review-of-this-plan-security-and-performance",
+              "title": "17. Review of this plan: security and performance",
+              "level": 2
+            },
+            {
+              "id": "171-security-findings",
+              "title": "17.1 Security findings",
+              "level": 3
+            },
+            {
+              "id": "172-performance-findings",
+              "title": "17.2 Performance findings",
+              "level": 3
+            },
+            {
+              "id": "173-how-this-is-checked",
+              "title": "17.3 How this is checked",
+              "level": 3
+            },
+            {
+              "id": "18-hashing-sealing-and-plain-storage",
+              "title": "18. Hashing, sealing and plain storage",
+              "level": 2
+            },
+            {
+              "id": "19-fit-with-the-micro-service-design",
+              "title": "19. Fit with the micro-service design",
+              "level": 2
+            },
+            {
+              "id": "20-how-the-work-is-executed-agents-first-to-keep-the-main-context-small",
+              "title": "20. How the work is executed: agents first, to keep the main context small",
+              "level": 2
+            },
+            {
+              "id": "21-corrections-from-the-independent-review",
+              "title": "21. Corrections from the independent review",
+              "level": 2
+            },
+            {
+              "id": "211-long-lived-sockets",
+              "title": "21.1 Long-lived sockets",
+              "level": 3
+            },
+            {
+              "id": "212-relayed-bridge-events",
+              "title": "21.2 Relayed bridge events",
+              "level": 3
+            },
+            {
+              "id": "213-admin-step-up",
+              "title": "21.3 Admin step-up",
+              "level": 3
+            },
+            {
+              "id": "215-owners-and-privacy",
+              "title": "21.5 Owners and privacy",
+              "level": 3
+            },
+            {
+              "id": "216-more-deliverables",
+              "title": "21.6 More deliverables",
+              "level": 3
+            },
+            {
+              "id": "217-cut-or-reduced-from-the-first-pr",
+              "title": "21.7 Cut or reduced from the first PR",
+              "level": 3
+            },
+            {
+              "id": "22-compatibility-with-yow-client-software",
+              "title": "22. Compatibility with YOW client software",
+              "level": 2
+            },
+            {
+              "id": "23-simulators-in-our-own-tests",
+              "title": "23. Simulators in our own tests",
+              "level": 2
+            },
+            {
+              "id": "221-response-and-request-framing",
+              "title": "22.1 Response and request framing",
+              "level": 3
+            },
+            {
+              "id": "24-households-and-the-firmware-store",
+              "title": "24. Households and the firmware store",
+              "level": 2
+            },
+            {
+              "id": "241-decisions",
+              "title": "24.1 Decisions",
+              "level": 3
+            },
+            {
+              "id": "242-data-model",
+              "title": "24.2 Data model",
+              "level": 3
+            },
+            {
+              "id": "243-who-may-do-what",
+              "title": "24.3 Who may do what",
+              "level": 3
+            },
+            {
+              "id": "244-one-bridge-per-person-and-household",
+              "title": "24.4 One bridge per person and household",
+              "level": 3
+            },
+            {
+              "id": "245-enrolment-and-scale-takeover",
+              "title": "24.5 Enrolment and scale takeover",
+              "level": 3
+            },
+            {
+              "id": "246-new-threats",
+              "title": "24.6 New threats",
+              "level": 3
+            },
+            {
+              "id": "247-firmware-store",
+              "title": "24.7 Firmware store",
+              "level": 3
+            },
+            {
+              "id": "248-settings",
+              "title": "24.8 Settings",
+              "level": 3
+            },
+            {
+              "id": "249-routes-and-pages",
+              "title": "24.9 Routes and pages",
+              "level": 3
+            },
+            {
+              "id": "2410-migration",
+              "title": "24.10 Migration",
+              "level": 3
+            },
+            {
+              "id": "2411-tests",
+              "title": "24.11 Tests",
+              "level": 3
+            },
+            {
+              "id": "2412-open-questions-and-the-defaults-taken",
+              "title": "24.12 Open questions and the defaults taken",
+              "level": 3
+            },
+            {
+              "id": "2413-deleting-weigh-ins-and-guest-and-child-profiles",
+              "title": "24.13 Deleting weigh-ins, and guest and child profiles",
+              "level": 3
+            },
+            {
+              "id": "25-dexafixs-own-bridge-program",
+              "title": "25. DexaFix's own bridge program",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-protocol",
+          "title": "YOW protocol reference",
+          "toc": [
+            {
+              "id": "yow-routes",
+              "title": "Where the routes are",
+              "level": 2
+            },
+            {
+              "id": "yow-listener-rules",
+              "title": "Rules of the YOW listeners",
+              "level": 2
+            },
+            {
+              "id": "yow-form",
+              "title": "Common form of a scale request",
+              "level": 2
+            },
+            {
+              "id": "yow-protocol-models",
+              "title": "Models",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-endpoints",
+              "title": "Scale endpoints",
+              "level": 2
+            },
+            {
+              "id": "yow-scale-errors",
+              "title": "Errors of the scale routes",
+              "level": 3
+            },
+            {
+              "id": "yow-login",
+              "title": "Login",
+              "level": 2
+            },
+            {
+              "id": "yow-session-reply",
+              "title": "Session reply",
+              "level": 2
+            },
+            {
+              "id": "people-spusers",
+              "title": "People (sp.users)",
+              "level": 3
+            },
+            {
+              "id": "yow-setup-settings",
+              "title": "Setup settings (imt, f, g)",
+              "level": 3
+            },
+            {
+              "id": "yow-ctp",
+              "title": "Time zone (ctp)",
+              "level": 3
+            },
+            {
+              "id": "yow-upload",
+              "title": "Uploading readings",
+              "level": 2
+            },
+            {
+              "id": "yow-mapping",
+              "title": "What is stored",
+              "level": 3
+            },
+            {
+              "id": "yow-upload-example",
+              "title": "A worked example",
+              "level": 3
+            },
+            {
+              "id": "yow-fm",
+              "title": "Body type and the fm method",
+              "level": 2
+            },
+            {
+              "id": "device-settings-read-from-withings",
+              "title": "Device settings read from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-api",
+              "title": "Bridge API",
+              "level": 2
+            },
+            {
+              "id": "pairing",
+              "title": "Pairing",
+              "level": 3
+            },
+            {
+              "id": "post-apibridgeexchange",
+              "title": "POST /api/bridge/exchange",
+              "level": 3
+            },
+            {
+              "id": "get-apibridgesocket",
+              "title": "GET /api/bridge/socket",
+              "level": 3
+            },
+            {
+              "id": "yow-dexafix-door",
+              "title": "The DexaFix bridge's door",
+              "level": 3
+            },
+            {
+              "id": "envelopes",
+              "title": "Envelopes",
+              "level": 3
+            },
+            {
+              "id": "yow-commands",
+              "title": "Commands",
+              "level": 3
+            },
+            {
+              "id": "the-set-up-wizard",
+              "title": "The set-up wizard",
+              "level": 3
+            },
+            {
+              "id": "yow-record",
+              "title": "Enrolment record",
+              "level": 3
+            },
+            {
+              "id": "yow-browser-routes",
+              "title": "Browser routes",
+              "level": 2
+            },
+            {
+              "id": "the-bridge-owners-and-administrators",
+              "title": "The bridge (owners and administrators)",
+              "level": 3
+            },
+            {
+              "id": "admin-pages",
+              "title": "Admin pages",
+              "level": 3
+            },
+            {
+              "id": "household-and-scales-pages",
+              "title": "Household and Scales pages",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "yow-internals",
+          "title": "YOW internals",
+          "toc": [
+            {
+              "id": "yow-pieces",
+              "title": "The pieces",
+              "level": 2
+            },
+            {
+              "id": "yow-gateway-internals",
+              "title": "The gateway and its secret",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-program-internals",
+              "title": "DexaFix's bridge program",
+              "level": 2
+            },
+            {
+              "id": "yow-login-internals",
+              "title": "Login and sessions",
+              "level": 2
+            },
+            {
+              "id": "yow-household-internals",
+              "title": "Households, owners and profiles",
+              "level": 2
+            },
+            {
+              "id": "yow-unassigned-internals",
+              "title": "Unassigned weigh-ins and moving readings",
+              "level": 2
+            },
+            {
+              "id": "yow-import-internals",
+              "title": "Readings and the importer",
+              "level": 2
+            },
+            {
+              "id": "yow-capture-internals",
+              "title": "Capture from Withings",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-internals",
+              "title": "Firmware store and worker",
+              "level": 2
+            },
+            {
+              "id": "yow-patch-internals",
+              "title": "Patching and checking",
+              "level": 3
+            },
+            {
+              "id": "yow-relay",
+              "title": "The relay across replicas",
+              "level": 2
+            },
+            {
+              "id": "yow-bridge-rights",
+              "title": "Pairing, rights and audit",
+              "level": 2
+            },
+            {
+              "id": "yow-stores",
+              "title": "Stores and migrations",
+              "level": 2
+            },
+            {
+              "id": "yow-simulators",
+              "title": "Simulators",
+              "level": 2
+            },
+            {
+              "id": "yow-check",
+              "title": "Checking against YOW",
+              "level": 2
+            },
+            {
+              "id": "yow-update",
+              "title": "Updating from YOW",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ui-structure-plan",
+          "title": "UI structure plan",
+          "toc": [
+            {
+              "id": "problems-today",
+              "title": "Problems today",
+              "level": 2
+            },
+            {
+              "id": "what-health-suite-can-rest-on",
+              "title": "What \"health suite\" can rest on",
+              "level": 2
+            },
+            {
+              "id": "new-structure",
+              "title": "New structure",
+              "level": 2
+            },
+            {
+              "id": "navigation-tree",
+              "title": "Navigation tree",
+              "level": 3
+            },
+            {
+              "id": "room-for-later-data",
+              "title": "Room for later data",
+              "level": 3
+            },
+            {
+              "id": "desktop",
+              "title": "Desktop",
+              "level": 3
+            },
+            {
+              "id": "phone",
+              "title": "Phone",
+              "level": 3
+            },
+            {
+              "id": "where-every-page-goes",
+              "title": "Where every page goes",
+              "level": 2
+            },
+            {
+              "id": "user-pages",
+              "title": "User pages",
+              "level": 3
+            },
+            {
+              "id": "settings",
+              "title": "Settings",
+              "level": 3
+            },
+            {
+              "id": "admin",
+              "title": "Admin",
+              "level": 3
+            },
+            {
+              "id": "wireframes",
+              "title": "Wireframes",
+              "level": 2
+            },
+            {
+              "id": "home",
+              "title": "Home",
+              "level": 3
+            },
+            {
+              "id": "home-for-a-new-user",
+              "title": "Home for a new user",
+              "level": 3
+            },
+            {
+              "id": "add-data",
+              "title": "Add data",
+              "level": 3
+            },
+            {
+              "id": "settings-wireframe",
+              "title": "Settings wireframe",
+              "level": 3
+            },
+            {
+              "id": "household",
+              "title": "Household",
+              "level": 3
+            },
+            {
+              "id": "admin-wireframe",
+              "title": "Admin wireframe",
+              "level": 3
+            },
+            {
+              "id": "naming",
+              "title": "Naming",
+              "level": 2
+            },
+            {
+              "id": "accessibility-and-phone-width",
+              "title": "Accessibility and phone width",
+              "level": 2
+            },
+            {
+              "id": "constraints",
+              "title": "Constraints",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "households-which-are-being-built-now",
+              "title": "Households, which are being built now",
+              "level": 3
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "bridge-alternatives-plan",
+          "title": "Alternatives to the YOW Bridge: a proposal",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-the-bridge-does-today",
+              "title": "What the bridge does today",
+              "level": 2
+            },
+            {
+              "id": "transport-per-model",
+              "title": "Transport per model",
+              "level": 3
+            },
+            {
+              "id": "facts-that-shape-every-option",
+              "title": "Facts that shape every option",
+              "level": 3
+            },
+            {
+              "id": "option-a-keep-yows-python-bridge",
+              "title": "Option A: keep YOW's Python bridge",
+              "level": 2
+            },
+            {
+              "id": "option-b-a-go-command-line-bridge",
+              "title": "Option B: a Go command-line bridge",
+              "level": 2
+            },
+            {
+              "id": "option-c-the-browser-does-the-bluetooth-part",
+              "title": "Option C: the browser does the Bluetooth part",
+              "level": 2
+            },
+            {
+              "id": "what-browsers-allow",
+              "title": "What browsers allow",
+              "level": 3
+            },
+            {
+              "id": "three-ways-to-build-it",
+              "title": "Three ways to build it",
+              "level": 3
+            },
+            {
+              "id": "c3-in-detail",
+              "title": "C3 in detail",
+              "level": 3
+            },
+            {
+              "id": "server-side-go-patcher",
+              "title": "Server-side Go patcher",
+              "level": 2
+            },
+            {
+              "id": "what-a-recipe-is",
+              "title": "What a recipe is",
+              "level": 3
+            },
+            {
+              "id": "what-checks-an-image",
+              "title": "What checks an image",
+              "level": 3
+            },
+            {
+              "id": "proposed-design",
+              "title": "Proposed design",
+              "level": 3
+            },
+            {
+              "id": "proving-it-is-byte-identical",
+              "title": "Proving it is byte-identical",
+              "level": 3
+            },
+            {
+              "id": "changes-beyond-yows-recipes",
+              "title": "Changes beyond YOW's recipes",
+              "level": 3
+            },
+            {
+              "id": "comparison",
+              "title": "Comparison",
+              "level": 2
+            },
+            {
+              "id": "risk-of-reimplementing",
+              "title": "Risk of reimplementing",
+              "level": 2
+            },
+            {
+              "id": "keeping-up-with-yow-and-licensing",
+              "title": "Keeping up with YOW and licensing",
+              "level": 2
+            },
+            {
+              "id": "phased-plan",
+              "title": "Phased plan",
+              "level": 2
+            },
+            {
+              "id": "what-only-real-hardware-can-show",
+              "title": "What only real hardware can show",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-feature-parity",
+          "title": "Feature parity: DexaFix and YourOwnWeigh",
+          "toc": [
+            {
+              "id": "how-to-read-the-tables",
+              "title": "How to read the tables",
+              "level": 2
+            },
+            {
+              "id": "supported-models",
+              "title": "Supported models",
+              "level": 2
+            },
+            {
+              "id": "scale-api",
+              "title": "Scale API",
+              "level": 2
+            },
+            {
+              "id": "dashboard-readings-and-users",
+              "title": "Dashboard, readings and users",
+              "level": 2
+            },
+            {
+              "id": "apis-sync-and-backups",
+              "title": "APIs, sync and backups",
+              "level": 2
+            },
+            {
+              "id": "bridge-and-firmware",
+              "title": "Bridge and firmware",
+              "level": 2
+            },
+            {
+              "id": "sign-in-security-and-deployment",
+              "title": "Sign-in, security and deployment",
+              "level": 2
+            },
+            {
+              "id": "what-else-dexafix-has-that-yow-lacks",
+              "title": "What else DexaFix has that YOW lacks",
+              "level": 2
+            },
+            {
+              "id": "gaps-in-both-directions",
+              "title": "Gaps in both directions",
+              "level": 2
+            },
+            {
+              "id": "gaps-worth-closing-by-value",
+              "title": "Gaps worth closing, by value",
+              "level": 2
+            },
+            {
+              "id": "upstream-review-of-2026-12-23",
+              "title": "Upstream review of 2026-12-23",
+              "level": 2
+            },
+            {
+              "id": "bugfixes-to-apply",
+              "title": "Bugfixes to apply",
+              "level": 3
+            },
+            {
+              "id": "features-to-consider",
+              "title": "Features to consider",
+              "level": 3
+            },
+            {
+              "id": "pull-requests-to-watch",
+              "title": "Pull requests to watch",
+              "level": 3
+            },
+            {
+              "id": "looked-at-nothing-to-do",
+              "title": "Looked at, nothing to do",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "mobile-app-plan",
+          "title": "A mobile app for DexaFix: a proposal",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "what-a-phone-app-adds",
+              "title": "What a phone app adds",
+              "level": 2
+            },
+            {
+              "id": "options",
+              "title": "Options",
+              "level": 2
+            },
+            {
+              "id": "why-not-a-shell-b",
+              "title": "Why not a shell (B)",
+              "level": 3
+            },
+            {
+              "id": "why-not-a-native-ui-c-d-e",
+              "title": "Why not a native UI (C, D, E)",
+              "level": 3
+            },
+            {
+              "id": "go",
+              "title": "Go",
+              "level": 3
+            },
+            {
+              "id": "what-the-server-lacks-today",
+              "title": "What the server lacks today",
+              "level": 2
+            },
+            {
+              "id": "connecting-the-app-to-a-server",
+              "title": "Connecting the app to a server",
+              "level": 2
+            },
+            {
+              "id": "security",
+              "title": "Security",
+              "level": 2
+            },
+            {
+              "id": "offline",
+              "title": "Offline",
+              "level": 2
+            },
+            {
+              "id": "health-platform-sync",
+              "title": "Health-platform sync",
+              "level": 2
+            },
+            {
+              "id": "scale-setup-over-bluetooth",
+              "title": "Scale setup over Bluetooth",
+              "level": 2
+            },
+            {
+              "id": "notifications",
+              "title": "Notifications",
+              "level": 2
+            },
+            {
+              "id": "stores-and-publishing",
+              "title": "Stores and publishing",
+              "level": 2
+            },
+            {
+              "id": "rules-that-apply",
+              "title": "Rules that apply",
+              "level": 3
+            },
+            {
+              "id": "licence",
+              "title": "Licence",
+              "level": 3
+            },
+            {
+              "id": "testing-and-ci",
+              "title": "Testing and CI",
+              "level": 2
+            },
+            {
+              "id": "repository-layout",
+              "title": "Repository layout",
+              "level": 2
+            },
+            {
+              "id": "maintenance-cost",
+              "title": "Maintenance cost",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "languages-and-units-plan",
+          "title": "Languages and units plan",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "how-it-works-today",
+              "title": "How it works today",
+              "level": 2
+            },
+            {
+              "id": "how-much-text-there-is",
+              "title": "How much text there is",
+              "level": 3
+            },
+            {
+              "id": "units",
+              "title": "Units",
+              "level": 2
+            },
+            {
+              "id": "which-units",
+              "title": "Which units",
+              "level": 3
+            },
+            {
+              "id": "constants-and-rounding",
+              "title": "Constants and rounding",
+              "level": 3
+            },
+            {
+              "id": "entry",
+              "title": "Entry",
+              "level": 3
+            },
+            {
+              "id": "where-the-code-goes",
+              "title": "Where the code goes",
+              "level": 3
+            },
+            {
+              "id": "api-export-and-other-systems",
+              "title": "API, export and other systems",
+              "level": 3
+            },
+            {
+              "id": "languages",
+              "title": "Languages",
+              "level": 2
+            },
+            {
+              "id": "options",
+              "title": "Options",
+              "level": 3
+            },
+            {
+              "id": "message-ids-not-english-keys",
+              "title": "Message ids, not English keys",
+              "level": 3
+            },
+            {
+              "id": "who-translates-what",
+              "title": "Who translates what",
+              "level": 3
+            },
+            {
+              "id": "choosing-the-language",
+              "title": "Choosing the language",
+              "level": 3
+            },
+            {
+              "id": "dates-and-numbers",
+              "title": "Dates and numbers",
+              "level": 3
+            },
+            {
+              "id": "javascript-under-the-security-policy",
+              "title": "JavaScript under the security policy",
+              "level": 3
+            },
+            {
+              "id": "mail-documentation-and-legal-text",
+              "title": "Mail, documentation and legal text",
+              "level": 3
+            },
+            {
+              "id": "right-to-left",
+              "title": "Right to left",
+              "level": 3
+            },
+            {
+              "id": "translations-and-keeping-them-complete",
+              "title": "Translations and keeping them complete",
+              "level": 3
+            },
+            {
+              "id": "settings-and-storage",
+              "title": "Settings and storage",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "not-covered",
+              "title": "Not covered",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ota-firmware-plan",
+          "title": "Pushing firmware updates to YOW scales from our server: a plan",
+          "toc": [
+            {
+              "id": "1-what-ota-means-here-and-why-today-we-never-offer-one",
+              "title": "1. What \"OTA\" means here, and why today we never offer one",
+              "level": 2
+            },
+            {
+              "id": "2-what-would-have-to-be-true-for-it-to-work-afterwards",
+              "title": "2. What would have to be true for it to work afterwards",
+              "level": 2
+            },
+            {
+              "id": "3-per-model-feasibility",
+              "title": "3. Per-model feasibility",
+              "level": 2
+            },
+            {
+              "id": "4-where-images-would-come-from-and-how-the-existing-firmware-store-fits",
+              "title": "4. Where images would come from, and how the existing firmware store fits",
+              "level": 2
+            },
+            {
+              "id": "5-who-may-trigger-it-staging-and-safety",
+              "title": "5. Who may trigger it, staging and safety",
+              "level": 2
+            },
+            {
+              "id": "6-the-security-question-this-plan-is-really-about",
+              "title": "6. The security question this plan is really about",
+              "level": 2
+            },
+            {
+              "id": "7-code-store-and-api-changes-this-would-need",
+              "title": "7. Code, store and API changes this would need",
+              "level": 2
+            },
+            {
+              "id": "8-test-strategy-and-what-only-real-hardware-can-show",
+              "title": "8. Test strategy, and what only real hardware can show",
+              "level": 2
+            },
+            {
+              "id": "9-open-questions",
+              "title": "9. Open questions",
+              "level": 2
+            },
+            {
+              "id": "10-feasibility-verdict",
+              "title": "10. Feasibility verdict",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "more-withings-devices-plan",
+          "title": "Plan: more Withings devices with Wi-Fi",
+          "toc": [
+            {
+              "id": "1-every-withings-product-with-wi-fi",
+              "title": "1. Every Withings product with Wi-Fi",
+              "level": 2
+            },
+            {
+              "id": "scales",
+              "title": "Scales",
+              "level": 3
+            },
+            {
+              "id": "blood-pressure-monitors",
+              "title": "Blood pressure monitors",
+              "level": 3
+            },
+            {
+              "id": "sleep-trackers-the-family-the-user-asked-about",
+              "title": "Sleep trackers (the family the user asked about)",
+              "level": 3
+            },
+            {
+              "id": "other-wi-fi-products-for-completeness-not-a-priority-for-body-composition-work",
+              "title": "Other Wi-Fi products (for completeness, not a priority for body composition work)",
+              "level": 3
+            },
+            {
+              "id": "bluetooth-only-products-out-of-scope-for-this-page",
+              "title": "Bluetooth-only products (out of scope for this page)",
+              "level": 3
+            },
+            {
+              "id": "2-what-yow-has-per-model-it-already-supports",
+              "title": "2. What YOW has, per model it already supports",
+              "level": 2
+            },
+            {
+              "id": "3-what-a-new-non-scale-device-family-needs-upstream-in-yow",
+              "title": "3. What a new, non-scale device family needs upstream in YOW",
+              "level": 2
+            },
+            {
+              "id": "4-what-dexafix-would-need",
+              "title": "4. What DexaFix would need",
+              "level": 2
+            },
+            {
+              "id": "5-what-can-only-be-learned-with-real-hardware-or-a-traffic-capture",
+              "title": "5. What can only be learned with real hardware or a traffic capture",
+              "level": 2
+            },
+            {
+              "id": "6-feasibility-judgement-per-family",
+              "title": "6. Feasibility judgement, per family",
+              "level": 2
+            },
+            {
+              "id": "7-suggested-order-and-why",
+              "title": "7. Suggested order and why",
+              "level": 2
+            },
+            {
+              "id": "8-a-phased-plan",
+              "title": "8. A phased plan",
+              "level": 2
+            },
+            {
+              "id": "9-open-questions",
+              "title": "9. Open questions",
+              "level": 2
+            },
+            {
+              "id": "10-security-withings-apidexafix-changes-firmware-patches-limits-and-known-firmware-files-per-device",
+              "title": "10. Security, Withings-API/DexaFix changes, firmware patches, limits and known firmware files, per device",
+              "level": 2
+            },
+            {
+              "id": "101-already-supported-scale-models-no-new-withings-apidexafix-work-firmware-already-patched",
+              "title": "10.1 Already-supported scale models (no new Withings-API/DexaFix work; firmware already patched)",
+              "level": 3
+            },
+            {
+              "id": "102-scales-not-yet-supported",
+              "title": "10.2 Scales not yet supported",
+              "level": 3
+            },
+            {
+              "id": "103-blood-pressure-monitors",
+              "title": "10.3 Blood pressure monitors",
+              "level": 3
+            },
+            {
+              "id": "104-sleep-trackers",
+              "title": "10.4 Sleep trackers",
+              "level": 3
+            },
+            {
+              "id": "105-other-wi-fi-products-not-a-priority-see-section-1",
+              "title": "10.5 Other Wi-Fi products (not a priority; see section 1)",
+              "level": 3
+            },
+            {
+              "id": "sources-consulted",
+              "title": "Sources consulted",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-firmware-patching",
+          "title": "How YourOwnWeigh patches firmware",
+          "toc": [
+            {
+              "id": "source-and-attribution",
+              "title": "Source and attribution",
+              "level": 2
+            },
+            {
+              "id": "1-the-shape-of-a-patch",
+              "title": "1. The shape of a patch",
+              "level": 2
+            },
+            {
+              "id": "2-what-the-patch-changes-and-why",
+              "title": "2. What the patch changes, and why",
+              "level": 2
+            },
+            {
+              "id": "3-container-formats",
+              "title": "3. Container formats",
+              "level": 2
+            },
+            {
+              "id": "4-why-no-signature-blocks-a-patch",
+              "title": "4. Why no signature blocks a patch",
+              "level": 2
+            },
+            {
+              "id": "5-the-patch-pipeline-maintainer-build-and-portable-recipe",
+              "title": "5. The patch pipeline: maintainer build and portable recipe",
+              "level": 2
+            },
+            {
+              "id": "6-per-model-summary",
+              "title": "6. Per-model summary",
+              "level": 2
+            },
+            {
+              "id": "7-what-dexafix-copies-and-what-it-does-not",
+              "title": "7. What DexaFix copies, and what it does not",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-go-port",
+              "title": "8. The Go port",
+              "level": 2
+            },
+            {
+              "id": "yow-firmware-own-recipes",
+              "title": "Own recipes",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "slug": "yow-firmware-discovery",
+          "title": "Finding what to patch: YourOwnWeigh's reverse engineering and new-model process",
+          "toc": [
+            {
+              "id": "how-to-read-this-page",
+              "title": "How to read this page",
+              "level": 2
+            },
+            {
+              "id": "source-and-attribution",
+              "title": "Source and attribution",
+              "level": 2
+            },
+            {
+              "id": "1-getting-the-stock-image",
+              "title": "1. Getting the stock image",
+              "level": 2
+            },
+            {
+              "id": "2-wired-uart-access",
+              "title": "2. Wired UART access",
+              "level": 2
+            },
+            {
+              "id": "3-container-and-storage-layout",
+              "title": "3. Container and storage layout",
+              "level": 2
+            },
+            {
+              "id": "31-legacy-four-section-container-wbs02-wbs03-wbs04-wbs05-wbs06",
+              "title": "3.1 Legacy four-section container (WBS02, WBS03, WBS04, WBS05, WBS06)",
+              "level": 3
+            },
+            {
+              "id": "32-wbs13s-tlv-container",
+              "title": "3.2 WBS13's TLV container",
+              "level": 3
+            },
+            {
+              "id": "33-wbs05ss-tagged-section-container",
+              "title": "3.3 WBS05S's tagged-section container",
+              "level": 3
+            },
+            {
+              "id": "34-what-a-patch-may-never-touch",
+              "title": "3.4 What a patch may never touch",
+              "level": 3
+            },
+            {
+              "id": "4-locating-the-functions-to-patch",
+              "title": "4. Locating the functions to patch",
+              "level": 2
+            },
+            {
+              "id": "41-growing-the-application-the-flash-boundary-analysis",
+              "title": "4.1 Growing the application: the flash-boundary analysis",
+              "level": 3
+            },
+            {
+              "id": "5-the-three-wbs13-credentials-and-how-each-was-recovered",
+              "title": "5. The three WBS13 credentials, and how each was recovered",
+              "level": 2
+            },
+            {
+              "id": "6-emulation-before-hardware",
+              "title": "6. Emulation before hardware",
+              "level": 2
+            },
+            {
+              "id": "7-the-bluetooth-ota-transfer-mechanism",
+              "title": "7. The Bluetooth OTA transfer mechanism",
+              "level": 2
+            },
+            {
+              "id": "8-the-owner-configuration-patch-protocol",
+              "title": "8. The owner-configuration patch protocol",
+              "level": 2
+            },
+            {
+              "id": "9-hardware-confirmation",
+              "title": "9. Hardware confirmation",
+              "level": 2
+            },
+            {
+              "id": "10-adding-a-brand-new-model",
+              "title": "10. Adding a brand-new model",
+              "level": 2
+            },
+            {
+              "id": "11-for-a-dexafix-maintainer",
+              "title": "11. For a DexaFix maintainer",
+              "level": 2
+            },
+            {
+              "id": "12-what-remains-unconfirmed",
+              "title": "12. What remains unconfirmed",
+              "level": 2
+            },
+            {
+              "id": "13-what-this-page-is",
+              "title": "13. What this page is",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-server-patching-plan",
+          "title": "Plan: patching stored firmware on the server",
+          "toc": [
+            {
+              "id": "yow-patching-status",
+              "title": "Status",
+              "level": 2
+            },
+            {
+              "id": "yow-patching-differences",
+              "title": "Where the result differs from the plan",
+              "level": 3
+            },
+            {
+              "id": "yow-patching-request",
+              "title": "The request",
+              "level": 2
+            },
+            {
+              "id": "yow-patching-added",
+              "title": "Asked along the way",
+              "level": 2
+            },
+            {
+              "id": "0-context",
+              "title": "0. Context",
+              "level": 2
+            },
+            {
+              "id": "decisions-taken-with-the-user",
+              "title": "Decisions taken with the user",
+              "level": 3
+            },
+            {
+              "id": "what-this-overturns",
+              "title": "What this overturns",
+              "level": 3
+            },
+            {
+              "id": "placement-what-was-compared",
+              "title": "Placement: what was compared",
+              "level": 3
+            },
+            {
+              "id": "1-references",
+              "title": "1. References",
+              "level": 2
+            },
+            {
+              "id": "our-docs",
+              "title": "Our docs",
+              "level": 3
+            },
+            {
+              "id": "yow-mit-pinned-commit-ae2e533867b6",
+              "title": "YOW (MIT), pinned commit ae2e533867b6",
+              "level": 3
+            },
+            {
+              "id": "recipe-facts-read-at-the-pinned-commit",
+              "title": "Recipe facts (read at the pinned commit)",
+              "level": 3
+            },
+            {
+              "id": "1b-what-of-yow-we-use-and-what-we-do-not",
+              "title": "1b. What of YOW we use, and what we do not",
+              "level": 2
+            },
+            {
+              "id": "a-copied-byte-for-byte-into-the-repository-ships-in-dexafix",
+              "title": "A. Copied byte for byte into the repository (ships in DexaFix)",
+              "level": 3
+            },
+            {
+              "id": "b-translated-to-go-or-javascript-yowmirror-listed-in-mirrorgopkgyowupstreammirrorgo",
+              "title": "B. Translated to Go or JavaScript (yow:mirror, listed in mirror.go)",
+              "level": 3
+            },
+            {
+              "id": "c-read-as-a-reference-the-code-is-our-own",
+              "title": "C. Read as a reference; the code is our own",
+              "level": 3
+            },
+            {
+              "id": "d-yow-programs-that-run-next-to-dexafix-unchanged-and-not-shipped-by-us",
+              "title": "D. YOW programs that run next to DexaFix, unchanged and not shipped by us",
+              "level": 3
+            },
+            {
+              "id": "e-not-used",
+              "title": "E. Not used",
+              "level": 3
+            },
+            {
+              "id": "the-deliverable-docsdeveloper25-yow-reusemd",
+              "title": "The deliverable: docs/developer/25-yow-reuse.md",
+              "level": 3
+            },
+            {
+              "id": "2-recipes-as-embedded-data",
+              "title": "2. Recipes as embedded data",
+              "level": 2
+            },
+            {
+              "id": "3-the-patcher-two-pure-packages-and-its-tool",
+              "title": "3. The patcher (two pure packages) and its tool",
+              "level": 2
+            },
+            {
+              "id": "apply-in-order",
+              "title": "Apply, in order",
+              "level": 3
+            },
+            {
+              "id": "inspect-per-container-layouts23-yow-firmware-discoverymd3-container-and-storage-layout",
+              "title": "Inspect, per container (layouts)",
+              "level": 3
+            },
+            {
+              "id": "our-own-recipes",
+              "title": "Our own recipes",
+              "level": 3
+            },
+            {
+              "id": "toolsyowfirmware-not-part-of-the-binary-add-to-mountfiles",
+              "title": "tools/yowfirmware (not part of the binary; add to mountFiles)",
+              "level": 3
+            },
+            {
+              "id": "4-proof-against-real-images-and-yow-before-anything-is-wired",
+              "title": "4. Proof against real images and YOW (before anything is wired)",
+              "level": 2
+            },
+            {
+              "id": "real-image-test",
+              "title": "Real-image test",
+              "level": 3
+            },
+            {
+              "id": "ci-job-yow-toolsyowchecktoolsyowcheckrunsh",
+              "title": "CI job yow (tools/yowcheck)",
+              "level": 3
+            },
+            {
+              "id": "5-the-yow-patch-worker",
+              "title": "5. The yow-patch worker",
+              "level": 2
+            },
+            {
+              "id": "contract",
+              "title": "Contract",
+              "level": 3
+            },
+            {
+              "id": "6-backend",
+              "title": "6. Backend",
+              "level": 2
+            },
+            {
+              "id": "automatic-patching-yow-recipes-only",
+              "title": "Automatic patching (YOW recipes only)",
+              "level": 3
+            },
+            {
+              "id": "what-can-reach-a-scale",
+              "title": "What can reach a scale",
+              "level": 3
+            },
+            {
+              "id": "7-api-client-and-pages",
+              "title": "7. API client and pages",
+              "level": 2
+            },
+            {
+              "id": "8-tests-100--merged-coverage",
+              "title": "8. Tests (100 % merged coverage)",
+              "level": 2
+            },
+            {
+              "id": "9-documentation",
+              "title": "9. Documentation",
+              "level": 2
+            },
+            {
+              "id": "10-security",
+              "title": "10. Security",
+              "level": 2
+            },
+            {
+              "id": "11-order-of-work-draft-pr-first-then-append-to-it",
+              "title": "11. Order of work: draft PR first, then append to it",
+              "level": 2
+            },
+            {
+              "id": "first-right-after-approval",
+              "title": "First, right after approval",
+              "level": 3
+            },
+            {
+              "id": "what-goes-into-docs-in-that-first-commit",
+              "title": "What goes into docs/ in that first commit",
+              "level": 3
+            },
+            {
+              "id": "then-on-the-same-pr",
+              "title": "Then, on the same PR",
+              "level": 3
+            },
+            {
+              "id": "never-wait-for-tests",
+              "title": "Never wait for tests",
+              "level": 3
+            },
+            {
+              "id": "12-verification",
+              "title": "12. Verification",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-reuse",
+          "title": "What DexaFix uses of YourOwnWeigh",
+          "toc": [
+            {
+              "id": "yow-reuse-kinds",
+              "title": "The five kinds",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-copied",
+              "title": "A. Copied",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-recipes",
+              "title": "The firmware recipes",
+              "level": 3
+            },
+            {
+              "id": "yow-reuse-translated",
+              "title": "B. Translated",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-reference",
+              "title": "C. Read as a reference",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-run",
+              "title": "D. Programs that run beside DexaFix",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-unused",
+              "title": "E. Not used",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-licence",
+              "title": "Licence",
+              "level": 2
+            },
+            {
+              "id": "yow-reuse-updating",
+              "title": "Updating",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "dexafix-bridge-plan",
+          "title": "Plan: a DexaFix bridge, our own desktop program",
+          "toc": [
+            {
+              "id": "bridge-plan-state",
+              "title": "State",
+              "level": 2
+            },
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "design",
+              "title": "Design",
+              "level": 2
+            },
+            {
+              "id": "contract",
+              "title": "Contract",
+              "level": 3
+            },
+            {
+              "id": "server",
+              "title": "Server",
+              "level": 3
+            },
+            {
+              "id": "go-core-root-module-no-cgo-100--covered",
+              "title": "Go core (root module, no cgo, 100 % covered)",
+              "level": 3
+            },
+            {
+              "id": "the-program-bridge-its-own-go-module",
+              "title": "The program (bridge/, its own Go module)",
+              "level": 3
+            },
+            {
+              "id": "release",
+              "title": "Release",
+              "level": 3
+            },
+            {
+              "id": "parity-testing",
+              "title": "Parity testing",
+              "level": 2
+            },
+            {
+              "id": "phases-each-a-pr-from-featdexafix-bridge",
+              "title": "Phases (each a PR, from feat/dexafix-bridge)",
+              "level": 2
+            },
+            {
+              "id": "documentation",
+              "title": "Documentation",
+              "level": 2
+            },
+            {
+              "id": "verification",
+              "title": "Verification",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "yow-backport-candidates",
+          "title": "What could go back to YourOwnWeigh",
+          "toc": [
+            {
+              "id": "before-proposing-anything",
+              "title": "Before proposing anything",
+              "level": 2
+            },
+            {
+              "id": "ranked-candidates",
+              "title": "Ranked candidates",
+              "level": 2
+            },
+            {
+              "id": "1-the-scale-check-script-disagrees-with-the-server",
+              "title": "1. The scale check script disagrees with the server",
+              "level": 3
+            },
+            {
+              "id": "2-a-simulated-scale-under-the-real-bridge",
+              "title": "2. A simulated scale under the real bridge",
+              "level": 3
+            },
+            {
+              "id": "3-move-a-reading-to-the-right-person",
+              "title": "3. Move a reading to the right person",
+              "level": 3
+            },
+            {
+              "id": "4-a-lost-session-reply-loses-the-roster-change",
+              "title": "4. A lost session reply loses the roster change",
+              "level": 3
+            },
+            {
+              "id": "5-one-bad-value-rejects-the-whole-upload",
+              "title": "5. One bad value rejects the whole upload",
+              "level": 3
+            },
+            {
+              "id": "6-mutated-firmware-images",
+              "title": "6. Mutated firmware images",
+              "level": 3
+            },
+            {
+              "id": "7-certificate-check",
+              "title": "7. Certificate check",
+              "level": 3
+            },
+            {
+              "id": "security-notes-on-the-scale-login",
+              "title": "Security notes on the scale login",
+              "level": 2
+            },
+            {
+              "id": "smaller-ideas",
+              "title": "Smaller ideas",
+              "level": 2
+            },
+            {
+              "id": "not-worth-offering",
+              "title": "Not worth offering",
+              "level": 2
+            },
+            {
+              "id": "keeping-this-current",
+              "title": "Keeping this current",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "device-security-improvements",
+          "title": "Security improvements for scales, bridges and Withings sync",
+          "toc": [
+            {
+              "id": "top-priorities",
+              "title": "Top priorities",
+              "level": 2
+            },
+            {
+              "id": "how-to-read-the-tables",
+              "title": "How to read the tables",
+              "level": 2
+            },
+            {
+              "id": "security-scale-link",
+              "title": "Scale to server",
+              "level": 2
+            },
+            {
+              "id": "security-bridge-programs",
+              "title": "Bridge programs",
+              "level": 2
+            },
+            {
+              "id": "security-bridge-link",
+              "title": "Bridge to server",
+              "level": 2
+            },
+            {
+              "id": "security-withings-sync",
+              "title": "How Withings syncs",
+              "level": 2
+            },
+            {
+              "id": "the-scales-own-protocol",
+              "title": "The scale's own protocol",
+              "level": 3
+            },
+            {
+              "id": "dexafixs-withings-cloud-sync",
+              "title": "DexaFix's Withings cloud sync",
+              "level": 3
+            },
+            {
+              "id": "security-doc-gaps",
+              "title": "Where other pages overstate or lag",
+              "level": 2
+            },
+            {
+              "id": "not-checked",
+              "title": "Not checked",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "bridge-classic-plan",
+          "title": "Plan: Bluetooth Classic in the DexaFix bridge",
+          "toc": [
+            {
+              "id": "how-classic-differs-from-le",
+              "title": "How Classic differs from LE",
+              "level": 2
+            },
+            {
+              "id": "what-our-code-already-has",
+              "title": "What our code already has",
+              "level": 2
+            },
+            {
+              "id": "shared-design",
+              "title": "Shared design",
+              "level": 2
+            },
+            {
+              "id": "linux",
+              "title": "Linux",
+              "level": 2
+            },
+            {
+              "id": "windows",
+              "title": "Windows",
+              "level": 2
+            },
+            {
+              "id": "macos",
+              "title": "macOS",
+              "level": 2
+            },
+            {
+              "id": "simulator-and-parity",
+              "title": "Simulator and parity",
+              "level": 2
+            },
+            {
+              "id": "phases",
+              "title": "Phases",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "browser-flashing",
+          "title": "Can a web page flash the scales?",
+          "toc": [
+            {
+              "id": "answer",
+              "title": "Answer",
+              "level": 2
+            },
+            {
+              "id": "what-the-transfer-needs",
+              "title": "What the transfer needs",
+              "level": 2
+            },
+            {
+              "id": "write-size",
+              "title": "Write size",
+              "level": 3
+            },
+            {
+              "id": "pairing",
+              "title": "Pairing",
+              "level": 3
+            },
+            {
+              "id": "per-model",
+              "title": "Per model",
+              "level": 2
+            },
+            {
+              "id": "per-platform",
+              "title": "Per platform",
+              "level": 2
+            },
+            {
+              "id": "how-it-would-be-built",
+              "title": "How it would be built",
+              "level": 2
+            },
+            {
+              "id": "bricking-what-a-page-can-and-cannot-do",
+              "title": "Bricking: what a page can and cannot do",
+              "level": 2
+            },
+            {
+              "id": "the-first-experiment",
+              "title": "The first experiment",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "stock-tls-verification",
+          "title": "Stock firmware TLS verification on HTTPS scales",
+          "toc": [
+            {
+              "id": "why-this-page-exists",
+              "title": "Why this page exists",
+              "level": 2
+            },
+            {
+              "id": "method",
+              "title": "Method",
+              "level": 2
+            },
+            {
+              "id": "the-shared-picture",
+              "title": "The shared picture",
+              "level": 2
+            },
+            {
+              "id": "wbs13-body-smart-stock-1311",
+              "title": "WBS13 Body Smart (stock 1311)",
+              "level": 2
+            },
+            {
+              "id": "wbs05-body-stock-1651",
+              "title": "WBS05 Body+ (stock 1651)",
+              "level": 2
+            },
+            {
+              "id": "wbs05s-body-stock-171",
+              "title": "WBS05S Body+ (stock 171)",
+              "level": 2
+            },
+            {
+              "id": "wbs06-body-and-wbs04-body-cardio-stock-1181--2231",
+              "title": "WBS06 Body and WBS04 Body Cardio (stock 1181 / 2231)",
+              "level": 2
+            },
+            {
+              "id": "what-this-does-not-establish",
+              "title": "What this does not establish",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis",
+          "title": "Reverse-engineering the stock firmware images",
+          "toc": [
+            {
+              "id": "what-is-analysed-and-where-it-goes",
+              "title": "What is analysed, and where it goes",
+              "level": 2
+            },
+            {
+              "id": "toolchain",
+              "title": "Toolchain",
+              "level": 2
+            },
+            {
+              "id": "how-a-target-is-opened",
+              "title": "How a target is opened",
+              "level": 2
+            },
+            {
+              "id": "concurrency-and-memory",
+              "title": "Concurrency and memory",
+              "level": 2
+            },
+            {
+              "id": "the-batch-helper",
+              "title": "The batch helper",
+              "level": 2
+            },
+            {
+              "id": "what-each-images-folder-contains",
+              "title": "What each image's folder contains",
+              "level": 2
+            },
+            {
+              "id": "the-scale-images-step-by-step",
+              "title": "The scale images, step by step",
+              "level": 2
+            },
+            {
+              "id": "the-wsd01-linux-appliance",
+              "title": "The WSD01 Linux appliance",
+              "level": 2
+            },
+            {
+              "id": "rules-followed-throughout",
+              "title": "Rules followed throughout",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-download-sources",
+          "title": "Where the stock firmware images come from",
+          "toc": [
+            {
+              "id": "how-an-address-is-formed",
+              "title": "How an address is formed",
+              "level": 2
+            },
+            {
+              "id": "the-one-reliable-route-to-a-suffixed-address-the-device-itself",
+              "title": "The one reliable route to a suffixed address: the device itself",
+              "level": 2
+            },
+            {
+              "id": "the-mac-a-lookup-needs",
+              "title": "The MAC a lookup needs",
+              "level": 3
+            },
+            {
+              "id": "images-with-a-known-public-address",
+              "title": "Images with a known public address",
+              "level": 2
+            },
+            {
+              "id": "devices-with-a-known-version-but-no-obtainable-address",
+              "title": "Devices with a known version but no obtainable address",
+              "level": 2
+            },
+            {
+              "id": "why-the-offer-cannot-be-spoofed",
+              "title": "Why the offer cannot be spoofed",
+              "level": 2
+            },
+            {
+              "id": "sources",
+              "title": "Sources",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ios-app-plan",
+          "title": "Plan: a DexaFix app for iPhone",
+          "toc": [
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "answers-to-the-two-questions",
+              "title": "Answers to the two questions",
+              "level": 2
+            },
+            {
+              "id": "1-server-sign-in-and-the-public-api",
+              "title": "1. Server: sign-in and the public API",
+              "level": 2
+            },
+            {
+              "id": "2-the-app",
+              "title": "2. The app",
+              "level": 2
+            },
+            {
+              "id": "3-flashing-scales-possible-for-bluetooth-le-models",
+              "title": "3. Flashing scales: possible for Bluetooth LE models",
+              "level": 2
+            },
+            {
+              "id": "4-phases",
+              "title": "4. Phases",
+              "level": 2
+            },
+            {
+              "id": "5-verification",
+              "title": "5. Verification",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Withings protocol research",
+      "blurb": "For people who study how Withings devices work: copies of research by others, kept here so that it is not lost. It is not ours; each page names its author.",
+      "pages": [
+        {
+          "slug": "about-the-withings-ble-study",
+          "title": "About the Withings BLE Protocol Study",
+          "toc": [
+            {
+              "id": "credit-and-licence",
+              "title": "Credit and licence",
+              "level": 2
+            },
+            {
+              "id": "what-is-in-it",
+              "title": "What is in it",
+              "level": 2
+            },
+            {
+              "id": "protocol-and-security",
+              "title": "Protocol and security",
+              "level": 3
+            },
+            {
+              "id": "devices",
+              "title": "Devices",
+              "level": 3
+            },
+            {
+              "id": "data-images-and-tools",
+              "title": "Data, images and tools",
+              "level": 3
+            },
+            {
+              "id": "what-it-leaves-out",
+              "title": "What it leaves out",
+              "level": 2
+            },
+            {
+              "id": "from-the-issues",
+              "title": "From the issues",
+              "level": 2
+            },
+            {
+              "id": "updating-the-copy",
+              "title": "Updating the copy",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "withings-ble-protocol-study-readme",
+          "title": "Withings BLE Protocol Study",
+          "toc": [
+            {
+              "id": "scope-and-disclosure-policy",
+              "title": "Scope and disclosure policy",
+              "level": 2
+            },
+            {
+              "id": "research-overview",
+              "title": "Research Overview",
+              "level": 2
+            },
+            {
+              "id": "devices-investigated",
+              "title": "Devices Investigated",
+              "level": 2
+            },
+            {
+              "id": "key-findings",
+              "title": "Key Findings",
+              "level": 2
+            },
+            {
+              "id": "withings-proprietary-protocol-wpp",
+              "title": "Withings Proprietary Protocol (WPP)",
+              "level": 3
+            },
+            {
+              "id": "authentication",
+              "title": "Authentication",
+              "level": 3
+            },
+            {
+              "id": "local-usb-c-debug-interface",
+              "title": "Local USB-C debug interface",
+              "level": 3
+            },
+            {
+              "id": "verified-retained-firmware-packages",
+              "title": "Verified retained firmware packages",
+              "level": 3
+            },
+            {
+              "id": "device-held-information",
+              "title": "Device-held information",
+              "level": 3
+            },
+            {
+              "id": "device-provisioning",
+              "title": "Device Provisioning",
+              "level": 3
+            },
+            {
+              "id": "bpm-connect-reference",
+              "title": "BPM Connect reference",
+              "level": 3
+            },
+            {
+              "id": "measurement-retrieval",
+              "title": "Measurement Retrieval",
+              "level": 3
+            },
+            {
+              "id": "ecg-and-digital-stethoscope-recordings",
+              "title": "ECG and Digital Stethoscope Recordings",
+              "level": 3
+            },
+            {
+              "id": "signal-download-and-synchronization",
+              "title": "Signal Download and Synchronization",
+              "level": 3
+            },
+            {
+              "id": "technical-documentation",
+              "title": "Technical Documentation",
+              "level": 2
+            },
+            {
+              "id": "device-references",
+              "title": "Device references",
+              "level": 3
+            },
+            {
+              "id": "shared-protocol-references",
+              "title": "Shared protocol references",
+              "level": 3
+            },
+            {
+              "id": "beamo-protocol-provisioning-and-firmware",
+              "title": "BeamO: protocol, provisioning and firmware",
+              "level": 3
+            },
+            {
+              "id": "bpm-vision-protocol-provisioning-and-firmware",
+              "title": "BPM Vision: protocol, provisioning and firmware",
+              "level": 3
+            },
+            {
+              "id": "body-scan-2-consolidated-reference",
+              "title": "Body Scan 2: consolidated reference",
+              "level": 3
+            },
+            {
+              "id": "body-smart-protocol-provisioning-and-firmware",
+              "title": "Body Smart: protocol, provisioning and firmware",
+              "level": 3
+            },
+            {
+              "id": "sleep-protocol-configuration-and-firmware",
+              "title": "Sleep: protocol, configuration and firmware",
+              "level": 3
+            },
+            {
+              "id": "body-scan-2-authenticated-local-measurement-retrieval-october-2026",
+              "title": "Body Scan 2: authenticated local measurement retrieval (October 2026)",
+              "level": 3
+            },
+            {
+              "id": "protocol-emulator",
+              "title": "Protocol emulator",
+              "level": 2
+            },
+            {
+              "id": "research-methodology",
+              "title": "Research Methodology",
+              "level": 2
+            },
+            {
+              "id": "experimental-boundaries",
+              "title": "Experimental Boundaries",
+              "level": 2
+            },
+            {
+              "id": "reproducing-the-research",
+              "title": "Reproducing the Research",
+              "level": 2
+            },
+            {
+              "id": "contributing",
+              "title": "Contributing",
+              "level": 2
+            },
+            {
+              "id": "acknowledgments",
+              "title": "Acknowledgments",
+              "level": 2
+            },
+            {
+              "id": "license",
+              "title": "License",
+              "level": 2
+            },
+            {
+              "id": "disclaimer",
+              "title": "Disclaimer",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/README.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-disclaimer",
+          "title": "Research Disclaimer",
+          "toc": [
+            {
+              "id": "purpose",
+              "title": "Purpose",
+              "level": 2
+            },
+            {
+              "id": "experimental-methodology",
+              "title": "Experimental Methodology",
+              "level": 2
+            },
+            {
+              "id": "scope-and-limitations",
+              "title": "Scope and Limitations",
+              "level": 2
+            },
+            {
+              "id": "privacy-and-security",
+              "title": "Privacy and Security",
+              "level": 2
+            },
+            {
+              "id": "medical-disclaimer",
+              "title": "Medical Disclaimer",
+              "level": 2
+            },
+            {
+              "id": "no-affiliation",
+              "title": "No Affiliation",
+              "level": 2
+            },
+            {
+              "id": "no-warranty",
+              "title": "No Warranty",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/DISCLAIMER.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-beamo",
+          "title": "BeamO: protocol, provisioning and firmware",
+          "toc": [
+            {
+              "id": "1-evidence-and-terminology",
+              "title": "1. Evidence and terminology",
+              "level": 2
+            },
+            {
+              "id": "evidence-overview",
+              "title": "Evidence overview",
+              "level": 3
+            },
+            {
+              "id": "regional-identity-is-not-firmware-version",
+              "title": "Regional identity is not firmware version",
+              "level": 3
+            },
+            {
+              "id": "contents",
+              "title": "Contents",
+              "level": 2
+            },
+            {
+              "id": "2-transport-and-message-framing",
+              "title": "2. Transport and message framing",
+              "level": 2
+            },
+            {
+              "id": "3-end-to-end-provisioning-flow",
+              "title": "3. End-to-end provisioning flow",
+              "level": 2
+            },
+            {
+              "id": "31-identification-and-existing-association-authentication",
+              "title": "3.1 Identification and existing-association authentication",
+              "level": 3
+            },
+            {
+              "id": "32-negotiation-0x09b2-and-0x09c1",
+              "title": "3.2 Negotiation: 0x09B2 and 0x09C1",
+              "level": 3
+            },
+            {
+              "id": "33-initial-setup-wi-fi-and-association-credentials",
+              "title": "3.3 Initial setup: Wi-Fi and association credentials",
+              "level": 3
+            },
+            {
+              "id": "34-session-json-transfer-0x010d",
+              "title": "3.4 Session JSON transfer: 0x010D",
+              "level": 3
+            },
+            {
+              "id": "35-feature-configuration-0x09c3",
+              "title": "3.5 Feature configuration: 0x09C3",
+              "level": 3
+            },
+            {
+              "id": "4-exact-regional-comparison",
+              "title": "4. Exact regional comparison",
+              "level": 2
+            },
+            {
+              "id": "41-delivered-profile-settings",
+              "title": "4.1 Delivered profile settings",
+              "level": 3
+            },
+            {
+              "id": "42-packet-index-in-regional-configuration-refresh-exchange",
+              "title": "4.2 Packet index in regional configuration-refresh exchange",
+              "level": 3
+            },
+            {
+              "id": "5-feature-code-map-and-actual-precedence",
+              "title": "5. Feature-code map and actual precedence",
+              "level": 2
+            },
+            {
+              "id": "51-missing-is-not-the-same-as-off",
+              "title": "5.1 Missing is not the same as off",
+              "level": 3
+            },
+            {
+              "id": "52-ecg-menu-activation",
+              "title": "5.2 ECG menu activation",
+              "level": 3
+            },
+            {
+              "id": "53-ecg-algorithm-selection-is-a-different-rule",
+              "title": "5.3 ECG algorithm selection is a different rule",
+              "level": 3
+            },
+            {
+              "id": "54-spo-and-other-activation-checks",
+              "title": "5.4 SpO₂ and other activation checks",
+              "level": 3
+            },
+            {
+              "id": "55-profile-isolation-and-persistence",
+              "title": "5.5 Profile isolation and persistence",
+              "level": 3
+            },
+            {
+              "id": "6-device-wide-list-versus-user-authorization",
+              "title": "6. Device-wide list versus user authorization",
+              "level": 2
+            },
+            {
+              "id": "7-country-language-classification-and-market-identity",
+              "title": "7. Country, language, classification and market identity",
+              "level": 2
+            },
+            {
+              "id": "8-evidence-summary",
+              "title": "8. Evidence summary",
+              "level": 2
+            },
+            {
+              "id": "9-factory-reset-pairing-observed-sequence",
+              "title": "9. Factory-reset pairing: observed sequence",
+              "level": 2
+            },
+            {
+              "id": "device-proof-wire-structure",
+              "title": "Device-proof wire structure",
+              "level": 3
+            },
+            {
+              "id": "association-and-session-configuration",
+              "title": "Association and session configuration",
+              "level": 3
+            },
+            {
+              "id": "10-bluetooth-security-and-body-scan-2-comparison",
+              "title": "10. Bluetooth security and Body Scan 2 comparison",
+              "level": 2
+            },
+            {
+              "id": "101-embedded-wpps--tls-13-capability-firmware-781",
+              "title": "10.1 Embedded WPPS / TLS 1.3 capability (firmware 781)",
+              "level": 3
+            },
+            {
+              "id": "11-firmware-architecture",
+              "title": "11. Firmware architecture",
+              "level": 2
+            },
+            {
+              "id": "main-processor-and-hardware-security-capabilities",
+              "title": "Main processor and hardware security capabilities",
+              "level": 3
+            },
+            {
+              "id": "cellular-hardware-variant",
+              "title": "Cellular hardware variant",
+              "level": 3
+            },
+            {
+              "id": "container-directory",
+              "title": "Container directory",
+              "level": 3
+            },
+            {
+              "id": "verified-flash-bank-packages-and-revision-comparison",
+              "title": "Verified flash-bank packages and revision comparison",
+              "level": 3
+            },
+            {
+              "id": "shared-wi-fi-payload",
+              "title": "Shared Wi-Fi payload",
+              "level": 3
+            },
+            {
+              "id": "device-held-information",
+              "title": "Device-held information",
+              "level": 3
+            },
+            {
+              "id": "device-proof-signing-path",
+              "title": "Device-proof signing path",
+              "level": 3
+            },
+            {
+              "id": "update-approval-and-transient-ram",
+              "title": "Update approval and transient RAM",
+              "level": 3
+            },
+            {
+              "id": "graphics-tables-and-glyph-inventory",
+              "title": "Graphics tables and glyph inventory",
+              "level": 3
+            },
+            {
+              "id": "identifiable-glyph-families",
+              "title": "Identifiable glyph families",
+              "level": 3
+            },
+            {
+              "id": "recovered-colors-and-composite-images",
+              "title": "Recovered colors and composite images",
+              "level": 3
+            },
+            {
+              "id": "individual-masks",
+              "title": "Individual masks",
+              "level": 3
+            },
+            {
+              "id": "hidden-extra-menu-and-t-rex-assets",
+              "title": "Hidden extra menu and T-Rex assets",
+              "level": 3
+            },
+            {
+              "id": "12-firmware-updates-and-measurement-records",
+              "title": "12. Firmware updates and measurement records",
+              "level": 2
+            },
+            {
+              "id": "update-negotiation-versus-installation",
+              "title": "Update negotiation versus installation",
+              "level": 3
+            },
+            {
+              "id": "measurements-and-synchronization",
+              "title": "Measurements and synchronization",
+              "level": 3
+            },
+            {
+              "id": "13-audio-support-and-embedded-sounds",
+              "title": "13. Audio support and embedded sounds",
+              "level": 2
+            },
+            {
+              "id": "recording-duration-and-quality-changes-691-to-781",
+              "title": "Recording duration and quality changes, 691 to 781",
+              "level": 3
+            },
+            {
+              "id": "codec-routing-and-embedded-sounds",
+              "title": "Codec routing and embedded sounds",
+              "level": 3
+            },
+            {
+              "id": "14-remaining-work",
+              "title": "14. Remaining work",
+              "level": 2
+            },
+            {
+              "id": "device-held-information-1",
+              "title": "Device-held information",
+              "level": 2
+            },
+            {
+              "id": "local-usb-c-serial-debug-interface",
+              "title": "Local USB-C serial debug interface",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BEAMO.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-beamo-database-inventory",
+          "title": "BeamO device data",
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BEAMO_DATABASE_INVENTORY.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-beamo-localized-strings",
+          "title": "BeamO localized UI strings (firmware 781)",
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BEAMO_LOCALIZED_STRINGS.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-body-scan-2",
+          "title": "Body Scan 2: protocol, provisioning, menus and firmware",
+          "toc": [
+            {
+              "id": "scope-and-version-coverage",
+              "title": "Scope and version coverage",
+              "level": 2
+            },
+            {
+              "id": "architecture-and-ordered-setup",
+              "title": "Architecture and ordered setup",
+              "level": 2
+            },
+            {
+              "id": "ordered-setup-systems",
+              "title": "Ordered setup systems",
+              "level": 3
+            },
+            {
+              "id": "account-level-branch-no-supplied-user-id",
+              "title": "Account-level branch: no supplied user ID",
+              "level": 3
+            },
+            {
+              "id": "user-level-branch-a-supplied-user-id",
+              "title": "User-level branch: a supplied user ID",
+              "level": 3
+            },
+            {
+              "id": "configuration-objects",
+              "title": "Configuration objects",
+              "level": 3
+            },
+            {
+              "id": "ble-transport-and-wpp-framing",
+              "title": "BLE transport and WPP framing",
+              "level": 2
+            },
+            {
+              "id": "command-index",
+              "title": "Command index",
+              "level": 3
+            },
+            {
+              "id": "tls-transport-certificates-and-offline-access",
+              "title": "TLS transport, certificates and offline access",
+              "level": 2
+            },
+            {
+              "id": "certificate-acceptance-outcomes",
+              "title": "Certificate acceptance outcomes",
+              "level": 3
+            },
+            {
+              "id": "handshake-and-offline-behavior",
+              "title": "Handshake and offline behavior",
+              "level": 3
+            },
+            {
+              "id": "connection-authentication-and-credential-roles",
+              "title": "Connection authentication and credential roles",
+              "level": 2
+            },
+            {
+              "id": "connection-reason",
+              "title": "Connection reason",
+              "level": 3
+            },
+            {
+              "id": "separate-credential-roles",
+              "title": "Separate credential roles",
+              "level": 3
+            },
+            {
+              "id": "device-held-information",
+              "title": "Device-held information",
+              "level": 2
+            },
+            {
+              "id": "association-and-session-transfer",
+              "title": "Association and session transfer",
+              "level": 2
+            },
+            {
+              "id": "association-response-example",
+              "title": "Association response example",
+              "level": 3
+            },
+            {
+              "id": "sessionprofile-document-transfer",
+              "title": "Session/profile document transfer",
+              "level": 3
+            },
+            {
+              "id": "partial-session-document",
+              "title": "Partial session document",
+              "level": 3
+            },
+            {
+              "id": "network-locale-region-and-units",
+              "title": "Network, locale, region and units",
+              "level": 2
+            },
+            {
+              "id": "region-storage",
+              "title": "Region storage",
+              "level": 3
+            },
+            {
+              "id": "device-and-per-user-feature-provisioning",
+              "title": "Device and per-user feature provisioning",
+              "level": 2
+            },
+            {
+              "id": "feature-transfer-format-and-transaction",
+              "title": "Feature transfer format and transaction",
+              "level": 3
+            },
+            {
+              "id": "accepted-profile-tags",
+              "title": "Accepted profile tags",
+              "level": 3
+            },
+            {
+              "id": "referenced-features-outside-the-accepted-set",
+              "title": "Referenced features outside the accepted set",
+              "level": 3
+            },
+            {
+              "id": "profile-storage-and-lookup",
+              "title": "Profile storage and lookup",
+              "level": 3
+            },
+            {
+              "id": "cross-profile-lookup-uses-the-first-occurrence",
+              "title": "Cross-profile lookup uses the first occurrence",
+              "level": 3
+            },
+            {
+              "id": "ecg-variant-selection",
+              "title": "ECG variant selection",
+              "level": 3
+            },
+            {
+              "id": "ecg-requires-review-is-separate",
+              "title": "ECG Requires Review is separate",
+              "level": 3
+            },
+            {
+              "id": "approved-user-provisioning-state",
+              "title": "Approved-user provisioning state",
+              "level": 3
+            },
+            {
+              "id": "japan-mode-software-weight-cap",
+              "title": "Japan-mode software weight cap",
+              "level": 3
+            },
+            {
+              "id": "device-and-named-user-feature-json-example",
+              "title": "Device and named-user feature JSON example",
+              "level": 3
+            },
+            {
+              "id": "per-user-menus-and-screen-configuration",
+              "title": "Per-user menus and screen configuration",
+              "level": 2
+            },
+            {
+              "id": "structured-menu-records-and-replacement",
+              "title": "Structured menu records and replacement",
+              "level": 3
+            },
+            {
+              "id": "example-with-invented-identity",
+              "title": "Example with invented identity",
+              "level": 3
+            },
+            {
+              "id": "where-rank-status-and-parent-information-go",
+              "title": "Where rank, status and parent information go",
+              "level": 3
+            },
+            {
+              "id": "receiver-behavior",
+              "title": "Receiver behavior",
+              "level": 3
+            },
+            {
+              "id": "json-structure",
+              "title": "JSON structure",
+              "level": 3
+            },
+            {
+              "id": "actual-ordering-by-profile",
+              "title": "Actual ordering by profile",
+              "level": 3
+            },
+            {
+              "id": "scale-side-behavior",
+              "title": "Scale-side behavior",
+              "level": 3
+            },
+            {
+              "id": "user-visible-menu-labels-and-selected-profile-alignment",
+              "title": "User-visible menu labels and selected-profile alignment",
+              "level": 3
+            },
+            {
+              "id": "ordered-user-menu-json-example",
+              "title": "Ordered user-menu JSON example",
+              "level": 3
+            },
+            {
+              "id": "device-authentication-for-server-sessions",
+              "title": "Device authentication for server sessions",
+              "level": 2
+            },
+            {
+              "id": "device-generated-proof",
+              "title": "Device-generated proof",
+              "level": 3
+            },
+            {
+              "id": "confirmed-distinction-between-ble-tls-and-device-proof",
+              "title": "Confirmed distinction between BLE TLS and device proof",
+              "level": 3
+            },
+            {
+              "id": "device-proof-wpp-structures",
+              "title": "Device-proof WPP structures",
+              "level": 3
+            },
+            {
+              "id": "firmware-requests-approval-and-update-transfer",
+              "title": "Firmware requests, approval and update transfer",
+              "level": 2
+            },
+            {
+              "id": "request-identity-and-account-attribution",
+              "title": "Request identity and account attribution",
+              "level": 3
+            },
+            {
+              "id": "firmware-offer-request",
+              "title": "Firmware offer request",
+              "level": 3
+            },
+            {
+              "id": "firmware-response",
+              "title": "Firmware response",
+              "level": 3
+            },
+            {
+              "id": "embedded-firmware-approval-verification-key",
+              "title": "Embedded firmware-approval verification key",
+              "level": 3
+            },
+            {
+              "id": "secure-update-negotiation",
+              "title": "Secure-update negotiation",
+              "level": 3
+            },
+            {
+              "id": "chunk-transfer-and-resumption",
+              "title": "Chunk transfer and resumption",
+              "level": 3
+            },
+            {
+              "id": "older-device-comparison",
+              "title": "Older-device comparison",
+              "level": 3
+            },
+            {
+              "id": "standalone-client-and-hardware-dependence",
+              "title": "Standalone client and hardware dependence",
+              "level": 3
+            },
+            {
+              "id": "authenticated-local-measurement-retrieval",
+              "title": "Authenticated local measurement retrieval",
+              "level": 2
+            },
+            {
+              "id": "per-user-monthly-nhs-and-eda-context",
+              "title": "Per-user monthly NHS and EDA context",
+              "level": 2
+            },
+            {
+              "id": "pwv-history-and-additional-response-fields",
+              "title": "PWV history and additional response fields",
+              "level": 3
+            },
+            {
+              "id": "recorded-ecg-and-risk-result-fields",
+              "title": "Recorded ECG and risk-result fields",
+              "level": 2
+            },
+            {
+              "id": "other-risk-fields",
+              "title": "Other risk fields",
+              "level": 3
+            },
+            {
+              "id": "firmware-revision-history",
+              "title": "Firmware revision history",
+              "level": 2
+            },
+            {
+              "id": "1831",
+              "title": "1831",
+              "level": 3
+            },
+            {
+              "id": "1811",
+              "title": "1811",
+              "level": 3
+            },
+            {
+              "id": "1781",
+              "title": "1781",
+              "level": 3
+            },
+            {
+              "id": "measurement-algorithms-and-sensor-calibration",
+              "title": "Measurement algorithms and sensor calibration",
+              "level": 2
+            },
+            {
+              "id": "proprietary-bia-equations",
+              "title": "Proprietary BIA equations",
+              "level": 3
+            },
+            {
+              "id": "force-sensor-temperature-calibration",
+              "title": "Force-sensor temperature calibration",
+              "level": 3
+            },
+            {
+              "id": "body-composition-algorithm-identifiers",
+              "title": "Body-composition algorithm identifiers",
+              "level": 3
+            },
+            {
+              "id": "segment-smoothing-correction-in-1811",
+              "title": "Segment smoothing correction in 1811",
+              "level": 3
+            },
+            {
+              "id": "body-composition-in-1831-versus-1811",
+              "title": "Body composition in 1831 versus 1811",
+              "level": 3
+            },
+            {
+              "id": "bia-sweep-raw-record-0xac-and-metric-audit-1831",
+              "title": "BIA sweep, raw record 0xAC, and metric audit (1831)",
+              "level": 3
+            },
+            {
+              "id": "firmware-architecture",
+              "title": "Firmware architecture",
+              "level": 2
+            },
+            {
+              "id": "main-processor-and-hardware-security-capabilities",
+              "title": "Main processor and hardware security capabilities",
+              "level": 3
+            },
+            {
+              "id": "unpopulated-cellular-provision",
+              "title": "Unpopulated cellular provision",
+              "level": 3
+            },
+            {
+              "id": "package-identification",
+              "title": "Package identification",
+              "level": 3
+            },
+            {
+              "id": "verified-retained-firmware-packages",
+              "title": "Verified retained firmware packages",
+              "level": 3
+            },
+            {
+              "id": "package-and-component-changes-in-1831",
+              "title": "Package and component changes in 1831",
+              "level": 3
+            },
+            {
+              "id": "component-13-wi-fi-firmware-identification",
+              "title": "Component 13: Wi-Fi firmware identification",
+              "level": 3
+            },
+            {
+              "id": "limits-and-use",
+              "title": "Limits and use",
+              "level": 3
+            },
+            {
+              "id": "display-firmware-and-glyphs",
+              "title": "Display firmware and glyphs",
+              "level": 2
+            },
+            {
+              "id": "secondary-application-graphics-and-display-assets-revision-1831",
+              "title": "Secondary application: graphics and display assets, revision 1831",
+              "level": 3
+            },
+            {
+              "id": "display-hardware-controller-driver-and-init-sequence-component-11-revision-1831",
+              "title": "Display hardware, controller driver and init sequence (component 11, revision 1831)",
+              "level": 3
+            },
+            {
+              "id": "embedded-screen-id-dispatch-table-component-11-revision-1831",
+              "title": "Embedded screen ID dispatch table (component 11, revision 1831)",
+              "level": 3
+            },
+            {
+              "id": "glyph-contact-sheets",
+              "title": "Glyph contact sheets",
+              "level": 3
+            },
+            {
+              "id": "runtime-tints-composites-and-animation-groups",
+              "title": "Runtime tints, composites and animation groups",
+              "level": 3
+            },
+            {
+              "id": "textnumber-fonts-t0t13-and-localized-strings-component-11-revision-1831",
+              "title": "Text/number fonts (T0–T13) and localized strings (component 11, revision 1831)",
+              "level": 3
+            },
+            {
+              "id": "component-11-coprocessor-subsystems-and-revision-diff",
+              "title": "Component 11 coprocessor subsystems and revision diff",
+              "level": 3
+            },
+            {
+              "id": "serial-debug-interface",
+              "title": "Serial debug interface",
+              "level": 2
+            },
+            {
+              "id": "boot-and-native-synchronization-observations",
+              "title": "Boot and native synchronization observations",
+              "level": 2
+            },
+            {
+              "id": "firmware-selection-and-component-startup",
+              "title": "Firmware selection and component startup",
+              "level": 3
+            },
+            {
+              "id": "external-firmware-banks-and-internal-image-validation",
+              "title": "External firmware banks and internal-image validation",
+              "level": 3
+            },
+            {
+              "id": "weather-and-air-quality-forecast-caching-1831",
+              "title": "Weather and air-quality forecast caching (1831)",
+              "level": 3
+            },
+            {
+              "id": "additional-resolved-internal-behaviors-1831",
+              "title": "Additional resolved internal behaviors (1831)",
+              "level": 3
+            },
+            {
+              "id": "protocol-emulator",
+              "title": "Protocol emulator",
+              "level": 2
+            },
+            {
+              "id": "completion-limitations-and-remaining-questions",
+              "title": "Completion, limitations and remaining questions",
+              "level": 2
+            },
+            {
+              "id": "remaining-work",
+              "title": "Remaining work",
+              "level": 3
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BODY_SCAN_2.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-body-scan-2-localized-strings",
+          "title": "Body Scan 2 localized UI strings (component 11, firmware 1831)",
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BODY_SCAN_2_LOCALIZED_STRINGS.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-body-smart",
+          "title": "Body Smart: protocol, provisioning and firmware",
+          "toc": [
+            {
+              "id": "contents",
+              "title": "Contents",
+              "level": 2
+            },
+            {
+              "id": "1-scope-and-evidence",
+              "title": "1. Scope and evidence",
+              "level": 2
+            },
+            {
+              "id": "2-firmware-architecture",
+              "title": "2. Firmware architecture",
+              "level": 2
+            },
+            {
+              "id": "21-package-identity",
+              "title": "2.1 Package identity",
+              "level": 3
+            },
+            {
+              "id": "3-ble-transport-and-setup-sequence",
+              "title": "3. BLE transport and setup sequence",
+              "level": 2
+            },
+            {
+              "id": "31-framing",
+              "title": "3.1 Framing",
+              "level": 3
+            },
+            {
+              "id": "32-representative-provisioning-responsibilities",
+              "title": "3.2 Representative provisioning responsibilities",
+              "level": 3
+            },
+            {
+              "id": "33-important-compatibility-differences",
+              "title": "3.3 Important compatibility differences",
+              "level": 3
+            },
+            {
+              "id": "4-authentication-and-security-objects",
+              "title": "4. Authentication and security objects",
+              "level": 2
+            },
+            {
+              "id": "41-existing-association-versus-device-proof",
+              "title": "4.1 Existing association versus device proof",
+              "level": 3
+            },
+            {
+              "id": "42-proof-structures",
+              "title": "4.2 Proof structures",
+              "level": 3
+            },
+            {
+              "id": "5-feature-configuration-and-retained-profiles",
+              "title": "5. Feature configuration and retained profiles",
+              "level": 2
+            },
+            {
+              "id": "51-legacy-transfer-actually-used",
+              "title": "5.1 Legacy transfer actually used",
+              "level": 3
+            },
+            {
+              "id": "52-supported-ids",
+              "title": "5.2 Supported IDs",
+              "level": 3
+            },
+            {
+              "id": "53-profile-storage-and-isolation",
+              "title": "5.3 Profile storage and isolation",
+              "level": 3
+            },
+            {
+              "id": "54-owner-confirmed-application-modes",
+              "title": "5.4 Owner-confirmed application modes",
+              "level": 3
+            },
+            {
+              "id": "6-ordered-screens-and-custom-content",
+              "title": "6. Ordered screens and custom content",
+              "level": 2
+            },
+            {
+              "id": "62-structured-screen-list",
+              "title": "6.2 Structured screen list",
+              "level": 3
+            },
+            {
+              "id": "63-custom-content-is-distinct",
+              "title": "6.3 Custom content is distinct",
+              "level": 3
+            },
+            {
+              "id": "64-owner-confirmed-selectable-menu",
+              "title": "6.4 Owner-confirmed selectable menu",
+              "level": 3
+            },
+            {
+              "id": "7-measurement-and-body-composition-paths",
+              "title": "7. Measurement and body-composition paths",
+              "level": 2
+            },
+            {
+              "id": "71-acquisition",
+              "title": "7.1 Acquisition",
+              "level": 3
+            },
+            {
+              "id": "72-local-composition-outputs",
+              "title": "7.2 Local composition outputs",
+              "level": 3
+            },
+            {
+              "id": "73-modes-and-screen-dependencies",
+              "title": "7.3 Modes and screen dependencies",
+              "level": 3
+            },
+            {
+              "id": "8-service-configuration-and-region",
+              "title": "8. Service configuration and region",
+              "level": 2
+            },
+            {
+              "id": "9-firmware-updates-and-recovery",
+              "title": "9. Firmware updates and recovery",
+              "level": 2
+            },
+            {
+              "id": "91-older-streaming-path",
+              "title": "9.1 Older streaming path",
+              "level": 3
+            },
+            {
+              "id": "92-native-chunked-update",
+              "title": "9.2 Native chunked update",
+              "level": 3
+            },
+            {
+              "id": "93-bootloader",
+              "title": "9.3 Bootloader",
+              "level": 3
+            },
+            {
+              "id": "10-color-display-glyphs-and-composites",
+              "title": "10. Color display, glyphs and composites",
+              "level": 2
+            },
+            {
+              "id": "101-display-implementation",
+              "title": "10.1 Display implementation",
+              "level": 3
+            },
+            {
+              "id": "102-identified-catalog",
+              "title": "10.2 Identified catalog",
+              "level": 3
+            },
+            {
+              "id": "103-color-reconstruction",
+              "title": "10.3 Color reconstruction",
+              "level": 3
+            },
+            {
+              "id": "104-mask-and-complete-glyph-sheets",
+              "title": "10.4 Mask and complete glyph sheets",
+              "level": 3
+            },
+            {
+              "id": "11-diagnostics-and-console",
+              "title": "11. Diagnostics and console",
+              "level": 2
+            },
+            {
+              "id": "12-evidence-summary",
+              "title": "12. Evidence summary",
+              "level": 2
+            },
+            {
+              "id": "13-remaining-questions",
+              "title": "13. Remaining questions",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BODY_SMART.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-bpm-connect",
+          "title": "BPM Connect: protocol, provisioning and firmware",
+          "toc": [
+            {
+              "id": "1-device-and-configuration-layers",
+              "title": "1. Device and configuration layers",
+              "level": 2
+            },
+            {
+              "id": "2-captured-setup-sequence",
+              "title": "2. Captured setup sequence",
+              "level": 2
+            },
+            {
+              "id": "21-commands-and-payload-shapes",
+              "title": "2.1 Commands and payload shapes",
+              "level": 3
+            },
+            {
+              "id": "22-authentication-failures",
+              "title": "2.2 Authentication failures",
+              "level": 3
+            },
+            {
+              "id": "3-session-and-user-configuration",
+              "title": "3. Session and user configuration",
+              "level": 2
+            },
+            {
+              "id": "5-firmware-architecture",
+              "title": "5. Firmware architecture",
+              "level": 2
+            },
+            {
+              "id": "6-update-signatures-and-security-objects",
+              "title": "6. Update signatures and security objects",
+              "level": 2
+            },
+            {
+              "id": "61-independently-verified-package-signature",
+              "title": "6.1 Independently verified package signature",
+              "level": 3
+            },
+            {
+              "id": "62-distinction-from-newer-devices",
+              "title": "6.2 Distinction from newer devices",
+              "level": 3
+            },
+            {
+              "id": "7-blood-pressure-classification",
+              "title": "7. Blood-pressure classification",
+              "level": 2
+            },
+            {
+              "id": "71-region-and-measurement-parameter-operations",
+              "title": "7.1 Region and measurement parameter operations",
+              "level": 3
+            },
+            {
+              "id": "8-display-auxiliary-firmware-and-console",
+              "title": "8. Display, auxiliary firmware and console",
+              "level": 2
+            },
+            {
+              "id": "9-evidence-summary",
+              "title": "9. Evidence summary",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BPM_CONNECT.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-bpm-vision",
+          "title": "BPM Vision: protocol, provisioning and firmware",
+          "toc": [
+            {
+              "id": "contents",
+              "title": "Contents",
+              "level": 2
+            },
+            {
+              "id": "1-configuration-layers",
+              "title": "1. Configuration layers",
+              "level": 2
+            },
+            {
+              "id": "2-device-and-version-scope",
+              "title": "2. Device and version scope",
+              "level": 2
+            },
+            {
+              "id": "3-provisioning-stages",
+              "title": "3. Provisioning stages",
+              "level": 2
+            },
+            {
+              "id": "31-framing-and-transport",
+              "title": "3.1 Framing and transport",
+              "level": 3
+            },
+            {
+              "id": "32-command-map",
+              "title": "3.2 Command map",
+              "level": 3
+            },
+            {
+              "id": "33-device-challenge-and-secure-update-stages",
+              "title": "3.3 Device challenge and secure-update stages",
+              "level": 3
+            },
+            {
+              "id": "34-association-credentials",
+              "title": "3.4 Association credentials",
+              "level": 3
+            },
+            {
+              "id": "35-sessionprofile-transfer",
+              "title": "3.5 Session/profile transfer",
+              "level": 3
+            },
+            {
+              "id": "36-feature-profile-transfer",
+              "title": "3.6 Feature-profile transfer",
+              "level": 3
+            },
+            {
+              "id": "4-supported-device-feature-records",
+              "title": "4. Supported device feature records",
+              "level": 2
+            },
+            {
+              "id": "5-per-user-storage-and-lookup",
+              "title": "5. Per-user storage and lookup",
+              "level": 2
+            },
+            {
+              "id": "6-application-feature-lists-are-not-device-entitlement-lists",
+              "title": "6. Application feature lists are not device entitlement lists",
+              "level": 2
+            },
+            {
+              "id": "61-device-contextsession-indicator-list",
+              "title": "6.1 Device-context/session indicator list",
+              "level": 3
+            },
+            {
+              "id": "62-per-user-session-lists",
+              "title": "6.2 Per-user session lists",
+              "level": 3
+            },
+            {
+              "id": "7-blood-pressure-classification-region",
+              "title": "7. Blood-pressure classification region",
+              "level": 2
+            },
+            {
+              "id": "8-wi-fi-country-and-language",
+              "title": "8. Wi-Fi country and language",
+              "level": 2
+            },
+            {
+              "id": "9-menus-and-user-selection",
+              "title": "9. Menus and user selection",
+              "level": 2
+            },
+            {
+              "id": "10-what-determines-the-retail-region",
+              "title": "10. What determines the retail region?",
+              "level": 2
+            },
+            {
+              "id": "11-json-example-guide",
+              "title": "11. JSON example guide",
+              "level": 2
+            },
+            {
+              "id": "12-firmware-architecture",
+              "title": "12. Firmware architecture",
+              "level": 2
+            },
+            {
+              "id": "package-identity",
+              "title": "Package identity",
+              "level": 3
+            },
+            {
+              "id": "verified-retained-firmware-packages",
+              "title": "Verified retained firmware packages",
+              "level": 3
+            },
+            {
+              "id": "main-mcu-and-bootloader",
+              "title": "Main MCU and bootloader",
+              "level": 3
+            },
+            {
+              "id": "sonix-controller",
+              "title": "Sonix controller",
+              "level": 3
+            },
+            {
+              "id": "shared-auxiliary-and-wi-fi-images",
+              "title": "Shared auxiliary and Wi-Fi images",
+              "level": 3
+            },
+            {
+              "id": "13-security-objects-and-firmware-updates",
+              "title": "13. Security objects and firmware updates",
+              "level": 2
+            },
+            {
+              "id": "separate-security-roles",
+              "title": "Separate security roles",
+              "level": 3
+            },
+            {
+              "id": "device-proof",
+              "title": "Device proof",
+              "level": 3
+            },
+            {
+              "id": "signed-update-approval",
+              "title": "Signed update approval",
+              "level": 3
+            },
+            {
+              "id": "update-request-context",
+              "title": "Update-request context",
+              "level": 3
+            },
+            {
+              "id": "14-measurement-and-classification-behavior",
+              "title": "14. Measurement and classification behavior",
+              "level": 2
+            },
+            {
+              "id": "blood-pressure",
+              "title": "Blood pressure",
+              "level": 3
+            },
+            {
+              "id": "ecg-afib-and-eligibility",
+              "title": "ECG, Afib and eligibility",
+              "level": 3
+            },
+            {
+              "id": "15-graphics-colors-and-composites",
+              "title": "15. Graphics, colors and composites",
+              "level": 2
+            },
+            {
+              "id": "display-hardware-localized-strings-and-shell-inventory-revision-221",
+              "title": "Display hardware, localized strings and shell inventory (revision 221)",
+              "level": 3
+            },
+            {
+              "id": "catalog-and-rendering",
+              "title": "Catalog and rendering",
+              "level": 3
+            },
+            {
+              "id": "symbol-and-illustration-sheets",
+              "title": "Symbol and illustration sheets",
+              "level": 3
+            },
+            {
+              "id": "recovered-color-information",
+              "title": "Recovered color information",
+              "level": 3
+            },
+            {
+              "id": "complete-fontglyph-listing",
+              "title": "Complete font/glyph listing",
+              "level": 3
+            },
+            {
+              "id": "16-diagnostics-and-unresolved-capabilities",
+              "title": "16. Diagnostics and unresolved capabilities",
+              "level": 2
+            },
+            {
+              "id": "console-startup-and-runtime-limit-revision-221",
+              "title": "Console startup and runtime limit, revision 221",
+              "level": 3
+            },
+            {
+              "id": "17-evidence-summary",
+              "title": "17. Evidence summary",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BPM_VISION.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-bpm-vision-localized-strings",
+          "title": "BPM Vision localized UI strings (firmware 221)",
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/BPM_VISION_LOCALIZED_STRINGS.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-command-reference",
+          "title": "Withings BLE / WPP — Command \u0026 TLV Reference",
+          "toc": [
+            {
+              "id": "body-scan-2-authenticated-measurement-retrieval-verified-october-2026",
+              "title": "Body Scan 2 authenticated measurement retrieval (verified October 2026)",
+              "level": 3
+            },
+            {
+              "id": "1-transport-and-framing",
+              "title": "1. Transport and framing",
+              "level": 2
+            },
+            {
+              "id": "direction-and-response-matching",
+              "title": "Direction and response matching",
+              "level": 3
+            },
+            {
+              "id": "2-command-index",
+              "title": "2. Command index",
+              "level": 2
+            },
+            {
+              "id": "additional-indexed-operations",
+              "title": "Additional indexed operations",
+              "level": 3
+            },
+            {
+              "id": "0x0111--connection-reason",
+              "title": "0x0111 — connection reason",
+              "level": 3
+            },
+            {
+              "id": "3-identification-and-authentication",
+              "title": "3. Identification and authentication",
+              "level": 2
+            },
+            {
+              "id": "0x0101--probe--identity",
+              "title": "0x0101 — probe / identity",
+              "level": 3
+            },
+            {
+              "id": "0x0128--already-associated-mutual-authentication",
+              "title": "0x0128 — already-associated mutual authentication",
+              "level": 3
+            },
+            {
+              "id": "0x09b2--0x09c1--device-proof-and-secure-update-negotiation",
+              "title": "0x09B2 / 0x09C1 — device proof and secure-update negotiation",
+              "level": 3
+            },
+            {
+              "id": "firmware-approval-distinct-from-device-proof",
+              "title": "Firmware approval: distinct from device proof",
+              "level": 3
+            },
+            {
+              "id": "4-provisioning-and-feature-configuration",
+              "title": "4. Provisioning and feature configuration",
+              "level": 2
+            },
+            {
+              "id": "0x0134--association-keys",
+              "title": "0x0134 — association keys",
+              "level": 3
+            },
+            {
+              "id": "0x010d--sessionconfiguration-transfer",
+              "title": "0x010D — session/configuration transfer",
+              "level": 3
+            },
+            {
+              "id": "0x09c3--secondary-settings",
+              "title": "0x09C3 — secondary settings",
+              "level": 3
+            },
+            {
+              "id": "beamo-feature-ids-and-firmware-behavior",
+              "title": "BeamO feature IDs and firmware behavior",
+              "level": 3
+            },
+            {
+              "id": "bpm-vision-feature-profile-qualification",
+              "title": "BPM Vision feature-profile qualification",
+              "level": 3
+            },
+            {
+              "id": "bpm-vision-classification-region-commands",
+              "title": "BPM Vision: classification-region commands",
+              "level": 3
+            },
+            {
+              "id": "0x050c--0x050d--display-screen-configuration",
+              "title": "0x050C / 0x050D — display-screen configuration",
+              "level": 3
+            },
+            {
+              "id": "body-scan-2-decoded-screen-protocol-version-1",
+              "title": "Body Scan 2: decoded screen protocol version 1",
+              "level": 3
+            },
+            {
+              "id": "captured-setup-order-representative-not-universal",
+              "title": "Captured setup order (representative; not universal)",
+              "level": 3
+            },
+            {
+              "id": "5-stored-numeric-measurements-0x010f",
+              "title": "5. Stored numeric measurements: 0x010F",
+              "level": 2
+            },
+            {
+              "id": "6-binary-signals-0x0147-and-0x0148",
+              "title": "6. Binary signals: 0x0147 and 0x0148",
+              "level": 2
+            },
+            {
+              "id": "0x0147--fetch-pending-fifo-head",
+              "title": "0x0147 — fetch pending FIFO head",
+              "level": 3
+            },
+            {
+              "id": "0x0148--acknowledge-and-advance",
+              "title": "0x0148 — acknowledge and advance",
+              "level": 3
+            },
+            {
+              "id": "associating-a-recording-with-its-measurement",
+              "title": "Associating a recording with its measurement",
+              "level": 3
+            },
+            {
+              "id": "observed-binary-formats",
+              "title": "Observed binary formats",
+              "level": 3
+            },
+            {
+              "id": "additional-cross-device-commands-and-evidence-limits",
+              "title": "Additional cross-device commands and evidence limits",
+              "level": 3
+            },
+            {
+              "id": "7-wi-fi-capture-documentation-only",
+              "title": "7. Wi-Fi (capture documentation only)",
+              "level": 2
+            },
+            {
+              "id": "8-general-errors-and-unresolved-areas",
+              "title": "8. General errors and unresolved areas",
+              "level": 2
+            },
+            {
+              "id": "9-research-and-publication-guidance",
+              "title": "9. Research and publication guidance",
+              "level": 2
+            },
+            {
+              "id": "bs2-response-framing-and-unit-operations",
+              "title": "BS2 response framing and unit operations",
+              "level": 2
+            },
+            {
+              "id": "device-held-information",
+              "title": "Device-held information",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/COMMAND_REFERENCE.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-protocol",
+          "title": "Withings BLE / WPP: Protocol Discovery, Analysis, and Reproduction Guide",
+          "toc": [
+            {
+              "id": "contents",
+              "title": "Contents",
+              "level": 2
+            },
+            {
+              "id": "1-purpose-and-results",
+              "title": "1. Purpose and results",
+              "level": 2
+            },
+            {
+              "id": "demonstrated-outcomes",
+              "title": "Demonstrated outcomes",
+              "level": 3
+            },
+            {
+              "id": "evidence-vocabulary",
+              "title": "Evidence vocabulary",
+              "level": 3
+            },
+            {
+              "id": "2-ethics-scope-and-experimental-conditions",
+              "title": "2. Ethics, scope, and experimental conditions",
+              "level": 2
+            },
+            {
+              "id": "3-tools-captures-and-repeatable-methodology",
+              "title": "3. Tools, captures, and repeatable methodology",
+              "level": 2
+            },
+            {
+              "id": "equipment-and-software",
+              "title": "Equipment and software",
+              "level": 3
+            },
+            {
+              "id": "reference-capture-set",
+              "title": "Reference capture set",
+              "level": 3
+            },
+            {
+              "id": "suggested-evidence-workflow",
+              "title": "Suggested evidence workflow",
+              "level": 3
+            },
+            {
+              "id": "4-ble-discovery-and-transport",
+              "title": "4. BLE discovery and transport",
+              "level": 2
+            },
+            {
+              "id": "5-wpp-framing-and-conversation-reconstruction",
+              "title": "5. WPP framing and conversation reconstruction",
+              "level": 2
+            },
+            {
+              "id": "envelope-and-tlvs",
+              "title": "Envelope and TLVs",
+              "level": 3
+            },
+            {
+              "id": "fragmentation-is-layered",
+              "title": "Fragmentation is layered",
+              "level": 3
+            },
+            {
+              "id": "protocol-level-errors",
+              "title": "Protocol-level errors",
+              "level": 3
+            },
+            {
+              "id": "6-identification-and-device-metadata",
+              "title": "6. Identification and device metadata",
+              "level": 2
+            },
+            {
+              "id": "7-authentication-and-pairing",
+              "title": "7. Authentication and pairing",
+              "level": 2
+            },
+            {
+              "id": "existing-association-challenge-0x0128",
+              "title": "Existing-association challenge: 0x0128",
+              "level": 3
+            },
+            {
+              "id": "initial-setup-device-proof-and-firmware-negotiation",
+              "title": "Initial-setup device proof and firmware negotiation",
+              "level": 3
+            },
+            {
+              "id": "firmware-approval-distinct-from-device-proof",
+              "title": "Firmware approval: distinct from device proof",
+              "level": 3
+            },
+            {
+              "id": "body-scan-2-tls-protected-wpp-authentication",
+              "title": "Body Scan 2: TLS-protected WPP authentication",
+              "level": 3
+            },
+            {
+              "id": "cross-device-authentication-observations",
+              "title": "Cross-device authentication observations",
+              "level": 3
+            },
+            {
+              "id": "8-ownership-and-ble-only-provisioning",
+              "title": "8. Ownership and BLE-only provisioning",
+              "level": 2
+            },
+            {
+              "id": "0x0134-association-key-installation",
+              "title": "0x0134: association-key installation",
+              "level": 3
+            },
+            {
+              "id": "working-ble-only-sequence",
+              "title": "Working BLE-only sequence",
+              "level": 3
+            },
+            {
+              "id": "cross-device-provisioning-observations",
+              "title": "Cross-device provisioning observations",
+              "level": 3
+            },
+            {
+              "id": "9-users-feature-configuration-and-experiments",
+              "title": "9. Users, feature configuration, and experiments",
+              "level": 2
+            },
+            {
+              "id": "primary-configuration-0x010d",
+              "title": "Primary configuration: 0x010D",
+              "level": 3
+            },
+            {
+              "id": "packetlogger-validated-0x010d-logical-transfer-framing-24-october-2026",
+              "title": "PacketLogger-validated 0x010D logical transfer framing (24 October 2026)",
+              "level": 3
+            },
+            {
+              "id": "configuration-transfer-and-application",
+              "title": "Configuration transfer and application",
+              "level": 3
+            },
+            {
+              "id": "secondary-configuration-0x09c3",
+              "title": "Secondary configuration: 0x09C3",
+              "level": 3
+            },
+            {
+              "id": "experimentally-observed-feature-behavior",
+              "title": "Experimentally observed feature behavior",
+              "level": 3
+            },
+            {
+              "id": "beamo-feature-ids-and-firmware-behavior",
+              "title": "BeamO feature IDs and firmware behavior",
+              "level": 3
+            },
+            {
+              "id": "10-wi-fi-setup-passive-documentation",
+              "title": "10. Wi-Fi setup: passive documentation",
+              "level": 2
+            },
+            {
+              "id": "11-measurement-inventory-transfer-and-associated-data",
+              "title": "11. Measurement inventory, transfer, and associated data",
+              "level": 2
+            },
+            {
+              "id": "111-stored-numeric-measurements-0x010f",
+              "title": "11.1 Stored numeric measurements (0x010F)",
+              "level": 3
+            },
+            {
+              "id": "112-stored-binary-signals-pending-fifo-0x0147",
+              "title": "11.2 Stored binary signals: pending FIFO (0x0147)",
+              "level": 3
+            },
+            {
+              "id": "113-acknowledgment-and-advancement-0x0148",
+              "title": "11.3 Acknowledgment and advancement (0x0148)",
+              "level": 3
+            },
+            {
+              "id": "114-linking-recordings-to-measurements",
+              "title": "11.4 Linking recordings to measurements",
+              "level": 3
+            },
+            {
+              "id": "115-recovered-binary-formats-and-independently-generated-figures",
+              "title": "11.5 Recovered binary formats and independently generated figures",
+              "level": 3
+            },
+            {
+              "id": "116-suggested-reproducible-retrieval-procedure",
+              "title": "11.6 Suggested reproducible retrieval procedure",
+              "level": 3
+            },
+            {
+              "id": "12-download-cursors-record-selection-and-resumption",
+              "title": "12. Download cursors, record selection, and resumption",
+              "level": 2
+            },
+            {
+              "id": "121-what-we-now-know",
+              "title": "12.1 What we now know",
+              "level": 3
+            },
+            {
+              "id": "122-what-remains-unknown",
+              "title": "12.2 What remains unknown",
+              "level": 3
+            },
+            {
+              "id": "123-reproduction-tests",
+              "title": "12.3 Reproduction tests",
+              "level": 3
+            },
+            {
+              "id": "13-command-and-tlv-reference",
+              "title": "13. Command and TLV reference",
+              "level": 2
+            },
+            {
+              "id": "connection-reason-command-0x0111-tlv-0x0118",
+              "title": "Connection reason: command 0x0111, TLV 0x0118",
+              "level": 3
+            },
+            {
+              "id": "bs2-configuration-responses-and-completion-framing",
+              "title": "BS2 configuration responses and completion framing",
+              "level": 3
+            },
+            {
+              "id": "bs2-custom-screen-images-command-0x0152",
+              "title": "BS2 custom-screen images: command 0x0152",
+              "level": 3
+            },
+            {
+              "id": "additional-cross-device-commands-and-evidence-limits",
+              "title": "Additional cross-device commands and evidence limits",
+              "level": 3
+            },
+            {
+              "id": "14-how-to-reproduce-and-extend-the-research",
+              "title": "14. How to reproduce and extend the research",
+              "level": 2
+            },
+            {
+              "id": "phase-a--read-only-capture-and-decoding",
+              "title": "Phase A — Read-only capture and decoding",
+              "level": 3
+            },
+            {
+              "id": "phase-b--verify-authentication-offline",
+              "title": "Phase B — Verify authentication offline",
+              "level": 3
+            },
+            {
+              "id": "phase-c--map-measurement-transfers",
+              "title": "Phase C — Map measurement transfers",
+              "level": 3
+            },
+            {
+              "id": "phase-d--controlled-ble-only-provisioning",
+              "title": "Phase D — Controlled BLE-only provisioning",
+              "level": 3
+            },
+            {
+              "id": "safe-publication-checklist",
+              "title": "Safe publication checklist",
+              "level": 3
+            },
+            {
+              "id": "consolidated-device-findings-and-version-scope",
+              "title": "Consolidated device findings and version scope",
+              "level": 2
+            },
+            {
+              "id": "bpm-vision-classification-region-commands",
+              "title": "BPM Vision: classification-region commands",
+              "level": 3
+            },
+            {
+              "id": "body-scan-2-decoded-screen-protocol-version-1",
+              "title": "Body Scan 2: decoded screen protocol version 1",
+              "level": 3
+            },
+            {
+              "id": "15-open-questions-and-contribution-roadmap",
+              "title": "15. Open questions and contribution roadmap",
+              "level": 2
+            },
+            {
+              "id": "highest-priority",
+              "title": "Highest priority",
+              "level": 3
+            },
+            {
+              "id": "additional-research",
+              "title": "Additional research",
+              "level": 3
+            },
+            {
+              "id": "related-work",
+              "title": "Related work",
+              "level": 3
+            },
+            {
+              "id": "license-and-disclaimer",
+              "title": "License and disclaimer",
+              "level": 2
+            },
+            {
+              "id": "mit-license--code",
+              "title": "MIT License — code",
+              "level": 3
+            },
+            {
+              "id": "no-warranty-educational-use-only",
+              "title": "No warranty; educational use only",
+              "level": 3
+            },
+            {
+              "id": "device-held-information",
+              "title": "Device-held information",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/PROTOCOL.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-security-design",
+          "title": "Withings Device Security Design",
+          "toc": [
+            {
+              "id": "scope",
+              "title": "Scope",
+              "level": 2
+            },
+            {
+              "id": "the-design-in-brief",
+              "title": "The design in brief",
+              "level": 2
+            },
+            {
+              "id": "security-flow-at-a-glance",
+              "title": "Security flow at a glance",
+              "level": 2
+            },
+            {
+              "id": "modern-firmware-update-approval",
+              "title": "Modern firmware-update approval",
+              "level": 3
+            },
+            {
+              "id": "1-factory-identity-an-existing-device-not-an-arbitrary-new-one",
+              "title": "1. Factory identity: an existing device, not an arbitrary new one",
+              "level": 2
+            },
+            {
+              "id": "lifetime-and-renewal",
+              "title": "Lifetime and renewal",
+              "level": 3
+            },
+            {
+              "id": "device-held-information",
+              "title": "Device-held information",
+              "level": 3
+            },
+            {
+              "id": "2-account-access-is-separate-from-factory-identity",
+              "title": "2. Account access is separate from factory identity",
+              "level": 2
+            },
+            {
+              "id": "tls-over-ble-on-body-scan-2",
+              "title": "TLS over BLE on Body Scan 2",
+              "level": 3
+            },
+            {
+              "id": "replaceable-association-kl-demonstrated-on-beamo-and-body-scan-2",
+              "title": "Replaceable association KL: demonstrated on BeamO and Body Scan 2",
+              "level": 3
+            },
+            {
+              "id": "3-fresh-device-proof",
+              "title": "3. Fresh device proof",
+              "level": 2
+            },
+            {
+              "id": "4-provisioning-controls-regional-and-user-features",
+              "title": "4. Provisioning controls regional and user features",
+              "level": 2
+            },
+            {
+              "id": "5-firmware-approval-a-different-signing-authority",
+              "title": "5. Firmware approval: a different signing authority",
+              "level": 2
+            },
+            {
+              "id": "why-the-same-image-can-have-different-approval-signatures",
+              "title": "Why the same image can have different approval signatures",
+              "level": 3
+            },
+            {
+              "id": "why-a-device-key-does-not-unlock-custom-firmware",
+              "title": "Why a device key does not unlock custom firmware",
+              "level": 3
+            },
+            {
+              "id": "6-older-update-designs-are-different",
+              "title": "6. Older update designs are different",
+              "level": 2
+            },
+            {
+              "id": "7-debug-access-and-secure-boot-are-separate-boundaries",
+              "title": "7. Debug access and secure boot are separate boundaries",
+              "level": 2
+            },
+            {
+              "id": "alternate-offline-update-paths-and-direct-flash-manipulation-risk",
+              "title": "Alternate offline update paths and direct flash-manipulation risk",
+              "level": 3
+            },
+            {
+              "id": "8-what-can-reasonably-be-concluded",
+              "title": "8. What can reasonably be concluded",
+              "level": 2
+            },
+            {
+              "id": "device-references",
+              "title": "Device references",
+              "level": 2
+            },
+            {
+              "id": "addendum-potential-hardening-and-its-effect-on-future-research",
+              "title": "Addendum: potential hardening and its effect on future research",
+              "level": 2
+            },
+            {
+              "id": "authenticated-diagnostic-access",
+              "title": "Authenticated diagnostic access",
+              "level": 3
+            },
+            {
+              "id": "firmware-confidentiality",
+              "title": "Firmware confidentiality",
+              "level": 3
+            },
+            {
+              "id": "protected-boot-recovery-and-rollback-policy",
+              "title": "Protected boot, recovery and rollback policy",
+              "level": 3
+            },
+            {
+              "id": "existing-hardware-and-firmware-update-feasibility",
+              "title": "Existing hardware and firmware-update feasibility",
+              "level": 3
+            },
+            {
+              "id": "practical-assessment",
+              "title": "Practical assessment",
+              "level": 3
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/SECURITY_DESIGN.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-sleep",
+          "title": "Withings Sleep: protocol, configuration and firmware",
+          "toc": [
+            {
+              "id": "contents",
+              "title": "Contents",
+              "level": 2
+            },
+            {
+              "id": "1-scope-and-evidence",
+              "title": "1. Scope and evidence",
+              "level": 2
+            },
+            {
+              "id": "2-firmware-architecture",
+              "title": "2. Firmware architecture",
+              "level": 2
+            },
+            {
+              "id": "21-package-identity",
+              "title": "2.1 Package identity",
+              "level": 3
+            },
+            {
+              "id": "22-revision-comparison-1531-vs-6201",
+              "title": "2.2 Revision comparison (1531 vs. 6201)",
+              "level": 3
+            },
+            {
+              "id": "3-sensor-and-processing-architecture",
+              "title": "3. Sensor and processing architecture",
+              "level": 2
+            },
+            {
+              "id": "31-functional-pipeline",
+              "title": "3.1 Functional pipeline",
+              "level": 3
+            },
+            {
+              "id": "32-local-classification-and-features",
+              "title": "3.2 Local classification and features",
+              "level": 3
+            },
+            {
+              "id": "33-live-activity-and-revision-of-recent-state",
+              "title": "3.3 Live activity and revision of recent state",
+              "level": 3
+            },
+            {
+              "id": "4-settings-region-and-feature-availability",
+              "title": "4. Settings, region and feature availability",
+              "level": 2
+            },
+            {
+              "id": "41-separate-controls",
+              "title": "4.1 Separate controls",
+              "level": 3
+            },
+            {
+              "id": "42-how-settings-arrive",
+              "title": "4.2 How settings arrive",
+              "level": 3
+            },
+            {
+              "id": "43-region-is-not-just-wi-fi-country",
+              "title": "4.3 Region is not just Wi-Fi country",
+              "level": 3
+            },
+            {
+              "id": "5-wpp-and-setup-responsibilities",
+              "title": "5. WPP and setup responsibilities",
+              "level": 2
+            },
+            {
+              "id": "51-transport-scope",
+              "title": "5.1 Transport scope",
+              "level": 3
+            },
+            {
+              "id": "52-identified-sleep-specific-operations",
+              "title": "5.2 Identified Sleep-specific operations",
+              "level": 3
+            },
+            {
+              "id": "53-generic-setup-and-ownership-paths",
+              "title": "5.3 Generic setup and ownership paths",
+              "level": 3
+            },
+            {
+              "id": "54-live-pairing-and-initial-setup-trace-firmware-6251",
+              "title": "5.4 Live pairing and initial setup trace (firmware 6251)",
+              "level": 3
+            },
+            {
+              "id": "6-sleep-records-and-synchronization",
+              "title": "6. Sleep records and synchronization",
+              "level": 2
+            },
+            {
+              "id": "61-interval-upload-fields",
+              "title": "6.1 Interval upload fields",
+              "level": 3
+            },
+            {
+              "id": "62-session-summaries-and-detailed-metadata",
+              "title": "6.2 Session summaries and detailed metadata",
+              "level": 3
+            },
+            {
+              "id": "63-local-storage-retry-and-acknowledgment",
+              "title": "6.3 Local storage, retry and acknowledgment",
+              "level": 3
+            },
+            {
+              "id": "65-anonymized-interval-example",
+              "title": "6.5 Anonymized interval example",
+              "level": 3
+            },
+            {
+              "id": "7-networking-events-and-ifttt",
+              "title": "7. Networking, events and IFTTT",
+              "level": 2
+            },
+            {
+              "id": "71-native-service-traffic",
+              "title": "7.1 Native service traffic",
+              "level": 3
+            },
+            {
+              "id": "72-ifttt-responsibilities",
+              "title": "7.2 IFTTT responsibilities",
+              "level": 3
+            },
+            {
+              "id": "73-safe-structural-event-example",
+              "title": "7.3 Safe structural event example",
+              "level": 3
+            },
+            {
+              "id": "8-security-objects-and-tls",
+              "title": "8. Security objects and TLS",
+              "level": 2
+            },
+            {
+              "id": "83-tls-layers-are-context-dependent",
+              "title": "8.3 TLS layers are context-dependent",
+              "level": 3
+            },
+            {
+              "id": "9-firmware-updates-and-recovery",
+              "title": "9. Firmware updates and recovery",
+              "level": 2
+            },
+            {
+              "id": "91-native-update-flow",
+              "title": "9.1 Native update flow",
+              "level": 3
+            },
+            {
+              "id": "92-integrity-checks-actually-identified",
+              "title": "9.2 Integrity checks actually identified",
+              "level": 3
+            },
+            {
+              "id": "93-bootloader-and-recovery-states",
+              "title": "9.3 Bootloader and recovery states",
+              "level": 3
+            },
+            {
+              "id": "10-display-sound-and-diagnostics",
+              "title": "10. Display, sound and diagnostics",
+              "level": 2
+            },
+            {
+              "id": "101-status-led-and-sound-input",
+              "title": "10.1 Status LED and sound input",
+              "level": 3
+            },
+            {
+              "id": "102-diagnostics-and-calibration",
+              "title": "10.2 Diagnostics and calibration",
+              "level": 3
+            },
+            {
+              "id": "11-evidence-summary",
+              "title": "11. Evidence summary",
+              "level": 2
+            },
+            {
+              "id": "12-remaining-questions",
+              "title": "12. Remaining questions",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/SLEEP.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-tldr",
+          "title": "Withings device research: practical TL;DR",
+          "toc": [
+            {
+              "id": "scope-and-disclosure-policy",
+              "title": "Scope and disclosure policy",
+              "level": 2
+            },
+            {
+              "id": "what-does-this-research-mean-for-owners",
+              "title": "What does this research mean for owners?",
+              "level": 2
+            },
+            {
+              "id": "1-can-i-flash-custom-firmware",
+              "title": "1. Can I flash custom firmware?",
+              "level": 3
+            },
+            {
+              "id": "2-can-i-change-regions-or-enable-restricted-features-such-as-spo2-or-ecgafib",
+              "title": "2. Can I change regions or enable restricted features such as SpO2 or ECG/Afib?",
+              "level": 3
+            },
+            {
+              "id": "3-can-i-bypass-withings-altogether",
+              "title": "3. Can I bypass Withings altogether?",
+              "level": 3
+            },
+            {
+              "id": "4-can-i-retrieve-my-measurements-without-modifying-the-firmware",
+              "title": "4. Can I retrieve my measurements without modifying the firmware?",
+              "level": 3
+            },
+            {
+              "id": "5-does-the-device-calculate-everything-itself",
+              "title": "5. Does the device calculate everything itself?",
+              "level": 3
+            },
+            {
+              "id": "6-does-a-factory-reset-change-the-devices-regional-identity",
+              "title": "6. Does a factory reset change the device's regional identity?",
+              "level": 3
+            },
+            {
+              "id": "7-does-debug-shell-access-mean-the-device-is-fully-unlocked",
+              "title": "7. Does debug-shell access mean the device is fully unlocked?",
+              "level": 3
+            },
+            {
+              "id": "8-does-the-device-send-diagnostics-to-withings",
+              "title": "8. Does the device send diagnostics to Withings?",
+              "level": 3
+            },
+            {
+              "id": "9-can-this-research-replace-proprietary-measurement-algorithms",
+              "title": "9. Can this research replace proprietary measurement algorithms?",
+              "level": 3
+            },
+            {
+              "id": "10-is-there-a-universal-withings-unlock-or-replacement-client",
+              "title": "10. Is there a universal Withings unlock or replacement client?",
+              "level": 3
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/TLDR.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-usb-c-debug-interface",
+          "title": "USB-C Serial Debug Interface",
+          "toc": [
+            {
+              "id": "wiring",
+              "title": "Wiring",
+              "level": 2
+            },
+            {
+              "id": "resistor-finding-bpm-vision",
+              "title": "Resistor finding: BPM Vision",
+              "level": 3
+            },
+            {
+              "id": "electrical-precautions",
+              "title": "Electrical precautions",
+              "level": 2
+            },
+            {
+              "id": "terminal-settings",
+              "title": "Terminal settings",
+              "level": 2
+            },
+            {
+              "id": "observed-behavior",
+              "title": "Observed behavior",
+              "level": 2
+            },
+            {
+              "id": "bpm-vision-baud-rate-and-runtime-limit",
+              "title": "BPM Vision baud rate and runtime limit",
+              "level": 3
+            },
+            {
+              "id": "evidence-boundaries",
+              "title": "Evidence boundaries",
+              "level": 2
+            },
+            {
+              "id": "additional-static-only-shell-findings",
+              "title": "Additional static-only shell findings",
+              "level": 3
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/USB_C_DEBUG_INTERFACE.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-docs-examples-beamo-provisioning",
+          "title": "BeamO BLE provisioning: annotated PacketLogger example",
+          "toc": [
+            {
+              "id": "capture-and-interpretation",
+              "title": "Capture and interpretation",
+              "level": 2
+            },
+            {
+              "id": "reconstructed-0x010d-transfer",
+              "title": "Reconstructed 0x010D transfer",
+              "level": 2
+            },
+            {
+              "id": "secondary-configuration-0x09c3",
+              "title": "Secondary configuration (0x09C3)",
+              "level": 2
+            },
+            {
+              "id": "scope-and-reproducibility",
+              "title": "Scope and reproducibility",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/docs/examples/BEAMO_PROVISIONING.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-tools-bodyscan-2-wpp-emulator-readme",
+          "title": "Withings Body Scan 2 WPP Protocol Emulator (Proof of Concept)",
+          "toc": [
+            {
+              "id": "purpose-observing-wpp-inside-tls",
+              "title": "Purpose: observing WPP inside TLS",
+              "level": 2
+            },
+            {
+              "id": "existing-device-identity-requirement",
+              "title": "Existing-device identity requirement",
+              "level": 2
+            },
+            {
+              "id": "what-it-does",
+              "title": "What it does",
+              "level": 2
+            },
+            {
+              "id": "representative-pairing-flow",
+              "title": "Representative pairing flow",
+              "level": 2
+            },
+            {
+              "id": "requirements",
+              "title": "Requirements",
+              "level": 2
+            },
+            {
+              "id": "install-and-run",
+              "title": "Install and run",
+              "level": 2
+            },
+            {
+              "id": "private-json-fields",
+              "title": "Private JSON fields",
+              "level": 2
+            },
+            {
+              "id": "bluetooth-mac-address-behavior",
+              "title": "Bluetooth MAC address behavior",
+              "level": 2
+            },
+            {
+              "id": "security-and-privacy",
+              "title": "Security and privacy",
+              "level": 2
+            },
+            {
+              "id": "known-limits",
+              "title": "Known limits",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/tools/BodyScan-2-WPP-Emulator/README.md"
+          }
+        },
+        {
+          "slug": "withings-ble-protocol-study-tools-packetlogger-readme",
+          "title": "Withings PacketLogger Analyzer (experimental)",
+          "toc": [
+            {
+              "id": "run",
+              "title": "Run",
+              "level": 2
+            },
+            {
+              "id": "what-it-decodes",
+              "title": "What it decodes",
+              "level": 2
+            },
+            {
+              "id": "caveats",
+              "title": "Caveats",
+              "level": 2
+            },
+            {
+              "id": "validated-bpm-vision-provisioning-example",
+              "title": "Validated BPM Vision provisioning example",
+              "level": 2
+            }
+          ],
+          "credit": {
+            "project": "Withings BLE Protocol Study",
+            "author": "Robert Worne",
+            "license": "MIT License",
+            "license_url": "https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/LICENSE",
+            "original": "https://github.com/rworne/withings-ble-protocol-study/blob/4cdb5099fcb6badb68ccd69a292af85ed61a634f/tools/packetlogger/README.md"
+          }
         }
       ]
     }
@@ -1469,11 +6799,13 @@
   "anchors": {
     "access-tokens": "user/accounts-and-sign-in",
     "accounts": "user/accounts-and-sign-in",
+    "add-data": "user/using-the-app",
     "admin-analytics": "admin/the-admin-page",
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
     "admin-forbes": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
+    "admin-pages": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
     "admin-signup": "admin/the-admin-page",
@@ -1482,11 +6814,13 @@
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "admin-yow": "admin/the-admin-page",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
     "audit-log": "admin/the-admin-page",
     "auto-fill": "user/scans-and-readings",
+    "bridge-plan-state": "developer/dexafix-bridge-plan",
     "calibration": "user/estimates",
     "calibration-idea-body-paced-bias": "developer/calibration-ideas",
     "calibration-idea-body-paced-bias-tried": "developer/calibration-ideas",
@@ -1515,12 +6849,14 @@
     "covariates": "developer/estimation-details",
     "covariates-and-smoother": "developer/estimation-details",
     "data-export": "user/accounts-and-sign-in",
+    "default-certificate": "admin/reverse-proxy",
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",
     "estimate-columns": "user/estimates",
     "estimate-graphs": "user/estimates",
     "estimate-gray-est": "user/estimates",
     "estimate-range": "user/estimates",
+    "estimate-switches": "user/estimates",
     "estimate-uncertainty": "user/estimates",
     "forbes-prior": "developer/estimation-details",
     "general-page": "user/scans-and-readings",
@@ -1529,6 +6865,11 @@
     "heart-graphs": "user/scans-and-readings",
     "heart-page": "user/scans-and-readings",
     "height-adjusted-ffmi": "user/estimates",
+    "home-page": "user/using-the-app",
+    "household-profiles": "user/yow-scales",
+    "household-roles": "user/yow-scales",
+    "household-weigh-ins": "user/yow-scales",
+    "households": "user/yow-scales",
     "how-estimates-work": "user/estimates",
     "kalman-additions-together": "developer/kalman-smoother",
     "kalman-backtest": "developer/kalman-smoother",
@@ -1559,16 +6900,25 @@
     "provider-subject-claim": "admin/the-admin-page",
     "provider-type": "admin/the-admin-page",
     "providers": "admin/the-admin-page",
+    "proxy-certificates": "admin/reverse-proxy",
     "registration": "user/accounts-and-sign-in",
     "resync-day": "user/estimates",
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",
+    "security-bridge-link": "developer/device-security-improvements",
+    "security-bridge-programs": "developer/device-security-improvements",
+    "security-doc-gaps": "developer/device-security-improvements",
+    "security-scale-link": "developer/device-security-improvements",
+    "security-withings-sync": "developer/device-security-improvements",
+    "sleep-page": "user/scans-and-readings",
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",
     "strengthlevel-permissions": "admin/the-admin-page",
+    "switches": "developer/estimation-details",
     "time-zone": "user/using-the-app",
     "two-step": "user/accounts-and-sign-in",
+    "units": "user/using-the-app",
     "where-we-are": "developer/calibration-ideas",
     "withings": "user/withings-and-strength-level",
     "withings-algorithm-grades": "developer/withings-algorithm",
@@ -1578,6 +6928,113 @@
     "withings-model-admin-view": "developer/withings-model-design",
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
-    "withings-workers": "admin/the-admin-page"
+    "withings-workers": "admin/the-admin-page",
+    "yow-bind": "admin/yow-scales",
+    "yow-bridge-addresses": "admin/yow-scales",
+    "yow-bridge-api": "developer/yow-protocol",
+    "yow-bridge-program": "admin/yow-scales",
+    "yow-bridge-program-download": "admin/yow-scales",
+    "yow-bridge-program-firmware": "admin/yow-scales",
+    "yow-bridge-program-first-launch": "admin/yow-scales",
+    "yow-bridge-program-internals": "developer/yow-internals",
+    "yow-bridge-program-proxy": "admin/yow-scales",
+    "yow-bridge-program-use": "admin/yow-scales",
+    "yow-bridge-rights": "developer/yow-internals",
+    "yow-browser-routes": "developer/yow-protocol",
+    "yow-capture": "admin/yow-scales",
+    "yow-capture-internals": "developer/yow-internals",
+    "yow-certificate": "admin/yow-scales",
+    "yow-check": "developer/yow-internals",
+    "yow-claim": "user/yow-scales",
+    "yow-commands": "developer/yow-protocol",
+    "yow-ctp": "developer/yow-protocol",
+    "yow-dexafix-door": "developer/yow-protocol",
+    "yow-enrol": "admin/yow-scales",
+    "yow-firmware-fetch": "admin/yow-scales",
+    "yow-firmware-go-port": "developer/yow-firmware-patching",
+    "yow-firmware-images": "admin/yow-scales",
+    "yow-firmware-internals": "developer/yow-internals",
+    "yow-firmware-known": "admin/yow-scales",
+    "yow-firmware-own": "admin/yow-scales",
+    "yow-firmware-own-recipes": "developer/yow-firmware-patching",
+    "yow-firmware-patch": "admin/yow-scales",
+    "yow-firmware-store": "admin/yow-scales",
+    "yow-firmware-verify": "admin/yow-scales",
+    "yow-fm": "developer/yow-protocol",
+    "yow-form": "developer/yow-protocol",
+    "yow-from-yow": "admin/yow-scales",
+    "yow-gateway-internals": "developer/yow-internals",
+    "yow-help": "user/yow-scales",
+    "yow-household-internals": "developer/yow-internals",
+    "yow-households": "admin/yow-scales",
+    "yow-import": "user/yow-scales",
+    "yow-import-internals": "developer/yow-internals",
+    "yow-internals": "developer/yow-internals",
+    "yow-invitations": "user/yow-scales",
+    "yow-listener-rules": "developer/yow-protocol",
+    "yow-listeners": "admin/yow-scales",
+    "yow-login": "developer/yow-protocol",
+    "yow-login-internals": "developer/yow-internals",
+    "yow-manage": "admin/yow-scales",
+    "yow-mapping": "developer/yow-protocol",
+    "yow-models": "admin/yow-scales",
+    "yow-move": "user/yow-scales",
+    "yow-owner-bridge-program": "user/yow-scales",
+    "yow-owner-bridges": "admin/yow-scales",
+    "yow-owner-setup": "user/yow-scales",
+    "yow-patch-internals": "developer/yow-internals",
+    "yow-patching-added": "developer/yow-server-patching-plan",
+    "yow-patching-differences": "developer/yow-server-patching-plan",
+    "yow-patching-request": "developer/yow-server-patching-plan",
+    "yow-patching-status": "developer/yow-server-patching-plan",
+    "yow-pieces": "developer/yow-internals",
+    "yow-privacy": "user/yow-scales",
+    "yow-protocol": "developer/yow-protocol",
+    "yow-protocol-models": "developer/yow-protocol",
+    "yow-proxy": "admin/yow-scales",
+    "yow-proxy-caddy": "admin/yow-scales",
+    "yow-proxy-check": "admin/yow-scales",
+    "yow-proxy-network": "admin/yow-scales",
+    "yow-proxy-npm": "admin/yow-scales",
+    "yow-proxy-npm-passthrough": "admin/yow-scales",
+    "yow-proxy-passthrough": "admin/yow-scales",
+    "yow-proxy-traefik": "admin/yow-scales",
+    "yow-readings": "user/yow-scales",
+    "yow-received": "user/yow-scales",
+    "yow-record": "developer/yow-protocol",
+    "yow-relay": "developer/yow-internals",
+    "yow-reuse": "developer/yow-reuse",
+    "yow-reuse-copied": "developer/yow-reuse",
+    "yow-reuse-kinds": "developer/yow-reuse",
+    "yow-reuse-licence": "developer/yow-reuse",
+    "yow-reuse-recipes": "developer/yow-reuse",
+    "yow-reuse-reference": "developer/yow-reuse",
+    "yow-reuse-run": "developer/yow-reuse",
+    "yow-reuse-translated": "developer/yow-reuse",
+    "yow-reuse-unused": "developer/yow-reuse",
+    "yow-reuse-updating": "developer/yow-reuse",
+    "yow-routes": "developer/yow-protocol",
+    "yow-scale-endpoints": "developer/yow-protocol",
+    "yow-scale-errors": "developer/yow-protocol",
+    "yow-scale-owners": "user/yow-scales",
+    "yow-scales": "admin/yow-scales",
+    "yow-scales-user": "user/yow-scales",
+    "yow-security": "admin/yow-scales",
+    "yow-server-patching-plan": "developer/yow-server-patching-plan",
+    "yow-session-reply": "developer/yow-protocol",
+    "yow-settings": "admin/yow-scales",
+    "yow-setup": "admin/yow-scales",
+    "yow-setup-errors": "admin/yow-scales",
+    "yow-setup-settings": "developer/yow-protocol",
+    "yow-simulators": "developer/yow-internals",
+    "yow-slot": "user/yow-scales",
+    "yow-slots": "admin/yow-scales",
+    "yow-stores": "developer/yow-internals",
+    "yow-troubleshooting": "admin/yow-scales",
+    "yow-unassigned": "admin/yow-scales",
+    "yow-unassigned-internals": "developer/yow-internals",
+    "yow-update": "developer/yow-internals",
+    "yow-upload": "developer/yow-protocol",
+    "yow-upload-example": "developer/yow-protocol"
   }
 }

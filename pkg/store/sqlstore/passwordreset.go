@@ -25,6 +25,9 @@ type resetRow struct {
 // others, and every expired link, are removed first. createdBy is the administrator who made it,
 // nil when the user asked for it.
 func (s *Store) CreatePasswordReset(ctx context.Context, tokenHash string, userID int64, createdBy *int64, expires time.Time) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewDelete().Model((*resetRow)(nil)).Where("expires_at < ? OR user_id = ?", now(), userID).Exec(ctx); err != nil {
 			return err
@@ -42,7 +45,7 @@ func (s *Store) CreatePasswordReset(ctx context.Context, tokenHash string, userI
 func (s *Store) PasswordResetUser(ctx context.Context, tokenHash string) (models.User, error) {
 	var row userRow
 	err := s.db.NewSelect().Model(&row).
-		Where("id = (SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?)", tokenHash, now()).
+		Where("id = (SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?)", tokenHash, now()).Where(isAccount).
 		Scan(ctx)
 	if err != nil {
 		return models.User{}, notFound(err)

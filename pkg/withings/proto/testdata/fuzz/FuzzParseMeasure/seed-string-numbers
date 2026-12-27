@@ -1,0 +1,7 @@
+go test fuzz v1
+string("0024e4aabbcc")
+string("1")
+string("1")
+string("")
+string("")
+string("{\"measuregrps\":[{\"meastime\":\"1766000000\",\"measures\":[{\"type\":\"1\",\"value\":\"+73250\",\"unit\":\"-3\"}]}]}")

@@ -13,15 +13,31 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
-// flashOf returns the message of a redirect to the Admin page.
+// adminPageOf is the Admin page a change posted to path is answered on.
+func adminPageOf(path string) string {
+	for prefix, page := range map[string]string{
+		"/admin/users": "/admin/users", "/admin/signup": "/admin/sign-in", "/admin/password-login": "/admin/sign-in",
+		"/admin/two-factor": "/admin/sign-in", "/admin/providers": "/admin/sign-in", "/admin/server": "/admin/server",
+		"/admin/smtp": "/admin/server", "/admin/tls": "/admin/server", "/admin/withings": "/admin/integrations",
+		"/admin/yow": "/admin/integrations", "/admin/analytics": "/admin/site", "/admin/ads-txt": "/admin/site",
+		"/admin/workers": "/admin/workers",
+	} {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return page
+		}
+	}
+	return ""
+}
+
+// flashOf returns the message of a redirect to the Admin page the change belongs to.
 func flashOf(t *testing.T, resp *http.Response) string {
 	t.Helper()
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("status %d, want 303", resp.StatusCode)
 	}
 	loc, err := url.Parse(resp.Header.Get("Location"))
-	if err != nil || loc.Path != "/admin" {
-		t.Fatalf("redirect to %q, want /admin", resp.Header.Get("Location"))
+	if want := adminPageOf(resp.Request.URL.Path); err != nil || loc.Path != want {
+		t.Fatalf("redirect to %q, want %s", resp.Header.Get("Location"), want)
 	}
 	return loc.Query().Get("msg")
 }
@@ -274,7 +290,7 @@ func TestAdminSavesSMTP(t *testing.T) {
 	}
 
 	// the password is never sent back to the browser
-	code, page := body(t, root, ts.URL+"/admin")
+	code, page := body(t, root, ts.URL+"/admin/server")
 	if code != 200 {
 		t.Fatalf("admin page: %d", code)
 	}
@@ -340,7 +356,7 @@ func TestAdminSavesSMTP(t *testing.T) {
 func TestAdminPageShowsSettingSections(t *testing.T) {
 	ts, root, _ := newAuthServer(t)
 	signup(t, ts, root, "root")
-	code, page := body(t, root, ts.URL+"/admin")
+	code, page := body(t, root, ts.URL+"/admin/server")
 	if code != 200 {
 		t.Fatalf("admin page: %d", code)
 	}
@@ -362,7 +378,7 @@ func TestNonAdminCannotSeeSettings(t *testing.T) {
 		t.Fatal("administrator could not save")
 	}
 
-	if code, page := body(t, bob, ts.URL+"/admin"); code != 404 || strings.Contains(page, "Network and retention") {
+	if code, page := body(t, bob, ts.URL+"/admin/server"); code != 404 || strings.Contains(page, "Network and retention") {
 		t.Errorf("admin page for a user: %d", code)
 	}
 	forms := []struct {

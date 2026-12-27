@@ -63,15 +63,18 @@ func TestTheWithingsModelPageInTheBrowser(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(page, "How Withings calculates its numbers") || !strings.Contains(page, "Not fitted yet") || !strings.Contains(page, `action="/admin/withings-model/refit"`) {
 		t.Fatalf("before the first fit: %d", code)
 	}
-	// The menu has an entry of its own, below Admin, for an administrator only, and it is the active one.
-	if !strings.Contains(page, `<a href="/admin/withings-model" class="active" aria-current="page">Withings model</a>`) || strings.Contains(page, `<a href="/admin" class="active"`) {
-		t.Error("the menu does not mark the Withings model entry")
+	// The side list of Admin has an entry of its own, and it is the current one, not the overview.
+	if !strings.Contains(page, `<a href="/admin/withings-model" class="active" aria-current="page">Withings model</a>`) || !strings.Contains(page, `<a href="/admin">Overview</a>`) {
+		t.Error("the side list does not mark the Withings model entry")
 	}
 	if _, settings := body(t, bob, ts.URL+"/u/2/settings"); strings.Contains(settings, "/admin/withings-model") {
 		t.Error("a user's menu has the administrator's Withings model entry")
 	}
-	if _, settings := body(t, c, ts.URL+"/u/1/settings"); !strings.Contains(settings, `<a href="/admin/withings-model">Withings model</a>`) {
-		t.Error("an administrator's menu lacks the Withings model entry")
+	if _, admin := body(t, c, ts.URL+"/admin"); !strings.Contains(admin, `<a href="/admin/withings-model">Withings model</a>`) {
+		t.Error("the side list of Admin lacks the Withings model entry")
+	}
+	if _, settings := body(t, c, ts.URL+"/u/1/settings"); strings.Contains(settings, "/admin/withings-model") {
+		t.Error("the user menu still has a Withings model entry")
 	}
 	if strings.Contains(page, "DEXA scans play no part") == false {
 		t.Error("the page does not say that DEXA has nothing to do with it")

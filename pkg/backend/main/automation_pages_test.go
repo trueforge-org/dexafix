@@ -46,7 +46,7 @@ func TestTheAutomaticSyncPermissionsAndSwitchesWorkThroughThePages(t *testing.T)
 		}
 	})
 	t.Run("a switch that was not allowed says so and changes nothing", func(t *testing.T) {
-		if r := post(t, bob, ts.URL+"/u/2/withings/auto", enabled(true)); r.StatusCode != http.StatusSeeOther || !strings.Contains(redirectMsg(t, r), "not enabled") || !strings.Contains(r.Header.Get("Location"), "#withings") {
+		if r := post(t, bob, ts.URL+"/u/2/withings/auto", enabled(true)); r.StatusCode != http.StatusSeeOther || !strings.Contains(redirectMsg(t, r), "not enabled") || !strings.HasPrefix(r.Header.Get("Location"), "/u/2/add?") {
 			t.Fatalf("withings auto: %d %q", r.StatusCode, r.Header.Get("Location"))
 		}
 		if r := post(t, bob, ts.URL+"/u/2/strengthlevel/push", enabled(true)); r.StatusCode != http.StatusSeeOther || !strings.Contains(redirectMsg(t, r), "not enabled") {

@@ -251,3 +251,30 @@ func TestAfibLabelNamesTheCodesOfTheAfibKeysOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTheImpedanceTypesOfAYOWScaleRoundTripBetweenCodeAndKey(t *testing.T) {
+	for code, key := range map[int]string{
+		177: "impedance_50k_ohm", 178: "impedance_250k_ohm", 189: "impedance_6k_ohm",
+		201: "phase_6k_mrad", 202: "phase_50k_mrad", 203: "phase_250k_mrad", 207: "bodycomp_status",
+	} {
+		if got, ok := MeasureKey(code, nil); !ok || got != key {
+			t.Errorf("MeasureKey(%d) = %q, %v, want %q", code, got, ok, key)
+		}
+		if mt, ok := MeasureTypeByCode(code); !ok || mt.Key != key || mt.Code != code {
+			t.Errorf("MeasureTypeByCode(%d) = %+v, %v", code, mt, ok)
+		}
+		if lo, hi, ok := MeasureRange(key); !ok || lo >= hi {
+			t.Errorf("MeasureRange(%q) = %v %v %v", key, lo, hi, ok)
+		}
+		if !ValidMeasureValue(key, 1) {
+			t.Errorf("%q refuses 1", key)
+		}
+	}
+	// Impedance alone is no weigh-in.
+	if k := MeasurementKind(map[string]float64{"impedance_50k_ohm": 500}); k != KindOther {
+		t.Errorf("kind %q", k)
+	}
+	if MeasureUnit("phase_50k_mrad") != "mrad" || MeasureUnit("impedance_6k_ohm") != "Ω" {
+		t.Error("units")
+	}
+}

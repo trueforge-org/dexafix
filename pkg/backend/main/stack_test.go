@@ -100,6 +100,7 @@ func newStack(st store.Store, wo builtin.Options, opts ...Option) (*Server, erro
 	}
 	f.DisableLimits()
 	f.SetAPIHandler(b.APIHandler())
+	f.SetSocketHandler(b.InternalHandler())
 	if err := f.RefreshConfig(context.Background()); err != nil {
 		f.Close()
 		b.Close()

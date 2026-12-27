@@ -290,7 +290,7 @@ func TestTheSummaryOfEveryUsersVersionsSaysTheServiceIsBusyWhenItsSlotsAreTaken(
 	}
 	req := httptest.NewRequest("GET", bodyapi.Prefix+"/withings-versions", nil).WithContext(cancelled)
 	req.Header.Set(bodyapi.HeaderSecret, testSecret)
-	req.Header.Set(bodyapi.HeaderToken, must.Value(r.signer.Sign(0, bodyapi.ScopeAdmin, nil, time.Now())))
+	req.Header.Set(bodyapi.HeaderToken, must.Value(r.signer.Sign(0, bodyapi.ScopeAdmin, "", nil, time.Now())))
 	rec := httptest.NewRecorder()
 	r.svc.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable {

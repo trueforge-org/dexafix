@@ -1,17 +1,39 @@
 # The Admin page
 
-The Admin page is at `/admin` and is for administrators only (menu under your name). It holds the users, the sign-in settings, the provider credentials, the network and retention settings, e-mail, HTTPS, the workers and the audit log. The settings on it are stored encrypted in the database and take effect at once, without a restart. There are no flags or environment variables for them, except where a section says otherwise. For what must be known before the database opens (listen addresses, key and secret files), see [Configuration](02-configuration.md).
+The Admin pages are at `/admin` and are for administrators only (**Admin** in the menu under your name). They hold the users, the sign-in settings, the provider credentials, the network and retention settings, e-mail, HTTPS, the workers and the audit log. The settings on them are stored encrypted in the database and take effect at once, without a restart. There are no flags or environment variables for them, except where a section says otherwise. For what must be known before the database opens (listen addresses, key and secret files), see [Configuration](02-configuration.md).
+
+## The pages {#admin-pages}
+
+A list beside every Admin page leads to the others. On a phone the list is above the overview, and the other pages have a **Back to Admin** link.
+
+| Page | Address | What is on it |
+| --- | --- | --- |
+| Overview | `/admin` | [Server status](#admin-status) and what needs attention |
+| Users | `/admin/users` | [Users](#admin-users), their permissions and reset links |
+| Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
+| Server | `/admin/server` | [Network and retention](#admin-network), [e-mail](#admin-email) and [HTTPS](#admin-tls) |
+| Integrations | `/admin/integrations` | [Withings application](#withings-app) and [YOW settings](#admin-yow) |
+| Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
+| Workers | `/admin/workers` | [Workers](#admin-workers) |
+| Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware** and **Setup wizard** below it |
+| Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
+| Audit log | `/admin/audit` | [Audit log](#audit-log) |
+| Status | `/admin/status` | The state of every part, with the workers |
+
+A form answers on the page it is on. The old address `/admin?edit=...` of a provider leads to the Sign-in page.
 
 ## Server status {#admin-status}
 
-Version, Go version, database driver and schema version, whether encryption is on, counts of users, scans, readings, active sessions and access tokens, and whether Withings is configured.
+Version, Go version, database driver and schema version, whether encryption is on, counts of users, scans, readings, active sessions and access tokens, and whether Withings is configured. The overview also says when the encryption key is due for rotation or HTTPS could not start.
 
 ## Users {#admin-users}
+
+The table has one row per user. **Manage** opens the buttons of that user; on a narrow screen it also shows the name, e-mail, sign-in methods, two-step state and creation date.
 
 - **Add user:** name, e-mail and password. Works even when sign-up is closed.
 - **Make admin / Remove admin:** the last administrator cannot be removed.
 - **Set password:** sets a new password for a user (8 to 72 bytes). The user is signed out everywhere and their access tokens are revoked.
-- **Reset link:** makes a one-time password reset link, valid for 24 hours and shown once here (see [Password reset](../user/02-accounts-and-sign-in.md#password-reset)). *E-mail it* sends it instead, when e-mail is set up.
+- **Reset link:** makes a one-time password reset link, valid for 24 hours and shown once on the Users page (see [Password reset](../user/02-accounts-and-sign-in.md#password-reset)). *E-mail it* sends it instead, when e-mail is set up.
 - **Remove two-step:** turns off a user's two-step verification and deletes their recovery codes. Use it for a user who lost their device and their recovery codes.
 - **Delete:** deletes the user with all their data, immediately and without undo. You cannot delete yourself.
 
@@ -33,7 +55,7 @@ Choose who must use it: *Nobody* (default), *Administrators* or *Everyone*. Admi
 
 ## Sign-in providers {#providers}
 
-Administrators add providers on the Admin page. There are three types:
+Administrators add providers on the Sign-in page. There are three types:
 
 - **OpenID Connect**, for example Google, with the issuer
   `https://accounts.google.com`.
@@ -48,7 +70,7 @@ Register this callback URL with the provider:
 https://your-host/auth/<short name>/callback
 ```
 
-The Admin page shows the callback URL for each provider. Replace `<short name>`
+The Sign-in page shows the callback URL for each provider. Replace `<short name>`
 with the provider's short name.
 
 DexaFix connects to a provider from the `oidc` [worker](07-workers.md), never from the api process, so that process needs no route to the internet. A provider on a private
@@ -56,19 +78,19 @@ network address (Authentik or Keycloak on your own LAN, say) is refused until
 you turn on **Allow sign-in providers on private network addresses** under
 **Network and retention**. Cloud metadata and other
 link-local addresses are always refused, and so are redirects to them. When a
-provider cannot be reached, the Admin page says so and, for a refused address,
+provider cannot be reached, the Sign-in page says so and, for a refused address,
 how to allow it; what the provider answered is only in the server log. See
 [Outgoing connections](11-limitations-and-security.md).
 
 Behind a reverse proxy, forward the `Host` header and set `X-Forwarded-Proto`.
 The callback URL is built from them.
 
-Users link a provider in Settings. With **Create accounts on first sign-in**
+Users link a provider under **Settings → Security**. With **Create accounts on first sign-in**
 turned on, a login from an unknown account creates a new account. Accounts are
 matched only by the provider's subject, never by e-mail. A new account takes
 the provider's e-mail address on first sign-in, unless the provider marks it
 unverified. If that address is already in use, sign-in is refused. The person
-must then sign in to the existing account and link the provider in Settings.
+must then sign in to the existing account and link the provider under **Settings → Security**.
 Removing a provider also removes its links.
 
 ### The provider form, field by field {#admin-providers}
@@ -121,7 +143,7 @@ The field to take the username from, with other characters changed to `-`. If em
 
 #### Create accounts on first sign-in {#provider-allow-signup}
 
-Default off. When on (and sign-up is open), an unknown person who signs in with this provider gets a new account. When off, only people who linked the provider from Settings can use it.
+Default off. When on (and sign-up is open), an unknown person who signs in with this provider gets a new account. When off, only people who linked the provider under **Settings → Security** can use it.
 
 ## Withings application {#withings-app}
 
@@ -129,17 +151,17 @@ Default off. When on (and sign-up is open), an unknown person who signs in with 
    callback URL, for example
    `https://dexa.example.com/integrations/withings/callback`.
 2. As an administrator, enter the application's client id and secret in the
-   Withings application section of the Admin page. They are stored encrypted in
+   Withings application card of the Integrations page. They are stored encrypted in
    the database. The redirect URL defaults to this server's own callback
    address, so set it explicitly only if the address Withings must use differs
-   (for example behind a proxy without a base URL on the Admin page). Connecting is possible
-   only when all three are set; until then the Settings page shows Withings as
-   not set up. Withings is configured only on the Admin page: the old
+   (for example behind a proxy without a base URL on the Server page). Connecting is possible
+   only when all three are set; until then the Add data page shows Withings as
+   not set up. Withings is configured only on the Integrations page: the old
    `DEXAFIX_WITHINGS_*` variables and flags no longer exist and are ignored with
    a warning.
-3. On the estimates or Settings page, choose **Connect Withings** and grant
+3. Under **+ Add data**, choose **Connect Withings** and grant
    access. Finish within 10 minutes, the lifetime of the connection state.
-4. Choose **Import from Withings**.
+4. Choose **Sync all history**.
 
 **Disconnect Withings** forgets the user's tokens. Imported readings are kept.
 
@@ -155,12 +177,12 @@ api process. Connecting and importing are jobs in a queue. Without a running
 worker for the `withings` provider (in a split deployment, `serve worker
 --providers withings`) they wait there and nothing is imported. An
 administrator sets limits, retries and time limits per kind of job on the
-Workers page of the Admin section.
+Workers page of Admin.
 
-**Allow Withings details** in the Users table lets one user switch on the
+**Allow Withings details** under **Manage** on the Users page lets one user switch on the
 [Withings details](../user/04-withings-and-strength-level.md#withings-details)
 page: every value and the raw data of each Withings measurement. It stays off
-until the user switches it on in Settings. **Disallow** also switches it off.
+until the user switches it on under Add data. **Disallow** also switches it off.
 
 ### Withings versions (hidden page)
 
@@ -173,7 +195,7 @@ database. Versions are never compared across models of device. See
 
 ### The Withings model {#withings-model-page}
 
-The **Withings model** page (an administrator's entry in the user menu, below Admin) guesses how a Withings scale turns what
+The **Withings model** page (its own entry in the Admin list) guesses how a Withings scale turns what
 it measures into body composition, month by month, from the values the scale reported. It is about
 the scale's own numbers: DEXA scans play no part in it. See
 [Withings model design](../developer/07-withings-model-design.md) for the method.
@@ -225,6 +247,7 @@ administrator resumes them.
 - **Allow the mail server on a private network address:** off by default, for the same reason, for the SMTP server of the [E-mail](#admin-email) settings. It is separate from the setting for providers: turning one on does not open the other. After an upgrade, a provider or mail server on a private address stops working until you turn on the setting for it; password sign-in keeps working.
 - **Keep the audit log for (days):** 365 by default; `0` keeps it forever.
 - **Remind me to rotate the encryption key after (days):** empty by default, which never reminds. See [Rotating the key](10-encryption-key.md#rotating-the-key).
+- **Keep unassigned weigh-ins for (days):** 30 by default; `0` keeps them forever. Weigh-ins of a shared device that nobody owns yet are deleted after this long.
 
 ### Correcting readings for the time of day and the water {#admin-covariates}
 
@@ -238,6 +261,10 @@ What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibra
 
 **Both together.** The two work on different things: the time-of-day correction changes the readings before the smoother, and Forbes' rule changes how the smoother predicts between days. In the backtest the gains mostly added up, and on the one real export both together were better than the plain smoother in all four error measures (a shift of the estimates equal to the sum of the two). Two things to know. When a person's water wanders a lot, the strength found for Forbes' rule falls and its gain shrinks. And in simulations where the hydration follows the lean mass closely, the time-of-day correction alone made the estimates a little worse while the lean mass rose and fell; with Forbes' rule on, most of that went away. Details and numbers: [the covariates and the Forbes prior together](../developer/11-kalman-smoother.md#kalman-additions-together).
 
+## YOW scales {#admin-yow}
+
+Off by default; the card appears when the deployment includes the YOW feature. Switch on to let `dexafix serve yow` pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, the toggle **Use the default self-signed certificate** (there when `init` issued [one](05-reverse-proxy.md#default-certificate), and on until you save your own), and your own certificate and key for the gateway, used while the toggle is off (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a `yow` settings change and the gateway picks it up within 30 seconds. The key is never shown again; **Clear certificate** removes both. The scales themselves, the people on them and the paired bridges are managed on **Scales** (`/admin/scales`), the groups that share scales on **Households** (`/admin/households`), and stored firmware on **Firmware** (`/admin/firmware`); all are described in [Scales that run YOW firmware](12-yow-scales.md). **Scale setup** (`/admin/scales/setup`) flashes and sets up a scale through YOW's bridge; see [Setting up a scale](12-yow-scales.md#yow-setup).
+
 ## Analytics and ads {#admin-analytics}
 
 Off by default. A Scarf pixel ID (a UUID), a Google Analytics measurement ID (`G-…`) and a Google AdSense publisher ID (`ca-pub-…`). When one is set, a visitor who is **not signed in** is asked, on the sign-in page, the documentation, the status page and the terms and privacy pages, whether to accept it. Nothing is loaded from Scarf or Google before they press Accept, signed-in people never get it, and the footer's **Privacy choices** reopens the question. The sign-in page never offers AdSense (it widens the script policy to inline scripts, and the page asks for passwords), only Scarf and Google Analytics. On those pages the content security policy allows the hosts of the services that are on; AdSense also needs inline scripts and images from any HTTPS address, so turn it on only if you accept that. The privacy policy (`/privacy`) describes it to visitors. The ad wiring follows Google's published requirements and has not been tried against a live AdSense account.
@@ -248,18 +275,18 @@ SMTP server, port (587 by default), encryption (`starttls` by default, `tls`, or
 
 ## HTTPS, HTTP/2 and HTTP/3 {#admin-tls}
 
-An optional HTTPS listener on its own port, with an uploaded certificate or a generated self-signed one. The page shows the certificate names, expiry, SHA-256 fingerprint and any bind error. See [HTTPS, HTTP/2 and HTTP/3](05-reverse-proxy.md#https-http2-and-http3).
+An optional HTTPS listener on its own port, with the [default self-signed certificate](05-reverse-proxy.md#default-certificate) (one toggle) or your own uploaded one. When `init` issued the default certificate, the CA to trust on your devices is shown below the toggle. The page shows the certificate names, expiry, SHA-256 fingerprint and any bind error. See [HTTPS, HTTP/2 and HTTP/3](05-reverse-proxy.md#https-http2-and-http3).
 
 ## Workers {#admin-workers}
 
-Imports and syncs with Withings and Strength Level, the connections to sign-in providers and the sending of e-mail run as jobs in a queue. The api process itself makes no outgoing connection; [workers](07-workers.md) do it. Without a worker for a kind of job, those jobs stay queued. The **Workers** page of the Admin section holds the settings, applied without a restart:
+Imports and syncs with Withings and Strength Level, the connections to sign-in providers and the sending of e-mail run as jobs in a queue. The api process itself makes no outgoing connection; [workers](07-workers.md) do it. Without a worker for a kind of job, those jobs stay queued. The **Workers** page of Admin holds the settings, applied without a restart:
 
 - per kind of job: whether it is on, the jobs at once, attempts, retry delay, time limit and the automatic run interval in hours (`0` is off)
 - when to pause: after a number of failed runs in a row for one user's schedule, and after a number in a row for the whole kind (the circuit breaker). A paused schedule starts again when the user reconnects or imports by hand, or when an administrator resumes it.
 - the priority of new accounts and how long finished jobs are kept
 - the list of running workers and the queue
 
-An administrator sets each account's job priority on the Users list. The worker flags, the secrets and the providers are described in [Workers](07-workers.md).
+An administrator sets each account's job priority on the Users page. The worker flags, the secrets and the providers are described in [Workers](07-workers.md).
 
 ## Audit log {#audit-log}
 
@@ -272,14 +299,14 @@ settings). Each event has a time, who did it, whom it concerned, a short detail
 and the client's IP address. Details never hold passwords, tokens, e-mail
 addresses or login names.
 
-Administrators see the latest 100 events on the Admin page and can read the
+Administrators see the latest 100 events on the Audit log page and can read the
 whole log at `GET /api/v1/audit` (`limit`, `before_id` and `user_id` query
 parameters; an administrator with two-step verification on uses an access token
-there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account in
-Settings, and at `GET /api/v1/users/{id}/audit`.
+there, because a session cookie is not enough for the Admin functions). Everyone sees the latest events about their own account under
+**Settings → Security**, and at `GET /api/v1/users/{id}/audit`.
 
 Events are deleted after the **Keep the audit log for N days** setting on the
-Admin page (365 by default; `0` keeps them forever). When a user
+Server page (365 by default; `0` keeps them forever). When a user
 is deleted, the IP addresses in the events about them are cleared and the
 events no longer refer to them. Recording an event never fails the request
 that caused it; a failed write is logged.

@@ -47,6 +47,7 @@ const (
 type SmootherGroup struct {
 	Method      string `json:"method"`
 	AthleteMode bool   `json:"athlete_mode"`
+	FatPlus5    bool   `json:"fat_plus5,omitempty"`
 	// Readings is how many daily readings of the group went in.
 	Readings int `json:"readings"`
 	// Noise is the standard deviation of its day-to-day noise, as a share (0.01 is a point of body fat %).
@@ -695,7 +696,7 @@ func smoothShare(in shareInputs) *shareSmoother {
 		if groups[i].method != groups[j].method {
 			return groups[i].method < groups[j].method
 		}
-		return !groups[i].athlete && groups[j].athlete
+		return groups[i].before(groups[j])
 	})
 	index := make(map[group]int, len(groups))
 	for i, g := range groups {
@@ -748,7 +749,7 @@ func smoothShare(in shareInputs) *shareSmoother {
 	}
 	for i, g := range groups {
 		s.info.Groups[i] = SmootherGroup{
-			Method: g.method, AthleteMode: g.athlete, Readings: int(fit.count[i]),
+			Method: g.method, AthleteMode: g.athlete, FatPlus5: g.plus5, Readings: int(fit.count[i]),
 			Noise: fit.noise[i], Bias: fit.bias[i], BiasSD: fit.biasSD[i],
 		}
 	}

@@ -92,5 +92,5 @@ func (s *Frontend) adminStatusPage(w http.ResponseWriter, r *http.Request, u mod
 	}
 	v := newStatusView(&d.Status, d.Notes)
 	v.Workers, v.Detail = d.Workers, true
-	s.render(w, "status.html", statusCode(v), pageData{Title: "Status · DexaFix", Tab: "admin", User: &u, Status: v})
+	s.render(w, "status.html", statusCode(v), pageData{Title: "Status · DexaFix", Tab: "admin", Section: "status", User: &u, Status: v})
 }

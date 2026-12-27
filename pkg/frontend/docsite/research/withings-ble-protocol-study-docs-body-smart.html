@@ -1,0 +1,612 @@
+<h1 id="body-smart-protocol-provisioning-and-firmware">Body Smart: protocol, provisioning and firmware</h1>
+<p><strong>Terminology:</strong> Nerve Health Score (<strong>NHS</strong>) and Electro-Dermal Activity (<strong>EDA</strong>).</p>
+<p><strong>Updated:</strong> 2026-12-04</p>
+<p><strong>Scope:</strong> WBS13 firmware 1311, representative BLE setup exchanges, retained feature profiles, ordered screens, local body-composition processing, update paths, security objects and color display assets.</p>
+<p><strong>Companions:</strong> <a href="/docs/research/withings-ble-protocol-study-docs-command-reference">WPP reference</a>, <a href="/docs/research/withings-ble-protocol-study-docs-protocol">protocol report</a>, <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2">Body Scan 2</a>, <a href="/docs/research/withings-ble-protocol-study-docs-beamo">BeamO</a>, <a href="/docs/research/withings-ble-protocol-study-docs-bpm-vision">BPM Vision</a>, <a href="/docs/research/withings-ble-protocol-study-docs-sleep">Sleep</a>.</p>
+<p>This is an independent interoperability reference, not an official specification. Captured setup behavior, firmware-supported code, retained configuration, medical eligibility and visible product capabilities are distinct claims. Shared code or an asset does not establish an enabled measurement on Body Smart.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li>
+<p><a href="#1-scope-and-evidence">1. Scope and evidence</a></p>
+</li>
+<li>
+<p><a href="#3-ble-transport-and-setup-sequence">3. BLE transport and setup sequence</a></p>
+</li>
+<li>
+<p><a href="#4-authentication-and-security-objects">4. Authentication and security objects</a></p>
+</li>
+<li>
+<p><a href="#5-feature-configuration-and-retained-profiles">5. Feature configuration and retained profiles</a></p>
+</li>
+<li>
+<p><a href="#6-ordered-screens-and-custom-content">6. Ordered screens and custom content</a></p>
+</li>
+<li>
+<p><a href="#7-measurement-and-body-composition-paths">7. Measurement and body-composition paths</a></p>
+</li>
+<li>
+<p><a href="#8-service-configuration-and-region">8. Service configuration and region</a></p>
+</li>
+<li>
+<p><a href="#9-firmware-updates-and-recovery">9. Firmware updates and recovery</a></p>
+</li>
+<li>
+<p><a href="#10-color-display-glyphs-and-composites">10. Color display, glyphs and composites</a></p>
+</li>
+<li>
+<p><a href="#11-diagnostics-and-console">11. Diagnostics and console</a></p>
+</li>
+<li>
+<p><a href="#13-remaining-questions">13. Remaining questions</a></p>
+</li>
+</ul>
+<h2 id="1-scope-and-evidence">1. Scope and evidence</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Captured</td>
+<td>Present in the supplied Body Smart BLE exchanges</td>
+</tr>
+<tr>
+<td>Firmware-established</td>
+<td>Identified executable path, descriptor, data table or package component in revision 1311</td>
+</tr>
+<tr>
+<td>Correlated</td>
+<td>Multiple representations agree, but not every downstream effect has been exercised</td>
+</tr>
+<tr>
+<td>Unresolved</td>
+<td>Meaning, activation or physical behavior remains unconfirmed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Representative setup exchanges include different profile configurations. They establish command/TLV behavior without publishing profile identities. The firmware image is revision <strong>1311</strong>; this does not by itself establish that every earlier capture used that revision.</p>
+<p>Only one Body Smart firmware revision is compared here. No release-to-release changelog or universal retail-region policy is inferred.</p>
+<h2 id="2-firmware-architecture">2. Firmware architecture</h2>
+<p>The package information below describes the tested firmware. Internal address maps are omitted.</p>
+<h3 id="21-package-identity">2.1 Package identity</h3>
+<p>Public filename notation: <strong><code>wbs13_1311_[REDACTED].bin</code></strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File size</td>
+<td><strong>1,213,984 bytes</strong></td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>e9a98ceb50f18b5dc2e439296b6133fec9f33ae5362785763da232b9e92b6217</code></td>
+</tr>
+<tr>
+<td>Container format</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Directory entry bytes</td>
+<td>80 (<code>0x50</code>)</td>
+</tr>
+<tr>
+<td>Entries</td>
+<td>Four, 20 bytes each</td>
+</tr>
+<tr>
+<td>Header/directory CRC</td>
+<td><code>D0168DE2</code>, covering file <code>0x00–0x53</code></td>
+</tr>
+<tr>
+<td>Component data begins</td>
+<td>File <code>0x58</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The directory entry layout is little-endian:</p>
+<pre><code class="language-text">type:u16 | attributes:u16 | offset:u32 | length:u32 | crc32:u32 | version:u32
+</code></pre>
+<h2 id="3-ble-transport-and-setup-sequence">3. BLE transport and setup sequence</h2>
+<h3 id="31-framing">3.1 Framing</h3>
+<p>The supplied exchanges expose recognizable WPP frames over BLE. No BS2-style TLS wrapper is established for those captured setup operations.</p>
+<pre><code class="language-text">version:u8 | command:BE16 | payload_length:BE16 | payload
+TLV: type:BE16 | value_length:BE16 | value[value_length]
+</code></pre>
+<p>The observed version is <code>01</code>. The payload length excludes the five-byte WPP header. ATT boundaries and logical WPP/configuration-transfer boundaries need not coincide. Discover the service/characteristics; capture-specific handles are not a universal interface.</p>
+<p>A command ID, a TLV type, a stored-record number, a feature ID and a package-component type occupy different namespaces even when their numerical values match.</p>
+<h3 id="32-representative-provisioning-responsibilities">3.2 Representative provisioning responsibilities</h3>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant A as Official application
+    participant D as Body Smart
+    participant S as Withings service
+    A-&gt;&gt;D: Identify, connection reason and battery
+    A-&gt;&gt;D: 0x09B2 device challenge
+    D--&gt;&gt;A: Signed device proof
+    A-&gt;&gt;D: 0x09C1 update negotiation
+    D--&gt;&gt;A: Error -3 in supplied exchanges
+    A-&gt;&gt;D: Wi-Fi scan, country, language and credentials
+    A-&gt;&gt;S: Association and configuration operations
+    S--&gt;&gt;A: Account/session and configuration context
+    A-&gt;&gt;D: 0x0134 association material
+    A-&gt;&gt;D: Additional device-proof exchanges
+    A-&gt;&gt;D: 0x010D session chunks
+    A-&gt;&gt;D: 0x050D screen capabilities
+    D--&gt;&gt;A: Screen count and protocol version
+    A-&gt;&gt;D: 0x050C ordered screen lists
+    A-&gt;&gt;D: 0x09C3 feature configuration attempt
+    D--&gt;&gt;A: Error -3 in supplied exchanges
+    A-&gt;&gt;D: 0x0987 legacy feature lists
+    D--&gt;&gt;A: Feature-transfer responses
+    A-&gt;&gt;D: Setup completion
+</code></pre>
+<p>The diagram groups observed responsibilities; it is not a packet-exact ordering for every attempt or proof that each service operation occurs at only one point. Authentication/ownership retries and multiple user lists occur.</p>
+<h3 id="33-important-compatibility-differences">3.3 Important compatibility differences</h3>
+<ul>
+<li>The supplied setup exchanges each have three <code>0x09B2</code> proof stages.</li>
+<li><code>0x09C1</code> returns signed error <strong>−3</strong>, and setup continues.</li>
+<li>The later <code>0x09C3</code> feature transfer also returns <strong>−3</strong>; an older <code>0x0987</code> transfer follows.</li>
+<li>Some earlier existing-association attempts return <strong>−6</strong> for <code>0x0128</code>, followed by a <strong>−5</strong> disconnect-related error. These are not automatically proof of wrong credentials, RF failure or a timeout.</li>
+<li>Error meanings are command/context-specific. Do not substitute Wi-Fi status-byte meanings for signed WPP errors.</li>
+</ul>
+<p>Absence of successful <code>0x09C1</code> does not mean the scale lacks device authentication or cannot update firmware. Likewise, seeing <code>0x09C3</code> requests in a capture does not prove those feature settings were retained.</p>
+<h2 id="4-authentication-and-security-objects">4. Authentication and security objects</h2>
+<h3 id="41-existing-association-versus-device-proof">4.1 Existing association versus device proof</h3>
+<ol>
+<li>Parses the supplied host challenge.</li>
+<li>Generates <strong>32 fresh device bytes</strong>.</li>
+<li>Forms <code>host_challenge || device_random_32</code>.</li>
+<li>Invokes the Ed25519 signing path.</li>
+<li>Builds the response metadata/signature and completion structures.</li>
+</ol>
+<p>This establishes locally available device signing material. The distributed image does not include the individual unit's mutable record contents. No remotely readable private-key command is established here.</p>
+<h3 id="42-proof-structures">4.2 Proof structures</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>Contents</th>
+<th style="text-align:right">Value length in captured 32-byte challenge form</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x09C2</code>, request</td>
+<td>Length byte <code>20</code> plus host challenge</td>
+<td style="text-align:right">33</td>
+</tr>
+<tr>
+<td><code>0x09C3</code>, response</td>
+<td>Host length/bytes, device length/bytes, four-byte metadata</td>
+<td style="text-align:right">70</td>
+</tr>
+<tr>
+<td><code>0x09C4</code>, response</td>
+<td>Length byte <code>40</code> plus signature</td>
+<td style="text-align:right">65</td>
+</tr>
+<tr>
+<td><code>0x0100</code>, response</td>
+<td>Empty completion marker</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Subject and issuer</td>
+<td><code>CN=WBS13</code></td>
+</tr>
+<tr>
+<td>Algorithm</td>
+<td>Ed25519</td>
+</tr>
+<tr>
+<td>Serial</td>
+<td>16</td>
+</tr>
+<tr>
+<td>Basic Constraints</td>
+<td><code>CA:TRUE</code></td>
+</tr>
+<tr>
+<td>Length</td>
+<td>230 bytes</td>
+</tr>
+<tr>
+<td>Validity, UTC</td>
+<td>2022-11-03 through 2122-11-02</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="5-feature-configuration-and-retained-profiles">5. Feature configuration and retained profiles</h2>
+<h3 id="51-legacy-transfer-actually-used">5.1 Legacy transfer actually used</h3>
+<p>Body Smart's identified profile writer accepts command <strong><code>0x0987</code></strong>, using:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>TLV</th>
+<th>Role</th>
+<th>Identified form</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0145</code></td>
+<td>Target/profile identifier</td>
+<td>Four-byte target</td>
+</tr>
+<tr>
+<td><code>0x099C</code></td>
+<td>Feature-list entry</td>
+<td>Ten value bytes in captured records; the retained feature identifier is a BE16 field after two leading BE32 fields</td>
+</tr>
+<tr>
+<td><code>0x0100</code></td>
+<td>Finish/commit list transfer</td>
+<td>Empty completion marker</td>
+</tr>
+</tbody>
+</table></div>
+<p>The complete meaning of the two leading fields is unresolved; do not invent a schedule interpretation. The consumer stores feature <strong>presence</strong>, not the newer 12-byte <code>0x09D5</code> tag/value form. A missing feature and an explicitly stored Boolean zero from another device family are not interchangeable representations.</p>
+<p>The supplied exchanges contain acknowledged <code>0x0987</code> transfer stages after rejected <code>0x09C3</code> attempts. Runtime behavior is therefore better supported by the retained older lists than by assuming the rejected requests were applied.</p>
+<h3 id="52-supported-ids">5.2 Supported IDs</h3>
+<pre><code class="language-text">48, 49, 50, 67, 59, 78, 87
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Feature label</th>
+<th>Firmware qualification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>48</td>
+<td>Pregnancy</td>
+<td>Explicit measurement/UI mode consumer</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Eyes-Closed Mode</td>
+<td>Explicit branch announcing Eyes-Closed Mode</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Pacemaker Mode</td>
+<td>Explicit measurement-mode consumer; complete acquisition effects require confirmation</td>
+</tr>
+<tr>
+<td>67</td>
+<td>Athlete Mode</td>
+<td>Queried while constructing body-composition inputs</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Japan Mode</td>
+<td>Shared ID meaning established in BS2; Body Smart accepts the ID. BS2’s specific weight-cap behavior is not independently assigned to Body Smart here</td>
+</tr>
+<tr>
+<td>78</td>
+<td>WBS Sudo Instant Result</td>
+<td>Shared ID meaning: immediate-result control associated with Sudoscan/EDA. Body Smart accepts the ID; its actual sensor/result path is not established by that fact</td>
+</tr>
+<tr>
+<td>87</td>
+<td>PWV Instant Result</td>
+<td>Shared ID meaning: immediate-result control associated with PWV/vascular results. Body Smart accepts the ID; <strong>this is not proof of an enabled PWV measurement</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Feature IDs use the shared Withings vocabulary: where supported, their established meanings carry across scale models. The labels above therefore use the <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#accepted-profile-tags">BS2 feature reference</a>, including its referenced Pregnancy and Eyes-Closed IDs. What varies by model is acceptance, storage format and consumer behavior—not an otherwise established ID’s name.</p>
+<p>Body Smart accepts 48 and 49 in its seven-ID filter, while the reviewed BS2 insertion filter excludes them despite having consumers for those IDs. Conversely, BS2 accepts additional ECG/EDA/automatic-measurement IDs absent from Body Smart’s supported set. Body Smart’s legacy presence lists also differ from BS2’s tag/value records. None of these differences requires treating the common feature labels as unknown.</p>
+<p>The shared name establishes feature identity, not sensor hardware, medical clearance or an enabled consumer measurement.</p>
+<h3 id="53-profile-storage-and-isolation">5.3 Profile storage and isolation</h3>
+<p>Persistent record <strong><code>0x013B</code></strong> stores <strong>180 bytes</strong>: nine 20-byte slots. Each slot contains a four-byte profile identifier followed by eight 16-bit feature IDs. Target zero selects slot zero; nonzero targets use matching or available profile slots.</p>
+<p>Firmware support, list retention and actual consumer behavior must be evaluated separately. An acknowledgment is not a guarantee that every supplied feature ID survived filtering.</p>
+<h3 id="54-owner-confirmed-application-modes">5.4 Owner-confirmed application modes</h3>
+<p>The owner confirms these Body Smart modes in the application:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Relationship to identified firmware</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Athlete</td>
+<td>Supported profile tag 67; queried when constructing composition inputs</td>
+</tr>
+<tr>
+<td>Eyes-Closed</td>
+<td>Supported profile tag 49; explicit measurement/UI mode branch</td>
+</tr>
+<tr>
+<td>Weight-Only</td>
+<td>User-facing mode confirmed; exact feature ID or combination of screen/measurement settings remains unresolved</td>
+</tr>
+<tr>
+<td>Pregnancy</td>
+<td>Supported profile tag 48; explicit measurement/UI mode consumer</td>
+</tr>
+</tbody>
+</table></div>
+<p>This list describes modes exposed by the application, not every supported firmware tag. Pacemaker Mode and the other retained IDs above must not be presented as additional user-selectable modes merely because they exist in code. Weight-Only must not be equated with Pacemaker Mode, Eyes-Closed Mode or an invented numeric tag.</p>
+<h2 id="6-ordered-screens-and-custom-content">6. Ordered screens and custom content</h2>
+<h3 id="62-structured-screen-list">6.2 Structured screen list</h3>
+<p>The previously unresolved Body Smart records can be aligned with the identified version-1 parser. Command <strong><code>0x050C</code></strong> carries repeated TLV <strong><code>0x0516</code></strong>, each with <strong>18 value bytes</strong>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Value offset</th>
+<th style="text-align:right">Width</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td style="text-align:right">4</td>
+<td>Screen/app identifier, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td>Target user identifier, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">4</td>
+<td>Start timestamp, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">4</td>
+<td>End timestamp, BE32</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td style="text-align:right">1</td>
+<td>Embedded screen identifier</td>
+</tr>
+<tr>
+<td style="text-align:right">17</td>
+<td style="text-align:right">1</td>
+<td>Screen source</td>
+</tr>
+</tbody>
+</table></div>
+<p>The firmware parses the record into this structure and separates embedded-source entries from other screen/content sources. A list can contain multiple profiles, and transmission order matters. The complete source/parent/dependency policy must still be traced before treating every list as a flat set of enabled measurements.</p>
+<h4 id="shared-screen-mappings-established-by-bs2">Shared screen mappings established by BS2</h4>
+<p>Screen/app IDs and embedded screen IDs also have shared meanings where the same pair is supported. The following BS2-established mappings occur in the supplied Body Smart exchanges:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Screen/app ID</th>
+<th style="text-align:right">Embedded ID</th>
+<th style="text-align:right">Source</th>
+<th>Shared screen name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">66</td>
+<td style="text-align:right">11</td>
+<td style="text-align:right">1</td>
+<td>Weight</td>
+</tr>
+<tr>
+<td style="text-align:right">109</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+<td>BMI</td>
+</tr>
+<tr>
+<td style="text-align:right">116</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+<td>Fat Mass</td>
+</tr>
+<tr>
+<td style="text-align:right">54</td>
+<td style="text-align:right">16</td>
+<td style="text-align:right">1</td>
+<td>Muscle Mass</td>
+</tr>
+<tr>
+<td style="text-align:right">302</td>
+<td style="text-align:right">22</td>
+<td style="text-align:right">1</td>
+<td>Visceral Fat</td>
+</tr>
+<tr>
+<td style="text-align:right">118</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1</td>
+<td>Heart Rate</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are <strong>screen identifiers, not feature tags</strong>. The names come from the <a href="/docs/research/withings-ble-protocol-study-docs-body-scan-2#user-visible-menu-labels-and-selected-profile-alignment">BS2 menu alignment</a>; the occurrence of the same pairs is confirmed in the Body Smart traffic. A profile can omit supported optional screens, so these six entries are not one universal ordered list.</p>
+<p>One supplied Body Smart profile has the ordered pairs <code>66/11</code>, <code>68/6</code>, <code>116/1</code>, <code>54/16</code>, <code>40/14</code>, <code>302/22</code>, all with source 1. Other profiles include BMI, Heart Rate and further pairs, including source 2 entries.</p>
+<p>The reviewed BS2 evidence does not resolve every remaining label. In particular, it explicitly leaves some Body Water/Bone Mass/Weather/Air Quality associations unresolved. Those IDs must not be assigned by guessing from the picker’s order. The shared namespace lets established mappings transfer; it does not supply mappings that were never established.</p>
+<h3 id="63-custom-content-is-distinct">6.3 Custom content is distinct</h3>
+<p>The firmware supports separate custom-screen/content handling, including image type, dimensions, depth, content identifier, user context and start/end dates. It bounds transferred data and dimensions and has explicit store/failure paths.</p>
+<p>A built-in glyph, a downloaded custom image, a configured screen record and a permitted measurement are different entities. A later synchronized connection can omit content already available; missing transfer traffic is not evidence that the screen system is absent.</p>
+<h3 id="64-owner-confirmed-selectable-menu">6.4 Owner-confirmed selectable menu</h3>
+<p>The owner confirms the following application menu, in this order. <strong>Weight</strong>, <strong>Body Composition</strong>, <strong>Heart</strong> and <strong>Lifestyle</strong> are category headings, not separate selectable screens. Every listed screen can be toggled except <strong>Weight</strong>, which is required.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Screen, in displayed order</th>
+<th>Can be turned off?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weight</td>
+<td>Weight</td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td>Weight</td>
+<td>Weight Trend</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Weight</td>
+<td>BMI</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Body Composition</td>
+<td>Fat Mass</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Body Composition</td>
+<td>Muscle Mass</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Body Composition</td>
+<td>Body Water</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Body Composition</td>
+<td>Bone Mass</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Body Composition</td>
+<td>Visceral Fat</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Heart</td>
+<td>Heart Rate</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Lifestyle</td>
+<td>Weather</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Lifestyle</td>
+<td>Air Quality</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Lifestyle</td>
+<td>Personalized Insights</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Lifestyle</td>
+<td>Steps</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table></div>
+<p>This confirms user-visible names, grouping, order and toggle availability. Established common screen IDs are mapped in section 6.2. The owner-confirmed picker does not alone resolve the remaining numerical pairs; unmatched labels must not be assigned by position because the recorded profiles can have different selections and ordering.</p>
+<p>The user-facing requirement to retain Weight is not, by itself, proof that every low-level firmware list writer enforces the same constraint. Likewise, the Weight-Only mode and manually disabling optional screens are not assumed to be the same wire operation.</p>
+<h2 id="7-measurement-and-body-composition-paths">7. Measurement and body-composition paths</h2>
+<h3 id="71-acquisition">7.1 Acquisition</h3>
+<p>The firmware identifies a <strong>MAX30009</strong> analog front end for BIA/IPG-related acquisition. Identified paths configure current/gain, collect impedance data and check errors. The body-composition interface includes phase/magnitude inputs for <strong>50 kHz and 6.25 kHz</strong>; that interface alone does not prove every live session uses every available setting.</p>
+<p>The acquisition code contains distinct checks for timeouts, PLL unlock, automatic error flags, unstable measurements, excessive impedance and high-/low-current disagreement. Retry and inconclusive-result handling occur separately from the final body-composition calculation.</p>
+<p>A failed BIA attempt is therefore not automatically a failed weight reading, nor evidence that the previous composition value was remeasured successfully.</p>
+<h3 id="72-local-composition-outputs">7.2 Local composition outputs</h3>
+<p>The identified computation/output path produces or stores:</p>
+<ul>
+<li>Fat mass and fat-free mass.</li>
+<li>Body water, muscle mass and bone mass.</li>
+<li>Visceral-fat-related value explicitly named <code>visceral_x10</code> in its diagnostic output.</li>
+<li>BMR and metabolic age.</li>
+<li>Algorithm identifier and return/status values.</li>
+</ul>
+<p>Inputs include measured weight, height, age, sex/body mode and impedance-related inputs. Athlete Mode is queried while constructing calculation inputs. These outputs are algorithmic estimates with distinct acquisition/status handling; this document does not convert them into direct tissue measurements.</p>
+<h3 id="73-modes-and-screen-dependencies">7.3 Modes and screen dependencies</h3>
+<p>Pregnancy, Pacemaker and Eyes-Closed settings have explicit consumers in the measurement/UI workflow. Screen-list filtering also creates measurement-selection flags, and a missing screen list can take a “skip measures” branch. Thus provisioning is relevant to what the measurement workflow attempts; it is not merely cosmetic screen ordering.</p>
+<p>The full interaction among safety-related modes, pregnancy handling, stored profiles and every measurement must not be reduced to a universal enable-all feature recipe. The exact hidden-value behavior of Eyes-Closed Mode should be confirmed on-device rather than borrowed from BeamO's unrelated ECG review behavior.</p>
+<h2 id="8-service-configuration-and-region">8. Service configuration and region</h2>
+<p>Native session construction includes device authentication/hash, manufacturing context, current firmware and network information. The extended form declares <code>hashmethod=sha256</code>, requests weather/context information and includes a feature mask. Device and account/session context make these operations non-anonymous.</p>
+<p>Separate native paths fetch user-screen configuration and feature lists. Session JSON transfer (<code>0x010D</code>), ownership installation (<code>0x0134</code>), legacy feature lists (<code>0x0987</code>), feature-mask operations and screen transfers are distinct layers.</p>
+<p>Radio country and locale have their own handlers. Japan Mode is a supported profile feature, but its existence does not establish the full regional policy or prove that changing radio country changes medical/product eligibility.</p>
+<h2 id="9-firmware-updates-and-recovery">9. Firmware updates and recovery</h2>
+<h3 id="91-older-streaming-path">9.1 Older streaming path</h3>
+<p>Body Smart includes an older BLE transfer path based on <strong><code>0x0401</code></strong>, raw transfer data, <strong><code>0x0402</code> acknowledgments</strong> and <strong><code>0x0403</code> completion</strong>. Identified handlers track remaining bytes, sequence/progress and completion callbacks.</p>
+<p>The application/package path uses component/version and CRC-based validation. This differs from the newer devices' demonstrated secure approval over <strong>SHA-512 + MAC + fresh challenge</strong>. No equivalent successful <code>0x09C1</code> negotiation or hash–MAC–challenge verifier is established for Body Smart by this work.</p>
+<p>This is a characterization of the identified path, not proof that any arbitrary modified package would be accepted, that every component has identical policy, or that all installation checks are exhausted. No modified firmware was installed for this reference.</p>
+<h3 id="92-native-chunked-update">9.2 Native chunked update</h3>
+<p>A separate native download implementation contains chunked-update state and a <strong>20-byte digest comparison</strong> before advancing update state. File hashes, package/component CRCs, request authentication and connection security have separate roles. The existence of Ed25519 device proof does not make every image-download operation an Ed25519 firmware-signature check.</p>
+<p>The exact streamed/native envelope, retry limits and complete per-component acceptance policy remain unresolved. Do not assume the flat <code>.bin</code> file is the exact bytes fed at every transport layer.</p>
+<h3 id="93-bootloader">9.3 Bootloader</h3>
+<p>No universal boot-button procedure, physical service pinout or unsigned-flashing method is supplied here.</p>
+<h2 id="10-color-display-glyphs-and-composites">10. Color display, glyphs and composites</h2>
+<h3 id="101-display-implementation">10.1 Display implementation</h3>
+<p>The firmware contains an ST7789-family color-display driver and rendering paths for a <strong>320 × 240 logical framebuffer</strong>. Some generic commands use the name “oled”; that label alone is not proof of an OLED panel technology.</p>
+<p>The identified framebuffer packs two <strong>4-bit palette indices</strong> per byte. The display-flush routine resolves those indices through a <strong>16-entry RGB444 palette</strong>, then packs two 12-bit pixels into three output bytes. This differs from the RGB565 palette handling described for other models.</p>
+<h3 id="102-identified-catalog">10.2 Identified catalog</h3>
+<p>The validated catalog contains <strong>93 graphics/font descriptors</strong> and <strong>423 nonempty glyphs</strong>: 268 text/numeric glyphs and <strong>155 nontext layers</strong>. The nontext layers assemble into <strong>89 palette-backed images</strong>. These are identified assets, not proof that every procedurally drawn or downloaded screen has been cataloged.</p>
+<p>Seven packed rectangle-run formats are used (types 0 through 6). Their encodings include one-pixel-wide/tall runs as well as rectangles. Restricting extraction to the three rectangle formats used in the initial generic decoder would omit many of this device's illustrations.</p>
+<h3 id="103-color-reconstruction">10.3 Color reconstruction</h3>
+<p>Consequently, adjacent glyphs can be parts of one colored picture rather than animation frames. White-mask pages are geometry references, not assertions of white on-device appearance. Black layers can deliberately erase/cut out previous layers.</p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/color-composites-1.png" alt="Body Smart colored composites, page 1"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/color-composites-2.png" alt="Body Smart colored composites, page 2"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/color-composites-3.png" alt="Body Smart colored composites, page 3"></p>
+<p>The recovered imagery includes body/user shapes, feet, Eyes-Closed-style imagery, pregnancy, activity, battery/network symbols, weather, success/error states, phone/QR graphics and layered heart illustrations. Weather or cardiovascular-looking imagery is not proof of an additional sensor or enabled medical feature.</p>
+<p>No BeamO-style T-Rex/game asset group or confirmed hidden-game entry path is established in this firmware. Multiple pose images may support animation, but their ordering/timing must be traced before presenting a reconstructed sequence as exact gameplay or an exact device animation.</p>
+<h3 id="104-mask-and-complete-glyph-sheets">10.4 Mask and complete glyph sheets</h3>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/icons-1.png" alt="Body Smart glyph masks, page 1"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/icons-2.png" alt="Body Smart glyph masks, page 2"></p>
+<p><img loading="lazy" src="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/icons-3.png" alt="Body Smart glyph masks, page 3"></p>
+<p>Complete font/nontext sheets:</p>
+<ul>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-1.png">All glyphs, sheet 1</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-2.png">All glyphs, sheet 2</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-3.png">All glyphs, sheet 3</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-4.png">All glyphs, sheet 4</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-5.png">All glyphs, sheet 5</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-6.png">All glyphs, sheet 6</a></li>
+<li><a href="/docs-files/research/withings-ble-protocol-study/docs/images/body-smart/all-glyphs-7.png">All glyphs, sheet 7</a></li>
+</ul>
+<p>Machine-readable metadata: <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/body-smart/tables.json">table descriptors</a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/body-smart/glyphs.json">glyph index</a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/withings-ble-protocol-study/docs/images/body-smart/color-composites.json">color composition/palette inventory</a>.</p>
+<h2 id="11-diagnostics-and-console">11. Diagnostics and console</h2>
+<p>The firmware contains an interactive diagnostic shell, pressure/force-sensor and MAX30009 controls, network/service diagnostics, display diagnostics, calibration and factory-mode handling. Several diagnostic operations can change state; their presence is not a supported user-facing feature.</p>
+<p>A serial debug console is present. Its physical routing, voltage and connector access remain under investigation. No USB-C UART mapping or external pin assignment is claimed by this document. The UART notes for other Withings products must not be transferred to Body Smart solely from similar commands.</p>
+<p>There is no established embedded sound bank or speaker/audio-playback feature in this pass. BIA/IPG-related signal functions are not audio playback.</p>
+<h2 id="12-evidence-summary">12. Evidence summary</h2>
+<p>Static analysis supports the behavior described in this report. Packet captures establish the messages exchanged, while device tests establish the observed effects. Conclusions apply to the revisions listed here.</p>
+<h2 id="13-remaining-questions">13. Remaining questions</h2>
+<ul>
+<li>Exact per-profile visual behavior and measurement dependencies across all retained mode combinations.</li>
+<li>Complete semantics of the leading <code>0x099C</code> fields and every legacy/new feature protocol compatibility choice.</li>
+<li>Complete mapping between the owner-confirmed menu names and Body Smart screen/app IDs, embedded IDs and source values, including custom-content dependencies.</li>
+<li>Exact protocol representation and acquisition effects of the owner-confirmed Weight-Only mode.</li>
+<li>Complete native session/configuration schema and service-side regional/product eligibility decisions.</li>
+<li>Per-component update/install policy and all streamed-envelope details.</li>
+<li>Opaque type-12 payload target/format.</li>
+<li>Remaining dynamic graphics, animation timing and exact display color/order configuration.</li>
+<li>Physical diagnostic routing/voltage and safe service access.</li>
+<li>Cross-revision and cross-retail-variant comparisons.</li>
+</ul>
+<p>These gaps are not filled by assuming that Body Scan 2, BeamO or another scale behaves identically.</p>

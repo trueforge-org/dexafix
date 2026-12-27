@@ -1,0 +1,58 @@
+{{define "content"}}
+<div class="page-head"><h1>Scales</h1></div>
+<p><a href="/u/{{.User.ID}}/households">Households, members and invitations</a></p>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{$uid := .User.ID}}
+{{with .MyScales}}
+<section class="card flush" id="my-scales">
+  <div class="card-head"><h2>Your scales {{help "yow-scales-user"}}</h2></div>
+  {{if .Devices}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Scale</th><th scope="col">Short name</th><th scope="col">Screens</th></tr></thead>
+    <tbody>{{range .Devices}}<tr>
+      <td>{{if .Owner}}<a href="/u/{{$uid}}/scales/{{.DeviceID}}">{{.Label}}</a> <span class="badge">Owner</span>{{else}}{{.Label}}{{end}}{{if .HouseholdID}} <small><a href="/u/{{$uid}}/households/{{.HouseholdID}}">Household</a></small>{{end}}</td>
+      <td>{{.ShortName}}{{if .BodyType}} <small>body type: {{.BodyType}}</small>{{end}}</td><td>{{.Screens}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>You are not on a shared scale. An owner of a household can invite you: you answer on the <a href="/u/{{$uid}}/households">Households</a> page.</p></div>{{end}}
+</section>
+
+{{if .Unassigned}}<section class="card flush" id="weigh-ins">
+  <div class="card-head"><h2>Weigh-ins to claim</h2></div>
+  <p class="help">The scale could not tell who stood on it. Times are in {{$.Timezone}}.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Fat <small>%</small></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Unassigned}}<tr>
+      <td>{{.When}}</td><td>{{.Label}}</td><td class="num">{{.Weight}}</td><td class="num">{{.Fat}}</td>
+      <td><form method="post" action="/u/{{$uid}}/scale-weighins/{{.ID}}" class="form-actions">
+        <button type="submit" name="action" value="reject" class="secondary">Not me</button>
+        <button type="submit" name="action" value="claim">This was me</button>
+      </form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
+{{if .Received}}<section class="card flush" id="received">
+  <div class="card-head"><h2>Readings moved to you</h2></div>
+  <p class="help">Someone else gave you these. If one is not yours, send it back: it becomes unassigned again.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Scale</th><th scope="col">Weight <small>{{weightUnit $.User}}</small></th><th scope="col">Moved by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Received}}<tr>
+      <td>{{.When}}</td><td>{{.Label}}</td><td class="num">{{.Weight}}</td><td>{{.By}}</td>
+      <td><form method="post" action="/u/{{$uid}}/scales/{{.DeviceID}}/readings/{{.ReadingID}}/reject"><button class="link" type="submit">Not me</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
+{{if .Notices}}<section class="card flush" id="notices">
+  <div class="card-head"><h2>Notices</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Date</th><th scope="col">Notice</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Notices}}<tr>
+      <td>{{.When}}</td><td>{{if .Read}}{{.Text}}{{else}}<strong>{{.Text}}</strong> <span class="badge">New</span>{{end}}{{if .Invite}} <a href="/u/{{$uid}}/households">Answer the invitation</a>{{else if .Household}} <a href="/u/{{$uid}}/households">Households</a>{{end}}</td>
+      <td>{{if not .Read}}<form method="post" action="/u/{{$uid}}/scale-notices/read"><input type="hidden" name="notice" value="{{.ID}}"><button class="link" type="submit">Mark read</button></form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{if .Unread}}<form method="post" action="/u/{{$uid}}/scale-notices/read" class="form-actions"><button type="submit" class="secondary">Mark all as read</button></form>{{end}}
+</section>{{end}}
+{{end}}
+{{end}}

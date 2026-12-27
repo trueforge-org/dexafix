@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
+	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
 const (
@@ -82,7 +83,10 @@ type overviewView struct {
 }
 
 // uncertaintyView is what a user chose to see of the uncertainty of the estimates.
-type uncertaintyView struct{ Chart, Tiles bool }
+type uncertaintyView struct {
+	Chart, Tiles bool
+	Weight       units.Weight // the units the values are shown in
+}
 
 type tileView struct {
 	Label  string
@@ -252,6 +256,11 @@ func buildOverviewWith(res estimate.Result, userID int64, saved []string, rng st
 	}
 	window := selectedRange(rng)
 	fields := chartSelection(saved)
+	res.Days = daysIn(res.Days, show.Weight)
+	shown := estimateFields(show.Weight)
+	for i, f := range fields {
+		fields[i].Unit = unitOf(f.Key, f.Unit, show.Weight.Mass())
+	}
 
 	ov := &overviewView{ChartsAction: userPath(userID, "estimates/charts"), RangeKey: window.Key, MaxGraphs: maxChartFields,
 		UncertaintyAction: userPath(userID, "estimates/uncertainty"), SDChart: show.Chart, SDTiles: show.Tiles}
@@ -259,7 +268,9 @@ func buildOverviewWith(res estimate.Result, userID int64, saved []string, rng st
 		ov.HasSD = ov.HasSD || v.SD != nil
 	}
 	for _, key := range tileFields {
-		if t, ok := buildTile(res.Days, fieldOrDefault(key)); ok {
+		f := fieldOrDefault(key)
+		f.Unit = unitOf(f.Key, f.Unit, show.Weight.Mass())
+		if t, ok := buildTile(res.Days, f, textFor(f.Key, show.Weight)); ok {
 			if !show.Tiles {
 				t.PlusMinus = ""
 			}
@@ -270,7 +281,7 @@ func buildOverviewWith(res estimate.Result, userID int64, saved []string, rng st
 	for _, f := range fields {
 		checked[f.Key] = true
 	}
-	for _, f := range estimate.Fields {
+	for _, f := range shown {
 		ov.Graphs = append(ov.Graphs, graphOption{Key: f.Key, Label: f.Label, Unit: f.Unit,
 			Checked: checked[f.Key], Disabled: !checked[f.Key] && len(fields) >= maxChartFields})
 	}
@@ -290,7 +301,11 @@ func buildOverviewWith(res estimate.Result, userID int64, saved []string, rng st
 			thin = append(thin, strings.ToLower(f.Label))
 			continue
 		}
-		plots = append(plots, plot{field: f, points: pts, class: fmt.Sprintf("s%d", i), band: show.Chart})
+		p := plot{field: f, points: pts, class: fmt.Sprintf("s%d", i), band: show.Chart, text: textFor(f.Key, show.Weight)}
+		if f.Key == weightKey && show.Weight.Mass() == units.Pound {
+			p.format = "%.1f"
+		}
+		plots = append(plots, p)
 	}
 	if len(plots) == 0 {
 		ov.Note = fmt.Sprintf("Not enough %s data in this range to draw a trend.", strings.Join(thin, ", "))
@@ -318,7 +333,9 @@ func overviewHref(userID int64, rng string) string {
 }
 
 // buildTile summarises the newest value of a field; days are newest first.
-func buildTile(days []estimate.DayEstimate, f estimate.Field) (tileView, bool) {
+// days are what daysIn returned and f carries the unit they are in; text writes the value when two
+// decimals are not how it is read.
+func buildTile(days []estimate.DayEstimate, f estimate.Field, text valueText) (tileView, bool) {
 	for i, d := range days {
 		v, ok := d.Values[f.Key]
 		if !ok {
@@ -327,6 +344,12 @@ func buildTile(days []estimate.DayEstimate, f estimate.Field) (tileView, bool) {
 		t := tileView{Label: f.Label, Value: fmt.Sprintf("%.1f", v.V), Unit: f.Unit, Origin: tileOrigin(v)}
 		if v.SD != nil {
 			t.PlusMinus = fmt.Sprintf("%.2f", *v.SD)
+		}
+		if text != nil { // stones say their units themselves; the spread and the change stay in pounds
+			t.Value, t.Unit = text(v.V), ""
+			if t.PlusMinus != "" {
+				t.PlusMinus += " " + f.Unit
+			}
 		}
 		if prev, age, ok := valueAround(days[i+1:], d.Date, f.Key); ok {
 			t.Arrow, t.Delta = describeDelta(v.V-prev, f.Unit, age)
@@ -419,6 +442,8 @@ type plot struct {
 	dots bool
 	// format is how a value is written in the tooltip; empty means "%.2f".
 	format string
+	// text writes a value with its units when the format cannot (stones and pounds).
+	text valueText
 }
 
 // axisGroup is the series that share one y-axis: those with the same unit. A field without a unit
@@ -573,7 +598,7 @@ func buildChart(plots []plot, rangeDesc string) (*chartView, string) {
 			}
 		}
 		c.HasMarkers = c.HasMarkers || len(sv.Markers) > 0
-		summaries = append(summaries, chartSummary(p.points, p.field, rangeDesc, lo, hi))
+		summaries = append(summaries, chartSummary(p.points, p.field, rangeDesc, lo, hi, p.text))
 		if len(plots) > 1 {
 			text := p.field.Label
 			if p.field.Unit != "" {
@@ -593,8 +618,13 @@ func buildChart(plots []plot, rangeDesc string) (*chartView, string) {
 	return c, warning
 }
 
-func chartSummary(pts []chartPoint, f estimate.Field, rangeDesc string, lo, hi float64) string {
-	withUnit := func(v float64) string { return strings.TrimSpace(fmt.Sprintf("%.2f %s", v, f.Unit)) }
+func chartSummary(pts []chartPoint, f estimate.Field, rangeDesc string, lo, hi float64, text valueText) string {
+	withUnit := func(v float64) string {
+		if text != nil {
+			return text(v)
+		}
+		return strings.TrimSpace(fmt.Sprintf("%.2f %s", v, f.Unit))
+	}
 	a, b := pts[0], pts[len(pts)-1]
 	return fmt.Sprintf("%s over %s: from %s on %s to %s on %s, lowest %s, highest %s.",
 		f.Label, rangeDesc, withUnit(a.value.V), a.date.Format(dateLayout),
@@ -737,8 +767,14 @@ func buildHits(plots []plot, c *chartView, xOf func(time.Time) float64, yOfs []f
 			if p.band && v.SD != nil {
 				value = fmt.Sprintf(format+" ± %.2f %s", v.V, *v.SD, p.field.Unit)
 			}
+			if p.text != nil {
+				value = p.text(v.V)
+				if p.band && v.SD != nil {
+					value += fmt.Sprintf(" ± %.2f %s", *v.SD, p.field.Unit)
+				}
+			}
 			values = append(values, strings.TrimSpace(value))
-			rests = append(rests, tipRest(p.field.Label, v))
+			rests = append(rests, tipRest(p.field.Label, v, p.text))
 			classes = append(classes, p.class)
 		}
 		for l := range values {
@@ -770,7 +806,7 @@ func buildHits(plots []plot, c *chartView, xOf func(time.Time) float64, yOfs []f
 }
 
 // tipRest words what a tooltip line says after its value: the field and where the value is from.
-func tipRest(label string, v estimate.Value) string {
+func tipRest(label string, v estimate.Value, text valueText) string {
 	var s string
 	switch v.Origin {
 	case estimate.OriginDexa:
@@ -790,7 +826,7 @@ func tipRest(label string, v estimate.Value) string {
 		if s != "" {
 			s += ", "
 		}
-		s += fmt.Sprintf("scan %.2f", *v.Scan)
+		s += "scan " + text.write(*v.Scan)
 	}
 	if s == "" {
 		return label

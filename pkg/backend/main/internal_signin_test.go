@@ -304,7 +304,7 @@ func TestSplitAdminEndpointRefusesWithoutStepUpProof(t *testing.T) {
 		t.Fatalf("verify: %+v %v", o, err)
 	}
 	proof := relayedCookie(rec, adminCookie)
-	if proof == nil || proof.Path != "/admin" {
+	if proof == nil || proof.Path != "/" {
 		t.Fatalf("proof cookie %+v", proof)
 	}
 	if err := call(signedIn+"; "+adminCookie+"="+proof.Value, nil); err != nil {

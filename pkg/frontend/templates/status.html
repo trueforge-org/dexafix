@@ -17,7 +17,7 @@
 {{if .Detail}}
 <section class="card" id="workers">
   <h2>Workers</h2>
-  {{if .Workers}}<div class="scroll"><table>
+  {{if .Workers}}<div class="scroll" tabindex="0" role="region" aria-label="Workers"><table>
     <thead><tr><th>Worker</th><th>Runs</th><th>Version</th><th>Last asked for work (UTC)</th><th>State</th></tr></thead>
     <tbody>{{range .Workers}}<tr><td>{{.ID}}</td><td>{{range $i, $k := .Kinds}}{{if $i}}, {{end}}{{$k}}{{end}}</td><td>{{.Version}}</td><td>{{.LastSeen}}</td><td>{{if .Live}}running{{else}}silent{{end}}</td></tr>{{end}}</tbody>
   </table></div>

@@ -27,7 +27,7 @@ func TestBirthDatesAreParsedAndLimited(t *testing.T) {
 		{"09-03-1985", "", false},
 		{"nope", "", false},
 	} {
-		got, ok := parseBirthDate(c.raw, now)
+		got, ok := parseBirthDate(c.raw, minAgeYears, now)
 		if ok != c.wantOK {
 			t.Errorf("%q: ok %v", c.raw, ok)
 			continue

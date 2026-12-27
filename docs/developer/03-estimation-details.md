@@ -8,6 +8,9 @@ the other fields follow steps 0 to 4 as written, and so does the fat-free mass o
 day the smoother has no weight to go on. Step 5's factors are still worked out and
 returned, for information only.
 
+A user can take two parts out, on the settings page or with the API
+([Estimate switches](#switches)); the steps below are the estimates with both on.
+
 Estimates are computed from the stored data. The result is cached per user and
 recalculated when the data or the date changes (see
 [Estimate cache](#estimate-cache)). Stored readings are never changed. Each
@@ -30,7 +33,9 @@ field is handled on its own.
    and about those of a scan. Weight follows the same rule, so weight and
    fat-free mass belong together (fat mass is their difference). A day with no
    reading after 04:00 averages what it has. A group is a measurement method plus
-   athlete mode. Missing values are ignored. Stored measurements (PWV) are still averaged.
+   athlete mode; a scale's readings with fat method 5 (5 points added) are a group
+   of their own. An imported reading's athlete mode follows its
+   [fat method](09-withings-api-notes.md#fm). Missing values are ignored. Stored measurements (PWV) are still averaged.
 2. **Most accurate reading.** Each day uses the group whose method ranks
    highest for that field. The default order, most accurate first, is
    hydrostatic, BodPod, caliper, smart scale, tape, visual AI, typed into an
@@ -246,11 +251,35 @@ Always part of the Kalman smoother; there is no setting for it (an earlier admin
 Forbes' rule says it splits into fat and lean, instead of keeping the fat-free share where it was. It changes nothing while the weight is steady. It is
 described in [The Forbes prior](11-kalman-smoother.md#kalman-forbes) and tested in [calibration idea 8](08-calibration-ideas.md#calibration-idea-forbes). Without a change of weight it has nothing to do, and the strength it learns starts at 0.5.
 
+## Estimate switches {#switches}
+
+Two settings of a user, both on by default. The columns (`users.weight_smoothing_off`,
+`users.dexa_calibration_off`), the body token's fields and `estimate.Options`
+(`NoWeightSmoothing`, `NoDexaCalibration`) say what is off, so that a missing value
+means on. Both are part of the estimate cache key.
+
+- **Weight smoothing off**: step 3 is skipped for every field, so a day with a
+  reading keeps it and step 4 draws the lines between readings. The Kalman smoother
+  is not a 7-day average and keeps running.
+- **DEXA calibration off**: there is no Kalman smoother and so no Forbes prior; the
+  fat-free mass follows steps 3 and 4 like the other fields, and fat mass and body
+  fat % still follow from it and the weight. No factors (step 5): `calibrations` is
+  empty and `smoother` is absent. Bone mass is the scale's, with the formula's
+  `sd`; no other value has an `sd` (a scan day's bone keeps the scan's). A scan
+  day still shows the scan's own values, without `scan`. The A/G ratio is still
+  held after a scan, since only a scan measures it and holding it corrects no
+  scale value.
+
+The covariates and the outlier filter use no scans and are not affected. The
+[Withings model](07-withings-model-design.md) is a separate feature and is not
+affected either.
+
 ## Kalman smoother {#kalman-smoother}
 
 The fat-free mass is calibrated by a model of the fat-free share (fat-free mass over weight)
 with one bias per scale group, fitted to the person's readings and scans
-(`pkg/estimate/kalman.go`). It is the only method: there is no setting for it, and it replaces what
+(`pkg/estimate/kalman.go`). It is the only method of calibration: a user can only switch calibration
+off ([Estimate switches](#switches)). It replaces what
 used to be the factor of step 5, the blend and the application of the factor in step 6, the 7-day
 average of step 3 and the straight lines of step 4 for the fat-free mass. It uses the readings of
 every group, not only the best one of the day. On a scan day the fat-free mass, fat mass, body fat %

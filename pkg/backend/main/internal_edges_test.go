@@ -101,8 +101,8 @@ func TestTheSettingsPageStillWorksWhenTheSyncStatusCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	breakTable(t, st, "worker_jobs")
-	code, page := body(t, bob, ts.URL+"/u/2/settings")
+	code, page := body(t, bob, ts.URL+"/u/2/add")
 	if code != http.StatusOK || !strings.Contains(page, `name="days"`) {
-		t.Fatalf("settings page: %d", code)
+		t.Fatalf("the Add data page: %d", code)
 	}
 }

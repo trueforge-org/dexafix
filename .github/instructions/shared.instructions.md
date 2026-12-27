@@ -14,10 +14,14 @@ description: "Rules for code both the frontend and the backend use: what may liv
 | `apiclient` | The contract between the web and the api: client, DTOs, header and cookie names, error codes, the in-process transport. |
 | `workerapi` | The contract between the api and the workers: job, lease, heartbeat, completion, the payloads and results of each role (scale source, exporter), the client. Providers do not get protocols of their own. |
 | `bodyapi` | The contract between the main backend and the body service: DTOs, the client, and the Ed25519 tokens (`Signer` in the main backend, `Verifier` in the body service, which holds public keys only). A call carries the shared secret and a token of at most 60 seconds for one user and one scope; the token also carries the user's estimate settings. |
+| `yowapi` | The path and the secret header of the YOW gateway's door; the routes behind it are contracts of the YOW trees (`pkg/withings/api`, `pkg/yow/bridge/api`). |
+| `socketproxy` | WebSocket upgrades passed on to the api. |
+| `netguard` | What an outgoing connection may reach: refuses metadata, link-local and, unless allowed, private addresses. |
 | `inproc` | A transport that runs a request against a handler in the same process, for the combined `serve`. |
 | `edge` | Proxy headers, PROXY protocol, security headers, compression, request limiter. |
 | `mtls` | Mutual TLS: certificate generation, server and client configs that reload their files. |
 | `jobs` | The background job group. |
+| `units` | The units a person chooses for weight and height: convert, write and parse. Pure functions; values are stored and calculated in kg and cm. |
 | `timezones`, `tlsutil` | The common zone list; PEM certificate parsing. |
 | `must` | `must.Do` / `must.Value` / `must.Value2`: turn an error that cannot happen (a key from the system's random source, a certificate from a template written in the code) into a panic. Never for input from a person, a file, the network or a database. |
 

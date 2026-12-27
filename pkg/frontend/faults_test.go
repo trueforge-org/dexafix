@@ -16,16 +16,18 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 )
 
 // A faultStack is a real backend with a frontend in front of it, and between the two a proxy that
 // can make chosen calls fail: answer 500, answer garbage, cut the connection or answer a crafted
 // status. It is how the tests see what a visitor sees when the backend misbehaves.
 type faultStack struct {
-	t   *testing.T
-	f   *Frontend
-	web *httptest.Server
-	c   *http.Client // signed in as the first user, an administrator; does not follow redirects
+	t     *testing.T
+	f     *Frontend
+	web   *httptest.Server
+	c     *http.Client    // signed in as the first user, an administrator; does not follow redirects
+	store *sqlstore.Store // set by the stacks whose tests arrange data the pages cannot
 
 	mu     sync.Mutex
 	faults map[string]faultFn // "METHOD /path" of the internal API, without its prefix

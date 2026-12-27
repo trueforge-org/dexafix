@@ -45,28 +45,57 @@
     return FIELDS.filter(function (k) { return form.elements[k]; }).map(function (k) { return form.elements[k]; });
   }
 
-  // suggestions returns, per empty field, the value that follows from what was typed.
+  // Every input that can show a suggestion: the fields, and the two of a weight in stone.
+  function outputs(form) {
+    return inputs(form).concat(["weight_st", "weight_lb"].filter(function (k) { return form.elements[k]; })
+      .map(function (k) { return form.elements[k]; }));
+  }
+
+  // A weight in stone is typed in two fields; the rules work in pounds then, like the masses.
+  var STONE = 14;
+
+  // A decimal comma counts as a point, as it does on the server.
+  function number(input) {
+    return parseFloat(input.value.replace(",", "."));
+  }
+
+  function round(value) {
+    return String(Math.round(value * 100) / 100);
+  }
+
+  // suggestions returns, per empty input, the value that follows from what was typed.
   function suggestions(form) {
     var known = {};
     inputs(form).forEach(function (input) {
-      var value = parseFloat(input.value);
+      var value = number(input);
       if (!isNaN(value)) {
         known[input.name] = value;
       }
     });
+    var st = form.elements.weight_st, lb = form.elements.weight_lb;
+    var stones = st ? number(st) : NaN, pounds = lb ? number(lb) : NaN;
+    if (!isNaN(stones) || !isNaN(pounds)) {
+      known.weight_kg = (stones || 0) * STONE + (pounds || 0);
+    }
     calculate(known);
     var out = {};
     inputs(form).forEach(function (input) {
       if (input.value === "" && input.name in known) {
-        out[input.name] = String(Math.round(known[input.name] * 100) / 100);
+        out[input.name] = round(known[input.name]);
       }
     });
+    if (st && st.value === "" && lb.value === "" && "weight_kg" in known) {
+      // Round before splitting, so that 14 pounds cannot appear.
+      var total = Math.round(known.weight_kg * 10) / 10;
+      out.weight_st = String(Math.floor(total / STONE));
+      out.weight_lb = round(total - Math.floor(total / STONE) * STONE);
+    }
     return out;
   }
 
   function refresh(form) {
     var suggested = suggestions(form);
-    inputs(form).forEach(function (input) {
+    outputs(form).forEach(function (input) {
       input.placeholder = suggested[input.name] || "";
     });
   }
@@ -84,7 +113,7 @@
       return;
     }
     var suggested = suggestions(e.target);
-    inputs(e.target).forEach(function (input) {
+    outputs(e.target).forEach(function (input) {
       if (suggested[input.name]) {
         input.value = suggested[input.name];
       }

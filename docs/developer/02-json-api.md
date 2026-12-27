@@ -27,8 +27,8 @@ the API. Such an administrator uses an access token (403 otherwise).
 | GET    | `/users/{id}/scale-readings`    | List scale readings.                                                                                                                                    |
 | POST   | `/users/{id}/scale-readings`    | Add a batch: a JSON array of up to 5000 readings.                                                                                                       |
 | GET    | `/users/{id}/measurements`      | List measurements: every value an integration returned. Optional `kind`. See [Measurements](#api-measurements).                                             |
-| GET    | `/users/{id}/settings`          | Athlete-mode default and method ranking.                                                                                                                |
-| PUT    | `/users/{id}/settings`          | Replace them. Body: `{"athlete_default": true, "method_ranking": [...]}`.                                                                               |
+| GET    | `/users/{id}/settings`          | Athlete-mode default, method ranking and the two [estimate switches](../user/03-estimates.md#estimate-switches).                                        |
+| PUT    | `/users/{id}/settings`          | Replace them. Body: `{"athlete_default": true, "method_ranking": [...], "weight_smoothing": true, "dexa_calibration": true}`. A switch left out keeps its value. |
 | GET    | `/users/{id}/export/profile`    | Download settings and personal details (JSON file). See [Your data](../user/02-accounts-and-sign-in.md#data-export).                                                                        |
 | GET    | `/users/{id}/export/data`       | Download all scans, readings and measurements (JSON file).                                                                                                            |
 | GET    | `/users/{id}/audit`             | Events about your account, newest first.                                                                                                                |
@@ -72,11 +72,13 @@ with a 400; before that the name is still accepted, as it always was.
 Readings also take `method` (`scale` by default, or `hydrostatic`, `bodpod`,
 `caliper`, `tape`, `visual-ai`, `manual-entry`) and `athlete_mode`. When `athlete_mode` is left
 out, the user's default applies. A re-import never changes the method or athlete
-mode of a stored reading. In `method_ranking`, methods you leave out follow in
+mode column of a stored reading. For a `withings` or `yow` reading with a known
+`meta.fm`, the `athlete_mode` returned follows it (4 is athlete mode, 3 and 5 are
+not), unless a person gave the mode: then `athlete_set` is true. In `method_ranking`, methods you leave out follow in
 the default order.
 
 ```bash
-export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings
+export DEXAFIX_TOKEN=dxf_...   # personal access token from Settings, Security
 export DEXAFIX_USER=...        # your user id: the number in the address of your pages, /u/<id>/
 
 curl -s -X POST localhost:8080/api/v1/users \
@@ -100,7 +102,9 @@ curl -s -H "Authorization: Bearer $DEXAFIX_TOKEN" \
 
 ## Estimates and their uncertainty {#api-estimates-smoother}
 
-The fat-free mass is estimated by the [Kalman smoother](11-kalman-smoother.md), so `GET /users/{id}/estimates` has
+The fat-free mass is estimated by the [Kalman smoother](11-kalman-smoother.md) (unless the user switched
+`dexa_calibration` off: then there is no `smoother`, `calibrations` is empty and only the bone mass has an `sd`), so
+`GET /users/{id}/estimates` has
 three things besides the values (they are missing only for a user with no reading that has a weight and a fat-free mass, and no scan).
 
 - **`sd`** on a day's `bone_mass_kg` is always sent, scan or not (see [the bone mass](03-estimation-details.md)). `sd` on a day's `fat_free_mass_kg`, `fat_mass_kg`, `fat_ratio_pct` and `lean_mass_kg`: the standard
@@ -111,7 +115,7 @@ three things besides the values (they are missing only for a user with no readin
   weight, bone mass and the other values of the scan are the scan's own and have no `scan`.
 - **`smoother`** beside `days` and `calibrations`: `iterations` (fitting rounds), `scans` (scans that were
   observations), `share_drift`, `bias_drift` and `dexa_noise` (standard deviations, as a fat-free share: 0.01 is one
-  point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `readings`, `noise`, and `bias` and
+  point of body fat %), and per scale `groups[]` with `method`, `athlete_mode`, `fat_plus5` (only on the group of fat method 5), `readings`, `noise`, and `bias` and
   `bias_sd` on the last day. A scale that reads body fat 2.7 points too low has a `bias` of +0.027. With the administrator's [Forbes prior](11-kalman-smoother.md#kalman-forbes) on, `forbes_strength` (0 to 1) is how much weight the rule got for this user, fitted on their own data; it is absent otherwise. The `calibrations`
   are returned for information only: nothing is multiplied by them.
 
@@ -124,7 +128,7 @@ three things besides the values (they are missing only for a user with no readin
 Send one of these with each request:
 
 - `Authorization: Bearer <personal access token>`. Tokens start with `dxf_`.
-  Create them in Settings. A token is shown once and stored only as a hash.
+  Create them under Settings, Security. A token is shown once and stored only as a hash.
   It works for the API only.
 - `Authorization: Bearer <ID token>` from an OpenID Connect or Sign in with
   Apple provider, for an account linked to that provider. The token must be a
@@ -186,6 +190,10 @@ and `other`; another value is a 400.
   `model`, `model_id`), `timezone` the one the source recorded and `attrib` its attribution code.
   The fields are described in [Withings API notes](09-withings-api-notes.md). A scale reading
   carries `device` and the `meta` of its weight too.
+- `meta.<key>.fm` is the fat method, the body-fat calculation selected for the person, and `fat_method`
+  names it (`none`, `standard`, `athlete`, `standard_plus_5`; absent for an unknown number). The server
+  works `fat_method` out from `fm` and ignores one that is sent. See
+  [the API notes](09-withings-api-notes.md#fm) for how sure this is.
 - `raw` is the group as the source sent it, with every field and every measure, including the
   undocumented ones, and is left out when it is larger than 16 KiB. `meta`, `device`, `timezone`
   and `attrib` are read from the whole group, so they are there when `raw` is not.

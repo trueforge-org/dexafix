@@ -35,7 +35,11 @@ func (s *Backend) frontendConfig(r *http.Request) (apiclient.FrontendConfig, err
 	for _, p := range l.trusted {
 		cfg.TrustedProxies = append(cfg.TrustedProxies, p.String())
 	}
-	if l.tlsCert != nil { // only a certificate that loaded is shipped
+	switch {
+	case l.tlsCert == nil: // only a certificate that loaded is shipped
+	case l.tlsIssued.cert != nil:
+		cfg.CertPEM, cfg.KeyPEM = l.tlsIssued.certPEM, l.tlsIssued.keyPEM
+	default:
 		if cfg.CertPEM, err = s.settingValue(ctx, settingTLSCert); err != nil {
 			return cfg, err
 		}

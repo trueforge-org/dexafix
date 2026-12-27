@@ -30,7 +30,7 @@ func TestTheOtherMeasurementsPageNeedsTheWithingsDetails(t *testing.T) {
 		if code, _ := body(t, c, ts.URL+"/u/1/other"); code != 404 {
 			t.Fatalf("%s: the page answers %d, want 404", when, code)
 		}
-		if _, b := body(t, c, ts.URL+"/u/1/general"); strings.Contains(b, `href="/u/1/other"`) {
+		if _, b := body(t, c, ts.URL+"/u/1/wellbeing"); strings.Contains(b, `href="/u/1/other"`) {
 			t.Fatalf("%s: the tab is shown", when)
 		}
 	}
@@ -55,7 +55,7 @@ func TestTheOtherMeasurementsPageNeedsTheWithingsDetails(t *testing.T) {
 	if strings.Contains(b, "36.6") {
 		t.Error("the page shows a temperature")
 	}
-	if _, b := body(t, c, ts.URL+"/u/1/general"); !strings.Contains(b, `href="/u/1/other"`) {
+	if _, b := body(t, c, ts.URL+"/u/1/wellbeing"); !strings.Contains(b, `href="/u/1/other"`) {
 		t.Error("the tab is not shown")
 	}
 	if code, _ := body(t, c, ts.URL+"/u/1/other?before=garbage"); code != 400 {
@@ -104,8 +104,8 @@ func TestTheOtherMeasurementsAreOnlyListedForTheWithingsDetails(t *testing.T) {
 }
 
 // Other is for what no other page shows: a measurement whose values are all in a section of the
-// Heart or General page is left out, one with a value of its own stays.
-func TestTheOtherPageLeavesOutWhatTheHeartAndGeneralPagesShow(t *testing.T) {
+// Heart, Sleep or Wellbeing page is left out, one with a value of its own stays.
+func TestTheOtherPageLeavesOutWhatTheHeartSleepAndWellbeingPagesShow(t *testing.T) {
 	ts, c, st := newServerAndStore(t, builtin.Options{})
 	signup(t, ts, c, "alice")
 	at := time.Date(2026, 3, 1, 7, 0, 0, 0, time.UTC)
@@ -139,7 +139,7 @@ func TestTheOtherPageLeavesOutWhatTheHeartAndGeneralPagesShow(t *testing.T) {
 			t.Errorf("the heart page lacks %q", want)
 		}
 	}
-	if _, general := body(t, c, ts.URL+"/u/1/general"); !strings.Contains(general, "88") {
-		t.Error("the general page lacks the nerve health score")
+	if _, wellbeing := body(t, c, ts.URL+"/u/1/wellbeing"); !strings.Contains(wellbeing, "88") {
+		t.Error("the wellbeing page lacks the nerve health score")
 	}
 }

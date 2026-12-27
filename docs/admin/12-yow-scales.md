@@ -1,0 +1,752 @@
+# Scales that run YOW firmware {#yow-scales}
+
+[YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.
+
+This page covers running the server side, [setting up a scale](#yow-setup), [households](#yow-households), and the **Scales**, **Households** and **Firmware** pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
+
+## What comes from YOW {#yow-from-yow}
+
+The patched firmware and the Python bridge are YOW's; you run a bridge on your own computer, either
+YOW's or the [DexaFix bridge](#yow-bridge-program), which is translated from it. The
+server is DexaFix's own code, parts of it translated from YOW's. DexaFix keeps copies of some YOW
+files, among them its firmware recipes, which it can apply to stock images itself
+([patching](#yow-firmware-patch)). The developer page
+[What DexaFix uses of YourOwnWeigh](../developer/25-yow-reuse.md) has the full list and the licence.
+
+## Supported models {#yow-models}
+
+| Model | Connection | Firmware versions accepted at enrolment | Copy from Withings |
+| --- | --- | --- | --- |
+| Body Smart (WBS13) | HTTP or HTTPS | 100, 101, 102, 103 | not needed |
+| Body+ (WBS05) | HTTP or HTTPS | 1651, 100 | not needed |
+| Body+ (WBS05S) | HTTP or HTTPS | 171, 100 | not needed |
+| Body Cardio (WBS04) | HTTP or HTTPS | 2231, 100, 101, 102 | required |
+| Body (WBS06) | HTTP or HTTPS | 1181, 123 to 127 | required |
+| WS-30 (WBS03) | plain HTTP only | 921, 100, 101, 102 | not needed |
+| WS-50 (WBS02) | plain HTTP only | 1721, 1023 | on request |
+
+"Required" means that the scale's logins are refused until its settings are copied. See [Copying settings from Withings](#yow-capture). A WS-50 syncs without the copy, but is not sent the list of people until it is made.
+
+A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.
+
+## Listeners {#yow-listeners}
+
+The scales talk to `dexafix serve yow`, a small process without a database that passes their requests to the api (or, in the single process `dexafix serve`, the same listeners are part of it). It has two listeners, both off until you give an address:
+
+- `--yow-listen`: plain HTTP, such as `:8090`. The WS-30 and WS-50 can only use this one, and their login hash and readings then travel in clear text: keep it on your own network.
+- `--yow-tls-listen`: HTTPS, such as `:8443`: TLS 1.2 only, ECDSA P-256, no session tickets.
+
+A scale expects ports 80 and 443, so publish the listeners there (a second IP address, a Docker port map, or a [reverse proxy](#yow-proxy) for a dedicated host name). Nothing else is served on these listeners. The flags and the `--yow-secret-file` of `serve api` are in [Configuration](02-configuration.md), the process in [Split deployment](06-split-deployment.md#the-yow-gateway).
+
+## The TLS certificate {#yow-certificate}
+
+A scale aborts a handshake whose records are bigger than 4096 bytes, and only handles an ECDSA P-256 key. It does not verify the certificate, so a self-signed one is fine.
+
+With the Compose deployment there is nothing to do: `init` issues such a certificate, and **Use the default self-signed certificate** on the **YOW scales** card is on until you save another. A bridge does verify it, so for [setting up a scale](#yow-setup) name the gateway in `DEXAFIX_YOW_TLS_NAMES` and trust the CA on the bridge's computer, as [The default certificate](05-reverse-proxy.md#default-certificate) says.
+
+To use your own instead, or in a deployment without `init`, make one:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out yow.key
+openssl req -new -x509 -key yow.key -out yow.crt -days 825 \
+  -subj "/CN=yow.example.com" -addext "subjectAltName=DNS:yow.example.com"
+```
+
+Turn the toggle off, if it is there, and paste the contents of both files in the **YOW scales** card of the [Admin page](09-the-admin-page.md#admin-yow). The page makes a handshake with the certificate the way a scale does and refuses one that does not fit (an RSA key, or a chain that is too big). The key is stored sealed and never shown again.
+
+To check any endpoint from outside, as a scale sees it, use `dexafix tls-check`. Against a test server with the certificate above it printed:
+
+```text
+address:         127.0.0.1:18443
+tls version:     TLS 1.2
+cipher suite:    TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+key:             ECDSA P-256
+chain length:    1
+certificates:    425 bytes
+largest record:  435 bytes (limit 4096)
+result:          ok
+```
+
+It exits non-zero when the key is not P-256, the chain is longer than `--max-chain` (default 2) or a record is bigger than `--max-record` (default 4096).
+
+## Behind a reverse proxy {#yow-proxy}
+
+A reverse proxy can stand in front of the YOW gateway in two ways:
+
+| Way | Who has the certificate | What it needs |
+| --- | --- | --- |
+| TCP passthrough on 443 (recommended for HTTPS scales) | DexaFix: the [YOW certificate](#yow-certificate) | the PROXY protocol for the client address |
+| TLS ends at the proxy | the proxy: the scale sees the proxy's certificate | an ECDSA P-256 key, a short chain, and a trusted proxy setting |
+
+Each recipe needs the same things:
+
+- A host name of its own, such as `yow.example.com`, with the proxy forwarding to port 8090 (plain) or 8443 (HTTPS) of the gateway.
+- No redirect from HTTP to HTTPS on that name: the WS-30 and WS-50 only speak plain HTTP.
+- **Trusted proxies** (Admin page, **Network and retention**) set to the proxy's address or network. DexaFix then takes the scale's address from the proxy, and does not hold the proxy to the gateway's 8 connections per address. The setting is for the whole server, so list only a range that nothing but your proxies can send from.
+- A certificate that the **bridge's computer trusts**, if you [set up scales with the bridge](#yow-setup) through this name. A scale does not check the certificate, but the simulated bridge used here does.
+
+**What was run.** Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the `yow` profile. It was checked with `dexafix tls-check`, a simulated WBS13 (`tools/yowsim`) over HTTP and HTTPS, and a simulated bridge that paired and held its WebSocket. ACME ran against [Pebble](https://github.com/letsencrypt/pebble), a test server. **Not run:** real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; YOW's own bridge; publishing the proxy's ports on a host (the test reached the proxy over a Docker network, also port 4443 of [Nginx Proxy Manager's passthrough](#yow-proxy-npm-passthrough)).
+
+### The Compose network {#yow-proxy-network}
+
+Put this in a `docker-compose.override.yaml`. The proxy reaches the gateway on a network of its own, and the gateway no longer publishes ports:
+
+```yaml
+services:
+  yow:
+    ports: !reset []
+    networks: [yowproxy]   # added to yow-public and yowlink
+  proxy:                   # your proxy: add its image, files and ports 80 and 443
+    networks: [yowproxy, public]
+networks:
+  yowproxy:
+    internal: true
+    ipam:
+      config: [{subnet: 172.31.241.0/24}]
+```
+
+Set **Trusted proxies** to `172.31.241.0/24`. Pick another subnet if that one is taken. Traffic on this network is plain HTTP when the proxy ends TLS.
+
+### Caddy {#yow-proxy-caddy}
+
+```text
+{
+    auto_https disable_redirects
+    default_sni yow.example.com
+}
+
+yow.example.com {
+    tls /certs/yow.crt /certs/yow.key
+    reverse_proxy yow:8090
+}
+
+http://yow.example.com {
+    reverse_proxy yow:8090
+}
+```
+
+- `default_sni` is needed for a client that sends no server name. Without it the handshake failed with `tls: internal error`. Whether a scale sends one is not known.
+- `yow.crt` holds the certificate and its intermediate. A [self-signed one](#yow-certificate) goes in the same place.
+- WebSockets, `Host` and `X-Forwarded-For` need no options. Caddy replaces an `X-Forwarded-For` sent by the client.
+
+For a certificate from Let's Encrypt, remove the `tls` line and add to the global block:
+
+```text
+    key_type p256
+    preferred_chains {
+        root_common_name "ISRG Root X2"
+    }
+```
+
+`p256` is Caddy's default, stated to keep it so. The test added `acme_ca` and `acme_ca_root` to use Pebble.
+
+### Traefik {#yow-proxy-traefik}
+
+Traefik v3 with the file provider. Docker labels were not run. The static file, `traefik.yml`:
+
+```yaml
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+providers:
+  file:
+    filename: /cfg/dynamic.yml
+```
+
+`dynamic.yml`, with your own certificate:
+
+```yaml
+http:
+  routers:
+    yow-http:
+      rule: "Host(`yow.example.com`)"
+      entryPoints: [web]
+      service: yow
+    yow-https:
+      rule: "Host(`yow.example.com`)"
+      entryPoints: [websecure]
+      service: yow
+      tls: {}
+  services:
+    yow:
+      loadBalancer:
+        servers:
+          - url: "http://yow:8090"
+tls:
+  certificates:
+    - certFile: /certs/yow.crt
+      keyFile: /certs/yow.key
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/yow.crt
+        keyFile: /certs/yow.key
+```
+
+`defaultCertificate` is needed for a client that sends no server name. Without it Traefik answered with its own RSA certificate, which a scale cannot use.
+
+For Let's Encrypt, add to `traefik.yml`:
+
+```yaml
+certificatesResolvers:
+  yow:
+    acme:
+      email: admin@example.com
+      storage: /data/acme.json
+      keyType: EC256
+      preferredChain: "ISRG Root X2"
+      httpChallenge:
+        entryPoint: web
+```
+
+In `dynamic.yml`, use `tls: {certResolver: yow}` on `yow-https`, and replace the whole `tls` block at the end with:
+
+```yaml
+tls:
+  stores:
+    default:
+      defaultGeneratedCert:
+        resolver: yow
+        domain:
+          main: yow.example.com
+```
+
+The test added `caServer` to use Pebble. Until the first certificate arrives, Traefik logs that it uses its own.
+
+### Nginx Proxy Manager {#yow-proxy-npm}
+
+The settings below were applied through the manager's API; the screens were not clicked through.
+
+**Read this first.** For HTTPS, let the manager [pass the connection through](#yow-proxy-npm-passthrough) instead: that works next to its other sites, on the same address, and keeps DexaFix's own certificate. In the set-up below the manager ends TLS. A Proxy Host then answers only a client that sends the server name: the manager refuses any other handshake (`tls: unrecognized name`). Whether a scale sends it is not known.
+
+Add a **Proxy Host** for `yow.example.com`: scheme `http`, forward host `yow`, port `8090`, **Websockets Support** on. Then:
+
+- For HTTPS, choose a certificate, and leave **Force SSL** and **HSTS Enabled** off.
+- Add this line to the custom Nginx configuration of the host:
+
+  ```text
+  real_ip_header X-Real-IP-Not-Used;
+  ```
+
+  Without it, a client on a private network address could send `X-Real-IP` and DexaFix would record that as its address.
+
+**The certificate.** Give this host a **Custom Certificate**, which changes nothing for the manager's other hosts. Make an ECDSA P-256 one as under [The TLS certificate](#yow-certificate), and add its key as the **Certificate Key** and the certificate as the **Certificate**. A scale does not verify it, so a self-signed one is enough for scales. Other clients do verify certificates: whether YOW's own bridge, which connects to this name, accepts a self-signed one was not tried.
+
+To use the certificate of this deployment's own CA, [mount it](05-reverse-proxy.md#proxy-certificates).
+
+If you need a publicly trusted certificate, get an ECDSA P-256 one outside the manager and add it the same way, with its **Intermediate Certificate**. Renewing it is then your job. This was not run with real Let's Encrypt.
+
+**Do not use the manager's Let's Encrypt for this host.** Its **Key Type** `ECDSA 256` produced a **P-384** key, which a scale's handshake fails with. The curve is set in `/etc/letsencrypt.ini`, one file for the whole manager: changing it also changes the certificates of your other hosts.
+
+### TCP passthrough {#yow-proxy-passthrough}
+
+The proxy forwards the TCP connection on 443, so DexaFix uses its own [YOW certificate](#yow-certificate), and its replies reach the scale byte for byte. Use this when that certificate comes from [this deployment's own CA](05-reverse-proxy.md#default-certificate): a bridge that trusts the CA must see that certificate, not one of the proxy's own. (A proxy that ends TLS can also [mount it](05-reverse-proxy.md#proxy-certificates).) A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.
+
+Without the PROXY protocol every scale appears with the proxy's address, and they share the per-address limits. So turn on **Accept the PROXY protocol from the trusted proxies** and make the proxy send it.
+
+**Traefik.** `dynamic.yml`, with the same `traefik.yml` and no certificates:
+
+```yaml
+http:
+  routers:
+    yow-http:
+      rule: "Host(`yow.example.com`)"
+      entryPoints: [web]
+      service: yow
+  services:
+    yow:
+      loadBalancer:
+        servers:
+          - url: "http://yow:8090"
+tcp:
+  routers:
+    yow-tls:
+      rule: "HostSNI(`*`)"
+      entryPoints: [websecure]
+      service: yow-tls
+      tls:
+        passthrough: true
+  services:
+    yow-tls:
+      loadBalancer:
+        serversTransport: proxyprotocol
+        servers:
+          - address: "yow:8443"
+  serversTransports:
+    proxyprotocol:
+      proxyProtocol:
+        version: 2
+```
+
+``HostSNI(`*`)`` takes every connection on 443, also without a server name. So that port cannot serve other HTTPS sites: give the scales an IP address of their own if you have some.
+
+**Nginx Proxy Manager** has two ways, below.
+
+**nginx** passes TCP with its `stream` module; see [PROXY protocol](05-reverse-proxy.md#proxy-protocol). That recipe and Caddy's layer 4 plugin were not run with scales.
+
+### Nginx Proxy Manager: passthrough {#yow-proxy-npm-passthrough}
+
+The manager can keep ending TLS for your other sites, DexaFix's own pages among them, and pass the YOW name through untouched, all on one IP address. A Stream made on its screens cannot do that, because it has no host name. Nginx can: it reads the server name at the start of the TLS connection, without decrypting anything.
+
+```text
+443 -> manager, port 4443 -> yow.example.com, or no name: the gateway, port 8443
+                          -> any other name: the manager's own sites
+80  -> manager, port 80   -> Proxy Host yow.example.com: the gateway, port 8090
+```
+
+The gateway and the manager share a network, as in [The Compose network](#yow-proxy-network). Do the steps in this order: HTTPS for all sites of the manager is down between steps 3 and 4.
+
+1. **DexaFix.** On the Admin page, under **Network and retention**:
+
+   - set **Trusted proxies** to every address the manager connects from. If it reaches the pages over another network than the gateway, list both networks;
+   - turn on **Accept the PROXY protocol from the trusted proxies**. Without it the gateway drops the connections of step 3.
+
+   For the certificate, put `DEXAFIX_YOW_TLS_NAMES=yow.example.com` in `.env`, run `docker compose --profile yow up -d`, and turn on **Use the default self-signed certificate** on the **YOW scales** card. Set **Public origin** there to `https://yow.example.com`.
+
+2. **Port 80.** Add a **Proxy Host** for `yow.example.com`: scheme `http`, forward host `yow`, port `8090`, **Websockets Support** on, **no certificate**, **Force SSL** off, and nothing in its custom Nginx configuration.
+
+3. **Port 443.** Make three files in the folder `nginx/custom` of the manager's data volume (`/data/nginx/custom` in the container; make the folder if it is not there).
+
+   `stream.conf` chooses by name:
+
+   ```nginx
+   map $ssl_preread_server_name $dexafix_tls {
+       yow.example.com  yow:8443;
+       ""               yow:8443;        # a client that sends no name
+       default          127.0.0.1:443;   # the manager's own sites
+   }
+   server {
+       listen 4443;
+       listen [::]:4443;
+       resolver 127.0.0.11 valid=10s;    # Docker's DNS
+       ssl_preread on;
+       proxy_protocol on;
+       proxy_pass $dexafix_tls;
+   }
+   ```
+
+   `http.conf` makes the manager's own port 443 accept the PROXY protocol. Written once, this holds for all its sites:
+
+   ```nginx
+   server {
+       listen 443 ssl proxy_protocol;
+       server_name proxy-protocol.invalid;
+       ssl_reject_handshake on;
+   }
+   ```
+
+   `server_proxy.conf` makes every Proxy Host take the visitor's address from it:
+
+   ```nginx
+   set_real_ip_from 127.0.0.1;
+   real_ip_header proxy_protocol;
+   ```
+
+4. **The port.** In the manager's Compose file, change `"443:443"` to `"443:4443"`, and leave port 80 as it is. Run `docker compose up -d` there, which makes the container again. Then check the files with `nginx -t` in the container.
+
+What to know about it:
+
+- **Do not leave out the last two files.** All visitors of the manager's sites would then have the address `127.0.0.1`, and DexaFix would count everybody's failed sign-ins together.
+- **A Proxy Host with a `real_ip_header` line of its own**, such as the one [above](#yow-proxy-npm), must lose that line. Otherwise Nginx refuses the whole configuration (`"real_ip_header" directive is duplicate`).
+- **Behind a CDN**, or another proxy in front of the manager, `server_proxy.conf` replaces the manager's own way to find the visitor's address (`X-Real-IP`). That was not tried.
+- **Port 80 is not passed on byte for byte.** Plain HTTP names the host only inside the request, so the manager has to read the request, and rewrites its headers. Only an IP address of its own avoids that.
+- **If the gateway is down**, the manager still starts and serves its other sites.
+- **If the gateway runs on another machine**, use that machine's address and published ports instead of `yow:8443` and `yow:8090`. This was not run.
+
+**With an IP address of its own** for the scales, a Stream made on the screens is enough. The manager's own sites listen on 443, so a Stream with incoming port 443 does not start; the error is only in `/data/logs/fallback_error.log`. Add a **Stream** with **Incoming Port** `8443`, **Forward Host** `yow`, port `8443`, TCP, and map port 443 of that address to the container's 8443 (`"192.0.2.10:443:8443"`). Keep the Proxy Host, without a certificate, for port 80. If the manager publishes `443:443` on every address, you must first limit that to its other address, which needs the container to be recreated.
+
+For the PROXY protocol, put this line in `/data/nginx/custom/server_stream_tcp.conf` and reload Nginx (`nginx -s reload`). It applies to **every** TCP stream made on the screens, so **do not add it if the manager has other streams**:
+
+```nginx
+proxy_protocol on;
+```
+
+To leave the manager as it is, publish the gateway's port 8443 as port 443 of the separate address yourself (`"192.0.2.10:443:8443"` on the `yow` service), without a Stream. The manager must still not listen on that address. This variant was not run.
+
+### Check the result {#yow-proxy-check}
+
+```bash
+dexafix tls-check yow.example.com        # with the server name
+dexafix tls-check 192.0.2.10             # the proxy's address: no server name is sent
+curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirect
+```
+
+With [passthrough](#yow-proxy-passthrough) and the default certificate, this shows that the certificate of your own CA arrives (`Verify return code: 0 (ok)`; `ca_cert` is in `./secrets` next to DexaFix's Compose file):
+
+```bash
+openssl s_client -connect yow.example.com:443 -servername yow.example.com \
+  -CAfile ca_cert -verify_hostname yow.example.com </dev/null
+```
+
+Then look at the audit log on the Admin page: a sign-in and a weigh-in must have the address of the browser and the scale, not the proxy's.
+
+Both `tls-check` runs should end with `result:          ok`. Through a proxy with a certificate and intermediate, `chain length` is 2.
+
+## Settings {#yow-settings}
+
+All of these are on the **YOW scales** card of the Admin page and apply within 30 seconds, without a restart.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| On | off | Accept scale traffic. While off, the scale route answers 404, the bridge and the Scale setup page are disconnected, and no bridge command is accepted. |
+| Host name | empty | When set, the `Host` header of a scale request must match it. |
+| Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
+| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup): the scale is pointed at it, and YOW's bridge connects to it. Its host name must be the **Host name** above, unless that is empty. |
+| Use the default self-signed certificate | on until a certificate is saved | The HTTPS listener presents the certificate `init` issued. Shown only when there is one. |
+| Your own certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener while the default one is off. |
+
+## Setting up a scale with the bridge {#yow-setup}
+
+Owners of a household set up their own scales from the household's page, with [fewer choices](../user/07-yow-scales.md#yow-owner-setup). The **Scale setup** page (**Admin**, then **Setup wizard**) takes a scale from its original firmware to a scale that syncs to this server. It drives a **bridge**, a small program that runs on a computer with Bluetooth near the scale. You choose which one in step 1:
+
+- **YOW bridge**, YOW's Python program. It builds the patched firmware itself.
+- **DexaFix bridge**, DexaFix's [own program](#yow-bridge-program) with a window. The server makes the firmware.
+
+**Not tried against a real scale or Bluetooth hardware yet, with either bridge.** The page was run in a headless browser against a simulated bridge. An automated test walks the wizard's commands with both bridges on simulated scales, without the page itself.
+
+Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+
+Before you start:
+
+- A scale belongs to one [household](#yow-households). In the wizard you choose the household when you pair the bridge. A scale added with **No household** starts unbound: [put it in a household](#yow-bind) afterwards.
+- Turn **On** and set the **Public origin** on the [YOW scales card](#yow-settings). Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the YOW listener answers YOW's bridge with 404.
+- Get a bridge, and check that it can reach [its address](#yow-bridge-addresses): install YOW's as [YOW describes](https://github.com/tomanthony/YourOwnWeigh/tree/main/bridge), or download the [DexaFix bridge](#yow-bridge-program).
+
+Every step needs the one before it. A button stays off while the bridge or the scale cannot do what it asks. The bar at the bottom shows what is happening, the errors, **Cancel** and, when the bridge says a failure can be retried, **Try again**.
+
+1. **Pair the bridge.** Choose the household the scales are for (or none), choose the **Bridge program**, enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
+2. **Find and connect.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), **Scan**, then **Connect** on the scale in the list.
+3. **Check the scale.** The page probes it and shows the model, address and firmware. **Read configuration** shows the server and Wi-Fi network the scale has, where its firmware can tell.
+4. **Firmware.** **Generate firmware** lets YOW's bridge build it; for the DexaFix bridge the [server makes it](#yow-bridge-program-firmware). Or choose your own image file, enter your password and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation, enter your password and choose **Install firmware**.
+   - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware.
+   - `FLASH UNKNOWN` is asked for any other image. Its application has not been verified and could leave the scale unable to start.
+   - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
+   - Afterwards, **Probe** again (or scan and connect) to see the running version.
+5. **Server.** The name and connection come from the public origin. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself. This needs your password.
+6. **Wi-Fi.** A 2.4 GHz WPA2 network. The password goes through the server to the bridge and is not kept.
+7. **Clock.** Give the time zone; the server computes the clock values.
+8. **Add the scale.** Label, time zone and your password. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its [settings copied from Withings](#yow-capture).
+9. **Finish.** **Complete setup**, then **Disconnect**. [Put the scale in a household](#yow-bind), then put people on it on the [Scales page](#yow-slots).
+
+### The two addresses {#yow-bridge-addresses}
+
+A set-up uses two addresses of your server. They are different, and both must work:
+
+| Who connects | To | Set where |
+| --- | --- | --- |
+| The scale, and YOW's bridge | the YOW listeners (ports 80 and 443) | **Public origin** on the [YOW scales card](#yow-settings) |
+| The DexaFix bridge, and your browser | DexaFix itself, under `/api/` | **Base URL** under [Network and retention](09-the-admin-page.md#admin-network) |
+
+For the DexaFix bridge the **Base URL** must be `https` (`http` only for `localhost` or a loopback address, when the bridge runs on the server's own computer). Without it the page refuses to make the invitation. The computer of the bridge must trust the certificate. YOW must still be **On** with a **Public origin**, because that is where the scale is pointed.
+
+### The DexaFix bridge {#yow-bridge-program}
+
+`dexafix-bridge` is a program with one window. It talks to the scale over Bluetooth and to DexaFix over one WebSocket. You paste the invitation into it; the steps of the set-up stay in the browser.
+
+**Not tried on real hardware or Bluetooth.** It was tested against simulated scales only. The Windows and macOS windows have never been looked at, and the macOS archive has never been built by the release. The Windows and macOS Bluetooth code has never run against a device.
+
+It reaches **Bluetooth LE** scales, and **Bluetooth Classic** scales (a WS-30, a WS-50, or a Body/WBS06 on stock firmware 551) on Linux, Windows and macOS. The Classic radio support is **written but not tried on real hardware**, so if ours cannot reach one of those models, use YOW's bridge for it.
+
+#### Download {#yow-bridge-program-download}
+
+The archives are attached to each [release](https://github.com/trueforge-org/dexafix/releases) that includes the bridge, and listed in its signed `checksums.txt`. A release may lack the macOS file, when it could not be built; then take it from another release that has it.
+
+| System | File | Needs |
+| --- | --- | --- |
+| Linux, x86-64 or arm64 | `dexafix-bridge_<version>_linux_amd64.tar.gz` or `..._arm64.tar.gz` | BlueZ, a Wayland or X11 desktop with OpenGL (EGL) or Vulkan libraries; built on Ubuntu 24.04, so an older C library may not run it |
+| Windows, x86-64 or arm64 | `dexafix-bridge_<version>_windows_amd64.zip` or `..._arm64.zip` | Bluetooth LE |
+| macOS 13 or later, Intel or Apple silicon | `dexafix-bridge_<version>_darwin_universal.zip` | Bluetooth LE |
+
+#### First launch {#yow-bridge-program-first-launch}
+
+The program is **not signed** by a certificate, so Windows and macOS warn about it. Check the download against `checksums.txt` first. These steps follow how the systems treat unsigned programs; **they were not tried** with these files.
+
+- **Linux.** Extract into a folder of its own, for example `mkdir dexafix-bridge && tar -xzf dexafix-bridge_<version>_linux_amd64.tar.gz -C dexafix-bridge`, then run `./dexafix-bridge/dexafix-bridge`. The `.desktop` file in the archive expects the program on your `PATH`. If BlueZ asks for a passkey, pair the scale in the system's Bluetooth settings first.
+- **Windows.** Extract the zip and start `dexafix-bridge.exe`. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **macOS.** Unzip and move **DexaFix Bridge** to Applications. The app is only ad-hoc signed, so the first start is blocked. Open **System Settings**, **Privacy & Security**, and choose **Open Anyway** (on macOS 13 and 14 you can instead Control-click the app and choose **Open**). Then allow it to use Bluetooth.
+
+#### Use {#yow-bridge-program-use}
+
+1. In the wizard, choose **DexaFix bridge**, make the invitation and copy it.
+2. In the program, choose **Paste** (or paste into the field), then **Connect**. It shows the server, the connection, the scale, what it is doing and a log without secrets.
+3. Do the other steps in the browser.
+
+The program keeps the pairing and reconnects with it at the next start. **Forget pairing** removes it from the computer only: the server accepts it until it ends, so also choose **End the pairing** on the scale's set-up page (or an administrator chooses **Revoke**). **Reconnect** appears when the server refused the pairing. The window does not close during a firmware update. The program then also asks the system not to sleep or shut down, and says so in its log when the system refuses. That does not stop closing the lid, the power button or a forced shutdown, so avoid those. This was not tried on a real system.
+
+The pairing is kept in `dexafix-bridge` in your user settings folder: `~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows. `--state-dir <folder>` chooses another, for a second copy paired with another household. `--version` prints the version.
+
+#### Firmware with the DexaFix bridge {#yow-bridge-program-firmware}
+
+The bridge never builds an image. When you choose **Generate firmware**, the server sends it the patched image from the [firmware store](#yow-firmware-store). It needs:
+
+- the store on (the default);
+- the workers `yow-firmware` and `yow-patch`, unless the image is already stored. `dexafix serve` starts them; in the Compose file they are in the `yow` profile ([Workers](07-workers.md));
+- `yow-firmware` able to reach Withings for a stock image that is not stored yet.
+
+A missing image is downloaded and patched while the page waits, up to 5 minutes, and then sent. The bridge checks the image before it installs it. If the page says the server has no firmware yet, look under **Jobs** on the Firmware page and try again.
+
+#### Through a reverse proxy {#yow-bridge-program-proxy}
+
+The DexaFix bridge uses `POST /api/v1/bridge/exchange` and the WebSocket `GET /api/v1/bridge/socket` under the **Base URL**. A proxy in front must:
+
+- send `/api/` to DexaFix (to the api process in a [split deployment](06-split-deployment.md), or to web started with `--api-upstream`);
+- pass the WebSocket upgrade on `/api/v1/bridge/socket` (nginx needs `proxy_http_version 1.1` and the `Upgrade` and `Connection` headers) and keep the `Authorization` header;
+- not answer with a redirect or ask for a sign-in of its own on those two paths.
+
+Set **Trusted proxies**, so that wrong invitations are counted against the bridge's address and not the proxy's. After 10 in 10 minutes further wrong ones are refused; a right invitation or pairing still works from that address. The bridge was **not tried through a reverse proxy**.
+
+### Bridges of household owners {#yow-owner-bridges}
+
+The server lets every owner of a household pair a bridge of their own for that household, and several can be paired at the same time. A person who owns several households keeps one for each, all connected at once. Each person sees only their own bridges.
+
+One running copy of a bridge pairs once. For a second household, start a second copy with its own `--state-dir`. That has not been tried with either bridge.
+
+On one api process a person has at most 4 bridge connections (2 for one pairing, so that it can reconnect) and 8 open wizard pages (4 for one household), and 10 invitations a day over all households. An owner who is not an administrator:
+
+- enrols scales into the household of their pairing only, at most 5 new scales and 20 attempts a day. A scale of another household, or one without a household, is refused, and the owners of the other household get a notice (at most one a day);
+- may only install a patched release that DexaFix knows, and only set the public origin as the scale's server. They cannot flash an unknown image, upload an image or reveal the secret;
+- gives the password again for risky steps, and a two-step code if their account has one.
+
+These limits protect an honest owner from a mistake. Someone with their own computer can do anything to their own scale. The pairing ends when the owner stops being an owner, or YOW is turned off.
+
+**Admin**, then **Scales**, lists the live pairings under **Paired bridges**: the user, the household, whether the bridge is connected, and when it was paired and ends. **Revoke** ends one at once. You do not see what another person's bridge says.
+
+### When something fails {#yow-setup-errors}
+
+| Message | Meaning and what to do |
+| --- | --- |
+| "Turn YOW scales on first.", "Turn YOW scales on and set the YOW public origin first." | Set both on the Admin page. |
+| "The DexaFix bridge connects to DexaFix itself: set the public address (an https one) on the Admin page first." | Set the **Base URL** to an `https` address ([the two addresses](#yow-bridge-addresses)). |
+| "FIRMWARE_STORE_OFF: …" | DexaFix bridge only. Turn the [firmware store](#yow-firmware-store) on. |
+| "FIRMWARE_NOT_READY: …" | DexaFix bridge only. The stock or patched image is not there. Look under **Jobs** and check that the workers run, then try again. |
+| "FIRMWARE_UNAVAILABLE: …" | DexaFix bridge only. The server has no firmware recipe for this model. |
+| "This bridge reaches Bluetooth LE scales only. …" | DexaFix bridge only. Use YOW's bridge for a WS-30 or WS-50. |
+| "Enter your current password to make this change.", "Too many wrong passwords. Try again later." | The password of the step was missing or wrong. Accounts without a password leave it empty and must have signed in recently ("Sign in again to make this change."). |
+| "Local Python bridge is disconnected" (said for either bridge), "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
+| "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |
+| "Too many commands; slow down", "Too many pending commands" | Wait a moment and repeat the step. |
+| "No final answer. Check the bridge's terminal." | The page stopped waiting. The bridge may still be working. After a firmware update, probe the scale before anything else: **Install firmware** stays off until then. |
+| "The connection to the server was lost." | The page reconnects by itself. A running firmware update continues. |
+| "STALE_CONNECTION: …" | The scale disconnected. Scan and connect again. |
+| "DEVICE_BUSY: …" | The bridge is doing something else. Wait, or **Cancel** it. |
+| "This scale is already registered on this server. Ask its owner or an administrator to remove it first." | The scale is in another household, or unbound and the person is not an administrator. |
+| "The server could not add the scale." | The bridge's record was refused (for example a firmware version outside [the table](#yow-models)); the server log says why. |
+| "Unknown time zone." | Give an IANA name such as `Europe/Amsterdam`. |
+| "Invalid bridge command" | A value was refused before it reached the bridge; check the fields of the step. |
+| The bridge reports status 404 when pairing | The YOW listener has not picked up the settings yet (up to 30 seconds), or the public origin points elsewhere. |
+| Anything else | The bridge's own message. See its terminal. A firmware update cannot be cancelled once the transfer started. |
+
+## The firmware store {#yow-firmware-store}
+
+The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **on** until you turn it off; an installation that saved it off keeps it off. **Admin**, then **Firmware**, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.
+
+**Upgrading.** Earlier versions had the store off by default. If you use YOW scales and never saved the firmware settings, it is on after the upgrade. Set-ups then also queue downloads of stock images from Withings, those with YOW's bridge included, and keep the images in the database. Turn it off on the Firmware page if you do not want that; the [DexaFix bridge](#yow-bridge-program-firmware) then cannot install firmware.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Keep firmware on this server and send it to bridges | on | Store images and send them. Turning it off stops both; kept images stay. |
+| Days to keep an image | 90 | Counted from when the image was last stored. `0` keeps images without end. |
+
+With the store on, when **Generate firmware** is chosen with YOW's bridge for a model whose images DexaFix has reviewed (pinned) (for the DexaFix bridge see [its firmware](#yow-bridge-program-firmware)):
+
+- If the patched image is stored, the server sends it to the bridge. If sending fails, or takes more than 60 seconds, the bridge is asked to generate it as usual.
+- If it is not stored, the bridge generates it and the server reads a copy back. The copy is kept only when its size and SHA-256 hash match the reviewed ones.
+- If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.
+- If the patched image is missing and the stock image is stored, the server also queues [building it](#yow-firmware-patch), with the same limit. This set-up still uses the bridge; a later one gets the server's copy.
+
+The store holds at most 64 images and 120 MiB, and an image is at most 40 MiB. A full store refuses new images; it never deletes one to make room.
+
+### Images {#yow-firmware-images}
+
+Each image shows its model, version, kind (stock or patched), where it came from (for example **patched by this server** or **DexaFix recipe**), size, when and by whom it was stored, its last check, and what its bytes were checked against:
+
+- **pinned**: the size and SHA-256 hash that DexaFix knows.
+- **sha1**: the SHA-1 hash that Withings sent over HTTPS.
+- **none**: shown as **Not verified**.
+
+**Download** saves the file to your computer. **Verify** [checks it](#yow-firmware-verify). **Delete** asks for your password (leave it empty if you sign in without one). There is no download for owners.
+
+### Fetching firmware {#yow-firmware-fetch}
+
+A fetch needs the store on, YOW scales **On**, and a running `yow-firmware` worker. It asks for your password. The worker downloads from `cdnfw.withings.net` only. There are these ways:
+
+| Way | What you give | Check |
+| --- | --- | --- |
+| [Known firmware](#yow-firmware-known) | a device and a version, or **Download all missing** | the known size and SHA-256, where one was published |
+| Ask Withings what it offers a scale | a registered scale, or MAC address, secret, model code, reported version and manufacturer id | the SHA-1 that Withings sends |
+| A firmware address | a model name and an `https://cdnfw.withings.net/` address | none |
+
+#### Known firmware {#yow-firmware-known}
+
+DexaFix has a list of stock images whose address at Withings is publicly known: the scales above, an older Body (WBS06) and WS-50 version, the Sleep Analyzer (WSM02) and the Aura sleep dock (WSD01). Fetch them while Withings still serves them.
+
+- Choose a device and a version and press **Download**, or press **Download all missing** to queue every image you do not have yet.
+- The list is stored with the server. Newer versions are not found by themselves.
+- The WS-50 version 1701 has no published hash. It is downloaded over HTTPS only and shown as **Not verified**.
+- The addresses of devices other than the scales come from third-party research (see [where the images come from](../developer/33-firmware-download-sources.md)); every image with a pinned hash was downloaded once and verified.
+- Only scale images with a recipe can be flashed. The others can be stored and downloaded.
+- The days setting applies to these images too. Set it to `0` to keep them.
+- The scale images are about 1 MB each. The Aura dock and Home camera images are 21–34 MB, so a few of them fill much of the store's 120 MiB; keep only the ones you need.
+
+#### Asking Withings for a scale
+
+The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type. There is no list of models or versions.
+
+- Withings may offer nothing, for example when the reported version is current. Whether a lower reported version always gives an offer is not known.
+- A WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. Use the address way then.
+- A WBS05S cannot be looked up: Withings' form takes model codes of 2 to 4 letters and 2 digits.
+- An image of a model without a recipe can be stored and downloaded, not flashed.
+
+A secret that you type is kept sealed with the queued download, cleared when the download ends, and not shown again. **Jobs** lists the latest downloads, patches and checks with their state and the reason of a failure; reload the page to see a new state.
+
+`dexafix serve` starts the worker. A split deployment runs `serve worker --providers yow-firmware` (in the Compose file the `worker-yow-firmware` service, started by the `yow` profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log, and so are patching and checking.
+
+### Patching and checking {#yow-firmware-patch}
+
+The server can build the patched image of a model from its stored stock image, with the same recipes YOW's bridge uses. The result is byte for byte what the bridge would build, and is kept only when its size and SHA-256 hash are the reviewed ones. So a set-up can get the patched image from this server without a bridge that reaches Withings.
+
+**Not tried on a real scale.** Flashing can make a scale unusable. YOW marks some releases as not yet tested on hardware (at present the Body+ WBS05); the page shows **YOW: not yet tested on hardware** beside them, and they are patched like the others.
+
+It needs the store on, YOW scales **On** and a running `yow-patch` worker. `dexafix serve` starts one. A split deployment runs `serve worker --providers yow-patch` (in the Compose file the `worker-yow-patch` service, in the `yow` profile). This worker [has no way out](07-workers.md#patching-yow-firmware).
+
+| To build | Where |
+| --- | --- |
+| One model's patched image | **Models with a recipe**, **Patch** beside a model whose stock image is stored, then **Build patched image** |
+| Every missing image | **Patch stored firmware**, then **Patch all** |
+
+Both ask for your password (leave it empty if you sign in without one). The work is queued: follow it under **Jobs** and reload the page. Fetch the stock image [first](#yow-firmware-fetch).
+
+The server also builds YOW's patched image by itself: when a reviewed stock image is downloaded, and when a set-up misses the patched one. From a set-up this is at most once an hour and 4 times a day for each model. A missing worker or a full store is written to the log and fails nothing. A damaged stored stock image makes the job fail and is not deleted by itself: delete it and fetch it again.
+
+#### Verify {#yow-firmware-verify}
+
+**Verify** appears beside each image of a model with a recipe. It asks for no password. The worker reads the stored image, checks its layout and checksums, and says what it is: a known YOW release, known stock firmware, or neither, with its version. The answer is shown under **Last check**; a failed check says which check failed. **Last check** is taken from the job history, so it goes when the job does.
+
+A check does not say that an image boots on a scale.
+
+#### DexaFix recipes and your own image {#yow-firmware-own}
+
+DexaFix can ship recipes of its own. They are shown in a **DexaFix recipes** card, which is hidden while there is none: **none ships today**. An image built from one is stored as **Not verified**, and the set-up flow never sends it.
+
+To put such an image (or any image you have) on a scale, **Download** it, then choose it under **Or use your own image** in the [set-up](#yow-setup), step 4 (**Firmware**). The bridge asks you to type `FLASH UNKNOWN`, which only administrators may do.
+
+## Enrolling a scale by pasting its record {#yow-enrol}
+
+A scale that was set up with YOW's tools has an **enrolment record**: a small JSON text (`YOW-BLE-device-v1`, or `YOW-Classic-device-v1` for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.
+
+1. Open **Admin**, then **Scales**.
+2. Paste the record under **Paste an enrolment record**, give the scale a label and its time zone (an IANA name such as `Europe/Amsterdam`; the label defaults to the model).
+3. Enter your password (leave it empty if you sign in without one) and choose **Enrol scale**. If you have two-step verification you are asked for a code first, as on every Admin page.
+4. [Put the new scale in a household](#yow-bind). A pasted scale is in none, and nobody can be on it until then.
+
+Only administrators can paste a record.
+
+The server checks the record as YOW does: the format matches the model, the advertised name matches the model, the MAC address is valid, the secret is 16 hex digits, the versions are the ones reviewed for the model, and the host the scale was told to use is a valid host name. The secret is sealed in the database and never shown again. Enrolling a scale that is already known (same MAC address) replaces its secret and versions and keeps its household, label, time zone and people.
+
+## Households {#yow-households}
+
+People share scales through a **household**: a group of users with at least one **owner**. A scale belongs to at most one household, and a household has at most 8 active members and 8 scales. Members and owners use their **Households** page, described in [Households](../user/07-yow-scales.md#households).
+
+**Admin**, then **Households**, lists every household with its owners and scales. There you can:
+
+- choose who may create one: **Administrators only** (the default) or **Any user**. A user who is not an administrator can make at most 3;
+- create a household, naming the first owner by user name or e-mail address, or leaving the field empty to own it yourself;
+- add a person at once (**Add now**), invite them, or withdraw an invitation;
+- make a member an owner, take the role away, or remove a person;
+- rename a household, or delete it.
+
+Changing who is an owner, removing an owner and deleting a household ask for your password. Deleting a household removes its scales; the readings stay with their people. The person added, removed or given a role is told by a notice.
+
+Owners can add [guest and child profiles](../user/07-yow-scales.md#household-profiles) to their household: people who cannot sign in. The page lists them as members marked **Profile, cannot sign in**. They are not accounts: they are not in the user list or the user counts, you cannot set a password, role or anything else for them, and you do not see their readings. A household that loses its last account is removed with its profiles and their readings. An ownerless household keeps its profiles until an owner is set.
+
+A household **without an owner** is flagged on the page. This happens when the account of its last owner is deleted. Nobody is promoted by itself, because owners see body data: make a member an owner. A household with no active member left is removed, and its scales become unbound and disabled.
+
+What a member agrees to by joining, and what owners may do, is in [Members and roles](../user/07-yow-scales.md#household-roles). The server enforces these rules:
+
+- An invitation must be accepted before the person is a member. The inviter gets the same answer whether or not the account exists. One person can send 10 invitations a day, and 20 can wait per household. An unanswered invitation is removed after 30 days, and at once when its sender stops being an owner or leaves. A person who declined cannot be invited again for 30 days.
+- An owner sees only the readings taken on the household's scales in the last 90 days, by current members, with weight and fat percentage. Never other sources, DEXA scans, estimates or impedance.
+- An owner can move such a reading to another member, after confirming their password and, with two-step verification, a recent code: at most 50 at a time and 200 a day. Both people are told.
+- A member can leave. The last owner cannot leave while other members remain.
+
+An owner who has set up a scale knows its secret or could read it from the scale. A removed owner still knows it and it cannot be changed: if you do not trust that person, remove the scale and set it up again.
+
+## Putting a scale in a household {#yow-bind}
+
+An unbound scale (one added by pasting a record, or by the wizard with **No household**) has **None** in the Household column of **Admin**, then **Scales**. On its card, choose a household and **Put in household**. Every active member gets a slot, and the weigh-ins that nobody owned are deleted, because they were weighed before the household had the scale.
+
+A scale never changes household. To move one, remove it and add it again: it gets a new identity, so the new household cannot reach old readings.
+
+## Putting people on a scale {#yow-slots}
+
+A scale knows people by a **slot**: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people. Members of the household get a slot by themselves, when there is room.
+
+On the scale's card, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). Only an active member of the scale's household can have a slot. To take someone off a slot, empty their user name; they stay a member of the household.
+
+On a Body+ and a Body Cardio the card also has a **Body type** per person: **Standard** or **Athlete**, the formula the scale calculates body fat with. **Not set** keeps the value copied from Withings, or standard. The scale gets a change at its next weigh-in and uses it from the one after. A weigh-in records the formula the scale had when it weighed, and that sets the athlete mode of its reading: **Athlete** is athlete mode, **Standard** is not. A reading without a known formula gets the person's default athlete mode, and a mode somebody gave a reading themselves is kept.
+
+These scales are also sent the setup settings `imt`, `f` and `g` (impedance measurement and local gravity), which a factory reset clears and without which a Body+ stops measuring body composition. A scale with a capture gets its own captured values; if its capture was made by an earlier version of DexaFix, **Recapture settings** records them. Without a capture the scale gets the defaults, with standard gravity, so a scale that was set up with its local gravity may then show a slightly different weight.
+
+The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height, a birth date and a sex, and who has a weight. Others are left off the scale, and the page says what is missing.
+
+## Weigh-ins without an owner {#yow-unassigned}
+
+A weigh-in goes to a person only when the scale names exactly one person on it. Otherwise (nobody, two people, a wrong clock, or a day that already has a reading from another source) it is kept as **unassigned**. The people the scale named claim them on their [My scales page](../user/07-yow-scales.md#yow-claim), and an owner assigns or deletes any of them on the scale's page or the household's page (see [Households](#yow-households)). They are deleted after 30 days, or as set in **Keep unassigned weigh-ins for (days)** on the [Admin page](09-the-admin-page.md); raise it, or set 0 to keep them, to have more time. A scale keeps at most 500.
+
+## Disabling, recapturing and removing {#yow-manage}
+
+- **The scale may sync** off: the scale's sessions end and its logins are refused, as for an unknown scale. Its data stays.
+- **Recapture settings** asks for a new [copy from Withings](#yow-capture). It can be pressed once in 10 minutes per scale, by an administrator or by an owner. Owners have further limits: 3 copies a day for a household and 20 a day for the server. The models that keep their own list of people (WBS13, WBS05, WBS05S) have no such button.
+- **Remove this scale** (it asks for your password) deletes the scale, its slots, its sessions and its unassigned weigh-ins. The weigh-ins that already belong to people stay with them.
+
+## Copying settings from Withings {#yow-capture}
+
+Some models need what they had at Withings before YOW: their settings and the list of people on them. The `yow-capture` worker logs in to Withings once, with the scale's own secret, reads those, and ends the session. It changes nothing at Withings and talks to `https://scalews.withings.net` only. It is the only YOW part that talks to Withings.
+
+| Model | What is copied | When |
+| --- | --- | --- |
+| WBS06 | People, time and device settings, screen and summary replies | When added, and on **Recapture settings**. It cannot sync before this. |
+| WBS04 | People with their screens, time and device settings | When added, and on **Recapture settings**. It cannot sync before this. |
+| WS-30, WS-50 | People | On **Recapture settings** only |
+| WBS13, WBS05, WBS05S | Nothing | Never |
+
+The worker must run: `dexafix serve` starts it, a split deployment runs `serve worker --providers yow-capture` (in the Compose file the `worker-yow-capture` service, started by the `yow` profile). Without a worker the state stays `pending`. The states are `pending`, `captured` and `failed`; a failure shows its reason on the scale's card. Retries, time limit and pausing are set on the Workers page, as for any job.
+
+What a later copy changes:
+
+- The list of people is kept from the first successful copy.
+- The settings of a WBS06 or WBS04 are taken only while the scale has none.
+- The copy is stored sealed. The secret leaves the api process only inside the worker's lease.
+
+The captured people are listed on the scale's card with their number, short name and name. The scale keeps them:
+
+- To give a member the place of a captured person, enter that number as the member's **Slot**. The member's data then replaces the person's.
+- A captured person with no slot is sent to the scale as Withings had them.
+- A person whose slot is removed from the scale is left out from then on.
+- A WBS04 or WBS06 also receives members who are not in the captured list. A WS-50 receives only the captured places, so give each member a captured number. A WS-30 is never sent a list.
+- Captured people without a slot count towards the eight places of a WBS04 or WBS06.
+
+Unlike YOW, the server sends the list at every login, not once after a change. It also does not compare the captured device settings with the feature mask the scale reports.
+
+## Security {#yow-security}
+
+- A scale proves it knows its secret with a hash over a one-time code; the secret is stored sealed with the server's key and never leaves the api process.
+- Enrolling by pasting a record needs an administrator. Removing a scale needs an administrator or an owner of its household, and the password again, with a two-step code for an account that has one.
+- The Admin pages ask an administrator with two-step verification for a code.
+- Failed scale logins are counted over 5 minutes and limited, and the answer for an unknown or disabled scale looks like a wrong hash.
+- Scale requests are limited per scale address and share the load limit of the public API.
+- Enrolling, changing, recapturing, removing and the slots are written to the audit log (`yow.enroll`, `yow.scale_changed`, `yow.capture`, `yow.scale_deleted`, `yow.scale_bound`, `yow.slots`), as are the changes of households (`household.*`). The log never holds a secret.
+
+## Troubleshooting {#yow-troubleshooting}
+
+| Symptom | What to check |
+| --- | --- |
+| "Unsupported device enrollment record" | The format, the model and the name in the record must agree (see the table above). |
+| "BLE identity is outside the reviewed profile" | The firmware or bootloader version is not one of the versions in the table. |
+| "Invalid device capture time" | The record is dated in the future or is empty of a capture time. Export it again. |
+| The Admin page refuses the certificate | It must be ECDSA P-256 and small; run `dexafix tls-check` against the listener. |
+| A scale never shows **Last seen** | The scale cannot reach the listener on port 80 or 443, the **On** setting is off, or the host name differs from the one set. |
+| "A person on a slot must be a member of the scale's household first" | Add the person to the household, or wait until they accept the invitation on their Households page. |
+| "Put the scale in a household first." | The scale is unbound: see [Putting a scale in a household](#yow-bind). |
+| A WBS04 or WBS06 always gets 503 | Its settings are not copied yet: check the capture state and that the `yow-capture` worker runs; see [Copying settings](#yow-capture). |

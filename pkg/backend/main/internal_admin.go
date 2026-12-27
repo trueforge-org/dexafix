@@ -52,6 +52,11 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/withings", s.internalAdmin(s.internalAdminSaveWithings))
 	mux.HandleFunc("POST "+p+"/server", s.internalAdmin(s.internalAdminSaveServer))
 	mux.HandleFunc("POST "+p+"/smtp", s.internalAdmin(s.internalAdminSaveSMTP))
+	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.internalAdminSaveYow))
+	mux.HandleFunc("POST "+p+"/yow/firmware/settings", s.internalAdmin(s.internalAdminSaveFirmware))
+	if s.yow != nil {
+		s.yowAdminRoutes(mux)
+	}
 	mux.HandleFunc("POST "+p+"/smtp/test", s.internalAdmin(s.internalAdminTestSMTP))
 	mux.HandleFunc("POST "+p+"/tls", s.internalAdmin(s.internalAdminSaveTLS))
 }
@@ -74,6 +79,9 @@ func (s *Backend) internalTarget(w http.ResponseWriter, r *http.Request) (models
 		return models.User{}, false
 	}
 	t, err := s.store.GetUser(r.Context(), id)
+	if err == nil && t.IsProfile() { // not an account: the Admin page does not have it
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		internalError(w, err)
 		return models.User{}, false
@@ -155,6 +163,8 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		return
 	}
 	view.ResetByEmail = s.selfServiceReset(ctx)
+	view.YOW = s.yowView()
+	view.HouseholdCreation = s.householdCreation()
 	if view.TLS, err = s.tlsViewFor(r); err != nil {
 		internalError(w, err)
 		return
@@ -279,6 +289,9 @@ func (s *Backend) internalAdminSetRole(w http.ResponseWriter, r *http.Request, _
 	case err != nil:
 		internalError(w, err)
 	default:
+		if role != models.RoleAdmin {
+			s.yowDropBridge(r.Context(), t.ID)
+		}
 		s.audit(r, t.ID, auditRoleChanged, role)
 		adminMsg(w, t.Username+" is now "+role+".")
 	}
@@ -325,7 +338,7 @@ func (s *Backend) internalAdminSetStrengthLevelBulk(w http.ResponseWriter, r *ht
 	}
 	s.audit(r, t.ID, auditStrengthLevelBlk, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now run the multi-day Strength Level sync from Settings.")
+		adminMsg(w, t.Username+" may now run the multi-day Strength Level sync on the Add data page.")
 		return
 	}
 	s.stopStrengthLevel(r.Context(), t.ID, kindStrengthLevelSync)
@@ -349,7 +362,7 @@ func (s *Backend) internalAdminSetWithingsAuto(w http.ResponseWriter, r *http.Re
 	}
 	s.audit(r, t.ID, auditWithingsAuto, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now switch on the daily Withings sync in Settings.")
+		adminMsg(w, t.Username+" may now switch on the daily Withings sync on the Add data page.")
 		return
 	}
 	adminMsg(w, "The daily Withings sync is off for "+t.Username+".")
@@ -372,7 +385,7 @@ func (s *Backend) internalAdminSetWithingsVerbose(w http.ResponseWriter, r *http
 	}
 	s.audit(r, t.ID, auditWithingsVerbose, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now switch on the Withings details in Settings.")
+		adminMsg(w, t.Username+" may now switch on the Withings details on the Add data page.")
 		return
 	}
 	adminMsg(w, "The Withings details are off for "+t.Username+".")
@@ -399,7 +412,7 @@ func (s *Backend) internalAdminSetStrengthLevelPush(w http.ResponseWriter, r *ht
 	}
 	s.audit(r, t.ID, auditStrengthLevelPsh, onOff(in.Enabled))
 	if in.Enabled {
-		adminMsg(w, t.Username+" may now switch on the automatic send to Strength Level in Settings.")
+		adminMsg(w, t.Username+" may now switch on the automatic send to Strength Level on the Add data page.")
 		return
 	}
 	adminMsg(w, "The automatic send to Strength Level is off for "+t.Username+".")
@@ -420,7 +433,7 @@ func (s *Backend) internalAdminSetPassword(w http.ResponseWriter, r *http.Reques
 	}
 	ctx := r.Context()
 	// The sessions end first, so the password is never set while the old sessions could be used.
-	if err := s.sessions.DeleteUserSessions(ctx, t.ID); err != nil {
+	if err := s.endUserAccess(ctx, t.ID); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -429,7 +442,7 @@ func (s *Backend) internalAdminSetPassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	// A sign-in with the old password between the first delete and the write must not survive.
-	if err := s.sessions.DeleteUserSessions(ctx, t.ID); err != nil {
+	if err := s.endUserAccess(ctx, t.ID); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -450,6 +463,12 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 		adminMsg(w, "You cannot delete your own account.")
 		return
 	}
+	// The last account of a household takes its profiles with it.
+	profiles, err := s.store.ListProfiles(r.Context(), 0)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	switch err := s.store.DeleteUser(r.Context(), t.ID); {
 	case errors.Is(err, store.ErrLastAdmin):
 		adminMsg(w, "There must be at least one administrator.")
@@ -462,6 +481,9 @@ func (s *Backend) internalAdminDeleteUser(w http.ResponseWriter, r *http.Request
 			log.Warn().Err(err).Int64("user", t.ID).Msg("could not end the sessions of a deleted user")
 		}
 		s.deleteBodyData(r.Context(), t.ID)
+		s.yowRemoveUser(r.Context(), t.ID)
+		s.forgetGoneProfiles(r.Context(), profiles)
+		s.yowRevokeUserBridge(r.Context(), t.ID)
 		s.audit(r, 0, auditUserDeleted, "user_id="+strconv.FormatInt(t.ID, 10))
 		adminMsg(w, t.Username+" and their data were deleted.")
 	}
@@ -813,6 +835,7 @@ func (s *Backend) serverSettingsFor(ctx context.Context) (apiclient.ServerSettin
 	v.AllowPrivateProviders = get(settingAllowPrivateProviders) == valueEnabled
 	v.AllowPrivateMail = get(settingAllowPrivateMail) == valueEnabled
 	v.AuditDays, v.KeyReminderDays = get(settingAuditRetention), get(settingKeyReminder)
+	v.UnattributedDays = get(settingUnattributedDays)
 	return v, err
 }
 
@@ -882,6 +905,11 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 		adminMsg(w, "The key reminder is a number of days from 0 to 36500 (0 never reminds).")
 		return
 	}
+	unattributed, ok := parseDays(in.UnattributedDays)
+	if !ok {
+		adminMsg(w, "Keeping unassigned weigh-ins is a number of days from 0 to 36500 (0 keeps them for good).")
+		return
+	}
 	baseText := ""
 	if base != nil {
 		baseText = base.Scheme + "://" + base.Host
@@ -898,7 +926,7 @@ func (s *Backend) internalAdminSaveServer(w http.ResponseWriter, r *http.Request
 	}
 	for _, p := range []struct{ name, value string }{
 		{settingBaseURL, baseText}, {settingTrustedProxies, proxiesText}, {settingProxyProtocol, proxyValue}, {settingAllowPrivateProviders, onOff(in.AllowPrivateProviders)}, {settingAllowPrivateMail, onOff(in.AllowPrivateMail)},
-		{settingAuditRetention, audit}, {settingKeyReminder, reminder},
+		{settingAuditRetention, audit}, {settingKeyReminder, reminder}, {settingUnattributedDays, unattributed},
 	} {
 		if err := s.putOrClear(ctx, p.name, p.value); err != nil {
 			internalError(w, err)
@@ -1009,10 +1037,7 @@ func (s *Backend) tlsViewFor(r *http.Request) (apiclient.TLSView, error) {
 	ctx := r.Context()
 	l := s.cfg()
 	v := apiclient.TLSView{Mode: l.tlsMode, Active: l.tlsCert != nil, HTTP3Active: l.http3, Port: l.httpsPort}
-	var err error
-	if v.Names, err = s.settingValue(ctx, settingTLSNames); err != nil {
-		return v, err
-	}
+	_, _, v.CACert = s.issued.get()
 	h3, err := s.settingValue(ctx, settingHTTP3)
 	v.HTTP3 = h3 == valueEnabled
 	if l.tlsInfo != nil {
@@ -1020,14 +1045,6 @@ func (s *Backend) tlsViewFor(r *http.Request) (apiclient.TLSView, error) {
 		v.NotAfter, v.Fingerprint = l.tlsInfo.NotAfter.UTC().Format(dateLayout), l.tlsInfo.Fingerprint
 	}
 	return v, err
-}
-
-// validName accepts a DNS name or an IP address for a self-signed certificate.
-func validName(n string) bool {
-	if n == "" || len(n) > 253 || strings.ContainsAny(n, " /\\@?#\t\r\n,") {
-		return false
-	}
-	return true
 }
 
 func (s *Backend) internalAdminSaveTLS(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -1079,13 +1096,6 @@ func (s *Backend) internalAdminSaveTLS(w http.ResponseWriter, r *http.Request, _
 			return
 		}
 	case apiclient.TLSSelfSigned:
-		names := strings.TrimSpace(in.Names)
-		for _, n := range strings.Split(names, ",") {
-			if n = strings.TrimSpace(n); names != "" && !validName(n) {
-				adminMsg(w, "A name for the certificate is a host name or an IP address, without spaces.")
-				return
-			}
-		}
 		if prev != apiclient.TLSSelfSigned { // never reuse an uploaded certificate as a self-signed one
 			for _, name := range []string{settingTLSCert, settingTLSKey} {
 				if err := s.store.DeleteSetting(ctx, name); err != nil {
@@ -1094,7 +1104,9 @@ func (s *Backend) internalAdminSaveTLS(w http.ResponseWriter, r *http.Request, _
 				}
 			}
 		}
-		if err := s.putOrClear(ctx, settingTLSNames, names); err != nil {
+	}
+	if mode == apiclient.TLSOff { // names an earlier version asked for: turning HTTPS on again uses the base URL's
+		if err := s.store.DeleteSetting(ctx, settingTLSNames); err != nil {
 			internalError(w, err)
 			return
 		}

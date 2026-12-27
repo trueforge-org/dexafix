@@ -12,6 +12,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
 // The rules are the same for every source of readings: the tests use a source that is not Withings.
@@ -34,7 +35,7 @@ func rcFetch(ext, when string, w float64) models.ScaleReading {
 func TestReconcileFollowsTheUsersAthleteDefaultAndIsIdempotent(t *testing.T) {
 	f := newWorkerFixture(t)
 	ctx := context.Background()
-	if err := f.st.UpdateUserSettings(ctx, f.user.ID, true, nil); err != nil {
+	if err := f.st.UpdateUserSettings(ctx, f.user.ID, store.UserSettings{AthleteDefault: true, MethodRanking: nil}); err != nil {
 		t.Fatal(err)
 	}
 	u, _ := f.st.GetUser(ctx, f.user.ID)

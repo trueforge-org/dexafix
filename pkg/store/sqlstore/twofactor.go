@@ -54,6 +54,9 @@ func (s *Store) GetTOTP(ctx context.Context, userID int64) (models.TOTP, error) 
 // ConfirmTOTP, and starting again discards an earlier, unconfirmed secret. A confirmed setup is
 // never replaced: it fails with ErrExists.
 func (s *Store) PutPendingTOTP(ctx context.Context, userID int64, secret string) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
 	enc := s.encrypt(secret, totpContext(userID))
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var cur totpRow

@@ -1,12 +1,11 @@
 {{define "content"}}
 <div class="page-head"><h1>Withings model {{help "withings-model-admin-view"}}</h1></div>
-<p><a href="/admin">&larr; Admin settings</a></p>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .WithingsModel}}
 <section class="card" id="model">
   <h2>How Withings calculates its numbers</h2>
   <p class="help">A Withings scale measures weight and electrical impedance. From them Withings calculates the water in the body, the fat-free mass (FFM), the fat and the bone. This page guesses how, from the values the scale reported. For each scale and version of its algorithm it measures the exact rules (fat mass = weight − FFM, muscle = FFM − bone, ...) and fits the straight lines (FFM from the extracellular and intracellular water and the weight, bone from FFM, BMR, the visceral fat index, the metabolic age), and grades how likely each is the formula Withings uses. Month by month it shows the sums that should be zero and how far the readings lie from those formulas, and a fit of FFM on the water and the weight. A value that moves beyond its noise is marked. A lasting move while the water and the weight, the inputs, stay put is a change of Withings' formulas. DEXA scans play no part in it.</p>
-  <p class="help">Every user is fitted on their own readings and never together with others: the formulas depend on settings the API does not show, athlete mode above all, so another user's readings would blur them. A switch of mode shows up in a user's own history as a change of formula. A user is listed here when you allowed the Withings details for them (<a href="/admin#users">users table</a>) and they switched them on in their settings.</p>
+  <p class="help">Every user is fitted on their own readings and never together with others: the formulas depend on settings the API does not show, athlete mode above all, so another user's readings would blur them. A switch of mode shows up in a user's own history as a change of formula. A user is listed here when you allowed the Withings details for them (<a href="/admin/users#users">users table</a>) and they switched them on on their Add data page.</p>
   {{if .Page.Fitted}}<p>Fitted {{.Page.ComputedAt}}. It runs once a day, or press the button.</p>{{else}}<p class="notice" role="status">Not fitted yet. It runs once a day, or press the button.</p>{{end}}
   <form method="post" action="/admin/withings-model/refit"><div class="form-actions"><button type="submit">Fit now</button></div></form>
 </section>
@@ -20,19 +19,19 @@
   <p class="help">Errors are the reading minus what the rule gives, in the unit of the output. <em>Within 1 step</em> is the share of readings the rule gets right to the rounding of the API. Held-out is the error on the later half of the readings of a fit on the earlier half, and CV the error of a 5-fold cross validation. The likelihood is a graded judgement from one user's readings, not a probability.</p>
   {{range .Combos}}
   <h4>{{.Title}}</h4>
-  <div class="scroll"><table>
+  <div class="scroll" tabindex="0" role="region" aria-label="Formulas"><table>
     <thead><tr><th>Output</th><th>Rule</th><th>Kind</th><th>Readings</th><th>Mean</th><th>SD</th><th>P95</th><th>Max</th><th>Within 1 step</th><th>Held-out</th><th>CV</th><th>Likelihood</th></tr></thead>
     <tbody>{{range .Rules}}<tr><td>{{.Output}}</td><td>{{.Formula}}</td><td>{{.Kind}}</td><td>{{.N}}</td><td>{{.Mean}}</td><td>{{.SD}}</td><td>{{.P95}}</td><td>{{.Max}}</td><td>{{.Within}}</td><td>{{.HeldOut}}</td><td>{{.CV}}</td><td>{{.Grade}}</td></tr>{{else}}<tr><td colspan="12">Too few readings.</td></tr>{{end}}</tbody>
   </table></div>
   {{else}}<p>No readings.</p>{{end}}
   <h3>Months</h3>
-  <div class="scroll"><table>
+  <div class="scroll" tabindex="0" role="region" aria-label="Months"><table>
     <thead><tr><th>Month</th><th>Readings</th><th title="The scale and the version of its algorithm, with the readings of each, and the values of the undocumented fm flag">Scale, algorithm</th>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
     <tbody>{{range .Months}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td><td>{{.Variants}}</td>{{range .Cells}}<td{{if .Step}} class="moved" title="Moved beyond its noise since the month before"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody>
   </table></div>
   <h3>Eras</h3>
   <p class="help">A stretch of months in which the distance of the readings from the bone and FFM formulas of their scale and version holds still. A new era starts where they step while the inputs did not, and where the scale or the version of its algorithm changes.</p>
-  <div class="scroll"><table>
+  <div class="scroll" tabindex="0" role="region" aria-label="Eras"><table>
     <thead><tr><th>Months</th><th>Readings</th>{{range .Columns}}<th>{{.}}</th>{{end}}<th>Why it starts</th></tr></thead>
     <tbody>{{range .Eras}}<tr><td>{{.Label}}</td><td>{{.Readings}}</td>{{range .Cells}}<td>{{.Text}}</td>{{end}}<td>{{.Why}}</td></tr>{{else}}<tr><td colspan="{{len .Columns}}">No readings.</td></tr>{{end}}</tbody>
   </table></div>

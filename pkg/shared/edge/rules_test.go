@@ -117,7 +117,7 @@ func TestAQueuedRequestGivesUpWhenItsContextEnds(t *testing.T) {
 
 func TestTheBucketTableStaysBounded(t *testing.T) {
 	now := time.Unix(1000, 0)
-	l := &Limiter{Rate: 1, Burst: 2, now: func() time.Time { return now }}
+	l := &Limiter{Rate: 1, Burst: 2, Now: func() time.Time { return now }}
 	l.init()
 
 	// Full buckets carry no information: a sweep drops them and keeps the one that was used.

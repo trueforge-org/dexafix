@@ -22,7 +22,7 @@ func TestCopyPreservesData(t *testing.T) {
 	dst := newStore(t)
 
 	u, _ := src.CreateUser(ctx, "alice")
-	if err := src.UpdateUserSettings(ctx, u.ID, true, []string{models.MethodScale}); err != nil {
+	if err := src.UpdateUserSettings(ctx, u.ID, store.UserSettings{AthleteDefault: true, MethodRanking: []string{models.MethodScale}}); err != nil {
 		t.Fatal(err)
 	}
 	ext := "g1"

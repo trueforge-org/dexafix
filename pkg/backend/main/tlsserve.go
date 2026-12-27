@@ -70,8 +70,8 @@ func (s *Backend) storedCertificate(ctx context.Context) (*tls.Certificate, *tls
 	return c, info
 }
 
-// selfSignedNames are the names the generated certificate covers: those the administrator gave,
-// otherwise the base URL's host and the local names.
+// selfSignedNames are the names the generated certificate covers: those an administrator gave to an
+// earlier version (they stay until HTTPS is turned off), otherwise the base URL's host and the local names.
 func (s *Backend) selfSignedNames(ctx context.Context, base *url.URL) []string {
 	var names []string
 	if raw, _ := s.settingValue(ctx, settingTLSNames); strings.TrimSpace(raw) != "" {
@@ -158,7 +158,7 @@ func generateSelfSigned(names []string) (certPEM, keyPEM string, err error) {
 // not at all on a backend that must not generate.
 func (s *Backend) renewCertificate(ctx context.Context) {
 	l := s.cfg()
-	if s.noCertGen || l.tlsMode != apiclient.TLSSelfSigned {
+	if s.noCertGen || s.issued.hasWeb() || l.tlsMode != apiclient.TLSSelfSigned {
 		return
 	}
 	if l.tlsInfo != nil && time.Until(l.tlsInfo.NotAfter) > selfSignedRenew {

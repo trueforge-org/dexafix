@@ -33,7 +33,7 @@ func (s *Frontend) frontAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r) // not ours: the API handler or the api process authenticates it
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" {
+		if isAsset(r.URL.Path) || r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}

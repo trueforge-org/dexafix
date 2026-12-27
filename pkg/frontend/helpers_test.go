@@ -19,7 +19,10 @@ func TestAnUnknownMethodKeyIsShownAsItIs(t *testing.T) {
 }
 
 func TestGroupLabelNamesAthleteMode(t *testing.T) {
-	plain, athlete := groupLabel("scale", false), groupLabel("scale", true)
+	if got := groupLabel("scale", false, true); got != groupLabel("scale", false, false)+", standard +5 fat method" {
+		t.Fatalf("%q", got)
+	}
+	plain, athlete := groupLabel("scale", false, false), groupLabel("scale", true, false)
 	if athlete != plain+", athlete" {
 		t.Fatalf("%q and %q", plain, athlete)
 	}

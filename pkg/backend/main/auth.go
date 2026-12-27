@@ -216,8 +216,9 @@ func unverifiedIssuer(raw string) string {
 	return c.Iss
 }
 
+// foundUser answers an authenticator. A profile is nobody, however it was found.
 func foundUser(u models.User, err error) (models.User, bool, error) {
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && u.IsProfile()) {
 		return models.User{}, false, nil
 	}
 	return u, err == nil, err

@@ -1,6 +1,7 @@
 package mainbackend
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/mail"
@@ -67,6 +68,18 @@ func parseEmail(raw string) (string, bool) {
 	return email, true
 }
 
+// localPassword is the password a user signs in with, if password sign-in is on and they have one.
+func (s *Backend) localPassword(ctx context.Context, userID int64) (models.Identity, bool, error) {
+	if !s.passwordEnabled(ctx) {
+		return models.Identity{}, false, nil
+	}
+	id, err := s.store.GetIdentity(ctx, models.ProviderLocal, localSubject(userID))
+	if errors.Is(err, store.ErrNotFound) {
+		return id, false, nil
+	}
+	return id, err == nil, err
+}
+
 // checkReauth is confirmPassword without the response, for callers that answer in their own way
 // (the JSON endpoints of the passkey page). A user with a password confirms it in the form field
 // "current". A user without one has nothing to confirm with: unless recent is set they pass, and
@@ -74,18 +87,9 @@ func parseEmail(raw string) (string, bool) {
 // msg are what to answer; err is a server failure.
 func (s *Backend) checkReauth(r *http.Request, u models.User, recent bool) (ok bool, status int, msg string, err error) {
 	ctx := r.Context()
-	var id models.Identity
-	hasPassword := false
-	if s.passwordEnabled(ctx) {
-		id, err = s.store.GetIdentity(ctx, models.ProviderLocal, localSubject(u.ID))
-		switch {
-		case err == nil:
-			hasPassword = true
-		case errors.Is(err, store.ErrNotFound):
-			err = nil
-		default:
-			return false, 0, "", err
-		}
+	id, hasPassword, err := s.localPassword(ctx, u.ID)
+	if err != nil {
+		return false, 0, "", err
 	}
 	if !hasPassword {
 		if !recent {

@@ -251,6 +251,10 @@ func (s *Service) reconcileHandler(w http.ResponseWriter, r *http.Request, c bod
 		fail(w, bodyapi.CodeInvalid, "invalid import")
 		return
 	}
+	if len(req.DeviceRef) > bodyapi.MaxDeviceRef {
+		fail(w, bodyapi.CodeInvalid, "invalid import")
+		return
+	}
 	for i := range req.Fetched {
 		f := &req.Fetched[i]
 		if f.Source != req.Source || f.ExternalID == nil || *f.ExternalID == "" || f.MeasuredAt.IsZero() {

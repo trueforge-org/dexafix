@@ -56,7 +56,7 @@ func TestMissingKeyFileIsNotReplacedWhenDatabaseIsEncrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, sqlstore.WithCipher(c))
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestExistingPlaintextDatabaseStillGetsAKey(t *testing.T) {
 	dir := t.TempDir()
 	dsn := "file:" + filepath.Join(dir, "d.db")
 	ctx := context.Background()
-	plain, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn)
+	plain, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, dbDomainOptions...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestRekeyCommandEndToEnd(t *testing.T) {
 
 	k, _ := sqlstore.ParseKey(oldKey)
 	c, _ := sqlstore.NewCipher(k)
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, sqlstore.WithCipher(c))
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, append([]sqlstore.Option{sqlstore.WithCipher(c)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestRekeyCommandEndToEnd(t *testing.T) {
 	// Only the new key is needed afterwards.
 	nk, _ := sqlstore.ParseKey(newKey)
 	nc, _ := sqlstore.NewCipher(nk)
-	after, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, sqlstore.WithCipher(nc))
+	after, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, dsn, append([]sqlstore.Option{sqlstore.WithCipher(nc)}, dbDomainOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
