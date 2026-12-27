@@ -59,3 +59,7 @@ artifacts are not included. See the [analysis process](../../developer/32-firmwa
 
 - [Firmware 1531](wsm02/wsm02_1531/README.md)
 - [Firmware 6201](wsm02/wsm02_6201/README.md)
+
+## Body Scan (WBS08) — preparation notes
+
+- [Preparation notes](wbs08/preparation/README.md): model-level, not a stock entry. No WBS08 sample or genuine public firmware address is documented.
