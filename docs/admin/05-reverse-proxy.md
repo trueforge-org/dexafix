@@ -263,6 +263,16 @@ reaches the origin directly, not through the CDN, has its `X-Forwarded-*` header
 ranges in the list every visitor looks like the CDN, and the limit on failed sign-ins per address (60 in 15
 minutes) would lock out everybody together.
 
+## A proxy with its own sign-in {#proxy-login}
+
+A proxy that asks for a sign-in of its own (Authelia, Authentik, basic
+authentication and the like) must let `/api/` through without it, for the phone
+app and for scripts. DexaFix authenticates those requests itself. Without
+credentials it answers `/api/v1/info`, exchanges a sign-in code that a signed-in
+person approved (`/api/v1/app/token`), and serves the DexaFix bridge, which has
+credentials of its own (`/api/v1/bridge/`). The pages, including `/app/authorize`, can stay
+behind the proxy's sign-in: the app opens them in a browser.
+
 ## Two processes: path split
 
 With the [split deployment](06-split-deployment.md), the proxy sends `/api/` to

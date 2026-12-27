@@ -174,7 +174,7 @@ func jobForAPI(j models.Job) apiJob {
 }
 
 // integrationAPIRoutes registers the public API for imports and their jobs; the backend serves it.
-func (s *Backend) integrationAPIRoutes(mux *http.ServeMux) {
+func (s *Backend) integrationAPIRoutes(mux routeMux) {
 	// POST /api/v1/users/{id}/import/{provider}?since=<RFC 3339>&day=<YYYY-MM-DD>&wait=<seconds>
 	//
 	// The import runs in a worker. The call waits up to wait seconds (default 60, at most 120) for it

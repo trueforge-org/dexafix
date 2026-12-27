@@ -60,7 +60,7 @@ func (s *Backend) InternalHandler() http.Handler {
 	mux.HandleFunc(apiclient.Prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 	})
-	var h http.Handler = s.withAuth(mux)
+	var h http.Handler = s.withAuth(mux, nil)
 	if s.internalBudget != nil { // a separate backend: shed floods before any work is done
 		h = s.internalBudget.Middleware(h)
 	}
@@ -233,6 +233,7 @@ func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalSignInRoutes(mux)
 	s.internalSettingsRoutes(mux)
 	s.internalSecurityRoutes(mux)
+	s.internalAppRoutes(mux)
 	s.internalTwoFactorRoutes(mux)
 	s.internalPasskeyRoutes(mux)
 	s.internalAdminRoutes(mux)

@@ -1,0 +1,43 @@
+{{define "content"}}
+{{with .AppConsent}}
+<div class="login-stack">
+{{if .Invalid}}
+  <div class="card fields">
+    <h1>This sign-in request is not valid</h1>
+    <p>Close this window and start signing in again in the DexaFix app.</p>
+  </div>
+{{else if .Link}}
+  <div class="card fields">
+    <h1>{{if .Allowed}}Phone allowed{{else}}Phone not allowed{{end}}</h1>
+    <p>Going back to the app.</p>
+    <a class="button" href="{{.Link}}">Return to the DexaFix app</a>
+  </div>
+{{else}}
+  <form method="post" action="/app/authorize" class="card fields">
+    <h1>Allow this phone?</h1>
+    <p>The DexaFix app on <strong>{{.Request.Device}}</strong> asks to use the account <strong>{{.Account}}</strong>.</p>
+    <p>The phone can read your name, your units and your daily estimates. It cannot change anything.</p>
+    <p class="help">You can revoke it at any time under Settings, Security, Access tokens.</p>
+    {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+    <input type="hidden" name="challenge" value="{{.Request.Challenge}}">
+    <input type="hidden" name="state" value="{{.Request.State}}">
+    <input type="hidden" name="device" value="{{.Request.Device}}">
+    {{if .SignInAgain}}
+    <p class="notice" role="status">It has been a while since you signed in. Sign in again to allow this phone.</p>
+    <div class="form-actions">
+      <button type="submit" class="secondary" name="action" value="deny" formnovalidate>Cancel</button>
+      <button type="submit" name="action" value="signin">Sign in again</button>
+    </div>
+    {{else}}
+    {{if .NeedPassword}}<label>Your password <input type="password" name="current" autocomplete="current-password" required></label>{{end}}
+    {{if .NeedCode}}<label>Two-step code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="32" required></label>{{end}}
+    <div class="form-actions">
+      <button type="submit" class="secondary" name="action" value="deny" formnovalidate>Cancel</button>
+      <button type="submit" name="action" value="allow">Allow</button>
+    </div>
+    {{end}}
+  </form>
+{{end}}
+</div>
+{{end}}
+{{end}}

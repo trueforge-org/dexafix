@@ -175,7 +175,7 @@ type apiUserJSON struct {
 
 func apiUserOf(u models.User) apiUserJSON { return apiUserJSON{User: u, Name: u.Username} }
 
-func (s *Backend) apiRoutes(mux *http.ServeMux) {
+func (s *Backend) apiRoutes(mux routeMux) {
 	mux.HandleFunc("GET /api/v1/users", s.apiAdmin(func(w http.ResponseWriter, r *http.Request) {
 		us, err := s.store.ListUsers(r.Context())
 		if err != nil {

@@ -91,6 +91,11 @@
               "level": 2
             },
             {
+              "id": "phone-app-tokens",
+              "title": "Phone app tokens",
+              "level": 3
+            },
+            {
               "id": "password-login",
               "title": "Password sign-in",
               "level": 2
@@ -538,6 +543,11 @@
             {
               "id": "behind-a-cdn-or-caching-proxy",
               "title": "Behind a CDN or caching proxy",
+              "level": 2
+            },
+            {
+              "id": "proxy-login",
+              "title": "A proxy with its own sign-in",
               "level": 2
             },
             {
@@ -1152,6 +1162,11 @@
             {
               "id": "authentication",
               "title": "Authentication",
+              "level": 2
+            },
+            {
+              "id": "api-app",
+              "title": "The phone app",
               "level": 2
             },
             {
@@ -6805,6 +6820,7 @@
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
     "admin-yow": "admin/the-admin-page",
+    "api-app": "developer/json-api",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
@@ -6877,6 +6893,7 @@
     "password": "user/using-the-app",
     "password-login": "user/accounts-and-sign-in",
     "password-reset": "user/accounts-and-sign-in",
+    "phone-app-tokens": "user/accounts-and-sign-in",
     "profile-settings": "user/using-the-app",
     "provider-allow-signup": "admin/the-admin-page",
     "provider-apple": "admin/the-admin-page",
@@ -6890,6 +6907,7 @@
     "provider-subject-claim": "admin/the-admin-page",
     "provider-type": "admin/the-admin-page",
     "providers": "admin/the-admin-page",
+    "proxy-login": "admin/reverse-proxy",
     "registration": "user/accounts-and-sign-in",
     "resync-day": "user/estimates",
     "rotating-the-key": "admin/encryption-key",

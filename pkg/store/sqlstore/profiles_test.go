@@ -148,7 +148,7 @@ func TestNoWayOfSigningInAcceptsAProfile(t *testing.T) {
 	}
 	for name, find := range map[string]func() (models.User, error){
 		"session": func() (models.User, error) { return r.st.UserBySession(ctx, "s") },
-		"token":   func() (models.User, error) { return r.st.UserByTokenHash(ctx, "h") },
+		"token":   func() (models.User, error) { u, _, err := r.st.UserByTokenHash(ctx, "h"); return u, err },
 		"reset":   func() (models.User, error) { return r.st.PasswordResetUser(ctx, "r") },
 		"e-mail":  func() (models.User, error) { return r.st.GetUserByEmail(ctx, "") },
 		"passkey": func() (models.User, error) { return r.st.UserByPasskeyHandle(ctx, "") },

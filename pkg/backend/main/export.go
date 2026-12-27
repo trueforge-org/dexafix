@@ -93,6 +93,7 @@ type exportPasskey struct {
 type exportAccessToken struct {
 	Name       string     `json:"name"`
 	Prefix     string     `json:"prefix"`
+	Scope      string     `json:"scope,omitempty"` // "app": the phone app's, which opens less
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
 	ExpiresAt  *time.Time `json:"expires_at"`
@@ -159,7 +160,7 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 	}
 	e.AccessTokens = make([]exportAccessToken, 0, len(tokens))
 	for _, t := range tokens {
-		e.AccessTokens = append(e.AccessTokens, exportAccessToken{Name: t.Name, Prefix: t.Prefix, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt})
+		e.AccessTokens = append(e.AccessTokens, exportAccessToken{Name: t.Name, Prefix: t.Prefix, Scope: t.Scope, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt})
 	}
 	if e.AuditLog, err = s.store.ListAuditEvents(ctx, store.AuditFilter{UserID: u.ID, Limit: auditExportMax}); err != nil {
 		return e, err
@@ -231,7 +232,7 @@ func (s *Backend) exportData(w http.ResponseWriter, r *http.Request, u models.Us
 }
 
 // exportAPIRoutes registers the public API exports; the backend serves them.
-func (s *Backend) exportAPIRoutes(mux *http.ServeMux) {
+func (s *Backend) exportAPIRoutes(mux routeMux) {
 	mux.HandleFunc("GET /api/v1/users/{id}/export/profile", s.apiUser(s.exportProfile))
 	mux.HandleFunc("GET /api/v1/users/{id}/export/data", s.apiUser(s.exportData))
 }

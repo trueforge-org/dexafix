@@ -227,7 +227,7 @@ func (s *Backend) listAudit(w http.ResponseWriter, r *http.Request, userID int64
 	writeJSON(w, http.StatusOK, events)
 }
 
-func (s *Backend) auditRoutes(mux *http.ServeMux) {
+func (s *Backend) auditRoutes(mux routeMux) {
 	mux.HandleFunc("GET /api/v1/audit", s.apiAdmin(func(w http.ResponseWriter, r *http.Request) {
 		s.listAudit(w, r, queryInt(r, "user_id"))
 	}))

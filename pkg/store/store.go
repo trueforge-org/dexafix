@@ -395,8 +395,9 @@ type Store interface {
 	DeleteAccessToken(ctx context.Context, userID, id int64) error
 	// DeleteUserAccessTokens revokes every access token of a user.
 	DeleteUserAccessTokens(ctx context.Context, userID int64) error
-	// UserByTokenHash returns the user of an unexpired token and records its use, or ErrNotFound.
-	UserByTokenHash(ctx context.Context, tokenHash string) (models.User, error)
+	// UserByTokenHash returns the user of an unexpired token and the token itself (id and scope),
+	// and records its use, or ErrNotFound.
+	UserByTokenHash(ctx context.Context, tokenHash string) (models.User, models.AccessToken, error)
 
 	// GetSetting returns a server-wide setting, or ErrNotFound.
 	GetSetting(ctx context.Context, name string) (string, error)

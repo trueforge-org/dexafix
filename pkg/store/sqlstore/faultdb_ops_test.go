@@ -265,7 +265,10 @@ func faultOps() []faultOp {
 		{"ListAccessTokens", func(c context.Context, s *Store, f faultData) error { return e1(s.ListAccessTokens(c, f.user)) }},
 		{"DeleteAccessToken", func(c context.Context, s *Store, f faultData) error { return s.DeleteAccessToken(c, f.user, 1) }},
 		{"DeleteUserAccessTokens", func(c context.Context, s *Store, f faultData) error { return s.DeleteUserAccessTokens(c, f.user) }},
-		{"UserByTokenHash", func(c context.Context, s *Store, f faultData) error { return e1(s.UserByTokenHash(c, "token-hash")) }},
+		{"UserByTokenHash", func(c context.Context, s *Store, f faultData) error {
+			_, _, err := s.UserByTokenHash(c, "token-hash")
+			return err
+		}},
 		{"GetSetting", func(c context.Context, s *Store, f faultData) error { return e1(s.GetSetting(c, "k")) }},
 		{"PutSetting", func(c context.Context, s *Store, f faultData) error { return s.PutSetting(c, "k", "v2") }},
 		{"DeleteSetting", func(c context.Context, s *Store, f faultData) error { return s.DeleteSetting(c, "k") }},

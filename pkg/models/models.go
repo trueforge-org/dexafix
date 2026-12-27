@@ -160,12 +160,16 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// AccessToken is a personal access token. Only a hash of the token is stored.
+// ScopeApp is the scope of the phone app's access token; a personal access token has none.
+const ScopeApp = "app"
+
+// AccessToken is an access token of a user. Only a hash of the token is stored.
 type AccessToken struct {
 	ID         int64
 	UserID     int64
 	Name       string
 	Prefix     string // the first characters of the token, to recognise it in lists
+	Scope      string // "" opens the whole public API, ScopeApp only what the phone app needs
 	Hash       string
 	CreatedAt  time.Time
 	LastUsedAt *time.Time

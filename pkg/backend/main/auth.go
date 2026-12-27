@@ -76,32 +76,45 @@ func currentUser(r *http.Request) *models.User {
 // bcryptWait is how long a Basic-auth request waits for a password check slot.
 var bcryptWait = 2 * time.Second
 
-type authenticator func(r *http.Request) (u models.User, ok bool, err error)
+// The token is set when the credential is an access token.
+type authenticator func(r *http.Request) (u models.User, t *models.AccessToken, ok bool, err error)
 
-// withAuth runs the authenticator chain and stores the user in the request context.
-func (s *Backend) withAuth(next http.Handler) http.Handler {
+// withAuth runs the authenticator chain and stores the user in the request context. It is also the
+// one place where a limited access token is stopped: routes is the mux of the public API, and a
+// token with a scope opens only its appRoutes (none when routes is nil).
+func (s *Backend) withAuth(next http.Handler, routes *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}
 		for _, a := range s.authChain {
-			u, ok, err := a.auth(r)
+			u, t, ok, err := a.auth(r)
 			if err != nil {
 				log.Error().Err(err).Msg("authentication failed")
 				continue
 			}
 			if ok {
 				ctx := context.WithValue(r.Context(), userKey{}, &u)
+				ctx = context.WithValue(ctx, tokenKey{}, t)
 				r = r.WithContext(context.WithValue(ctx, methodKey{}, a.method))
 				break
 			}
+		}
+		if limitedToken(r) && !appMayCall(routes, r) {
+			appScopeForbidden(w)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (s *Backend) authSession(r *http.Request) (models.User, bool, error) {
+func (s *Backend) authSession(r *http.Request) (models.User, *models.AccessToken, bool, error) {
+	u, ok, err := s.sessionUser(r)
+	return u, nil, ok, err
+}
+
+func (s *Backend) sessionUser(r *http.Request) (models.User, bool, error) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
 		return models.User{}, false, nil
@@ -112,18 +125,26 @@ func (s *Backend) authSession(r *http.Request) (models.User, bool, error) {
 // authBearer accepts personal access tokens and ID tokens issued by a configured provider. Bearer
 // and Basic credentials only work on the API, so a leaked token cannot change a password or mint
 // new tokens through the web forms.
-func (s *Backend) authBearer(r *http.Request) (models.User, bool, error) {
+func (s *Backend) authBearer(r *http.Request) (models.User, *models.AccessToken, bool, error) {
 	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !found || !strings.HasPrefix(r.URL.Path, "/api/") {
-		return models.User{}, false, nil
+		return models.User{}, nil, false, nil
 	}
 	if strings.HasPrefix(token, tokenPrefix) {
-		return foundUser(s.store.UserByTokenHash(r.Context(), hashToken(token)))
+		u, t, err := s.store.UserByTokenHash(r.Context(), hashToken(token))
+		u, ok, err := foundUser(u, err)
+		return u, &t, ok, err
 	}
-	return s.authProviderToken(r.Context(), token)
+	u, ok, err := s.authProviderToken(r.Context(), token)
+	return u, nil, ok, err
 }
 
-func (s *Backend) authBasic(r *http.Request) (models.User, bool, error) {
+func (s *Backend) authBasic(r *http.Request) (models.User, *models.AccessToken, bool, error) {
+	u, ok, err := s.basicUser(r)
+	return u, nil, ok, err
+}
+
+func (s *Backend) basicUser(r *http.Request) (models.User, bool, error) {
 	login, password, found := r.BasicAuth()
 	if !found || !strings.HasPrefix(r.URL.Path, "/api/") || !s.passwordEnabled(r.Context()) {
 		return models.User{}, false, nil
@@ -460,12 +481,16 @@ func (s *Backend) signInTarget(w http.ResponseWriter, r *http.Request, u models.
 	return s.completeSignIn(w, r, u, method)
 }
 
-// completeSignIn starts the session and records the sign-in.
+// completeSignIn starts the session and records the sign-in. A person who came from a page of the
+// phone app goes back to it.
 func (s *Backend) completeSignIn(w http.ResponseWriter, r *http.Request, u models.User, method string) (string, error) {
 	if err := s.startSession(w, r, u.ID, method); err != nil {
 		return "", err
 	}
 	s.auditAs(r, u.ID, u.ID, auditLogin, method)
+	if target, ok := s.takeReturn(w, r); ok {
+		return target, nil
+	}
 	if u.Email == "" {
 		return settingsPath(u.ID, "Please add your e-mail address: it is how you sign in from now on."), nil
 	}

@@ -1,0 +1,10 @@
+{
+  "id": 4242,
+  "username": "alex",
+  "first_name": "Alex",
+  "last_name": "Example",
+  "timezone": "Europe/Amsterdam",
+  "weight_unit": "kg",
+  "height_unit": "cm",
+  "scope": "app"
+}
