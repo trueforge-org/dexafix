@@ -13,7 +13,7 @@ func TestRegistryHasTheSevenProfilesOfTheDesign(t *testing.T) {
 			t.Errorf("%s: transport/export", p.Name)
 		}
 	}
-	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WS30", "WS50"}
+	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WBS08", "WS30", "WS50"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("%v", names)
 	}

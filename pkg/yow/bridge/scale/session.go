@@ -376,6 +376,11 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 	promote("WBS04", "Body Cardio", 12)
 	promote("WBS05", "Body+", 6)
 	promote("WBS05S", "Body+", 8)
+	// WBS08 (Body Scan) has no reviewed firmware and no known bootloader/name; its service pair
+	// identifies it, but it stays unsupported until firmware exists for it.
+	if !classic && info.WPPProfile == "WBS08" {
+		spec = mustLookup("WBS08")
+	}
 	mtu := spec.mtu
 	if classic {
 		if matched, ok := classicModelFor(p.bootloaderVersion, p.name); ok {

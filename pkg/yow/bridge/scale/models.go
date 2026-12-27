@@ -28,7 +28,7 @@ type model struct {
 // yow:mirror bridge/src/yow_bridge/models/registry.py#MODELS
 var models = func() []model {
 	var out []model
-	for _, key := range []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02"} {
+	for _, key := range []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02", "WBS08"} {
 		p, _ := yowprofile.Lookup(key)
 		m := model{
 			key: key, classic: p.Classic(), bootloader: int64(p.Bootloader), mtu: 20, hardware: 0xffffff,

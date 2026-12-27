@@ -69,6 +69,11 @@ var profiles = []Profile{
 		ExportFormat: bleExport, NamePattern: "^Body$",
 	},
 	{
+		Name: "WBS08", YOWKey: "WBS08", Label: "Body Scan (WBS08)", Transport: BLE, HostnameLimit: 48,
+		Bootloader: 0, EnrolledFirmware: nil, OwnerFirmware: nil,
+		ExportFormat: bleExport, NamePattern: "^Body Scan$",
+	},
+	{
 		Name: "WS30", YOWKey: "WBS03", Label: "WS-30 (WBS03)", Transport: Classic, HostnameLimit: 59,
 		Bootloader: 15, EnrolledFirmware: []int{921, 100, 101, 102}, OwnerFirmware: []int{100, 101, 102},
 		ExportFormat: classicExport, NamePattern: "WS-?30",

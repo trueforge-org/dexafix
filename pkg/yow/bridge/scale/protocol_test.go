@@ -195,7 +195,7 @@ func TestErrorsBecomeTheContractsErrors(t *testing.T) {
 
 func TestTheDiscoveryFilterDropsUnnamedNeighbours(t *testing.T) {
 	services := WPPServices()
-	if len(services) != 5 {
+	if len(services) != 6 {
 		t.Fatal(services)
 	}
 	if ScaleCandidate("", nil) || ScaleCandidate("Headphones", []string{"180a"}) {

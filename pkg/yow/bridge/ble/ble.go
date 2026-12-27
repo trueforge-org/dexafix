@@ -133,7 +133,7 @@ func sameUUID(a, b string) bool { return strings.EqualFold(a, b) }
 
 // withingsModels names the models that are known to have no support, by the model number that is the
 // fourth group of a WPP service UUID.
-var withingsModels = map[uint64]string{10: "Body Scan (WBS08)"}
+var withingsModels = map[uint64]string{}
 
 // noWPP is the error of a scale without a known WPP pair. A Withings service of another model says
 // which scale it is, which helps more than the message about the pair.

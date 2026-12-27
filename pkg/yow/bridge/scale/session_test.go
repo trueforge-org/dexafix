@@ -794,7 +794,7 @@ func TestWritesAreBoundedAndNeedATransport(t *testing.T) {
 	if _, err := New("WS30", Options{}); err == nil || err.Error() != "Unsupported model" {
 		t.Fatal(err)
 	}
-	if !slices.Equal(Models(), []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02"}) {
+	if !slices.Equal(Models(), []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02", "WBS08"}) {
 		t.Fatal(Models())
 	}
 	if err := f.session.Close(); err != nil || !f.closed {

@@ -315,10 +315,9 @@ func TestAScaleWithoutAKnownPairIsDescribed(t *testing.T) {
 }
 
 func TestAnUnsupportedModelIsNamed(t *testing.T) {
-	const unsupported = ", which is not supported: there is no firmware for it, so it stays with Withings"
 	for service, want := range map[string]string{
-		"00000020-5749-5448-000A-000000000000": "This is a Body Scan (WBS08)" + unsupported,
-		"00000020-5749-5448-0013-000000000000": "This is a Withings model 19" + unsupported,
+		"00000020-5749-5448-000A-000000000000": errNoWPP, // WBS08's service is known; without its characteristic it is "no WPP pair", not named
+		"00000020-5749-5448-0013-000000000000": "This is a Withings model 19, which is not supported: there is no firmware for it, so it stays with Withings",
 		"00000020-5749-5448-0000-000000000000": errNoWPP,
 		"00000020-5749-5448-zzzz-000000000000": errNoWPP,
 		"00000020-5749-5448-000a-000000000001": errNoWPP,
