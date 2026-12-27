@@ -22,7 +22,9 @@ HTTPS yet. See <a href="/docs/admin/reverse-proxy#default-certificate">The defau
 <li><strong>Whoever has <code>./secrets/ca_key</code> can pose as any website</strong> to the devices that
 trust your CA. Only the <code>init</code> container, which has no network, reads it; keep
 the folder and its backups private. It opens nothing between the containers,
-whose certificates come from other CAs.</li>
+whose certificates come from other CAs. A reverse proxy may mount
+<code>./secrets/proxy</code> and nothing else of that folder: whoever reads it can pose as
+this server's own names until the certificates expire.</li>
 <li><strong>Passkeys need HTTPS</strong> (or <code>localhost</code>) in the browser, and belong to the host
 name the browser used, with the port in the origin. Changing the host name, for
 example moving to a new domain, makes existing passkeys unusable: each user

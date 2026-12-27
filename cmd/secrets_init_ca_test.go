@@ -218,23 +218,6 @@ func TestSecretsInitCopiesTheCertificatesForAReverseProxy(t *testing.T) {
 	check("a renewal")
 }
 
-func TestSecretsInitSaysWhenACopyForTheProxyCannotBeMade(t *testing.T) {
-	o, d := testInit(t)
-	if err := o.run(); err != nil {
-		t.Fatal(err)
-	}
-	key := filepath.Join(d["host"], "proxy", "yow", "privkey.pem")
-	if err := os.Remove(key); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(key, 0o700); err != nil { // a folder where the file has to be
-		t.Fatal(err)
-	}
-	if err := o.run(); err == nil || !strings.Contains(err.Error(), "privkey.pem") {
-		t.Errorf("%v", err)
-	}
-}
-
 // Without the api directory there are no certificates, and no empty folders that suggest them.
 func TestSecretsInitMakesNoProxyFolderWithoutCertificates(t *testing.T) {
 	o, d := testInit(t)

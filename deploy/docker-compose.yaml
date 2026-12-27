@@ -42,6 +42,9 @@
 #                             body_encryption_key together with the database: without them the encrypted
 #                             values (stored passwords, keys, tokens, the readings and scans) cannot be
 #                             read. The directory is private (mode 700) to 568:568; read it with sudo.
+#                ./secrets/proxy/web and /yow
+#                             copies of the certificates for browsers and scales, for a reverse proxy
+#                             to mount (that folder only); replaced when they are renewed.
 #                volumes secrets-api, -web, -worker, -body, -yow, -db, -dbsetup, -valkey
 #                             what each container needs and nothing more: its connection string and key,
 #                             the shared secrets (kept once) and the mutual TLS certificates (new at

@@ -536,6 +536,11 @@
               "level": 3
             },
             {
+              "id": "proxy-certificates",
+              "title": "The certificates in a reverse proxy",
+              "level": 3
+            },
+            {
               "id": "behind-a-cdn-or-caching-proxy",
               "title": "Behind a CDN or caching proxy",
               "level": 2
@@ -6849,6 +6854,7 @@
     "provider-subject-claim": "admin/the-admin-page",
     "provider-type": "admin/the-admin-page",
     "providers": "admin/the-admin-page",
+    "proxy-certificates": "admin/reverse-proxy",
     "registration": "user/accounts-and-sign-in",
     "resync-day": "user/estimates",
     "rotating-the-key": "admin/encryption-key",

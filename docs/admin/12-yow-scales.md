@@ -234,13 +234,15 @@ Add a **Proxy Host** for `yow.example.com`: scheme `http`, forward host `yow`, p
 
 **The certificate.** Give this host a **Custom Certificate**, which changes nothing for the manager's other hosts. Make an ECDSA P-256 one as under [The TLS certificate](#yow-certificate), and add its key as the **Certificate Key** and the certificate as the **Certificate**. A scale does not verify it, so a self-signed one is enough for scales. Other clients do verify certificates: whether YOW's own bridge, which connects to this name, accepts a self-signed one was not tried.
 
+To use the certificate of this deployment's own CA, [mount it](05-reverse-proxy.md#proxy-certificates).
+
 If you need a publicly trusted certificate, get an ECDSA P-256 one outside the manager and add it the same way, with its **Intermediate Certificate**. Renewing it is then your job. This was not run with real Let's Encrypt.
 
 **Do not use the manager's Let's Encrypt for this host.** Its **Key Type** `ECDSA 256` produced a **P-384** key, which a scale's handshake fails with. The curve is set in `/etc/letsencrypt.ini`, one file for the whole manager: changing it also changes the certificates of your other hosts.
 
 ### TCP passthrough {#yow-proxy-passthrough}
 
-The proxy forwards the TCP connection on 443, so DexaFix uses its own [YOW certificate](#yow-certificate), and its replies reach the scale byte for byte. Use this when that certificate comes from [this deployment's own CA](05-reverse-proxy.md#default-certificate): a bridge that trusts the CA must see that certificate, not the proxy's. A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.
+The proxy forwards the TCP connection on 443, so DexaFix uses its own [YOW certificate](#yow-certificate), and its replies reach the scale byte for byte. Use this when that certificate comes from [this deployment's own CA](05-reverse-proxy.md#default-certificate): a bridge that trusts the CA must see that certificate, not one of the proxy's own. (A proxy that ends TLS can also [mount it](05-reverse-proxy.md#proxy-certificates).) A proxy that ends TLS rewrites the response headers instead. Port 80 stays an HTTP proxy, as above.
 
 Without the PROXY protocol every scale appears with the proxy's address, and they share the per-address limits. So turn on **Accept the PROXY protocol from the trusted proxies** and make the proxy send it.
 

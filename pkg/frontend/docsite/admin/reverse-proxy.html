@@ -89,9 +89,10 @@ has to be the public callback address, for example
 their own, with limits on the certificate that the usual recipes do not meet.
 See <a href="/docs/admin/yow-scales#yow-proxy">Behind a reverse proxy</a> for Caddy, Traefik,
 Nginx Proxy Manager and TCP passthrough. If the gateway uses a certificate of
-<a href="#default-certificate">your own CA</a>, the proxy must pass its HTTPS through instead
-of ending it. Nginx Proxy Manager can do that
-<a href="/docs/admin/yow-scales#yow-proxy-npm-passthrough">next to its other sites</a>.</p>
+<a href="#default-certificate">your own CA</a>, let the proxy pass its HTTPS through.
+Nginx Proxy Manager can do that
+<a href="/docs/admin/yow-scales#yow-proxy-npm-passthrough">next to its other sites</a>. A proxy that ends
+HTTPS can <a href="#proxy-certificates">mount that certificate</a> instead.</p>
 <h2 id="proxy-protocol">PROXY protocol</h2>
 <p>The PROXY protocol (HAProxy versions 1 and 2) passes the visitor's address on
 the TCP connection itself, before any HTTP. Use it with a balancer that works at
@@ -205,6 +206,8 @@ read it. <strong>Keep it private and back it up</strong>: whoever has it can pos
 website to the devices that trust the CA. If it leaks, or to start over, delete
 <code>ca_key</code> and <code>ca_cert</code>, run <code>docker compose up -d</code>, remove the old CA from your
 devices and trust the new one.</p>
+<p>A reverse proxy that ends HTTPS itself can use these certificates too: see
+<a href="#proxy-certificates">The certificates in a reverse proxy</a>.</p>
 <p><strong>Without <code>init</code></strong>, such as with a single <code>dexafix serve</code>, the api process generates
 the web certificate itself. It is ECDSA P-256, valid 365 days and renewed 30 days
 before it expires, and it covers the base URL's host, <code>localhost</code>, <code>127.0.0.1</code> and
@@ -214,6 +217,89 @@ renewal.</p>
 certificate. A Compose deployment that used one now serves the certificate from the
 CA: put the names in <code>DEXAFIX_TLS_NAMES</code> and trust the CA. Without <code>init</code>, names
 typed before stay in use until you turn HTTPS off.</p>
+<h3 id="proxy-certificates">The certificates in a reverse proxy</h3>
+<p><code>init</code> puts a copy of both certificates on the host, in <code>./secrets/proxy</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>Certificate</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>./secrets/proxy/web</code></td>
+<td>for browsers (<code>DEXAFIX_TLS_NAMES</code>)</td>
+<td><code>fullchain.pem</code>, <code>privkey.pem</code></td>
+</tr>
+<tr>
+<td><code>./secrets/proxy/yow</code></td>
+<td>for YOW scales and bridges (<code>DEXAFIX_YOW_TLS_NAMES</code>)</td>
+<td><code>fullchain.pem</code>, <code>privkey.pem</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A proxy on the same machine can mount that folder and present the certificates
+itself. <code>init</code> replaces a copy whenever it issues that certificate again, and only
+then.</p>
+<ul>
+<li>
+<p><strong>Mount the folder, not the files.</strong> A renewed file is a new file, and a file that
+is mounted by itself stays the old one.</p>
+</li>
+<li>
+<p><strong>Mount only <code>./secrets/proxy</code></strong>, read-only. <code>./secrets</code> itself holds the
+encryption keys and the CA's key.</p>
+</li>
+<li>
+<p><strong>Reload the proxy after every <code>docker compose up -d</code> of DexaFix.</strong> Most proxies
+read a certificate only when they start or reload, and <code>init</code> cannot reach
+yours. For Nginx in a container named <code>npm</code>:</p>
+<pre><code class="language-bash">docker compose up -d &amp;&amp; docker exec npm nginx -s reload
+</code></pre>
+</li>
+<li>
+<p><strong>The proxy must read the files as root.</strong> The keys belong to <code>568:568</code> with mode
+<code>0400</code>.</p>
+</li>
+<li>
+<p>Start DexaFix once before the proxy. Otherwise Docker makes the folder as root, and
+<code>init</code> stops and says how to give it back.</p>
+</li>
+</ul>
+<p><strong>Nginx Proxy Manager</strong> needs each certificate added once on its screens. These steps
+follow from its code (version 2.17.1) and were not run.</p>
+<ol>
+<li>
+<p>In the manager's Compose file, mount the folder and run <code>docker compose up -d</code>.
+Do not mount it below <code>/data</code>: the manager changes the owner of everything in there.</p>
+<pre><code class="language-yaml">volumes:
+  - /path/to/dexafix/secrets/proxy:/dexafix-certs:ro
+</code></pre>
+</li>
+<li>
+<p>Add a <strong>Custom Certificate</strong> with the two files of <code>web</code> (read them with <code>sudo</code>).
+Do the same with <code>yow</code> if you need it.</p>
+</li>
+<li>
+<p>Find the number of each certificate with
+<code>docker exec npm ls /data/custom_ssl</code>, and replace its files with links. For
+number 5 and <code>web</code>:</p>
+<pre><code class="language-bash">docker exec npm sh -c 'cd /data/custom_ssl/npm-5 &amp;&amp;
+  ln -sf /dexafix-certs/web/fullchain.pem fullchain.pem &amp;&amp;
+  ln -sf /dexafix-certs/web/privkey.pem privkey.pem &amp;&amp;
+  nginx -t &amp;&amp; nginx -s reload'
+</code></pre>
+</li>
+<li>
+<p>Choose the certificate in the <strong>Proxy Host</strong>.</p>
+</li>
+</ol>
+<p>The manager keeps showing the expiry date of the file you added. Leave its <code>PUID</code> at the
+default: as another user Nginx could not read the keys, and would not start for any site.</p>
+<p>For the YOW name, <a href="/docs/admin/yow-scales#yow-proxy-npm-passthrough">passthrough</a> is the better
+way: it needs no reload, and it also serves a scale that sends no server name.</p>
 <h2 id="behind-a-cdn-or-caching-proxy">Behind a CDN or caching proxy</h2>
 <p>Everything DexaFix serves except <code>/static/</code> is personal: pages, exports, the JSON API and error pages. Every
 such response carries <code>Cache-Control: no-store</code>, <code>CDN-Cache-Control: no-store</code> and <code>Surrogate-Control: no-store</code>.
