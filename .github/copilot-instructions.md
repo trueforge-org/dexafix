@@ -14,6 +14,7 @@ DexaFix's server is one Go binary that corrects smart-scale readings with DEXA s
 - `pkg/store`: the `Store` interface and the SQL implementation for SQLite and PostgreSQL.
 - `pkg/gateway`: the generic skeleton of the YOW gateway. **No database, keys or decisions.**
 - `pkg/app`, `cmd`: the single-process mode and the command line.
+- `ios/` (the iPhone app, Swift): writes the estimates to Apple Health, uses only `/api/v1` with a read-only token (`appRoutes` in `pkg/backend/main/app.go`), no third-party packages; `ios/DexaFixKit` imports no Apple-only framework.
 - `pkg/yow` (YourOwnWeigh: bridge, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files, `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware`, `tools/yowbridge` and `bridge/` import them; firmware images are parsed only by the `yow-patch` worker, `tools/yowfirmware` and the bridge's agent (`pkg/yow/patch`), never by the api; `// yow:mirror` marks copies and direct translations of YOW code only.
 
 - Households share devices. A guest or child profile is a row of `users` that **can never sign in**: every query over users must decide whether it means accounts or profiles.
