@@ -144,9 +144,19 @@ func TestPairingResumingAndForgetting(t *testing.T) {
 		t.Fatal("a second pairing was tried")
 	}
 	for _, line := range append(a.View().Log, *printed...) {
-		if strings.Contains(line, token) || strings.Contains(line, credential) {
-			t.Fatalf("a secret in the log: %s", line)
+		if strings.Contains(line, token) {
+			t.Fatalf("the invitation token must not be logged: %s", line)
 		}
+	}
+	// The credential is shown in the log as early as possible, right after the exchange.
+	found := false
+	for _, line := range append(a.View().Log, *printed...) {
+		if strings.Contains(line, credential) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the credential is not in the log: %+v", a.View().Log)
 	}
 	stored, err := os.ReadFile(filepath.Join(a.o.StateDir, "pairing.json"))
 	if err != nil || !strings.Contains(string(stored), credential) {

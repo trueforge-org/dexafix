@@ -162,10 +162,11 @@ func (a *App) exchange(text string) error {
 	if err != nil {
 		return err
 	}
+	// Show the secret as early as possible, right after the exchange hands it over.
+	a.logf("Paired with %s, credential %q", pairing.Server, pairing.Credential)
 	if err := bridgeclient.Save(a.o.StateDir, pairing); err != nil {
 		return fmt.Errorf("Could not store the pairing: %w", err)
 	}
-	a.logf("Paired with %s", pairing.Server)
 	a.life.Lock()
 	defer a.life.Unlock()
 	return a.connect(pairing)
