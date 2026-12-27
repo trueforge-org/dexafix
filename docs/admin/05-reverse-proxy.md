@@ -91,7 +91,10 @@ has to be the public callback address, for example
 Scales that run YOW firmware talk to a gateway of their own, on a host name of
 their own, with limits on the certificate that the usual recipes do not meet.
 See [Behind a reverse proxy](12-yow-scales.md#yow-proxy) for Caddy, Traefik,
-Nginx Proxy Manager and TCP passthrough.
+Nginx Proxy Manager and TCP passthrough. If the gateway uses a certificate of
+[your own CA](#default-certificate), the proxy must pass its HTTPS through instead
+of ending it. Nginx Proxy Manager can do that
+[next to its other sites](12-yow-scales.md#yow-proxy-npm-passthrough).
 
 ## PROXY protocol
 

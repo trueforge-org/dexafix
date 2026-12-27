@@ -1006,6 +1006,11 @@
               "level": 3
             },
             {
+              "id": "yow-proxy-npm-passthrough",
+              "title": "Nginx Proxy Manager: passthrough",
+              "level": 3
+            },
+            {
               "id": "yow-proxy-check",
               "title": "Check the result",
               "level": 3
@@ -6939,6 +6944,7 @@
     "yow-proxy-check": "admin/yow-scales",
     "yow-proxy-network": "admin/yow-scales",
     "yow-proxy-npm": "admin/yow-scales",
+    "yow-proxy-npm-passthrough": "admin/yow-scales",
     "yow-proxy-passthrough": "admin/yow-scales",
     "yow-proxy-traefik": "admin/yow-scales",
     "yow-readings": "user/yow-scales",
