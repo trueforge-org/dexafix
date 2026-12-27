@@ -1,8 +1,8 @@
 .DS_Store
 Config/Local.xcconfig
-BridgeCore.xcframework/
 build/
 DerivedData/
 .build/
 .swiftpm/
 xcuserdata/
+.mac_known_hosts

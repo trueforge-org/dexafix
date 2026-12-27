@@ -28,3 +28,6 @@ dexafix-userdata.json
 
 # downloaded stock firmware images (data only, never committed)
 /firmware-files/
+
+# The host key of the Mac that ios/scripts/remote-mac.sh uses
+/ios/.mac_known_hosts

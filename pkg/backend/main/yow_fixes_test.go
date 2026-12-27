@@ -122,14 +122,14 @@ func TestRemovingAScaleRemovesItsUnassignedWeighInsAndPointers(t *testing.T) {
 	// With the body service away nothing is removed.
 	good := r.b.body
 	r.b.body = bodyService{c: bodyDown(t)}
-	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword}); err == nil {
+	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID); err == nil {
 		t.Fatal("removed with the body service away")
 	}
 	r.b.body = good
 	if _, err := r.st.GetSharedDevice(ctx, sc.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword}); err != nil {
+	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID); err != nil {
 		t.Fatal(err)
 	}
 	items, _, err = r.b.body.c.Unattributed(ctx, ref, bodyapi.Page{})
@@ -158,7 +158,7 @@ func TestAGroupThatCannotBeDeletedKeepsTheScale(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.b.body = bodyService{c: c}
-	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID, apiclient.YOWDeleteForm{Current: testPassword}); err == nil {
+	if _, err := r.api.AdminYOWDeleteScale(r.ctx(), sc.ID); err == nil {
 		t.Fatal("removed although a group stayed")
 	}
 	if _, err := r.st.GetSharedDevice(context.Background(), sc.ID); err != nil {

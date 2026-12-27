@@ -22,7 +22,9 @@
 - **Whoever has `./secrets/ca_key` can pose as any website** to the devices that
   trust your CA. Only the `init` container, which has no network, reads it; keep
   the folder and its backups private. It opens nothing between the containers,
-  whose certificates come from other CAs.
+  whose certificates come from other CAs. A reverse proxy may mount
+  `./secrets/proxy` and nothing else of that folder: whoever reads it can pose as
+  this server's own names until the certificates expire.
 - **Passkeys need HTTPS** (or `localhost`) in the browser, and belong to the host
   name the browser used, with the port in the origin. Changing the host name, for
   example moving to a new domain, makes existing passkeys unusable: each user
@@ -122,6 +124,13 @@
   (`HTTPS_PROXY`) they may dial the proxy's private address. Without a running
   `oidc` worker nobody can sign in with a provider, and without a `mail` worker
   no e-mail goes out; the api process never falls back to connecting itself.
+- **Scale, firmware and household actions do not ask for the password again.**
+  Pairing a bridge, flashing, setting a scale's server, enrolling or removing a
+  scale, firmware changes, household owner changes, moving readings and imports
+  need only a signed-in session, plus a two-step code for an account that has
+  two-step verification. Somebody who holds a signed-in browser or a stolen
+  session can do them. Turn two-step verification on, at least for
+  administrators and household owners.
 - **Sensitive changes need a recent sign-in when there is no password.** A user
   who signs in with a provider or a passkey only, or any user while password
   sign-in is off, must have signed in within the last 10 minutes to make a

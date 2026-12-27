@@ -120,7 +120,7 @@ func TestEveryScaleActionReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 		{"send back", "/u/1/scales/1/readings/21/reject", nil, own + "/readings/21/reject", ``, "/u/1/scales"},
 		{"mark one", "/u/1/scale-notices/read", v("notice", "31"), "/users/1/devices/notices/read", `{"ids":[31]}`, "/u/1/scales"},
 		{"mark all", "/u/1/scale-notices/read", nil, "/users/1/devices/notices/read", `{}`, "/u/1/scales"},
-		{"move checked", to + "/move", url.Values{"to": {"2"}, "reading": {"41", "42"}, "current": {"pw"}}, own + "/move", `{"reading_ids":[41,42],"to_user_id":2,"current":"pw"}`, to},
+		{"move checked", to + "/move", url.Values{"to": {"2"}, "reading": {"41", "42"}}, own + "/move", `{"reading_ids":[41,42],"to_user_id":2}`, to},
 		{"move back", to + "/move", url.Values{"to": {""}, "reading": {"42"}, "back": {"41:1"}}, own + "/move", `{"reading_ids":[41],"to_user_id":1}`, to},
 		{"assign", to + "/assign/51", v("to", "2"), own + "/unassigned/51/assign", `{"to_user_id":2}`, to},
 		{"slot", to + "/slots", v("member", "2", "short_name", "SM", "screens", "1,2", "body_type", "athlete"), own + "/slots", `{"user_id":2,"short_name":"SM","screens":"1,2","body_type":"athlete"}`, to},
@@ -263,7 +263,7 @@ func TestAMoveThatNeedsACodeAsksForItAndComesBackToTheScale(t *testing.T) {
 	fs := newFaultStack(t)
 	stepUp := answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`)
 	fs.fail(stepUp, "POST", "/users/1/devices/scales/1/move")
-	res := fs.post("/u/1/scales/1/move", url.Values{"to": {"2"}, "reading": {"41"}, "current": {"pw"}})
+	res := fs.post("/u/1/scales/1/move", url.Values{"to": {"2"}, "reading": {"41"}})
 	if res.code != http.StatusSeeOther || res.header.Get("Location") != "/u/1/scales/1/verify" {
 		t.Fatal(res.code, res.header.Get("Location"))
 	}

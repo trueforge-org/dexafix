@@ -144,7 +144,7 @@ func (s *Frontend) importConfirm(w http.ResponseWriter, r *http.Request, u model
 		s.devicesDone(w, r, back, apiclient.DeviceResult{Message: "The import is too large. Choose the file again."}, nil)
 		return
 	}
-	in := apiclient.ImportConfirm{Data: r.PostFormValue("data"), Current: r.PostFormValue("current"), People: map[int64]int64{}}
+	in := apiclient.ImportConfirm{Data: r.PostFormValue("data"), People: map[int64]int64{}}
 	for name := range r.PostForm {
 		if id, ok := strings.CutPrefix(name, "to_"); ok {
 			person, err := strconv.ParseInt(id, 10, 64)

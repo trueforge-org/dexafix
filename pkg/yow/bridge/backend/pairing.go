@@ -40,16 +40,16 @@ var (
 )
 
 // Invite makes a new invitation of a user, for a household (0: none), to the server at origin; the
-// user's earlier ones for that household stop working. sessionHash is that of the session that asks, kept with the
-// pairing. kind is that of the bridge it is for (bridgerecord.KindYOW or KindDexaFix); it works on the door of that kind only.
-func (b *Broker) Invite(ctx context.Context, userID, householdID int64, sessionHash, origin, kind string) (bridgeproto.Invitation, error) {
+// user's earlier ones for that household stop working. kind is that of the bridge it
+// is for (bridgerecord.KindYOW or KindDexaFix); it works on the door of that kind only.
+func (b *Broker) Invite(ctx context.Context, userID, householdID int64, origin, kind string) (bridgeproto.Invitation, error) {
 	now := time.Now()
 	if _, err := b.cfg.Store.PurgeInvitations(ctx, now); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	token, expires := bridgeproto.NewToken(), now.Add(bridgeproto.InvitationTTL)
 	if err := b.cfg.Store.CreateInvitation(ctx, bridgerecord.Invitation{TokenHash: bridgeproto.Hash(token),
-		UserID: userID, HouseholdID: householdID, Kind: kind, SessionHash: sessionHash, ExpiresAt: expires}); err != nil {
+		UserID: userID, HouseholdID: householdID, Kind: kind, ExpiresAt: expires}); err != nil {
 		return bridgeproto.Invitation{}, err
 	}
 	return bridgeproto.Invitation{Version: bridgeproto.Version, Server: origin, Token: token, ExpiresAt: expires.Unix()}, nil
@@ -84,7 +84,7 @@ func (b *Broker) Exchange(ctx context.Context, req bridgeproto.ExchangeRequest, 
 	}
 	// The new pairing replaces the user's earlier one for the household, unless that is connected. That is asked after
 	// the invitation, so that only somebody who holds one learns that a bridge is live.
-	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, UserID: inv.UserID, HouseholdID: inv.HouseholdID, Kind: inv.Kind, SessionHash: inv.SessionHash,
+	br := bridgerecord.Bridge{HelperID: randomHex(16), CredentialHash: hash, UserID: inv.UserID, HouseholdID: inv.HouseholdID, Kind: inv.Kind,
 		CreatedAt: now, ExpiresAt: now.Add(bridgeproto.CredentialTTL)}
 	switch err := b.cfg.Store.PairBridge(ctx, br, now); {
 	case errors.Is(err, bridgerecord.ErrLive):
@@ -103,7 +103,6 @@ type Status struct {
 	Connected           bool
 	HelperID, Run       string
 	UserID, HouseholdID int64
-	SessionHash         string // of the session that paired
 	LastPing, ExpiresAt time.Time
 }
 
@@ -117,7 +116,7 @@ func (b *Broker) Status(ctx context.Context, userID, householdID int64) (Status,
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{HelperID: br.HelperID, UserID: br.UserID, HouseholdID: br.HouseholdID, SessionHash: br.SessionHash, ExpiresAt: br.ExpiresAt, Connected: br.Connected(now)}
+	st := Status{HelperID: br.HelperID, UserID: br.UserID, HouseholdID: br.HouseholdID, ExpiresAt: br.ExpiresAt, Connected: br.Connected(now)}
 	if st.Connected {
 		st.Run, st.LastPing = br.RunID, br.RunLeaseUntil.Add(-b.t.Lease)
 	}

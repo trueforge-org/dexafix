@@ -224,8 +224,7 @@ func (s *Backend) internalProfileDelete(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return
 	}
-	var in apiclient.PasswordForm
-	if !internalDecode(w, r, &in) || !s.stepUp(w, r, u, in.Current) {
+	if !s.recentCode(w, r, u) {
 		return
 	}
 	ctx := r.Context()

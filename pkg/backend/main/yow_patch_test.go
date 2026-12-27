@@ -163,7 +163,7 @@ func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 	stock := putStock(t, r, "WBS13", wbs13.Stock)
 	putStock(t, r, "WBS06", wbs06.Stock)
 
-	one, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Current: testPassword, Mode: "one", Model: "WBS13"})
+	one, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "one", Model: "WBS13"})
 	if err != nil || one.JobID == "" || one.Message != "The patch was queued." {
 		t.Fatal(one, err)
 	}
@@ -173,11 +173,11 @@ func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 		got.Model != "WBS13" || got.Version != imagesim.ReleaseVersion || got.StoredBy != r.admin.ID {
 		t.Fatalf("%+v", got)
 	}
-	if again, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Current: testPassword, Mode: "one", Model: "WBS13"}); err != nil || again.JobID != "" || !strings.Contains(again.Message, "already stored") {
+	if again, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "one", Model: "WBS13"}); err != nil || again.JobID != "" || !strings.Contains(again.Message, "already stored") {
 		t.Fatal(again, err)
 	}
 
-	all, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Current: testPassword, Mode: "all"})
+	all, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "all"})
 	if err != nil || all.JobID == "" || all.Message != "3 patch jobs were queued." {
 		t.Fatal(all, err)
 	}
@@ -197,7 +197,7 @@ func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 			t.Fatalf("%s: %+v", c.ID, f)
 		}
 	}
-	if done, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Current: testPassword, Mode: "all"}); err != nil || done.JobID != "" || done.Message != "Every patched image is stored." {
+	if done, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "all"}); err != nil || done.JobID != "" || done.Message != "Every patched image is stored." {
 		t.Fatal(done, err)
 	}
 
@@ -254,7 +254,6 @@ func TestWhatAPatchOrACheckRefuses(t *testing.T) {
 	ctx := context.Background()
 	storeOn(t, r.b, true, "90")
 	try := func(p apiclient.YOWFirmwarePatch) (apiclient.YOWFirmwareFetched, error) {
-		p.Current = testPassword
 		return r.api.AdminYOWFirmwarePatch(r.ctx(), p)
 	}
 	says := func(err error, want string) {
@@ -345,15 +344,11 @@ func TestWhatAPatchOrACheckRefuses(t *testing.T) {
 	}
 	refused(one, "paused")
 
-	if _, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Current: "wrong password", Mode: "all"}); err == nil {
-		t.Fatal("patched with a wrong password")
-	}
-
 	t.Run("who may", func(t *testing.T) {
 		ann := (&bridgeRig{t: t, st: r.st}).person("ann", true)
 		calls := map[string]func(context.Context) error{
 			"patch": func(c context.Context) error {
-				_, err := r.api.AdminYOWFirmwarePatch(c, apiclient.YOWFirmwarePatch{Current: testPassword, Mode: "all"})
+				_, err := r.api.AdminYOWFirmwarePatch(c, apiclient.YOWFirmwarePatch{Mode: "all"})
 				return err
 			},
 			"verify": func(c context.Context) error { _, err := r.api.AdminYOWFirmwareVerify(c, stock); return err },

@@ -84,12 +84,21 @@ func (s *Backend) internalAppRoutes(mux *http.ServeMux) {
 	}))
 }
 
+// requestSessionHash is the hash of the session of a signed-in request, as the sessions are stored.
+func requestSessionHash(r *http.Request) string {
+	var token string
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		token = c.Value
+	}
+	return hashToken(token)
+}
+
 // appConfirmation says what a signed-in person has to do to approve: nothing more after a recent
 // sign-in; otherwise their password (and a code, with two-step verification), or, without a
 // password, signing in again.
 func (s *Backend) appConfirmation(r *http.Request, u models.User) (apiclient.AppConsent, error) {
 	var out apiclient.AppConsent
-	sess, err := s.sessions.GetSession(r.Context(), yowSessionHash(r))
+	sess, err := s.sessions.GetSession(r.Context(), requestSessionHash(r))
 	if err != nil {
 		return out, err
 	}
@@ -150,7 +159,7 @@ func (s *Backend) internalAppDecide(w http.ResponseWriter, r *http.Request, u mo
 		return
 	case apiclient.AppSignInAgain:
 		s.keepReturn(w, r, in.AppRequest)
-		if err := s.sessions.DeleteSession(r.Context(), yowSessionHash(r)); err != nil {
+		if err := s.sessions.DeleteSession(r.Context(), requestSessionHash(r)); err != nil {
 			internalError(w, err)
 			return
 		}
@@ -207,7 +216,7 @@ func (s *Backend) internalAppDecide(w http.ResponseWriter, r *http.Request, u mo
 		}
 		s.limiter.Reset(r.Context(), mfaKey(u.ID))
 	}
-	code, _, err := s.sealValue(sealAppCode, appCode{UID: u.ID, Challenge: in.Challenge, Device: in.Device, Session: yowSessionHash(r)}, appCodeTTL)
+	code, _, err := s.sealValue(sealAppCode, appCode{UID: u.ID, Challenge: in.Challenge, Device: in.Device, Session: requestSessionHash(r)}, appCodeTTL)
 	must.Do(err) // a number and strings can always be encoded
 	answer(url.Values{"code": {code}})
 }

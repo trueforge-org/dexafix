@@ -81,13 +81,11 @@ type YOWMember struct {
 	Owner    bool   `json:"owner"`
 }
 
-// YOWEnrollForm is a pasted enrolment record. Current is the administrator's password (or empty
-// when they have none and the session is recent): the record holds the scale's secret.
+// YOWEnrollForm is a pasted enrolment record; it holds the scale's secret.
 type YOWEnrollForm struct {
 	Device   json.RawMessage `json:"device"`
 	Label    string          `json:"label"`
 	TimeZone string          `json:"time_zone"`
-	Current  string          `json:"current,omitempty"`
 }
 
 // YOWScaleForm changes the label, the time zone and whether the scale may log in.
@@ -95,11 +93,6 @@ type YOWScaleForm struct {
 	Label    string `json:"label"`
 	TimeZone string `json:"time_zone"`
 	Enabled  bool   `json:"enabled"`
-}
-
-// YOWDeleteForm confirms the removal of a scale.
-type YOWDeleteForm struct {
-	Current string `json:"current,omitempty"`
 }
 
 // YOWSlotsResult answers a change of the slots: the scale as it is now, and a message when the
@@ -141,8 +134,8 @@ func (c *Client) AdminYOWSaveScale(ctx context.Context, id int64, f YOWScaleForm
 }
 
 // AdminYOWDeleteScale removes a scale; its readings stay.
-func (c *Client) AdminYOWDeleteScale(ctx context.Context, id int64, f YOWDeleteForm) (AdminResult, error) {
-	return c.adminDo(ctx, http.MethodDelete, yowScalePath(id, ""), f)
+func (c *Client) AdminYOWDeleteScale(ctx context.Context, id int64) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodDelete, yowScalePath(id, ""), nil)
 }
 
 // AdminYOWSaveSlots replaces the slots of a scale.

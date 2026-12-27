@@ -41,7 +41,8 @@ import (
 //     processes read changed files within 30 seconds.
 //
 // The web and YOW certificates, which that kept CA issues, are in between: they stay until their
-// names or the CA change or half of their validity is over (issuePublic).
+// names or the CA change or half of their validity is over (issuePublic). The host directory gets a
+// copy of the two, for a reverse proxy that ends TLS itself (proxyDir).
 //
 // A file is replaced atomically (written beside it, then renamed), so a process never reads half a
 // file.
@@ -79,6 +80,18 @@ const (
 	fileYowTLSKey     = "yow_tls_key"
 )
 
+// The copies for a reverse proxy, in the host directory: one folder per certificate, because a proxy
+// has to mount the folder (a file that is mounted by itself stays the old one after a renewal, as
+// writeAtomic replaces it) and may get one without the other. The names are what Nginx Proxy Manager
+// and most other proxies use.
+const (
+	dirProxy      = "proxy"
+	dirProxyWeb   = "web"
+	dirProxyYow   = "yow"
+	fileProxyCert = "fullchain.pem"
+	fileProxyKey  = "privkey.pem"
+)
+
 type initOptions struct {
 	hostDir                 string // persistent secrets, to back up
 	apiDir, webDir, bodyDir string // one per process; empty skips that process
@@ -101,6 +114,9 @@ type initOptions struct {
 	uid, gid                     int // owner of the files in the process directories; -1 leaves them
 	log                          io.Writer
 }
+
+// proxyDir is the folder of one certificate for a reverse proxy.
+func (o initOptions) proxyDir(name string) string { return filepath.Join(o.hostDir, dirProxy, name) }
 
 // workerDirList lists the workers' directories, in a stable order.
 func (o initOptions) workerDirList() []string {
@@ -289,7 +305,11 @@ func (o initOptions) makeAll() error {
 	if others && o.apiDir == "" {
 		return errors.New("--api-dir is required with the other process directories: it holds the secrets they share")
 	}
-	for _, d := range append([]string{o.hostDir, o.apiDir, o.webDir, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir, o.legacyWorkerDir}, o.workerDirList()...) {
+	dirs := append([]string{o.hostDir, o.apiDir, o.webDir, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir, o.legacyWorkerDir}, o.workerDirList()...)
+	if o.apiDir != "" { // without it no certificates are issued
+		dirs = append(dirs, filepath.Join(o.hostDir, dirProxy), o.proxyDir(dirProxyWeb), o.proxyDir(dirProxyYow))
+	}
+	for _, d := range dirs {
 		if d == "" {
 			continue
 		}
@@ -553,17 +573,18 @@ func (o initOptions) publicCA() (*mtls.CA, string, error) {
 
 // issuePublic puts the certificates for browsers and for scales in the api directory, with the CA's
 // certificate (not its key). A certificate stays until it no longer fits or half of its validity is
-// over, so that running init often does not change fingerprints.
+// over, so that running init often does not change fingerprints. The host directory gets a copy of
+// each for a reverse proxy, made again when it is missing or differs.
 func (o initOptions) issuePublic(ca *mtls.CA, caPEM string) error {
 	if err := o.share(o.apiDir, fileCACert, strings.TrimSpace(caPEM)); err != nil {
 		return err
 	}
 	for _, c := range []struct {
-		flag, cn, certFile, keyFile string
-		names                       []string
+		flag, cn, certFile, keyFile, proxy string
+		names                              []string
 	}{
-		{"--web-name", "DexaFix web", fileWebTLSCert, fileWebTLSKey, o.webNames},
-		{"--yow-name", "DexaFix YOW", fileYowTLSCert, fileYowTLSKey, o.yowNames},
+		{"--web-name", "DexaFix web", fileWebTLSCert, fileWebTLSKey, dirProxyWeb, o.webNames},
+		{"--yow-name", "DexaFix YOW", fileYowTLSCert, fileYowTLSKey, dirProxyYow, o.yowNames},
 	} {
 		names, err := mtls.ServerNames(c.names)
 		if err != nil {
@@ -579,11 +600,16 @@ func (o initOptions) issuePublic(ca *mtls.CA, caPEM string) error {
 		}
 		if ca.Current(cert, key, names, o.validity/2) {
 			o.say("kept      %s", filepath.Join(o.apiDir, c.certFile))
-			continue
+		} else {
+			cert, key = ca.IssueServer(names, c.cn, o.validity)
+			for _, f := range [][2]string{{c.keyFile, key}, {c.certFile, cert}} {
+				if err := o.put(o.apiDir, f[0], f[1]); err != nil {
+					return err
+				}
+			}
 		}
-		cert, key = ca.IssueServer(names, c.cn, o.validity)
-		for _, f := range [][2]string{{c.keyFile, key}, {c.certFile, cert}} {
-			if err := o.put(o.apiDir, f[0], f[1]); err != nil {
+		for _, f := range [][2]string{{fileProxyKey, key}, {fileProxyCert, cert}} {
+			if err := o.share(o.proxyDir(c.proxy), f[0], strings.TrimSpace(f[1])); err != nil {
 				return err
 			}
 		}
@@ -620,7 +646,10 @@ mutual TLS certificates.
                  the database: without an encryption key the encrypted values cannot be read again.
                  The files are created only when missing. Also ca_cert and ca_key, this deployment's own
                  CA, valid for 100 years: trust ca_cert on your devices once. ca_key stays in this
-                 directory; keep it private and in the backup.
+                 directory; keep it private and in the backup. With --api-dir, also proxy/web and
+                 proxy/yow: copies of the two certificates below with their keys (fullchain.pem and
+                 privkey.pem), for a reverse proxy that ends TLS itself. Mount the folder, not the
+                 files, and reload the proxy after init has run
   --api-dir      the secrets of the api process, and the source of truth for the secrets it shares:
                  service_secret, worker_secret, body_secret, body_token_key (kept once), its
                  certificates (mtls_*, and body_mtls_* for the link to the body service), and

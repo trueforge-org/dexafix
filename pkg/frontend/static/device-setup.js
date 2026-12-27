@@ -44,14 +44,14 @@
   }
 
   // request calls a route of the wizard, for the bridge of the page's household. A 429 means the
-  // request was not taken (the page's own limit or the bridge's), so a command without a password is
-  // sent again, a few times.
+  // request was not taken (the page's own limit or the bridge's), so a command is sent again, a few
+  // times.
   async function request(path, data) {
     for (var attempt = 0; ; attempt++) {
       var response = await fetch(base + path + of, data === undefined ? { headers: { Accept: "application/json" } } : {
         method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(data),
       });
-      if (response.status === 429 && data && data.current === undefined && attempt < 20) {
+      if (response.status === 429 && path === "commands" && attempt < 20) {
         await sleep(500);
         continue;
       }
@@ -78,7 +78,7 @@
   }
 
   // command sends one command and resolves with its result.
-  function command(name, parameters, extra) {
+  function command(name, parameters) {
     if (!clientId || !connected) { return Promise.reject(new Error("The bridge is not connected.")); }
     var id = uuid(), operationId = uuid(), install = name === "firmware.install";
     return new Promise(function (resolve, reject) {
@@ -104,7 +104,7 @@
         deviceId: snapshot.deviceId === undefined ? null : snapshot.deviceId,
         connectionGeneration: snapshot.connectionGeneration === undefined ? null : snapshot.connectionGeneration,
       };
-      request("commands", Object.assign(body, extra)).catch(function (error) { entry.settle(error); });
+      request("commands", body).catch(function (error) { entry.settle(error); });
     });
   }
 
@@ -443,10 +443,8 @@
   }
 
   submit("invite-form", function () {
-    var current = take("invite-password");
-    action("Making an invitation.", async function () {
-      var invitation = await request("invitations", { household_id: household, current: current, kind: $("bridge-kind").value });
-      current = "";
+        action("Making an invitation.", async function () {
+      var invitation = await request("invitations", { household_id: household, kind: $("bridge-kind").value });
       $("invitation-text").value = JSON.stringify(invitation);
       $("invitation").hidden = false;
       return "Paste the invitation into the bridge.";
@@ -553,7 +551,7 @@
   });
 
   function upload() {
-    var file = $("image").files[0], current = take("image-password");
+    var file = $("image").files[0];
     if (!file) { complain("Choose an image first."); return; }
     $("image").value = "";
     var model = device().model;
@@ -563,8 +561,7 @@
       if (!crypto.subtle) { throw new Error("Sending your own image needs DexaFix over HTTPS."); }
       var data = new Uint8Array(await file.arrayBuffer());
       var sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), function (x) { return x.toString(16).padStart(2, "0"); }).join("");
-      var begun = await command("artifact.begin", { model: model, size: data.length, sha256: sha, filename: file.name }, { current: current });
-      current = "";
+      var begun = await command("artifact.begin", { model: model, size: data.length, sha256: sha, filename: file.name });
       for (var offset = 0; offset < data.length; offset += CHUNK) {
         var chunk = data.subarray(offset, offset + CHUNK);
         await command("artifact.chunk", { transferId: begun.transferId, offset: offset, dataBase64: btoa(String.fromCharCode.apply(null, chunk)) });
@@ -581,11 +578,10 @@
   submit("flash-form", function () {
     var image = artifact, word = $("flash-word").value;
     if ($("flash").disabled || !image || word !== phrase()) { return; }
-    var current = take("flash-password");
     $("flash-word").value = "";
     action("Asking the bridge to install the firmware.", async function () {
       try {
-        await command("firmware.install", { artifactId: image.artifactId, sha256: image.sha256, confirmation: word }, { current: current });
+        await command("firmware.install", { artifactId: image.artifactId, sha256: image.sha256, confirmation: word });
       } catch (error) {
         installUnknown = !!error.unknown;
         throw error;
@@ -598,13 +594,13 @@
   });
 
   submit("server-form", function () {
-    var host = $("server-host").value.trim(), transport = $("server-transport").value, current = take("server-password");
+    var host = $("server-host").value.trim(), transport = $("server-transport").value;
     action("Setting the server on the scale.", async function () {
-      var r = await command("device.set_server", { host: host, transport: transport }, { current: current });
+      var r = await command("device.set_server", { host: host, transport: transport });
       mark("server", true);
       var self = /^(localhost|127\.)/.test(r.host) ? " This address points the scale at itself: use the name or address of the server on your network." : "";
       return "The scale stored " + r.transport + "://" + r.host + "." + self;
-    }, { once: true }); // no retry keeps the password
+    }, { once: true });
   });
 
   submit("wifi-form", function () {
@@ -630,10 +626,10 @@
   });
 
   submit("enroll-form", function () {
-    var label = $("enroll-label").value.trim(), zone = $("enroll-zone").value.trim(), current = take("enroll-password");
+    var label = $("enroll-label").value.trim(), zone = $("enroll-zone").value.trim();
     action("Adding the scale.", async function () {
       if (zone) { checkZone(zone); }
-      await command("device.enroll", { approved: true, label: label, timeZone: zone }, { current: current });
+      await command("device.enroll", { approved: true, label: label, timeZone: zone });
       mark("enroll", true);
       return "The scale is added to DexaFix.";
     }, { once: true });

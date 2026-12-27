@@ -43,7 +43,7 @@
   </div>
   <div class="section">
     <h3>Owners</h3>
-    <p class="help">Owners manage the members and the scales. Changing who is an owner, and removing an owner, needs your password (leave it empty if you sign in without one).</p>
+    <p class="help">Owners manage the members and the scales.</p>
     <form method="post" action="{{$base}}/members" class="stack">
       <div class="form-row">
         <label>Member <select name="member" required><option value="">Choose a member</option>{{range .Members}}{{if not .Profile}}<option value="{{.UserID}}">{{.Name}}{{if .Owner}} (owner){{end}}</option>{{end}}{{end}}</select></label>
@@ -52,7 +52,6 @@
           <option value="not-owner">Take the owner role away</option>
           <option value="remove">Remove from the household</option>
         </select></label>
-        <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
       </div>
       <div class="form-actions"><button type="submit">Apply</button></div>
     </form>
@@ -142,9 +141,8 @@
   {{if .CanCapture}}<form method="post" action="{{$base}}/devices/{{.DeviceID}}/capture" id="capture-{{.DeviceID}}"></form>{{end}}
   <details>
     <summary>Remove this scale</summary>
-    <form method="post" action="{{$base}}/devices/{{.DeviceID}}/delete" class="stack">
-      <p class="help">The scale stops syncing, and its slots and unclaimed weigh-ins go. The readings it uploaded stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
-      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    <form method="post" action="{{$base}}/devices/{{.DeviceID}}/delete" class="stack" data-confirm="Remove {{.Label}}? This cannot be undone.">
+      <p class="help">The scale stops syncing, and its slots and unclaimed weigh-ins go. The readings it uploaded stay with their owners.</p>
       <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>
     </form>
   </details>
@@ -166,9 +164,8 @@
   <form method="post" action="{{$base}}/leave" class="form-actions"><button type="submit" class="danger">Leave household</button></form>
   {{if $owner}}<details>
     <summary>Delete this household</summary>
-    <form method="post" action="{{$base}}/delete" class="stack">
-      <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners. Confirm with your password (leave it empty if you sign in without one).</p>
-      <label>Your password <input type="password" name="current" autocomplete="current-password"></label>
+    <form method="post" action="{{$base}}/delete" class="stack" data-confirm="Delete {{.Name}}? This cannot be undone.">
+      <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners.</p>
       <div class="form-actions"><button class="danger" type="submit">Delete {{.Name}}</button></div>
     </form>
   </details>{{end}}

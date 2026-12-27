@@ -29,7 +29,7 @@ The only owner of the store, the encryption keys, the cookie sealing key, the jo
 
 ## Households, profiles and devices
 
-- Households and shared devices are generic (`households.go`, `devices.go`, `internal_households*.go`, `internal_devices.go`, `internal_profiles.go`): no YOW names there. Check membership and ownership on every call; risky owner actions need `checkReauth` plus the second factor if the account has one.
+- Households and shared devices are generic (`households.go`, `devices.go`, `internal_households*.go`, `internal_devices.go`, `internal_profiles.go`): no YOW names there. Check membership and ownership on every call; risky owner actions need a recent second-factor code if the account has one (`recentCode`), never the password again. `checkReauth` is for the account-security routes only.
 - A profile is not an account: every authenticator goes through `foundUser`, and Admin routes that name a user answer 404 for one. Decide this for every new place that looks a user up.
 - The `yow_*.go` files and `internal_yow.go` are mount files of the YOW trees ([`yow.instructions.md`](yow.instructions.md)); the gateway's door takes the yow secret only and has its own load budget.
 

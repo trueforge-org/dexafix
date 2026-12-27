@@ -25,10 +25,6 @@ final class FixtureTests: XCTestCase {
 
     func testDataFixtures() throws {
         XCTAssertFalse(try load(Estimates.self, "estimates.json").days.isEmpty)
-        XCTAssertFalse(try load([ScaleReading].self, "scale-readings.json").isEmpty)
-        XCTAssertFalse(try load([DexaScan].self, "dexa-scans.json").isEmpty)
-        XCTAssertFalse(try load([ServerMeasurement].self, "measurements.json").isEmpty)
-        XCTAssertFalse(try load(UserSettings.self, "settings.json").methodRanking.isEmpty)
         XCTAssertFalse(try load([String: String].self, "error.json")["error", default: ""].isEmpty)
     }
 }

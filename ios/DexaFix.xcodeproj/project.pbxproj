@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		DF0000000000000000000001 /* DexaFixKit in Frameworks */ = {isa = PBXBuildFile; productRef = DF0000000000000000000002 /* DexaFixKit */; };
-		DF0000000000000000000003 /* BridgeCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF0000000000000000000004 /* BridgeCore.xcframework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -24,7 +23,6 @@
 /* Begin PBXFileReference section */
 		DF0000000000000000000008 /* DexaFix.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DexaFix.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DF0000000000000000000009 /* DexaFixTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DexaFixTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		DF0000000000000000000004 /* BridgeCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = BridgeCore.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -51,7 +49,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				DF0000000000000000000001 /* DexaFixKit in Frameworks */,
-				DF0000000000000000000003 /* BridgeCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -71,7 +68,6 @@
 				DF000000000000000000000A /* App */,
 				DF000000000000000000000B /* AppTests */,
 				DF000000000000000000000C /* Config */,
-				DF0000000000000000000004 /* BridgeCore.xcframework */,
 				DF0000000000000000000010 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -260,6 +256,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/DexaFix.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -276,6 +273,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/DexaFix.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;

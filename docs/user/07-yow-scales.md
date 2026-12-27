@@ -56,7 +56,7 @@ On the household's page, an owner can:
 - make a member an owner, or take the role away;
 - rename or delete the household. Deleting it removes its scales. The readings stay with their people.
 
-Changing who is an owner, removing an owner, deleting the household and removing a scale need your password again (leave it empty if you sign in without one and signed in recently). With two-step verification on, they also ask for a code. Enter it, then make the change again.
+Changing who is an owner, removing an owner, deleting the household and removing a scale do not ask for your password again. With two-step verification on, they ask for a code. Enter it, then make the change again.
 
 The last owner cannot leave while other members remain. Make someone else an owner first, or delete the household.
 
@@ -79,7 +79,7 @@ A profile is a person of the household who cannot sign in, such as a child or a 
 - Owners assign and move weigh-ins to a profile as to a member.
 - Only the household's owners see its readings, on the profile's page, and they can delete a wrong one there. Administrators see that the profile exists, not its readings.
 - A profile has no password, passkey, e-mail address or API access. It cannot be invited, made an owner or moved to another household. It is not part of an owner's data export.
-- **Remove** deletes the profile and all its readings for good, and asks for your password again. Deleting the household does the same. So does deleting the account of the last person in the household who can sign in.
+- **Remove** deletes the profile and all its readings for good, after you confirm. Deleting the household does the same. So does deleting the account of the last person in the household who can sign in.
 
 ### The household's scales
 
@@ -97,7 +97,7 @@ An owner cannot see other readings, DEXA scans, estimates or other households.
 ### Moving a reading to the right person {#yow-move}
 
 1. Open the scale's page.
-2. Check the readings, choose the member under **Move to**, and enter your password (leave it empty if you sign in without one and signed in recently).
+2. Check the readings, choose the member under **Move to**.
 3. Choose **Move checked readings**.
 
 At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows **Moved from** and a **Move back** button, which needs the password too. With two-step verification on, moving also asks for a code; enter it and move the readings again.
@@ -115,14 +115,14 @@ Your administrator must have turned YOW scales on. For the DexaFix bridge, the s
 
 The steps, in the order of the page:
 
-1. **Pair the bridge.** Choose the **Bridge program**, enter your password, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried with either bridge). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once. Changing or resetting your password ends all your pairings and open invitations too, so make a new invitation afterwards. **Forget pairing** in the DexaFix bridge only removes it from that computer, so also choose **End the pairing** here.
+1. **Pair the bridge.** Choose the **Bridge program**, choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried with either bridge). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once. Changing or resetting your password ends all your pairings and open invitations too, so make a new invitation afterwards. **Forget pairing** in the DexaFix bridge only removes it from that computer, so also choose **End the pairing** here.
 2. **Find and connect** the scale. Put it in setup mode, choose its kind, **Scan**, then **Connect**.
 3. **Check the scale.** The page shows its model, address and firmware.
-4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH`, enter your password and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done. With the DexaFix bridge the server always sends it: it may first have to download and patch it, which the page shows. If it says the image is not there yet, try again later or ask your administrator.
-5. **Server.** The address is the public address of your DexaFix server; you cannot change it. This needs your password.
+4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware**, type `FLASH` and choose **Install firmware**. You can only install a YOW release that DexaFix knows. The server may keep a copy of the image, or send the bridge the copy it has; wait until that is done. With the DexaFix bridge the server always sends it: it may first have to download and patch it, which the page shows. If it says the image is not there yet, try again later or ask your administrator.
+5. **Server.** The address is the public address of your DexaFix server; you cannot change it.
 6. **Wi-Fi.** A 2.4 GHz WPA2 network. Its password goes through the server to the bridge and is not kept.
 7. **Clock.** Give the time zone.
-8. **Add the scale.** Label, time zone and your password. The scale joins this household.
+8. **Add the scale.** Label and time zone. The scale joins this household.
 9. **Finish.** **Complete setup**, then **Disconnect**.
 
 The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, you cannot set them up: ask your administrator. An administrator is also the one to install an image of their own or one DexaFix does not know.
@@ -149,7 +149,7 @@ An owner of a household can bring over the readings of a YourOwnWeigh server. In
 
 1. Choose the file and **Preview**. Nothing is stored yet. The page lists each person in the file, how many weigh-ins and other measurements they have, the dates, and how many are left out.
 2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once. A [guest or child profile](#household-profiles) can be chosen too: add it first.
-3. Enter your password and choose **Import**. With two-step verification on, the page asks for a code first. Each member who got readings is told.
+3. Choose **Import**. With two-step verification on, the page asks for a code first. Each member who got readings is told.
 
 The readings get the source `YOW scale`, with the impedance and the other values the backup holds. An import only adds: a reading or measurement that is already there is counted as already there and never changed, so importing the same file again adds nothing twice. The backup does not say which fat method the scale used, so every imported reading gets the member's [default athlete mode](03-estimates.md#athlete-mode). A day that already has a reading from another source (typed in, or from Withings) keeps it: the weigh-in of the backup is left out, its other measurements are still stored. A reading you deleted comes back when you import again.
 

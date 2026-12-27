@@ -18,10 +18,9 @@ func TestAnAdministratorRunsHouseholdsFromTheAdminPage(t *testing.T) {
 
 	const members = "/admin/households/1/members"
 	contains(t, fs.followed(fs.post(members, v("do", "add", "login", " root "))).body, "The member was added.")
-	contains(t, fs.followed(fs.post(members, v("do", "owner", "member", "1", "current", "wrong"))).body, "password")
-	page = fs.followed(fs.post(members, v("do", "owner", "member", "1", "current", testPassword)))
+	page = fs.followed(fs.post(members, v("do", "owner", "member", "1")))
 	contains(t, page.body, "The owners were saved.", "root (owner)")
-	contains(t, fs.followed(fs.post(members, v("do", "not-owner", "member", "1", "current", testPassword))).body, "The owners were saved.")
+	contains(t, fs.followed(fs.post(members, v("do", "not-owner", "member", "1"))).body, "The owners were saved.")
 	contains(t, fs.followed(fs.post(members, v("do", "owner", "member", "99"))).body, "the person is not an active member")
 	contains(t, fs.followed(fs.post(members, v("do", "remove", "member", "1"))).body, "The member was removed.")
 	contains(t, fs.followed(fs.post(members, v("do", "invite", "login", "root"))).body, "If that user exists, they have been invited.", "root (pending)")
@@ -30,8 +29,7 @@ func TestAnAdministratorRunsHouseholdsFromTheAdminPage(t *testing.T) {
 	contains(t, fs.followed(fs.post("/admin/households/1", v("name", "Cabin"))).body, "The household was saved.", "<h2>Cabin</h2>")
 	page = fs.followed(fs.post("/admin/households/settings", v("creation", "users")))
 	contains(t, page.body, "The household settings were saved.", `value="users" selected`)
-	contains(t, fs.followed(fs.post("/admin/households/1/delete", v("current", "wrong"))).body, "<h2>Cabin</h2>")
-	contains(t, fs.followed(fs.post("/admin/households/1/delete", v("current", testPassword))).body, "The household was deleted.", "There is no household yet")
+	contains(t, fs.followed(fs.post("/admin/households/1/delete", nil)).body, "The household was deleted.", "There is no household yet")
 }
 
 const adminHouseholdsJSON = `{"creation":"users","households":[

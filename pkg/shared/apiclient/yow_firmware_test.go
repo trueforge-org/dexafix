@@ -50,14 +50,14 @@ func TestTheFirmwareStoreCalls(t *testing.T) {
 	if _, err := c.AdminYOWFirmwareDownload(ctx, "missing"); !IsCode(err, CodeNotFound) {
 		t.Fatal(err)
 	}
-	if v, err := c.AdminYOWFirmwareFetch(ctx, YOWFirmwareFetch{Current: "pw", Mode: "pinned", Model: "WBS13"}); err != nil || v.JobID != "j1" {
+	if v, err := c.AdminYOWFirmwareFetch(ctx, YOWFirmwareFetch{Mode: "pinned", Model: "WBS13"}); err != nil || v.JobID != "j1" {
 		t.Fatal(v, err)
 	}
-	if v, err := c.AdminYOWFirmwareDelete(ctx, "abc", YOWFirmwareDelete{Current: "pw"}); err != nil || v.Message != "gone" {
+	if v, err := c.AdminYOWFirmwareDelete(ctx, "abc"); err != nil || v.Message != "gone" {
 		t.Fatal(v, err)
 	}
 	want := []string{"GET /admin/yow/firmware ", "GET /admin/yow/firmware/abc ", "GET /admin/yow/firmware/missing ",
-		`POST /admin/yow/firmware/fetch {"current":"pw","mode":"pinned","model":"WBS13"}`, `DELETE /admin/yow/firmware/abc {"current":"pw"}`}
+		`POST /admin/yow/firmware/fetch {"mode":"pinned","model":"WBS13"}`, `DELETE /admin/yow/firmware/abc `}
 	for i, w := range want {
 		if strings.TrimSpace(got[i]) != strings.TrimSpace(w) {
 			t.Errorf("%q, want %q", got[i], w)

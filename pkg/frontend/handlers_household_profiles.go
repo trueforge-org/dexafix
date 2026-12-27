@@ -94,7 +94,7 @@ func (s *Frontend) profileDelete(w http.ResponseWriter, r *http.Request, u model
 	if !ok {
 		return apiclient.DeviceResult{}, false, errAnswered
 	}
-	res, err := s.api.DeleteProfile(r.Context(), u.ID, hid, pid, r.PostFormValue("current"))
+	res, err := s.api.DeleteProfile(r.Context(), u.ID, hid, pid)
 	return res, false, err
 }
 

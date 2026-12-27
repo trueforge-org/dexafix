@@ -27,7 +27,6 @@
       <option value="yow">YOW bridge</option>
       <option value="dexafix">DexaFix bridge</option>
     </select></label>
-    <label>Your password <input type="password" id="invite-password" autocomplete="current-password"></label>
     <div class="form-actions">
       <button type="button" id="revoke" class="danger start" hidden>End the pairing</button>
       <button type="submit" id="invite">Make invitation</button>
@@ -79,12 +78,10 @@
   <p id="artifact-warning" class="error" role="alert" hidden>This image does not match a known YOW release or stock firmware. Its application has not been verified and could leave the scale unable to start. {{if .Admin}}Only continue if you trust the image and can recover the scale.{{else}}Only an administrator can install it.{{end}}</p>
   {{if .Admin}}<form id="upload-form" method="post" class="stack">
     <label>Or use your own image <input type="file" id="image"></label>
-    <label>Your password <input type="password" id="image-password" autocomplete="current-password"></label>
     <div class="form-actions"><button type="submit" id="upload" class="secondary">Send image</button></div>
   </form>{{end}}
   <form id="flash-form" method="post" class="stack">
     <label><span id="flash-prompt">Type FLASH to confirm</span> <input type="text" id="flash-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-    <label>Your password <input type="password" id="flash-password" autocomplete="current-password"></label>
     <div class="form-actions"><button type="submit" id="flash" class="danger">Install firmware</button></div>
   </form>
 </section>
@@ -99,7 +96,6 @@
       <option value="https"{{if eq .Transport "https"}} selected{{end}}>HTTPS (port 443)</option>
       <option value="http"{{if eq .Transport "http"}} selected{{end}}>Plain HTTP (port 80)</option>
     </select></label>
-    <label>Your password <input type="password" id="server-password" autocomplete="current-password"></label>
     <div class="form-actions"><button type="submit" id="set-server">Set server</button></div>
   </form>
 </section>
@@ -128,7 +124,6 @@
   <form id="enroll-form" method="post" class="stack">
     <label>Label <input type="text" id="enroll-label" maxlength="64" autocomplete="off"></label>
     <label>Time zone <input type="text" id="enroll-zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false"></label>
-    <label>Your password <input type="password" id="enroll-password" autocomplete="current-password"></label>
     <div class="form-actions"><button type="submit" id="enroll">Add the scale</button></div>
   </form>
 </section>

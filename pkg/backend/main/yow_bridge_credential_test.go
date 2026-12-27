@@ -87,7 +87,7 @@ func TestAChangedPasswordEndsTheBridgesAndInvitationsOfThatPerson(t *testing.T) 
 			ours.s.Ping()
 			r.wait("a pong", func() bool { return own.Pongs() > 0 })
 			r.quietBridge(ben, home.ID)
-			pending, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: home.ID, Current: testPassword})
+			pending, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: home.ID})
 			if err != nil {
 				t.Fatal(err)
 			}

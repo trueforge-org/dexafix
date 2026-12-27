@@ -84,42 +84,25 @@ public enum AppLinks {
         return URL(string: server.origin + "/app/authorize" + query)
     }
 
-    public static func scalesURL(server: ServerAddress, challenge: String) -> URL? {
-        URL(string: server.origin + "/app/scales" + URLText.query([("challenge", challenge)]))
-    }
 }
 
-/// An invitation for the phone as a bridge. `json` is what the bridge core takes.
-public struct BridgeInvitation: Sendable, Equatable {
-    public let json: String
-    public let server: ServerAddress
-    /// Unix seconds, when the server said.
-    public let expiresAt: Int64?
-}
-
-/// What a dexafix:// link means.
+/// What the answer of the sign-in page means.
 public enum AppCallback: Sendable, Equatable {
     case signedIn(code: String)
     case signInRefused
-    case pair(BridgeInvitation)
 
     public enum ParseError: Error, Equatable, Sendable {
-        /// Not one of the links the app knows.
+        /// Not a link the app knows.
         case unknown
         /// Not the answer to the sign-in that is under way.
         case wrongState
-        case invalidInvitation
-        /// An invitation for another server than the one the app is signed in to.
-        case wrongServer
     }
 
-    /// `expectedState` is the state of the sign-in under way (nil when there is none) and `server`
-    /// the server the app uses.
-    public static func parse(_ url: URL, expectedState: String?, server: ServerAddress) throws -> AppCallback {
+    /// `expectedState` is the state of the sign-in under way.
+    public static func parse(_ url: URL, expectedState: String) throws -> AppCallback {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme?.lowercased() == "dexafix",
-              parts.user == nil, parts.password == nil, parts.port == nil,
-              parts.path.isEmpty, let host = parts.host
+              parts.scheme?.lowercased() == "dexafix", parts.host == "signed-in",
+              parts.user == nil, parts.password == nil, parts.port == nil, parts.path.isEmpty
         else { throw ParseError.unknown }
 
         var query: [String: String] = [:]
@@ -128,39 +111,12 @@ public enum AppCallback: Sendable, Equatable {
             query[item.name] = item.value ?? ""
         }
 
-        switch host {
-        case "signed-in":
-            guard let expectedState, !expectedState.isEmpty, query["state"] == expectedState else {
-                throw ParseError.wrongState
-            }
-            if let error = query["error"] {
-                if error == "access_denied" && query["code"] == nil { return .signInRefused }
-                throw ParseError.unknown
-            }
-            guard let code = query["code"], !code.isEmpty else { throw ParseError.unknown }
-            return .signedIn(code: code)
-        case "pair":
-            guard let json = query["invitation"] else { throw ParseError.invalidInvitation }
-            return .pair(try invitation(json, server: server))
-        default:
+        guard !expectedState.isEmpty, query["state"] == expectedState else { throw ParseError.wrongState }
+        if let error = query["error"] {
+            if error == "access_denied" && query["code"] == nil { return .signInRefused }
             throw ParseError.unknown
         }
-    }
-
-    private struct RawInvitation: Decodable {
-        let version: Int
-        let server: String
-        let token: String
-        let expiresAt: Int64?
-        let type: String
-    }
-
-    private static func invitation(_ json: String, server: ServerAddress) throws -> BridgeInvitation {
-        guard let raw = try? JSONDecoder().decode(RawInvitation.self, from: Data(json.utf8)),
-              raw.version == 1, !raw.token.isEmpty, raw.type == "dexafix",
-              let invited = try? ServerAddress(raw.server)
-        else { throw ParseError.invalidInvitation }
-        if invited != server { throw ParseError.wrongServer }
-        return BridgeInvitation(json: json, server: invited, expiresAt: raw.expiresAt)
+        guard let code = query["code"], !code.isEmpty else { throw ParseError.unknown }
+        return .signedIn(code: code)
     }
 }

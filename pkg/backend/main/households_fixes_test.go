@@ -26,7 +26,7 @@ func TestMovingAReadingNeedsACodeFromSomeoneWithTwoStepVerification(t *testing.T
 	}
 	ids := r.weigh(sam, devNow, 66, "s1")
 	move := func() (apiclient.DeviceResult, error) {
-		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 	}
 	if _, err := move(); !apiclient.IsCode(err, apiclient.CodeStepUp) {
 		t.Fatal("moved without a code", err)
@@ -92,7 +92,7 @@ func TestAnOwnerWhoLosesTheRoleDuringARequestChangesNothing(t *testing.T) {
 			return apiclient.HouseholdMembersForm{Remove: sam.ID}
 		},
 		"owner": func(sam, _ person) apiclient.HouseholdMembersForm {
-			return apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: sam.ID, Owner: true}, Current: testPassword}
+			return apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: sam.ID, Owner: true}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -219,5 +219,42 @@ func TestAJoinThatRacesARemovalLeavesNoPlace(t *testing.T) {
 	}
 	if r.slotOf(person{User: stale}) != nil {
 		t.Error("a place left behind stayed")
+	}
+}
+
+func TestRemovingThingsNeedsACodeFromSomeoneWithTwoStepVerification(t *testing.T) {
+	r, alex, _, kim := home(t)
+	ctx := context.Background()
+	kid := r.profile(alex, kidForm)
+	r.join(kim, true)
+	if err := r.st.PutPendingTOTP(ctx, alex.ID, "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.ConfirmTOTP(ctx, alex.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range map[string]func() (apiclient.DeviceResult, error){
+		"delete the household": func() (apiclient.DeviceResult, error) {
+			return r.api.DeleteHousehold(alex.ctx, alex.ID, r.house)
+		},
+		"remove a scale": func() (apiclient.DeviceResult, error) {
+			return r.api.HouseholdDeleteScale(alex.ctx, alex.ID, r.house, r.scale)
+		},
+		"remove an owner": func() (apiclient.DeviceResult, error) {
+			return r.members(alex, apiclient.HouseholdMembersForm{Remove: kim.ID})
+		},
+		"remove a profile": func() (apiclient.DeviceResult, error) {
+			return r.api.DeleteProfile(alex.ctx, alex.ID, r.house, kid.ID)
+		},
+	} {
+		if _, err := call(); !apiclient.IsCode(err, apiclient.CodeStepUp) {
+			t.Error(name, "without a code:", err)
+		}
+	}
+	if _, err := r.st.GetSharedDevice(ctx, r.scale); err != nil {
+		t.Error("the scale went away", err)
+	}
+	if r.state(kim) == "none" || !r.isThere(kid.ID) {
+		t.Error("a refused removal changed something")
 	}
 }

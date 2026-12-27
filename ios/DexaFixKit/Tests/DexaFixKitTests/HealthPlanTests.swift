@@ -17,9 +17,15 @@ final class HealthExportTests: XCTestCase {
 
     private func plan(_ days: [EstimateDay], _ state: ExportState = ExportState(),
                       selected: Set<HealthType> = Set(HealthType.allCases), now: Date? = nil,
-                      zone: TimeZone? = nil, remove: Bool = false) throws -> HealthExportPlan {
+                      zone: TimeZone? = nil) throws -> HealthExportPlan {
+        try outcome(days, state, selected: selected, now: now, zone: zone).plan
+    }
+
+    private func outcome(_ days: [EstimateDay], _ state: ExportState,
+                         selected: Set<HealthType> = Set(HealthType.allCases), now: Date? = nil,
+                         zone: TimeZone? = nil) throws -> HealthExportOutcome {
         HealthExportPlan.make(days: days, selected: selected, state: state, server: try testServer(), userID: 7,
-                              timeZone: zone ?? self.zone, now: now ?? self.now, removeUnselected: remove)
+                              timeZone: zone ?? self.zone, now: now ?? self.now)
     }
 
     func testFirstRunAndRepeat() throws {
@@ -60,77 +66,25 @@ final class HealthExportTests: XCTestCase {
 
         let kept = try plan([day("2026-03-28"), day("2026-03-29")], state, selected: [.weight])
         XCTAssertTrue(kept.deletes.isEmpty)
-        let removed = try plan([day("2026-03-28"), day("2026-03-29")], state, selected: [.weight], remove: true)
-        XCTAssertEqual(removed.deletes.count, 4)
+    }
+
+    func testAnEmptyAnswerNeedsConfirmation() throws {
+        let state = try plan([day("2026-03-28"), day("2026-03-29")]).applied(to: ExportState())
+        guard case .emptyAnswer(let deletion) = try outcome([], state) else {
+            return XCTFail("an empty answer must not be carried out by itself")
+        }
+        XCTAssertEqual(deletion.deletes.count, 6)
+        XCTAssertTrue(deletion.writes.isEmpty)
+        // Nothing to lose: nothing to ask.
+        XCTAssertEqual(try outcome([], ExportState()), .ready(HealthExportPlan(writes: [], deletes: [])))
+        XCTAssertEqual(try outcome([], state, selected: []), .ready(HealthExportPlan(writes: [], deletes: [])))
+        // A day that is left is an answer like any other.
+        guard case .ready = try outcome([day("2026-03-28")], state) else { return XCTFail("not ready") }
     }
 
     func testNeverInTheFuture() throws {
         let early = date("2026-04-01T05:00:00Z")
         let today = try plan([day("2026-04-01"), day("2026-04-02")], selected: [.weight], now: early)
         XCTAssertEqual(today.writes.map { $0.date }, [early])
-    }
-}
-
-final class HealthImportTests: XCTestCase {
-    private let zone = TimeZone(identifier: "Europe/Amsterdam")!
-
-    private func sample(_ uuid: String, _ type: HealthType, _ value: Double, _ time: String,
-                        source: String = "com.example.scale", ours: Bool = false) -> ImportSample {
-        ImportSample(uuid: uuid, type: type, value: value, date: date(time), sourceBundleID: source, isOurs: ours)
-    }
-
-    private func plan(_ samples: [ImportSample], existing: [ScaleReading] = [],
-                      deleted: [String] = []) -> HealthImportPlan {
-        HealthImportPlan.make(samples: samples, chosenSources: ["com.example.scale"], existing: existing,
-                              deletedUUIDs: deleted, timeZone: zone, now: date("2026-04-01T00:00:00Z"))
-    }
-
-    func testJoins() {
-        let result = plan([
-            sample("W", .weight, 80, "2026-03-01T07:00:00Z"),
-            sample("F", .bodyFat, 0.213, "2026-03-01T07:00:30Z"),
-            sample("L", .leanBodyMass, 63, "2026-03-01T06:59:10Z"),
-            sample("LATE", .bodyFat, 0.3, "2026-03-01T07:05:00Z"),
-        ])
-        XCTAssertEqual(result.uploads.count, 1)
-        XCTAssertEqual(result.uploads[0].externalID, "W")
-        XCTAssertEqual(result.uploads[0].source, "applehealth")
-        XCTAssertEqual(result.uploads[0].method, "scale")
-        XCTAssertEqual(result.uploads[0].fatRatioPct, 21.3)
-        XCTAssertEqual(result.uploads[0].fatFreeMassKg, 63)
-        XCTAssertEqual(result.skipped, [HealthImportPlan.Skipped(uuid: "LATE", reason: .noWeight)])
-    }
-
-    func testSkips() {
-        let other = ScaleReading(id: 1, userID: 7, measuredAt: date("2026-02-28T23:30:00Z"), weightKg: 80,
-                                 source: "withings")
-        let result = plan([
-            sample("OURS", .weight, 80, "2026-03-02T07:00:00Z", ours: true),
-            sample("SRC", .weight, 80, "2026-03-02T07:00:00Z", source: "com.example.other"),
-            sample("DAY", .weight, 80, "2026-03-01T07:00:00Z"),
-            sample("BAD", .weight, 0, "2026-03-03T07:00:00Z"),
-        ], existing: [other])
-        XCTAssertTrue(result.uploads.isEmpty)
-        let reasons = Dictionary(uniqueKeysWithValues: result.skipped.map { ($0.uuid, $0.reason) })
-        XCTAssertEqual(reasons["OURS"], .ours)
-        XCTAssertEqual(reasons["SRC"], .sourceNotChosen)
-        XCTAssertEqual(reasons["DAY"], .dayHasOtherSource)
-        XCTAssertEqual(reasons["BAD"], .implausible)
-    }
-
-    func testRepeatAndDeletions() {
-        let mine = ScaleReading(id: 5, userID: 7, measuredAt: date("2026-03-01T07:00:00Z"), weightKg: 80,
-                                source: "applehealth", externalID: "W")
-        let manual = ScaleReading(id: 6, userID: 7, measuredAt: date("2026-02-01T07:00:00Z"), weightKg: 80,
-                                  source: "manual", externalID: "M")
-        let weight = sample("W", .weight, 80, "2026-03-01T07:00:00Z")
-        XCTAssertTrue(plan([weight], existing: [mine]).uploads.isEmpty)
-        // A body fat that arrives later completes the reading.
-        let fat = sample("F", .bodyFat, 0.2, "2026-03-01T07:00:00Z")
-        XCTAssertEqual(plan([weight, fat], existing: [mine]).uploads.count, 1)
-
-        let result = plan([weight], existing: [mine, manual], deleted: ["w", "M", "unknown"])
-        XCTAssertEqual(result.deletions, [5])
-        XCTAssertTrue(result.uploads.isEmpty)
     }
 }

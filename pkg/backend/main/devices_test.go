@@ -217,7 +217,7 @@ func TestOnlyAnOwnerUsesTheOwnerRoutes(t *testing.T) {
 			return apiclient.DeviceResult{}, err
 		},
 		"move": func(p person, u, d int64) (apiclient.DeviceResult, error) {
-			return r.api.DeviceMove(p.ctx, u, d, apiclient.DeviceMoveForm{ReadingIDs: []int64{1}, ToUserID: alex.ID, Current: testPassword})
+			return r.api.DeviceMove(p.ctx, u, d, apiclient.DeviceMoveForm{ReadingIDs: []int64{1}, ToUserID: alex.ID})
 		},
 		"assign": func(p person, u, d int64) (apiclient.DeviceResult, error) {
 			return r.api.DeviceAssign(p.ctx, u, d, 1, alex.ID)
@@ -363,7 +363,7 @@ func TestTheOwnerViewHasPages(t *testing.T) {
 		t.Fatalf("second: %d %v", len(second.Readings), err)
 	}
 	// A move may name a reading of an older page.
-	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{second.Readings[4].ID}, ToUserID: alex.ID, Current: testPassword})
+	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{second.Readings[4].ID}, ToUserID: alex.ID})
 	want(t, "move an old one", res, err, 0, false)
 }
 
@@ -374,32 +374,28 @@ func TestMovingAReadingNeedsEveryRuleAndTellsBothUsers(t *testing.T) {
 	ids := r.weigh(sam, devNow, 66, "s1")
 	old := r.weigh(kim, devNow.Add(-100*24*time.Hour), 80, "old")
 	strangers := r.weigh(out, devNow, 90, "o1")
-	move := func(to person, current string, readings ...int64) (apiclient.DeviceResult, error) {
-		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: readings, ToUserID: to.ID, Current: current})
+	move := func(to person, readings ...int64) (apiclient.DeviceResult, error) {
+		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: readings, ToUserID: to.ID})
 	}
-	res, err := move(kim, testPassword)
+	res, err := move(kim)
 	want(t, "nothing chosen", res, err, 0, true)
-	res, err = move(kim, testPassword, ids[0], ids[0])
+	res, err = move(kim, ids[0], ids[0])
 	want(t, "twice the same", res, err, 0, true)
 	many := make([]int64, maxMovesPerRequest+1)
 	for i := range many {
 		many[i] = int64(i + 1)
 	}
-	res, err = move(kim, testPassword, many...)
+	res, err = move(kim, many...)
 	want(t, "too many", res, err, 0, true)
-	res, err = move(out, testPassword, ids[0])
+	res, err = move(out, ids[0])
 	want(t, "to a stranger", res, err, 0, true)
-	res, err = move(kim, "", ids[0])
-	want(t, "without a step-up", res, err, 422, false)
-	res, err = move(kim, "wrong", ids[0])
-	want(t, "with a wrong password", res, err, 422, false)
-	res, err = move(sam, testPassword, ids[0])
+	res, err = move(sam, ids[0])
 	want(t, "to where it is", res, err, 0, true)
-	res, err = move(kim, testPassword, old[0])
+	res, err = move(kim, old[0])
 	want(t, "older than 90 days", res, err, 404, false)
-	res, err = move(kim, testPassword, strangers[0])
+	res, err = move(kim, strangers[0])
 	want(t, "of a stranger", res, err, 404, false)
-	res, err = move(kim, testPassword, 9999)
+	res, err = move(kim, 9999)
 	want(t, "unknown", res, err, 404, false)
 	if len(r.readings(sam)) != 1 || len(r.events(auditDeviceMove)) != 0 {
 		t.Fatal("a refused move changed something")
@@ -408,7 +404,7 @@ func TestMovingAReadingNeedsEveryRuleAndTellsBothUsers(t *testing.T) {
 	r.slot(t, alex, sam, "S")
 	r.slot(t, alex, kim, "K")
 	before := r.slotOf(kim).Reference
-	res, err = move(kim, testPassword, ids[0])
+	res, err = move(kim, ids[0])
 	want(t, "move", res, err, 0, false)
 	if res.Done != 1 || len(r.readings(sam)) != 0 || len(r.readings(kim)) != 2 {
 		t.Fatalf("after the move: %+v", res)
@@ -437,7 +433,7 @@ func TestMovingAReadingNeedsEveryRuleAndTellsBothUsers(t *testing.T) {
 	if err != nil || len(page.Received) != 1 || page.Received[0].By != "alex" || *page.Received[0].WeightKg != 66 {
 		t.Fatalf("received: %+v %v", page.Received, err)
 	}
-	res, err = move(sam, testPassword, view.Readings[0].ID)
+	res, err = move(sam, view.Readings[0].ID)
 	want(t, "undo", res, err, 0, false)
 	moves, _ := r.st.ListDeviceMoves(context.Background(), r.scale, 0)
 	if len(moves) != 2 || moves[1].UndoneAt == nil || moves[0].UndoneAt != nil {
@@ -459,7 +455,7 @@ func TestMovesAreLimitedPerDayAndSkipAReadingTheTargetHas(t *testing.T) {
 	alex, sam, kim := r.household()
 	ids := r.weigh(sam, devNow, 66, "a", "b")
 	r.weigh(kim, devNow, 66, "a") // Kim has the same weigh-in already
-	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 	want(t, "one is theirs", res, err, 0, true)
 	if res.Done != 1 || !strings.Contains(res.Message, alreadyHasMsg) {
 		t.Errorf("result: %+v", res)
@@ -474,7 +470,7 @@ func TestMovesAreLimitedPerDayAndSkipAReadingTheTargetHas(t *testing.T) {
 		}
 	}
 	ids = r.weigh(sam, devNow.Add(-72*time.Hour), 66, "c", "d")
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 	want(t, "over the daily limit", res, err, 0, true)
 	if res.Done != 0 || !strings.Contains(res.Message, "at most 200") {
 		t.Errorf("result: %+v", res)
@@ -485,9 +481,9 @@ func TestAnOwnerMovingToOrFromThemselvesGetsNoNotice(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam, _ := r.household()
 	ids := r.weigh(sam, devNow, 66, "a", "b")
-	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: alex.ID, Current: testPassword})
+	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: alex.ID})
 	want(t, "move to oneself", res, err, 0, false)
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{r.readings(alex)[0].ID}, ToUserID: sam.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{r.readings(alex)[0].ID}, ToUserID: sam.ID})
 	want(t, "move away", res, err, 0, false)
 	if len(r.notices(alex)) != 0 || len(r.notices(sam)) != 2 || !strings.Contains(r.notices(sam)[1], "2 readings") {
 		t.Errorf("notices: %q %q", r.notices(alex), r.notices(sam))
@@ -501,7 +497,7 @@ func TestAReceivedReadingCanBeSentBack(t *testing.T) {
 	r := newDevRig(t)
 	alex, sam, kim := r.household()
 	ids := r.weigh(sam, devNow, 66, "a")
-	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID, Current: testPassword})
+	res, err := r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids, ToUserID: kim.ID})
 	want(t, "move", res, err, 0, false)
 	got := r.readings(kim)[0].ID
 	res, err = r.api.DeviceSendBack(sam.ctx, sam.ID, r.scale, got)
@@ -1034,7 +1030,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 		}
 	}
 	move := func() (apiclient.DeviceResult, error) {
-		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[:1], ToUserID: kim.ID, Current: testPassword})
+		return r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[:1], ToUserID: kim.ID})
 	}
 	slot := func() (apiclient.DeviceResult, error) {
 		return r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: sam.ID, ShortName: "S"})
@@ -1108,7 +1104,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	r.faults.set("", 0)
 
 	// A move whose history then fails in every other way still happens.
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[1:], ToUserID: kim.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[1:], ToUserID: kim.ID})
 	want(t, "move the second", res, err, 0, false)
 	latest := func() int64 {
 		moves, err := r.st.ListDeviceMoves(context.Background(), r.scale, 1)
@@ -1136,7 +1132,7 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 
 	// The reading is gone from the body now; another one is sent back with the rest failing.
 	ids = r.weigh(sam, devNow.Add(-240*time.Hour), 66, "c")
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[len(ids)-1:], ToUserID: kim.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[len(ids)-1:], ToUserID: kim.ID})
 	want(t, "move another", res, err, 0, false)
 	got = latest()
 	r.faults.set("TrimUnattributedRefs", 1)
@@ -1153,16 +1149,16 @@ func TestTheDeviceRoutesFailCleanly(t *testing.T) {
 	r.faults.set("", 0)
 	ids = r.weigh(sam, devNow.Add(-480*time.Hour), 66, "d")
 	last := ids[len(ids)-1]
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{last}, ToUserID: kim.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{last}, ToUserID: kim.ID})
 	want(t, "move d", res, err, 0, false)
 	r.faults.set("MarkDeviceMoveUndone", 1)
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{latest()}, ToUserID: sam.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: []int64{latest()}, ToUserID: sam.ID})
 	want(t, "move d back", res, err, 0, false)
 	res, err = r.api.DeviceSendBack(sam.ctx, sam.ID, r.scale, latest())
 	want(t, "send back, move not closed", res, err, 0, false)
 	ids = r.weigh(sam, devNow.Add(-720*time.Hour), 66, "e")
 	r.faults.set("ListUsers", 2) // the second is the one that names who to tell
-	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[len(ids)-1:], ToUserID: kim.ID, Current: testPassword})
+	res, err = r.api.DeviceMove(alex.ctx, alex.ID, r.scale, apiclient.DeviceMoveForm{ReadingIDs: ids[len(ids)-1:], ToUserID: kim.ID})
 	want(t, "nobody to name", res, err, 0, false)
 	r.faults.set("GetSharedDevice", 1) // the label of the device of the moved reading
 	if _, err := r.api.Devices(kim.ctx, kim.ID); !errors.Is(err, apiclient.ErrUnavailable) {

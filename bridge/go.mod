@@ -5,10 +5,10 @@ go 1.27.5
 require (
 	gioui.org v0.10.3
 	github.com/coder/websocket v1.8.17
-	github.com/go-ole/go-ole v1.2.6
+	github.com/go-ole/go-ole v1.3.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/saltosystems/winrt-go v0.0.0-20261016124014-b298124d7472
-	github.com/trueforge-org/dexafix v0.0.0
+	github.com/trueforge-org/dexafix v0.0.16
 	golang.org/x/sys v0.51.0
 	tinygo.org/x/bluetooth v0.17.0
 )
@@ -25,7 +25,7 @@ require (
 	golang.org/x/exp v0.0.0-20260727155853-b88d891fe743 // indirect
 	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0 // indirect
 	golang.org/x/image v0.49.0 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	tinygo.org/x/espradio v0.5.0 // indirect
 )

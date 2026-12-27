@@ -2,8 +2,8 @@ package mainbackend
 
 // The import of a YourOwnWeigh backup (POST .../households/{hid}/import). It is a mount file of the
 // two trees (design section 16.3). Only an owner imports, only into the active members of the
-// household, profiles among them, with the password and a recent code. Scales and their secrets are
-// not imported; a person's body type is, onto the member's slots.
+// household, profiles among them, with a recent code from someone with two-step verification.
+// Scales and their secrets are not imported; a person's body type is, onto the member's slots.
 
 import (
 	"context"
@@ -172,7 +172,7 @@ func (s *Backend) internalYOWImport(w http.ResponseWriter, r *http.Request, u mo
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "invalid request")
 		return
 	}
-	if !s.stepUp(w, r, u, in.Current) {
+	if !s.recentCode(w, r, u) {
 		return
 	}
 	e, err := yowbackup.Decode(in.Data)

@@ -24,6 +24,8 @@
   [bridge program](26-dexafix-bridge-plan.md)) on Linux, Windows and macOS. The two
   macOS jobs are optional: GitHub often has no runner for them, so look at the jobs themselves to see
   whether macOS was tested.
+- **iPhone app**: tests of the Swift package on Linux, and an optional build of the app on macOS
+  ([building the app](36-ios-development.md#ci)).
 - **Build**: cross-compile for linux/amd64, linux/arm64, darwin/arm64, windows/amd64, plus
   `goreleaser check` and a snapshot release.
 

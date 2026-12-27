@@ -24,7 +24,7 @@ import (
 // administrators).
 const ownerBridgeSocketPath = "/bridge/ui-socket"
 
-// maxBridgeBody is the biggest command: a socket message and the password beside it.
+// maxBridgeBody is the biggest command: a socket message and some room around it.
 const maxBridgeBody = 72 << 10
 
 // SetSocketHandler makes the sockets of the pages go to h, the internal API of a backend in this
@@ -178,7 +178,7 @@ func (s *Frontend) bridgeInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var f apiclient.BridgeInviteForm
-	_ = json.Unmarshal(raw, &f) // anything else has no password, which the backend refuses
+	_ = json.Unmarshal(raw, &f) // anything else names no household, which the backend refuses an owner
 	inv, err := s.api.BridgeInvite(r.Context(), f)
 	if err != nil {
 		bridgeError(w, err)

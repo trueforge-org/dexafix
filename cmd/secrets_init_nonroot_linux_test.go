@@ -73,7 +73,10 @@ func TestSecretsInitAsAnotherUserCannotGiveFilesAway(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "give db_admin_password to 12345:12345") || !strings.Contains(err.Error(), "--user 0:0") {
 		t.Fatalf("want the failure to give a file away, with the advice: %v", err)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(dirs["host"])); len(entries) != 0 {
-		t.Errorf("a file was left behind: %v", entries)
+	entries, _ := os.ReadDir(dirs["host"])
+	for _, e := range entries {
+		if !e.IsDir() { // the folder for a reverse proxy is made first
+			t.Errorf("a file was left behind: %v", e)
+		}
 	}
 }

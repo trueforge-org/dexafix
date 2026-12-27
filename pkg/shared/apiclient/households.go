@@ -10,7 +10,7 @@ import (
 
 // Households: the users who share devices (design section 24). The backend decides who may see and
 // change what. A change answers a DeviceResult; one that needs a second factor first fails with
-// CodeStepUp (see StepUp), and one that needs the password takes it in Current.
+// CodeStepUp (see StepUp).
 
 // The answers to an invitation.
 const (
@@ -116,25 +116,18 @@ type HouseholdOwnerForm struct {
 
 // HouseholdMembersForm is one change of the members: exactly one of Invite, Cancel, Add, Remove and
 // Owner is set. Invite and Cancel (which withdraws an invitation) are a username or an e-mail
-// address; Add (administrator only) is one too, and makes an active member at once. Current is the
-// password, for a change of the owner role and for removing an owner.
+// address; Add (administrator only) is one too, and makes an active member at once.
 type HouseholdMembersForm struct {
-	Invite  string              `json:"invite,omitempty"`
-	Cancel  string              `json:"cancel,omitempty"`
-	Add     string              `json:"add,omitempty"`
-	Remove  int64               `json:"remove,omitempty"`
-	Owner   *HouseholdOwnerForm `json:"owner,omitempty"`
-	Current string              `json:"current,omitempty"`
+	Invite string              `json:"invite,omitempty"`
+	Cancel string              `json:"cancel,omitempty"`
+	Add    string              `json:"add,omitempty"`
+	Remove int64               `json:"remove,omitempty"`
+	Owner  *HouseholdOwnerForm `json:"owner,omitempty"`
 }
 
 // HouseholdAnswer accepts or declines an invitation.
 type HouseholdAnswer struct {
 	Action string `json:"action"`
-}
-
-// PasswordForm confirms a risky change.
-type PasswordForm struct {
-	Current string `json:"current,omitempty"`
 }
 
 // AdminHouseholdPerson is a member in any state as an administrator sees them.
@@ -253,8 +246,8 @@ func (c *Client) RenameHousehold(ctx context.Context, userID, householdID int64,
 }
 
 // DeleteHousehold removes the household and its scales (owners, with step-up).
-func (c *Client) DeleteHousehold(ctx context.Context, userID, householdID int64, current string) (DeviceResult, error) {
-	return c.householdDo(ctx, http.MethodDelete, householdPath(userID, householdID, ""), PasswordForm{Current: current})
+func (c *Client) DeleteHousehold(ctx context.Context, userID, householdID int64) (DeviceResult, error) {
+	return c.householdDo(ctx, http.MethodDelete, householdPath(userID, householdID, ""), nil)
 }
 
 // HouseholdMembers changes the members (owners).
@@ -278,8 +271,8 @@ func (c *Client) HouseholdSaveScale(ctx context.Context, userID, householdID, de
 }
 
 // HouseholdDeleteScale removes a scale (owners, with step-up).
-func (c *Client) HouseholdDeleteScale(ctx context.Context, userID, householdID, deviceID int64, current string) (DeviceResult, error) {
-	return c.householdDo(ctx, http.MethodDelete, householdDevicePath(userID, householdID, deviceID, ""), PasswordForm{Current: current})
+func (c *Client) HouseholdDeleteScale(ctx context.Context, userID, householdID, deviceID int64) (DeviceResult, error) {
+	return c.householdDo(ctx, http.MethodDelete, householdDevicePath(userID, householdID, deviceID, ""), nil)
 }
 
 // HouseholdCapture asks for the scale's settings to be captured from Withings again (owners).
@@ -307,8 +300,8 @@ func (c *Client) AdminRenameHousehold(ctx context.Context, householdID int64, na
 }
 
 // AdminDeleteHousehold removes any household and its scales (with step-up).
-func (c *Client) AdminDeleteHousehold(ctx context.Context, householdID int64, current string) (DeviceResult, error) {
-	return c.householdDo(ctx, http.MethodDelete, adminHouseholdPath(householdID, ""), PasswordForm{Current: current})
+func (c *Client) AdminDeleteHousehold(ctx context.Context, householdID int64) (DeviceResult, error) {
+	return c.householdDo(ctx, http.MethodDelete, adminHouseholdPath(householdID, ""), nil)
 }
 
 // AdminHouseholdMembers changes the members of any household.

@@ -190,7 +190,7 @@ func (r *bridgeRig) revoke(n bridgeNode, helperID string) (int, map[string]any) 
 
 func (r *bridgeRig) invite() []byte {
 	r.t.Helper()
-	code, out := r.post(r.bridgeNode, "invitations", `{"current":"`+testPassword+`"}`)
+	code, out := r.post(r.bridgeNode, "invitations", `{}`)
 	if code != 200 {
 		r.t.Fatalf("invitation: %d %v", code, out)
 	}
@@ -403,8 +403,6 @@ func (p *panel) all() string {
 	return p.raw.String()
 }
 
-var withPassword = map[string]any{"current": testPassword}
-
 // setUp takes a scale from stock to enrolled through the panel.
 func setUp(p *panel) {
 	t := p.r.t
@@ -423,25 +421,19 @@ func setUp(p *panel) {
 	must(p.run("device.probe", nil))
 	image := must(p.run("firmware.generate", map[string]any{"model": "WBS13"}))
 	install := map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"}
-	if _, code, out := p.command("firmware.install", install, nil); code != 422 {
-		t.Fatalf("install without the password: %d %v", code, out)
-	}
-	if _, code, out := p.command("firmware.install", install, map[string]any{"current": "wrong password"}); code != 422 {
-		t.Fatalf("install with a wrong password: %d %v", code, out)
-	}
-	must(p.run("firmware.install", install, withPassword))
+	must(p.run("firmware.install", install, nil))
 	if !strings.Contains(p.all(), `"kind":"operation"`) {
 		t.Fatal("no panel was told of the update")
 	}
 	p.gen = must(p.run("bridge.describe", nil))["connectionGeneration"] // the update restarted the scale
 	must(p.run("device.probe", nil))
-	must(p.run("device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, withPassword))
+	must(p.run("device.set_server", map[string]any{"host": "yow.example", "transport": "https"}, nil))
 	must(p.run("device.connect_wifi", map[string]any{"ssid": "home", "password": "wifi-battery-staple"}))
 	must(p.run("device.set_time", map[string]any{"timeZone": "Europe/Amsterdam"}))
-	if m := p.run("device.reveal_secret", nil, withPassword); m["result"].(map[string]any)["available"] != true {
+	if m := p.run("device.reveal_secret", nil, nil); m["result"].(map[string]any)["available"] != true {
 		t.Fatalf("%v", m)
 	}
-	enrolled := must(p.run("device.enroll", map[string]any{"approved": true, "label": "Bathroom", "timeZone": "Europe/Amsterdam"}, withPassword))
+	enrolled := must(p.run("device.enroll", map[string]any{"approved": true, "label": "Bathroom", "timeZone": "Europe/Amsterdam"}, nil))
 	if enrolled["device"].(map[string]any)["mac"] == nil {
 		t.Fatalf("%v", enrolled)
 	}
@@ -603,11 +595,8 @@ func TestInvitationsAreUsedOnceExpireAndAreRefusedPolitely(t *testing.T) {
 		_ = json.NewDecoder(resp.Body).Decode(&out)
 		return resp.StatusCode, out
 	}
-	if code, out := r.post(r.bridgeNode, "invitations", `{"current":"wrong password"}`); code != 422 {
-		t.Fatalf("a wrong password: %d %v", code, out)
-	}
 	r.origin("")
-	if code, out := r.post(r.bridgeNode, "invitations", `{"current":"`+testPassword+`"}`); code != 400 || !strings.Contains(out["error"].(string), "origin") {
+	if code, out := r.post(r.bridgeNode, "invitations", `{}`); code != 400 || !strings.Contains(out["error"].(string), "origin") {
 		t.Fatalf("no origin: %d %v", code, out)
 	}
 	r.origin("http://" + r.gw)
@@ -776,23 +765,13 @@ func TestCommandsAreCheckedAndCounted(t *testing.T) {
 		"an unknown command":    {`{"id":"a","operationId":"b","name":"device.brick","parameters":{}}`, 400},
 		"a protocol":            {`{"protocol":"yow.bridge","id":"a","operationId":"b","name":"device.probe","parameters":{}}`, 400},
 		"no object":             {`[]`, 400},
-		"a password of no kind": {`{"current":5}`, 400},
+		"a password beside it":  {`{"id":"a","operationId":"b","name":"device.probe","parameters":{},"current":"x","replyTo":"` + p.id + `"}`, 400},
 		"a zone of no kind":     {`{"id":"a","operationId":"b","name":"device.set_time","parameters":{"timeZone":"Nowhere/City"},"replyTo":"` + p.id + `"}`, 400},
 		"not JSON":              {`{`, 400},
 		"too big":               {`{"x":"` + strings.Repeat("x", 100<<10) + `"}`, 400},
 	} {
 		if code, out := r.post(r.bridgeNode, "commands", tc.body); code != tc.code {
 			t.Errorf("%s: %d %v, want %d", name, code, out, tc.code)
-		}
-	}
-	for _, name := range []string{"firmware.install", "device.set_server", "device.enroll", "device.reveal_secret"} {
-		params := map[string]map[string]any{
-			"firmware.install":  {"artifactId": "a", "sha256": strings.Repeat("0", 64), "confirmation": "FLASH"},
-			"device.set_server": {"host": "yow.example", "transport": "http"},
-			"device.enroll":     {"approved": true},
-		}[name]
-		if _, code, out := p.command(name, params, nil); code != 422 {
-			t.Errorf("%s without the password: %d %v", name, code, out)
 		}
 	}
 	// The administrator's own zone, or UTC.
@@ -1021,7 +1000,7 @@ func TestInvitationsOfAUserAreCountedAndTheRightToABridgeIsChecked(t *testing.T)
 	b.SetServiceSecrets(bridgeSecret)
 	h := b.InternalHandler()
 	invite := func() int {
-		req := httptest.NewRequest("POST", ownerBridgePrefix+"/invitations", strings.NewReader(`{"current":"`+testPassword+`"}`))
+		req := httptest.NewRequest("POST", ownerBridgePrefix+"/invitations", strings.NewReader(`{}`))
 		req.Header.Set(apiclient.HeaderService, bridgeSecret)
 		req.Header.Set(apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
 		w := httptest.NewRecorder()
@@ -1091,7 +1070,7 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 	r.serve(sim)
 	p.connected()
 
-	inv, err := other.b.yow.bridge.Invite(ctx, second.ID, 0, "", "http://"+other.gw, "yow")
+	inv, err := other.b.yow.bridge.Invite(ctx, second.ID, 0, "http://"+other.gw, "yow")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1232,7 +1211,7 @@ func TestTheTimeOfAScaleComesFromTheServer(t *testing.T) {
 		params, userZone string
 		goff             float64
 	}{"the zone named": {`{"timeZone":"Europe/Amsterdam"}`, "Asia/Tokyo", 3600}, "the administrator's": {`{}`, "Asia/Tokyo", 32400}, "UTC": {`{}`, "", 0}} {
-		cmd, _, err := yowBrowserCommand([]byte(`{"id":"a","operationId":"b","name":"device.set_time","parameters":`+tc.params+`}`), models.User{Timezone: tc.userZone}, now)
+		cmd, err := yowBrowserCommand([]byte(`{"id":"a","operationId":"b","name":"device.set_time","parameters":`+tc.params+`}`), models.User{Timezone: tc.userZone}, now)
 		if err != nil {
 			t.Fatal(name, err)
 		}

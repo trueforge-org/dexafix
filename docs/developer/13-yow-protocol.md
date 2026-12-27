@@ -437,8 +437,8 @@ The user must be an administrator or an owner of a household. The household is n
 
 | Method and path | Body | Reply |
 | --- | --- | --- |
-| `POST /bridge/invitations` | `{"household_id":1,"current":"<password>","kind":"dexafix"}` (`kind`: `yow`, the default, or `dexafix`) | the invitation |
-| `POST /bridge/commands?household=1` | the envelope without `protocol` and `version`, with `current` for risky commands | 202 `{"accepted":true,"id":…,"operationId":…}` |
+| `POST /bridge/invitations` | `{"household_id":1,"kind":"dexafix"}` (`kind`: `yow`, the default, or `dexafix`) | the invitation |
+| `POST /bridge/commands?household=1` | the envelope without `protocol` and `version` | 202 `{"accepted":true,"id":…,"operationId":…}` |
 | `GET /bridge/status?household=1` | | `{connected, helperId?, householdId?, run?, lastPing?, expiresAt?, enabled, origin?, paired?}` |
 | `POST /bridge/revoke?household=1` | none | `{"revoked":true}` |
 | `GET /bridge/ui-socket?household=1` | WebSocket, `Origin` of this site | events |
@@ -455,7 +455,7 @@ A browser may send `device.set_time` with only `{"timeZone":"Europe/Berlin"}` (o
 | `Local Python bridge is disconnected`, `Reconnect the browser's bridge panel`, `Command ID was reused`, `The server is moving a firmware image; wait until it is done` | 409 |
 | `Too many pending commands` (128), `Too many commands; slow down` (20 a second), `The bridge is not keeping up; try again` | 429 |
 
-**Risky commands** (`firmware.install`, `device.set_server`, `device.enroll`, `device.reveal_secret`, `artifact.begin`) and the invitation need the password in `current`, and a recent code from a person with two-step verification (403, code `step_up_required`). A person without a password is checked at pairing: for one hour the session that paired needs no new proof. The other `artifact.*` commands need the code only.
+**Risky commands** (`firmware.install`, `device.set_server`, `device.enroll`, `device.reveal_secret` and every `artifact.*` command) and the invitation need a recent code from a person with two-step verification (403, code `step_up_required`). No password is sent.
 
 **Owners who are not administrators** get 403 for `device.reveal_secret` and `artifact.*`, for `FLASH UNKNOWN`, for an image that is not one of the pinned patched ones, and for a `device.set_server` that is not the public origin.
 
@@ -466,9 +466,9 @@ Administrators only, with a second-factor code when the account has two-step ver
 | Route | Form fields |
 | --- | --- |
 | `GET /admin/scales`, `GET /admin/scales/setup` | |
-| `POST /admin/scales/enroll` | `record`, `label`, `time_zone`, `current` |
+| `POST /admin/scales/enroll` | `record`, `label`, `time_zone` |
 | `POST /admin/scales/{id}` | `label`, `time_zone`, `enabled` |
-| `POST /admin/scales/{id}/delete` | `current` |
+| `POST /admin/scales/{id}/delete` | none |
 | `POST /admin/scales/{id}/slots` | rows `slot_user`, `slot_id`, `slot_short`, `slot_screens`, `slot_body_type`, `slot_weight` |
 | `POST /admin/scales/{id}/capture` | |
 | `POST /admin/scales/{id}/household` | `household` |
@@ -476,9 +476,9 @@ Administrators only, with a second-factor code when the account has two-step ver
 | `POST /admin/yow` | `yow_enabled`, `yow_host`, `yow_bind_address`, `yow_public_origin`, `yow_default_cert`, `yow_tls_cert`, `yow_tls_key`, `yow_clear_cert` |
 | `GET /admin/firmware`, `GET /admin/firmware/{sha256}` (download) | |
 | `POST /admin/firmware/settings` | `store`, `days` |
-| `POST /admin/firmware/fetch` | `current`, `mode`, `model`, `url`, `scale` or `mac`, `secret`, `model_code`, `version`, `manufacturer` |
-| `POST /admin/firmware/{sha256}/delete` | `current` |
-| `POST /admin/firmware/patch` | `current`, `mode` (`one` or `all`), `model`, `recipe` |
+| `POST /admin/firmware/fetch` | `mode`, `model`, `url`, `scale` or `mac`, `secret`, `model_code`, `version`, `manufacturer` |
+| `POST /admin/firmware/{sha256}/delete` | none |
+| `POST /admin/firmware/patch` | `mode` (`one` or `all`), `model`, `recipe` |
 | `POST /admin/firmware/{sha256}/verify` | none |
 
 The settings and what they mean are in [the admin guide](../admin/12-yow-scales.md).
@@ -501,4 +501,4 @@ All under `/u/{id}`, which must be the signed-in user. What a person may do is d
 | `GET /scales/{scale}`, `POST …/move`, `…/assign/{item}`, `…/unassigned/{item}/delete`, `…/slots` | owner of the scale's household |
 | `POST /scales/{scale}/readings/{item}/reject` | the person a reading was moved to |
 
-Moving readings: 1 to 50 per request and 200 a day, with the password and a recent code. Owners see the last 90 days.
+Moving readings: 1 to 50 per request and 200 a day, with a recent code from a person with two-step verification. Owners see the last 90 days.

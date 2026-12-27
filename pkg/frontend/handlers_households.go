@@ -200,7 +200,7 @@ func (s *Frontend) householdRename(_ http.ResponseWriter, r *http.Request, u mod
 }
 
 func (s *Frontend) householdDelete(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
-	res, err := s.api.DeleteHousehold(r.Context(), u.ID, hid, r.PostFormValue("current"))
+	res, err := s.api.DeleteHousehold(r.Context(), u.ID, hid)
 	return res, true, err
 }
 
@@ -216,7 +216,7 @@ const (
 // parseMembers reads a change of the members. A form that names none of them sends none: the
 // backend says to choose one.
 func parseMembers(r *http.Request) apiclient.HouseholdMembersForm {
-	f := apiclient.HouseholdMembersForm{Current: r.PostFormValue("current")}
+	var f apiclient.HouseholdMembersForm
 	member, _ := strconv.ParseInt(r.PostFormValue("member"), 10, 64) // 0 is nobody
 	switch r.PostFormValue("do") {
 	case memberInvite:
@@ -272,7 +272,7 @@ func (s *Frontend) householdScaleSave(w http.ResponseWriter, r *http.Request, u 
 
 func (s *Frontend) householdScaleDelete(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
 	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
-		return s.api.HouseholdDeleteScale(r.Context(), u.ID, hid, device, r.PostFormValue("current"))
+		return s.api.HouseholdDeleteScale(r.Context(), u.ID, hid, device)
 	})
 }
 
