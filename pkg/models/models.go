@@ -11,6 +11,14 @@ import (
 // SourceManual is the source of readings entered by hand.
 const SourceManual = "manual"
 
+// SourceReview is the source of the made-up data of a review user. It is reserved: only the server
+// writes it, so that removing it can never remove anything else.
+const SourceReview = "review"
+
+// ReviewScanFacility is the facility of a made-up DEXA scan of a review user. Scans have no source,
+// so this is how they are told apart.
+const ReviewScanFacility = "DexaFix review data (made up)"
+
 // SourceYOW is the source of readings a WBS13 scale on YOW firmware sends to this server.
 const SourceYOW = "yow"
 
@@ -160,12 +168,16 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// AccessToken is a personal access token. Only a hash of the token is stored.
+// ScopeApp is the scope of the phone app's access token; a personal access token has none.
+const ScopeApp = "app"
+
+// AccessToken is an access token of a user. Only a hash of the token is stored.
 type AccessToken struct {
 	ID         int64
 	UserID     int64
 	Name       string
 	Prefix     string // the first characters of the token, to recognise it in lists
+	Scope      string // "" opens the whole public API, ScopeApp only what the phone app needs
 	Hash       string
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
@@ -258,6 +270,9 @@ type User struct {
 	// StrengthLevelBulk additionally allows the multi-day sync on the settings page. It needs
 	// StrengthLevelAuto.
 	StrengthLevelBulk bool `json:"-"`
+	// ReviewUser is set by an administrator on an account that holds made-up data for the reviewers of
+	// an app store. Such an account is never an administrator.
+	ReviewUser bool `json:"-"`
 	// WithingsAutoAllowed is set by an administrator; WithingsAuto is the user's own switch for the
 	// daily sync of the last two days from Withings. It only counts while both are set.
 	WithingsAutoAllowed bool `json:"-"`

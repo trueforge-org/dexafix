@@ -61,6 +61,9 @@ func (s *Frontend) authRoutes(mux *http.ServeMux) {
 
 func (s *Frontend) index(w http.ResponseWriter, r *http.Request) {
 	if u := currentUser(r); u != nil {
+		if s.returnToApp(w, r) {
+			return
+		}
 		http.Redirect(w, r, userPath(u.ID, ""), http.StatusSeeOther)
 		return
 	}

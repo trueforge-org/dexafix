@@ -1,0 +1,125 @@
+<h1 id="later-additions-to-the-iphone-app">Later additions to the iPhone app</h1>
+<p>The <a href="/docs/developer/ios-app-plan">first iPhone app</a> only writes to Apple Health. This page keeps what was planned for it
+and put off, so that the work is not done twice. <strong>Nothing here is in the app.</strong> Unfinished code is on two
+branches, which are not merged and not reviewed.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Addition</th>
+<th>What exists</th>
+<th>Branch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#import-from-apple-health">Import from Health</a></td>
+<td>planning logic in Swift, server routes; unfinished</td>
+<td><code>feat/ios-later</code></td>
+</tr>
+<tr>
+<td><a href="#showing-and-adding-data">Showing and adding data</a></td>
+<td>API client and chart logic in Swift; no screens</td>
+<td><code>feat/ios-later</code></td>
+</tr>
+<tr>
+<td><a href="#scale-set-up-and-flashing-over-bluetooth">Scale set-up over Bluetooth</a></td>
+<td>pairing challenge on the server, a first Go core for the phone; the core has no tests</td>
+<td><code>feat/ios-bridge</code></td>
+</tr>
+<tr>
+<td><a href="#more-health-types">More Health types</a>, notifications, Android</td>
+<td>nothing</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="import-from-apple-health">Import from Apple Health</h2>
+<p>Weigh-ins of other apps could become DexaFix readings.</p>
+<ul>
+<li><strong>Server:</strong> a source name <code>applehealth</code>, the sample's id as <code>external_id</code> so that a repeat makes no
+duplicate, and a route to withdraw a reading whose sample was deleted, for that source only.</li>
+<li><strong>Token:</strong> needs a scope of its own that may write readings. The app's present token must stay read-only.</li>
+<li><strong>Risk:</strong> a reading changes the estimates. A second scale, or the Withings app beside the Withings import,
+distorts the calibration. So it is off by default, the person picks the source apps, days that already have
+a reading are skipped, and DexaFix's own samples are never read back.</li>
+<li><strong>App:</strong> permission to read Health, and the entitlement for background delivery.</li>
+</ul>
+<h2 id="showing-and-adding-data">Showing and adding data</h2>
+<p>Screens for today, trends with the scans marked, the history of readings and scans, and forms for both.</p>
+<ul>
+<li>The API has the routes: estimates, readings, scans, measurements and settings.</li>
+<li>ECG signals and the heart rate through a day have no public route.</li>
+<li>Adding needs a token that may write; showing more than the estimates needs a wider read scope.</li>
+<li>An offline copy of health data must be in a protected file that is left out of backups.</li>
+<li>Households, integrations and administration should stay in the browser.</li>
+</ul>
+<h2 id="scale-set-up-and-flashing-over-bluetooth">Scale set-up and flashing over Bluetooth</h2>
+<p>The app would be a <a href="/docs/developer/dexafix-bridge-plan">DexaFix bridge</a>, like the desktop program.</p>
+<ul>
+<li><strong>Core:</strong> the Go packages <code>pkg/yow/bridge/agent</code>, <code>client</code>, <code>ble</code> and <code>scale</code> build for <code>ios/arm64</code>. A small
+Go package would bind them with <code>gomobile</code>, and Swift would supply only the radio, with Core Bluetooth.</li>
+<li><strong>Wizard:</strong> the existing set-up page opens inside the app, which keeps the app in front, and hands the
+invitation over by a <code>dexafix://pair</code> link. Another app could claim that scheme, so the invitation is bound
+to a challenge of the app.</li>
+<li><strong>Chunk size:</strong> must come from the limit for writes without response. For writes with response iOS names
+512 bytes whatever the link carries (to be confirmed on a phone).</li>
+<li><strong>While flashing:</strong> keep the screen on, warn against leaving, and let the transfer finish on the phone when
+the server connection drops.</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scale</th>
+<th>iPhone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Smart (WBS13), Body+ (WBS05, WBS05S), Body Cardio (WBS04), Body (WBS06)</td>
+<td>possible over Bluetooth LE</td>
+</tr>
+<tr>
+<td>Body on stock 551, WS-30, WS-50</td>
+<td>not possible: iOS gives apps no Bluetooth Classic; use the desktop bridge</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Risk:</strong> no DexaFix bridge has flashed a real scale, on any system, and an interrupted update may break one.
+How Apple's review treats flashing another maker's device is unknown. Try the desktop bridge on a real scale
+first.</p>
+<h2 id="more-health-types">More Health types</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>DexaFix has</th>
+<th>Apple Health has</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>blood pressure, heart rate, temperature</td>
+<td>matching types</td>
+<td>measured by the source, so check first that the maker's own app does not write them already</td>
+</tr>
+<tr>
+<td>body mass index</td>
+<td>a matching type</td>
+<td>needs the height</td>
+</tr>
+<tr>
+<td>bone mass, body water</td>
+<td>no matching type</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Each needs a wider read scope than the estimates.</p>
+<h2 id="notifications-and-android">Notifications and Android</h2>
+<ul>
+<li><strong>Notifications:</strong> Apple delivers push messages only for the app's publisher, so self-hosted servers would
+need a relay. The <a href="/docs/developer/mobile-app-plan#notifications">mobile app plan</a> advises against one. A local
+notification, such as &quot;sync has failed for a week&quot;, needs none.</li>
+<li><strong>Android:</strong> Health Connect has the same three types, and the server side of the sign-in would serve an
+Android app too. The <a href="/docs/developer/mobile-app-plan">mobile app plan</a> has the details.</li>
+</ul>

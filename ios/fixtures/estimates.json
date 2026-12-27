@@ -1,0 +1,22 @@
+{
+  "days": [
+    {
+      "date": "2026-12-27T00:00:00Z",
+      "values": {
+        "weight_kg": {"value": 80.4, "origin": "measured", "raw": 80.1, "method": "scale"},
+        "fat_free_mass_kg": {"value": 64.2, "origin": "measured", "method": "scale", "corrected": true, "sd": 0.8},
+        "fat_ratio_pct": {"value": 20.1, "origin": "measured", "method": "scale", "sd": 1.0}
+      }
+    },
+    {
+      "date": "2026-12-26T00:00:00Z",
+      "values": {
+        "weight_kg": {"value": 80.6, "origin": "interpolated", "method": "scale"},
+        "fat_free_mass_kg": {"value": 64.1, "origin": "dexa", "scan": 64.4, "sd": 0.6}
+      }
+    }
+  ],
+  "calibrations": [
+    {"date": "2026-12-26T00:00:00Z", "method": "scale", "athlete_mode": false, "factors": {"fat_free_mass_kg": 1.02}, "offsets": {}}
+  ]
+}

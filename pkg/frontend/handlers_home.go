@@ -64,6 +64,9 @@ type homeView struct {
 }
 
 func (s *Frontend) homePage(w http.ResponseWriter, r *http.Request, u models.User) {
+	if s.returnToApp(w, r) {
+		return
+	}
 	ctx := r.Context()
 	now := time.Now().In(u.Location())
 	v := &homeView{Name: u.DisplayName(), Today: now.Format("2 Jan 2006"), Greeting: "Good to see you", Averaged: !u.WeightSmoothingOff}

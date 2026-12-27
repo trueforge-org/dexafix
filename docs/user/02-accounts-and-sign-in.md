@@ -76,6 +76,19 @@ provider's account id, never by e-mail address.
 - **Changing the password** revokes all your tokens. Tokens are created and
   revoked only on the website, not through the API.
 
+### Phone app tokens {#phone-app-tokens}
+
+When a phone app asks to sign in, DexaFix shows **Allow this phone?** with the
+name of the device and your account. If you allow it, the app gets a token of
+its own, which is listed with your access tokens and marked **Phone app**.
+
+- The phone can read your name, your units and your daily estimates. It cannot
+  change anything.
+- The token lasts one year. Revoke it to sign the phone out at once. Changing
+  your password revokes it too.
+- Allowing asks for your password (and your two-step code) if you signed in more
+  than 10 minutes ago.
+
 Your user id is random. It is the number in the address of your pages,
 `/u/<id>/`. How scripts authenticate is described in
 [JSON API](../developer/02-json-api.md#authentication).

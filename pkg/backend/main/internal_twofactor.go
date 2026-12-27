@@ -72,6 +72,13 @@ func (s *Backend) twoFactorRequired(ctx context.Context, u models.User) (bool, e
 	}
 	switch policy {
 	case require2FAEveryone:
+		// A deliberate exception: the reviewers of an app store get a user name and a password and
+		// have no authenticator. Only a review user with a password is exempt; an administrator sets
+		// the mark, and a second step that exists stays.
+		if u.ReviewUser {
+			pw, err := s.passwordFingerprint(ctx, u.ID)
+			return pw == "", err
+		}
 		return true, nil
 	case require2FAAdmins:
 		return u.IsAdmin(), nil

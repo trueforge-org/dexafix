@@ -1,0 +1,8 @@
+.DS_Store
+Config/Local.xcconfig
+build/
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+.mac_known_hosts

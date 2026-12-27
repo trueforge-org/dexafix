@@ -175,7 +175,7 @@ type apiUserJSON struct {
 
 func apiUserOf(u models.User) apiUserJSON { return apiUserJSON{User: u, Name: u.Username} }
 
-func (s *Backend) apiRoutes(mux *http.ServeMux) {
+func (s *Backend) apiRoutes(mux routeMux) {
 	mux.HandleFunc("GET /api/v1/users", s.apiAdmin(func(w http.ResponseWriter, r *http.Request) {
 		us, err := s.store.ListUsers(r.Context())
 		if err != nil {
@@ -497,6 +497,9 @@ var errSourceClash = errors.New("source clash")
 func (s *Backend) refuseConnectedProviderName(ctx context.Context, userID int64, source string) error {
 	if source == models.SourceYOW { // always: the YOW scale's readings own that name, connected or not
 		return fmt.Errorf("%w: source %q is reserved for readings a YOW scale sends, use another one for your own readings", errSourceClash, source)
+	}
+	if source == models.SourceReview { // always: removing a review user's made-up data removes this source
+		return fmt.Errorf("%w: source %q is reserved for the made-up data of review users, use another one for your own readings", errSourceClash, source)
 	}
 	if _, ok := s.providerNamed(source); !ok {
 		return nil

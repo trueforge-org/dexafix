@@ -80,6 +80,28 @@
 <li><strong>Reset link:</strong> makes a one-time password reset link, valid for 24 hours and shown once on the Users page (see <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>). <em>E-mail it</em> sends it instead, when e-mail is set up.</li>
 <li><strong>Remove two-step:</strong> turns off a user's two-step verification and deletes their recovery codes. Use it for a user who lost their device and their recovery codes.</li>
 <li><strong>Delete:</strong> deletes the user with all their data, immediately and without undo. You cannot delete yourself.</li>
+<li><strong>Make review user / Refresh review data / Stop being a review user:</strong> see below.</li>
+</ul>
+<h3 id="review-users">Review users</h3>
+<p>The reviewers of an app store need a working account with data. A <strong>review user</strong> is an account filled with made-up health data: a year of near-daily weigh-ins, four DEXA scans, and weekly blood pressure and heart rate. None of it is a person's. The user list marks the account <strong>review user</strong>.</p>
+<p>Before you submit an app:</p>
+<ol>
+<li><strong>Add user</strong>, and remember the password.</li>
+<li>Open <strong>Manage</strong> and click <strong>Make review user</strong>.</li>
+<li>Sign in as that user once and check the Estimates page.</li>
+<li>Give the store the e-mail address and the password.</li>
+</ol>
+<p>The data does not grow by itself. Press <strong>Refresh review data</strong> before <strong>every</strong> submission: it removes the made-up data and writes it again up to today. It also repairs data that was only written in part. To confirm, type the user name.</p>
+<p><strong>Stop being a review user</strong> (again, type the user name) removes the made-up data and the mark. The account and its password stay, so set a new password or delete the account. The height, birth date and sex that were filled in because they were empty stay too.</p>
+<p>The rules:</p>
+<ul>
+<li>Only an account without any scale readings, DEXA scans, measurements or recordings, without unassigned weigh-ins of a shared scale waiting for it, outside every household and without a connected provider, can become a review user. An administrator or a guest or child profile cannot, and a review user cannot be made an administrator.</li>
+<li>Refresh and Stop remove only the made-up data. Anything added to the account afterwards stays.</li>
+<li>The source name <code>review</code> is reserved: the API refuses it.</li>
+<li><strong>Two-step verification:</strong> while <em>Everyone</em> must use it, a review user <strong>with a password</strong> is exempt, because a reviewer has no authenticator. This is a deliberate hole: give the account nothing but made-up data, and stop it being a review user when the review is over. A second step that the account already has is kept; remove it with <strong>Remove two-step</strong>.</li>
+<li>Password sign-in must be on.</li>
+<li>Do not add a review user to a household later: its members' names would be visible to whoever has the password.</li>
+<li>Making, refreshing and stopping a review user are in the <a href="#audit-log">audit log</a>.</li>
 </ul>
 <h3 id="strengthlevel-permissions">Strength Level permissions</h3>
 <p><em>Enable Strength Level sync</em> lets that user store a Strength Level login and send single days. Once enabled, <em>Allow multi-day sync</em> additionally lets them run the background sync of many days.</p>

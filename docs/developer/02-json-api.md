@@ -9,7 +9,8 @@ The public API is served by the api process's public listener (`--listen`, port
 that listener. `/internal/v1` is the private link between the web process and
 the api process. It is not a supported API and can change between releases.
 
-Every request must be authenticated, except `GET /healthz` and static files.
+Every request must be authenticated, except `GET /healthz`, `GET /api/v1/info`,
+`POST /api/v1/app/token` (see [The phone app](#api-app)) and static files.
 Responses are 401 when the request is not authenticated, and 403 when the
 user's role is not enough. See [Authentication](#authentication).
 
@@ -35,6 +36,10 @@ the API. Such an administrator uses an access token (403 otherwise).
 | GET    | `/audit`                        | The whole audit log. Administrators only.                                                                                                               |
 | GET    | `/users/{id}/estimates`         | Daily estimates and calibrations (`factors`: the fat-free mass factor per scan and group; `offsets` is deprecated and always empty).                   |
 | POST   | `/users/{id}/import/{provider}` | Import from a provider. Optional `since` and `day` query parameters.                                                                                    |
+| GET    | `/info`                         | No sign-in: `{"product":"dexafix","api":1,"features":["app-sign-in"]}`. See [The phone app](#api-app).                                                   |
+| GET    | `/me`                           | Who you are: `id`, `username`, `first_name`, `last_name`, `timezone`, `weight_unit` (`kg`, `lb` or `st`), `height_unit` (`cm` or `ft`) and `scope` (`app` or `full`). |
+| POST   | `/app/token`                    | No sign-in: exchange a sign-in code of the phone app for a token.                                                                                        |
+| DELETE | `/app/token`                    | Delete the app token the request uses. 403 for any other credential.                                                                                    |
 
 Requests with a body must say `Content-Type: application/json`; another type is a
 415 (a request with no `Content-Type` at all is still read, as before). A request that a browser marks as coming from another origin (it sends `Origin`
@@ -42,8 +47,9 @@ or `Sec-Fetch-Site`) is refused with a 403 unless it comes from the base URL set
 the Admin page, so a web page of another site cannot act as the signed-in user.
 Scripts and tools send neither header and are not affected.
 
-Scans and readings cannot be deleted through the API, and access tokens cannot
-be created or revoked through it. Use the web interface for those. Changing a
+Scans and readings cannot be deleted through the API, and personal access tokens
+cannot be created or revoked through it. Use the web interface for those (only
+[the phone app](#api-app) gets and deletes its own token through the API). Changing a
 password revokes all of the user's access tokens, and so does an administrator
 setting it or a password reset, so create new tokens afterwards if you use the API.
 The administrator's two-step code for the Admin pages does not apply here: API
@@ -67,7 +73,8 @@ batch that breaks one of these is refused as a whole with a 400 that names the
 item. Do not use the name of a provider (`withings`) for readings of your own: the
 next import from that provider treats them as its own and may replace them. Once
 you have connected a provider, a batch with its name as the `source` is refused
-with a 400; before that the name is still accepted, as it always was.
+with a 400; before that the name is still accepted, as it always was. The names
+`yow` and `review` are reserved for the server and always refused with a 400.
 
 Readings also take `method` (`scale` by default, or `hydrostatic`, `bodpod`,
 `caliper`, `tape`, `visual-ai`, `manual-entry`) and `athlete_mode`. When `athlete_mode` is left
@@ -154,6 +161,40 @@ it an expiry and delete it when it is no longer used.
 
 A user can reach only their own `/users/{id}/...` routes. Other ids answer 404.
 `GET /users` and `POST /users` are for administrators only.
+
+## The phone app {#api-app}
+
+A phone app signs in through the browser, with the authorization code flow and
+PKCE (`S256`, RFC 7636 and 8252). The app never sees a password.
+
+1. It opens `/app/authorize?challenge=...&state=...&device=...` on the web
+   address. `challenge` is the base64url SHA-256 of a verifier (43 characters),
+   `state` 16 to 128 characters of `A-Z`, `a-z`, `0-9`, `_` and `-`, and `device`
+   a name of 1 to 64 characters without control characters. Anything else is a
+   400 page.
+2. The person signs in if needed, and presses **Allow** or **Cancel**. Allowing
+   asks for the password (and a two-step code, when the account has one) if the
+   sign-in is more than 10 minutes old. An account without a password signs in
+   again instead.
+3. The page that follows leads to
+   `dexafix://signed-in?code=...&state=...`, or to
+   `dexafix://signed-in?error=access_denied&state=...`, by a link and a
+   `Refresh` header.
+4. The app sends `POST /api/v1/app/token` with `{"code": "...", "verifier": "..."}`
+   (the verifier is 43 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `~`
+   and `-`). The answer is `{"token": "dxf_...", "expires_at": "...", "user": {...}}`,
+   where `user` is what `GET /me` answers.
+
+A code is valid for one minute and works once: the first try spends it, also
+with a wrong verifier. It stops working when the session that allowed it ends,
+for example by signing out or changing the password. Every refusal is the same
+400. After 60 failed tries in 15 minutes from one address the answer is 429.
+
+The token is **read-only** (scope `app`) and lasts one year. It opens only
+`GET /info`, `GET /me`, `GET /users/{id}/estimates` (with `ETag` and
+`If-None-Match`) and `DELETE /app/token`. Everything else answers 403 with
+`{"error":"this token cannot do that"}`, also for an administrator. It is
+listed under Settings, Security with the device's name, and can be revoked there.
 
 ## Measurements {#api-measurements}
 

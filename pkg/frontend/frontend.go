@@ -297,7 +297,7 @@ func (s *Frontend) frontendLimiter() func(http.Handler) http.Handler {
 func unauthenticatedPost(path string) bool {
 	switch path {
 	case "/login", "/signup", "/password/forgot", "/password/reset", "/login/2fa", "/login/2fa/setup",
-		"/passkey/login/begin", "/passkey/login/finish":
+		"/passkey/login/begin", "/passkey/login/finish", "/api/v1/app/token":
 		return true
 	}
 	return strings.HasPrefix(path, "/auth/")

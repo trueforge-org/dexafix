@@ -198,7 +198,7 @@
   {{if .NewToken}}<div class="notice" role="status"><strong>Copy this token now.</strong> It will not be shown again.<br><code class="token">{{.NewToken}}</code></div>{{end}}
   {{if .Tokens}}<div class="scroll" tabindex="0" role="region" aria-label="Access tokens"><table>
     <thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
-    <tbody>{{range .Tokens}}<tr><td>{{.Name}}</td><td><code>{{.Prefix}}…</code></td><td>{{.Created}}</td><td>{{.LastUsed}}</td><td>{{.Expires}}</td>
+    <tbody>{{range .Tokens}}<tr><td>{{.Name}}{{if .App}} <span class="badge">Phone app</span>{{end}}</td><td><code>{{.Prefix}}…</code></td><td>{{.Created}}</td><td>{{.LastUsed}}</td><td>{{.Expires}}</td>
       <td><form method="post" action="/u/{{$.User.ID}}/tokens/{{.ID}}/delete" data-confirm="Revoke this token? Anything using it stops working."><button class="link" type="submit">Revoke</button></form></td></tr>{{end}}</tbody>
   </table></div>{{end}}
   <form method="post" action="/u/{{$.User.ID}}/tokens" class="section">

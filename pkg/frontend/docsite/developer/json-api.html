@@ -6,7 +6,8 @@ rejected. Errors have the form <code>{&quot;error&quot;: &quot;...&quot;}</code>
 <a href="/docs/admin/split-deployment">split deployment</a>, the reverse proxy sends <code>/api/</code> to
 that listener. <code>/internal/v1</code> is the private link between the web process and
 the api process. It is not a supported API and can change between releases.</p>
-<p>Every request must be authenticated, except <code>GET /healthz</code> and static files.
+<p>Every request must be authenticated, except <code>GET /healthz</code>, <code>GET /api/v1/info</code>,
+<code>POST /api/v1/app/token</code> (see <a href="#api-app">The phone app</a>) and static files.
 Responses are 401 when the request is not authenticated, and 403 when the
 user's role is not enough. See <a href="#authentication">Authentication</a>.</p>
 <p>The administrator endpoints (<code>GET</code> and <code>POST /users</code>, <code>GET /audit</code>) do not take the
@@ -97,6 +98,26 @@ the API. Such an administrator uses an access token (403 otherwise).</p>
 <td><code>/users/{id}/import/{provider}</code></td>
 <td>Import from a provider. Optional <code>since</code> and <code>day</code> query parameters.</td>
 </tr>
+<tr>
+<td>GET</td>
+<td><code>/info</code></td>
+<td>No sign-in: <code>{&quot;product&quot;:&quot;dexafix&quot;,&quot;api&quot;:1,&quot;features&quot;:[&quot;app-sign-in&quot;]}</code>. See <a href="#api-app">The phone app</a>.</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/me</code></td>
+<td>Who you are: <code>id</code>, <code>username</code>, <code>first_name</code>, <code>last_name</code>, <code>timezone</code>, <code>weight_unit</code> (<code>kg</code>, <code>lb</code> or <code>st</code>), <code>height_unit</code> (<code>cm</code> or <code>ft</code>) and <code>scope</code> (<code>app</code> or <code>full</code>).</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/app/token</code></td>
+<td>No sign-in: exchange a sign-in code of the phone app for a token.</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/app/token</code></td>
+<td>Delete the app token the request uses. 403 for any other credential.</td>
+</tr>
 </tbody>
 </table></div>
 <p>Requests with a body must say <code>Content-Type: application/json</code>; another type is a
@@ -104,8 +125,9 @@ the API. Such an administrator uses an access token (403 otherwise).</p>
 or <code>Sec-Fetch-Site</code>) is refused with a 403 unless it comes from the base URL set on
 the Admin page, so a web page of another site cannot act as the signed-in user.
 Scripts and tools send neither header and are not affected.</p>
-<p>Scans and readings cannot be deleted through the API, and access tokens cannot
-be created or revoked through it. Use the web interface for those. Changing a
+<p>Scans and readings cannot be deleted through the API, and personal access tokens
+cannot be created or revoked through it. Use the web interface for those (only
+<a href="#api-app">the phone app</a> gets and deletes its own token through the API). Changing a
 password revokes all of the user's access tokens, and so does an administrator
 setting it or a password reset, so create new tokens afterwards if you use the API.
 The administrator's two-step code for the Admin pages does not apply here: API
@@ -127,7 +149,8 @@ batch that breaks one of these is refused as a whole with a 400 that names the
 item. Do not use the name of a provider (<code>withings</code>) for readings of your own: the
 next import from that provider treats them as its own and may replace them. Once
 you have connected a provider, a batch with its name as the <code>source</code> is refused
-with a 400; before that the name is still accepted, as it always was.</p>
+with a 400; before that the name is still accepted, as it always was. The names
+<code>yow</code> and <code>review</code> are reserved for the server and always refused with a 400.</p>
 <p>Readings also take <code>method</code> (<code>scale</code> by default, or <code>hydrostatic</code>, <code>bodpod</code>,
 <code>caliper</code>, <code>tape</code>, <code>visual-ai</code>, <code>manual-entry</code>) and <code>athlete_mode</code>. When <code>athlete_mode</code> is left
 out, the user's default applies. A re-import never changes the method or athlete
@@ -209,6 +232,37 @@ administrator's token like their password: create it only where you need it, giv
 it an expiry and delete it when it is no longer used.</p>
 <p>A user can reach only their own <code>/users/{id}/...</code> routes. Other ids answer 404.
 <code>GET /users</code> and <code>POST /users</code> are for administrators only.</p>
+<h2 id="api-app">The phone app</h2>
+<p>A phone app signs in through the browser, with the authorization code flow and
+PKCE (<code>S256</code>, RFC 7636 and 8252). The app never sees a password.</p>
+<ol>
+<li>It opens <code>/app/authorize?challenge=...&amp;state=...&amp;device=...</code> on the web
+address. <code>challenge</code> is the base64url SHA-256 of a verifier (43 characters),
+<code>state</code> 16 to 128 characters of <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>, <code>_</code> and <code>-</code>, and <code>device</code>
+a name of 1 to 64 characters without control characters. Anything else is a
+400 page.</li>
+<li>The person signs in if needed, and presses <strong>Allow</strong> or <strong>Cancel</strong>. Allowing
+asks for the password (and a two-step code, when the account has one) if the
+sign-in is more than 10 minutes old. An account without a password signs in
+again instead.</li>
+<li>The page that follows leads to
+<code>dexafix://signed-in?code=...&amp;state=...</code>, or to
+<code>dexafix://signed-in?error=access_denied&amp;state=...</code>, by a link and a
+<code>Refresh</code> header.</li>
+<li>The app sends <code>POST /api/v1/app/token</code> with <code>{&quot;code&quot;: &quot;...&quot;, &quot;verifier&quot;: &quot;...&quot;}</code>
+(the verifier is 43 to 128 characters of <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>, <code>.</code>, <code>_</code>, <code>~</code>
+and <code>-</code>). The answer is <code>{&quot;token&quot;: &quot;dxf_...&quot;, &quot;expires_at&quot;: &quot;...&quot;, &quot;user&quot;: {...}}</code>,
+where <code>user</code> is what <code>GET /me</code> answers.</li>
+</ol>
+<p>A code is valid for one minute and works once: the first try spends it, also
+with a wrong verifier. It stops working when the session that allowed it ends,
+for example by signing out or changing the password. Every refusal is the same
+400. After 60 failed tries in 15 minutes from one address the answer is 429.</p>
+<p>The token is <strong>read-only</strong> (scope <code>app</code>) and lasts one year. It opens only
+<code>GET /info</code>, <code>GET /me</code>, <code>GET /users/{id}/estimates</code> (with <code>ETag</code> and
+<code>If-None-Match</code>) and <code>DELETE /app/token</code>. Everything else answers 403 with
+<code>{&quot;error&quot;:&quot;this token cannot do that&quot;}</code>, also for an administrator. It is
+listed under Settings, Security with the device's name, and can be revoked there.</p>
 <h2 id="api-measurements">Measurements</h2>
 <p><code>GET /users/{id}/measurements</code> lists what an integration (today Withings) returned for each
 measure group: blood pressure, temperature, pulse wave velocity, ECG intervals and every other

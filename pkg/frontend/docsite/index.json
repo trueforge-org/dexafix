@@ -91,6 +91,11 @@
               "level": 2
             },
             {
+              "id": "phone-app-tokens",
+              "title": "Phone app tokens",
+              "level": 3
+            },
+            {
               "id": "password-login",
               "title": "Password sign-in",
               "level": 2
@@ -546,6 +551,11 @@
               "level": 2
             },
             {
+              "id": "proxy-login",
+              "title": "A proxy with its own sign-in",
+              "level": 2
+            },
+            {
               "id": "two-processes-path-split",
               "title": "Two processes: path split",
               "level": 2
@@ -843,6 +853,11 @@
               "id": "admin-users",
               "title": "Users",
               "level": 2
+            },
+            {
+              "id": "review-users",
+              "title": "Review users",
+              "level": 3
             },
             {
               "id": "strengthlevel-permissions",
@@ -1162,6 +1177,11 @@
             {
               "id": "authentication",
               "title": "Authentication",
+              "level": 2
+            },
+            {
+              "id": "api-app",
+              "title": "The phone app",
               "level": 2
             },
             {
@@ -4052,43 +4072,105 @@
           "title": "Plan: a DexaFix app for iPhone",
           "toc": [
             {
-              "id": "context",
-              "title": "Context",
+              "id": "scope",
+              "title": "Scope",
               "level": 2
             },
             {
-              "id": "answers-to-the-two-questions",
-              "title": "Answers to the two questions",
+              "id": "public-api-and-sign-in",
+              "title": "Public API and sign-in",
               "level": 2
             },
             {
-              "id": "1-server-sign-in-and-the-public-api",
-              "title": "1. Server: sign-in and the public API",
+              "id": "writing-to-apple-health",
+              "title": "Writing to Apple Health",
               "level": 2
             },
             {
-              "id": "2-the-app",
-              "title": "2. The app",
+              "id": "parts",
+              "title": "Parts",
               "level": 2
             },
             {
-              "id": "3-flashing-scales-possible-for-bluetooth-le-models",
-              "title": "3. Flashing scales: possible for Bluetooth LE models",
+              "id": "building-and-testing",
+              "title": "Building and testing",
               "level": 2
             },
             {
-              "id": "4-phases",
-              "title": "4. Phases",
+              "id": "before-a-release",
+              "title": "Before a release",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ios-app-later",
+          "title": "Later additions to the iPhone app",
+          "toc": [
+            {
+              "id": "import-from-apple-health",
+              "title": "Import from Apple Health",
               "level": 2
             },
             {
-              "id": "5-verification",
-              "title": "5. Verification",
+              "id": "showing-and-adding-data",
+              "title": "Showing and adding data",
               "level": 2
             },
             {
-              "id": "limits",
-              "title": "Limits",
+              "id": "scale-set-up-and-flashing-over-bluetooth",
+              "title": "Scale set-up and flashing over Bluetooth",
+              "level": 2
+            },
+            {
+              "id": "more-health-types",
+              "title": "More Health types",
+              "level": 2
+            },
+            {
+              "id": "notifications-and-android",
+              "title": "Notifications and Android",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "ios-development",
+          "title": "Building and testing the iPhone app",
+          "toc": [
+            {
+              "id": "what-can-be-checked-where",
+              "title": "What can be checked where",
+              "level": 2
+            },
+            {
+              "id": "ios-mac-setup",
+              "title": "Set up the Mac",
+              "level": 2
+            },
+            {
+              "id": "what-goes-to-the-mac",
+              "title": "What goes to the Mac",
+              "level": 2
+            },
+            {
+              "id": "run-on-your-iphone",
+              "title": "Run on your iPhone",
+              "level": 2
+            },
+            {
+              "id": "test-by-hand",
+              "title": "Test by hand",
+              "level": 2
+            },
+            {
+              "id": "ci",
+              "title": "CI",
+              "level": 2
+            },
+            {
+              "id": "ios-not-tried",
+              "title": "What has not been tried",
               "level": 2
             }
           ]
@@ -6815,6 +6897,7 @@
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
     "admin-yow": "admin/the-admin-page",
+    "api-app": "developer/json-api",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
     "athlete-mode": "user/estimates",
@@ -6871,6 +6954,8 @@
     "household-weigh-ins": "user/yow-scales",
     "households": "user/yow-scales",
     "how-estimates-work": "user/estimates",
+    "ios-mac-setup": "developer/ios-development",
+    "ios-not-tried": "developer/ios-development",
     "kalman-additions-together": "developer/kalman-smoother",
     "kalman-backtest": "developer/kalman-smoother",
     "kalman-em": "developer/kalman-smoother",
@@ -6887,6 +6972,7 @@
     "password": "user/using-the-app",
     "password-login": "user/accounts-and-sign-in",
     "password-reset": "user/accounts-and-sign-in",
+    "phone-app-tokens": "user/accounts-and-sign-in",
     "profile-settings": "user/using-the-app",
     "provider-allow-signup": "admin/the-admin-page",
     "provider-apple": "admin/the-admin-page",
@@ -6901,8 +6987,10 @@
     "provider-type": "admin/the-admin-page",
     "providers": "admin/the-admin-page",
     "proxy-certificates": "admin/reverse-proxy",
+    "proxy-login": "admin/reverse-proxy",
     "registration": "user/accounts-and-sign-in",
     "resync-day": "user/estimates",
+    "review-users": "admin/the-admin-page",
     "rotating-the-key": "admin/encryption-key",
     "scale-athlete": "user/scans-and-readings",
     "scale-page": "user/scans-and-readings",

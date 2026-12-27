@@ -322,6 +322,14 @@ and takes the first address nobody trusted. A visitor cannot make up their addre
 reaches the origin directly, not through the CDN, has its <code>X-Forwarded-*</code> headers ignored. Without the CDN's
 ranges in the list every visitor looks like the CDN, and the limit on failed sign-ins per address (60 in 15
 minutes) would lock out everybody together.</p>
+<h2 id="proxy-login">A proxy with its own sign-in</h2>
+<p>A proxy that asks for a sign-in of its own (Authelia, Authentik, basic
+authentication and the like) must let <code>/api/</code> through without it, for the phone
+app and for scripts. DexaFix authenticates those requests itself. Without
+credentials it answers <code>/api/v1/info</code>, exchanges a sign-in code that a signed-in
+person approved (<code>/api/v1/app/token</code>), and serves the DexaFix bridge, which has
+credentials of its own (<code>/api/v1/bridge/</code>). The pages, including <code>/app/authorize</code>, can stay
+behind the proxy's sign-in: the app opens them in a browser.</p>
 <h2 id="two-processes-path-split">Two processes: path split</h2>
 <p>With the <a href="/docs/admin/split-deployment">split deployment</a>, the proxy sends <code>/api/</code> to
 the api process's public listener and everything else to the web process. Both

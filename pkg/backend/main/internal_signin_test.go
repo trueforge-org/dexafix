@@ -273,7 +273,7 @@ func TestSplitAdminEndpointRefusesWithoutStepUpProof(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("GET "+apiclient.Prefix+"/test/admin", srv.serviceAuth(srv.visitorContext(srv.withAuth(srv.internalAdmin(func(w http.ResponseWriter, r *http.Request, u models.User) {
 		internalJSON(w, http.StatusOK, map[string]string{"admin": u.Email})
-	})))))
+	}), nil))))
 	mux.Handle(apiclient.Prefix+"/", srv.InternalHandler())
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)

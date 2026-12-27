@@ -45,6 +45,9 @@ const (
 	auditUserAdded           = "user_added"
 	auditUserDeleted         = "user_deleted"
 	auditRoleChanged         = "role_changed"
+	auditReviewStarted       = "review_user_made"
+	auditReviewRefreshed     = "review_data_refreshed"
+	auditReviewStopped       = "review_user_stopped"
 	auditPasswordSet         = "password_set_by_admin"
 	auditStrengthLevel       = "strengthlevel_permission_changed"
 	auditStrengthLevelBlk    = "strengthlevel_bulk_permission_changed"
@@ -92,7 +95,7 @@ var auditLabels = map[string]string{
 	auditExportProfile: "Settings and personal details exported", auditExportData: "Measurements exported",
 	auditScanDeleted: "DEXA scan deleted", auditReadingDeleted: "Scale reading deleted", auditMeasurementDeleted: "Measurement deleted", auditImport: "Import ran",
 	auditConnect: "Integration connected", auditDisconnect: "Integration disconnected",
-	auditUserAdded: "User added", auditUserDeleted: "User deleted", auditRoleChanged: "Role changed",
+	auditUserAdded: "User added", auditUserDeleted: "User deleted", auditReviewStarted: "Made a review user", auditReviewRefreshed: "Review data refreshed", auditReviewStopped: "Review user stopped", auditRoleChanged: "Role changed",
 	auditPasswordSet: "Password set by an administrator", auditStrengthLevel: "Strength Level permission changed",
 	auditStrengthLevelBlk: "Strength Level multi-day permission changed",
 	auditWithingsAuto:     "Daily Withings sync permission changed", auditStrengthLevelPsh: "Automatic Strength Level send permission changed",
@@ -227,7 +230,7 @@ func (s *Backend) listAudit(w http.ResponseWriter, r *http.Request, userID int64
 	writeJSON(w, http.StatusOK, events)
 }
 
-func (s *Backend) auditRoutes(mux *http.ServeMux) {
+func (s *Backend) auditRoutes(mux routeMux) {
 	mux.HandleFunc("GET /api/v1/audit", s.apiAdmin(func(w http.ResponseWriter, r *http.Request) {
 		s.listAudit(w, r, queryInt(r, "user_id"))
 	}))

@@ -1,0 +1,152 @@
+<h1 id="building-and-testing-the-iphone-app">Building and testing the iPhone app</h1>
+<p>How to build and test the app in <a href="https://github.com/trueforge-org/dexafix/blob/main/ios/README.md"><code>ios/</code></a>, on a Mac or from the devcontainer. What the
+app does and why is in the <a href="/docs/developer/ios-app-plan">iPhone app plan</a>.</p>
+<h2 id="what-can-be-checked-where">What can be checked where</h2>
+<p>Xcode runs on macOS only, so the devcontainer cannot build the app by itself. The logic without Apple
+frameworks is in the Swift package <code>DexaFixKit</code>, which Linux can build and test.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Checks</th>
+<th>Runs on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ios/scripts/test-kit.sh</code></td>
+<td><code>DexaFixKit</code></td>
+<td>Linux or macOS with Swift 6</td>
+</tr>
+<tr>
+<td><code>ios/scripts/test-kit-docker.sh</code></td>
+<td><code>DexaFixKit</code>, in the official Swift container</td>
+<td>any machine with Docker, such as the devcontainer</td>
+</tr>
+<tr>
+<td><code>ios/scripts/build.sh</code></td>
+<td>that the app builds, for the simulator and unsigned</td>
+<td>a Mac with Xcode 16 or later</td>
+</tr>
+<tr>
+<td><code>ios/scripts/build.sh test</code></td>
+<td>the same, and the app's tests in a simulator</td>
+<td>a Mac with Xcode 16 or later</td>
+</tr>
+<tr>
+<td><code>ios/scripts/test.sh</code></td>
+<td><code>DexaFixKit</code> and the app</td>
+<td>a Mac with Xcode 16 or later</td>
+</tr>
+<tr>
+<td><code>ios/scripts/remote-mac.sh &lt;script&gt; [args]</code></td>
+<td>any of these on a Mac, over SSH</td>
+<td>the devcontainer, after the <a href="#ios-mac-setup">set-up</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>From the devcontainer, the usual two are:</p>
+<pre><code class="language-bash">ios/scripts/test-kit-docker.sh
+ios/scripts/remote-mac.sh build.sh test
+</code></pre>
+<ul>
+<li><code>test-kit-docker.sh</code> keeps its build in the Docker volume <code>dexafix-swift-build</code>, so a second run is quick.
+<code>DEXAFIX_SWIFT_IMAGE</code> names another image.</li>
+<li><code>build.sh</code> takes the first iPhone simulator it finds. <code>DEXAFIX_SIMULATOR=&quot;iPhone 16&quot;</code> picks one by name.</li>
+</ul>
+<h2 id="ios-mac-setup">Set up the Mac</h2>
+<p>Do this once, on the Mac, from an administrator account. It can be the Mac that runs Docker Desktop.</p>
+<ol>
+<li>
+<p>Install Xcode from the App Store. Then, in a terminal:</p>
+<pre><code class="language-sh">sudo xcode-select -s /Applications/Xcode.app
+sudo xcodebuild -license accept
+sudo xcodebuild -runFirstLaunch
+xcodebuild -downloadPlatform iOS
+</code></pre>
+</li>
+<li>
+<p>Make a user for the builds. It must be a <strong>standard</strong> user, not an administrator, and not your own
+account: whatever runs in the devcontainer can run commands as this user.</p>
+<pre><code class="language-sh">sudo sysadminctl -addUser ios-build -fullName &quot;iOS builds&quot; -password -
+</code></pre>
+</li>
+<li>
+<p>In System Settings, General, Sharing, turn on <strong>Remote Login</strong>. Click the (i) next to it, choose
+<strong>Only these users</strong> and add only <code>ios-build</code>. Leave &quot;Allow full disk access for remote users&quot; off.</p>
+</li>
+<li>
+<p>Let the key of the devcontainer in. It is in the <code>.ssh</code> folder of your own account:</p>
+<pre><code class="language-sh">sudo -u ios-build mkdir -p -m 700 /Users/ios-build/.ssh
+sudo -u ios-build tee -a /Users/ios-build/.ssh/authorized_keys &lt; ~/.ssh/trueforge_devcontainer.pub
+</code></pre>
+</li>
+<li>
+<p>Tell the devcontainer where the Mac is, with a line in <code>.devcontainer/devcontainer.env</code>, which git
+ignores. It is read when the container is made, so rebuild the container, or <code>export</code> the same
+line in a shell to use it at once.</p>
+<pre><code class="language-sh">DEXAFIX_MAC=ios-build@host.docker.internal
+</code></pre>
+<p><code>host.docker.internal</code> is the Mac that runs Docker Desktop. For another Mac, use its name or address,
+with <code>:port</code> after it when SSH is not on port 22.</p>
+</li>
+<li>
+<p>In the devcontainer, see whether everything is there:</p>
+<pre><code class="language-sh">ios/scripts/remote-mac.sh check
+</code></pre>
+</li>
+</ol>
+<p>The first connection stores the Mac's host key in <code>ios/.mac_known_hosts</code>. Delete that file if the Mac
+was installed again.</p>
+<p>To take the access away, turn Remote Login off, or remove the user <code>ios-build</code>.</p>
+<h2 id="what-goes-to-the-mac">What goes to the Mac</h2>
+<p><code>remote-mac.sh</code> copies the whole checkout, with your uncommitted changes and without what git ignores,
+to the folder <code>dexafix-ios</code> of that user. Build output stays there for the next run. To build two
+checkouts at the same time, give each a folder with <code>DEXAFIX_MAC_DIR</code>.</p>
+<p>It runs any script of <code>ios/scripts</code>. The exit code is that of the script.</p>
+<p>Signing, running on your own iPhone and uploading to TestFlight are done in Xcode under your own
+account. Do not put a signing key in the account <code>ios-build</code>.</p>
+<h2 id="run-on-your-iphone">Run on your iPhone</h2>
+<ol>
+<li>
+<p>Create <code>ios/Config/Local.xcconfig</code> (git ignores it) with your Apple team and a bundle id of your own:</p>
+<pre><code class="language-text">DEVELOPMENT_TEAM = ABCDE12345
+DEXAFIX_BUNDLE_ID = com.example.dexafix
+</code></pre>
+</li>
+<li>
+<p>Open <code>ios/DexaFix.xcodeproj</code>, choose your iPhone and run. The app uses the HealthKit capability; if
+Xcode cannot sign it with your team, that team does not allow the capability.</p>
+</li>
+<li>
+<p>Enter your server's address. It must use https. With your own certificate authority, install its root
+on the iPhone and switch on full trust for it under Settings, General, About, Certificate Trust Settings.
+A proxy with its own login in front of the server must let <code>/api/</code> through.</p>
+</li>
+</ol>
+<p>There is no app icon yet: the asset catalog has an empty <code>AppIcon</code> set, which builds with a warning.</p>
+<p>There is no app icon yet: the asset catalog has an empty <code>AppIcon</code> set, which builds with a warning.</p>
+<h2 id="test-by-hand">Test by hand</h2>
+<ol>
+<li>Connect with each sign-in method you use (password, second step, passkey, OpenID Connect, Apple), and
+cancel once.</li>
+<li>Switch on weight: Health asks for permission to write only. Check one sample a day in Health.</li>
+<li>Switch on the other two after the first sync; they appear without new data on the server.</li>
+<li>Add a scan on the website, sync, and check that values changed without duplicates.</li>
+<li>Refuse a kind in Health and check that the app says so.</li>
+<li>Sync with the phone locked (background), then open the app.</li>
+<li>Remove the data from Health, then sign out, both with and without removing.</li>
+<li>Revoke the phone's token on the website: the next sync signs the app out.</li>
+<li>Try VoiceOver and the largest text size.</li>
+</ol>
+<h2 id="ci">CI</h2>
+<ul>
+<li><strong>iPhone app (Swift package)</strong> runs <code>test-kit.sh</code> on Linux, in the Swift container.</li>
+<li><strong>iPhone app (Xcode)</strong> runs <code>build.sh test</code> on a macOS runner, when something in <code>ios/</code> or the workflow changed. It is
+optional: GitHub often has no macOS runner for this repository, so look at the job itself to see whether
+the app was built.</li>
+</ul>
+<h2 id="ios-not-tried">What has not been tried</h2>
+<p>As of 2026-12-27 only <code>DexaFixKit</code> has been built and tested, on Linux. The app has not been built with
+Xcode, or run in a simulator or on an iPhone. The set-up of the Mac above has not been followed from start to
+finish either. Correct this page, and this section, when that has been done.</p>

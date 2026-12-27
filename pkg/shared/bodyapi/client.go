@@ -361,6 +361,12 @@ func (c *Client) DeleteUser(ctx context.Context, userID int64) error {
 	return err
 }
 
+// DeleteReviewData removes the made-up data of a review user, and only that.
+func (c *Client) DeleteReviewData(ctx context.Context, userID int64) error {
+	_, err := c.call(ctx, http.MethodDelete, userPath(userID, "/review-data"), nil, userID, ScopeAdmin, nil, nil, nil, nil)
+	return err
+}
+
 // Stats counts the scans and readings.
 func (c *Client) Stats(ctx context.Context) (Stats, error) {
 	var s Stats

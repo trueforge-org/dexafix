@@ -86,7 +86,7 @@ func TestBasicCredentialsWaitForASlotAndGiveUpWhenTheClientDoes(t *testing.T) {
 	cancel()
 	req := httptest.NewRequest("GET", path, nil).WithContext(ctx)
 	req.SetBasicAuth("alice@example.com", testPassword)
-	if u, ok, err := g.b.authBasic(req); ok || err != nil || u.ID != 0 {
+	if u, _, ok, err := g.b.authBasic(req); ok || err != nil || u.ID != 0 {
 		t.Fatalf("a client that gave up was authenticated: %+v %v %v", u, ok, err)
 	}
 }

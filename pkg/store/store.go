@@ -253,6 +253,9 @@ type BodyStore interface {
 	// grows in the same transaction as each change, so a reader never sees new data under an old
 	// version, whichever process made the change.
 	BodyVersion(ctx context.Context, userID int64) (int64, error)
+	// DeleteBodyDataFromSource removes the scale readings, measurements and series of one source that
+	// a user has, in one transaction. Scans have no source and stay.
+	DeleteBodyDataFromSource(ctx context.Context, userID int64, source string) error
 	// DeleteUserBodyData removes all of a user's scans and readings.
 	DeleteUserBodyData(ctx context.Context, userID int64) error
 	// BodyUserIDs lists the users that have body data, in id order.
@@ -309,6 +312,9 @@ type Store interface {
 	// SetUserStrengthLevelBulk allows or forbids the multi-day sync on the settings page. It only
 	// has an effect for users who may sync at all.
 	SetUserStrengthLevelBulk(ctx context.Context, userID int64, enabled bool) error
+	// SetUserReview marks an account as a review user, or takes the mark away. Marking an
+	// administrator is ErrInvalid, and a profile ErrNotFound.
+	SetUserReview(ctx context.Context, userID int64, on bool) error
 	// SetUserWithingsAutoAllowed lets an administrator allow or forbid the daily Withings sync.
 	// Forbidding it also clears the user's own switch.
 	SetUserWithingsAutoAllowed(ctx context.Context, userID int64, allowed bool) error
@@ -395,8 +401,9 @@ type Store interface {
 	DeleteAccessToken(ctx context.Context, userID, id int64) error
 	// DeleteUserAccessTokens revokes every access token of a user.
 	DeleteUserAccessTokens(ctx context.Context, userID int64) error
-	// UserByTokenHash returns the user of an unexpired token and records its use, or ErrNotFound.
-	UserByTokenHash(ctx context.Context, tokenHash string) (models.User, error)
+	// UserByTokenHash returns the user of an unexpired token and the token itself (id and scope),
+	// and records its use, or ErrNotFound.
+	UserByTokenHash(ctx context.Context, tokenHash string) (models.User, models.AccessToken, error)
 
 	// GetSetting returns a server-wide setting, or ErrNotFound.
 	GetSetting(ctx context.Context, name string) (string, error)
