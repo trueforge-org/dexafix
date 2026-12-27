@@ -53,7 +53,7 @@ func TestAdminIsSplitIntoPagesWithASideList(t *testing.T) {
 	}
 	for path, label := range map[string]string{
 		"/admin/workers": "Workers", "/admin/scales": "Scales", "/admin/scales/setup": "Setup wizard", "/admin/households": "Households",
-		"/admin/firmware": "Firmware", "/admin/withings-model": "Withings model", "/admin/status": "Status",
+		"/admin/firmware": "Firmware", "/admin/scale-observations": "Scale observations", "/admin/withings-model": "Withings model", "/admin/status": "Status",
 	} {
 		body := fs.get(path).body
 		contains(t, body, `<nav class="side" aria-label="Admin">`, `<a href="`+path+`" class="active" aria-current="page"`, ">"+label+"</a>")

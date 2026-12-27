@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="page-head"><h1>Scale observations</h1></div>
+{{with .Observations}}
+<section class="card flush">
+  <div class="card-head"><h2>Identified scales {{help "yow-scale-observations"}}</h2></div>
+  {{if not .Available}}
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+  {{else}}
+  <p class="help">Successful identity checks, newest first. Times are in {{$.Timezone}}. A dash means the bridge did not report a value or the finder account was deleted.</p>
+  {{if .Rows}}
+  <div class="scroll" tabindex="0" role="region" aria-label="Identified scales"><table>
+    <thead><tr><th scope="col">Observed</th><th scope="col">Finder</th><th scope="col">Model</th><th scope="col">Name</th><th scope="col">MAC</th><th scope="col">Firmware</th><th scope="col">Hardware</th><th scope="col">Bootloader</th><th scope="col">Rescue</th><th scope="col">Transport</th><th scope="col">Bridge support</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td>{{.At}}</td><td>{{if .Finder}}{{.Finder}}{{else}}—{{end}}</td>
+      <td>{{if .Model}}{{.Model}}{{else}}—{{end}}</td><td>{{if .Name}}{{.Name}}{{else}}—{{end}}</td><td>{{if .MAC}}<code>{{.MAC}}</code>{{else}}—{{end}}</td>
+      <td>{{with .Firmware}}{{.}}{{else}}—{{end}}</td><td>{{with .Hardware}}{{.}}{{else}}—{{end}}</td><td>{{with .Bootloader}}{{.}}{{else}}—{{end}}</td><td>{{with .Rescue}}{{.}}{{else}}—{{end}}</td>
+      <td>{{if .Transport}}{{.Transport}}{{else}}—{{end}}</td>
+      <td>{{with .Supported}}{{if eq . true}}Supported{{else}}Not supported{{end}}{{else}}—{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}
+  <p class="help">There are no scale observations on this page.</p>
+  {{end}}
+  {{if or .HasNewer .Older}}
+  <nav aria-label="Scale observation pages">
+    {{if .HasNewer}}<a href="/admin/scale-observations">Newest observations</a>{{end}}
+    {{if .Older}}<a href="/admin/scale-observations?before={{.Older}}">Older observations</a>{{end}}
+  </nav>
+  {{end}}
+  {{end}}
+</section>
+{{end}}
+{{end}}

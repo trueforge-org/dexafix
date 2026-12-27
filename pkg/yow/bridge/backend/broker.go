@@ -124,6 +124,8 @@ type Config struct {
 	Enrol func(ctx context.Context, actor Actor, e Enrolment) error
 	// Audit records a command; detail holds no secret.
 	Audit func(ctx context.Context, actor Actor, detail string)
+	// Observe records a successful identity probe for the authenticated holder of the paired bridge.
+	Observe func(ctx context.Context, userID int64, observation Observation)
 	// Allowed, when set, says whether a user may still have a bridge for a household. It is asked
 	// when the bridge connects, on every ping, every recheck of a panel and before an enrolment:
 	// false revokes the pairing, and an error closes the bridge's socket.
@@ -573,6 +575,11 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 			out = b.enrol(l, e, operation, want, out)
 		}
 		b.mu.Lock()
+		var observed Observation
+		var record bool
+		if known && b.cfg.Observe != nil {
+			observed, record = observationReply(h, out, route)
+		}
 		delete(l.pending, e.ID)
 		if known && route.save != nil && b.keep(h, e, *route.save, out) {
 			b.mu.Unlock()
@@ -586,6 +593,9 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 			}
 		}
 		b.mu.Unlock()
+		if record {
+			b.cfg.Observe(b.ctx, l.user, observed)
+		}
 	}
 	if to != "" {
 		b.send(l, to, marshal(out))

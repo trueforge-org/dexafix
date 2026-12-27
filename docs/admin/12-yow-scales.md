@@ -539,6 +539,25 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 | The bridge reports status 404 when pairing | The YOW listener has not picked up the settings yet (up to 30 seconds), or the public origin points elsewhere. |
 | Anything else | The bridge's own message. See its terminal. A firmware update cannot be cancelled once the transfer started. |
 
+## Scale observations {#yow-scale-observations}
+
+Open **Admin → Scale observations** to see successful identity checks from the paired
+bridge during setup. Each check creates a row even if the scale is never enrolled
+or if it was checked before. The finder is the signed-in account that sent the
+probe, not a name supplied by the bridge. The list shows the model, name, MAC,
+firmware, hardware, bootloader and rescue versions, Bluetooth transport and the
+bridge's support status when reported. Pages show up to 50 rows, newest first.
+
+The inventory does not store passive scan results, failed checks, credentials,
+Wi-Fi settings or raw replies. It works independently of the firmware store and
+has no automatic expiry. Deleting a finder account removes the association with
+that account but keeps the scale observation.
+
+To save the credentials needed for a supported scale to sign in, explicitly enroll
+it in the [setup wizard](#yow-setup) or [paste its enrollment record](#yow-enrol).
+Enrollment stores the required scale credential separately, encrypted at rest
+when the server has an encryption key. The inventory never reads or shows it.
+
 ## The firmware store {#yow-firmware-store}
 
 The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is **on** until you turn it off; an installation that saved it off keeps it off. **Admin**, then **Firmware**, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.

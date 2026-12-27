@@ -3641,6 +3641,11 @@ bridge ─wss──────────────┤                   │
 <td>A scale whose only Withings service is of another model is refused with a message that names it (&quot;This is a Body Scan (WBS08), which is not supported …&quot;). YOW's bridge says that the WPP service and characteristic were not found</td>
 </tr>
 <tr>
+<td>Scale observations</td>
+<td><strong>addition</strong></td>
+<td>The backend records only successful identity replies to a pending probe on its paired bridge socket. This adds an administrator-only inventory without changing discovery, firmware lookup or the bridge contract.</td>
+</tr>
+<tr>
 <td>Time zone and <code>ctp</code></td>
 <td>followed</td>
 <td>Tested with YOW's <code>contracts/time/v1/vectors.json</code></td>

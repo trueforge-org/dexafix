@@ -101,6 +101,7 @@ func DomainTables() []sqlstore.DomainTable {
 		{Name: "yow_login_codes", OrderBy: "code"},
 		{Name: "yow_sessions", OrderBy: "token_hash"},
 		{Name: "yow_firmware", OrderBy: "sha256"},
+		{Name: "yow_scale_observations", OrderBy: "id", Serial: "id"},
 	}
 }
 
@@ -253,6 +254,9 @@ type Registry interface {
 	// BridgeByCredential finds a bridge that is neither revoked nor expired.
 	BridgeByCredential(ctx context.Context, credentialHash string, now time.Time) (Bridge, error)
 	ListBridges(ctx context.Context) ([]Bridge, error)
+	AddScaleObservation(ctx context.Context, o ScaleObservation) error
+	// ScaleObservations returns the newest page, before an exclusive row id (zero for the first page).
+	ScaleObservations(ctx context.Context, before int64) (rows []ScaleObservation, next int64, err error)
 	RevokeBridge(ctx context.Context, helperID string) error
 	// AcquireRun takes or renews the run lease: ErrLeaseHeld (409) while another run holds it.
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error

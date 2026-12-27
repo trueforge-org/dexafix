@@ -49,7 +49,7 @@ func TestSlotsFromBeforeTheBodyTypeAreKept(t *testing.T) {
 func TestBridgesFromBeforeTheKindAreYOWs(t *testing.T) {
 	check := func(t *testing.T, reopen func(t *testing.T) *sqlstore.Store) {
 		s := reopen(t)
-		if _, err := s.MigrateDomainDown(ctx, DomainName); err != nil {
+		if _, err := s.MigrateDomainTo(ctx, DomainName, 2); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.ExecForTests(ctx, "INSERT INTO yow_bridges (helper_id, credential_hash, user_id, household_id, created_at, expires_at)"+
