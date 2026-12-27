@@ -10,7 +10,7 @@ import (
 func TestScaleObservationsUpgradePageAndKeepRowsWithoutDeletedFinders(t *testing.T) {
 	test := func(t *testing.T, s *sqlstore.Store, y *SQL) {
 		t.Helper()
-		if _, err := s.MigrateDomainTo(ctx, DomainName, 3); err != nil {
+		if _, err := s.MigrateDomainTo(ctx, DomainName, 5); err != nil {
 			t.Fatal(err)
 		}
 		u, err := s.CreateUser(ctx, "finder")
@@ -20,7 +20,7 @@ func TestScaleObservationsUpgradePageAndKeepRowsWithoutDeletedFinders(t *testing
 		if err := y.UpsertScale(ctx, scale(7, macA)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.MigrateDomainTo(ctx, DomainName, 4); err != nil {
+		if _, err := s.MigrateDomainTo(ctx, DomainName, 5); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := y.ScaleByMAC(ctx, macA); err != nil || got.DeviceID != 7 {

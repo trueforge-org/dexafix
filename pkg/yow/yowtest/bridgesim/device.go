@@ -61,6 +61,7 @@ type Device struct {
 	SSID, Password               string
 	UTCSeconds, GOff, DST, NGOff int64
 	Connected, SetupComplete     bool
+	Secret                       string
 }
 
 // device is the simulated scale and the bridge's own state; Bridge.mu guards it.
@@ -82,7 +83,7 @@ type device struct {
 
 func newDevice(s *scalesim.Scale) device {
 	p := profiles[s.Model]
-	return device{profile: p, target: s.Firmware, Device: Device{Firmware: p.stock, SSID: "Demo Wi-Fi"},
+	return device{profile: p, target: s.Firmware, Device: Device{Firmware: p.stock, SSID: "Demo Wi-Fi", Secret: s.Secret},
 		mac: strings.ToUpper(strings.ReplaceAll(s.MAC, ":", "")), history: map[string]outcome{}}
 }
 
@@ -127,7 +128,8 @@ func (d *device) identity() map[string]any {
 	}
 	return map[string]any{"model": d.profile.wire, "name": d.profile.name, "mac": d.mac, "firmwareVersion": d.Firmware,
 		"bootloaderVersion": d.profile.bootloader, "hardwareVersion": hardware, "rescueVersion": 0xffffff, "supported": true,
-		"transport": transport, "connectionWarning": nil, "secretAvailable": true, "capabilities": d.capabilities()}
+		"transport": transport, "connectionWarning": nil, "secretAvailable": true, "secret": d.Secret,
+		"capabilities": d.capabilities()}
 }
 
 func (d *device) snapshot() map[string]any {

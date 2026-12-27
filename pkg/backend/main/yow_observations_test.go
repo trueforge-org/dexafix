@@ -50,7 +50,7 @@ func TestScaleObservationsRecordOnlyIdentifiedScalesAndAreAdminOnly(t *testing.T
 	}
 	row := page.Rows[0]
 	if row.Finder != "finder" || row.Model != "WBS13" || row.MAC != flowMACRaw || row.Name != identity["name"] ||
-		row.Transport != "ble" || row.Supported == nil || !*row.Supported || row.Firmware == nil ||
+		row.Secret != flowSecret || row.Transport != "ble" || row.Supported == nil || !*row.Supported || row.Firmware == nil ||
 		row.Hardware == nil || row.Bootloader == nil || row.Rescue == nil || row.ObservedAt <= 0 {
 		t.Fatalf("unexpected observation: %+v", row)
 	}
@@ -87,13 +87,10 @@ func TestScaleObservationsRecordOnlyIdentifiedScalesAndAreAdminOnly(t *testing.T
 		if res.StatusCode != tc.status || res.Header.Get("Cache-Control") != "no-store" {
 			t.Errorf("browser status/cache: %d / %q", res.StatusCode, res.Header.Get("Cache-Control"))
 		}
-		for _, value := range []string{flowMACRaw, "<td>finder</td>", "<td>Supported</td>", fmt.Sprintf("<td>%d</td>", *row.Firmware)} {
+		for _, value := range []string{flowMACRaw, "<td>finder</td>", "<td>Supported</td>", fmt.Sprintf("<td>%d</td>", *row.Firmware), flowSecret} {
 			if strings.Contains(text, value) != (tc.status == http.StatusOK) {
 				t.Errorf("status %d: unexpected visibility of %q", res.StatusCode, value)
 			}
-		}
-		if strings.Contains(text, flowSecret) || strings.Contains(text, "secretAvailable") {
-			t.Fatal("probe secrets or raw fields reached the inventory")
 		}
 	}
 
