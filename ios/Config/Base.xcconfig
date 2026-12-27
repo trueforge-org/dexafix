@@ -1,0 +1,12 @@
+// Settings shared by every build. Your own Apple team and bundle id go in Config/Local.xcconfig,
+// which git ignores:
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   DEXAFIX_BUNDLE_ID = com.example.dexafix
+DEXAFIX_BUNDLE_ID = org.trueforge.dexafix
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = $(DEXAFIX_BUNDLE_ID)
