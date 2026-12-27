@@ -26,13 +26,7 @@ dexafix-userdata.json
 # the bridge archives release.yaml hands to GoReleaser (and what bridge/packaging makes by hand)
 /bridge-dist/
 
-# Local firmware images, analysis outputs and original write-ups.
-/docs/research/firmware-analysis/*/*/*_stock.bin
-/docs/research/firmware-analysis/*/*/*/*decompiled*
-/docs/research/firmware-analysis/*/*/*/*evidence*
-/docs/research/firmware-analysis/*/*/*/*sections*
-/docs/research/firmware-analysis/*/*/*/*extracted*
-/firmware-files/
+
 
 # The host key of the Mac that ios/scripts/remote-mac.sh uses
 /ios/.mac_known_hosts
