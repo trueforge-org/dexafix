@@ -634,6 +634,29 @@ func (s *Store) setUserAuto(ctx context.Context, userID int64, allowedCol, onCol
 	return nil
 }
 
+// SetUserReview marks or unmarks a review user. The role is checked in the same statement, so that
+// an account cannot become both.
+func (s *Store) SetUserReview(ctx context.Context, userID int64, on bool) error {
+	if err := accountOnly(ctx, s.db, userID); err != nil {
+		return err
+	}
+	q := s.db.NewUpdate().Model((*userRow)(nil)).Set("review_user = ?", on).Where("id = ?", userID)
+	if on {
+		q = q.Where("role <> ?", models.RoleAdmin)
+	}
+	res, err := q.Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	if _, err := s.GetUser(ctx, userID); err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: an administrator cannot be a review user", store.ErrInvalid)
+}
+
 func (s *Store) SetUserWithingsAutoAllowed(ctx context.Context, userID int64, allowed bool) error {
 	return s.setUserAuto(ctx, userID, "withings_auto_allowed", "withings_auto", allowed, true)
 }

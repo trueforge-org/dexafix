@@ -67,7 +67,8 @@ batch that breaks one of these is refused as a whole with a 400 that names the
 item. Do not use the name of a provider (`withings`) for readings of your own: the
 next import from that provider treats them as its own and may replace them. Once
 you have connected a provider, a batch with its name as the `source` is refused
-with a 400; before that the name is still accepted, as it always was.
+with a 400; before that the name is still accepted, as it always was. The names
+`yow` and `review` are reserved for the server and always refused with a 400.
 
 Readings also take `method` (`scale` by default, or `hydrostatic`, `bodpod`,
 `caliper`, `tape`, `visual-ai`, `manual-entry`) and `athlete_mode`. When `athlete_mode` is left

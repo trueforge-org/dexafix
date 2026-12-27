@@ -54,6 +54,9 @@ func (s *Frontend) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/users/{id}/strengthlevel-push", s.admin(s.adminSetStrengthLevelPush))
 	mux.HandleFunc("POST /admin/users/{id}/password", s.admin(s.adminSetPassword))
 	mux.HandleFunc("POST /admin/users/{id}/delete", s.admin(s.adminDeleteUser))
+	mux.HandleFunc("POST /admin/users/{id}/review", s.admin(s.adminMakeReviewUser))
+	mux.HandleFunc("POST /admin/users/{id}/review/refresh", s.admin(s.adminRefreshReviewData))
+	mux.HandleFunc("POST /admin/users/{id}/review/stop", s.admin(s.adminStopReviewUser))
 	mux.HandleFunc("POST /admin/password-login", s.admin(s.adminPasswordLogin))
 	s.adminSettingRoutes(mux)
 	s.adminWorkerRoutes(mux)
@@ -245,6 +248,33 @@ func (s *Frontend) adminDeleteUser(w http.ResponseWriter, r *http.Request, _ mod
 		return
 	}
 	res, err := s.api.AdminDeleteUser(r.Context(), id)
+	s.adminDone(w, r, adminUsersPath, res, err)
+}
+
+func (s *Frontend) adminMakeReviewUser(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := targetID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminMakeReviewUser(r.Context(), id)
+	s.adminDone(w, r, adminUsersPath, res, err)
+}
+
+func (s *Frontend) adminRefreshReviewData(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := targetID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminRefreshReviewData(r.Context(), id, r.PostFormValue("username"))
+	s.adminDone(w, r, adminUsersPath, res, err)
+}
+
+func (s *Frontend) adminStopReviewUser(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := targetID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminStopReviewUser(r.Context(), id, r.PostFormValue("username"))
 	s.adminDone(w, r, adminUsersPath, res, err)
 }
 

@@ -5,6 +5,11 @@ name and per address. The counts are kept in the database, so they survive a
 restart and are shared by all backend processes on it. On a public
 deployment, limit sign-in attempts at the reverse proxy too. See
 <a href="/docs/user/accounts-and-sign-in#storage-and-rate-limiting">Storage and rate limiting</a>.</li>
+<li><strong>A review user is exempt from required two-step verification.</strong> While <em>Everyone</em>
+must use it, an account that an administrator made a review user, and that has a
+password, signs in with the password alone, and that password is given to an
+app store. It holds only made-up data and is never an administrator. End it when
+the review is over. See <a href="/docs/admin/the-admin-page#review-users">Review users</a>.</li>
 <li><strong>Height and names are not encrypted.</strong> Protect the database
 file or Postgres database and its backups with disk or database encryption.
 Losing the encryption key makes the encrypted values unreadable. See

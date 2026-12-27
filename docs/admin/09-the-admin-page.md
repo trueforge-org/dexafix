@@ -36,6 +36,32 @@ The table has one row per user. **Manage** opens the buttons of that user; on a 
 - **Reset link:** makes a one-time password reset link, valid for 24 hours and shown once on the Users page (see [Password reset](../user/02-accounts-and-sign-in.md#password-reset)). *E-mail it* sends it instead, when e-mail is set up.
 - **Remove two-step:** turns off a user's two-step verification and deletes their recovery codes. Use it for a user who lost their device and their recovery codes.
 - **Delete:** deletes the user with all their data, immediately and without undo. You cannot delete yourself.
+- **Make review user / Refresh review data / Stop being a review user:** see below.
+
+### Review users {#review-users}
+
+The reviewers of an app store need a working account with data. A **review user** is an account filled with made-up health data: a year of near-daily weigh-ins, four DEXA scans, and weekly blood pressure and heart rate. None of it is a person's. The user list marks the account **review user**.
+
+Before you submit an app:
+
+1. **Add user**, and remember the password.
+2. Open **Manage** and click **Make review user**.
+3. Sign in as that user once and check the Estimates page.
+4. Give the store the e-mail address and the password.
+
+The data does not grow by itself. Press **Refresh review data** before **every** submission: it removes the made-up data and writes it again up to today. It also repairs data that was only written in part. To confirm, type the user name.
+
+**Stop being a review user** (again, type the user name) removes the made-up data and the mark. The account and its password stay, so set a new password or delete the account. The height, birth date and sex that were filled in because they were empty stay too.
+
+The rules:
+
+- Only an account without any scale readings, DEXA scans, measurements or recordings, and without unassigned weigh-ins of a shared scale waiting for it, can become a review user. An administrator or a guest or child profile cannot, and a review user cannot be made an administrator.
+- Refresh and Stop remove only the made-up data. Anything added to the account afterwards stays.
+- The source name `review` is reserved: the API refuses it.
+- **Two-step verification:** while *Everyone* must use it, a review user **with a password** is exempt, because a reviewer has no authenticator. This is a deliberate hole: give the account nothing but made-up data, and stop it being a review user when the review is over. A second step that the account already has is kept; remove it with **Remove two-step**.
+- Password sign-in must be on.
+- Do not add a review user to a household: its members' names would be visible to whoever has the password.
+- Making, refreshing and stopping a review user are in the [audit log](#audit-log).
 
 ### Strength Level permissions {#strengthlevel-permissions}
 
