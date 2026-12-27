@@ -78,8 +78,8 @@ var (
 		"wifiConnectionResult", "completeSetup", "setTime", "enrollment", "vendorFirmwareOfferRead", "firmwareRead", "otaDestinationRead"),
 		"serverTransports", list(scalar)))
 
-	// The probe identity: never "secret".
-	identityShape = object(with(scalars("model", "name", "mac", "firmwareVersion", "bootloaderVersion", "hardwareVersion",
+	// The probe identity: the secret shows during probe and is saved to the admin list.
+	identityShape = object(with(scalars("model", "name", "mac", "secret", "firmwareVersion", "bootloaderVersion", "hardwareVersion",
 		"rescueVersion", "observedAt", "supported", "transport", "connectionWarning", "secretAvailable"), "capabilities", capabilitiesShape))
 
 	configurationShape = object(map[string]shape{

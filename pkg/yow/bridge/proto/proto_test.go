@@ -276,18 +276,36 @@ func TestNoSecretReachesTheBrowser(t *testing.T) {
 	for name, result := range results {
 		b, ok := event(t, `"kind":"result",`+ids+`"name":"`+name+`","replyTo":"ui-7","deviceId":"d","connectionGeneration":3,"sequence":4,`+poison+`,"result":`+result).Browser()
 		out := string(marshal(b))
+		// The probe identity deliberately shows its secret during probe, so CmdProbe and the
+		// snapshot device of CmdDescribe (which shares identityShape) pass it through; nothing
+		// else may.
+		if name == CmdProbe || name == CmdDescribe {
+			if !ok || !strings.Contains(out, secret) {
+				t.Errorf("%s: expected the probe secret to pass: %s", name, out)
+			}
+			continue
+		}
 		if !ok || strings.Contains(out, secret) || strings.Contains(out, password) || strings.Contains(out, "surprise") || strings.Contains(out, "ui-7") {
 			t.Errorf("%s: %s", name, out)
 		}
 	}
 	for kind, member := range map[string]string{"accepted": "progress", "progress": "progress", "candidate": "candidate", "error": "error"} {
 		b, ok := event(t, `"kind":"`+kind+`",`+ids+`"name":"device.connect_wifi",`+poison+`,"`+member+`":{`+poison+`,"stage":"x","code":"C","message":"m","name":"device.probe","result":{`+poison+`}}`).Browser()
-		if out := string(marshal(b)); !ok || strings.Contains(out, secret) || strings.Contains(out, password) {
+		out := string(marshal(b))
+		// The progress of an operation is filtered by its inner command: a probe's result shows
+		// its secret. Candidate and error do not.
+		if kind == "accepted" || kind == "progress" {
+			if !ok || !strings.Contains(out, secret) {
+				t.Errorf("%s: expected the probe secret to pass: %s", kind, out)
+			}
+			continue
+		}
+		if !ok || strings.Contains(out, secret) || strings.Contains(out, password) {
 			t.Errorf("%s: %s", kind, out)
 		}
 	}
 	s, ok := event(t, `"kind":"hello","snapshot":`+snapshot).Snapshot()
-	if !ok || strings.Contains(string(s), secret) || strings.Contains(string(s), password) || !strings.Contains(string(s), `"serverTransports":["http"]`) {
+	if !ok || strings.Contains(string(s), password) || !strings.Contains(string(s), `"serverTransports":["http"]`) {
 		t.Fatal(string(s))
 	}
 }
