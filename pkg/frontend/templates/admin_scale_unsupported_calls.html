@@ -31,9 +31,13 @@
     <p class="help">There are no unsupported scale calls.</p>
     {{end}}
   </div>
-  <form method="post" action="/admin/scale-unsupported-calls/clear">
-    <div class="form-actions"><button type="submit" class="danger">Clear observations</button></div>
-  </form>
+  <div class="section">
+    <h3>Clear recorded patterns</h3>
+    <p class="help">Removes all verified and unverified patterns from the list. The observation settings stay as they are.</p>
+    <form method="post" action="/admin/scale-unsupported-calls/clear">
+      <div class="form-actions"><button type="submit" class="danger">Clear observations</button></div>
+    </form>
+  </div>
   {{end}}
 </section>
 {{end}}

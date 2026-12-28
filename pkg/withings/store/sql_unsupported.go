@@ -19,6 +19,7 @@ const (
 	MaxUnsupportedCalls = 500
 
 	maxUnsupportedPath   = 256
+	maxUnsupportedMethod = 16
 	maxUnsupportedName   = 64
 	maxUnsupportedDetail = 4096
 )
@@ -60,7 +61,7 @@ func boundString(s string, n int) string {
 func normalizeUnsupportedCall(c UnsupportedCall) UnsupportedCall {
 	return UnsupportedCall{
 		Verified:        c.Verified,
-		Method:          boundString(c.Method, maxUnsupportedName),
+		Method:          boundString(c.Method, maxUnsupportedMethod),
 		Path:            boundString(c.Path, maxUnsupportedPath),
 		Action:          boundString(c.Action, maxUnsupportedName),
 		Status:          c.Status,

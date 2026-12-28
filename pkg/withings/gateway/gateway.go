@@ -88,7 +88,6 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 	if err != nil {
 		return gateway.Settings{}, err
 	}
-	h.obs.configure(cfg)
 	s := gateway.Settings{Enabled: cfg.Enabled, Host: cfg.Host, ProxyProtocol: cfg.ProxyProtocol}
 	if s.TrustedProxies, err = edge.ParseTrustedProxies(cfg.TrustedProxies); err != nil {
 		return gateway.Settings{}, err
@@ -98,6 +97,7 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 			return gateway.Settings{}, errors.New("the YOW certificate: " + err.Error())
 		}
 	}
+	h.obs.configure(cfg)
 	return s, nil
 }
 

@@ -50,7 +50,7 @@ func TestTheUnsupportedScaleCallsPageRendersTheSettingsAndEscapedRows(t *testing
 		"Times are in UTC.",
 		"<td>"+at(1700003600)+"</td><td>"+at(1700000000)+"</td><td>5</td>",
 		`<td>Verified</td><td>POST</td><td><code>/measure</code></td><td>upload</td><td>404</td><td>WBS13</td><td>1731</td><td>https</td>`,
-		`<td>Unverified</td><td>GET</td><td><code>/v2/x</code></td><td>—</td><td>405</td><td>WBS06 (claimed)</td><td>42</td><td>ble</td>`,
+		`<td>Unverified</td><td>GET</td><td><code>/v2/x</code></td><td>—</td><td>405</td><td>WBS06 (claimed)</td><td>42 (claimed)</td><td>ble</td>`,
 		`<td>Unverified</td><td>GET</td><td><code>/empty</code></td><td>—</td><td>404</td><td>—</td><td>—</td><td>—</td>`,
 		`&lt;script&gt;alert(1)&lt;/script&gt;`,
 	)

@@ -190,7 +190,7 @@ func TestUnsupportedCallsBoundedInputAndListLimit(t *testing.T) {
 			t.Fatalf("bounded row: %+v %v", rows, err)
 		}
 		row := rows[0]
-		if len(row.Method) != 64 || len(row.Path) != 256 || len(row.Action) != 64 || len(row.Transport) != 64 ||
+		if len(row.Method) != maxUnsupportedMethod || len(row.Path) != 256 || len(row.Action) != 64 || len(row.Transport) != 64 ||
 			len(row.Model) != 64 || len(row.ClaimedModel) != 64 || len(row.Detail) > 4096 || !utf8.ValidString(row.Detail) ||
 			row.Count != 2 {
 			t.Fatalf("bounds: method %d path %d action %d transport %d model %d claimed %d detail %d count %d",

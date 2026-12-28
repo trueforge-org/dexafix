@@ -34,6 +34,9 @@ the stock image, not a hardware test or a DexaFix support profile.
 - [Update](04-boot-and-update.md): the application compares a staged
   digest. A general WsLib status label does not establish a firmware
   signature policy.
+- [Bluetooth research with the Go bridge](11-bridge-research.md): use the
+  debug dump, scan and probe paths, identify the GATT layout and decide
+  which bridge changes to make before provisioning.
 - [DexaFix support requirements](10-dexafix-support-requirements.md):
   the two candidate integration routes (stock redirect or patched
   firmware), and what the 6201 firmware, its update path, BLE setup,

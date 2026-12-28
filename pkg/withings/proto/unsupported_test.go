@@ -416,6 +416,13 @@ func TestSessionIDIsReturnedSeparatelyAndNeverStored(t *testing.T) {
 		t.Fatal("json session id leaked into struct JSON")
 	}
 
+	// A session id too long for VerifySession is not forwarded, so a single request cannot bloat
+	// the internal report; the long raw value is still redacted from the stored evidence.
+	_, sid, ok = Observe("POST", "/scanner", "sessionid="+strings.Repeat("s", 257)+"&action=bad", nil, "", 400, false)
+	if !ok || sid != "" {
+		t.Fatalf("long session: sid length=%d ok=%v", len(sid), ok)
+	}
+
 	// Implemented requests return neither record nor session id.
 	u, sid, ok = Observe("POST", "/once", "", []byte("action=get&sessionid=implemented"), "", 200, false)
 	if ok || sid != "" || !reflect.DeepEqual(u, UnsupportedRequest{}) {
@@ -959,10 +966,16 @@ func TestDecodeReboundsScalarsFieldsAndCounts(t *testing.T) {
 	if !u.Truncated || u.Status != 418 {
 		t.Fatalf("flags/status: truncated=%v status=%d", u.Truncated, u.Status)
 	}
-	if len(u.Method) != maxObservedName || len(u.Path) != maxObservedPathLen || len(u.Action) != maxObservedAction ||
+	if len(u.Method) != maxObservedMethod || len(u.Path) != maxObservedPathLen || len(u.Action) != maxObservedAction ||
 		len(u.Endpoint) != maxObservedName || len(u.Reason) != maxObservedName || len(u.Transport) != maxObservedTrans ||
 		len(u.Claims.Model) != maxObservedValue || len(u.Claims.Firmware) != maxObservedValue {
 		t.Fatalf("scalar bounds: %+v", u)
+	}
+	for _, status := range []int{-1, 1000} {
+		bad, err := DecodeUnsupportedRequest([]byte(fmt.Sprintf(`{"status":%d}`, status)))
+		if err != nil || bad.Status != 0 || !bad.Truncated {
+			t.Fatalf("status %d not bounded: %+v err=%v", status, bad, err)
+		}
 	}
 	if u.Size != 0 {
 		t.Fatalf("negative size not clamped: %d", u.Size)
@@ -1146,7 +1159,8 @@ func FuzzObserveUnsupportedRequests(f *testing.F) {
 		if err != nil || len(encoded) > maxObservedDetail {
 			t.Fatalf("encoded len=%d err=%v", len(encoded), err)
 		}
-		if len(u.Path) > maxObservedPathLen || len(u.Action) > maxObservedAction ||
+		if len(u.Method) > maxObservedMethod || len(u.Path) > maxObservedPathLen || len(u.Action) > maxObservedAction ||
+			u.Status < 0 || u.Status > 999 ||
 			len(u.Query) > maxObservedFields || len(u.Form) > maxObservedFields ||
 			countJSONNodes(u.JSON) > maxObservedJSONNode {
 			t.Fatalf("bounds exceeded: %+v", u)

@@ -44,6 +44,9 @@ func (s *Frontend) adminScaleUnsupportedCallsPage(w http.ResponseWriter, r *http
 			if row.ClaimedModel == "" {
 				view.DisplayModel = ""
 			}
+			if view.DisplayFirmware != "" {
+				view.DisplayFirmware += " (claimed)"
+			}
 		}
 		v.Rows = append(v.Rows, view)
 	}

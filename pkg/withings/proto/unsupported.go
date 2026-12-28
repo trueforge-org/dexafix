@@ -16,6 +16,7 @@ import (
 const (
 	maxObservedPathLen  = 256
 	maxObservedAction   = 64
+	maxObservedMethod   = 16
 	maxObservedName     = 64
 	maxObservedValue    = 64
 	maxObservedValues   = 4
@@ -237,6 +238,9 @@ formJSON:
 	if sessionID == "" {
 		sessionID = firstNonEmptyJSON(directValue, "sessionid")
 	}
+	if len(sessionID) > 256 { // longer than VerifySession accepts, so it cannot identify a session
+		sessionID = ""
+	}
 	return sanitizeUnsupported(u), sessionID, true
 }
 
@@ -280,7 +284,7 @@ func sanitizeUnsupported(u UnsupportedRequest) UnsupportedRequest {
 		}
 		return out
 	}
-	u.Method = clean(u.Method, maxObservedName)
+	u.Method = clean(u.Method, maxObservedMethod)
 	u.Path = clean(u.Path, maxObservedPathLen)
 	u.Action = clean(u.Action, maxObservedAction)
 	u.Endpoint = clean(u.Endpoint, maxObservedName)
@@ -288,6 +292,10 @@ func sanitizeUnsupported(u UnsupportedRequest) UnsupportedRequest {
 	u.Transport = clean(u.Transport, maxObservedTrans)
 	u.Claims.Model = clean(u.Claims.Model, maxObservedValue)
 	u.Claims.Firmware = clean(u.Claims.Firmware, maxObservedValue)
+	if u.Status < 0 || u.Status > 999 {
+		u.Status = 0
+		truncated = true
+	}
 	if u.Size < 0 {
 		u.Size = 0
 		truncated = true

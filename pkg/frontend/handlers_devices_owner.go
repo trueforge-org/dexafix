@@ -82,7 +82,9 @@ func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u mode
 // of one reading that moves it back ("reading:member").
 func parseMove(r *http.Request) (apiclient.DeviceMoveForm, bool) {
 	var f apiclient.DeviceMoveForm
-	ids, to := r.PostForm["reading"], r.PostFormValue("to")
+	// PostFormValue parses the form before PostForm can be read.
+	to := r.PostFormValue("to")
+	ids := r.PostForm["reading"]
 	if back := r.PostFormValue("back"); back != "" {
 		id, from, _ := strings.Cut(back, ":")
 		ids, to = []string{id}, from
