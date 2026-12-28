@@ -15,7 +15,7 @@ func (s *Frontend) householdSetupRoutes(mux *http.ServeMux) {
 }
 
 // ownerServer is the server an owner's scale is set to, which is the YOW public origin and nothing
-// else: its host name. Never a port: a scale has its own (443 or 80), and YOW's bridge refuses one.
+// else: its host name. Never a port: a scale has its own (443 or 80).
 func ownerServer(origin string) (host, transport string) {
 	o, err := url.Parse(origin)
 	if err != nil || o.Host == "" {

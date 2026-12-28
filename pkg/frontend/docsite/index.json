@@ -2301,18 +2301,18 @@
               "level": 3
             },
             {
-              "id": "post-apibridgeexchange",
-              "title": "POST /api/bridge/exchange",
+              "id": "post-apiv1bridgeexchange",
+              "title": "POST /api/v1/bridge/exchange",
               "level": 3
             },
             {
-              "id": "get-apibridgesocket",
-              "title": "GET /api/bridge/socket",
+              "id": "get-apiv1bridgesocket",
+              "title": "GET /api/v1/bridge/socket",
               "level": 3
             },
             {
               "id": "yow-dexafix-door",
-              "title": "The DexaFix bridge's door",
+              "title": "firmware.generate and its errors",
               "level": 3
             },
             {

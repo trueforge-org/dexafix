@@ -1,4 +1,9 @@
 <h1 id="plan-bluetooth-classic-in-the-dexafix-bridge">Plan: Bluetooth Classic in the DexaFix bridge</h1>
+<blockquote>
+<p><strong>History (2026-12-28).</strong> DexaFix supports only its own bridge (design goal 18): <code>tools/yowcheck</code> no
+longer compares it with YOW's bridge, and <code>tcp_bridge.py</code> and <code>parity.py</code> are removed. The Classic walks
+remain, with checks of what the scale received, what the panel got and what the server holds.</p>
+</blockquote>
 <p>Status: <strong>not built</strong>. It is phase 6 of the <a href="/docs/developer/dexafix-bridge-plan">bridge plan</a>, made concrete. All of
 it goes into one pull request, one commit per phase. It covers the WS-30 (<code>WBS03</code>), the WS-50 (<code>WBS02</code>)
 and the Body (<code>WBS06</code>) on stock firmware 551, on Linux, Windows and macOS.</p>

@@ -6,7 +6,8 @@ carried on from the repository alone.
 
 ## Status {#yow-patching-status}
 
-**Implemented.** The server patches and checks stored firmware. The rest of this page is the plan as it
+**Implemented.** The server patches and checks stored firmware, and since 2026-12-28 (design goal 18)
+its own bridge always gets the image from the server; the store has no off switch any more. The rest of this page is the plan as it
 was agreed; [the differences](#yow-patching-differences) are listed below. How it works is in
 [design section 24.7](12-yow-design.md#247-firmware-store), how to use it in the
 [admin guide](../admin/12-yow-scales.md#yow-firmware-patch).

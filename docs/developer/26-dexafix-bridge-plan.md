@@ -1,6 +1,9 @@
 # Plan: a DexaFix bridge, our own desktop program
 
-Status: **phases 1 to 6 built** (approved on 2026-12-24); 7 (the browser bridge) not started. See [state](#bridge-plan-state). It adds to the [YOW design](12-yow-design.md) and the
+Status: **phases 1 to 6 built** (approved on 2026-12-24); 7 (the browser bridge) not started.
+Since 2026-12-28 (design goal 18) `dexafix-bridge` is the only bridge DexaFix supports: YOW's Python
+bridge, its gateway routes, the two-bridge comparison in `tools/yowcheck` and the firmware store
+switch were removed. The history below is the plan as approved. See [state](#bridge-plan-state). It adds to the [YOW design](12-yow-design.md) and the
 [bridge alternatives](16-bridge-alternatives-plan.md).
 
 ## State {#bridge-plan-state}

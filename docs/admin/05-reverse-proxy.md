@@ -250,7 +250,7 @@ typed before stay in use until you turn HTTPS off.
 | Folder | Certificate | Files |
 | --- | --- | --- |
 | `./secrets/proxy/web` | for browsers (`DEXAFIX_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
-| `./secrets/proxy/yow` | for YOW scales and bridges (`DEXAFIX_YOW_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
+| `./secrets/proxy/yow` | for YOW scales (`DEXAFIX_YOW_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
 
 A proxy on the same machine can mount that folder and present the certificates
 itself. `init` replaces a copy whenever it issues that certificate again, and only

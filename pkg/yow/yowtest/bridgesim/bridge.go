@@ -1,12 +1,12 @@
-// Package bridgesim simulates YOW's Python bridge and the scale it talks to over Bluetooth, for
-// tests: it pairs with a server, opens the bridge socket and answers the whole command set with a
-// simulated device, and it can inject faults (design sections 22 and 23).
+// Package bridgesim simulates a bridge program on DexaFix's bridge door and the scale it talks to
+// over Bluetooth, for tests: it pairs with a server, opens the bridge socket and answers the whole
+// command set with a simulated device, and it can inject faults (design sections 22 and 23).
 //
 // The package is test support. It is independent of the code under test on purpose: it does not
-// import pkg/yow/bridge/proto, and it writes its messages on its own, from YOW's sources
-// (application.py, __main__.py, simulation.py). The simulated device is a scalesim.Scale, so the
-// scale can log in with the secret, server and firmware the bridge set up. Production code must not
-// import it (pkg/yow/boundary_test.go).
+// import pkg/yow/bridge/proto or pkg/shared/bridgeapi, and it writes its messages on its own, from
+// the yow.bridge contract and the bridge's own behaviour. The simulated device is a scalesim.Scale,
+// so the scale can log in with the secret, server and firmware the bridge set up. Production code
+// must not import it (pkg/yow/boundary_test.go).
 package bridgesim
 
 import (
@@ -31,9 +31,18 @@ import (
 // maxMessage is the biggest message the bridge reads.
 const maxMessage = 65536
 
+// The bridge door on the server and the type of an invitation for it. They are the simulator's
+// own, so that it stays independent of the packages the server uses.
+const (
+	pathExchange   = "/api/v1/bridge/exchange"
+	pathSocket     = "/api/v1/bridge/socket"
+	invitationType = "dexafix"
+)
+
 // Invitation is what the server's administrator page shows.
 type Invitation struct {
 	Version int    `json:"version"`
+	Type    string `json:"type"`
 	Server  string `json:"server"`
 	Token   string `json:"token"`
 }
@@ -152,7 +161,7 @@ func serverURL(raw string) (*url.URL, error) {
 // Pair exchanges the invitation (the JSON the server shows) for a credential.
 func (b *Bridge) Pair(ctx context.Context, invitation []byte) error {
 	var in Invitation
-	if json.Unmarshal(invitation, &in) != nil || in.Version != 1 || in.Token == "" {
+	if json.Unmarshal(invitation, &in) != nil || in.Version != 1 || in.Token == "" || in.Type != invitationType {
 		return errors.New("bridgesim: invalid pairing invitation")
 	}
 	u, err := serverURL(in.Server)
@@ -164,7 +173,7 @@ func (b *Bridge) Pair(ctx context.Context, invitation []byte) error {
 		attempt = randomHex(16)
 	}
 	body, _ := json.Marshal(map[string]string{"token": in.Token, "attemptId": attempt})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String()+"/api/bridge/exchange", strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String()+pathExchange, strings.NewReader(string(body)))
 	if err != nil {
 		return err
 	}
@@ -208,7 +217,7 @@ func (b *Bridge) Dial(ctx context.Context) (*Socket, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.Path = "/api/bridge/socket"
+	u.Path = pathSocket
 	conn, resp, err := websocket.Dial(ctx, u.String(), &websocket.DialOptions{HTTPClient: b.client(), HTTPHeader: http.Header{
 		"Authorization": {"Bearer " + b.Credential}, "X-Yow-Bridge-Run": {b.RunID},
 	}})

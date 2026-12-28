@@ -178,7 +178,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: DexaFix with YOW's scale check and bridge
+      - name: DexaFix with YOW's scale check and firmware patcher
         run: tools/yowcheck/run.sh
 
   govulncheck:

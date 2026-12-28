@@ -12,7 +12,7 @@ import (
 )
 
 // The gateway's door, /internal/v1/yow. The YOW gateway (serve yow) is the process that faces the
-// scales and the bridge; it has no database. Its secret, yow_secret, opens this door only, and the
+// scales; it has no database. Its secret, yow_secret, opens this door only, and the
 // service and worker secrets do not open it (401), as the yow secret opens nothing else. It has its
 // own load budget, so a flood of scale requests cannot starve the pages, the workers or the API.
 
@@ -67,7 +67,5 @@ func (s *Backend) yowHandler() http.Handler {
 }
 
 func newYowBudget() *edge.Limiter {
-	// The bridge's socket stays open: it has a cap of its own and holds no slot of the budget.
-	return &edge.Limiter{MaxInFlight: yowMaxInFlight, MaxQueue: yowMaxQueue, MaxWait: budgetMaxWait, Rate: yowRate, Burst: yowBurst,
-		Skip: func(r *http.Request) bool { return r.URL.Path == yowapi.Prefix+"/bridge/socket" }}
+	return &edge.Limiter{MaxInFlight: yowMaxInFlight, MaxQueue: yowMaxQueue, MaxWait: budgetMaxWait, Rate: yowRate, Burst: yowBurst}
 }

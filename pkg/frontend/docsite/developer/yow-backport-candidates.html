@@ -85,9 +85,9 @@
 <ul>
 <li><strong>What:</strong> a Bluetooth LE scale that speaks the byte protocol (WPP) over TCP, for five models. It records every frame and can fail on purpose: error frames, wrong replies, a lost link during an update, missing acknowledgments, small MTUs.</li>
 <li><strong>YOW today:</strong> <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/simulation.py"><code>--simulate</code></a> replaces the session's probe, settings and install methods, so no protocol bytes are exchanged. The bridge's tests under <code>bridge/tests/</code> are unit tests.</li>
-<li><strong>Ours:</strong> <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/yowtest/wppsim/serve.go"><code>wppsim</code></a>, started with <code>go run ./tools/yowsim wpp</code>, and <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/tcp_bridge.py"><code>tcp_bridge.py</code></a>, which puts YOW's unchanged bridge on it.</li>
+<li><strong>Ours:</strong> <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/yowtest/wppsim/serve.go"><code>wppsim</code></a>, started with <code>go run ./tools/yowsim wpp</code>. <code>tools/yowcheck</code> had a <code>tcp_bridge.py</code> that put YOW's unchanged bridge on it; it went with the removal of YOW's bridge from DexaFix on 2026-12-28 (design goal 18).</li>
 <li><strong>Why:</strong> end-to-end tests of probe, settings and firmware update without hardware.</li>
-<li><strong>Port:</strong> <code>tcp_bridge.py</code> is Python already. The simulator is Go, so YOW would run it from a DexaFix checkout or rewrite it in Python.</li>
+<li><strong>Port:</strong> <code>tcp_bridge.py</code> was Python. The simulator is Go, so YOW would run it from a DexaFix checkout or rewrite it in Python.</li>
 <li><strong>Limit:</strong> it was written from how YOW's bridge behaves. It finds regressions, not differences from a real scale.</li>
 </ul>
 <h3 id="3-move-a-reading-to-the-right-person">3. Move a reading to the right person</h3>

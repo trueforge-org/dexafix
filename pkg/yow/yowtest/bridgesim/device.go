@@ -269,12 +269,11 @@ func (d *device) execute(c command, scale *scalesim.Scale, now time.Time) (any, 
 		id["observedAt"] = observed
 		return id, nil
 	case "firmware.generate":
-		model := text(p, "model")
-		if !slices.Contains(wireModels, model) {
+		// As our bridge agent: the bridge builds no image, the DexaFix server sends one.
+		if model := text(p, "model"); !slices.Contains(wireModels, model) {
 			return nil, errors.New("Unknown firmware model")
 		}
-		data := Image(model, d.target)
-		return d.add(data, model, fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), d.target), "known_release"), nil
+		return nil, errors.New("This bridge does not build firmware: the DexaFix server provides it")
 	case "artifact.begin":
 		size, ok := number(p, "size")
 		model, sha := text(p, "model"), text(p, "sha256")
@@ -406,8 +405,8 @@ func (d *device) provision(c command, scale *scalesim.Scale, now time.Time) (any
 	return map[string]any{"acknowledged": true, "expectedDisconnect": true}, nil
 }
 
-// Image is the patched image firmware.generate makes of a model (by the code on the bridge contract)
-// and a release.
+// Image is a synthetic patched image of a model and a release, for tests to upload. The simulator
+// takes an upload of it for a known release.
 func Image(model string, version int) []byte {
 	data := make([]byte, 4096)
 	copy(data, fmt.Sprintf("simulated %s %d", model, version))

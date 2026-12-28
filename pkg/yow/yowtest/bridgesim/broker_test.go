@@ -3,6 +3,7 @@ package bridgesim_test
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,8 +21,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
 
-// broker is a small bridge broker written from YOW's server/ts/bridge.ts for these tests: pairing,
-// the run check, ping and pong, and the routing of commands and events. It shares no code with the
+// broker is a small bridge server for these tests, following the yow.bridge contract: pairing, the
+// run check, ping and pong, and the routing of commands and events. It shares no code with the
 // simulator. Every message is also held against bridgeproto, so that the two agree.
 type broker struct {
 	t   *testing.T
@@ -59,14 +60,14 @@ func newBroker(t *testing.T) *broker {
 }
 
 func (b *broker) invitation() []byte {
-	return []byte(`{"version":1,"server":"` + b.srv.URL + `","token":"` + b.token + `","expiresAt":1766000600}`)
+	return []byte(`{"version":1,"type":"dexafix","server":"` + b.srv.URL + `","token":"` + b.token + `","expiresAt":1766000600}`)
 }
 
 func (b *broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/api/bridge/exchange":
+	case "/api/v1/bridge/exchange":
 		b.exchange(w, r)
-	case "/api/bridge/socket":
+	case "/api/v1/bridge/socket":
 		b.socket(w, r)
 	default:
 		http.NotFound(w, r)
@@ -313,6 +314,19 @@ func serve(t *testing.T, br *broker, sim *bridgesim.Bridge) <-chan error {
 	t.Cleanup(cancel)
 	br.next("hello")
 	return ended
+}
+
+// upload sends an image through artifact.begin, artifact.chunk and artifact.finish and returns its
+// description.
+func (b *broker) upload(model string, data []byte) map[string]any {
+	b.t.Helper()
+	transfer := b.ok("artifact.begin", map[string]any{"model": model, "size": len(data), "sha256": hash(string(data)), "filename": "fw.bin"})["transferId"]
+	for offset := 0; offset < len(data); {
+		part := data[offset:min(offset+32768, len(data))]
+		b.ok("artifact.chunk", map[string]any{"transferId": transfer, "offset": offset, "dataBase64": base64.StdEncoding.EncodeToString(part)})
+		offset += len(part)
+	}
+	return b.ok("artifact.finish", map[string]any{"transferId": transfer})
 }
 
 // connected scans, connects and probes.

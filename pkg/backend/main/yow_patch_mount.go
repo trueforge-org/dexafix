@@ -107,9 +107,6 @@ func leaseYowPatch(ctx context.Context, s *Backend, j models.Job) (any, error) {
 	if err != nil || s.yow == nil {
 		return nil, permanent(errors.New("unreadable job"))
 	}
-	if !s.cfg().yow.firmwareStore {
-		return nil, permanent(errors.New("the firmware store is off"))
-	}
 	set := yowRecipes()
 	base, err := set.Recipe(p.Model)
 	if err != nil {
@@ -166,9 +163,6 @@ func applyYowPatch(ctx context.Context, s *Backend, j models.Job, result json.Ra
 }
 
 func (s *Backend) storePatched(ctx context.Context, p patchJob, image []byte) (string, error) {
-	if !s.cfg().yow.firmwareStore {
-		return "", refusedResult("the firmware store is off; the image was not kept")
-	}
 	set := yowRecipes()
 	want, err := set.Expected(p.Model, p.Recipe)
 	if err != nil {
@@ -319,16 +313,9 @@ func patchQueueFailed(w http.ResponseWriter, err error) {
 	}
 }
 
-// patchReady answers what both routes need: YOW and the store are on.
+// patchReady answers what both routes need: YOW is on.
 func (s *Backend) patchReady(w http.ResponseWriter) bool {
-	if s.yowOff(w) {
-		return false
-	}
-	if !s.cfg().yow.firmwareStore {
-		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Turn the firmware store on first.")
-		return false
-	}
-	return true
+	return !s.yowOff(w)
 }
 
 func (s *Backend) yowFirmwarePatch(w http.ResponseWriter, r *http.Request, u models.User) {

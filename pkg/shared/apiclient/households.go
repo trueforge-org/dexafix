@@ -162,11 +162,9 @@ type HouseholdSettingsForm struct {
 	Creation string `json:"creation"`
 }
 
-// FirmwareSettingsForm sets whether firmware goes through the server, and for how many days it is
-// kept (0: without end).
+// FirmwareSettingsForm sets how many days firmware is kept (0: without end).
 type FirmwareSettingsForm struct {
-	Store bool `json:"store"`
-	Days  int  `json:"days"`
+	Days int `json:"days"`
 }
 
 // YOWBindForm puts an unbound scale in a household.
@@ -314,7 +312,7 @@ func (c *Client) AdminHouseholdSettings(ctx context.Context, f HouseholdSettings
 	return c.adminDo(ctx, http.MethodPost, "/admin/households/settings", f)
 }
 
-// AdminFirmwareSettings saves the firmware store settings.
+// AdminFirmwareSettings saves the firmware retention setting.
 func (c *Client) AdminFirmwareSettings(ctx context.Context, f FirmwareSettingsForm) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, "/admin/yow/firmware/settings", f)
 }

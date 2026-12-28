@@ -1,21 +1,19 @@
-"""Drive DexaFix with YourOwnWeigh's own tools. It runs inside the container that run.sh makes.
+"""Drive DexaFix with YourOwnWeigh's scale check and firmware recipes. It runs inside the container
+that run.sh makes.
 
 It starts DexaFix as separate processes (body, api, web and the YOW gateway) with new secrets, sets
-YOW up through the pages as an administrator and a household owner would, runs YOW's scale check
-against the gateway and then pairs YOW's Python bridge (--simulate) and walks the set-up wizard with
-it, as static/device-setup.js does. It then turns the firmware store on and flashes with two more
-bridges: the server reads the image one of them made, and sends it to the other. Before that it
-walks the wizard with a bridge that is not simulated (tcp_bridge.py), against a simulated scale of
-every Bluetooth LE and Classic model that speaks the Bluetooth byte protocol (yowsim wpp), and checks
-what the scale received. A Body on stock firmware 551 is only updated over Classic, so its walk ends
-after the update.
+YOW up through the pages as an administrator and a household owner would, and runs YOW's scale
+check against the gateway. It then starts the yow-patch worker and plays the yow-capture and
+yow-firmware workers, which would otherwise ask Withings: stock images are read from the files
+run.sh fetched, and the server patches and stores them.
 
-The walks against the simulated scales are made twice against the same server, with YOW's bridge and
-with DexaFix's own (tools/yowbridge), for every model, once as they should go and once for every fault
-of the simulator. What the scale received, what the panel got and what the server holds afterwards
-must be the same for both, but for what parity.py lists with its reason. Everything listens on the
-loopback only. The parts the driver plays itself are the yow-capture and yow-firmware workers, which
-would otherwise ask Withings.
+With DexaFix's own bridge (tools/yowbridge) it walks the set-up wizard against a simulated scale of
+every Bluetooth LE and Classic model that speaks the Bluetooth byte protocol (yowsim wpp), as
+static/device-setup.js does, and checks what the scale received. A Body on stock firmware 551 is
+only updated over Classic, so its walk ends after the update. Then it walks every model again into
+every fault of the simulator, checks that the harmless ones are got through and the others are
+noticed, and records what each walk received, what the panel got and what the server holds
+afterwards. Everything listens on the loopback only.
 """
 
 import argparse
@@ -40,9 +38,6 @@ import uuid
 from pathlib import Path
 
 from websockets.sync.client import connect
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -I does not add it
-import parity  # noqa: E402
 
 WEB = "http://127.0.0.1:8080"
 INTERNAL = "http://127.0.0.1:8081"
@@ -100,8 +95,6 @@ BODY_551_FAULTS = {name: flags for name, flags in CLASSIC_FAULTS.items()
 FAULT_MTU = "515"
 # The faults a bridge is expected to get through.
 HARMLESS = {"fragmented notifications", "small MTU", "no reset echo", "first probe unanswered"}
-# What the server tells the wizard while its firmware store moves an image.
-SENDING, SAVING = "Sending the stored image to the bridge", "Saving a copy"
 
 
 def check(ok, what):
@@ -359,120 +352,18 @@ class Panel:
             self.until(lambda m: self.snapshot.get("state") == "disconnected", "the scale to disconnect")
 
 
-def flash(panel):
-    """Connect to the simulated scale and install the firmware, the first steps of the wizard. It
-    returns the image and what the server did to get it."""
-    check(panel.command("bridge.describe")["simulated"], "the bridge is not the simulated one")
-    scan = panel.command("device.scan.start", {"model": "WBS13", "durationSeconds": 1})
-    device = scan["candidates"][0]["deviceId"]
-    panel.snapshot.update(deviceId=device)
-    connection = panel.command("device.connect")
-    panel.snapshot.update(deviceId=connection["deviceId"], connectionGeneration=connection["connectionGeneration"])
-    probe = panel.command("device.probe")
-    check(probe["firmwareVersion"] == 1311, f"the demo scale has firmware {probe['firmwareVersion']}")
-    panel.command("device.read_configuration")
-    image = panel.command("firmware.generate", {"model": "WBS13"}, timeout=180)
-    stages = panel.stages
-    check(image["classification"] == "known_release", f"the generated image is {image['classification']}")
-    # An owner installs only an image whose hash DexaFix pins: this is YOW's output against our pins.
-    panel.command("firmware.install", {"artifactId": image["artifactId"], "sha256": image["sha256"],
-                                       "confirmation": "FLASH"}, timeout=180)
-    probe = panel.command("device.probe")
-    check(probe["firmwareVersion"] == 103, f"after the update the scale has firmware {probe['firmwareVersion']}")
-    return image, stages
-
-
-def wizard(owner, household):
-    panel = Panel(owner, household)
-    _, stages = flash(panel)
-    check(not stages & {SENDING, SAVING}, f"the store is off, but the server said: {stages}")
-    # The server the page suggests to an owner: the host of the public origin.
-    page = owner.get(f"/u/{owner.id}/households/{household}/setup")
-    host = re.search(r'id="server-host"[^>]*value="([^"]*)"', page).group(1)
-    stored = panel.command("device.set_server", {"host": host, "transport": "http"})
-    check(stored["readbackMatches"], "the scale did not store the server")
-    check(panel.command("device.connect_wifi", {"ssid": "Home", "password": "wifi-password"})["joinStatus"] == "success", "no Wi-Fi")
-    panel.command("device.set_time", {"timeZone": ZONE})
-    enrolled = panel.command("device.enroll", {"approved": True, "label": "Bridge scale", "timeZone": ZONE})
-    check("session_secret" not in enrolled["device"], "the scale's secret reached the browser")
-    check(panel.command("device.complete_setup")["acknowledged"], "the set-up was not completed")
-    panel.command("device.disconnect")
-    panel.socket.close()
-
-
-def yow_simulated(args, cache):
-    """YOW's bridge with its own simulated scale."""
-    return ([sys.executable, "-B", "-m", "yow_bridge", "--simulate", "--state-dir", str(cache)],
-            {"PYTHONPATH": str(args.yow / "bridge/src")})
-
-
-def yow_tcp(args, cache):
-    """YOW's bridge on the TCP link to a simulated scale."""
-    return ([sys.executable, "-B", str(args.driver / "tcp_bridge.py"), "--state-dir", str(cache)],
-            {"PYTHONPATH": str(args.yow / "bridge/src")})
-
-
-def own_tcp(args, cache):
-    """DexaFix's bridge on the TCP link to a simulated scale."""
-    return ([str(args.yowbridge), "--scale", args.scale, "--state-dir", str(cache)], {})
-
-
-# The bridge programs that walk the wizard against the simulated scales. Each takes the invitation
-# on its standard input and the simulator's address in DEXAFIX_WPPSIM or in args.scale.
-BRIDGES = {"yow": yow_tcp, "dexafix": own_tcp}
-
-
-def pair(args, stack, owner, household, name, stock, program=yow_simulated, env=None, kind="yow"):
-    """Start a bridge and pair it, with or without the stock images it patches."""
-    invitation = owner.api("/bridge/invitations", {"household_id": household, "kind": kind})
+def pair(args, stack, owner, household, name, scale):
+    """Start DexaFix's bridge on the TCP link to a simulated scale and pair it."""
+    invitation = owner.api("/bridge/invitations", {"household_id": household})
     cache = stack.state / name
-    (cache / "firmware" / "stock").mkdir(parents=True)
-    for image in args.stock.iterdir() if stock else ():
-        (cache / "firmware" / "stock" / image.name).write_bytes(image.read_bytes())
-    command, extra = program(args, cache)
-    bridge = stack.start(name, command, env={"HOME": str(stack.state), **extra, **(env or {})})
+    cache.mkdir(parents=True, exist_ok=True)
+    bridge = stack.start(name, [str(args.yowbridge), "--scale", scale, "--state-dir", str(cache)],
+                         env={"HOME": str(stack.state)})
     bridge.stdin.write((json.dumps(invitation) + "\n").encode())
     bridge.stdin.close()
     wait_for("the bridge to pair", lambda: owner.api(f"/bridge/status?household={household}").get("connected") or check(bridge.poll() is None, "the bridge stopped: "
                                                                                           + (stack.state / f"{name}.log").read_text()[-500:]))
     return bridge
-
-
-def unpair(owner, household, bridge):
-    owner.api(f"/bridge/revoke?household={household}", {})
-    check(bridge.wait(60) is not None, "the bridge did not stop after its pairing ended")
-
-
-def stored_images(admin):
-    """The list of stored images on the administrator's Firmware page."""
-    return admin.get("/admin/firmware").partition('id="images"')[2].partition('id="models"')[0]
-
-
-def firmware_store(args, stack, admin, owner, household):
-    """The server keeps the image that a bridge made, and gives it to a bridge that cannot make it."""
-    check("No image is stored." in stored_images(admin), "an image was stored while the store was off")
-    admin.form("/admin/firmware/settings", store="1", days="90")
-
-    step("the firmware store takes the image from the bridge")
-    bridge = pair(args, stack, owner, household, "bridge-save", stock=True)
-    panel = Panel(owner, household)
-    image, stages = flash(panel)
-    check(SAVING in stages and SENDING not in stages, f"the server did not read the image back: {stages}")
-    panel.socket.close()
-    unpair(owner, household, bridge)
-    rows = [row for row in stored_images(admin).split("<tr>") if image["sha256"] in row]
-    check(len(rows) == 1 and "<td>bridge" in rows[0] and "<td>pinned</td>" in rows[0],
-          f"the image of the bridge is not in the store: {stored_images(admin)[:2000]}")
-
-    step("the firmware store sends the image to a bridge")
-    # This bridge has no stock image and there is no network, so it cannot make the image itself.
-    bridge = pair(args, stack, owner, household, "bridge-send", stock=False)
-    panel = Panel(owner, household)
-    sent, stages = flash(panel)
-    check(SENDING in stages and SAVING not in stages, f"the server did not send its image: {stages}")
-    check(sent["sha256"] == image["sha256"], f"the bridge got another image: {sent['sha256']}")
-    panel.socket.close()
-    unpair(owner, household, bridge)
 
 
 def weigh_in(mac, secret, name, grams, classic=False):
@@ -518,7 +409,7 @@ class Walk:
     def do(self, name, parameters=None, timeout=200, step=None):
         reply = self.panel.ask(name, parameters, timeout)
         ok = reply["kind"] == "result"
-        self.steps.append((step or name, parity.panel_events(self.panel.messages, ok)))
+        self.steps.append((step or name, panel_events(self.panel.messages, ok)))
         if not ok:
             raise Failed(f"{name}: {reply.get('error')}")
         return reply.get("result") or {}
@@ -547,7 +438,7 @@ class Walk:
 def walk(walking, owner, household, model, recipe, updated=False):
     """The whole wizard with a scale on stock firmware (updated: with one that has the new firmware
     already, so that nothing is installed). It returns the server it gave the scale and
-    what each step answered, which is the same for every bridge but for ids and times."""
+    what each step answered."""
     seen = {}
     check(not walking.do("bridge.describe")["simulated"], "the bridge is simulated")
     probe = seen["probe"] = walking.connect(model)
@@ -657,6 +548,84 @@ def check_record(record, recipe, host):
     check(len(events.get("setup_complete", [])) == 1, "the scale was not told that set-up is complete")
 
 
+def scrub(value, names):
+    """Replace ids, times and the case's own MAC and secret. names maps a text to what stands for it."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key in ("observedAt", "observed", "at", "captured_at") and item is not None:
+                out[key] = "<time>"
+            elif key in ("artifactId", "transferId", "operationId") and item is not None:
+                out[key] = "<id>"
+            else:
+                out[key] = scrub(item, names)
+        return out
+    if isinstance(value, (list, tuple)):
+        return [scrub(item, names) for item in value]
+    if isinstance(value, str):
+        for text, stands_for in names.items():
+            value = re.sub(re.escape(text), stands_for, value, flags=re.IGNORECASE)
+    return value
+
+
+def panel_events(messages, ok):
+    """The messages of one command: kind, result or error, and the stages. How many progress messages
+    a stage has depends on the clock (at most four a second), so a stage is named once. When a
+    transfer fails, whether one was sent for the bytes before the failure is chance."""
+    out = []
+    for message in messages:
+        event = {key: message[key] for key in ("kind", "name", "result", "error") if key in message}
+        progress = message.get("progress")
+        if progress:
+            if not ok and progress.get("stage") == "transferring":
+                continue
+            event["progress"] = {key: progress[key] for key in ("name", "state", "stage", "bytesTotal") if key in progress}
+            if message["kind"] == "progress" and out and out[-1].get("progress") == event["progress"]:
+                continue
+        out.append(event)
+    return out
+
+
+def received(entries, names):
+    """What the simulated scale received, in order. The pieces of an image become their count and
+    hash; the time it was sent and the id of a server write are replaced."""
+    out, image = [], []
+
+    def flush():
+        if image:
+            data = b"".join(image)
+            out.append(f"image: {len(image)} writes, largest {max(map(len, image))}, {len(data)} bytes, "
+                       f"sha256 {hashlib.sha256(data).hexdigest()}")
+            image.clear()
+
+    for entry in entries:
+        event = entry["event"]
+        if event == "write" and entry["ota"]:
+            image.append(bytes.fromhex(entry["hex"]))
+            continue
+        flush()
+        if event == "disconnect":  # recorded when the link's thread ends, at no fixed place
+            continue
+        if event == "write":
+            data = bytearray.fromhex(entry["hex"])
+            # A frame is 01, command, length, then type, length and value. Over Classic it is in a
+            # data packet of the serial stream: 01 01 and a length of two bytes.
+            at = 4 if entry.get("serial") and data[:2] == b"\x01\x01" else 0
+            command = int.from_bytes(data[at + 1:at + 3], "big")
+            if command == 0x170 and len(data) > at + 11 and data[at + 10] in (2, 3, 4):
+                data[at + 11] = 0  # the id of a server write is random (LE only: Classic has 0 and 1)
+            if command == 0x501 and len(data) >= at + 13:
+                data[at + 9:at + 13] = bytes(4)  # the time now
+            out.append("write " + scrub(data.hex(), {k.encode().hex(): v.encode().hex() for k, v in names.items()}))
+            continue
+        fields = dict(entry)
+        if event == "time":
+            fields["utc"] = "<time>"
+        out.append(json.dumps(scrub(fields, names), sort_keys=True))
+    flush()
+    return out
+
+
 ADMIN = threading.Lock()
 
 
@@ -682,19 +651,17 @@ def server_state(admin, owner, mac):
 
 
 class Rig:
-    """One bridge of one kind, paired by an owner of its own, and the scales it walks to. It is not
-    revoked at the end: a revoked bridge tries once more, which counts against its address at the
-    server's door, and soon none could pair."""
+    """One bridge, paired by an owner of its own, and the scales it walks to. It is not revoked at
+    the end: a revoked bridge tries once more, which counts against its address at the server's
+    door, and soon none could pair."""
 
-    def __init__(self, args, stack, admin, kind, name, mac, port):
-        self.args, self.stack, self.admin, self.kind, self.name, self.mac = args, stack, admin, kind, name, mac
+    def __init__(self, args, stack, admin, name, mac, port):
+        self.args, self.stack, self.admin, self.name, self.mac = args, stack, admin, name, mac
         self.secret, self.listen = "5ca1e0" + mac[-10:].lower(), f"127.0.0.1:{port}"
         self.owner, self.household = make_household(admin, f"walker-{name}", f"Walks of {name}")
 
     def start(self):
-        args = argparse.Namespace(**{**vars(self.args), "scale": self.listen})
-        self.bridge = pair(args, self.stack, self.owner, self.household, f"bridge-{self.name}", stock=True,
-                           program=BRIDGES[self.kind], env={"DEXAFIX_WPPSIM": self.listen}, kind=self.kind)
+        self.bridge = pair(self.args, self.stack, self.owner, self.household, f"bridge-{self.name}", self.listen)
         self.panel = Panel(self.owner, self.household)
 
     def close(self):
@@ -720,8 +687,8 @@ class Rig:
         entries = [json.loads(line) for line in record.read_text().splitlines()]
         names = {":".join(self.mac[i:i + 2] for i in range(0, 12, 2)): "<mac>", self.mac: "<mac>",
                  self.secret: "<secret>", self.owner.names[0]: "<owner>", self.owner.names[1]: "<household>"}
-        observed = {"panel": parity.scrub(walked.steps, names), "scale": parity.received(entries, names),
-                    "server": parity.scrub(server_state(self.admin, self.owner, self.mac), names)}
+        observed = {"panel": scrub(walked.steps, names), "scale": received(entries, names),
+                    "server": scrub(server_state(self.admin, self.owner, self.mac), names)}
         (self.stack.state / f"{self.name}-{case}.seen.json").write_text(json.dumps(observed, indent=2))
         return result, entries, observed
 
@@ -748,19 +715,18 @@ def side_by_side(rigs, walking):
     return out
 
 
-def happy_walks(args, stack, admin, kind):
-    """A bridge sets up a simulated scale of every model. It returns what was observed, by model."""
-    number = list(BRIDGES).index(kind)
-    step(f"the {kind} bridge sets up a simulated scale of every model")
+def happy_walks(args, stack, admin):
+    """DexaFix's bridge sets up a simulated scale of every model. It returns what was observed, by
+    model."""
+    step("DexaFix's bridge sets up a simulated scale of every model")
     # A household for each: a person may add only a few new scales a day. The names are short: a
     # scale is told sixteen characters of one.
-    rigs = {model: Rig(args, stack, admin, kind, f"{kind}-{index}", f"0200001{number}{index:04X}",
-                       9000 + 10 * number + index)
+    rigs = {model: Rig(args, stack, admin, f"walk-{index}", f"02000010{index:04X}", 9000 + index)
             for index, model in enumerate(MODELS)}
 
     def walking(model, rig):
         (host, _), entries, observed = rig.run(model, model, [], walk)
-        check_happy(args, admin, rig, model, entries, host, 80000 + 1000 * number + 100 * MODELS.index(model))
+        check_happy(args, admin, rig, model, entries, host, 80000 + 100 * MODELS.index(model))
         return observed
 
     return side_by_side(rigs, walking)
@@ -795,19 +761,19 @@ def faults_of(model):
 
 
 def fault_walks(args, stack, admin):
-    """Every bridge walks into every fault of every model. It returns what was observed, by
-    (kind, model, fault). The bridges, the models and two halves of the faults run side by side: the
-    waits for a silent scale are long. The Bluetooth LE models go first and the Classic ones after
-    them: the server holds only so many bridge sockets at once."""
+    """DexaFix's bridge walks into every fault of every model. It returns what was observed, by
+    (model, fault). The bridges, the models and two halves of the faults run side by side: the waits
+    for a silent scale are long. The Bluetooth LE models go first and the Classic ones after them:
+    the server holds only so many bridge sockets at once."""
     halves = {model: [list(faults_of(model))[0::2], list(faults_of(model))[1::2]] for model in MODELS}
 
-    def rig(number, kind, model, half):
+    def rig(model, half):
         index = MODELS.index(model)
-        return Rig(args, stack, admin, kind, f"{kind}-faults-{index}-{half}",
-                   f"020000{2 + half}{number}{index:04X}", 9100 + 100 * half + 10 * number + index)
+        return Rig(args, stack, admin, f"faults-{index}-{half}",
+                   f"020000{2 + half}0{index:04X}", 9100 + 100 * half + index)
 
     def walking(key, rig):
-        (kind, model, half), out = key, {}
+        (model, half), out = key, {}
         for number, fault in enumerate(halves[model][half]):
             flags, updated = list(faults_of(model)[fault]), fault in AFTER_UPDATE
             if model in LE_MODELS and "--mtu" not in flags:
@@ -816,33 +782,18 @@ def fault_walks(args, stack, admin):
                 flags += ["--firmware", str(args.recipes[model]["version"])]
             started = time.monotonic()
             failure, _, observed = rig.run(f"{model}-{number}", model, flags, functools.partial(fault_walk, updated=updated))
-            out[kind, model, fault] = failure, observed
-            print(f"--- {kind}, {model}, {fault}: {failure[:200] if failure else 'the wizard finished'} "
+            out[model, fault] = failure, observed
+            print(f"--- {model}, {fault}: {failure[:200] if failure else 'the wizard finished'} "
                   f"({time.monotonic() - started:.0f} s)", flush=True)
         return out
 
     out = {}
     for models in (LE_MODELS, CLASSIC_MODELS):
         # One paired bridge and one scale for all the faults of a half.
-        rigs = {(kind, model, half): rig(number, kind, model, half)
-                for number, kind in enumerate(BRIDGES) for model in models for half in range(2)}
+        rigs = {(model, half): rig(model, half) for model in models for half in range(2)}
         for part in side_by_side(rigs, walking).values():
             out.update(part)
     return out
-
-
-def compare(cases):
-    """cases is [(name, what YOW's bridge showed, what DexaFix's showed)]."""
-    bad = []
-    for name, yow, own in cases:
-        diff = parity.differences(name, yow, own)
-        if diff:
-            bad.append(name)
-            print("\n".join(diff[:60]), flush=True)
-    check(not bad, f"{len(bad)} of {len(cases)} walks differ between the bridges: {', '.join(bad)}")
-    print(f"--- {len(cases)} walks are the same with both bridges, but for:")
-    for reason, _ in parity.INTENDED:
-        print(f"    {reason}")
 
 
 def make_household(admin, username, name):
@@ -891,8 +842,7 @@ def run(args, stack):
     # The base URL is where DexaFix's bridge connects. All of this comes from one address, more bridges
     # at a time than the gateway takes sockets from one: as a trusted proxy it is not held to that.
     admin.form("/admin/server", base_url=WEB, trusted_proxies="loopback")
-    # The firmware store is on by default; YOW's bridge makes the firmware itself until the store is
-    # turned on below.
+    # Stored firmware images are kept for 90 days.
     admin.form("/admin/firmware/settings", days="90")
     owner, household = make_household(admin, "owner", "Home")
 
@@ -925,54 +875,32 @@ def run(args, stack):
         waiting = page.partition('id="unassigned"')[2]
         check("73.2" in waiting or "73.3" in waiting, f"the weigh-in of {mac} is not among the unassigned ones")
 
-    step("pair YOW's bridge (--simulate)")
-    bridge = pair(args, stack, owner, household, "bridge", stock=True)
-
-    step("the set-up wizard with the simulated scale")
-    wizard(owner, household)
-
-    step("DexaFix has the scale and takes its reading")
-    scales = scale_ids(admin)
-    check("020000000013" in scales, f"the scale the bridge enrolled is not on the page: {scales}")
-    weigh_in("020000000013", "0123456789abcdef", "owner", 81400)
-    check("81.4" in owner.get(f"/u/{owner.id}/scale"), "the reading is not on the owner's page")
-
-    unpair(owner, household, bridge)
-
     args.recipes = {m: json.loads((args.yow / f"bridge/src/yow_bridge/firmware/recipes/{m}.json").read_text())
                     for m in LE_MODELS + ("WBS03", "WBS02")}
     # The same image as over Bluetooth LE, onto the older stock firmware.
     args.recipes[BODY_551] = {**args.recipes["WBS06"], "stockVersion": 551}
-    # YOW's bridge patches the firmware itself while the store is off.
-    yow_walks = happy_walks(args, stack, admin, "yow")
-
-    firmware_store(args, stack, admin, owner, household)
 
     step("DexaFix's bridge, which gets its firmware from the server")
-    # The server has the stock image of no model but WBS13: it asks for each, and patches it.
+    # The server has no image yet: it asks for the stock image of each model, and patches it.
     stack.start("worker", [args.dexafix, "serve", "worker", "--backend-url", INTERNAL, "--worker-secret-file", worker,
                            "--providers", "yow-patch"])
     stop, downloaded = threading.Event(), []
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
         downloads = pool.submit(download_firmware, args, Path(worker).read_text().strip(), stop, downloaded)
         try:
-            own_walks = happy_walks(args, stack, admin, "dexafix")
+            happy_walks(args, stack, admin)
         finally:
             stop.set()
             if downloads.done() or downloads.exception(30):
                 print(f"    the download worker: {downloads.exception() or 'done'}", flush=True)
         downloads.result()
-    check(len(downloaded) >= len(MODELS) - 2, f"the server asked for the stock images of {downloaded} only")
-    compare_later = [(f"{m}", yow_walks[m], own_walks[m]) for m in MODELS]
+    check(len(set(downloaded)) >= len(MODELS) - 1, f"the server asked for the stock images of {downloaded} only")
 
-    step("both bridges walk into every fault")
+    step("DexaFix's bridge walks into every fault")
     faults = fault_walks(args, stack, admin)
-    for (kind, model, fault), (failure, _) in faults.items():
-        check(fault in HARMLESS or failure or fault.startswith("fifth"), f"{kind}, {model}: the {fault} went unnoticed")
-        check(fault not in HARMLESS or not failure, f"{kind}, {model}: {fault}: {failure}")
-    compare_later += [(f"{m}, {fault}", faults["yow", m, fault][1], faults["dexafix", m, fault][1])
-                      for m in MODELS for fault in faults_of(m)]
-    compare(compare_later)
+    for (model, fault), (failure, _) in faults.items():
+        check(fault in HARMLESS or failure or fault.startswith("fifth"), f"{model}: the {fault} went unnoticed")
+        check(fault not in HARMLESS or not failure, f"{model}: {fault}: {failure}")
 
 
 def main():
@@ -981,7 +909,7 @@ def main():
     parser.add_argument("--yowsim", required=True, help="the yowsim binary")
     parser.add_argument("--yowbridge", required=True, help="the yowbridge binary, DexaFix's bridge")
     parser.add_argument("--yow", type=Path, required=True, help="YOW's sources at the pinned commit")
-    parser.add_argument("--stock", type=Path, required=True, help="stock images for the bridge's cache, named <sha256>.bin")
+    parser.add_argument("--stock", type=Path, required=True, help="stock images for the server's firmware worker, named <sha256>.bin")
     parser.add_argument("--state", type=Path, default=Path("/tmp/yowcheck"))
     args = parser.parse_args()
     args.driver = Path(__file__).resolve().parent
@@ -993,8 +921,8 @@ def main():
         raise
     finally:
         stack.stop()
-    print("PASS: DexaFix works with YOW's scale check, its simulated bridge (firmware store included) and its bridge on "
-          "simulated scales, and DexaFix's bridge does as YOW's does there.")
+    print("PASS: DexaFix works with YOW's scale check and recipes, and DexaFix's bridge sets up and updates "
+          "simulated scales of every model through their faults.")
 
 
 if __name__ == "__main__":

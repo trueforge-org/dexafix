@@ -22,7 +22,6 @@ import (
 
 type firmwareView struct {
 	Available bool // false when this server has no YOW support
-	Store     bool
 	Days      int
 	Images    []firmwareImageRow
 	Devices   []firmwareDevice // the devices of the known images, for the first dropdown
@@ -129,7 +128,7 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 			return
 		}
 	}
-	v.Store, v.Days, v.Models = page.Store, page.Days, page.Models
+	v.Days, v.Models = page.Days, page.Models
 	at := func(unix int64) string { return whenIn(time.Unix(unix, 0), u) }
 	for _, x := range page.Images {
 		row := firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: shortHash(x.SHA256), At: at(x.StoredAt), From: firmwareName(firmwareOrigins, x.Origin)}
@@ -183,7 +182,7 @@ func (s *Frontend) adminFirmwareSettings(w http.ResponseWriter, r *http.Request,
 		s.adminSaid(w, r, adminFirmwarePath, "The number of days is a whole number.", nil)
 		return
 	}
-	res, err := s.api.AdminFirmwareSettings(r.Context(), apiclient.FirmwareSettingsForm{Store: r.PostFormValue("store") == "1", Days: int(days)})
+	res, err := s.api.AdminFirmwareSettings(r.Context(), apiclient.FirmwareSettingsForm{Days: int(days)})
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }
 

@@ -10,14 +10,9 @@ import (
 	"time"
 )
 
-// The routes of the bridge on the YOW listener and the header of its socket.
-const (
-	PathExchange = "/api/bridge/exchange"
-	PathSocket   = "/api/bridge/socket"
-	// HeaderRun carries a random identifier of one bridge process. It is not a credential: only a
-	// socket with the same run may replace a live one, any other gets 409.
-	HeaderRun = "X-YOW-Bridge-Run"
-)
+// HeaderRun carries a random identifier of one bridge process. It is not a credential: only a socket
+// with the same run may replace a live one, any other gets 409.
+const HeaderRun = "X-YOW-Bridge-Run"
 
 // How long an invitation and a pairing live, and the biggest exchange body.
 const (
@@ -42,7 +37,7 @@ type Invitation struct {
 	ExpiresAt int64  `json:"expiresAt"`
 }
 
-// ExchangeRequest is the body of POST /api/bridge/exchange.
+// ExchangeRequest is the body of an exchange on the bridge's door.
 type ExchangeRequest struct {
 	Token     string `json:"token"`
 	AttemptID string `json:"attemptId"`

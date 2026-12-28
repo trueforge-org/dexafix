@@ -462,7 +462,7 @@ and PROXY protocol settings of the Admin page apply to the gateway too.</li>
 <li><strong>Not covered.</strong> Real scales were not tested against this gateway.</li>
 </ul>
 <h3 id="the-yow-gateways-network">The YOW gateway's network</h3>
-<p>The gateway answers scales and bridges and calls the api process, nothing else.
+<p>The gateway answers scales and calls the api process, nothing else.
 The Compose file puts it on two networks of its own: <code>yowlink</code> (internal, with
 <code>api</code> only) and <code>yow-public</code>, which publishes its two ports. A network that
 publishes ports cannot be <code>internal</code>, so Compose alone cannot take away its way
@@ -476,8 +476,8 @@ change it, for a second deployment on one host):</p>
 <pre><code class="language-bash">sudo iptables -I DOCKER-USER -i dexafix-yow -m conntrack --ctstate NEW -j DROP
 sudo iptables -I INPUT -i dexafix-yow -m conntrack --ctstate NEW -j DROP
 </code></pre>
-<p>They drop only connections the gateway starts through that bridge: scales and
-bridges still connect to it, and it still reaches the api process on <code>yowlink</code>.
+<p>They drop only connections the gateway starts through that bridge: scales
+still connect to it, and it still reaches the api process on <code>yowlink</code>.
 <code>iptables</code> rules do not survive a reboot by themselves; save them with your
 distribution's tool (<code>iptables-persistent</code> and the like). <code>DOCKER-USER</code> exists
 with Docker's <code>iptables</code> firewall backend. This was tested with Docker Engine

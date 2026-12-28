@@ -1,5 +1,8 @@
 # Alternatives to the YOW Bridge: a proposal
 
+> **History (2026-12-28).** This is the proposal as it was written. DexaFix now supports only its own
+> bridge program; YOW's Python bridge and its routes were removed (design goal 18).
+
 Status: investigated on 2026-12-22. The [server-side Go patcher](#server-side-go-patcher) is built.
 Decided on 2026-12-24: **both** a Go bridge program (Option B) and the browser bridge (Option C3) are
 made, the program first, because it is the better place to build the shared core. See the

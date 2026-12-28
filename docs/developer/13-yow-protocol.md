@@ -2,20 +2,18 @@
 
 This page is the contract of what a scale on [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware and a bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the [design](12-yow-design.md). How the parts fit together is in [YOW internals](14-yow-internals.md).
 
-**Not tried on real hardware.** No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and `tools/yowcheck` runs YOW's own scale check, its bridge in `--simulate` mode, and both bridges on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.
+**Not tried on real hardware.** No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and `tools/yowcheck` runs YOW's own scale check and DexaFix's bridge on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.
 
 The YOW sources are pinned to the commit in `pkg/yow/upstream/UPSTREAM.md`.
 
 ## Where the routes are {#yow-routes}
 
-The **YOW listeners** (`--yow-listen`, plain HTTP, and `--yow-tls-listen`, HTTPS) serve the scale routes and the two routes of YOW's bridge, and nothing else. The [DexaFix bridge](#yow-dexafix-door) uses two routes on the public listener instead.
+The **YOW listeners** (`--yow-listen`, plain HTTP, and `--yow-tls-listen`, HTTPS) serve the scale routes, and nothing else. The bridge uses two routes on the public listener instead ([Bridge API](#yow-bridge-api)).
 
 | Method and path | Who calls | Authentication |
 | --- | --- | --- |
 | `POST /once`, `/session`, `/measure`, each also under `/cgi-bin/` | scale | one-time code, then a login hash, then a session id |
 | `POST /v2/screen`, `/v2/summary`, `/v2/weather`, `/v2/event`, `/v2/measure`, `/v2/feature` | scale | session id |
-| `POST /api/bridge/exchange` | bridge | invitation token in the body |
-| `GET /api/bridge/socket` (WebSocket) | bridge | `Authorization: Bearer <credential>` |
 
 The browser routes (the wizard and the pages) are on the web listener. See [Browser routes](#yow-browser-routes).
 
@@ -24,7 +22,7 @@ The browser routes (the wizard and the pages) are on the web listener. See [Brow
 - HTTP/1.1 only. TLS is 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20, P-256, ALPN `http/1.1`, no session tickets.
 - A request body is at most 128 KiB (413). Chunked bodies, repeated headers and trailers are accepted. The head, with the trailers, is at most 32 KiB and 100 fields (400).
 - 10 seconds for the headers, 60 seconds for a whole request.
-- At most 256 connections, and 8 for one address. A trusted proxy is not held to the per-address count. Upgraded sockets have their own limits: 16, and 4 for one address.
+- At most 256 connections, and 8 for one address. A trusted proxy is not held to the per-address count.
 - 30 requests a second for one client address, burst 60 (429). The client address is taken from `X-Forwarded-For` or the PROXY protocol only behind a trusted proxy.
 - If the **YOW host** setting is set, another `Host` gets 403. A port is ignored and the case does not matter.
 - No redirects.
@@ -270,31 +268,38 @@ Some models need what the scale had at Withings. A worker reads it once: see [YO
 
 ## Bridge API {#yow-bridge-api}
 
-A bridge is a program on a computer with Bluetooth: YOW's, or DexaFix's own (`dexafix-bridge`). Both speak this contract. YOW's connects out to the **public origin** of the YOW listeners; DexaFix's has [a door of its own](#yow-dexafix-door).
+The bridge is DexaFix's own program, `dexafix-bridge`. It uses two routes on the api's public listener (also through `serve web --api-upstream`, and in `dexafix serve`). The YOW listeners serve the scale routes only: the paths of YOW's own bridge (`/api/bridge/exchange`, `/api/bridge/socket`) answer 404 there, and so do the old `/internal/v1/yow/bridge/*` routes of the api.
+
+| Method and path | Who calls | Authentication |
+| --- | --- | --- |
+| `POST /api/v1/bridge/exchange` | bridge | invitation token in the body |
+| `GET /api/v1/bridge/socket` (WebSocket) | bridge | `Authorization: Bearer <credential>` |
+
+Both are outside the request budget and timeouts, except for the upgrade request itself, which is.
 
 ### Pairing
 
 ```text
-browser (web)              api                        bridge (YOW listener)
-  | POST /bridge/invitations |                               |
-  |------------------------->|                               |
-  |  {version,server,token}  |                               |
-  |<-------------------------|                               |
-  |        the person copies it into the bridge              |
-  |                          |  POST /api/bridge/exchange    |
-  |                          |<------------------------------|
-  |                          |  {credential,helperId,...}    |
-  |                          |------------------------------>|
-  |                          |  GET /api/bridge/socket (ws)  |
-  |                          |<------------------------------|
-  |  GET /bridge/ui-socket   |                               |
-  |------------------------->|        commands and events    |
+browser (web)                 api                             bridge
+  | POST /bridge/invitations    |                                 |
+  |---------------------------->|                                 |
+  | {version,type,server,token} |                                 |
+  |<----------------------------|                                 |
+  |        the person copies it into the bridge                   |
+  |                             |  POST /api/v1/bridge/exchange   |
+  |                             |<--------------------------------|
+  |                             |  {credential,helperId,...}      |
+  |                             |-------------------------------->|
+  |                             |  GET /api/v1/bridge/socket (ws) |
+  |                             |<--------------------------------|
+  |  GET /bridge/ui-socket      |          commands and events    |
+  |---------------------------->|                                 |
 ```
 
-- An **invitation** is `{"version":1,"server":"<origin>","token":"<64 hex>","expiresAt":<unix>}`. It lives 10 minutes. A new one ends the person's earlier ones for that household. One person makes at most 10 a day.
+- An **invitation** is `{"version":1,"type":"dexafix","server":"<base URL>","token":"<64 hex>","expiresAt":<unix>}`. `server` is the **Base URL**, `https` or `http` on a loopback address. `type` is always `dexafix`. It lives 10 minutes. A new one ends the person's earlier ones for that household. One person makes at most 10 a day.
 - A **pairing** lives 7 days. A person has one for each household, and a new exchange replaces it, unless it is connected.
 
-### `POST /api/bridge/exchange`
+### `POST /api/v1/bridge/exchange`
 
 Request, at most 4096 bytes: `{"token":"<64 hex>","attemptId":"<1 to 80 of a-z A-Z 0-9 _ ->"}`. Reply: `{"credential":"<64 hex>","helperId":"<32 hex>","expiresAt":<unix>}`.
 
@@ -305,15 +310,15 @@ The credential is derived from the token and the attempt, so the same request ma
 | 401 | `Invalid, expired, or already used invitation` (also a malformed request) |
 | 409 | `Disconnect the current bridge before replacing it` (the invitation is used up) |
 | 413 | `request too large` |
-| 429 | `Too many attempts; try again later` (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted) |
+| 429 | `Too many attempts; try again later` (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted), or the request rate of the address |
 | 503 | `service unavailable` |
 | 404 | `not found` (YOW is off) |
 
 Refusals are `{"error":"…"}`.
 
-### `GET /api/bridge/socket`
+### `GET /api/v1/bridge/socket`
 
-A WebSocket with the headers `Authorization: Bearer <credential>` and `X-YOW-Bridge-Run: <id of this process>`. Without an upgrade the gateway answers 426.
+A WebSocket with the headers `Authorization: Bearer <credential>` and `X-YOW-Bridge-Run: <id of this process>`. Without an upgrade the api answers 426.
 
 | Status | Meaning |
 | --- | --- |
@@ -333,25 +338,14 @@ A WebSocket with the headers `Authorization: Bearer <credential>` and `X-YOW-Bri
 | 1013 | too many messages (over 100 a second, burst 400) |
 | 4000 | no ping for 45 seconds, or replaced by a reconnect of the same run |
 
-One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person.
+One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person. Each address has a request rate limit (429, `Retry-After`).
 
-### The DexaFix bridge's door {#yow-dexafix-door}
+### `firmware.generate` and its errors {#yow-dexafix-door}
 
-| Route | As |
-| --- | --- |
-| `POST /api/v1/bridge/exchange` | `POST /api/bridge/exchange` above |
-| `GET /api/v1/bridge/socket` | `GET /api/bridge/socket` above |
-
-They are on the api's public listener (also through `serve web --api-upstream`, and in `dexafix serve`). The bodies, headers, statuses, limits and close codes are the same. Differences:
-
-- The invitation is `{"version":1,"type":"dexafix","server":"<base URL>","token":…,"expiresAt":…}`. `server` is the **Base URL**, `https` or `http` on a loopback address. `type` is how the program knows which routes to use; YOW's invitation has none.
-- The invitation and the credential work on this door only, and YOW's on YOW's only.
-- The socket is outside the request budget and timeouts; only a WebSocket upgrade is. Each address has a request rate limit (429, `Retry-After`).
-- `firmware.generate` is never sent to the bridge. The server answers it: `accepted`, `progress` with the stage (`Waiting for the server to download the stock firmware`, `Waiting for the server to patch the firmware`, `Sending the stored image to the bridge`), then the `result`. It sends the image with `artifact.begin`, `chunk` and `finish`. It waits at most 5 minutes for the image.
+`firmware.generate` is never sent to the bridge: the bridge makes no image. The server answers it: `accepted`, `progress` with the stage (`Waiting for the server to download the stock firmware`, `Waiting for the server to patch the firmware`, `Sending the stored image to the bridge`), then the `result`. It sends the image with `artifact.begin`, `chunk` and `finish`. It waits at most 5 minutes for the image.
 
 | Error code | Meaning | Retryable |
 | --- | --- | --- |
-| `FIRMWARE_STORE_OFF` | the firmware store is off | no |
 | `FIRMWARE_UNAVAILABLE` | no pinned image for the model | no |
 | `FIRMWARE_NOT_READY` | the stock or patched image is not there | yes |
 | `FIRMWARE_SEND_FAILED` | the image did not reach the bridge | yes |
@@ -437,7 +431,7 @@ The user must be an administrator or an owner of a household. The household is n
 
 | Method and path | Body | Reply |
 | --- | --- | --- |
-| `POST /bridge/invitations` | `{"household_id":1,"kind":"dexafix"}` (`kind`: `yow`, the default, or `dexafix`) | the invitation |
+| `POST /bridge/invitations` | `{"household_id":1}` | the invitation |
 | `POST /bridge/commands?household=1` | the envelope without `protocol` and `version` | 202 `{"accepted":true,"id":…,"operationId":…}` |
 | `GET /bridge/status?household=1` | | `{connected, helperId?, householdId?, run?, lastPing?, expiresAt?, enabled, origin?, paired?}` |
 | `POST /bridge/revoke?household=1` | none | `{"revoked":true}` |
@@ -452,7 +446,7 @@ A browser may send `device.set_time` with only `{"timeZone":"Europe/Berlin"}` (o
 | Command refusal | Status |
 | --- | --- |
 | `Invalid bridge command` | 400 |
-| `Local Python bridge is disconnected`, `Reconnect the browser's bridge panel`, `Command ID was reused`, `The server is moving a firmware image; wait until it is done` | 409 |
+| `The bridge is disconnected`, `Reconnect the browser's bridge panel`, `Command ID was reused`, `The server is moving a firmware image; wait until it is done` | 409 |
 | `Too many pending commands` (128), `Too many commands; slow down` (20 a second), `The bridge is not keeping up; try again` | 429 |
 
 **Risky commands** (`firmware.install`, `device.set_server`, `device.enroll`, `device.reveal_secret` and every `artifact.*` command) and the invitation need a recent code from a person with two-step verification (403, code `step_up_required`). No password is sent.
