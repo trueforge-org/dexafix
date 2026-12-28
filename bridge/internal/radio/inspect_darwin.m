@@ -19,7 +19,7 @@ static dispatch_queue_t dxGATTQueue(void) {
 
 typedef NS_ENUM(int, DXPhase) {
   DXIdle, DXOpening, DXServices, DXCharacteristics, DXWPPCharacteristic, DXReading,
-  DXLayoutServices, DXLayoutCharacteristics, DXLength
+  DXLayoutServices, DXLayoutCharacteristics, DXSleepRead
 };
 
 static CBUUID *dxUUID(uint16_t uuid) {
@@ -89,14 +89,14 @@ static NSString *dxProperties(CBCharacteristicProperties properties) {
   if (self.closing) return;
   // Copy only values that can pass Go's length checks; overlong is unavailable.
   int length = value.length <= 24 ? (int)value.length : 0;
-  dxGATTEvent(self.token, self.operation, false, status, services, 0, (void *)value.bytes, length);
+  dxGATTEvent(self.token, self.operation, false, status, services, 0, (void *)value.bytes, length, length);
 }
 
 - (void)disconnected:(int)status {
   self.requested = NO;
   self.connected = NO;
   if (self.closing) {
-    dxGATTEvent(self.token, self.operation, true, DXGATTOK, 0, 0, NULL, 0);
+    dxGATTEvent(self.token, self.operation, true, DXGATTOK, 0, 0, NULL, 0, 0);
   } else if (self.phase != DXIdle) {
     [self finish:status services:0 value:nil];
   }
@@ -107,7 +107,7 @@ static NSString *dxProperties(CBCharacteristicProperties properties) {
   if (self.requested) {
     [self.manager cancelPeripheralConnection:self.peer];
   } else {
-    dxGATTEvent(self.token, self.operation, true, DXGATTOK, 0, 0, NULL, 0);
+    dxGATTEvent(self.token, self.operation, true, DXGATTOK, 0, 0, NULL, 0, 0);
   }
 }
 
@@ -238,17 +238,23 @@ static NSString *dxProperties(CBCharacteristicProperties properties) {
       maximum = [peer maximumWriteValueLengthForType:CBCharacteristicWriteWithResponse];
     }
     self.phase = DXIdle;
-    dxGATTEvent(self.token, self.operation, false, DXGATTOK, 0, maximum <= INT_MAX ? (int)maximum : 0, NULL, 0);
+    dxGATTEvent(self.token, self.operation, false, DXGATTOK, 0, maximum <= INT_MAX ? (int)maximum : 0, NULL, 0, 0);
   }
 }
 
 - (void)peripheral:(CBPeripheral *)peer didUpdateValueForCharacteristic:(CBCharacteristic *)field error:(NSError *)error {
   if (peer != self.peer || field != self.reading || self.closing) return;
-  if (self.phase == DXLength) {
+  if (self.phase == DXSleepRead) {
     self.phase = DXIdle;
-    // Never pass bonding, semaphore or service-data bytes to Go.
-    NSUInteger n = error == nil ? field.value.length : 0;
-    dxGATTEvent(self.token, self.operation, false, dxStatus(error), 0, 0, NULL, n <= 512 ? (int)n : -1);
+    // Pass only the semaphore or service-data header. Never copy the
+    // identifier tail or any bonding data to the Go callback.
+    NSData *value = error == nil ? field.value : nil;
+    NSUInteger n = value.length;
+    int prefix = 0;
+    if (n == 1 && [field.UUID isEqual:[CBUUID UUIDWithString:@"00000007-0000-5749-5448-494e47530000"]]) prefix = 1;
+    if ((n == 9 || n == 11) && [field.UUID isEqual:[CBUUID UUIDWithString:@"00000008-0000-5749-5448-494e47530000"]]) prefix = 5;
+    dxGATTEvent(self.token, self.operation, false, dxStatus(error), 0, 0,
+                prefix ? (void *)value.bytes : NULL, prefix, n <= 512 ? (int)n : -1);
     return;
   }
   if (self.phase != DXReading) return;
@@ -428,7 +434,7 @@ void dx_gatt_release(void *session) {
 }
 
 // Read one unambiguous readable field from the just-discovered service.
-void dx_gatt_length(void *session, uint64_t operation, const char *service, const char *characteristic) {
+void dx_gatt_sleep_read(void *session, uint64_t operation, const char *service, const char *characteristic) {
   DXGATTSession *s = (__bridge DXGATTSession *)session;
   dispatch_sync(dxGATTQueue(), ^{
     s.operation = operation;
@@ -455,7 +461,7 @@ void dx_gatt_length(void *session, uint64_t operation, const char *service, cons
       return;
     }
     s.reading = selected;
-    s.phase = DXLength;
+    s.phase = DXSleepRead;
     [s.peer readValueForCharacteristic:selected];
   });
 }

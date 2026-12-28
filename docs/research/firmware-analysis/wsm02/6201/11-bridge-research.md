@@ -41,9 +41,10 @@ request on `00000004`. The extra `0x0976` TLV was unnecessary for B and
 did not change A's result. Keep `--sleep` for comparisons. Dispatch on
 the reply, not the UUID: accept a validated `0x0101` identity or stop on
 `0x0128` and report authentication required. Do not retry on `00000005`
-just because that characteristic exists. Both mats run version 6201.
-Association state is the leading explanation for the different replies,
-not a firmware version difference. This is a comparison of two devices,
+just because that characteristic exists. Both mats run version 6201. The [probe handler](07-ble-setup.md#why-one-mat-returns-identity-and-the-other-a-challenge)
+returns a challenge only when an account secret is stored and the
+session is not yet authenticated, so the stored-secret state, not the
+firmware version, explains the different replies. This is a comparison of two devices,
 not a before-and-after test on one. A’s bootloader, hardware revision
 and factory state remain unverified.
 
@@ -86,8 +87,12 @@ still apply and the OS may ask to pair. The inspector reports:
 - `layout: shared-wbs12-wsm02` or `model-63`, and the service UUID.
 - `wpp` and, on the shared layout, `wpps`: presence and properties only.
 - On the shared layout, `bonding` (06), `semaphore` (07), `service-data`
-  (08): read only if marked readable. A successful read reports `bytes`,
-  never the contents. A zero-byte read differs from an absent field.
+  (08): read once if marked readable. `bytes` is the length. An empty
+  read differs from an absent field. The revised decoder adds `semaphore`
+  for a one-byte 0 or 1, and `identifierForm` (`hash` or `mac`) plus
+  `serviceFlags` for a validated 6201 header and matching total length.
+  Unknown layouts keep their lengths without decoded fields. No bonding
+  contents, MAC address or hash value appear in the report.
 
 A denial stops further reads (`partial`, exit 1). Do not retry by
 removing a bond. An incomplete inventory or duplicate matching entries
@@ -118,12 +123,12 @@ one and reported the challenge immediately. `model: unknown` alongside
 reported firmware 6201, bootloader 6 and factory state 1. This verifies
 both diagnostic branches on macOS, not account authentication or setup.
 
-Only the service-data length differed among the three reads. There is
-one length observation per mat and the contents were not recorded. Do
-not classify by 9 versus 11 bytes. Repeat `inspect --sleep` across fresh
-connections on each mat without changing association. Variation on the
-same mat would rule out a fixed length for that state; stable repeats
-would still not separate association from device-specific differences.
+The original length-only results match the [6201 GATT formatter](07-ble-setup.md#what-the-three-read-only-characteristics-return):
+A matches the hash form and B the MAC form. The structural decoder was
+added after those runs. A report without `identifierForm` is not proof
+of either form. The semaphore can be cleared by firmware cleanup, so do
+not poll it. Continue to route workflows by the WPP reply, not by length,
+flags or semaphore state.
 
 ### Why standard inspection said unsupported
 

@@ -14500,6 +14500,36 @@
               "level": 2
             },
             {
+              "id": "why-one-mat-returns-identity-and-the-other-a-challenge",
+              "title": "Why one mat returns identity and the other a challenge",
+              "level": 2
+            },
+            {
+              "id": "what-the-three-read-only-characteristics-return",
+              "title": "What the three read-only characteristics return",
+              "level": 2
+            },
+            {
+              "id": "bonding-06-a-successful-empty-read",
+              "title": "Bonding (06): a successful empty read",
+              "level": 3
+            },
+            {
+              "id": "semaphore-07-a-one-byte-signal",
+              "title": "Semaphore (07): a one-byte signal",
+              "level": 3
+            },
+            {
+              "id": "service-data-08-two-identifier-formats",
+              "title": "Service data (08): two identifier formats",
+              "level": 3
+            },
+            {
+              "id": "evidence-and-reproduction-boundary",
+              "title": "Evidence and reproduction boundary",
+              "level": 3
+            },
+            {
               "id": "setup-and-secure-transport",
               "title": "Setup and secure transport",
               "level": 2

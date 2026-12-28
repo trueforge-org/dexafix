@@ -28,4 +28,4 @@ char *dx_gatt_layout_text(void *session);
 void dx_gatt_cancel(void *session, uint64_t operation);
 void dx_gatt_release(void *session);
 
-void dx_gatt_length(void *session, uint64_t operation, const char *service, const char *characteristic);
+void dx_gatt_sleep_read(void *session, uint64_t operation, const char *service, const char *characteristic);

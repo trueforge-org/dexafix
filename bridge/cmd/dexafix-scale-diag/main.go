@@ -37,8 +37,8 @@ Use only with your own device in Bluetooth lookup mode.
 --all lists unfiltered BLE candidates (up to 32); no names or addresses.
 Gatt-layout discovers service and characteristic UUIDs without reading values.
 Probe requests WPP identity only. It never sets a mask or starts a dump.
-Inspect --sleep inventories Sleep GATT roles and reads only lengths of readable
-bonding, semaphore and service-data fields. It sends no WPP commands.
+Inspect --sleep reports GATT roles, read lengths, recognized semaphore state
+and service-data format, never the identifier. It sends no WPP commands.
 Probe --sleep adds the extra identity TLV observed during Sleep setup on firmware
 6251. Only for a known Sleep mat; no automatic retry or transport switch.
 Both rescan and prompt for one device. The OS may pair. Do not select an

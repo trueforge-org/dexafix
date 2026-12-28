@@ -341,16 +341,16 @@ func inspectBlueZSleep(ctx context.Context, b inspectionBus, address string) (re
 			}
 		}
 		var readErr error
-		report, readErr = inspectSleep(ctx, layout, func(ctx context.Context, svc, uuid string) (int, error) {
+		report, readErr = inspectSleep(ctx, layout, func(ctx context.Context, svc, uuid string) (sleepSample, error) {
 			path := findReadable(objects, services, svc, uuid)
 			if path == "" {
-				return 0, ErrGATTTarget
+				return sleepSample{}, ErrGATTTarget
 			}
 			value, err := b.readValue(ctx, path)
 			if err != nil {
-				return 0, inspectError(err)
+				return sleepSample{}, inspectError(err)
 			}
-			return len(value), nil
+			return sleepMetadata(uuid, value), nil
 		})
 		return readErr
 	})

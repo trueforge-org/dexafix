@@ -158,7 +158,7 @@ func (t *coreInspection) close(ctx context.Context) error {
 }
 
 //export dxGATTEvent
-func dxGATTEvent(handle C.uintptr_t, operation C.uint64_t, closing C.bool, status, services, maxWriteLength C.int, value unsafe.Pointer, length C.int) {
+func dxGATTEvent(handle C.uintptr_t, operation C.uint64_t, closing C.bool, status, services, maxWriteLength C.int, value unsafe.Pointer, length, total C.int) {
 	e := inspectionEvent{opID: uint64(operation), closing: bool(closing), services: int(services), maxWriteLength: int(maxWriteLength)}
 	switch status {
 	case C.DXGATTOK:
@@ -171,7 +171,7 @@ func dxGATTEvent(handle C.uintptr_t, operation C.uint64_t, closing C.bool, statu
 	default:
 		e.err = errCoreBluetoothInspection
 	}
-	e.valueLength = int(length)
+	e.valueLength = int(total)
 	if value != nil && length > 0 && length <= 24 {
 		e.value = C.GoBytes(value, length)
 	}
@@ -181,21 +181,22 @@ func dxGATTEvent(handle C.uintptr_t, operation C.uint64_t, closing C.bool, statu
 	deliverInspectionEvent(cgo.Handle(handle).Value().(chan inspectionEvent), e)
 }
 
-// InspectSleep uses the discovery session itself. Only lengths cross into Go.
+// InspectSleep uses the discovery session itself. Only the length and safe prefix cross into Go.
 func InspectSleep(ctx context.Context, id string) (SleepReport, error) {
 	t, release, err := newCoreInspection(ctx, id, false)
 	if err != nil {
 		return SleepReport{}, err
 	}
 	defer release()
-	return withLayout(ctx, t, func(layout LayoutReport) (SleepReport, error) { return inspectSleep(ctx, layout, t.readLength) })
+	return withLayout(ctx, t, func(layout LayoutReport) (SleepReport, error) { return inspectSleep(ctx, layout, t.readSleep) })
 }
-func (t *coreInspection) readLength(ctx context.Context, service, field string) (int, error) {
+
+func (t *coreInspection) readSleep(ctx context.Context, service, field string) (sleepSample, error) {
 	op := t.nextOperation()
 	s, c := C.CString(service), C.CString(field)
 	defer C.free(unsafe.Pointer(s))
 	defer C.free(unsafe.Pointer(c))
-	C.dx_gatt_length(t.session, C.uint64_t(op), s, c)
+	C.dx_gatt_sleep_read(t.session, C.uint64_t(op), s, c)
 	e, err := waitInspection(ctx, t.result, op, false)
-	return e.valueLength, err
+	return sleepSample{length: e.valueLength, prefix: e.value}, err
 }

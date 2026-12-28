@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
@@ -21,18 +22,58 @@ type SleepReport struct {
 }
 
 type SleepField struct {
-	Role       string   `json:"role"`
-	UUID       string   `json:"uuid"`
-	Properties []string `json:"properties,omitempty"`
-	Status     string   `json:"status"`
-	Bytes      *int     `json:"bytes,omitempty"`
+	Role           string   `json:"role"`
+	UUID           string   `json:"uuid"`
+	Properties     []string `json:"properties,omitempty"`
+	Status         string   `json:"status"`
+	Bytes          *int     `json:"bytes,omitempty"`
+	Semaphore      *byte    `json:"semaphore,omitempty"`
+	IdentifierForm string   `json:"identifierForm,omitempty"`
+	ServiceFlags   *byte    `json:"serviceFlags,omitempty"`
 }
 
-// The only operation available to the inspector is a length read. Never
-// expose characteristic contents (including bonding data) to the CLI.
-type lengthRead func(context.Context, string, string) (int, error)
+// Keep only the length, a one-byte semaphore or the five-byte service
+// header. Never retain the identifier tail or any bonding value.
+type sleepSample struct {
+	length int
+	prefix []byte
+}
 
-func inspectSleep(ctx context.Context, layout LayoutReport, read lengthRead) (SleepReport, error) {
+type sleepRead func(context.Context, string, string) (sleepSample, error)
+
+func sleepMetadata(uuid string, value []byte) sleepSample {
+	m := sleepSample{length: len(value)}
+	switch {
+	case strings.HasPrefix(uuid, "00000007-") && len(value) == 1:
+		m.prefix = slices.Clone(value)
+	case strings.HasPrefix(uuid, "00000008-") && (len(value) == 9 || len(value) == 11):
+		m.prefix = slices.Clone(value[:5])
+	}
+	return m
+}
+
+// Decode only the forms built by WSM02 6201 at 0x19b78. Neither the
+// identifier form nor the semaphore is evidence of account ownership.
+func (f *SleepField) decode(m sleepSample) {
+	p := m.prefix
+	if f.Role == "semaphore" && m.length == 1 && len(p) == 1 && p[0] <= 1 {
+		f.Semaphore = &p[0]
+	}
+	if f.Role != "service-data" || len(p) != 5 || p[0] != 0x10 || p[1] != 0x3f || p[2] != 0x11 || p[3] > 3 {
+		return
+	}
+	switch {
+	case m.length == 9 && p[4] == 0x34 && p[3]&1 != 0:
+		f.IdentifierForm = "hash"
+	case m.length == 11 && p[4] == 0x26 && p[3]&1 == 0:
+		f.IdentifierForm = "mac"
+	default:
+		return
+	}
+	f.ServiceFlags = &p[3]
+}
+
+func inspectSleep(ctx context.Context, layout LayoutReport, read sleepRead) (SleepReport, error) {
 	r := SleepReport{Version: 1, Status: "unsupported", Layout: "unknown"}
 	if layout.Truncated {
 		r.Status = "incomplete"
@@ -107,7 +148,8 @@ func inspectSleep(ctx context.Context, layout LayoutReport, read lengthRead) (Sl
 			return r, err
 		}
 		child, cancel := context.WithTimeout(ctx, 4*time.Second)
-		n, err := read(child, pair.Service, f.UUID)
+		sample, err := read(child, pair.Service, f.UUID)
+		n := sample.length
 		if err == nil {
 			err = child.Err()
 		}
@@ -130,6 +172,7 @@ func inspectSleep(ctx context.Context, layout LayoutReport, read lengthRead) (Sl
 		default:
 			f.Status = "read"
 			f.Bytes = &n
+			f.decode(sample)
 		}
 	}
 	return r, nil

@@ -25,7 +25,8 @@ The standalone diagnostic CLI also supports `scan --all`, `gatt-layout`,
 `inspect --sleep` and `probe`. The [Sleep workflows](../research/firmware-analysis/wsm02/6201/11-bridge-research.md#choose-the-diagnostic-workflow)
 separate initial onboarding candidates from authentication-required
 responses. `inspect --sleep` reads only allow-listed Sleep metadata
-on Linux and macOS, reporting lengths instead of values. See [the WSM02 Bluetooth procedure](../research/firmware-analysis/wsm02/6201/11-bridge-research.md)
+on Linux and macOS. It reports lengths, known semaphore states and
+validated service-data flags and format, never the identifier. See [the WSM02 Bluetooth procedure](../research/firmware-analysis/wsm02/6201/11-bridge-research.md)
 for the Mac build command, selection, service UUIDs and evidence limits.
 The default scan includes Sleep hints. `--all` bypasses candidate filtering
 for a local scan, not identifier redaction or device selection. Layout
