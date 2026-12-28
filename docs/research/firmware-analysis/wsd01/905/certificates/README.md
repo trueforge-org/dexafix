@@ -1,6 +1,7 @@
 # Extracted certificates — Aura Connected Alarm Clock (WSD01) firmware 905
 
-Certificate and public-key files copied verbatim from the extracted root filesystem (`extracted/ubi/…`). No private keys are present in the image.
+Certificate and public-key files copied verbatim from the extracted root
+filesystem (`extracted/ubi/…`). No private keys are present in the image.
 
 ## Files
 
@@ -15,5 +16,7 @@ Certificate and public-key files copied verbatim from the extracted root filesys
 
 ## Notes
 
-- Each single server/CA certificate has a sibling `<name>.pem.txt` `openssl` decode.
-- `cert.pem` is the device's generic public-CA trust store (standard third-party roots), copied unmodified; it is not Withings-issued.
+- Each single server/CA certificate has a sibling `<name>.pem.txt`
+  `openssl` decode.
+- `cert.pem` is the device's generic public-CA trust store (standard
+  third-party roots), copied unmodified; it is not Withings-issued.

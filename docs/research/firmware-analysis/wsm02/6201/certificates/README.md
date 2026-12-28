@@ -1,6 +1,10 @@
 # Extracted certificates — Sleep / Sleep Analyzer mat (WSM02) firmware 6201
 
-Trust anchors carved from the raw application section of this image. Each is a self-signed Ed25519 `CA:TRUE` certificate stored as plaintext DER, the compiled-in root the stock TLS stack checks the server chain against. Provided as raw DER (`.der`), PEM (`.pem`) and an `openssl` decode (`.txt`).
+Trust anchors carved from the raw application section of this image. Each
+is a self-signed Ed25519 `CA:TRUE` certificate stored as plaintext DER,
+the compiled-in root the stock TLS stack checks the server chain against.
+Provided as raw DER (`.der`), PEM (`.pem`) and an `openssl` decode
+(`.txt`).
 
 ## Files
 
@@ -11,4 +15,5 @@ Trust anchors carved from the raw application section of this image. Each is a s
 
 ## Notes
 
-- Two compiled-in CAs are present: `CN=WUP01` and `CN=WSM02`. Both are Ed25519 self-signed roots in the same application section.
+- Two compiled-in CAs are present: `CN=WUP01` and `CN=WSM02`. Both are
+  Ed25519 self-signed roots in the same application section.

@@ -1,6 +1,7 @@
 # Extracted certificates — Aura Connected Alarm Clock (WSD01) firmware 607
 
-Certificate and public-key files copied verbatim from the extracted root filesystem (`extracted/ubi/…`). No private keys are present in the image.
+Certificate and public-key files copied verbatim from the extracted root
+filesystem (`extracted/ubi/…`). No private keys are present in the image.
 
 ## Files
 

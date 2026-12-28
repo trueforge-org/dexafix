@@ -1,6 +1,7 @@
 # Extracted certificates — Withings Home camera (WBP02) firmware 168
 
-Certificate and public-key files copied verbatim from the extracted root filesystem (`extracted/ubi/…`). No private keys are present in the image.
+Certificate and public-key files copied verbatim from the extracted root
+filesystem (`extracted/ubi/…`). No private keys are present in the image.
 
 ## Files
 
@@ -11,4 +12,5 @@ Certificate and public-key files copied verbatim from the extracted root filesys
 
 ## Notes
 
-- Each single server/CA certificate has a sibling `<name>.pem.txt` `openssl` decode.
+- Each single server/CA certificate has a sibling `<name>.pem.txt`
+  `openssl` decode.

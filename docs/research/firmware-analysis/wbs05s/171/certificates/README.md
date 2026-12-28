@@ -1,6 +1,10 @@
 # Extracted certificates — Body+ scale (WBS05S) firmware 171
 
-Trust anchors carved from the raw application section of this image. Each is a self-signed Ed25519 `CA:TRUE` certificate stored as plaintext DER, the compiled-in root the stock TLS stack checks the server chain against. Provided as raw DER (`.der`), PEM (`.pem`) and an `openssl` decode (`.txt`).
+Trust anchors carved from the raw application section of this image. Each
+is a self-signed Ed25519 `CA:TRUE` certificate stored as plaintext DER,
+the compiled-in root the stock TLS stack checks the server chain against.
+Provided as raw DER (`.der`), PEM (`.pem`) and an `openssl` decode
+(`.txt`).
 
 ## Files
 
