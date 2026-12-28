@@ -128,3 +128,8 @@ strings -n 4 bootloader.bin | less
 No Ghidra/REA session was opened by this agent beyond reading the pre-existing
 `decompiled/`/`evidence/` artefacts (per the brief: "build on this, do not re-run the bulk
 decompile"). All analysis above is static; nothing in this image was executed.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

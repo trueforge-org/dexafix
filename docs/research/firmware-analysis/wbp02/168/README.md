@@ -110,3 +110,8 @@ ubireader_extract_files -k -o out rootfs.ubifs                    # ubi_reader v
 - [`06-update.md`](06-update.md) — fpkg signing/verification and the OTA mechanism
 - [`functions.md`](functions.md) — notable functions (addresses)
 - [`strings.md`](strings.md) — notable strings and where referenced
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

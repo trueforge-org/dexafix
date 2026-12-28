@@ -1,0 +1,26 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 6 (0x6)
+        Signature Algorithm: ED25519
+        Issuer: CN=WBS04
+        Validity
+            Not Before: Mar 24 00:00:00 2020 GMT
+            Not After : Mar 23 23:59:59 2120 GMT
+        Subject: CN=WBS04
+        Subject Public Key Info:
+            Public Key Algorithm: ED25519
+                ED25519 Public-Key:
+                pub:
+                    2a:ca:be:a4:7f:62:7a:b4:f3:d8:96:d2:2b:2f:0c:
+                    60:8c:ea:05:d6:53:d8:60:52:3f:09:28:18:0a:aa:
+                    50:60
+        X509v3 extensions:
+            X509v3 Basic Constraints: critical
+                CA:TRUE
+    Signature Algorithm: ED25519
+    Signature Value:
+        4b:ee:a6:51:85:2f:c2:8f:a6:94:61:da:9e:ca:b0:3b:14:84:
+        69:d8:e4:7b:4e:20:c9:65:87:88:b8:6f:17:e2:a8:10:da:4d:
+        6c:68:31:1b:e6:25:3b:2d:f0:83:ea:37:c5:16:4c:0f:e8:c1:
+        51:9c:ba:10:ca:f0:91:4d:20:07

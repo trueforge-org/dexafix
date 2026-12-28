@@ -66,3 +66,26 @@ artifacts are not included. See the [analysis process](../../developer/32-firmwa
   No WBS08 sample or genuine public firmware address is documented.
 - [Bluetooth debug dump](wbs08/bluetooth-debug-dump.md): observed WBS08
   debug-dump container, decoded records, field layouts and capture procedure.
+
+## Extracted certificates
+
+Images where certificate material was located carry a committed
+`certificates/` folder with the recovered bytes and an index. The scale/mat
+MCU images hold a compiled-in self-signed Ed25519 model CA (the stock TLS
+trust anchor); the Linux images (Aura dock, Home camera) hold server
+certificates, firmware-signing public keys and a public-CA trust bundle. No
+private keys were found in any image.
+
+| Device | Firmware | What is in `certificates/` |
+| --- | --- | --- |
+| WBS04 | [2231](wbs04/2231/certificates/README.md) | model CA `CN=WBS04` |
+| WBS05 | [1651](wbs05/1651/certificates/README.md) | model CA `CN=WBS05` |
+| WBS05S | [171](wbs05s/171/certificates/README.md) | model CA `CN=WBS05s` |
+| WBS06 | [1181](wbs06/1181/certificates/README.md) | model CA `CN=WBS06` |
+| WBS13 | [1311](wbs13/1311/certificates/README.md) | model CA `CN=WBS13` |
+| WSM02 | [6201](wsm02/6201/certificates/README.md) | model CAs `CN=WUP01`, `CN=WSM02` |
+| WBP02 | [168](wbp02/168/certificates/README.md) | pubkey, `xmpp.withings.net` cert |
+| WSD01 | [607](wsd01/607/certificates/README.md) | firmware-signing pubkey |
+| WSD01 | [905](wsd01/905/certificates/README.md) | pubkeys, Withings/USERTRUST certs, CA bundle |
+| WSD01 | [1008](wsd01/1008/certificates/README.md) | pubkeys, CA bundle |
+| WSD01 | [1206](wsd01/1206/certificates/README.md) | pubkeys, CA bundle |

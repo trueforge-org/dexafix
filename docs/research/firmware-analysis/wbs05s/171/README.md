@@ -161,3 +161,8 @@ centrally-produced `evidence/`/`decompiled/` artefacts in this folder, or
 hand-recomputed from the raw file bytes with a short Python snippet
 (standard-library `hashlib`/`struct`/`zlib.crc32`), as shown inline in
 `01-container.md`.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

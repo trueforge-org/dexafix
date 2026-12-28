@@ -94,3 +94,8 @@ See `01-delta.md` (container/version/binary set), `02-security-delta.md`
   `ls extracted/ubi/lib/modules/`.
 - Binary-set diff vs 1008: `find … | LC_ALL=C sort` over `bin sbin usr/bin
   usr/sbin usr/lib lib` in each tree, then `comm`.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

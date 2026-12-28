@@ -110,3 +110,8 @@ below against this image's decompiled code.
 - Vulnerable functions: `elf-decompiled/nm/functions/FUN_0003ce4c@0003ce4c.c`,
   `elf-decompiled/libpairing.so/functions/FUN_00021394@00021394.c`,
   `elf-decompiled/seqmand/functions/FUN_0000ae98@0000ae98.c`.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

@@ -103,3 +103,8 @@ All evidence JSON referenced above is under
 `firmware-files/wbs04_2231_stock/evidence/<section>/`; all pseudocode is under
 `firmware-files/wbs04_2231_stock/decompiled/<section>/functions/<address>.c`. No section's
 `.bin` was modified; nothing from the image was executed.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

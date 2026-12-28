@@ -1,0 +1,26 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 63 (0x3f)
+        Signature Algorithm: ED25519
+        Issuer: CN=WSM02
+        Validity
+            Not Before: Oct 24 00:00:00 2019 GMT
+            Not After : Oct 23 23:59:59 2119 GMT
+        Subject: CN=WSM02
+        Subject Public Key Info:
+            Public Key Algorithm: ED25519
+                ED25519 Public-Key:
+                pub:
+                    af:73:01:e1:ea:46:84:60:2c:14:04:58:33:f7:84:
+                    4a:01:08:fd:33:56:67:f4:78:31:79:2c:02:f8:e2:
+                    f3:6d
+        X509v3 extensions:
+            X509v3 Basic Constraints: critical
+                CA:TRUE
+    Signature Algorithm: ED25519
+    Signature Value:
+        50:74:33:4d:fa:59:d6:b1:be:09:3d:7f:bf:9e:b4:93:15:3f:
+        fc:30:25:13:c6:1f:d8:f0:78:4c:e4:10:20:53:58:b0:00:a1:
+        22:78:64:3b:83:f7:8c:1f:da:39:2b:db:fa:b0:ac:26:aa:f6:
+        0b:ed:b5:11:80:8f:19:45:ab:09

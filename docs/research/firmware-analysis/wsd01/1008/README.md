@@ -126,3 +126,8 @@ bridge (`wppBridged`), and the firmware-update chain
   (`analyzeHeadless` + `GhidraDecompileDump.java`), ARMv5TE soft-float;
   output in `elf-decompiled/<label>/functions/*.c`, inventory in
   `elf-evidence/elf-inventory.json`.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

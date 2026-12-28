@@ -64,3 +64,8 @@ remain unconfirmed. The offline image analysis did not execute firmware. The
 separate macOS observations cover Bluetooth, not Wi-Fi or flashing.
 For the local inventory procedure and artifact policy, see
 [stock firmware analysis](../../../../developer/32-firmware-analysis.md).
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

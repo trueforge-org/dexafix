@@ -65,3 +65,76 @@ No WBS08 sample or genuine public firmware address is documented.</li>
 <li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/bluetooth-debug-dump.md">Bluetooth debug dump</a>: observed WBS08
 debug-dump container, decoded records, field layouts and capture procedure.</li>
 </ul>
+<h2 id="extracted-certificates">Extracted certificates</h2>
+<p>Images where certificate material was located carry a committed
+<code>certificates/</code> folder with the recovered bytes and an index. The scale/mat
+MCU images hold a compiled-in self-signed Ed25519 model CA (the stock TLS
+trust anchor); the Linux images (Aura dock, Home camera) hold server
+certificates, firmware-signing public keys and a public-CA trust bundle. No
+private keys were found in any image.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Firmware</th>
+<th>What is in <code>certificates/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS04</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs04/2231/certificates/README.md">2231</a></td>
+<td>model CA <code>CN=WBS04</code></td>
+</tr>
+<tr>
+<td>WBS05</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs05/1651/certificates/README.md">1651</a></td>
+<td>model CA <code>CN=WBS05</code></td>
+</tr>
+<tr>
+<td>WBS05S</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs05s/171/certificates/README.md">171</a></td>
+<td>model CA <code>CN=WBS05s</code></td>
+</tr>
+<tr>
+<td>WBS06</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs06/1181/certificates/README.md">1181</a></td>
+<td>model CA <code>CN=WBS06</code></td>
+</tr>
+<tr>
+<td>WBS13</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs13/1311/certificates/README.md">1311</a></td>
+<td>model CA <code>CN=WBS13</code></td>
+</tr>
+<tr>
+<td>WSM02</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wsm02/6201/certificates/README.md">6201</a></td>
+<td>model CAs <code>CN=WUP01</code>, <code>CN=WSM02</code></td>
+</tr>
+<tr>
+<td>WBP02</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbp02/168/certificates/README.md">168</a></td>
+<td>pubkey, <code>xmpp.withings.net</code> cert</td>
+</tr>
+<tr>
+<td>WSD01</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wsd01/607/certificates/README.md">607</a></td>
+<td>firmware-signing pubkey</td>
+</tr>
+<tr>
+<td>WSD01</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wsd01/905/certificates/README.md">905</a></td>
+<td>pubkeys, Withings/USERTRUST certs, CA bundle</td>
+</tr>
+<tr>
+<td>WSD01</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wsd01/1008/certificates/README.md">1008</a></td>
+<td>pubkeys, CA bundle</td>
+</tr>
+<tr>
+<td>WSD01</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wsd01/1206/certificates/README.md">1206</a></td>
+<td>pubkeys, CA bundle</td>
+</tr>
+</tbody>
+</table></div>

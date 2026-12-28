@@ -88,3 +88,8 @@ and artifact policy, see
 `07-bluetooth-wpp.md`, `08-cloud-protocol.md`, `09-tls.md`,
 `10-measurement-body-composition.md`,
 `11-display-recognition-console-power.md`, `functions.md`, `strings.md`.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).

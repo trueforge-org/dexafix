@@ -104,7 +104,9 @@ dates was not determined.
 OpenSSL parses it as version 3, serial 16, self-signed, issuer and
 subject `CN=WBS13`, Ed25519 key and signature, critical `CA:TRUE`,
 valid 2022-11-03 00:00:00Z to 2122-11-02 23:59:59Z. It is stored as
-plaintext DER and is the only compiled-in trust anchor.
+plaintext DER and is the only compiled-in trust anchor. The carved bytes
+(DER, PEM and an `openssl` decode) are in
+[`certificates/`](certificates/README.md).
 
 ## Client identity — `FUN_08070F1A`
 

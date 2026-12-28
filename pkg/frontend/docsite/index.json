@@ -6908,6 +6908,11 @@
               "id": "body-scan-wbs08--preparation-notes-and-debug-dump",
               "title": "Body Scan (WBS08) — preparation notes and debug dump",
               "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
             }
           ]
         },
@@ -7598,6 +7603,11 @@
             {
               "id": "file-map",
               "title": "File map",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
               "level": 2
             }
           ]
@@ -8471,6 +8481,11 @@
               "id": "how-to-reproduce",
               "title": "How to reproduce",
               "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
             }
           ]
         },
@@ -8909,6 +8924,11 @@
             {
               "id": "how-to-reproduce",
               "title": "How to reproduce",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
               "level": 2
             }
           ]
@@ -9379,6 +9399,11 @@
               "id": "reproduce",
               "title": "Reproduce",
               "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
             }
           ]
         },
@@ -9740,6 +9765,11 @@
             {
               "id": "how-to-reproduce",
               "title": "How to reproduce",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
               "level": 2
             }
           ]
@@ -10628,6 +10658,11 @@
             {
               "id": "document-set",
               "title": "Document set",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
               "level": 2
             }
           ]
@@ -12445,6 +12480,11 @@
               "id": "how-to-reproduce",
               "title": "How to reproduce",
               "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
             }
           ]
         },
@@ -12665,6 +12705,11 @@
               "id": "how-to-reproduce",
               "title": "How to reproduce",
               "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
             }
           ]
         },
@@ -12855,6 +12900,11 @@
               "id": "how-to-reproduce",
               "title": "How to reproduce",
               "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
             }
           ]
         },
@@ -13039,6 +13089,11 @@
             {
               "id": "how-to-reproduce",
               "title": "How to reproduce",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
               "level": 2
             }
           ]
@@ -15012,6 +15067,11 @@
             {
               "id": "scope-and-reproducibility",
               "title": "Scope and reproducibility",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
               "level": 2
             }
           ]

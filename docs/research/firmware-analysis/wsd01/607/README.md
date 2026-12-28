@@ -118,3 +118,8 @@ tool do not exist yet. See `02-security-delta.md`.
   as 1008 `02-filesystems.md`.
 - Decompile (already run): headless Ghidra, ARMv5TE soft-float; output under
   `elf-decompiled/<label>/functions/`, inventory in `elf-evidence/`.
+
+## Extracted certificates
+
+Certificates and public keys recovered from this image are collected in
+[`certificates/`](certificates/README.md).
