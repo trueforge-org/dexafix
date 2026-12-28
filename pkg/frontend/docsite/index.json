@@ -4154,6 +4154,87 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "wsm02-sleep-plan",
+          "title": "Plan: Withings Sleep mats (WSM02)",
+          "toc": [
+            {
+              "id": "progress",
+              "title": "Progress",
+              "level": 2
+            },
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "where-things-stand-today",
+              "title": "Where things stand today",
+              "level": 2
+            },
+            {
+              "id": "decisions",
+              "title": "Decisions",
+              "level": 2
+            },
+            {
+              "id": "1-firmware-alterations-needed",
+              "title": "1. Firmware alterations needed",
+              "level": 2
+            },
+            {
+              "id": "2-bridge-work-needed",
+              "title": "2. Bridge work needed",
+              "level": 2
+            },
+            {
+              "id": "3-setup-procedure-and-feature-needed",
+              "title": "3. Setup procedure and feature needed",
+              "level": 2
+            },
+            {
+              "id": "4-server-protocol-and-apis-needed",
+              "title": "4. Server protocol and APIs needed",
+              "level": 2
+            },
+            {
+              "id": "what-openthings-hub-answers",
+              "title": "What OpenThings' hub answers",
+              "level": 3
+            },
+            {
+              "id": "5-ui-core-functional-pages",
+              "title": "5. UI (core functional pages)",
+              "level": 2
+            },
+            {
+              "id": "6-phase-8-full-sleep-dashboard-and-device-management-openthings-style",
+              "title": "6. Phase 8: full sleep dashboard and device management (OpenThings-style)",
+              "level": 2
+            },
+            {
+              "id": "order-of-work",
+              "title": "Order of work",
+              "level": 2
+            },
+            {
+              "id": "phases-and-stages-one-non-stop-project-same-branch-and-draft-pr",
+              "title": "Phases and stages (one non-stop project, same branch and draft PR)",
+              "level": 3
+            },
+            {
+              "id": "verification",
+              "title": "Verification",
+              "level": 2
+            },
+            {
+              "id": "items-beyond-the-core-the-stage-that-adds-each-and-what-it-is",
+              "title": "Items beyond the core: the stage that adds each, and what it is",
+              "level": 2
+            }
+          ]
         }
       ]
     },
