@@ -68,9 +68,28 @@ gives `wsm02-bsws.withings.net` and `wsm02-bswpp.withings.net`. If the
 setting is present, it formats `%s.%s` from the `ws` or `wpp` field and
 the `domain` field.
 
-The session JSON parser accepts these redirect fields:
+The session response JSON is a root object with `status` and `body`.
+The parser tables show this structure:
 
-| Field | Handler | Stored as | Limit before the handler skips it |
+```text
+root
+├── status
+└── body
+    ├── domain, ws, wpp, ca, sessionid
+    ├── syp: { blc, sha1, utc }
+    ├── ctp: { goff, dst, ngoff }
+    ├── sp: { accountids, users[]: { id, fn, ht, sx, wt } }
+    ├── ind: { lg, stp, tmp, mm, ps, apnea, highfreqsync, livezcr }
+    └── clu, wclu
+```
+
+The nested tables were recovered from the JSON parser dispatch
+descriptors (`0x5e280` for the root, `0x5e220` for the `sp` user
+fields, `0x5e268` for `syp`, and the `0x5e2xx` table pointers). The
+top-level `status` handler stores the integer status at response `+4`.
+`body` carries these redirect fields:
+
+| Field in `body` | Handler | Stored as | Limit before the handler skips it |
 | --- | ---: | --- | --- |
 | `domain` | `0x56b51` | response `+0xc0` | 32 bytes including the terminator |
 | `ws` | `0x56b3b` | response `+0xe0` | 24 bytes including the terminator |
@@ -79,11 +98,16 @@ The session JSON parser accepts these redirect fields:
 | `sessionid` | `0x31e05` | global `0x1fff5c28` | 31 characters plus terminator |
 
 The CA handler uses the error string `"Redirect: invalid/too big
-rootca"` when decoding fails. The same response parser accepts `syp.blc`,
-`syp.sha1`, `syp.utc`, `ctp`, `sp`, `ind`, `clu`, `wclu`, `status` and
-`body`. `FUN_0003223c` calls `0x23328` with a target/platform state
-byte, the response status value stored at `+4`, the `domain/ws/wpp`
-block and the CA pointer, then clears the redirect fields.
+rootca"` when decoding fails. `syp.blc`, `syp.sha1` and `syp.utc` have
+their own handlers (`0x31ddd`, `0x31db5`, `0x31d99`), as do the `ctp`,
+`sp` and `ind` subtables. The exact value types accepted for every field
+must still be confirmed from captures; the public 6251 setup JSON
+confirms the Sleep `ind` keys `mm`, `ps`, `apnea`, `highfreqsync` and
+`livezcr`.
+
+`FUN_0003223c` calls `0x23328` with a target/platform state byte, the
+response status value stored at `+4`, the `domain/ws/wpp` block and the
+CA pointer, then clears the redirect fields.
 
 `0x23328` contains the MPFM redirect logic. Its diagnostic strings
 include `"Session redirect"`, `"Clear redirect"`, `"Env-only redirect:

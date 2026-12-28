@@ -89,8 +89,12 @@ func TestUnsupportedRepliesCarryTheReasonOnlyWhenUnsupported(t *testing.T) {
 	if resp := r.do("/once", "action", "invented"); resp.Status != 400 || resp.UnsupportedReason != "unsupported-action" {
 		t.Fatalf("unknown action: %+v", resp)
 	}
-	if resp := r.do("/v2/measure", "action", "getlastupdate"); resp.Status != 400 || resp.UnsupportedReason != "unsupported-action" {
+	id := r.session("tok")
+	if resp := r.do("/v2/measure", "action", "getlastupdate", "sessionid", id); resp.Status != 400 || resp.UnsupportedReason != "unsupported-action" {
 		t.Fatalf("unsupported query action: %+v", resp)
+	}
+	if resp := r.do("/v2/measure", "action", "getlastupdate", "objects", "devices", "sessionid", id); resp.Status != 200 || resp.UnsupportedReason != "" {
+		t.Fatalf("supported query action: %+v", resp)
 	}
 	if resp := r.do("/once", "action", "probe"); resp.Status != 200 || resp.UnsupportedReason != "" {
 		t.Fatalf("supported: %+v", resp)

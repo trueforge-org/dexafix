@@ -3714,7 +3714,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Test support only.</strong> The packages are imported from <code>_test.go</code> files, from <code>tools/yowsim</code> and from other <code>yowtest</code> packages, and nowhere else. The mount test (section 16.4) fails if production code imports them.</li>
 <li><strong>Fully covered.</strong> They are packages like the others: 100 % statement coverage from their own unit tests (section 14).</li>
 <li><strong>Deterministic.</strong> A seeded random source, a fake clock and scripted scenarios, so a failure is repeatable. No sleeps: waits use the fake clock.</li>
-<li><strong>Scenarios are data.</strong> A scenario is a short list (<code>login</code>, <code>upload{user, weight, impedance}</code>, <code>drop</code>, <code>resend</code>, <code>bad-clock</code> …) in a table test, so adding a case is one line.</li>
+<li><strong>Scenarios are data.</strong> A scenario is a short list (<code>login</code>, <code>upload{user, weight, impedance}</code>, <code>drop</code>, <code>resend</code>, <code>bad-clock</code>, <code>unknown{path, action}</code> …) in a table test, so adding a case is one line.</li>
 </ol>
 <p><strong>Where they are used:</strong></p>
 <div class="scroll"><table>

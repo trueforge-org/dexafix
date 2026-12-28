@@ -2,7 +2,7 @@
 
 [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) is a third-party, MIT-licensed project that patches the firmware of some Withings scales, so that a scale syncs over Wi-Fi to a server you choose. DexaFix can be that server: the scale uploads its weigh-ins straight to you, with no Withings account and no cloud round trip.
 
-This page covers running the server side, [setting up a scale](#yow-setup), [households](#yow-households), and the **Scales**, **Households** and **Firmware** pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
+This page covers running the server side, [setting up a scale](#yow-setup), [households](#yow-households), and the **Scales**, **Households**, **Firmware**, **Scale observations** and **Scale unsupported calls** pages of the Admin section. Flashing a scale can make it unusable: read YOW's documentation first, and do it at your own risk. **Not tried against a real scale yet:** the scale protocol is tested with a simulator that follows YOW's code.
 
 ## What comes from YOW {#yow-from-yow}
 

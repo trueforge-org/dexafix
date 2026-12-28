@@ -46,7 +46,7 @@ func (h *Handlers) Options() gateway.Options {
 	o := gateway.Options{Match: Match, Handle: h.Handle, PlainFrame: scaleproto.PlainFrame}
 	if h.obs != nil {
 		o.UnmatchedWanted = h.obs.wanted
-		o.ObserveUnmatched = func(r *gateway.Request, status int) { h.obs.note(r, status) }
+		o.ObserveUnmatched = h.obs.enqueue
 	}
 	return o
 }

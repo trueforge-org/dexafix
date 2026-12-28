@@ -725,6 +725,8 @@ Stored in the database and applied without a restart.
 | `yow_tls_default` | unset | present the certificate `secrets init` issued; unset means only while no own one is stored |
 | `yow_tls_cert`, `yow_tls_key` | empty | your own certificate, ECDSA P‑256 PEM; the key is sealed. `--yow-tls-listen` needs this or the default one |
 | `unattributed_days` | 30 | how long unassigned weigh-ins are kept |
+| `yow_unsupported_calls` | off | observe unsupported scale calls asynchronously for the admin page |
+| `yow_unsupported_unverified` | off | also record scale-shaped calls without a valid session; effective only with `yow_unsupported_calls` |
 
 ## 11. GUI
 
@@ -1412,7 +1414,7 @@ YOW has a simulated bridge (`--simulate`, `YOW:bridge/src/yow_bridge/simulation.
 2. **Test support only.** The packages are imported from `_test.go` files, from `tools/yowsim` and from other `yowtest` packages, and nowhere else. The mount test (section 16.4) fails if production code imports them.
 3. **Fully covered.** They are packages like the others: 100 % statement coverage from their own unit tests (section 14).
 4. **Deterministic.** A seeded random source, a fake clock and scripted scenarios, so a failure is repeatable. No sleeps: waits use the fake clock.
-5. **Scenarios are data.** A scenario is a short list (`login`, `upload{user, weight, impedance}`, `drop`, `resend`, `bad-clock` …) in a table test, so adding a case is one line.
+5. **Scenarios are data.** A scenario is a short list (`login`, `upload{user, weight, impedance}`, `drop`, `resend`, `bad-clock`, `unknown{path, action}` …) in a table test, so adding a case is one line.
 
 **Where they are used:**
 

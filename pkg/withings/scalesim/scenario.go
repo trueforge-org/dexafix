@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // Step kinds.
@@ -13,6 +14,7 @@ const (
 	StepDrop     = "drop"      // the connection dies: no session delete, the session is abandoned
 	StepResend   = "resend"    // the last upload again, byte for byte
 	StepBadClock = "bad-clock" // an upload whose measurement time is before 2000-01-01
+	StepUnknown  = "unknown"   // a call to a path/action the server is not expected to serve
 )
 
 // Step is one line of a scenario.
@@ -32,6 +34,9 @@ type Step struct {
 	Expect int `json:"expect,omitempty"`
 	// WrongSecret makes a login hash with a different secret.
 	WrongSecret bool `json:"wrongSecret,omitempty"`
+	// Path and Action are the request of an unknown step (default /v2/unknown, action future).
+	Path   string `json:"path,omitempty"`
+	Action string `json:"action,omitempty"`
 }
 
 // Scenario is a scripted run, as data.
@@ -67,6 +72,10 @@ func (sc Scenario) Validate() error {
 	for i, st := range sc.Steps {
 		switch st.Kind {
 		case StepLogin, StepDrop, StepResend:
+		case StepUnknown:
+			if st.Path != "" && (!strings.HasPrefix(st.Path, "/") || strings.ContainsAny(st.Path, " \t\r\n")) {
+				return fmt.Errorf("scalesim: step %d: path %q must start with / and have no spaces or control characters", i+1, st.Path)
+			}
 		case StepUpload, StepBadClock:
 			if st.WeightKg < 0 || st.WeightKg > 500 {
 				return fmt.Errorf("scalesim: step %d: weight %v out of range", i+1, st.WeightKg)
@@ -82,8 +91,11 @@ func (sc Scenario) Validate() error {
 }
 
 func (st Step) want() int {
-	if st.Expect == 0 {
-		return 200
+	if st.Expect != 0 {
+		return st.Expect
 	}
-	return st.Expect
+	if st.Kind == StepUnknown {
+		return 404
+	}
+	return 200
 }

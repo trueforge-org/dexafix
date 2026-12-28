@@ -236,6 +236,8 @@ func (s *Scale) Run(ctx context.Context, c *Client, sc Scenario) (*Result, error
 			r.resend(st)
 		case StepDrop:
 			r.drop()
+		case StepUnknown:
+			r.unknown(st)
 		}
 		if r.err != nil {
 			return r.res, fmt.Errorf("scalesim: step %d (%s): %w", i+1, st.Kind, r.err)
@@ -578,6 +580,29 @@ func (r *run) checkAck(body json.RawMessage) {
 	if err := json.Unmarshal(body, &ack); err != nil || len(ack) != 1 || ack[0].Groups == nil || len(ack[0].Groups) != 0 ||
 		math.Abs(float64(ack[0].Updatetime-r.s.now().Unix())) > clockSlack {
 		r.problem("/measure batchstore: the acknowledgement of %s is not [{updatetime, measuregrps:[]}]", r.s.Model)
+	}
+}
+
+func (r *run) unknown(st Step) {
+	if !r.open {
+		r.err = errors.New("unknown path before a successful login")
+		return
+	}
+	path, action := st.Path, st.Action
+	if path == "" {
+		path = "/v2/unknown"
+	}
+	if action == "" {
+		action = "future"
+	}
+	rp, err := r.c.Do(r.ctx, path, r.s.query(), formEncode([]pair{{"action", action}, {"sessionid", r.sid}, {"appname", string(r.s.Model)}}))
+	if err != nil {
+		r.err = err
+		return
+	}
+	r.res.Calls = append(r.res.Calls, Call{Path: path, Action: action, HTTP: rp.Status})
+	if rp.Status != st.want() {
+		r.problem("%s %s: HTTP %d, wanted %d", path, action, rp.Status, st.want())
 	}
 }
 

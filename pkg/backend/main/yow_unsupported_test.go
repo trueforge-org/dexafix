@@ -14,6 +14,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
@@ -263,5 +264,111 @@ func TestUnsupportedIngestSkipsSessionLookupFailuresAndSettingsReportStoreFailur
 	e.f.failOn("GetSetting:yow_enabled")
 	if rec := save(); rec.Code != 500 {
 		t.Fatalf("reload failure: %d", rec.Code)
+	}
+}
+
+func TestUnsupportedCallsFlowThroughTheRealGatewayToTheStore(t *testing.T) {
+	oc := scalegateway.ConfigEvery
+	scalegateway.ConfigEvery = 10 * time.Millisecond
+	t.Cleanup(func() { scalegateway.ConfigEvery = oc })
+
+	r := newYowRig(t, scalesim.WBS13)
+	setUnsupportedSettings(t, r.b, true, false)
+	const sid = "1123456789abcdef01234567"
+	now := time.Now()
+	if err := r.reg.CreateSession(context.Background(), yowstore.Session{TokenHash: hashToken(sid), DeviceID: r.dev.ID, ExpiresAt: now.Add(time.Hour)}, now); err != nil {
+		t.Fatal(err)
+	}
+	send := func(path, body string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, "http://"+r.addr+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	waitRow := func(path string, verified bool) yowstore.UnsupportedCall {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			rows, err := r.reg.ListUnsupportedCalls(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range rows {
+				if row.Path == path && row.Verified == verified {
+					return row
+				}
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("no %s row for %s: %+v", map[bool]string{true: "verified", false: "unverified"}[verified], path, rows)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	// Until the next settings poll, calls are not recorded; repeating until one lands also proves
+	// the gateway picks up the toggle without a restart.
+	path := "/v2/ghost"
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if status := send(path, "action=teleport&sessionid="+sid+"&appname=WBS99&currentfw=999"); status != http.StatusNotFound {
+			t.Fatalf("status %d", status)
+		}
+		rows, err := r.reg.ListUnsupportedCalls(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the gateway never picked up the observation setting")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	row := waitRow(path, true)
+	if row.Model != "WBS13" || row.Firmware != 103 || row.Status != 404 {
+		t.Fatalf("verified row: %+v", row)
+	}
+	if row.ClaimedModel != "WBS99" || row.ClaimedFirmware != 999 || strings.Contains(row.Detail, sid) {
+		t.Fatalf("verified claims/detail: %+v", row)
+	}
+	detail, err := scaleproto.DecodeUnsupportedRequest([]byte(row.Detail))
+	if err != nil || detail.Reason != "unknown-path" {
+		t.Fatalf("detail: %+v err %v", detail, err)
+	}
+
+	// Turning on the second switch (again without a restart) lets a call with no valid session in.
+	setUnsupportedSettings(t, r.b, true, true)
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		if status := send("/v2/ghost2", "action=teleport&sessionid=not-a-session&appname=WBS06&currentfw=42"); status != http.StatusNotFound {
+			t.Fatalf("unverified status %d", status)
+		}
+		rows, _ := r.reg.ListUnsupportedCalls(context.Background())
+		found := false
+		for _, x := range rows {
+			if x.Path == "/v2/ghost2" && !x.Verified {
+				found = true
+			}
+		}
+		if found {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the unverified call was not stored after the second switch was turned on")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	unverified := waitRow("/v2/ghost2", false)
+	if unverified.Model != "" || unverified.Firmware != 0 || unverified.ClaimedModel != "WBS06" || unverified.ClaimedFirmware != 42 {
+		t.Fatalf("unverified row: %+v", unverified)
 	}
 }

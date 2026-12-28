@@ -18,7 +18,7 @@
   </form>
   <div class="section">
     <h3>Recorded patterns</h3>
-    <p class="help">Aggregated by request pattern, newest first. Times are in {{$.Timezone}}. A verified row comes from an active scale session and its model and firmware come from the server; an unverified row is labelled as the scale claims.</p>
+    <p class="help">Aggregated by request pattern, newest first. Times are in {{$.Timezone}}. A verified row comes from an active scale session and its model and firmware come from the server; an unverified row is labelled as the scale claims. At most 400 verified and 100 unverified patterns are kept, patterns beyond a full class are dropped, and patterns last seen more than 90 days ago are removed.</p>
     {{if .Rows}}
     <div class="scroll" tabindex="0" role="region" aria-label="Unsupported scale calls"><table>
       <thead><tr><th scope="col">Last seen</th><th scope="col">First seen</th><th scope="col">Count</th><th scope="col">Trust</th><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Action</th><th scope="col">Reply</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Transport</th><th scope="col">Request detail</th></tr></thead>

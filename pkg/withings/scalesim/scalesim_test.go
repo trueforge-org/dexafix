@@ -356,6 +356,7 @@ func TestBadScenariosAreErrors(t *testing.T) {
 		{"resend first", WBS13, []Step{{Kind: StepResend}}, "nothing to resend"},
 		{"impedance", WBS05, []Step{{Kind: StepLogin}, {Kind: StepUpload, Impedance: true}}, "sends no impedance"},
 		{"no roster user", WS30, []Step{{Kind: StepLogin}, {Kind: StepUpload, RosterUser: true}}, "sent no roster user"},
+		{"unknown first", WBS13, []Step{{Kind: StepUnknown}}, "unknown path before a successful login"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -443,16 +444,58 @@ func TestParseModelAndTheFakeClock(t *testing.T) {
 	}
 }
 
+func TestUnknownPathScenarioSendsItAndRecordsThe404(t *testing.T) {
+	rg := newRig(t, WBS13, ClientOptions{})
+	sc := Scenario{Steps: []Step{{Kind: StepLogin}, {Kind: StepUnknown}, {Kind: StepUnknown, Path: "/v2/future", Action: "new", Expect: 404}}}
+	res, err := rg.scale.Run(context.Background(), rg.client, sc)
+	if err != nil || res.Err() != nil {
+		t.Fatalf("%v / %v", err, res.Err())
+	}
+	if countHits(rg.fake.hits, "/v2/unknown future") != 1 || countHits(rg.fake.hits, "/v2/future new") != 1 {
+		t.Fatalf("hits %v", rg.fake.hits)
+	}
+	found := false
+	for _, c := range res.Calls {
+		if c.Path == "/v2/future" && c.Action == "new" && c.HTTP == 404 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("calls %+v", res.Calls)
+	}
+	// An unexpected status is a problem, as for every other step.
+	rg = newRig(t, WBS13, ClientOptions{})
+	res, err = rg.scale.Run(context.Background(), rg.client, Scenario{Steps: []Step{{Kind: StepLogin}, {Kind: StepUnknown, Expect: 200}}})
+	if err != nil || res.Err() == nil || !strings.Contains(res.Err().Error(), "HTTP 404, wanted 200") {
+		t.Fatalf("%v / %v", err, res.Err())
+	}
+	// A transport failure ends the run with the error.
+	rg = newRig(t, WBS13, ClientOptions{})
+	rg.fake.override["/v2/unknown future"] = func(w http.ResponseWriter, _ url.Values) bool {
+		c, _, _ := w.(http.Hijacker).Hijack()
+		_ = c.Close()
+		return true
+	}
+	if _, err := rg.scale.Run(context.Background(), rg.client, Scenario{Steps: []Step{{Kind: StepLogin}, {Kind: StepUnknown}}}); err == nil {
+		t.Fatal("a dropped connection was not an error")
+	}
+}
+
 func TestScenarioParsing(t *testing.T) {
 	good := `{"steps":[{"kind":"login"},{"kind":"upload","weightKg":70,"expect":403},{"kind":"drop"}]}`
 	sc, err := ParseScenario([]byte(good))
 	if err != nil || len(sc.Steps) != 3 || sc.Steps[1].want() != 403 || sc.Steps[0].want() != 200 {
 		t.Fatalf("%+v %v", sc, err)
 	}
+	unknown, err := ParseScenario([]byte(`{"steps":[{"kind":"login"},{"kind":"unknown","path":"/v2/future","action":"new"}]}`))
+	if err != nil || len(unknown.Steps) != 2 || unknown.Steps[1].Path != "/v2/future" || unknown.Steps[1].Action != "new" || unknown.Steps[1].want() != 404 {
+		t.Fatalf("unknown step: %+v %v", unknown, err)
+	}
 	for _, bad := range []string{
 		`not json`, `{"steps":[]}`, `{"steps":[{"kind":"jump"}]}`, `{"steps":[{"kind":"upload","weightKg":-1}]}`,
 		`{"steps":[{"kind":"upload","weightKg":501}]}`, `{"steps":[{"kind":"login","expect":99}]}`,
 		`{"steps":[{"kind":"login","expect":600}]}`, `{"steps":[{"kind":"login","color":1}]}`,
+		`{"steps":[{"kind":"unknown","path":"no-slash"}]}`, `{"steps":[{"kind":"unknown","path":"/v2/a b"}]}`,
 	} {
 		if _, err := ParseScenario([]byte(bad)); err == nil {
 			t.Errorf("%s was accepted", bad)

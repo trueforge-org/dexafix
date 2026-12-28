@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/gateway"
+	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 )
@@ -236,6 +237,46 @@ func TestObserverRunStopsWithContextAndBatches(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("observer did not stop")
+	}
+}
+
+func TestObservationAdmissionAndReportAreBounded(t *testing.T) {
+	// A tiny admission budget drops excess requests before body parsing; the 404 is unaffected.
+	o := newObserver(nil)
+	o.enabled.Store(true)
+	o.admit = &edge.Limiter{Rate: 0.001, Burst: 1}
+	r, _ := http.NewRequest(http.MethodPost, "http://x/v2/ghost", nil)
+	if !o.wanted(r) {
+		t.Fatal("the first request was not admitted")
+	}
+	if o.wanted(r) || o.dropped.Load() != 1 {
+		t.Fatalf("admission not bounded: dropped %d", o.dropped.Load())
+	}
+	disabled := newObserver(nil)
+	disabled.enqueue(gatewayRequestForTest(), 404)
+	if len(disabled.queue) != 0 {
+		t.Fatal("a disabled observer enqueued a request")
+	}
+	// Matched unsupported actions go through note and use the same budget.
+	o2 := newObserver(nil)
+	o2.enabled.Store(true)
+	o2.admit = &edge.Limiter{Rate: 0.001, Burst: 1}
+	o2.note(gatewayRequestForTest(), 400)
+	o2.note(gatewayRequestForTest(), 400)
+	if len(o2.queue) != 1 || o2.dropped.Load() != 1 {
+		t.Fatalf("note budget: queue %d dropped %d", len(o2.queue), o2.dropped.Load())
+	}
+	// The reporting budget drops whole batches rather than spending the YOW API budget.
+	f := newFakeAPI(t)
+	o3 := newObserver(mustClient(t, f))
+	o3.enabled.Store(true)
+	o3.unverified.Store(true)
+	o3.report = &edge.Limiter{Rate: 0.001, Burst: 1}
+	o3.flush(context.Background(), []rawObservation{{method: "POST", path: "/v2/x", body: []byte("action=x"), status: 404}})
+	waitReports(t, f, 1)
+	o3.flush(context.Background(), []rawObservation{{method: "POST", path: "/v2/x", body: []byte("action=x"), status: 404}})
+	if o3.dropped.Load() != 1 {
+		t.Fatalf("report budget dropped %d", o3.dropped.Load())
 	}
 }
 

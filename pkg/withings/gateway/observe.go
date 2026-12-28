@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/gateway"
+	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
@@ -19,6 +20,12 @@ const (
 	observeQueue   = 32
 	observeBatch   = 16
 	observeTimeout = 5 * time.Second
+	// Admission and reporting are deliberately tiny: observation must not take the YOW API budget or
+	// the database away from real scale requests.
+	observeAdmissionRate  = 10
+	observeAdmissionBurst = 60
+	observeReportRate     = 2
+	observeReportBurst    = 4
 )
 
 // rawObservation is the minimum needed to classify and sanitize a request in the background. The
@@ -39,10 +46,16 @@ type observer struct {
 	unverified atomic.Bool
 	queue      chan rawObservation
 	dropped    atomic.Int64
+	admit      *edge.Limiter
+	report     *edge.Limiter
 }
 
 func newObserver(c *scaleapi.Client) *observer {
-	return &observer{client: c, queue: make(chan rawObservation, observeQueue)}
+	return &observer{
+		client: c, queue: make(chan rawObservation, observeQueue),
+		admit:  &edge.Limiter{Rate: observeAdmissionRate, Burst: observeAdmissionBurst},
+		report: &edge.Limiter{Rate: observeReportRate, Burst: observeReportBurst},
+	}
 }
 
 func (o *observer) configure(cfg scaleapi.GatewayConfig) {
@@ -55,24 +68,41 @@ func (o *observer) wanted(r *http.Request) bool {
 	if !o.enabled.Load() {
 		return false
 	}
+	scaleShape := false
 	if _, known := scaleproto.Route("POST", r.URL.Path); known {
-		return true
+		scaleShape = true
+	} else if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/v2/") ||
+		strings.HasPrefix(r.URL.Path, "/cgi-bin/") ||
+		strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/x-www-form-urlencoded") ||
+		strings.Contains(r.URL.RawQuery, "action=") || strings.Contains(r.URL.RawQuery, "sessionid=") ||
+		strings.Contains(r.URL.RawQuery, "macaddress=")) {
+		scaleShape = true
 	}
-	if r.Method != http.MethodPost {
+	if !scaleShape {
 		return false
 	}
-	if strings.HasPrefix(r.URL.Path, "/v2/") || strings.HasPrefix(r.URL.Path, "/cgi-bin/") {
-		return true
+	if !o.admit.Allow("observe") {
+		o.dropped.Add(1)
+		return false
 	}
-	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/x-www-form-urlencoded") {
-		return true
-	}
-	q := r.URL.RawQuery
-	return strings.Contains(q, "action=") || strings.Contains(q, "sessionid=") || strings.Contains(q, "macaddress=")
+	return true
 }
 
+// note records a matched unsupported request. It applies the admission budget itself; requests that
+// matched no route were already admitted by wanted.
 func (o *observer) note(r *gateway.Request, status int) {
 	if o == nil || !o.enabled.Load() {
+		return
+	}
+	if !o.admit.Allow("observe") {
+		o.dropped.Add(1)
+		return
+	}
+	o.enqueue(r, status)
+}
+
+func (o *observer) enqueue(r *gateway.Request, status int) {
+	if !o.enabled.Load() {
 		return
 	}
 	raw := rawObservation{
@@ -124,6 +154,10 @@ func (o *observer) flush(ctx context.Context, batch []rawObservation) {
 		})
 	}
 	if len(report.Calls) == 0 {
+		return
+	}
+	if !o.report.Allow("report") {
+		o.dropped.Add(int64(len(report.Calls)))
 		return
 	}
 	cctx, cancel := context.WithTimeout(ctx, observeTimeout)

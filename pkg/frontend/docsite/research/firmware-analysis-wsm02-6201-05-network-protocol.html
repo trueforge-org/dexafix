@@ -75,11 +75,27 @@ type 1 adds <code>ws</code>, type 2 adds <code>wpp</code>, and other types add n
 gives <code>wsm02-bsws.withings.net</code> and <code>wsm02-bswpp.withings.net</code>. If the
 setting is present, it formats <code>%s.%s</code> from the <code>ws</code> or <code>wpp</code> field and
 the <code>domain</code> field.</p>
-<p>The session JSON parser accepts these redirect fields:</p>
+<p>The session response JSON is a root object with <code>status</code> and <code>body</code>.
+The parser tables show this structure:</p>
+<pre><code class="language-text">root
+├── status
+└── body
+    ├── domain, ws, wpp, ca, sessionid
+    ├── syp: { blc, sha1, utc }
+    ├── ctp: { goff, dst, ngoff }
+    ├── sp: { accountids, users[]: { id, fn, ht, sx, wt } }
+    ├── ind: { lg, stp, tmp, mm, ps, apnea, highfreqsync, livezcr }
+    └── clu, wclu
+</code></pre>
+<p>The nested tables were recovered from the JSON parser dispatch
+descriptors (<code>0x5e280</code> for the root, <code>0x5e220</code> for the <code>sp</code> user
+fields, <code>0x5e268</code> for <code>syp</code>, and the <code>0x5e2xx</code> table pointers). The
+top-level <code>status</code> handler stores the integer status at response <code>+4</code>.
+<code>body</code> carries these redirect fields:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Field in <code>body</code></th>
 <th style="text-align:right">Handler</th>
 <th>Stored as</th>
 <th>Limit before the handler skips it</th>
@@ -118,11 +134,15 @@ the <code>domain</code> field.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The CA handler uses the error string <code>&quot;Redirect: invalid/too big rootca&quot;</code> when decoding fails. The same response parser accepts <code>syp.blc</code>,
-<code>syp.sha1</code>, <code>syp.utc</code>, <code>ctp</code>, <code>sp</code>, <code>ind</code>, <code>clu</code>, <code>wclu</code>, <code>status</code> and
-<code>body</code>. <code>FUN_0003223c</code> calls <code>0x23328</code> with a target/platform state
-byte, the response status value stored at <code>+4</code>, the <code>domain/ws/wpp</code>
-block and the CA pointer, then clears the redirect fields.</p>
+<p>The CA handler uses the error string <code>&quot;Redirect: invalid/too big rootca&quot;</code> when decoding fails. <code>syp.blc</code>, <code>syp.sha1</code> and <code>syp.utc</code> have
+their own handlers (<code>0x31ddd</code>, <code>0x31db5</code>, <code>0x31d99</code>), as do the <code>ctp</code>,
+<code>sp</code> and <code>ind</code> subtables. The exact value types accepted for every field
+must still be confirmed from captures; the public 6251 setup JSON
+confirms the Sleep <code>ind</code> keys <code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code> and
+<code>livezcr</code>.</p>
+<p><code>FUN_0003223c</code> calls <code>0x23328</code> with a target/platform state byte, the
+response status value stored at <code>+4</code>, the <code>domain/ws/wpp</code> block and the
+CA pointer, then clears the redirect fields.</p>
 <p><code>0x23328</code> contains the MPFM redirect logic. Its diagnostic strings
 include <code>&quot;Session redirect&quot;</code>, <code>&quot;Clear redirect&quot;</code>, <code>&quot;Env-only redirect: domain/CA are set !&quot;</code>, <code>&quot;Redirect: no CA !&quot;</code> and <code>&quot;Redirect to ...&quot;</code>.
 It recognizes mode values <code>0x125</code>, <code>0xdf</code> and <code>0xcf</code> passed by the

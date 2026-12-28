@@ -15,7 +15,7 @@ A list beside every Admin page leads to the others. On a phone the list is above
 | Integrations | `/admin/integrations` | [Withings application](#withings-app) and [YOW settings](#admin-yow) |
 | Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
 | Workers | `/admin/workers` | [Workers](#admin-workers) |
-| Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware** and **Setup wizard** below it |
+| Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
 | Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
 | Audit log | `/admin/audit` | [Audit log](#audit-log) |
 | Status | `/admin/status` | The state of every part, with the workers |
