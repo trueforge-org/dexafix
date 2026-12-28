@@ -25,6 +25,10 @@ Checked against `main` at `be034f6` and, as text only, against
 | 10a to 10e | live stream | decoder being built, the rest open |
 | 11 | firmware updates over HTTP | open |
 
+**Owed before the pull request leaves draft.** Docker-based tests and builds are paused (2026-12-28). Not
+run until that ends: the store and body tests on PostgreSQL, the real Valkey tests, `docker compose
+config` and a Compose start, the proxy recipe, and `tools/yowcheck`.
+
 ## Context
 
 DexaFix should take the nights of a Withings Sleep mat straight from the mat, as it does the weigh-ins of a scale. Before this work it only had BLE discovery and a read-only identity probe in the diagnostic CLI.
