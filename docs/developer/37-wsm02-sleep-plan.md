@@ -15,7 +15,8 @@ Checked against `main` at `be034f6` and, as text only, against
 | 1 | protocol package and simulated mat | being built |
 | 2 | body storage | being built |
 | 3 | main backend and store | being built |
-| 4, 4b | gateway; certificate, Compose and proxy recipe | being built |
+| 4 | gateway | being built |
+| 4b | certificate, Compose | done; Docker check owed |
 | 5 | firmware recipe | being built |
 | 6 | bridge sleep adapter | being built |
 | 7 | pages and wizard | open |
