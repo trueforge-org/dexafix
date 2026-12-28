@@ -1,16 +1,11 @@
-<h1 id="dexafix-support-for-wsm02-6201-requirements-and-gaps">DexaFix support for WSM02 6201: requirements and gaps</h1>
-<p>This page records what DexaFix needs to support the <strong>WSM02 Sleep /
-Sleep Analyzer on stock firmware 6201</strong>. It separates what the firmware
-supports, what the public hardware evidence says, what DexaFix has
-today, and which facts still need a capture or a test on hardware.</p>
-<p>The image analysed is <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wsm02/6201/wsm02_6201_stock.bin"><code>wsm02_6201_stock.bin</code></a>:</p>
-<ul>
-<li>914,360 bytes</li>
-<li>SHA-256 <code>d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3</code></li>
-<li>legacy four-section container; application version 6201, bootloader 6</li>
-<li>all seven CRC-32 checks in the container structure match</li>
-</ul>
-<p>Evidence labels used below:</p>
+<h1 id="dexafix-support-for-wsm02-6201-requirements-and-implementation-specification">DexaFix support for WSM02 6201: requirements and implementation specification</h1>
+<p>This page is the working specification for adding support for the
+<strong>WSM02 Sleep / Sleep Analyzer on stock firmware 6201</strong> to DexaFix. It
+contains the requirements, the observed firmware contract, the proposed
+DexaFix architecture, concrete schema and API drafts, the code layout,
+work packages and acceptance tests.</p>
+<p>It is not an implementation or a hardware test. Every statement carries
+one of these evidence levels:</p>
 <ul>
 <li><strong>6201 image</strong>: observed in the local reverse-engineering material in
 this folder (<code>01</code>–<code>09</code>, <code>functions.md</code>, <code>strings.md</code> and
@@ -18,43 +13,178 @@ this folder (<code>01</code>–<code>09</code>, <code>functions.md</code>, <code
 <li><strong>Public SLEEP.md</strong>: the vendored
 <a href="/docs/research/withings-ble-protocol-study-docs-sleep">Withings BLE protocol study's SLEEP.md</a>
 at pinned commit <code>4cdb5099fcb6badb68ccd69a292af85ed61a634f</code>. It
-analyses the same 6201 package and documents a live setup capture on
-firmware 6251. The latest upstream file observed during this
-investigation had the same SHA-256 as the vendored copy.</li>
+analyses 6201 and records a live setup capture on firmware 6251.</li>
 <li><strong>Secondary public report</strong>: the public
-<a href="https://github.com/nphil/openthings">nphil/openthings</a> documents local
-hub ports and TLS details. It is not vendored here and is not treated
-as proof of 6201 behaviour.</li>
-<li><strong>Current DexaFix code</strong>: the Go packages named in the tables below.</li>
+<a href="https://github.com/nphil/openthings">nphil/openthings</a> project. It is
+not vendored here and is not proof of 6201 behavior.</li>
+<li><strong>Current DexaFix code</strong>: the Go packages named in this page.</li>
+<li><strong>Proposed</strong>: a DexaFix implementation choice, not a fact established
+from the mat. Proposed values remain decisions until the named test or
+capture confirms them.</li>
 </ul>
-<h2 id="bottom-line">Bottom line</h2>
+<p>The image analysed is <code>wsm02_6201_stock.bin</code>:</p>
+<ul>
+<li>914,360 bytes</li>
+<li>SHA-256 <code>d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3</code></li>
+<li>legacy four-section container; application version 6201, bootloader 6</li>
+<li>all seven CRC-32 checks in the container structure match</li>
+</ul>
+<p>No device was contacted and no firmware was executed for this analysis.</p>
+<h2 id="how-to-use-this-specification">How to use this specification</h2>
+<ol>
+<li>Read <a href="#recommendation-and-decision-gates">Recommendation and decision gates</a>
+and <a href="#scope-and-non-goals">Scope</a>.</li>
+<li>Run the hardware capture in <a href="#w0-captures-and-route-decision">Work package W0</a>
+before committing to Route A (stock redirect) or Route B (firmware
+patch). Everything else is required on both routes.</li>
+<li>Use <a href="#observed-wire-contract">Observed wire contract</a> and the linked
+<a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol">network</a> and <a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE</a> pages as
+the reference while writing the pure parser and simulator.</li>
+<li>Use the <a href="#work-packages">work package dependencies</a> to separate
+offline development from work that needs a mat.</li>
+<li>A field marked <strong>capture</strong> in the tables must be recorded in a
+sanitized fixture before production code relies on it. Do not replace
+a capture with a guessed value.</li>
+</ol>
+<h2 id="recommendation-and-decision-gates">Recommendation and decision gates</h2>
 <p>The WSM02 is <strong>not another scale profile</strong>. It has a pressure sensor and
 a sleep record pipeline, a different BLE setup flow, a different
 Wi-Fi upload contract, and sleep-specific data. Adding a model row to
 the scale registry would leave the protocol, storage and UI missing.</p>
-<p>A deeper reading of 6201 found a <strong>built-in service-redirect
-mechanism</strong>. This means a firmware patch may not be unavoidable. It does
-not yet prove that a retail 6201 can be moved to a local server without a
-patch, because the stock device must first reach and trust a server
-before the redirect can take effect. There are therefore two routes:</p>
+<p>A deeper reading of 6201 found a <strong>built-in service-redirect mechanism</strong>.
+A firmware patch may be unnecessary. A stock mat must
+first reach and trust a server before a session response can redirect
+it. There are two routes:</p>
 <ol>
-<li><strong>Route A, no-patch redirect candidate.</strong> Start the mat on its stock
-firmware, use the stock redirect setting (<code>0x141</code>) through either the
-session response or <code>WPP_CMD_BOOTSTRAP_REDIRECT</code>, and supply the host
-fields and CA. This needs a working initial-contact path. The
-<code>WPP_CMD_BOOTSTRAP_REDIRECT</code> handler is gated on an established
-WPPS/TLS session, which the public 6251 capture did not use.</li>
+<li><strong>Route A, stock redirect candidate.</strong> Keep the stock firmware, use
+setting <code>0x141</code> through the session response or
+<code>WPP_CMD_BOOTSTRAP_REDIRECT</code>, and provide <code>domain</code>, <code>ws</code>, <code>wpp</code> and a
+redirect CA. This requires a working initial-contact path:
+<ul>
+<li>local DNS for <code>wsm02-bsws.withings.net</code> and/or
+<code>wsm02-bswpp.withings.net</code> plus a certificate the stock mat accepts;</li>
+<li>a WPPS/TLS bootstrap connection using <code>0x098b</code> during setup; or</li>
+<li>another way to preload setting <code>0x141</code>.</li>
+</ul>
+</li>
 <li><strong>Route B, patched firmware fallback.</strong> Add a recipe and small patch
 that points the mat at DexaFix, chooses the URL/port/TLS policy and
-controls update offers. The legacy container is understood and has
+controls firmware offers. The legacy container is understood and has
 about 9.6 KiB of application growth headroom.</li>
 </ol>
-<p><strong>Either route needs the rest of the work:</strong> a sleep-device profile,
-BLE onboarding and enrolment, a separate WSM02 HTTP sync protocol,
-sleep data storage in the body service, and sleep-night UI. Firmware
-patching is now a conditional workstream, not an assumed prerequisite.</p>
-<p>No device was contacted and no firmware was executed for this analysis.</p>
-<h2 id="what-the-6201-image-establishes">What the 6201 image establishes</h2>
+<p><strong>Both routes need the rest of the work:</strong> a sleep-device profile, BLE
+onboarding and enrolment, a separate WSM02 HTTP sync protocol, sleep
+data storage in the body service, and sleep-night UI. Firmware patching
+is conditional, not an assumed prerequisite.</p>
+<h3 id="proposed-decisions-and-defaults">Proposed decisions and defaults</h3>
+<p>These are the defaults to implement unless a hardware result or the
+owner changes them. They are proposals, not observed firmware behavior.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Proposed default</th>
+<th>Reason</th>
+<th>Change when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Integration route</td>
+<td>Decide in W0; keep the profile able to select redirect or direct host</td>
+<td>Avoids building an unnecessary patcher while preserving the fallback</td>
+<td>W0 proves one route unsuitable</td>
+</tr>
+<tr>
+<td>Gateway process</td>
+<td>New <code>dexafix serve wsm02</code> using <code>pkg/gateway</code>, with a fifth <code>wsm02_secret</code> and exact mTLS role</td>
+<td>Avoids path/body/TLS changes to the scale gateway and gives sleep traffic its own budget and door</td>
+<td>Review prefers the lower-deployment alternative of adding routes to <code>serve yow</code> behind <code>yow_secret</code>; record that deviation</td>
+</tr>
+<tr>
+<td>Data source</td>
+<td><code>wsm02</code></td>
+<td>Keeps local mat data distinct from Withings cloud imports and YOW scales</td>
+<td>A shared source is explicitly decided</td>
+</tr>
+<tr>
+<td>Firmware updates served by DexaFix</td>
+<td>Off initially; omit <code>syp.blc</code> and <code>syp.sha1</code></td>
+<td>Acceptance is unproven; <code>CHKD</code> framing is unresolved</td>
+<td>W0 captures a real update and W7 passes hardware tests</td>
+</tr>
+<tr>
+<td>BLE setup path</td>
+<td>DexaFix bridge only in the first release</td>
+<td>Same setup-helper pattern as YOW, no browser Bluetooth</td>
+<td>A simpler provisioning tool is sufficient for phase 1</td>
+</tr>
+<tr>
+<td>Supported first target</td>
+<td>WSM02 6201 with bootloader 6</td>
+<td>Only image analysed and pinned</td>
+<td>6251 hardware is tested separately</td>
+</tr>
+<tr>
+<td>Sleep UI</td>
+<td>Extend the existing Sleep page with a night list and add a night-detail page</td>
+<td>Reuses existing navigation and measurement styling</td>
+<td>Design review chooses a separate page</td>
+</tr>
+<tr>
+<td>6201 delivery</td>
+<td>Nightly Wi-Fi sync and stored nights; no live streaming in phase 1</td>
+<td>Live <code>0x0808</code>/UDP channel is not required for nightly sleep records</td>
+<td>Live mode is explicitly scoped</td>
+</tr>
+<tr>
+<td>Device ownership</td>
+<td>Sleep mat is a household shared device of kind <code>wsm02-sleep</code>; sleepers map to active household members</td>
+<td>Reuses household, consent and assignment model</td>
+<td>Product chooses a single-user mat only</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="scope-and-non-goals">Scope and non-goals</h2>
+<h3 id="in-scope-for-the-first-implementation">In scope for the first implementation</h3>
+<ul>
+<li>One locally networked WSM02 6201/BL6 mat that syncs to DexaFix over
+HTTPS (or HTTP only if a hardware capture proves the mat accepts it).</li>
+<li>BLE provisioning of Wi-Fi, time, owner/account credentials, server
+redirect or patched host, Sleep settings and sleepers.</li>
+<li>Local <code>/once</code>, <code>/session</code>, <code>maint</code>, <code>v2/measure</code>, <code>v2/activity</code>,
+<code>v2/event</code>, <code>v2/association</code> and <code>v2/device</code> handling as required by
+the captured call flow.</li>
+<li>Storage of sleep summaries, detailed intervals, typed series, activity
+summaries and raw uploaded payloads in the body service, encrypted
+with the body key.</li>
+<li>Sleep-night display, source labels, unassigned-night claim/assignment
+and admin device management.</li>
+<li>Stock firmware 6201 pin and compatibility checks. A patch recipe and
+HTTP update delivery are conditional work packages.</li>
+<li>Tests at unit, store, body, gateway, backend-flow, split and hardware
+levels, with 100% merged statement coverage as required by the
+repository.</li>
+</ul>
+<h3 id="out-of-scope-unless-separately-decided">Out of scope unless separately decided</h3>
+<ul>
+<li>WSM02 1531, 6251, other hardware revisions or bootloaders other than
+6. They are tested as compatibility cases but not promised initially.</li>
+<li>Live interval pull (<code>WPP 0x0808</code>) and the public OpenThings UDP 8446
+live channel.</li>
+<li>Medical interpretation of apnea, AFib, HRV or sleep stages. Store and
+show raw values with clear missing/sentinel handling; do not display
+a clinical diagnosis.</li>
+<li>Feeding sleep data into DEXA calibration, the Withings body model or
+scale estimates. Those topics remain separate under <code>AGENTS.md</code>.</li>
+<li>BLE firmware OTA. No WSM02 BLE update command is established.</li>
+<li>Reusing the scale slot, roster, body-composition or firmware-copy
+semantics. Create Sleep-specific data types and records.</li>
+</ul>
+<h2 id="observed-wire-contract">Observed wire contract</h2>
+<p>The detailed reverse-engineering tables remain in the linked pages. The
+following is the contract a developer needs to implement against.</p>
+<h3 id="summary-of-6201-findings">Summary of 6201 findings</h3>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -66,93 +196,117 @@ patching is now a conditional workstream, not an assumed prerequisite.</p>
 <tbody>
 <tr>
 <td>Product</td>
-<td>Under-mattress pressure sensor, converting pressure to mmHg; no load-cell, weight or body-composition pipeline</td>
+<td>Under-mattress pressure sensor converting pressure to mmHg; no load-cell, weight or body-composition pipeline</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-08-measurement-display-power">Measurement and power</a></td>
 </tr>
 <tr>
 <td>Firmware</td>
-<td>FreeRTOS, lwIP, WICED/WWD Wi-Fi, picotls TLS, and Withings WsLib cloud-sync code</td>
+<td>FreeRTOS, lwIP, WICED/WWD Wi-Fi, picotls TLS, Withings WsLib cloud-sync code</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-03-architecture">Architecture</a></td>
 </tr>
 <tr>
 <td>Service host</td>
-<td>No setting: <code>wsm02-bsws.withings.net</code> for type 1 and <code>wsm02-bswpp.withings.net</code> for type 2 (<code>wsm02-bs%s.withings.net</code>). With setting <code>0x141</code>: <code>&lt;ws&gt;.&lt;domain&gt;</code> or <code>&lt;wpp&gt;.&lt;domain&gt;</code></td>
+<td>Without setting <code>0x141</code>: <code>wsm02-bsws.withings.net</code> for type 1 (<code>ws</code>), <code>wsm02-bswpp.withings.net</code> for type 2 (<code>wpp</code>), <code>wsm02-bs.withings.net</code> otherwise. With setting <code>0x141</code>: <code>&lt;ws&gt;.&lt;domain&gt;</code> or <code>&lt;wpp&gt;.&lt;domain&gt;</code></td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#service-host-and-redirect-setting">Network protocol</a></td>
 </tr>
 <tr>
 <td>Redirect (session)</td>
-<td>The session JSON accepts <code>domain</code> (31 chars), <code>ws</code> and <code>wpp</code> (23 chars each) and a CA (280 decoded bytes); <code>0x3223c</code> passes them to the MPFM redirect routine <code>0x23328</code></td>
+<td>Session JSON root is <code>{&quot;status&quot;:N,&quot;body&quot;:{...}}</code>; <code>body.domain</code>, <code>body.ws</code>, <code>body.wpp</code>, <code>body.ca</code> feed the MPFM redirect routine <code>0x23328</code>. Limits: domain 31 chars, ws/wpp 23 chars, CA 280 decoded bytes</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#service-host-and-redirect-setting">Network protocol</a></td>
 </tr>
 <tr>
 <td>Redirect (BLE)</td>
-<td><code>WPP_CMD_BOOTSTRAP_REDIRECT</code> (<code>0x098b</code>) parses TLVs <code>0x09a3</code>, <code>0x09a4</code> and <code>0x0100</code>; requires WPPS/TLS state 2 and returns <code>-5</code> otherwise</td>
+<td><code>WPP_CMD_BOOTSTRAP_REDIRECT</code> (<code>0x098b</code>) parses TLVs <code>0x09a3</code> (4-byte mode plus <code>ws</code>/<code>wpp</code>/<code>domain</code> strings), <code>0x09a4</code> (CA fragments) and <code>0x0100</code>. It requires WPPS/TLS state 2 and otherwise answers <code>-5</code></td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup#bootstrap-redirect-over-wpp">BLE setup</a></td>
 </tr>
 <tr>
 <td>HTTP client</td>
-<td>HTTP/HTTPS host URLs, appended <code>appliver</code>, <code>appname=WSM02</code>, <code>apppfm=device</code>; chunked form/JSON requests, Keep-Alive, <code>HEAD</code>/<code>GET</code> Range for updates</td>
+<td>HTTP/HTTPS host URLs with <code>?</code>/<code>&amp;appliver=...&amp;appname=WSM02&amp;apppfm=device</code>; chunked POST bodies, Keep-Alive, form/JSON content types; <code>HEAD</code> and <code>GET</code> with <code>Range</code> for firmware</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#http-request-format">Network protocol</a></td>
 </tr>
 <tr>
-<td>Session and ACK</td>
-<td>Session create/delete forms, hash material <code>%s:%s:%s</code>, extended <code>hashmethod=sha256</code> form; callers require a numeric JSON <code>status:0</code>, not merely HTTP 200</td>
+<td>Session forms</td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=%d</code>; extended form adds <code>&amp;httpslink=2&amp;hashmethod=sha256&amp;withaccids=1&amp;redir=1</code>; optional <code>&amp;final=true</code> and <code>&amp;gw_mac=...</code>; delete uses <code>action=delete&amp;sessionid=%s</code></td>
+<td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#http-request-format">Network protocol</a></td>
+</tr>
+<tr>
+<td>Session response</td>
+<td>Root parser has <code>status</code> and <code>body</code>. <code>body</code> has <code>domain</code>, <code>ws</code>, <code>wpp</code>, <code>ca</code>, <code>sessionid</code>, <code>syp{blc,sha1,utc}</code>, <code>ctp{goff,dst,ngoff}</code>, <code>sp{accountids,users}</code>, <code>ind{lg,stp,tmp,mm,ps,apnea,highfreqsync,livezcr}</code>, <code>clu</code>, <code>wclu</code></td>
+<td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#service-host-and-redirect-setting">Network protocol</a></td>
+</tr>
+<tr>
+<td>ACK rule</td>
+<td>Callers parse JSON and treat <code>status:0</code> as success. A nonzero status affects retry, cursor advance or activity deletion</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#response-status-and-acknowledgements">Network protocol</a></td>
 </tr>
 <tr>
-<td>Sleep uploads</td>
-<td>Summary <code>maint</code> type 1; detailed CSV <code>maint</code> type 4; typed <code>v2/measure</code> <code>storewamhf</code> with model 63 and 11 type IDs; <code>v2/activity</code> activity JSON</td>
-<td><a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#summary-detail-and-activity-payloads">Network protocol</a></td>
+<td>Sleep summary</td>
+<td><code>maint?action=store&amp;source=1&amp;type=1&amp;sessionid=%s&amp;mac=%s&amp;data=</code> with JSON fields listed in <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#summary-detail-and-activity-payloads">the payload section</a></td>
+<td>05</td>
 </tr>
 <tr>
-<td>Firmware update</td>
-<td>Session fields <code>syp.blc</code> and <code>syp.sha1</code> (40 hex chars decoded to 20 bytes); staging up to <code>0xfa000</code>; <code>0x100</code>-byte chunks; <code>CHKD</code> magic; <code>HEAD</code>/<code>GET</code> Range</td>
+<td>Sleep detail</td>
+<td><code>maint?action=store&amp;source=1&amp;type=4&amp;sessionid=%s&amp;mac=%s&amp;data=</code> with a 19-column CSV header and packed-record extraction in <code>0x47524</code></td>
+<td>05</td>
+</tr>
+<tr>
+<td>Typed series</td>
+<td><code>v2/measure?action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=</code> with <code>model:63</code>, <code>format:&quot;byvasistas&quot;</code> and 11 type IDs</td>
+<td>05</td>
+</tr>
+<tr>
+<td>Activity</td>
+<td><code>v2/activity</code> <code>store</code>/<code>update</code> forms and JSON fields in <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#summary-detail-and-activity-payloads">the payload section</a></td>
+<td>05</td>
+</tr>
+<tr>
+<td>Update</td>
+<td>Session <code>syp.blc</code> and <code>syp.sha1</code> (40 hex characters decoded to 20 bytes); staging cap <code>0xfa000</code>; <code>0x100</code> chunks; <code>CHKD</code> magic; stream envelope unresolved</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-04-boot-and-update#native-service-update-path">Boot and update</a></td>
 </tr>
 <tr>
-<td>BLE</td>
-<td>Two GATT layouts, one with a model-specific <code>003f</code> WPP pair, one with WITHINGS base and separate WPPS; eight model-specific WPP handlers; plain WPP and WPPS/TLS paths both exist</td>
+<td>BLE layouts</td>
+<td>Model-specific <code>003f</code> WPP pair and WITHINGS-base WPP + WPPS pair; the nonzero service/RX UUID pair is the same as the existing WBS12 bridge entry</td>
 <td><a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE setup</a></td>
 </tr>
 <tr>
 <td>TLS</td>
-<td>picotls with TLS 1.3 handshake code and Ed25519 client-certificate helper; CA-verification diagnostics and redirect-CA paths; exact trust policy and negotiated parameters not observed</td>
-<td><a href="/docs/research/firmware-analysis-wsm02-6201-06-tls">TLS</a>, <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#service-host-and-redirect-setting">Network protocol</a></td>
-</tr>
-<tr>
-<td>Growth limit</td>
-<td>Application 498,260 bytes; bootloader region ends at <code>0x80000</code>; about 9.6 KiB free</td>
-<td><a href="/docs/research/firmware-analysis-wsm02-6201-02-memory-and-boot">Memory and reset</a>, <a href="/docs/research/firmware-analysis-wsm02-6201-01-container">Container</a></td>
+<td>picotls with TLS 1.3 code, Ed25519 client-certificate helper, and redirect/origin CA verification diagnostics; negotiated profile and trust policy not observed</td>
+<td><a href="/docs/research/firmware-analysis-wsm02-6201-06-tls">TLS</a></td>
 </tr>
 </tbody>
 </table></div>
-<h3 id="what-is-public-evidence-not-6201-hardware-proof">What is public evidence, not 6201 hardware proof</h3>
+<h3 id="evidence-limits-and-public-findings">Evidence limits and public findings</h3>
 <ul>
-<li>The public SLEEP.md records a <strong>6251</strong> setup on bootloader 6. The host
-used plaintext WPP over a link-encrypted GATT connection after SMP
-legacy Just Works pairing, with no WPPS/TLS. It saw the setup commands
-<code>0x0101</code>, <code>0x0111</code>, <code>0x0503</code>, <code>0x0104</code>, <code>0x0102</code>, <code>0x0103</code>, <code>0x0134</code>,
-<code>0x0502</code>, <code>0x0131</code> (which returned <code>-3</code>), <code>0x010d</code> (542-byte JSON),
-<code>0x0109</code>, <code>0x0113</code> and <code>0x0110</code>. It did not see <code>0x098b</code>, <code>0x0808</code>,
-<code>0x080b</code>, <code>0x09b2</code> or the feature-tag commands.</li>
-<li>The same file confirms the Sleep session JSON keys <code>mm</code>, <code>ps</code>,
-<code>apnea</code>, <code>highfreqsync</code> and <code>livezcr</code>, and reports that the detailed
-upload's three fractional columns are scaled by 10 and that
-<code>breathing_event_probability</code>, <code>apnea_hypopnea_index</code> and <code>afib_proba</code>
-are signed 16-bit values with unresolved negative sentinels.</li>
-<li>Its export analysis reports 60-second intervals for the stored
-interval series. That is a semantic correlation of exported data, not
-by itself the upload byte layout.</li>
-<li>The secondary OpenThings report describes a local hub on HTTPS 8445
-and HTTP 8085, a TLS 1.3 ChaCha20-Poly1305/X25519 path, two BLE
-variants and custom BL6-derived firmware versions. These are leads to
-verify, not requirements the 6201 image proves.</li>
+<li>Public SLEEP.md records a <strong>6251</strong> setup on bootloader 6: plaintext WPP
+over SMP legacy Just Works encrypted GATT (handle <code>0x000c</code>, CCCD
+<code>0x000d</code>), with no WPPS/TLS. It is evidence for 6251 and protocol
+shape, not proof for 6201.</li>
+<li>Its 6251 setup trace used <code>0x0101</code>, <code>0x0111</code>, <code>0x0503</code>, <code>0x0104</code>,
+<code>0x0102</code>, <code>0x0103</code>, <code>0x0134</code>, <code>0x0502</code>, <code>0x0131</code> (returned <code>-3</code>),
+<code>0x010d</code> (542-byte JSON), <code>0x0109</code>, <code>0x0113</code> and <code>0x0110</code>. It did not
+use <code>0x098b</code>, <code>0x0808</code>, <code>0x080b</code>, <code>0x09b2</code>, <code>0x09c3</code> or regional
+feature-tag commands.</li>
+<li>The live-confirmed Sleep settings keys are <code>mm</code>, <code>ps</code>, <code>apnea</code>,
+<code>highfreqsync</code> and <code>livezcr</code>. The public sample carries them inside
+the <code>0x010d</code> configuration JSON.</li>
+<li>Public SLEEP.md says <code>hr_median</code>, <code>rr_median</code> and <code>mcu_temp</code> are scaled
+by 10 and that <code>breathing_event_probability</code>,
+<code>apnea_hypopnea_index</code> and <code>afib_proba</code> are signed 16-bit integers
+with unresolved negative sentinels. It notes that <code>mcu_temp</code> is an
+internal acquisition field, not core-body temperature.</li>
+<li>Its export analysis reports 60-second intervals and a 2001-01-01
+database epoch in the supplied export. That describes the exported
+database, not necessarily the HTTP row timestamp format; capture the
+HTTP <code>start_time</code> values before relying on either epoch.</li>
+<li>Secondary OpenThings claims HTTPS 8445, HTTP 8085, TLS 1.3
+ChaCha20-Poly1305/X25519, UDP 8446 and custom BL6 firmware versions.
+Treat those as leads, not requirements.</li>
+<li>The <code>ed25519</code> references in 6201 are picotls TLS client-certificate
+support, not established firmware signing. The complete update
+signature/acceptance policy and the streamed <code>CHKD</code> envelope remain
+unresolved.</li>
 </ul>
-<p>The public SLEEP.md also says the newer devices' Ed25519 approval over
-SHA-512 + MAC + challenge was not established in the Sleep path; the
-<code>ed25519</code> symbols in 6201 are picotls client-certificate support. It
-further says the complete streamed update envelope around the <code>CHKD</code>
-magic remains unresolved. Both cautions matter for DexaFix.</p>
 <h2 id="current-dexafix-gaps">Current DexaFix gaps</h2>
 <div class="scroll"><table>
 <thead>
@@ -165,13 +319,13 @@ magic remains unresolved. Both cautions matter for DexaFix.</p>
 <tbody>
 <tr>
 <td>Model registry</td>
-<td><code>pkg/yow/profile/profile.go</code> has scale profiles only; <code>Lookup(&quot;WSM02&quot;)</code> has no entry</td>
-<td>Add a sleep-device profile kind or a sibling sleep profile registry; do not classify WSM02 as a WBS/WS scale</td>
+<td><code>pkg/yow/profile/profile.go</code> has only scale profiles; <code>Lookup(&quot;WSM02&quot;)</code> has no entry</td>
+<td>Add a sleep-device profile kind or sibling profile registry; do not classify WSM02 as a WBS/WS scale</td>
 </tr>
 <tr>
 <td>Firmware pins</td>
 <td><code>pkg/yow/profile/firmware.go</code> pins seven scale models; no WSM02</td>
-<td>Add a 6201 stock pin and, only if Route B or update delivery is built, a patched pin</td>
+<td>Add a 6201 stock pin and, only if Route B or update serving is built, a patched pin</td>
 </tr>
 <tr>
 <td>Firmware listing</td>
@@ -181,477 +335,2208 @@ magic remains unresolved. Both cautions matter for DexaFix.</p>
 <tr>
 <td>Container/patcher</td>
 <td><code>pkg/yow/patch/legacy.go</code> understands the four-section layout; default <code>FlashLimit</code> is <code>0x80000</code>; <code>pkg/yow/patch/patch.go</code> gets profiles from <code>yowprofile.Lookup</code></td>
-<td>Add profile validation (stack pointer, version trailer/runtime word, radio limits, resources) before <code>yow-patch</code> can inspect or build WSM02; the container alone is not a recipe</td>
+<td>Add profile validation (stack pointer, version trailer/runtime word, radio limits, resources) before <code>yow-patch</code> can inspect or build WSM02</td>
 </tr>
 <tr>
 <td>BLE discovery</td>
-<td><code>pkg/yow/bridge/scale/transport.go</code> <code>wppServices</code> has scale pairs, including WBS12 <code>00000000-0000-5749-5448-494e47530000</code>/<code>00000004-...</code>. <code>ScaleCandidate</code> matches those service UUIDs or a <code>&quot;body&quot;</code> name prefix</td>
-<td>WSM02's nonzero branch uses the <strong>same service and RX UUID as the WBS12 entry</strong>; discovery must distinguish WSM02 from WBS12 by probe/identity instead of the UUID pair alone. Add the <code>003f</code> pair and Sleep name handling</td>
+<td><code>pkg/yow/bridge/scale/transport.go</code> <code>wppServices</code> includes WBS12 service <code>00000000-0000-5749-5448-494e47530000</code> and characteristic <code>00000004-...</code>; <code>ScaleCandidate</code> matches service UUIDs or a <code>&quot;body&quot;</code> name prefix</td>
+<td>The WSM02 nonzero branch uses the same service and RX UUID as the WBS12 entry. Discover and probe the model instead of trusting the UUID pair alone; add the <code>003f</code> pair and Sleep name handling</td>
 </tr>
 <tr>
 <td>Bridge session</td>
 <td><code>pkg/yow/bridge/scale</code> models scale sessions, scale slots and scale firmware</td>
-<td>WSM02 setup is a sleep setup: <code>0x010d</code> session JSON, Sleep settings, different identity/probe fields, WPPS/TLS branch; add a sleep session or a clearly branched device profile</td>
+<td>WSM02 setup is a sleep setup: <code>0x010d</code> session JSON, Sleep settings, different identity/probe fields and a WPPS/TLS branch; add a sleep session or clearly branched device profile</td>
 </tr>
 <tr>
 <td>Secure BLE</td>
 <td>No WPPS/TLS-over-BLE path is implemented in DexaFix's bridge</td>
-<td>Support plaintext WPP first; add WPPS/TLS if 6201 hardware or Route A needs <code>0x098b</code></td>
+<td>Support plaintext WPP first; add WPPS/TLS if hardware or Route A requires <code>0x098b</code></td>
 </tr>
 <tr>
 <td>Gateway and routing</td>
-<td><code>pkg/gateway</code> is HTTP/1.1 only with fixed TLS 1.2, P-256, three ECDHE-ECDSA suites, 128 KiB body cap, 256 connections / 8 per address. <code>pkg/withings/gateway</code> routes scale paths</td>
-<td>WSM02 uses overlapping paths (<code>/once</code>, <code>/session</code>, <code>/v2/measure</code>, <code>/v2/*</code>) with different bodies and query <code>appname=WSM02</code>; add WSM02 dispatch without breaking scales. Add a WSM02 TLS profile and measure payload limits</td>
+<td><code>pkg/gateway</code> is HTTP/1.1 only with fixed TLS 1.2, P-256, three ECDHE-ECDSA suites, 128 KiB body cap and 256/8 connection limits. <code>pkg/withings/gateway</code> owns scale paths</td>
+<td>WSM02 uses overlapping paths (<code>/once</code>, <code>/session</code>, <code>/v2/measure</code>, <code>/v2/*</code>) and different bodies. Add WSM02 dispatch/listener and TLS profile; do not break scales</td>
 </tr>
 <tr>
 <td>Sync protocol</td>
-<td><code>pkg/withings/{proto,gateway,backend}</code> implement scale <code>/once</code>, <code>/session</code>, <code>/measure</code>, <code>measuregrps</code> and replies</td>
-<td>Add a separate pure WSM02 package for forms, session/auth, <code>maint</code>, <code>v2/measure</code>, <code>v2/activity</code>, <code>v2/event</code>, <code>v2/association</code>, <code>v2/device</code> and status replies. Do not reuse the scale <code>measuregrps</code> parser</td>
+<td><code>pkg/withings/{proto,gateway,backend}</code> implement the scale protocol and <code>measuregrps</code> parser</td>
+<td>Add a separate pure WSM02 package for forms, session/auth, <code>maint</code>, <code>v2/measure</code>, <code>v2/activity</code>, <code>v2/event</code>, <code>v2/association</code>, <code>v2/device</code> and status replies</td>
 </tr>
 <tr>
 <td>Sleep data</td>
-<td><code>pkg/workers/withings/heart.go</code> imports <code>/v2/sleep action=getsummary</code> into six summary keys (<code>sleep_hr_*</code>, <code>sleep_rr_*</code>). <code>pkg/models/series.go</code> <code>Series</code> supports only <code>ecg</code> and <code>hr_intraday</code>, one scalar sample per point</td>
-<td>Add sleep nights, summaries, interval rows with their distinct typed fields, raw payload retention, idempotency and validation; the existing <code>Series</code> type cannot carry 19-column interval rows without loss</td>
+<td><code>pkg/workers/withings/heart.go</code> imports only <code>/v2/sleep action=getsummary</code> into six summary keys. <code>pkg/models/series.go</code> <code>Series</code> supports only <code>ecg</code> and <code>hr_intraday</code> with one scalar per point</td>
+<td>Add sleep nights/intervals/summaries/activity/raw payloads, validation, idempotency and storage; do not force 19-column rows into <code>Series</code></td>
 </tr>
 <tr>
 <td>Pages</td>
-<td><code>pkg/frontend</code> has a simple sleep-summary chart</td>
-<td>Add a WSM02 source label, night list/timeline/summary view and careful presentation of sentinel/untrusted values; keep the Withings cloud summary view separate</td>
+<td><code>pkg/frontend</code> has Sleep measurement sections and charts only</td>
+<td>Add a WSM02 night list/timeline/summary view, source label, unassigned-night workflow and careful sentinel display</td>
 </tr>
 <tr>
 <td>Firmware delivery</td>
 <td>Firmware store and <code>yow-firmware</code>/<code>yow-patch</code> workers exist; no WSM02 range-serving/update route or <code>CHKD</code> framing</td>
-<td>If updates are offered, add a range-capable image route and the exact stream framing. Otherwise ensure WSM02 session replies omit <code>syp.blc</code>/<code>syp.sha1</code></td>
+<td>If updates are offered, add a range-capable image route and exact stream framing; otherwise omit <code>syp.blc</code>/<code>syp.sha1</code></td>
 </tr>
 </tbody>
 </table></div>
-<h2 id="required-workstreams">Required workstreams</h2>
-<h3 id="0-reachability-spike-decide-route-a-or-route-b-first">0. Reachability spike: decide Route A or Route B first</h3>
-<p>This is the first hardware task, because it changes every later
-deliverable. It needs a 6201 unit (and a check of any 6251 unit available).</p>
-<ol>
-<li><strong>Inventory BLE transport and GATT layout.</strong> Connect with each layout
-from <a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE setup</a>. Record the advertised name, service
-and characteristic UUIDs, the WPP identity response and whether the
-WPPS characteristic (<code>00000005-...</code>) is present. Check SMP pairing and
-the exact CCCD path.</li>
-<li><strong>Test stock redirect without a patch.</strong>
-<ul>
-<li>Establish a WPPS/TLS connection, complete the TLS handshake, and
-send <code>0x098b</code> with TLVs <code>0x09a3</code> (mode plus <code>ws</code>/<code>wpp</code>/<code>domain</code>),
-<code>0x09a4</code> (CA fragments) and <code>0x0100</code>. Observe whether the device
-acknowledges, persists setting <code>0x141</code>, and uses <code>&lt;ws&gt;.&lt;domain&gt;</code> and
-<code>&lt;wpp&gt;.&lt;domain&gt;</code> on the next sync and after reboot.</li>
-<li>Test the session-response route separately: point the device's
-initial names at a local server through DNS (or a proxy) and try the
-candidate <code>redir=1</code> extended session and the redirect status values
-<code>0x125</code>, <code>0xdf</code> or <code>0xcf</code> with <code>domain</code>, <code>ws</code>, <code>wpp</code> and <code>ca</code>.
-Observe which reply shape is actually accepted.</li>
-<li>Test the CA: determine whether <code>ca</code> is base64 DER, what certificate
-profile and chain fit the 280-byte decoded limit, and whether the
-mat validates the hostname, the origin CA or only the redirected
-CA.</li>
-</ul>
-</li>
-<li><strong>If stock redirect fails, establish the smallest patch.</strong> Test a
-patched image that points at DexaFix (with no update offer), first on
-the bench. Record whether the patch changes the hostname only or also
-URL port, TLS verification and update handling.</li>
-<li><strong>Write the result down as fixtures.</strong> Save sanitised BLE, TLS,
-session and HTTP request/reply traces; never commit real secrets,
-Wi-Fi keys, account identifiers or client keys. These fixtures are
-the contract for the parser, gateway and simulator.</li>
-</ol>
-<p><strong>Decision rule.</strong> If stock 6201 completes setup, follows the redirected
-host, accepts DexaFix's certificate and syncs across a reboot, implement
-Route A and leave the patcher/update recipe for later. Otherwise
-implement Route B. In both cases the WSM02 profile, BLE onboarding,
-protocol, body storage and UI are required.</p>
-<h3 id="1-device-profile-model-identity-and-firmware-pin">1. Device profile, model identity and firmware pin</h3>
-<ul>
-<li>Add a WSM02 profile that records the product family, model code (<code>63</code>),
-bootloader <code>6</code>, stock firmware <code>6201</code>, GATT layouts, WPP command
-profile and transport capabilities. Keep scale-only fields out of the
-sleep path instead of inventing <code>HostnameLimit</code>/export/name patterns
-that mean something else for a scale.</li>
-<li>Pin stock 6201 with its URL, size 914,360 and SHA-256. The image is
-already listed in <code>pkg/withings/model/firmware.go</code>; move or duplicate
-its verified metadata into the supported profile only when the profile
-can serve it.</li>
-<li>Keep <strong>1531</strong> (older application, bootloader 4), <strong>6251</strong> (observed
-live in public evidence, bootloader 6) and unknown later images as
-separate compatibility cases. A 6201 recipe or pin must reject a
-different stock hash or bootloader instead of silently accepting it.</li>
-<li>Add a sleep enrolment record, or a versioned extension with a device
-kind, carrying at least MAC, model, firmware, bootloader, chosen GATT
-layout, setup/owner secret reference and redirect/host state. Do not
-reuse scale slots, roster fields or body-composition settings.</li>
-<li>Add a distinct data source for locally synced WSM02 sleep data (or
-explicitly justify reusing an existing source). It must not make the
-existing Withings cloud sleep summary look like local mat data.</li>
-</ul>
-<h3 id="2-firmware-handling-and-update-path">2. Firmware handling and update path</h3>
-<p>The stock container is compatible with the legacy inspector, but a
-recipe is a separate deliverable and is conditional on Route B or on
-offering firmware updates.</p>
-<ul>
-<li><strong>Container validation.</strong> Confirm header version 6201, bootloader 6,
-section sizes/CRCs, whole-file CRC, application stack pointer
-<code>0x20010000</code>, reset vector and application version trailer. Set
-<code>FlashLimit</code> explicitly (<code>0x80000</code>) and check the runtime version word
-and trailer independently of the container's version field.</li>
-<li><strong>Patch recipe, only if needed.</strong> Prefer in-place writes and small
-trampolines inside the roughly 9.6 KiB growth headroom. Identify the
-exact host/hostname read and URL construction patch point, and any
-port/path or certificate-verification change. Preserve the bootloader
-and radio sections unless a radio change is explicitly in scope.
-Recompute all section CRCs, headers and the whole-file CRC. Do not
-reuse WBS patch offsets just because the container family matches.</li>
-<li><strong>Patch output validation.</strong> Add pins for stock and patched size/hash,
-resource list, stack pointer, version offsets, expansion and write
-locations. Refuse unknown stock versions. Verify the patched image
-with inspect and on hardware before treating its hash as a release.</li>
-<li><strong>Update offers.</strong> Stock sessions can supply <code>syp.blc</code> and <code>syp.sha1</code>
-and the application will follow them. If DexaFix is not serving
-firmware, omit both fields from session replies. If it is, implement
-the route and digest/framing contract below; otherwise a mat may
-download an unintended image or reboot to first boot.</li>
-<li><strong>Native update delivery.</strong> The client uses <code>HEAD</code> and <code>GET</code> with
-Range requests and handles chunks of <code>0x100</code> bytes, staging up to
-<code>0xfa000</code> bytes. <code>syp.sha1</code> is exactly 40 hex characters decoded to a
-20-byte SHA-1 digest. The application and bootloader check digests and
-CRC-32s, not a proven firmware signature. The <code>CHKD</code> magic (<code>CHKD</code> as
-big-endian <code>0x43484b44</code>) appears in the chunked-update code, and the
-public analysis says the complete streamed envelope is unresolved:
-capture a real update response before claiming that serving the flat
-<code>.bin</code> over Range is enough.</li>
-<li><strong>Recovery.</strong> Model <code>FIRST_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>,
-<code>UPDATE_BOOT_2</code> and the normal boot path. A failed download must not
-leave a partially staged image selected. Keep a known-good stock image
-and a recovery procedure for a first-boot unit; no BLE firmware
-recovery command has been established for WSM02.</li>
-</ul>
-<h3 id="3-ble-onboarding-and-the-dexafix-bridge">3. BLE onboarding and the DexaFix bridge</h3>
-<p>The bridge cannot treat WSM02 as a renamed WBS scale.</p>
-<ul>
-<li>
-<p><strong>Discovery and collision handling.</strong> Add both GATT layouts:</p>
-<ul>
-<li>zero branch: base <code>00000000-5749-5448-003f-000000000000</code>, service
-<code>00000020-5749-5448-003f-000000000000</code>, WPP v3 RX/TX
-<code>00000024-5749-5448-003f-000000000000</code>;</li>
-<li>nonzero branch: base <code>00000000-0000-5749-5448-494e47530000</code>, service
-<code>00000000-0000-5749-5448-494e47530000</code>, WPP v3 RX/TX
-<code>00000004-0000-5749-5448-494e47530000</code>, WPPS
-<code>00000005-0000-5749-5448-494e47530000</code>.</li>
-</ul>
-<p>The nonzero pair is the existing WBS12 pair in
-<code>pkg/yow/bridge/scale/transport.go</code>. A candidate selected by that UUID
-must be probed as WSM02 or WBS12 and must not enter a scale session on
-the wrong assumption. Also cover Sleep names if advertisements do not
-include the service UUID.</p>
-</li>
-<li>
-<p><strong>Pairing and security.</strong> The 6251 capture needed SMP legacy Just Works
-after an ATT insufficient-authentication error on the CCCD. Support
-bonding in the bridge and record the security mode. Do not assume
-WPPS/TLS is absent (the 6251 capture) or present (the 6201 code has
-it); test both and expose which path was used.</p>
-</li>
-<li>
-<p><strong>Setup sequence.</strong> Implement the Sleep setup contract, not the scale
-call order. The minimum is:</p>
-<ul>
-<li>probe/identity (<code>0x0101</code>) and capture firmware, bootloader, hardware
-and identity fields;</li>
-<li>connection reason (<code>0x0111</code>) and time/time-zone (<code>0x0503</code>/<code>0x0502</code>);</li>
-<li>Wi-Fi scan/join (<code>0x0102</code>/<code>0x0103</code>) with SSID and password never
-logged or stored in plain text;</li>
-<li>account/owner key installation (<code>0x0134</code>) with secret material kept
-sealed and out of logs;</li>
-<li>session/configuration JSON through <code>0x010d</code>; the public 6251 schema
-confirms <code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code> and <code>livezcr</code> alongside
-the user/time/session fields;</li>
-<li>setup completion (<code>0x0113</code>) and disconnect (<code>0x0110</code>), with clean
-error handling for unsupported commands (for example <code>0x0131</code>
-returned <code>-3</code> on 6251).</li>
-</ul>
-</li>
-<li>
-<p><strong>Redirect vs patch setup.</strong> Under Route A, complete the WPPS/TLS
-session and use <code>0x098b</code> with its four-byte mode, <code>0x09a3</code> host
-strings and <code>0x09a4</code> CA fragments. Remember the handler rejects the
-command with <code>-5</code> unless WPPS/TLS is in state 2. Under Route B, set
-the patched host/transport and apply the local certificate policy.</p>
-</li>
-<li>
-<p><strong>Enrolment record.</strong> Write a versioned record for the sleep device
-and its setup metadata. Validate it at the api; never trust a record
-from a browser alone.</p>
-</li>
-<li>
-<p><strong>Simulator and tests.</strong> Extend the bridge simulator with a WSM02
-device, both UUID layouts, SMP/security state, plaintext WPP and WPPS
-branches, the setup sequence, redirect acceptance/rejection and
-malformed/oversized TLVs. Test both a 6201 profile and a 6251-shaped
-identity capture; do not make one synthetic trace prove the other.</p>
-</li>
-</ul>
-<h3 id="4-wsm02-http-sync-protocol-at-the-gateway">4. WSM02 HTTP sync protocol at the gateway</h3>
-<p>Add a pure WSM02 protocol package rather than forcing the sleep mat
-through <code>pkg/withings/proto</code>.</p>
-<ul>
-<li><strong>Routing and separation.</strong> Paths overlap the scale gateway
-(<code>/once</code>, <code>/session</code>, <code>/v2/measure</code>, other <code>/v2/*</code>), so dispatch by
-<code>appname=WSM02</code> (the client appends <code>appname=WSM02&amp;apppfm=device</code>) or a
-dedicated listener/host. The gateway keeps its no-database/no-key rule,
-own connection/rate budget, Host validation and <code>yow_secret</code>/mTLS
-boundary if it reuses the YOW process. The main web/api listeners must
-not accidentally serve WSM02 routes.</li>
-<li><strong>HTTP framing.</strong> Support HTTP/1.1 Keep-Alive and chunked request
-bodies as sent by the client. Replies must be the firmware's compact
-JSON shape with a numeric <code>status</code>; success is <code>status:0</code>, not merely
-HTTP 200. Match the response headers/body framing to captured 6201
-sessions. Do not assume the scale's response framing/status codes.</li>
-<li><strong>Session and identity.</strong> Implement <code>once</code> (<code>action=get</code>, <code>action=probe</code>),
-<code>session</code> <code>action=new</code> and <code>action=delete</code>, the <code>auth</code>/<code>hash</code>/device/
-firmware fields and optional <code>final</code>, <code>gw_mac</code>, <code>httpslink</code>,
-<code>hashmethod=sha256</code>, <code>withaccids</code> and <code>redir</code> parameters. Record the
-authentication material and hash policy from a capture before
-deciding how a stock mat authenticates; the public SLEEP.md describes a
-64-hex-character SHA-256 session hash. Enforce the bounded session/once
-identifier length (the <code>0x3223c</code> path rejects empty and over-31-char
-values).</li>
-<li><strong>Redirect reply (Route A).</strong> When the session reply must redirect,
-provide <code>domain</code>, <code>ws</code>, <code>wpp</code> and <code>ca</code> only in the exact placement and
-status path captured from hardware. Respect the parser limits:
-<code>domain</code> at most 31 characters, <code>ws</code>/<code>wpp</code> at most 23, and CA decoded
-at most 280 bytes. The stock redirect routine is stateful: it checks
-whether the current target is default <code>BS</code>, logs <code>no CA !</code> when a
-session redirect lacks a CA, and has clear/environment-only paths. Do
-not send redirect fields on every ordinary session until the
-persistence and repeat behaviour are tested.</li>
-<li><strong>Upload endpoints.</strong> Implement the paths actually used by the
-firmware, with captured reply bodies:
-<ul>
-<li><code>maint?action=store&amp;source=1&amp;type=1...</code> for the summary;</li>
-<li><code>maint?action=store&amp;source=1&amp;type=4...</code> for detailed CSV;</li>
-<li><code>v2/measure?action=storewamhf...</code> for typed <code>byvasistas</code> series;</li>
-<li><code>v2/activity</code> store/update;</li>
-<li><code>v2/event</code>, <code>v2/association</code> and <code>v2/device?action=getgatewayinfo</code>
-if the device calls them in the enabled flow.
-An unhandled endpoint must return a well-formed status reply that the
-firmware recognises; a 404 alone may make it retry. Use capture, not
-guesses, for optional endpoints.</li>
-</ul>
-</li>
-<li><strong>Payload parsing.</strong> The detailed payload is a 19-column CSV with the
-header in <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#detail-csv-maint-type-4">Network protocol</a>.
-Preserve raw values; validate field counts, numeric syntax, signed
-ranges and timestamp bounds. Treat the three tenths columns as scaled
-integers, not binary floats. Keep <code>sleep_stage</code>, rewritten stage and
-<code>still_awake</code> separate; do not translate stage codes into clinical
-labels without evidence. Parse summary JSON, typed <code>byvasistas</code> JSON
-(model 63 and the 11 type IDs) and activity JSON separately; their
-fields are not interchangeable and the type meanings are unresolved.</li>
-<li><strong>Acknowledgement, idempotency and cursors.</strong> Only reply success after
-durable storage. The mat advances normal/debug cursors only after
-success and may retry for a long time. Make writes idempotent by
-device, night/record start, field set and revision; a retransmitted or
-revised record must update deterministically, not create duplicate
-nights. Model <code>NINBED</code>/<code>NOT_IN_BED</code> records explicitly. Map <code>userid</code> to
-a household member/profile only where the identity is trustworthy;
-keep unknown or unassigned sleep data in the body service under a
-device-bound record until claimed, following the household design.</li>
-<li><strong>Payload and connection limits.</strong> Measure real summary, CSV, typed
-and activity payload sizes before choosing caps: the gateway default
-of 128 KiB may be exceeded by a long night or debug CSV. Add a
-per-route cap, bounded streaming/read and explicit 413/status handling;
-keep separate rate and daily quotas per device so a retry loop cannot
-starve scale traffic.</li>
-</ul>
-<h3 id="5-sleep-data-model-body-service-and-ui">5. Sleep data model, body service and UI</h3>
-<p>The six existing <code>sleep_hr_*</code>/<code>sleep_rr_*</code> summary values imported from
-Withings cloud are not enough.</p>
-<ul>
-<li><strong>Model.</strong> Add a sleep-night domain object (for example <code>SleepNight</code>
-with summary, interval rows and raw payload) keyed by user, device,
-source, night start/end and revision. Include stages and durations,
-awake/light/deep/REM totals, latency, wake count, microphone-muted and
-completion state, HR/HRV/RR/snoring/movement/breathing fields, and
-keep summary and detailed interval representations linked but
-distinct. Preserve the original uploaded payload so derived values
-can be recomputed.</li>
-<li><strong>Time series.</strong> Represent the detailed rows as structured samples,
-not as one generic float series. Each interval carries its own stage,
-rewritten stage, still-awake flag, HR, RR, snoring, gain, pressure,
-MCU temperature, microphone RMS, breathing probability, AHI, HRV
-values, AFib probability, movement and quality fields. Keep missing
-values distinct from zero and from negative sentinels; public evidence
-says the negative meaning is unresolved.</li>
-<li><strong>Units and validation.</strong> Document units for heart/respiratory rates,
-pressure, temperature and HRV fields before writing them to body
-models. The CSV <code>%d.%d</code> fields encode tenths; public evidence confirms
-this for <code>hr_median</code>, <code>rr_median</code> and <code>mcu_temp</code>. Validate the
-record's timestamp, duration and values. Do not present apnea indices
-or AFib probabilities as a diagnosis.</li>
-<li><strong>Storage and API.</strong> Use the body service and body key. Existing
-<code>models.Series</code> supports only <code>ecg</code> and <code>hr_intraday</code>, one numeric
-sample per point, so add new sleep types or an explicit extension
-rather than forcing 19 fields into it. Add SQLite/PostgreSQL migrations
-in both sets, body API DTO/client routes with signed user/device
-scopes, retention and deletion, export, and the repository's boundary
-and 100% coverage rules. Follow the household consent rules for
-owners viewing or moving another member's sleep data.</li>
-<li><strong>Idempotency and attribution.</strong> A resend or revised night replaces or
-merges deterministically. An unassigned or ambiguous <code>userid</code> record
-must not be silently lost or attributed to a random person. The
-public sample shows one user object; two-sleeper/bed-side attribution
-is not established and needs a product decision after capture.</li>
-<li><strong>UI.</strong> Add a sleep source label and a night view with summary,
-duration/stage timeline and expandable quality/raw fields. Show
-unknown/sentinel values explicitly, not as zero or a clinical result.
-Keep the existing Withings cloud summary page working unchanged.</li>
-</ul>
-<h3 id="6-tls-security-deployment-and-compatibility">6. TLS, security, deployment and compatibility</h3>
-<ul>
-<li><strong>TLS profile.</strong> <code>pkg/gateway.TLSConfig</code> is fixed to TLS 1.2,
-P-256, three ECDHE-ECDSA AEAD suites, ALPN <code>http/1.1</code>, no tickets and
-no renegotiation. The 6201 image has picotls with TLS 1.3 handshake
-code, an Ed25519 client-certificate helper and verification
-diagnostics. Public OpenThings claims a TLS 1.3 ChaCha20-Poly1305/X25519
-path; no live 6201 handshake was recorded here. Capture the real
-ClientHello and negotiated parameters, then add a WSM02 TLS profile or
-a separate listener; do not change the scale profile and do not
-weaken certificate checks by default.</li>
-<li><strong>Certificate path.</strong> The session redirect supplies a root CA (up to
-280 decoded bytes), and code has <code>[verify_cert] redir CA</code>, <code>origin CA</code>
-and <code>rootca only CA</code> diagnostics. Determine the required certificate
-type, chain length, key type and hostname/SAN rules from a hardware
-test. If a client certificate is needed, its private key belongs in
-the device/setup secret model, not in logs or plain database columns.</li>
-<li><strong>Secrets.</strong> Setup/account secrets, Wi-Fi passwords and client keys
-are sealed and never logged. The gateway holds no database or
-encryption key; the api re-authorises every device request and does
-not trust <code>userid</code>, session ids or timestamps as ownership. Rate limits
-cover login, session creation, each upload path, per-device daily data
-and range requests. Audit device enrolment, redirect changes,
-firmware updates, uploads and owner moves.</li>
-<li><strong>Firmware update safety.</strong> Store images by SHA-256, check size/hash
-before serving, allow only configured/image-store URLs rather than
-arbitrary remote fetches, and keep the stock SHA-1/CRC limitations
-explicit. Serve only after the image and update framing were tested on
-a real mat; never advertise a patched image from a stock mat's session
-until the update contract is proven.</li>
-<li><strong>Deployment.</strong> Add new listener/route settings through the admin UI
-where runtime-configurable; flags only for boot-critical listen
-addresses and secret files. If a new process or listener is added,
-give it its own network/secret boundary and limits consistent with the
-YOW gateway. The public hub's ports 8445/8085 or UDP 8446 are not
-requirements until the HTTP contract and hardware path are tested;
-443/80 with hostname redirect may suffice, and a non-standard port
-must prove it is accepted by the firmware's URL parser.</li>
-<li><strong>Compatibility.</strong> Do not change existing scale routes, TLS settings,
-Withings cloud sleep import or YOW firmware behavior. Test 6201 BL6
-and, if available, 6251 BL6 separately. Do not promise 1531 BL4,
-bootloaders other than 6, newer hardware, or the secondary public
-claims without tests. Resolve the WBS12 UUID collision before adding
-WSM02 to <code>wppServices</code>.</li>
-</ul>
-<h2 id="suggested-delivery-order">Suggested delivery order</h2>
-<p>The first phase is deliberately a reachability spike, not a recipe or
-parser built on an untested assumption.</p>
+<h2 id="target-architecture-and-code-layout">Target architecture and code layout</h2>
+<h3 id="process-and-data-flow">Process and data flow</h3>
+<pre><code class="language-text">WSM02 mat
+  │ BLE WPP (plain or WPPS/TLS)
+  ▼
+dexafix-bridge
+  │ sealed setup commands through bridge relay
+  ▼
+dexafix serve api ── main store (devices, sleepers, sessions, settings)
+  │ signed body token
+  ▼
+dexafix serve body ── body store (encrypted sleep summaries/intervals)
+
+WSM02 mat
+  │ HTTPS / HTTP: /once, /session, /maint, /v2/*
+  ▼
+dexafix serve wsm02 (no database, no encryption key)
+  │ wsm02_secret + mutual TLS, /internal/v1/wsm02/* only
+  ▼
+dexafix serve api (every decision) ──&gt; dexafix serve body
+</code></pre>
+<p>The gateway has no database, encryption key or security decision. The
+api checks device identity, session, ownership, quotas and every value
+again. The body service knows nothing about people; it receives signed
+tokens and stores encrypted documents under opaque user/device ids.</p>
+<h3 id="proposed-package-map">Proposed package map</h3>
+<p>The following is the proposed code layout. Names are not yet
+implemented; update <code>pkg/yow/boundary_test.go</code> and
+<code>.github/instructions/</code> in the same change that adds the packages.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Phase</th>
-<th>Work</th>
-<th>Done when</th>
+<th>Proposed package</th>
+<th>Layer</th>
+<th>Contents</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>0. Capture and route choice</td>
-<td>Capture 6201 (and any 6251) BLE, TLS, redirect, session and upload traffic; test both integration routes; sanitise fixtures</td>
-<td>A signed-off decision records Route A or B, both GATT layouts, actual TLS profile, redirect/CA format, update framing status and exact request/reply contract</td>
+<td><code>pkg/withings/wsm02/proto</code></td>
+<td>Pure protocol; standard library and pure shared packages only</td>
+<td>HTTP form/query parsing, JSON reply structures, CSV/JSON parsers, session/auth helpers, validation, pure state machines, test vectors</td>
 </tr>
 <tr>
-<td>1. Profile, pins and sleep schema</td>
-<td>Add WSM02 profile, stock pin, sleep enrolment record, pure protocol types and body sleep model/API design; add contract tests from fixtures</td>
-<td>Profile and schema are reviewed; stock 6201 is pinned; pure parser/simulator parses captured summary, CSV, typed and activity payloads without hardware</td>
+<td><code>pkg/withings/wsm02/api</code></td>
+<td>Shared gateway–api contract</td>
+<td>DTOs and client for <code>/internal/v1/wsm02/*</code>; gateway only imports this contract</td>
 </tr>
 <tr>
-<td>2. BLE onboarding</td>
-<td>Discovery collision fix, SMP bonding, plain WPP and WPPS/TLS path as required, Sleep setup sequence, redirect/CA or patched host provisioning, enrolment, simulator</td>
-<td>Simulated and real bridge complete setup on 6201 BL6; no secret/SSID/key appears in logs; 6251 differences documented</td>
+<td><code>pkg/withings/wsm02/gateway</code></td>
+<td>Frontend/gateway layer; no backend, store, database or key</td>
+<td>HTTP/1.1 handlers, Host/<code>appname</code> dispatch, response framing, WSM02 TLS profile, request caps; reuses <code>pkg/gateway</code></td>
 </tr>
 <tr>
-<td>3. Gateway and sync</td>
-<td>WSM02 dispatch and listener/route boundary, session/auth, reply framing, redirect reply if Route A, upload endpoints, durable idempotent storage, attribution, limits and quotas</td>
-<td>A simulated WSM02 session uploads a summary, detail rows, typed series and activity; retries/reboots create no duplicates; payload size and TLS tests pass</td>
+<td><code>pkg/withings/wsm02/backend</code></td>
+<td>Backend layer</td>
+<td>WSM02 login/session, once-token issuing/verification, redirect response construction, upload validation and mapping, quota/audit hooks, service interfaces</td>
 </tr>
 <tr>
-<td>4. Body storage, API and UI</td>
-<td>Sleep night/interval storage, body API, pages, owner/assignment behavior, retention/export, source label, sentinel-aware display</td>
-<td>A full night survives retry, duplicate and revised upload and appears correctly on the sleep page; old scale/Withings pages unaffected</td>
+<td><code>pkg/withings/wsm02/store</code></td>
+<td>Store domain</td>
+<td>Optional <code>wsm02</code> migration domain and tables, sealed columns, rekey/copy registration; interfaces implemented by sqlstore-style bun code</td>
 </tr>
 <tr>
-<td>5. Firmware route, hardening and hardware acceptance</td>
-<td>Route B recipe/patch if needed; HTTP HEAD/GET/Range and CHKD framing if updates offered; TLS profile, limits, audit, split-mode/boundary tests, docs</td>
-<td>Real BL6 6201 completes the matrix: setup, reboot, upload, update/no-update, recovery, and no regression on 6251 or scales; docs state tested limits and remaining unknowns</td>
+<td><code>pkg/yow/bridge/sleep</code></td>
+<td>Pure BLE setup core</td>
+<td>WPP framing/TLV codec, both UUID layouts, setup state machine, redirect TLV construction, probe identification, no I/O</td>
+</tr>
+<tr>
+<td><code>pkg/withings/wsm02/sim</code></td>
+<td>Test support</td>
+<td>Independent simulated mat for HTTP/BLE flows; must not import <code>proto</code> or production protocol code</td>
+</tr>
+<tr>
+<td><code>cmd/serve_wsm02.go</code>, <code>cmd/wsm02_mount.go</code>, <code>pkg/app/wsm02_mount.go</code>, <code>pkg/backend/main/wsm02_mount.go</code></td>
+<td>Mount files</td>
+<td>Compose gateway, backend routes, store domain and in-process mode; only these files import the new tree</td>
 </tr>
 </tbody>
 </table></div>
-<p>The existing Withings cloud worker's <code>getsummary</code> sleep import remains a
-partial path only; it does not provide local WSM02 sync, detailed stages
-or sleep interval storage and must not be counted as WSM02 support.</p>
-<h2 id="open-questions-and-experiments-that-block-implementation">Open questions and experiments that block implementation</h2>
-<p>These are ordered by their effect on the architecture:</p>
+<p>Existing files that will need changes:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File/area</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pkg/yow/profile/profile.go</code>, <code>firmware.go</code></td>
+<td>Add a sleep profile/pin (or a sibling registry) while keeping WSM02 out of scale-only lookups; only add fields that make sense for a sleep mat</td>
+</tr>
+<tr>
+<td><code>pkg/yow/patch/legacy.go</code>, <code>pkg/yow/patch/patch.go</code>, <code>pkg/yow/recipe/recipe.go</code></td>
+<td>Conditional: accept WSM02 profile and verify its limits/trailer</td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/scale/transport.go</code></td>
+<td>Resolve UUID/session collision; add <code>003f</code> layout and WSM02 candidate handling without changing scale behavior</td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/scale/session.go</code> or new bridge sleep adapter</td>
+<td>Branch setup by device kind; do not send scale roster/slot commands to WSM02</td>
+</tr>
+<tr>
+<td><code>bridge/internal/radio</code>, <code>bridge/internal/app</code>, bridge protocol/agent files</td>
+<td>Expose WSM02 scan/probe/setup commands and WPPS/TLS transport as required by hardware</td>
+</tr>
+<tr>
+<td><code>pkg/models</code></td>
+<td>New sleep types/constants and source <code>wsm02</code> if not kept only in WSM02 package; shared only what frontend/bodyapi need</td>
+</tr>
+<tr>
+<td><code>pkg/shared/bodyapi</code></td>
+<td>New DTOs, client methods and scopes for sleep upload/read/assign</td>
+</tr>
+<tr>
+<td><code>pkg/backend/body/service.go</code>, new <code>sleep.go</code>/<code>sleep_store.go</code></td>
+<td>Handlers, validation, storage, idempotency, export/delete hooks</td>
+</tr>
+<tr>
+<td><code>pkg/store/sqlstore/migrations/body/{sqlite,postgres}/</code></td>
+<td>New numbered sleep migration; next free number is <code>00006</code></td>
+</tr>
+<tr>
+<td><code>pkg/backend/main/body.go</code>, new <code>internal_sleep.go</code>/<code>sleep.go</code></td>
+<td>Signed-token wrappers, internal API routes, household assignment/ownership checks</td>
+</tr>
+<tr>
+<td><code>pkg/frontend</code></td>
+<td>Sleep night list/detail pages, admin WSM02 pages and setup UI; register templates in <code>server.go</code> and match <code>docs.instructions.md</code></td>
+</tr>
+<tr>
+<td><code>cmd</code>, <code>pkg/app</code>, <code>deploy/</code>, <code>docs/admin/02-configuration.md</code>, <code>docs/admin/03-commands.md</code>, <code>docs/admin/06-split-deployment.md</code>, <code>docs/admin/07-workers.md</code>, <code>docs/admin/12-yow-scales.md</code> or a new WSM02 admin page</td>
+<td>New process/secret/TLS/settings/deployment docs after implementation is tested</td>
+</tr>
+<tr>
+<td><code>pkg/yow/boundary_test.go</code> and scoped instructions</td>
+<td>Add WSM02 packages to the allowed tree/layers; keep new gateway packages free of DB/backend imports; keep simulators test-only</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="proposed-gateway-composition-and-settings">Proposed gateway composition and settings</h3>
+<p>Proposed default: a separate <code>dexafix serve wsm02</code> process built on
+<code>pkg/gateway</code>, with its own <code>wsm02_secret</code> and mutual TLS role <code>wsm02</code>.
+This follows the existing one-secret-per-door model and prevents WSM02
+traffic from consuming the scale gateway's budget or sharing its route
+matching. A lower-deployment alternative is to add WSM02 dispatch to the
+existing <code>serve yow</code> gateway behind <code>yow_secret</code>; if chosen, document
+the shared-budget and naming consequences and test both protocols on
+that listener.</p>
+<p>Proposed flags (boot-critical only):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Env</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--wsm02-listen</code></td>
+<td><code>DEXAFIX_WSM02_LISTEN</code></td>
+<td>Plain HTTP listener for capture/Route A if required</td>
+</tr>
+<tr>
+<td><code>--wsm02-tls-listen</code></td>
+<td><code>DEXAFIX_WSM02_TLS_LISTEN</code></td>
+<td>HTTPS listener for the mat</td>
+</tr>
+<tr>
+<td><code>--wsm02-secret-file</code></td>
+<td><code>DEXAFIX_WSM02_SECRET_FILE</code></td>
+<td>Gateway door secret; also requires mTLS files like other gateways</td>
+</tr>
+<tr>
+<td><code>--backend-url</code> and backend mTLS flags</td>
+<td>existing</td>
+<td>Same api internal address/client flags</td>
+</tr>
+</tbody>
+</table></div>
+<p>Proposed admin settings (runtime, database-backed; names final at
+implementation):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wsm02_enabled</code></td>
+<td>off</td>
+<td>Accept WSM02 sessions/uploads</td>
+</tr>
+<tr>
+<td><code>wsm02_hosts</code></td>
+<td>empty</td>
+<td>Allowed <code>Host</code>/SNI names for WSM02 routes, including redirect <code>ws.&lt;domain&gt;</code> and any capture-observed alternate host; exact-match list</td>
+</tr>
+<tr>
+<td><code>wsm02_public_origin</code></td>
+<td>empty</td>
+<td>Optional URL used to build <code>syp.blc</code>/setup values</td>
+</tr>
+<tr>
+<td><code>wsm02_tls_cert</code>, <code>wsm02_tls_key</code></td>
+<td>empty</td>
+<td>Dedicated WSM02 server certificate/key (key sealed), separate from YOW/scale certificates</td>
+</tr>
+<tr>
+<td><code>wsm02_redirect_ca</code></td>
+<td>empty</td>
+<td>Root CA encoded for the stock redirect path; check decoded size &lt;= 280 bytes before saving</td>
+</tr>
+<tr>
+<td><code>wsm02_redirect_enabled</code></td>
+<td>off</td>
+<td>Allow server-driven session redirect fields; off by default until W0 confirms the response</td>
+</tr>
+<tr>
+<td><code>wsm02_offer_updates</code></td>
+<td>off</td>
+<td>Include <code>syp.blc</code>/<code>syp.sha1</code> in session replies; off until W7 capture passes</td>
+</tr>
+<tr>
+<td><code>wsm02_firmware_url</code></td>
+<td>empty</td>
+<td>Base/path or full URL policy for update delivery; only configured image, never arbitrary</td>
+</tr>
+<tr>
+<td><code>wsm02_bind_address</code></td>
+<td>off</td>
+<td>Bind one-time codes/sessions to client address, like YOW's optional setting</td>
+</tr>
+<tr>
+<td><code>wsm02_sleep_days</code></td>
+<td>proposed 90</td>
+<td>Retention of unassigned sleep nights; 0 means keep; assigned/user data follows user retention rules</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>wsm02_secret</code> must differ from the service, worker, body and YOW
+secrets, as <code>serve api</code> enforces for the existing four. <code>secrets init</code>,
+the Compose <code>init</code> service, <code>deploy/</code>, <code>docs/admin/06-split-deployment.md</code>
+and <code>docs/admin/07-workers.md</code> must create the secret and gateway mTLS
+certificate only if the dedicated process is kept.</p>
+<h2 id="observed-wire-contract-for-implementation">Observed wire contract for implementation</h2>
+<h3 id="http-transport-and-uri-rules">HTTP transport and URI rules</h3>
+<ul>
+<li>Target HTTP/1.1 for capture. Expect sync <code>POST</code> requests with an
+<code>application/x-www-form-urlencoded</code> body, <code>Connection: Keep-Alive</code>,
+<code>User-Agent: Mozilla/4.0</code>, and possibly
+<code>Transfer-Encoding: chunked</code>. The gateway must accept chunked bodies
+but reject ambiguous framing and duplicate credentials. Parse query
+and body separately; reject conflicting actions or identifiers. Decode
+form escapes once only. Confirm how CSV newlines and <code>+</code> travel in C7.</li>
+<li>The firmware appends a query fragment beginning with <code>?</code> or <code>&amp;</code>
+containing <code>appliver=&lt;fw&gt;&amp;appname=WSM02&amp;apppfm=device</code> to its request
+path. Dispatch must tolerate both ordering and absence/presence of
+other query parameters. The exact normalized query rules belong in a
+pure parser with fixtures.</li>
+<li>Host construction: type-1/<code>ws</code> service host and type-2/<code>wpp</code> host are
+built by <code>0x23278</code>. Native HTTP uses <code>https://%s/%s</code> or
+<code>http://%s/%s</code>. No port is embedded in the format string. If a
+non-443 port is ever used, verify the firmware accepts <code>host:port</code> in
+the host field and sends it as expected; do not assume it.</li>
+<li>Proposed server response framing: HTTP/1.1 with compact JSON,
+<code>Content-Type: application/json</code>, accurate <code>Content-Length</code>,
+<code>Cache-Control: no-store</code> and requested <code>Connection</code> behavior. Do
+not use chunked responses or HTTP/2. A capture must confirm the exact
+minimal headers the mat accepts.</li>
+<li>The path strings in the binary are relative (<code>session</code>, <code>once</code>,
+<code>maint</code>, <code>v2/measure</code>, <code>v2/activity</code>, <code>v2/event</code>, <code>v2/association</code>,
+<code>v2/device</code>). The server serves them with a leading <code>/</code> at the root.
+Unknown paths must return a parsable JSON status body, not an HTML
+error page.</li>
+</ul>
+<h3 id="response-envelope">Response envelope</h3>
+<p>The session JSON parser's root object has two keys:</p>
+<pre><code class="language-json">{&quot;status&quot;: 0, &quot;body&quot;: {}}
+</code></pre>
+<p>The parser tables show the fields below. Types are inferred from the
+handlers/public sample and must be confirmed by a sanitized capture.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Location</th>
+<th>Recognized keys</th>
+<th>Observed type/limit</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>root</td>
+<td><code>status</code></td>
+<td>signed integer; <code>0</code> ordinary success; redirect routine recognizes modes <code>0x125</code>, <code>0xdf</code>, <code>0xcf</code></td>
+<td>Parsed and checked by callers; nonzero generally retry/error</td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td><code>domain</code>, <code>ws</code>, <code>wpp</code></td>
+<td>strings; max stored lengths 31/23/23 chars</td>
+<td>Redirect host parts</td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td><code>ca</code></td>
+<td>encoding unknown; decode into max 280 bytes, 282-byte allocation</td>
+<td>Redirect root CA</td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td><code>sessionid</code></td>
+<td>string; copied up to 31 chars plus NUL</td>
+<td>Session identifier</td>
+</tr>
+<tr>
+<td><code>body.syp</code></td>
+<td><code>blc</code>, <code>sha1</code>, <code>utc</code></td>
+<td><code>blc</code> URL string; <code>sha1</code> 40 hex chars; <code>utc</code> integer/timestamp</td>
+<td>Update URL/digest and server time</td>
+</tr>
+<tr>
+<td><code>body.ctp</code></td>
+<td><code>goff</code>, <code>dst</code>, <code>ngoff</code></td>
+<td>integers</td>
+<td>Time-zone/clock triplet</td>
+</tr>
+<tr>
+<td><code>body.sp</code></td>
+<td><code>accountids</code>, <code>users</code></td>
+<td>arrays; <code>users</code> entries parsed for <code>id</code>, <code>fn</code>, <code>ht</code>, <code>sx</code>, <code>wt</code></td>
+<td>User/roster information</td>
+</tr>
+<tr>
+<td><code>body.ind</code></td>
+<td><code>lg</code>, <code>stp</code>, <code>tmp</code>, <code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code>, <code>livezcr</code></td>
+<td><code>lg</code> string; <code>stp</code>/<code>tmp</code> likely ints; remaining flags booleans</td>
+<td>Locale/step/temperature and Sleep settings</td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td><code>clu</code>, <code>wclu</code></td>
+<td>handlers <code>0x56b0b</code>, <code>0x56b0d</code>; exact shape capture</td>
+<td>Unknown; preserve if sent</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Capture requirement C1:</strong> obtain a real successful session response
+from a 6201 (or a minimal accepted variant emitted by a test server)
+before freezing the reply builder. The table tells us what the parser
+recognizes; it does not prove minimal required values or type coercion.</p>
+<h3 id="endpoint-matrix-to-implement">Endpoint matrix to implement</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Route and action</th>
+<th>Request</th>
+<th>Required server behavior</th>
+<th>Capture gates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/once</code> <code>action=get</code></td>
+<td><code>action=get</code> plus query</td>
+<td>Issue a fresh one-time value, store with TTL/issuer limit, return success JSON with the token field the mat expects</td>
+<td>C2: exact JSON key/shape and token length; <code>0x3223c</code> rejects empty/over-31-character values</td>
+</tr>
+<tr>
+<td><code>/once</code> <code>action=probe</code></td>
+<td><code>action=probe</code></td>
+<td>Return success; used as reachability check</td>
+<td>C2</td>
+</tr>
+<tr>
+<td><code>/session</code> <code>action=new</code></td>
+<td>form from <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#http-request-format">network page</a>, including <code>auth</code>, <code>hash</code>, <code>mfgid</code>, <code>currentfw</code>, <code>batterylvl</code>, <code>duration</code>, <code>wstarget</code>, <code>enrich</code>, <code>trademark</code>, <code>network</code>, optional <code>httpslink</code>, <code>hashmethod=sha256</code>, <code>withaccids</code>, <code>redir</code>, <code>final</code>, <code>gw_mac</code></td>
+<td>Validate device identity and login hash, create bounded session, return <code>status</code>/<code>body</code> with <code>sessionid</code>, <code>syp</code>, <code>ctp</code>, <code>sp</code>, <code>ind</code> and (if configured) redirect/update fields</td>
+<td>C3: hash formula/order and accepted form variants; C4: minimal required reply</td>
+</tr>
+<tr>
+<td><code>/session</code> <code>action=delete</code></td>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>Validate session/device, delete/expire session, return success</td>
+<td>C5: whether delete requires body/status</td>
+</tr>
+<tr>
+<td><code>/maint</code> <code>action=store&amp;source=1&amp;type=1</code></td>
+<td><code>sessionid</code>, <code>mac</code>, <code>data=&lt;JSON summary&gt;</code></td>
+<td>Parse and validate summary, durably upsert idempotently, return <code>{&quot;status&quot;:0}</code>-style success</td>
+<td>C6: exact summary JSON wrapper/types and any response fields</td>
+</tr>
+<tr>
+<td><code>/maint</code> <code>action=store&amp;source=1&amp;type=4</code></td>
+<td><code>sessionid</code>, <code>mac</code>, <code>data=&lt;CSV header + rows&gt;</code></td>
+<td>Parse CSV with exact column count/order, validate, store intervals by <code>(device, sleeper, start_time)</code>, return success</td>
+<td>C7: row values, epoch/timezone, batch sizes, negative sentinels</td>
+</tr>
+<tr>
+<td><code>/maint</code> raw</td>
+<td><code>action=store&amp;source=%d&amp;type=%d&amp;format=%s</code>, headers <code>Content-Type: application/x-binary</code>, <code>Binary-Param: data</code>, <code>Session-Id: %s</code></td>
+<td>Accept only captured/log upload forms if called; otherwise return a valid JSON status response</td>
+<td>C8: whether enabled 6201 calls it</td>
+</tr>
+<tr>
+<td><code>/v2/measure</code> <code>action=storewamhf</code></td>
+<td><code>sessionid</code>, <code>userid</code>, <code>measuregrps=&lt;JSON byvasistas&gt;</code></td>
+<td>Validate model 63/format/types/row shapes, store raw and normalized if semantics known, return success</td>
+<td>C9: meaning of 11 type IDs and two row templates</td>
+</tr>
+<tr>
+<td><code>/v2/activity</code> <code>action=store</code>/<code>update</code></td>
+<td>form action and activity JSON fields</td>
+<td>Store activity/summary and return expected <code>status</code>; handle update/activityid semantics</td>
+<td>C10: required reply fields, activity ID behavior, non-transient status codes</td>
+</tr>
+<tr>
+<td><code>/v2/event</code> <code>action=fire</code></td>
+<td><code>sessionid</code>, <code>type</code>, <code>epoch</code>, <code>userid</code>, <code>ttl_app</code>, <code>data</code> default <code>{}</code></td>
+<td>Validate and accept/drop safely; optional audit counter; never reflect user data to other households</td>
+<td>C11: event types/data needed for first release</td>
+</tr>
+<tr>
+<td><code>/v2/association</code> <code>action=create</code></td>
+<td><code>sessionid</code>, <code>sessionidaccount</code></td>
+<td>Map account association if used; return success/error per capture</td>
+<td>C12: when 6201 calls it and account meaning</td>
+</tr>
+<tr>
+<td><code>/v2/device</code> <code>action=getgatewayinfo</code></td>
+<td><code>sessionid</code>, <code>mac_addresses=[&quot;...&quot;]</code></td>
+<td>Return expected JSON if called</td>
+<td>C13: response schema by capture</td>
+</tr>
+<tr>
+<td>Firmware URL from <code>syp.blc</code></td>
+<td><code>HEAD</code>, <code>GET</code>, <code>Range: bytes=...</code></td>
+<td>Serve configured pinned image with correct 206/200, <code>Content-Length</code>, <code>Accept-Ranges</code>; exact body framing per C14</td>
+<td>C14: <code>CHKD</code> envelope vs flat <code>.bin</code>; enabled only when updates advertised</td>
+</tr>
+</tbody>
+</table></div>
+<p>For every implemented route, a request with a bad/missing session must
+not reveal whether a MAC exists or whether another device's session is
+present. Errors must still use the JSON shape the firmware parses, not
+plain text, once a capture confirms that shape.</p>
+<h3 id="session-lifecycle-and-authentication">Session lifecycle and authentication</h3>
+<p>Implement the Sleep flow separately from the scale login.</p>
 <ol>
-<li><strong>Initial contact:</strong> can a stock 6201 reach a local server for its
-first session through DNS + an accepted certificate, or must setup use
-WPPS/TLS <code>0x098b</code>, or is a firmware patch required?</li>
-<li><strong>Redirect contract:</strong> which session response status/mode
-(<code>0x125</code>, <code>0xdf</code>, <code>0xcf</code>), JSON nesting and <code>redir=1</code> query make the
-stock redirect routine persist a local host? What is the exact CA
-encoding/format and why is the decoded limit 280 bytes? Does the
-redirect survive reboot and how is it cleared?</li>
-<li><strong>WPPS/TLS:</strong> which 6201 retail layout exposes WPPS, what TLS version,
-cipher, curve, certificate and verification path does it negotiate,
-and does the 6201 use a client certificate? The 6251 capture used
-plain WPP without TLS; that cannot be extrapolated to 6201.</li>
-<li><strong>WPP bootstrap:</strong> what four-byte mode belongs in TLV <code>0x09a3</code>, how
-are CA fragments formatted and spread over <code>0x09a4</code>, and what does
-the default-target/<code>+0x5a8</code> gate require on real hardware?</li>
-<li><strong>Firmware update wire format:</strong> what exact HTTP response and body
-framing does the <code>CHKD</code>/<code>0x100</code>-byte chunk parser consume, what bytes
-does <code>syp.sha1</code> digest, and does a flat <code>.bin</code> over Range work? What
-is the bootloader's complete acceptance rule and recovery behavior on
-a failed update?</li>
-<li><strong>Device identity and discovery:</strong> how are WSM02 advertisements named,
-and how should the bridge distinguish its nonzero UUID pair from
-WBS12 without starting the wrong session?</li>
-<li><strong>Sync endpoints and status codes:</strong> which of <code>session</code>, <code>once</code>,
-<code>maint</code>, <code>v2/measure</code>, <code>v2/activity</code>, <code>v2/event</code>, <code>v2/association</code>
-and <code>v2/device</code> does 6201 call in the normal flow, what exact JSON
-<code>status</code> and body does each expect, and which errors are transient vs
-record-deleting?</li>
-<li><strong>Batching and attribution:</strong> what are the real maximum upload sizes,
-how do cursors/retries behave after partial failure, and how are
-<code>NINBED</code>, unused bed sides and multiple people represented by
-<code>userid</code>?</li>
-<li><strong>Typed series:</strong> what do the 11 <code>byvasistas</code> type IDs and the two
-row templates mean, and how do they relate to the CSV and summary?</li>
-<li><strong>Units and sentinels:</strong> what are the complete stage-code, signed
-sentinel, HRV/AFib/apnea and MCU-temperature encodings, and which
-values are account/region-gated?</li>
-<li><strong>TLS and certificate limits:</strong> what certificate chain/key type and
-hostname checks does 6201 accept for a custom CA, and how do native
-service HTTPS and WPPS TLS differ?</li>
-<li><strong>Scope:</strong> is the 60-second interval series enough for a first
-release, or must <code>0x0808</code>/<code>0x080b</code> live commands and the public
-UDP 8446 live channel also be supported? These are separate from
-nightly HTTP sync.</li>
+<li><strong>Issue.</strong> <code>/once</code> produces a one-time value. Keep it in the main
+database or Valkey-backed shared state (never process memory alone)
+with a short TTL. Proposed starting values, matching the scale model:
+120 seconds, single use, per-client-address issue rate limit, bounded
+pool, oldest dropped by busiest address. Exact token length/format is
+C2.</li>
+<li><strong>Verify.</strong> <code>/session action=new</code> computes the expected hash from the
+device identity, stored device secret and the once value. The
+firmware contains the format string <code>%s:%s:%s</code> and an extended
+<code>hashmethod=sha256</code> form; public SLEEP.md reports a 64-hex-character
+SHA-256 output. <strong>The exact operand order and whether <code>auth</code>/MAC or
+another identifier is first must be captured (C3).</strong> Do not deploy a
+verifier that accepts any hash as a fallback.</li>
+<li><strong>Device lookup.</strong> Authenticate by canonical MAC/identity from the
+captured form. Unknown and disabled devices must follow the same
+failure path and timing shape (use a dummy secret/hash) so the
+response does not enumerate enrolled mats. Follow the repository's
+lockout and constant-time comparison rules in
+<code>pkg/backend/main</code> similar to YOW scale login.</li>
+<li><strong>Session.</strong> Store a hashed session token, device id, issue/expiry
+times and optional bound address. Proposed lifetime 1 hour, renewed
+or reissued per session; bind uploads to the session's device and
+check <code>mac</code>/device identity on each upload. Exact expiry/reuse
+behavior is C5.</li>
+<li><strong>Session reply construction.</strong>
+<ul>
+<li><code>sessionid</code>: the issued session string (length &lt;= 31 observed).</li>
+<li><code>syp.utc</code>: server time. <code>syp.blc</code>/<code>syp.sha1</code> only when update
+serving is enabled.</li>
+<li><code>ctp</code>: triplet for the device/user time zone. Reuse existing
+time-zone calculation helpers from <code>pkg/withings/proto</code> or a pure
+equivalent; test DST transitions.</li>
+<li><code>sp</code>: construct from configured sleepers/household members. Only
+fields the device uses are needed; <code>id</code>, <code>fn</code>, <code>ht</code>, <code>sx</code>, <code>wt</code>
+are the parser-recognized fields. Do not invent values for missing
+profile fields; capture which fields are mandatory (C4).</li>
+<li><code>ind</code>: device-level Sleep settings, including <code>lg</code>, <code>stp</code>, <code>tmp</code>,
+<code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code> and <code>livezcr</code>. Store these in
+main-store device settings and expose them on the admin page.
+Defaults must be safe and confirmed by capture; do not infer
+regional apnea eligibility.</li>
+<li><code>status</code>: <code>0</code> for normal success unless the redirect path below is
+deliberately in use.</li>
+</ul>
+</li>
+</ol>
+<h3 id="route-a-redirect-provisioning-stock-firmware">Route A: redirect provisioning (stock firmware)</h3>
+<p>This path is code-evident but not hardware-proven. Implement it behind
+a feature flag and test it before declaring the stock mat supported.</p>
+<h4 id="redirect-via-session-reply">Redirect via session reply</h4>
+<p>The session response root has <code>status</code> and <code>body</code>. The redirect fields
+live inside <code>body</code>. This example shows <strong>field placement only</strong>. Zero
+is ordinary success, not a confirmed redirect instruction:</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: 0,
+  &quot;body&quot;: {
+    &quot;domain&quot;: &quot;&lt;domain&gt;&quot;,
+    &quot;ws&quot;: &quot;&lt;ws-prefix&gt;&quot;,
+    &quot;wpp&quot;: &quot;&lt;wpp-prefix&gt;&quot;,
+    &quot;ca&quot;: &quot;&lt;CA encoding&gt;&quot;
+  }
+}
+</code></pre>
+<p>The expected hostnames are <code>&lt;ws&gt;.&lt;domain&gt;</code> and <code>&lt;wpp&gt;.&lt;domain&gt;</code> when
+setting <code>0x141</code> is present. Parser limits are observed:</p>
+<ul>
+<li><code>body.domain</code>: maximum 31 characters plus NUL.</li>
+<li><code>body.ws</code>: maximum 23 characters plus NUL.</li>
+<li><code>body.wpp</code>: maximum 23 characters plus NUL.</li>
+<li><code>body.ca</code>: decoded output at most 280 bytes (handler allocates 282
+bytes for a 2-byte length plus data). An invalid or oversized CA logs
+<code>&quot;Redirect: invalid/too big rootca&quot;</code>.</li>
+</ul>
+<p><code>0x23328</code> has code paths for redirect modes seen as <code>0x125</code>, <code>0xdf</code> and
+<code>0xcf</code>, with diagnostics <code>&quot;Session redirect&quot;</code>, <code>&quot;Clear redirect&quot;</code>,
+<code>&quot;Env-only redirect: domain/CA are set !&quot;</code> and <code>&quot;Redirect: no CA !&quot;</code>.
+It requires a CA on the session-redirect path and checks default-target
+state. The exact mapping from the JSON <code>status</code> value and query flags
+to these modes is C4.</p>
+<p><strong>Implementation steps:</strong></p>
+<ol>
+<li>Save the CA in a format that a W0 capture proves the mat decodes;
+reject configurations whose encoded/decoded form exceeds the observed
+limit.</li>
+<li>Configure both <code>ws</code> and <code>wpp</code> and <code>domain</code> as non-empty, even if one
+hostname is only used during bootstrap.</li>
+<li>During a redirect test, return the status/mode and <code>body</code> fields that
+the hardware capture proves, with <code>sessionid</code>/ordinary fields omitted
+or present as required by that response.</li>
+<li>Confirm whether the response must only be sent while the mat is on
+the default target, and whether <code>redir=1</code> in the query is required.
+Do not send redirect fields on ordinary sessions after persistence
+until tested.</li>
+<li>Test clearing with the clear mode and verify the mat returns to the
+default Withings hostname and still boots after reboot.</li>
+<li>Keep the feature flag off in production until W0 passes and the CA
+lifecycle (rotation, trust, expiry) is documented.</li>
+</ol>
+<h4 id="redirect-via-ble-wpp-cmd-bootstrap-redirect">Redirect via BLE <code>WPP_CMD_BOOTSTRAP_REDIRECT</code></h4>
+<p>The local 6201 handler is <code>0x2339c</code>. It checks <code>0x1cc4c</code>, which tests
+byte <code>+0x54c == 2</code>; the same byte is the WPPS TLS state and becomes <code>2</code>
+after <code>[WPPS] Handshake success</code>. It returns error <code>-5</code> if not in that
+state. It then reads the target's default-target flag via <code>0x1cc60</code> and
+passes it to <code>0x23328</code>.</p>
+<p>TLV payloads:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">TLV</th>
+<th>Payload</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><code>0x09a3</code></td>
+<td>4-byte value, then three length-prefixed strings</td>
+<td>First string retained as <code>ws</code> (24 bytes), second as <code>wpp</code> (24 bytes), third as <code>domain</code> (32 bytes). Each source string is parsed with a 64-byte cap</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x09a4</code></td>
+<td>One length-prefixed CA fragment; may repeat</td>
+<td>Fragments concatenate into the redirect CA buffer; each source fragment is capped at 64 bytes</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0100</code></td>
+<td>Empty terminator</td>
+<td>Runs <code>0x23328</code>; success sends acknowledgement command <code>0x098b</code>; redirect failure sends error <code>-9</code>; malformed TLV sends error <code>-8</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The 4-byte value in <code>0x09a3</code> is the mode passed to <code>0x23328</code> (known
+modes <code>0x125</code>, <code>0xdf</code>, <code>0xcf</code>). The mode selection, exact CA fragment
+encoding and target-state precondition are W0 experiments.</p>
+<p><strong>Important limit:</strong> because <code>0x098b</code> requires WPPS/TLS state 2, it
+cannot be assumed to work over the plaintext WPP transport seen in the
+public 6251 capture. If a retail 6201 has no WPPS characteristic, the
+BLE redirect path is unavailable and Route A must use DNS/session
+redirect or Route B must patch the host.</p>
+<h3 id="first-contact-when-to-stop">First contact: when to stop</h3>
+<p>Use an owner-controlled test mat, a disposable network and a service
+whose hostname and certificate you control. Record the initial firmware,
+bootloader and configuration state before changing anything. Distinguish
+three observations: DNS resolution, an authenticated transport, and an
+accepted application reply. Each proves only its own step.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Only default vendor DNS names appear</td>
+<td>Local DNS alone cannot establish trust. Record the destinations. Without a supported provisioning path, mark first contact blocked.</td>
+</tr>
+<tr>
+<td>A secure provisioning channel is exposed</td>
+<td>Verify it can be used by the intended bridge with authorized credentials. A GATT characteristic or successful pairing alone is not enough.</td>
+</tr>
+<tr>
+<td>Setup acknowledges the new destination</td>
+<td>Reboot without the bridge. Require the configured service to receive a fresh authenticated session, then a second session after another power cycle. Record which host each operation used.</td>
+</tr>
+<tr>
+<td>Local login works only after another service provisions the mat</td>
+<td>Label this <strong>assisted provisioning</strong>, not standalone stock support. Document that dependency and repeat from an unconfigured unit before claiming standalone support.</td>
+</tr>
+<tr>
+<td>No supported path works</td>
+<td>Mark Route A blocked. Investigate Route B feasibility separately; a buildable image does not establish a way to install it.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not infer the contents of encrypted requests from a packet trace.
+Use endpoint-side observations from an authorized setup for application
+fixtures. If those are unavailable, record <strong>not observed</strong>, not an empty
+request or a negative result.</p>
+<h3 id="upload-formats-and-server-handling">Upload formats and server handling</h3>
+<h4 id="summary-maint-source-1-type-1">Summary (<code>maint</code>, source 1, type 1)</h4>
+<p>Body prefix:</p>
+<pre><code class="language-text">action=store&amp;source=1&amp;type=1&amp;sessionid=%s&amp;mac=%s&amp;data=
+</code></pre>
+<p><code>data</code> is the JSON object assembled from the firmware fragments. The
+recognized/emitted fields, in order, are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Firmware format</th>
+<th>Store as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>startdate</code></td>
+<td><code>%d</code></td>
+<td>interval/night start epoch; confirm epoch unit (C6)</td>
+</tr>
+<tr>
+<td><code>enddate</code></td>
+<td><code>%d</code></td>
+<td>interval/night end epoch</td>
+</tr>
+<tr>
+<td><code>awake</code></td>
+<td><code>%d</code></td>
+<td>duration/quantity in capture-confirmed unit</td>
+</tr>
+<tr>
+<td><code>sleep_light</code></td>
+<td><code>%d</code></td>
+<td>duration/quantity</td>
+</tr>
+<tr>
+<td><code>sleep_deep</code></td>
+<td><code>%d</code></td>
+<td>duration/quantity</td>
+</tr>
+<tr>
+<td><code>sleep_rem</code></td>
+<td><code>%d</code></td>
+<td>duration/quantity</td>
+</tr>
+<tr>
+<td><code>durationtobedout</code></td>
+<td><code>%d</code></td>
+<td>duration/quantity</td>
+</tr>
+<tr>
+<td><code>completed</code></td>
+<td><code>%d</code></td>
+<td>completion flag/status</td>
+</tr>
+<tr>
+<td><code>mic_muted</code></td>
+<td><code>%d</code></td>
+<td>microphone mute flag</td>
+</tr>
+<tr>
+<td><code>in_progress</code></td>
+<td><code>%d</code></td>
+<td>in-progress flag</td>
+</tr>
+<tr>
+<td><code>snoring_episodes</code></td>
+<td><code>%d</code></td>
+<td>count/quantity</td>
+</tr>
+<tr>
+<td><code>sdann</code></td>
+<td><code>%d</code></td>
+<td>HRV field</td>
+</tr>
+<tr>
+<td><code>sdnn</code></td>
+<td><code>%d</code></td>
+<td>HRV field</td>
+</tr>
+<tr>
+<td><code>sdnn_1</code></td>
+<td><code>%d</code></td>
+<td>HRV field</td>
+</tr>
+<tr>
+<td><code>sdnn_5</code></td>
+<td><code>%d</code></td>
+<td>HRV field</td>
+</tr>
+<tr>
+<td><code>rmssd</code></td>
+<td><code>%d</code></td>
+<td>HRV field</td>
+</tr>
+<tr>
+<td><code>apnea_medical_result</code></td>
+<td><code>%f</code></td>
+<td>floating-point stored value</td>
+</tr>
+<tr>
+<td><code>apnea_medical_status</code></td>
+<td><code>%ld</code></td>
+<td>status code; do not assign clinical meaning</td>
+</tr>
+<tr>
+<td><code>ahi_asleep_sum</code></td>
+<td><code>%d</code></td>
+<td>apnea/hypopnea accumulator</td>
+</tr>
+<tr>
+<td><code>ahi_awake_sum</code></td>
+<td><code>%d</code></td>
+<td>apnea/hypopnea accumulator</td>
+</tr>
+</tbody>
+</table></div>
+<p>The fragment table proves field names and format types; it does not
+prove the outer punctuation or numeric units. Accept the exact captured
+JSON shape, preserve the raw object, and reject missing required keys
+or wrong types with a firmware-understood error after C6.</p>
+<h4 id="detailed-csv-maint-source-1-type-4">Detailed CSV (<code>maint</code>, source 1, type 4)</h4>
+<p>Body prefix:</p>
+<pre><code class="language-text">action=store&amp;source=1&amp;type=4&amp;sessionid=%s&amp;mac=%s&amp;data=
+</code></pre>
+<p>Header (19 columns, exact order):</p>
+<pre><code class="language-text">userid,start_time,sleep_stage,sleep_stage_bef_rewrite,still_awake,hr_median,rr_median,snoring,hrrr_gain,press_mean,mcu_temp,mic_rms,breathing_event_probability,apnea_hypopnea_index,hrv_sdnn_1,hrv_rmssd,afib_proba,mvt_score,hrv_quality_score
+</code></pre>
+<p>The parser must:</p>
+<ul>
+<li>require the exact 19-column header and counts per row;</li>
+<li>read <code>hr_median</code>, <code>rr_median</code> and <code>mcu_temp</code> as integer/fraction
+(<code>%d.%d</code>) pairs representing tenths, preserving negative signs and
+rejecting a non-digit after the decimal point;</li>
+<li>read <code>breathing_event_probability</code>, <code>apnea_hypopnea_index</code> and
+<code>afib_proba</code> as signed 16-bit values, preserving negative values
+rather than coercing them to zero;</li>
+<li>keep <code>sleep_stage</code>, <code>sleep_stage_bef_rewrite</code> and <code>still_awake</code>
+distinct; the local formatter extracts them from packed bits
+(<code>0x47524</code>: stage <code>(u16 at +6 &amp; 0x7ff) &gt;&gt; 7</code>, rewritten stage
+<code>(byte at +0x13 &amp; 0x3f) &gt;&gt; 2</code>, still awake
+<code>(byte at +0x13 &amp; 0x7f) &gt;&gt; 6</code>)—this is a generator reference, not
+the wire parser;</li>
+<li>preserve <code>mcu_temp</code> as an internal acquisition value, not a clinical
+temperature;</li>
+<li>store raw row text and parsed values so unresolved sentinels/units
+can be revisited;</li>
+<li>parse <code>start_time</code> only after C7 confirms epoch and timezone rules.</li>
+</ul>
+<h4 id="typed-byvasistas-v2measure-storewamhf">Typed <code>byvasistas</code> (<code>v2/measure</code>, <code>storewamhf</code>)</h4>
+<p>Body prefix:</p>
+<pre><code class="language-text">action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=
+</code></pre>
+<p>The formatter at <code>0x47208</code> emits:</p>
+<pre><code class="language-json">[{&quot;model&quot;:63,&quot;format&quot;:&quot;byvasistas&quot;,&quot;types&quot;:[44,11,57,66,121,129,132,153,154,206,233],&quot;dates&quot;:[...],&quot;vasistas&quot;:[...]}]
+</code></pre>
+<p>Rows are eleven integers; the second row shape is
+<code>[%d,0,0,%d,0,0,0,0,0,0,0]</code>. The meanings of the type IDs and row shapes
+are unresolved. Store the raw group, model, format, dates and rows; do
+not map them to named metrics until C9 identifies them.</p>
+<h4 id="activity-v2activity">Activity (<code>v2/activity</code>)</h4>
+<p>The formatter emits JSON fields:</p>
+<p><code>wakeupduration</code>, <code>lightsleepduration</code>, <code>remsleepduration</code>,
+<code>deepsleepduration</code>, <code>wakeupcount</code>, <code>durationtowakeup</code>, <code>hr_average</code>,
+<code>hr_min</code>, <code>hr_max</code>, <code>rr_average</code>, <code>rr_min</code>, <code>rr_max</code>, <code>snoring</code>,
+<code>snoringepisodecount</code>, <code>durationtosleep</code>, <code>breathing_event_probability</code>,
+<code>apnea_activated</code>, <code>apnea_hypopnea_index</code> (<code>%.2f</code>),
+<code>mvt_score_avg</code>, <code>mvt_active_duration</code>, <code>rmssd_start_avg</code>,
+<code>rmssd_end_avg</code>.</p>
+<p>Requests use <code>action=store&amp;model=%d&amp;subcategory=%d</code> or
+<code>action=update&amp;activityid=%s</code> with optional <code>sessionid</code>, <code>userid</code>,
+<code>completed</code>, <code>startdate</code>, <code>enddate</code>, <code>inprogress</code>, <code>snoring_enabled</code>
+and <code>debug_data</code>. A short <code>{&quot;snoringepisodecount&quot;:%d}</code> form also exists.
+C10 determines which fields are required, whether the response must
+return an activity id, and which error statuses make the mat delete the
+local activity. Store the raw activity and normalized summary fields
+that have confirmed semantics.</p>
+<h3 id="acknowledgements-retries-and-idempotency">Acknowledgements, retries and idempotency</h3>
+<p><strong>Proposed ingestion algorithm.</strong> A successful HTTP exchange and a
+successful device operation are different. Do not send <code>status:0</code> until
+every record has a durable outcome, including any unassigned records.</p>
+<ol>
+<li>Authenticate the session and check the device is enabled. Derive
+<code>device_ref</code> from the server's device id, never a body parameter.
+Check the supplied MAC if present. Reject conflicting identities.</li>
+<li>Validate the entire bounded request before writing. Split CSV by row,
+not by the first <code>userid</code>. Extract only the measurement payload for
+each record. Never retain the form, URL, session id, cookies, headers,
+login material or another sleeper's rows in a user's document.</li>
+<li>Resolve the sleeper at measurement time using C16. Partition by
+authorized subject or unassigned device. Each partition is one body
+transaction with its own signed token. Never use one user's token to
+store a mixed batch. Leave an indivisible mixed group device-scoped.</li>
+<li>In that transaction, reserve the record identity from the table below.
+Compare the opened record with prior revisions. An exact replay does
+nothing, even after a new session, rebatching or a manual claim. A
+genuinely new revision is sealed with its raw measurement fragment.
+Update the projection and user data version only on a real change.</li>
+<li>If any partition fails or times out, withhold success for the whole
+request. Previously committed partitions stay committed. On retry,
+use the same identities and write only the missing records. The main
+database's unassigned pointers are rebuildable from the body store;
+never use pointer presence to decide whether data was saved.</li>
+<li>Return the captured reply for that action. A repeated activity create
+must return the original activity id if C10 requires one. For each
+failure class, confirm the mat will retry before choosing a status.
+Do not guess a permanent error: it may discard the local activity.</li>
+</ol>
+<p>Use a unique, readable identity per device, independent of the current
+DexaFix user, session and arrival time. Do not hash payloads. Treat these
+as candidate identities until C6–C10 establish uniqueness:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Candidate per-device identity</th>
+<th>Conflict rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detail</td>
+<td><code>v1:detail:&lt;wire-sleeper&gt;:&lt;raw-start&gt;</code></td>
+<td>Preserve changes to stage or values as revisions. If the device supplies no ordering evidence, flag conflicting revisions rather than overwriting by arrival time.</td>
+</tr>
+<tr>
+<td>Summary</td>
+<td><code>v1:summary:&lt;wire-sleeper-or-none&gt;:&lt;raw-start&gt;</code></td>
+<td>End time can grow. Prefer a confirmed completed revision over an in-progress one. Never assume a missing sleeper is user zero.</td>
+</tr>
+<tr>
+<td>Typed</td>
+<td><code>v1:typed:&lt;wire-sleeper&gt;:63:&lt;raw-date&gt;</code></td>
+<td>Preserve type order and all eleven values. Split only if C9 confirms the date-to-row relation. Otherwise retain the bounded group unassigned.</td>
+</tr>
+<tr>
+<td>Activity</td>
+<td>Stable device activity id if present, otherwise a C10-confirmed create key</td>
+<td>Bind updates to the same device and original subject. Store the create result with the record.</td>
+</tr>
+</tbody>
+</table></div>
+<p>If an identity is ambiguous, keep both distinct fragments sealed under
+the device for review. Do not join by time alone across people. Until a
+safe retry response and a durable representation exist for a required
+route, keep that route out of production.</p>
+<h4 id="worked-replay-case-for-w1-and-w5">Worked replay case for W1 and W5</h4>
+<p>Synthetic C7 parser input, following the header above. The times are
+opaque wire integers; the values do not establish units or stage names.</p>
+<pre><code class="language-csv">7,1700000000,2,1,0,61.2,14.0,0,3,420,31.5,12,-1,-2,18,24,-3,4,80
+8,1700000060,0,0,1,72.0,15.3,1,2,410,31.6,14,0,0,16,20,0,7,70
+</code></pre>
+<p>Assume device <code>device:42</code>, a trusted test clock, sleeper 7 mapped to A
+and sleeper 8 unmapped. Expect two identities. A receives one row with
+integer tenths <code>612</code>, <code>140</code>, <code>315</code> and signed values <code>-1</code>, <code>-2</code>, <code>-3</code>.
+The device queue receives the other row. A's export must not contain it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Injected change</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Truncate the second row to 18 fields</td>
+<td>Reject before writing either row.</td>
+</tr>
+<tr>
+<td>Fail the second partition after A commits</td>
+<td>No success reply. Retry creates only the pending row; A's version does not advance twice.</td>
+</tr>
+<tr>
+<td>Lose the reply after both commits, then retry in reverse order</td>
+<td>Two records total, no extra revisions or notices.</td>
+</tr>
+<tr>
+<td>Assign row 8 to B, then replay the upload</td>
+<td>Still one row for B, none waiting. No copy for A.</td>
+</tr>
+<tr>
+<td>Change only row 7's stage from 2 to 3</td>
+<td>One identity with two revisions, not two intervals. Replaying the first revision cannot undo a confirmed correction.</td>
+</tr>
+<tr>
+<td>Change the session's device but keep the original MAC</td>
+<td>Reject before any body call.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="firmware-update-delivery-conditional-off-by-default">Firmware update delivery (conditional, off by default)</h3>
+<p>The mat stores <code>syp.blc</code> URL and <code>syp.sha1</code> digest only when the session
+response supplies them. It performs <code>HEAD</code> and <code>GET</code> with <code>Range</code>,
+retains 40-character hex digest decoding to 20 bytes, stages up to
+<code>0xfa000</code> bytes, and compares a SHA-1 digest after chunk processing.</p>
+<p>To offer updates later:</p>
+<ul>
+<li>Advertise only a verified image in <code>yow_firmware</code>/the configured
+WSM02 image store; identify it by SHA-256 internally.</li>
+<li>Return <code>HEAD</code> with length/range support and <code>GET</code> with <code>200</code>/<code>206</code>,
+<code>Content-Length</code>, <code>Content-Range</code> and <code>Accept-Ranges: bytes</code>.</li>
+<li>Match the exact <code>CHKD</code>/chunk framing captured in W0/C14. Do not assume
+the flat package bytes are sufficient until tested.</li>
+<li>Ensure the advertised <code>syp.sha1</code> matches the bytes the mat actually
+digests (including any streamed envelope). Pin the image and refuse to
+serve an image that fails size/hash checks.</li>
+<li>Leave <code>syp.blc</code>/<code>syp.sha1</code> out of ordinary sessions when updates are
+disabled, so a stock mat does not replace DexaFix's firmware with a
+vendor image.</li>
+<li>Test download failure, interrupted range, retry, reboot, first-boot
+recovery and a second successful boot before enabling by default.</li>
+</ul>
+<h2 id="ble-onboarding-and-bridge-contract">BLE onboarding and bridge contract</h2>
+<h3 id="gatt-layouts-and-discovery">GATT layouts and discovery</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Branch</th>
+<th>Base UUID</th>
+<th>Primary service</th>
+<th>WPP RX/TX</th>
+<th>WPPS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Zero</td>
+<td><code>00000000-5749-5448-003f-000000000000</code></td>
+<td><code>00000020-5749-5448-003f-000000000000</code></td>
+<td><code>00000024-5749-5448-003f-000000000000</code></td>
+<td>not registered</td>
+</tr>
+<tr>
+<td>Nonzero</td>
+<td><code>00000000-0000-5749-5448-494e47530000</code></td>
+<td><code>00000000-0000-5749-5448-494e47530000</code></td>
+<td><code>00000004-0000-5749-5448-494e47530000</code></td>
+<td><code>00000005-0000-5749-5448-494e47530000</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The nonzero branch shares its service and RX UUID with the existing
+WBS12 entry in <code>pkg/yow/bridge/scale/transport.go</code>. The bridge must:</p>
+<ul>
+<li>continue to identify WBS12 correctly;</li>
+<li>use the name only as a scan hint. Require an unambiguous identity
+probe before any model-specific write. If the result is ambiguous,
+disconnect without changing either device;</li>
+<li>recognize Sleep names if the service UUID is absent from the
+advertisement;</li>
+<li>record which layout and security path was used in the enrolment
+record.</li>
+</ul>
+<h3 id="security-and-pairing">Security and pairing</h3>
+<p>The public 6251 capture saw an initial CCCD write (<code>0x000D = 01 00</code>)
+return ATT <code>0x05</code> and then SMP legacy Just Works pairing. After link
+encryption, plaintext WPP ran on handle <code>0x000C</code> with CCCD <code>0x000D</code>.
+Implementation requirements:</p>
+<ul>
+<li>Support bonding/Just Works and report pairing failure clearly.</li>
+<li>Do not require a PIN or display; the mat has no established display.</li>
+<li>Try plaintext WPP first and detect whether WPPS is available and
+usable. If WPPS/TLS is required for Route A, implement the TLS client
+or server role exactly as hardware capture determines; the local
+<code>0x1c830</code> state machine is WPPS-specific and must be characterized
+before coding the wrapper.</li>
+<li>Support both layouts in the simulator and tests, with a security-mode
+field in the device record.</li>
+</ul>
+<h3 id="wpp-setup-commands-and-sequence">WPP setup commands and sequence</h3>
+<p>The 6201 application-specific handler table at <code>0x43a0</code> registers:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Command</th>
+<th>Name</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><code>0x0134</code></td>
+<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+<td>Account/owner key installation, sensitive</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0123</code></td>
+<td><code>WPP_CMD_FACTORY_RESET</code></td>
+<td>Recovery/setup reset</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x098c</code></td>
+<td><code>WPP_CMD_BOOTSTRAP_REBOOT</code></td>
+<td>State-changing</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x098b</code></td>
+<td><code>WPP_CMD_BOOTSTRAP_REDIRECT</code></td>
+<td>Requires WPPS/TLS state 2; TLVs <code>0x09a3</code>, <code>0x09a4</code>, <code>0x0100</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0157</code></td>
+<td><code>WPP_CMD_RAW_DATA</code></td>
+<td>Raw data channel</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0997</code></td>
+<td><code>WPP_CMD_GATEWAY_MAC_GET</code></td>
+<td>Gateway MAC retrieval</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0156</code></td>
+<td><code>WPP_CMD_WUP_DEVICE_SET</code></td>
+<td>WUP setting</td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0155</code></td>
+<td><code>WPP_CMD_MTU_EXCH</code></td>
+<td>MTU exchange</td>
+</tr>
+</tbody>
+</table></div>
+<p>Generic WPP setup commands used by Sleep (from public 6251 evidence;
+verify on 6201 before relying on their replies):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Step</th>
+<th style="text-align:right">Command</th>
+<th>Direction / request</th>
+<th>Expected reply and handling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right"><code>0x0101</code></td>
+<td>Host probe with TLVs observed in capture</td>
+<td>Identity including firmware/bootloader/hardware; parse model as WSM02 and show setup status</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td style="text-align:right"><code>0x0111</code></td>
+<td>Empty request</td>
+<td>Connection reason TLV <code>0x0118</code>; log only, do not expose secrets</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td style="text-align:right"><code>0x0503</code></td>
+<td>Empty request</td>
+<td>Time/time-zone reply; align before time setting</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td style="text-align:right"><code>0x0104</code></td>
+<td>Empty request</td>
+<td>Stored Wi-Fi state; empty reply means no stored settings</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td style="text-align:right"><code>0x0102</code></td>
+<td>Empty request</td>
+<td>Repeated <code>0x0103</code> scan entries until empty <code>0x0100</code>; present networks to user</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td style="text-align:right"><code>0x0103</code></td>
+<td>Wi-Fi credentials TLV <code>0x0104</code>: <code>[len ssid][ssid][len pass][pass]</code></td>
+<td><code>0x0106</code> <code>p_wifi = 0x00</code> success; never log password; handle auth failure</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td style="text-align:right"><code>0x0134</code></td>
+<td>Account/ownership key TLVs <code>0x0135</code>, <code>0x0136</code></td>
+<td>Install DexaFix-generated account secret/key material; payload layout capture C15</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right"><code>0x0502</code></td>
+<td>Empty request</td>
+<td>Clock drift info; use for time sync</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td style="text-align:right"><code>0x0131</code></td>
+<td>Empty request</td>
+<td>Public 6251 returned error TLV <code>0x0110</code> with <code>-3</code>; treat unsupported as non-fatal</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right"><code>0x010d</code></td>
+<td>Session/config JSON in <code>0x0112</code> chunks; public trace: 8×63 + 38 = 542 bytes, then empty <code>0x0100</code></td>
+<td>Device acknowledgement; generate JSON with the exact captured structure and Sleep settings</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td style="text-align:right"><code>0x0109</code></td>
+<td><code>0x010d</code> (6 zero bytes), <code>0x010e</code> (<code>0x01</code>) per public trace</td>
+<td>Empty reply; purpose unresolved, verify on 6201</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right"><code>0x0113</code></td>
+<td>Empty request</td>
+<td>Setup completion ack</td>
+</tr>
+<tr>
+<td style="text-align:right">13</td>
+<td style="text-align:right"><code>0x0110</code></td>
+<td>Empty request</td>
+<td>Disconnect cleanly</td>
+</tr>
+<tr>
+<td style="text-align:right">optional</td>
+<td style="text-align:right"><code>0x098b</code></td>
+<td>Redirect TLVs over WPPS/TLS</td>
+<td>Route A only; observe persisted setting and reboot behavior</td>
+</tr>
+</tbody>
+</table></div>
+<p>The public 6251 setup JSON (<code>0x010d</code>) has root <code>status</code>/<code>body</code>, with
+<code>body</code> carrying <code>sessionid</code>, <code>deviceid</code>, <code>sp.users[]</code>, <code>ind</code>, <code>syp</code>,
+<code>ctp</code>, <code>duration</code>, <code>creation_time</code>. The live-confirmed Sleep keys are
+<code>mm</code>, <code>ps</code>, <code>apnea</code>, <code>highfreqsync</code>, <code>livezcr</code>. Generate synthetic
+identifiers only in tests/fixtures; never bake a real MAC/account into
+the sample.</p>
+<h3 id="bridge-protocol-and-enrolment">Bridge protocol and enrolment</h3>
+<p>Proposed integration with the existing DexaFix bridge:</p>
+<ul>
+<li>
+<p>Keep the desktop bridge on the api public listener's existing
+<code>/api/v1/bridge/exchange</code> and <code>/api/v1/bridge/socket</code>. The proposed
+WSM02 listener handles mat traffic only. Negotiate a Sleep capability
+on DexaFix pairings; do not extend the vendored YOW command schema or
+send Sleep commands to a Python bridge. Keep BLE operations in
+<code>pkg/yow/bridge/sleep</code> so the bridge need not import <code>pkg/withings</code>.</p>
+</li>
+<li>
+<p>Bind the pending operation to the paired owner, household, helper,
+connection generation and probed mat. Check ownership again on the
+result. Require recent second-factor verification when enabled for
+pairing, changing the destination and enrolment, not another password.
+Reject a MAC already bound elsewhere without rotating its secret.</p>
+</li>
+<li>
+<p>Add a device kind (for example <code>sleep</code>) to the bridge capability and
+enrolment model. Existing scale/YOW bridge behavior stays unchanged.</p>
+</li>
+<li>
+<p>Extend the setup-helper command surface with a minimal sleep set:
+<code>device.scan</code>/<code>connect</code>/<code>probe</code> for WSM02, <code>device.connect_wifi</code>,
+<code>device.set_time</code>, a sleep-config command, a server/redirect command,
+a secret installation/enrolment command and <code>device.complete_setup</code>.
+Names and stable command versioning must be chosen before coding;
+update the bridge protocol schema/tests and both the browser wizard
+and <code>dexafix-bridge</code> implementation.</p>
+</li>
+<li>
+<p>The api generates any owner/account secret that the mat must install
+and sends it only inside the sealed bridge relay/setup operation.
+The browser must not receive it; logs/audit must not contain it.</p>
+</li>
+<li>
+<p>Store Wi-Fi password only in the sealed relay until delivered, as the
+existing YOW bridge setup does.</p>
+</li>
+<li>
+<p>Persist the chosen layout, security mode, firmware/bootloader
+versions, account/sleeper identifiers and setup result in the
+enrolment record.</p>
+</li>
+</ul>
+<p>Proposed enrolment record (final schema to be versioned and validated
+by backend tests):</p>
+<pre><code class="language-json">{
+  &quot;format&quot;: &quot;DEXAFIX-WSM02-device-v1&quot;,
+  &quot;model&quot;: &quot;WSM02&quot;,
+  &quot;name&quot;: &quot;Sleep&quot;,
+  &quot;mac&quot;: &quot;&lt;canonical mac&gt;&quot;,
+  &quot;firmware&quot;: 6201,
+  &quot;bootloader&quot;: 6,
+  &quot;hardware&quot;: null,
+  &quot;gatt_layout&quot;: &quot;model-63&quot;,
+  &quot;security&quot;: &quot;smp-just-works&quot;,
+  &quot;account_id&quot;: &quot;&lt;opaque id&gt;&quot;,
+  &quot;setup_ref&quot;: &quot;&lt;opaque pending operation id&gt;&quot;,
+  &quot;created_at&quot;: 0
+}
+</code></pre>
+<p>The reference identifies pending state, not a credential. C15 must
+establish whether an installed account secret is related to the HTTP
+login secret at all. Never assume they are interchangeable. Keep a
+pending enrolment disabled until setup completes and the first verified
+login succeeds. Permit only that verification for pending devices, not
+uploads. Expire unfinished operations and clear temporary secrets.</p>
+<p>On disconnect, probe again before retrying a write. Do not automatically
+repeat key installation or reset. <code>0x0123</code> is a factory-reset command,
+not evidence that a failed firmware installation can be recovered.</p>
+<h2 id="storage-and-api-design">Storage and API design</h2>
+<h3 id="household-and-attribution-model">Household and attribution model</h3>
+<p>Proposed:</p>
+<ul>
+<li>
+<p>A WSM02 is a row in the existing generic <code>shared_devices</code> table with
+<code>kind = 'wsm02-sleep'</code>, bound to a household through the existing
+household membership/consent model. The consent text must mention
+sleep data (heart/respiration-related fields and sleep stages are
+sensitive health data) before owners can see or assign another
+member's nights.</p>
+</li>
+<li>
+<p>A WSM02 device has one or more <strong>sleepers</strong>, each with a device-facing
+numeric identifier (<code>userid</code> in detail CSV) and
+a mapping to an active household member (account or profile). The
+exact numeric convention and how the mat chooses a sleeper are
+unresolved (C16); the schema must support multiple mapping rows and
+an unmapped state.</p>
+</li>
+<li>
+<p>C16 must distinguish a device, a bed side and a sleeper. Start with
+one explicitly consenting sleeper per mat. Store mapping validity as
+half-open time ranges. Never use today's mapping for an older backlog.
+Missing, zero, conflicting or unknown ids and untrusted times remain
+unassigned. The summary template has no established <code>userid</code>; do not
+infer one from the last CSV row. <code>NINBED</code> is not a proven user id or
+a person to assign. Preserve it as context pending C7.</p>
+</li>
+<li>
+<p>Consent to scale sharing is not consent to share sleep data. Default
+to self-only night detail. An owner sees only metadata needed for
+assignment, not another account's intervals. Admin rights alone grant
+no health-data access. Recheck active membership and sleep consent
+before each claim. Profiles cannot sign in. Removing and enrolling a
+mat elsewhere creates a new device id, never access to old nights.</p>
+</li>
+<li>
+<p>Moving/claiming sleep data must use signed body tokens scoped to user
+and/or device, never a user id in a browser request. Decide whether
+owners can move individual nights or only assign unassigned nights;
+the first release should start with <strong>assign unassigned nights</strong> and
+add moves only with the same consent/audit rules as scale readings.</p>
+</li>
+<li>
+<p>Never store raw sleep data or plaintext account secrets in the main database.
+Main store keeps device/session/ownership pointers and sealed setup
+secrets; body store keeps encrypted sleep documents.</p>
+</li>
+</ul>
+<h3 id="main-store-wsm02-domain-proposed">Main-store WSM02 domain (proposed)</h3>
+<p>Use a new migration domain under <code>pkg/withings/wsm02/store</code> with version
+table <code>goose_wsm02_version</code>, or add equivalent numbered migrations to
+the main set if the repository review prefers one store. Add sealed
+column registration so <code>db copy</code>/<code>db rekey</code> cover the new fields.</p>
+<p>Proposed tables:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Columns (proposed)</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wsm02_devices</code></td>
+<td><code>device_id</code> PK/FK <code>shared_devices</code> cascade; <code>mac</code> unique; <code>firmware</code>, <code>bootloader</code>, <code>hardware</code> nullable; <code>gatt_layout</code>, <code>security_mode</code>; <code>secret</code> sealed; <code>account_id</code> sealed or opaque; <code>settings</code> sealed JSON (<code>ind</code> values); <code>redirect_state</code> sealed JSON or fields; timestamps</td>
+<td>Keep enabled, time zone and last seen on <code>shared_devices</code> only. MAC is an identifier, not a secret; validate canonical form</td>
+</tr>
+<tr>
+<td><code>wsm02_sleepers</code></td>
+<td><code>device_id</code>, <code>sleeper_id</code>, <code>valid_from</code> PK; <code>valid_until</code> nullable; <code>user_id</code> FK</td>
+<td>Serialize edits on the device row. Reject overlapping ranges and close the mapping when membership ends</td>
+</tr>
+<tr>
+<td><code>wsm02_once</code></td>
+<td><code>addr_key</code>, recoverable <code>code</code>, <code>issued_at</code>, <code>expires_at</code>; index expiry/address</td>
+<td>Single-use scope; bounded pool; database or Valkey implementation behind one interface</td>
+</tr>
+<tr>
+<td><code>wsm02_sessions</code></td>
+<td><code>token_hash</code> PK, <code>device_id</code>, <code>addr_key</code> nullable, <code>issued_at</code>, <code>expires_at</code>; index expiry/device</td>
+<td>Session token hashed; fails closed when state store unavailable</td>
+</tr>
+<tr>
+<td><code>wsm02_upload_cursors</code></td>
+<td><code>device_id</code> PK plus per-endpoint timestamps/counters as needed</td>
+<td>Only if server needs cursor tracking; the mat keeps its own cursor; keep minimal</td>
+</tr>
+<tr>
+<td><code>wsm02_unassigned_sleep</code></td>
+<td>pointer id, <code>device_id</code>, body <code>sleep_uid</code>/external id, <code>start_at</code>, <code>created_at</code>, sealed candidate ids if needed</td>
+<td>Main DB holds no sleep values; body owns encrypted record</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>wsm02_*</code> runtime names match the existing <code>yow_*</code> convention. Add
+<code>Copy</code>, rekey and maintenance purge coverage. Failed-attempt counters
+use existing <code>auth_failures</code> with fixed-size keyed identifiers, never
+plain MACs.</p>
+<h3 id="body-store-sleep-model-proposed">Body-store sleep model (proposed)</h3>
+<p>Add a body migration <code>00006_sleep.sql</code> in both
+<code>pkg/store/sqlstore/migrations/body/sqlite/</code> and <code>.../postgres/</code>, with a
+working Down section. Follow the existing <code>scale_readings</code> and <code>series</code>
+pattern: identifiers and ordering columns plain, document data encrypted
+with the body key and a context naming the user and row uid.</p>
+<p>Proposed tables:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Plain columns</th>
+<th>Encrypted <code>data</code> document</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sleep_records</code></td>
+<td><code>id</code>, <code>device_ref</code>, <code>external_id</code>, nullable <code>user_id</code>, <code>start_at</code>, <code>row_uid</code>, <code>current_revision</code>; unique <code>(device_ref, external_id)</code></td>
+<td>Attribution evidence, warnings and selected revision metadata. A null user denotes unassigned data.</td>
+</tr>
+<tr>
+<td><code>sleep_uploads</code></td>
+<td><code>record_id</code>, <code>revision</code>, <code>received_at</code>, <code>row_uid</code>; PK <code>(record_id, revision)</code></td>
+<td>One credential-free raw measurement fragment per revision, including typed data. Never the entire HTTP request.</td>
+</tr>
+<tr>
+<td><code>sleep_summaries</code></td>
+<td><code>record_id</code> PK/FK, <code>end_at</code>, <code>row_uid</code></td>
+<td>Summary fields and completion state</td>
+</tr>
+<tr>
+<td><code>sleep_intervals</code></td>
+<td><code>record_id</code> PK/FK, <code>row_uid</code></td>
+<td>All parsed interval fields</td>
+</tr>
+<tr>
+<td><code>sleep_activity</code></td>
+<td><code>record_id</code> PK/FK, <code>end_at</code>, <code>row_uid</code></td>
+<td>Activity id, create result and normalized fields</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use <code>sleep_records</code> as the single ownership index for assigned and
+unassigned rows. On claim, lock or conditionally update the row by
+<code>device_ref</code>, id and <code>user_id IS NULL</code>. Check the device in the sealed
+document too. Re-seal every revision and projection from the device
+context to the target user context in the same transaction. Exactly one
+claim wins. A failed re-seal rolls back ownership and all child writes.
+Delete children with the parent. Order pages by <code>(start_at, id)</code> with a
+matching index prefixed by user or device. Use the record id as the
+stable detail link, not an end time that can change.</p>
+<p>Also:</p>
+<ul>
+<li>Add indexes for user/time and device/time queries and paging.</li>
+<li>Add all new tables to the body store <code>Copy</code>, rekey/encryption
+migration and user-deletion paths (<code>DeleteUserBodyData</code>/orphan sweep).</li>
+<li>Bump <code>body_user_state.data_version</code> on every write in the same
+transaction.</li>
+<li>Keep reports/queries bounded; never load all intervals for all
+history to render a page.</li>
+<li>If a summary and intervals cannot be linked by an explicit wire id,
+store both independently and derive a night view by time overlap; do
+not invent a foreign key from the mat that does not exist. Proposed
+grouping: group intervals by device/sleeper where gaps and/or
+<code>NOT_IN_BED</code>/presence records separate sessions; verify against a
+captured night before fixing the threshold. Display a summary when one
+covers the interval range, and show standalone interval data when no
+summary exists.</li>
+</ul>
+<h3 id="proposed-go-data-types">Proposed Go data types</h3>
+<p>Final names must follow repository style; these fields capture the
+semantic requirements and wire types:</p>
+<pre><code class="language-go">// SourceWSM02 identifies locally synced WSM02 data.
+const SourceWSM02 = &quot;wsm02&quot;
+
+type SleepSummary struct {
+    Start, End int64 // raw wire timestamps; epoch verified by capture
+    Awake, SleepLight, SleepDeep, SleepRem int64
+    DurationToBedOut int64
+    Completed, MicMuted, InProgress int64
+    SnoringEpisodes int64
+    SDANN, SDNN, SDNN1, SDNN5, RMSSD int64
+    ApneaMedicalResult float64
+    ApneaMedicalStatus int64
+    AHIAsleepSum, AHIAwakeSum int64
+    Raw map[string]any // preserve unknown/new fields
+}
+
+type SleepInterval struct {
+    WireUserID int64 // device-facing only; not a DexaFix account id
+    Start   int64
+    SleepStage uint8
+    SleepStageBeforeRewrite uint8
+    StillAwake bool
+
+    // Store wire tenths as integers; convert for display, not parsing.
+    HRMedianTenths int
+    RRMedianTenths int
+    MCUTempTenths  int
+
+    Snoring int
+    HRRRGain int
+    PressMean int
+    MicRMS int
+
+    BreathingEventProbability int16
+    ApneaHypopneaIndex        int16
+    AFibProba                 int16
+
+    HRVSDNN1, HRVRMSSD int
+    MVTScore int
+    HRVQualityScore int
+
+    RawRow string
+}
+
+type SleepActivity struct {
+    Start, End int64
+    WakeupDuration, LightSleepDuration, REMSleepDuration, DeepSleepDuration int64
+    WakeupCount, DurationToWakeup int64
+    HRAverage, HRMin, HRMax int64
+    RRAverage, RRMin, RRMax int64
+    Snoring, SnoringEpisodeCount int64
+    DurationToSleep int64
+    BreathingEventProbability int64
+    ApneaActivated bool
+    ApneaHypopneaIndex float64
+    MVTScoreAvg, MVTActiveDuration int64
+    RMSSDStartAvg, RMSSDEndAvg int64
+    Raw map[string]any
+}
+</code></pre>
+<p>Do not map raw sleep-stage integers to labels until the stage-code table
+is captured. Keep fields as raw integers when their unit is unresolved.
+If the API presents bpm/breaths per minute, convert tenths in a named,
+tested helper and retain the raw values.</p>
+<h3 id="body-api-additions-proposed">Body API additions (proposed)</h3>
+<p>Add DTOs and client methods in <code>pkg/shared/bodyapi</code>; add handlers behind
+<code>guard</code> in the body service; add wrappers in <code>pkg/backend/main/body.go</code>.
+Suggested contract (names can be refined, semantics must stay):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Method and body route</th>
+<th>Request/response</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /users/{id}/sleep/uploads</code></td>
+<td>source, device_ref, sleeper_id, endpoint, credential-free fragments, parsed batch; returns accepted/updated counts and ids</td>
+<td><code>write</code> for that user</td>
+</tr>
+<tr>
+<td><code>POST /devices/{device}/sleep/uploads</code></td>
+<td>same but no user id; stores device-scoped unassigned sleep</td>
+<td>new <code>device-sleep</code> scope bound to device</td>
+</tr>
+<tr>
+<td><code>GET /users/{id}/sleep/nights</code></td>
+<td>page range; returns summaries with interval counts/quality, no raw data by default</td>
+<td><code>read</code></td>
+</tr>
+<tr>
+<td><code>GET /users/{id}/sleep/nights/{night}</code></td>
+<td>one night plus intervals and/or raw upload references</td>
+<td><code>read</code></td>
+</tr>
+<tr>
+<td><code>GET /devices/{device}/sleep/unassigned</code></td>
+<td>list device-scoped nights/records</td>
+<td><code>device-sleep</code></td>
+</tr>
+<tr>
+<td><code>POST /devices/{device}/sleep/unassigned/{record}/claim</code></td>
+<td>target user token + device token; move in one transaction</td>
+<td>device scope + user token</td>
+</tr>
+<tr>
+<td><code>DELETE /users/{id}</code> / export</td>
+<td>include sleep data</td>
+<td>existing admin/export paths</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The backend creates short-lived signed tokens for exactly the user or
+device and scope. The body service validates source, device ref,
+sleeper id, timestamps, row counts, numeric bounds, batch quotas and
+ownership of token subject again.</li>
+<li>Main backend internal routes (for web pages) should expose sleep
+nights/detail and unassigned assignment through the existing
+<code>/internal/v1/users/{id}/…</code> and household routes; the frontend never
+talks to the body directly.</li>
+<li>Add cleanup of user sleep data to <code>deleteBodyData</code>, key rotation
+tests, body DB copy tests and user export tests.</li>
+</ul>
+<h2 id="frontend-and-administration">Frontend and administration</h2>
+<h3 id="user-pages">User pages</h3>
+<ul>
+<li>Extend the existing <code>/u/{id}/sleep</code> page with a &quot;Sleep nights&quot; card or
+list from the local WSM02 source:
+<ul>
+<li>night date/start/end, duration, summary stages where present;</li>
+<li>source label (for example <code>Sleep mat (label)</code>), firmware/source
+distinction from Withings cloud summary;</li>
+<li>link to <code>/u/{id}/sleep/nights/{night}</code> detail.</li>
+</ul>
+</li>
+<li>New draft route <code>/u/{id}/sleep/nights/{night}</code> and template
+<code>sleep_night.html</code>:
+<ul>
+<li>summary values and interval timeline using table/accessible markup;</li>
+<li>raw stage codes until mapping is known; show missing/sentinel
+values explicitly (never turn negative sentinel into 0 or
+diagnosis);</li>
+<li>collapsed raw/quality details and a disclaimer that values are
+device data, not a medical diagnosis.</li>
+</ul>
+</li>
+<li>Register the template in <code>pkg/frontend/server.go</code> <code>pages</code>, add route
+handlers under <code>pkg/frontend</code> via <code>apiclient</code> only, and add nav/tests.</li>
+<li>Unassigned sleep nights appear on the household/user devices page
+with assign/delete actions consistent with the existing unassigned
+weigh-in flow; add consent copy to the household invitation text if
+owners can view/assign them.</li>
+<li>No inline scripts; follow <code>frontend.instructions.md</code>,
+<code>frontend-templates.instructions.md</code>, and accessibility/CSP rules.
+Reuse existing curve/chart helpers only if data is numeric and
+semantically confirmed.</li>
+</ul>
+<h3 id="admin-pages-and-setup-ui">Admin pages and setup UI</h3>
+<ul>
+<li>Add WSM02 device management (list/enable/label/firmware/bootloader/
+transport/sleeper mappings/last seen/setup state) under the existing
+device/admin structure or a new <code>admin_wsm02.html</code> page.</li>
+<li>Add settings for <code>wsm02_enabled</code>, hosts, TLS cert/key, redirect CA,
+update serving and retention using the existing admin settings
+framework. Keep runtime settings in the database; flags only for
+listening/secret files.</li>
+<li>Add sleep setup steps to the household/device wizard or a dedicated
+page. The wizard must:
+<ol>
+<li>pair/connect bridge and scan WSM02;</li>
+<li>probe identity and choose layout/security mode;</li>
+<li>Wi-Fi credentials (send only through sealed relay);</li>
+<li>install generated account/session secret;</li>
+<li>set time/time zone;</li>
+<li>choose redirect (Route A) or direct host (Route B) and run
+<code>0x010d</code> config;</li>
+<li>complete/disconnect and enroll the record;</li>
+<li>create sleeper mappings/member selection.</li>
+</ol>
+</li>
+<li>The admin page must display capture-required states (for example, no
+WPPS, redirect not supported, update framing untested) rather than
+pretending success.</li>
+</ul>
+<h2 id="security-tls-limits-and-deployment">Security, TLS, limits and deployment</h2>
+<h3 id="tls-and-certificate-requirements">TLS and certificate requirements</h3>
+<ul>
+<li>Do not reuse <code>pkg/gateway.TLSConfig</code> blindly: it is fixed to TLS 1.2,
+P-256, three ECDHE-ECDSA AEAD suites, ALPN <code>http/1.1</code>, no tickets and
+no renegotiation. The 6201 image contains picotls TLS 1.3 code and
+client-cert helpers; its actual ClientHello and server behavior must
+be captured in W0.</li>
+<li>Build a WSM02 TLS profile/certificate setting separate from the
+scale/YOW certificates. Start with a broad standard Go server profile
+for capture testing (TLS 1.2/1.3, ECDSA P-256 certificate, P-256 and
+X25519 curves as supported), then narrow to the captured accepted
+configuration. Test the exact offered cipher/curve, SNI for <code>ws</code> and
+<code>wpp</code> hosts, certificate subject/SAN and validation behavior.</li>
+<li>For Route A, serve a redirect CA that the mat accepts and that fits
+the decoded 280-byte redirect CA limit. Test whether the certificate
+must chain to it, its key type/signature algorithm, and whether the
+mat checks the hostname. Store the CA/certificate publicly as needed;
+private keys are sealed and never logged.</li>
+<li>If a client certificate is required, model it as device/setup secret
+material and include its rotation/removal rules. Do not assume the
+Ed25519 client-certificate helper means firmware signing.</li>
+<li>Set <code>wsm02_hosts</code> allow-list to the captured hostnames. Host/SNI
+checks and trusted proxy/PROXY protocol behavior follow the existing
+<code>pkg/gateway</code> rules; do not believe <code>X-Dexafix-*</code> headers before the
+secret and mTLS check.</li>
+</ul>
+<h3 id="limits-and-validation-proposed-starting-values">Limits and validation (proposed starting values)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Proposed limit</th>
+<th>Validation rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Session/once identifier</td>
+<td>&lt;= 31 chars observed; token format capture</td>
+<td>non-empty; exact format from capture; store hashed where bearer</td>
+</tr>
+<tr>
+<td>Once lifetime</td>
+<td>120 s, single use</td>
+<td>reject expired/reused; per-address issuance bounded</td>
+</tr>
+<tr>
+<td>Session lifetime</td>
+<td>1 h proposed</td>
+<td>device-bound; address-bound only if setting on; clean expiry</td>
+</tr>
+<tr>
+<td>HTTP body default</td>
+<td>per route, capture first</td>
+<td>reject &gt; cap with firmware-readable status/413 as applicable</td>
+</tr>
+<tr>
+<td>Detail upload</td>
+<td>proposed 512 KiB, &lt;= 10,000 interval rows/request</td>
+<td>exact CSV header; row count and total bytes bounded</td>
+</tr>
+<tr>
+<td>Summary upload</td>
+<td>proposed 64 KiB, &lt;= 200 summary records/batch</td>
+<td>JSON shape, numeric types, timestamp bounds</td>
+</tr>
+<tr>
+<td>Typed/activity</td>
+<td>proposed 128 KiB each, bounded rows</td>
+<td>model 63/types validated after capture; preserve unknown fields</td>
+</tr>
+<tr>
+<td>Raw/binary upload</td>
+<td>proposed 512 KiB</td>
+<td>only enable after confirming endpoint use</td>
+</tr>
+<tr>
+<td>Timestamp</td>
+<td>between 2000-01-01 and now + 1 day considered trusted</td>
+<td>untrusted records kept explicitly; never auto-attribute on bad time</td>
+</tr>
+<tr>
+<td>Rate limit</td>
+<td>proposed 10 req/s burst 60 per device, plus address budget</td>
+<td>separate from scale budgets; return firmware-readable 429/status</td>
+</tr>
+<tr>
+<td>Firmware Range</td>
+<td>bounded concurrent ranges per device</td>
+<td>Content-Range validation; no arbitrary path traversal; configured image only</td>
+</tr>
+<tr>
+<td>Unassigned retention</td>
+<td>90 days proposed (<code>wsm02_sleep_days</code>)</td>
+<td>maintenance purge; owners notified/filtered as designed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Where firmware treats an error as permanent (for example activity
+non-transient status), tests must pin that behavior from C10. Never
+return success before storage; never reject an unknown future field
+when preserving raw data is safe.</p>
+<h3 id="encryption-privacy-and-audit">Encryption, privacy and audit</h3>
+<ul>
+<li>Main store: device setup secret, account secret and
+any client key are sealed with explicit row contexts and covered by
+rekey/copy. MAC may be plain for lookup; log device id/label, not
+setup secrets.</li>
+<li>Body store: raw uploads, summaries and intervals are sealed with the
+body key, context naming user and row uid. Keep <code>data_version</code>
+consistent and add Copy/rekey/delete/export coverage.</li>
+<li>Sleep data includes heart/respiratory, HRV, AFib probability, apnea
+and movement fields: treat it as sensitive health data. Do not log
+full rows/payloads at default log level; do not include raw values in
+errors returned to other users; keep owner access limited to the
+household device and consent.</li>
+<li>Audit at least: device enrolment/setup, redirect/host changes,
+firmware offer/enable, session failures summarised, upload counts and
+rejected records, admin settings/certificate changes, unassigned
+assignment/delete. Do not log secrets or Wi-Fi credentials.</li>
+<li>Add no new process or network path outside the existing security
+model. If <code>serve wsm02</code> is added, its only inner network link is to
+the api's internal listener; it has no database, body, state, egress
+or public web network access. Update <code>deploy/</code> and security docs
+only after the listener/secret/TLS path is tested.</li>
+</ul>
+<h2 id="work-packages">Work packages</h2>
+<p>These are implementation milestones, not a strict sequence. Start with
+<a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">Bluetooth discovery and probing</a> for W0.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Work that can start now</th>
+<th>What must wait</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W1: synthetic CSV, JSON, size and retry cases</td>
+<td>Freeze the login and reply builders only after C1–C5.</td>
+</tr>
+<tr>
+<td>W2: discovery and read-only identity on an explicitly selected mat</td>
+<td>Do not enable provisioning until W0 confirms the layout and C15, and W3 can bind the setup to the right owner.</td>
+</tr>
+<tr>
+<td>W3 and W5: device records, consent, encrypted storage and claim transactions</td>
+<td>Automatic attribution requires C7 and C16.</td>
+</tr>
+<tr>
+<td>W4: private listener with synthetic traffic</td>
+<td>Require W3 authentication and W5 durable storage before acknowledging a real upload.</td>
+</tr>
+<tr>
+<td>W6: fixture-driven night list and setup states</td>
+<td>Enable real actions only after W2–W5 and the household checks.</td>
+</tr>
+<tr>
+<td>W7: assess first installation separately from subsequent updates</td>
+<td>A working initial installer is mandatory for Route B. C14 is mandatory for serving updates, not for a stock-only release.</td>
+</tr>
+<tr>
+<td>W8: deployment and acceptance</td>
+<td>Report H1–H12 per observed hardware variant. A blocked test is not a pass.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="w0-captures-and-route-decision">W0: Captures and route decision</h3>
+<p><strong>Goal:</strong> remove the unknowns that decide architecture and protocol.</p>
+<p>Start with a retail 6201/BL6 mat. Keep results from 6251 in a separate
+run. Record the OS, bridge revision, pairing state, firmware, bootloader
+and last successful step for each attempt. Use the same anonymous run id
+in radio and server notes, not a MAC address.</p>
+<ol>
+<li>Follow the <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">bridge research procedure</a>. Stop at
+identity first. Record the layout, subscription result and security
+state independently. C15 covers the subsequent authorized setup:
+command order, acknowledgement, field lengths and which credential
+purpose is documented. Never export actual credential bytes.</li>
+<li>Apply <a href="#first-contact-when-to-stop">first-contact criteria</a>. Collect
+C1–C5 only on an authorized working channel. Record the negotiated
+TLS profile separately from the offered profile. Do not copy a scale
+login formula into the mat implementation without an accepted vector.</li>
+<li>For C6–C13, record each observed action, sanitized payload shape,
+body size, response and next action. Compare one normal sync with a
+retry. C16 needs a known sleeper, a known time window and a later
+mapping change. Compare identifiers across endpoints and replay an
+older backlog to see which mapping applies. Use synthetic data for
+public fixtures.</li>
+<li>Leave C14 pending unless update delivery is in scope. Follow W7
+before any installation. Do not change the baseline mat merely to
+collect an update trace.</li>
+</ol>
+<p>Exit record: <code>run | observation | capture ID | fixture | blocked by | next action</code>. Classify each route as verified, blocked or untested.
+List the first missing prerequisite for blocked routes. If neither
+route works, continue offline W1/W5 work without claiming local support.</p>
+<h3 id="w1-pure-protocol-package-fixtures-and-simulator">W1: Pure protocol package, fixtures and simulator</h3>
+<p><strong>Goal:</strong> encode the captured contract without I/O.</p>
+<p>Files: proposed <code>pkg/withings/wsm02/proto/*</code>, its fuzz tests and
+<code>testdata/</code>, proposed <code>pkg/withings/wsm02/sim/*</code>, plus boundary test
+updates.</p>
+<p>Deliver:</p>
+<ul>
+<li>Types/parsers/builders for HTTP query/form parameters, session
+request/reply, redirect JSON, <code>once</code>/session lifecycle helpers, CSV
+detail rows, summary/activity JSON, typed series and validation
+errors.</li>
+<li>Error taxonomy distinguishing malformed input, unsupported future
+fields, unknown endpoint, expired/reused credential and retryable
+storage failure.</li>
+<li>Independent simulator implementing the mat's request flows from
+fixtures; it must not import the production parser.</li>
+<li>Unit/fuzz tests for every parser/builder, malformed/oversized/truncated
+input, exact 19-column CSV, signed/negative values, redirect limits
+and all captured response shapes. Coverage of new packages through
+normal repository modes is 100%.</li>
+</ul>
+<h3 id="w2-profile-firmware-pin-ble-core-and-bridge-integration">W2: Profile, firmware pin, BLE core and bridge integration</h3>
+<p><strong>Goal:</strong> provision a mat from DexaFix's bridge.</p>
+<p>Files: profile/pin changes, boundary updates, proposed
+<code>pkg/yow/bridge/sleep/*</code>, bridge radio/agent/protocol additions,
+bridge simulator and tests.</p>
+<p>Deliver:</p>
+<ul>
+<li>WSM02 profile identity/model 63/bootloader 6/firmware 6201 and stock
+pin; reject incompatible versions.</li>
+<li>GATT discovery handling both layouts and resolving the WBS12 UUID
+collision; SMP Just Works; plain WPP setup; WPPS/TLS only if W0
+requires it.</li>
+<li>Sleep setup state machine with exact setup commands, Wi-Fi/time/
+account-secret/config/redirect handling, error recovery/factory reset.</li>
+<li>Versioned enrolment record and sealed secret/Wi-Fi relay handling.</li>
+<li>Simulator scenarios for setup success, Wi-Fi failure, SMP failure,
+unsupported command, redirect rejection and both layouts. Hardware
+test H1/H2.</li>
+</ul>
+<h3 id="w3-main-store-wsm02-domain-and-backend-sessionsetup">W3: Main-store WSM02 domain and backend session/setup</h3>
+<p><strong>Goal:</strong> persist device/sleeper/session state and authorize requests.</p>
+<p>Files: proposed <code>pkg/withings/wsm02/store/*</code>, main migration mounts,
+<code>pkg/backend/main/wsm02_mount.go</code> and related handlers/tests.</p>
+<p>Deliver:</p>
+<ul>
+<li>Migration domain/tables for devices, sleepers, once tokens, sessions,
+sealed columns, rekey/copy/purge; SQLite/PostgreSQL parity and upgrade
+tests.</li>
+<li>Device enrolment validation, canonical MAC, secret sealing, household
+binding, sleeper mapping, admin settings.</li>
+<li><code>/internal/v1/wsm02/*</code> routes behind the dedicated secret/mTLS role:
+session create/delete, device config, redirect settings, upload
+authorization, quota accounting, audit, session verification.</li>
+<li>Dummy-hash timing parity and failed-login lockout tests analogous to
+scale/YOW security tests; fixed-size failed-login keys in
+<code>auth_failures</code> or Valkey-backed state.</li>
+</ul>
+<h3 id="w4-wsm02-gateway-tls-routes-and-redirect">W4: WSM02 gateway, TLS, routes and redirect</h3>
+<p><strong>Goal:</strong> face the mat and carry requests to the backend API.</p>
+<p>Files: proposed <code>pkg/withings/wsm02/{api,gateway}/*</code>,
+<code>cmd/serve_wsm02.go</code>, <code>pkg/app/wsm02_mount.go</code>, <code>pkg/gateway</code> TLS profile
+support if needed, Compose/secrets/mTLS tests.</p>
+<p>Deliver:</p>
+<ul>
+<li>HTTP/1.1 listener with chunked request handling, query/appname
+dispatch, Host allow-list, compact JSON replies, body caps and own
+load budget.</li>
+<li>WSM02 TLS profile and certificate reload from API like other gateways;
+ClientHello-compatible tests once captured.</li>
+<li><code>/once</code>, <code>/session</code>, upload route dispatch to API; invalid/unknown
+routes/status behavior; rate limits and 429/503 paths.</li>
+<li>Route A redirect response builder with parsed/validated CA and field
+length checks; Route B direct-host operation.</li>
+<li>optionally firmware Range route after C14/W7.</li>
+<li>Tests: gateway unit tests, TLS emulation client, chunked requests,
+Host mismatch, body cap, secret/mTLS isolation, split-mode flows and
+no-db import boundary.</li>
+</ul>
+<h3 id="w5-body-sleep-storage-api-and-attribution">W5: Body sleep storage, API and attribution</h3>
+<p><strong>Goal:</strong> durably and idempotently store sleep data under the body key.</p>
+<p>Files: <code>pkg/models</code> sleep types (if shared), <code>pkg/shared/bodyapi</code>
+DTO/client, <code>pkg/backend/body/sleep.go</code>/<code>sleep_store.go</code>/migration,
+sqlstore BodyStore methods, <code>pkg/backend/main/body.go</code> and internal
+handlers.</p>
+<p>Deliver:</p>
+<ul>
+<li>Body migration <code>00006_sleep.sql</code> for both dialects with Up/Down,
+indexes, encrypted documents, row uid and unique identities; tests
+for upgrade, migration parity, key rotation, Copy, user deletion and
+orphan sweep.</li>
+<li>Validation and normalization from raw summary/CSV/typed/activity
+payloads; retain raw uploads; unknown fields preserved; timestamp/
+units/sentinel policy as specified.</li>
+<li>Signed-token upload and read APIs; device-scoped unassigned sleep
+scope and claim/assign transaction; batch/idempotency tests with
+concurrent duplicate uploads and exactly one winner.</li>
+<li>Night grouping/query ordering and page limits; tests for retries,
+revised nights, duplicates, out-of-order timestamps, NINBED, unknown
+user, bad values and storage failures (503 before success).</li>
+<li>Export/delete/key handling for sleep data.</li>
+</ul>
+<h3 id="w6-frontend-and-admin-ui">W6: Frontend and admin UI</h3>
+<p><strong>Goal:</strong> make setup, nights and operations visible to people.</p>
+<p>Files: <code>pkg/frontend</code> handlers/templates/static/tests; admin routes via
+<code>apiclient</code>; household consent text if needed.</p>
+<p>Deliver:</p>
+<ul>
+<li>Sleep night list and detail pages, summary/timeline/raw-quality
+display, source label, missing/sentinel presentation and disclaimer.</li>
+<li>Unassigned sleep assignment/delete UI, sleeper mapping and device
+admin page; setup wizard steps with sealed Wi-Fi/secret handling.</li>
+<li>Frontend tests for navigation, handlers, templates, CSP/no inline
+script, empty/error states, split-mode tests; docs in the right
+reader folders and <code>go generate ./pkg/frontend</code> after doc edits.</li>
+</ul>
+<h3 id="w7-firmware-patch-and-update-delivery-conditional">W7: Firmware patch and update delivery (conditional)</h3>
+<p><strong>Goal:</strong> distinguish first installation from subsequent upkeep. A local
+update URL cannot install the first image on a mat that cannot yet log
+in locally. No WSM02 BLE installer is established by the setup commands.
+Do not route the image through the scale transfer simply because it fits
+under the bridge size limit.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Required evidence before proceeding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Can we install the first image?</td>
+<td>Identify a supported installer, its accepted input format and its compatibility check for this hardware and BL6. Record how the installer is reached from untouched stock. If unknown, Route B stays blocked.</td>
+</tr>
+<tr>
+<td>Can we recover?</td>
+<td>Identify a documented restore path independent of the new application and local server. Confirm the original image, hardware match and power requirements. Do not equate setup reset or a boot-state string with restoration.</td>
+</tr>
+<tr>
+<td>What actually arrived?</td>
+<td>For C14 record the total object length, each requested byte range, inclusive response bounds, response length and retry order. Compare the reconstructed representation with the pinned file. Distinguish HTTP transfer chunks, byte ranges, update framing and flash writes.</td>
+</tr>
+<tr>
+<td>Did it work?</td>
+<td>After a supported installation, probe the reported model, firmware and bootloader again, then verify a fresh login and upload after a cold start. A successful download is not a successful installation.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Deliver:</p>
+<ul>
+<li>WSM02 recipe and <code>pkg/yow/patch</code> profile/limit/trailer validation;
+stable patch point(s) for host/transport/TLS and update behavior;
+pinned stock/patched size and hashes; inspect/build tests and
+byte-for-byte container validation.</li>
+<li>HTTP <code>HEAD</code>/<code>GET</code>/Range update route matched to the captured
+<code>CHKD</code>/chunk and SHA-1 framing; image store safety and admin controls.</li>
+<li>Stock and patched download/failure/reboot/first-boot recovery tests on
+hardware; update offer omitted by default until tested.</li>
+<li>Never claim the update hash proves a signature.</li>
+</ul>
+<h3 id="w8-hardening-deployment-docs-and-acceptance">W8: Hardening, deployment, docs and acceptance</h3>
+<p><strong>Goal:</strong> finish the feature as a supported, documented part of DexaFix.</p>
+<p>Deliver:</p>
+<ul>
+<li>Rate/body/session/storage quotas finalized from measured hardware
+payloads; load/isolation tests; timing/security tests.</li>
+<li>Dedicated process/secret/mTLS (or documented YOW-gateway reuse)
+wired through <code>serve</code>, <code>secrets init</code>, Compose and admin docs.</li>
+<li>Docs for users (sleep nights, assignment, privacy), admins
+(configuration, TLS/CA, gateway, setup, update) and developers (this
+spec/protocol reference). Update <code>AGENTS.md</code> tables/rules if scopes,
+secrets, packages or device kinds changed.</li>
+<li>Full repository test modes as required by <code>tests.instructions.md</code>,
+including PostgreSQL migration tests, split-mode gateway/backend/body
+tests, fuzz targets, <code>gofmt</code>, vet, <code>go mod tidy</code>, <code>govulncheck</code>, and
+the project's coverage checks. Run these during implementation, not
+merely when documenting.</li>
+<li>Record hardware results, known deviations and untested combinations in
+this folder and in the final PR description.</li>
+</ul>
+<h2 id="test-and-acceptance-plan">Test and acceptance plan</h2>
+<h3 id="test-levels">Test levels</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What must be covered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pure protocol unit/fuzz</td>
+<td>Query/form parsing, JSON root/body and subtables, redirect TLV encode/decode, CSV 19 columns and signs, summary/activity/typed parsing, limits, malformed/truncated/oversized inputs</td>
+</tr>
+<tr>
+<td>Bridge/wizard unit and simulator</td>
+<td>Both GATT layouts, WBS12/WSM02 collision, SMP/security paths, setup commands/TLVs, Wi-Fi/secret sealing, redirect rejection, retry/factory reset</td>
+</tr>
+<tr>
+<td>Store (SQLite + PostgreSQL)</td>
+<td>New migration Up/Down, parity, upgrade from prior body/main schema, sealed column rekey/copy, unique races, expiry/purge, user deletion and orphan sweep</td>
+</tr>
+<tr>
+<td>Body service</td>
+<td>Guard/token scopes, wrong secret/user/device, validation, idempotent duplicate and revised upload, concurrent claims, storage failure before ACK, night queries/paging, raw payload retention, export</td>
+</tr>
+<tr>
+<td>Backend flow (plain)</td>
+<td>Simulated mat <code>once</code>→session→summary/detail/activity→delete; sleeper mapping; unassigned claim/assign; admin settings; session failure/timing/lockout; household consent checks</td>
+</tr>
+<tr>
+<td>Split mode (<code>DEXAFIX_TEST_SPLIT=1</code>)</td>
+<td>Gateway→api→body over real TCP with <code>wsm02_secret</code>, mutual TLS and signed tokens; every new internal route; restart/reload of certificate/settings</td>
+</tr>
+<tr>
+<td>Gateway/listener</td>
+<td>HTTP/1.1 chunked request bodies, Keep-Alive, Host/<code>appname</code> dispatch, response headers, body caps, connection/rate limits, scale routes unaffected, TLS profile against a firmware-like client</td>
+</tr>
+<tr>
+<td>Boundary/static</td>
+<td>New packages obey tree/layer rules; gateway has no DB/store/key/backend imports; backend makes no outgoing connections; simulator is test-only; no production import of patch/protocol violations</td>
+</tr>
+<tr>
+<td>Documentation generation</td>
+<td><code>go generate ./pkg/frontend</code> succeeds; generated docs links/anchors resolve; user/admin/developer docs match tested flags/settings/routes</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="hardware-acceptance-matrix">Hardware acceptance matrix</h3>
+<p>Every item is written as an explicit pass/fail test in the final PR.
+Do not mark a row passed from simulation alone.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Test</th>
+<th>Pass condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1</td>
+<td>Discover and pair retail 6201/BL6 with DexaFix bridge</td>
+<td>Both required layouts handled or exact layout identified; SMP pairing succeeds; no secret in logs</td>
+</tr>
+<tr>
+<td>H2</td>
+<td>Complete Sleep setup (Wi-Fi, time, config, completion)</td>
+<td>Mat reports connected/completed and survives disconnect/reboot; setup state recorded; Wi-Fi credentials absent from logs</td>
+</tr>
+<tr>
+<td>H3</td>
+<td>Route A local contact without patch</td>
+<td>Mat contacts test server via DNS/redirect bootstrap, validates certificate and completes a session; otherwise mark H3 failed or blocked, not passed</td>
+</tr>
+<tr>
+<td>H4</td>
+<td>Redirect persistence and clearing</td>
+<td>Configured redirect is used after reboot; clear/reset returns mat to default host as expected</td>
+</tr>
+<tr>
+<td>H5</td>
+<td>First successful normal session</td>
+<td><code>/once</code> + <code>/session action=new</code> + delete complete with exact captured replies and no login failure</td>
+</tr>
+<tr>
+<td>H6</td>
+<td>Summary upload</td>
+<td>A real summary appears in DexaFix and mat advances its cursor/deletes local record only after success</td>
+</tr>
+<tr>
+<td>H7</td>
+<td>Detailed intervals upload</td>
+<td>A real night's rows parse/store exactly (count, timestamps, stages, signed fields, tenths) and appear in night view</td>
+</tr>
+<tr>
+<td>H8</td>
+<td>Retry/reboot/idempotency</td>
+<td>Pull Wi-Fi or server during upload; mat retries; after recovery no duplicates and no data loss; revised record policy verified</td>
+</tr>
+<tr>
+<td>H9</td>
+<td>Typed/activity/event/device endpoints</td>
+<td>Every endpoint actually called is recorded, handled and acknowledged; unsupported optional commands do not loop</td>
+</tr>
+<tr>
+<td>H10</td>
+<td>Unassigned/NINBED and sleeper attribution</td>
+<td>Unknown ids stay pending; NINBED is not a sleeper; verified mappings route to the correct member</td>
+</tr>
+<tr>
+<td>H11</td>
+<td>Firmware update (if enabled)</td>
+<td><code>HEAD</code>/GET Range and <code>CHKD</code> framing download succeeds, digest matches, boot succeeds; failure path recovers to known-good image</td>
+</tr>
+<tr>
+<td>H12</td>
+<td>Regression</td>
+<td>Existing YOW/scale protocols, Withings imports, DEXA calibration and tests pass unchanged; 6251 result recorded separately</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="fixture-layout-and-sanitization">Fixture layout and sanitization</h3>
+<p>Proposed fixture locations:</p>
+<ul>
+<li><code>pkg/withings/wsm02/proto/testdata/</code> for sanitized JSON/CSV/TLV/HTTP
+contract vectors with source/evidence comments.</li>
+<li><code>pkg/yow/bridge/sleep/testdata/</code> for WPP frame/TLV pairs and setup
+state traces.</li>
+<li><code>pkg/withings/wsm02/sim/testdata/</code> for independent end-to-end
+scenarios.</li>
+<li>This folder for human-readable capture notes and links to approved
+fixtures; do not put firmware images or derived binaries in the
+catalog.</li>
+</ul>
+<p>Sanitize every fixture:</p>
+<ul>
+<li>replace MACs with a consistent synthetic value; keep identifier shape
+where it matters;</li>
+<li>replace SSIDs/passwords/keys/account ids/user names with synthetic
+values of matching lengths where length affects parsing;</li>
+<li>remove or uniformly shift private timestamps/dates when not needed;</li>
+<li>keep raw wire structure and numeric test values where they do not
+identify a person;</li>
+<li>never commit client private keys, CA private keys, setup secrets or
+full cookies/tokens.</li>
+</ul>
+<h2 id="open-capture-questions-and-blocking-decisions">Open capture questions and blocking decisions</h2>
+<p>Ordered by whether they block starting code:</p>
+<ol>
+<li><strong>Initial-contact route:</strong> can stock 6201 reach a local server via
+DNS + accepted certificate, via WPPS/TLS <code>0x098b</code>, or must Route B
+patch it? Blocks W0 decision and any patcher recipe.</li>
+<li><strong>Redirect contract:</strong> exact root <code>status</code>/mode (<code>0x125</code>, <code>0xdf</code>,
+<code>0xcf</code>), JSON <code>body</code> fields and <code>redir=1</code> requirement, CA encoding
+and certificate profile within 280 decoded bytes, persistence/clear
+behavior. Blocks Route A gateway and CA setup.</li>
+<li><strong>WPPS/TLS:</strong> which retail layout exposes <code>00000005-...</code>, TLS
+version/cipher/curve/certificate validation, client certificate need,
+TLS role and SNI behavior for <code>ws</code>/<code>wpp</code>. Blocks Route A setup and
+WSM02 TLS profile.</li>
+<li><strong>WPP <code>0x098b</code>:</strong> four-byte mode, CA fragment encoding/order,
+default-target gate and error behavior on real 6201. Blocks BLE
+redirect provisioning.</li>
+<li><strong>Session/auth contract:</strong> exact <code>once</code> token shape/length, hash
+operand order/formula, <code>session</code> request response nesting/types,
+session expiry/delete behavior. Blocks login implementation.</li>
+<li><strong>Sync calls and replies:</strong> which endpoints 6201 actually calls,
+exact JSON <code>status</code>/body for each, minimal required reply fields,
+transient vs permanent errors, activity ID/update behavior. Blocks
+full gateway acceptance.</li>
+<li><strong>Upload semantics:</strong> summary/detail/activity epoch, timezone,
+duration units, batch limits, sentinel meanings, <code>NOT_IN_BED</code> and
+two-sleeper <code>userid</code> mapping. Blocks data validation and correct
+night grouping.</li>
+<li><strong>Typed series:</strong> meaning of type IDs and both row templates, and
+whether typed path is mandatory or only legacy/extra. Blocks typed
+normalization beyond raw storage.</li>
+<li><strong>Update framing:</strong> exact <code>CHKD</code>/0x100 stream envelope, digest input,
+bootloader acceptance/recovery behavior. Blocks serving updates.</li>
+<li><strong>Live commands and UDP:</strong> whether <code>0x0808</code>/<code>0x080b</code> and UDP 8446
+are needed for first release; they are out of scope until decided.</li>
+<li><strong>Household/privacy choices:</strong> confirm owners may see sleep data of
+household members, consent wording and whether individual nights
+can be moved in addition to assigning unassigned nights.</li>
 </ol>
 <h2 id="references">References</h2>
 <ul>
@@ -670,15 +2555,18 @@ nightly HTTP sync.</li>
 <li>Secondary public report: <a href="https://github.com/nphil/openthings">https://github.com/nphil/openthings</a></li>
 <li>Current code checked: <code>pkg/yow/profile</code>, <code>pkg/yow/patch</code>,
 <code>pkg/yow/recipe</code>, <code>pkg/yow/bridge/scale</code>, <code>pkg/gateway</code>,
-<code>pkg/withings/model</code>, <code>pkg/withings/proto</code>, <code>pkg/withings/backend</code>,
-<code>pkg/workers/withings/heart.go</code>, <code>pkg/models/series.go</code>,
-<code>pkg/backend/body</code>, <code>pkg/frontend</code>.</li>
+<code>pkg/withings/model</code>, <code>pkg/withings/proto</code>, <code>pkg/withings/gateway</code>,
+<code>pkg/withings/backend</code>, <code>pkg/withings/store</code>, <code>pkg/workers/withings/heart.go</code>,
+<code>pkg/models/series.go</code>, <code>pkg/shared/bodyapi</code>, <code>pkg/backend/body</code>,
+<code>pkg/store/sqlstore</code>, <code>pkg/frontend</code>, <code>bridge/</code>.</li>
 </ul>
 <h2 id="status-and-evidence-limits">Status and evidence limits</h2>
-<p>This is a firmware-analysis requirements page. It uses static 6201
-evidence, the public 6251 live capture and SLEEP.md analysis, secondary
-OpenThings claims, and the current DexaFix code. It does not establish
-that a stock 6201 boots to a local server, accepts a particular TLS
-configuration, exposes WPPS on a retail unit, accepts a redirect CA,
-supports a particular BLE layout, or uploads a full night to DexaFix.
-Those require the phase 0 captures and phase 5 hardware acceptance tests.</p>
+<p>This is a firmware-analysis and implementation specification. It uses
+static 6201 evidence, the public 6251 live capture and SLEEP.md analysis,
+secondary OpenThings claims, and the current DexaFix code. It does not
+establish that a stock 6201 boots to a local server, accepts a
+particular TLS configuration, exposes WPPS on a retail unit, accepts a
+redirect CA, supports a particular BLE layout, or uploads a full night
+to DexaFix. Those require the W0 captures and the hardware acceptance
+matrix above. Proposed schemas, flags, limits and package names are
+design defaults, not existing behavior.</p>

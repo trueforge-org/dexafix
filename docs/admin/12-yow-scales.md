@@ -578,7 +578,7 @@ Observation is passive. Unknown requests receive the same reply as before, inclu
 Each row is one aggregated pattern with method, path, action, reply status,
 transport, count and first and last seen times. Expand **Request detail** for the
 bounded sanitized structure of the query, form and JSON fields and safe protocol
-metadata. Raw bodies, URLs, session ids, login hashes, MAC addresses, credentials,
+metadata. Raw bodies, unparsed query strings, session ids, login hashes, MAC addresses, credentials,
 measurement values and unknown scalar values are not stored.
 
 The table keeps at most 400 verified and 100 unverified patterns, and removes

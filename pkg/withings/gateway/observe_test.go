@@ -202,6 +202,9 @@ func TestObserverFlushSkipsSupportedAndReportsErrors(t *testing.T) {
 	o.enabled.Store(true)
 	o.unverified.Store(true)
 	o.flush(context.Background(), []rawObservation{{method: "POST", path: "/v2/x", body: []byte("action=x"), status: 404}})
+	if o.dropped.Load() != 1 {
+		t.Fatalf("a failed report did not count its call as dropped: %d", o.dropped.Load())
+	}
 }
 
 func TestObserverRunStopsWithContextAndBatches(t *testing.T) {

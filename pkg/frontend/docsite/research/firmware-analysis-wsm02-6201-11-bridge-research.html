@@ -1,0 +1,78 @@
+<h1 id="wsm02-6201-bluetooth-research-with-the-go-bridge">WSM02 6201: Bluetooth research with the Go bridge</h1>
+<p>The first deliverable is <strong>a repeatable identity probe, not setup</strong>.
+An operator selects one mat, connects, records its GATT layout and gets
+an identity reply twice across separate connections. A WBS12 nearby
+must still be recognized as a scale. No Wi-Fi credentials, account keys,
+configuration, reset or firmware transfer are needed for this milestone.</p>
+<p>This is the Bluetooth part of <a href="/docs/research/firmware-analysis-wsm02-6201-10-dexafix-support-requirements#work-packages">W0 and W2</a>.
+The <a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE evidence</a> describes the two candidate layouts.
+The <a href="/docs/research/withings-ble-protocol-study-docs-sleep">public Sleep study</a>
+records <strong>6251</strong>, not a successful DexaFix connection to <strong>6201</strong>.
+The procedure below has not been run on a mat.</p>
+<h2 id="before-opening-a-connection">Before opening a connection</h2>
+<p>Use a mat you control and a machine with local Bluetooth access. Record
+its current setup state without resetting it. Close any companion app
+that might reconnect. Run one collector at a time: an open connection
+from the first tool can make the second scan look empty. Do not remove
+an existing bond just to get a clean trace. Record whether the OS was
+already bonded before the attempt.</p>
+<p>Keep the original output outside the checkout. Use a fresh directory
+per run, and keep only the selected unit's observations in a fixture.
+Replace device names, addresses and serials consistently. Rebuild any
+binary fixture from synthetic fields rather than assuming a hex dump
+has been sanitized by editing its printable strings.</p>
+<h2 id="what-the-radio-observations-mean">What the radio observations mean</h2>
+<p>Use the full UUID, not just its first eight digits. Look for each
+characteristic <strong>under its own service</strong>. A scan reports advertisements,
+not the connected GATT database. An omitted advertised UUID does not
+rule out a service. Do not copy the numeric ATT handles from 6251.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Interpretation</th>
+<th>Next action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>00000020-5749-5448-003f-000000000000</code> with <code>00000024-5749-5448-003f-000000000000</code></td>
+<td>Candidate model-specific WPP layout</td>
+<td>Check characteristic properties and subscription, then request identity.</td>
+</tr>
+<tr>
+<td><code>00000000-0000-5749-5448-494e47530000</code> with <code>00000004-0000-5749-5448-494e47530000</code></td>
+<td>Candidate shared WPP layout; also used by WBS12</td>
+<td>Defer model selection until identity. Do not let table order pick the model.</td>
+</tr>
+<tr>
+<td><code>00000005-0000-5749-5448-494e47530000</code> under the shared service</td>
+<td>A candidate WPPS characteristic, not an authenticated channel</td>
+<td>Record properties separately. Do not send ordinary WPP frames there as a fallback.</td>
+</tr>
+<tr>
+<td>Name only, unknown service, or incomplete service/characteristic pair</td>
+<td>Not enough evidence for a protocol write</td>
+<td>Report the missing observation and disconnect.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="evidence-record-for-each-attempt">Evidence record for each attempt</h3>
+<p>Use one alias per physical unit and a new connection number per attempt.
+Keep a private local copy of any original dump. The following is a blank
+research worksheet, not the current tool's output schema:</p>
+<pre><code class="language-text">run / unit alias / connection number:
+OS / Bluetooth stack / bridge revision:
+mat state / previously bonded / companion app disconnected:
+advertised name class / service UUIDs / signal strength if available:
+selected service / characteristic UUIDs and properties:
+subscription outcome / pairing prompt / retry result:
+identity request kind / elapsed time / notification lengths:
+model / firmware / bootloader / hardware revision reported:
+last completed step / exact sanitized error / disconnect result:
+second connection agrees / missing evidence / next change:
+</code></pre>
+<p>Use <code>not exposed</code> when a platform hides a field, <code>not attempted</code> when a
+step never ran and <code>absent</code> only after successful enumeration. Keep
+address aliases consistent across the two attempts. Do not use a BLE
+address or an OS peripheral identifier as the enrolled Wi-Fi MAC.</p>

@@ -372,3 +372,51 @@ func TestUnsupportedCallsFlowThroughTheRealGatewayToTheStore(t *testing.T) {
 		t.Fatalf("unverified row: %+v", unverified)
 	}
 }
+
+func TestUnsupportedCallAdminRoutesRequireAnAdministrator(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	finder := r.person("finder", true)
+	api := splitClient(t, r.api)
+	if _, err := api.AdminYOWScaleUnsupportedCalls(context.Background()); !apiclient.IsCode(err, apiclient.CodeUnauthorized) {
+		t.Fatalf("anonymous list: %v", err)
+	}
+	member := finder.ctx()
+	if _, err := api.AdminYOWScaleUnsupportedCalls(member); !apiclient.IsCode(err, apiclient.CodeForbidden) {
+		t.Fatalf("member list: %v", err)
+	}
+	if _, err := api.AdminSaveYOWScaleUnsupportedCalls(member, apiclient.YOWScaleUnsupportedCallsForm{ObserveCalls: true}); !apiclient.IsCode(err, apiclient.CodeForbidden) {
+		t.Fatalf("member save: %v", err)
+	}
+	if _, err := api.AdminClearYOWScaleUnsupportedCalls(member); !apiclient.IsCode(err, apiclient.CodeForbidden) {
+		t.Fatalf("member clear: %v", err)
+	}
+	if page, err := api.AdminYOWScaleUnsupportedCalls(r.root().ctx()); err != nil || page.Rows == nil {
+		t.Fatalf("admin list: %+v %v", page, err)
+	}
+
+	c := noRedirectClient()
+	for _, tc := range []struct {
+		name, cookie string
+		status       int
+	}{
+		{"anonymous", "", http.StatusSeeOther},
+		{"member", sessionCookie + "=" + finder.token, http.StatusNotFound},
+		{"admin", sessionCookie + "=" + bridgeSession, http.StatusOK},
+	} {
+		req, _ := http.NewRequest(http.MethodGet, r.web.URL+"/admin/scale-unsupported-calls", nil)
+		if tc.cookie != "" {
+			req.Header.Set("Cookie", tc.cookie)
+		}
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := readBody(res)
+		if res.StatusCode != tc.status || res.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s page: %d cache=%q", tc.name, res.StatusCode, res.Header.Get("Cache-Control"))
+		}
+		if tc.status == http.StatusOK && !strings.Contains(body, "Unsupported scale calls") {
+			t.Errorf("%s page lacked its title", tc.name)
+		}
+	}
+}

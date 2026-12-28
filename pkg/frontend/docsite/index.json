@@ -14555,21 +14555,51 @@
         },
         {
           "slug": "firmware-analysis-wsm02-6201-10-dexafix-support-requirements",
-          "title": "DexaFix support for WSM02 6201: requirements and gaps",
+          "title": "DexaFix support for WSM02 6201: requirements and implementation specification",
           "toc": [
             {
-              "id": "bottom-line",
-              "title": "Bottom line",
+              "id": "how-to-use-this-specification",
+              "title": "How to use this specification",
               "level": 2
             },
             {
-              "id": "what-the-6201-image-establishes",
-              "title": "What the 6201 image establishes",
+              "id": "recommendation-and-decision-gates",
+              "title": "Recommendation and decision gates",
               "level": 2
             },
             {
-              "id": "what-is-public-evidence-not-6201-hardware-proof",
-              "title": "What is public evidence, not 6201 hardware proof",
+              "id": "proposed-decisions-and-defaults",
+              "title": "Proposed decisions and defaults",
+              "level": 3
+            },
+            {
+              "id": "scope-and-non-goals",
+              "title": "Scope and non-goals",
+              "level": 2
+            },
+            {
+              "id": "in-scope-for-the-first-implementation",
+              "title": "In scope for the first implementation",
+              "level": 3
+            },
+            {
+              "id": "out-of-scope-unless-separately-decided",
+              "title": "Out of scope unless separately decided",
+              "level": 3
+            },
+            {
+              "id": "observed-wire-contract",
+              "title": "Observed wire contract",
+              "level": 2
+            },
+            {
+              "id": "summary-of-6201-findings",
+              "title": "Summary of 6201 findings",
+              "level": 3
+            },
+            {
+              "id": "evidence-limits-and-public-findings",
+              "title": "Evidence limits and public findings",
               "level": 3
             },
             {
@@ -14578,53 +14608,238 @@
               "level": 2
             },
             {
-              "id": "required-workstreams",
-              "title": "Required workstreams",
+              "id": "target-architecture-and-code-layout",
+              "title": "Target architecture and code layout",
               "level": 2
             },
             {
-              "id": "0-reachability-spike-decide-route-a-or-route-b-first",
-              "title": "0. Reachability spike: decide Route A or Route B first",
+              "id": "process-and-data-flow",
+              "title": "Process and data flow",
               "level": 3
             },
             {
-              "id": "1-device-profile-model-identity-and-firmware-pin",
-              "title": "1. Device profile, model identity and firmware pin",
+              "id": "proposed-package-map",
+              "title": "Proposed package map",
               "level": 3
             },
             {
-              "id": "2-firmware-handling-and-update-path",
-              "title": "2. Firmware handling and update path",
+              "id": "proposed-gateway-composition-and-settings",
+              "title": "Proposed gateway composition and settings",
               "level": 3
             },
             {
-              "id": "3-ble-onboarding-and-the-dexafix-bridge",
-              "title": "3. BLE onboarding and the DexaFix bridge",
-              "level": 3
-            },
-            {
-              "id": "4-wsm02-http-sync-protocol-at-the-gateway",
-              "title": "4. WSM02 HTTP sync protocol at the gateway",
-              "level": 3
-            },
-            {
-              "id": "5-sleep-data-model-body-service-and-ui",
-              "title": "5. Sleep data model, body service and UI",
-              "level": 3
-            },
-            {
-              "id": "6-tls-security-deployment-and-compatibility",
-              "title": "6. TLS, security, deployment and compatibility",
-              "level": 3
-            },
-            {
-              "id": "suggested-delivery-order",
-              "title": "Suggested delivery order",
+              "id": "observed-wire-contract-for-implementation",
+              "title": "Observed wire contract for implementation",
               "level": 2
             },
             {
-              "id": "open-questions-and-experiments-that-block-implementation",
-              "title": "Open questions and experiments that block implementation",
+              "id": "http-transport-and-uri-rules",
+              "title": "HTTP transport and URI rules",
+              "level": 3
+            },
+            {
+              "id": "response-envelope",
+              "title": "Response envelope",
+              "level": 3
+            },
+            {
+              "id": "endpoint-matrix-to-implement",
+              "title": "Endpoint matrix to implement",
+              "level": 3
+            },
+            {
+              "id": "session-lifecycle-and-authentication",
+              "title": "Session lifecycle and authentication",
+              "level": 3
+            },
+            {
+              "id": "route-a-redirect-provisioning-stock-firmware",
+              "title": "Route A: redirect provisioning (stock firmware)",
+              "level": 3
+            },
+            {
+              "id": "first-contact-when-to-stop",
+              "title": "First contact: when to stop",
+              "level": 3
+            },
+            {
+              "id": "upload-formats-and-server-handling",
+              "title": "Upload formats and server handling",
+              "level": 3
+            },
+            {
+              "id": "acknowledgements-retries-and-idempotency",
+              "title": "Acknowledgements, retries and idempotency",
+              "level": 3
+            },
+            {
+              "id": "firmware-update-delivery-conditional-off-by-default",
+              "title": "Firmware update delivery (conditional, off by default)",
+              "level": 3
+            },
+            {
+              "id": "ble-onboarding-and-bridge-contract",
+              "title": "BLE onboarding and bridge contract",
+              "level": 2
+            },
+            {
+              "id": "gatt-layouts-and-discovery",
+              "title": "GATT layouts and discovery",
+              "level": 3
+            },
+            {
+              "id": "security-and-pairing",
+              "title": "Security and pairing",
+              "level": 3
+            },
+            {
+              "id": "wpp-setup-commands-and-sequence",
+              "title": "WPP setup commands and sequence",
+              "level": 3
+            },
+            {
+              "id": "bridge-protocol-and-enrolment",
+              "title": "Bridge protocol and enrolment",
+              "level": 3
+            },
+            {
+              "id": "storage-and-api-design",
+              "title": "Storage and API design",
+              "level": 2
+            },
+            {
+              "id": "household-and-attribution-model",
+              "title": "Household and attribution model",
+              "level": 3
+            },
+            {
+              "id": "main-store-wsm02-domain-proposed",
+              "title": "Main-store WSM02 domain (proposed)",
+              "level": 3
+            },
+            {
+              "id": "body-store-sleep-model-proposed",
+              "title": "Body-store sleep model (proposed)",
+              "level": 3
+            },
+            {
+              "id": "proposed-go-data-types",
+              "title": "Proposed Go data types",
+              "level": 3
+            },
+            {
+              "id": "body-api-additions-proposed",
+              "title": "Body API additions (proposed)",
+              "level": 3
+            },
+            {
+              "id": "frontend-and-administration",
+              "title": "Frontend and administration",
+              "level": 2
+            },
+            {
+              "id": "user-pages",
+              "title": "User pages",
+              "level": 3
+            },
+            {
+              "id": "admin-pages-and-setup-ui",
+              "title": "Admin pages and setup UI",
+              "level": 3
+            },
+            {
+              "id": "security-tls-limits-and-deployment",
+              "title": "Security, TLS, limits and deployment",
+              "level": 2
+            },
+            {
+              "id": "tls-and-certificate-requirements",
+              "title": "TLS and certificate requirements",
+              "level": 3
+            },
+            {
+              "id": "limits-and-validation-proposed-starting-values",
+              "title": "Limits and validation (proposed starting values)",
+              "level": 3
+            },
+            {
+              "id": "encryption-privacy-and-audit",
+              "title": "Encryption, privacy and audit",
+              "level": 3
+            },
+            {
+              "id": "work-packages",
+              "title": "Work packages",
+              "level": 2
+            },
+            {
+              "id": "w0-captures-and-route-decision",
+              "title": "W0: Captures and route decision",
+              "level": 3
+            },
+            {
+              "id": "w1-pure-protocol-package-fixtures-and-simulator",
+              "title": "W1: Pure protocol package, fixtures and simulator",
+              "level": 3
+            },
+            {
+              "id": "w2-profile-firmware-pin-ble-core-and-bridge-integration",
+              "title": "W2: Profile, firmware pin, BLE core and bridge integration",
+              "level": 3
+            },
+            {
+              "id": "w3-main-store-wsm02-domain-and-backend-sessionsetup",
+              "title": "W3: Main-store WSM02 domain and backend session/setup",
+              "level": 3
+            },
+            {
+              "id": "w4-wsm02-gateway-tls-routes-and-redirect",
+              "title": "W4: WSM02 gateway, TLS, routes and redirect",
+              "level": 3
+            },
+            {
+              "id": "w5-body-sleep-storage-api-and-attribution",
+              "title": "W5: Body sleep storage, API and attribution",
+              "level": 3
+            },
+            {
+              "id": "w6-frontend-and-admin-ui",
+              "title": "W6: Frontend and admin UI",
+              "level": 3
+            },
+            {
+              "id": "w7-firmware-patch-and-update-delivery-conditional",
+              "title": "W7: Firmware patch and update delivery (conditional)",
+              "level": 3
+            },
+            {
+              "id": "w8-hardening-deployment-docs-and-acceptance",
+              "title": "W8: Hardening, deployment, docs and acceptance",
+              "level": 3
+            },
+            {
+              "id": "test-and-acceptance-plan",
+              "title": "Test and acceptance plan",
+              "level": 2
+            },
+            {
+              "id": "test-levels",
+              "title": "Test levels",
+              "level": 3
+            },
+            {
+              "id": "hardware-acceptance-matrix",
+              "title": "Hardware acceptance matrix",
+              "level": 3
+            },
+            {
+              "id": "fixture-layout-and-sanitization",
+              "title": "Fixture layout and sanitization",
+              "level": 3
+            },
+            {
+              "id": "open-capture-questions-and-blocking-decisions",
+              "title": "Open capture questions and blocking decisions",
               "level": 2
             },
             {
@@ -14636,6 +14851,27 @@
               "id": "status-and-evidence-limits",
               "title": "Status and evidence limits",
               "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wsm02-6201-11-bridge-research",
+          "title": "WSM02 6201: Bluetooth research with the Go bridge",
+          "toc": [
+            {
+              "id": "before-opening-a-connection",
+              "title": "Before opening a connection",
+              "level": 2
+            },
+            {
+              "id": "what-the-radio-observations-mean",
+              "title": "What the radio observations mean",
+              "level": 2
+            },
+            {
+              "id": "evidence-record-for-each-attempt",
+              "title": "Evidence record for each attempt",
+              "level": 3
             }
           ]
         },

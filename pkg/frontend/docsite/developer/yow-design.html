@@ -1352,6 +1352,13 @@ bridge ─wss──────────────┤                   │
 <td><code>yow_secret</code>; the YOW scales setting is on</td>
 </tr>
 <tr>
+<td><code>POST /internal/v1/yow/unsupported-calls</code></td>
+<td>gateway's background observer</td>
+<td><code>UnsupportedCallsReport{Calls []{Detail []byte, SessionID, ClientAddr}}</code></td>
+<td><code>{&quot;ok&quot;:true}</code></td>
+<td><code>yow_secret</code>; the observation setting is on</td>
+</tr>
+<tr>
 <td><code>GET /internal/v1/yow/bridge/socket</code></td>
 <td>gateway (WebSocket proxy)</td>
 <td>header <code>X-Dexafix-Yow-Bridge: &lt;bearer&gt;</code>, run id</td>
@@ -1440,6 +1447,13 @@ bridge ─wss──────────────┤                   │
 <td>admin page</td>
 <td>—</td>
 <td>— (queues <code>yow.capture</code>)</td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>GET /internal/v1/admin/yow/unsupported-calls</code>, <code>POST …/settings</code>, <code>POST …/clear</code></td>
+<td>admin page</td>
+<td><code>{ObserveCalls, ObserveUnverified bool}</code> (settings only)</td>
+<td><code>YOWScaleUnsupportedCallsPage</code>, <code>AdminResult</code></td>
 <td>admin</td>
 </tr>
 <tr>
@@ -1956,6 +1970,11 @@ bridge ─wss──────────────┤                   │
 <td>Admin → Scales</td>
 <td><code>GET /admin/scales</code></td>
 <td>a table of scales (model, label, firmware, transport, time zone, last seen, capture state); per scale: edit the label and time zone, enable or disable, <strong>Recapture</strong>, delete (with step-up); the slot editor (≤8 rows: user, short name, screens); the settings card (section 10) with help on the certificate, ports 80/443 and plain HTTP on the LAN for WS‑30 and WS‑50; <strong>Paste enrolment record</strong></td>
+</tr>
+<tr>
+<td>Admin → Scale unsupported calls</td>
+<td><code>GET /admin/scale-unsupported-calls</code></td>
+<td>two observation switches (off by default; the second disabled while the first is off), verified and unverified aggregated patterns with claimed-versus-confirmed model and firmware, bounded request detail and <strong>Clear observations</strong></td>
 </tr>
 <tr>
 <td>Admin → Scale setup</td>

@@ -162,7 +162,10 @@ func (o *observer) flush(ctx context.Context, batch []rawObservation) {
 	}
 	cctx, cancel := context.WithTimeout(ctx, observeTimeout)
 	defer cancel()
-	if err := o.client.ReportUnsupported(cctx, report); err != nil && ctx.Err() == nil {
-		log.Warn().Err(err).Msg("could not report unsupported scale calls")
+	if err := o.client.ReportUnsupported(cctx, report); err != nil {
+		o.dropped.Add(int64(len(report.Calls)))
+		if ctx.Err() == nil {
+			log.Warn().Err(err).Msg("could not report unsupported scale calls")
+		}
 	}
 }

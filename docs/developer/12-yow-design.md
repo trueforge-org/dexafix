@@ -574,6 +574,7 @@ The api process checks which secret was presented on every route. The service se
 | Method and route | Caller | Request DTO | Response DTO | Guard |
 | --- | --- | --- | --- | --- |
 | `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body []byte, Close bool, Model string}` | `yow_secret`; the YOW scales setting is on |
+| `POST /internal/v1/yow/unsupported-calls` | gateway's background observer | `UnsupportedCallsReport{Calls []{Detail []byte, SessionID, ClientAddr}}` | `{"ok":true}` | `yow_secret`; the observation setting is on |
 | `GET /internal/v1/yow/bridge/socket` | gateway (WebSocket proxy) | header `X-Dexafix-Yow-Bridge: <bearer>`, run id | upgrade | `yow_secret` plus the bridge credential |
 | `POST /internal/v1/yow/bridge/exchange` | gateway | `{Token, AttemptID, ClientAddr}` | `{Credential, HelperID, ExpiresAt}` | `yow_secret`; failures counted per client address (7.5) |
 | `POST /internal/v1/bridge/invitations` | set-up page | `{HouseholdID, Current}` | `{Invitation json}` | owner of that household, or admin; password and second factor |
@@ -587,6 +588,7 @@ The api process checks which secret was presented on every route. The service se
 | `DELETE /internal/v1/admin/yow/scales/{id}` | admin page | — | — | admin with step-up |
 | `POST /internal/v1/admin/yow/scales/{id}/slots` | admin page | `[]YOWSlot{YOWUserID, UserID, ShortName, Screens}` (≤8) | `YOWScale` | admin |
 | `POST /internal/v1/admin/yow/scales/{id}/capture` | admin page | — | — (queues `yow.capture`) | admin |
+| `GET /internal/v1/admin/yow/unsupported-calls`, `POST …/settings`, `POST …/clear` | admin page | `{ObserveCalls, ObserveUnverified bool}` (settings only) | `YOWScaleUnsupportedCallsPage`, `AdminResult` | admin |
 | `GET /internal/v1/users/{id}/devices` | user page | — | `{Slots []{Scale, ShortName, Owner bool, State}, Invites []{Scale, InvitedBy}, Unassigned []{ID, MeasuredAt, WeightKg, Scale}}` (only weigh-ins where the user is one of the candidates the scale named; **only an owner sees another person's weight**, and the api cannot filter by weight without reading the body) | own data |
 | `POST /internal/v1/users/{id}/devices/unassigned/{uid}` | user page | `{Action: "claim"\|"reject"}` | — | own data, and a member of that scale. A claim moves the group in the body service to that user |
 | `…/internal/v1/users/{id}/households…`, `…/internal/v1/admin/households…` | household and admin pages | section 24.9 | — | section 24.3 |
@@ -735,6 +737,7 @@ The flow and wording follow YOW's dashboard, rewritten in our style: `YOW:server
 | Page | Route | Contents |
 | --- | --- | --- |
 | Admin → Scales | `GET /admin/scales` | a table of scales (model, label, firmware, transport, time zone, last seen, capture state); per scale: edit the label and time zone, enable or disable, **Recapture**, delete (with step-up); the slot editor (≤8 rows: user, short name, screens); the settings card (section 10) with help on the certificate, ports 80/443 and plain HTTP on the LAN for WS‑30 and WS‑50; **Paste enrolment record** |
+| Admin → Scale unsupported calls | `GET /admin/scale-unsupported-calls` | two observation switches (off by default; the second disabled while the first is off), verified and unverified aggregated patterns with claimed-versus-confirmed model and firmware, bounded request detail and **Clear observations** |
 | Admin → Scale setup | `GET /admin/scales/setup` | the bridge wizard: (1) pair (invitation JSON with a copy button; status light from the pings), (2) scan and pick a model, (3) connect and probe, (4) generate, inspect and flash the firmware (the user types `FLASH`; progress bar), (5) set the server (host and transport from `yow_public_origin`), (6) Wi-Fi, (7) set the time, (8) enroll (queues the capture), (9) complete setup. Each step shows `progress`, `error` and `retryable` events live, with a **Cancel** button |
 | User → Scales | `GET /u/{id}/scales` | the scales and slots the user is on, with an **Owner** badge; unassigned weigh-ins with **This was me** and **Not me**; readings moved to them, with **Not me**. Households, invitations and leaving are on the Households pages (section 24.9) |
 | Owner → Scale | `GET /u/{id}/scales/{scale}` (only for owners of that scale's household) | the members (name, short name, owner, edit slot); the scale's readings for all members over the last 90 days in one list, each row with a **Move to** member dropdown (step-up when needed); the unassigned list with **Assign to**; the recent moves, with **Undo** |
