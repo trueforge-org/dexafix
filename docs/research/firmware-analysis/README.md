@@ -62,5 +62,7 @@ artifacts are not included. See the [analysis process](../../developer/32-firmwa
 
 ## Body Scan (WBS08) — preparation notes and debug dump
 
-- [Preparation notes](wbs08/README.md): model-level, not a stock entry. No WBS08 sample or genuine public firmware address is documented.
-- [Bluetooth debug dump](wbs08/bluetooth-debug-dump.md): observed WBS08 debug-dump container, record inventory and capture procedure.
+- [Preparation notes](wbs08/README.md): model-level, not a stock entry.
+  No WBS08 sample or genuine public firmware address is documented.
+- [Bluetooth debug dump](wbs08/bluetooth-debug-dump.md): observed WBS08
+  debug-dump container, record inventory and capture procedure.

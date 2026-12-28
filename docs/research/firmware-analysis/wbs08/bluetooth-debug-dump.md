@@ -30,17 +30,23 @@ Hashes identify this local file; they do not prove authenticity.
 
 ## WPP procedure observed
 
-The tool follows the documented WBS13 debug-dump procedure and applies the same
-procedure to WBS08. The [firmware-analysis catalog](../README.md) links the WBS13
-reference; the tool's own plan is
-[`35-scale-bluetooth-diagnostics-plan.md`](../../../developer/35-scale-bluetooth-diagnostics-plan.md).
+The tool follows the documented WBS13 debug-dump procedure and applies the
+same procedure to WBS08. The [firmware-analysis catalog](../README.md) links
+the WBS13 reference; the tool's own plan is
+[plan](../../../developer/35-scale-bluetooth-diagnostics-plan.md).
 
-| Step | WPP command | TLV | Value | Observed result |
+The uint32 values in the table are big-endian.
+
+| Step | Command | TLV | Value | Observed |
 | --- | --- | --- | --- | --- |
-| Read-only identity probe | `0x0101` | `0x012a` | `01 01 00 00 00 01` | Identity reply; no mask written |
-| Enable debug mask | `0x0117` | `0x011e` | big-endian uint32 `1` | Acknowledged by command `0x0117` |
-| Read all records | `0x0118` | `0x0962` | big-endian uint32 `0` | One section, `8429` bytes |
-| Reset debug mask | `0x0117` | `0x011e` | big-endian uint32 `0` | Zero mask acknowledged |
+| Identity probe | `0x0101` | `0x012a` | `01 01 00 00 00 01` | Reply |
+| Enable debug mask | `0x0117` | `0x011e` | uint32 `1` | Acknowledged |
+| Read all records | `0x0118` | `0x0962` | uint32 `0` | One section |
+| Reset debug mask | `0x0117` | `0x011e` | uint32 `0` | Acknowledged |
+
+The identity probe is read-only and leaves the mask unchanged. The enable and
+reset mask writes were acknowledged by command `0x0117`; the read returned one
+`8429`-byte section.
 
 The reset is sent only when `--reset-mask` is given. It runs on the same
 connection after the dump attempt, including after a rejected or failed dump
@@ -56,11 +62,12 @@ The dump reply stream uses WPP command `0x0118` and these TLVs:
 - WPP error frame: command `0x0100`, TLV `0x0110`, 6-byte value: rejected
   command as a 16-bit big-endian number, then a signed 32-bit code.
 
-The accepted summary for the run was:
+The accepted run reported:
 
-```text
-Dump accepted: profile=WBS08 sections=1 bytes=8429 chunks=133 records=84 bankMarkers=2 debug-state=mask-reset (memory only; raw values omitted); reset: zero-mask acknowledged (original debug state not verified)
-```
+- `Dump accepted: profile=WBS08`
+- `sections=1 bytes=8429 chunks=133 records=84 bankMarkers=2`
+- `debug-state=mask-reset`
+- `reset: zero-mask acknowledged (original debug state not verified)`
 
 An earlier run before the WBS08 profile was added produced the same dump after
 the WBS13-prerequisite prompt was answered manually; that run left the mask at
@@ -163,11 +170,11 @@ string values are deliberately omitted from this tracked page.
 
 | ID | Count | Payload bytes | Notes |
 | --- | ---: | --- | --- |
-| `0x0001` | 1 | 18 | MAC address ASCII + NUL (`a4:7e:fa:43:xx:xx`) |
+| `0x0001` | 1 | 18 | MAC address ASCII + NUL (redacted) |
 | `0x0002` | 1 | 22 | cloud hostname ASCII + NUL (`wbs08-ws.withings.net`) |
-| `0x0003` | 1 | 17 | 16 ASCII hex characters + NUL (session secret; value omitted) |
+| `0x0003` | 1 | 17 | 16 ASCII hex + NUL (session secret omitted) |
 | `0x0004` | 1 | 12 | opaque binary |
-| `0x0005` | 1 | 3024 | roster/personal payload; contains display names (values omitted) |
+| `0x0005` | 1 | 3024 | roster data; display names omitted |
 | `0x0007` | 1 | 6 | language ASCII + NUL (`en_EN`) |
 | `0x0008` | 1 | 16 | opaque binary |
 | `0x000a` | 1 | 16 | opaque binary |
@@ -204,7 +211,7 @@ string values are deliberately omitted from this tracked page.
 | `0x00c1` | 1 | 4 | opaque binary |
 | `0x00ce` | 1 | 360 | binary |
 | `0x00cf` | 1 | 304 | binary |
-| `0x00e3` | 2 | 44 (22 each) | ASCII prefixes `handle_board` and `usb_board`, each NUL-terminated with a binary suffix |
+| `0x00e3` | 2 | 44 (22 each) | strings `handle_board`, `usb_board` |
 | `0x00e4` | 1 | 1 | opaque binary |
 | `0x00ed` | 1 | 4 | opaque binary |
 | `0x00f6` | 1 | 12 | opaque binary |
@@ -223,7 +230,7 @@ string values are deliberately omitted from this tracked page.
 | `0x013a` | 18 | 288 (16 each) | repeated fixed-size binary records |
 | `0x013b` | 1 | 324 | binary |
 | `0x013e` | 1 | 20 | opaque binary |
-| `0x0141` | 1 | 80 | NUL-padded ASCII slots `withings.net`, `wbs08-ws`, `wbs08-wpp` |
+| `0x0141` | 1 | 80 | three NUL-padded service names |
 | `0x014a` | 1 | 8 | opaque binary |
 | `0x0150` | 1 | 1 | opaque binary |
 | `0x0152` | 1 | 20 | opaque binary |
@@ -235,7 +242,10 @@ Large records of note:
 - `0x0005` (3024 bytes) contains multiple NUL-terminated display names and
   structured person/roster-like data. Its string values are not repeated here.
 - `0x007d` (2048 bytes) is the largest binary record.
-- `0x0141` (80 bytes) contains three NUL-padded cloud/service name slots.
+- `0x00e3` (two 22-byte records) starts with NUL-terminated ASCII
+  `handle_board` and `usb_board`, each followed by a binary suffix.
+- `0x0141` (80 bytes) contains NUL-padded ASCII slots `withings.net`,
+  `wbs08-ws` and `wbs08-wpp`.
 - `0x0165` (568 bytes), `0x00ce` (360 bytes), `0x013b` (324 bytes) and
   `0x00cf` (304 bytes) are the next largest opaque binary records.
 
@@ -274,7 +284,8 @@ separate `bridge` Go module.
 Build it on macOS:
 
 ```bash
-CGO_ENABLED=1 go -C bridge build -o /tmp/dexafix-scale-diag ./cmd/dexafix-scale-diag
+CGO_ENABLED=1 go -C bridge build \
+  -o /tmp/dexafix-scale-diag ./cmd/dexafix-scale-diag
 ```
 
 Optional discovery scan (does not connect or read the scale):

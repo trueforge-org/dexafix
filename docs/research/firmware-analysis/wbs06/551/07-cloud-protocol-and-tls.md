@@ -71,8 +71,9 @@ return values) was done in this pass.
 ## TLS (important caveat: **not verified against this image**)
 
 DexaFix already has a dedicated, verified analysis of stock TLS behaviour
-across five HTTPS models, including **WBS06**, in
-[`docs/developer/31-stock-tls-verification.md`](../../../../developer/31-stock-tls-verification.md).
+across five HTTPS models, including **WBS06**, in the
+[stock TLS verification](../../../../developer/31-stock-tls-verification.md)
+page.
 That page's WBS06 section is built from the stock **v1181** image (the
 baseline the WBS06 recipe patches, `pkg/yow/profile/firmware.go:56`), **not**
 this v551 image. Its headline findings (restated here for context, not

@@ -4,10 +4,11 @@ Model-level preparation for the Body Scan (WBS08). This page is **tracked by git
 app; it records what is known and what is still unknown. Raw artifacts for any sample still belong under
 `docs/research/firmware-analysis/_local/wbs08/`, which is ignored by git.
 
-This page is not a catalog entry and not a specimen report: no WBS08 stock firmware sample exists in this
-repository, and no genuine public firmware URL for it is documented anywhere here. The observed
-[Bluetooth debug dump](bluetooth-debug-dump.md) is documented separately, together with how to repeat the
-capture with `dexafix-scale-diag`.
+This page is not a catalog entry and not a specimen report: no WBS08 stock
+firmware sample exists in this repository, and no genuine public firmware URL
+for it is documented anywhere here. The observed
+[Bluetooth debug dump](bluetooth-debug-dump.md) is documented separately,
+together with how to repeat the capture with `dexafix-scale-diag`.
 
 ## What is known (from repo sources only)
 
