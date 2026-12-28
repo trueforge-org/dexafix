@@ -19,6 +19,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/frontend"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	sharedbridge "github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
@@ -26,9 +27,7 @@ import (
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
-	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
-	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
@@ -56,7 +55,8 @@ func shortBridgeTimings(t *testing.T, edit func(*bridgebackend.Timings)) {
 type bridgeNode struct {
 	b        *Backend
 	api, web *httptest.Server
-	gw       string // the gateway's address
+	public   *httptest.Server // the public API, where the bridge connects
+	gw       string           // the gateway's address, for the scales
 	client   *apiclient.Client
 }
 
@@ -128,15 +128,14 @@ func (r *bridgeRig) node() (n bridgeNode) {
 	n.web = httptest.NewServer(f.Handler())
 	t.Cleanup(n.web.Close)
 	t.Cleanup(f.Close)
+	n.public = httptest.NewServer(n.b.APIHandler())
+	t.Cleanup(n.public.Close)
+	setBaseURL(t, n.b, n.public.URL)
 	sc, err := scaleapi.New(n.api.URL, nil, bridgeYow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bc, err := bridgeapi.New(n.api.URL, nil, bridgeYow)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gw, err := scalegateway.Start(ctx, sc, scalegateway.StartOptions{Listen: "127.0.0.1:0", Wrap: bridgegateway.NewHandlers(bc).Wrap})
+	gw, err := scalegateway.Start(ctx, sc, scalegateway.StartOptions{Listen: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +152,9 @@ func (r *bridgeRig) origin(o string) {
 	}
 	if err := r.b.ReloadSettings(context.Background()); err != nil {
 		r.t.Fatal(err)
+	}
+	if r.bridgeNode.public != nil {
+		setBaseURL(r.t, r.b, r.bridgeNode.public.URL)
 	}
 }
 
@@ -190,7 +192,12 @@ func (r *bridgeRig) revoke(n bridgeNode, helperID string) (int, map[string]any) 
 
 func (r *bridgeRig) invite() []byte {
 	r.t.Helper()
-	code, out := r.post(r.bridgeNode, "invitations", `{}`)
+	return r.inviteAt(r.bridgeNode)
+}
+
+func (r *bridgeRig) inviteAt(n bridgeNode) []byte {
+	r.t.Helper()
+	code, out := r.post(n, "invitations", `{}`)
 	if code != 200 {
 		r.t.Fatalf("invitation: %d %v", code, out)
 	}
@@ -212,14 +219,11 @@ func (r *bridgeRig) bridge() (*bridgesim.Bridge, *scalesim.Scale) {
 	return b, scale
 }
 
-// pair exchanges an invitation through the gateway of n.
+// pair pairs a simulated bridge with the administrator of the rig, through node n: the invitation
+// names the Base URL, which is n's public API.
 func (r *bridgeRig) pair(n bridgeNode, b *bridgesim.Bridge) {
 	r.t.Helper()
-	var inv map[string]any
-	_ = json.Unmarshal(r.invite(), &inv)
-	inv["server"] = "http://" + n.gw
-	raw, _ := json.Marshal(inv)
-	if err := b.Pair(context.Background(), raw); err != nil {
+	if err := b.Pair(context.Background(), r.inviteAt(n)); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -463,8 +467,10 @@ func noSecrets(t *testing.T, r *bridgeRig, p *panel) {
 }
 
 func TestABridgeSetsUpAScaleThroughTheWebTheApiAndTheGateway(t *testing.T) {
+	patched := testPins(t)
 	shortBridgeTimings(t, nil)
 	r := newBridgeRig(t)
+	storeImages(t, r.reg, patched)
 	sim, scale := r.bridge()
 	p := r.panel(r.bridgeNode)
 	if code, out := r.post(r.bridgeNode, "status", ""); code != 200 || out["connected"] != false {
@@ -526,8 +532,10 @@ func TestABridgeSetsUpAScaleThroughTheWebTheApiAndTheGateway(t *testing.T) {
 }
 
 func TestTwoInstancesShareTheBridgeThroughTheDatabase(t *testing.T) {
+	patched := testPins(t)
 	shortBridgeTimings(t, nil)
 	r := newBridgeRig(t)
+	storeImages(t, r.reg, patched)
 	other := r.node()
 	sim, _ := r.bridge()
 	p := r.panel(r.bridgeNode) // the panel on one instance
@@ -563,7 +571,7 @@ func TestABridgeThatMovesToAnotherInstanceLeavesTheOldOne(t *testing.T) {
 	// Dial returns at the handshake; only a pong shows that the first instance has taken the socket. A
 	// notice it wrote after the second one connected would close that one.
 	r.wait("a pong", func() bool { return sim.Pongs() > 0 })
-	sim.Server = "http://" + other.gw
+	sim.Server = other.public.URL
 	second := r.serve(sim)
 	if got := r.ended(first); got != bridgeproto.CloseReplaced {
 		t.Fatalf("closed with %d", got)
@@ -585,7 +593,7 @@ func TestInvitationsAreUsedOnceExpireAndAreRefusedPolitely(t *testing.T) {
 	ctx := context.Background()
 	exchange := func(token, attempt string) (int, map[string]any) {
 		t.Helper()
-		resp, err := http.Post("http://"+r.gw+bridgeproto.PathExchange, "application/json",
+		resp, err := http.Post(r.public.URL+sharedbridge.PathExchange, "application/json",
 			strings.NewReader(`{"token":"`+token+`","attemptId":"`+attempt+`"}`))
 		if err != nil {
 			t.Fatal(err)
@@ -669,25 +677,37 @@ func TestInvitationsAreUsedOnceExpireAndAreRefusedPolitely(t *testing.T) {
 	}
 }
 
-func TestTheBridgeRoutesAreClosedWhenYowIsOff(t *testing.T) {
+// YOW's own bridge is not supported: its routes are gone from the gateway, which still serves the
+// scales, and from the api's gateway door, whatever secret is shown.
+func TestTheRoutesOfYOWsBridgeAreGone(t *testing.T) {
 	r := newBridgeRig(t)
-	if err := r.st.PutSetting(context.Background(), settingYowEnabled, valueDisabled); err != nil {
+	ask := func(method, url, secret string) int {
+		t.Helper()
+		header := upgrade(strings.Repeat("0", 64))
+		if secret != "" {
+			header["X-Dexafix-Yow"] = secret
+		}
+		code, _ := send(t, method, url, "{}", header)
+		return code
+	}
+	for _, c := range []struct{ method, url, secret string }{
+		{"POST", "http://" + r.gw + "/api/bridge/exchange", ""},
+		{"GET", "http://" + r.gw + "/api/bridge/socket", ""},
+		{"POST", r.api.URL + "/internal/v1/yow/bridge/exchange", bridgeYow},
+		{"GET", r.api.URL + "/internal/v1/yow/bridge/socket", bridgeYow},
+	} {
+		if code := ask(c.method, c.url, c.secret); code != http.StatusNotFound {
+			t.Errorf("%s %s: %d, want 404", c.method, c.url, code)
+		}
+	}
+	_, scale := r.bridge()
+	client, err := scale.NewClient(r.gw, scalesim.ClientOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.b.ReloadSettings(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	for method, path := range map[string]string{"POST": bridgeapi.PathExchange, "GET": bridgeapi.PathSocket} {
-		req, _ := http.NewRequest(method, r.api.URL+path, strings.NewReader("{}"))
-		req.Header.Set("X-Dexafix-Yow", bridgeYow)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != 404 {
-			t.Errorf("%s: %d", path, resp.StatusCode)
-		}
+	t.Cleanup(func() { client.Close() })
+	if resp, err := client.Do(context.Background(), "/once", "", "action=get"); err != nil || resp.Status != http.StatusOK {
+		t.Fatalf("a scale's request: %v %+v", err, resp)
 	}
 }
 
@@ -853,31 +873,23 @@ func TestAPanelNeedsTheSameOriginAndALiveSession(t *testing.T) {
 	}
 }
 
-func TestNeitherSecretOpensTheOthersSocket(t *testing.T) {
+// The secrets of the other processes open neither the panel's socket (the service secret only, in
+// its own header) nor the bridge's (a bridge's credential only).
+func TestNoSecretOfAProcessOpensASocketItIsNotFor(t *testing.T) {
 	r := newBridgeRig(t)
-	get := func(path, header, secret string) int {
-		req, _ := http.NewRequest("GET", r.api.URL+path, nil)
-		req.Header.Set(header, secret)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
+	get := func(url string, header map[string]string) int {
+		code, _ := send(t, "GET", url, "", header)
+		return code
 	}
-	for _, c := range []int{
-		get(bridgeapi.PathSocket, apiclient.HeaderService, bridgeSecret),
-		get(bridgeapi.PathSocket, "X-Dexafix-Yow", bridgeSecret),
-		get(ownerBridgeUISocket, "X-Dexafix-Yow", bridgeYow),
-		get(ownerBridgeUISocket, apiclient.HeaderService, bridgeYow),
+	for name, code := range map[string]int{
+		"the yow secret as itself at the panel":   get(r.api.URL+ownerBridgeUISocket, map[string]string{"X-Dexafix-Yow": bridgeYow}),
+		"the yow secret as the service's":         get(r.api.URL+ownerBridgeUISocket, map[string]string{apiclient.HeaderService: bridgeYow}),
+		"the service secret as a credential":      get(r.public.URL+sharedbridge.PathSocket, upgrade(bridgeSecret)),
+		"the yow secret as a bridge's credential": get(r.public.URL+sharedbridge.PathSocket, upgrade(bridgeYow)),
 	} {
-		if c != 401 {
-			t.Errorf("got %d, want 401", c)
+		if code != http.StatusUnauthorized {
+			t.Errorf("%s: %d, want 401", name, code)
 		}
-	}
-	// With the right secret but no credential, the socket stays shut.
-	if c := get(bridgeapi.PathSocket, "X-Dexafix-Yow", bridgeYow); c != 401 {
-		t.Errorf("no credential: %d", c)
 	}
 }
 
@@ -895,18 +907,12 @@ func TestTheSingleProcessCarriesTheSocketsWithoutTheNetwork(t *testing.T) {
 	}
 	t.Cleanup(f.Close)
 	f.SetSocketHandler(h)
+	f.SetAPIHandler(r.b.APIHandler())
 	n := r.bridgeNode
 	n.web = httptest.NewServer(f.Handler())
 	t.Cleanup(n.web.Close)
-	sc := scaleapi.InProcess(h, bridgeYow)
-	gw, err := scalegateway.Start(context.Background(), sc, scalegateway.StartOptions{Listen: "127.0.0.1:0",
-		Wrap: bridgegateway.NewHandlers(bridgeapi.InProcess(h, bridgeYow)).Wrap})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(gw.Close)
-	r.wait("settings", func() bool { return gw.G.Ready(context.Background()) == nil })
-	n.gw = gw.Addrs()[0].String()
+	n.public = n.web // one address for the pages and the bridge
+	setBaseURL(t, n.b, n.web.URL)
 	sim, _ := r.bridge()
 	r.pair(n, sim)
 	r.serve(sim)
@@ -1057,11 +1063,8 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 	r := newBridgeRig(t)
 	ctx := context.Background()
 	other := r.node()
-	second, err := r.st.CreateUser(ctx, "second")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.st.SetUserRole(ctx, second.ID, models.RoleAdmin); err != nil {
+	second := r.person("second", true)
+	if err := r.st.SetUserRole(ctx, second.u.ID, models.RoleAdmin); err != nil {
 		t.Fatal(err)
 	}
 	sim, _ := r.bridge()
@@ -1070,15 +1073,8 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 	r.serve(sim)
 	p.connected()
 
-	inv, err := other.b.yow.bridge.Invite(ctx, second.ID, 0, "http://"+other.gw, "yow")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := json.Marshal(inv)
 	sim2, _ := r.bridge()
-	if err := sim2.Pair(ctx, raw); err != nil {
-		t.Fatal(err)
-	}
+	second.pair(other, sim2, 0)
 	s2 := r.serve(sim2)
 	r.wait("a pong", func() bool { return sim2.Pongs() > 0 })
 	// The first administrator's pairing is untouched, and what they see is their own.
@@ -1092,7 +1088,7 @@ func TestTwoAdministratorsUseTheirOwnBridges(t *testing.T) {
 		t.Error("the panel was told of the other bridge")
 	}
 	// An administrator may end any pairing; a user who is no administrator loses theirs.
-	if err := r.st.SetUserRole(ctx, second.ID, models.RoleUser); err != nil {
+	if err := r.st.SetUserRole(ctx, second.u.ID, models.RoleUser); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.ended(s2); got != bridgeproto.CloseRevoked {
@@ -1114,43 +1110,32 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 	}
 	t.Cleanup(b.Close)
 	b.SetServiceSecrets(bridgeSecret)
-	b.SetYowSecrets(bridgeYow)
 	h := b.InternalHandler()
-	call := func(method, path, body string, headers ...string) (int, string) {
+	public := b.APIHandler()
+	call := func(h http.Handler, method, path, body string, header map[string]string) (int, string) {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		for i := 0; i+1 < len(headers); i += 2 {
-			req.Header.Set(headers[i], headers[i+1])
+		for k, v := range header {
+			req.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		return w.Code, w.Body.String()
 	}
-	door := func(path, body string, headers ...string) (int, string) {
-		method := "POST"
-		if path == bridgeapi.PathSocket {
-			method = "GET"
-		}
-		return call(method, path, body, append(headers, "X-Dexafix-Yow", bridgeYow)...)
-	}
 	admin := func(method, path, body string) (int, string) {
-		return call(method, apiclient.Prefix+path, body, apiclient.HeaderService, bridgeSecret, apiclient.HeaderCookie, sessionCookie+"="+bridgeSession)
+		return call(h, method, apiclient.Prefix+path, body, map[string]string{apiclient.HeaderService: bridgeSecret, apiclient.HeaderCookie: sessionCookie + "=" + bridgeSession})
 	}
-	exchange := func(token string) (int, string) {
-		raw, _ := json.Marshal(bridgeapi.ExchangeCall{Body: []byte(`{"token":"` + token + `","attemptId":"a"}`), ClientAddr: "203.0.113.5"})
-		return door(bridgeapi.PathExchange, string(raw))
-	}
-	if code, _ := door(bridgeapi.PathExchange, "nonsense"); code != 400 {
-		t.Error("a broken call:", code)
-	}
-	raw, _ := json.Marshal(bridgeapi.ExchangeCall{Body: []byte(`{}`), ClientAddr: "203.0.113.5"})
-	if code, _ := door(bridgeapi.PathExchange, string(raw)); code != 401 {
-		t.Error("a broken exchange:", code)
+	exchange := func(body string) (int, string) { return call(public, "POST", sharedbridge.PathExchange, body, nil) }
+	with := func(token string) string { return `{"token":"` + token + `","attemptId":"a"}` }
+	for _, body := range []string{"nonsense", "{}"} {
+		if code, _ := exchange(body); code != 401 {
+			t.Error("a broken exchange:", body, code)
+		}
 	}
 	f.set("BridgeByCredential", 1)
-	if code, _ := exchange(bridgeproto.NewToken()); code != 503 {
+	if code, _ := exchange(with(bridgeproto.NewToken())); code != 503 {
 		t.Error("exchange:", code)
 	}
-	if code, _ := door(bridgeapi.PathSocket, "", bridgeapi.HeaderBridge, "Bearer "+bridgeproto.NewToken()); code != 503 {
+	if code, _ := call(public, "GET", sharedbridge.PathSocket, "", upgrade(bridgeproto.NewToken())); code != 503 {
 		t.Error("socket:", code)
 	}
 	for _, tc := range []struct{ fail, method, path, body string }{
@@ -1177,7 +1162,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.set("AddAuditEvent", 1)
-	if code, body := exchange(token); code != 200 {
+	if code, body := exchange(with(token)); code != 200 {
 		t.Error("exchange without an audit log:", code, body)
 	}
 

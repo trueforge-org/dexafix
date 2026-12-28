@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
 	"net/url"
 	"strings"
 	"testing"
@@ -24,26 +23,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
 
-// asOwnBridge is the address a simulated bridge, which speaks YOW's paths, is given to reach the
-// DexaFix bridge's door of the server at target.
-func asOwnBridge(t *testing.T, target string) string {
-	t.Helper()
-	u, err := url.Parse(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	paths := map[string]string{bridgeproto.PathExchange: sharedbridge.PathExchange, bridgeproto.PathSocket: sharedbridge.PathSocket}
-	s := httptest.NewServer(&httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
-		pr.SetURL(u)
-		if to, ok := paths[pr.In.URL.Path]; ok {
-			pr.Out.URL.Path, pr.Out.URL.RawPath = to, ""
-		}
-	}})
-	t.Cleanup(s.Close)
-	return s.URL
-}
-
-// publicAPI is the public listener of the rig's api, without its limits on the rate of one address.
+// publicAPI is the public listener of the rig's api, where the bridge connects.
 func publicAPI(t *testing.T, b *Backend) string {
 	t.Helper()
 	s := httptest.NewServer(b.PublicHandler())
@@ -89,57 +69,50 @@ func setBaseURL(t *testing.T, b *Backend, address string) {
 }
 
 func (p *bridgePerson) ownInvitation(n bridgeNode, household int64) apiclient.YOWInvitation {
-	p.r.t.Helper()
-	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: household, Kind: "dexafix"})
+	t := p.r.t
+	t.Helper()
+	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: household})
 	if err != nil {
-		p.r.t.Fatal(err)
+		t.Fatal(err)
 	}
 	return inv
 }
 
-// pairOwn pairs a simulated bridge as a DexaFix bridge through the server at address.
+// pairOwn pairs a simulated bridge through the server at address, the Base URL it is given.
 func (p *bridgePerson) pairOwn(n bridgeNode, b *bridgesim.Bridge, address string, household int64) {
-	p.r.t.Helper()
+	t := p.r.t
+	t.Helper()
 	inv := p.ownInvitation(n, household)
-	inv.Server = asOwnBridge(p.r.t, address)
+	inv.Server = address
 	raw, _ := json.Marshal(inv)
 	if err := b.Pair(context.Background(), raw); err != nil {
-		p.r.t.Fatal(err)
+		t.Fatal(err)
 	}
 }
 
-func TestAnInvitationForTheDexaFixBridgeNamesTheServerItself(t *testing.T) {
+func TestAnInvitationNamesTheServerItself(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ann := r.person("ann", true)
 	home := r.household("Home", ann)
-	invite := func(kind string) (apiclient.YOWInvitation, error) {
-		return r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: home.ID, Kind: kind})
+	invite := func() (apiclient.YOWInvitation, error) {
+		return r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: home.ID})
 	}
-	refused := func(t *testing.T, kind, message string) {
+	refused := func(t *testing.T, message string) {
 		t.Helper()
 		var e *apiclient.Error
-		if _, err := invite(kind); !errors.As(err, &e) || e.Status != http.StatusBadRequest || e.Message != message {
+		if _, err := invite(); !errors.As(err, &e) || e.Status != http.StatusBadRequest || e.Message != message {
 			t.Fatalf("%v", err)
 		}
 	}
-	refused(t, "other", msgBridgeKind)
-	refused(t, "dexafix", msgBridgeBaseURL) // no base URL
+	setBaseURL(t, r.b, "")
+	refused(t, msgBridgeBaseURL) // no base URL
 	setBaseURL(t, r.b, "http://dexa.example")
-	refused(t, "dexafix", msgBridgeBaseURL) // not https
+	refused(t, msgBridgeBaseURL) // not https
 	for _, base := range []string{"https://dexa.example", "http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"} {
 		setBaseURL(t, r.b, base)
-		inv, err := invite("dexafix")
+		inv, err := invite()
 		if err != nil || inv.Server != base || inv.Type != sharedbridge.InvitationType || inv.Version != 1 || inv.Token == "" {
 			t.Fatalf("%+v %v", inv, err)
-		}
-	}
-	for _, kind := range []string{"", "yow"} {
-		inv, err := invite(kind)
-		if err != nil || inv.Server != ownerOrigin || inv.Type != "" {
-			t.Fatalf("%+v %v", inv, err)
-		}
-		if raw, _ := json.Marshal(inv); strings.Contains(string(raw), "type") {
-			t.Fatal(string(raw))
 		}
 	}
 }
@@ -168,15 +141,14 @@ func upgrade(credential string) map[string]string {
 		"Sec-Websocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Authorization": "Bearer " + credential, bridgeproto.HeaderRun: "run1"}
 }
 
-func TestACredentialAndAnInvitationWorkOnTheDoorOfTheirKindOnly(t *testing.T) {
+func TestTheBridgeDoorAnswersBadRequestsAndCountsGuesses(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ann := r.person("ann", true)
 	home := r.household("Home", ann)
 	public := publicAPI(t, r.b)
 	setBaseURL(t, r.b, public)
-	gateway := "http://" + r.gw
-	exchange := func(address, token string) (int, string) {
-		return send(t, "POST", address, `{"token":"`+token+`","attemptId":"a1"}`, nil)
+	exchange := func(token string) (int, string) {
+		return send(t, "POST", public+sharedbridge.PathExchange, `{"token":"`+token+`","attemptId":"a1"}`, nil)
 	}
 	credentialOf := func(body string) string {
 		var out bridgeproto.ExchangeResponse
@@ -185,40 +157,12 @@ func TestACredentialAndAnInvitationWorkOnTheDoorOfTheirKindOnly(t *testing.T) {
 		}
 		return out.Credential
 	}
-
-	// An invitation of ours is unknown on the gateway, and still good here; so is YOW's the other way.
-	own := ann.ownInvitation(r.bridgeNode, home.ID)
-	if code, body := exchange(gateway+bridgeproto.PathExchange, own.Token); code != 401 {
-		t.Fatal(code, body)
-	}
-	code, body := exchange(public+sharedbridge.PathExchange, own.Token)
+	inv := ann.ownInvitation(r.bridgeNode, home.ID)
+	code, body := exchange(inv.Token)
 	if code != 200 {
 		t.Fatal(code, body)
 	}
 	ours := credentialOf(body)
-	if code, body := exchange(gateway+bridgeproto.PathExchange, own.Token); code != 401 { // the retry too
-		t.Fatal(code, body)
-	}
-	if code, body := send(t, "GET", gateway+bridgeproto.PathSocket, "", upgrade(ours)); code != 401 {
-		t.Fatal(code, body)
-	}
-
-	other := r.household("Other", ann)
-	yows, err := r.client.BridgeInvite(ann.ctx(), apiclient.BridgeInviteForm{HouseholdID: other.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code, body := exchange(public+sharedbridge.PathExchange, yows.Token); code != 401 {
-		t.Fatal(code, body)
-	}
-	code, body = exchange(gateway+bridgeproto.PathExchange, yows.Token)
-	if code != 200 {
-		t.Fatal(code, body)
-	}
-	theirs := credentialOf(body)
-	if code, body := send(t, "GET", public+sharedbridge.PathSocket, "", upgrade(theirs)); code != 401 {
-		t.Fatal(code, body)
-	}
 
 	// The rest of the door.
 	noRun := upgrade(ours)
@@ -252,7 +196,7 @@ func TestACredentialAndAnInvitationWorkOnTheDoorOfTheirKindOnly(t *testing.T) {
 	if code, body := send(t, "GET", public+sharedbridge.PathSocket, "", wrong); code != 429 {
 		t.Fatal(code, body)
 	}
-	if code, body := exchange(public+sharedbridge.PathExchange, strings.Repeat("0", 64)); code != 429 {
+	if code, body := exchange(strings.Repeat("0", 64)); code != 429 {
 		t.Fatal(code, body)
 	}
 	noRun = upgrade(ours)
@@ -260,7 +204,7 @@ func TestACredentialAndAnInvitationWorkOnTheDoorOfTheirKindOnly(t *testing.T) {
 	if code, body := send(t, "GET", public+sharedbridge.PathSocket, "", noRun); code != 400 {
 		t.Fatal(code, body)
 	}
-	if code, body := exchange(public+sharedbridge.PathExchange, own.Token); code != 200 {
+	if code, body := exchange(inv.Token); code != 200 {
 		t.Fatal(code, body)
 	}
 }
@@ -355,8 +299,8 @@ func TestTheWebProcessPassesTheDexaFixSocketOn(t *testing.T) {
 	})
 }
 
-// A DexaFix bridge never makes an image: the server sends its stored one, at once or when the workers
-// have made it, and the scale is updated with it.
+// A DexaFix bridge never makes an image: the server sends its stored one, when the workers have made
+// it, and the scale is updated with it.
 func TestTheDexaFixBridgeIsSentTheImageByTheServer(t *testing.T) {
 	patched := testPins(t)
 	r := newOwnerRig(t, func(tm *bridgebackend.Timings) { tm.Poll = 5 * time.Millisecond })
@@ -374,7 +318,7 @@ func TestTheDexaFixBridgeIsSentTheImageByTheServer(t *testing.T) {
 	panel.gen = panel.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
 	panel.run("device.probe", nil)
 
-	// The store is on although nobody set it: the download is asked for, and waited for.
+	// The server is asked for what is missing, and waited for.
 	id, code, out := panel.command("firmware.generate", map[string]any{"model": "WBS13"}, nil)
 	if code != 202 {
 		t.Fatal(code, out)
@@ -410,21 +354,14 @@ func TestTheDexaFixBridgeIsSentTheImageByTheServer(t *testing.T) {
 	s.s.Close()
 }
 
-// What the broker asks of the firmware store for a DexaFix bridge.
+// What the broker asks of the firmware store.
 func TestTheStoreTellsADexaFixBridgeHowFarItIs(t *testing.T) {
 	testPins(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
-	storeOn(t, r.b, false, "90")
-	if _, err := y.Want(ctx, actor, "WBS13"); !errors.Is(err, bridgebackend.ErrStoreOff) {
-		t.Fatal(err)
-	}
-	if _, err := y.State(ctx, "WBS13"); !errors.Is(err, bridgebackend.ErrStoreOff) {
-		t.Fatal(err)
-	}
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	if _, err := y.Want(ctx, actor, "WBS06"); !errors.Is(err, bridgebackend.ErrNoFirmware) {
 		t.Fatal(err)
 	}
@@ -472,7 +409,7 @@ func takeAll(b *Backend) (release func()) {
 	}
 }
 
-// ask is an upgrade of the DexaFix door, or an exchange, from an address.
+// askFrom sends a request from an address.
 func askFrom(h http.Handler, addr, method, path, body string, header map[string]string) int {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(method, path, strings.NewReader(body))

@@ -158,7 +158,7 @@ func idle(t *testing.T, r *adminRig) []models.Job {
 func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 	wbs13, wbs06, set := patchSet(t)
 	r := newAdminRig(t)
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	startPatchWorker(t, r, set)
 	stock := putStock(t, r, "WBS13", wbs13.Stock)
 	putStock(t, r, "WBS06", wbs06.Stock)
@@ -252,7 +252,7 @@ func TestWhatAPatchOrACheckRefuses(t *testing.T) {
 	wbs13, _, _ := patchSet(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	try := func(p apiclient.YOWFirmwarePatch) (apiclient.YOWFirmwareFetched, error) {
 		return r.api.AdminYOWFirmwarePatch(r.ctx(), p)
 	}
@@ -377,10 +377,6 @@ func TestWhatAPatchOrACheckRefuses(t *testing.T) {
 		}
 	})
 
-	storeOn(t, r.b, false, "90")
-	refused(one, "Turn the firmware store on")
-	_, err = r.api.AdminYOWFirmwareVerify(r.ctx(), stock)
-	says(err, "Turn the firmware store on")
 	if err := r.st.PutSetting(ctx, settingYowEnabled, valueDisabled); err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +399,7 @@ func TestThePatchLeaseReadsTheImageTheJobNames(t *testing.T) {
 	wbs13, wbs06, _ := patchSet(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	stock := putStock(t, r, "WBS13", wbs13.Stock)
 	lease := func(p patchJob) (bridgeapi.PatchPayload, error) {
 		out, err := leaseYowPatch(ctx, r.b, patchPayloadJob(t, p))
@@ -442,10 +438,6 @@ func TestThePatchLeaseReadsTheImageTheJobNames(t *testing.T) {
 	if _, err := lease(patchJob{Mode: "patch", Model: "WBS13"}); !errors.As(err, &gone) || !strings.Contains(err.Error(), "damaged") {
 		t.Fatal(err)
 	}
-	storeOn(t, r.b, false, "90")
-	if _, err := lease(patchJob{Mode: "patch", Model: "WBS13"}); !errors.As(err, &gone) || !strings.Contains(err.Error(), "off") {
-		t.Fatal(err)
-	}
 }
 
 // Only the bytes of the recipe are stored, whatever the worker says.
@@ -453,7 +445,7 @@ func TestAPatchResultIsCheckedBeforeItIsStored(t *testing.T) {
 	wbs13, _, set := patchSet(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	build := patchPayloadJob(t, patchJob{Mode: "patch", Model: "WBS13"})
 	check := patchPayloadJob(t, patchJob{Mode: "inspect", Model: "WBS13", SHA256: hashOf(wbs13.Stock)})
 	apply := func(j models.Job, res bridgeapi.PatchResult) (string, error) {
@@ -548,10 +540,6 @@ func TestAPatchResultIsCheckedBeforeItIsStored(t *testing.T) {
 	if _, err := apply(build, bridgeapi.PatchResult{}); !errors.Is(err, errBadResult) {
 		t.Fatal(err)
 	}
-	storeOn(t, r.b, false, "90")
-	if _, err := apply(build, image); !errors.As(err, &refused) || !strings.Contains(err.Error(), "off") {
-		t.Fatal(err)
-	}
 }
 
 // A pinned stock image that arrives is patched; a set-up that misses the release asks for it, only
@@ -560,7 +548,7 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 	wbs13, wbs06, _ := patchSet(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if err := r.st.ExecForTests(ctx, query, args...); err != nil {
@@ -591,8 +579,8 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	queued := func() int {
 		t.Helper()
-		if plan, on := y.Plan(ctx, actor, "WBS13"); !on || plan.Stored {
-			t.Fatal(on, plan)
+		if plan, err := y.Want(ctx, actor, "WBS13"); err != nil || plan.Stored {
+			t.Fatal(plan, err)
 		}
 		return len(patchJobs(t, r))
 	}
@@ -638,12 +626,12 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 	exec("DELETE FROM yow_firmware WHERE sha256 <> ?", hashOf(wbs13.Stock))
 	exec("DELETE FROM audit_log")
 	breakTable(t, r.st, "worker_jobs")
-	if _, on := y.Plan(ctx, actor, "WBS13"); !on {
-		t.Fatal("off")
+	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+		t.Fatal(err)
 	}
 	breakTable(t, r.st, "audit_log")
-	if _, on := y.Plan(ctx, actor, "WBS13"); !on {
-		t.Fatal("off")
+	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -652,7 +640,7 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 func TestStoredFirmwareIsPatchedAndCheckedFromThePage(t *testing.T) {
 	wbs13, _, set := patchSet(t)
 	r := newAdminRig(t)
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	startPatchWorker(t, r, set)
 	stock := putStock(t, r, "WBS13", wbs13.Stock)
 	client, err := apiclient.New(r.url, nil, "current-secret-0123456789abcdef")

@@ -16,7 +16,6 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	sharedbridge "github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
 
 const newBridgeOwnerPassword = "another long password 42"
@@ -68,7 +67,7 @@ func (r *bridgeRig) passwordIs(userID int64, password string) bool {
 }
 
 // Somebody who had the old password may have paired a bridge, or hold an invitation for one. Both
-// end with the password, in every household and for both kinds of bridge, and nobody else's.
+// end with the password, in every household, and nobody else's.
 func TestAChangedPasswordEndsTheBridgesAndInvitationsOfThatPerson(t *testing.T) {
 	for name, change := range passwordPaths {
 		t.Run(name, func(t *testing.T) {
@@ -79,7 +78,7 @@ func TestAChangedPasswordEndsTheBridgesAndInvitationsOfThatPerson(t *testing.T) 
 			public := publicAPI(t, r.b)
 			setBaseURL(t, r.b, public)
 
-			_, yows := r.quietBridge(ann, home.ID)
+			r.quietBridge(ann, home.ID)
 			own, _ := r.bridge()
 			own.PingInterval = -1
 			ann.pairOwn(r.bridgeNode, own, public, other.ID)
@@ -96,12 +95,10 @@ func TestAChangedPasswordEndsTheBridgesAndInvitationsOfThatPerson(t *testing.T) 
 				t.Fatal("the change:", code)
 			}
 
-			for kind, s := range map[string]*served{"YOW's": yows, "ours": ours} {
-				if got := r.ended(s); got != bridgeproto.CloseRevoked {
-					t.Fatalf("%s bridge closed with %d", kind, got)
-				}
+			if got := r.ended(ours); got != bridgeproto.CloseRevoked {
+				t.Fatalf("the bridge closed with %d", got)
 			}
-			if code, body := send(t, "POST", "http://"+r.gw+bridgeproto.PathExchange, `{"token":"`+pending.Token+`","attemptId":"a1"}`, nil); code != 401 {
+			if code, body := send(t, "POST", public+sharedbridge.PathExchange, `{"token":"`+pending.Token+`","attemptId":"a1"}`, nil); code != 401 {
 				t.Fatal("the pending invitation:", code, body)
 			}
 			all, err := r.reg.ListBridges(context.Background())
@@ -137,54 +134,32 @@ func TestThePasswordStaysWhenTheBridgesCannotBeEnded(t *testing.T) {
 // Wrong invitations and credentials count for an address that others may share, so they never keep a
 // right one out.
 func TestAValidBridgeGetsInBehindAnAddressThatGuessed(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ann := r.person("ann", true)
+	home := r.household("Home", ann)
+	public := publicAPI(t, r.b)
+	setBaseURL(t, r.b, public)
 	wrong := strings.Repeat("0", 64)
-	for name, door := range map[string]struct {
-		exchange, socket func(r *bridgeRig, public string) string
-		pair             func(r *bridgeRig, p *bridgePerson, b *bridgesim.Bridge, public string, household int64)
-	}{
-		"YOW's door": {
-			exchange: func(r *bridgeRig, _ string) string { return "http://" + r.gw + bridgeproto.PathExchange },
-			socket:   func(r *bridgeRig, _ string) string { return "http://" + r.gw + bridgeproto.PathSocket },
-			pair: func(r *bridgeRig, p *bridgePerson, b *bridgesim.Bridge, _ string, household int64) {
-				p.pair(r.bridgeNode, b, household)
-			},
-		},
-		"our door": {
-			exchange: func(_ *bridgeRig, public string) string { return public + sharedbridge.PathExchange },
-			socket:   func(_ *bridgeRig, public string) string { return public + sharedbridge.PathSocket },
-			pair: func(r *bridgeRig, p *bridgePerson, b *bridgesim.Bridge, public string, household int64) {
-				p.pairOwn(r.bridgeNode, b, public, household)
-			},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newOwnerRig(t, nil)
-			ann := r.person("ann", true)
-			home := r.household("Home", ann)
-			public := publicAPI(t, r.b)
-			setBaseURL(t, r.b, public)
-			guess := func() (exchange, socket int) {
-				exchange, _ = send(t, "POST", door.exchange(r, public), `{"token":"`+wrong+`","attemptId":"a1"}`, nil)
-				socket, _ = send(t, "GET", door.socket(r, public), "", upgrade(wrong))
-				return exchange, socket
-			}
-			for range maxBridgeFailures {
-				guess()
-			}
-			if e, s := guess(); e != 429 || s != 429 {
-				t.Fatal("guesses after many:", e, s)
-			}
-			sim, _ := r.bridge()
-			door.pair(r, ann, sim, public, home.ID) // fails the test when refused
-			s := r.serve(sim)
-			r.wait("the bridge", func() bool { return ann.connected(r.bridgeNode, home.ID) })
-			if e, c := guess(); e != 429 || c != 429 {
-				t.Fatal("guesses after a right one:", e, c)
-			}
-			s.s.Close()
-			if err := <-s.done; errors.Is(err, context.Canceled) {
-				t.Fatal(err)
-			}
-		})
+	guess := func() (exchange, socket int) {
+		exchange, _ = send(t, "POST", public+sharedbridge.PathExchange, `{"token":"`+wrong+`","attemptId":"a1"}`, nil)
+		socket, _ = send(t, "GET", public+sharedbridge.PathSocket, "", upgrade(wrong))
+		return exchange, socket
+	}
+	for range maxBridgeFailures {
+		guess()
+	}
+	if e, s := guess(); e != 429 || s != 429 {
+		t.Fatal("guesses after many:", e, s)
+	}
+	sim, _ := r.bridge()
+	ann.pairOwn(r.bridgeNode, sim, public, home.ID) // fails the test when refused
+	s := r.serve(sim)
+	r.wait("the bridge", func() bool { return ann.connected(r.bridgeNode, home.ID) })
+	if e, c := guess(); e != 429 || c != 429 {
+		t.Fatal("guesses after a right one:", e, c)
+	}
+	s.s.Close()
+	if err := <-s.done; errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
