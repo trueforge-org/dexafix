@@ -256,6 +256,10 @@ func runDumpFlags(ctx context.Context, args []string, in io.Reader, out, stderr 
 		return 2
 	}
 	stop()
+	if discovered.Devices[choice-1].ModelHint == "WSM02" {
+		fmt.Fprintln(stderr, "Sleep mats have no scale dump profile. Use probe instead.")
+		return 1
+	}
 	if dump == nil {
 		fmt.Fprintln(stderr, "dump transport unavailable")
 		return 1

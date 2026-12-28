@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,11 +27,18 @@ const (
 	maxDuration     = 15 * time.Second
 	maxDevices      = 32
 	maxHintBytes    = 64
-	help            = `Usage: dexafix-scale-diag scan [--duration=5s] [--json]
+	help            = `Usage: dexafix-scale-diag scan [--all] [--duration=5s] [--json]
+       dexafix-scale-diag gatt-layout --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
+       dexafix-scale-diag probe --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag inspect --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
 
-Run only after confirming the scale is in Bluetooth lookup mode.
+Use only with your own device in Bluetooth lookup mode.
+--all lists unfiltered BLE candidates (up to 32); no names or addresses.
+Gatt-layout discovers service and characteristic UUIDs without reading values.
+Probe requests WPP identity only. It never sets a mask or starts a dump.
+Both rescan and prompt for one device. The OS may pair. Do not select an
+unidentified device. Use --json for compact JSON or --output for a new file.
 Dump first sends a read-only identity probe. Recognized profiles are WBS13
 (name "Body Smart", bootloader 2, firmware 1311, factory-state 1) and WBS08
 (name "Body Scan", bootloader 12, firmware 3201; factory-state is reported,
@@ -51,7 +60,7 @@ attempt, including after a rejected or failed dump once the mask was sent,
 with a fresh 5s timeout. Debug-state mask-reset only means the zero mask was
 acknowledged, not that the original debug state was restored; exit is nonzero
 if the reset is not acknowledged.
-Scan does not connect or read. WBS13 and WBS08 names are hints only.
+Scan does not connect or read. WBS13, WBS08 and WSM02 names are hints only.
 Inspect (Linux BlueZ and macOS CoreBluetooth) scans again, then asks for a
 candidate number. On macOS, allow Bluetooth for the terminal or app if asked.
 It reads standard Device Information and Battery fields only. The OS may
@@ -68,18 +77,37 @@ type scanner interface {
 	Scan(context.Context, func(scale.Candidate)) error
 }
 
+// Keep the normal filtered scanner for dump. An explicit --all selects the
+// unfiltered backend for both discovery and the subsequent connection.
+type diagnosticRadio struct {
+	scale.Backend
+	all    scale.Backend
+	layout func(context.Context, string) (radio.LayoutReport, error)
+}
+
+func scanMode(s scanner, all bool) scanner {
+	if r, ok := s.(diagnosticRadio); ok && all {
+		return r.all
+	}
+	return s
+}
+
 type discovered struct {
-	ModelHint string `json:"modelHint"`
-	RSSI      *int   `json:"rssi,omitempty"`
-	deviceID  string // used only for in-process selection after this scan
+	NamePresent bool     `json:"namePresent,omitempty"`
+	Services    []string `json:"knownServices,omitempty"`
+	ModelHint   string   `json:"modelHint"`
+	RSSI        *int     `json:"rssi,omitempty"`
+	deviceID    string   // used only for in-process selection after this scan
 }
 
 type discoveryReport struct {
-	Version   int          `json:"version"`
-	Identity  string       `json:"identity"`
-	Firmware  string       `json:"firmware"`
-	Truncated bool         `json:"truncated"`
-	Devices   []discovered `json:"devices"`
+	Version      int          `json:"version"`
+	All          bool         `json:"all,omitempty"`
+	Observations int          `json:"observations,omitempty"`
+	Identity     string       `json:"identity"`
+	Firmware     string       `json:"firmware"`
+	Truncated    bool         `json:"truncated"`
+	Devices      []discovered `json:"devices"`
 }
 
 func main() {
@@ -90,7 +118,7 @@ func main() {
 	if radio.GATTInspectionAvailable {
 		read = radio.InspectGATT
 	}
-	code := runCommand(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, radio.Factory(nil)("WBS13"), read)
+	code := runCommand(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, diagnosticRadio{radio.Factory(nil)("WBS13"), radio.DiagnosticBackend(), radio.InspectLayout}, read)
 	stop()
 	os.Exit(code)
 }
@@ -107,6 +135,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, radio scanne
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // Flag errors can echo input values.
 	flags.Usage = func() {}
+	all := flags.Bool("all", false, "include all BLE advertisements")
 	duration := flags.Duration("duration", defaultDuration, "BLE scan duration")
 	asJSON := flags.Bool("json", false, "write a JSON discovery report")
 	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
@@ -117,7 +146,8 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, radio scanne
 		return 2
 	}
 
-	report, err := discover(ctx, radio, *duration)
+	report, err := discover(ctx, scanMode(radio, *all), *duration)
+	report.All = *all
 	switch {
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintln(stderr, "Bluetooth scan canceled.")
@@ -169,6 +199,7 @@ func discover(ctx context.Context, radio scanner, duration time.Duration) (disco
 		if scanCtx.Err() != nil || c.DeviceID == "" || len(c.DeviceID) > maxHintBytes {
 			return
 		}
+		report.Observations++
 		index, known := seen[c.DeviceID]
 		if !known {
 			if len(report.Devices) == maxDevices {
@@ -180,7 +211,20 @@ func discover(ctx context.Context, radio scanner, duration time.Duration) (disco
 			report.Devices = append(report.Devices, discovered{})
 		}
 		// The adapter's ModelCandidate is a placeholder for BLE, not evidence of model.
-		d := discovered{ModelHint: modelHint(c.Name), deviceID: c.DeviceID}
+		d := report.Devices[index]
+		d.deviceID = c.DeviceID
+		d.NamePresent = d.NamePresent || c.NamePresent
+		// Only report known service UUIDs, never arbitrary advertisement data.
+		for _, pair := range scale.WPPServices() {
+			if !slices.Contains(d.Services, pair.Service) && slices.ContainsFunc(c.AdvertisedServices, func(u string) bool { return strings.EqualFold(u, pair.Service) }) {
+				d.Services = append(d.Services, pair.Service)
+			}
+		}
+		if scale.SleepCandidate(c.Name, d.Services) {
+			d.ModelHint = "WSM02"
+		} else if hint := modelHint(c.Name); d.ModelHint == "" || hint != "unknown" {
+			d.ModelHint = hint
+		}
 		if c.RSSI != nil && *c.RSSI >= -127 && *c.RSSI <= 20 {
 			rssi := *c.RSSI
 			d.RSSI = &rssi
@@ -210,7 +254,11 @@ func (r discoveryReport) write(out io.Writer, asJSON bool) error {
 
 func (r discoveryReport) writeCandidates(text *bytes.Buffer) {
 	if len(r.Devices) == 0 {
-		fmt.Fprintln(text, "No scale candidates detected. Check that the scale is in lookup mode.")
+		if r.All {
+			fmt.Fprintln(text, "No BLE advertisements reported by the adapter.")
+		} else {
+			fmt.Fprintln(text, "No scale candidates or Sleep mats detected. Try scan --all.")
+		}
 	}
 	for i, device := range r.Devices {
 		fmt.Fprintf(text, "%d. model hint %s", i+1, device.ModelHint)
@@ -218,6 +266,9 @@ func (r discoveryReport) writeCandidates(text *bytes.Buffer) {
 			fmt.Fprintf(text, " (RSSI %d dBm)", *device.RSSI)
 		}
 		fmt.Fprintln(text)
+		if len(device.Services) > 0 {
+			fmt.Fprintf(text, "   Known services: %s\n", strings.Join(device.Services, ", "))
+		}
 	}
 	if r.Truncated {
 		fmt.Fprintf(text, "Results limited to %d devices.\n", maxDevices)

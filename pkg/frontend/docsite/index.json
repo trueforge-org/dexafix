@@ -14864,14 +14864,64 @@
               "level": 2
             },
             {
+              "id": "use-the-existing-tools-first",
+              "title": "Use the existing tools first",
+              "level": 2
+            },
+            {
+              "id": "1-scan-without-connecting",
+              "title": "1. Scan without connecting",
+              "level": 3
+            },
+            {
+              "id": "2-inspect-standard-gatt-fields",
+              "title": "2. Inspect standard GATT fields",
+              "level": 3
+            },
+            {
+              "id": "3-stop-before-the-debug-dump",
+              "title": "3. Stop before the debug dump",
+              "level": 3
+            },
+            {
               "id": "what-the-radio-observations-mean",
               "title": "What the radio observations mean",
               "level": 2
             },
             {
+              "id": "adapt-the-diagnostic-cli-before-the-desktop-setup-flow",
+              "title": "Adapt the diagnostic CLI before the desktop setup flow",
+              "level": 2
+            },
+            {
+              "id": "a-find-candidates-the-scale-filter-misses",
+              "title": "A. Find candidates the scale filter misses",
+              "level": 3
+            },
+            {
+              "id": "b-separate-connection-from-wpp-selection",
+              "title": "B. Separate connection from WPP selection",
+              "level": 3
+            },
+            {
+              "id": "c-extract-a-probe-that-cannot-fall-through-to-a-dump",
+              "title": "C. Extract a probe that cannot fall through to a dump",
+              "level": 3
+            },
+            {
+              "id": "d-move-the-proven-path-into-dexafix-bridge",
+              "title": "D. Move the proven path into dexafix-bridge",
+              "level": 3
+            },
+            {
+              "id": "e-develop-without-a-bluetooth-adapter",
+              "title": "E. Develop without a Bluetooth adapter",
+              "level": 3
+            },
+            {
               "id": "evidence-record-for-each-attempt",
               "title": "Evidence record for each attempt",
-              "level": 3
+              "level": 2
             }
           ]
         },

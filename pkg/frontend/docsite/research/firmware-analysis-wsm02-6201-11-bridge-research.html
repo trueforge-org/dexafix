@@ -21,6 +21,99 @@ per run, and keep only the selected unit's observations in a fixture.
 Replace device names, addresses and serials consistently. Rebuild any
 binary fixture from synthetic fields rather than assuming a hex dump
 has been sanitized by editing its printable strings.</p>
+<h2 id="use-the-existing-tools-first">Use the existing tools first</h2>
+<p>Start with <code>dexafix-scale-diag</code>, not the setup wizard. This is the
+standalone Go command in <code>bridge/cmd/dexafix-scale-diag</code>. It uses the
+bridge radio without a server, invitation, browser or database. The
+following commands use the current CLI syntax. Run them on the Bluetooth
+host with the binary on PATH. From a source checkout, enter the separate
+<code>bridge/</code> Go module and substitute <code>go run ./cmd/dexafix-scale-diag</code>
+for the executable name. A remote workspace without the host Bluetooth
+adapter cannot substitute for that machine.</p>
+<h3 id="1-scan-without-connecting">1. Scan without connecting</h3>
+<pre><code class="language-sh">dexafix-scale-diag scan --duration=10s --json
+</code></pre>
+<p>Run once with the mat not advertising if possible, then again with it
+in its normal discoverable setup state. Compare the candidate counts,
+model hints and RSSI at close range. Duration defaults to 5 seconds and
+accepts 1–15 seconds. The command keeps at most 32 candidates. It omits
+raw names and identifiers. An <code>unknown</code> hint is expected for a name
+outside the WBS13/WBS08 hints, not proof of Sleep. Signal strength can
+help locate a candidate but cannot authenticate it. If two devices are
+indistinguishable, cancel rather than guessing.</p>
+<p><strong>An empty result does not mean the mat is silent.</strong> <code>main.go</code> chooses
+<code>radio.Factory(nil)(&quot;WBS13&quot;)</code> to get the LE adapter. Changing that string
+alone will not change the filter. <code>discover</code> receives candidates after
+<code>pkg/yow/bridge/ble/central.go</code> <code>Central.Scan</code> has applied the scale
+heuristic to new devices. The shared service can pass. The model-specific
+service or a Sleep-only name may not. If nothing appears, implement
+change A below before troubleshooting pairing or the WPP decoder.</p>
+<h4 id="empty-scan-on-macos">Empty scan on macOS</h4>
+<p>A reported five-second run on macOS returned:</p>
+<pre><code class="language-json">{&quot;version&quot;:1,&quot;identity&quot;:&quot;unsupported&quot;,&quot;firmware&quot;:&quot;unsupported&quot;,&quot;truncated&quot;:false,&quot;devices&quot;:[]}
+</code></pre>
+<p><code>discover</code> initializes both <code>unsupported</code> strings before scanning. They
+are capabilities of the scan command, not a reply from a peripheral.
+<code>truncated:false</code> means the report did not cut off candidates at its cap.
+The report has no count of advertisements before filtering.</p>
+<p>There are <strong>two filters</strong> in the current macOS path:</p>
+<ol>
+<li><code>bridge/internal/radio/tiny.go</code> (<code>tinyRadio.Scan</code>, also on Windows)
+checks <code>HasServiceUUID</code> only for entries in <code>scale.WPPServices()</code>.
+It forwards the name and RSSI, but an unlisted UUID such as the
+<code>003f</code> service never reaches <code>Central.Scan</code> in the service list.</li>
+<li><code>Central.Scan</code> filters new candidates by known service or a name
+beginning with <code>body</code>. A Sleep name alone cannot pass this check.</li>
+</ol>
+<p>Check Bluetooth permission for the terminal under System Settings →
+Privacy &amp; Security → Bluetooth. Close the companion app and any other
+collector. With the mat advertising, retry at the CLI maximum:</p>
+<pre><code class="language-sh">dexafix-scale-diag scan --duration=15s --json
+</code></pre>
+<p>If still empty, compare with an unfiltered BLE scanner on the same Mac
+in a separate run. If it sees the mat, note the advertised service UUIDs
+and name class. If it sees other devices but not the mat, check the mat's
+advertising state. If neither sees any peripherals, check the adapter
+and app permissions first. A longer scan cannot fix a filter mismatch.
+<code>inspect</code> and <code>dump</code> both rescan; neither bypasses the filter.</p>
+<p>For change A, pass the diagnostic service list down to <code>tinyRadio.Scan</code>
+as well as the candidate policy. Count radio callbacks <strong>before</strong> the
+UUID loop and distinct candidates <strong>after</strong> the central filter. Keep
+these counts separate: repeated packets are not distinct peripherals.
+A CLI-only change in <code>modelHint</code> cannot recover a dropped advertisement.</p>
+<h3 id="2-inspect-standard-gatt-fields">2. Inspect standard GATT fields</h3>
+<p>On Linux (BlueZ) or macOS (CoreBluetooth), run:</p>
+<pre><code class="language-sh">dexafix-scale-diag inspect --target=prompt --allow-os-pairing \
+  --duration=10s --verbose --output ./mat-a-inspect-01.json
+</code></pre>
+<ol>
+<li>Select the candidate number from <strong>this</strong> scan. The previous scan's
+number is not a persistent target. Ctrl+C cancels. Allow Bluetooth
+access for the terminal on macOS if requested.</li>
+<li>The OS may ask to pair. The flag acknowledges that possibility; it
+does not establish a bond. Record the prompt, decision and outcome.</li>
+<li>Keep the redacted progress on stderr separate from the JSON report.
+Use a new path for each run. The tool will not overwrite an existing
+file. To view JSON instead, replace <code>--output …</code> with <code>--json</code>.</li>
+<li>Check Device Information and Battery results separately. Missing
+battery information is not a failed WPP probe. This command does not
+enumerate proprietary characteristics or issue a WPP probe. If the
+platform reports inspection unsupported, record that as a tool limit.</li>
+</ol>
+<h3 id="3-stop-before-the-debug-dump">3. Stop before the debug dump</h3>
+<p><strong>Do not use <code>dump</code> as a probe-only command.</strong> The current diagnostic
+profiles in <code>dump_profiles.go</code> are Body Smart (WBS13, BL2, 1311, factory
+state 1) and Body Scan (WBS08, BL12, 3201). A matching profile can
+continue automatically. On mismatch or probe failure the CLI can offer
+to continue anyway. Decline that prompt. Neither path is a Sleep profile.</p>
+<p><code>dump.go</code> <code>runDumpWithOptions</code> first calls <code>probeDumpPrerequisites</code>, then
+can send a debug-mask write (<code>0x0117</code>) and a diagnostic read (<code>0x0118</code>).
+The first can change device state. <code>--reset-mask</code> requests zero, not the
+previous value. <code>--raw-output</code> saves reassembled sections in <code>DXFDUMP1</code>,
+not an advertisement log, GATT inventory, over-the-air capture or firmware
+backup. It can contain private material. Neither option makes the dump
+appropriate for WSM02. Reuse the transport and probe <strong>before</strong> the mask
+branch as described below, not the scale debug operations.</p>
 <h2 id="what-the-radio-observations-mean">What the radio observations mean</h2>
 <p>Use the full UUID, not just its first eight digits. Look for each
 characteristic <strong>under its own service</strong>. A scan reports advertisements,
@@ -57,7 +150,192 @@ rule out a service. Do not copy the numeric ATT handles from 6251.</p>
 </tr>
 </tbody>
 </table></div>
-<h3 id="evidence-record-for-each-attempt">Evidence record for each attempt</h3>
+<h2 id="adapt-the-diagnostic-cli-before-the-desktop-setup-flow">Adapt the diagnostic CLI before the desktop setup flow</h2>
+<p>The following changes are proposed. <code>probe</code> and <code>gatt-layout</code> are names
+for new operations, <strong>not available subcommands</strong>. Keep the existing
+<code>inspect</code> limited to standard reads. Each step should be useful on its
+own, including when the next step fails.</p>
+<h3 id="a-find-candidates-the-scale-filter-misses">A. Find candidates the scale filter misses</h3>
+<ul>
+<li>Begin at <code>bridge/cmd/dexafix-scale-diag/main.go</code> (<code>discover</code> and
+<code>modelHint</code>). Keep the existing scan deadline, count cap, local
+selection and redaction. Add a diagnostic-only candidate policy to
+<code>pkg/yow/bridge/ble/central.go</code> before <code>ScaleCandidate</code> rejects a new
+advertisement. Use it in every diagnostic rescan, not just <code>scan</code>.</li>
+<li>Match the two full service UUIDs above. Retain a Sleep name as a weak
+hint when there is no service list. If neither appears, expose an
+explicitly selected local inventory mode that counts unclassified LE
+advertisements without identifying bystanders or connecting to them.
+Report <code>seen by adapter</code>, <code>matched</code>, <code>deduplicated</code> and <code>truncated</code>
+counts separately. Merge later service information for the same
+in-process peripheral even if its first advertisement had only a name.</li>
+<li>Keep the radio's opaque selection id in memory. Report only a run-local
+ordinal, RSSI, match reason and known UUIDs. Do not copy the default
+<code>candidateModel</code> (<code>WBS06</code> in <code>ble/ble.go</code>) into an observation as fact.
+Leave the production scale filter unchanged until the new classifier
+works against both scale and mat fixtures.</li>
+</ul>
+<h3 id="b-separate-connection-from-wpp-selection">B. Separate connection from WPP selection</h3>
+<p><code>bridge/internal/radio</code> supplies the platform adapter. In the shared Go
+BLE core, <code>Central.Connect</code> opens the peripheral and <code>findWPP</code> chooses
+the first recognized pair from <code>scale.WPPServices()</code> in
+<code>pkg/yow/bridge/scale/transport.go</code>. A failure to find WPP can therefore
+hide a perfectly good BLE connection.</p>
+<ol>
+<li>Add <code>gatt-layout</code> beside the selection logic in <code>inspect.go</code>. Reuse
+the prompt and OS-pairing acknowledgement. Connect only to that
+peripheral and report the connection result <strong>before</strong> service lookup.</li>
+<li>Factor a lookup that tries the two service/characteristic pairs in
+the table and reports each result, rather than returning after the
+first match. Record write, write-without-response, notify and indicate
+properties where the adapter exposes them. Add an optional capability
+on the radio adapter where the current abstraction lacks that data.
+Do not read arbitrary characteristic values or subscribe in this step.</li>
+<li>Close the peripheral on success, cancellation, timeout or discovery
+failure. Compare the inventory across two fresh connections. On macOS
+compare the native inspector result and the bridge LE transport
+separately; success in one does not prove the other is working.</li>
+<li>Return a transport label such as <code>shared-wpp</code> or <code>model-63-wpp</code>, not
+<code>WBS12</code> or <code>WSM02</code>. Adding a second identical UUID entry after WBS12
+cannot resolve a first-match lookup. Prefer a diagnostic pair list
+until the production resolver can defer model choice.</li>
+</ol>
+<h3 id="c-extract-a-probe-that-cannot-fall-through-to-a-dump">C. Extract a probe that cannot fall through to a dump</h3>
+<p>Add a separate <code>probe</code> dispatch in <code>inspect.go</code> (<code>runCommand</code>). Share
+selection and connection code, not <code>runDumpWithOptions</code>. Do not implement
+this by always answering No: a recognized profile skips that question.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Reuse</th>
+<th>Change for a probe-only operation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dump_backend.go</code> and <code>dump_cli.go</code></td>
+<td>Factor the selected-device connection, notification mailbox, disconnect callback and cleanup into a common helper. Pass a bounded operation, not a flag that enables later writes.</td>
+</tr>
+<tr>
+<td><code>dump.go</code> <code>probeDumpPrerequisites</code></td>
+<td>Separate the one identity exchange from scale profile checks. Retain the five-second probe deadline. Stop on timeout, malformed reply, overflow or disconnect.</td>
+</tr>
+<tr>
+<td><code>pkg/yow/bridge/scale/protocol.go</code></td>
+<td>Reuse WPP framing and incremental decoding. Enforce frame bounds, use the transport's maximum write size and accept fragmented notifications. Never equate one notification with one complete reply.</td>
+</tr>
+<tr>
+<td><code>parseDumpProbeReplies</code>, <code>parseDumpProbePayload</code>, <code>parseDumpProbeIdentity</code></td>
+<td>Reuse bounds checks and field skipping. Verify the layout against a sanitized Sleep reply before interpreting it. Do not store or print raw frames, secrets, addresses, identifiers or unknown TLV values.</td>
+</tr>
+<tr>
+<td><code>dump_profiles.go</code></td>
+<td>Leave the dump allow-list unchanged. Add a separate identity classifier. A successful Sleep identity is <strong>not</strong> permission to run a dump.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Subscribe to WPP notifications before sending the identity request. If
+subscription needs pairing, record the exact stage and OS result. The
+6251 ATT <code>0x05</code> on CCCD write is a comparison case, not a reason to
+force pairing on every mat. After an approved pairing, rediscover the
+pair and retry subscription once. If it still fails, stop there. Link
+encryption and a WPPS handshake are different observations.</p>
+<p>The existing scale probe uses command <code>0x0101</code>, request TLV <code>0x012a</code>
+with bytes <code>01 01 00 00 00 01</code>. Confirm the request shape against the
+Sleep evidence before using it on a selected mat. Allow only the
+identity exchange in this mode. Record the response command, TLV kinds
+and lengths, parsed model, firmware, bootloader and optional factory
+state. Report an unsupported reply layout as such. Do not guess missing
+versions from the requested model. Close immediately, including when a
+known scale responds. No debug mask, MTU exchange, time setting, setup,
+reset, secret reveal or firmware operation follows the identity request.</p>
+<h3 id="d-move-the-proven-path-into-dexafix-bridge">D. Move the proven path into dexafix-bridge</h3>
+<p>The Go desktop window connects the helper to DexaFix. It is not the
+candidate picker. The server-driven setup panel selects the device.
+Use the standalone CLI until a repeatable probe exists; then wire the
+same classifier into the paired flow:</p>
+<ol>
+<li><code>bridge/main.go</code> and <code>bridge/internal/app</code> already supply
+<code>radio.Factory</code>. Keep the LE path, not Bluetooth Classic. In
+<code>pkg/yow/bridge/proto/commands.go</code>, keep <code>wireModels</code> for scale
+operations. Negotiate a separate detection-only Sleep capability with
+the DexaFix bridge. Do not make WSM02 a valid firmware target simply
+to let it through scan validation.</li>
+<li>In <code>pkg/yow/bridge/agent/execute.go</code>, follow <code>device.scan.start</code>,
+candidate events, <code>device.scan.stop</code>, <code>device.connect</code> and
+<code>device.probe</code>. Only connect an id from the current scan. Reject
+replies from a prior connection generation. Keep the result pending
+until the identity reply, not the advertisement, decides the family.</li>
+<li>Split identity read from model promotion in
+<code>pkg/yow/bridge/scale/session.go</code>. Today <code>Session.Probe</code> can select
+WBS12 from <code>WPPProfile</code> and negotiates <code>0x0155</code> for supported modern
+BLE scales. Resolve the shared pair <strong>before</strong> scale-specific
+promotion, secret validation and MTU negotiation. A confirmed WBS12
+keeps its existing behavior. A confirmed Sleep identity goes to the
+proposed <code>pkg/yow/bridge/sleep</code> adapter. An ambiguous reply permits
+disconnect only.</li>
+<li>Display <code>WSM02 / 6201 / BL6 — detected, setup unavailable</code> in the
+panel for that exact result. Treat 6251 and other versions separately.
+Forward only allow-listed identity fields for a pending probe. The
+backend must independently reject scale commands for a mat, even if
+a stale panel submits them. End with <code>device.disconnect</code> and clear
+the candidate, decoder and pending operation before another run.</li>
+<li>Only after W0 confirms the setup sequence should the wizard expose
+a separate Sleep configuration step. Keep debug tooling local. No
+arbitrary command sender, section export or dump action belongs in
+the browser relay.</li>
+</ol>
+<h3 id="e-develop-without-a-bluetooth-adapter">E. Develop without a Bluetooth adapter</h3>
+<p>Use the existing fake scanner and GATT reader patterns in <code>main_test.go</code>
+and <code>inspect_test.go</code> under <code>bridge/cmd/dexafix-scale-diag</code>. Use the
+fake backend and transport patterns in <code>dump_backend_test.go</code> and
+<code>dump_transport_test.go</code> for the identity operation. Capture outgoing
+commands in the fake; assert <strong>which writes did not happen</strong> as well as
+checking the result. A simulated WPP exchange cannot prove that the OS
+can discover, bond or subscribe to a real mat.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Synthetic input or failure</th>
+<th>Required observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sleep name first, <code>003f</code> service later</td>
+<td>One candidate with updated evidence, no automatic connection.</td>
+</tr>
+<tr>
+<td>WBS12 and WSM02 on the shared pair</td>
+<td>Two candidates, two independently classified replies, no setup writes.</td>
+</tr>
+<tr>
+<td>Connect succeeds, service lookup fails</td>
+<td>Report connection success and missing pair separately.</td>
+</tr>
+<tr>
+<td>Subscription denied, pairing declined</td>
+<td>No identity write; close once.</td>
+</tr>
+<tr>
+<td>Identity split across notifications</td>
+<td>One decoded result, one request, no subsequent WPP command.</td>
+</tr>
+<tr>
+<td>Recognized WBS13 or WBS08 responds</td>
+<td>Probe still exits without a mask write or dump.</td>
+</tr>
+<tr>
+<td>Truncated TLV, timeout or stale notification</td>
+<td>No retained identity, no retry against another peripheral.</td>
+</tr>
+<tr>
+<td>Synthetic identifier embedded in a reply</td>
+<td>Absent from stdout, stderr, JSON, snapshots and relay events.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="evidence-record-for-each-attempt">Evidence record for each attempt</h2>
 <p>Use one alias per physical unit and a new connection number per attempt.
 Keep a private local copy of any original dump. The following is a blank
 research worksheet, not the current tool's output schema:</p>

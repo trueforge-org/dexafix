@@ -1348,7 +1348,7 @@ bridge ─wss──────────────┤                   │
 <td><code>POST /internal/v1/yow/scale</code></td>
 <td>gateway</td>
 <td><code>ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}</code></td>
-<td><code>ScaleCallResponse{Status int, Body []byte, Close bool, Model string}</code></td>
+<td><code>ScaleCallResponse{Status int, Body []byte, Close bool, Model string, UnsupportedReason string}</code></td>
 <td><code>yow_secret</code>; the YOW scales setting is on</td>
 </tr>
 <tr>

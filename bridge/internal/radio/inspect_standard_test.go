@@ -214,6 +214,7 @@ func TestVerboseWPPDiscoveryReportsOnlyObservedCharacteristicAndLocalLimit(t *te
 		verbose, cancelWPP            bool
 	}{
 		{"present", "WBS08", "present", "185 bytes", 185, nil, true, false},
+		{"present WSM02", "WSM02", "present", "185 bytes", 185, nil, true, false},
 		{"present WBS12", "WBS12", "present", "185 bytes", 185, nil, true, false},
 		{"no limit", "WBS13", "present", "unavailable", 0, nil, true, false},
 		{"invalid limit", "WBS13", "present", "unavailable", 513, nil, true, false},
@@ -304,6 +305,14 @@ func TestStandardInspectionReportsOnlyOutcomesAndKeepsReadOrder(t *testing.T) {
 		}
 		if len(events) < 2 || !slices.Equal(events[len(events)-2:], []event{{GATTCleanup, GATTStarting}, {GATTCleanup, GATTComplete}}) {
 			t.Errorf("missing terminal cleanup in %v", events)
+		}
+	}
+}
+
+func TestStandardModelAllowsSleepButNotPrivateSuffixes(t *testing.T) {
+	for _, name := range []string{"Sleep", "Sleep Analyzer", "WSM02"} {
+		if safeModel([]byte(name)) != name || safeModel([]byte(name+" private")) != "" {
+			t.Fatalf("unexpected model filtering for %q", name)
 		}
 	}
 }

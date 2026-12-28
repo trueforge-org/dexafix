@@ -31,10 +31,15 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 			return adapter.runWithOptions(ctx, confirm, opts)
 		})
 	}
-	if len(args) == 0 || args[0] != "inspect" {
+	if len(args) == 0 || (args[0] != "inspect" && args[0] != "gatt-layout" && args[0] != "probe") {
 		return run(ctx, args, out, stderr, scan)
 	}
-	flags := flag.NewFlagSet("inspect", flag.ContinueOnError)
+	command := args[0]
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	var all bool
+	if command != "inspect" {
+		flags.BoolVar(&all, "all", false, "include all BLE candidates")
+	}
 	flags.SetOutput(io.Discard) // Never echo raw arguments.
 	flags.Usage = func() {}
 	target := flags.String("target", "", "select from this scan by prompt")
@@ -57,17 +62,27 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		fmt.Fprint(stderr, help)
 		return 2
 	}
-	if read == nil {
+	if command == "inspect" && read == nil {
 		return inspectFailure(stderr, radio.ErrGATTUnsupported)
 	}
 	started := time.Now()
 	logProgress := func(message string) {
-		fmt.Fprintf(stderr, "Inspect [+%s]: %s\n", time.Since(started).Truncate(time.Millisecond), message)
+		label := command
+		if command == "inspect" {
+			label = "Inspect"
+		}
+		fmt.Fprintf(stderr, "%s [+%s]: %s\n", label, time.Since(started).Truncate(time.Millisecond), message)
 	}
 	if *verbose {
-		logProgress(fmt.Sprintf("scan: starting (%s, up to %s)", radio.GATTInspectionBackend, *duration))
+		if command == "inspect" {
+			logProgress(fmt.Sprintf("scan: starting (%s, up to %s)", radio.GATTInspectionBackend, *duration))
+		} else {
+			logProgress(fmt.Sprintf("scan: starting (up to %s)", *duration))
+		}
 	}
-	discovered, err := discover(ctx, scan, *duration)
+	selectedRadio := scanMode(scan, all)
+	discovered, err := discover(ctx, selectedRadio, *duration)
+	discovered.All = all
 	if err != nil {
 		return inspectFailure(stderr, err)
 	}
@@ -105,6 +120,9 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 			selected += fmt.Sprintf(" (RSSI %d dBm)", *candidate.RSSI)
 		}
 		logProgress(selected)
+	}
+	if command != "inspect" {
+		return runDiagnostic(inspectCtx, command, scan, selectedRadio, candidate.deviceID, out, stderr, outputPath, *asJSON)
 	}
 	var diagnostics []inspectionEvent
 	if *verbose || outputPath != "" {
@@ -225,14 +243,34 @@ type inspectionEvent struct {
 	Outcome string `json:"outcome"`
 }
 
+func writeDiagnostic(out io.Writer, path string, compact bool, report any) error {
+	write := func(w io.Writer) error {
+		enc := json.NewEncoder(w)
+		if !compact && path == "" {
+			enc.SetIndent("", "  ")
+		}
+		return enc.Encode(report)
+	}
+	if path != "" {
+		return saveReport(path, write)
+	}
+	return write(out)
+}
+
 func saveInspection(path string, r radio.GATTReport, incomplete bool, diagnostics []inspectionEvent) error {
+	return saveReport(path, func(w io.Writer) error {
+		return writeInspectionJSON(w, r, inspectionStatus(r, incomplete), diagnostics)
+	})
+}
+
+func saveReport(path string, write func(io.Writer) error) error {
 	// Create the file only when there is a report, without following an
 	// existing destination symlink or overwriting an existing file.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
-	writeErr := writeInspectionJSON(file, r, inspectionStatus(r, incomplete), diagnostics)
+	writeErr := write(file)
 	return errors.Join(writeErr, file.Close())
 }
 
@@ -286,4 +324,42 @@ func writeInspection(out io.Writer, asJSON bool, r radio.GATTReport, incomplete 
 	}
 	_, err := text.WriteTo(out)
 	return err
+}
+
+func runDiagnostic(ctx context.Context, command string, scan, selectedRadio scanner, id string, out, stderr io.Writer, outputPath string, asJSON bool) int {
+	var report any
+	var err error
+	if command == "gatt-layout" {
+		r, ok := scan.(diagnosticRadio)
+		if !ok || r.layout == nil {
+			return inspectFailure(stderr, radio.ErrGATTUnsupported)
+		}
+		report, err = r.layout(ctx, id)
+	} else {
+		backend, ok := selectedRadio.(scale.Backend)
+		if !ok {
+			fmt.Fprintln(stderr, "WPP probe transport unavailable.")
+			return 1
+		}
+		report, err = probeIdentity(ctx, backend, id)
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		if errors.Is(err, radio.ErrGATTUnsupported) {
+			fmt.Fprintln(stderr, "GATT layout discovery is unsupported on this platform.")
+			return 1
+		}
+		if command == "probe" && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			fmt.Fprintln(stderr, "WPP identity unavailable. Check the service and notification support with gatt-layout.")
+			return 1
+		}
+		return inspectFailure(stderr, err)
+	}
+	if err := writeDiagnostic(out, outputPath, asJSON, report); err != nil {
+		fmt.Fprintln(stderr, "Could not write diagnostic report.")
+		return 1
+	}
+	return 0
 }

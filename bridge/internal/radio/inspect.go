@@ -38,7 +38,7 @@ func safeModel(value []byte) string {
 	}
 	s := strings.TrimSpace(string(value))
 	switch s {
-	case "Body", "Body+", "Body Cardio", "Body Comp", "Body Scan", "Body Smart":
+	case "Body", "Body+", "Body Cardio", "Body Comp", "Body Scan", "Body Smart", "Sleep", "Sleep Analyzer", "WSM02":
 		return s
 	}
 	if modelNumber.MatchString(s) {

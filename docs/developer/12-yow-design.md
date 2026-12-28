@@ -573,7 +573,7 @@ The api process checks which secret was presented on every route. The service se
 
 | Method and route | Caller | Request DTO | Response DTO | Guard |
 | --- | --- | --- | --- | --- |
-| `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body []byte, Close bool, Model string}` | `yow_secret`; the YOW scales setting is on |
+| `POST /internal/v1/yow/scale` | gateway | `ScaleCallRequest{Path, Query, Form []byte, ClientAddr, Host, TLS bool}` | `ScaleCallResponse{Status int, Body []byte, Close bool, Model string, UnsupportedReason string}` | `yow_secret`; the YOW scales setting is on |
 | `POST /internal/v1/yow/unsupported-calls` | gateway's background observer | `UnsupportedCallsReport{Calls []{Detail []byte, SessionID, ClientAddr}}` | `{"ok":true}` | `yow_secret`; the observation setting is on |
 | `GET /internal/v1/yow/bridge/socket` | gateway (WebSocket proxy) | header `X-Dexafix-Yow-Bridge: <bearer>`, run id | upgrade | `yow_secret` plus the bridge credential |
 | `POST /internal/v1/yow/bridge/exchange` | gateway | `{Token, AttemptID, ClientAddr}` | `{Credential, HelperID, ExpiresAt}` | `yow_secret`; failures counted per client address (7.5) |
