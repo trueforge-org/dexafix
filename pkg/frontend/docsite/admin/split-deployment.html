@@ -226,12 +226,12 @@ it, and run the other containers as it), but then the same rule holds.</p>
 </tr>
 <tr>
 <td><code>./secrets/proxy/</code> on the host</td>
-<td>Copies of the default certificates for browsers (<code>web</code>) and scales (<code>yow</code>) with their keys, for <a href="/docs/admin/reverse-proxy#proxy-certificates">a reverse proxy</a>. No need to back them up</td>
+<td>Copies of the default certificates for browsers (<code>web</code>), scales (<code>yow</code>) and Withings Sleep mats (<code>wsm02</code>) with their keys, for <a href="/docs/admin/reverse-proxy#proxy-certificates">a reverse proxy</a>. No need to back them up</td>
 <td>When the certificate is issued again</td>
 </tr>
 <tr>
 <td>Volume <code>secrets-api</code></td>
-<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates, the default certificates for browsers and scales and the certificate of the CA that issued them (not its key)</td>
+<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates, the default certificates for browsers, scales and Sleep mats and the certificate of the CA that issued them (not its key)</td>
 <td>The secrets and the key are kept; the mutual TLS certificates are new at every run; the default ones when a name or the CA changed or less than half of their validity is left</td>
 </tr>
 <tr>

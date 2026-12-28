@@ -471,7 +471,7 @@ func TestSecretsInitAsRootGivesTheFoldersToTheOwner(t *testing.T) {
 		return int(st.Uid), int(st.Gid)
 	}
 	// The folders for a reverse proxy are inside the host directory.
-	dirs["proxy/web"], dirs["proxy/yow"] = filepath.Join(dirs["host"], "proxy", "web"), filepath.Join(dirs["host"], "proxy", "yow")
+	dirs["proxy/web"], dirs["proxy/yow"], dirs["proxy/wsm02"] = filepath.Join(dirs["host"], "proxy", "web"), filepath.Join(dirs["host"], "proxy", "yow"), filepath.Join(dirs["host"], "proxy", "wsm02")
 	for _, p := range o.deviceDirs()[1:] { // the first only holds folders
 		dirs[strings.TrimPrefix(p, dirs["host"]+"/")] = p
 	}

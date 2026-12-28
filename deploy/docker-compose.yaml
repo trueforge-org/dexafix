@@ -42,9 +42,10 @@
 #                             body_encryption_key together with the database: without them the encrypted
 #                             values (stored passwords, keys, tokens, the readings and scans) cannot be
 #                             read. The directory is private (mode 700) to 568:568; read it with sudo.
-#                ./secrets/proxy/web and /yow
-#                             copies of the certificates for browsers and scales, for a reverse proxy
-#                             to mount (that folder only); replaced when they are renewed.
+#                ./secrets/proxy/web, /yow and /wsm02
+#                             copies of the certificates for browsers, YOW scales and the Withings
+#                             Sleep mat, for a reverse proxy to mount (that folder only); replaced when
+#                             they are renewed.
 #                ./secrets/devices and /device_ca_keys
 #                             certificates for devices that could check the server, and their CAs.
 #                             Nothing uses them yet. BACK UP both.
@@ -197,9 +198,11 @@ services:
       - --body-dir=/secrets/body
       - --yow-dir=/secrets/yow
       # Names or addresses (comma-separated, in .env) for the certificates of this deployment's own
-      # CA: what browsers open the pages by, and what scales and bridges reach the gateway by.
+      # CA: what browsers open the pages by, what scales and bridges reach the gateway by, and what
+      # the Withings Sleep mat reaches its reverse proxy by.
       - --web-name=${DEXAFIX_TLS_NAMES:-localhost}
       - --yow-name=${DEXAFIX_YOW_TLS_NAMES:-localhost}
+      - --wsm02-name=${DEXAFIX_WSM02_TLS_NAMES:-localhost}
       - --db-dir=/secrets/db
       - --dbsetup-dir=/secrets/dbsetup
       - --valkey-dir=/secrets/valkey

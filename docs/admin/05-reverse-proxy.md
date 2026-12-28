@@ -193,10 +193,10 @@ for them, such as `https://dexa.example.com:8443`, and not the plain HTTP one.
 ### The default certificate {#default-certificate}
 
 **With the [Compose deployment](06-split-deployment.md#the-recommended-deployment-deploy)**,
-the `init` container keeps a CA (certificate authority) of your own and issues two
-certificates from it: one for browsers and one for
-[YOW scales](12-yow-scales.md#yow-certificate). Your devices need to trust that CA
-once. A renewed certificate then needs nothing.
+the `init` container keeps a CA (certificate authority) of your own and issues three
+certificates from it: one for browsers, one for
+[YOW scales](12-yow-scales.md#yow-certificate) and one for the Withings Sleep mat.
+Your devices need to trust that CA once. A renewed certificate then needs nothing.
 
 1. Name the server in a `.env` file next to the Compose file: every host name or
    IP address people open it by, separated by commas, without `https://` or a port.
@@ -205,7 +205,12 @@ once. A renewed certificate then needs nothing.
    ```bash
    DEXAFIX_TLS_NAMES=dexa.example.com,192.0.2.10
    DEXAFIX_YOW_TLS_NAMES=yow.example.com
+   DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
    ```
+
+   The Withings Sleep mat needs a host name of its own, such as
+   `wsm02.example.com`, in `DEXAFIX_WSM02_TLS_NAMES`. Support for the mats is still
+   being built; the certificate is issued and copied for the reverse proxy already.
 
 2. Run `docker compose up -d`. After a change of names `init` issues the
    certificate again, and the running containers pick it up within seconds.
@@ -245,12 +250,13 @@ typed before stay in use until you turn HTTPS off.
 
 ### The certificates in a reverse proxy {#proxy-certificates}
 
-`init` puts a copy of both certificates on the host, in `./secrets/proxy`:
+`init` puts a copy of all three certificates on the host, in `./secrets/proxy`:
 
 | Folder | Certificate | Files |
 | --- | --- | --- |
 | `./secrets/proxy/web` | for browsers (`DEXAFIX_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
 | `./secrets/proxy/yow` | for YOW scales (`DEXAFIX_YOW_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
+| `./secrets/proxy/wsm02` | for Withings Sleep mats (`DEXAFIX_WSM02_TLS_NAMES`) | `fullchain.pem`, `privkey.pem` |
 
 A proxy on the same machine can mount that folder and present the certificates
 itself. `init` replaces a copy whenever it issues that certificate again, and only
@@ -285,7 +291,7 @@ follow from its code (version 2.17.1) and were not run.
    ```
 
 2. Add a **Custom Certificate** with the two files of `web` (read them with `sudo`).
-   Do the same with `yow` if you need it.
+   Do the same with `yow` and `wsm02` if you need them.
 3. Find the number of each certificate with
    `docker exec npm ls /data/custom_ssl`, and replace its files with links. For
    number 5 and `web`:

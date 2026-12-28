@@ -169,10 +169,10 @@ HTTP to HTTPS yet.</p>
 for them, such as <code>https://dexa.example.com:8443</code>, and not the plain HTTP one.</p>
 <h3 id="default-certificate">The default certificate</h3>
 <p><strong>With the <a href="/docs/admin/split-deployment#the-recommended-deployment-deploy">Compose deployment</a></strong>,
-the <code>init</code> container keeps a CA (certificate authority) of your own and issues two
-certificates from it: one for browsers and one for
-<a href="/docs/admin/yow-scales#yow-certificate">YOW scales</a>. Your devices need to trust that CA
-once. A renewed certificate then needs nothing.</p>
+the <code>init</code> container keeps a CA (certificate authority) of your own and issues three
+certificates from it: one for browsers, one for
+<a href="/docs/admin/yow-scales#yow-certificate">YOW scales</a> and one for the Withings Sleep mat.
+Your devices need to trust that CA once. A renewed certificate then needs nothing.</p>
 <ol>
 <li>
 <p>Name the server in a <code>.env</code> file next to the Compose file: every host name or
@@ -180,7 +180,11 @@ IP address people open it by, separated by commas, without <code>https://</code>
 <code>localhost</code>, <code>127.0.0.1</code> and <code>::1</code> are always included.</p>
 <pre><code class="language-bash">DEXAFIX_TLS_NAMES=dexa.example.com,192.0.2.10
 DEXAFIX_YOW_TLS_NAMES=yow.example.com
+DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
 </code></pre>
+<p>The Withings Sleep mat needs a host name of its own, such as
+<code>wsm02.example.com</code>, in <code>DEXAFIX_WSM02_TLS_NAMES</code>. Support for the mats is still
+being built; the certificate is issued and copied for the reverse proxy already.</p>
 </li>
 <li>
 <p>Run <code>docker compose up -d</code>. After a change of names <code>init</code> issues the
@@ -218,7 +222,7 @@ certificate. A Compose deployment that used one now serves the certificate from 
 CA: put the names in <code>DEXAFIX_TLS_NAMES</code> and trust the CA. Without <code>init</code>, names
 typed before stay in use until you turn HTTPS off.</p>
 <h3 id="proxy-certificates">The certificates in a reverse proxy</h3>
-<p><code>init</code> puts a copy of both certificates on the host, in <code>./secrets/proxy</code>:</p>
+<p><code>init</code> puts a copy of all three certificates on the host, in <code>./secrets/proxy</code>:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -236,6 +240,11 @@ typed before stay in use until you turn HTTPS off.</p>
 <tr>
 <td><code>./secrets/proxy/yow</code></td>
 <td>for YOW scales (<code>DEXAFIX_YOW_TLS_NAMES</code>)</td>
+<td><code>fullchain.pem</code>, <code>privkey.pem</code></td>
+</tr>
+<tr>
+<td><code>./secrets/proxy/wsm02</code></td>
+<td>for Withings Sleep mats (<code>DEXAFIX_WSM02_TLS_NAMES</code>)</td>
 <td><code>fullchain.pem</code>, <code>privkey.pem</code></td>
 </tr>
 </tbody>
@@ -280,7 +289,7 @@ Do not mount it below <code>/data</code>: the manager changes the owner of every
 </li>
 <li>
 <p>Add a <strong>Custom Certificate</strong> with the two files of <code>web</code> (read them with <code>sudo</code>).
-Do the same with <code>yow</code> if you need it.</p>
+Do the same with <code>yow</code> and <code>wsm02</code> if you need them.</p>
 </li>
 <li>
 <p>Find the number of each certificate with
