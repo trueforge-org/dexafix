@@ -19,7 +19,6 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
 
@@ -70,8 +69,11 @@ func newHalls(t *testing.T, instances int, tm Timings) *halls {
 	}
 	t.Cleanup(func() { st.Close() })
 	h := &halls{t: t, blind: -1, st: st, reg: yowstore.NewSQL(st.DB(), st.Sealer()), gone: map[int64]bool{}, left: map[int64]bool{}}
+	// The server sends the bridge the image of the WBS13 the guests set up.
+	image := bridgesim.Image("WBS13", 103)
+	firmware := &shelf{pin: pinOf(image, 103), image: image}
 	for i := range instances {
-		b := New(Config{Store: h.reg, Relay: st, Timings: tm, Allowed: func(ctx context.Context, user, household int64) (bool, error) {
+		b := New(Config{Store: h.reg, Relay: st, Timings: tm, Firmware: firmware, Allowed: func(ctx context.Context, user, household int64) (bool, error) {
 			h.mu.Lock()
 			blind := h.blind == i
 			h.mu.Unlock()
@@ -88,17 +90,17 @@ func newHalls(t *testing.T, instances int, tm Timings) *halls {
 			}})
 		t.Cleanup(b.Close)
 		mux := http.NewServeMux()
-		mux.HandleFunc("POST "+bridgeproto.PathExchange, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("POST /api/v1/bridge/exchange", func(w http.ResponseWriter, r *http.Request) {
 			var in bridgeproto.ExchangeRequest
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			out, err := b.Exchange(r.Context(), in, bridgerecord.KindYOW)
+			out, err := b.Exchange(r.Context(), in)
 			if err != nil {
 				w.WriteHeader(http.StatusConflict)
 				return
 			}
 			_ = json.NewEncoder(w).Encode(out)
 		})
-		mux.HandleFunc("GET "+bridgeproto.PathSocket, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("GET /api/v1/bridge/socket", func(w http.ResponseWriter, r *http.Request) {
 			credential, _ := bridgeproto.BearerCredential(r.Header.Get("Authorization"))
 			br, err := b.Authorize(r.Context(), credential)
 			if err != nil {
@@ -197,11 +199,14 @@ func (g *guest) exchange(at int) {
 	// A ping costs the broker a few queries. Pings that come faster than a loaded machine answers them
 	// queue up in front of the replies to the commands, without end.
 	g.sim.PingInterval = 250 * time.Millisecond
-	inv, err := g.h.at[at].b.Invite(context.Background(), g.user, g.household, g.h.at[at].srv.URL, bridgerecord.KindYOW)
+	inv, err := g.h.at[at].b.Invite(context.Background(), g.user, g.household, g.h.at[at].srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(inv)
+	raw, _ := json.Marshal(struct {
+		bridgeproto.Invitation
+		Type string `json:"type"`
+	}{inv, "dexafix"})
 	if err := g.sim.Pair(context.Background(), raw); err != nil {
 		t.Fatal(err)
 	}
@@ -334,9 +339,7 @@ func TestTwoUsersWithTheirOwnBridgesNeverSeeEachOthers(t *testing.T) {
 						t.Errorf("user %d saw %q of user %d", g.user, what, other.user)
 					}
 				}
-				if strings.Contains(seen, g.secret) {
-					t.Errorf("user %d was shown a secret", g.user)
-				}
+				// The secret of the probed scale is shown to its owner's panel; the other's is not.
 				st, err := g.at.b.Status(context.Background(), g.user, g.household)
 				if err != nil || !st.Connected || st.HelperID != g.sim.HelperID || st.UserID != g.user || st.HouseholdID != g.household {
 					t.Errorf("status of user %d: %+v %v", g.user, st, err)

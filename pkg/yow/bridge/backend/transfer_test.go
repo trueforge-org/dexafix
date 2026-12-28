@@ -22,18 +22,12 @@ import (
 
 // shelf is a firmware store of one model.
 type shelf struct {
-	mu      sync.Mutex
-	pin     yowprofile.Image
-	image   []byte // the stored patched image
-	on      bool
-	saved   [][]byte
-	sent    int
-	planned int
-	during  func() // runs once within the next Plan
+	mu    sync.Mutex
+	pin   yowprofile.Image
+	image []byte // the stored patched image
+	sent  int
 	// unreadable: Load fails
-	unreadable bool
-	failure    error // of Save
-	// for a DexaFix bridge
+	unreadable        bool
 	wantErr, stateErr error
 	stuck             bool // Want does not answer
 	states            []FirmwareState
@@ -44,21 +38,8 @@ func pinOf(data []byte, version int) yowprofile.Image {
 	return yowprofile.Image{Version: version, Size: len(data), SHA256: hex.EncodeToString(sum[:])}
 }
 
-func (s *shelf) Plan(_ context.Context, _ Actor, model string) (FirmwarePlan, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.planned++
-	if during := s.during; during != nil {
-		s.during = nil
-		s.mu.Unlock()
-		during()
-		s.mu.Lock()
-	}
-	return FirmwarePlan{Pin: s.pin, Stored: s.image != nil}, s.on && model == "WBS13"
-}
-
-// Want and State are what a DexaFix bridge's firmware.generate asks: wanted, then the states of
-// State, the last of them again and again.
+// Want and State are what a firmware.generate asks: wanted, then the states of State, the last of
+// them again and again.
 func (s *shelf) Want(ctx context.Context, _ Actor, _ string) (FirmwarePlan, error) {
 	if s.stuck {
 		<-ctx.Done()
@@ -100,23 +81,16 @@ func (s *shelf) Load(context.Context, string) ([]byte, error) {
 	return s.image, nil
 }
 
-func (s *shelf) Save(_ context.Context, _ Actor, _ string, image []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.saved = append(s.saved, image)
-	return s.failure
-}
-
 func (s *shelf) Sent(context.Context, Actor, string, yowprofile.Image) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sent++
 }
 
-func (s *shelf) counts() (saved, sent int) {
+func (s *shelf) counts() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.saved), s.sent
+	return s.sent
 }
 
 // a firmware of 2.5 chunks
@@ -133,9 +107,13 @@ type flow struct {
 
 var patient = Timings{Fast: 2 * time.Millisecond, Medium: 2 * time.Millisecond, Idle: 2 * time.Millisecond, Sync: 2 * time.Millisecond, Busy: time.Millisecond}
 
-func newFlow(t *testing.T, tm Timings, stored bool) *flow {
+func newFlow(t *testing.T, tm Timings, stored bool, states ...FirmwareState) *flow {
 	t.Helper()
-	f := &flow{t: t, r: newRig(t, tm), shelf: &shelf{pin: pinOf(testImage, 103), on: true}}
+	tm.Fast, tm.Medium, tm.Idle, tm.Sync = patient.Fast, patient.Medium, patient.Idle, patient.Sync
+	if tm.Poll == 0 {
+		tm.Poll = time.Millisecond
+	}
+	f := &flow{t: t, r: newRig(t, tm), shelf: &shelf{pin: pinOf(testImage, 103), states: states}}
 	if stored {
 		f.shelf.image = testImage
 	}
@@ -173,11 +151,6 @@ func (f *flow) result(c map[string]any, result any) {
 
 func (f *flow) refuse(c map[string]any, message string) {
 	f.bridge.send(event("error", c["id"].(string), c["name"].(string), "error", map[string]any{"code": "OPERATION_FAILED", "message": message}))
-}
-
-// made answers a generate with an image of a size and hash.
-func (f *flow) made(c map[string]any, sha string, size int) {
-	f.result(c, map[string]any{"artifactId": "art", "model": "WBS13", "sha256": sha, "size": size, "classification": "known_release"})
 }
 
 // chunks takes the transfer up to the finish of it, which it returns.
@@ -285,8 +258,8 @@ func TestAStoredImageIsSentToTheBridgeAndTheGenerateIsAnswered(t *testing.T) {
 	if events[0]["kind"] != "accepted" || !slices.Equal(stages(events), []string{stageSending}) {
 		t.Fatalf("%v", events)
 	}
-	if saved, sent := f.shelf.counts(); saved != 0 || sent != 1 {
-		t.Fatal(saved, sent)
+	if sent := f.shelf.counts(); sent != 1 {
+		t.Fatal("sent", sent)
 	}
 	f.idle()
 	if err := f.command("after", "device.probe", `{}`); err != nil {
@@ -311,52 +284,6 @@ func TestDescribeAndOtherCancelsStillReachTheBridgeDuringATransfer(t *testing.T)
 		t.Fatalf("%v", res)
 	}
 	f.take("operation.cancel")
-}
-
-// Whatever goes wrong while the image is sent, the bridge gets the command as it came.
-func TestABridgeThatDoesNotTakeTheImageMakesItItself(t *testing.T) {
-	begun := func(f *flow) {
-		f.result(f.take("artifact.begin"), map[string]any{"transferId": "t1"})
-	}
-	for name, script := range map[string]func(*flow){
-		"refused":        func(f *flow) { f.refuse(f.take("artifact.begin"), "Invalid firmware upload declaration") },
-		"no transfer id": func(f *flow) { f.result(f.take("artifact.begin"), map[string]any{}) },
-		"busy for good": func(f *flow) {
-			for range busyRetries {
-				f.refuse(f.take("artifact.begin"), "DEVICE_BUSY: another operation is in progress")
-			}
-		},
-		"a chunk refused": func(f *flow) { begun(f); f.refuse(f.take("artifact.chunk"), "Upload offset mismatch") },
-		"a lost place":    func(f *flow) { begun(f); f.result(f.take("artifact.chunk"), map[string]any{"nextOffset": 1}) },
-		"finish refused": func(f *flow) {
-			f.refuse(f.chunks(), "Firmware upload length/hash mismatch")
-		},
-		"another hash": func(f *flow) {
-			f.result(f.chunks(), map[string]any{"artifactId": "a", "sha256": pinOf(nil, 0).SHA256})
-		},
-		"silence": func(f *flow) { f.take("artifact.begin") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			tm := patient
-			if name == "silence" {
-				tm.Transfer = 50 * time.Millisecond
-			}
-			f := newFlow(t, tm, true)
-			f.generate()
-			script(f)
-			c := f.take("firmware.generate")
-			if c["id"] != "g" || c["replyTo"] != f.client {
-				t.Fatalf("%v", c)
-			}
-			f.made(c, f.shelf.pin.SHA256, len(testImage))
-			if f.end("g")["kind"] != "result" {
-				t.Fatal("no result")
-			}
-			if saved, sent := f.shelf.counts(); saved != 0 || sent != 0 {
-				t.Fatal("a stored image was saved or counted as sent", saved, sent)
-			}
-		})
-	}
 }
 
 func TestABusyBridgeIsAskedAgain(t *testing.T) {
@@ -441,151 +368,10 @@ func TestATransferEndsWithTheBridge(t *testing.T) {
 	}
 }
 
-func TestAnImageTheBridgeMadeIsKeptBeforeThePanelHearsOfIt(t *testing.T) {
-	f := newFlow(t, patient, false)
-	f.generate()
-	gen := f.take("firmware.generate")
-	f.made(gen, f.shelf.pin.SHA256, len(testImage))
-	read := f.take("artifact.read")
-	f.generate() // a retransmission is the command being answered
-	if err := f.command("other", "device.probe", `{}`); !errors.Is(err, ErrTransferring) {
-		t.Fatal(err)
-	}
-	for offset := 0; ; {
-		p := read["parameters"].(map[string]any)
-		if p["artifactId"] != "art" || int(p["offset"].(float64)) != offset {
-			t.Fatalf("%v", p)
-		}
-		part := testImage[offset:min(offset+chunkBytes, len(testImage))]
-		offset += len(part)
-		f.result(read, map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(part), "nextOffset": offset, "done": offset == len(testImage)})
-		if offset == len(testImage) {
-			break
-		}
-		read = f.take("artifact.read")
-	}
-	events := f.events("g")
-	if events[len(events)-1]["kind"] != "result" || !slices.Equal(stages(events), []string{stageSaving}) {
-		t.Fatalf("%v", events)
-	}
-	if saved, _ := f.shelf.counts(); saved != 1 || !bytes.Equal(f.shelf.saved[0], testImage) {
-		t.Fatal(saved)
-	}
-}
-
-// Only the pinned bytes are kept, and the result is passed on whatever becomes of the copy.
-func TestAnImageThatIsNotThePinnedOneIsNotKept(t *testing.T) {
-	b64 := func(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
-	other := bytes.Repeat([]byte{'x'}, len(testImage))
-	reply := func(f *flow, data string, next int, done bool) {
-		f.result(f.take("artifact.read"), map[string]any{"dataBase64": data, "nextOffset": next, "done": done})
-	}
-	for name, script := range map[string]func(*flow){
-		"refused":       func(f *flow) { f.refuse(f.take("artifact.read"), "Unknown artifact") },
-		"not an object": func(f *flow) { f.result(f.take("artifact.read"), map[string]any{"nextOffset": "x"}) },
-		"not base64":    func(f *flow) { reply(f, "!!!", 1, true) },
-		"empty":         func(f *flow) { reply(f, "", 0, true) },
-		"too large a piece": func(f *flow) {
-			reply(f, b64(testImage[:chunkBytes+1]), chunkBytes+1, false)
-		},
-		"a wrong offset": func(f *flow) { reply(f, b64(testImage[:10]), 11, false) },
-		"short":          func(f *flow) { reply(f, b64(testImage[:10]), 10, true) },
-		"too long": func(f *flow) {
-			for offset := 0; offset < len(testImage); offset += chunkBytes {
-				n := min(offset+chunkBytes, len(testImage))
-				reply(f, b64(testImage[offset:n]), n, false)
-			}
-			reply(f, b64([]byte("more")), len(testImage)+4, false)
-		},
-		"another image": func(f *flow) {
-			for offset := 0; offset < len(other); offset += chunkBytes {
-				n := min(offset+chunkBytes, len(other))
-				reply(f, b64(other[offset:n]), n, n == len(other))
-			}
-		},
-		"endless": func(f *flow) {
-			for i := range 2*(len(testImage)/chunkBytes) + 8 {
-				reply(f, b64(testImage[i:i+1]), i+1, false)
-			}
-		},
-		"silence": func(f *flow) { f.take("artifact.read") },
-		"cancelled": func(f *flow) {
-			f.take("artifact.read")
-			if err := f.command("c", "operation.cancel", `{"operationId":"o-g"}`); err != nil {
-				f.t.Fatal(err)
-			}
-		},
-		"the bridge gone": func(f *flow) { f.take("artifact.read"); f.bridge.ws.CloseNow() },
-	} {
-		t.Run(name, func(t *testing.T) {
-			tm := patient
-			if name == "silence" {
-				tm.Transfer = 50 * time.Millisecond
-			}
-			f := newFlow(t, tm, false)
-			f.generate()
-			f.made(f.take("firmware.generate"), f.shelf.pin.SHA256, len(testImage))
-			script(f)
-			if f.end("g")["kind"] != "result" {
-				t.Fatal("the result was not passed on")
-			}
-			if saved, _ := f.shelf.counts(); saved != 0 {
-				t.Fatal("kept")
-			}
-		})
-	}
-}
-
-func TestAFailedSaveStillGivesTheResult(t *testing.T) {
-	f := newFlow(t, patient, false)
-	f.shelf.failure = errFault
-	f.generate()
-	f.made(f.take("firmware.generate"), f.shelf.pin.SHA256, len(testImage))
-	for offset := 0; offset < len(testImage); offset += chunkBytes {
-		n := min(offset+chunkBytes, len(testImage))
-		f.result(f.take("artifact.read"), map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(testImage[offset:n]), "nextOffset": n, "done": n == len(testImage)})
-	}
-	if f.end("g")["kind"] != "result" {
-		t.Fatal("no result")
-	}
-}
-
-func TestOtherResultsOfAGenerateAreNotRead(t *testing.T) {
-	for name, answer := range map[string]func(*flow, map[string]any){
-		"another hash": func(f *flow, c map[string]any) { f.made(c, pinOf(nil, 0).SHA256, len(testImage)) },
-		"another size": func(f *flow, c map[string]any) { f.made(c, f.shelf.pin.SHA256, 7) },
-		"no id": func(f *flow, c map[string]any) {
-			f.result(c, map[string]any{"sha256": f.shelf.pin.SHA256, "size": len(testImage)})
-		},
-		"a failure": func(f *flow, c map[string]any) { f.refuse(c, "no network") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFlow(t, patient, false)
-			f.generate()
-			answer(f, f.take("firmware.generate"))
-			f.end("g")
-			f.idle()
-			if err := f.command("after", "device.probe", `{}`); err != nil {
-				t.Fatal(err)
-			}
-			f.take("device.probe")
-		})
-	}
-}
-
-func TestWithTheStoreOffTheGenerateOnlyGoesToTheBridge(t *testing.T) {
-	f := newFlow(t, patient, true)
-	f.shelf.on = false
-	f.generate()
-	f.made(f.take("firmware.generate"), f.shelf.pin.SHA256, len(testImage))
-	f.end("g")
-	f.idle()
-}
-
 // A full queue of the bridge ends a transfer, and nothing stays pending.
 func TestATransferThatCannotBeQueuedEnds(t *testing.T) {
 	r := newRig(t, patient)
-	s := &shelf{pin: pinOf(testImage, 103), image: testImage, on: true}
+	s := &shelf{pin: pinOf(testImage, 103), image: testImage}
 	r.b.cfg.Firmware = s
 	h := &helperConn{out: make(chan []byte), line: newLine("h", admin.holder()), ctx: context.Background()}
 	if err := r.b.dispatch(h, admin, command(t, clientPrefix(admin.holder())+"x", "g", "firmware.generate", `{"model":"WBS13"}`)); err != nil {
@@ -607,63 +393,10 @@ func TestATransferThatCannotBeQueuedEnds(t *testing.T) {
 }
 
 func TestAServerThatStopsEndsItsTransfers(t *testing.T) {
-	for _, stored := range []bool{true, false} {
-		f := newFlow(t, patient, stored)
-		f.generate()
-		if stored {
-			f.take("artifact.begin")
-		} else {
-			f.made(f.take("firmware.generate"), f.shelf.pin.SHA256, len(testImage))
-			f.take("artifact.read")
-		}
-		f.r.b.Close() // returns: the transfer's goroutine ended
-	}
-}
-
-// The simulator takes a stored image and installs it as a known release; it gives the image it made
-// for a copy.
-func TestTheSimulatorTakesAndGivesAnImage(t *testing.T) {
-	for _, stored := range []bool{true, false} {
-		r := newRig(t, patient)
-		scale, err := scalesim.New(scalesim.WBS13, "24:E4:2F:00:00:01", "0123456789abcdef")
-		if err != nil {
-			t.Fatal(err)
-		}
-		image := bridgesim.Image("WBS13", scale.Firmware)
-		s := &shelf{pin: pinOf(image, scale.Firmware), on: true}
-		if stored {
-			s.image = image
-		}
-		r.b.cfg.Firmware = s
-		r.srv.Config.Handler.(*http.ServeMux).HandleFunc("/api/bridge/socket", func(w http.ResponseWriter, q *http.Request) {
-			r.b.ServeBridge(w, q, r.br, r.cred, q.Header.Get(bridgeproto.HeaderRun), func() {})
-		})
-		sim := bridgesim.New(scale)
-		sim.Server, sim.Credential, sim.PingInterval = r.srv.URL, r.cred, -1
-		sock, err := sim.Dial(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan struct{})
-		go func() { defer close(done); _ = sock.Serve(ctx) }()
-		f := &flow{t: t, r: r, shelf: s}
-		wait(t, func() bool { return r.b.localHelper(admin.holder()) != nil })
-		f.panel, f.client = r.panel()
-		f.generate()
-		last := f.end("g")
-		res, _ := last["result"].(map[string]any)
-		if last["kind"] != "result" || res["sha256"] != s.pin.SHA256 || res["classification"] != "known_release" {
-			t.Fatalf("stored %v: %v", stored, last)
-		}
-		saved, sent := s.counts()
-		if stored && sent != 1 || !stored && saved != 1 {
-			t.Fatal(stored, saved, sent)
-		}
-		cancel()
-		sock.Close()
-		<-done
-	}
+	f := newFlow(t, patient, true)
+	f.generate()
+	f.take("artifact.begin")
+	f.r.b.Close() // returns: the transfer's goroutine ended
 }
 
 // A transfer whose time is up asks nothing more, also while it waits for a busy bridge.
@@ -689,95 +422,6 @@ func TestATransferThatIsOverAsksNothing(t *testing.T) {
 	}
 }
 
-func (s *shelf) plans() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.planned
-}
-
-// A command that is refused or already sent does not make the store be asked, which would queue a
-// download and read its tables on the path of the bridge's messages.
-func TestTheStoreIsOnlyAskedAboutACommandThatWillBeTaken(t *testing.T) {
-	f := newFlow(t, patient, false)
-	f.generate()
-	f.take("firmware.generate")
-	f.generate() // the same again
-	if err := f.command("g", "firmware.generate", `{"model":"WBS06"}`); !errors.Is(err, ErrReused) {
-		t.Fatal(err)
-	}
-	if n := f.shelf.plans(); n != 1 {
-		t.Fatal("asked", n)
-	}
-
-	f = newFlow(t, patient, true)
-	f.generate()
-	f.take("artifact.begin")
-	f.generate()
-	if err := f.command("g2", "firmware.generate", `{"model":"WBS13"}`); !errors.Is(err, ErrTransferring) {
-		t.Fatal(err)
-	}
-	if n := f.shelf.plans(); n != 1 {
-		t.Fatal("asked", n)
-	}
-}
-
-// The store is asked without the lock, so what another command did meanwhile still counts.
-func TestACommandIsLookedAtAgainAfterTheStore(t *testing.T) {
-	f := newFlow(t, patient, true)
-	var first error
-	f.shelf.during = func() {
-		first = f.r.b.Command(context.Background(), admin, command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`))
-	}
-	if err := f.command("g2", "firmware.generate", `{"model":"WBS13"}`); !errors.Is(err, ErrTransferring) || first != nil {
-		t.Fatal(first, err)
-	}
-}
-
-func TestAStoredImageThatCannotBeReadIsMadeByTheBridgeAndKept(t *testing.T) {
-	f := newFlow(t, patient, true)
-	f.shelf.unreadable = true
-	f.generate()
-	f.made(f.take("firmware.generate"), f.shelf.pin.SHA256, len(testImage))
-	f.take("artifact.read")
-}
-
-// A stop or a new bridge that comes after the send failed, and before the command is handed over,
-// keeps it from the bridge.
-func TestACommandStoppedBeforeItIsHandedOverIsNotSent(t *testing.T) {
-	for code, happen := range map[string]func(*flow, *transfer){
-		"CANCELLED": func(f *flow, _ *transfer) {
-			if err := f.command("c", "operation.cancel", `{"operationId":"o-g"}`); err != nil {
-				t.Error(err)
-			}
-		},
-		"BRIDGE_DISCONNECTED": func(f *flow, tr *transfer) {
-			f.r.b.mu.Lock()
-			defer f.r.b.mu.Unlock()
-			tr.h.line.transfer = nil
-		},
-	} {
-		t.Run(code, func(t *testing.T) {
-			f := newFlow(t, patient, true)
-			h := f.r.b.localHelper(admin.holder())
-			g := command(t, f.client, "g", "firmware.generate", `{"model":"WBS13"}`)
-			f.r.b.mu.Lock()
-			f.r.b.startTransfer(h, g, time.Minute, func(tr *transfer) {
-				happen(f, tr)
-				f.r.b.handOver(tr, nil)
-			})
-			f.r.b.mu.Unlock()
-			if e, _ := f.end("g")["error"].(map[string]any); e["code"] != code {
-				t.Fatalf("%v", e)
-			}
-			f.idle()
-			if err := f.command("after", "device.probe", `{}`); err != nil {
-				t.Fatal(err)
-			}
-			f.take("device.probe") // the first thing the bridge gets
-		})
-	}
-}
-
 // reload opens another panel of the holder and returns the operation it is shown.
 func (f *flow) reload() (*peer, string, map[string]any) {
 	f.t.Helper()
@@ -792,7 +436,7 @@ func (f *flow) reload() (*peer, string, map[string]any) {
 }
 
 func TestAPanelThatOpensDuringTheWaitFollowsAndStopsIt(t *testing.T) {
-	f := newOwnFlow(t, Timings{}, false, working)
+	f := newFlow(t, Timings{}, false, working)
 	f.generate()
 	f.stage("accepted", stageStock)
 	f.panel.ws.CloseNow()
@@ -838,5 +482,231 @@ func TestAPanelThatOpensDuringTheTransferGetsItsResult(t *testing.T) {
 	f.result(f.take("artifact.finish"), map[string]any{"artifactId": "art", "model": "WBS13", "sha256": f.shelf.pin.SHA256, "size": len(testImage)})
 	if res := p.next("result"); res["id"] != "g" || res["result"].(map[string]any)["artifactId"] != "art" {
 		t.Fatalf("%v", res)
+	}
+}
+
+// The simulator takes the stored image from the server and installs it as a known release.
+func TestTheSimulatorTakesTheStoredImage(t *testing.T) {
+	r := newRig(t, patient)
+	scale, err := scalesim.New(scalesim.WBS13, "24:E4:2F:00:00:01", "0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := bridgesim.Image("WBS13", scale.Firmware)
+	s := &shelf{pin: pinOf(image, scale.Firmware), image: image}
+	r.b.cfg.Firmware = s
+	r.srv.Config.Handler.(*http.ServeMux).HandleFunc("/api/v1/bridge/socket", func(w http.ResponseWriter, q *http.Request) {
+		r.b.ServeBridge(w, q, r.br, r.cred, q.Header.Get(bridgeproto.HeaderRun), func() {})
+	})
+	sim := bridgesim.New(scale)
+	sim.Server, sim.Credential, sim.PingInterval = r.srv.URL, r.cred, -1
+	sock, err := sim.Dial(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = sock.Serve(ctx) }()
+	f := &flow{t: t, r: r, shelf: s}
+	wait(t, func() bool { return r.b.localHelper(admin.holder()) != nil })
+	f.panel, f.client = r.panel()
+	f.generate()
+	last := f.end("g")
+	res, _ := last["result"].(map[string]any)
+	if last["kind"] != "result" || res["sha256"] != s.pin.SHA256 || res["classification"] != "known_release" {
+		t.Fatalf("%v", last)
+	}
+	if s.counts() != 1 {
+		t.Fatal("sent", s.counts())
+	}
+	cancel()
+	sock.Close()
+	<-done
+}
+
+// failed waits for the error of the generate.
+func (f *flow) failed(code, message string, retryable bool) {
+	f.t.Helper()
+	e := f.panel.next("error")
+	got := e["error"].(map[string]any)
+	if e["id"] != "g" || got["code"] != code || got["message"] != message || got["retryable"] != retryable {
+		f.t.Fatalf("%v", e)
+	}
+}
+
+// untouched asserts that the next command the bridge gets is the one the test sends now: nothing of
+// the generate reached it.
+func (f *flow) untouched() {
+	f.t.Helper()
+	if err := f.command("s", "device.probe", `{}`); err != nil {
+		f.t.Fatal(err)
+	}
+	f.take("device.probe")
+}
+
+func (f *flow) stage(kind, stage string) {
+	f.t.Helper()
+	m := f.panel.next(kind)
+	if got := m["progress"].(map[string]any)["stage"]; got != stage {
+		f.t.Fatalf("stage %v, want %s", got, stage)
+	}
+}
+
+const finished = `{"model":"WBS13"}`
+
+var working = FirmwareState{Working: true}
+
+// upload answers the server's commands as the bridge does.
+func (f *flow) upload() {
+	f.t.Helper()
+	finish := f.chunks()
+	f.result(finish, map[string]any{"artifactId": "art", "model": "WBS13", "sha256": f.shelf.pin.SHA256, "size": len(testImage), "classification": "known_release"})
+}
+
+func TestTheBridgeGetsTheStoredImage(t *testing.T) {
+	f := newFlow(t, Timings{}, true)
+	f.generate()
+	f.stage("progress", stageSending)
+	f.upload()
+	if res := f.panel.next("result"); res["id"] != "g" || res["result"].(map[string]any)["sha256"] != f.shelf.pin.SHA256 {
+		t.Fatalf("%v", res)
+	}
+	if sent := f.shelf.counts(); sent != 1 {
+		t.Fatalf("sent %d", sent)
+	}
+	f.untouched()
+}
+
+func TestTheBridgeWaitsForTheWorkers(t *testing.T) {
+	f := newFlow(t, Timings{}, false, working, FirmwareState{Stock: true, Working: true})
+	f.generate()
+	f.stage("accepted", stageStock)
+	f.stage("progress", stagePatch)
+	f.shelf.set(func() { f.shelf.image, f.shelf.states = testImage, nil })
+	f.upload()
+	f.panel.next("result")
+}
+
+func TestABridgeIsToldWhyThereIsNoImage(t *testing.T) {
+	for name, c := range map[string]struct {
+		change    func(*shelf)
+		code      string
+		message   string
+		retryable bool
+	}{
+		"no pin":                {func(s *shelf) { s.wantErr = ErrNoFirmware }, "FIRMWARE_UNAVAILABLE", ErrNoFirmware.Error(), false},
+		"the store fails":       {func(s *shelf) { s.wantErr = errors.New("boom") }, "FIRMWARE_NOT_READY", errStoreRead.Error(), true},
+		"nobody gets the stock": {func(s *shelf) { s.states = []FirmwareState{{}} }, "FIRMWARE_NOT_READY", errNoStock.Error(), true},
+		"nobody patches":        {func(s *shelf) { s.states = []FirmwareState{{Stock: true}} }, "FIRMWARE_NOT_READY", errNoPatch.Error(), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlow(t, Timings{}, false)
+			f.shelf.set(func() { c.change(f.shelf) })
+			f.generate()
+			f.failed(c.code, c.message, c.retryable)
+			f.untouched()
+		})
+	}
+	t.Run("the store does not answer in time", func(t *testing.T) {
+		f := newFlow(t, Timings{Prepare: 50 * time.Millisecond}, false)
+		f.shelf.set(func() { f.shelf.stuck = true })
+		f.generate()
+		f.failed("FIRMWARE_NOT_READY", errStoreRead.Error(), true)
+		f.untouched()
+	})
+	t.Run("the wait is over", func(t *testing.T) {
+		f := newFlow(t, Timings{Prepare: 50 * time.Millisecond}, false, working)
+		f.generate()
+		f.failed("FIRMWARE_NOT_READY", errNoStock.Error(), true)
+		f.untouched()
+	})
+	t.Run("the wait is over between two looks", func(t *testing.T) {
+		f := newFlow(t, Timings{Prepare: 50 * time.Millisecond, Poll: time.Minute}, false, working)
+		f.generate()
+		f.failed("FIRMWARE_NOT_READY", errNoStock.Error(), true)
+	})
+}
+
+func TestTheBridgeNeverGetsTheCommandWhenTheImageCannotBeSent(t *testing.T) {
+	t.Run("the image cannot be read", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.shelf.set(func() { f.shelf.unreadable = true })
+		f.generate()
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+	t.Run("the bridge refuses it", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.refuse(f.take("artifact.begin"), "no room")
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+}
+
+func TestTheWaitOfABridgeCanBeStopped(t *testing.T) {
+	cancelled := "The operation was cancelled."
+	t.Run("cancel", func(t *testing.T) {
+		f := newFlow(t, Timings{}, false, working)
+		f.generate()
+		f.stage("accepted", stageStock)
+		if err := f.command("g", "firmware.generate", finished); err != nil {
+			t.Fatal("the same command again:", err)
+		}
+		if err := f.command("x", "device.probe", `{}`); !errors.Is(err, ErrTransferring) {
+			t.Fatal(err)
+		}
+		if err := f.command("c", "operation.cancel", `{"operationId":"o-g"}`); err != nil {
+			t.Fatal(err)
+		}
+		f.failed("CANCELLED", cancelled, true)
+		f.untouched()
+	})
+	t.Run("disconnect from the scale", func(t *testing.T) {
+		f := newFlow(t, Timings{}, false, working)
+		f.generate()
+		f.stage("accepted", stageStock)
+		if err := f.command("d", "device.disconnect", `{}`); err != nil {
+			t.Fatal(err)
+		}
+		f.take("device.disconnect")
+		f.failed("CANCELLED", cancelled, true)
+	})
+	t.Run("the bridge reconnects", func(t *testing.T) {
+		f := newFlow(t, Timings{}, false, working)
+		f.generate()
+		f.stage("accepted", stageStock)
+		f.r.bridge("a")
+		f.failed("BRIDGE_DISCONNECTED", "The bridge was disconnected while the server prepared the image; try again.", true)
+	})
+	t.Run("the bridge goes while the image is sent", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.take("artifact.begin")
+		f.r.bridge("a")
+		f.failed("BRIDGE_DISCONNECTED", "The bridge was disconnected while the image was sent; try again.", true)
+	})
+	t.Run("the server stops", func(t *testing.T) {
+		f := newFlow(t, Timings{}, false, working)
+		f.generate()
+		f.stage("accepted", stageStock)
+		f.r.b.Close()
+		if err := f.r.b.Command(context.Background(), admin, command(t, f.client, "n", "firmware.generate", finished)); !errors.Is(err, ErrDisconnected) {
+			t.Fatal(err)
+		}
+	})
+}
+
+// A snapshot of a bridge reaches the panel while the server only waits.
+func TestSnapshotsPassWhileTheBridgeWaits(t *testing.T) {
+	f := newFlow(t, Timings{}, false, working)
+	f.generate()
+	f.stage("accepted", stageStock)
+	f.bridge.send(map[string]any{"protocol": bridgeproto.Protocol, "version": 1, "kind": "snapshot", "snapshot": map[string]any{"state": "connected"}})
+	for {
+		m := f.panel.next("connection")
+		if s, ok := m["snapshot"].(map[string]any); ok && s["state"] == "connected" {
+			return
+		}
 	}
 }
