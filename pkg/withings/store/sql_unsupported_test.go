@@ -38,7 +38,7 @@ func TestUnsupportedCallsMigrationUpDownAndUpgradeKeepsRows(t *testing.T) {
 		}
 		// Down removes the table; going up again keeps the tables and rows of earlier migrations and
 		// leaves a usable, empty table.
-		if _, err := s.MigrateDomainDown(ctx, DomainName); err != nil {
+		if _, err := s.MigrateDomainTo(ctx, DomainName, 5); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.ExecForTests(ctx, "SELECT 1 FROM yow_unsupported_calls"); err == nil {
