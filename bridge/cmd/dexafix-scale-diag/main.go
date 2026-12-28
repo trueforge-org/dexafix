@@ -1,4 +1,4 @@
-// dexafix-scale-diag discovers BLE scales and can inspect standard GATT fields.
+// dexafix-scale-diag discovers BLE peripherals and inspects GATT and WPP identity.
 package main
 
 import (
@@ -118,12 +118,17 @@ func main() {
 	if radio.GATTInspectionAvailable {
 		read = radio.InspectGATT
 	}
-	code := runCommand(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, diagnosticRadio{radio.Factory(nil)("WBS13"), radio.DiagnosticBackend(), radio.InspectLayout}, read)
+	adapters := diagnosticRadio{
+		Backend: radio.Factory(nil)("WBS13"),
+		all:     radio.DiagnosticBackend(),
+		layout:  radio.InspectLayout,
+	}
+	code := runCommand(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, adapters, read)
 	stop()
 	os.Exit(code)
 }
 
-func run(ctx context.Context, args []string, out, stderr io.Writer, radio scanner) int {
+func run(ctx context.Context, args []string, out, stderr io.Writer, scan scanner) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprint(out, help)
 		return 0
@@ -146,9 +151,11 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, radio scanne
 		return 2
 	}
 
-	report, err := discover(ctx, scanMode(radio, *all), *duration)
+	report, err := discover(ctx, scanMode(scan, *all), *duration)
 	report.All = *all
 	switch {
+	case errors.Is(err, radio.ErrGATTDenied):
+		fmt.Fprintln(stderr, "Bluetooth access denied. Allow Bluetooth for this terminal or app in system settings.")
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintln(stderr, "Bluetooth scan canceled.")
 	case errors.Is(err, context.DeadlineExceeded):
@@ -191,6 +198,7 @@ func discover(ctx context.Context, radio scanner, duration time.Duration) (disco
 	scanCtx, cancel := context.WithTimeout(ctx, duration)
 	defer cancel()
 	report := discoveryReport{Version: 1, Identity: "unsupported", Firmware: "unsupported", Devices: []discovered{}}
+	pairs := scale.WPPServices()
 	seen := make(map[string]int, maxDevices)
 	var mu sync.Mutex
 	err := radio.Scan(scanCtx, func(c scale.Candidate) {
@@ -215,7 +223,7 @@ func discover(ctx context.Context, radio scanner, duration time.Duration) (disco
 		d.deviceID = c.DeviceID
 		d.NamePresent = d.NamePresent || c.NamePresent
 		// Only report known service UUIDs, never arbitrary advertisement data.
-		for _, pair := range scale.WPPServices() {
+		for _, pair := range pairs {
 			if !slices.Contains(d.Services, pair.Service) && slices.ContainsFunc(c.AdvertisedServices, func(u string) bool { return strings.EqualFold(u, pair.Service) }) {
 				d.Services = append(d.Services, pair.Service)
 			}
@@ -253,6 +261,9 @@ func (r discoveryReport) write(out io.Writer, asJSON bool) error {
 }
 
 func (r discoveryReport) writeCandidates(text *bytes.Buffer) {
+	if r.All {
+		fmt.Fprintf(text, "%d BLE observations, %d listed devices.\n", r.Observations, len(r.Devices))
+	}
 	if len(r.Devices) == 0 {
 		if r.All {
 			fmt.Fprintln(text, "No BLE advertisements reported by the adapter.")
@@ -264,6 +275,9 @@ func (r discoveryReport) writeCandidates(text *bytes.Buffer) {
 		fmt.Fprintf(text, "%d. model hint %s", i+1, device.ModelHint)
 		if device.RSSI != nil {
 			fmt.Fprintf(text, " (RSSI %d dBm)", *device.RSSI)
+		}
+		if r.All && device.NamePresent {
+			fmt.Fprint(text, " (name redacted)")
 		}
 		fmt.Fprintln(text)
 		if len(device.Services) > 0 {

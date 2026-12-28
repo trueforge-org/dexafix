@@ -19,6 +19,19 @@ framing counts; `--raw-output` created the capture file, and `--reset-mask`
 acknowledged the zero-mask reset. The raw file's contents have not been
 checked by the tool or docs yet.
 
+## Sleep mat discovery and identity
+
+The standalone diagnostic CLI also supports `scan --all`, `gatt-layout`
+and `probe`. See [the WSM02 Bluetooth procedure](../research/firmware-analysis/wsm02/6201/11-bridge-research.md)
+for the Mac build command, selection, service UUIDs and evidence limits.
+The default scan includes Sleep hints. `--all` bypasses candidate filtering
+for a local scan, not identifier redaction or device selection. Layout
+lists metadata only. The explicit `probe` operation shares the dump
+prerequisite identity exchange, skips sensitive fields and stops before
+any scale-specific operation. It does not make WSM02 a dump profile.
+
+## Original scope
+
 Build `dexafix-scale-diag`, a standalone Go command that collects the most
 diagnostic information a selected scale exposes through its supported,
 read-only Bluetooth interfaces. Use the existing Withings Body Smart (WBS13)
@@ -35,7 +48,8 @@ root module where they fit: BLE transport and WPP framing in `pkg/yow/bridge`,
 and model profiles in `pkg/yow/profile`. Give the command an interface limited
 to approved diagnostic reads rather than access to the full setup session.
 Do not reuse a probe that also requests a device secret just to get identity
-for inspection. The documented dump prerequisite probe is the exception: it
+for inspection. The documented identity exchange used by `probe` and the dump
+prerequisite check is the exception: it
 parses past the identity reply's secret and never reports or stores it.
 macOS support is required for the first WBS08 hardware check: the available
 scale is tested from a Mac. Keep the Linux BlueZ path as an additional backend.

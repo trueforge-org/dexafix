@@ -198,7 +198,7 @@ following is the contract a developer needs to implement against.
 | Firmware pins | `pkg/yow/profile/firmware.go` pins seven scale models; no WSM02 | Add a 6201 stock pin and, only if Route B or update serving is built, a patched pin |
 | Firmware listing | `pkg/withings/model/firmware.go` lists WSM02 6201 and 1531 in `otherFirmware` for admin download only | Promote 6201 to a supported verified entry where the profile requires it; keep 1531 separate |
 | Container/patcher | `pkg/yow/patch/legacy.go` understands the four-section layout; default `FlashLimit` is `0x80000`; `pkg/yow/patch/patch.go` gets profiles from `yowprofile.Lookup` | Add profile validation (stack pointer, version trailer/runtime word, radio limits, resources) before `yow-patch` can inspect or build WSM02 |
-| BLE discovery | `pkg/yow/bridge/scale/transport.go` `wppServices` includes WBS12 service `00000000-0000-5749-5448-494e47530000` and characteristic `00000004-...`; `ScaleCandidate` matches service UUIDs or a `"body"` name prefix | The WSM02 nonzero branch uses the same service and RX UUID as the WBS12 entry. Discover and probe the model instead of trusting the UUID pair alone; add the `003f` pair and Sleep name handling |
+| BLE discovery | [The diagnostic CLI](11-bridge-research.md) can scan unfiltered, list GATT metadata and request identity only. Discovery recognizes Sleep names and the `003f` service. | Confirm each layout on hardware. The shared service and RX UUIDs also match WBS12. Discovery is not provisioning. |
 | Bridge session | `pkg/yow/bridge/scale` models scale sessions, scale slots and scale firmware | WSM02 setup is a sleep setup: `0x010d` session JSON, Sleep settings, different identity/probe fields and a WPPS/TLS branch; add a sleep session or clearly branched device profile |
 | Secure BLE | No WPPS/TLS-over-BLE path is implemented in DexaFix's bridge | Support plaintext WPP first; add WPPS/TLS if hardware or Route A requires `0x098b` |
 | Gateway and routing | `pkg/gateway` is HTTP/1.1 only with fixed TLS 1.2, P-256, three ECDHE-ECDSA suites, 128 KiB body cap and 256/8 connection limits. `pkg/withings/gateway` owns scale paths | WSM02 uses overlapping paths (`/once`, `/session`, `/v2/measure`, `/v2/*`) and different bodies. Add WSM02 dispatch/listener and TLS profile; do not break scales |
@@ -260,7 +260,7 @@ Existing files that will need changes:
 | --- | --- |
 | `pkg/yow/profile/profile.go`, `firmware.go` | Add a sleep profile/pin (or a sibling registry) while keeping WSM02 out of scale-only lookups; only add fields that make sense for a sleep mat |
 | `pkg/yow/patch/legacy.go`, `pkg/yow/patch/patch.go`, `pkg/yow/recipe/recipe.go` | Conditional: accept WSM02 profile and verify its limits/trailer |
-| `pkg/yow/bridge/scale/transport.go` | Resolve UUID/session collision; add `003f` layout and WSM02 candidate handling without changing scale behavior |
+| `pkg/yow/bridge/scale/transport.go` | Keep `003f` discovery and the shared WBS12 pair separate from eligibility for setup |
 | `pkg/yow/bridge/scale/session.go` or new bridge sleep adapter | Branch setup by device kind; do not send scale roster/slot commands to WSM02 |
 | `bridge/internal/radio`, `bridge/internal/app`, bridge protocol/agent files | Expose WSM02 scan/probe/setup commands and WPPS/TLS transport as required by hardware |
 | `pkg/models` | New sleep types/constants and source `wsm02` if not kept only in WSM02 package; shared only what frontend/bodyapi need |
