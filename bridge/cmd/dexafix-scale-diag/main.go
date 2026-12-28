@@ -27,16 +27,30 @@ const (
 	maxHintBytes    = 64
 	help            = `Usage: dexafix-scale-diag scan [--duration=5s] [--json]
        dexafix-scale-diag inspect --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
-       dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s]
+       dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
 
 Run only after confirming the scale is in Bluetooth lookup mode.
-Dump first sends a read-only WBS13 identity probe (checking name "Body Smart",
-bootloader 2, firmware 1311 and factory-state 1). If the probe mismatches or
-fails, it prompts on stderr to continue; the default is No, and if declined
-the mask request is not sent. If confirmed, Dump sends the WBS13 debug-mask
-request (which may leave the scale's debug state changed; no rollback is sent)
-and reads the diagnostic stream into memory. It does not save or print the raw
-data. It reports framing checks, not authenticity.
+Dump first sends a read-only identity probe. Recognized profiles are WBS13
+(name "Body Smart", bootloader 2, firmware 1311, factory-state 1) and WBS08
+(name "Body Scan", bootloader 12, firmware 3201; factory-state is reported,
+not required). If the probe matches a recognized profile and its required
+checks pass, Dump continues without a prompt. If no profile matches, WBS13
+factory-state differs or is absent, or the probe fails, it prompts on stderr
+to continue; the default is No, and if declined the mask request is not sent.
+If confirmed, Dump sends the debug-mask request (which may leave the scale's
+debug state changed; no reset is sent unless --reset-mask is given) and reads
+the diagnostic stream into memory. It reports framing checks, not
+authenticity. Use --raw-output PATH to save
+reassembled section bytes when the dump is accepted to a new file (owner-only,
+never overwritten); the raw file may contain identifiers, session secrets or
+other raw dump data, is written only on explicit request and is never printed
+to stdout. Its format is "DXFDUMP1", a big-endian section count, then each
+section's big-endian length and bytes. Use --reset-mask to send a zero
+debug-mask reset (command 0x0117) on the same connection after the dump
+attempt, including after a rejected or failed dump once the mask was sent,
+with a fresh 5s timeout. Debug-state mask-reset only means the zero mask was
+acknowledged, not that the original debug state was restored; exit is nonzero
+if the reset is not acknowledged.
 Scan does not connect or read. WBS13 and WBS08 names are hints only.
 Inspect (Linux BlueZ and macOS CoreBluetooth) scans again, then asks for a
 candidate number. On macOS, allow Bluetooth for the terminal or app if asked.

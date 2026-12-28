@@ -14,7 +14,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 )
 
-type dumpFunc func(context.Context, string, dumpConfirmFunc) (dumpReport, error)
+type dumpFunc func(context.Context, string, dumpConfirmFunc, dumpOptions) (dumpReport, error)
 
 var (
 	errDumpConnectionClosed = errors.New("dump connection closed")
@@ -181,9 +181,14 @@ func hasTLV(frame []byte, kind uint16) bool {
 }
 
 func promptDumpConfirmation(ctx context.Context, in io.Reader, stderr io.Writer, c dumpConfirmation) bool {
-	fmt.Fprintln(stderr, "Identity probe did not confirm the expected WBS13 prerequisites.")
+	if c.Profile != "" {
+		fmt.Fprintf(stderr, "Identity probe did not confirm the expected %s prerequisites.\n", c.Profile)
+	} else {
+		fmt.Fprintln(stderr, "Identity probe did not confirm a recognized dump profile.")
+	}
 	fmt.Fprintf(stderr, "Expected: name %q, bootloader %d, firmware %d, factory-state %d.\n",
 		dumpExpectedName, dumpExpectedBootloader, dumpExpectedFirmware, dumpExpectedFactoryState)
+	fmt.Fprintf(stderr, "Recognized profiles: %s.\n", dumpProfilesDescription())
 	if c.Probe != nil {
 		fmt.Fprintf(stderr, "Observed: %s.\n", c.Probe.ObservedSummary())
 	}
@@ -210,6 +215,15 @@ func runDumpFlags(ctx context.Context, args []string, in io.Reader, out, stderr 
 	target := flags.String("target", "", "select from this scan by prompt")
 	consent := flags.Bool("allow-os-pairing", false, "allow OS access controls to prompt for pairing")
 	duration := flags.Duration("duration", defaultDuration, "BLE scan duration")
+	resetMask := flags.Bool("reset-mask", false, "send a zero debug-mask reset after the dump")
+	var rawOutputPath string
+	flags.Func("raw-output", "save reassembled raw dump sections to a new file", func(path string) error {
+		if path == "" {
+			return errors.New("raw output path is required")
+		}
+		rawOutputPath = path
+		return nil
+	})
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		fmt.Fprint(out, help)
 		return 0
@@ -249,17 +263,34 @@ func runDumpFlags(ctx context.Context, args []string, in io.Reader, out, stderr 
 	confirm := func(c dumpConfirmation) bool {
 		return promptDumpConfirmation(ctx, in, stderr, c)
 	}
-	report, err := dump(ctx, discovered.Devices[choice-1].deviceID, confirm)
+	report, err := dump(ctx, discovered.Devices[choice-1].deviceID, confirm, dumpOptions{ResetMask: *resetMask})
+	sections := report.takeRawSections()
 	if err != nil {
+		sections = nil
+		if report.MaskRequest {
+			fmt.Fprintln(out, report.Summary())
+		}
 		fmt.Fprintln(stderr, "Bluetooth dump failed.")
+		if report.MaskResetRequested && !report.MaskReset {
+			fmt.Fprintln(stderr, "Debug mask reset was not acknowledged.")
+		}
 		return 1
 	}
 	fmt.Fprintln(out, report.Summary())
-	if report.Skipped {
-		return 0
+	exitCode := 0
+	if !report.Skipped && !report.Accepted {
+		exitCode = 1
 	}
-	if !report.Accepted {
-		return 1
+	if report.Accepted && rawOutputPath != "" {
+		if err := saveRawCapture(rawOutputPath, sections); err != nil {
+			fmt.Fprintln(stderr, "Could not write raw dump capture.")
+			exitCode = 1
+		}
 	}
-	return 0
+	sections = nil
+	if report.MaskResetRequested && !report.MaskReset {
+		fmt.Fprintln(stderr, "Debug mask reset was not acknowledged.")
+		exitCode = 1
+	}
+	return exitCode
 }

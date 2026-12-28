@@ -13,7 +13,9 @@ CoreBluetooth inspector. The CLI builds on macOS with cgo, and a macOS run
 against a WBS08 Body Scan (bootloader 12, firmware 3201, factory-state 0)
 returned an accepted one-section dump after explicit confirmation of the
 WBS13 prerequisite mismatch: 8429 bytes, 133 chunks, 84 records and 2 bank
-markers. That validates framing only, not WBS13 semantics or content.
+markers. That validates framing only, not WBS13 semantics or content. A
+recognized WBS08 profile now captures those probed identity fields; the profile
+change itself has not yet had a second hardware run on macOS.
 
 Build `dexafix-scale-diag`, a standalone Go command that collects the most
 diagnostic information a selected scale exposes through its supported,
@@ -81,17 +83,34 @@ interface. Keep collecting supported read-only fields even when a debug dump
 is unavailable.
 
 The `dump` command first sends the documented read-only WBS13 identity probe
-over the same BLE/WPP connection. It checks the probed name `Body Smart`,
-firmware `1311`, bootloader `2` and factory-state TLV `0x012C = 1`. If a check
-mismatches or the probe cannot be read, it lists the safe differences and
-prompts the operator whether to continue; the default is No. Declining exits
-without sending the mask request. After confirmation it sends the linked WBS13
-debug-mask request followed by the read-all request. It validates every
-section's declared length, accumulates every section, requires an empty end
-marker, handles WPP error frames explicitly and counts records and bank markers
-without printing raw data. It keeps the response in memory only and does not
-save the dump. The mask request may leave debug state changed on the scale; no
-rollback is sent.
+over the same BLE/WPP connection. It selects a recognized dump profile from the
+probed name, bootloader and firmware:
+
+- WBS13: name `Body Smart`, bootloader `2`, firmware `1311`, with factory-state
+  TLV `0x012C = 1` checked as the documented factory-new reference.
+- WBS08: name `Body Scan`, bootloader `12`, firmware `3201`. Factory-state is
+  device state and is reported, not required, so `0` or an absent TLV does not
+  prompt.
+
+If a recognized profile passes its checks, Dump continues without prompting.
+If no profile matches, a required check mismatches, or the probe cannot be
+read, it lists the safe differences and prompts whether to continue; default
+No. Declining exits without sending the mask request. After confirmation it
+sends the debug-mask request followed by the read-all request. It validates
+every section's declared length, accumulates every section, requires an empty
+end marker, handles WPP error frames explicitly and counts records and bank
+markers. The response stays in memory unless the operator explicitly passes
+`--raw-output PATH`: that writes accepted sections to a new owner-only file
+using the `DXFDUMP1` container (8-byte magic, big-endian section count, then
+big-endian length and exact bytes per section). Raw capture is never printed to
+stdout and may contain identifiers, session secrets or other raw dump data.
+
+The mask request may leave debug state changed. Passing `--reset-mask` sends
+the zero mask (`0x0117`, TLV `0x011E = 0`) on the same connection after the
+dump attempt once the initial mask was sent, including after a rejection or
+error, with a fresh 5s timeout. An acknowledged reset means the zero mask was
+acknowledged, not that the original debug state was verified; a missing
+acknowledgement is reported and exits nonzero.
 
 The upstream README describes the record-selection mask `0x7FFF` and an
 exclusion table as the firmware's dump-handler and filter behaviour. It does not

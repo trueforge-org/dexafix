@@ -37,7 +37,7 @@ func TestDumpFlagsPromptInvokesInjectedDumpAndNeverPrintsRawData(t *testing.T) {
 		return nil
 	})
 	var out, errOut bytes.Buffer
-	code := runDumpFlags(context.Background(), []string{"--target=prompt", "--allow-os-pairing"}, strings.NewReader("1\n"), &out, &errOut, scan, func(_ context.Context, id string, _ dumpConfirmFunc) (dumpReport, error) {
+	code := runDumpFlags(context.Background(), []string{"--target=prompt", "--allow-os-pairing"}, strings.NewReader("1\n"), &out, &errOut, scan, func(_ context.Context, id string, _ dumpConfirmFunc, _ dumpOptions) (dumpReport, error) {
 		if id != "private-id" {
 			t.Fatal(id)
 		}
@@ -70,7 +70,7 @@ func TestDumpCLIPromptUsesSameInputAfterSelectionAndSkipsWithExitZero(t *testing
 			var out, errOut bytes.Buffer
 			confirmedCalled := false
 			code := runDumpFlags(context.Background(), []string{"--target=prompt", "--allow-os-pairing"}, strings.NewReader(tc.input), &out, &errOut, scan,
-				func(_ context.Context, id string, confirm dumpConfirmFunc) (dumpReport, error) {
+				func(_ context.Context, id string, confirm dumpConfirmFunc, _ dumpOptions) (dumpReport, error) {
 					confirmedCalled = true
 					if id != "private-id" {
 						t.Fatal(id)
@@ -112,7 +112,7 @@ func TestDumpCLISkipReportExitsZeroWithoutPromptWhenDumpSaysSkipped(t *testing.T
 	})
 	var out, errOut bytes.Buffer
 	code := runDumpFlags(context.Background(), []string{"--target=prompt", "--allow-os-pairing"}, strings.NewReader("1\n"), &out, &errOut, scan,
-		func(_ context.Context, _ string, _ dumpConfirmFunc) (dumpReport, error) {
+		func(_ context.Context, _ string, _ dumpConfirmFunc, _ dumpOptions) (dumpReport, error) {
 			return dumpReport{Status: "not-started", Skipped: true, DebugState: "unchanged"}, nil
 		})
 	if code != 0 || !strings.Contains(out.String(), "not-started") || strings.Contains(errOut.String(), "Continue anyway") {

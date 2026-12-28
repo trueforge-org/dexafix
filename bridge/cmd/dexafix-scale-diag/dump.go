@@ -36,7 +36,12 @@ const (
 	dumpMaxBytes             = 1 << 20
 	dumpProbeTimeout         = 5 * time.Second
 	dumpDeadline             = 20 * time.Second
+	dumpResetTimeout         = 5 * time.Second
 )
+
+type dumpOptions struct {
+	ResetMask bool
+}
 
 // dumpTransport is deliberately small: frame exchange and reply handoff.
 type dumpTransport interface {
@@ -64,6 +69,7 @@ func (p dumpProbeInfo) ObservedSummary() string {
 type dumpConfirmation struct {
 	Probe   *dumpProbeInfo
 	Details []string
+	Profile string
 }
 
 type dumpConfirmFunc func(dumpConfirmation) bool
@@ -71,6 +77,7 @@ type dumpConfirmFunc func(dumpConfirmation) bool
 type dumpReport struct {
 	Accepted             bool           `json:"accepted"`
 	Status               string         `json:"status"`
+	Profile              string         `json:"profile,omitempty"`
 	Skipped              bool           `json:"skipped"`
 	Sections             int            `json:"sections"`
 	SectionBytes         int            `json:"sectionBytes"`
@@ -81,11 +88,17 @@ type dumpReport struct {
 	DebugStateHint       string         `json:"debugStateHint"`
 	MaskRequest          bool           `json:"maskRequest"`
 	MaskResponse         bool           `json:"maskResponse"`
+	MaskResetRequested   bool           `json:"maskResetRequested"`
+	MaskReset            bool           `json:"maskReset"`
+	ResetProblem         string         `json:"resetProblem,omitempty"`
 	SectionChunks        []int          `json:"sectionChunks,omitempty"`
 	SectionIncomplete    bool           `json:"sectionIncomplete"`
 	Probe                *dumpProbeInfo `json:"probe,omitempty"`
 	PrerequisiteProblems []string       `json:"prerequisiteProblems,omitempty"`
 	Problems             []string       `json:"problems,omitempty"`
+	// rawSections is held in memory only until an explicit raw capture is
+	// written or discarded; it is never serialized or printed.
+	rawSections [][]byte
 }
 
 func (r dumpReport) Summary() string {
@@ -93,7 +106,21 @@ func (r dumpReport) Summary() string {
 	if r.Accepted {
 		status = "accepted"
 	}
-	summary := fmt.Sprintf("Dump %s: sections=%d bytes=%d chunks=%d records=%d bankMarkers=%d debug-state=%s (memory only; raw values omitted)", status, r.Sections, r.SectionBytes, r.Chunks, r.Records, r.BankMarkers, r.DebugState)
+	profile := ""
+	if r.Profile != "" {
+		profile = "profile=" + r.Profile + " "
+	}
+	summary := fmt.Sprintf("Dump %s: %ssections=%d bytes=%d chunks=%d records=%d bankMarkers=%d debug-state=%s (memory only; raw values omitted)", status, profile, r.Sections, r.SectionBytes, r.Chunks, r.Records, r.BankMarkers, r.DebugState)
+	if r.MaskResetRequested {
+		switch {
+		case r.MaskReset:
+			summary += "; reset: zero-mask acknowledged (original debug state not verified)"
+		case r.ResetProblem != "":
+			summary += "; reset: zero-mask not acknowledged: " + r.ResetProblem
+		default:
+			summary += "; reset: zero-mask not acknowledged"
+		}
+	}
 	if len(r.PrerequisiteProblems) > 0 {
 		summary += "; prerequisites: " + strings.Join(r.PrerequisiteProblems, "; ")
 	}
@@ -101,6 +128,12 @@ func (r dumpReport) Summary() string {
 		summary += "; problems: " + strings.Join(r.Problems, "; ")
 	}
 	return summary
+}
+
+func (r *dumpReport) takeRawSections() [][]byte {
+	sections := r.rawSections
+	r.rawSections = nil
+	return sections
 }
 
 type dumpProbeOutcome struct {
@@ -340,7 +373,11 @@ func parseDumpProbeIdentity(data []byte) (string, int64, int64, bool) {
 }
 
 func runDump(parent context.Context, t dumpTransport, confirm dumpConfirmFunc) (dumpReport, error) {
-	r := dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}
+	return runDumpWithOptions(parent, t, confirm, dumpOptions{})
+}
+
+func runDumpWithOptions(parent context.Context, t dumpTransport, confirm dumpConfirmFunc, opts dumpOptions) (r dumpReport, retErr error) {
+	r = dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}
 	if t == nil {
 		return r, errors.New("dump transport unavailable")
 	}
@@ -353,14 +390,20 @@ func runDump(parent context.Context, t dumpTransport, confirm dumpConfirmFunc) (
 		r.Probe = &info
 	}
 	details := append([]string(nil), outcome.Problems...)
+	profileKey := ""
 	if outcome.HasInfo {
-		details = append(details, checkDumpPrerequisites(outcome.Info)...)
+		profile, matched, problems := checkDumpProfile(outcome.Info)
+		if matched {
+			profileKey = profile.Key
+			r.Profile = profile.Key
+		}
+		details = append(details, problems...)
 	}
 	if len(details) > 0 {
 		r.PrerequisiteProblems = append(r.PrerequisiteProblems, details...)
 		confirmed := false
 		if confirm != nil {
-			confirmed = confirm(dumpConfirmation{Probe: r.Probe, Details: append([]string(nil), details...)})
+			confirmed = confirm(dumpConfirmation{Probe: r.Probe, Details: append([]string(nil), details...), Profile: profileKey})
 		}
 		if err := parent.Err(); err != nil {
 			return r, err
@@ -380,6 +423,9 @@ func runDump(parent context.Context, t dumpTransport, confirm dumpConfirmFunc) (
 	r.MaskRequest = true
 	r.DebugState = "mask-request-sent"
 	r.DebugStateHint = "DBLIB 0x5B may remain at 1; no rollback sent"
+	if opts.ResetMask {
+		defer func() { applyMaskReset(&r, ctx, t) }()
+	}
 	replies, err := t.RoundTrip(ctx, maskFrame)
 	if err != nil {
 		return r, err
@@ -528,13 +574,65 @@ func runDump(parent context.Context, t dumpTransport, confirm dumpConfirmFunc) (
 				r.Problems = append(r.Problems, "empty dump")
 				return r, nil
 			}
-			_ = sectionsData // raw dump is kept in memory only and never reported
+			r.rawSections = sectionsData
 			r.Accepted, r.Status = true, "accepted"
 			return r, nil
 		}
 	}
 	r.Problems = append(r.Problems, "dump section limit reached")
 	return r, nil
+}
+
+func applyMaskReset(r *dumpReport, ctx context.Context, t dumpTransport) {
+	r.MaskResetRequested = true
+	ack, problem := resetDumpMask(ctx, t)
+	if ack {
+		r.MaskReset = true
+		r.ResetProblem = ""
+		r.DebugState = "mask-reset"
+		r.DebugStateHint = "zero-mask acknowledged; original debug state not verified"
+		return
+	}
+	r.ResetProblem = problem
+	r.DebugState = "mask-request-sent"
+	r.DebugStateHint = "DBLIB 0x5B may remain at 1; zero-mask reset not acknowledged"
+}
+
+func resetDumpMask(ctx context.Context, t dumpTransport) (bool, string) {
+	frame, err := scale.Encode(dumpDebugMaskCommand, scale.EncodeTLV(dumpDebugMaskTLV, []byte{0, 0, 0, 0}))
+	if err != nil {
+		return false, "debug mask reset could not be encoded"
+	}
+	resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dumpResetTimeout)
+	defer cancel()
+	replies, err := t.RoundTrip(resetCtx, frame)
+	if err != nil {
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			return false, "debug mask reset timed out"
+		case errors.Is(err, errDumpConnectionClosed):
+			return false, "connection closed during debug mask reset"
+		default:
+			return false, "debug mask reset failed"
+		}
+	}
+	ack := false
+	for _, raw := range replies {
+		command, payload, ok := parseWPPFrame(raw)
+		if !ok {
+			return false, "malformed WPP frame"
+		}
+		if command == dumpErrorCommand {
+			return false, dumpErrorProblem(payload)
+		}
+		if command == dumpDebugMaskCommand {
+			ack = true
+		}
+	}
+	if !ack {
+		return false, "missing debug mask reset acknowledgement"
+	}
+	return true, ""
 }
 
 func countDumpRecords(section []byte) (records, markers int, err error) {

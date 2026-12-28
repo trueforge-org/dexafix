@@ -26,9 +26,9 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 			backend = b
 		}
 		adapter := newBackendDump(backend)
-		return runDumpFlags(ctx, args[1:], in, out, stderr, scan, func(ctx context.Context, id string, confirm dumpConfirmFunc) (dumpReport, error) {
+		return runDumpFlags(ctx, args[1:], in, out, stderr, scan, func(ctx context.Context, id string, confirm dumpConfirmFunc, opts dumpOptions) (dumpReport, error) {
 			adapter.setTarget(id)
-			return adapter.run(ctx, confirm)
+			return adapter.runWithOptions(ctx, confirm, opts)
 		})
 	}
 	if len(args) == 0 || args[0] != "inspect" {
