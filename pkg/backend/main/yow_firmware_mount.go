@@ -28,8 +28,8 @@ import (
 // The firmware store in the api (design sections 24.7 to 24.9): the backend half of the yow-firmware
 // worker, the store behind the bridge's set-up flow, and the administrator's routes. The server
 // makes no outgoing connection and parses no image: a worker downloads stock images from Withings,
-// and patched ones are read from a bridge or built by the yow-patch worker (yow_patch_mount.go).
-// Whatever brings the bytes, their size and hash are checked here again.
+// and patched ones are built by the yow-patch worker (yow_patch_mount.go). Whatever brings the bytes,
+// their size and hash are checked here again.
 
 const (
 	firmwarePath = apiclient.Prefix + "/admin/yow/firmware"
@@ -217,9 +217,6 @@ func applyYowFirmware(ctx context.Context, s *Backend, j models.Job, result json
 		}
 		return "", refusedResult("Withings offered no firmware for this scale; try another reported version")
 	}
-	if !s.cfg().yow.firmwareStore {
-		return "", refusedResult("the firmware store is off; the image was not kept")
-	}
 	f, err := checkFirmwareResult(p, got)
 	if err != nil {
 		return "", err
@@ -291,19 +288,19 @@ func firmwareDetail(f yowstore.Firmware) string {
 // yowFirmware is the firmware store as the bridge's broker uses it.
 type yowFirmware struct{ s *Backend }
 
-// Plan tells whether the patched image of a model is stored, and asks a worker for the stock image
-// when that is missing, or for the patched one when only the stock image is there. It reads no image
-// and waits for neither.
-func (y yowFirmware) Plan(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, bool) {
+// Want asks for what is missing of the patched image of a model: the stock image when that is
+// missing and there is room, and the patched one. It reads no image and waits for neither.
+func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, error) {
 	s := y.s
+	var none bridgebackend.FirmwarePlan
 	pin, ok := firmwarePin(model)
-	if !ok || !s.cfg().yow.firmwareStore {
-		return bridgebackend.FirmwarePlan{}, false
+	if !ok {
+		return none, bridgebackend.ErrNoFirmware
 	}
 	all, err := s.yow.stores.ListFirmware(ctx)
 	if err != nil {
 		log.Error().Err(err).Msg("could not read the firmware store")
-		return bridgebackend.FirmwarePlan{}, false
+		return none, errors.New("the firmware store could not be read")
 	}
 	plan := bridgebackend.FirmwarePlan{Pin: pin.Patched}
 	stock, total := false, int64(0)
@@ -318,23 +315,6 @@ func (y yowFirmware) Plan(ctx context.Context, a bridgebackend.Actor, model stri
 	if !plan.Stored {
 		s.wantPatched(ctx, a, pin.Model, all)
 	}
-	return plan, true
-}
-
-// Want asks for what is missing of the patched image of a model, for a DexaFix bridge, which makes
-// none itself.
-func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, error) {
-	var none bridgebackend.FirmwarePlan
-	if !y.s.cfg().yow.firmwareStore {
-		return none, bridgebackend.ErrStoreOff
-	}
-	if _, ok := firmwarePin(model); !ok {
-		return none, bridgebackend.ErrNoFirmware
-	}
-	plan, ok := y.Plan(ctx, a, model)
-	if !ok {
-		return none, errors.New("the firmware store could not be read")
-	}
 	return plan, nil
 }
 
@@ -342,9 +322,6 @@ func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model stri
 func (y yowFirmware) State(ctx context.Context, model string) (bridgebackend.FirmwareState, error) {
 	s := y.s
 	var st bridgebackend.FirmwareState
-	if !s.cfg().yow.firmwareStore {
-		return st, bridgebackend.ErrStoreOff
-	}
 	pin, _ := firmwarePin(model) // Want found it
 	// The jobs are read first: one that ends has stored its image before, and the download of the
 	// stock image has queued the patch before.
@@ -396,11 +373,11 @@ func (s *Backend) wantStockFirmware(ctx context.Context, a bridgebackend.Actor, 
 	}
 }
 
-// Load reads the stored patched image of a model. A damaged one goes, so that the next copy from a
-// bridge replaces it.
+// Load reads the stored patched image of a model. A damaged one goes, so that the next build
+// replaces it.
 func (y yowFirmware) Load(ctx context.Context, model string) ([]byte, error) {
 	s := y.s
-	pin, _ := firmwarePin(model) // Plan found it
+	pin, _ := firmwarePin(model) // Want found it
 	full, err := s.yow.stores.Firmware(ctx, pin.Patched.SHA256)
 	if errors.Is(err, yowstore.ErrFirmwareHash) {
 		if derr := s.yow.stores.DeleteFirmware(ctx, pin.Patched.SHA256); derr != nil {
@@ -416,27 +393,9 @@ func (y yowFirmware) Load(ctx context.Context, model string) ([]byte, error) {
 	return full.Data, nil
 }
 
-// Save keeps a patched image read from a bridge.
-func (y yowFirmware) Save(ctx context.Context, a bridgebackend.Actor, model string, image []byte) error {
-	s := y.s
-	sum := sha256.Sum256(image)
-	sha := hex.EncodeToString(sum[:])
-	pin, ok := firmwarePin(model)
-	if !ok || sha != pin.Patched.SHA256 || len(image) != pin.Patched.Size || len(image) > yowstore.MaxBridgeFirmwareBytes {
-		return yowstore.ErrFirmwareHash
-	}
-	f := yowstore.Firmware{SHA256: sha, Model: pin.Model, Version: pin.Patched.Version, Kind: yowstore.FirmwarePatched,
-		Origin: yowstore.OriginBridge, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), StoredBy: a.UserID, Data: image}
-	if err := s.yow.stores.PutFirmware(ctx, f); err != nil {
-		return err
-	}
-	s.yowActorAudit(ctx, a, auditYowFirmwareStore, firmwareDetail(f))
-	return nil
-}
-
 // Sent records a stored image that went to a bridge.
 func (y yowFirmware) Sent(ctx context.Context, a bridgebackend.Actor, model string, pin yowprofile.Image) {
-	p, _ := yowprofile.Lookup(model) // Plan found its pin
+	p, _ := yowprofile.Lookup(model) // Want found its pin
 	y.s.yowActorAudit(ctx, a, auditYowFirmwareSend, firmwareDetail(yowstore.Firmware{SHA256: pin.SHA256, Model: p.Name,
 		Version: pin.Version, Kind: yowstore.FirmwarePatched}))
 }
@@ -492,7 +451,7 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 	}
 	set := yowRecipes()
 	y := s.cfg().yow
-	out := apiclient.AdminYOWFirmware{Store: y.firmwareStore, Days: y.firmwareDays, Images: []apiclient.YOWFirmwareImage{},
+	out := apiclient.AdminYOWFirmware{Days: y.firmwareDays, Images: []apiclient.YOWFirmwareImage{},
 		Models: []apiclient.YOWFirmwareModel{}, Known: []apiclient.YOWFirmwareKnown{}, Jobs: []apiclient.YOWFirmwareJob{}}
 	stored := map[string]bool{}
 	for _, f := range all {
@@ -675,10 +634,6 @@ func (s *Backend) yowFirmwareFetch(w http.ResponseWriter, r *http.Request, u mod
 		return
 	}
 	invalid := func(msg string) { internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msg) }
-	if !s.cfg().yow.firmwareStore {
-		invalid("Turn the firmware store on first.")
-		return
-	}
 	ctx := r.Context()
 	if in.Mode == fetchAllKnown {
 		s.fetchKnownFirmware(w, r, u)

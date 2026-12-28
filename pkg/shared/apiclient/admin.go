@@ -176,10 +176,8 @@ type YOWView struct {
 	// none. DefaultCert says that it is the one in use.
 	DefaultInfo string
 	DefaultCert bool
-	// FirmwareStore says whether firmware goes through the server, and FirmwareDays how long an
-	// image is kept (0: without end).
-	FirmwareStore bool
-	FirmwareDays  int
+	// FirmwareDays is how long a firmware image is kept (0: without end).
+	FirmwareDays int
 }
 
 // YOWForm is the YOW scales form as typed. A certificate is replaced only when CertPEM is not empty

@@ -1,7 +1,6 @@
 // Package bridgeclient is the Go translation of the program around YourOwnWeigh's bridge
 // (bridge/src/yow_bridge/__main__.py): pairing from a pasted invitation, the stored pairing and the
-// WebSocket to the server, on top of pkg/yow/bridge/agent. It pairs with YOW's broker and with the
-// DexaFix server, which differ only in their paths.
+// WebSocket to the server, on top of pkg/yow/bridge/agent. The bridge talks only to DexaFix.
 package bridgeclient
 
 import (
@@ -29,7 +28,7 @@ type Invitation struct {
 	Server    string `json:"server"`
 	Token     string `json:"token"`
 	ExpiresAt int64  `json:"expiresAt"`
-	// Type is bridgeapi.InvitationType for the DexaFix server's own door, "" for YOW's.
+	// Type is bridgeapi.InvitationType, the DexaFix server's door.
 	Type string `json:"type"`
 }
 
@@ -39,14 +38,8 @@ type Pairing struct {
 	Credential string `json:"credential"`
 	HelperID   string `json:"helperId"`
 	ExpiresAt  int64  `json:"expiresAt,omitempty"`
-	Type       string `json:"type,omitempty"`
-}
-
-func paths(kind string) (exchange, socket string) {
-	if kind == bridgeapi.InvitationType {
-		return bridgeapi.PathExchange, bridgeapi.PathSocket
-	}
-	return bridgeproto.PathExchange, bridgeproto.PathSocket
+	// Type is always bridgeapi.InvitationType.
+	Type string `json:"type,omitempty"`
 }
 
 var (
@@ -83,7 +76,7 @@ func serverURL(raw string) (*url.URL, error) {
 func ParseInvitation(raw []byte) (Invitation, error) {
 	var in Invitation
 	if json.Unmarshal(bytes.TrimSpace(raw), &in) != nil || in.Version != 1 || in.Token == "" ||
-		(in.Type != "" && in.Type != bridgeapi.InvitationType) {
+		in.Type != bridgeapi.InvitationType {
 		return Invitation{}, errInvitation
 	}
 	if _, err := serverURL(in.Server); err != nil {
@@ -117,12 +110,11 @@ func Exchange(ctx context.Context, base *http.Client, in Invitation, userAgent s
 	if err != nil {
 		return Pairing{}, err
 	}
-	path, _ := paths(in.Type)
 	body, _ := json.Marshal(bridgeproto.ExchangeRequest{Token: in.Token, AttemptID: bridgeproto.NewToken()[:32]})
 	ctx, cancel := context.WithTimeout(ctx, ExchangeTimeout)
 	defer cancel()
 	// The origin was parsed and the path is ours: this cannot fail.
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, origin.String()+path, bytes.NewReader(body))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, origin.String()+bridgeapi.PathExchange, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
@@ -139,7 +131,7 @@ func Exchange(ctx context.Context, base *http.Client, in Invitation, userAgent s
 	if err != nil || json.Unmarshal(reply, &out) != nil || out.Credential == "" || out.HelperID == "" {
 		return Pairing{}, errNoPairing
 	}
-	out.Server, out.Type = origin.String(), in.Type
+	out.Server, out.Type = origin.String(), bridgeapi.InvitationType
 	return out, nil
 }
 
@@ -180,7 +172,7 @@ func Load(dir string) (Pairing, error) {
 	if err != nil {
 		return p, err
 	}
-	if json.Unmarshal(data, &p) != nil || p.Credential == "" {
+	if json.Unmarshal(data, &p) != nil || p.Credential == "" || p.Type != bridgeapi.InvitationType {
 		return Pairing{}, errors.New("The stored pairing cannot be read; pair again")
 	}
 	if _, err := serverURL(p.Server); err != nil {

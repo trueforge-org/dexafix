@@ -14,11 +14,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trueforge-org/dexafix/pkg/app"
-	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
-	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
-	bridgegateway "github.com/trueforge-org/dexafix/pkg/yow/bridge/gateway"
 )
 
 // `serve yow` is the YOW gateway: the one process that faces the scales (plain HTTP on the LAN, and
@@ -79,11 +76,9 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 			log.Warn().Str("backend", backend).Msg("the backend is reached over plain HTTP at an address that is not private: " +
 				"use a private network or mutual TLS (dexafix secrets mtls --link yow)")
 		}
-		bridge := must.Value(bridgeapi.New(backend, hc, secrets[0])) // the URL was checked just above
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version,
-			Wrap: bridgegateway.NewHandlers(bridge).Wrap})
+		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version})
 		if err != nil {
 			return err
 		}

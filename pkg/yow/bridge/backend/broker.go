@@ -52,9 +52,9 @@ type Timings struct {
 	Sync, Recheck, UIPing time.Duration // 30 s each
 	Pending               time.Duration // 10 min: a command without any reply is forgotten
 	Stale                 time.Duration // 30 s: a command relayed to the bridge's instance and not taken is removed
-	Transfer              time.Duration // 60 s: a firmware image is moved to or from a bridge within this
+	Transfer              time.Duration // 60 s: a firmware image is moved to a bridge within this
 	Busy                  time.Duration // 250 ms: before a command a busy bridge refused is asked again
-	Prepare               time.Duration // 5 min: how long a DexaFix bridge's firmware.generate waits for the image
+	Prepare               time.Duration // 5 min: how long a firmware.generate waits for the image
 	Poll                  time.Duration // 2 s: how often it is looked whether the image is there
 	// Now is the clock of the command budget; nil means time.Now. Tests stop it.
 	Now func() time.Time
@@ -134,14 +134,14 @@ type Config struct {
 	Reserved func(ctx context.Context, userID int64) bool
 	// Paired, when set, is told of a new pairing.
 	Paired func(ctx context.Context, userID, householdID int64)
-	// Firmware, when set, is the server's firmware store (transfer.go).
+	// Firmware is the server's firmware store (transfer.go).
 	Firmware Firmware
 	Timings  Timings
 }
 
 // The refusals of a command; their texts are YOW's where it has one.
 var (
-	ErrDisconnected = errors.New("Local Python bridge is disconnected")
+	ErrDisconnected = errors.New("The bridge is disconnected")
 	ErrNoPanel      = errors.New("Reconnect the browser's bridge panel")
 	ErrReused       = errors.New("Command ID was reused")
 	ErrPendingFull  = errors.New("Too many pending commands")
@@ -157,7 +157,6 @@ type pending struct {
 	operation                  string
 	at                         time.Time   // of the command or its latest reply
 	conn                       *helperConn // the socket it was queued for
-	save                       *saveWanted // for a firmware.generate whose image is to be kept
 }
 
 type enrolWanted struct {
@@ -208,7 +207,7 @@ type line struct {
 	synced   time.Time
 	active   time.Time // the last message, for the pace of the poll
 	polled   time.Time
-	transfer *transfer // the firmware image that moves to or from the bridge
+	transfer *transfer // the firmware image that moves to the bridge
 }
 
 // New returns a broker; Close ends it.
@@ -410,25 +409,15 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	}
 	now := time.Now()
 	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID, operation: c.OperationID, at: now}
-	var plan FirmwarePlan
-	var store bool
 	b.mu.Lock()
 	l.expire(now, b.t.Pending)
 	done, stopped, err := b.admit(h, c, want)
-	// A DexaFix bridge makes no image, so its command never goes to it (a closed broker's sockets take
-	// nothing).
-	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && h.kind == bridgerecord.KindDexaFix && !b.closed {
+	// The bridge makes no image, so its firmware.generate never goes to it (a closed broker's sockets
+	// take nothing).
+	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && !b.closed {
 		b.startImage(h, actor, c, p.Model)
 		b.mu.Unlock()
 		return nil
-	}
-	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && b.cfg.Firmware != nil {
-		// The store is asked only about a command that will be taken, and without the lock, so what
-		// held before is looked at again.
-		b.mu.Unlock()
-		plan, store = b.cfg.Firmware.Plan(b.ctx, actor, p.Model)
-		b.mu.Lock()
-		done, stopped, err = b.admit(h, c, want)
 	}
 	if done {
 		b.mu.Unlock()
@@ -438,21 +427,12 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		}
 		return err
 	}
-	wanted := saveWanted{actor: actor, model: p.Model, pin: plan.Pin, command: c}
-	if store && plan.Stored && !b.closed {
-		b.startTransfer(h, c, b.t.Transfer, func(t *transfer) { b.sendImage(t, wanted) })
-		b.mu.Unlock()
-		return nil
-	}
 	// Queueing never waits, so it is done under the lock: nothing is pending that was not queued.
 	if err := h.write(c.Encode()); err != nil {
 		b.mu.Unlock()
 		return err
 	}
 	want.conn = h
-	if store && !plan.Stored {
-		want.save = &wanted
-	}
 	l.pending[c.ID] = want
 	if c.Name == bridgeproto.CmdEnroll {
 		if len(l.enrols) >= bridgeproto.MaxPendingCommands {
@@ -581,10 +561,6 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 			observed, record = observationReply(h, out, route)
 		}
 		delete(l.pending, e.ID)
-		if known && route.save != nil && b.keep(h, e, *route.save, out) {
-			b.mu.Unlock()
-			return true
-		}
 		if known && route.name == bridgeproto.CmdOperationGet && e.Settles(route.target) {
 			for id, p := range l.pending {
 				if p.operation == route.target {
@@ -600,22 +576,6 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	if to != "" {
 		b.send(l, to, marshal(out))
 	}
-	return true
-}
-
-// keep starts to read back the image of a firmware.generate that made the pinned one; the panel gets
-// the result once that is done. The caller holds mu.
-func (b *Broker) keep(h *helperConn, e bridgeproto.Event, want saveWanted, out bridgeproto.BrowserEvent) bool {
-	var made struct {
-		ArtifactID string `json:"artifactId"`
-		SHA256     string `json:"sha256"`
-		Size       int    `json:"size"`
-	}
-	if e.Kind != bridgeproto.KindResult || h.line.transfer != nil || b.closed || json.Unmarshal(e.RawResult(), &made) != nil ||
-		made.ArtifactID == "" || made.SHA256 != want.pin.SHA256 || made.Size != want.pin.Size {
-		return false
-	}
-	b.startTransfer(h, want.command, b.t.Transfer, func(t *transfer) { b.saveImage(t, want, made.ArtifactID, out) })
 	return true
 }
 

@@ -115,14 +115,13 @@ do with YOW's file of that name.
 ## D. Programs that run beside DexaFix {#yow-reuse-run}
 
 `dexafix-bridge`, DexaFix's [own bridge](26-dexafix-bridge-plan.md), is not one of these: it is ours, built
-on the translations of kind B, and every archive of it carries YOW's notice. It can be used instead of
-the Python bridge, for Bluetooth LE scales.
+on the translations of kind B, and every archive of it carries YOW's notice. It is the only bridge
+DexaFix supports: YOW's Python bridge and its routes on the gateway were removed on 2026-12-28
+(design goal 18).
 
 | Program | Who runs it |
 | --- | --- |
-| The [Python bridge](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge): Bluetooth, building patched images, flashing | the user, on their own computer ([setting up a scale](../admin/12-yow-scales.md#yow-setup)) |
 | [`tools/check_worker_scale_api.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/check_worker_scale_api.py) | the CI job `yow`, inside a throwaway container, with three adaptations listed in [`tools/yowcheck/check_scale_api.py`](../../tools/yowcheck/check_scale_api.py) |
-| The bridge with `--simulate` | the same job and container |
 | `apply` and `inspect` of [`firmware/__init__.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py) | the same job and container: [`compare_firmware.py`](../../tools/yowcheck/compare_firmware.py) compares them with our port |
 
 [`tools/yowcheck/run.sh`](../../tools/yowcheck/run.sh) checks out the pinned commit for this. It fetches the
@@ -135,6 +134,7 @@ classification).
 
 | YOW part | Why |
 | --- | --- |
+| The [Python bridge](https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge) and its `--simulate` mode | DexaFix supports only its own bridge program (`dexafix-bridge`) |
 | The dashboard itself ([`app.js`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/app.js), [`app.css`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/app.css)) | DexaFix has its own pages |
 | Accounts, sign-in, settings and database layer ([`oidc.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/oidc.ts), [`settings.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/settings.ts), [`sqlite.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/sqlite.ts)) and [`version.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/version.ts) | DexaFix has its own |
 | [`i18n.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/i18n.ts), [`units.ts`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/ts/units.ts) | DexaFix has its own units; see the [languages and units plan](19-languages-and-units-plan.md) |

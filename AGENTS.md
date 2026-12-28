@@ -33,7 +33,8 @@ DexaFix corrects smart-scale body-composition readings with DEXA scan results. T
 browser ──> web (pkg/frontend, no database) ──internal API, service secret (+ mutual TLS)──> api (pkg/backend/main)
                                                                                                    │ signed token per call
                                                                                                    └──> body (pkg/backend/body): readings, scans, estimates
-scale, bridge ──YOW listeners──> yow (serve yow, pkg/gateway, no database) ──/internal/v1/yow, yow secret (+ mutual TLS)──> api
+scale ──────────YOW listeners──> yow (serve yow, pkg/gateway, no database) ──/internal/v1/yow, yow secret (+ mutual TLS)──> api
+bridge (dexafix-bridge) ──WebSocket /api/v1/bridge/*──> api (or web --api-upstream)
 scripts ──────────────── public JSON API /api/v1 ───────────────────────────────────────────> api ──> SQLite or PostgreSQL
                                                                                                ^
 worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker secret (+ mutual TLS)┘
@@ -52,13 +53,13 @@ worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker s
 | `pkg/store/` | The `Store` interface and `sqlstore` (bun; SQLite and PostgreSQL; migrations; encryption of sensitive columns), and `valkeystate` (the optional Valkey home of the failed-attempt counters, single-use nonces and sessions). |
 | `pkg/workers/` | The workers: processes **without a database** that talk to Withings, Strength Level, the sign-in providers (`oidc`), the mail server (`mail`) and the like for the backend. One package per provider (`withings`, `strengthlevel`), the generic loop (`runner`) and the built-in list (`builtin`). Their jobs come from the queue in the backend's database, over `pkg/shared/workerapi`. |
 | `pkg/estimate`, `pkg/mailer`, `pkg/models` | Domain libraries (estimation maths, SMTP, data types). |
-| `pkg/yow/` | What is [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh)'s: the bridge communication (both sides, and the `yow-firmware` worker), the firmware profiles, recipes and patcher (the `yow-patch` worker; only it, `tools/yowfirmware` and the bridge program's agent parse an image) and enrolment record, our own bridge program's core (`bridge/scale`, `bridge/agent`, `bridge/client`, `bridge/ble`), the backup reader, and the copied files (`upstream/`). Never imports `pkg/withings` (only its test simulator does). |
+| `pkg/yow/` | What is [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh)'s: our bridge's protocol with the server, the `yow-firmware` worker, the firmware profiles, recipes and patcher (the `yow-patch` worker; only it, `tools/yowfirmware` and the bridge program's agent parse an image) and enrolment record, our own bridge program's core (`bridge/scale`, `bridge/agent`, `bridge/client`, `bridge/ble`), the backup reader, and the copied files (`upstream/`). Never imports `pkg/withings` (only its test simulator does). |
 | `pkg/withings/` | The Withings scale protocol and what serves it (gateway, backend, store, capture worker, simulator). Outside these two trees only the mount files (`cmd`, `pkg/app`, `pkg/backend/main`, `pkg/workers/builtin`) and the `tools/yow*` developer tools import them (`pkg/yow/boundary_test.go`). Only copies and direct translations of YOW code carry `// yow:mirror` and are credited, not what Withings' protocol dictates nor our own designs; see [`12-yow-design.md`](docs/developer/12-yow-design.md) section 16. |
 | `cmd/`, `main.go` | The command line (`serve`, `serve web`, `serve api`, `serve body`, `serve worker`, `serve yow`, `db`, `user`, `settings`, `secrets`, `info`, `tls-check`, `healthcheck`). |
 | `bridge/` | The `dexafix-bridge` desktop program, a **Go module of its own** (`replace => ../`) so that its window (Gio) and Bluetooth libraries stay out of the server and the root `go build ./...`. Run `go vet ./... && go test ./...` inside it (CI job `bridge`, on Linux, Windows and macOS). `internal/app` is the program without its window, `internal/radio` the Bluetooth of each system, `internal/ui` only draws. |
 | `tools/yowsim/` | Developer tool: a simulated scale or bridge against a running server. |
 | `tools/yowbridge/` | Developer tool: our own bridge without a window or Bluetooth, on the simulated scale of `yowsim wpp`. |
-| `tools/yowcheck/` | DexaFix against YourOwnWeigh's own tools, in containers (CI job `yow`). |
+| `tools/yowcheck/` | DexaFix against YourOwnWeigh's own scale check and firmware patcher, in containers (CI job `yow`); walks the wizard with our bridge. |
 | `tools/yowsync/` | Developer tool (`go run ./tools/yowsync -commit <sha>`): what changed in YourOwnWeigh since the pinned commit, and takes over what is copied from it ([`UPSTREAM.md`](pkg/yow/upstream/UPSTREAM.md)). |
 | `tools/yowfirmware/` | Developer tool: inspects and patches firmware image files with the recipes, and seals a new own recipe. |
 | `tools/docsgen/` | Build-time generator for the in-app docs (goldmark lives only here; the binary imports no markdown library). |

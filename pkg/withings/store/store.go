@@ -57,6 +57,8 @@ const (
 	FirmwarePatched = "patched"
 
 	OriginRecipe = "recipe"
+	// OriginBridge is an image that a bridge kept itself; nothing writes it any more, but old rows
+	// may have it.
 	OriginBridge = "bridge"
 	OriginLookup = "lookup"
 	OriginURL    = "url"
@@ -238,9 +240,8 @@ type Registry interface {
 
 	// CreateInvitation adds an invitation and ends the earlier ones of the same user.
 	CreateInvitation(ctx context.Context, inv Invitation) error
-	// ConsumeInvitation uses an invitation once: ErrNotFound when unknown, used, expired or for a
-	// bridge of another kind (which leaves it as it was).
-	ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (Invitation, error)
+	// ConsumeInvitation uses an invitation once: ErrNotFound when unknown, used or expired.
+	ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (Invitation, error)
 	PurgeInvitations(ctx context.Context, now time.Time) (int64, error)
 	// DeleteUserInvitations removes every invitation of a user.
 	DeleteUserInvitations(ctx context.Context, userID int64) error

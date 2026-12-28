@@ -2,8 +2,9 @@
 
 This page explains **how [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) turns a
 stock Withings scale firmware image into a patched one** that syncs to a server of the owner's
-choice. The Python bridge patches on the user's computer. The DexaFix server stores and hands images to
-and from the bridge, and can also build YOW's patched image from a stored stock image (design
+choice. YOW's Python bridge patches on the user's computer; DexaFix no longer supports it (design
+goal 18) and hands the images its own bridge needs to that program. The DexaFix server stores and hands images to
+the bridge, and can also build YOW's patched image from a stored stock image (design
 [section 24.7](12-yow-design.md#247-firmware-store), [the Go port](#yow-firmware-go-port)). This page is
 here so that a DexaFix maintainer who looks after the firmware store, the pins
 in `pkg/yow/profile/firmware.go` and the YOW sync (`tools/yowsync`) understands what those images

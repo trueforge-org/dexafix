@@ -326,8 +326,9 @@ do with YOW's file of that name.</p>
 </table></div>
 <h2 id="yow-reuse-run">D. Programs that run beside DexaFix</h2>
 <p><code>dexafix-bridge</code>, DexaFix's <a href="/docs/developer/dexafix-bridge-plan">own bridge</a>, is not one of these: it is ours, built
-on the translations of kind B, and every archive of it carries YOW's notice. It can be used instead of
-the Python bridge, for Bluetooth LE scales.</p>
+on the translations of kind B, and every archive of it carries YOW's notice. It is the only bridge
+DexaFix supports: YOW's Python bridge and its routes on the gateway were removed on 2026-12-28
+(design goal 18).</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -337,16 +338,8 @@ the Python bridge, for Bluetooth LE scales.</p>
 </thead>
 <tbody>
 <tr>
-<td>The <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge">Python bridge</a>: Bluetooth, building patched images, flashing</td>
-<td>the user, on their own computer (<a href="/docs/admin/yow-scales#yow-setup">setting up a scale</a>)</td>
-</tr>
-<tr>
 <td><a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/check_worker_scale_api.py"><code>tools/check_worker_scale_api.py</code></a></td>
 <td>the CI job <code>yow</code>, inside a throwaway container, with three adaptations listed in <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/check_scale_api.py"><code>tools/yowcheck/check_scale_api.py</code></a></td>
-</tr>
-<tr>
-<td>The bridge with <code>--simulate</code></td>
-<td>the same job and container</td>
 </tr>
 <tr>
 <td><code>apply</code> and <code>inspect</code> of <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/firmware/__init__.py"><code>firmware/__init__.py</code></a></td>
@@ -368,6 +361,10 @@ classification).</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>The <a href="https://github.com/tomanthony/YourOwnWeigh/tree/ae2e533867b6bdecddf050fd435c175dee791e78/bridge">Python bridge</a> and its <code>--simulate</code> mode</td>
+<td>DexaFix supports only its own bridge program (<code>dexafix-bridge</code>)</td>
+</tr>
 <tr>
 <td>The dashboard itself (<a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/app.js"><code>app.js</code></a>, <a href="https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/server/static/app.css"><code>app.css</code></a>)</td>
 <td>DexaFix has its own pages</td>

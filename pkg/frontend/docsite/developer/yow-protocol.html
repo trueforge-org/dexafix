@@ -1,9 +1,9 @@
 <h1 id="yow-protocol">YOW protocol reference</h1>
 <p>This page is the contract of what a scale on <a href="https://github.com/tomanthony/YourOwnWeigh">YourOwnWeigh</a> (YOW) firmware and a bridge send to DexaFix, and what they get back. It describes the code. The plan it was built from is the <a href="/docs/developer/yow-design">design</a>. How the parts fit together is in <a href="/docs/developer/yow-internals">YOW internals</a>.</p>
-<p><strong>Not tried on real hardware.</strong> No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and <code>tools/yowcheck</code> runs YOW's own scale check, its bridge in <code>--simulate</code> mode, and both bridges on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.</p>
+<p><strong>Not tried on real hardware.</strong> No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and <code>tools/yowcheck</code> runs YOW's own scale check and DexaFix's bridge on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.</p>
 <p>The YOW sources are pinned to the commit in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
 <h2 id="yow-routes">Where the routes are</h2>
-<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes and the two routes of YOW's bridge, and nothing else. The <a href="#yow-dexafix-door">DexaFix bridge</a> uses two routes on the public listener instead.</p>
+<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes, and nothing else. The bridge uses two routes on the public listener instead (<a href="#yow-bridge-api">Bridge API</a>).</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -23,16 +23,6 @@
 <td>scale</td>
 <td>session id</td>
 </tr>
-<tr>
-<td><code>POST /api/bridge/exchange</code></td>
-<td>bridge</td>
-<td>invitation token in the body</td>
-</tr>
-<tr>
-<td><code>GET /api/bridge/socket</code> (WebSocket)</td>
-<td>bridge</td>
-<td><code>Authorization: Bearer &lt;credential&gt;</code></td>
-</tr>
 </tbody>
 </table></div>
 <p>The browser routes (the wizard and the pages) are on the web listener. See <a href="#yow-browser-routes">Browser routes</a>.</p>
@@ -41,7 +31,7 @@
 <li>HTTP/1.1 only. TLS is 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20, P-256, ALPN <code>http/1.1</code>, no session tickets.</li>
 <li>A request body is at most 128 KiB (413). Chunked bodies, repeated headers and trailers are accepted. The head, with the trailers, is at most 32 KiB and 100 fields (400).</li>
 <li>10 seconds for the headers, 60 seconds for a whole request.</li>
-<li>At most 256 connections, and 8 for one address. A trusted proxy is not held to the per-address count. Upgraded sockets have their own limits: 16, and 4 for one address.</li>
+<li>At most 256 connections, and 8 for one address. A trusted proxy is not held to the per-address count.</li>
 <li>30 requests a second for one client address, burst 60 (429). The client address is taken from <code>X-Forwarded-For</code> or the PROXY protocol only behind a trusted proxy.</li>
 <li>If the <strong>YOW host</strong> setting is set, another <code>Host</code> gets 403. A port is ignored and the case does not matter.</li>
 <li>No redirects.</li>
@@ -653,28 +643,50 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <h2 id="device-settings-read-from-withings">Device settings read from Withings</h2>
 <p>Some models need what the scale had at Withings. A worker reads it once: see <a href="/docs/developer/yow-internals#yow-capture-internals">YOW internals</a>.</p>
 <h2 id="yow-bridge-api">Bridge API</h2>
-<p>A bridge is a program on a computer with Bluetooth: YOW's, or DexaFix's own (<code>dexafix-bridge</code>). Both speak this contract. YOW's connects out to the <strong>public origin</strong> of the YOW listeners; DexaFix's has <a href="#yow-dexafix-door">a door of its own</a>.</p>
+<p>The bridge is DexaFix's own program, <code>dexafix-bridge</code>. It uses two routes on the api's public listener (also through <code>serve web --api-upstream</code>, and in <code>dexafix serve</code>). The YOW listeners serve the scale routes only: the paths of YOW's own bridge (<code>/api/bridge/exchange</code>, <code>/api/bridge/socket</code>) answer 404 there, and so do the old <code>/internal/v1/yow/bridge/*</code> routes of the api.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Who calls</th>
+<th>Authentication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/v1/bridge/exchange</code></td>
+<td>bridge</td>
+<td>invitation token in the body</td>
+</tr>
+<tr>
+<td><code>GET /api/v1/bridge/socket</code> (WebSocket)</td>
+<td>bridge</td>
+<td><code>Authorization: Bearer &lt;credential&gt;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Both are outside the request budget and timeouts, except for the upgrade request itself, which is.</p>
 <h3 id="pairing">Pairing</h3>
-<pre><code class="language-text">browser (web)              api                        bridge (YOW listener)
-  | POST /bridge/invitations |                               |
-  |-------------------------&gt;|                               |
-  |  {version,server,token}  |                               |
-  |&lt;-------------------------|                               |
-  |        the person copies it into the bridge              |
-  |                          |  POST /api/bridge/exchange    |
-  |                          |&lt;------------------------------|
-  |                          |  {credential,helperId,...}    |
-  |                          |------------------------------&gt;|
-  |                          |  GET /api/bridge/socket (ws)  |
-  |                          |&lt;------------------------------|
-  |  GET /bridge/ui-socket   |                               |
-  |-------------------------&gt;|        commands and events    |
+<pre><code class="language-text">browser (web)                 api                             bridge
+  | POST /bridge/invitations    |                                 |
+  |----------------------------&gt;|                                 |
+  | {version,type,server,token} |                                 |
+  |&lt;----------------------------|                                 |
+  |        the person copies it into the bridge                   |
+  |                             |  POST /api/v1/bridge/exchange   |
+  |                             |&lt;--------------------------------|
+  |                             |  {credential,helperId,...}      |
+  |                             |--------------------------------&gt;|
+  |                             |  GET /api/v1/bridge/socket (ws) |
+  |                             |&lt;--------------------------------|
+  |  GET /bridge/ui-socket      |          commands and events    |
+  |----------------------------&gt;|                                 |
 </code></pre>
 <ul>
-<li>An <strong>invitation</strong> is <code>{&quot;version&quot;:1,&quot;server&quot;:&quot;&lt;origin&gt;&quot;,&quot;token&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;expiresAt&quot;:&lt;unix&gt;}</code>. It lives 10 minutes. A new one ends the person's earlier ones for that household. One person makes at most 10 a day.</li>
+<li>An <strong>invitation</strong> is <code>{&quot;version&quot;:1,&quot;type&quot;:&quot;dexafix&quot;,&quot;server&quot;:&quot;&lt;base URL&gt;&quot;,&quot;token&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;expiresAt&quot;:&lt;unix&gt;}</code>. <code>server</code> is the <strong>Base URL</strong>, <code>https</code> or <code>http</code> on a loopback address. <code>type</code> is always <code>dexafix</code>. It lives 10 minutes. A new one ends the person's earlier ones for that household. One person makes at most 10 a day.</li>
 <li>A <strong>pairing</strong> lives 7 days. A person has one for each household, and a new exchange replaces it, unless it is connected.</li>
 </ul>
-<h3 id="post-apibridgeexchange"><code>POST /api/bridge/exchange</code></h3>
+<h3 id="post-apiv1bridgeexchange"><code>POST /api/v1/bridge/exchange</code></h3>
 <p>Request, at most 4096 bytes: <code>{&quot;token&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;attemptId&quot;:&quot;&lt;1 to 80 of a-z A-Z 0-9 _ -&gt;&quot;}</code>. Reply: <code>{&quot;credential&quot;:&quot;&lt;64 hex&gt;&quot;,&quot;helperId&quot;:&quot;&lt;32 hex&gt;&quot;,&quot;expiresAt&quot;:&lt;unix&gt;}</code>.</p>
 <p>The credential is derived from the token and the attempt, so the same request may be repeated while the invitation would still have been valid. The server keeps only hashes.</p>
 <div class="scroll"><table>
@@ -699,7 +711,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td>429</td>
-<td><code>Too many attempts; try again later</code> (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted)</td>
+<td><code>Too many attempts; try again later</code> (a wrong one, after 10 failures of one address in 10 minutes; a right one is still accepted), or the request rate of the address</td>
 </tr>
 <tr>
 <td>503</td>
@@ -712,8 +724,8 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tbody>
 </table></div>
 <p>Refusals are <code>{&quot;error&quot;:&quot;…&quot;}</code>.</p>
-<h3 id="get-apibridgesocket"><code>GET /api/bridge/socket</code></h3>
-<p>A WebSocket with the headers <code>Authorization: Bearer &lt;credential&gt;</code> and <code>X-YOW-Bridge-Run: &lt;id of this process&gt;</code>. Without an upgrade the gateway answers 426.</p>
+<h3 id="get-apiv1bridgesocket"><code>GET /api/v1/bridge/socket</code></h3>
+<p>A WebSocket with the headers <code>Authorization: Bearer &lt;credential&gt;</code> and <code>X-YOW-Bridge-Run: &lt;id of this process&gt;</code>. Without an upgrade the api answers 426.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -782,33 +794,9 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 </tbody>
 </table></div>
-<p>One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person.</p>
-<h3 id="yow-dexafix-door">The DexaFix bridge's door</h3>
-<div class="scroll"><table>
-<thead>
-<tr>
-<th>Route</th>
-<th>As</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>POST /api/v1/bridge/exchange</code></td>
-<td><code>POST /api/bridge/exchange</code> above</td>
-</tr>
-<tr>
-<td><code>GET /api/v1/bridge/socket</code></td>
-<td><code>GET /api/bridge/socket</code> above</td>
-</tr>
-</tbody>
-</table></div>
-<p>They are on the api's public listener (also through <code>serve web --api-upstream</code>, and in <code>dexafix serve</code>). The bodies, headers, statuses, limits and close codes are the same. Differences:</p>
-<ul>
-<li>The invitation is <code>{&quot;version&quot;:1,&quot;type&quot;:&quot;dexafix&quot;,&quot;server&quot;:&quot;&lt;base URL&gt;&quot;,&quot;token&quot;:…,&quot;expiresAt&quot;:…}</code>. <code>server</code> is the <strong>Base URL</strong>, <code>https</code> or <code>http</code> on a loopback address. <code>type</code> is how the program knows which routes to use; YOW's invitation has none.</li>
-<li>The invitation and the credential work on this door only, and YOW's on YOW's only.</li>
-<li>The socket is outside the request budget and timeouts; only a WebSocket upgrade is. Each address has a request rate limit (429, <code>Retry-After</code>).</li>
-<li><code>firmware.generate</code> is never sent to the bridge. The server answers it: <code>accepted</code>, <code>progress</code> with the stage (<code>Waiting for the server to download the stock firmware</code>, <code>Waiting for the server to patch the firmware</code>, <code>Sending the stored image to the bridge</code>), then the <code>result</code>. It sends the image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. It waits at most 5 minutes for the image.</li>
-</ul>
+<p>One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person. Each address has a request rate limit (429, <code>Retry-After</code>).</p>
+<h3 id="yow-dexafix-door"><code>firmware.generate</code> and its errors</h3>
+<p><code>firmware.generate</code> is never sent to the bridge: the bridge makes no image. The server answers it: <code>accepted</code>, <code>progress</code> with the stage (<code>Waiting for the server to download the stock firmware</code>, <code>Waiting for the server to patch the firmware</code>, <code>Sending the stored image to the bridge</code>), then the <code>result</code>. It sends the image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. It waits at most 5 minutes for the image.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -818,11 +806,6 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>FIRMWARE_STORE_OFF</code></td>
-<td>the firmware store is off</td>
-<td>no</td>
-</tr>
 <tr>
 <td><code>FIRMWARE_UNAVAILABLE</code></td>
 <td>no pinned image for the model</td>
@@ -974,7 +957,7 @@ device.complete_setup, device.disconnect
 <tbody>
 <tr>
 <td><code>POST /bridge/invitations</code></td>
-<td><code>{&quot;household_id&quot;:1,&quot;kind&quot;:&quot;dexafix&quot;}</code> (<code>kind</code>: <code>yow</code>, the default, or <code>dexafix</code>)</td>
+<td><code>{&quot;household_id&quot;:1}</code></td>
 <td>the invitation</td>
 </tr>
 <tr>
@@ -1015,7 +998,7 @@ device.complete_setup, device.disconnect
 <td>400</td>
 </tr>
 <tr>
-<td><code>Local Python bridge is disconnected</code>, <code>Reconnect the browser's bridge panel</code>, <code>Command ID was reused</code>, <code>The server is moving a firmware image; wait until it is done</code></td>
+<td><code>The bridge is disconnected</code>, <code>Reconnect the browser's bridge panel</code>, <code>Command ID was reused</code>, <code>The server is moving a firmware image; wait until it is done</code></td>
 <td>409</td>
 </tr>
 <tr>

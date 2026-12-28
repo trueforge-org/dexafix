@@ -8,8 +8,6 @@ import (
 
 	"github.com/uptrace/bun"
 
-	bridgerecord "github.com/trueforge-org/dexafix/pkg/yow/bridge/record"
-
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 )
 
@@ -63,7 +61,6 @@ type bridgeRow struct {
 	CredentialHash string    `bun:"credential_hash"`
 	UserID         int64     `bun:"user_id"`
 	HouseholdID    int64     `bun:"household_id"`
-	Kind           string    `bun:"kind"`
 	CreatedAt      time.Time `bun:"created_at"`
 	ExpiresAt      time.Time `bun:"expires_at"`
 	Revoked        bool      `bun:"revoked"`
@@ -77,7 +74,6 @@ type invitationRow struct {
 	TokenHash   string    `bun:"token_hash,pk"`
 	UserID      int64     `bun:"user_id"`
 	HouseholdID int64     `bun:"household_id"`
-	Kind        string    `bun:"kind"`
 	ExpiresAt   time.Time `bun:"expires_at"`
 	UsedAt      time.Time `bun:"used_at,nullzero"`
 }
@@ -342,25 +338,17 @@ func (s *SQL) CreateInvitation(ctx context.Context, inv Invitation) error {
 			return err
 		}
 		_, err := tx.NewInsert().Model(&invitationRow{TokenHash: inv.TokenHash, UserID: inv.UserID,
-			HouseholdID: inv.HouseholdID, Kind: kindOr(inv.Kind), ExpiresAt: utc(inv.ExpiresAt)}).Exec(ctx)
+			HouseholdID: inv.HouseholdID, ExpiresAt: utc(inv.ExpiresAt)}).Exec(ctx)
 		return err
 	})
 }
 
-// kindOr is the stored kind of a record without one.
-func kindOr(kind string) string {
-	if kind == "" {
-		return bridgerecord.KindYOW
-	}
-	return kind
-}
-
-func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash, kind string, now time.Time) (Invitation, error) {
+func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash string, now time.Time) (Invitation, error) {
 	var r invitationRow
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// The update claims it: of several at once one changes the row.
 		if err := one(tx.NewUpdate().Model((*invitationRow)(nil)).Set("used_at = ?", utc(now)).
-			Where("token_hash = ?", tokenHash).Where("kind = ?", kind).Where("used_at IS NULL").Where("expires_at > ?", utc(now)).Exec(ctx)); err != nil {
+			Where("token_hash = ?", tokenHash).Where("used_at IS NULL").Where("expires_at > ?", utc(now)).Exec(ctx)); err != nil {
 			return err
 		}
 		return tx.NewSelect().Model(&r).Where("token_hash = ?", tokenHash).Scan(ctx)
@@ -368,7 +356,7 @@ func (s *SQL) ConsumeInvitation(ctx context.Context, tokenHash, kind string, now
 	if err != nil {
 		return Invitation{}, err
 	}
-	return Invitation{TokenHash: r.TokenHash, UserID: r.UserID, HouseholdID: r.HouseholdID, Kind: r.Kind, ExpiresAt: utc(r.ExpiresAt)}, nil
+	return Invitation{TokenHash: r.TokenHash, UserID: r.UserID, HouseholdID: r.HouseholdID, ExpiresAt: utc(r.ExpiresAt)}, nil
 }
 
 func (s *SQL) PurgeInvitations(ctx context.Context, now time.Time) (int64, error) {
@@ -386,14 +374,14 @@ func (s *SQL) DeleteUserInvitations(ctx context.Context, userID int64) error {
 }
 
 func (r *bridgeRow) bridge() Bridge {
-	return Bridge{HelperID: r.HelperID, CredentialHash: r.CredentialHash, UserID: r.UserID, HouseholdID: r.HouseholdID, Kind: r.Kind,
+	return Bridge{HelperID: r.HelperID, CredentialHash: r.CredentialHash, UserID: r.UserID, HouseholdID: r.HouseholdID,
 		CreatedAt: utc(r.CreatedAt), ExpiresAt: utc(r.ExpiresAt), Revoked: r.Revoked,
 		RunID: r.RunID, RunLeaseUntil: utc(r.RunLeaseUntil)}
 }
 
 func insertBridge(ctx context.Context, db bun.IDB, b Bridge) error {
 	_, err := db.NewInsert().Model(&bridgeRow{HelperID: b.HelperID, CredentialHash: b.CredentialHash, UserID: b.UserID,
-		HouseholdID: b.HouseholdID, Kind: kindOr(b.Kind), CreatedAt: utc(b.CreatedAt), ExpiresAt: utc(b.ExpiresAt),
+		HouseholdID: b.HouseholdID, CreatedAt: utc(b.CreatedAt), ExpiresAt: utc(b.ExpiresAt),
 		Revoked: b.Revoked, RunID: b.RunID, RunLeaseUntil: utc(b.RunLeaseUntil)}).Exec(ctx)
 	return err
 }

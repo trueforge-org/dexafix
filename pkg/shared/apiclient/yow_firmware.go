@@ -99,7 +99,6 @@ type YOWFirmwareJob struct {
 // AdminYOWFirmware is what the firmware page shows. Days is how long an image is kept; 0 is without
 // end. Recipes are DexaFix's own. Jobs are the latest first.
 type AdminYOWFirmware struct {
-	Store  bool               `json:"store"`
 	Days   int                `json:"days"`
 	Images []YOWFirmwareImage `json:"images"`
 	Models []YOWFirmwareModel `json:"models"`

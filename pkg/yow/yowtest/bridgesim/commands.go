@@ -23,7 +23,7 @@ type command struct {
 	ReplyTo              string         `json:"replyTo"`
 }
 
-// Commands are the names the simulator answers: COMMANDS of application.py.
+// Commands are the names the simulator answers: every command of the yow.bridge contract.
 var Commands = []string{
 	"artifact.begin", "artifact.chunk", "artifact.discard", "artifact.finish", "artifact.read", "bridge.describe",
 	"device.complete_setup", "device.connect", "device.connect_wifi", "device.disconnect", "device.enroll", "device.probe",
@@ -280,11 +280,6 @@ func (b *Bridge) execute(ctx context.Context, op *operation, release <-chan stru
 	}
 	if err := hold(ctx, release, nil); err != nil {
 		return nil, err
-	}
-	if c.Name == "firmware.generate" {
-		for _, stage := range []string{"downloading", "patching"} {
-			b.progress(c, stage, 0, 0)
-		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -5,8 +5,9 @@ Dated 2026-12-23. The tables compare DexaFix on branch `feat/yow` (at commit `54
 `d5dcefd41ac1fcf63e9e7e0b050c78b488f330a5`, the commit DexaFix is pinned to. What YOW has added since is
 in [Upstream review of 2026-12-23](#upstream-review-of-2026-12-23).
 
-> **Nothing here has been tried with a real scale or Bluetooth hardware.** YOW's real Python bridge and
-> scale check run against DexaFix only in the CI job `yow` (`tools/yowcheck`), with a simulated scale.
+> **Nothing here has been tried with a real scale or Bluetooth hardware.** YOW's scale check runs
+> against DexaFix only in the CI job `yow` (`tools/yowcheck`), with a simulated scale. YOW's Python
+> bridge was removed on 2026-12-28 (design goal 18); only DexaFix's own bridge is supported.
 > "Done" means "implemented here", not "proven compatible".
 
 Only committed code on this branch counts.

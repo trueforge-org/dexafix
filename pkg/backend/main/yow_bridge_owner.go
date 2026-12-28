@@ -136,12 +136,12 @@ func (s *Backend) yowOwnerInvite(w http.ResponseWriter, r *http.Request, u model
 	if !internalDecode(w, r, &in) || !s.yowBridgeTarget(w, r, u, in.HouseholdID) || !s.recentCode(w, r, u) {
 		return
 	}
-	s.yowInvite(w, r, u, in.HouseholdID, in.Kind)
+	s.yowInvite(w, r, u, in.HouseholdID)
 }
 
 // yowOriginServer reports whether a scale set to host and transport would reach the YOW public
-// origin: its transport and its host name. The port may be left out (a scale has its own, and YOW's
-// bridge refuses one); a port that is named must be that of the origin. Only ASCII hosts: case folding
+// origin: its transport and its host name. The port may be left out (a scale has its own); a port
+// that is named must be that of the origin. Only ASCII hosts: case folding
 // takes some other letters for ASCII ones.
 func yowOriginServer(origin, host, transport string) bool {
 	o, err := url.Parse(origin)
@@ -374,8 +374,8 @@ func (s *Backend) yowDropBridge(ctx context.Context, userID int64) {
 	}
 }
 
-// yowEndUserPairings ends every pairing of a user, of both kinds of bridge and in every household,
-// and the invitations that could still make one.
+// yowEndUserPairings ends every pairing of a user, in every household, and the invitations that
+// could still make one.
 func (s *Backend) yowEndUserPairings(ctx context.Context, userID int64) error {
 	if s.yow == nil {
 		return nil

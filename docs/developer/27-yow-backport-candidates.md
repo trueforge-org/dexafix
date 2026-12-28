@@ -36,9 +36,9 @@ Checked on 2026-12-24 against YOW at [`ae2e533`](https://github.com/tomanthony/Y
 
 - **What:** a Bluetooth LE scale that speaks the byte protocol (WPP) over TCP, for five models. It records every frame and can fail on purpose: error frames, wrong replies, a lost link during an update, missing acknowledgments, small MTUs.
 - **YOW today:** [`--simulate`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/bridge/src/yow_bridge/simulation.py) replaces the session's probe, settings and install methods, so no protocol bytes are exchanged. The bridge's tests under `bridge/tests/` are unit tests.
-- **Ours:** [`wppsim`](../../pkg/yow/yowtest/wppsim/serve.go), started with `go run ./tools/yowsim wpp`, and [`tcp_bridge.py`](../../tools/yowcheck/tcp_bridge.py), which puts YOW's unchanged bridge on it.
+- **Ours:** [`wppsim`](../../pkg/yow/yowtest/wppsim/serve.go), started with `go run ./tools/yowsim wpp`. `tools/yowcheck` had a `tcp_bridge.py` that put YOW's unchanged bridge on it; it went with the removal of YOW's bridge from DexaFix on 2026-12-28 (design goal 18).
 - **Why:** end-to-end tests of probe, settings and firmware update without hardware.
-- **Port:** `tcp_bridge.py` is Python already. The simulator is Go, so YOW would run it from a DexaFix checkout or rewrite it in Python.
+- **Port:** `tcp_bridge.py` was Python. The simulator is Go, so YOW would run it from a DexaFix checkout or rewrite it in Python.
 - **Limit:** it was written from how YOW's bridge behaves. It finds regressions, not differences from a real scale.
 
 ### 3. Move a reading to the right person

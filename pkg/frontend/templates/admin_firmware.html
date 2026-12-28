@@ -10,9 +10,8 @@
 <section class="card" id="store">
   <h2>Firmware store {{help "yow-firmware-store"}}</h2>
   <form method="post" action="/admin/firmware/settings" class="stack">
-    <label class="check"><input type="checkbox" name="store" value="1"{{if .Store}} checked{{end}}> Keep firmware on this server and send it to bridges</label>
     <label>Days to keep an image <input type="number" name="days" value="{{.Days}}" min="0" max="36500" class="narrow" required></label>
-    <p class="help">0 keeps images without end. Turning the store off stops storing and sending; kept images stay here until they expire or are deleted.</p>
+    <p class="help">0 keeps images without end. Kept images stay here until they expire or are deleted.</p>
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>
@@ -97,8 +96,7 @@
 
 <section class="card" id="fetch">
   <h2>Fetch firmware</h2>
-  {{if not .Store}}<p class="notice" role="status">Turn the store on before you fetch anything.</p>{{end}}
-  <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on and the store on; follow it under Jobs below.</p>
+  <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on; follow it under Jobs below.</p>
 
   <div class="section" id="known">
     <h3>Known firmware</h3>

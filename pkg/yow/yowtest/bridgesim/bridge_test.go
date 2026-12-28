@@ -64,7 +64,7 @@ func TestEveryModelIsSetUpFromStockToAnEnrolledScale(t *testing.T) {
 			}
 			br.scanAndConnect(scan)
 			identity := br.ok("device.probe", nil)
-			if identity["model"] != wire || identity["secret"] != nil || identity["firmwareVersion"] == float64(yow) {
+			if identity["model"] != wire || identity["secret"] != scale.Secret || identity["firmwareVersion"] == float64(yow) {
 				t.Fatal(identity)
 			}
 			if br.ok("device.read_configuration", nil)["server"].(map[string]any)["supported"] != false {
@@ -72,7 +72,7 @@ func TestEveryModelIsSetUpFromStockToAnEnrolledScale(t *testing.T) {
 			}
 			br.fails("device.set_server", map[string]any{"host": "yow.example", "transport": "http"}, "owner firmware")
 
-			image := br.ok("firmware.generate", map[string]any{"model": wire})
+			image := br.upload(wire, bridgesim.Image(wire, yow))
 			install := map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"}
 			if br.ok("firmware.inspect", map[string]any{"artifactId": image["artifactId"]})["sha256"] != image["sha256"] {
 				t.Fatal("inspect")
@@ -177,7 +177,7 @@ func TestAnUploadedImageNeedsTheUnknownConfirmation(t *testing.T) {
 	br.ok("artifact.chunk", chunk(0, image[:100]))
 	br.fails("artifact.finish", map[string]any{"transferId": transfer}, "mismatch")
 	for range 5 {
-		br.ok("firmware.generate", map[string]any{"model": "WBS13"})
+		br.upload("WBS13", bridgesim.Image("WBS13", 103))
 	}
 	list := br.ok("bridge.describe", nil)["artifacts"].([]any)
 	if len(list) != 4 {
@@ -237,6 +237,7 @@ func TestRefusals(t *testing.T) {
 	br.write(`{"protocol":"yow.bridge","version":1,"kind":"command","id":"a b","operationId":"o","name":"device.probe","parameters":{}}`)
 	br.next("error")
 	raw("firmware.generate", `{"model":"X"}`, "Unknown firmware model")
+	br.fails("firmware.generate", map[string]any{"model": "WBS06"}, "This bridge does not build firmware: the DexaFix server provides it")
 }
 
 func TestOtherBadParameters(t *testing.T) {
@@ -342,7 +343,7 @@ func TestSlowOperations(t *testing.T) {
 	}
 
 	// an update that started cannot be cancelled
-	image := br.ok("firmware.generate", map[string]any{"model": "WBS06"})
+	image := br.upload("WBS06", bridgesim.Image("WBS06", sim.Scale.Firmware))
 	release = slow("firmware.install")
 	install := br.send("firmware.install", map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"})
 	br.next("progress")
@@ -437,10 +438,11 @@ func TestPairingIsRefused(t *testing.T) {
 	ctx := context.Background()
 	br := newBroker(t)
 	for _, invitation := range []string{
-		`x`, `{"version":2,"server":"https://a.example","token":"t"}`, `{"version":1,"server":"https://a.example"}`,
-		`{"version":1,"server":"http://a.example","token":"t"}`, `{"version":1,"server":"https://a.example/path","token":"t"}`,
-		`{"version":1,"server":"https://u@a.example","token":"t"}`, `{"version":1,"server":"ftp://localhost","token":"t"}`,
-		`{"version":1,"server":"http://127.0.0.1:1","token":"t"}`,
+		`x`, `{"version":2,"type":"dexafix","server":"https://a.example","token":"t"}`, `{"version":1,"type":"dexafix","server":"https://a.example"}`,
+		`{"version":1,"server":"https://a.example","token":"t"}`, `{"version":1,"type":"yow","server":"https://a.example","token":"t"}`,
+		`{"version":1,"type":"dexafix","server":"http://a.example","token":"t"}`, `{"version":1,"type":"dexafix","server":"https://a.example/path","token":"t"}`,
+		`{"version":1,"type":"dexafix","server":"https://u@a.example","token":"t"}`, `{"version":1,"type":"dexafix","server":"ftp://localhost","token":"t"}`,
+		`{"version":1,"type":"dexafix","server":"http://127.0.0.1:1","token":"t"}`,
 	} {
 		if err := bridgesim.New(scale).Pair(ctx, []byte(invitation)); err == nil {
 			t.Error(invitation)
@@ -498,7 +500,7 @@ func TestAShortExchangeReplyIsAnError(t *testing.T) {
 	}))
 	defer srv.Close()
 	scale, _ := scalesim.New(scalesim.WBS13, "24:E4:2F:12:34:56", "0123456789abcdef")
-	if err := bridgesim.New(scale).Pair(context.Background(), []byte(`{"version":1,"server":"`+srv.URL+`","token":"t"}`)); err == nil {
+	if err := bridgesim.New(scale).Pair(context.Background(), []byte(`{"version":1,"type":"dexafix","server":"`+srv.URL+`","token":"t"}`)); err == nil {
 		t.Fatal("short reply")
 	}
 }

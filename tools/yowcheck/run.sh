@@ -8,8 +8,8 @@
 # With YOWCHECK_OUT=DIR the logs, the records of the simulated scales and what each walk observed are
 # copied to DIR at the end (they hold the keys of this throwaway installation).
 #
-# The job "yow" of .github/workflows/ci.yaml runs it. driver.py, parity.py, compare_firmware.py and
-# tcp_bridge.py say what they do.
+# The job "yow" of .github/workflows/ci.yaml runs it. driver.py, check_scale_api.py and
+# compare_firmware.py say what they do.
 set -euo pipefail
 
 YOW_REPOSITORY=https://github.com/tomanthony/YourOwnWeigh
@@ -23,7 +23,7 @@ YOW_COMMIT=${YOW_COMMIT:-$(sed -n 's/^- \*\*Pinned commit:\*\* `\([a-f0-9]\{40\}
 work=$(mktemp -d)
 container="dexafix-yowcheck-$$"
 cleanup() {
-  # What each walk observed, to look into a difference.
+  # What each walk observed, to look into a failure.
   if [ -n "${YOWCHECK_OUT:-}" ]; then docker cp "$container:/tmp/yowcheck" "$YOWCHECK_OUT" || true; fi
   docker rm --force --volumes "$container" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -36,9 +36,9 @@ git -C "$work/yow" fetch --quiet --depth 1 "$YOW_REPOSITORY" "$YOW_COMMIT"
 git -C "$work/yow" checkout --quiet --detach FETCH_HEAD
 test "$(git -C "$work/yow" rev-parse HEAD)" = "$YOW_COMMIT"
 
-# The bridge patches Withings' stock firmware, which it downloads, and so do the comparisons with
-# DexaFix's patcher. The images are fetched here instead, so that the container needs no network; the
-# addresses and the hashes are those of YOW's recipes. They are never committed.
+# The server patches Withings' stock firmware, which it would download, and so do the comparisons
+# with YOW's patcher. The images are fetched here instead, so that the container needs no network;
+# the addresses and the hashes are those of YOW's recipes. They are never committed.
 echo "--- fetch the stock firmware of every recipe"
 recipes=("$work/yow/bridge/src/yow_bridge/firmware/recipes/"*.json)
 test "${#recipes[@]}" -eq 7
@@ -68,7 +68,7 @@ docker exec "$container" pip install --quiet --no-cache-dir --disable-pip-versio
   --require-hashes --no-deps --only-binary :all: --requirement /requirements.txt
 docker network disconnect bridge "$container"
 mkdir "$work/driver"
-cp "$here/driver.py" "$here/check_scale_api.py" "$here/compare_firmware.py" "$here/tcp_bridge.py" "$here/parity.py" "$work/driver/"
+cp "$here/driver.py" "$here/check_scale_api.py" "$here/compare_firmware.py" "$work/driver/"
 chmod -R a+rX "$work"
 docker cp "$work/dexafix" "$container:/dexafix"
 docker cp "$work/yowfirmware" "$container:/yowfirmware"

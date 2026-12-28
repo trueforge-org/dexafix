@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	bridgeagent "github.com/trueforge-org/dexafix/pkg/yow/bridge/agent"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
@@ -198,7 +199,7 @@ func (c *Client) network(ctx context.Context) error {
 	origin, _ := serverURL(c.opts.Pairing.Server) // checked by New
 	socket := *origin
 	socket.Scheme = map[string]string{"https": "wss", "http": "ws"}[origin.Scheme]
-	_, socket.Path = paths(c.opts.Pairing.Type)
+	socket.Path = bridgeapi.PathSocket
 	// One per process: an authenticated reconnect may replace its own half-open socket.
 	run := bridgeproto.NewToken()[:32]
 	backoff := c.timings.Backoff

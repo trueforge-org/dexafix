@@ -104,7 +104,7 @@ func (s *Backend) yowKeyed(v string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// internalAdminSaveFirmware saves whether firmware goes through the server and how long it is kept.
+// internalAdminSaveFirmware saves how long firmware is kept.
 func (s *Backend) internalAdminSaveFirmware(w http.ResponseWriter, r *http.Request, _ models.User) {
 	if s.yow == nil {
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
@@ -118,16 +118,10 @@ func (s *Backend) internalAdminSaveFirmware(w http.ResponseWriter, r *http.Reque
 		adminMsg(w, "The number of days is between 0 and "+strconv.Itoa(maxSettingDays)+".")
 		return
 	}
-	store := valueDisabled
-	if in.Store {
-		store = valueEnabled
-	}
 	ctx := r.Context()
-	for _, p := range []struct{ name, value string }{{settingFirmwareStore, store}, {settingFirmwareDays, strconv.Itoa(in.Days)}} {
-		if err := s.store.PutSetting(ctx, p.name, p.value); err != nil {
-			internalError(w, err)
-			return
-		}
+	if err := s.store.PutSetting(ctx, settingFirmwareDays, strconv.Itoa(in.Days)); err != nil {
+		internalError(w, err)
+		return
 	}
 	if err := s.reloadSettings(ctx); err != nil {
 		internalError(w, err)
@@ -321,7 +315,6 @@ func (s *Backend) yowMountRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("GET "+p+"/config", s.yowConfig)
 	mux.HandleFunc("POST "+p+"/heartbeat", s.yowHeartbeat)
 	mux.HandleFunc("POST "+p+"/unsupported-calls", s.yowUnsupportedIngest)
-	s.yowBridgeDoor(mux)
 }
 
 func (s *Backend) yowScale(w http.ResponseWriter, r *http.Request) {
@@ -648,8 +641,7 @@ type yowSettings struct {
 	cert, key                             string    // in use
 	saved                                 [2]string // the certificate and key an administrator stored, in use or not
 	defaultCert                           bool      // the default certificate, issued by secrets init, is in use
-	firmwareStore                         bool      // firmware goes through the server and is kept
-	firmwareDays                          int       // for how long; 0 is without end
+	firmwareDays                          int       // for how long firmware is kept; 0 is without end
 }
 
 func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error) {
@@ -670,7 +662,6 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 	if _, p, _ := s.issued.get(); p.cert != nil && (choice == valueEnabled || choice == "" && (y.cert == "" || y.key == "")) {
 		y.cert, y.key, y.defaultCert = p.certPEM, p.keyPEM, true
 	}
-	y.firmwareStore = get(settingFirmwareStore) != valueDisabled // on until it is turned off
 	if err != nil {
 		return y, err
 	}
@@ -684,7 +675,7 @@ func (s *Backend) yowView() apiclient.YOWView {
 	}
 	y := s.cfg().yow
 	v := apiclient.YOWView{Available: true, Enabled: y.enabled, Host: y.host, BindAddress: y.bind, PublicOrigin: y.origin,
-		FirmwareStore: y.firmwareStore, FirmwareDays: y.firmwareDays}
+		FirmwareDays: y.firmwareDays}
 	describe := func(i *tlsutil.Info) string { return i.Subject + ", expires " + i.NotAfter.UTC().Format("2006-01-02") }
 	if _, p, _ := s.issued.get(); p.cert != nil {
 		v.DefaultInfo, v.DefaultCert = describe(p.info), y.defaultCert

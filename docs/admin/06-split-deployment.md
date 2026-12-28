@@ -417,7 +417,7 @@ dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/
 
 ### The YOW gateway's network
 
-The gateway answers scales and bridges and calls the api process, nothing else.
+The gateway answers scales and calls the api process, nothing else.
 The Compose file puts it on two networks of its own: `yowlink` (internal, with
 `api` only) and `yow-public`, which publishes its two ports. A network that
 publishes ports cannot be `internal`, so Compose alone cannot take away its way
@@ -434,8 +434,8 @@ sudo iptables -I DOCKER-USER -i dexafix-yow -m conntrack --ctstate NEW -j DROP
 sudo iptables -I INPUT -i dexafix-yow -m conntrack --ctstate NEW -j DROP
 ```
 
-They drop only connections the gateway starts through that bridge: scales and
-bridges still connect to it, and it still reaches the api process on `yowlink`.
+They drop only connections the gateway starts through that bridge: scales
+still connect to it, and it still reaches the api process on `yowlink`.
 `iptables` rules do not survive a reboot by themselves; save them with your
 distribution's tool (`iptables-persistent` and the like). `DOCKER-USER` exists
 with Docker's `iptables` firewall backend. This was tested with Docker Engine

@@ -304,8 +304,6 @@
       say("The server is downloading the stock firmware. This can take a few minutes.");
     } else if (p.stage === "Waiting for the server to patch the firmware") {
       say("The server is patching the firmware. This can take a few minutes.");
-    } else if (p.stage === "Saving a copy") {
-      say("The image is made. The server is saving a copy of it" + percent + ".");
     } else if (p.stage) {
       say("Working: " + String(p.stage).replace(/_/g, " "));
     }
@@ -445,20 +443,12 @@
 
   submit("invite-form", function () {
         action("Making an invitation.", async function () {
-      var invitation = await request("invitations", { household_id: household, kind: $("bridge-kind").value });
+      var invitation = await request("invitations", { household_id: household });
       $("invitation-text").value = JSON.stringify(invitation);
       $("invitation").hidden = false;
       return "Paste the invitation into the bridge.";
     });
   });
-  // Each bridge program is downloaded from its own place.
-  function showKind() {
-    var own = $("bridge-kind").value === "dexafix";
-    $("help-dexafix").hidden = !own;
-    $("help-yow").hidden = own;
-  }
-  $("bridge-kind").addEventListener("change", showKind);
-  showKind();
   // An administrator's wizard is about one household at a time: choosing another opens its own.
   if (admin) {
     $("invite-household").addEventListener("change", function () {
@@ -544,7 +534,7 @@
 
   $("generate").addEventListener("click", function () {
     var model = device().model;
-    action("Generating firmware on the bridge.", async function () {
+    action("Preparing the firmware.", async function () {
       showArtifact(null);
       showArtifact(await command("firmware.generate", { model: model }));
       return "The firmware is ready to install.";

@@ -28,7 +28,7 @@ func Factory(logf func(format string, args ...any)) func(model string) scale.Bac
 func DiagnosticBackend() scale.Backend { return unfiltered() }
 
 var errClassic = &scale.Error{Kind: scale.ValueError,
-	Message: "This bridge reaches Bluetooth LE scales only. A WS-30 or WS-50 needs YOW's bridge on macOS or Linux."}
+	Message: "This bridge reaches Bluetooth LE scales only on this system."}
 
 type noClassic struct{}
 
