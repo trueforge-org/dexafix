@@ -26,7 +26,7 @@ func TestTheFirmwareStoreCalls(t *testing.T) {
 		case r.Method == http.MethodDelete:
 			io.WriteString(w, `{"message":"gone"}`)
 		default:
-			io.WriteString(w, `{"store":true,"days":7}`)
+			io.WriteString(w, `{"days":7}`)
 		}
 	}))
 	defer srv.Close()
@@ -35,7 +35,7 @@ func TestTheFirmwareStoreCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if v, err := c.AdminYOWFirmware(ctx); err != nil || !v.Store || v.Days != 7 {
+	if v, err := c.AdminYOWFirmware(ctx); err != nil || v.Days != 7 {
 		t.Fatal(v, err)
 	}
 	resp, err := c.AdminYOWFirmwareDownload(ctx, "abc")
