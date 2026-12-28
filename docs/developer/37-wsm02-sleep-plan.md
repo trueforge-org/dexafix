@@ -12,17 +12,17 @@ Checked against `main` at `be034f6` and, as text only, against
 | Step | Contents | State |
 | --- | --- | --- |
 | 0 | this page, branch and draft pull request | done |
-| 1 | protocol package and simulated mat | open |
-| 2 | body storage | open |
-| 3 | main backend and store | open |
-| 4, 4b | gateway; certificate, Compose and proxy recipe | open |
-| 5 | firmware recipe | open |
-| 6 | bridge sleep adapter | open |
+| 1 | protocol package and simulated mat | being built |
+| 2 | body storage | being built |
+| 3 | main backend and store | being built |
+| 4, 4b | gateway; certificate, Compose and proxy recipe | being built |
+| 5 | firmware recipe | being built |
+| 6 | bridge sleep adapter | being built |
 | 7 | pages and wizard | open |
 | W0 | captures and acceptance on a real mat | open, needs a mat |
 | 8 | dashboard and device management | open |
 | 9a to 9f | firmware extras | open |
-| 10a to 10e | live stream | open |
+| 10a to 10e | live stream | decoder being built, the rest open |
 | 11 | firmware updates over HTTP | open |
 
 ## Context
@@ -33,6 +33,24 @@ Two things changed since the first requirements page ([10-dexafix-support-requir
 
 1. **The public OpenThings project** (`nphil/openthings`, MIT) runs WSM02 mats fully locally in Home Assistant and has done it on real 6201/BL6 hardware (installed, updated, syncing). It documents a working **BLE first-install** (WPP `0x0401`–`0x0403` on a factory-reset mat), the exact owner-target protocol the mat uses to reach a local server, and the meaning of the `storewamhf` type IDs. That answers the biggest open questions in W0/W7: a stock mat *can* be provisioned without Withings, and the firmware route is a patch, not a redirect.
 2. **OpenThings' recipes are in the same `YOW-recipe-v1` shape our recipe loader already parses** ([`pkg/yow/recipe/recipe.go`](../../pkg/yow/recipe/recipe.go)), and its BLE flash uses the same `0x0401/0x0402/0x0403` command family our bridge's scale OTA already speaks ([`pkg/yow/bridge/scale/ota.go`](../../pkg/yow/bridge/scale/ota.go)). So the patcher and the OTA loop are likely reusable with a WSM02 profile, not new code.
+
+## Design decisions made while building
+
+These replace the matching parts of sections 2 to 4.
+
+- **Hour chunks.** Minutes are stored as one sealed document per mat, person and hour (`sleep_hours`), not
+  as a row per minute: a mat reports about 525,000 minutes a year. Summaries and activity are rows of
+  `sleep_records`. A minute from the detailed upload replaces a live one, never the other way round. There
+  is no table of raw uploads or revisions.
+- **One person at a time per mat, with a number of their own.** Each time another person gets the mat, the
+  server tells the mat a new user number (`wire_id`) that is never used again. An upload that arrives late
+  still carries the old number, so it goes to the person who slept there then.
+- **Two secrets.** The one in the mat's identity signs its HTTP login. The account secret is ours, is
+  installed over Bluetooth, and is what a later Bluetooth connection must prove.
+- **Sites on the gateway.** `pkg/gateway` gets named sites, each with its own host name, routes, body cap
+  and request rate. The scales stay the default site.
+- **Packages.** `pkg/withings/wsm02/` holds `proto`, `sim`, `store`, `live`, and later `api`, `gateway` and
+  `backend`. The Bluetooth core is `pkg/yow/bridge/sleep`, its simulated mat `pkg/yow/yowtest/matwppsim`.
 
 ## Where things stand today
 

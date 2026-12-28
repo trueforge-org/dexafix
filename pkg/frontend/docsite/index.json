@@ -4170,6 +4170,11 @@
               "level": 2
             },
             {
+              "id": "design-decisions-made-while-building",
+              "title": "Design decisions made while building",
+              "level": 2
+            },
+            {
               "id": "where-things-stand-today",
               "title": "Where things stand today",
               "level": 2

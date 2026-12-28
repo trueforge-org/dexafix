@@ -22,32 +22,32 @@ branch <code>feat/wsm02</code>. Keep the progress table below current, so that t
 <tr>
 <td>1</td>
 <td>protocol package and simulated mat</td>
-<td>open</td>
+<td>being built</td>
 </tr>
 <tr>
 <td>2</td>
 <td>body storage</td>
-<td>open</td>
+<td>being built</td>
 </tr>
 <tr>
 <td>3</td>
 <td>main backend and store</td>
-<td>open</td>
+<td>being built</td>
 </tr>
 <tr>
 <td>4, 4b</td>
 <td>gateway; certificate, Compose and proxy recipe</td>
-<td>open</td>
+<td>being built</td>
 </tr>
 <tr>
 <td>5</td>
 <td>firmware recipe</td>
-<td>open</td>
+<td>being built</td>
 </tr>
 <tr>
 <td>6</td>
 <td>bridge sleep adapter</td>
-<td>open</td>
+<td>being built</td>
 </tr>
 <tr>
 <td>7</td>
@@ -72,7 +72,7 @@ branch <code>feat/wsm02</code>. Keep the progress table below current, so that t
 <tr>
 <td>10a to 10e</td>
 <td>live stream</td>
-<td>open</td>
+<td>decoder being built, the rest open</td>
 </tr>
 <tr>
 <td>11</td>
@@ -88,6 +88,23 @@ branch <code>feat/wsm02</code>. Keep the progress table below current, so that t
 <li><strong>The public OpenThings project</strong> (<code>nphil/openthings</code>, MIT) runs WSM02 mats fully locally in Home Assistant and has done it on real 6201/BL6 hardware (installed, updated, syncing). It documents a working <strong>BLE first-install</strong> (WPP <code>0x0401</code>–<code>0x0403</code> on a factory-reset mat), the exact owner-target protocol the mat uses to reach a local server, and the meaning of the <code>storewamhf</code> type IDs. That answers the biggest open questions in W0/W7: a stock mat <em>can</em> be provisioned without Withings, and the firmware route is a patch, not a redirect.</li>
 <li><strong>OpenThings' recipes are in the same <code>YOW-recipe-v1</code> shape our recipe loader already parses</strong> (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/recipe/recipe.go"><code>pkg/yow/recipe/recipe.go</code></a>), and its BLE flash uses the same <code>0x0401/0x0402/0x0403</code> command family our bridge's scale OTA already speaks (<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/bridge/scale/ota.go"><code>pkg/yow/bridge/scale/ota.go</code></a>). So the patcher and the OTA loop are likely reusable with a WSM02 profile, not new code.</li>
 </ol>
+<h2 id="design-decisions-made-while-building">Design decisions made while building</h2>
+<p>These replace the matching parts of sections 2 to 4.</p>
+<ul>
+<li><strong>Hour chunks.</strong> Minutes are stored as one sealed document per mat, person and hour (<code>sleep_hours</code>), not
+as a row per minute: a mat reports about 525,000 minutes a year. Summaries and activity are rows of
+<code>sleep_records</code>. A minute from the detailed upload replaces a live one, never the other way round. There
+is no table of raw uploads or revisions.</li>
+<li><strong>One person at a time per mat, with a number of their own.</strong> Each time another person gets the mat, the
+server tells the mat a new user number (<code>wire_id</code>) that is never used again. An upload that arrives late
+still carries the old number, so it goes to the person who slept there then.</li>
+<li><strong>Two secrets.</strong> The one in the mat's identity signs its HTTP login. The account secret is ours, is
+installed over Bluetooth, and is what a later Bluetooth connection must prove.</li>
+<li><strong>Sites on the gateway.</strong> <code>pkg/gateway</code> gets named sites, each with its own host name, routes, body cap
+and request rate. The scales stay the default site.</li>
+<li><strong>Packages.</strong> <code>pkg/withings/wsm02/</code> holds <code>proto</code>, <code>sim</code>, <code>store</code>, <code>live</code>, and later <code>api</code>, <code>gateway</code> and
+<code>backend</code>. The Bluetooth core is <code>pkg/yow/bridge/sleep</code>, its simulated mat <code>pkg/yow/yowtest/matwppsim</code>.</li>
+</ul>
 <h2 id="where-things-stand-today">Where things stand today</h2>
 <div class="scroll"><table>
 <thead>
