@@ -60,6 +60,13 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_sessions", "session", func(y *SQL) error { _, err := y.Session(ctx, "x", t0); return err }},
 		{"yow_sessions", "delete session", func(y *SQL) error { return y.DeleteSession(ctx, "x") }},
 		{"yow_sessions", "delete device sessions", func(y *SQL) error { return y.DeleteDeviceSessions(ctx, 1) }},
+		{"yow_unsupported_calls", "record", func(y *SQL) error {
+			_, err := y.RecordUnsupportedCalls(ctx, []UnsupportedCall{{Path: "/x"}}, t0, 5, 5)
+			return err
+		}},
+		{"yow_unsupported_calls", "list", func(y *SQL) error { _, err := y.ListUnsupportedCalls(ctx); return err }},
+		{"yow_unsupported_calls", "clear", func(y *SQL) error { return y.ClearUnsupportedCalls(ctx) }},
+		{"yow_unsupported_calls", "purge", func(y *SQL) error { _, err := y.PurgeUnsupportedCalls(ctx, t0); return err }},
 	}
 	for _, c := range cases {
 		t.Run(c.table+"/"+c.name, func(t *testing.T) {

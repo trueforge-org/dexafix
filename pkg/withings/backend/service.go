@@ -60,6 +60,7 @@ type Config struct {
 	Failures Failures
 	Limits   Limits
 	Audit    Audit
+	UnsupportedCalls UnsupportedCalls
 	// Settings returns the admin settings in force.
 	Settings func(ctx context.Context) Settings
 	// HashToken hashes a session id for storage; Keyed is a keyed hash for failure counters. Both
@@ -162,10 +163,20 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 	}
 	endpoint, ok := scaleproto.Route("POST", req.Path)
 	if !ok {
+		if _, err := s.c.UnsupportedCalls.RecordUnsupportedCalls(ctx, []yowstore.UnsupportedCall{
+			{Method: "POST", Path: req.Path, Action: form.Get("action"), Status: 404},
+		}, c.now, 10, 10); err != nil {
+			return c.unavail(err, none)
+		}
 		return fail(none, 404, scaleproto.TextNotFound)
 	}
 	kind, ok := scaleproto.Dispatch(endpoint, form)
 	if !ok {
+		if _, err := s.c.UnsupportedCalls.RecordUnsupportedCalls(ctx, []yowstore.UnsupportedCall{
+			{Method: "POST", Path: req.Path, Action: form.Get("action"), Status: 400},
+		}, c.now, 10, 10); err != nil {
+			return c.unavail(err, none)
+		}
 		return fail(none, 400, scaleproto.TextUnsupportedAct)
 	}
 	switch kind {

@@ -41,6 +41,7 @@ func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
 	s.yowFirmwareRoutes(mux)
 	s.yowPatchRoutes(mux)
 	mux.HandleFunc("GET "+apiclient.Prefix+"/admin/yow/scale-observations", s.internalAdmin(s.yowAdminScaleObservations))
+	mux.HandleFunc("GET "+apiclient.Prefix+"/admin/yow/unsupported-calls", s.internalAdmin(s.yowAdminUnsupportedCalls))
 	p := apiclient.Prefix + "/admin/yow/scales"
 	mux.HandleFunc("GET "+p, s.internalAdmin(s.yowAdminList))
 	mux.HandleFunc("POST "+p+"/enroll", s.internalAdmin(s.yowAdminEnroll))

@@ -1,0 +1,22 @@
+{{define "content"}}
+<div class="page-head"><h1>Scale unsupported calls</h1></div>
+{{with .UnsupportedCalls}}
+<section class="card flush">
+  <div class="card-head"><h2>Scale calls to URLs this server does not serve {{help "yow-scale-unsupported-calls"}}</h2></div>
+  {{if not .Available}}
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+  {{else}}
+  <p class="help">Scale requests to Withings API URLs this server does not serve, newest first. Times are in {{$.Timezone}}. Each row is one aggregated pattern; Count is how many times it was seen.</p>
+  {{if .Rows}}
+  <div class="scroll" tabindex="0" role="region" aria-label="Scale unsupported calls"><table>
+    <thead><tr><th scope="col">First seen</th><th scope="col">Last seen</th><th scope="col">Count</th><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Action</th><th scope="col">Status</th><th scope="col">Model</th><th scope="col">Transport</th><th scope="col">Firmware</th></tr></thead>
+    <tbody>{{range .Rows}}<tr>
+      <td>{{.FirstSeen}}</td><td>{{.LastSeen}}</td><td>{{.Count}}</td><td>{{.Method}}</td><td>{{.Path}}</td><td>{{if .Action}}{{.Action}}{{else}}—{{end}}</td><td>{{.Status}}</td><td>{{if .Model}}{{.Model}}{{else}}—{{end}}</td><td>{{if .Transport}}{{.Transport}}{{else}}—{{end}}</td><td>{{if .Firmware}}{{.Firmware}}{{else}}—{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}
+  <p class="help">There are no unsupported scale calls.</p>
+  {{end}}
+  {{end}}
+</section>
+{{end}}

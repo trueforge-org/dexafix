@@ -98,6 +98,11 @@ type Options struct {
 	Match func(method, path string) bool
 	// Handle answers a matched request.
 	Handle func(*Request) Reply
+	// ObserveUnmatched, when set with UnmatchedWanted, is told about a request that matched no route
+	// before its 404 is sent. UnmatchedWanted is asked first, without reading the body; a false answer,
+	// a read error or a body over the limit leaves the old path untouched. The callback must not block.
+	UnmatchedWanted  func(*http.Request) bool
+	ObserveUnmatched func(*Request, int)
 	// PlainFrame builds the bytes of a reply the gateway answers itself (403, 404, 413, 429, 503, 400).
 	PlainFrame func(now time.Time, status int, closeConn bool) []byte
 
@@ -577,6 +582,9 @@ func (g *Gateway) answer(req *http.Request, raw net.Conn, h head) Reply {
 	if refused != nil {
 		return *refused
 	}
+	if !g.o.Match(req.Method, req.URL.Path) {
+		return g.unmatched(req, addr, secure, closeConn)
+	}
 	// A request with both Transfer-Encoding: chunked and Content-Length is read as chunked: net/http
 	// drops the length (RFC 9112 6.3). No proxy follows the gateway, so there is nothing to smuggle.
 	if req.ContentLength > MaxBody {
@@ -611,10 +619,22 @@ func (g *Gateway) check(s *Settings, req *http.Request, raw net.Conn, closeConn 
 	if s.Host != "" && !sameHost(s.Host, req.Host) {
 		return "", false, &Reply{g.plain(http.StatusForbidden, closeConn), closeConn}
 	}
-	if !g.o.Match(req.Method, req.URL.Path) {
-		return "", false, &Reply{g.plain(http.StatusNotFound, closeConn), closeConn}
-	}
 	return addr, secure, nil
+}
+
+// unmatched answers a request no route matched. Observation is best effort: it gets a copy of the
+// request when the body could be read within the limit, and the 404 and close decision never change.
+func (g *Gateway) unmatched(req *http.Request, addr string, secure, closeConn bool) Reply {
+	rep := Reply{g.plain(http.StatusNotFound, closeConn), closeConn}
+	if g.o.ObserveUnmatched == nil || g.o.UnmatchedWanted == nil || !g.o.UnmatchedWanted(req) {
+		return rep
+	}
+	body, err := io.ReadAll(io.LimitReader(req.Body, MaxBody+1))
+	if err != nil || len(body) > MaxBody {
+		return rep
+	}
+	g.o.ObserveUnmatched(&Request{Request: req, Body: body, ClientAddr: addr, Secure: secure}, http.StatusNotFound)
+	return rep
 }
 
 // sameHost compares a Host header with the configured host, ignoring a port and the case.

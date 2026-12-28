@@ -44,9 +44,13 @@ func (h *Handlers) Options() gateway.Options {
 }
 
 // Match is true for a POST to a scale path (/once, /session, /measure, /v2/*, /cgi-bin/*).
+// Unknown /v2/* and /cgi-bin/* paths also match so that the api can log scale calls to URLs
+// this server does not serve yet.
 func Match(method, path string) bool {
-	_, ok := scaleproto.Route(method, path)
-	return ok
+	if _, ok := scaleproto.Route(method, path); ok {
+		return true
+	}
+	return method == http.MethodPost && (strings.HasPrefix(path, "/v2/") || strings.HasPrefix(path, "/cgi-bin/"))
 }
 
 // Handle passes the request to the api and frames its answer. When the api cannot be reached or

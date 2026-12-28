@@ -52,11 +52,13 @@ const (
 	settingHouseholdCreation     = "household_creation"
 	settingFirmwareStore         = "yow_firmware_store"
 	settingFirmwareDays          = "yow_firmware_days"
+	settingYowUnsupportedDays    = "yow_unsupported_days"
 
 	defaultAuditDays        = 365
 	defaultUnattributedDays = 30
 	defaultSMTPPort         = 587
-	defaultFirmwareDays     = 90
+	defaultFirmwareDays        = 90
+	defaultYowUnsupportedDays   = 90
 	maxSettingDays          = 36500
 )
 

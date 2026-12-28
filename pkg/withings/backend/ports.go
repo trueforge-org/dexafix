@@ -105,6 +105,12 @@ type Audit interface {
 	Record(ctx context.Context, e Event)
 }
 
+// UnsupportedCalls records scale requests to Withings URLs this server does not serve.
+type UnsupportedCalls interface {
+	// RecordUnsupportedCalls aggregates and stores diagnostic patterns of unsupported calls.
+	RecordUnsupportedCalls(ctx context.Context, calls []yowstore.UnsupportedCall, now time.Time, maxVerified, maxUnverified int) (int, error)
+}
+
 // Settings are the admin settings the service acts on.
 type Settings struct {
 	Enabled     bool

@@ -102,6 +102,7 @@ func DomainTables() []sqlstore.DomainTable {
 		{Name: "yow_sessions", OrderBy: "token_hash"},
 		{Name: "yow_firmware", OrderBy: "sha256"},
 		{Name: "yow_scale_observations", OrderBy: "id", Serial: "id"},
+		{Name: "yow_unsupported_calls", OrderBy: "id", Serial: "id"},
 	}
 }
 
@@ -257,6 +258,14 @@ type Registry interface {
 	AddScaleObservation(ctx context.Context, o ScaleObservation) error
 	// ScaleObservations returns the newest page, before an exclusive row id (zero for the first page).
 	ScaleObservations(ctx context.Context, before int64) (rows []ScaleObservation, next int64, err error)
+	// RecordUnsupportedCalls aggregates and stores bounded diagnostic patterns of unsupported calls.
+	RecordUnsupportedCalls(ctx context.Context, calls []UnsupportedCall, now time.Time, maxVerified, maxUnverified int) (int, error)
+	// ListUnsupportedCalls returns stored patterns, newest first, at most MaxUnsupportedCalls.
+	ListUnsupportedCalls(ctx context.Context) ([]UnsupportedCall, error)
+	// ClearUnsupportedCalls removes every stored pattern.
+	ClearUnsupportedCalls(ctx context.Context) error
+	// PurgeUnsupportedCalls removes patterns last seen before the given time.
+	PurgeUnsupportedCalls(ctx context.Context, before time.Time) (int64, error)
 	RevokeBridge(ctx context.Context, helperID string) error
 	// AcquireRun takes or renews the run lease: ErrLeaseHeld (409) while another run holds it.
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error

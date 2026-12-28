@@ -57,11 +57,12 @@ const (
 
 // yowFeature is the YOW module inside the backend.
 type yowFeature struct {
-	stores yowStores
-	svc    *scalebackend.Service
-	quota  *windowQuota
-	rate   *edge.Limiter // requests per scale address
-	bridge *bridgebackend.Broker
+	stores      yowStores
+	svc         *scalebackend.Service
+	quota       *windowQuota
+	rate        *edge.Limiter // requests per scale address
+	bridge      *bridgebackend.Broker
+	unsupported yowUnsupportedCalls
 }
 
 // WithYOW gives the backend the YOW tables: reg is the registry (SQL), state the one-time codes and
@@ -399,6 +400,7 @@ func (s *Backend) purgeYow(ctx context.Context, now time.Time) {
 	if _, err := s.yow.stores.PurgeInvitations(ctx, now); err != nil && ctx.Err() == nil {
 		log.Error().Err(err).Msg("purge YOW invitations")
 	}
+	s.purgeUnsupportedCalls(ctx, now)
 }
 
 // yowRemoveUser takes a deleted user off every scale they had a slot on.
@@ -646,6 +648,7 @@ type yowSettings struct {
 	defaultCert   bool      // the default certificate, issued by secrets init, is in use
 	firmwareStore bool      // firmware goes through the server and is kept
 	firmwareDays  int       // for how long; 0 is without end
+	unservedDays  int       // how long unsupported scale calls are kept, days
 }
 
 func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error) {
@@ -669,6 +672,9 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 		return y, err
 	}
 	y.firmwareDays, err = s.settingDays(ctx, settingFirmwareDays, defaultFirmwareDays)
+	if err == nil {
+		y.unservedDays, err = s.settingDays(ctx, settingYowUnsupportedDays, defaultYowUnsupportedDays)
+	}
 	return y, err
 }
 
