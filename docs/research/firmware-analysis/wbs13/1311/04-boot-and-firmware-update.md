@@ -59,6 +59,37 @@ not over Bluetooth-only in normal use:
   too (`device_setup btconnect <reason>` with `firmware_update=0x03`), and the
   console `session [fwupdate=0]` command can suppress it.
 
+### Offer storage and download transport (stock 1311)
+
+These points were traced through the application code as well as its strings.
+
+- **The session stores the offer verbatim.** The handlers at `0x08047a90` and
+  `0x08047a68` log `FW update needed at <%s>` and `FW checksum set to <%s>` and
+  duplicate the reply's URL and SHA-1 into the session object at offsets
+  `+0x204` and `+0x208`. After the session ends, `0x080476ba` takes those two
+  values and passes them to the update setup (`0x08048048`); no host in the URL
+  is checked there. The SHA-1 text must be 40 characters.
+- **The scheme in the URL selects the transport.** The URL parser at
+  `0x0802c338` accepts the lowercase schemes `http` and `https` only. It rejects
+  any other with `Bad protocol` (`-17`), sets the default port to 80 or 443 when
+  none is given, and records which scheme was used. Connection setup at
+  `0x0805ec50` calls `0x0805e670` with that choice: zero leaves a plain HTTP
+  connection, non-zero installs the TLS callbacks. There is no forced HTTPS and
+  no fallback from an HTTPS URL to HTTP.
+- **HTTPS uses the stock verifier and client identity.** In the non-zero branch,
+  `0x0805e670` installs the WBS13 model-CA verifier and the factory client
+  certificate described in [09](09-tls.md). A certificate that does not satisfy
+  that CA fails the handshake before the HTTP request is sent.
+- **The request carries the parsed URL.** The chunked-update client
+  (`0x0802c79c`, entered through `0x08039760`) passes the URL to
+  `0x0805ec50`, then builds a `HEAD %.*s?%.*s HTTP/1.1` request with its path and
+  query and a `Host` header. The same code is reached from the update starter
+  (`0x0804801c`) after `0x080476ba` has moved the stored URL and SHA-1 there.
+
+The HTTP/TLS split is a code fact. What scheme Withings currently puts in an
+offer, and whether a given scale is offered an update at all, are server-side
+behaviour and remain to be observed.
+
 ## Relevance to DexaFix
 
 The DexaFix / YOW server **never offers an update** (`syp.blc`/`syp.sha1` left

@@ -216,7 +216,7 @@ and helper routines fully listed in the indexes.
 | 0x802bcec | 21 | refs: [FWBLK] unsupported ext. table ver=%d | inferred (string xref) |
 | 0x802bd08 | 241 | refs: [FWBLK] Can't open ext. flash; [FWBLK] can't malloc ext.table; [FWBLK] can't malloc fwblk_t | inferred (string xref) |
 | 0x802be18 | 77 | refs: [FWBLK] Error: IE %d size=%d, expected %d; [FWBLK] IE %d not found | inferred (string xref) |
-| 0x802c338 | 245 | refs: [HTTPS_CLIENT] %s; https | inferred (string xref) |
+| 0x802c338 | 245 | URL parser; accepts `http`/`https`, sets default port 80/443 | confirmed (disassembly) |
 | 0x802c4b4 | 399 | HTTP request-line builder (POST/GET/HEAD ... HTTP/1.1) | confirmed (pseudocode) |
 | 0x802c878 | 657 | refs: [JM] Ignore type %u (unknown depth: %u); [JM] Unexpected int size %d | inferred (string xref) |
 | 0x802cba0 | 77 | refs: [WPP] ERROR : protocol %u is not supported | inferred (string xref) |

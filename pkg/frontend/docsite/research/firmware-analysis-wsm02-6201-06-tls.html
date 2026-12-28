@@ -1,97 +1,53 @@
-<h1 id="tls-setup-and-certificate-verification">TLS setup and certificate verification</h1>
-<h2 id="tls-library-picotls">TLS library: picotls</h2>
-<p><strong>Observed</strong>: <code>ptls_init_ed25519_client_certificate_dynamic:</code> is a literal string carrying
-picotls's own <code>ptls_</code> function-naming convention. Combined with <code>&quot;TLS 1.3, client CertificateVerify&quot;</code> / <code>&quot;TLS 1.3, server CertificateVerify&quot;</code> and <code>&quot;[ed25519] %s&quot;</code>, this image
-embeds <strong>picotls</strong>, an open-source TLS 1.3 library, configured for an <strong>Ed25519 client
-certificate</strong>. This resolves, for this specific device, an open question the sibling <code>WBS04</code>
-review left unresolved (&quot;TLS library itself is unidentified&quot;) — picotls strings were searched for
-in <code>WBS04</code>'s application section and are <strong>absent</strong> there (checked for this page), so this is a
-<strong>device-specific</strong> finding, not evidence that <code>WBS04</code> also uses picotls.</p>
-<p>This also lines up with <code>rworne/withings-ble-protocol-study</code>'s own finding (cited in
-<code>docs/developer/21-more-withings-devices-plan.md</code> section 10) that several <em>newer</em> Withings
-devices (BeamO, Body Scan 2) ship a picotls-based TLS 1.3 stack with Ed25519 client certificates
-for their &quot;WPPS&quot; (TLS-over-BLE) channel — see <code>07-ble-setup.md</code> for why this same stack appears to
-be used over BLE on this older <code>WSM02</code> image too, which was previously treated as uncertain by
-that same document.</p>
-<h2 id="two-tls-surfaces-found">Two TLS surfaces found</h2>
-<ol>
-<li><strong>HTTPS to the Withings cloud</strong> (<code>05-network-protocol.md</code>'s <code>wsm02-bs%s.withings.net</code> host).
-<code>&quot;TLS 1.3, client CertificateVerify&quot;</code> / <code>&quot;TLS 1.3, server CertificateVerify&quot;</code> and the
-certificate-chain strings below apply here.</li>
-<li><strong>&quot;WPPS&quot; — TLS 1.3 carried over the BLE WPP transport</strong> (<code>07-ble-setup.md</code>): the same picotls
-handshake machinery (<code>&quot;[WPPS] Handshake started&quot;</code>, <code>&quot;[WPPS] Handshake success&quot;</code>,
-<code>WPPS_HANDSHAKE_SUCCESS_EVT</code>) runs over the BLE link used during setup, not only over Wi-Fi.
-Whether both surfaces share one picotls context/certificate or use two independently configured
-ones is <strong>unconfirmed</strong> in this pass.</li>
-</ol>
-<h2 id="certificate-handling">Certificate handling</h2>
-<p><strong>Observed</strong>, all from <code>evidence/application/bundle.json</code> strings:</p>
-<ul>
-<li><strong>CSR generation</strong>: <code>&quot;-----BEGIN CERTIFICATE REQUEST-----&quot;</code> / <code>&quot;-----END CERTIFICATE REQUEST-----&quot;</code> — the device can produce its own PKCS#10 certificate signing request, consistent
-with a client that generates its own keypair and gets a certificate issued to it (rather than
-shipping a pre-baked client certificate), the same device-provisioning shape described for newer
-Withings devices by <code>rworne</code>'s research.</li>
-<li><strong>Certificate-chain parsing</strong>: a large table of X.509 signature-algorithm name strings
-(<code>sha256WithRSAEncryption</code>, <code>ecdsa-with-SHA256</code>, <code>RSASSA-PSS</code>, <code>id-sha256</code>, <code>Basic Constraints</code>,
-<code>Digital Signature</code>, <code>Netscape Certificate Type</code>, …) — a generic ASN.1/X.509 parser's algorithm
-table, not evidence of which algorithm this device's <em>own</em> certificate actually uses (that is a
-property of the specific cert/CSR, not of the parser's capability list).</li>
-<li><strong>Server/root verification</strong>: <code>&quot;[CRTVFY] Certificate verification failed&quot;</code>, <code>&quot;Certificate Verify FAILURE&quot;</code>, <code>&quot;[verify_cert] rootca only CA&quot;</code>, <code>&quot;[WS] Redirect: invalid/too big rootca&quot;</code>,
-<code>&quot;Wrong certificate length&quot;</code>. The <code>&quot;rootca only CA&quot;</code> string (also present, unexplained, in
-<code>WBS04</code>'s review) reads as a policy name — <strong>inferred</strong>: the device trusts exactly one root CA
-(&quot;root CA only&quot;), rejecting any chain that doesn't terminate there — but the exact
-validation depth (full chain vs. a single pinned root, hostname checking) was not traced to
-specific decompiled code in this pass.</li>
-</ul>
-<h2 id="no-keycertificate-value-recorded">No key/certificate value recorded</h2>
-<p>Per the brief's rule, no cryptographic key, certificate or credential <strong>value</strong> was extracted. Four
-high-entropy byte runs were found in the application section by the entropy scan
-(<code>evidence/application/000-inspect_byte_entropy.json</code>), any of which could plausibly hold embedded
-key/cert material, but none was confidently identified as a discrete, offset-bounded secret (none
-begins with a recognisable ASN.1 DER <code>SEQUENCE</code> tag <code>0x30</code> at its start, so these are not
-obviously a raw DER certificate):</p>
+<h1 id="tls-and-binary-tables">TLS and binary tables</h1>
+<h2 id="what-the-application-contains">What the application contains</h2>
+<p>The application names a dynamic Ed25519 client-certificate initializer at
+<code>0x6e87e</code>, uses the <code>ptls_</code> naming convention and includes both TLS 1.3
+CertificateVerify context labels. Together these point to picotls or a
+related implementation. Certificate request delimiters, X.509 algorithm
+names and verification diagnostics show support for certificate handling.
+They do not establish how a particular mat obtained its certificate.</p>
+<p>The image contains both <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol">cloud client</a> and
+<a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE WPPS</a> code. A WPPS handshake success diagnostic is at
+<code>0x6e5b4</code>. The strings alone do not identify the negotiated TLS version,
+client identity, trust policy or whether the two transports share a context.
+No device session was observed.</p>
+<h2 id="what-the-four-entropy-windows-cover">What the four entropy windows cover</h2>
+<p>The REA scan measured fixed windows, not object boundaries. These offsets
+are <strong>relative to the application section</strong>, before adding <code>0x4000</code>.
+The earlier suggestion that these were four possible credentials is not
+supported by their contents and references.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Section offset</th>
-<th>Length</th>
-<th>First 16 bytes</th>
-<th>SHA-256 of the run</th>
+<th>Offset</th>
+<th style="text-align:right">Window</th>
+<th>Identification</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>0x58000</code></td>
-<td>1024</td>
-<td><code>8003a381019bc4e904075bb1b4f90e10</code> (17 hex chars shown; 16 bytes)</td>
-<td><code>195cfb95327c041023e472b61154349c9581a0cec4c9a16a485a572c73a8409e</code></td>
+<td style="text-align:right">1,024 B</td>
+<td>End of Thumb code and literals, then the first 576 bytes of the SHA-512 round table. All 80 little-endian 64-bit constants match at <code>0x581c0</code>, extending beyond this window.</td>
 </tr>
 <tr>
-<td><code>0x5A400</code></td>
-<td>4096</td>
-<td><code>0707090e1212362480809b1be2e23ddf</code></td>
-<td><code>c82e2e96594bfb829e15f72c9d4d5faefcf2797d3e18a8f428d298ea1c375452</code></td>
+<td><code>0x5a400</code></td>
+<td style="text-align:right">4,096 B</td>
+<td>Starts 224 bytes into four AES-style lookup tables at <code>0x5a320</code>, <code>0x5a720</code>, <code>0x5ab20</code>, <code>0x5af20</code>. Each contains 256 words. All three rotations agree for every word. The last 224 bytes of the window are outside the tables.</td>
 </tr>
 <tr>
-<td><code>0x5D000</code></td>
-<td>1024</td>
-<td><code>5033be2e30285cac61acc696e629502e</code></td>
-<td><code>27808006eacb4583cb80a999077c76e8a35fb1234d6209f38d35a33870f14f7a</code></td>
+<td><code>0x5d000</code></td>
+<td style="text-align:right">1,024 B</td>
+<td>Inside a 108 × 13 matrix of 16-bit coefficients at <code>0x5cdfa</code>.</td>
 </tr>
 <tr>
-<td><code>0x5E400</code></td>
-<td>1024</td>
-<td><code>24b4772e23ac812cde2c0631da3354a6</code></td>
-<td><code>286173b465074b9ba14dbf53aec43cf39e9e33a941f50c68a0a4709338f58248</code></td>
+<td><code>0x5e400</code></td>
+<td style="text-align:right">1,024 B</td>
+<td>Inside an 88 × 12 matrix of 16-bit coefficients at <code>0x5e222</code>.</td>
 </tr>
 </tbody>
 </table></div>
-<p>These are recorded as <strong>unknown</strong> candidates (possibly key material, possibly compressed data or a
-constant table), never as &quot;the certificate&quot; or &quot;the key&quot; — no procedure to extract a live device's
-secret is given or implied here.</p>
-<h2 id="open-questions">Open questions</h2>
-<ul>
-<li>Whether the HTTPS-to-cloud and BLE-WPPS TLS surfaces share one certificate/context or two.</li>
-<li>The exact validation depth of <code>&quot;[verify_cert] rootca only CA&quot;</code>.</li>
-<li>Identity of the four high-entropy byte runs above.</li>
-</ul>
+<p>The AES table references are in <code>0x32c6c</code>. The two matrices belong to
+<a href="/docs/research/firmware-analysis-wsm02-6201-08-measurement-display-power">the application's numeric pipeline</a>,
+not to a TLS classification based on entropy. These findings do not
+classify every adjacent byte or constitute an inventory of credentials.</p>

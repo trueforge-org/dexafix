@@ -47,6 +47,35 @@ mode to flash.</li>
 too (<code>device_setup btconnect &lt;reason&gt;</code> with <code>firmware_update=0x03</code>), and the
 console <code>session [fwupdate=0]</code> command can suppress it.</li>
 </ul>
+<h3 id="offer-storage-and-download-transport-stock-1311">Offer storage and download transport (stock 1311)</h3>
+<p>These points were traced through the application code as well as its strings.</p>
+<ul>
+<li><strong>The session stores the offer verbatim.</strong> The handlers at <code>0x08047a90</code> and
+<code>0x08047a68</code> log <code>FW update needed at &lt;%s&gt;</code> and <code>FW checksum set to &lt;%s&gt;</code> and
+duplicate the reply's URL and SHA-1 into the session object at offsets
+<code>+0x204</code> and <code>+0x208</code>. After the session ends, <code>0x080476ba</code> takes those two
+values and passes them to the update setup (<code>0x08048048</code>); no host in the URL
+is checked there. The SHA-1 text must be 40 characters.</li>
+<li><strong>The scheme in the URL selects the transport.</strong> The URL parser at
+<code>0x0802c338</code> accepts the lowercase schemes <code>http</code> and <code>https</code> only. It rejects
+any other with <code>Bad protocol</code> (<code>-17</code>), sets the default port to 80 or 443 when
+none is given, and records which scheme was used. Connection setup at
+<code>0x0805ec50</code> calls <code>0x0805e670</code> with that choice: zero leaves a plain HTTP
+connection, non-zero installs the TLS callbacks. There is no forced HTTPS and
+no fallback from an HTTPS URL to HTTP.</li>
+<li><strong>HTTPS uses the stock verifier and client identity.</strong> In the non-zero branch,
+<code>0x0805e670</code> installs the WBS13 model-CA verifier and the factory client
+certificate described in <a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">09</a>. A certificate that does not satisfy
+that CA fails the handshake before the HTTP request is sent.</li>
+<li><strong>The request carries the parsed URL.</strong> The chunked-update client
+(<code>0x0802c79c</code>, entered through <code>0x08039760</code>) passes the URL to
+<code>0x0805ec50</code>, then builds a <code>HEAD %.*s?%.*s HTTP/1.1</code> request with its path and
+query and a <code>Host</code> header. The same code is reached from the update starter
+(<code>0x0804801c</code>) after <code>0x080476ba</code> has moved the stored URL and SHA-1 there.</li>
+</ul>
+<p>The HTTP/TLS split is a code fact. What scheme Withings currently puts in an
+offer, and whether a given scale is offered an update at all, are server-side
+behaviour and remain to be observed.</p>
 <h2 id="relevance-to-dexafix">Relevance to DexaFix</h2>
 <p>The DexaFix / YOW server <strong>never offers an update</strong> (<code>syp.blc</code>/<code>syp.sha1</code> left
 empty), so this path stays dormant when a scale talks to a self-hosted server;

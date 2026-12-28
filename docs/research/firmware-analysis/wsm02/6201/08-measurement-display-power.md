@@ -38,67 +38,48 @@ heartbeat as pressure oscillations, not weight.
 - Heart/cardiac: `hrv_sdnn_1`, `hrv_rmssd`, `hrv_quality_score`, `afib_proba` (atrial-fibrillation
   probability) — all listed together in one CSV header string:
   `breathing_event_probability,apnea_hypopnea_index,hrv_sdnn_1,hrv_rmssd,afib_proba,mvt_score,
-  hrv_quality_score`. A Forbes-style "prior"/model-fit naming convention (`pft_mvt_dsp`,
-  `pft_mvt_zcr`, `pft_pressure_var`) and `asleep_forest_proba` (a random-forest-style probability
-  name) suggest an on-device ML/statistical sleep-staging model, not traced to specific decompiled
-  functions in this pass.
-- A `light_sensor` string is present — an ambient-light sensor, separate from the pressure
-  pipeline, plausibly for automatic screen dimming (see Display below) or detecting whether the
-  room is dark (bedtime context).
+  hrv_quality_score`.
 
-None of this is traced to specific function addresses in this pass (2,512 un-symbolised functions
-in the application section; see `functions.md`); the strings establish the subsystem's existence
-and shape, not a per-function map.
+The `pft_*` and `asleep_forest_proba` names suggest features and a
+classifier output. They do not identify a particular model or establish
+which stages the cloud recomputes.
+
+## On-device numerical processing
+
+Application addresses below are linked addresses. At `0x5923c` the
+initializer passes a substructure to `0x44a54`, which installs ten pairs
+of pointers in a 1,792-byte working area. The processing path at `0x49d8`
+passes the same substructure to `0x44b38`, then `0x59522` starts a chain
+of numerical stages. Each calls `0x46484`, which starts each output with
+a 16-bit bias and accumulates products across a row of 16-bit weights.
+
+| Stage | First matrix | Second matrix |
+| --- | ---: | ---: |
+| `0x59522` | 102 × 10 | 60 × 10 |
+| `0x5946a` | 70 × 11 | 77 × 11 |
+| `0x593b8` | 88 × 12 | 96 × 12 |
+| `0x59302` | 108 × 13 | 117 × 13 |
+
+For example, the 13 biases at application offset `0x5cde0` occupy 26
+bytes, followed immediately by the 108 × 13 weights. The matrix ends at
+`0x5d8f2`, the next bias array. The same arithmetic puts the end of the
+88 × 12 matrix at `0x5ea62`. This explains two [entropy scan
+results](06-tls.md). It establishes local computation, not a mapping of
+these outputs to a particular clinical metric.
 
 ## User recognition
 
-**Observed**: `"[CONNECTIVITY] User ID = 0, not installed or dissociated?"` shows the device has a
-per-session user-ID concept and a specific "not yet associated" state (`User ID = 0`). Unlike a
-scale (which recognises a user by comparing a new weight+impedance reading against each household
-member's known values), **no per-user signature-matching string** (weight range, impedance
-fingerprint, etc.) was found for this device — **inferred, not confirmed**: a sleep mat has no
-obvious equivalent signal to recognise *which* household member is lying on it from pressure
-alone, so user assignment plausibly happens by side-of-bed/session context or app-side selection
-rather than on-device recognition, consistent with `docs/developer/21-more-withings-devices-plan.md`'s
-own note (section 4, cited for this product) that the model needs "a per-side (not per-user)
-recognition rule" if ever supported. This pass found no string contradicting that plan, and no
-string confirming exactly how user assignment works either — left **unknown**.
+The user update path at `0x2878c` reports a zero user ID. The connectivity
+path at `0x8d20` associates zero with an uninstalled or dissociated device.
+The [sleep records](05-network-protocol.md) include a user ID, but neither
+path establishes identification by pressure, side of the bed or comparison
+against several sleepers. The left/right channel text concerns Wi-Fi.
 
-## Display
+## Display, power and diagnostics
 
-**Observed**: `oled_luminance`, `oled_consumption` name an **OLED** display (not the dual-LCD
-controller documented for `WBS04`), consistent with the Sleep Analyzer's simple status-light-style
-indicator rather than a scale's numeric weight display. No further display-driver detail (specific
-controller chip, resolution) was found in this image's strings.
-
-## Power
-
-**Observed**: unlike `WBS04`'s review (which found a battery-charger/gate subsystem with charging
-state strings), this image has no charging/`VBAT`/charger-gate string, and — specifically —
-`"[WSLIB] Battery level not found"` names the **expected-failure** case of looking up a battery
-level and not finding one. The only other battery-shaped strings are `CM_ERROR_BATTERY` (a generic
-error-code name from the shared "Connectivity Manager" library, not evidence a battery exists on
-this product) and the `batterylvl=%d` field in the shared cloud-enrolment query template
-(`05-network-protocol.md`), again part of a library shared across Withings' product line.
-**Inferred**: taken together, this points to a mains/USB-powered device with no battery hardware
-at all, matching the Sleep Analyzer's known form factor (a mattress sensor connected by cable to a
-wall adapter) — the explicit "not found" string is stronger evidence for this than a mere absence
-of battery strings would be, though it does not by itself rule out some minor coin-cell/backup
-battery that this pass's string search did not surface.
-
-## UART / console shell
-
-**Observed**: the same interactive debug-shell pattern as `WBS04`
-(`"\rshell>%s"`, `"shell>"`, `"[SHELL] Shell task creation failed"`), plus
-`"***************** UART IS CONNECTED *****************"` and `"UART_RX_DMA_SRC not handled"`
-(DMA-driven UART RX). The `spiflash erase all -y` destructive command (`02-memory-and-boot.md`)
-lives in this same shell surface. Not individually walked command-by-command in this pass (same
-caveat as `WBS04`'s review).
-
-## Open questions
-
-- Whether sleep-stage classification runs fully on-device or only light pre-processing happens
-  on-device with the cloud doing the heavier model inference (the `pft_*`/`asleep_forest_proba`
-  naming suggests on-device, not confirmed).
-- Exact OLED controller part.
-- How (or whether) side-of-bed/user assignment is actually determined.
+`0x1a12c` compares names including `oled_consumption` and `oled_luminance`.
+Those names and `light_sensor` are not evidence of a fitted OLED, a light
+sensor or automatic dimming. Likewise, a battery field in a shared request
+and a missing-level diagnostic do not establish the power circuitry.
+The firmware includes UART and shell diagnostics. Their availability on
+retail hardware was not tested.

@@ -1,106 +1,61 @@
-<h1 id="memory-map-and-boot">Memory map and boot</h1>
-<h2 id="cpu--isa">CPU / ISA</h2>
-<p><strong>Observed</strong>: the application and bootloader sections both carry a valid 128-byte-aligned ARM
-Cortex-M (M-profile) vector table at their own offset 0 (<code>evidence/application/003-…vector_table</code>,
-<code>evidence/bootloader/003-…vector_table</code>): initial SP <code>0x20010000</code>, an odd (Thumb-bit-set) Reset
-vector, and several further handlers that decode as valid Thumb code. The instruction-signature
-census over the whole application section found <code>arm-thumb-le</code> the dominant profile by a wide
-margin (4,064 hits vs. 355 for the runner-up <code>arm-a32-le</code>;
-<code>evidence/application/002-…architecture_candidates.json</code>). <code>sections.json</code>'s <code>assumed_variant</code> of
-<code>armv7-m</code> for every section is consistent with this; the exact M-profile sub-variant
-(<code>armv7-m</code> vs. <code>armv7e-m</code> vs. an <code>armv8-m</code> variant) is <strong>unconfirmed</strong> — REA's own note on the
-candidate says the decoder does not distinguish them from raw Thumb bytes alone, and no SVD/MCU
-part-number string was found (see below).</p>
-<h2 id="load-base--confirmed-not-merely-assumed">Load base — confirmed, not merely assumed</h2>
-<p><code>sections.json</code> records <code>assumed_base: &quot;0x4000&quot;</code> for the <strong>application</strong> section and <code>&quot;0x0&quot;</code> for
-<strong>wifi</strong>, <strong>bluetooth</strong> and <strong>bootloader</strong>. The application's <code>0x4000</code> base is independently
-<strong>confirmed</strong> (not just carried over from the carving step) two ways:</p>
-<ol>
-<li><strong>Container header cross-check</strong> (<code>01-container.md</code>): the container's own header embeds the
-application's <strong>Thumb Reset vector as an absolute address</strong>, <code>0x0000DE9D</code> at file offset
-<code>0x88</code>. Clearing the Thumb bit gives the target <code>0xDE9C</code>. <code>legacy.go</code>'s own bounds check
-requires this target to land inside <code>[0x4000, 0x4000 + app.size)</code> — and it does
-(<code>0x4000 ≤ 0xDE9C &lt; 0x4000 + 498260 = 0x80C14</code>). This only holds if the application is mapped
-starting at <code>0x4000</code>; at base <code>0x0</code> the same reset word would not make sense as a flash address
-for a device whose own container format reserves the first <code>0x4000</code> bytes of flash for itself
-(header + bootloader-adjacent region on other legacy devices in this family).</li>
-<li><strong>Raw architecture-candidate scan</strong> (<code>evidence/application/002-…architecture_candidates.json</code>):
-scanning the <strong>carved section alone</strong>, with no knowledge of the real flash placement, the
-vector-table detector reports <code>reset_code_address: &quot;0xde9c&quot;</code> and <code>initial_sp: &quot;0x20010000&quot;</code> for
-a <strong>relative</strong> candidate base of <code>0x0</code> — i.e. the <em>shape</em> of the table (SP first, then an odd
-Reset vector 4 bytes later) is confirmed independent of placement; the <em>absolute</em> placement at
-real flash address <code>0x4000</code> comes from (1), the container header, exactly as for every other
-legacy-container device already reviewed in this repository (<code>WBS04</code>'s own
-<code>02-memory-and-boot.md</code> uses the identical method).</li>
-</ol>
-<p>The <strong>bootloader</strong>'s <code>0x0</code> base is <strong>unconfirmed</strong> — it is REA's raw-binary default, not
-independently verified the same way (the bootloader's own container record has no analogous
-absolute-address field to cross-check against, the same caveat <code>WBS04</code>'s review already recorded).
-Its own vector table (initial SP <code>0x20010000</code>, Reset <code>0x9D8/2=0x4EC</code>... — decoded value <code>reset vector</code> word <code>0x9D8</code> with Thumb bit, target <code>0x9D8</code>, consistent with <code>evidence/bootloader/003- …vector_table.json</code>'s <code>reset_code_address: &quot;0x9d8&quot;</code>) is internally consistent with a small,
-self-contained first-stage loader, but whether it truly executes from address <code>0x0</code> or from some
-vendor-specific boot-flash-alias address is <strong>unknown</strong>.</p>
-<p>The <strong>wifi</strong> and <strong>bluetooth</strong> sections' <code>0x0</code> &quot;base&quot; is <strong>not a main-MCU load address at all</strong> —
-see <code>09-wifi-bluetooth-coprocessors.md</code>: both sections are byte-for-byte identical to the <code>wifi</code>
-and <code>bluetooth</code> sections already analysed for <code>WBS04</code> (same SHA-256), i.e. vendored Broadcom
-combo-chip radio firmware for a separate CPU inside the Wi-Fi/Bluetooth chip, not code that runs on
-the main application MCU. Their <code>armv7-m</code>/<code>base 0x0</code> labels in <code>sections.json</code> are the carving
-step's generic default for an unrecognised blob, not a confirmed Cortex-M mapping of the main MCU's
-own flash.</p>
-<h2 id="ram--flash-map">RAM / flash map</h2>
+<h1 id="memory-map-and-reset">Memory map and reset</h1>
+<p>Both sections start with little-endian Cortex-M vector tables. REA used
+ARMv7-M Thumb for disassembly. That setting is not a chip identification.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Region</th>
-<th>Evidence</th>
-<th>Status</th>
+<th>Image</th>
+<th>Linked range (end excluded)</th>
+<th>Initial stack</th>
+<th>Reset word</th>
+<th>Thumb entry</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Flash <code>0x0</code>–<code>0x3FFF</code></td>
-<td>Reserved ahead of the application's <code>0x4000</code> base; on the sibling <code>WBS04</code> image this holds the bootloader at an unconfirmed <code>0x0</code> base, and nothing in this image's container contradicts the same layout</td>
-<td>inferred (by analogy with <code>WBS04</code>; this image's bootloader section is a <strong>different</strong> 16 KiB blob — different SHA-256 from <code>WBS04</code>'s, despite the same declared version number <code>6</code> — see <code>01-container.md</code> and <code>04-boot-and-update.md</code>)</td>
+<td>Bootloader</td>
+<td><code>[0, 0x4000)</code></td>
+<td><code>0x20010000</code></td>
+<td><code>0x9d9</code></td>
+<td><code>0x9d8</code></td>
 </tr>
 <tr>
-<td>Flash <code>0x4000</code>–<code>0x80C13</code></td>
-<td>Application image (498,260 bytes)</td>
-<td>observed (container + vector table)</td>
-</tr>
-<tr>
-<td>RAM, initial SP <code>0x20010000</code></td>
-<td>Both application and bootloader vector tables agree on this SP</td>
-<td>observed</td>
-</tr>
-<tr>
-<td>MMIO</td>
-<td>592 distinct address materializations across 325 peripheral-base groups in the application section (<code>evidence/application/004-…mmio.json</code>); top groups at <code>0x4003E000</code>, <code>0x40048000</code>, <code>0xE000E000</code> (Cortex-M NVIC/SCS — <code>architectural_block: &quot;NVIC&quot;</code>, confirmed from the architecture manual, not guessed), <code>0x40036000</code>, <code>0x5B000000</code>, <code>0x4003D000</code>, <code>0x435F4000</code></td>
-<td>observed addresses; <strong>no peripheral is named</strong> (<code>peripheral_name: null</code> throughout — no SVD profile was supplied, so these are address-convention buckets, not confirmed register blocks)</td>
-</tr>
-<tr>
-<td>External SPI flash</td>
-<td>Console strings <code>spiflash</code>, <code>&quot;\tspiflash erase all -y&quot;</code>, <code>&quot;[SPI] device %p not requested&quot;</code> (<code>evidence/application/bundle.json</code>) name a discrete SPI-attached flash chip separate from the main MCU's internal flash, used for raw sensor-data logging (<code>raw_data_flash_usage_get: used_byte=%u, filled_sector=%u</code>)</td>
-<td>observed (strings); not located at a specific MMIO address in this pass</td>
+<td>Application</td>
+<td><code>[0x4000, 0x7da54)</code></td>
+<td><code>0x20010000</code></td>
+<td><code>0xde9d</code></td>
+<td><code>0xde9c</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>No MCU vendor/part string (no <code>VLLS</code>, <code>Kinetis</code>, <code>NXP</code>, <code>STM32</code>, <code>LPC</code> or similar) was found in this
-image's strings, unlike some other legacy devices in this family where such a hint exists; the
-exact MCU part is <strong>unknown</strong>.</p>
-<h2 id="boot-and-firmware-update-path">Boot and firmware-update path</h2>
-<p>Summarised here; the state machine itself (with its named states) is in <code>04-boot-and-update.md</code>.
-At the container level, <code>legacy.go</code>'s model (and this image's own header, confirmed in
-<code>01-container.md</code>) is: one application image + one bootloader at fixed container offsets, the
-bootloader holding its own version word at its last 4 bytes (<code>6</code>, matching the container record's
-<code>detail</code> field for section 3), and the application's version word duplicated at its own last 4
-bytes (<code>6201</code>, matching the container header's version field) — both <strong>confirmed</strong> by direct byte
-read, not merely by trusting <code>sections.json</code>.</p>
-<h2 id="open-questions">Open questions</h2>
-<ul>
-<li>Exact MCU part/vendor — no identifying string found.</li>
-<li>The bootloader's true load base (<code>0x0</code> is REA's default, not independently confirmed the way the
-application's <code>0x4000</code> was).</li>
-<li>Which, if any, of the 325 MMIO peripheral-base groups correspond to a pressure-sensor ADC/SPI/I2C
-controller specifically (the console strings in <code>08-measurement-display-power.md</code> name <code>adc</code>,
-<code>i2c</code>, <code>spi</code> subsystems by name, but this pass did not cross-reference specific string xrefs to
-specific MMIO base addresses).</li>
-</ul>
+<h2 id="why-these-bases-fit">Why these bases fit</h2>
+<p>The bootloader uses absolute pointers. At offsets <code>0x94c</code>, <code>0x960</code> and
+<code>0x964</code> the words <code>0x2ce4</code>, <code>0x2d83</code> and <code>0x2da4</code> point directly to the
+first-boot and two update banners at those offsets in the bootloader.
+This supports a zero <strong>link base</strong> independently of REA's import settings.
+The physical address or alias selected by the chip at reset is a separate
+question.</p>
+<p>The loader's <code>0x71c</code> routine uses a region starting at <code>0x4000</code> with
+length <code>0x7c000</code>. The application's own pointers agree: for example,
+<code>0x1a284</code> points to <code>0x6d88e</code>, where the string at section offset
+<code>0x6988e</code> lands. The application occupies <code>0x79a54</code> bytes, leaving
+<code>0x25ac</code> bytes to the end of that region at <code>0x80000</code>. A reset address
+falling within the image would not, by itself, prove this mapping.</p>
+<h2 id="what-the-raw-import-misses">What the raw import misses</h2>
+<p>The loader's reset routine copies initialized words into
+<code>[0x1fff0800, 0x1fff08f8)</code> and clears <code>[0x1fff0904, 0x1fff0d84)</code>.
+The literals for the copy appear at <code>0xa44–0xa4c</code>. Application reset
+calls <code>0xe278</code>, which copies from linked address <code>0x7d25c</code> into
+<code>[0x1fff06a8, 0x1fff0e60)</code>. The next routine, <code>0xe2a0</code>, clears
+<code>[0x1fff0e68, 0x1fff5c64)</code>.</p>
+<p>Both destinations marked external in the <a href="/docs/research/firmware-analysis-wsm02-6201-functions">function journal</a>
+fall in the respective initialized RAM ranges. The raw imports did not
+map those copies. An external entry here does not mean missing boot ROM.</p>
+<h2 id="hardware-attribution">Hardware attribution</h2>
+<p>The flash configuration field at bootloader offset <code>0x400</code>, RAM spanning
+the <code>0x20000000</code> boundary and peripheral references including <code>0x40048000</code>
+and <code>0x4003e000</code> are consistent with a Kinetis-family MCU. This is a
+family-level inference, not an exact part number. No chip ID was read.
+SPI flash diagnostics refer to storage outside this linked address map.
+Neither <a href="/docs/research/firmware-analysis-wsm02-6201-09-wifi-bluetooth-coprocessors">radio section</a> is mapped as
+an extension of the application.</p>

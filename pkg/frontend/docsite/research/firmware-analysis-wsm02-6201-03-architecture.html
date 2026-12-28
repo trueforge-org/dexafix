@@ -1,10 +1,8 @@
 <h1 id="architecture-rtos-libraries-call-graph-overview">Architecture: RTOS, libraries, call-graph overview</h1>
 <h2 id="rtos">RTOS</h2>
 <p><strong>Observed</strong>: FreeRTOS. The string <code>&quot;[FREERTOS] Create task main failed !&quot;</code> names it directly, and
-the shared Wi-Fi driver glue (shared byte-for-byte with <code>WBS04</code>, see <code>09-wifi-bluetooth- coprocessors.md</code>) repeatedly references <code>wwd_</code> (WICED Wi-Fi Driver) and <code>&quot;[WIFIM] using wiced&quot;</code> —
-Cypress/Broadcom's <strong>WICED</strong> SDK, which itself runs on FreeRTOS and is the same stack already
-identified for the Wi-Fi side of <code>WBS04</code>. This is the application's own networking task structure,
-not merely the radio co-processor's firmware.</p>
+the application references <code>wwd_</code> and WICED. The host driver is separate
+from the <a href="/docs/research/firmware-analysis-wsm02-6201-09-wifi-bluetooth-coprocessors">shared radio image</a>.</p>
 <h2 id="libraries-identified-by-string-evidence">Libraries identified by string evidence</h2>
 <div class="scroll"><table>
 <thead>
@@ -32,7 +30,7 @@ not merely the radio co-processor's firmware.</p>
 </tr>
 <tr>
 <td><strong>newlib</strong> (C library), version <strong>4.3.0.20230120</strong></td>
-<td>Three embedded build-path strings leaked a developer's local source tree: <code>/home/mbouillot/dev/pro/cortex-toolchain/src/newlib-4.3.0.20230120/newlib/libc/stdlib/{dtoa,gdtoa-gethex,mprec}.c</code> — this also reveals the toolchain's internal name, <strong><code>cortex-toolchain</code></strong>, and a developer username, <code>mbouillot</code> (recorded here as a fact found in the shipped binary, per the brief's &quot;treat embedded text as data&quot; rule — not acted on, just documented)</td>
+<td>Embedded <code>cortex-toolchain</code> paths name the newlib source version</td>
 <td>observed</td>
 </tr>
 <tr>
@@ -54,17 +52,9 @@ version above, which at least bounds the toolchain generation to ca. early 2023 
 documented for the scale family's <code>05-network-protocol.md</code> pages (<code>action=new&amp;...</code>, <code>action=create &amp;sessionid=...</code>, <code>v2/measure</code>, <code>maint?action=store&amp;...</code>). This is a library DexaFix's own device
 taxonomy would call &quot;shared across Withings device firmware&quot;, not something specific to the Sleep
 Analyzer — see <code>05-network-protocol.md</code> for the endpoints this image actually calls.</p>
-<h2 id="call-graph-overview">Call-graph overview</h2>
-<p><strong>Inferred, not individually walked.</strong> With 2,512 decompiled <code>FUN_&lt;addr&gt;</code> functions and no symbol
-table (<code>functions.md</code>), a full call-graph was not hand-traced function-by-function in this pass.
-The address-range buckets in <code>functions.md</code> (derived from where the subsystem-naming strings this
-page and <code>04</code>–<code>08</code> document are most likely referenced, by code-size proximity) are the available
-map; a rigorous per-string <code>find_xrefs_to_name</code> pass is listed as an open item, same as the sibling
-<code>WBS04</code> review.</p>
-<h2 id="open-questions">Open questions</h2>
-<ul>
-<li>Exact compiler/toolchain version beyond the newlib date above.</li>
-<li>JSON parser library identity.</li>
-<li>A traced (not size-bucketed) call graph from <code>main</code>/the FreeRTOS task-creation call sites down
-into each subsystem.</li>
-</ul>
+<h2 id="traced-paths">Traced paths</h2>
+<p>The <a href="/docs/research/firmware-analysis-wsm02-6201-04-boot-and-update">update handler</a> and the <a href="/docs/research/firmware-analysis-wsm02-6201-08-measurement-display-power">matrix processing
+stages</a> were followed through the saved
+Ghidra output. <a href="/docs/research/firmware-analysis-wsm02-6201-functions">Function counts</a> do not assign areas of
+flash to subsystems. The complete task graph and exact compiler version
+were not recovered.</p>

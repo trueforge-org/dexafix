@@ -1,86 +1,67 @@
-<h1 id="network-protocol-wi-fi-clientap-and-the-withings-cloud-sync">Network protocol: Wi-Fi client/AP and the Withings cloud sync</h1>
-<h2 id="wi-fi">Wi-Fi</h2>
-<p><strong>Observed</strong> (from <code>evidence/application/bundle.json</code> strings):</p>
-<ul>
-<li><strong>Station mode</strong> (joining the home network): <code>wwd_wifi_join</code>, <code>&quot;[WWD] join: ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;&quot;</code>, <code>&quot;[WIFIM] join_by_ssid: SSID &lt;%.*s&gt; scan rc=%d&quot;</code>, scan/RSSI/BSSID
-logging (<code>&quot;\tbssid = %02x:%02x:...&quot;</code>, <code>&quot;[WWD] join: RSSI=%d, BSSID: ...&quot;</code>). WEP and WPA/WPA2 key
-handling is present (<code>bsscfg:sup_wpa</code>, <code>bsscfg:sup_wpa2_eapver</code>, <code>&quot;[WIFIM] Compute WPA key&quot;</code>,
-<code>&quot;[WLT] compute 256-bits wpa key&quot;</code>, <code>&quot;[WWD] join: bad wep key&quot;</code>), consistent with the &quot;2.4 GHz
-b/g/n, WEP/WPA/WPA2&quot; spec already recorded for this model in
-<code>docs/developer/21-more-withings-devices-plan.md</code> section 1/10.4.</li>
-<li><strong>Setup (AP) mode</strong>: the device runs its own DHCP <strong>server</strong> (<code>[DHCPD]</code> strings,
-<code>&quot;DHCP Server started&quot;</code>) and a local setup HTTP server
-(<code>SETUP_HTTPD_REQ_RCVD_EVT</code>, <code>&quot;[WPP] Start scanning of all SSIDs&quot;</code>, <code>&quot;[WPP] Start scanning of SSID &lt;%.*s&gt;&quot;</code>), driven through named state-machine events
-<code>SETUP_WIFIAP_WIFI_CONNECT_{EVT,OK_EVT,NG_EVT,DONE_EVT}</code>. This matches the shape (not the exact
-routes — no <code>/cgi-bin/wifi_connect</code>-style path string was found in this image's string table,
-unlike <code>WBS04</code>'s) of a device acting as its own access point during onboarding so a phone/setup
-helper can hand it Wi-Fi credentials, before the device switches to station mode.</li>
-<li>The <code>WPP</code> prefix on <code>&quot;[WPP] Start scanning of ...&quot;</code> shows the same <strong>WPP</strong> (Withings Protocol)
-command-naming convention used for the BLE command dispatcher on other devices
-(<code>07-ble-setup.md</code>) is reused here for a Wi-Fi-scan command too — i.e. <code>WPP</code> is a general
-device-command framework, not BLE-specific, <strong>inferred</strong> from this cross-use of the prefix.</li>
-</ul>
-<h2 id="withings-cloud-wslibcm-protocol">Withings cloud (&quot;WsLib&quot;/&quot;CM&quot;) protocol</h2>
-<p><strong>Observed</strong>, all from literal format strings in <code>evidence/application/bundle.json</code>:</p>
-<ul>
-<li><strong>Device-specific cloud host</strong>: <code>&quot;wsm02-bs%s.withings.net&quot;</code> — a per-model, printf-templated
-hostname (the <code>%s</code> is filled at runtime, presumably with a serial number or similar identifier),
-distinct from the generic <code>ws.withings.net</code> host used by scales (<code>WBS04</code>'s
-<code>05-network-protocol.md</code>). This is a <strong>new, model-specific finding</strong> not previously documented in
-this repository's device-plan pages for <code>WSM02</code>.</li>
-<li><strong>Session lifecycle</strong> (shared &quot;WsLib&quot; shape with the scale family):
-<ul>
-<li><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1&amp;enrich=t &amp;trademark=%d&amp;network=%d</code> (shorter form) and a longer variant adding
-<code>&amp;httpslink=2&amp;hashmethod=sha256&amp;withaccids=1&amp;redir=1</code> — the enrolment/&quot;once&quot; query. It carries
-a <code>batterylvl</code> field even though no battery-charging string was found anywhere in this image
-(see <code>08-measurement-display-power.md</code>); <strong>inferred</strong> that this field is inherited from a
-shared query-template library used across Withings' whole device line and is not necessarily
-meaningful for a mains-powered device, not separately confirmed.</li>
-<li><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code>, <code>action=fire&amp;sessionid=%s</code>,
-<code>action=delete&amp;sessionid=%s</code> — session create/keep-alive/teardown, the same verbs as the scale
-family's session lifecycle.</li>
-<li><code>action=probe</code>, <code>action=get</code>, <code>action=update&amp;activityid=%s</code>.</li>
-</ul>
-</li>
-<li><strong>Data upload endpoints</strong>:
-<ul>
-<li><code>action=store&amp;model=%d&amp;subcategory=%d</code></li>
-<li><code>action=store&amp;source=1&amp;type=1&amp;sessionid=%s&amp;mac=%s&amp;data=</code> and
-<code>action=store&amp;source=1&amp;type=4&amp;sessionid=%s&amp;mac=%s&amp;data=</code> — raw per-session data chunks (type 1
-vs. type 4 unconfirmed meaning; by product context, most likely pressure/mat raw samples vs. a
-second channel such as audio/snoring or heart-rate, <strong>unconfirmed</strong>).</li>
-<li><code>action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=</code> — a <strong>measure-group</strong> upload, the same
-verb family (&quot;WAM&quot; = Withings' generic &quot;weight and more&quot; measure-group model) used by scales to
-post body-composition groups. Its presence in a sleep-mat image is <strong>observed</strong> as a string;
-whether this device actually calls it (e.g., to post something like average heart rate or
-sleep-derived values as a measure group) or the code path is dead/unused on this product is
-<strong>unconfirmed</strong> — not traced to a caller in this pass.</li>
-<li><code>v2/measure</code> — a bare endpoint path string, consistent with the generic Withings measure API
-used across the product line.</li>
-<li><code>&quot;v2/device?action=getgatewayinfo&amp;sessionid=%s&amp;mac_addresses=[&quot;</code> — a gateway/device-discovery
-call, by name for finding other Withings devices on the same network (consistent with
-household/multi-device setups), not traced further.</li>
-</ul>
-</li>
-<li><strong>Firmware update</strong>: <code>WsLib_FirmwareUpdateChunked</code> (see <code>04-boot-and-update.md</code>).</li>
-<li><strong>Generic HTTP client</strong>: templated <code>GET</code>/<code>HEAD</code>/<code>POST</code> request-line formatters with a
-<code>User-Agent: Mozilla/4.0</code> header and <code>Content-Type: application/json; charset=utf-8</code> — the same
-lwIP-based HTTP(S) client shape as the scale family, confirming <strong>JSON</strong>, not XML or a binary
-format, as the wire payload format for this device's cloud calls (<strong>observed</strong>, by the
-<code>Content-Type</code> header string and the <code>[WPP] ERR JSON_parser_done KO</code> parser-error string in
-<code>03-architecture.md</code>).</li>
-</ul>
-<h2 id="difference-from-the-scale-family">Difference from the scale family</h2>
-<p>No weight/body-composition measure-type codes or calibration strings were found anywhere in this
-image (see <code>08-measurement-display-power.md</code> and <code>strings.md</code>) — the upload verbs above are the
-<em>same cloud session/transport library</em> as the scale family (&quot;WsLib&quot;), but the payload content this
-device actually sends is sleep/pressure data (<code>action=store&amp;source=1&amp;type=…</code>), not weight groups,
-reinforcing the identification in <code>README.md</code>.</p>
-<h2 id="open-questions">Open questions</h2>
-<ul>
-<li>Exact meaning of <code>type=1</code> vs. <code>type=4</code> in the raw-data store calls.</li>
-<li>Whether <code>action=storewamhf</code> (measure-group store) is reachable from any code path on this
-product, or is dead code inherited from the shared library.</li>
-<li>The onboarding HTTP route names actually served by the setup AP's local HTTP server (no
-<code>/cgi-bin/...</code>-style literal path string was found for this image, unlike <code>WBS04</code>'s).</li>
-</ul>
+<h1 id="wi-fi-and-sleep-uploads">Wi-Fi and sleep uploads</h1>
+<p>The application contains WICED station join and scan diagnostics, DHCP
+server messages and setup HTTP events. These support both station and
+setup access-point modes. The cloud hostname template at <code>0x709cd</code> is
+<code>wsm02-bs%s.withings.net</code>. The expansion of <code>%s</code> was not observed.
+Session templates carry the firmware version, network and manufacturer
+fields. Their presence does not establish a particular live request.</p>
+<h2 id="what-the-store-types-mean-in-this-build">What the store types mean in this build</h2>
+<p><strong>Type 1 carries a sleep summary. Type 4 carries detailed time-series
+rows.</strong> They are not evidence of separate pressure and audio channels.
+The distinction comes from following the formatter callbacks, not just
+from the order of the strings. All addresses below include the <code>0x4000</code>
+application base.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Destination</th>
+<th>Formatter</th>
+<th>Evidence from the formatter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maint</code>, source 1, type 1</td>
+<td><code>0x47e08</code></td>
+<td>Loads the type 1 template at <code>0x47e42</code>, then formats start and end dates, awake time, light, deep and REM sleep and wake-up count.</td>
+</tr>
+<tr>
+<td><code>maint</code>, source 1, type 4</td>
+<td><code>0x475d0</code></td>
+<td>Loads the type 4 template at <code>0x475fa</code> and CSV header fragments at <code>0x47618</code> and <code>0x47632</code>. Fields include user, time, stage before and after rewrite, heart and respiration medians, snoring, pressure and HRV.</td>
+</tr>
+<tr>
+<td><code>v2/measure</code>, <code>storewamhf</code></td>
+<td><code>0x47208</code></td>
+<td>Loads the action at <code>0x4723c</code> and <code>byvasistas</code> format at <code>0x47284</code>. The format describes typed measurement groups with time-series rows.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="how-the-callbacks-were-identified">How the callbacks were identified</h3>
+<p><code>0x47894</code> passes the route and formatter to <code>0x47708</code>, which iterates
+sleep records and calls <code>0x476cc</code>. That routine passes the formatter to
+<code>0x31354</code>. The first pair, at <code>0x47910</code> and <code>0x47914</code>, selects the
+measurement formatter and <code>v2/measure</code>. A conditional second pass uses
+<code>0x47918</code> and <code>0x4791c</code> for type 4 and <code>maint</code>. Its checks include a
+successful first pass and an elapsed-time threshold of 21,600 seconds.
+This is not a guarantee of an upload every six hours.</p>
+<p>Separately, <code>0x48214</code> passes the type 1 formatter and <code>maint</code> to
+<code>0x31354</code> using pointers at <code>0x48384</code> and <code>0x48388</code>. It also has a
+<code>v2/activity</code> path with a different formatter (<code>0x47a64</code>).</p>
+<p>The formatter pointers have the Thumb bit set. The saved function list
+misses these entry points. The associations above use the pointer words
+and PC-relative loads in the application bytes. Searching only the saved
+pseudocode for template names would miss all three. This establishes code
+paths, not the contents of a captured session or which options are enabled.</p>
+<h2 id="from-a-local-record-to-an-upload">From a local record to an upload</h2>
+<p>The firmware calls a timestamped record a <em>vasistas</em>. The live path at
+<code>0x307cc</code> reports stage, empty-record and queue-full conditions. <code>0x3064c</code>
+references a move from a temporary bank to the main bank and a stage
+rewrite during that move. This explains why the CSV distinguishes the
+original stage from the rewritten one. The upload iterator at <code>0x47708</code>
+distinguishes selection with and without <code>NINBED</code>. The application also
+names separate last-sent timestamps for normal and debug records at
+<code>0x7bfea</code> and <code>0x7c06e</code>.</p>
+<p>The stored record layout is not necessarily the CSV layout. Neither a
+fixed on-flash record size nor the clinical interpretation of all fields
+was established. See <a href="/docs/research/firmware-analysis-wsm02-6201-08-measurement-display-power">measurement and attribution</a>.</p>

@@ -70,6 +70,7 @@ For people who change the code or write scripts against the API.
 33. [Where the stock firmware images come from](developer/33-firmware-download-sources.md): the public address of every known Withings Wi-Fi firmware image, how the download name is formed, why the random suffix cannot be guessed, the devices whose address is still unknown, and the sources.
 34. [iPhone app plan](developer/34-ios-app-plan.md): a native app in `ios/` with Apple Health sync, the user's data and Bluetooth scale setup, how it signs in and which public API routes it needs (being built).
 35. [Plan: Bluetooth diagnostics for scales](developer/35-scale-bluetooth-diagnostics-plan.md): a standalone Go CLI for read-only scale diagnostics and public certificate export where supported.
+36. [Capturing a WBS13 firmware URL](developer/36-capturing-wbs13-firmware-url.md): what the stock updater does with the offered URL, when rerouting the download host reveals it, and why HTTPS and self-signed certificates change the answer.
 
 ## Withings protocol research (`research/`)
 

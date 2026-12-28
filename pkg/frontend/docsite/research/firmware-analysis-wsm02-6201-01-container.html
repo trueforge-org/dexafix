@@ -1,21 +1,11 @@
 <h1 id="container-format">Container format</h1>
-<p>Source file: <code>firmware-files/wsm02_6201_stock.bin</code>, 914,360 bytes, SHA-256
+<p>Source file: <code>wsm02_6201_stock.bin</code>, 914,360 bytes, SHA-256
 <code>d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3</code> (file hash, computed locally;
 see <code>README.md</code> for the independent sources that corroborate this same digest for the
 publicly-known <code>wsm02_6201_ecJHuz.bin</code> stock image).</p>
-<p>This is the same <strong>legacy four-section container</strong> format used by every other scale image already
-reviewed in this repository (<code>WS30</code>, <code>WBS04</code>, <code>WBS05</code>, <code>WBS06</code>, <code>WBS13</code>, <code>WBS05S</code>), and matches
-<code>pkg/yow/patch/legacy.go</code>'s <code>inspectLegacy</code> byte-for-byte (<strong>observed</strong> — every check in that
-function was reproduced independently below from the raw bytes, not merely asserted).</p>
-<h2 id="toolsyowfirmware-cross-check"><code>tools/yowfirmware</code> cross-check</h2>
-<pre><code class="language-text">$ go run ./tools/yowfirmware inspect --model WSM02 firmware-files/wsm02_6201_stock.bin
-yowfirmware: Unsupported scale model or recipe
-</code></pre>
-<p><strong>Observed.</strong> <code>WSM02</code> is not one of the models the tool's recipe/profile table knows
-(<code>pkg/yow/patch/patch_test.go</code> lists the supported set as <code>WS30, WS50, WBS04, WBS05, WBS06, WBS13, WBS05S</code>; <code>WSM02</code> is absent). <code>patch.Inspect</code> → <code>profileOf(model)</code> fails before any byte of the
-image is read, exactly as the brief anticipated (&quot;<code>tools/yowfirmware</code> may not know WSM02&quot;). The
-cross-check below was therefore done by hand against <code>pkg/yow/patch/legacy.go</code>'s own logic, not by
-running the tool successfully.</p>
+<p>The four records follow the legacy layout in <code>pkg/yow/patch/legacy.go</code>.
+The checks below use the bytes directly. A matching layout does not imply
+that <code>tools/yowfirmware</code> has a WSM02 recipe.</p>
 <h2 id="header-byte-for-byte-offsets-are-file-offsets-all-words-little-endian-uint32">Header, byte-for-byte (offsets are file offsets; all words little-endian <code>uint32</code>)</h2>
 <div class="scroll"><table>
 <thead>
@@ -125,12 +115,12 @@ running the tool successfully.</p>
 </tr>
 <tr>
 <td><code>0x8C</code></td>
-<td>NMI handler (second vector table entry, address <code>0x4008</code>)</td>
+<td>NMI handler (third vector table entry, address <code>0x4008</code>)</td>
 <td><code>0xDF1D</code></td>
 <td>not separately checked, but consistent with a normal Cortex-M vector table continuing past Reset</td>
 </tr>
 <tr>
-<td><code>0x[DF3B4]</code> (= <code>n-4</code>)</td>
+<td><code>0xDF3B4</code> (= <code>n-4</code>)</td>
 <td>Whole-file trailer CRC-32 of bytes <code>[0, n-4)</code></td>
 <td><code>0x31CD1674</code></td>
 <td><code>crc32.ChecksumIEEE(data[:n-4])</code> — <strong>recomputed, matches</strong></td>
@@ -300,18 +290,8 @@ included in their checksummed range, exactly as <code>sections.json</code>'s
 </tbody>
 </table></div>
 <p>Total: 48 + 80 + 4 + 498,260 + 363,808 + 35,772 + 16,384 + 4 = 914,360 bytes = the full file. Every
-byte is accounted for; none is unexplained padding beyond the three 3-byte CRC-inclusion gaps noted
+byte is accounted for; none is unexplained padding beyond the two 3-byte CRC-inclusion gaps noted
 above (which themselves sit inside the <code>wifi</code>/<code>bluetooth</code> ranges, not outside them).</p>
-<h2 id="observed-vs-inferred">Observed vs inferred</h2>
-<ul>
-<li><strong>Observed</strong>: every header field, every section record, every CRC-32 (header, record-table, four
-section, whole-file trailer) recomputed and matched by hand against the raw bytes. The container
-format is identical to <code>legacy.go</code>'s model for <code>WS30</code>/<code>WBS04</code>/etc.</li>
-<li><strong>Observed</strong>: <code>WSM02</code> is absent from <code>tools/yowfirmware</code>'s own supported-model list, so the tool
-itself cannot inspect this image; this page's cross-check is therefore against the parser's
-<em>logic</em>, read from source, not against a successful tool run.</li>
-<li><strong>Inferred</strong>: the section <em>names</em> <code>application</code>/<code>wifi</code>/<code>bluetooth</code>/<code>bootloader</code> are the
-provisional labels the brief asks to confirm per-section from evidence, not something this
-container format states; <code>02</code>–<code>09</code> confirm each role from content (strings, vector tables, radio
-firmware byte-identity with <code>WBS04</code>).</li>
-</ul>
+<p>The section names describe the contents. The container stores numeric
+kinds, not names. See <a href="/docs/research/firmware-analysis-wsm02-6201-02-memory-and-boot">the MCU mapping</a> and
+<a href="/docs/research/firmware-analysis-wsm02-6201-09-wifi-bluetooth-coprocessors">radio formats</a>.</p>

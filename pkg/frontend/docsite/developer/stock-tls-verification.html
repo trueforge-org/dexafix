@@ -96,6 +96,13 @@ RSA/ECDSA cert overflows it and needs the record-limit bump at <code>0x0804E98E<
 <code>0x0804EA0A</code> and <code>0x0805EB24</code>. Open unknowns: whether the chain verifier
 <code>0x804BC40</code> enforces notBefore/notAfter, the chain-depth limit, and which read
 path bounds the TLS 1.3 Certificate record.</p>
+<p><strong>Firmware downloads.</strong> Stock WBS13 1311 parses the scheme in the offered
+<code>syp.blc</code> URL: <code>http</code> uses a plain connection, while <code>https</code> goes through this
+same TLS setup and installs the model-CA verifier and client identity. A
+self-signed download server therefore fails before the HTTP request on stock
+firmware. The YOW owner-target patch that disables the verifier also suppresses
+vendor update offers; see <a href="/docs/developer/capturing-wbs13-firmware-url">capturing a WBS13 firmware
+URL</a>.</p>
 <h2 id="wbs05-body-stock-1651">WBS05 Body+ (stock 1651)</h2>
 <p>Application base <code>0x4000</code>, file offset <code>VA - 0x4000 + 0x84</code>.</p>
 <p><strong>Stock verification path.</strong> At <code>0x4c568</code> the handshake loads a verify-callback

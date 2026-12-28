@@ -1,117 +1,109 @@
-<h1 id="function-inventory">Function inventory</h1>
-<p>Source: <code>decompiled/&lt;section&gt;/decompile-index.json</code> + <code>decompile-journal.jsonl</code>. Like every other
-legacy-container device reviewed in this repository, this image ships <strong>no symbol table</strong> — every
-function is named <code>FUN_&lt;address&gt;</code> (or <code>EXT_FUN_&lt;address&gt;</code> for an external/boot-ROM thunk). Names
-below are <strong>inferred</strong> at the granularity of address ranges, from the subsystem strings documented
-in <code>03</code>–<code>09</code>, never claimed per-function.</p>
-<h2 id="coverage">Coverage</h2>
+<h1 id="function-coverage">Function coverage</h1>
+<p>Each written file was checked against its SHA-256 in the corresponding
+REA decompilation journal. All <strong>4,033</strong> matched. Journal headers are not
+functions. These counts describe the recovered graph, not all executable
+bytes or runtime coverage.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
 <th>Section</th>
-<th>Total functions</th>
-<th><code>written</code></th>
-<th><code>failed</code></th>
-<th><code>external</code></th>
 <th>Entry</th>
+<th style="text-align:right">Discovered</th>
+<th style="text-align:right">Written</th>
+<th style="text-align:right">External</th>
+<th style="text-align:right">Failed</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>application</td>
-<td>2,513</td>
-<td>2,512</td>
-<td>0</td>
-<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff0d78</code>, a call into the main MCU's boot ROM at <code>0x1fff0d78</code> — the typical Cortex-M system-ROM address range, not part of this image)</td>
+<td>Application</td>
 <td><code>0xde9c</code></td>
+<td style="text-align:right">2,513</td>
+<td style="text-align:right">2,512</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
 </tr>
 <tr>
-<td>wifi</td>
-<td>1,412</td>
-<td>1,411</td>
-<td>1 (<code>FUN_00019a98</code>, <code>execution_failure</code>: Ghidra's decompiler exceeded its instruction-count/payload budget; not individually chased down, same unresolved function <code>WBS04</code>'s review already flagged for this identical blob)</td>
-<td>0</td>
-<td><code>0x2084</code></td>
-</tr>
-<tr>
-<td>bootloader</td>
-<td>111</td>
-<td>110</td>
-<td>0</td>
-<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff080c</code>, same boot-ROM pattern)</td>
+<td>Bootloader</td>
 <td><code>0x9d8</code></td>
+<td style="text-align:right">111</td>
+<td style="text-align:right">110</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
 </tr>
 <tr>
-<td>bluetooth</td>
-<td>n/a — no function graph recovered (opaque radio blob, same as <code>WBS04</code>'s identical byte-for-byte section; see <code>09-wifi-bluetooth-coprocessors.md</code>)</td>
-<td>—</td>
-<td>—</td>
-<td>—</td>
-<td>—</td>
+<td>Wi-Fi</td>
+<td><code>0x2084</code></td>
+<td style="text-align:right">1,412</td>
+<td style="text-align:right">1,411</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1</td>
 </tr>
 </tbody>
 </table></div>
-<p>Both <code>application</code> and <code>bootloader</code> reference the same <code>0x1fff0xxx</code> address convention for their
-one external thunk each — the Cortex-M <strong>system boot ROM</strong> region some vendors map there, same
-pattern <code>WBS04</code>'s review already recorded as <strong>inferred</strong>, not confirmed against a specific vendor
-ROM listing.</p>
-<h2 id="address-range-grouping-application-2512-functions-load-base-0x4000-spanning-file-relative">Address-range grouping (application, 2,512 functions, load base <code>0x4000</code>, spanning file-relative</h2>
-<p>addresses <code>0x4650</code>–<code>0x5c1b8</code>)</p>
-<p>No linker <code>.map</code> ships with this image, so these ranges are a count-bucketing aid only, not
-confirmed module boundaries — cross-referenced against where the relevant subsystem strings sit by
-code-size proximity, not individually walked per function:</p>
+<p>The external destinations <code>0x1fff0d78</code> and <code>0x1fff080c</code> are outside the
+application and bootloader respectively. The <a href="/docs/research/firmware-analysis-wsm02-6201-09-wifi-bluetooth-coprocessors">radio analysis</a>
+accounts for the Wi-Fi failure and the separate Bluetooth record stream.</p>
+<h2 id="application-inventory">Application inventory</h2>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Range</th>
-<th>Function count</th>
-<th>Likely area (inferred from nearby subsystem strings, not per-function confirmed)</th>
+<th>Start address range</th>
+<th style="text-align:right">Written functions</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>0x4000–0xffff</code></td>
-<td>254</td>
-<td>Startup/runtime init, low-level drivers (closest to <code>entry</code> at <code>0xde9c</code>)</td>
+<td style="text-align:right">254</td>
 </tr>
 <tr>
 <td><code>0x10000–0x1ffff</code></td>
-<td>351</td>
-<td>lwIP/network stack, DHCP client/server</td>
+<td style="text-align:right">351</td>
 </tr>
 <tr>
 <td><code>0x20000–0x2ffff</code></td>
-<td>350</td>
-<td>mixed drivers; WICED/<code>wwd_</code> Wi-Fi glue</td>
+<td style="text-align:right">350</td>
 </tr>
 <tr>
 <td><code>0x30000–0x3ffff</code></td>
-<td>291</td>
-<td>mixed drivers; BLE SMP/pairing, GATT</td>
+<td style="text-align:right">291</td>
 </tr>
 <tr>
 <td><code>0x40000–0x4ffff</code></td>
-<td>478</td>
-<td>WsLib/Withings cloud client (<code>05-network-protocol.md</code>'s <code>action=</code>/host strings), picotls/TLS (<code>06-tls.md</code>)</td>
+<td style="text-align:right">478</td>
 </tr>
 <tr>
 <td><code>0x50000–0x5ffff</code></td>
-<td>788 (largest bucket)</td>
-<td>WPP/WPPS command dispatcher (<code>07-ble-setup.md</code>), pressure/sleep measurement pipeline and calibration, OLED display, console shell (<code>08-measurement-display-power.md</code>)</td>
+<td style="text-align:right">788</td>
 </tr>
 </tbody>
 </table></div>
-<p>These area labels follow the same methodology, and carry the same caveat, as <code>WBS04</code>'s own
-<code>functions.md</code>: a rigorous version would run <code>find_xrefs_to_name</code> per subsystem string and
-intersect with these ranges — left as an open follow-up (the brief's &quot;deeper REA, optional&quot; track).</p>
-<h2 id="wifi-section-1412-functions-load-base-0x0-vendored-broadcom-wlan-ucode">wifi section (1,412 functions, load base <code>0x0</code>, vendored Broadcom WLAN ucode)</h2>
-<p>Byte-identical to <code>WBS04</code>'s <code>wifi</code> section (<code>09-wifi-bluetooth-coprocessors.md</code>); not re-attributed
-in this pass — third-party vendored code with its own internal structure unrelated to the
-application. No further breakdown attempted, same as <code>WBS04</code>'s own review of this identical blob.</p>
-<h2 id="bootloader-section-111-functions-load-base-0x0-unconfirmed--see-02-memory-and-bootmd">bootloader section (111 functions, load base <code>0x0</code>, unconfirmed — see <code>02-memory-and-boot.md</code>,</h2>
-<p>16 KiB, a <em>different</em> blob from <code>WBS04</code>'s own bootloader despite the same declared version <code>6</code>)</p>
-<p>Small enough to summarize directly: 110 decompiled functions implementing the boot-state machine
-named in <code>04-boot-and-update.md</code> (<code>FIRST_BOOT</code>/<code>GOLD_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code>), flash
-erase/program/CRC-check routines, and the one external-ROM thunk noted above. Individual
-function-to-state attribution was not performed (would need per-function string/constant
-cross-reference, not done at this pass's depth).</p>
+<p>Do not infer subsystem boundaries from these buckets. For example, the
+<a href="/docs/research/firmware-analysis-wsm02-6201-08-measurement-display-power">numeric processing chain</a> crosses three
+of them. See also <a href="/docs/research/firmware-analysis-wsm02-6201-04-boot-and-update">the update handler</a>.</p>
+<h2 id="local-rea-evidence">Local REA evidence</h2>
+<p>The <code>008-decompile_all.json</code> records in the local evidence directories
+identify the exports. The two radio sections were reused by exact hash.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Evidence ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application</td>
+<td><code>ev_400731b08314cd17ddde5b36575b4fc9a79737a457279deee216e286f5ad4c33</code></td>
+</tr>
+<tr>
+<td>Bootloader</td>
+<td><code>ev_d99479c6d3058c6301bfeab67e7c99ece4671f37cb0e8a6ddc5663085e3d66d8</code></td>
+</tr>
+<tr>
+<td>Wi-Fi</td>
+<td><code>ev_8cb9404c4b9462ff66a031b270b1d3412570f0e5b21039af56d4d7c1fbea83d6</code></td>
+</tr>
+</tbody>
+</table></div>

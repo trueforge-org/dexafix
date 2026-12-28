@@ -1,0 +1,159 @@
+<h1 id="capturing-a-wbs13-firmware-url">Capturing a WBS13 firmware URL</h1>
+<p><strong>Status: static analysis of stock firmware 1311; not tried on a real scale.</strong>
+The trace below establishes which request the scale makes and what it requires
+of the server. It does not establish whether Withings currently offers an
+<code>http</code> or an <code>https</code> address, or whether a unit can be made to receive an offer.</p>
+<p>A current firmware URL contains a random suffix that Withings gives only to a
+genuine scale of that model
+(<a href="/docs/developer/firmware-download-sources">download sources</a>). We do not need the
+image, only the URL the scale tries to fetch. This page traces whether
+rerouting the download host can reveal it.</p>
+<h2 id="what-the-wbs13-firmware-does">What the WBS13 firmware does</h2>
+<p>The stock image is <code>wbs13_1311_stock.bin</code>. Addresses below are application
+virtual addresses, base <code>0x08008000</code>; the full analysis is in
+<a href="/docs/research/firmware-analysis-wbs13-1311-04-boot-and-firmware-update">the WBS13 boot and update notes</a>.</p>
+<ol>
+<li>The session reply can contain <code>syp.blc</code> and <code>syp.sha1</code>. The reply handlers
+duplicate those values into the session object (<code>0x08047a90</code> for the URL,
+<code>0x08047a68</code> for the SHA-1). When the session ends, the code at <code>0x080476ba</code>
+passes both to the update setup code.</li>
+<li>The URL is handed to the HTTP client unchanged. The client's URL parser
+(<code>0x0802c338</code>) accepts the lowercase schemes <code>http</code> and <code>https</code> only, chooses
+port 80 or 443 when the URL gives none, and rejects anything else with <code>Bad protocol</code>. It does not force HTTPS.</li>
+<li>That choice reaches the connection setup (<code>0x0805e670</code>). For <code>http</code> it uses
+a plain socket. For <code>https</code> it installs the stock TLS callbacks: the WBS13
+model-CA verifier and the scale's factory client certificate.</li>
+<li>The same HTTP client builds the request, including its path and query. A
+complete request line therefore reaches the target host only after a URL has
+passed this parser, and for HTTPS only after the TLS connection succeeds.</li>
+</ol>
+<p>The TLS details matter to a capture. Stock HTTPS is TLS 1.3 with Ed25519 server
+keys, verifies the server chain against the WBS13 CA compiled into the
+firmware, and does <strong>not</strong> check the hostname or SAN
+(<a href="/docs/developer/stock-tls-verification">stock TLS verification</a>). It presents the
+scale's factory client certificate too. A certificate not signed by that
+built-in CA is rejected before the HTTP request is sent.</p>
+<h2 id="what-this-means-for-interception">What this means for interception</h2>
+<p>The scheme in <code>syp.blc</code> decides whether the request is visible:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offered URL</th>
+<th>Stock WBS13</th>
+<th>What a redirection reveals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>http://…</code></td>
+<td>Cleartext, port 80</td>
+<td>The whole request target</td>
+</tr>
+<tr>
+<td><code>https://…</code>, WBS13 CA cert</td>
+<td>TLS first, then request</td>
+<td>Host and SNI only</td>
+</tr>
+<tr>
+<td>Self-signed <code>https://…</code></td>
+<td>TLS check fails</td>
+<td>Attempted connection only</td>
+</tr>
+<tr>
+<td>No offer</td>
+<td>Nothing fetched</td>
+<td>Nothing</td>
+</tr>
+</tbody>
+</table></div>
+<p>DNS does not change the scheme. A redirection of the download host therefore
+works for the first row only. There is no fallback from HTTPS to HTTP in this
+path: the parser sets the scheme once and connection setup follows it. Moving a
+vendor-issued HTTPS URL to HTTP would require changing the offer in the
+Withings session reply, which needs access to that authenticated reply. Once
+there, reading the URL directly would be simpler than rewriting it.</p>
+<p>A self-signed certificate is enough only when the verifier is off. YOW's
+owner-server patch disables the verifier and client identity, but it also
+discards vendor update offers once an owner server is configured. On stock 1311
+the verifier stays installed, so a self-signed leaf fails before the request.
+If a certificate signed by the WBS13 CA were available, any hostname would pass,
+because hostname checking is absent; the CA's private key is not available.</p>
+<h2 id="trying-the-http-case">Trying the HTTP case</h2>
+<p>This is the test with no firmware change. Its prerequisites are not small: a
+working WBS13, an update Withings is willing to offer it, and control of the DNS
+answer it uses. A spare scale is preferable because getting an offer can require
+an older firmware version.</p>
+<ol>
+<li>Put the scale on a test network whose DHCP hands out a DNS resolver we
+control. Forward ordinary queries normally so the scale can still reach the
+Withings session host and complete its real login.</li>
+<li>Override only the expected firmware download host, <code>cdnfw.withings.net</code>, to
+a capture machine on the same network. If the offer uses another host, the
+resolver's query log names it; the URL itself is not visible at that point.</li>
+<li>Run a listener on port 80 that records the first request bytes and the
+<code>Host</code> header. It need not be a working web server. After reading the request
+it can answer <code>404</code> or close the connection. Do not serve an image.</li>
+<li>Leave the Withings session host untouched. The scale must obtain the offer
+from Withings; our own offer would contain our own URL, not the vendor URL we
+want to observe.</li>
+<li>If the scale reports a current firmware version and makes no request,
+Withings sent no offer. The login is authenticated, so its version report
+cannot simply be edited in transit. An older stock image can be restored on
+a spare unit with the bridge, but that changes the unit and is a separate
+risk.</li>
+</ol>
+<p>The first bytes distinguish the cases. An HTTP request starts with a method
+such as <code>HEAD</code> or <code>GET</code> and contains the path immediately. A TLS ClientHello
+starts with binary record bytes (<code>16 03</code> for TLS), and only the hostname can be
+read from SNI. Record the complete request target without truncating its query,
+the method, the destination address and the first bytes of the connection. Never
+record the scale's login secret or factory certificate: this capture does not
+need them.</p>
+<p>Failing the transfer is safe for the observation. With no image, or an
+incomplete one, the scale cannot satisfy the SHA-1 it was offered and should not
+schedule a flash. It may retry the download, so remove the DNS override after
+the first request.</p>
+<h2 id="when-the-offer-is-https">When the offer is HTTPS</h2>
+<p>There are three ways to continue, in increasing order of change to the scale:</p>
+<ul>
+<li><strong>Report the received URL from the scale.</strong> A diagnostic build can expose the
+value stored in the session object when the reply is parsed, before any
+download starts. This leaves the authenticated Withings TLS connection, its
+verifier and its client certificate untouched, and works whichever scheme the
+server chose. It needs a firmware change and a flash on a test unit.</li>
+<li><strong>Terminate TLS locally.</strong> To reach the request, the server must satisfy the
+same verifier and protocol limits as Withings: a certificate signed by the
+WBS13 CA, TLS 1.3, Ed25519, inside the record-size limits. A self-signed
+certificate does not satisfy that on stock firmware. A modified build could
+accept a second trust anchor or skip verification for the download host, but
+it must keep verification and the client identity working for the Withings
+session itself.</li>
+<li><strong>Use a build with verification disabled.</strong> The YOW owner-server path accepts
+a self-signed HTTPS server; a local server then sees the URL in the request.
+However, that patch currently suppresses the vendor offer. Keeping the offer
+requires another firmware change, so this is not a shorter route than
+reporting the URL.</li>
+</ul>
+<p>The second option needs the most care: accepting any certificate for the whole
+connection would remove the authenticated Withings session that produced the
+URL. The first option avoids changing that part of the firmware at all.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The offer is bound to the authenticated unit and model. A WBS13 can reveal a
+WBS13 URL only; it is not a way to ask for a WBS08 image.</li>
+<li>A URL is sufficient; an accepted image is not. The scale can fail the transfer
+after sending the request.</li>
+<li>Static code shows the scheme and TLS checks for this image. Whether Withings
+currently issues an <code>http</code> URL, and how it chooses to issue an offer, must be
+observed on the live system.</li>
+<li>No capture has been run with this procedure. The tables describe the code
+paths, not a hardware result.</li>
+</ul>
+<h2 id="related-pages">Related pages</h2>
+<ul>
+<li><a href="/docs/developer/firmware-download-sources">Where the stock firmware images come from</a></li>
+<li><a href="/docs/developer/ota-firmware-plan">Pushing firmware updates to YOW scales</a></li>
+<li><a href="/docs/developer/stock-tls-verification">Stock firmware TLS verification</a></li>
+<li><a href="/docs/research/firmware-analysis-wbs13-1311-04-boot-and-firmware-update">WBS13 boot and firmware update notes</a></li>
+<li><a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">WBS13 TLS notes</a></li>
+</ul>

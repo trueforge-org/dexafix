@@ -1,28 +1,13 @@
 # Container format
 
-Source file: `firmware-files/wsm02_6201_stock.bin`, 914,360 bytes, SHA-256
+Source file: `wsm02_6201_stock.bin`, 914,360 bytes, SHA-256
 `d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3` (file hash, computed locally;
 see `README.md` for the independent sources that corroborate this same digest for the
 publicly-known `wsm02_6201_ecJHuz.bin` stock image).
 
-This is the same **legacy four-section container** format used by every other scale image already
-reviewed in this repository (`WS30`, `WBS04`, `WBS05`, `WBS06`, `WBS13`, `WBS05S`), and matches
-`pkg/yow/patch/legacy.go`'s `inspectLegacy` byte-for-byte (**observed** — every check in that
-function was reproduced independently below from the raw bytes, not merely asserted).
-
-## `tools/yowfirmware` cross-check
-
-```text
-$ go run ./tools/yowfirmware inspect --model WSM02 firmware-files/wsm02_6201_stock.bin
-yowfirmware: Unsupported scale model or recipe
-```
-
-**Observed.** `WSM02` is not one of the models the tool's recipe/profile table knows
-(`pkg/yow/patch/patch_test.go` lists the supported set as `WS30, WS50, WBS04, WBS05, WBS06, WBS13,
-WBS05S`; `WSM02` is absent). `patch.Inspect` → `profileOf(model)` fails before any byte of the
-image is read, exactly as the brief anticipated ("`tools/yowfirmware` may not know WSM02"). The
-cross-check below was therefore done by hand against `pkg/yow/patch/legacy.go`'s own logic, not by
-running the tool successfully.
+The four records follow the legacy layout in `pkg/yow/patch/legacy.go`.
+The checks below use the bytes directly. A matching layout does not imply
+that `tools/yowfirmware` has a WSM02 recipe.
 
 ## Header, byte-for-byte (offsets are file offsets; all words little-endian `uint32`)
 
@@ -44,8 +29,8 @@ running the tool successfully.
 | `0x80` | CRC-32 of bytes `[0x2C, 0x80)` (the magic word + all four records) | `0xEE0E8EF8` | `crc32.ChecksumIEEE(data[0x2C:0x80])` — **recomputed, matches** |
 | `0x84` | Application section start = first word of the app's own Cortex-M vector table (initial SP) | `0x20010000` | must equal `p.StackPointer` (the recipe's expected app stack pointer) — consistent with every other legacy device reviewed |
 | `0x88` | Application reset vector (Thumb bit set) | `0xDE9D` → target `0xDE9C` | odd (Thumb) bit required, target `>= 0x4000` and `< app.size + 0x4000` — **matches** |
-| `0x8C` | NMI handler (second vector table entry, address `0x4008`) | `0xDF1D` | not separately checked, but consistent with a normal Cortex-M vector table continuing past Reset |
-| `0x[DF3B4]` (= `n-4`) | Whole-file trailer CRC-32 of bytes `[0, n-4)` | `0x31CD1674` | `crc32.ChecksumIEEE(data[:n-4])` — **recomputed, matches** |
+| `0x8C` | NMI handler (third vector table entry, address `0x4008`) | `0xDF1D` | not separately checked, but consistent with a normal Cortex-M vector table continuing past Reset |
+| `0xDF3B4` (= `n-4`) | Whole-file trailer CRC-32 of bytes `[0, n-4)` | `0x31CD1674` | `crc32.ChecksumIEEE(data[:n-4])` — **recomputed, matches** |
 
 Every multi-byte field above was independently recomputed in Python (`zlib.crc32`, little-endian
 `struct.unpack`) against the raw file and matched the stored value; this is not merely reading
@@ -92,18 +77,9 @@ included in their checksummed range, exactly as `sections.json`'s
 | `0xDF3B4`–`0xDF3B7` | 4 | Whole-file trailer CRC-32 |
 
 Total: 48 + 80 + 4 + 498,260 + 363,808 + 35,772 + 16,384 + 4 = 914,360 bytes = the full file. Every
-byte is accounted for; none is unexplained padding beyond the three 3-byte CRC-inclusion gaps noted
+byte is accounted for; none is unexplained padding beyond the two 3-byte CRC-inclusion gaps noted
 above (which themselves sit inside the `wifi`/`bluetooth` ranges, not outside them).
 
-## Observed vs inferred
-
-- **Observed**: every header field, every section record, every CRC-32 (header, record-table, four
-  section, whole-file trailer) recomputed and matched by hand against the raw bytes. The container
-  format is identical to `legacy.go`'s model for `WS30`/`WBS04`/etc.
-- **Observed**: `WSM02` is absent from `tools/yowfirmware`'s own supported-model list, so the tool
-  itself cannot inspect this image; this page's cross-check is therefore against the parser's
-  *logic*, read from source, not against a successful tool run.
-- **Inferred**: the section *names* `application`/`wifi`/`bluetooth`/`bootloader` are the
-  provisional labels the brief asks to confirm per-section from evidence, not something this
-  container format states; `02`–`09` confirm each role from content (strings, vector tables, radio
-  firmware byte-identity with `WBS04`).
+The section names describe the contents. The container stores numeric
+kinds, not names. See [the MCU mapping](02-memory-and-boot.md) and
+[radio formats](09-wifi-bluetooth-coprocessors.md).

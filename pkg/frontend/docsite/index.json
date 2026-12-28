@@ -4088,6 +4088,42 @@
               "level": 3
             }
           ]
+        },
+        {
+          "slug": "capturing-wbs13-firmware-url",
+          "title": "Capturing a WBS13 firmware URL",
+          "toc": [
+            {
+              "id": "what-the-wbs13-firmware-does",
+              "title": "What the WBS13 firmware does",
+              "level": 2
+            },
+            {
+              "id": "what-this-means-for-interception",
+              "title": "What this means for interception",
+              "level": 2
+            },
+            {
+              "id": "trying-the-http-case",
+              "title": "Trying the HTTP case",
+              "level": 2
+            },
+            {
+              "id": "when-the-offer-is-https",
+              "title": "When the offer is HTTPS",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            },
+            {
+              "id": "related-pages",
+              "title": "Related pages",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -10332,6 +10368,11 @@
               "level": 2
             },
             {
+              "id": "offer-storage-and-download-transport-stock-1311",
+              "title": "Offer storage and download transport (stock 1311)",
+              "level": 3
+            },
+            {
               "id": "relevance-to-dexafix",
               "title": "Relevance to DexaFix",
               "level": 2
@@ -14303,11 +14344,6 @@
           "title": "Container format",
           "toc": [
             {
-              "id": "toolsyowfirmware-cross-check",
-              "title": "tools/yowfirmware cross-check",
-              "level": 2
-            },
-            {
               "id": "header-byte-for-byte-offsets-are-file-offsets-all-words-little-endian-uint32",
               "title": "Header, byte-for-byte (offsets are file offsets; all words little-endian uint32)",
               "level": 2
@@ -14321,41 +14357,26 @@
               "id": "byte-accounting-every-byte-of-the-914360-byte-file",
               "title": "Byte accounting (every byte of the 914,360-byte file)",
               "level": 2
-            },
-            {
-              "id": "observed-vs-inferred",
-              "title": "Observed vs inferred",
-              "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-02-memory-and-boot",
-          "title": "Memory map and boot",
+          "title": "Memory map and reset",
           "toc": [
             {
-              "id": "cpu--isa",
-              "title": "CPU / ISA",
+              "id": "why-these-bases-fit",
+              "title": "Why these bases fit",
               "level": 2
             },
             {
-              "id": "load-base--confirmed-not-merely-assumed",
-              "title": "Load base — confirmed, not merely assumed",
+              "id": "what-the-raw-import-misses",
+              "title": "What the raw import misses",
               "level": 2
             },
             {
-              "id": "ram--flash-map",
-              "title": "RAM / flash map",
-              "level": 2
-            },
-            {
-              "id": "boot-and-firmware-update-path",
-              "title": "Boot and firmware-update path",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "hardware-attribution",
+              "title": "Hardware attribution",
               "level": 2
             }
           ]
@@ -14380,13 +14401,8 @@
               "level": 2
             },
             {
-              "id": "call-graph-overview",
-              "title": "Call-graph overview",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "traced-paths",
+              "title": "Traced paths",
               "level": 2
             }
           ]
@@ -14401,101 +14417,61 @@
               "level": 2
             },
             {
-              "id": "update-path-end-to-end-combining-bootloader-strings-with-the-applications-own-update-code",
-              "title": "Update path, end to end (combining bootloader strings with the application's own update code)",
-              "level": 2
-            },
-            {
-              "id": "bootloaders-own-signing-posture",
-              "title": "Bootloader's own signing posture",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "what-the-application-checks-before-reboot",
+              "title": "What the application checks before reboot",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-05-network-protocol",
-          "title": "Network protocol: Wi-Fi client/AP and the Withings cloud sync",
+          "title": "Wi-Fi and sleep uploads",
           "toc": [
             {
-              "id": "wi-fi",
-              "title": "Wi-Fi",
+              "id": "what-the-store-types-mean-in-this-build",
+              "title": "What the store types mean in this build",
               "level": 2
             },
             {
-              "id": "withings-cloud-wslibcm-protocol",
-              "title": "Withings cloud (\"WsLib\"/\"CM\") protocol",
-              "level": 2
+              "id": "how-the-callbacks-were-identified",
+              "title": "How the callbacks were identified",
+              "level": 3
             },
             {
-              "id": "difference-from-the-scale-family",
-              "title": "Difference from the scale family",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "from-a-local-record-to-an-upload",
+              "title": "From a local record to an upload",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-06-tls",
-          "title": "TLS setup and certificate verification",
+          "title": "TLS and binary tables",
           "toc": [
             {
-              "id": "tls-library-picotls",
-              "title": "TLS library: picotls",
+              "id": "what-the-application-contains",
+              "title": "What the application contains",
               "level": 2
             },
             {
-              "id": "two-tls-surfaces-found",
-              "title": "Two TLS surfaces found",
-              "level": 2
-            },
-            {
-              "id": "certificate-handling",
-              "title": "Certificate handling",
-              "level": 2
-            },
-            {
-              "id": "no-keycertificate-value-recorded",
-              "title": "No key/certificate value recorded",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "what-the-four-entropy-windows-cover",
+              "title": "What the four entropy windows cover",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-07-ble-setup",
-          "title": "BLE: WPP command dispatcher, \"WPPS\" TLS-over-BLE, and pairing",
+          "title": "BLE setup and WPP",
           "toc": [
             {
-              "id": "wpp-cmd---the-command-dispatcher",
-              "title": "WPP_CMD_* — the command dispatcher",
+              "id": "service-and-characteristic-uuids",
+              "title": "Service and characteristic UUIDs",
               "level": 2
             },
             {
-              "id": "gatt--pairing",
-              "title": "GATT / pairing",
-              "level": 2
-            },
-            {
-              "id": "wpps--tls-13-carried-over-ble",
-              "title": "\"WPPS\" — TLS 1.3 carried over BLE",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "setup-and-secure-transport",
+              "title": "Setup and secure transport",
               "level": 2
             }
           ]
@@ -14515,121 +14491,66 @@
               "level": 2
             },
             {
+              "id": "on-device-numerical-processing",
+              "title": "On-device numerical processing",
+              "level": 2
+            },
+            {
               "id": "user-recognition",
               "title": "User recognition",
               "level": 2
             },
             {
-              "id": "display",
-              "title": "Display",
-              "level": 2
-            },
-            {
-              "id": "power",
-              "title": "Power",
-              "level": 2
-            },
-            {
-              "id": "uart--console-shell",
-              "title": "UART / console shell",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "display-power-and-diagnostics",
+              "title": "Display, power and diagnostics",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-09-wifi-bluetooth-coprocessors",
-          "title": "The wifi and bluetooth sections: vendored Broadcom radio firmware, shared with WBS04",
+          "title": "Wi-Fi and Bluetooth controllers",
           "toc": [
             {
-              "id": "byte-identical-to-wbs04",
-              "title": "Byte-identical to WBS04",
+              "id": "wi-fi",
+              "title": "Wi-Fi",
               "level": 2
             },
             {
-              "id": "why-these-are-not-main-mcu-code",
-              "title": "Why these are not main-MCU code",
-              "level": 2
-            },
-            {
-              "id": "what-this-corroborates-for-the-main-application-identification",
-              "title": "What this corroborates for the main-application identification",
-              "level": 2
-            },
-            {
-              "id": "this-radio-firmware-is-shared-across-several-products-not-just-wbs04",
-              "title": "This radio firmware is shared across several products, not just WBS04",
-              "level": 2
-            },
-            {
-              "id": "open-questions",
-              "title": "Open questions",
+              "id": "bluetooth",
+              "title": "Bluetooth",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-readme",
-          "title": "wsm02_6201_stock — static analysis",
+          "title": "WSM02 6201 — Sleep / Sleep Analyzer",
           "toc": [
             {
-              "id": "summary",
-              "title": "Summary",
+              "id": "findings",
+              "title": "Findings",
               "level": 2
             },
             {
-              "id": "headline-findings",
-              "title": "Headline findings",
-              "level": 2
-            },
-            {
-              "id": "coverage",
-              "title": "Coverage",
-              "level": 2
-            },
-            {
-              "id": "document-index",
-              "title": "Document index",
-              "level": 2
-            },
-            {
-              "id": "open-questions-collected-from-all-pages",
-              "title": "Open questions (collected from all pages)",
-              "level": 2
-            },
-            {
-              "id": "how-to-reproduce",
-              "title": "How to reproduce",
+              "id": "scope-and-reproducibility",
+              "title": "Scope and reproducibility",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wsm02-6201-functions",
-          "title": "Function inventory",
+          "title": "Function coverage",
           "toc": [
             {
-              "id": "coverage",
-              "title": "Coverage",
+              "id": "application-inventory",
+              "title": "Application inventory",
               "level": 2
             },
             {
-              "id": "address-range-grouping-application-2512-functions-load-base-0x4000-spanning-file-relative",
-              "title": "Address-range grouping (application, 2,512 functions, load base 0x4000, spanning file-relative",
-              "level": 2
-            },
-            {
-              "id": "wifi-section-1412-functions-load-base-0x0-vendored-broadcom-wlan-ucode",
-              "title": "wifi section (1,412 functions, load base 0x0, vendored Broadcom WLAN ucode)",
-              "level": 2
-            },
-            {
-              "id": "bootloader-section-111-functions-load-base-0x0-unconfirmed--see-02-memory-and-bootmd",
-              "title": "bootloader section (111 functions, load base 0x0, unconfirmed — see 02-memory-and-boot.md,",
+              "id": "local-rea-evidence",
+              "title": "Local REA evidence",
               "level": 2
             }
           ]
@@ -14674,13 +14595,13 @@
               "level": 2
             },
             {
-              "id": "full-wpp-cmd--set-see-07-ble-setupmd",
-              "title": "Full WPP_CMD_* set (see 07-ble-setup.md)",
+              "id": "selected-wpp-cmd--names-see-07-ble-setupmd",
+              "title": "Selected WPP_CMD_* names (see 07-ble-setup.md)",
               "level": 2
             },
             {
-              "id": "what-is-absent-negative-evidence-see-readmemd-and-08-measurement-display-powermd",
-              "title": "What is absent (negative evidence, see README.md and 08-measurement-display-power.md)",
+              "id": "limits-of-the-search",
+              "title": "Limits of the search",
               "level": 2
             }
           ]
