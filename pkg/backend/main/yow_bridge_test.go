@@ -1004,6 +1004,7 @@ func TestInvitationsOfAUserAreCountedAndTheRightToABridgeIsChecked(t *testing.T)
 	}
 	t.Cleanup(b.Close)
 	b.SetServiceSecrets(bridgeSecret)
+	setBaseURL(t, b, "https://dexa.example")
 	h := b.InternalHandler()
 	invite := func() int {
 		req := httptest.NewRequest("POST", ownerBridgePrefix+"/invitations", strings.NewReader(`{}`))
@@ -1110,6 +1111,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 	}
 	t.Cleanup(b.Close)
 	b.SetServiceSecrets(bridgeSecret)
+	setBaseURL(t, b, "https://dexa.example")
 	h := b.InternalHandler()
 	public := b.APIHandler()
 	call := func(h http.Handler, method, path, body string, header map[string]string) (int, string) {

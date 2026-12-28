@@ -810,6 +810,7 @@ func TestTheOwnersRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 	if err := b.ReloadSettings(ctx); err != nil {
 		t.Fatal(err)
 	}
+	setBaseURL(t, b, "https://dexa.example")
 	api := httptest.NewServer(b.InternalHandler())
 	t.Cleanup(api.Close)
 	n := r.bridgeNode

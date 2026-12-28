@@ -24,7 +24,7 @@ func TestTheWholeSetUpRunsOnASimulatedScale(t *testing.T) {
 	r := newRig(t, wppsim.Options{Firmware: 127})
 	d := r.result("bridge.describe", nil)
 	if d["helperVersion"] != ContractVersion || d["simulated"] != false || d["state"] != "disconnected" || d["deviceId"] != nil ||
-		d["device"] != nil || d["activeOperation"] != nil || len(d["models"].([]any)) != 7 || len(d["artifacts"].([]any)) != 0 {
+		d["device"] != nil || d["activeOperation"] != nil || len(d["models"].([]any)) != 9 || len(d["artifacts"].([]any)) != 0 {
 		t.Fatal(d)
 	}
 	scan, id := r.scan("WBS06")
