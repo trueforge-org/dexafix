@@ -4068,6 +4068,16 @@
           "title": "Plan: Bluetooth diagnostics for scales",
           "toc": [
             {
+              "id": "sleep-mat-discovery-and-identity",
+              "title": "Sleep mat discovery and identity",
+              "level": 2
+            },
+            {
+              "id": "original-scope",
+              "title": "Original scope",
+              "level": 2
+            },
+            {
               "id": "where-it-goes",
               "title": "Where it goes",
               "level": 2
@@ -14879,8 +14889,18 @@
               "level": 3
             },
             {
-              "id": "3-stop-before-the-debug-dump",
-              "title": "3. Stop before the debug dump",
+              "id": "3-discover-the-gatt-layout",
+              "title": "3. Discover the GATT layout",
+              "level": 3
+            },
+            {
+              "id": "4-request-identity-only",
+              "title": "4. Request identity only",
+              "level": 3
+            },
+            {
+              "id": "5-stop-before-the-debug-dump",
+              "title": "5. Stop before the debug dump",
               "level": 3
             },
             {
@@ -14889,33 +14909,18 @@
               "level": 2
             },
             {
-              "id": "adapt-the-diagnostic-cli-before-the-desktop-setup-flow",
-              "title": "Adapt the diagnostic CLI before the desktop setup flow",
+              "id": "how-the-diagnostic-paths-fit-together",
+              "title": "How the diagnostic paths fit together",
               "level": 2
             },
             {
-              "id": "a-find-candidates-the-scale-filter-misses",
-              "title": "A. Find candidates the scale filter misses",
+              "id": "next-step-desktop-provisioning-proposed",
+              "title": "Next step: desktop provisioning (proposed)",
               "level": 3
             },
             {
-              "id": "b-separate-connection-from-wpp-selection",
-              "title": "B. Separate connection from WPP selection",
-              "level": 3
-            },
-            {
-              "id": "c-extract-a-probe-that-cannot-fall-through-to-a-dump",
-              "title": "C. Extract a probe that cannot fall through to a dump",
-              "level": 3
-            },
-            {
-              "id": "d-move-the-proven-path-into-dexafix-bridge",
-              "title": "D. Move the proven path into dexafix-bridge",
-              "level": 3
-            },
-            {
-              "id": "e-develop-without-a-bluetooth-adapter",
-              "title": "E. Develop without a Bluetooth adapter",
+              "id": "develop-without-a-bluetooth-adapter",
+              "title": "Develop without a Bluetooth adapter",
               "level": 3
             },
             {

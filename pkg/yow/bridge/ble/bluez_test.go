@@ -449,3 +449,24 @@ func TestPairingPolicy(t *testing.T) {
 		t.Error("bus errors")
 	}
 }
+
+func TestADiagnosticBlueZScanReportsEveryDeviceItHears(t *testing.T) {
+	bus := world()
+	bus.objects["/org/bluez/hci0/dev_TV"] = map[string]map[string]any{ifDevice: {"Address": "11", "Adapter": hci, "Name": "TV", "RSSI": int16(-1), "UUIDs": []string{"180a"}}}
+	bus.objects["/org/bluez/hci0/dev_cached"] = map[string]map[string]any{ifDevice: {"Address": "22", "Adapter": hci, "Name": "gone"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	bus.onObject = func(n int, _ *fakeBus) {
+		if n == 3 {
+			cancel()
+		}
+	}
+	b := &BlueZ{All: true, Open: func(context.Context) (Bus, error) { return bus, nil }, Timings: fast()}
+	got := map[string]scale.Candidate{}
+	if err := b.Scan(ctx, func(c scale.Candidate) { got[c.DeviceID] = c }); err != nil {
+		t.Fatal(err)
+	}
+	if tv := got["11"]; len(got) != 2 || !tv.NamePresent || !slices.Equal(tv.AdvertisedServices, []string{"180a"}) {
+		t.Fatalf("%+v", got)
+	}
+}

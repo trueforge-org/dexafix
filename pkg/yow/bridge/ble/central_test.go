@@ -434,3 +434,19 @@ func TestPauseEndsWithTheContext(t *testing.T) {
 		t.Fatal("paused on")
 	}
 }
+
+func TestADiagnosticScanReportsEveryDeviceAndCanConnectIt(t *testing.T) {
+	c, radio := central(peripheral())
+	radio.adverts = []Advertisement{{ID: "tv", Name: "Living room"}, {ID: "aa", Services: []string{wbs06.Service}}}
+	c.All = true
+	var got []scale.Candidate
+	if err := c.Scan(context.Background(), func(x scale.Candidate) { got = append(got, x) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !got[0].NamePresent || got[1].NamePresent || !slices.Equal(got[1].AdvertisedServices, []string{wbs06.Service}) {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := c.Connect(context.Background(), "tv", func([]byte) {}, func() {}); err != nil {
+		t.Fatal(err)
+	}
+}

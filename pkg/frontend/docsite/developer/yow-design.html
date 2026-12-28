@@ -3666,6 +3666,11 @@ bridge ─wss──────────────┤                   │
 <td>Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only</td>
 </tr>
 <tr>
+<td>Sleep discovery</td>
+<td><strong>addition</strong>: BLE discovery recognizes Sleep names and the model-specific <code>003f</code> service. The other WPP pair is shared with WBS12. Neither a name nor a service authorizes scale operations. The <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">local diagnostic CLI</a> can also list unfiltered candidates, inspect GATT layout and probe identity. No WSM02 setup or firmware support.</td>
+<td></td>
+</tr>
+<tr>
 <td>Unsupported models in DexaFix's bridge</td>
 <td><strong>deviation</strong></td>
 <td>A scale whose only Withings service is of another model is refused with a message that names it (&quot;This is a Body Scan (WBS08), which is not supported …&quot;). YOW's bridge says that the WPP service and characteristic were not found. The bridge also probes WBS08 and WBS12 over their WPP pairs and reports them with <code>supported: false</code></td>

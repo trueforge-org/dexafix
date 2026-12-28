@@ -104,12 +104,12 @@ func layoutOf(objects ble.Objects, device ble.ObjectPath) LayoutReport {
 	for _, service := range paths {
 		props := objects[service][gattService]
 		uuid, _ := props["UUID"].(string)
-		if props["Device"] != device || !b.service(uuid) {
+		if props["Device"] != device || !strings.HasPrefix(string(service), string(device)+"/") || !b.service(uuid) {
 			continue
 		}
 		for _, path := range paths {
 			props := objects[path][gattCharacteristic]
-			if props["Service"] != service {
+			if props["Service"] != service || !strings.HasPrefix(string(path), string(service)+"/") {
 				continue
 			}
 			uuid, _ := props["UUID"].(string)

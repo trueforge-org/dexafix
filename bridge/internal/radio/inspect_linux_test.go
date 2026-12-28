@@ -220,3 +220,22 @@ func TestGATTVerboseRecognizesOnlyKnownWithingsServiceOnSelectedDevice(t *testin
 		}
 	}
 }
+
+func TestLayoutListsTheSelectedDeviceWithoutReadingValues(t *testing.T) {
+	b := fakeGATT(false)
+	b.service(testDevice+"/service002", sleepWPP, testDevice)
+	b.service(testDevice+"/service001", deviceInformationUUID, testDevice)
+	b.service("/other/service001", batteryServiceUUID, "/other")
+	b.char(testDevice+"/service002", "char1", "00000024-5749-5448-003f-000000000000", []byte("private"), "write", "notify")
+	got, err := inspectLayout(t.Context(), b, testAddress)
+	if err != nil || len(got.Services) != 2 || got.Services[0].UUID != deviceInformationUUID || got.Services[1].UUID != sleepWPP ||
+		len(got.Services[1].Characteristics) != 1 || !slices.Equal(got.Services[1].Characteristics[0].Properties, []string{"write", "notify"}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if !slices.Equal(b.calls, []string{"Connect", "Disconnect"}) {
+		t.Fatal(b.calls)
+	}
+	if _, err := inspectLayout(t.Context(), b, "private"); !errors.Is(err, ErrGATTTarget) {
+		t.Fatal(err)
+	}
+}

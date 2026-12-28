@@ -36,8 +36,25 @@ func probeIdentity(ctx context.Context, backend scale.Backend, id string) (probe
 		return probeReport{}, probeError(strings.Join(outcome.Problems, "; "))
 	}
 	report := probeReport{Version: 1, Model: modelHint(outcome.Info.Name), dumpProbeInfo: outcome.Info}
-	if scale.SleepCandidate(outcome.Info.Name, nil) {
-		report.Model = "WSM02"
+	// Publish a fixed label only. The device may return a personalized name.
+	switch strings.ToLower(strings.TrimSpace(outcome.Info.Name)) {
+	case "body comp":
+		report.Name, report.Model = "Body Comp", "WBS12"
+	case "body smart":
+		report.Name, report.Model = "Body Smart", "WBS13"
+	case "body scan":
+		report.Name, report.Model = "Body Scan", "WBS08"
+	case "body cardio":
+		report.Name, report.Model = "Body Cardio", "WBS04"
+	case "body+":
+		report.Name = "Body+"
+	case "body":
+		report.Name = "Body"
+	default:
+		report.Name = ""
+		if scale.SleepCandidate(outcome.Info.Name, nil) {
+			report.Model, report.Name = "WSM02", "Sleep"
+		}
 	}
 	for _, pair := range scale.WPPServices() {
 		if pair.Profile == link.Info().WPPProfile {

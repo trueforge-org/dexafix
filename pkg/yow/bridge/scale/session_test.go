@@ -852,3 +852,18 @@ func TestAClassicScanCandidateBecomesTheModelTheScaleIs(t *testing.T) {
 		t.Fatal(id, err)
 	}
 }
+
+func TestASleepMatIsRefusedAfterItsIdentityAlone(t *testing.T) {
+	for _, tc := range []struct{ profile, name string }{{"WSM02", "Sleep"}, {"WSM02", "anything"}, {"WBS12", "Sleep Analyzer"}} {
+		f := newFake(t, "WBS06", profile(tc.profile, tc.name, 6, 6201))
+		if _, err := f.session.Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "Sleep mat") {
+			t.Fatal(tc, err)
+		}
+		if !slices.Equal(f.commands(), []uint16{0x101}) {
+			t.Fatal(tc, f.commands())
+		}
+		if _, err := f.session.Identity(); err == nil {
+			t.Fatal("a refused mat has an identity")
+		}
+	}
+}

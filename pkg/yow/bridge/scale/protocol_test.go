@@ -196,7 +196,7 @@ func TestErrorsBecomeTheContractsErrors(t *testing.T) {
 
 func TestTheDiscoveryFilterDropsUnnamedNeighbours(t *testing.T) {
 	services := WPPServices()
-	if len(services) != 7 {
+	if len(services) != 8 {
 		t.Fatal(services)
 	}
 	if !slices.ContainsFunc(services, func(s WPPService) bool {
@@ -251,5 +251,22 @@ func TestTheServersTimeVectorsAreEncodedAsGiven(t *testing.T) {
 		if value, err := frames[0].Value(0x501); err != nil || hex.EncodeToString(value) != v.WPPHex {
 			t.Error(hex.EncodeToString(value), v.WPPHex)
 		}
+	}
+}
+
+func TestASleepMatIsACandidateButOtherSleepNamesAreNot(t *testing.T) {
+	const own, shared = "00000020-5749-5448-003F-000000000000", "00000000-0000-5749-5448-494e47530000"
+	for _, name := range []string{"Sleep", "sleep analyzer", "Withings Sleep", "WSM02", "WSM02_1234", " Sleep-ab"} {
+		if !SleepCandidate(name, nil) || !ScaleCandidate(name, nil) {
+			t.Error(name)
+		}
+	}
+	for _, name := range []string{"", "SleepIQ", "Sleepy", "Body Comp", "Withings"} {
+		if SleepCandidate(name, nil) {
+			t.Error(name)
+		}
+	}
+	if !SleepCandidate("", []string{own}) || SleepCandidate("", []string{shared}) {
+		t.Error("the shared service must not decide, the mat's own must")
 	}
 }

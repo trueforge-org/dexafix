@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -148,7 +149,7 @@ func TestAScanListsScalesThatAreSeenPairedOrConnected(t *testing.T) {
 		t.Errorf("signal %v", got[1].RSSI)
 	}
 	got[1].RSSI = nil
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
 }

@@ -52,6 +52,7 @@ type dumpTransport interface {
 // version and raw bytes are parsed past and never stored or printed.
 type dumpProbeInfo struct {
 	Name         string `json:"name,omitempty"`
+	Hardware     int64  `json:"hardware"`
 	Bootloader   int64  `json:"bootloader"`
 	Firmware     int64  `json:"firmware"`
 	FactoryState *int   `json:"factoryState,omitempty"`
@@ -298,11 +299,11 @@ func parseDumpProbePayload(payload []byte) (dumpProbeInfo, string) {
 	if identityCount != 1 {
 		return dumpProbeInfo{}, "malformed identity probe reply"
 	}
-	name, bootloader, firmware, ok := parseDumpProbeIdentity(identity)
+	name, hardware, bootloader, firmware, ok := parseDumpProbeIdentity(identity)
 	if !ok {
 		return dumpProbeInfo{}, "malformed identity probe reply"
 	}
-	info := dumpProbeInfo{Name: name, Bootloader: bootloader, Firmware: firmware}
+	info := dumpProbeInfo{Name: name, Hardware: hardware, Bootloader: bootloader, Firmware: firmware}
 	if factoryCount == 1 && !factoryInvalid {
 		value := factoryValue
 		info.FactoryState = &value
@@ -310,10 +311,10 @@ func parseDumpProbePayload(payload []byte) (dumpProbeInfo, string) {
 	return info, ""
 }
 
-func parseDumpProbeIdentity(data []byte) (string, int64, int64, bool) {
+func parseDumpProbeIdentity(data []byte) (string, int64, int64, int64, bool) {
 	offset := 4
 	if len(data) < offset {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	readText := func() ([]byte, bool) {
 		if offset >= len(data) {
@@ -341,35 +342,36 @@ func parseDumpProbeIdentity(data []byte) (string, int64, int64, bool) {
 	}
 	nameBytes, ok := readText()
 	if !ok {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	if _, ok = readText(); !ok { // MAC, parsed and discarded
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	if _, ok = readText(); !ok { // secret, parsed and discarded
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
-	if _, ok = readNumber(); !ok { // hardware version
-		return "", 0, 0, false
+	hardware, ok := readNumber()
+	if !ok {
+		return "", 0, 0, 0, false
 	}
 	if _, ok = readText(); !ok { // identifier
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	bootloader, ok := readNumber()
 	if !ok {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	firmware, ok := readNumber()
 	if !ok {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	if _, ok = readNumber(); !ok { // rescue version
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	if offset != len(data) {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
-	return string(nameBytes), bootloader, firmware, true
+	return string(nameBytes), hardware, bootloader, firmware, true
 }
 
 func runDump(parent context.Context, t dumpTransport, confirm dumpConfirmFunc) (dumpReport, error) {

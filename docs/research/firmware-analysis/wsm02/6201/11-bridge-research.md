@@ -115,15 +115,21 @@ dexafix-scale-diag inspect --target=prompt --allow-os-pairing \
    Use a new path for each run. The tool will not overwrite an existing
    file. To view JSON instead, replace `--output …` with `--json`.
 4. Check Device Information and Battery results separately. Missing
-   battery information is not a failed WPP probe. This command does not
-   enumerate proprietary characteristics or issue a WPP probe. If the
-   platform reports inspection unsupported, record that as a tool limit.
+   battery information is not a failed WPP probe. With diagnostics on,
+   macOS can also check specific known WPP characteristics and the local
+   write limit. This does not issue a WPP request. For a full inventory
+   use `gatt-layout`.
 
 ### 3. Discover the GATT layout
 
 ```sh
 dexafix-scale-diag gatt-layout --target=prompt --allow-os-pairing --json
 ```
+
+Available on Linux (BlueZ) and macOS (CoreBluetooth with cgo), not
+Windows. The report stops at 64 services and 256 total characteristics.
+`truncated` means there was more. On macOS `incomplete` on one service
+means characteristic discovery failed there, not that it has none.
 
 This is metadata discovery, not a GATT value read. Select a candidate
 from the new scan. Match service and characteristic UUIDs as pairs
@@ -145,13 +151,21 @@ the debug mask, reading a dump or starting setup. A failure is not
 proof of a wrong firmware version: record whether layout discovery
 worked and whether the OS asked to pair. Repeat after disconnect.
 
+Check `model`, `service`, `hardware`, `bootloader` and `firmware`. The
+service identifies the transport, not the model. The probe derives a
+model hint from the reply name and omits unrecognized names. A working
+probe on firmware 6251 is not a 6201 result.
+
 Both commands print indented JSON by default. `--json` makes it compact,
 `--verbose` sends progress to stderr, and `--output PATH` writes JSON to
 a new file instead of stdout. Do not publish unreviewed output.
 
 ### 5. Stop before the debug dump
 
-**Do not use `dump` as a probe-only command.** The current diagnostic
+**Do not use `dump` as a probe-only command.** The CLI refuses a Sleep
+advertisement hint. The dump workflow also stops if the identity reply
+names a Sleep mat. Neither check can identify an unnamed device with a
+failed probe. The current diagnostic
 profiles in `dump_profiles.go` are Body Smart (WBS13, BL2, 1311, factory
 state 1) and Body Scan (WBS08, BL12, 3201). A matching profile can
 continue automatically. On mismatch or probe failure the CLI can offer
@@ -199,6 +213,10 @@ rule out a service. Do not copy the numeric ATT handles from 6251.
   request is `0x0101`, TLV `0x012a`, bytes `01 01 00 00 00 01`.
   A matching scale must stop after identity too. A malformed reply
   cannot authorize a fallback to a scale command.
+
+The public 6251 capture also includes `0x0976` (`0x01`) alongside
+`0x012a`. The local probe sends only `0x012a`; whether a particular mat
+requires the extra TLV is unknown.
 
 The 6251 ATT `0x05` on CCCD write is a comparison case, not a reason to
 force pairing on every mat. Link encryption and a WPPS handshake are

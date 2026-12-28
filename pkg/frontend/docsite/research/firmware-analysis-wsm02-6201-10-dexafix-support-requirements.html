@@ -339,8 +339,8 @@ unresolved.</li>
 </tr>
 <tr>
 <td>BLE discovery</td>
-<td><code>pkg/yow/bridge/scale/transport.go</code> <code>wppServices</code> includes WBS12 service <code>00000000-0000-5749-5448-494e47530000</code> and characteristic <code>00000004-...</code>; <code>ScaleCandidate</code> matches service UUIDs or a <code>&quot;body&quot;</code> name prefix</td>
-<td>The WSM02 nonzero branch uses the same service and RX UUID as the WBS12 entry. Discover and probe the model instead of trusting the UUID pair alone; add the <code>003f</code> pair and Sleep name handling</td>
+<td><a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">The diagnostic CLI</a> can scan unfiltered, list GATT metadata and request identity only. Discovery recognizes Sleep names and the <code>003f</code> service.</td>
+<td>Confirm each layout on hardware. The shared service and RX UUIDs also match WBS12. Discovery is not provisioning.</td>
 </tr>
 <tr>
 <td>Bridge session</td>
@@ -478,7 +478,7 @@ implemented; update <code>pkg/yow/boundary_test.go</code> and
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/scale/transport.go</code></td>
-<td>Resolve UUID/session collision; add <code>003f</code> layout and WSM02 candidate handling without changing scale behavior</td>
+<td>Keep <code>003f</code> discovery and the shared WBS12 pair separate from eligibility for setup</td>
 </tr>
 <tr>
 <td><code>pkg/yow/bridge/scale/session.go</code> or new bridge sleep adapter</td>
