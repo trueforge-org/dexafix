@@ -11,6 +11,8 @@ import (
 
 const sharedSleepService = "00000000-0000-5749-5448-494e47530000"
 
+func sleepValue(uuid string, v []byte) sleepSample { return sleepSample{length: len(v), value: v} }
+
 func sleepLayout() LayoutReport {
 	return parseLayout(`S 00000000-0000-5749-5448-494e47530000
 C 00000004-0000-5749-5448-494e47530000 write notify
@@ -37,7 +39,7 @@ func TestSleepReadsOnlyTheThreeReadableMetadataFields(t *testing.T) {
 		}
 		calls = append(calls, c[:8])
 		return sleepSample{length: len(calls) - 1}, nil
-	})
+	}, false)
 	if err != nil || r.Status != "available" || r.Layout != "shared-wbs12-wsm02" || len(r.Fields) != 5 || !slices.Equal(calls, []string{"00000006", "00000007", "00000008"}) {
 		t.Fatal(r, err, calls)
 	}
@@ -66,7 +68,7 @@ func TestSleepInspectionWillNotGuessMissingOrAmbiguousServices(t *testing.T) {
 		r, err := inspectSleep(t.Context(), tc.layout, func(context.Context, string, string) (sleepSample, error) {
 			t.Fatal("unexpected read")
 			return sleepSample{}, nil
-		})
+		}, false)
 		if err != nil || r.Status != tc.want {
 			t.Fatal(r, err)
 		}
@@ -76,7 +78,7 @@ func TestSleepInspectionWillNotGuessMissingOrAmbiguousServices(t *testing.T) {
 func TestSleepInspectionStopsAfterDeniedOrFailedRead(t *testing.T) {
 	for _, fail := range []error{ErrGATTDenied, context.DeadlineExceeded, errors.New("read failed")} {
 		calls := 0
-		r, err := inspectSleep(t.Context(), sleepLayout(), func(context.Context, string, string) (sleepSample, error) { calls++; return sleepSample{}, fail })
+		r, err := inspectSleep(t.Context(), sleepLayout(), func(context.Context, string, string) (sleepSample, error) { calls++; return sleepSample{}, fail }, false)
 		if calls != 1 {
 			t.Fatal(calls)
 		}
@@ -90,13 +92,13 @@ func TestSleepInspectionStopsAfterDeniedOrFailedRead(t *testing.T) {
 	}
 	layout := sleepLayout()
 	layout.Services[0].Characteristics[3].Properties = nil
-	r, err := inspectSleep(t.Context(), layout, func(context.Context, string, string) (sleepSample, error) { return sleepSample{length: 513}, nil })
+	r, err := inspectSleep(t.Context(), layout, func(context.Context, string, string) (sleepSample, error) { return sleepSample{length: 513}, nil }, false)
 	if err != nil || r.Status != "partial" || r.Fields[2].Status != "not-readable" || r.Fields[3].Status != "invalid" {
 		t.Fatal(r, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := inspectSleep(ctx, layout, nil); !errors.Is(err, context.Canceled) {
+	if _, err := inspectSleep(ctx, layout, nil, false); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -123,12 +125,11 @@ func TestSleepMetadataRecognizesOnlyComplete6201Forms(t *testing.T) {
 			if strings.HasPrefix(uuid, "00000007-") {
 				value = []byte{1}
 			}
-			sample := sleepMetadata(uuid, value)
-			if len(sample.prefix) > 5 || (strings.HasPrefix(uuid, "00000006-") && len(sample.prefix) != 0) {
-				t.Fatal("retained private bytes")
+			if strings.HasPrefix(uuid, "00000006-") {
+				value = nil
 			}
-			return sample, nil
-		})
+			return sleepValue(uuid, value), nil
+		}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,10 +149,49 @@ func TestSleepMetadataRecognizesOnlyComplete6201Forms(t *testing.T) {
 func TestSleepSemaphoreHasTwoKnownStates(t *testing.T) {
 	for _, value := range [][]byte{nil, {0}, {1}, {2}, {1, 0}} {
 		f := SleepField{Role: "semaphore"}
-		f.decode(sleepMetadata("00000007"+sharedSleepService[8:], value))
+		f.decode(sleepValue("00000007"+sharedSleepService[8:], value))
 		valid := len(value) == 1 && value[0] <= 1
 		if valid != (f.Semaphore != nil) || (valid && *f.Semaphore != value[0]) {
 			t.Fatal(value, f)
 		}
+	}
+}
+
+func TestFullModeEmitsRawBytesAndIdentifier(t *testing.T) {
+	macRecord := []byte{0x10, 0x3f, 0x11, 0, 0x26, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff}
+	read := func(_ context.Context, _, uuid string) (sleepSample, error) {
+		switch {
+		case strings.HasPrefix(uuid, "00000006-"):
+			return sleepValue(uuid, nil), nil
+		case strings.HasPrefix(uuid, "00000007-"):
+			return sleepValue(uuid, []byte{1}), nil
+		default:
+			return sleepValue(uuid, macRecord), nil
+		}
+	}
+	// Default: no raw bytes, no identifier.
+	redacted, err := inspectSleep(t.Context(), sleepLayout(), read, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range redacted.Fields {
+		if f.Raw != "" || f.Identifier != "" {
+			t.Fatalf("redacted report leaked raw data: %+v", f)
+		}
+	}
+	// Full: raw hex of each read field, and the service-data identifier tail.
+	full, err := inspectSleep(t.Context(), sleepLayout(), read, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := full.Fields[4]
+	if sd.Role != "service-data" || sd.Raw != "103f11002600aabbccddeeff"[:len("103f110026")]+"aabbccddeeff" || sd.Identifier != "aabbccddeeff" || sd.IdentifierForm != "mac" {
+		t.Fatalf("service-data full: %+v", sd)
+	}
+	if sem := full.Fields[3]; sem.Raw != "01" || sem.Semaphore == nil || *sem.Semaphore != 1 {
+		t.Fatalf("semaphore full: %+v", sem)
+	}
+	if bonding := full.Fields[2]; bonding.Raw != "" || bonding.Bytes == nil || *bonding.Bytes != 0 {
+		t.Fatalf("empty bonding read: %+v", bonding)
 	}
 }

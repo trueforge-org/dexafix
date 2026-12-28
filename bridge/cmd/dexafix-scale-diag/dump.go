@@ -57,6 +57,8 @@ type dumpProbeInfo struct {
 	Bootloader   int64  `json:"bootloader"`
 	Firmware     int64  `json:"firmware"`
 	FactoryState *int   `json:"factoryState,omitempty"`
+	// identity is the raw 0x0101 TLV value, kept for an explicit full probe.
+	identity []byte `json:"-"`
 }
 
 func (p dumpProbeInfo) ObservedSummary() string {
@@ -321,7 +323,7 @@ func parseDumpProbePayload(payload []byte) (dumpProbeInfo, string) {
 	if !ok {
 		return dumpProbeInfo{}, "malformed identity probe reply"
 	}
-	info := dumpProbeInfo{Name: name, Hardware: hardware, Bootloader: bootloader, Firmware: firmware}
+	info := dumpProbeInfo{Name: name, Hardware: hardware, Bootloader: bootloader, Firmware: firmware, identity: identity}
 	if factoryCount == 1 && !factoryInvalid {
 		value := factoryValue
 		info.FactoryState = &value

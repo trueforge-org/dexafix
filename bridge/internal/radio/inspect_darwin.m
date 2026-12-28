@@ -87,8 +87,8 @@ static NSString *dxProperties(CBCharacteristicProperties properties) {
 - (void)finish:(int)status services:(int)services value:(NSData *)value {
   self.phase = DXIdle;
   if (self.closing) return;
-  // Copy only values that can pass Go's length checks; overlong is unavailable.
-  int length = value.length <= 24 ? (int)value.length : 0;
+  // A GATT value is at most 512 bytes; a larger read is treated as unavailable.
+  int length = value.length <= 512 ? (int)value.length : 0;
   dxGATTEvent(self.token, self.operation, false, status, services, 0, (void *)value.bytes, length, length);
 }
 
@@ -246,15 +246,12 @@ static NSString *dxProperties(CBCharacteristicProperties properties) {
   if (peer != self.peer || field != self.reading || self.closing) return;
   if (self.phase == DXSleepRead) {
     self.phase = DXIdle;
-    // Pass only the semaphore or service-data header. Never copy the
-    // identifier tail or any bonding data to the Go callback.
+    // Pass the whole read-only metadata value; Go redacts it unless --full.
     NSData *value = error == nil ? field.value : nil;
     NSUInteger n = value.length;
-    int prefix = 0;
-    if (n == 1 && [field.UUID isEqual:[CBUUID UUIDWithString:@"00000007-0000-5749-5448-494e47530000"]]) prefix = 1;
-    if ((n == 9 || n == 11) && [field.UUID isEqual:[CBUUID UUIDWithString:@"00000008-0000-5749-5448-494e47530000"]]) prefix = 5;
+    int copied = n <= 512 ? (int)n : 0;
     dxGATTEvent(self.token, self.operation, false, dxStatus(error), 0, 0,
-                prefix ? (void *)value.bytes : NULL, prefix, n <= 512 ? (int)n : -1);
+                copied ? (void *)value.bytes : NULL, copied, n <= 512 ? (int)n : -1);
     return;
   }
   if (self.phase != DXReading) return;

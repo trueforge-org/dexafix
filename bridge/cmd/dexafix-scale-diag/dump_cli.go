@@ -231,7 +231,7 @@ func runDumpFlags(ctx context.Context, args []string, in io.Reader, out, stderr 
 		fmt.Fprint(stderr, help)
 		return 2
 	}
-	discovered, err := discover(ctx, scan, *duration)
+	discovered, err := discover(ctx, scan, *duration, false)
 	if err != nil {
 		return inspectFailure(stderr, err)
 	}

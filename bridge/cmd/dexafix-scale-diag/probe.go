@@ -2,16 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 )
 
-// probeReport is what the identity reply says about the kind of device. The address, the secret and
-// the serial number in the reply are parsed past and never kept.
+// probeReport is what the identity reply says about the kind of device. By default the address, the
+// secret and the serial number are omitted; --full adds them in FullIdentity.
 type probeReport struct {
 	Status    string `json:"status"`
 	Workflow  string `json:"workflow,omitempty"`
@@ -21,6 +23,83 @@ type probeReport struct {
 	Model     string `json:"model"` // from the reply, never from the service: two models share one
 	Service   string `json:"service,omitempty"`
 	*dumpProbeInfo
+	FullIdentity *identityDetail `json:"fullIdentity,omitempty"`
+}
+
+// identityDetail is the complete 0x0101 identity, emitted only with --full. It
+// is a local development read of the owner's own device.
+type identityDetail struct {
+	Raw           string `json:"raw"`
+	Name          string `json:"name,omitempty"`
+	MAC           string `json:"mac,omitempty"`
+	Secret        string `json:"secret,omitempty"`
+	Hardware      int64  `json:"hardware"`
+	Identifier    string `json:"deviceIdentifier,omitempty"`
+	Bootloader    int64  `json:"bootloader"`
+	Firmware      int64  `json:"firmware"`
+	RescueVersion int64  `json:"rescueVersion"`
+}
+
+// fullIdentity re-walks the raw 0x0101 TLV, keeping every field. nil when the
+// layout does not match. See parseDumpProbeIdentity for the structure.
+func fullIdentity(data []byte) *identityDetail {
+	d := &identityDetail{Raw: fmt.Sprintf("%x", data)}
+	off := 4
+	if len(data) < off {
+		return nil
+	}
+	text := func() (string, bool) {
+		if off >= len(data) {
+			return "", false
+		}
+		n := int(data[off])
+		off++
+		if n > len(data)-off {
+			return "", false
+		}
+		v := data[off : off+n]
+		off += n
+		return fmt.Sprintf("%x", v), true
+	}
+	num := func() (int64, bool) {
+		if len(data)-off < 4 {
+			return 0, false
+		}
+		v := int64(binary.BigEndian.Uint32(data[off:]))
+		off += 4
+		return v, true
+	}
+	var ok bool
+	var name string
+	if name, ok = text(); ok {
+		if nb := data[4+1 : 4+1+len(name)/2]; utf8.Valid(nb) {
+			d.Name = string(nb)
+		}
+	} else {
+		return nil
+	}
+	if d.MAC, ok = text(); !ok {
+		return nil
+	}
+	if d.Secret, ok = text(); !ok {
+		return nil
+	}
+	if d.Hardware, ok = num(); !ok {
+		return nil
+	}
+	if d.Identifier, ok = text(); !ok {
+		return nil
+	}
+	if d.Bootloader, ok = num(); !ok {
+		return nil
+	}
+	if d.Firmware, ok = num(); !ok {
+		return nil
+	}
+	if d.RescueVersion, ok = num(); !ok {
+		return nil
+	}
+	return d
 }
 
 // probeError holds only text made here or in parseDumpProbeReplies, which is safe to print.
@@ -33,6 +112,7 @@ func (e probeError) Error() string { return string(e) }
 type probeOptions struct {
 	hint  string
 	sleep bool
+	full  bool
 	log   func(string)
 }
 
@@ -130,6 +210,9 @@ func probeIdentity(ctx context.Context, backend scale.Backend, id string, opts p
 	report.Status, report.Reply = "identity", "0x0101"
 	info := outcome.Info
 	report.dumpProbeInfo = &info
+	if opts.full {
+		report.FullIdentity = fullIdentity(info.identity)
+	}
 	// Publish a fixed label only. The device may return a personalized name.
 	switch strings.ToLower(strings.TrimSpace(outcome.Info.Name)) {
 	case "body comp":

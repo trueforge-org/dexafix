@@ -343,6 +343,25 @@ from the new scan. Match service and characteristic UUIDs as pairs
 using the table below. If you need unfiltered selection, add <code>--all</code>
 to this command as well. If the device is ambiguous, cancel. Compare
 what is advertised with what is actually discovered after connection.</p>
+<h3 id="full-development-output">Full development output</h3>
+<p>By default every read command redacts: <code>scan</code> hides advertised names and
+addresses, <code>probe</code> omits the MAC, secret and rescue version, and
+<code>inspect --sleep</code> reports lengths and decoded structural fields only. Add
+<code>--full</code> to emit everything the read obtained, for development on your own
+mats:</p>
+<ul>
+<li><code>scan --full</code>: the raw advertised <code>name</code> and <code>address</code> per candidate.</li>
+<li><code>probe --full</code>: a <code>fullIdentity</code> block with the raw <code>0x0101</code> TLV hex,
+the MAC, the device secret, the hardware/bootloader/firmware numbers,
+the device identifier and the rescue version.</li>
+<li><code>inspect --sleep --full</code>: <code>raw</code> hex of each read characteristic and the
+service-data <code>identifier</code> (the hash or MAC tail).</li>
+</ul>
+<p><code>--full</code> changes only what is printed; it sends no extra BLE traffic and
+reads nothing more than the default. The secret it prints is the mat's
+own pairing secret, which the official app and YOW tools can also read.
+Treat a <code>--full</code> report as sensitive: do not paste it where the secret
+or MAC should not go. Omit <code>--full</code> for a report you intend to share.</p>
 <h3 id="4-request-identity-only">4. Request identity only</h3>
 <pre><code class="language-sh">dexafix-scale-diag probe --target=prompt --allow-os-pairing --json
 </code></pre>

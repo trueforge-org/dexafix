@@ -27,10 +27,10 @@ const (
 	maxDuration     = 15 * time.Second
 	maxDevices      = 32
 	maxHintBytes    = 64
-	help            = `Usage: dexafix-scale-diag scan [--all] [--duration=5s] [--json]
+	help            = `Usage: dexafix-scale-diag scan [--all] [--full] [--duration=5s] [--json]
        dexafix-scale-diag gatt-layout --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
-       dexafix-scale-diag probe [--sleep] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
-       dexafix-scale-diag inspect [--sleep] --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
+       dexafix-scale-diag probe [--sleep] [--full] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
+       dexafix-scale-diag inspect [--sleep] [--full] --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
 
 Use only with your own device in Bluetooth lookup mode.
@@ -38,7 +38,10 @@ Use only with your own device in Bluetooth lookup mode.
 Gatt-layout discovers service and characteristic UUIDs without reading values.
 Probe requests WPP identity only. It never sets a mask or starts a dump.
 Inspect --sleep reports GATT roles, read lengths, recognized semaphore state
-and service-data format, never the identifier. It sends no WPP commands.
+and service-data format. It sends no WPP commands. --full additionally emits
+raw characteristic bytes and the decoded identifier; probe --full adds the
+complete identity (MAC, secret, rescue version); scan --full adds raw names
+and addresses. Without --full these are omitted so a shared report stays clean.
 Probe --sleep adds the extra identity TLV observed during Sleep setup on firmware
 6251. Only for a known Sleep mat; no automatic retry or transport switch.
 Both rescan and prompt for one device. The OS may pair. Do not select an
@@ -88,7 +91,7 @@ type diagnosticRadio struct {
 	scale.Backend
 	all    scale.Backend
 	layout func(context.Context, string) (radio.LayoutReport, error)
-	sleep  func(context.Context, string) (radio.SleepReport, error)
+	sleep  func(context.Context, string, bool) (radio.SleepReport, error)
 }
 
 func scanMode(s scanner, all bool) scanner {
@@ -103,6 +106,8 @@ type discovered struct {
 	Services    []string `json:"knownServices,omitempty"`
 	ModelHint   string   `json:"modelHint"`
 	RSSI        *int     `json:"rssi,omitempty"`
+	Name        string   `json:"name,omitempty"`    // only with --full
+	Address     string   `json:"address,omitempty"` // only with --full
 	deviceID    string   // used only for in-process selection after this scan
 }
 
@@ -150,6 +155,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, scan scanner
 	all := flags.Bool("all", false, "include all BLE advertisements")
 	duration := flags.Duration("duration", defaultDuration, "BLE scan duration")
 	asJSON := flags.Bool("json", false, "write a JSON discovery report")
+	full := flags.Bool("full", false, "include raw advertised names and addresses")
 	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
 		fmt.Fprint(out, help)
 		return 0
@@ -158,7 +164,7 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, scan scanner
 		return 2
 	}
 
-	report, err := discover(ctx, scanMode(scan, *all), *duration)
+	report, err := discover(ctx, scanMode(scan, *all), *duration, *full)
 	report.All = *all
 	switch {
 	case errors.Is(err, radio.ErrGATTDenied):
@@ -198,7 +204,7 @@ func modelHint(name string) string {
 	return "unknown"
 }
 
-func discover(ctx context.Context, radio scanner, duration time.Duration) (discoveryReport, error) {
+func discover(ctx context.Context, radio scanner, duration time.Duration, full bool) (discoveryReport, error) {
 	if err := ctx.Err(); err != nil {
 		return discoveryReport{}, err
 	}
@@ -229,6 +235,13 @@ func discover(ctx context.Context, radio scanner, duration time.Duration) (disco
 		d := report.Devices[index]
 		d.deviceID = c.DeviceID
 		d.NamePresent = d.NamePresent || c.NamePresent
+		// Raw name and address only in full mode, for development use.
+		if full {
+			if c.Name != "" {
+				d.Name = c.Name
+			}
+			d.Address = c.DeviceID
+		}
 		// Only report known service UUIDs, never arbitrary advertisement data.
 		for _, pair := range pairs {
 			if !slices.Contains(d.Services, pair.Service) && slices.ContainsFunc(c.AdvertisedServices, func(u string) bool { return strings.EqualFold(u, pair.Service) }) {
@@ -283,10 +296,16 @@ func (r discoveryReport) writeCandidates(text *bytes.Buffer) {
 		if device.RSSI != nil {
 			fmt.Fprintf(text, " (RSSI %d dBm)", *device.RSSI)
 		}
-		if r.All && device.NamePresent {
+		switch {
+		case device.Name != "":
+			fmt.Fprintf(text, " name %q", device.Name)
+		case r.All && device.NamePresent:
 			fmt.Fprint(text, " (name redacted)")
 		}
 		fmt.Fprintln(text)
+		if device.Address != "" {
+			fmt.Fprintf(text, "   Address: %s\n", device.Address)
+		}
 		if len(device.Services) > 0 {
 			fmt.Fprintf(text, "   Known services: %s\n", strings.Join(device.Services, ", "))
 		}

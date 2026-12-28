@@ -54,6 +54,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 	consent := flags.Bool("allow-os-pairing", false, "allow OS access controls to prompt for pairing")
 	duration := flags.Duration("duration", defaultDuration, "BLE scan duration")
 	verbose := flags.Bool("verbose", false, "write redacted progress to stderr")
+	full := flags.Bool("full", false, "emit raw values and the complete identity (development use)")
 	asJSON := flags.Bool("json", false, "write a JSON inspection report")
 	var outputPath string
 	flags.Func("output", "save the JSON report to a new file instead of stdout", func(path string) error {
@@ -94,7 +95,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		}
 	}
 	selectedRadio := scanMode(scan, all)
-	discovered, err := discover(ctx, selectedRadio, *duration)
+	discovered, err := discover(ctx, selectedRadio, *duration, *full)
 	discovered.All = all
 	if err != nil {
 		return inspectFailure(stderr, err)
@@ -146,7 +147,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		if *verbose {
 			logProgress("discovering Sleep metadata; no WPP exchange")
 		}
-		result, err := scan.(diagnosticRadio).sleep(inspectCtx, candidate.deviceID)
+		result, err := scan.(diagnosticRadio).sleep(inspectCtx, candidate.deviceID, *full)
 		if err != nil {
 			return inspectFailure(stderr, err)
 		}
@@ -161,6 +162,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 	}
 	if command != "inspect" {
 		opts.hint = candidate.ModelHint
+		opts.full = *full
 		if *verbose {
 			opts.log = logProgress
 		}

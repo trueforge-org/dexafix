@@ -16,6 +16,6 @@ func InspectGATT(context.Context, string, GATTProgress) (GATTReport, error) {
 	return GATTReport{}, ErrGATTUnsupported
 }
 
-func InspectSleep(context.Context, string) (SleepReport, error) {
+func InspectSleep(context.Context, string, bool) (SleepReport, error) {
 	return SleepReport{}, ErrGATTUnsupported
 }

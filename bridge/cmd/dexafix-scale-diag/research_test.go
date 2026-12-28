@@ -115,7 +115,7 @@ func TestDiagnosticErrorsDoNotPrintPrivateTransportDetails(t *testing.T) {
 func TestSleepInspectorRequiresConsentAndSleepHint(t *testing.T) {
 	b := &researchBackend{candidates: []scale.Candidate{{DeviceID: "private-id", Name: "Body Comp"}, {DeviceID: "private-two", Name: "Sleep"}}}
 	calls := 0
-	r := diagnosticRadio{Backend: b, sleep: func(_ context.Context, id string) (radio.SleepReport, error) {
+	r := diagnosticRadio{Backend: b, sleep: func(_ context.Context, id string, _ bool) (radio.SleepReport, error) {
 		if id != "private-two" {
 			t.Fatal("wrong device")
 		}
@@ -174,5 +174,56 @@ func TestProbeWorkflowsAreBasedOnTheReplyNotTheSharedPair(t *testing.T) {
 			}
 			onlyIdentityWasAsked(t, b.simBackend)
 		})
+	}
+}
+
+func TestScanFullEmitsRawNameAndAddressOnlyWithTheFlag(t *testing.T) {
+	back := &researchBackend{candidates: []scale.Candidate{{DeviceID: "aa:bb", Name: "Sleep Analyzer", NamePresent: true}}}
+	radio := diagnosticRadio{Backend: &researchBackend{}, all: back}
+	for _, full := range []bool{false, true} {
+		args := []string{"scan", "--all", "--json"}
+		if full {
+			args = append(args, "--full")
+		}
+		var out, stderr bytes.Buffer
+		if code := run(t.Context(), args, &out, &stderr, radio); code != 0 {
+			t.Fatal(code, stderr.String())
+		}
+		leaked := strings.Contains(out.String(), "aa:bb") || strings.Contains(out.String(), "Sleep Analyzer")
+		if leaked != full {
+			t.Fatalf("full=%v leaked=%v: %s", full, leaked, &out)
+		}
+	}
+}
+
+func TestProbeFullEmitsTheCompleteIdentity(t *testing.T) {
+	newBackend := func() *matBackend {
+		return &matBackend{simBackend: &simBackend{probeReply: func() [][]byte { return probeReply("Sleep", 6, 6201, intPtr(1)) }}}
+	}
+	// Without --full: identity fields but no fullIdentity block or secret.
+	var out, stderr bytes.Buffer
+	if code := runCommand(t.Context(), []string{"probe", "--target=prompt", "--allow-os-pairing", "--json"}, strings.NewReader("1\n"), &out, &stderr, newBackend(), nil); code != 0 {
+		t.Fatal(code, stderr.String())
+	}
+	if strings.Contains(out.String(), "fullIdentity") || strings.Contains(out.String(), "secret") {
+		t.Fatalf("default probe leaked identity: %s", &out)
+	}
+	// With --full: mac, secret and rescue version from the reply.
+	out.Reset()
+	stderr.Reset()
+	if code := runCommand(t.Context(), []string{"probe", "--full", "--target=prompt", "--allow-os-pairing", "--json"}, strings.NewReader("1\n"), &out, &stderr, newBackend(), nil); code != 0 {
+		t.Fatal(code, stderr.String())
+	}
+	var got struct {
+		Full *struct {
+			MAC, Secret, DeviceIdentifier string
+			RescueVersion                 int64
+		} `json:"fullIdentity"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Full == nil || got.Full.MAC == "" || got.Full.Secret == "" || got.Full.RescueVersion == 0 {
+		t.Fatalf("missing full identity: %s", &out)
 	}
 }

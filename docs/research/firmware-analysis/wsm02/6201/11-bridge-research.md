@@ -282,6 +282,27 @@ using the table below. If you need unfiltered selection, add `--all`
 to this command as well. If the device is ambiguous, cancel. Compare
 what is advertised with what is actually discovered after connection.
 
+### Full development output
+
+By default every read command redacts: `scan` hides advertised names and
+addresses, `probe` omits the MAC, secret and rescue version, and
+`inspect --sleep` reports lengths and decoded structural fields only. Add
+`--full` to emit everything the read obtained, for development on your own
+mats:
+
+- `scan --full`: the raw advertised `name` and `address` per candidate.
+- `probe --full`: a `fullIdentity` block with the raw `0x0101` TLV hex,
+  the MAC, the device secret, the hardware/bootloader/firmware numbers,
+  the device identifier and the rescue version.
+- `inspect --sleep --full`: `raw` hex of each read characteristic and the
+  service-data `identifier` (the hash or MAC tail).
+
+`--full` changes only what is printed; it sends no extra BLE traffic and
+reads nothing more than the default. The secret it prints is the mat's
+own pairing secret, which the official app and YOW tools can also read.
+Treat a `--full` report as sensitive: do not paste it where the secret
+or MAC should not go. Omit `--full` for a report you intend to share.
+
 ### 4. Request identity only
 
 ```sh

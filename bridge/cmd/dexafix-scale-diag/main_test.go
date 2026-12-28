@@ -135,7 +135,7 @@ func TestScanIgnoresCallbacksAfterReturning(t *testing.T) {
 		late = found
 		return nil
 	})
-	report, err := discover(context.Background(), radio, defaultDuration)
+	report, err := discover(context.Background(), radio, defaultDuration, false)
 	if err != nil {
 		t.Fatal(err)
 	}

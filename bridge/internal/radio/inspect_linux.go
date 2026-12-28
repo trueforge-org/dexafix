@@ -320,16 +320,16 @@ func inspectError(err error) error {
 }
 
 // InspectSleep reads only the known Sleep metadata on the selected peripheral.
-func InspectSleep(ctx context.Context, address string) (SleepReport, error) {
+func InspectSleep(ctx context.Context, address string, full bool) (SleepReport, error) {
 	b, err := systemBus(ctx)
 	if err != nil {
 		return SleepReport{}, inspectError(err)
 	}
 	defer b.Close()
-	return inspectBlueZSleep(ctx, b, address)
+	return inspectBlueZSleep(ctx, b, address, full)
 }
 
-func inspectBlueZSleep(ctx context.Context, b inspectionBus, address string) (report SleepReport, err error) {
+func inspectBlueZSleep(ctx context.Context, b inspectionBus, address string, full bool) (report SleepReport, err error) {
 	err = inspectDevice(ctx, b, address, nil, func(ctx context.Context, objects ble.Objects, device ble.ObjectPath) error {
 		layout := layoutOf(objects, device)
 		services := map[ble.ObjectPath]string{}
@@ -350,8 +350,8 @@ func inspectBlueZSleep(ctx context.Context, b inspectionBus, address string) (re
 			if err != nil {
 				return sleepSample{}, inspectError(err)
 			}
-			return sleepMetadata(uuid, value), nil
-		})
+			return sleepSample{length: len(value), value: slices.Clone(value)}, nil
+		}, full)
 		return readErr
 	})
 	return report, err

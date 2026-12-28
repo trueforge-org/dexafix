@@ -2,10 +2,10 @@ package radio
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
@@ -22,58 +22,54 @@ type SleepReport struct {
 }
 
 type SleepField struct {
-	Role           string   `json:"role"`
-	UUID           string   `json:"uuid"`
-	Properties     []string `json:"properties,omitempty"`
-	Status         string   `json:"status"`
-	Bytes          *int     `json:"bytes,omitempty"`
-	Semaphore      *byte    `json:"semaphore,omitempty"`
-	IdentifierForm string   `json:"identifierForm,omitempty"`
-	ServiceFlags   *byte    `json:"serviceFlags,omitempty"`
+	Role       string   `json:"role"`
+	UUID       string   `json:"uuid"`
+	Properties []string `json:"properties,omitempty"`
+	Status     string   `json:"status"`
+	Bytes      *int     `json:"bytes,omitempty"`
+	// Decoded structural fields, safe to show without --full.
+	Semaphore      *byte  `json:"semaphore,omitempty"`
+	IdentifierForm string `json:"identifierForm,omitempty"`
+	ServiceFlags   *byte  `json:"serviceFlags,omitempty"`
+	// Raw and Identifier are set only in full mode. Raw is the whole value as
+	// hex; Identifier is the service-data hash or MAC tail, likewise as hex.
+	Raw        string `json:"raw,omitempty"`
+	Identifier string `json:"identifier,omitempty"`
 }
 
-// Keep only the length, a one-byte semaphore or the five-byte service
-// header. Never retain the identifier tail or any bonding value.
+// sleepSample carries the whole characteristic value. The caller decides what
+// to emit; the default report never prints the raw bytes.
 type sleepSample struct {
 	length int
-	prefix []byte
+	value  []byte
 }
 
 type sleepRead func(context.Context, string, string) (sleepSample, error)
 
-func sleepMetadata(uuid string, value []byte) sleepSample {
-	m := sleepSample{length: len(value)}
-	switch {
-	case strings.HasPrefix(uuid, "00000007-") && len(value) == 1:
-		m.prefix = slices.Clone(value)
-	case strings.HasPrefix(uuid, "00000008-") && (len(value) == 9 || len(value) == 11):
-		m.prefix = slices.Clone(value[:5])
+// decode fills the structural fields the 6201 firmware builds at 0x19b78,
+// without exposing the identifier. See docs 07-ble-setup.md.
+func (f *SleepField) decode(s sleepSample) {
+	v := s.value
+	if f.Role == "semaphore" && s.length == 1 && len(v) == 1 && v[0] <= 1 {
+		b := v[0]
+		f.Semaphore = &b
 	}
-	return m
-}
-
-// Decode only the forms built by WSM02 6201 at 0x19b78. Neither the
-// identifier form nor the semaphore is evidence of account ownership.
-func (f *SleepField) decode(m sleepSample) {
-	p := m.prefix
-	if f.Role == "semaphore" && m.length == 1 && len(p) == 1 && p[0] <= 1 {
-		f.Semaphore = &p[0]
-	}
-	if f.Role != "service-data" || len(p) != 5 || p[0] != 0x10 || p[1] != 0x3f || p[2] != 0x11 || p[3] > 3 {
+	if f.Role != "service-data" || len(v) < 5 || v[0] != 0x10 || v[1] != 0x3f || v[2] != 0x11 || v[3] > 3 {
 		return
 	}
 	switch {
-	case m.length == 9 && p[4] == 0x34 && p[3]&1 != 0:
+	case s.length == 9 && v[4] == 0x34 && v[3]&1 != 0:
 		f.IdentifierForm = "hash"
-	case m.length == 11 && p[4] == 0x26 && p[3]&1 == 0:
+	case s.length == 11 && v[4] == 0x26 && v[3]&1 == 0:
 		f.IdentifierForm = "mac"
 	default:
 		return
 	}
-	f.ServiceFlags = &p[3]
+	flags := v[3]
+	f.ServiceFlags = &flags
 }
 
-func inspectSleep(ctx context.Context, layout LayoutReport, read sleepRead) (SleepReport, error) {
+func inspectSleep(ctx context.Context, layout LayoutReport, read sleepRead, full bool) (SleepReport, error) {
 	r := SleepReport{Version: 1, Status: "unsupported", Layout: "unknown"}
 	if layout.Truncated {
 		r.Status = "incomplete"
@@ -137,6 +133,7 @@ func inspectSleep(ctx context.Context, layout LayoutReport, read sleepRead) (Sle
 	r.Status = "available"
 	for i := range r.Fields {
 		f := &r.Fields[i]
+		// WPP and WPPS carry sessions, not metadata; never read them.
 		if f.Status != "present" || f.Role == "wpp" || f.Role == "wpps" {
 			continue
 		}
@@ -173,6 +170,12 @@ func inspectSleep(ctx context.Context, layout LayoutReport, read sleepRead) (Sle
 			f.Status = "read"
 			f.Bytes = &n
 			f.decode(sample)
+			if full {
+				f.Raw = hex.EncodeToString(sample.value)
+				if f.Role == "service-data" && len(sample.value) > 5 {
+					f.Identifier = hex.EncodeToString(sample.value[5:])
+				}
+			}
 		}
 	}
 	return r, nil
