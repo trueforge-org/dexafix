@@ -363,17 +363,24 @@ plans, not covered again here.
 
 #### WBS13 Body Smart
 
-- **Security.** HTTP or HTTPS, fixed ports 80/443; login hash SHA‑256 of `<auth>:<secret>:<once>`
-  (**code**, `12-yow-design.md` section 6.3). The patched TLS does not authenticate the server
-  certificate ([section 2 of the design doc](12-yow-design.md#2-supported-models)); a certificate must
-  keep the handshake at or under 4096 bytes and be ECDSA P‑256. The **factory** firmware additionally
-  carries a device TLS **client** certificate (self-issued, `CN=WBS13`, Ed25519, 230-byte DER, valid
-  2022‑11‑03 to 2122‑11‑02) that one of Withings' own hosts (`wbs13-ws.withings.net`) demands with a
-  `CertificateRequest`, while the ordinary sync host (`scalews.withings.net`) does not — so the client
-  certificate matters only for the vendor path YOW bypasses, never for an owner server (**code**, YOW's
-  `firmware/wbs13/v1311/README.md`, read directly in this repository's checkout of the YOW source).
+- **Security.** HTTP or HTTPS, fixed ports 80/443; login hash SHA‑256 of
+  `<auth>:<secret>:<once>` (**code**, `12-yow-design.md` section 6.3). The
+  patched TLS does not authenticate the server certificate
+  ([section 2 of the design doc](12-yow-design.md#2-supported-models)); a
+  certificate must keep the handshake at or under 4096 bytes and be ECDSA
+  P‑256. The stock image embeds its **server trust anchor** (a 230-byte
+  self-signed Ed25519 CA, `CN=WBS13`, valid 2022‑11‑03 to 2122‑11‑02, at
+  application VA `0x080A9BF7`, offset `0xA1BF7`; see
+  [the WBS13 TLS notes](../research/firmware-analysis/wbs13/1311/09-tls.md)).
+  The scale's factory TLS **client** certificate and key are provisioned in
+  DBLIB items `0x12B`/`0x12C`, not in the public image, and one of Withings'
+  own hosts (`wbs13-ws.withings.net`) demands that client certificate with a
+  `CertificateRequest`, while the ordinary sync host (`scalews.withings.net`)
+  does not — so the client certificate matters only for the vendor path YOW
+  bypasses, never for an owner server (**code**, YOW's
+  `firmware/wbs13/v1311/README.md`, read directly in this repository's checkout
+  of the YOW source, and our static analysis).
   Firmware is **checksummed, not signed**: the bootloader accepts any image whose container CRCs,
-  component sizes and version words are internally consistent (`20-ota-firmware-plan.md` section 2).
   **Vendor Wi-Fi OTA is present in stock firmware** (`body.syp.blc`/`body.syp.sha1`, chunked download)
   and is **conditionally suppressed** by YOW's patch: passed through only when no owner record is set,
   cleared to `(0,0)` once one is (`20-ota-firmware-plan.md` section 1).

@@ -1,51 +1,84 @@
-<h1 id="09--tls-stack-and-certificate-verification-wbs13-stock-1311">09 — TLS stack and certificate verification (WBS13 stock 1311)</h1>
-<p>The stock TLS stack is <strong>picotls</strong> (TLS 1.3) configured for <strong>Ed25519 only</strong>,
-end to end, verifying the server against <strong>one compiled-in, self-signed Ed25519
-&quot;model CA&quot;</strong> — not a public root store, and with <strong>no hostname/SAN check</strong>. This
-section re-derives <code>docs/developer/31-stock-tls-verification.md</code> directly from
-the decompiled functions and the bytes. Every address the doc cites was found to
-be a real function or data object in this image. Addresses are application VAs
-(base <code>0x08008000</code>).</p>
-<h2 id="it-is-picotls-tls-13">It is picotls, TLS 1.3</h2>
-<p>Strings: <code>ptls_init_ed25519_client_certificate_dynamic:</code>, <code>TLS 1.3, client CertificateVerify</code>, <code>TLS 1.3, server CertificateVerify</code>, and the complete TLS
-1.3 key-schedule label set (<code>CLIENT_EARLY_TRAFFIC_SECRET</code>,
+<h1 id="tls-certificates-and-tables">TLS, certificates and tables</h1>
+<p>Application addresses use base <code>0x08008000</code>.</p>
+<h2 id="tls-stack-and-algorithms">TLS stack and algorithms</h2>
+<p>The application contains picotls identifiers and TLS 1.3 labels:
+<code>ptls_init_ed25519_client_certificate_dynamic:</code>, <code>TLS 1.3, client CertificateVerify</code>, <code>TLS 1.3, server CertificateVerify</code>, and the
+key-schedule labels <code>CLIENT_EARLY_TRAFFIC_SECRET</code>,
 <code>CLIENT_HANDSHAKE_TRAFFIC_SECRET</code>, <code>CLIENT_TRAFFIC_SECRET_0</code>,
-<code>SERVER_HANDSHAKE_TRAFFIC_SECRET</code>, <code>SERVER_TRAFFIC_SECRET_0</code>,
-<code>EXPORTER_SECRET</code>). These are picotls' label constants verbatim.</p>
-<h2 id="https-setup-installs-the-callbacks--fun-0805e670">HTTPS setup installs the callbacks — <code>FUN_0805E670</code></h2>
-<p>Confirmed by pseudocode. For a non-zero connection it writes four function
-pointers into the connection object (slots <code>+0x29C</code>, <code>+0x2A0</code>, <code>+0x2A4</code>,
-<code>+0x2A8</code>), then calls the <strong>verifier installer <code>FUN_08028640</code></strong> on the callback
-sub-object (<code>+0x29C</code>), then the <strong>client-identity initializer</strong> via the
-trampoline <code>FUN_08070F1A</code>; if that returns <code>0x201</code> it fails with <code>-2</code>. This is
-exactly the &quot;callback table → verifier installer <code>0x08028640</code> → client-identity
-init via <code>0x08070F1A</code>&quot; sequence the doc describes. <code>+0x298</code> is set to
-<code>0xFFFFFFFF</code> (a sentinel) afterwards.</p>
-<h2 id="the-server-verifier--fun-080285fc-body-from-0x08028534">The server verifier — <code>FUN_080285FC</code> (body from <code>0x08028534</code>)</h2>
-<p>Confirmed by pseudocode. Its logic:</p>
+<code>SERVER_HANDSHAKE_TRAFFIC_SECRET</code>, <code>SERVER_TRAFFIC_SECRET_0</code> and
+<code>EXPORTER_SECRET</code>. These point to picotls or a related implementation.</p>
+<p>The handshake is Ed25519-only in the code observed:</p>
+<ul>
+<li>The signature-scheme writer at <code>0x0804CD82</code> (inside <code>FUN_0804C944</code>)
+appends the two-byte scheme <code>0807</code> (Ed25519).</li>
+<li>The CertificateVerify handler checks the scheme against <code>0x0807</code> at
+<code>0x0804E776</code> (<code>FUN_0804DDBC</code>).</li>
+<li>Maximum-fragment-length acceptance is checked for value 1 at
+<code>0x0804E374</code> (<code>FUN_0804DDBC</code>).</li>
+<li>Record-buffer limits are 800 bytes when the content type is 23
+(<code>application_data</code>) and 512 otherwise, at <code>0x0804E98E</code> and
+<code>0x0804EA0A</code> (<code>FUN_0804E950</code>).</li>
+<li>The record-reader cap is 534 bytes (<code>0x0805EB24</code>, <code>FUN_0805EAFC</code>).</li>
+</ul>
+<h2 id="https-setup--fun-0805e670">HTTPS setup — <code>FUN_0805E670</code></h2>
+<p>For a nonzero scheme, <code>FUN_0805E670</code> writes four callbacks into
+connection slots <code>+0x29C</code>, <code>+0x2A0</code>, <code>+0x2A4</code> and <code>+0x2A8</code>, calls the
+verifier installer <code>FUN_08028640(obj+0x29C, 0)</code>, then calls the
+client-identity initializer <code>FUN_08070F1A(obj+0x29C)</code>. A return of
+<code>0x201</code> from the latter makes <code>FUN_0805E670</code> return <code>-2</code>. It sets
+<code>*(obj)</code> to the scheme value and <code>*(obj+0x298)</code> to <code>-1</code>.</p>
+<p><code>FUN_08028640(param_1, param_2)</code> writes the verifier descriptor at
+<code>0x2000555C</code> to <code>{0x080285FD, param_2}</code> and stores a pointer to it at
+<code>obj+0x2C0</code>; the caller passes <code>param_2 = 0</code>. The descriptor's second
+word is the context that the verifier later reads as its expected name.</p>
+<h2 id="server-verifier--fun-080285fc--body-0x08028534">Server verifier — <code>FUN_080285FC</code> / body <code>0x08028534</code></h2>
+<p>Ghidra indexes the wrapper and body as one non-contiguous function,
+<code>FUN_080285FC</code>, with ranges <code>0x8028534–0x80285E7</code> and
+<code>0x80285FC–0x8028633</code>. The wrapper:</p>
 <ol>
-<li>If the server chain count <code>param_6 == 0</code> → <strong>return <code>0x2A</code></strong> (error 42,
-handshake <code>bad_certificate</code>).</li>
-<li>Parse the <strong>model CA</strong> with the X.509 parser <code>FUN_0804C2E0</code>, from the
-<code>{pointer,length}</code> pair held at <code>DAT_0802863C</code> → <code>VA 0x08083598</code> =
-<strong><code>{0x080A9BF7, 230}</code></strong> (verified by reading the bytes).</li>
-<li>Loop over the server chain (<code>param_6</code> entries, each an 8-byte <code>{ptr,len}</code>),
-parse each with <code>FUN_0804C2E0</code>.</li>
-<li>Run the chain/signature verifier <strong><code>FUN_0804BC40</code></strong>; on failure log via
-<code>FUN_0802CE64(5, …)</code> (tag <code>[verify_cert] rootca only CA</code>, string at
-<code>0x080905F3</code>, held in <code>DAT_08028634</code>) and <strong>return <code>0x2A</code></strong>.</li>
-<li>On success, allocate 32 bytes and copy the leaf's <strong>32-byte Ed25519 public
-key</strong> out (the <code>do{…}while</code> copying <code>local_94+0x20..+0x40</code>) into <code>*param_4</code>,
-for the later CertificateVerify step.</li>
+<li>Logs <code>[verify_cert] rootca only CA</code>.</li>
+<li>Clears <code>*param_4</code> and sets <code>*param_3 = 0x080284DD</code> (the
+CertificateVerify callback, Thumb entry of <code>0x080284DC</code>).</li>
+<li>Returns <code>0x2A</code> if the certificate count (6th argument) is zero.</li>
+<li>Passes the CA <code>{pointer, length}</code> pair at <code>0x08083598</code> and the
+server certificate chain to the body at <code>0x08028534</code>.</li>
 </ol>
-<p><strong>There is no hostname or SAN comparison anywhere in this routine</strong> — confirmed
-by reading the full body. Identity is bound solely by the private model CA. The
-verifier hook pointer stored into the connection is <code>FUN_080285FC</code> (<code>0x080285FC</code>
-= <code>0x80285FD | thumb</code>); the CertificateVerify callback pointer is <code>DAT_08028638</code>
-= <code>0x080284DD</code> (i.e. <code>FUN_08028290</code>/<code>0x080284DC</code>, which carries the strings
-<code>Certificate Verify FAILURE</code> and <code>[ed25519] %s</code>), and it calls the Ed25519
-signature verifier <code>FUN_08070BA8</code>.</p>
-<h2 id="the-model-ca-trust-anchor">The model CA (trust anchor)</h2>
+<p>The body parses the embedded CA with <code>FUN_0804C2E0</code>, parses the server
+chain with the same parser, and calls <code>FUN_0804BC40</code> (a thin thunk that
+passes options object <code>0x08081AB0</code> to <code>FUN_0804BAB4</code>). It returns
+<code>0x2A</code> on a parse or verify failure. On success it copies a 32-byte
+Ed25519 public key from the verifier context into an allocated 32-byte
+buffer for the CertificateVerify check. The callback at <code>0x080284DC</code>
+accepts only a 64-byte signature (<code>cmp r2,#0x40</code>) and calls the Ed25519
+verifier <code>FUN_08070BA8</code>. Related TLS diagnostics include <code>Certificate Verify FAILURE</code> (<code>0x885BD</code>) and <code>[ed25519] %s</code> (<code>0x885D8</code>).</p>
+<h3 id="what-the-chain-walker-checks">What the chain walker checks</h3>
+<p><code>FUN_0804BAB4</code> (with <code>FUN_0804B8B4</code>, <code>FUN_080763B4</code> and
+<code>FUN_08076318</code>) walks issuer/subject names and signatures, checks
+signature and key algorithm masks against the options object, and
+processes certificate extensions. Observed checks include:</p>
+<ul>
+<li>Path-length constraints at certificate offset <code>+0x100</code> in
+<code>FUN_0804B8B4</code> and <code>FUN_080763B4</code>.</li>
+<li>A recursion-depth cap in <code>FUN_0804B8B4</code>: when the depth argument
+reaches 8, it sets flag 8 and returns error <code>0xFFFFD900</code>.</li>
+<li>Optional hostname matching when the name argument (<code>param_5</code>) is
+non-null: it compares against SAN <code>dNSName</code> entries (tag <code>0x82</code>) or,
+depending on a flag, CN entries with OID <code>2.5.4.3</code>; it supports an
+exact match and a <code>*.</code> wildcard prefix (<code>DAT_0804BC30</code> is <code>*.</code>).</li>
+</ul>
+<p><strong>Hostname in the stock path:</strong> the wrapper passes <code>*(self+4)</code> as the
+name; the self descriptor is at <code>0x2000555C</code> and <code>FUN_08028640</code> stores
+the installer's second argument there. The only observed caller,
+<code>FUN_0805E670</code>, passes <code>0</code>. The wrapper therefore passes a null name
+and the hostname/SAN comparison loop is skipped. Stock WBS13 therefore
+does not compare the server hostname, although the walker contains the
+code. This corrects the earlier statement that the routine has no
+hostname/SAN code at all.</p>
+<p>No time or date comparison appears in <code>FUN_0804BAB4</code>, <code>FUN_0804B8B4</code>
+or <code>FUN_080763B4</code> (no clock call is made in these functions); whether
+the X.509 parser <code>FUN_0804C2E0</code> itself rejects out-of-range validity
+dates was not determined.</p>
+<h2 id="the-model-ca">The model CA</h2>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -56,76 +89,84 @@ signature verifier <code>FUN_08070BA8</code>.</p>
 <tbody>
 <tr>
 <td>Location</td>
-<td>section offset <code>0xA1BF7</code> / VA <code>0x080A9BF7</code></td>
+<td>application offset <code>0xA1BF7</code> / VA <code>0x080A9BF7</code></td>
 </tr>
 <tr>
 <td>Length</td>
-<td>230 bytes (from the <code>{ptr,len}</code> pair)</td>
+<td>230 bytes, from pair <code>{0x080A9BF7, 0xE6}</code> at <code>0x08083598</code></td>
 </tr>
 <tr>
 <td>DER prefix</td>
-<td><code>30 81 …</code> (SEQUENCE, long form) — well-formed X.509</td>
+<td><code>30 81 ...</code> (well-formed X.509 SEQUENCE)</td>
 </tr>
 <tr>
-<td>SHA-256 of the 230 bytes</td>
+<td>SHA-256</td>
 <td><code>cda443d1c928135dccb8c98b0e486dc07111f3d7b050b5b00a6d233316605eab</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>Per <code>docs/developer/31-stock-tls-verification.md</code> this is a version-3,
-self-signed <code>CN=WBS13</code>, serial 16, Ed25519 key+signature, <code>CA:TRUE</code> (critical),
-valid 2022-11-03 .. 2122-11-02 certificate. The certificate <strong>value is not
-reproduced here</strong> (only its kind, location and hash), per the task rules. It is
-stored in plaintext (not in the high-entropy runs).</p>
+<p>OpenSSL parses it as version 3, serial 16, self-signed, issuer and
+subject <code>CN=WBS13</code>, Ed25519 key and signature, critical <code>CA:TRUE</code>,
+valid 2022-11-03 00:00:00Z to 2122-11-02 23:59:59Z. It is stored as
+plaintext DER and is the only compiled-in trust anchor.</p>
 <h2 id="client-identity--fun-08070f1a">Client identity — <code>FUN_08070F1A</code></h2>
-<p>The client-identity init (strings <code>Client certif available</code>, <code>Client certif not provisioned</code>, <code>[emit_certif] %s</code>, <code>[sign_certif] %s</code>, <code>cert:</code>,
-<code>ptls_init_ed25519_client_certificate_dynamic</code>) loads the scale's <strong>factory
-Ed25519 client certificate + key from DBLIB</strong> (items <code>0x12B</code>/<code>0x12C</code> per the
-doc) and signs the TLS 1.3 client CertificateVerify with Ed25519. This per-device
-identity is <strong>not</strong> in the public image; the image only contains the trust
-anchor. <code>[AES_CMAC] set aes key error !!</code> (<code>FUN_080287C4</code>) is a separate CMAC
-helper. The image also carries a <code>-----BEGIN CERTIFICATE REQUEST-----</code> template
-(in <code>FUN_080344D0</code>), suggesting the device can generate a CSR for provisioning.</p>
-<h2 id="what-stock-does-and-does-not-verify-summary">What stock does and does NOT verify (summary)</h2>
+<p>This routine loads a factory Ed25519 client certificate and key from
+DBLIB items <code>0x12B</code> and <code>0x12C</code> (item 299 and 300; the certificate
+buffer is allocated at 0x202 bytes and the key buffer is 0x40 bytes).
+Strings include <code>Client certif available</code>, <code>Client certif not provisioned</code>, <code>[emit_certif] %s</code>, <code>[sign_certif] %s</code> and
+<code>ptls_init_ed25519_client_certificate_dynamic:</code>. The per-device identity
+is not in the public image.</p>
+<p>The string <code>[AES_CMAC] set aes key error !!</code> is referenced by
+<code>FUN_080287C4</code>, which zeroes a 0x168-byte context, calls
+<code>FUN_08049F34(..., 0x80)</code>, <code>FUN_0804A0D4</code> (AES tables) and key-schedule
+helpers; its role in the protocol was not traced.</p>
+<h2 id="certificate-request-strings">Certificate-request strings</h2>
+<p><code>csr=</code> (<code>0x8CF48</code>), <code>hmac=</code> (<code>0x8CF4D</code>),
+<code>-----BEGIN CERTIFICATE REQUEST-----</code> (<code>0x8CF53</code>) and
+<code>-----END CERTIFICATE REQUEST-----</code> (<code>0x8CF79</code>) are present in the
+string area. Their literal pointers are in unindexed code around
+<code>0x08034A00</code> and <code>0x08035900</code>, together with calls that mix DBLIB items
+1 and 3 into buffers. The earlier attribution of the CSR template to
+<code>FUN_080344D0</code> was wrong: <code>FUN_080344D0</code> logs device-information lines
+(<code>bl_version=</code>, <code>mac=</code>, <code>mfg_id=</code>, <code>name=</code>, <code>secret=</code>, <code>mcu_id=</code>,
+<code>soft_version=</code>, <code>commit hash=</code>, <code>soft_build=</code>). The personalization
+wire format was not traced.</p>
+<h2 id="what-stock-checks-and-does-not-check">What stock checks and does not check</h2>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Checked by stock</th>
-<th>Not checked (observed)</th>
+<th>Checked in the stock path</th>
+<th>Not checked or not established</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Server chain parses as X.509 (<code>FUN_0804C2E0</code>)</td>
-<td><strong>Hostname / SAN</strong> — no comparison in the verify path</td>
+<td>Hostname/SAN in practice: the optional match exists, but <code>FUN_08028640</code> installs with null context</td>
 </tr>
 <tr>
-<td>Chain/signature against the embedded <code>CN=WBS13</code> Ed25519 CA (<code>FUN_0804BC40</code>)</td>
-<td>Public root store — only the single model CA is trusted</td>
+<td>Chain signatures/names against the single <code>CN=WBS13</code> CA</td>
+<td>Public root store; only the model CA is trusted</td>
 </tr>
 <tr>
-<td>Non-empty chain (empty → <code>0x2A</code>)</td>
-<td>notBefore/notAfter, chain-depth — <strong>not fully traced</strong> inside <code>FUN_0804BC40</code> (open unknown, as the doc states)</td>
+<td>Non-empty chain (empty returns <code>0x2A</code>)</td>
+<td>Validity dates: no comparison observed in the chain walker; parser not fully traced</td>
 </tr>
 <tr>
-<td>CertificateVerify is Ed25519, 64-byte sig (<code>FUN_08070BA8</code>)</td>
-<td>RSA/ECDSA — no code path exists</td>
+<td>Ed25519 scheme and CertificateVerify (<code>0x0807</code>, 64-byte signature)</td>
+<td>RSA/ECDSA path; the code advertises and checks Ed25519 only</td>
+</tr>
+<tr>
+<td>CA path-length constraints and depth cap at 8</td>
+<td>—</td>
 </tr>
 </tbody>
 </table></div>
-<h2 id="record-limits">Record limits</h2>
-<p>Per the doc (not re-measured byte-for-byte here, but the owning functions were
-located): max_fragment_length is forced to 1 (512-byte fragments, in
-<code>FUN_0804DDBC</code>), record buffers are 800 bytes (<code>FUN_0804E950</code>), and the
-whole-record reader limit is 534 bytes (<code>FUN_0805EAFC</code>). These are sized for the
-tiny Ed25519 certificate.</p>
 <h2 id="consequence-for-dexafix">Consequence for DexaFix</h2>
-<p>To re-enable verification against a DexaFix CA: keep <code>FUN_080285FC</code> installed
-(do <strong>not</strong> apply YOW's bypass, which zeroes the verify/sign/client-cert slots at
-<code>+0x29C</code>-area), replace the 230-byte DER at <code>0x080A9BF7</code> with an own self-signed
-<strong>Ed25519</strong> <code>CA:TRUE</code> cert of similar size, and present an Ed25519 leaf. A
-larger (RSA/ECDSA or multi-cert) chain needs the record-limit bumps and does not
-fit the stock Ed25519-only code path. This exactly matches
-<code>docs/developer/31-stock-tls-verification.md</code>'s WBS13 section; this analysis adds
-the full pseudocode confirmation of <code>FUN_0805E670</code> and <code>FUN_080285FC</code> and the
-verified CA <code>{ptr,len}</code> object and SHA-256.</p>
+<p>Keep <code>FUN_080285FC</code> installed (do not apply YOW's bypass), replace the
+230-byte CA at <code>0x080A9BF7</code> with a self-signed Ed25519 <code>CA:TRUE</code> CA of
+similar size, and present an Ed25519 leaf. Stock refuses a certificate
+not signed by the embedded CA and accepts any hostname if the
+certificate chain verifies. A larger chain or RSA/ECDSA key needs the
+record-limit changes. Whether an expired leaf is accepted depends on
+the parser's untraced date handling; it was not tested on hardware.</p>

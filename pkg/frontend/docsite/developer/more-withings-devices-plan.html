@@ -720,17 +720,24 @@ only open DexaFix work for this group is the optional OTA-push feature <code>20-
 plans, not covered again here.</p>
 <h4 id="wbs13-body-smart">WBS13 Body Smart</h4>
 <ul>
-<li><strong>Security.</strong> HTTP or HTTPS, fixed ports 80/443; login hash SHA‑256 of <code>&lt;auth&gt;:&lt;secret&gt;:&lt;once&gt;</code>
-(<strong>code</strong>, <code>12-yow-design.md</code> section 6.3). The patched TLS does not authenticate the server
-certificate (<a href="/docs/developer/yow-design#2-supported-models">section 2 of the design doc</a>); a certificate must
-keep the handshake at or under 4096 bytes and be ECDSA P‑256. The <strong>factory</strong> firmware additionally
-carries a device TLS <strong>client</strong> certificate (self-issued, <code>CN=WBS13</code>, Ed25519, 230-byte DER, valid
-2022‑11‑03 to 2122‑11‑02) that one of Withings' own hosts (<code>wbs13-ws.withings.net</code>) demands with a
-<code>CertificateRequest</code>, while the ordinary sync host (<code>scalews.withings.net</code>) does not — so the client
-certificate matters only for the vendor path YOW bypasses, never for an owner server (<strong>code</strong>, YOW's
-<code>firmware/wbs13/v1311/README.md</code>, read directly in this repository's checkout of the YOW source).
+<li><strong>Security.</strong> HTTP or HTTPS, fixed ports 80/443; login hash SHA‑256 of
+<code>&lt;auth&gt;:&lt;secret&gt;:&lt;once&gt;</code> (<strong>code</strong>, <code>12-yow-design.md</code> section 6.3). The
+patched TLS does not authenticate the server certificate
+(<a href="/docs/developer/yow-design#2-supported-models">section 2 of the design doc</a>); a
+certificate must keep the handshake at or under 4096 bytes and be ECDSA
+P‑256. The stock image embeds its <strong>server trust anchor</strong> (a 230-byte
+self-signed Ed25519 CA, <code>CN=WBS13</code>, valid 2022‑11‑03 to 2122‑11‑02, at
+application VA <code>0x080A9BF7</code>, offset <code>0xA1BF7</code>; see
+<a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">the WBS13 TLS notes</a>).
+The scale's factory TLS <strong>client</strong> certificate and key are provisioned in
+DBLIB items <code>0x12B</code>/<code>0x12C</code>, not in the public image, and one of Withings'
+own hosts (<code>wbs13-ws.withings.net</code>) demands that client certificate with a
+<code>CertificateRequest</code>, while the ordinary sync host (<code>scalews.withings.net</code>)
+does not — so the client certificate matters only for the vendor path YOW
+bypasses, never for an owner server (<strong>code</strong>, YOW's
+<code>firmware/wbs13/v1311/README.md</code>, read directly in this repository's checkout
+of the YOW source, and our static analysis).
 Firmware is <strong>checksummed, not signed</strong>: the bootloader accepts any image whose container CRCs,
-component sizes and version words are internally consistent (<code>20-ota-firmware-plan.md</code> section 2).
 <strong>Vendor Wi-Fi OTA is present in stock firmware</strong> (<code>body.syp.blc</code>/<code>body.syp.sha1</code>, chunked download)
 and is <strong>conditionally suppressed</strong> by YOW's patch: passed through only when no owner record is set,
 cleared to <code>(0,0)</code> once one is (<code>20-ota-firmware-plan.md</code> section 1).</li>

@@ -1,58 +1,69 @@
-<h1 id="10--weight-impedance-and-body-composition-wbs13-stock-1311">10 — Weight, impedance and body composition (WBS13 stock 1311)</h1>
-<p>The WBS13 Body Smart measures <strong>weight</strong> (load cells) and <strong>bio-impedance</strong>
-(a Maxim MAX30009 BioZ analog front end), and computes body composition on the
-STM32 with a floating-point algorithm the firmware calls <strong>&quot;suizei&quot;</strong>. This maps
-onto the Withings measure types the scale uploads (<code>docs/developer/12-yow-design.md</code>
-§6). Addresses are application VAs (base <code>0x08008000</code>); everything is <strong>observed</strong>
-from strings unless marked.</p>
-<h2 id="weight-path-weight-scale-m-">Weight path (<code>[WEIGHT]</code>, <code>[SCALE]</code>, <code>[m …]</code>)</h2>
+<h1 id="weight-impedance-and-body-composition">Weight, impedance and body composition</h1>
+<p>Application addresses use base <code>0x08008000</code>.</p>
+<h2 id="weight-path">Weight path</h2>
+<p>Strings show tare, step detection, filtering, calibration checks and
+candidate selection:</p>
 <ul>
-<li>Tare + step detection: <code>[WEIGHT] wait for step down...</code>, <code>[WEIGHT] Timeout wait for step down, force tare</code>, <code>[WEIGHT] Aborted weight measure, redo tare</code>,
-<code>[m No weight detected, redo tare</code>, <code>New tare %u (previous %u)</code>.</li>
-<li>Measure + validity: <code>[m Measured weight %lug</code>, <code>[m Found weight %d measured %dg</code>, <code>[m %dg invalid, retry</code>, <code>weight = %i kg</code>, <code>[SCALE] Cap weight %dg -&gt; %dg</code>, <code>[SCALE] Weight ko rc=%d</code>.</li>
-<li>Calibration: <code>[WEIGHT] Missing wcal param</code>, <code>[WEIGHT] Check calibration failed</code>, <code>[WEIGHT INIT] Local g %lu</code>, console mode <code>1: full weight verif</code>,
-<code>7: corner weight verif</code>.</li>
-<li>Multi-user disambiguation when several candidates match: <code>[WEIGHT] Choosing between:</code>, <code>[WEIGHT] user select :</code> (user recognition from the recognition
-weight sent in the session roster; <code>11-…</code>).</li>
+<li><code>[WEIGHT] wait for step down...</code>, <code>[WEIGHT] Timeout wait for step down, force tare</code>, <code>[WEIGHT] Aborted weight measure, redo tare</code>,
+<code>No weight detected, redo tare</code>, <code>New tare %u (previous %u)</code>.</li>
+<li><code>Measured weight %lug</code>, <code>Found weight %d measured %dg</code>, <code>invalid, retry</code>, <code>weight = %i kg</code>, <code>Cap weight %dg -&gt; %dg</code>, <code>Weight ko rc=%d</code>.</li>
+<li><code>Missing wcal param</code>, <code>Check calibration failed</code>, <code>Local g %lu</code>;
+console test modes include <code>1: full weight verif</code> and <code>7: corner weight verif</code>.</li>
+<li>User selection strings <code>[WEIGHT] Choosing between:</code> and
+<code>[WEIGHT] user select :</code> (trailing space in the literal) appear in
+the weight code.</li>
 </ul>
-<h2 id="bio-impedance-front-end--maxim-max30009-max30009-bioz-">Bio-impedance front end — Maxim MAX30009 (<code>[MAX30009]</code>, <code>BIOZ_*</code>)</h2>
-<p>A dedicated SPI-attached BioZ/IPG sensor measured by a large driver (console:
-<code>init</code>, <code>release</code>, <code>basic</code>, <code>vref_en</code>, <code>calib_on_electrode</code>). It exposes dozens
-of registers (<code>BIOZ_VDRV_MAG</code>, <code>BIOZ_IDRV_RGE</code>, <code>BIOZ_GAIN</code>, <code>BIOZ_I_EN</code>,
-<code>BIOZ_Q_EN</code>, <code>BIOZ_I_CLK_PHASE</code>, <code>BIOZ_Q_CLK_PHASE</code>, <code>BIOZ_DAC_OSR</code>,
-<code>BIOZ_ADC_OSR</code>, <code>BIOZ_HI_THRESH</code>/<code>BIOZ_LO_THRESH</code>, …).</p>
+<h2 id="bio-impedance-front-end">Bio-impedance front end</h2>
+<p>The application contains a driver named for the Maxim MAX30009
+(<code>[MAX30009]</code> log strings and a <code>BIOZ_*</code> register-name block beginning
+at offset <code>0x8AB50</code>, including <code>BIOZ_VDRV_MAG</code>, <code>BIOZ_IDRV_RGE</code>,
+<code>BIOZ_GAIN</code>, <code>BIOZ_I_EN</code>, <code>BIOZ_Q_EN</code>, <code>BIOZ_CLK_PHASE</code>,
+<code>BIOZ_DAC_OSR</code>, <code>BIOZ_ADC_OSR</code>, <code>BIOZ_HI_THRESH</code> and
+<code>BIOZ_LO_THRESH</code>). The bus and chip variant were not confirmed from
+hardware.</p>
+<p>Two measurement frequencies appear in console help and logs:</p>
 <ul>
-<li><strong>Two-frequency impedance.</strong> The scale drives a current and measures complex
-impedance at <strong>6.25 kHz and 50 kHz</strong>: <code>At 6250 kHz, Z = %li dOhms, phase = %li cenideg.</code>, <code>At 50000 kHz, Z = %li dOhms, phase = %li cenideg.</code>, summarised as
-<code>z6_25=%f phase6_25=%f z50=%f phase50=%f</code> and <code>Phase 50 = %f deg</code>, <code>Mag 6.25 = %i ohm</code>. Factory/diagnostic: <code>[m max30009 do z freq=%d rc=%d modz=%d phase_z=%d</code>, <code>[m Factory verif freq=%d rc=%d modz=%ld phase_z=%ld</code>.</li>
-<li><strong>Electrode routing.</strong> <code>afe_mux=0x%08x</code>, <code>mux=bia_between_legs</code>,
-<code>freq_id=%d, mux=…, mod=%d, phase=%d</code> — the AFE is multiplexed across
-electrodes (leg-to-leg for a scale).</li>
-<li><strong>Heart rate / BCG+IPG.</strong> <code>en_bcg</code>, <code>Nobody on the scale (BCG)</code>, <code>bcg [time (s)]</code>, <code>heart_rate [&lt;duration&gt; &lt;hr_conv_time&gt; &lt;afe_mux&gt; …]</code>, and the uploaded
-signal <code>{&quot;timestamp&quot;:%u,&quot;signal_type&quot;:&quot;ipg_bcg&quot;,&quot;bcgipg&quot;:[…</code> — a
-ballistocardiogram (BCG, from the load cells) combined with an impedance
-plethysmogram (IPG, from the AFE) to derive heart rate.</li>
+<li>The <code>suizei</code> help text says <code>suizei offline [phase 50 kHz] [mag 50 kHz] [p 6.25 kHz] [m 6.25 kHz] [weight] [height] [age] [sex]</code>.</li>
+<li>The literal log formats say <code>At 6250 kHz, Z = %li dOhms, phase = %li cenideg.</code> and <code>At 50000 kHz, Z = %li dOhms, phase = %li cenideg.</code>;
+summary strings are <code>z6_25=%f phase6_25=%f z50=%f phase50=%f</code>,
+<code>Phase 50 = %f deg</code> and <code>Mag 6.25 = %i ohm</code>.</li>
+<li>Diagnostic strings include <code>[SCALE] BIA retry=%d (freq %d/%d)</code>,
+<code>[m max30009 do z freq=%d rc=%d modz=%d phase_z=%d</code>, <code>Factory verif freq=%d rc=%d modz=%ld phase_z=%ld</code>, <code>afe_mux=0x%08x</code>,
+<code>freq_id=%d, mux=bia_between_legs, mod=%d, phase=%d, rc=%d</code> and
+<code>[MAX30009] Invalid data tag: %x.</code></li>
 </ul>
-<h2 id="the-suizei-bia-algorithm--fun-0801361c">The &quot;suizei&quot; BIA algorithm — <code>FUN_0801361C</code></h2>
-<p>Confirmed by pseudocode. Inputs: the measured <code>z6_25/phase6_25/z50/phase50</code>,
-plus <code>weight</code>, <code>height</code>, <code>age</code>, <code>sex</code> and <code>body_mode</code> (athlete/standard). It logs
-<code>bia compute sex=%d body_mode=%d age=%f height=%f weight=%f</code> (uses the FPU:
-<code>VectorSignedToFloat</code>, float constants), calls <code>FUN_08013424</code> for the fit, and
-produces the composition set:</p>
-<pre><code class="language-text">[BIA] fat=%d fatfree=%d water=%d muscle=%d bone=%d visceral_x10=%d bmr=%d mage=%d
-Fat mass = %f, muscle mass = %f, water mass = %f, bone_mass = %f
-</code></pre>
-<p>Console entry points: <code>suizei measure [weight] [height] [age] [sex]</code> and
-<code>suizei offline [phase 50 kHz] [mag 50 kHz] [p 6.25 kHz] [m 6.25 kHz] [weight] [height] [age] [sex]</code>.</p>
-<h2 id="mapping-to-the-withings-cloud-measure-types">Mapping to the Withings cloud measure types</h2>
-<p>The scale uploads these as a <code>measuregrps</code> batch (<code>08-cloud-protocol.md</code>,
-<code>/measure action=batchstore</code>). The raw impedance magnitude/phase at the two
-frequencies and the AFE status are the &quot;impedance path&quot; <code>docs/developer/12-yow-design.md</code>
-§6 names — the raw inputs (Withings types <strong>177/178/189</strong>, phases <strong>201–203</strong>,
-status <strong>207</strong>) that only a WBS13 on YOW-capable firmware exposes, alongside the
-calculated composition (fat 8, fat-free 5, water 77/168/169, muscle 76, bone 88,
-visceral 170, BMR/metabolic age 226/227) and the weight (type 1). The firmware
-therefore both <strong>measures</strong> (weight, two-frequency complex impedance) and
-<strong>calculates</strong> (the suizei composition), exactly the measured-vs-calculated
-split DexaFix relies on. The actual DexaFix estimation/calibration is done
-server-side from these raw values; this firmware is the source of them.</p>
+<p>The log labels <code>6250 kHz</code>/<code>50000 kHz</code> are literal; the console help
+uses <code>6.25 kHz</code>/<code>50 kHz</code>. The unit label in the logs is not consistent
+with the numeric value, so the actual values are recorded as shown.</p>
+<p>Strings for heart-rate signals are <code>en_bcg</code>, <code>Nobody on the scale (BCG)</code>, <code>heart_rate [&lt;duration&gt; &lt;hr_conv_time&gt; &lt;afe_mux&gt; &lt;fakemeas_userid&gt; &lt;exg_detect&gt; &lt;bcg_detect&gt; &lt;handle_detected&gt;]</code> and
+<code>%s{&quot;timestamp&quot;:%u,&quot;signal_type&quot;:&quot;ipg_bcg&quot;,&quot;bcgipg&quot;:[&quot;</code>. They show a
+BCG/IPG signal path and heart-rate feature; the algorithm was not
+traced.</p>
+<h2 id="bia-computation">BIA computation</h2>
+<p>The console help says <code>Runs the suizei BIA algorithm.</code> The function
+<code>FUN_0801361C</code> is the computation path:</p>
+<ul>
+<li>It reads a structure containing impedance values, weight, height,
+age, sex and <code>body_mode</code>, logs <code>bia compute sex=%d body_mode=%d age=%f height=%f weight=%f</code> and <code>z6_25=%f phase6_25=%f z50=%f phase50=%f</code>, and uses the FPU conversions (for example the
+decompiled <code>VectorSignedToFloat</code> intrinsic).</li>
+<li>It calls <code>FUN_08013424</code>, which computes output fields through eight
+helper routines, returns a status mask, and logs <code>[BIA] ret=%d algo=%u</code> and <code>[BIA] fat=%d fatfree=%d water=%d muscle=%d bone=%d visceral_x10=%d bmr=%d mage=%d</code>.</li>
+<li>It emits measure records with the following Withings type codes
+observed in the pseudocode: <code>0xBD</code> (189), <code>0xC9</code> (201), <code>0xB1</code> (177),
+<code>0xCA</code> (202), <code>0xB2</code> (178), <code>0xCB</code> (203), <code>8</code>, <code>5</code>, <code>0x4D</code> (77),
+<code>0x58</code> (88), <code>0x4C</code> (76), <code>0xAA</code> (170), <code>0xE2</code> (226), <code>0xE3</code> (227)
+and <code>0xCF</code> (207). These match the design document's mapping: fat 8,
+fat-free 5, water 77, bone 88, muscle 76, visceral fat 170, BMR 226,
+metabolic age 227, status 207, impedance 177/178/189 and phase
+201–203. The firmware evidence is the presence of those codes in the
+emitted records; the human-readable names come from the design
+document.</li>
+<li>The console entry points are the help strings <code>suizei offline ...</code>
+and <code>suizei measure [weight] [height] [age] [sex]</code>; the help says all
+arguments are optional and default to &quot;MBO's values&quot;. This is a
+diagnostic entry point, not evidence that readings are stored
+offline.</li>
+</ul>
+<p>The firmware therefore measures weight and complex impedance and also
+calculates body composition locally; DexaFix's server-side estimation
+and calibration are separate from this implementation.</p>

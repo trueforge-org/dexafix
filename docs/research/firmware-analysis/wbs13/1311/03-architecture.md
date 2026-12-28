@@ -1,80 +1,84 @@
-# 03 — Software architecture (WBS13 stock 1311)
+# Architecture, runtime and libraries
 
-All claims are grounded in strings and function addresses in the carved
-sections. Function names are Ghidra `FUN_<addr>` placeholders (the image has **no
-symbol table**); the inferred roles come from referenced strings (see
-`functions.md` and `strings.md`). Addresses are application virtual addresses
-(base `0x08008000`) unless noted.
+## Container sections
 
-## Four firmware components, two processors
+| Section | Kind | Role observed from bytes and strings |
+| --- | ---: | --- |
+| bootloader | 4 | CRC/version/FUS-gated boot and update loader; see [boot notes](04-boot-and-firmware-update.md). |
+| application | 1 | Product firmware: RTOS/tasks, cloud client, TLS, storage, measurement and Bluetooth/WPP. |
+| wireless | 12 | Opaque radio blob; no decompile directory. Bootloader strings mention wireless firmware and FUS; exact contents unknown. |
+| wifi | 13 | Thumb code for the WLAN chip, base assumed 0, reset `0x2258`; shared byte-for-byte with WBS05S 171; see [Wi-Fi](06-wifi.md). |
 
-| Component | Section | Role (confirmed) |
-| --- | --- | --- |
-| Bootloader | `bootloader` (kind 4) | CRC-checked multi-image flasher; stages from external flash; updates app, wireless coprocessor and itself. |
-| Application | `application` (kind 1) | The product: RTOS, shell/console, Wi-Fi host driver, BLE/WPAN stack, scale measurement + body composition, the Withings cloud client, TLS, storage (DBLIB). |
-| Wireless stack | `wireless` (kind 12) | Opaque STM32 radio-coprocessor (BLE link layer) binary, flashed via FUS. No decompile dir (data/radio blob). |
-| WLAN firmware | `wifi` (kind 13) | Broadcom/Cypress WLAN chip firmware downloaded to the combo radio (`mhd_download_firmware`). Runs on the chip's own ARM core (armv7-m). |
+The application and the wifi blob are both ARM Thumb code. The wireless
+section is not mapped or decompiled here. The number of physical
+processors is not established from the container alone.
 
-So there are at least three code domains: the STM32 application core, the STM32
-BLE radio coprocessor (wireless blob), and the Wi-Fi combo chip (wifi blob).
+## Runtime and libraries identified by strings
 
-## RTOS and task model (observed)
+- **Tasks and semaphores:** strings such as `Start wpan processing
+  thread`, `[WBS13] Failed to create main task !!`,
+  `Get wifi_join semaphore failed` and `Could not get mhd sleep
+  semaphore`. No RTOS name string was found in the application.
+- **Heap helpers:** `FUN_08066694` and `FUN_080666A4` are called as
+  allocation/free helpers throughout (for example by the TLS verifier
+  and HTTP code).
+- **picotls-style TLS:** `ptls_init_ed25519_client_certificate_dynamic:`,
+  TLS 1.3 key-schedule labels and CertificateVerify context strings;
+  see [TLS](09-tls.md). These point to picotls or a related
+  implementation without a version string.
+- **lwIP and WICED/WWD strings:** `lwip_netconn_do_writemore: invalid
+  length!`, `lwip_recvfrom_udp_raw: invalid arguments`,
+  `LWIP_UINT32_MAX/4`, `select_cb->prev` assertions, the console help
+  text `init (init WICED & lwIP)`, `mhd_download_firmware`, `[MHD]`
+  messages, `bsscfg:sup_wpa` and `bcm43438_request`. The code uses
+  these library names; the exact Wi-Fi hardware part is not proven from
+  them.
+- **HTTP parser strings:** `HPE_INVALID_VERSION`, `invalid HTTP
+  version`, `invalid character in content-length header` and
+  `transfer-encoding`/`chunked`, consistent with an http-parser-style
+  parser.
+- **MAX30009 driver strings:** `[MAX30009]` logs and a `BIOZ_*`
+  register-name block; see [measurement](10-measurement-body-composition.md).
+- **Crypto helpers:** AES tables at application offsets `0x78820` to
+  `0x79820` (four 1,024-byte tables) and S-box at `0x0809D96E`, used
+  by `FUN_0804A0D4`; SHA-256 init/update/final routines used by the
+  login hash; Ed25519 strings in the TLS path. See
+  [TLS](09-tls.md).
 
-- A **preemptive RTOS with semaphores and tasks** is present: strings `Get
-  wifi_join semaphore failed`, `Get ioctl_sleep semaphore timeout`, `Could not
-  get mhd sleep semaphore`, `Start wpan processing thread`, `[WBS13] Failed to
-  create main task !!`. The specific RTOS is **not named** in strings
-  (**unknown**; the Broadcom "MHD/MKD" layer below is WICED-style). Memory is
-  managed by a heap (`FUN_08066694` = `malloc`-like allocator, `FUN_080666A4` =
-  free; both appear throughout).
-- The application is organised into **lettered/bracketed subsystems** visible in
-  log tags: `[BL]`, `[FW]`, `[WCO]` (bootloader/flash), `[WBS13]`, `[WEIGHT]`,
-  `[SCALE]`, `[m …]` (measurement), `[BIOZ]`/`[MAX30009]` (impedance front-end),
-  `[WPP]`/`[BT_WPP]`/`[WPAN]` (Bluetooth protocol), `[WS]`/`[HTTPS_CLIENT]`/`[CM]`
-  (cloud/connection manager), `[ed25519]`/`[verify_cert]`/`[AES_CMAC]` (crypto),
-  `[DBLIB]`/`[INITDBLIB]`/`[FLASH CACHE]`/`[CFS]` (storage), `[EVT]` (event bus),
-  `[RTC]`, `[ADC]`, `[JM]`.
-- An **event bus**: `[EVT] post <%s> (id=%d) data=%p`, named events such as
-  `SETUP_HTTPD_REQ_RCVD_EVT`, `BT_PINCODE_DISPLAY_EVT`, `ADV_DISABLE_EVT`.
+## Subsystem strings and call-graph chains
 
-## Interactive shell / plugin console (observed)
+Application log tags bind areas together, for example `[WBS13]`,
+`[WEIGHT]`, `[SCALE]`, `[BIOZ]`/`[MAX30009]`, `[WPP]`/`[BT_WPP]`/
+`[WPAN]`, `[WS]`/`[HTTPS_CLIENT]`/`[CM]`, `[ed25519]`/`[verify_cert]`/
+`[AES_CMAC]`, `[DBLIB]`/`[INITDBLIB]`/`[FLASH CACHE]`/`[CFS]` and
+`[EVT]`. An event-bus string is `[EVT] post`; named events include
+`SETUP_HTTPD_REQ_RCVD_EVT`, `ADV_DISABLE_EVT` and
+`BT_PINCODE_DISPLAY_EVT`.
 
-A rich developer console with registrable command "plugins" exists (strings
-`[SHELL PLUGINS] Overloading previous instance of plugin %s`, `Error, firmware's
-version not compatible with the plugin`). Commands seen include `device_setup`
-(`listen`, `btconnect`, `get_factory_state`, `set_factory_state`),
-`factory_state`, `gpio`, `get_battery`, `bt` (BLE: `up`, `ping`, `l2ping`),
-`get`/`PWM`/`adc`, `session [fwupdate=0]`, MAX30009 (`init`, `release`, `basic`,
-`vref_en`, `calib_on_electrode`), and RTC (`get_time`, `get_ms`). This is a
-UART/console surface (see `11-…`).
+The application has 2,922 indexed functions (median body 56 bytes; 41
+over 1 KiB; largest `FUN_08050444`, 5,214 bytes). Address buckets are in
+[functions.md](functions.md); they do not define subsystem boundaries.
 
-## Libraries and third-party code found
+Some traced chains:
 
-- **picotls** (TLS 1.3) in the application: `ptls_init_ed25519_client_certificate_dynamic`,
-  the TLS 1.3 key-schedule labels (`CLIENT_HANDSHAKE_TRAFFIC_SECRET`,
-  `SERVER_TRAFFIC_SECRET_0`, `EXPORTER_SECRET`, `TLS 1.3, client/server
-  CertificateVerify`). See `09-tls.md`.
-- **Broadcom/Cypress WICED-style WLAN stack**, split across app (host driver:
-  `bsscfg:*`, `IOVAR`/`IOCTL`, `mhd_download_firmware`, `[MHD]`/`[MKD] ASSERT`)
-  and the `wifi` blob (chip firmware: `wlc_*`, `wl%d: … version %s … FWID
-  01-%x`, banner `7.45.96_TOB`). See `06-wifi.md`.
-- **lwIP-style TCP/IP** (strings `l2cap_input: chained pbuf not supported`,
-  `no previous fragment, this must be the first fragment!`, `select_cb->prev`),
-  and an **http-parser** family (`HPE_INVALID_VERSION`, `invalid HTTP version`,
-  `invalid character in content-length header`, `transfer-encoding`/`chunked`).
-- **Analog front-end driver for the Maxim MAX30009 BioZ** (bio-impedance)
-  sensor: dozens of `BIOZ_*` register names, `[MAX30009] …`. See `10-…`.
-- A floating-point maths core for body composition (`bia compute …`, uses
-  `VectorSignedToFloat`, FPU). See `10-…`.
+- Cloud: `FUN_080459CC` reads the host string; `FUN_08045B38` builds
+  the URL with `appliver`/`appname` and calls `FUN_0802C4B4`; URL
+  parsing and connection choice are `FUN_0802C338`/`FUN_0805EC50`;
+  `/once` is `FUN_0804746C`, `/session` is `FUN_08047C20`, and the
+  session-response handler is `FUN_08047568`. See
+  [cloud protocol](08-cloud-protocol.md).
+- Bluetooth WPP: `FUN_08042340` unpacks a packet and calls
+  `FUN_08041DD8`, which dispatches to `FUN_08043124`, `FUN_08044038`,
+  `FUN_08044388` and `FUN_080445E8`. See
+  [Bluetooth/WPP](07-bluetooth-wpp.md).
+- Shell: strings include `[SHELL PLUGINS]`, `Overloading previous
+  instance of plugin %s` and `firmware's version not compatible`; the
+  console help strings are in
+  [display and console](11-display-recognition-console-power.md).
 
-## Call-graph shape
-
-The application holds **2,922 functions**; most are small (median body ≈ 57
-bytes), with 133 functions over 1 KiB — the usual embedded shape of many leaf
-helpers around a few large state machines (the largest bodies are the WLAN host
-driver, the TLS record engine `FUN_0804E950`/`FUN_0804DDBC`, and the WPP/event
-dispatchers). The cloud client is a clear cluster: `FUN_0804746C` (`/once`) and
-`FUN_08047C20` (`/session` login) call a shared HTTP transport
-(`FUN_08045C78`) that drives the request builder `FUN_0802C4B4` ("POST …
-HTTP/1.1") over the TLS setup `FUN_0805E670`. The Bluetooth side centres on the
-WPP packet dispatcher `FUN_08042340` → the command switch `FUN_08041DD8`.
+Ghidra's function index is not a complete map of executable bytes.
+Some real routines are absent from it, including the update-offer
+handlers at `0x08047A68` and `0x08047A90`, the TLS CertificateVerify
+callback at `0x080284DC`, and code in the gaps around `0x08034590` to
+`0x08034B98` and `0x08035900` to `0x08035AD8`. They are identified in
+the relevant pages by address and local disassembly.

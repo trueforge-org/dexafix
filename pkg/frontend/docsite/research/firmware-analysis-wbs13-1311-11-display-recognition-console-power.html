@@ -1,45 +1,55 @@
-<h1 id="11--display-user-recognition-console-and-power-wbs13-stock-1311">11 — Display, user recognition, console and power (WBS13 stock 1311)</h1>
-<p>Smaller subsystems, each grounded in strings (application VAs, base
-<code>0x08008000</code>).</p>
-<h2 id="display--screens">Display / screens</h2>
-<ul>
-<li>The scale has a screen driven by server-described &quot;screen&quot; descriptors
-(<code>/v2/screen</code>, <code>08-cloud-protocol.md</code>). Strings: <code>[SCALE] No screen list, skip measures</code>, <code>device setup screen %d unknown</code>, product labels <code>Body Smart</code>,
-<code>WITHINGS APP</code>, <code>L'APP WITHINGS</code>, <code>ANNIVERSAIRE !</code> (birthday), <code>body compo.</code>,
-and localized <code>VISCERAL FAT</code> / <code>GRASA VISCERAL</code> / <code>GRASSO VISCERALE</code>
-(English/Spanish/Italian) — on-device localized metric labels.</li>
-<li>Screen content per user is carried in the login roster (<code>cs</code> = screens list)
-and refined by <code>/v2/screen getcontentbydeviceid</code>.</li>
-</ul>
+<h1 id="display-recognition-console-and-power">Display, recognition, console and power</h1>
+<p>Application addresses use base <code>0x08008000</code>.</p>
+<h2 id="display-and-product-strings">Display and product strings</h2>
+<p>Screen-related strings include <code>device setup screen %d unknown</code>,
+<code>screen %d unknown</code>, <code>screen list, skip measures</code>, <code>screen with template %d</code> and <code>screen_data has to be initialized</code>. Product and
+screen labels include <code>Body Smart</code>, <code>WITHINGS APP</code>, <code>L'APP WITHINGS</code>,
+<code>ANNIVERSAIRE !</code>, <code>body compo.</code>, <code>VISCERAL FAT</code>, <code>GRASA VISCERAL</code> and
+<code>GRASSO VISCERALE</code>.</p>
+<p>The <code>/v2/screen</code> strings and their <code>getbydeviceid</code>/<code>getcontentbydeviceid</code>
+actions are listed in <a href="/docs/research/firmware-analysis-wbs13-1311-08-cloud-protocol">cloud protocol</a>. The
+earlier claim of a <code>WBS130</code> product marker was a string-search artifact:
+at application offset <code>0xA1C19</code> the certificate CN field <code>WBS13</code> is
+followed by the next DER TLV tag <code>0x30</code> and length <code>0x20</code>, which a
+plain string scan reads as the ASCII characters <code>0</code> and a space.</p>
 <h2 id="user-recognition">User recognition</h2>
-<p>The scale decides <strong>who</strong> stood on it from the per-user reference weights in the
-login roster (<code>sp.users[].wt</code>/<code>cr</code>, <code>docs/developer/12-yow-design.md</code> §6.3). When
-more than one user is plausible it logs <code>[WEIGHT] Choosing between:</code> and
-<code>[WEIGHT] user select :</code>; a reading with no confident match becomes a
-guest/unattributed reading. <code>[FEATURE_TAGS] Skip userid %lu no slot left</code>
-bounds the number of recognised users.</p>
-<h2 id="uart--console">UART / console</h2>
-<p>A full developer console (serial) with a plugin command registry
-(<code>03-architecture.md</code>). Beyond the measurement/BLE/setup commands already listed,
-it includes: <code>gpio</code> (set/get/monitor), <code>get_battery [adc]</code>, ADC (<code>get &lt;chan&gt; &lt;gpio&gt; …</code>), PWM control, RTC (<code>get_time</code>, <code>get_ms</code>, <code>get_battery</code>), clock/MCO/LSCO
-pin control, DMA/timer config, and <code>board mux_list</code>. Logging is ANSI-coloured
-(<code>[31m…</code>, <code>[34m…</code>). This console is the primary low-level diagnostic surface and
-is how UART dumps in <code>docs/developer/23-yow-firmware-discovery.md</code> §2 are taken;
-it is <strong>not</strong> reachable over the network.</p>
-<h2 id="power--battery">Power / battery</h2>
+<p>Strings in the weight path are <code>[WEIGHT] Choosing between:</code>,
+<code>[WEIGHT] user select :</code> (trailing space in the literal),
+<code>[FEATURE_TAGS] Nothings stored</code> and <code>[FEATURE_TAGS] Skip userid %lu no slot left</code>. The per-user reference-weight rules (<code>sp.users[].wt</code> and
+<code>cr</code>) come from the design document's protocol description; this static
+pass did not trace the roster parser or observe a scale choosing a
+user.</p>
+<h2 id="console-and-plugins">Console and plugins</h2>
+<p>A shell/plugin command interface is present. Strings include
+<code>[SHELL PLUGINS]</code>, <code>Overloading previous instance of plugin %s</code> and
+<code>firmware's version not compatible</code>. Observed help and command strings
+include:</p>
 <ul>
-<li>Battery gating of operations: <code>[CM] Battery too low for update!</code>,
-<code>CM_ERROR_BATTERY</code>, <code>[CNLIB] Low bat ignore co_manager alarm</code>, console
-<code>get_battery</code> / <code>5: battery charger</code>.</li>
-<li>Low-power management hooks in the WLAN path (<code>mhd_allow_wlan_bus_to_sleep</code>,
-<code>Get wifi_join semaphore</code>, sleep semaphores) and the usual STM32 clock control
-(RCC/MCO/LSCO console commands, <code>[RTC][WARN] tpr=%lu ignored (unavailable on STM32)</code>).</li>
+<li><code>device_setup listen</code>, <code>device_setup btconnect &lt;reason&gt;</code>,
+<code>get_factory_state</code>, <code>set_factory_state</code>, <code>subsadd &lt;id&gt; &lt;secret&gt;</code>
+(<a href="/docs/research/firmware-analysis-wbs13-1311-07-bluetooth-wpp">Bluetooth/WPP</a>).</li>
+<li><code>gpio</code>, <code>get_battery [adc]</code>, <code>get_time</code>, <code>get_ms</code>, <code>set_time</code>,
+<code>board mux_list</code>, <code>wifi</code>, <code>bt</code>, <code>bcg [time (s)]</code>, <code>heart_rate [...]</code>
+and <code>suizei</code>.</li>
+<li>Calibration/battery test modes <code>1: full weight verif</code>, <code>7: corner weight verif</code>, <code>5: battery charger</code>, <code>10: impedence verif</code> and <code>11: emc ecg in loop</code>.</li>
 </ul>
-<h2 id="build-provenance-observed">Build provenance (observed)</h2>
+<p>The console transport is not established by the strings alone. The
+project notes describe UART dumps; this pass did not verify a serial
+port mapping or network reachability.</p>
+<h2 id="power-and-battery">Power and battery</h2>
+<p>Battery-related strings include <code>[CM] Battery too low for update!</code>,
+<code>CM_ERROR_BATTERY</code>, <code>Low bat ignore co_manager alarm</code>,
+<code>get_battery [adc]</code> help text and <code>5: battery charger</code>. Low-power hooks
+in the WLAN path include <code>mhd_allow_wlan_bus_to_sleep</code>, <code>wlan sleep</code>,
+<code>Get wifi_join semaphore failed</code> and <code>Could not get mhd sleep semaphore</code>. The string <code>[RTC][WARN] tpr=%lu ignored (unavailable on STM32)</code> names STM32 in the platform path. Exact power states and current
+consumption were not traced.</p>
+<h2 id="build-provenance">Build provenance</h2>
+<p>Observed strings:</p>
 <ul>
-<li>Build banner: <code>2025-07-08 14:25:11+02:00 on psiclet-P15v</code> (build timestamp and
-host), <code>[WBS13] Compile info: %s</code>, <code>[WBS13] Firmware version = %d</code> (1311).</li>
-<li>Product strings <code>Body Smart</code>, <code>WBS130</code> markers near the end of the application
-rodata.</li>
+<li><code>2025-07-08 14:25:11+02:00 on psiclet-P15v</code> (application offset
+<code>0xA2808</code>; build timestamp and host).</li>
+<li><code>[WBS13] Compile info: %s</code> and <code>[WBS13] Firmware version = %d</code>
+(1311).</li>
+<li><code>Body Smart</code> at offset <code>0x849A0</code>.</li>
 </ul>
-<p>These are <strong>observed</strong> strings; the build host name is recorded as data only.</p>
+<p>The build host name and the labels are recorded as data only.</p>

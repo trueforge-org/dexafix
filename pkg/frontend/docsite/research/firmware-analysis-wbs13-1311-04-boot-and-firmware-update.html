@@ -1,85 +1,90 @@
-<h1 id="04--boot-and-firmware-update-wbs13-stock-1311">04 — Boot and firmware update (WBS13 stock 1311)</h1>
-<p>Sources: the <code>bootloader</code> section (reset <code>0x08000C34</code>, base <code>0x08000000</code>), its
-strings, and the application's <code>[FW]</code>/<code>[WCO]</code>/<code>[CHUNKED_UPDATE]</code>/<code>[CFS]</code> paths.
-Addresses in the application are base <code>0x08008000</code>.</p>
-<h2 id="bootloader-section-2-32-kib-version-2">Bootloader (section 2, 32 KiB, version 2)</h2>
-<p>The bootloader is a small CRC-verifying multi-image flasher. Observed strings
-and inferred behaviour:</p>
+<h1 id="boot-and-firmware-update">Boot and firmware update</h1>
+<p>Application addresses use base <code>0x08008000</code>; bootloader addresses use
+<code>0x08000000</code>.</p>
+<h2 id="bootloader">Bootloader</h2>
+<p>The 32,768-byte bootloader has reset <code>0x08000C34</code> and section version
+<code>2</code> (<a href="/docs/research/firmware-analysis-wbs13-1311-01-container">container</a>). Its strings show the following
+mechanisms; the state machine itself was not traced instruction by
+instruction:</p>
 <ul>
-<li><strong>Boot mode dispatch.</strong> <code>Rebooting to mode &lt;%s&gt;</code>, <code>[BL]/[FW]/[WCO] WRONG BOOT MODE</code>, <code>BOOTHELLO</code>, <code>FIRST_BOOT</code>. The bootloader is told (by a persisted flag)
-which job to do on this boot: run the app, flash the app (<code>[FW]</code>), or flash
-the wireless coprocessor (<code>[WCO]</code>).</li>
-<li><strong>Integrity before jump.</strong> <code>[BL] Version mismatch (ext.table=%u, bin=%u)</code>,
-<code>[BL] Version OK</code>, <code>[CRC] FWBLK%d CRC %s</code>, <code>[CRC] Internal vs FWBLK%d</code>, <code>[CRC] Match FWBLK%d: %s</code>, <code>[BL] CRC OK</code> / <code>[BL] CRC NOK</code>. Firmware is handled in
-numbered blocks (<code>FWBLK%d</code>); the bootloader compares the internal flash
-against staged blocks by CRC before committing.</li>
-<li><strong>External flash staging.</strong> <code>[BL]/[FW]/[WCO] Can't open ext. flash</code> — new
-images are staged in an <strong>external (SPI) flash</strong> and copied into internal
-flash: <code>[FW] Erasing internal flash: %08x/%08x</code>, <code>[FW] Flashing</code>, <code>[FW] INTERNAL FLASH WRITING error</code>, <code>[FW] INTERNAL FLASH COMPARING error</code>;
-equivalent <code>[WCO]</code> lines for the wireless coprocessor.</li>
-<li><strong>Wireless coprocessor + FUS.</strong> <code>[WCO] Wireless fw version match FWBLK%d</code>,
-<code>[WCO] Fw not updated, reboot</code>, <code>!!! INCOMPATIBLE FUS VERSION 0x%08x !!!</code>. The
-STM32 radio stack (the <code>wireless</code> section) is updated through ST's Firmware
-Upgrade Services (FUS); the bootloader guards against an incompatible FUS.</li>
-<li><strong>Self-update.</strong> <code>[BL] Flashing</code>, <code>[FW] UPDATE BOOT CRC Failed</code>, <code>New bootloader version = %d</code> (app-side string) — the bootloader can be reflashed
-too.</li>
+<li>Boot selection: <code>BOOTHELLO</code>, <code>FIRST_BOOT</code>, <code>Rebooting to mode &lt;%s&gt;</code>,
+<code>WRONG BOOT MODE</code> and <code>Bootloader version : %d</code>.</li>
+<li>CRC/version gates: <code>[CRC] FWBLK%d CRC %s</code>, <code>CRC OK</code>, <code>CRC NOK</code>,
+<code>FWBLK%d: %s</code>, <code>Version mismatch (ext.table=%u, bin=%u)</code>, <code>Version OK</code>, <code>Flashing</code>, <code>INTERNAL FLASH WRITING error</code>, <code>INTERNAL FLASH COMPARING error</code>, <code>UPDATE BOOT CRC Failed</code> and <code>Fw not updated, reboot</code>.</li>
+<li>Staging and wireless/FUS: <code>Can't open ext. flash</code>, <code>FUS version %d.%d.%d</code>, <code>Wireless Firmware version %d.%d.%d</code>, <code>Wireless Firmware build %d</code> and <code>!!! INCOMPATIBLE FUS VERSION 0x%08x !!!</code>.</li>
 </ul>
-<p>This is the dual-bank, CRC-gated scheme the other models share
-(<code>docs/developer/23-yow-firmware-discovery.md</code> §2–3). The application tracks
-two banks (<code>[INITDBLIB] bank1 valid</code> / <code>bank1 invalid</code> / <code>bank2 valid</code> /
-<code>bank2 invalid</code>, <code>default bank valid/invalid</code>), and keeps per-bank update stats
-(<code>fw_1_corrupted=%d, fw_info_1.is_gold=%d, fw_info_1.fw_version=%d</code> and the
-<code>fw_2_*</code> twin). <code>is_gold</code> marks a golden/recovery image.</p>
-<h2 id="application-side-update-how-a-new-image-arrives">Application-side update (how a new image arrives)</h2>
-<p>Stock firmware updates come from the <strong>Withings cloud over the owner protocol</strong>,
-not over Bluetooth-only in normal use:</p>
+<p>The <code>[BL]</code>, <code>[FW]</code> and <code>[WCO]</code> log prefixes are in this bootloader
+section; the application does not contain those prefixes. Images are
+staged in external flash and copied to internal flash after CRC checks
+(strings only; no external flash dump was made).</p>
+<h2 id="application-side-update">Application-side update</h2>
+<p>The cloud client receives an update offer in a session reply. The two
+reply handlers at <code>0x08047A90</code> and <code>0x08047A68</code> are real Thumb
+functions in the application but are not in Ghidra's function index:</p>
 <ul>
-<li><strong>Chunked HTTP download + verify.</strong> <code>[CHUNKED_UPDATE] …</code> (<code>init failed</code>,
-<code>%d / %d</code>, <code>chksum ok</code>, <code>chksum error</code>, <code>not aligned</code>, <code>sha ctx malloc error when verifying</code>). The update is streamed in chunks and its hash verified
-before install. <code>WsLib_FirmwareUpdateChunked retry</code>, <code>[WPP] Chunked update different sha1 than installed, restart</code> / <code>…than current, reinit</code> tie the
-download to a <strong>SHA-1</strong> image identity carried in the session (<code>syp.sha1</code>,
-the field YOW's server leaves empty so no update is ever offered — see
-<code>08-cloud-protocol.md</code>).</li>
-<li><strong>Gatekeeping.</strong> <code>[CM] Battery too low for update!</code> / <code>CM_ERROR_BATTERY</code>,
-<code>Firmware downloaded</code>, <code>[CFS][WARN] Post update erase needed</code>, <code>[FLASH CACHE] Post Update</code>. After download the scale reboots into the bootloader's <code>[FW]</code>
-mode to flash.</li>
-<li><strong>Update-trigger flags</strong> reach the firmware via the Bluetooth setup helper
-too (<code>device_setup btconnect &lt;reason&gt;</code> with <code>firmware_update=0x03</code>), and the
-console <code>session [fwupdate=0]</code> command can suppress it.</li>
+<li><code>0x08047A90</code> logs <code>[WS] FW update needed at &lt;%s&gt;</code> and stores the URL
+in the session object at <code>+0x204</code>.</li>
+<li><code>0x08047A68</code> logs <code>[WS] FW checksum set to &lt;%s&gt;</code> and stores the
+SHA-1 text at <code>+0x208</code>.</li>
 </ul>
-<h3 id="offer-storage-and-download-transport-stock-1311">Offer storage and download transport (stock 1311)</h3>
-<p>These points were traced through the application code as well as its strings.</p>
+<p>In <code>FUN_08047568</code> (the block at <code>0x080476BA</code>), when <code>+0x204</code> is
+non-null, the URL and checksum are passed to <code>FUN_08048048</code>, then freed
+and the eight-byte slot is cleared. <code>FUN_08048048</code> requires the SHA-1
+text to be exactly 40 characters (<code>0x28</code>), allocates 20 bytes and
+hex-decodes it; it duplicates a non-empty URL. It performs no host
+check.</p>
+<h2 id="download-and-verification">Download and verification</h2>
+<p><code>FUN_0804801C</code> takes the stored URL and SHA-1 and calls <code>FUN_0802C79C</code>,
+which parses the URL and sends a <code>HEAD %.*s?%.*s HTTP/1.1</code> request with
+<code>Host</code>, <code>User-Agent: Mozilla/4.0</code> and <code>Content-Type: application/json; charset=utf-8</code>. It then loops over the response using <code>FUN_0803943C</code>/
+<code>FUN_08039520</code> and <code>FUN_0802C67C</code>. <code>FUN_080480BC</code> calls <code>FUN_0804801C</code>,
+retries once on failure and clears state bits if it still fails.</p>
+<p>Strings in this path include <code>[CHUNKED_UPDATE]</code> (<code>wrong feed</code>, <code>init failed</code>, <code>chksum ok</code>, <code>chksum error</code>, <code>not aligned</code>, <code>sha ctx malloc error when verifying</code>), <code>FirmwareUpdateChunked retry</code>, <code>[WPP] Chunked update different sha1 than installed, restart</code> / <code>...than current, reinit</code>, <code>Firmware downloaded</code>, <code>[CFS][WARN] Post update erase needed</code>
+and <code>Post Update</code>. These establish chunked download and digest
+checking; they do not establish a firmware signature policy.</p>
+<h2 id="url-scheme-and-transport">URL scheme and transport</h2>
+<p><code>FUN_0802C338</code> parses the offered URL. It accepts only the lowercase
+scheme strings <code>http</code> and <code>https</code>:</p>
 <ul>
-<li><strong>The session stores the offer verbatim.</strong> The handlers at <code>0x08047a90</code> and
-<code>0x08047a68</code> log <code>FW update needed at &lt;%s&gt;</code> and <code>FW checksum set to &lt;%s&gt;</code> and
-duplicate the reply's URL and SHA-1 into the session object at offsets
-<code>+0x204</code> and <code>+0x208</code>. After the session ends, <code>0x080476ba</code> takes those two
-values and passes them to the update setup (<code>0x08048048</code>); no host in the URL
-is checked there. The SHA-1 text must be 40 characters.</li>
-<li><strong>The scheme in the URL selects the transport.</strong> The URL parser at
-<code>0x0802c338</code> accepts the lowercase schemes <code>http</code> and <code>https</code> only. It rejects
-any other with <code>Bad protocol</code> (<code>-17</code>), sets the default port to 80 or 443 when
-none is given, and records which scheme was used. Connection setup at
-<code>0x0805ec50</code> calls <code>0x0805e670</code> with that choice: zero leaves a plain HTTP
-connection, non-zero installs the TLS callbacks. There is no forced HTTPS and
-no fallback from an HTTPS URL to HTTP.</li>
-<li><strong>HTTPS uses the stock verifier and client identity.</strong> In the non-zero branch,
-<code>0x0805e670</code> installs the WBS13 model-CA verifier and the factory client
-certificate described in <a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">09</a>. A certificate that does not satisfy
-that CA fails the handshake before the HTTP request is sent.</li>
-<li><strong>The request carries the parsed URL.</strong> The chunked-update client
-(<code>0x0802c79c</code>, entered through <code>0x08039760</code>) passes the URL to
-<code>0x0805ec50</code>, then builds a <code>HEAD %.*s?%.*s HTTP/1.1</code> request with its path and
-query and a <code>Host</code> header. The same code is reached from the update starter
-(<code>0x0804801c</code>) after <code>0x080476ba</code> has moved the stored URL and SHA-1 there.</li>
+<li><code>http</code> sets the scheme flag to 0 and defaults the port to <code>0x50</code> (80).</li>
+<li><code>https</code> sets it to 1 and defaults the port to <code>0x1BB</code> (443).</li>
+<li>A parse failure returns <code>-16</code> (<code>0xFFFFFFF0</code>); a missing scheme returns
+<code>-17</code> (<code>0xFFFFFFEF</code>, logged as <code>Schema not found</code>); another scheme
+returns <code>-18</code> (<code>0xFFFFFFEE</code>, logged as <code>Bad protocol</code>). The parser
+records pointers to the host, path and query and the chosen port.</li>
 </ul>
-<p>The HTTP/TLS split is a code fact. What scheme Withings currently puts in an
-offer, and whether a given scale is offered an update at all, are server-side
-behaviour and remain to be observed.</p>
+<p><code>FUN_0805EC50</code> parses the URL, reuses an existing socket when scheme,
+host and port match, and otherwise calls <code>FUN_0805E670</code> with the scheme
+flag (<code>0</code> for plain HTTP, nonzero for TLS) and connects. There is no
+forced HTTPS and no fallback from HTTPS to HTTP. For HTTPS,
+<code>FUN_0805E670</code> installs the stock verifier and client identity
+described in <a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">TLS</a>; a server certificate that fails the
+embedded CA check stops the handshake before the HTTP request.</p>
+<p>The HTTP/TLS split is a code fact. What scheme Withings issues in a
+current offer, and whether a given scale is offered an update, remain
+server-side observations. See
+<a href="/docs/developer/capturing-wbs13-firmware-url">capturing a WBS13 firmware URL</a>.</p>
+<h2 id="application-banks-and-update-state">Application banks and update state</h2>
+<p>Application strings show two banks with validity/dirty flags and
+recovery markers:</p>
+<ul>
+<li><code>[INITDBLIB] default bank valid/invalid</code>, <code>bank1 valid/dirty/invalid</code>,
+<code>bank2 valid/dirty/invalid</code>.</li>
+<li><code>fw_1_corrupted=%d, fw_info_1.is_gold=%d, fw_info_1.fw_version=%d</code>
+and the <code>fw_2_...</code> equivalent; separate <code>is_gold=%d</code> strings for
+<code>fw_info_1</code> and <code>fw_info_2</code>.</li>
+</ul>
+<p><code>is_gold</code> names a golden/recovery bank by inference from the name.
+<code>New bootloader version = %d</code> is an application string; <code>FUN_080166A0</code>
+reads DBLIB item <code>0x58</code> (two bytes) and logs it when its low byte
+differs from <code>FUN_08016598()</code>, writing the new byte back. The exact
+bootloader-update flow was not traced.</p>
+<p>The <code>device_setup btconnect &lt;reason&gt;</code> help text lists
+<code>firmware_update=0x03</code>; the console help also lists
+<code>session [fwupdate=0]</code>. These are documented command strings, not an
+observed update session.</p>
 <h2 id="relevance-to-dexafix">Relevance to DexaFix</h2>
-<p>The DexaFix / YOW server <strong>never offers an update</strong> (<code>syp.blc</code>/<code>syp.sha1</code> left
-empty), so this path stays dormant when a scale talks to a self-hosted server;
-the firmware-image parsing and patching DexaFix does is entirely offline
-(<code>pkg/yow/patch</code>). The bootloader's CRC/version gates and the triple-stored
-application version word are exactly what a patcher must recompute
-(<code>01-container.md</code>).</p>
+<p>A DexaFix/YOW server that leaves <code>syp.blc</code>/<code>syp.sha1</code> empty offers no
+update, so this path stays dormant there. Offline patching in DexaFix
+must recompute the section and header CRCs and keep the triple-stored
+application version equal (<a href="/docs/research/firmware-analysis-wbs13-1311-01-container">container</a>).</p>

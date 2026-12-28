@@ -10267,110 +10267,95 @@
         },
         {
           "slug": "firmware-analysis-wbs13-1311-01-container",
-          "title": "01 — Container format and integrity (WBS13 stock 1311)",
+          "title": "Container format and integrity",
           "toc": [
             {
-              "id": "container-shape--a-tlv-header-magic-01-00-50-00",
-              "title": "Container shape — a TLV header (magic 01 00 50 00)",
+              "id": "header",
+              "title": "Header",
               "level": 2
             },
             {
-              "id": "the-four-sections--every-byte-accounted-for",
-              "title": "The four sections — every byte accounted for",
-              "level": 2
-            },
-            {
-              "id": "what-each-version-word-means-observed--inferred",
-              "title": "What each version word means (observed / inferred)",
-              "level": 3
-            },
-            {
-              "id": "cross-check-with-dexafixs-parser",
-              "title": "Cross-check with DexaFix's parser",
-              "level": 2
-            },
-            {
-              "id": "integrity-model-what-a-patch-may-not-break",
-              "title": "Integrity model (what a patch may not break)",
+              "id": "version-words-and-parser-checks",
+              "title": "Version words and parser checks",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-02-memory-and-boot",
-          "title": "02 — CPU, memory map and boot (WBS13 stock 1311)",
+          "title": "CPU, memory map and boot",
           "toc": [
             {
-              "id": "cpu-and-isa-observed--inferred",
-              "title": "CPU and ISA (observed + inferred)",
+              "id": "vector-tables",
+              "title": "Vector tables",
               "level": 2
             },
             {
-              "id": "load-map-observed-from-the-vector-tables",
-              "title": "Load map (observed from the vector tables)",
+              "id": "peripheral-address-materializations",
+              "title": "Peripheral address materializations",
               "level": 2
             },
             {
-              "id": "peripheral-mmio-map--points-at-stm32wbwba",
-              "title": "Peripheral (MMIO) map — points at STM32WB/WBA",
+              "id": "boot-path",
+              "title": "Boot path",
               "level": 2
             },
             {
-              "id": "boot-and-update-path-summary-detail-in-04-",
-              "title": "Boot and update path (summary; detail in 04-…)",
+              "id": "entropy-windows",
+              "title": "Entropy windows",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-03-architecture",
-          "title": "03 — Software architecture (WBS13 stock 1311)",
+          "title": "Architecture, runtime and libraries",
           "toc": [
             {
-              "id": "four-firmware-components-two-processors",
-              "title": "Four firmware components, two processors",
+              "id": "container-sections",
+              "title": "Container sections",
               "level": 2
             },
             {
-              "id": "rtos-and-task-model-observed",
-              "title": "RTOS and task model (observed)",
+              "id": "runtime-and-libraries-identified-by-strings",
+              "title": "Runtime and libraries identified by strings",
               "level": 2
             },
             {
-              "id": "interactive-shell--plugin-console-observed",
-              "title": "Interactive shell / plugin console (observed)",
-              "level": 2
-            },
-            {
-              "id": "libraries-and-third-party-code-found",
-              "title": "Libraries and third-party code found",
-              "level": 2
-            },
-            {
-              "id": "call-graph-shape",
-              "title": "Call-graph shape",
+              "id": "subsystem-strings-and-call-graph-chains",
+              "title": "Subsystem strings and call-graph chains",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-04-boot-and-firmware-update",
-          "title": "04 — Boot and firmware update (WBS13 stock 1311)",
+          "title": "Boot and firmware update",
           "toc": [
             {
-              "id": "bootloader-section-2-32-kib-version-2",
-              "title": "Bootloader (section 2, 32 KiB, version 2)",
+              "id": "bootloader",
+              "title": "Bootloader",
               "level": 2
             },
             {
-              "id": "application-side-update-how-a-new-image-arrives",
-              "title": "Application-side update (how a new image arrives)",
+              "id": "application-side-update",
+              "title": "Application-side update",
               "level": 2
             },
             {
-              "id": "offer-storage-and-download-transport-stock-1311",
-              "title": "Offer storage and download transport (stock 1311)",
-              "level": 3
+              "id": "download-and-verification",
+              "title": "Download and verification",
+              "level": 2
+            },
+            {
+              "id": "url-scheme-and-transport",
+              "title": "URL scheme and transport",
+              "level": 2
+            },
+            {
+              "id": "application-banks-and-update-state",
+              "title": "Application banks and update state",
+              "level": 2
             },
             {
               "id": "relevance-to-dexafix",
@@ -10381,16 +10366,16 @@
         },
         {
           "slug": "firmware-analysis-wbs13-1311-05-storage-and-flash",
-          "title": "05 — Storage, DBLIB and credentials (WBS13 stock 1311)",
+          "title": "Storage, DBLIB and credentials",
           "toc": [
             {
-              "id": "dblib--the-keyvalue-item-store",
-              "title": "DBLIB — the key/value item store",
+              "id": "dblib-item-store",
+              "title": "DBLIB item store",
               "level": 2
             },
             {
-              "id": "flash-cache--cfs-reading-buffer",
-              "title": "Flash cache / CFS (reading buffer)",
+              "id": "flash-cache-and-cfs",
+              "title": "Flash cache and CFS",
               "level": 2
             },
             {
@@ -10399,51 +10384,56 @@
               "level": 2
             },
             {
-              "id": "credentials-present-in-the-image",
-              "title": "Credentials present in the image",
+              "id": "credentials-in-the-image",
+              "title": "Credentials in the image",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-06-wifi",
-          "title": "06 — Wi-Fi (WBS13 stock 1311)",
+          "title": "Wi-Fi",
           "toc": [
             {
-              "id": "host-driver-in-the-application",
-              "title": "Host driver (in the application)",
+              "id": "host-code-in-the-application",
+              "title": "Host code in the application",
               "level": 2
             },
             {
-              "id": "wlan-chip-firmware-the-wifi-section",
-              "title": "WLAN chip firmware (the wifi section)",
+              "id": "the-wifi-section",
+              "title": "The wifi section",
+              "level": 2
+            },
+            {
+              "id": "the-one-failed-decompilation",
+              "title": "The one failed decompilation",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-07-bluetooth-wpp",
-          "title": "07 — Bluetooth and the WPP command protocol (WBS13 stock 1311)",
+          "title": "Bluetooth and the WPP protocol",
           "toc": [
             {
-              "id": "ble-host--wpan",
-              "title": "BLE host / WPAN",
+              "id": "wpan-host-code",
+              "title": "WPAN host code",
               "level": 2
             },
             {
-              "id": "wpp--the-withings-application-protocol-over-ble",
-              "title": "WPP — the Withings application protocol over BLE",
+              "id": "wpp-packet-path",
+              "title": "WPP packet path",
               "level": 2
             },
             {
-              "id": "named-wpp-commandstypes-observed",
-              "title": "Named WPP commands/types (observed)",
-              "level": 3
+              "id": "account-secret-and-personalization",
+              "title": "Account secret and personalization",
+              "level": 2
             },
             {
-              "id": "setup-relay-device-setup",
-              "title": "Setup relay (device_setup)",
-              "level": 3
+              "id": "setup-command-strings",
+              "title": "Setup command strings",
+              "level": 2
             },
             {
               "id": "relevance-to-dexafix",
@@ -10454,21 +10444,21 @@
         },
         {
           "slug": "firmware-analysis-wbs13-1311-08-cloud-protocol",
-          "title": "08 — Withings owner/cloud protocol (WBS13 stock 1311)",
+          "title": "Withings owner/cloud protocol",
           "toc": [
             {
-              "id": "host-getter--url-builder--fun-080459cc",
-              "title": "Host getter / URL builder — FUN_080459CC",
+              "id": "host-getter--fun-080459cc",
+              "title": "Host getter — FUN_080459CC",
               "level": 2
             },
             {
-              "id": "request-transport",
-              "title": "Request transport",
+              "id": "url-builder-and-transport",
+              "title": "URL builder and transport",
               "level": 2
             },
             {
-              "id": "the-once--session-login-the-key-flow",
-              "title": "The /once + /session login (the key flow)",
+              "id": "once-and-session-actionnew",
+              "title": "/once and /session action=new",
               "level": 2
             },
             {
@@ -10487,39 +10477,44 @@
               "level": 3
             },
             {
-              "id": "data-endpoints-observed-action-strings",
-              "title": "Data endpoints (observed action= strings)",
+              "id": "action-request-strings",
+              "title": "action= request strings",
               "level": 2
             },
             {
-              "id": "firmware-update-fields-in-the-session",
-              "title": "Firmware-update fields in the session",
+              "id": "firmware-offer-fields",
+              "title": "Firmware-offer fields",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-09-tls",
-          "title": "09 — TLS stack and certificate verification (WBS13 stock 1311)",
+          "title": "TLS, certificates and tables",
           "toc": [
             {
-              "id": "it-is-picotls-tls-13",
-              "title": "It is picotls, TLS 1.3",
+              "id": "tls-stack-and-algorithms",
+              "title": "TLS stack and algorithms",
               "level": 2
             },
             {
-              "id": "https-setup-installs-the-callbacks--fun-0805e670",
-              "title": "HTTPS setup installs the callbacks — FUN_0805E670",
+              "id": "https-setup--fun-0805e670",
+              "title": "HTTPS setup — FUN_0805E670",
               "level": 2
             },
             {
-              "id": "the-server-verifier--fun-080285fc-body-from-0x08028534",
-              "title": "The server verifier — FUN_080285FC (body from 0x08028534)",
+              "id": "server-verifier--fun-080285fc--body-0x08028534",
+              "title": "Server verifier — FUN_080285FC / body 0x08028534",
               "level": 2
             },
             {
-              "id": "the-model-ca-trust-anchor",
-              "title": "The model CA (trust anchor)",
+              "id": "what-the-chain-walker-checks",
+              "title": "What the chain walker checks",
+              "level": 3
+            },
+            {
+              "id": "the-model-ca",
+              "title": "The model CA",
               "level": 2
             },
             {
@@ -10528,13 +10523,13 @@
               "level": 2
             },
             {
-              "id": "what-stock-does-and-does-not-verify-summary",
-              "title": "What stock does and does NOT verify (summary)",
+              "id": "certificate-request-strings",
+              "title": "Certificate-request strings",
               "level": 2
             },
             {
-              "id": "record-limits",
-              "title": "Record limits",
+              "id": "what-stock-checks-and-does-not-check",
+              "title": "What stock checks and does not check",
               "level": 2
             },
             {
@@ -10546,37 +10541,32 @@
         },
         {
           "slug": "firmware-analysis-wbs13-1311-10-measurement-body-composition",
-          "title": "10 — Weight, impedance and body composition (WBS13 stock 1311)",
+          "title": "Weight, impedance and body composition",
           "toc": [
             {
-              "id": "weight-path-weight-scale-m-",
-              "title": "Weight path ([WEIGHT], [SCALE], [m …])",
+              "id": "weight-path",
+              "title": "Weight path",
               "level": 2
             },
             {
-              "id": "bio-impedance-front-end--maxim-max30009-max30009-bioz-",
-              "title": "Bio-impedance front end — Maxim MAX30009 ([MAX30009], BIOZ_*)",
+              "id": "bio-impedance-front-end",
+              "title": "Bio-impedance front end",
               "level": 2
             },
             {
-              "id": "the-suizei-bia-algorithm--fun-0801361c",
-              "title": "The \"suizei\" BIA algorithm — FUN_0801361C",
-              "level": 2
-            },
-            {
-              "id": "mapping-to-the-withings-cloud-measure-types",
-              "title": "Mapping to the Withings cloud measure types",
+              "id": "bia-computation",
+              "title": "BIA computation",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-11-display-recognition-console-power",
-          "title": "11 — Display, user recognition, console and power (WBS13 stock 1311)",
+          "title": "Display, recognition, console and power",
           "toc": [
             {
-              "id": "display--screens",
-              "title": "Display / screens",
+              "id": "display-and-product-strings",
+              "title": "Display and product strings",
               "level": 2
             },
             {
@@ -10585,44 +10575,29 @@
               "level": 2
             },
             {
-              "id": "uart--console",
-              "title": "UART / console",
+              "id": "console-and-plugins",
+              "title": "Console and plugins",
               "level": 2
             },
             {
-              "id": "power--battery",
-              "title": "Power / battery",
+              "id": "power-and-battery",
+              "title": "Power and battery",
               "level": 2
             },
             {
-              "id": "build-provenance-observed",
-              "title": "Build provenance (observed)",
+              "id": "build-provenance",
+              "title": "Build provenance",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-readme",
-          "title": "WBS13 Body Smart — stock firmware 1311 (static analysis)",
+          "title": "WBS13 1311 — Body Smart",
           "toc": [
             {
-              "id": "identity",
-              "title": "Identity",
-              "level": 2
-            },
-            {
-              "id": "one-paragraph-summary",
-              "title": "One-paragraph summary",
-              "level": 2
-            },
-            {
-              "id": "headline-findings",
-              "title": "Headline findings",
-              "level": 2
-            },
-            {
-              "id": "coverage",
-              "title": "Coverage",
+              "id": "findings",
+              "title": "Findings",
               "level": 2
             },
             {
@@ -10631,8 +10606,8 @@
               "level": 2
             },
             {
-              "id": "how-to-reproduce",
-              "title": "How to reproduce",
+              "id": "scope-and-reproducibility",
+              "title": "Scope and reproducibility",
               "level": 2
             },
             {
@@ -10644,82 +10619,67 @@
         },
         {
           "slug": "firmware-analysis-wbs13-1311-functions",
-          "title": "functions.md — function inventory (WBS13 stock 1311)",
+          "title": "Function coverage",
           "toc": [
             {
-              "id": "coverage-totals",
-              "title": "Coverage totals",
+              "id": "application-inventory",
+              "title": "Application inventory",
               "level": 2
             },
             {
-              "id": "confirmed-and-string-identified-application-functions",
-              "title": "Confirmed and string-identified application functions",
-              "level": 2
-            },
-            {
-              "id": "string-identified-bootloader-functions",
-              "title": "String-identified bootloader functions",
-              "level": 2
-            },
-            {
-              "id": "wifi-section-grouped--third-party-wlan-firmware",
-              "title": "wifi section (grouped — third-party WLAN firmware)",
+              "id": "local-rea-evidence",
+              "title": "Local REA evidence",
               "level": 2
             }
           ]
         },
         {
           "slug": "firmware-analysis-wbs13-1311-strings",
-          "title": "strings.md — notable strings (WBS13 stock 1311)",
+          "title": "Notable strings",
           "toc": [
             {
-              "id": "identity--build",
-              "title": "Identity / build",
+              "id": "cloud-session-and-update-see-cloud-protocol08-cloud-protocolmd",
+              "title": "Cloud, session and update (see cloud protocol)",
               "level": 2
             },
             {
-              "id": "cloud--owner-protocol--08-cloud-protocolmd",
-              "title": "Cloud / owner protocol (→ 08-cloud-protocol.md)",
+              "id": "http-and-url-parsing",
+              "title": "HTTP and URL parsing",
               "level": 2
             },
             {
-              "id": "http-client--08-",
-              "title": "HTTP client (→ 08-…)",
+              "id": "tls-and-client-identity-see-tls09-tlsmd",
+              "title": "TLS and client identity (see TLS)",
               "level": 2
             },
             {
-              "id": "tls--crypto--09-tlsmd",
-              "title": "TLS / crypto (→ 09-tls.md)",
+              "id": "bluetoothwpp-see-bluetooth-and-wpp07-bluetooth-wppmd",
+              "title": "Bluetooth/WPP (see Bluetooth and WPP)",
               "level": 2
             },
             {
-              "id": "storage--dblib--05-",
-              "title": "Storage / DBLIB (→ 05-…)",
+              "id": "measurement-and-body-composition-see-measurement10-measurement-body-compositionmd",
+              "title": "Measurement and body composition (see measurement)",
               "level": 2
             },
             {
-              "id": "bluetooth--wpp--07-",
-              "title": "Bluetooth / WPP (→ 07-…)",
+              "id": "display-recognition-console-and-power-see-display11-display-recognition-console-powermd",
+              "title": "Display, recognition, console and power (see display)",
               "level": 2
             },
             {
-              "id": "measurement--bioz--10-",
-              "title": "Measurement / BioZ (→ 10-…)",
+              "id": "provisioning-build-and-dblib-see-storage05-storage-and-flashmd",
+              "title": "Provisioning, build and DBLIB (see storage)",
               "level": 2
             },
             {
-              "id": "wi-fi--06-",
-              "title": "Wi-Fi (→ 06-…)",
+              "id": "bootloader-and-wi-fi-section",
+              "title": "Bootloader and Wi-Fi section",
               "level": 2
             },
             {
-              "id": "bootloader--04-",
-              "title": "Bootloader (→ 04-…)",
-              "level": 2
-            },
-            {
-              "id": "note-on-embedded-text",
-              "title": "Note on embedded text",
+              "id": "limits-of-the-search",
+              "title": "Limits of the search",
               "level": 2
             }
           ]

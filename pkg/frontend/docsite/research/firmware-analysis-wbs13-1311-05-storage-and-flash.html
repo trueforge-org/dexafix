@@ -1,70 +1,98 @@
-<h1 id="05--storage-dblib-and-credentials-wbs13-stock-1311">05 — Storage, DBLIB and credentials (WBS13 stock 1311)</h1>
-<p>Addresses are application VAs (base <code>0x08008000</code>).</p>
-<h2 id="dblib--the-keyvalue-item-store">DBLIB — the key/value item store</h2>
-<p>The firmware keeps its persistent settings and secrets in a tagged item store
-called <strong>DBLIB</strong> (<code>[DBLIB]</code>, <code>[INITDBLIB]</code>), read and written through a getter
-<code>FUN_0807127E(item_id, buf, len)</code> seen across the code. Observed item names and
-numeric ids:</p>
-<ul>
-<li><code>DBLIB_IE_MACADDRESS</code>, <code>DBLIB_IE_SECRET</code>, <code>DBLIB_IE_TLS_CLIENT_KEYS</code> (string
-<code>DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS</code>).</li>
-<li><code>FIRMWARE_VERSION</code> (string <code>No IE FIRMWARE_VERSION (try to erase)</code>).</li>
-<li>Item <strong><code>0xD1</code> (209)</strong> — an owner/host-override flag, read by the host getter
-<code>FUN_080459CC</code> (<code>FUN_0807127E(0xd1, &amp;flag, 1)</code>); when it reads <code>1</code> the scale
-uses a configured host instead of the default <code>ws.withings.net</code> (see
-<code>08-cloud-protocol.md</code>). (<strong>Observed</strong> call; the flag's exact semantics are
-<strong>inferred</strong> from the surrounding host-building code.)</li>
-<li>TLS client identity items <strong><code>0x12B</code>/<code>0x12C</code></strong> per
-<code>docs/developer/31-stock-tls-verification.md</code> (the Ed25519 factory client cert
-<ul>
-<li>key); the firmware logs <code>Client certif available</code> / <code>Client certif not provisioned</code> and <code>ptls_init_ed25519_client_certificate_dynamic</code> when loading
-them (see <code>09-tls.md</code>).</li>
-</ul>
-</li>
-</ul>
-<p>Storage is organised in <strong>two banks</strong> with validity + &quot;gold&quot; (recovery) flags
-(<code>[INITDBLIB] bank1 valid/invalid</code>, <code>default bank valid/invalid</code>), matching the
-dual-bank firmware scheme (<code>04-boot-and-firmware-update.md</code>).</p>
-<h2 id="flash-cache--cfs-reading-buffer">Flash cache / CFS (reading buffer)</h2>
-<p>A flash-backed cache/filesystem buffers readings and state between syncs:
-<code>[FLASH CACHE] Post Update</code>, <code>[FLASH_CACHE_TEST] Invalid params/ id pr type</code>,
-<code>[CFS][WARN] Corrupted el blk=%lu off=%lu (skipping)</code>, <code>[CFS][WARN] Post update erase needed</code>, <code>[SCALE] Flash cache erased, invalidate last update ts</code>,
-<code>[TIME] Time is invalid</code>. Readings taken offline are stored here and batch-sent
-later (<code>suizei offline …</code>, see <code>10-…</code> and the <code>batchstore</code> path in <code>08-…</code>).</p>
-<h2 id="external-flash">External flash</h2>
-<p>A separate <strong>external (SPI) flash</strong> stages firmware images for the bootloader
-(<code>Can't open ext. flash</code>, see <code>04-…</code>). The WBS13 discovery notes record two
-application banks at external-flash offsets <code>0x18000</code> and <code>0x1F4000</code>
-(<code>docs/developer/23-yow-firmware-discovery.md</code> §2); not independently confirmed
-here (no UART dump), marked <strong>inferred from the project docs</strong>.</p>
-<h2 id="credentials-present-in-the-image">Credentials present in the image</h2>
-<p>Per the task rules, only kind / location / a SHA-256 of the bytes is recorded —
-never the value, and no procedure to extract a live device's secret. The scale's
-own per-device secret and factory TLS client key are <strong>not</strong> in this public CDN
-image; they live in DBLIB on the device (<code>DBLIB_IE_SECRET</code>,
-<code>DBLIB_IE_TLS_CLIENT_KEYS</code>).</p>
+<h1 id="storage-dblib-and-credentials">Storage, DBLIB and credentials</h1>
+<p>Application addresses use base <code>0x08008000</code>.</p>
+<h2 id="dblib-item-store">DBLIB item store</h2>
+<p>The firmware keeps persistent settings and secrets in a tagged item
+store called DBLIB (<code>[DBLIB]</code>, <code>[INITDBLIB]</code>). Accessors observed in
+code include <code>FUN_080298A0(item, buffer, length)</code>, which takes an item
+id, buffer and maximum length and returns zero on success in the
+checked call sites, and <code>FUN_0807127E</code>, a four-argument getter that
+prepares a context with <code>FUN_08029160</code> and fetches through
+<code>FUN_080291EC</code> (its argument roles were not determined). Strings name three
+items: <code>DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS</code>
+(at application offset <code>0x8D471</code>) and <code>No IE FIRMWARE_VERSION (try to erase)</code>.</p>
+<p>Observed item ids and uses:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>Kind</th>
-<th>Location (section offset / VA)</th>
-<th>Size</th>
-<th>SHA-256 of bytes</th>
+<th>Item</th>
+<th>Observed use</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Compiled-in TLS trust anchor: self-signed Ed25519 <strong>model CA</strong> (<code>CN=WBS13</code>, <code>CA:TRUE</code>), DER</td>
-<td>section off <code>0xA1BF7</code> / VA <code>0x080A9BF7</code></td>
-<td>230 B</td>
+<td><code>1</code></td>
+<td>Read into an 18-byte buffer by <code>FUN_080165FC</code>; used as the <code>auth</code> field and hash material in <code>/session</code>, and in personalization code. The fallback string is <code>00:24:e4:00:00:00</code>.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Host name buffer read with a 64-byte limit by <code>FUN_080459CC</code>; <code>:80</code> is removed in place and item <code>0xD1</code> controls the beta rewrite (<a href="/docs/research/firmware-analysis-wbs13-1311-08-cloud-protocol">cloud protocol</a>).</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>Read into a 17-byte buffer by <code>FUN_0806AF60</code>; zeroed on failure. It is the secret in the login hash <code>auth:secret:once</code> and is also used in personalization code.</td>
+</tr>
+<tr>
+<td><code>0xD1</code> (209)</td>
+<td>One-byte flag read by <code>FUN_080459CC</code>; value 1 enables the <code>ws.beta.withings.net</code> rewrite.</td>
+</tr>
+<tr>
+<td><code>0x12B</code> / <code>0x12C</code></td>
+<td>TLS client certificate and key buffers loaded by the client-identity initializer <code>FUN_08070F1A</code> (<a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">TLS</a>).</td>
+</tr>
+<tr>
+<td><code>0x58</code></td>
+<td>Two-byte value compared with the bootloader-version helper by <code>FUN_080166A0</code>; a change logs <code>New bootloader version = %d</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Storage uses two banks with validity and dirty markers:
+<code>[INITDBLIB] default bank valid/invalid</code>, <code>bank1 valid/dirty/invalid</code>
+and <code>bank2 valid/dirty/invalid</code>. The application update-stat strings
+<code>fw_1_corrupted=...</code> / <code>fw_2_corrupted=...</code> carry <code>is_gold</code> and
+version fields (<a href="/docs/research/firmware-analysis-wbs13-1311-04-boot-and-firmware-update">boot and update</a>).
+The exact flash layout is not mapped by this static image.</p>
+<h2 id="flash-cache-and-cfs">Flash cache and CFS</h2>
+<p>Flash-backed cache/filesystem strings include <code>[FLASH CACHE] Post Update</code>, <code>[FLASH_CACHE_TEST] Invalid params/ id pr type</code>, <code>[CFS][WARN] Corrupted el blk=%lu off=%lu (skipping)</code>, <code>[CFS][WARN] Post update erase needed</code>, <code>[CFS][WARN] Init force erase type=%hu</code>, <code>[SCALE] Flash cache erased, invalidate last update ts</code> and <code>[TIME] Time is invalid</code>.
+They show a flash-backed cache for readings/state; the exact record
+format and batch flow were not traced.</p>
+<h2 id="external-flash">External flash</h2>
+<p>The bootloader stages firmware through external flash (<code>Can't open ext. flash</code>). The project's discovery notes record WBS13 application banks
+at external-flash offsets <code>0x18000</code> and <code>0x1F4000</code>
+(<code>docs/developer/23-yow-firmware-discovery.md</code> §2); that layout is not
+independently confirmed against a flash dump here.</p>
+<h2 id="credentials-in-the-image">Credentials in the image</h2>
+<p>Only the kind, location, size and hash are recorded. The per-device
+secret and the factory TLS client certificate/key are stored in DBLIB on
+the device; they are not in this public image.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Location (application offset / VA)</th>
+<th style="text-align:right">Size</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Self-signed Ed25519 model CA (<code>CN=WBS13</code>, <code>CA:TRUE</code>), DER</td>
+<td><code>0xA1BF7</code> / <code>0x080A9BF7</code></td>
+<td style="text-align:right">230 B</td>
 <td><code>cda443d1c928135dccb8c98b0e486dc07111f3d7b050b5b00a6d233316605eab</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>The CA is referenced by a <code>{pointer,length}</code> pair at VA <code>0x08083598</code> =
-<code>{0x080A9BF7, 230}</code> (read by the verifier <code>FUN_080285FC</code>, see <code>09-tls.md</code>). Its
-DER begins <code>30 81 …</code> (SEQUENCE, long form) — a well-formed certificate, stored
-in plaintext (not in the high-entropy runs). Two small high-entropy blobs in the
-application (section offsets <code>0x72400</code> = 1 KiB and <code>0x788C0</code> = 4 KiB) are packed
-or encrypted tables of <strong>unknown</strong> content; they are not the CA and were not
-identified as keys.</p>
+<p>The CA is referenced by the <code>{pointer, length}</code> pair at <code>0x08083598</code>
+(<code>{0x080A9BF7, 230}</code>) and is parsed and checked by <code>FUN_080285FC</code>;
+see <a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">TLS</a>.</p>
+<p>The two high-entropy windows in the application are not credentials:</p>
+<ul>
+<li>offset <code>0x72400</code>, 1 KiB: Thumb code overlapping functions
+<code>FUN_0807A39E</code> through <code>FUN_0807A5E8</code>.</li>
+<li>offset <code>0x788C0</code>, 4 KiB: part of four 1,024-byte AES lookup tables
+spanning <code>0x78820</code>–<code>0x79820</code> (and the start of the following pointer
+table). The tables are used by <code>FUN_0804A0D4</code>.</li>
+</ul>
+<p>The compiled-in <code>[AES_CMAC] set aes key error !!</code> string is referenced
+by <code>FUN_080287C4</code>, which initializes a 0x168-byte state and calls
+<code>FUN_0804A0D4</code>; it is code for a keyed crypto helper, not a stored key.</p>

@@ -1,78 +1,97 @@
-<h1 id="07--bluetooth-and-the-wpp-command-protocol-wbs13-stock-1311">07 — Bluetooth and the WPP command protocol (WBS13 stock 1311)</h1>
-<p>Bluetooth has two layers: the <strong>STM32 radio coprocessor</strong> (the opaque <code>wireless</code>
-section, BLE link layer, updated via FUS) and the <strong>application-side BLE/WPAN
-host + the WPP application protocol</strong>. Addresses are application VAs (base
-<code>0x08008000</code>).</p>
-<h2 id="ble-host--wpan">BLE host / WPAN</h2>
+<h1 id="bluetooth-and-the-wpp-protocol">Bluetooth and the WPP protocol</h1>
+<p>Application addresses use base <code>0x08008000</code>. The <code>wireless</code> section
+(kind 12, 78,052 bytes) is an opaque radio blob with no decompile
+directory. Its content and architecture are not established here; the
+bootloader strings mention wireless firmware and FUS
+(<a href="/docs/research/firmware-analysis-wbs13-1311-04-boot-and-firmware-update">boot notes</a>).</p>
+<h2 id="wpan-host-code">WPAN host code</h2>
+<p>The application has WPAN/BLE strings:</p>
 <ul>
-<li><code>[WPAN] No Wireless FW !! BLE will not work</code>, <code>Start wpan processing thread</code>,
-<code>[WPAN] Not enough memory</code>, <code>wpan SysStatusNot = %d</code>, <code>WPANIF</code>. The app talks
-to the radio coprocessor over an interface (<code>WPANIF</code>); without the <code>wireless</code>
-blob, BLE is dead.</li>
-<li>GATT: <code>ble_gatt_restore_cccds: version mismatch, expected %lu, got %lu</code>,
-advertising control events (<code>ADV_DISABLE_EVT</code>), pairing/pincode
-(<code>BT_PINCODE_DISPLAY_EVT</code>, <code>BT_PINCODE_VERIF_SUCCESS_EVT</code>).</li>
-<li>A low-level BLE/L2CAP debug console (<code>bt</code> command): <code>up &lt;mode&gt; (0:NORMAL 1:MONITOR 2:PING 3:BLE NONCONN 4:NO LE START)</code>, <code>ping &lt;addr&gt; &lt;msg&gt;</code>, <code>l2ping &lt;bdaddr&gt; …</code>. <code>l2cap_input: chained pbuf not supported</code>.</li>
-<li>Peer classification: <code>[BT_WPP] Device = %u Techno = %u</code>, <code>Device type: iPhone</code> / <code>Device type: Android</code> — the WPP transport runs over BLE to the
-Withings phone app during setup.</li>
+<li><code>[WPAN] No Wireless FW !! BLE will not work</code>, <code>Start wpan processing thread</code>, <code>[WPAN] Not enough memory</code>, <code>wpan SysStatusNot = %d</code> and
+<code>WPANIF</code>.</li>
+<li><code>ble_gatt_restore_cccds: version mismatch, expected %lu, got %lu</code>,
+<code>ble_gatt_restore_cccds: buffer too small !</code>, events
+<code>ADV_DISABLE_EVT</code>, <code>BT_PINCODE_DISPLAY_EVT</code> and
+<code>BT_PINCODE_VERIF_SUCCESS_EVT</code>.</li>
+<li><code>l2cap_input: chained pbuf not supported</code> and the debug peer strings
+<code>[BT_WPP] Device = %u Techno = %u</code>, <code>Device type: iPhone</code> and
+<code>Device type: Android</code>.</li>
 </ul>
-<h2 id="wpp--the-withings-application-protocol-over-ble">WPP — the Withings application protocol over BLE</h2>
-<p><strong>WPP</strong> is the command/packet protocol the phone app (and the DexaFix bridge, in
-YOW terms) speaks to the scale. The dispatcher is clearly identified:</p>
+<p>The warning <code>[WPAN] No Wireless FW !! BLE will not work</code> states that
+the application's BLE path depends on the wireless firmware being
+present.</p>
+<h2 id="wpp-packet-path">WPP packet path</h2>
+<p><strong>Packet dispatcher <code>FUN_08042340</code></strong> (pseudocode read): while
+<code>*(param_2+0x4f0)</code> is zero it unpacks a header through <code>FUN_0802CBA0</code>,
+logs <code>[WPP] WARNING: unable ro unpack packet header :</code> on failure and
+dumps the bytes, otherwise passes the unpacked command to
+<code>FUN_08041DD8</code>. It logs <code>[WPP] Process cmd=0x%x</code> or <code>[WPP] cmd %d: ng, ignore.</code> A successful command can set state <code>+0x354</code> to 3 and call
+a registered callback at <code>*(param_2+0x4e8)</code>. When <code>+0x4f0</code> is nonzero
+it forwards through <code>*(param_1+0x38)</code>.</p>
+<p><strong>Command switch <code>FUN_08041DD8</code></strong> (pseudocode read) handles command
+numbers including <code>0x101</code>, <code>0x105</code>, <code>0x109</code>, <code>0x10F</code>, <code>0x112</code>, <code>0x128</code>,
+<code>0x131</code>, <code>0x132</code>, <code>0x135</code>, <code>0x155</code>, <code>0x401</code>, <code>0x501</code>, <code>0x504</code>, <code>0x50C</code>
+and <code>0x50D</code>. It logs <code>[WPP] CMD WIFI PARSED</code>, <code>[WPP] CMD SCALE PARSED</code>,
+<code>[WPP] CMD SESSION PARSED</code>, <code>Fallback to wpp_lite bridge</code> and
+<code>[WPP] WARNING unknown command received:</code>. Its handlers observed in the
+decompiled calls are:</p>
 <ul>
-<li><strong>Packet dispatcher <code>FUN_08042340</code></strong> (strings <code>[WPP] Process cmd=0x%x</code>, <code>[WPP] WARNING: unable to unpack packet header</code>, <code>[WPP] cmd %d: ng, ignore.</code>,
-<code>[BT_WPP] skip packet, not ready</code>). It unpacks a packet header via
-<code>FUN_0802CBA0</code> (returns a type/characteristic/length/data tuple), then
-dispatches to the command switch <code>FUN_08041DD8</code>, and on success raises an
-event and may invoke a registered callback (<code>*(param_2+0x4e8)</code>).</li>
-<li><strong>Command switch <code>FUN_08041DD8</code></strong> handles the stored-measure and session
-commands: <code>[WPP] received WPP_TYPE_STORED_MEASURE_ACTION, cmd=%d</code>, <code>[WPP] Unknown stored_measure cmd=%d</code>, <code>[WPP] bad WPP_STORED_MEASURE received</code>,
-<code>[WPP] WPP_CMD_USER_UNIT received</code>. It also carries the <code>appname=WBS13</code>
-query-string builder used for cloud calls (string
-<code>%cappliver=%d&amp;appname=WBS13&amp;apppfm=device</code>).</li>
+<li><code>FUN_08043124</code>: Wi-Fi settings and scan commands (<code>0x102</code>, <code>0x103</code>,
+<code>0x104</code>, <code>0x108</code>, <code>0x109</code>). It logs <code>[WPP] %s received</code> with the
+command name <code>WPP_CMD_WIFI_SCAN</code>, parses <code>WPP_TYPE_IFSETTINGS_SET</code>
+and <code>WPP_TYPE_WIFI_ENABLE</code>, and logs the parsed values
+(<code>[WPP] %s %d</code>, <code>[WPP] %s %02X %s</code>).</li>
+<li><code>FUN_08044038</code>: commands <code>0x105</code>, <code>0x10F</code>, <code>0x112</code>, <code>0x504</code>, <code>0x50C</code>,
+<code>0x50D</code>; logs <code>[WPP] process_cmd_scale_session</code>,
+<code>[WPP] received WPP_TYPE_STORED_MEASURE_ACTION, cmd=%d</code>,
+<code>[WPP] bad WPP_CMD_STORED_MEASURE received</code> and <code>[WPP] WPP_CMD_USER_UNIT received</code>.</li>
+<li><code>FUN_08044388</code>: command <code>0x10D</code> and sub-commands <code>0x100</code>/<code>0x112</code>;
+logs <code>[WPP] received WPP_TYPE_SCALE_SESSION</code>, <code>[WPP] parsed scale session: %d &lt;%.*s&gt;</code>, <code>[WPP] Start of scale_session</code>, <code>[WPP] next pkt in scale_session</code>, <code>[WPP] End of session (NULL carac)</code>,
+<code>[WPP] received WPP_TYPE_NULL</code> and <code>[WPP] ERR JSON_parser_done KO</code>.</li>
+<li><code>FUN_080445E8</code>: table-dispatch helper (12-byte entries containing a
+command id and a function pointer); it calls the matching handler or
+returns <code>-1</code>.</li>
 </ul>
-<h3 id="named-wpp-commandstypes-observed">Named WPP commands/types (observed)</h3>
-<div class="scroll"><table>
-<thead>
-<tr>
-<th>Token</th>
-<th>Meaning (inferred)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>WPP_TYPE_SCALE_SESSION</code></td>
-<td>start a cloud sync session over BLE relay; handler <code>FUN_08044038</code> (<code>[WPP] process_cmd_scale_session</code>, <code>[WPP] parsed scale session: %d &lt;%.*s&gt;</code>, <code>[WPP] Start of scale_session</code>, <code>[WPP] next pkt in scale_session</code>, <code>[WPP] End of session (NULL carac)</code>, <code>[WPP] Cannot unpack scale session</code>). The phone relays the scale's HTTP(S) traffic to the cloud when there is no Wi-Fi.</td>
-</tr>
-<tr>
-<td><code>WPP_TYPE_STORED_MEASURE_ACTION</code></td>
-<td>push/acknowledge buffered readings.</td>
-</tr>
-<tr>
-<td><code>WPP_CMD_USER_UNIT</code></td>
-<td>set the display units for a user.</td>
-</tr>
-<tr>
-<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
-<td>provision the account/scale secret (<code>account_secret</code>, console <code>subsadd &lt;id&gt; &lt;secret&gt;</code>, debug <code>%d, id=%u, secret=%s</code>, <code>bad secret</code>). This is how the device's <code>DBLIB_IE_SECRET</code> is set.</td>
-</tr>
-<tr>
-<td><code>WPP_*</code> chunked-update</td>
-<td><code>[WPP] Process …</code>, <code>[WPP] Chunked update different sha1 …</code>, <code>[WPP] Fail init chunked update</code> — firmware update relayed over BLE (see <code>04-…</code>).</td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="setup-relay-device-setup">Setup relay (<code>device_setup</code>)</h3>
-<p>The scale exposes a setup surface reachable over BLE <strong>and</strong> over a Wi-Fi SoftAP
-HTTP server: <code>device_setup listen : start scale setup, waiting for wifi or bt incomming connections</code>, <code>device_setup btconnect &lt;reason&gt;</code> with reasons
-<code>user_request=0x01, device_request=0x02, firmware_update=0x03</code>,
-<code>get_factory_state</code>/<code>set_factory_state</code>, and <code>SETUP_HTTPD_REQ_RCVD_EVT</code>. The
-host name limit (<code>≤48 bytes</code>) and owner-server configuration described in
-<code>docs/developer/12-yow-design.md</code> §2 are set through this path (Bluetooth
-command <code>0x170</code> in YOW's notes; not separately re-derived here).</p>
+<p>The auth/state logs <code>[WPP] state : AUTH_REQUIRED</code>,
+<code>[WPP] state : NOAUTH_OR_AUTHED</code> and <code>Authentication challenge requested</code> appear in the <code>0x101</code> path, together with fields <code>App os</code>,
+<code>App type</code>, <code>App version</code>, <code>set utc:</code>, <code>dst_change_time:</code>,
+<code>next_gmt_offset:</code>, <code>gmt_offset:</code>, <code>fw type =</code> and <code>fw size =</code>.</p>
+<p>The protocol names <code>WPP_TYPE_SCALE_SESSION</code>,
+<code>WPP_TYPE_STORED_MEASURE_ACTION</code>, <code>WPP_TYPE_NULL</code>, <code>WPP_CMD_USER_UNIT</code>,
+<code>WPP_CMD_WIFI_SCAN</code>, <code>WPP_TYPE_IFSETTINGS_SET</code> and
+<code>WPP_TYPE_WIFI_ENABLE</code> exist as strings, along with
+<code>WPP_CMD_ACCOUNT_SECRET_SET</code> and <code>[WPP] WPP_CMD_ACCOUNT_SECRET_SET</code>.
+Some strings are format/log names; the full mapping of every name to a
+handler was not traced.</p>
+<h2 id="account-secret-and-personalization">Account secret and personalization</h2>
+<p>Strings related to provisioning are <code>account_secret</code>, <code>bad secret</code>,
+<code>WPP_CMD_ACCOUNT_SECRET_SET</code>, the console help line <code>subsadd &lt;id&gt; &lt;secret&gt;</code> (with tabs in the image), <code>csr=</code>, <code>hmac=</code>,
+<code>-----BEGIN CERTIFICATE REQUEST-----</code> and
+<code>-----END CERTIFICATE REQUEST-----</code>. The CSR and <code>hmac=</code> strings are
+referenced from unindexed Thumb code around <code>0x08034A00</code> and
+<code>0x08035900</code>; that code reads DBLIB items 1 and 3 and mixes data into
+buffers. The exact provisioning wire format and how the secret is stored
+were not traced. The device-information logger <code>FUN_080344D0</code> logs
+<code>bl_version=</code>, <code>mac=</code>, <code>mfg_id=</code>, <code>name=</code>, <code>secret=</code>, <code>mcu_id=</code>,
+<code>soft_version=</code>, <code>commit hash=</code> and <code>soft_build=</code>. The <code>mac=%s\n</code> string
+belongs to that logger, not to a measurement upload.</p>
+<h2 id="setup-command-strings">Setup command strings</h2>
+<p>Console help text exposes <code>device_setup</code>:</p>
+<ul>
+<li><code>device_setup listen : start scale setup, waiting for wifi or bt incomming connections</code> (spelling as in the image).</li>
+<li><code>device_setup btconnect &lt;reason&gt;</code> with <code>user_request=0x01, device_request=0x02, firmware_update=0x03</code>.</li>
+<li><code>device_setup get_factory_state</code> (returns 0 when factory state is OFF
+and 1 when ON, says the help text) and <code>device_setup set_factory_state &lt;state&gt;</code>.</li>
+<li>Event name <code>SETUP_HTTPD_REQ_RCVD_EVT</code>.</li>
+</ul>
+<p>The host string is stored in DBLIB item 2; <code>FUN_080459CC</code> reads it with
+a 64-byte buffer, strips <code>:80</code> and applies the item <code>0xD1</code> beta rewrite
+when the total length is below 60
+(<a href="/docs/research/firmware-analysis-wbs13-1311-08-cloud-protocol">cloud protocol</a>). The separate project design
+note limits YOW hostnames to 48 bytes
+(<a href="/docs/developer/yow-design">design §2</a>); the firmware
+check above is the one visible in the image.</p>
 <h2 id="relevance-to-dexafix">Relevance to DexaFix</h2>
-<p>DexaFix's own bridge (<code>pkg/yow/bridge/*</code>) speaks this WPP transport to set up
-scales; the firmware side above is the counterpart it talks to. The
-account-secret provisioning (<code>WPP_CMD_ACCOUNT_SECRET_SET</code>) and the scale-session
-relay are the two mechanisms that let a phone/bridge enrol a scale and carry its
-cloud traffic.</p>
+<p>This WPP command path is the counterpart of DexaFix's bridge. The
+account-secret and scale-session strings show the enrolment and relay
+concepts present on the device; neither was observed on hardware here.</p>

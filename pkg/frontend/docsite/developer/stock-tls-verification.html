@@ -34,9 +34,11 @@ public root store.</li>
 <li>The trust anchor is one fixed DER certificate (about 230 bytes), self-signed,
 <code>CA:TRUE</code>, with a ~100-year validity window and a <code>CN</code> that is the model name,
 not a DNS name.</li>
-<li>No hostname or SAN comparison was found on any verify path (strongly suggesting
-identity is bound by the private model CA, not by name), though the verifier's
-inner date/depth checks were not fully traced on any model.</li>
+<li>On WBS13, optional hostname/SAN matching exists in the chain walker but the
+stock installer passes a null name context, so it is skipped; on the other
+models the analysis below found no hostname or SAN comparison. The verifier's
+inner date checks were not fully traced on any model; WBS13 enforces
+path-length constraints and a depth cap of 8.</li>
 <li>The record buffers are small — an 800-byte encrypted-record cap and a
 ~512–534-byte reader — sized for the vendor's tiny Ed25519 certificate.</li>
 </ul>
@@ -59,16 +61,26 @@ patch-site bytes were read back from the real binary and matched.</p>
 <h2 id="wbs13-body-smart-stock-1311">WBS13 Body Smart (stock 1311)</h2>
 <p>Application base <code>0x08008000</code>, file offset <code>VA - 0x08008000 + 0x58</code>.</p>
 <p><strong>Stock verification path.</strong> HTTPS setup is at <code>0x0805E670</code>. It writes the TLS
-callback table into the connection object, calls the verifier installer
-<code>0x08028640</code>, then the client-identity initializer via the trampoline
-<code>0x08070F1A</code> (<code>b.w 0x08028654</code>). The installer stores the function pointer
-<code>0x080285FC</code> into connection slot <code>+0x24</code> — the <code>verify_certificate</code> hook, the
-exact slot YOW's <code>tls_http_read.c</code> zeroes. The verifier (<code>0x080285FC</code> →
-<code>0x08028534</code>) parses the compiled-in model CA with the X.509 parser <code>0x804C2E0</code>,
-parses the server chain, then runs the chain/signature verifier <code>0x804BC40</code>;
-failure returns error <code>0x2a</code>. There is no hostname or SAN comparison in that
-routine. The CertificateVerify callback <code>0x080284DC</code> accepts only a 64-byte
-signature (<code>cmp r2, #0x40</code>) and calls the Ed25519 verifier <code>0x8070BA8</code>.</p>
+callback table into the connection object at <code>+0x29C</code>, calls the verifier
+installer <code>0x08028640(obj+0x29C, 0)</code>, then the client-identity initializer via
+the trampoline <code>0x08070F1A</code> (<code>b.w 0x08028654</code>). The installer stores a verifier
+descriptor pointer at <code>(obj+0x29C)+0x24</code> (<code>obj+0x2C0</code>; TLS context slot <code>+0x24</code>,
+the <code>verify_certificate</code> hook YOW's <code>tls_http_read.c</code> zeroes) with the wrapper
+Thumb pointer <code>0x080285FD</code> (function <code>0x080285FC</code>) and context word <code>0</code>. The
+wrapper logs <code>[verify_cert] rootca only CA</code>, sets the CertificateVerify callback pointer <code>0x080284DD</code>, and invokes
+the body at <code>0x08028534</code>; the body parses the compiled-in model CA and the
+server chain with the X.509 parser <code>0x0804C2E0</code>, then calls the chain/signature
+verifier <code>0x0804BC40</code> (options object <code>0x08081AB0</code>, walker <code>0x0804BAB4</code>);
+failure returns error <code>0x2a</code>. The walker contains optional hostname/SAN
+matching when its name argument is non-null (SAN <code>dNSName</code> entries or CN with
+OID <code>2.5.4.3</code>, exact or <code>*.</code> wildcard), but the wrapper passes the installer's
+context word <code>*(self+4)</code>, which is <code>0</code> in stock, so the comparison is skipped.
+The walker enforces path-length constraints (certificate offset <code>+0x100</code>) and a
+depth cap of 8 (<code>0x0804B8B4</code>, error <code>0xFFFFD900</code>); no date comparison was
+observed in <code>0x0804BAB4</code>, <code>0x0804B8B4</code> or <code>0x080763B4</code>, and the parser's date
+handling was not traced. The CertificateVerify callback <code>0x080284DC</code> accepts
+only a 64-byte signature (<code>cmp r2, #0x40</code>) and calls the Ed25519 verifier
+<code>0x08070BA8</code>.</p>
 <p><strong>The model CA.</strong> Compiled in at <code>0x080A9BF7</code>, 230-byte DER: version 3, serial
 16, issuer == subject <code>CN=WBS13</code>, Ed25519 key and signature, <code>CA:TRUE</code> (critical)
 with no other extensions, valid 2022-11-03 .. 2122-11-02. The scale also loads a
@@ -77,12 +89,12 @@ for client auth to the vendor host.</p>
 <p><strong>ClientHello and algorithm.</strong> The signature-scheme writer at <code>0x0804CD82</code> emits
 a single 2-byte entry, Ed25519 (<code>0x0807</code>); the CertificateVerify algorithm check
 at <code>0x0804E776</code> is <code>cmp #0x807</code>. Stock is Ed25519-only end to end.</p>
-<p><strong>Record limits.</strong> max_fragment_length is forced to 1 (512-byte fragments,
-<code>0x0804E374</code>); the record buffers are 800 bytes (<code>0x0804E98E</code>, <code>0x0804EA0A</code>); the
-whole-record reader limit is 534 bytes including the 5-byte header
-(<code>0x0805EB24</code>). YOW bumps these to 4096.</p>
+<p><strong>Record limits.</strong> max_fragment_length acceptance is checked for value 1
+(<code>0x0804E374</code>); the record buffers cap at 800 bytes for content type 23 and 512
+otherwise (<code>0x0804E98E</code>, <code>0x0804EA0A</code>); the whole-record reader limit is 534
+bytes (<code>0x0805EB24</code>). YOW bumps these to 4096.</p>
 <p><strong>What YOW disables.</strong> Only with an owner target, <code>yow_tls_client_init</code> zeroes
-connection slots <code>+0x24</code> (verify), <code>+0x10</code>/<code>+0x14</code> (client-cert iovec and count)
+TLS context slots <code>+0x24</code> (verify), <code>+0x10</code>/<code>+0x14</code> (client-cert iovec and count)
 and <code>+0x20</code> (sign). Owner HTTPS is then encrypted but unauthenticated and sends
 no client certificate. Without an owner target the stock verifier and client
 identity stay active.</p>
@@ -94,8 +106,11 @@ and sign CertificateVerify with Ed25519. A single small leaf (the CA is the
 built-in anchor) fits the ~512/534-byte record limit; an extra chain cert or any
 RSA/ECDSA cert overflows it and needs the record-limit bump at <code>0x0804E98E</code>,
 <code>0x0804EA0A</code> and <code>0x0805EB24</code>. Open unknowns: whether the chain verifier
-<code>0x804BC40</code> enforces notBefore/notAfter, the chain-depth limit, and which read
-path bounds the TLS 1.3 Certificate record.</p>
+<code>0x0804BC40</code> or the X.509 parser <code>0x0804C2E0</code> enforces notBefore/notAfter (no
+comparison was observed in the walker), and which read path bounds the TLS 1.3
+Certificate record. Stock skips the walker's optional hostname/SAN comparison; a
+patch that wanted name checking would have to supply a name context through the
+installer.</p>
 <p><strong>Firmware downloads.</strong> Stock WBS13 1311 parses the scheme in the offered
 <code>syp.blc</code> URL: <code>http</code> uses a plain connection, while <code>https</code> goes through this
 same TLS setup and installs the model-CA verifier and client identity. A
@@ -270,11 +285,14 @@ recovery; its dual-slot &quot;lowest version wins&quot; scheme is the only safet
 test on a WBS06 (recoverable) first.</p>
 <h2 id="what-this-does-not-establish">What this does not establish</h2>
 <p>This is static analysis of the stock images, cross-checked against YOW's
-published patches; no scale or Bluetooth hardware was involved. On every model the
-verifier's inner certificate checks (validity dates, chain depth, any hostname
-logic) were not fully traced, and the record-overflow behaviour YOW reports rests
-on YOW's emulation. Nothing here has been flashed or tested on a real scale, and
-the firmware changes above are described, not built. The next step with no
+published patches; no scale or Bluetooth hardware was involved. On WBS13 the
+walker contains hostname/SAN code but stock passes a null name context, path
+length and a depth cap of 8 are enforced, and no date comparison was observed in
+the walker (the parser's date handling was not traced). On the other models the
+verifier's inner checks (validity dates, chain depth, any hostname logic) were not
+fully traced. The record-overflow behaviour YOW reports rests on YOW's emulation.
+Nothing here has been flashed or tested on a real scale, and the firmware changes
+above are described, not built. The next step with no
 hardware is to prototype the per-model CA swap and CRC recompute in a patcher and
 diff it against a known-good YOW image; a real scale is required before any of
 this is called working.</p>

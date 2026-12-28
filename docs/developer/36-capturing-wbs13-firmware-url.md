@@ -17,10 +17,11 @@ The stock image is `wbs13_1311_stock.bin`. Addresses below are application
 virtual addresses, base `0x08008000`; the full analysis is in
 [the WBS13 boot and update notes](../research/firmware-analysis/wbs13/1311/04-boot-and-firmware-update.md).
 
-1. The session reply can contain `syp.blc` and `syp.sha1`. The reply handlers
-   duplicate those values into the session object (`0x08047a90` for the URL,
-   `0x08047a68` for the SHA-1). When the session ends, the code at `0x080476ba`
-   passes both to the update setup code.
+1. The session reply can contain `syp.blc` and `syp.sha1`. The unindexed reply
+   handlers at `0x08047a90` and `0x08047a68` duplicate those values into the
+   session object (URL at `+0x204`, SHA-1 at `+0x208`). When the session ends,
+   the handler `FUN_08047568` reaches block `0x080476ba`, which calls
+   `FUN_08048048(url, sha1)` and then frees and zeroes `+0x204..+0x20B`.
 2. The URL is handed to the HTTP client unchanged. The client's URL parser
    (`0x0802c338`) accepts the lowercase schemes `http` and `https` only, chooses
    port 80 or 443 when the URL gives none, and rejects anything else with `Bad
@@ -33,8 +34,9 @@ virtual addresses, base `0x08008000`; the full analysis is in
    passed this parser, and for HTTPS only after the TLS connection succeeds.
 
 The TLS details matter to a capture. Stock HTTPS is TLS 1.3 with Ed25519 server
-keys, verifies the server chain against the WBS13 CA compiled into the
-firmware, and does **not** check the hostname or SAN
+keys and verifies the server chain against the WBS13 CA compiled into the
+firmware. It **skips** the chain walker's optional hostname/SAN comparison,
+because the verifier is installed with a null name context
 ([stock TLS verification](31-stock-tls-verification.md)). It presents the
 scale's factory client certificate too. A certificate not signed by that
 built-in CA is rejected before the HTTP request is sent.
@@ -62,7 +64,8 @@ owner-server patch disables the verifier and client identity, but it also
 discards vendor update offers once an owner server is configured. On stock 1311
 the verifier stays installed, so a self-signed leaf fails before the request.
 If a certificate signed by the WBS13 CA were available, any hostname would pass,
-because hostname checking is absent; the CA's private key is not available.
+because stock passes a null name to the walker and skips the optional
+hostname/SAN comparison; the CA's private key is not available.
 
 ## Trying the HTTP case
 
