@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/frontend"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	sharedbridge "github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
@@ -122,18 +123,14 @@ func (p *bridgePerson) call(n bridgeNode, method, path, body string) (int, map[s
 	return resp.StatusCode, out
 }
 
-// pair pairs a bridge of the person for a household through node n.
+// pair pairs a bridge of the person for a household through node n; the invitation names its Base URL.
 func (p *bridgePerson) pair(n bridgeNode, b *bridgesim.Bridge, householdID int64) {
 	t := p.r.t
 	t.Helper()
-	inv, err := n.client.BridgeInvite(p.ctx(), apiclient.BridgeInviteForm{HouseholdID: householdID})
-	if err != nil {
-		t.Fatal(err)
+	inv := p.ownInvitation(n, householdID)
+	if inv.Server == "" || inv.Type != sharedbridge.InvitationType {
+		t.Fatal(inv)
 	}
-	if inv.Server != ownerOrigin {
-		t.Fatal(inv.Server)
-	}
-	inv.Server = "http://" + n.gw
 	raw, _ := json.Marshal(inv)
 	if err := b.Pair(context.Background(), raw); err != nil {
 		t.Fatal(err)
@@ -813,6 +810,7 @@ func TestTheOwnersRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 	if err := b.ReloadSettings(ctx); err != nil {
 		t.Fatal(err)
 	}
+	setBaseURL(t, b, "https://dexa.example")
 	api := httptest.NewServer(b.InternalHandler())
 	t.Cleanup(api.Close)
 	n := r.bridgeNode
@@ -1129,7 +1127,9 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("invitation: %d %v", code, inv)
 	}
-	inv["server"] = "http://" + n.gw
+	if inv["type"] != sharedbridge.InvitationType {
+		t.Fatalf("the invitation: %v", inv)
+	}
 	raw, _ := json.Marshal(inv)
 	if err := sim.Pair(context.Background(), raw); err != nil {
 		t.Fatal(err)

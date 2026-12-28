@@ -61,20 +61,38 @@ func testPins(t *testing.T) (patched []byte) {
 	return patched
 }
 
-func storeOn(t *testing.T, b *Backend, on bool, days string) {
+// storeOn turns YOW scales on and keeps firmware images for days (0: without end).
+func storeOn(t *testing.T, b *Backend, days string) {
 	t.Helper()
-	v := valueDisabled
-	if on {
-		v = valueEnabled
-	}
 	ctx := context.Background()
-	for name, value := range map[string]string{settingYowEnabled: valueEnabled, settingFirmwareStore: v, settingFirmwareDays: days} {
+	for name, value := range map[string]string{settingYowEnabled: valueEnabled, settingFirmwareDays: days} {
 		if err := b.store.PutSetting(ctx, name, value); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := b.ReloadSettings(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// storeImages puts the pinned stock and patched images of the WBS13's set-up into the store.
+func storeImages(t *testing.T, reg *yowstore.SQL, patched []byte) {
+	t.Helper()
+	var pin yowprofile.Firmware
+	for _, f := range yowFirmwarePins() {
+		if f.Model == "WBS13" {
+			pin = f
+		}
+	}
+	for _, f := range []yowstore.Firmware{
+		{SHA256: pin.Stock.SHA256, Model: pin.Model, Version: pin.Stock.Version, Kind: yowstore.FirmwareStock,
+			Origin: yowstore.OriginRecipe, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: testStock},
+		{SHA256: pin.Patched.SHA256, Model: pin.Model, Version: pin.Patched.Version, Kind: yowstore.FirmwarePatched,
+			Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: patched},
+	} {
+		if err := reg.PutFirmware(context.Background(), f); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -104,18 +122,19 @@ func auditText(t *testing.T, b *Backend) string {
 	return out.String()
 }
 
-// The first set-up stores the image the bridge made and asks a worker for the stock one; the next
-// is sent the stored image, also when the bridge is at another instance than the panel.
-func TestTheSetUpKeepsTheImageAndTheNextSetUpGetsItFromTheServer(t *testing.T) {
+// The server sends the stored image to the bridge, also when the bridge is at another instance than
+// the panel; the bridge never makes an image.
+func TestTheSetUpGetsTheImageFromTheServer(t *testing.T) {
 	patched := testPins(t)
 	r := newOwnerRig(t, nil)
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
+	storeImages(t, r.reg, patched)
 	other := r.node()
 	ann := r.person("ann", true)
 	home := r.household("Home", ann)
 	sim, _ := r.bridge()
 	panel := ann.panel(r.bridgeNode, home.ID)
-	ann.pair(other, sim, home.ID)
+	ann.pair(other, sim, home.ID) // the bridge on another instance than the panel
 	s := r.serve(sim)
 	panel.connected()
 	generate := func() map[string]any {
@@ -131,31 +150,15 @@ func TestTheSetUpKeepsTheImageAndTheNextSetUpGetsItFromTheServer(t *testing.T) {
 		return res
 	}
 	generate()
-	got := listFirmware(t, r.reg)[hashOf(patched)]
-	if got.Kind != yowstore.FirmwarePatched || got.Origin != yowstore.OriginBridge || got.Verified != yowstore.VerifiedPinned ||
-		got.Model != "WBS13" || got.StoredBy != ann.u.ID {
-		t.Fatalf("%+v", got)
-	}
-	jobs, err := r.st.ListJobs(context.Background(), models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
-	if err != nil || len(jobs) != 1 || jobs[0].DedupeKey != "yow.firmware:pinned:WBS13" || jobs[0].UserID != 0 || jobs[0].Interactive {
-		t.Fatalf("%+v %v", jobs, err)
-	}
-	if strings.Contains(panel.all(), `"stage":"downloading"`) == false {
-		t.Fatal("the first image was not made by the bridge")
-	}
-	before := strings.Count(panel.all(), `"stage":"downloading"`)
-	generate()
-	if strings.Count(panel.all(), `"stage":"downloading"`) != before || !strings.Contains(panel.all(), "Sending the stored image") {
-		t.Fatal("the second image was not sent by the server")
+	if !strings.Contains(panel.all(), "Sending the stored image") {
+		t.Fatal("the server did not send the stored image")
 	}
 	if strings.Contains(panel.all(), "srv-") {
 		t.Fatal("the panel heard of the server's commands")
 	}
 	log := auditText(t, r.b)
-	for _, want := range []string{auditYowFirmwareStore + " sha256=" + hashOf(patched), auditYowFirmwareSend + " sha256=" + hashOf(patched)} {
-		if !strings.Contains(log, want) {
-			t.Fatalf("no %q in %s", want, log)
-		}
+	if want := auditYowFirmwareSend + " sha256=" + hashOf(patched); !strings.Contains(log, want) {
+		t.Fatalf("no %q in %s", want, log)
 	}
 	if strings.Contains(log, "name=artifact.") {
 		t.Fatal("the server's commands are not the owner's")
@@ -183,7 +186,8 @@ func TestTheSetUpSurvivesABridgeThatFails(t *testing.T) {
 				edit(tm)
 			}
 		})
-		storeOn(t, r.b, true, "90")
+		storeOn(t, r.b, "90")
+		storeImages(t, r.reg, patched)
 		ann := r.person("ann", true)
 		home := r.household("Home", ann)
 		sim, _ := r.bridge()
@@ -194,43 +198,43 @@ func TestTheSetUpSurvivesABridgeThatFails(t *testing.T) {
 		return r, sim, p, s
 	}
 	generate := map[string]any{"model": "WBS13"}
-	stored := func(t *testing.T, r *bridgeRig) bool {
-		_, ok := listFirmware(t, r.reg)[hashOf(patched)]
-		return ok
+	sent := func(t *testing.T, m map[string]any) bool {
+		t.Helper()
+		e, _ := m["error"].(map[string]any)
+		return m["kind"] == "error" && e["code"] == "FIRMWARE_SEND_FAILED"
 	}
-	t.Run("the read fails", func(t *testing.T) {
+	t.Run("the bridge refuses the upload", func(t *testing.T) {
 		r, sim, p, _ := setup(t, nil)
-		sim.Inject("artifact.read", bridgesim.Fault{Kind: bridgesim.Fail})
-		if m := p.run("firmware.generate", generate); m["kind"] != "result" || stored(t, r) {
+		sim.Inject("artifact.begin", bridgesim.Fault{Kind: bridgesim.Fail})
+		if m := p.run("firmware.generate", generate); !sent(t, m) {
 			t.Fatalf("%v", m)
 		}
+		if _, ok := listFirmware(t, r.reg)[hashOf(patched)]; !ok {
+			t.Fatal("the image went")
+		}
 	})
-	t.Run("the read never ends", func(t *testing.T) {
-		r, sim, p, _ := setup(t, func(tm *bridgebackend.Timings) { tm.Transfer = 200 * time.Millisecond })
-		sim.Inject("artifact.read", bridgesim.Fault{Kind: bridgesim.Silent})
-		if m := p.run("firmware.generate", generate); m["kind"] != "result" || stored(t, r) {
+	t.Run("the upload never ends", func(t *testing.T) {
+		_, sim, p, _ := setup(t, func(tm *bridgebackend.Timings) { tm.Transfer = 200 * time.Millisecond })
+		sim.Inject("artifact.chunk", bridgesim.Fault{Kind: bridgesim.Silent})
+		if m := p.run("firmware.generate", generate); !sent(t, m) {
 			t.Fatalf("%v", m)
 		}
 	})
 	t.Run("the bridge is busy", func(t *testing.T) {
 		r, sim, p, _ := setup(t, nil)
-		if m := p.run("firmware.generate", generate); m["kind"] != "result" || !stored(t, r) {
-			t.Fatalf("%v", m)
-		}
 		release := make(chan struct{})
 		defer close(release)
 		sim.Inject("device.scan.start", bridgesim.Fault{Kind: bridgesim.Slow, Release: release})
 		p.command("device.scan.start", map[string]any{"model": "WBS06"}, nil)
-		m := p.run("firmware.generate", generate)
-		if m["kind"] != "error" || !strings.Contains(m["error"].(map[string]any)["message"].(string), "DEVICE_BUSY") {
+		if m := p.run("firmware.generate", generate); !sent(t, m) {
 			t.Fatalf("%v", m)
+		}
+		if _, ok := listFirmware(t, r.reg)[hashOf(patched)]; !ok {
+			t.Fatal("the image went")
 		}
 	})
 	t.Run("the bridge drops half-way and comes back", func(t *testing.T) {
 		r, sim, p, s := setup(t, nil)
-		if m := p.run("firmware.generate", generate); m["kind"] != "result" {
-			t.Fatalf("%v", m)
-		}
 		sim.Inject("artifact.chunk", bridgesim.Fault{Kind: bridgesim.Drop})
 		m := p.run("firmware.generate", generate)
 		if m["kind"] != "error" || m["error"].(map[string]any)["code"] != "BRIDGE_DISCONNECTED" {
@@ -239,17 +243,8 @@ func TestTheSetUpSurvivesABridgeThatFails(t *testing.T) {
 		r.ended(s)
 		r.serve(sim)
 		p.connected()
-		if m := p.run("firmware.generate", generate); m["kind"] != "result" || !stored(t, r) {
+		if m := p.run("firmware.generate", generate); m["kind"] != "result" {
 			t.Fatalf("%v", m)
-		}
-	})
-	t.Run("with the store off nothing is kept or sent", func(t *testing.T) {
-		r, _, p, _ := setup(t, nil)
-		storeOn(t, r.b, false, "90")
-		p.run("firmware.generate", generate)
-		p.run("firmware.generate", generate)
-		if stored(t, r) || strings.Contains(p.all(), "Sending the stored image") || strings.Contains(p.all(), "Saving a copy") {
-			t.Fatal("the store is off")
 		}
 	})
 }
@@ -299,32 +294,25 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	ctx := context.Background()
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
-	plan := func(model string) (bridgebackend.FirmwarePlan, bool) { return y.Plan(ctx, actor, model) }
-	storeOn(t, r.b, false, "90")
-	if _, on := plan("WBS13"); on {
-		t.Fatal("the store is off")
+	storeOn(t, r.b, "90")
+	for _, model := range []string{"nothing", "WBS06"} {
+		if _, err := y.Want(ctx, actor, model); !errors.Is(err, bridgebackend.ErrNoFirmware) {
+			t.Fatal(model, err)
+		}
 	}
-	storeOn(t, r.b, true, "90")
-	if _, on := plan("WBS06"); on {
-		t.Fatal("no pin")
-	}
-	if _, on := plan("nothing"); on {
-		t.Fatal("no model")
-	}
-	if err := y.Save(ctx, actor, "WBS13", []byte("another")); !errors.Is(err, yowstore.ErrFirmwareHash) {
-		t.Fatal(err)
-	}
-	r.faults.set("PutFirmware", 1)
-	if err := y.Save(ctx, actor, "WBS13", patched); !errors.Is(err, errFault) {
-		t.Fatal(err)
-	}
-	r.faults.set("", 0)
-	if err := y.Save(ctx, actor, "WBS13", patched); err != nil {
-		t.Fatal(err)
+	if st, err := y.State(ctx, "WBS13"); err != nil || st != (bridgebackend.FirmwareState{}) {
+		t.Fatal(st, err)
 	}
 	putImage(t, r.reg, testStock, time.Now())
-	if p, on := plan("WBS13"); !on || !p.Stored {
-		t.Fatal(on, p)
+	if st, err := y.State(ctx, "WBS13"); err != nil || !st.Stock || st.Stored {
+		t.Fatal(st, err)
+	}
+	if err := r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: hashOf(patched), Model: "WBS13", Version: yowFirmwarePins()[0].Patched.Version,
+		Kind: yowstore.FirmwarePatched, Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: patched}); err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := y.Want(ctx, actor, "WBS13"); err != nil || !plan.Stored {
+		t.Fatal(plan, err)
 	}
 	if got, err := y.Load(ctx, "WBS13"); err != nil || string(got) != string(patched) {
 		t.Fatal(len(got), err)
@@ -338,8 +326,8 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	}
 	r.faults.set("", 0)
 
-	// A damaged image is removed, so that a bridge's copy replaces it. One of another size than
-	// the pin is not sent either.
+	// A damaged image is removed, so that the next build replaces it. One of another size than the
+	// pin is not sent either.
 	if err := r.st.ExecForTests(ctx, "UPDATE yow_firmware SET data = X'00' WHERE kind = 'patched'"); err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +342,8 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	if _, ok := listFirmware(t, r.reg)[hashOf(patched)]; ok {
 		t.Fatal("kept")
 	}
-	if err := y.Save(ctx, actor, "WBS13", patched); err != nil {
+	if err := r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: hashOf(patched), Model: "WBS13", Version: yowFirmwarePins()[0].Patched.Version,
+		Kind: yowstore.FirmwarePatched, Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: patched}); err != nil {
 		t.Fatal(err)
 	}
 	pins := yowFirmwarePins()
@@ -376,16 +365,16 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	}
 	clear("audit_log")
 	breakTable(t, r.st, "worker_jobs")
-	if _, on := plan("WBS13"); !on {
-		t.Fatal("off")
+	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+		t.Fatal(err)
 	}
 	breakTable(t, r.st, "audit_log") // the count of the downloads
-	if _, on := plan("WBS13"); !on {
-		t.Fatal("off")
+	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+		t.Fatal(err)
 	}
 	breakTable(t, r.st, "yow_firmware")
-	if _, on := plan("WBS13"); on {
-		t.Fatal("on")
+	if _, err := y.Want(ctx, actor, "WBS13"); err == nil || !strings.Contains(err.Error(), "firmware store") {
+		t.Fatal(err)
 	}
 }
 
@@ -395,7 +384,7 @@ func TestSetUpsCannotMakeTheWorkerFetchInALoop(t *testing.T) {
 	testPins(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	exec := func(query string, args ...any) {
@@ -406,8 +395,8 @@ func TestSetUpsCannotMakeTheWorkerFetchInALoop(t *testing.T) {
 	}
 	queued := func() int {
 		t.Helper()
-		if _, on := y.Plan(ctx, actor, "WBS13"); !on {
-			t.Fatal("off")
+		if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+			t.Fatal(err)
 		}
 		jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
 		if err != nil {
@@ -468,12 +457,12 @@ func TestOldImagesAreRemovedByMaintenance(t *testing.T) {
 	r := newAdminRig(t)
 	ctx := context.Background()
 	old, fresh := putImage(t, r.reg, []byte("old"), time.Now().AddDate(0, 0, -8)), putImage(t, r.reg, []byte("new"), time.Now())
-	storeOn(t, r.b, true, "0")
+	storeOn(t, r.b, "0")
 	r.b.purgeFirmware(ctx)
 	if len(listFirmware(t, r.reg)) != 2 {
 		t.Fatal("0 keeps them")
 	}
-	storeOn(t, r.b, false, "7")
+	storeOn(t, r.b, "7")
 	r.faults.set("PurgeFirmware", 1)
 	r.b.purgeFirmware(ctx)
 	r.faults.set("", 0)
@@ -495,7 +484,7 @@ func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
 	testPins(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	f := putImage(t, r.reg, testStock, time.Now())
 	kept := yowstore.Firmware{SHA256: hashOf([]byte("kept by a person")), Model: "WBS13", Kind: yowstore.FirmwarePatched, Origin: yowstore.OriginBridge,
 		Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), StoredBy: r.admin.ID, Data: []byte("kept by a person")}
@@ -509,7 +498,7 @@ func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
 
 	list, err := r.api.AdminYOWFirmware(r.ctx())
 	// By model and version: the one a person keeps has version 0.
-	if err != nil || !list.Store || list.Days != 90 || len(list.Images) != 2 || list.Images[0].User == "" || list.Images[1].SHA256 != f.SHA256 || list.Images[1].Size != int64(len(testStock)) ||
+	if err != nil || list.Days != 90 || len(list.Images) != 2 || list.Images[0].User == "" || list.Images[1].SHA256 != f.SHA256 || list.Images[1].Size != int64(len(testStock)) ||
 		len(list.Models) != 1 || !list.Models[0].StockStored || list.Models[0].PatchedStored || !list.Models[0].Lookup || len(list.Jobs) != 0 {
 		t.Fatalf("%+v %v", list, err)
 	}
@@ -592,7 +581,7 @@ func TestWhatAFetchRefuses(t *testing.T) {
 	testPins(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
 	typed := apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:02", Secret: flowSecret, ModelCode: "wbs06", CurrentFirmware: 1181}
 	try := func(f apiclient.YOWFirmwareFetch) error {
@@ -656,8 +645,6 @@ func TestWhatAFetchRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused(other, "paused")
-	storeOn(t, r.b, false, "90")
-	refused(typed, "Turn the firmware store on")
 	if err := r.st.PutSetting(ctx, settingYowEnabled, valueDisabled); err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +658,7 @@ func TestTheFirmwareRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 	testPins(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	f := putImage(t, r.reg, testStock, time.Now())
 	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
 		t.Fatal(err)
@@ -766,7 +753,7 @@ func TestAFirmwareResultIsCheckedBeforeItIsStored(t *testing.T) {
 	patched := testPins(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	url := firmwarePayload(t, firmwareJob{Mode: "url", Model: "New scale", URL: fwSource, By: r.admin.ID})
 	pinned := firmwarePayload(t, firmwareJob{Mode: "pinned", Model: "WBS13"})
 	apply := func(j models.Job, result json.RawMessage) (string, error) {
@@ -842,10 +829,6 @@ func TestAFirmwareResultIsCheckedBeforeItIsStored(t *testing.T) {
 	if _, err := apply(url, resultOf(t, []byte("one too many"), nil)); !errors.As(err, &refused) || !strings.Contains(err.Error(), "full") {
 		t.Fatal(err)
 	}
-	storeOn(t, r.b, false, "90")
-	if _, err := apply(url, resultOf(t, image, nil)); !errors.As(err, &refused) || !strings.Contains(err.Error(), "off") {
-		t.Fatal(err)
-	}
 	if strings.Count(auditText(t, r.b), auditYowFirmwareStore) != 4 {
 		t.Fatal(auditText(t, r.b))
 	}
@@ -855,7 +838,7 @@ func TestAFirmwareResultIsCheckedBeforeItIsStored(t *testing.T) {
 func TestAFetchByAddressAndALookupGoThroughTheWorker(t *testing.T) {
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	image := []byte("what withings offers this scale")
 	sum := sha1.Sum(image)
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
@@ -949,7 +932,7 @@ func TestKnownImagesAreFetchedOneByOneOrAllAtOnce(t *testing.T) {
 	big, loose := testCatalogue(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if strings.HasSuffix(q.URL.Path, "big.bin") {
 			_, _ = w.Write(big)
@@ -1033,7 +1016,7 @@ func TestAKnownImageThatLeftTheListIsRefused(t *testing.T) {
 	big, _ := testCatalogue(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
-	storeOn(t, r.b, true, "90")
+	storeOn(t, r.b, "90")
 	gone := firmwareJob{Mode: "known", Model: "WSD01", Version: 1}
 	if _, err := leaseYowFirmware(ctx, r.b, firmwarePayload(t, gone)); err == nil || !strings.Contains(err.Error(), "no longer") {
 		t.Fatal(err)

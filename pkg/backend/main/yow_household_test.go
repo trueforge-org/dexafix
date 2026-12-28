@@ -329,16 +329,15 @@ func (alreadyBound) BindSharedDevice(context.Context, int64, int64) error { retu
 
 func TestTheFirmwareSettings(t *testing.T) {
 	r := newAdminRig(t)
-	view := func() (bool, int) {
+	view := func() int {
 		v, err := r.api.AdminPage(r.ctx(), "")
 		if err != nil || !v.YOW.Available {
 			t.Fatal(err)
 		}
-		return v.YOW.FirmwareStore, v.YOW.FirmwareDays
+		return v.YOW.FirmwareDays
 	}
-	// The store is on until it is turned off; a saved "off" stays off (below).
-	if on, days := view(); !on || days != defaultFirmwareDays {
-		t.Fatal(on, days)
+	if days := view(); days != defaultFirmwareDays {
+		t.Fatal(days)
 	}
 	for _, days := range []int{-1, maxSettingDays + 1} {
 		res, err := r.api.AdminFirmwareSettings(r.ctx(), apiclient.FirmwareSettingsForm{Days: days})
@@ -346,13 +345,13 @@ func TestTheFirmwareSettings(t *testing.T) {
 			t.Fatal(res, err)
 		}
 	}
-	for _, want := range []apiclient.FirmwareSettingsForm{{Store: true, Days: 0}, {Days: 7}} {
-		res, err := r.api.AdminFirmwareSettings(r.ctx(), want)
+	for _, days := range []int{0, 7} {
+		res, err := r.api.AdminFirmwareSettings(r.ctx(), apiclient.FirmwareSettingsForm{Days: days})
 		if err != nil || res.Message != "The firmware settings were saved." {
 			t.Fatal(res, err)
 		}
-		if on, days := view(); on != want.Store || days != want.Days {
-			t.Error(on, days)
+		if got := view(); got != days {
+			t.Error(got, days)
 		}
 	}
 	if code, _, err := r.rawDo("POST", "/admin/yow/firmware/settings", "{"); err != nil || code != 400 {

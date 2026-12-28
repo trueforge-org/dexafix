@@ -38,7 +38,7 @@ func TestUnsupportedCallsMigrationUpDownAndUpgradeKeepsRows(t *testing.T) {
 		}
 		// Down removes the table; going up again keeps the tables and rows of earlier migrations and
 		// leaves a usable, empty table.
-		if _, err := s.MigrateDomainDown(ctx, DomainName); err != nil {
+		if _, err := s.MigrateDomainTo(ctx, DomainName, 5); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.ExecForTests(ctx, "SELECT 1 FROM yow_unsupported_calls"); err == nil {
@@ -337,6 +337,20 @@ func TestUnsupportedCallsErrorsLeaveTheTableUsable(t *testing.T) {
 		}
 		if rows, err := y.ListUnsupportedCalls(ctx); err != nil || len(rows) != 0 {
 			t.Fatalf("rows left: %+v %v", rows, err)
+		}
+	})
+}
+
+// Without their table both reads say so, on either database.
+func TestObservationsAndUnsupportedCallsWithoutTheirTables(t *testing.T) {
+	forEachDriver(t, func(t *testing.T, s *sqlstore.Store, y *SQL) {
+		breakTable(t, s, "yow_scale_observations")
+		if _, _, err := y.ScaleObservations(ctx, 0); err == nil {
+			t.Fatal("observations without their table")
+		}
+		breakTable(t, s, "yow_unsupported_calls")
+		if _, err := y.RecordUnsupportedCalls(ctx, []UnsupportedCall{{Path: "/x"}}, t0, 1, 1); err == nil {
+			t.Fatal("unsupported calls without their table")
 		}
 	})
 }
