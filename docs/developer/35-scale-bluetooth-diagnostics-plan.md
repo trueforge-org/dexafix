@@ -13,9 +13,11 @@ CoreBluetooth inspector. The CLI builds on macOS with cgo, and a macOS run
 against a WBS08 Body Scan (bootloader 12, firmware 3201, factory-state 0)
 returned an accepted one-section dump after explicit confirmation of the
 WBS13 prerequisite mismatch: 8429 bytes, 133 chunks, 84 records and 2 bank
-markers. That validates framing only, not WBS13 semantics or content. A
-recognized WBS08 profile now captures those probed identity fields; the profile
-change itself has not yet had a second hardware run on macOS.
+markers. That validates framing only, not WBS13 semantics or content. A second
+macOS run with the recognized WBS08 profile auto-matched and returned the same
+framing counts; `--raw-output` created the capture file, and `--reset-mask`
+acknowledged the zero-mask reset. The raw file's contents have not been
+checked by the tool or docs yet.
 
 Build `dexafix-scale-diag`, a standalone Go command that collects the most
 diagnostic information a selected scale exposes through its supported,

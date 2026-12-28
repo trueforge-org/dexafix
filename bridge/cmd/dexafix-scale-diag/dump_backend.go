@@ -20,6 +20,10 @@ func newBackendDump(backend scale.Backend) *backendDump {
 func (b *backendDump) setTarget(target string) { b.targetID = target }
 
 func (b *backendDump) run(ctx context.Context, confirm dumpConfirmFunc) (dumpReport, error) {
+	return b.runWithOptions(ctx, confirm, dumpOptions{})
+}
+
+func (b *backendDump) runWithOptions(ctx context.Context, confirm dumpConfirmFunc, opts dumpOptions) (dumpReport, error) {
 	if b == nil || b.backend == nil {
 		return dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}, errors.New("dump transport unavailable")
 	}
@@ -52,5 +56,5 @@ func (b *backendDump) run(ctx context.Context, confirm dumpConfirmFunc) (dumpRep
 	}
 	defer link.Close()
 	transport := &wppDumpTransport{mailbox: mailbox, write: link.Write, closed: closed}
-	return runDump(ctx, transport, confirm)
+	return runDumpWithOptions(ctx, transport, confirm, opts)
 }
