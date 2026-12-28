@@ -165,18 +165,22 @@ func (f *faults) LastRelayMessageID(ctx context.Context, c, d string) (int64, er
 }
 
 type rig struct {
-	t     *testing.T
-	st    *sqlstore.Store
-	f     *faults
-	reg   *yowstore.SQL
-	b     *Broker
-	srv   *httptest.Server
-	br    yowstore.Bridge
-	cred  string
-	audit []string
-	enrol error
-	got   []Enrolment
-	mu    sync.Mutex
+	t          *testing.T
+	st         *sqlstore.Store
+	f          *faults
+	reg        *yowstore.SQL
+	b          *Broker
+	srv        *httptest.Server
+	br         yowstore.Bridge
+	cred       string
+	audit      []string
+	enrol      error
+	got        []Enrolment
+	observed   []Observation
+	observeFor []int64
+	paired     [][2]int64
+	uiAllowed  func(context.Context) bool
+	mu         sync.Mutex
 }
 
 var admin = Actor{UserID: 7, IP: "203.0.113.1"}
@@ -203,7 +207,11 @@ func newRig(t *testing.T, tm Timings) *rig {
 		r.b.ServeBridge(w, q, r.br, r.cred, q.URL.Query().Get("run"), func() {})
 	})
 	mux.HandleFunc("/ui", func(w http.ResponseWriter, q *http.Request) {
-		r.b.ServeUI(w, q, admin.UserID, 0, func(context.Context) bool { return true })
+		allowed := r.uiAllowed
+		if allowed == nil {
+			allowed = func(context.Context) bool { return true }
+		}
+		r.b.ServeUI(w, q, admin.UserID, 0, allowed)
 	})
 	r.srv = httptest.NewServer(mux)
 	t.Cleanup(r.srv.Close)
@@ -227,6 +235,16 @@ func (r *rig) config(tm Timings) Config {
 			return r.enrol
 		},
 		Audit: func(_ context.Context, _ Actor, d string) { r.audit = append(r.audit, d) },
+		Observe: func(_ context.Context, user int64, o Observation) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.observed, r.observeFor = append(r.observed, o), append(r.observeFor, user)
+		},
+		Paired: func(_ context.Context, user, household int64) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.paired = append(r.paired, [2]int64{user, household})
+		},
 	}
 }
 
@@ -1086,6 +1104,181 @@ func TestCommandsWithoutRepliesAreForgotten(t *testing.T) {
 	br.send(event("result", "g2", "operation.get", "result", event("result", "busy", "device.probe", "result", map[string]any{})))
 	ui.next("result")
 	if got := waiting(); !slices.Equal(got, []string{"e2", "new"}) {
+		t.Fatal(got)
+	}
+}
+
+// An invitation pairs a bridge once; the same attempt may repeat its exchange, another is refused.
+func TestTheExchangePairsABridgeAndCanBeRetried(t *testing.T) {
+	r := newRig(t, slow)
+	ctx := context.Background()
+	inv, err := r.b.Invite(ctx, admin.UserID, 3, "https://yow.example")
+	if err != nil || inv.Version != bridgeproto.Version || inv.Token == "" || inv.Server != "https://yow.example" || inv.ExpiresAt == 0 {
+		t.Fatalf("%+v %v", inv, err)
+	}
+	req := bridgeproto.ExchangeRequest{Token: inv.Token, AttemptID: "attempt-1"}
+	first, err := r.b.Exchange(ctx, req)
+	if err != nil || first.Credential == "" || first.HelperID == "" || first.ExpiresAt == 0 ||
+		first.Credential != bridgeproto.DeriveCredential(req.Token, req.AttemptID) {
+		t.Fatalf("%+v %v", first, err)
+	}
+	// The bridge may repeat the same attempt when its reply was lost.
+	if again, err := r.b.Exchange(ctx, req); err != nil || again != first {
+		t.Fatalf("%+v %v", again, err)
+	}
+	// Another attempt of a used invitation, and an unknown invitation, are refused.
+	for _, req := range []bridgeproto.ExchangeRequest{
+		{Token: inv.Token, AttemptID: "attempt-2"}, {Token: bridgeproto.NewToken(), AttemptID: "a"},
+	} {
+		if _, err := r.b.Exchange(ctx, req); !errors.Is(err, ErrBadInvitation) {
+			t.Errorf("%+v: %v", req, err)
+		}
+	}
+	r.mu.Lock()
+	paired := r.paired
+	r.mu.Unlock()
+	if len(paired) != 1 || paired[0] != [2]int64{admin.UserID, 3} {
+		t.Fatalf("paired %v", paired)
+	}
+}
+
+// An attempt cannot continue a bridge that is older than a fresh pairing would be, nor replace a
+// live one.
+func TestTheExchangeRefusesAnOldAttemptAndALiveBridge(t *testing.T) {
+	t.Run("old attempt", func(t *testing.T) {
+		r := newRig(t, slow)
+		ctx := context.Background()
+		token, attempt := bridgeproto.NewToken(), "attempt-1"
+		cred := bridgeproto.DeriveCredential(token, attempt)
+		if err := r.reg.CreateBridge(ctx, yowstore.Bridge{HelperID: "h9", CredentialHash: bridgeproto.Hash(cred), UserID: 8,
+			ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.b.Exchange(ctx, bridgeproto.ExchangeRequest{Token: token, AttemptID: attempt}); !errors.Is(err, ErrBadInvitation) {
+			t.Fatal(err)
+		}
+	})
+	t.Run("live bridge", func(t *testing.T) {
+		r := newRig(t, slow)
+		ctx := context.Background()
+		now := time.Now()
+		if err := r.reg.AcquireRun(ctx, "h1", "run", now, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := r.b.Invite(ctx, admin.UserID, 0, "https://yow.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.b.Exchange(ctx, bridgeproto.ExchangeRequest{Token: inv.Token, AttemptID: "a"}); !errors.Is(err, ErrBusy) {
+			t.Fatal(err)
+		}
+	})
+}
+
+// A user cannot send commands faster than the burst of the limiter.
+func TestAUserCannotFloodTheBridgeWithCommands(t *testing.T) {
+	tm := slow
+	tm.Now = func() time.Time { return time.Unix(1766000000, 0) }
+	r := newRig(t, tm)
+	ctx := context.Background()
+	br := r.bridge("a")
+	_, client := r.panel()
+	for i := range CommandsPerSecond {
+		if err := r.b.Command(ctx, admin, command(t, client, "c"+strconv.Itoa(i), "device.probe", `{}`)); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if err := r.b.Command(ctx, admin, command(t, client, "over", "device.probe", `{}`)); !errors.Is(err, ErrRate) {
+		t.Fatal(err)
+	}
+	for range CommandsPerSecond {
+		br.next("command")
+	}
+}
+
+// A probe reply is observed for the authenticated holder of the bridge.
+func TestAProbeReplyIsObserved(t *testing.T) {
+	r := newRig(t, slow)
+	ctx := context.Background()
+	br := r.bridge("a")
+	ui, client := r.panel()
+	if err := r.b.Command(ctx, admin, command(t, client, "p1", "device.probe", `{}`)); err != nil {
+		t.Fatal(err)
+	}
+	br.next("command")
+	br.send(event("result", "p1", "device.probe", "result", map[string]any{"mac": "aabbccddeeff", "model": "WBS06",
+		"name": "Body", "firmwareVersion": 100, "supported": true, "transport": "ble", "secret": "0123456789abcdef"}))
+	ui.next("result")
+	wait(t, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return len(r.observed) == 1
+	})
+	r.mu.Lock()
+	got, forUser := r.observed[0], r.observeFor[0]
+	r.mu.Unlock()
+	if got.MAC != "AABBCCDDEEFF" || got.Model != "WBS06" || got.Secret != "0123456789abcdef" || forUser != admin.UserID {
+		t.Fatalf("%+v for %d", got, forUser)
+	}
+}
+
+// The two ways a bridge is refused before its socket is served: its run lease is held, and its
+// heartbeat ends.
+func TestRActionOnTheLeaseOfABridge(t *testing.T) {
+	t.Run("a live run refuses another", func(t *testing.T) {
+		r := newRig(t, slow)
+		now := time.Now()
+		if err := r.reg.AcquireRun(context.Background(), "h1", "other", now, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if p, code := r.dial("/bridge?run=a"); p != nil || code != http.StatusConflict {
+			t.Fatal(code)
+		}
+	})
+	t.Run("a silent bridge loses its lease", func(t *testing.T) {
+		r := newRig(t, Timings{Lease: 50 * time.Millisecond, Fast: time.Hour, Medium: time.Hour, Idle: time.Hour, Sync: time.Hour, UIPing: time.Hour})
+		p := r.bridge("a")
+		if got := p.closed(); got != bridgeproto.CloseReplaced {
+			t.Fatal(got)
+		}
+	})
+}
+
+// A panel whose user has no bridge is left alone by the recheck, and one whose right is gone is
+// closed.
+func TestAPanelIsRechecked(t *testing.T) {
+	t.Run("no bridge", func(t *testing.T) {
+		r := newRig(t, slow)
+		if err := r.reg.RevokeBridge(context.Background(), "h1"); err != nil {
+			t.Fatal(err)
+		}
+		ui, _ := r.panel()
+		r.b.checkRights(context.Background(), admin.holder())
+		select {
+		case code := <-ui.code:
+			t.Fatal("closed", code)
+		default:
+		}
+	})
+	t.Run("right lost", func(t *testing.T) {
+		r := newRig(t, Timings{Fast: time.Hour, Medium: time.Hour, Idle: time.Hour, Sync: time.Hour, UIPing: time.Hour, Recheck: time.Millisecond})
+		var allowed atomic.Bool
+		allowed.Store(true)
+		r.uiAllowed = func(context.Context) bool { return allowed.Load() }
+		ui, _ := r.panel()
+		allowed.Store(false)
+		if got := ui.closed(); got != websocket.StatusPolicyViolation {
+			t.Fatal(got)
+		}
+	})
+}
+
+// A bridge sending a message that is not JSON is closed with that reason.
+func TestAMessageThatIsNotJSONClosesTheBridge(t *testing.T) {
+	r := newRig(t, slow)
+	p := r.bridge("a")
+	p.send([]byte("not json"))
+	if got := p.closed(); got != bridgeproto.CloseNotJSON {
 		t.Fatal(got)
 	}
 }
