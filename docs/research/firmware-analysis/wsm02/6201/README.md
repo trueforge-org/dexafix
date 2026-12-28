@@ -31,6 +31,9 @@ the stock image, not a hardware test or a DexaFix support profile.
 - [Update](04-boot-and-update.md): the application compares a staged
   digest. A general WsLib status label does not establish a firmware
   signature policy.
+- [DexaFix support requirements](10-dexafix-support-requirements.md):
+  what the 6201 firmware, its update path and current DexaFix code
+  require before the sleep mat can be supported locally.
 - [Radio images](09-wifi-bluetooth-coprocessors.md): the WLAN image is
   identical to [WSM02 1531](../1531/README.md). The Bluetooth stream is
   different and parses into 141 records with no trailing bytes.

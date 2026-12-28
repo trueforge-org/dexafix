@@ -14524,6 +14524,87 @@
           ]
         },
         {
+          "slug": "firmware-analysis-wsm02-6201-10-dexafix-support-requirements",
+          "title": "DexaFix support for WSM02 6201: requirements and gaps",
+          "toc": [
+            {
+              "id": "bottom-line",
+              "title": "Bottom line",
+              "level": 2
+            },
+            {
+              "id": "what-the-6201-image-establishes",
+              "title": "What the 6201 image establishes",
+              "level": 2
+            },
+            {
+              "id": "current-dexafix-gaps",
+              "title": "Current DexaFix gaps",
+              "level": 2
+            },
+            {
+              "id": "required-workstreams",
+              "title": "Required workstreams",
+              "level": 2
+            },
+            {
+              "id": "1-device-profile-and-firmware-pin",
+              "title": "1. Device profile and firmware pin",
+              "level": 3
+            },
+            {
+              "id": "2-firmware-container-patch-and-update-path",
+              "title": "2. Firmware container, patch and update path",
+              "level": 3
+            },
+            {
+              "id": "3-ble-onboarding-and-the-dexafix-bridge",
+              "title": "3. BLE onboarding and the DexaFix bridge",
+              "level": 3
+            },
+            {
+              "id": "4-sync-protocol-at-the-dexafix-gateway",
+              "title": "4. Sync protocol at the DexaFix gateway",
+              "level": 3
+            },
+            {
+              "id": "5-sleep-data-model-body-service-and-ui",
+              "title": "5. Sleep data model, body service and UI",
+              "level": 3
+            },
+            {
+              "id": "6-transport-tls-and-deployment",
+              "title": "6. Transport, TLS and deployment",
+              "level": 3
+            },
+            {
+              "id": "7-security-limits-and-compatibility",
+              "title": "7. Security, limits and compatibility",
+              "level": 3
+            },
+            {
+              "id": "suggested-delivery-order",
+              "title": "Suggested delivery order",
+              "level": 2
+            },
+            {
+              "id": "open-questions-that-block-implementation",
+              "title": "Open questions that block implementation",
+              "level": 2
+            },
+            {
+              "id": "references",
+              "title": "References",
+              "level": 2
+            },
+            {
+              "id": "status-and-evidence-limits",
+              "title": "Status and evidence limits",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "firmware-analysis-wsm02-6201-readme",
           "title": "WSM02 6201 — Sleep / Sleep Analyzer",
           "toc": [
