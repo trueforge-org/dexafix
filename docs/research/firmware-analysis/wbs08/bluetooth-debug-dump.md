@@ -10,6 +10,11 @@ is not cryptographically authenticated. No stock WBS08 firmware image is
 involved; see the [model notes](README.md) for what is known about WBS08
 firmware itself.
 
+For the second pass, see [decoded values and the firmware URL search](wbs08-btdump-decoded.md)
+and [field layouts and timelines](wbs08-btdump-layouts.md). The inventory
+below describes the first pass; the follow-up distinguishes exact byte
+matches from interpretations based on this single capture.
+
 ## Capture summary
 
 - Device: Withings Body Scan (WBS08).
@@ -200,7 +205,7 @@ string values are deliberately omitted from this tracked page.
 | `0x005b` | 1 | 4 | little-endian uint32 `1`; matches debug state |
 | `0x006e` | 1 | 100 | binary |
 | `0x0079` | 1 | 34 | contains printable ASCII (value omitted) |
-| `0x007d` | 1 | 2048 | largest record; binary |
+| `0x007d` | 1 | 2048 | eight code/time pairs, then zeros |
 | `0x007e` | 1 | 72 | contains printable ASCII (value omitted) |
 | `0x0099` | 1 | 8 | 8 ASCII hex characters (encoding salt; value omitted) |
 | `0x00a1` | 1 | 16 | opaque binary |
@@ -241,7 +246,8 @@ Large records of note:
 
 - `0x0005` (3024 bytes) contains multiple NUL-terminated display names and
   structured person/roster-like data. Its string values are not repeated here.
-- `0x007d` (2048 bytes) is the largest binary record.
+- `0x007d` (2048 bytes) is second in size to the roster. Its first 64 bytes
+  hold eight code/time pairs; the other 1984 bytes are zero.
 - `0x00e3` (two 22-byte records) starts with NUL-terminated ASCII
   `handle_board` and `usb_board`, each followed by a binary suffix.
 - `0x0141` (80 bytes) contains NUL-padded ASCII slots `withings.net`,
