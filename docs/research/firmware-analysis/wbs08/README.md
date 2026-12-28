@@ -8,7 +8,8 @@ This page is not a catalog entry and not a specimen report: no WBS08 stock
 firmware sample exists in this repository, and no genuine public firmware URL
 for it is documented anywhere here. The observed
 [Bluetooth debug dump](bluetooth-debug-dump.md) is documented separately,
-together with how to repeat the capture with `dexafix-scale-diag`.
+including decoded records, field layouts and how to repeat the capture with
+`dexafix-scale-diag`.
 
 ## What is known (from repo sources only)
 
