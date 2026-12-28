@@ -1,0 +1,289 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trueforge-org/dexafix/bridge/internal/radio"
+	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
+)
+
+type gattReader func(context.Context, string, radio.GATTProgress) (radio.GATTReport, error)
+
+func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, scan scanner, read gattReader) int {
+	if len(args) > 0 && args[0] == "dump" {
+		var backend scale.Backend
+		if b, ok := scan.(scale.Backend); ok {
+			backend = b
+		}
+		adapter := newBackendDump(backend)
+		return runDumpFlags(ctx, args[1:], in, out, stderr, scan, func(ctx context.Context, id string, confirm dumpConfirmFunc) (dumpReport, error) {
+			adapter.setTarget(id)
+			return adapter.run(ctx, confirm)
+		})
+	}
+	if len(args) == 0 || args[0] != "inspect" {
+		return run(ctx, args, out, stderr, scan)
+	}
+	flags := flag.NewFlagSet("inspect", flag.ContinueOnError)
+	flags.SetOutput(io.Discard) // Never echo raw arguments.
+	flags.Usage = func() {}
+	target := flags.String("target", "", "select from this scan by prompt")
+	consent := flags.Bool("allow-os-pairing", false, "allow OS access controls to prompt for pairing")
+	duration := flags.Duration("duration", defaultDuration, "BLE scan duration")
+	verbose := flags.Bool("verbose", false, "write redacted progress to stderr")
+	asJSON := flags.Bool("json", false, "write a JSON inspection report")
+	var outputPath string
+	flags.Func("output", "save the JSON report to a new file instead of stdout", func(path string) error {
+		if path == "" {
+			return errors.New("output path is required")
+		}
+		outputPath = path
+		return nil
+	})
+	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(out, help)
+		return 0
+	} else if err != nil || flags.NArg() != 0 || *target != "prompt" || !*consent || *duration < time.Second || *duration > maxDuration {
+		fmt.Fprint(stderr, help)
+		return 2
+	}
+	if read == nil {
+		return inspectFailure(stderr, radio.ErrGATTUnsupported)
+	}
+	started := time.Now()
+	logProgress := func(message string) {
+		fmt.Fprintf(stderr, "Inspect [+%s]: %s\n", time.Since(started).Truncate(time.Millisecond), message)
+	}
+	if *verbose {
+		logProgress(fmt.Sprintf("scan: starting (%s, up to %s)", radio.GATTInspectionBackend, *duration))
+	}
+	discovered, err := discover(ctx, scan, *duration)
+	if err != nil {
+		return inspectFailure(stderr, err)
+	}
+	if *verbose {
+		logProgress(fmt.Sprintf("scan: %d candidates listed", len(discovered.Devices)))
+	}
+	var prompt bytes.Buffer
+	discovered.writeCandidates(&prompt)
+	if len(discovered.Devices) == 0 {
+		fmt.Fprint(stderr, prompt.String())
+		return 1
+	}
+	fmt.Fprintln(&prompt, "The OS may prompt to pair; you can decline. Select a candidate number (or Ctrl+C to cancel):")
+	if _, err = prompt.WriteTo(stderr); err != nil {
+		return 1
+	} // Never read if selection was not shown.
+	selectionCtx, stop := context.WithTimeout(ctx, 30*time.Second)
+	defer stop()
+	choice, err := candidateNumber(selectionCtx, in)
+	if selectionCtx.Err() != nil {
+		return inspectFailure(stderr, selectionCtx.Err())
+	}
+	if err != nil || choice < 1 || choice > len(discovered.Devices) {
+		fmt.Fprintln(stderr, "Invalid selection. No device was inspected.")
+		return 2
+	}
+	stop()
+	inspectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	candidate := discovered.Devices[choice-1]
+	var progress radio.GATTProgress
+	if *verbose {
+		selected := fmt.Sprintf("selected candidate %d", choice)
+		if candidate.RSSI != nil {
+			selected += fmt.Sprintf(" (RSSI %d dBm)", *candidate.RSSI)
+		}
+		logProgress(selected)
+	}
+	var diagnostics []inspectionEvent
+	if *verbose || outputPath != "" {
+		progress = func(item radio.GATTItem, outcome radio.GATTOutcome) {
+			if *verbose {
+				logProgress(fmt.Sprintf("%s: %s", item, outcome))
+			}
+			if outputPath != "" && len(diagnostics) < 64 {
+				diagnostics = append(diagnostics, inspectionEvent{Item: item.String(), Outcome: outcome.String()})
+			}
+		}
+	}
+	report, err := read(inspectCtx, candidate.deviceID, progress)
+	if err == nil {
+		err = inspectCtx.Err()
+	}
+	if err == nil || report.DeviceInformation || report.BatteryService {
+		var writeErr error
+		if outputPath != "" {
+			writeErr = saveInspection(outputPath, report, err != nil, diagnostics)
+		} else {
+			writeErr = writeInspection(out, *asJSON, report, err != nil)
+		}
+		if writeErr != nil {
+			fmt.Fprintln(stderr, "Could not write inspection report.")
+			if err == nil {
+				return 1
+			}
+		}
+	}
+	if err != nil {
+		return inspectFailure(stderr, err)
+	}
+	return 0
+}
+
+var errPromptLineTooLong = errors.New("prompt line too long")
+
+// readPromptLine reads one small line byte by byte so that it never buffers
+// past the newline. A later prompt on the same stream sees the following line.
+// The process exits on cancellation; a blocked stdin read cannot block shutdown.
+func readPromptLine(ctx context.Context, in io.Reader, limit int) (string, error) {
+	if in == nil {
+		return "", errors.New("input unavailable")
+	}
+	if limit < 1 {
+		limit = 1
+	}
+	type result struct {
+		line string
+		err  error
+	}
+	answer := make(chan result, 1)
+	go func() {
+		var buf []byte
+		one := make([]byte, 1)
+		total := 0
+		for {
+			n, err := in.Read(one)
+			if n > 0 {
+				total++
+				if total >= limit {
+					answer <- result{err: errPromptLineTooLong}
+					return
+				}
+				if one[0] == '\n' {
+					answer <- result{line: string(buf)}
+					return
+				}
+				buf = append(buf, one[0])
+			}
+			if err != nil {
+				if errors.Is(err, io.EOF) {
+					answer <- result{line: string(buf)}
+					return
+				}
+				answer <- result{err: err}
+				return
+			}
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case got := <-answer:
+		return got.line, got.err
+	}
+}
+
+func candidateNumber(ctx context.Context, in io.Reader) (int, error) {
+	line, err := readPromptLine(ctx, in, 16)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(line))
+}
+
+func inspectFailure(stderr io.Writer, err error) int {
+	switch {
+	case errors.Is(err, radio.ErrGATTUnsupported):
+		fmt.Fprintln(stderr, "Standard GATT inspection is unsupported on this platform. Use scan for discovery only.")
+	case errors.Is(err, radio.ErrGATTTarget):
+		fmt.Fprintln(stderr, "Selected candidate is no longer available or is ambiguous. Scan again before inspecting.")
+	case errors.Is(err, radio.ErrGATTDenied):
+		fmt.Fprintln(stderr, "Bluetooth access denied; inspection stopped without retrying.")
+	case errors.Is(err, context.Canceled):
+		fmt.Fprintln(stderr, "Bluetooth inspection canceled.")
+	case errors.Is(err, context.DeadlineExceeded):
+		fmt.Fprintln(stderr, "Bluetooth inspection timed out.")
+	default:
+		fmt.Fprintln(stderr, "Bluetooth inspection failed. Check that the adapter and scale are available.")
+	}
+	return 1
+}
+
+type inspectionEvent struct {
+	Item    string `json:"item"`
+	Outcome string `json:"outcome"`
+}
+
+func saveInspection(path string, r radio.GATTReport, incomplete bool, diagnostics []inspectionEvent) error {
+	// Create the file only when there is a report, without following an
+	// existing destination symlink or overwriting an existing file.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	writeErr := writeInspectionJSON(file, r, inspectionStatus(r, incomplete), diagnostics)
+	return errors.Join(writeErr, file.Close())
+}
+
+func writeInspectionJSON(out io.Writer, r radio.GATTReport, status string, diagnostics []inspectionEvent) error {
+	return json.NewEncoder(out).Encode(struct {
+		Version int    `json:"version"`
+		Status  string `json:"status"`
+		radio.GATTReport
+		Diagnostics []inspectionEvent `json:"diagnostics,omitempty"`
+	}{1, status, r, diagnostics})
+}
+
+func inspectionStatus(r radio.GATTReport, incomplete bool) string {
+	status := "available"
+	switch {
+	case incomplete:
+		status = "incomplete"
+	case !r.DeviceInformation && !r.BatteryService:
+		status = "unsupported"
+	}
+	return status
+}
+
+func writeInspection(out io.Writer, asJSON bool, r radio.GATTReport, incomplete bool) error {
+	status := inspectionStatus(r, incomplete)
+	if asJSON {
+		return writeInspectionJSON(out, r, status, nil)
+	}
+	var text bytes.Buffer
+	fmt.Fprintf(&text, "Standard GATT inspection: %s. Field availability below is for standard GATT only.\n", status)
+	service := func(present bool) string {
+		if present {
+			return "present"
+		}
+		return "not exposed"
+	}
+	fmt.Fprintf(&text, "Device Information: %s\nBattery Service: %s\n", service(r.DeviceInformation), service(r.BatteryService))
+	for _, field := range []struct{ label, value string }{
+		{"Model", r.Model}, {"Firmware revision", r.Firmware}, {"Hardware revision", r.Hardware}, {"Software revision", r.Software},
+	} {
+		value := field.value
+		if value == "" {
+			value = "unavailable"
+		}
+		fmt.Fprintf(&text, "%s: %s\n", field.label, value)
+	}
+	if r.Battery == nil {
+		fmt.Fprintln(&text, "Battery level: unavailable")
+	} else {
+		fmt.Fprintf(&text, "Battery level: %d%%\n", *r.Battery)
+	}
+	_, err := text.WriteTo(out)
+	return err
+}

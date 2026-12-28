@@ -1,0 +1,56 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
+)
+
+type backendDump struct {
+	backend  scale.Backend
+	targetID string
+}
+
+func newBackendDump(backend scale.Backend) *backendDump {
+	return &backendDump{backend: backend}
+}
+
+func (b *backendDump) setTarget(target string) { b.targetID = target }
+
+func (b *backendDump) run(ctx context.Context, confirm dumpConfirmFunc) (dumpReport, error) {
+	if b == nil || b.backend == nil {
+		return dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}, errors.New("dump transport unavailable")
+	}
+	mailbox := newDumpMailbox(dumpMailboxCapacity)
+	closed := make(chan struct{})
+	var once sync.Once
+	decoder := &scale.Decoder{}
+	var decoderMu sync.Mutex
+	link, err := b.backend.Connect(ctx, b.targetID, func(data []byte) {
+		decoderMu.Lock()
+		frames, decodeErr := decoder.Feed(data)
+		decoderMu.Unlock()
+		if decodeErr != nil {
+			mailbox.fail(decodeErr)
+			return
+		}
+		for _, frame := range frames {
+			raw, err := scale.Encode(frame.Command, frame.Payload)
+			if err != nil {
+				mailbox.fail(err)
+				continue
+			}
+			mailbox.push(raw)
+		}
+	}, func() {
+		once.Do(func() { close(closed) })
+	})
+	if err != nil {
+		return dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}, err
+	}
+	defer link.Close()
+	transport := &wppDumpTransport{mailbox: mailbox, write: link.Write, closed: closed}
+	return runDump(ctx, transport, confirm)
+}

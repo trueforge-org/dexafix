@@ -42,7 +42,13 @@ func enable() error {
 		return nil
 	}
 	if err := bluetooth.DefaultAdapter.Enable(); err != nil {
-		return errors.New("Bluetooth is not available. Turn it on and allow this program to use it. " + err.Error())
+		message := errors.New("Bluetooth is not available. Turn it on and allow this program to use it. " + err.Error())
+		// TinyGo v0.17.0 returns this untyped error for CBManagerStateUnauthorized.
+		// Keep the desktop bridge's message; let the diagnostics CLI classify it.
+		if !windows && err.Error() == "bluetooth is not authorized for this app" {
+			return scanAccessDenied{message}
+		}
+		return message
 	}
 	tiny.lost, tiny.seen = map[string]func(){}, map[string]bluetooth.Address{}
 	bluetooth.DefaultAdapter.SetConnectHandler(func(d bluetooth.Device, connected bool) {
@@ -61,6 +67,10 @@ func enable() error {
 	tiny.enabled = true
 	return nil
 }
+
+type scanAccessDenied struct{ error }
+
+func (scanAccessDenied) Unwrap() error { return ErrGATTDenied }
 
 type tinyRadio struct{}
 
@@ -97,6 +107,17 @@ func (tinyRadio) Scan(ctx context.Context, found func(bridgeble.Advertisement)) 
 	return stopScan(done)
 }
 
+// stopTinyScan keeps a late TinyGo StopScan hand-off from crashing the process if the scan has
+// just completed (v0.17.0 does not synchronize StopScan with Scan closing its channel).
+func stopTinyScan() (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errors.New("Bluetooth scan stop raced completion")
+		}
+	}()
+	return bluetooth.DefaultAdapter.StopScan()
+}
+
 // stopScan asks until the scan ended. It can be asked before the scan really started, so the
 // question is repeated: on Windows also after a yes, which a watcher that has not started ignores.
 // On macOS a second question after a yes would be a send on a closed channel.
@@ -105,7 +126,7 @@ func stopScan(done <-chan error) error {
 	stopped := false
 	for {
 		if !stopped {
-			err := bluetooth.DefaultAdapter.StopScan()
+			err := stopTinyScan()
 			stopped = err == nil && !windows
 		}
 		select {
