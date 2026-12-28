@@ -143,7 +143,7 @@ func TestUsageErrorsAreExitStatusTwo(t *testing.T) {
 func broker(t *testing.T, serve func(*websocket.Conn)) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/bridge/exchange" {
+		if r.URL.Path == "/api/v1/bridge/exchange" {
 			_, _ = w.Write([]byte(`{"credential":"c","helperId":"h"}`))
 			return
 		}
@@ -157,7 +157,7 @@ func broker(t *testing.T, serve func(*websocket.Conn)) string {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return `{"version":1,"server":"` + srv.URL + `","token":"t"}`
+	return `{"version":1,"type":"dexafix","server":"` + srv.URL + `","token":"t"}`
 }
 
 func TestTheBridgeRunsUntilInterrupted(t *testing.T) {
@@ -188,7 +188,7 @@ func TestABridgeThatTheServerRefusesIsExitStatusOne(t *testing.T) {
 	if code, out, errs := call("bridge"); code != 1 || !strings.Contains(out, `"Password": ""`) || !strings.Contains(errs, "yowsim:") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
-	t.Setenv("YOWSIM_INVITATION", `{"version":1,"server":"http://127.0.0.1:1","token":"t"}`)
+	t.Setenv("YOWSIM_INVITATION", `{"version":1,"type":"dexafix","server":"http://127.0.0.1:1","token":"t"}`)
 	if code, _, errs := call("bridge"); code != 1 || !strings.Contains(errs, "yowsim:") {
 		t.Fatalf("%d %s", code, errs)
 	}

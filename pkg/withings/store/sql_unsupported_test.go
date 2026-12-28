@@ -340,3 +340,17 @@ func TestUnsupportedCallsErrorsLeaveTheTableUsable(t *testing.T) {
 		}
 	})
 }
+
+// Without their table both reads say so, on either database.
+func TestObservationsAndUnsupportedCallsWithoutTheirTables(t *testing.T) {
+	forEachDriver(t, func(t *testing.T, s *sqlstore.Store, y *SQL) {
+		breakTable(t, s, "yow_scale_observations")
+		if _, _, err := y.ScaleObservations(ctx, 0); err == nil {
+			t.Fatal("observations without their table")
+		}
+		breakTable(t, s, "yow_unsupported_calls")
+		if _, err := y.RecordUnsupportedCalls(ctx, []UnsupportedCall{{Path: "/x"}}, t0, 1, 1); err == nil {
+			t.Fatal("unsupported calls without their table")
+		}
+	})
+}

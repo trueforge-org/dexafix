@@ -122,8 +122,7 @@ func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
 func TestTheGatewayPackagesImportNoBackendStoreOrDatabase(t *testing.T) {
 	forbidden := []string{module + "pkg/backend", module + "pkg/store", module + "pkg/frontend", module + "pkg/workers", module + "pkg/app",
 		module + "pkg/mailer", "github.com/uptrace/bun", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/pressly/goose", "database/sql"}
-	for _, pkg := range []string{"pkg/gateway", "pkg/withings/gateway", "pkg/withings/api",
-		"pkg/yow/bridge/gateway", "pkg/yow/bridge/api"} {
+	for _, pkg := range []string{"pkg/gateway", "pkg/withings/gateway", "pkg/withings/api", "pkg/yow/bridge/api"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
 		if len(deps) < 10 {
 			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
@@ -142,6 +141,9 @@ func TestTheGenericGatewayKnowsNothingOfYOW(t *testing.T) {
 	for _, d := range strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/gateway")) {
 		if inTree(d) {
 			t.Errorf("pkg/gateway depends on %s", d)
+		}
+		if d == module+"pkg/shared/socketproxy" {
+			t.Errorf("pkg/gateway depends on %s: it has no WebSocket upgrade any more", d)
 		}
 	}
 }
@@ -174,9 +176,15 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 	}
 }
 
-// The WebSocket library is the one new dependency: only the bridge tree and the bridge simulator
-// use it (tests may).
+// The WebSocket library is the one new dependency: only the bridge's socket on the server side, the
+// bridge program's client and the bridge simulator use it (tests may). The YOW gateway's bridge door
+// is gone, so no other package of the trees may import it.
 func TestOnlyTheBridgeUsesTheWebSocketLibrary(t *testing.T) {
+	allowed := map[string]bool{
+		"pkg/yow/bridge/backend":    true,
+		"pkg/yow/bridge/client":     true,
+		"pkg/yow/yowtest/bridgesim": true,
+	}
 	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"...")
 	n := 0
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
@@ -186,7 +194,7 @@ func TestOnlyTheBridgeUsesTheWebSocketLibrary(t *testing.T) {
 			continue
 		}
 		n++
-		if !strings.HasPrefix(rel, "pkg/yow/bridge/") && rel != "pkg/yow/yowtest/bridgesim" {
+		if !allowed[rel] {
 			t.Errorf("%s imports github.com/coder/websocket", pkg)
 		}
 	}
@@ -233,6 +241,7 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/bridge/classic": {"yow/bridge/scale", "yow/bridge/ble"},
 		// The test transport is the only one of the scale core's users that is pure.
 		"yow/bridge/scale/tcpscale": {"yow/bridge/scale"},
+		"yow/bridge/api":            {"yow/profile"},
 		"yow/recipe":                {"yow/upstream", "yow/profile"},
 		"yow/patch":                 {"yow/profile", "yow/recipe"},
 		"withings/model":            {"yow/profile"},
