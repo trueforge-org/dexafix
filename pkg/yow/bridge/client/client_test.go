@@ -186,7 +186,7 @@ func start(t *testing.T, b *broker, change ...func(*Options)) *running {
 	t.Helper()
 	o := Options{
 		Agent:     bridgeagent.Config{StateDir: t.TempDir(), Backend: func(string) scale.Backend { return tcpscale.New("127.0.0.1:1") }},
-		Pairing:   Pairing{Server: b.server.URL, Credential: "secret-credential", HelperID: "help", ExpiresAt: 7},
+		Pairing:   Pairing{Server: b.server.URL, Credential: "secret-credential", HelperID: "help", ExpiresAt: 7, Type: "dexafix"},
 		UserAgent: "UA/1", Timings: fast(),
 	}
 	for _, c := range change {
@@ -224,7 +224,7 @@ func TestTheSocketCarriesHelloCommandsAndEvents(t *testing.T) {
 		o.Logf = func(string, ...any) { lines.Add(1) }
 	})
 	s := b.socket()
-	if s.path != "/api/bridge/socket" || s.header.Get("Authorization") != "Bearer secret-credential" || s.header.Get("User-Agent") != "UA/1" ||
+	if s.path != "/api/v1/bridge/socket" || s.header.Get("Authorization") != "Bearer secret-credential" || s.header.Get("User-Agent") != "UA/1" ||
 		len(s.header.Get("X-YOW-Bridge-Run")) != 32 {
 		t.Fatal(s.path, s.header)
 	}

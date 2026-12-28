@@ -255,7 +255,7 @@ func TestAStoredImageIsSentToTheBridgeAndTheGenerateIsAnswered(t *testing.T) {
 	if last["kind"] != "result" || last["name"] != "firmware.generate" || res["artifactId"] != "art-1" || res["classification"] != "known_release" || res["secret"] != nil {
 		t.Fatalf("%v", last)
 	}
-	if events[0]["kind"] != "accepted" || !slices.Equal(stages(events), []string{stageSending}) {
+	if events[0]["kind"] != "progress" || !slices.Equal(stages(events), []string{stageSending}) {
 		t.Fatalf("%v", events)
 	}
 	if sent := f.shelf.counts(); sent != 1 {
@@ -594,10 +594,11 @@ func TestABridgeIsToldWhyThereIsNoImage(t *testing.T) {
 		message   string
 		retryable bool
 	}{
-		"no pin":                {func(s *shelf) { s.wantErr = ErrNoFirmware }, "FIRMWARE_UNAVAILABLE", ErrNoFirmware.Error(), false},
-		"the store fails":       {func(s *shelf) { s.wantErr = errors.New("boom") }, "FIRMWARE_NOT_READY", errStoreRead.Error(), true},
-		"nobody gets the stock": {func(s *shelf) { s.states = []FirmwareState{{}} }, "FIRMWARE_NOT_READY", errNoStock.Error(), true},
-		"nobody patches":        {func(s *shelf) { s.states = []FirmwareState{{Stock: true}} }, "FIRMWARE_NOT_READY", errNoPatch.Error(), true},
+		"no pin":                        {func(s *shelf) { s.wantErr = ErrNoFirmware }, "FIRMWARE_UNAVAILABLE", ErrNoFirmware.Error(), false},
+		"the store fails":               {func(s *shelf) { s.wantErr = errors.New("boom") }, "FIRMWARE_NOT_READY", errStoreRead.Error(), true},
+		"the store fails between looks": {func(s *shelf) { s.stateErr = errors.New("boom") }, "FIRMWARE_NOT_READY", errStoreRead.Error(), true},
+		"nobody gets the stock":         {func(s *shelf) { s.states = []FirmwareState{{}} }, "FIRMWARE_NOT_READY", errNoStock.Error(), true},
+		"nobody patches":                {func(s *shelf) { s.states = []FirmwareState{{Stock: true}} }, "FIRMWARE_NOT_READY", errNoPatch.Error(), true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFlow(t, Timings{}, false)
@@ -639,6 +640,43 @@ func TestTheBridgeNeverGetsTheCommandWhenTheImageCannotBeSent(t *testing.T) {
 		f := newFlow(t, Timings{}, true)
 		f.generate()
 		f.refuse(f.take("artifact.begin"), "no room")
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+	t.Run("the bridge begins no transfer", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.result(f.take("artifact.begin"), map[string]any{})
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+	t.Run("a chunk is refused", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.result(f.take("artifact.begin"), map[string]any{"transferId": "t1", "nextOffset": 0})
+		f.refuse(f.take("artifact.chunk"), "no room")
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+	t.Run("a lost place", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.result(f.take("artifact.begin"), map[string]any{"transferId": "t1", "nextOffset": 0})
+		f.result(f.take("artifact.chunk"), map[string]any{"nextOffset": 1})
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+	t.Run("the finish is refused", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.refuse(f.chunks(), "no room")
+		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
+		f.untouched()
+	})
+	t.Run("the bridge did not take the image", func(t *testing.T) {
+		f := newFlow(t, Timings{}, true)
+		f.generate()
+		f.result(f.chunks(), map[string]any{"artifactId": "", "sha256": f.shelf.pin.SHA256})
 		f.failed("FIRMWARE_SEND_FAILED", "The server could not send the image to the bridge; try again.", true)
 		f.untouched()
 	})

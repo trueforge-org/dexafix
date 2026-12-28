@@ -39,19 +39,21 @@ func TestOnlyAnOriginOverHTTPSOrLoopbackIsTaken(t *testing.T) {
 }
 
 func TestInvitations(t *testing.T) {
-	yow := `  {"version":1,"server":"https://a.example","token":"t","expiresAt":5}
+	ours := `  {"version":1,"server":"https://a.example","token":"t","type":"dexafix","expiresAt":5}
 `
-	if in, err := ParseInvitation([]byte(yow)); err != nil || in.Type != "" || in.ExpiresAt != 5 {
+	if in, err := ParseInvitation([]byte(ours)); err != nil || in.Type != "dexafix" || in.ExpiresAt != 5 {
 		t.Fatal(in, err)
 	}
-	ours := `{"version":1,"server":"https://a.example","token":"t","type":"dexafix"}`
-	if in, err := ParseInvitation([]byte(ours)); err != nil || in.Type != "dexafix" {
-		t.Fatal(in, err)
+	// An invitation of YOW's bridge, without a type, is refused.
+	yow := `{"version":1,"server":"https://a.example","token":"t","expiresAt":5}`
+	if _, err := ParseInvitation([]byte(yow)); err != errInvitation {
+		t.Fatal(err)
 	}
 	for in, want := range map[string]error{
 		`nonsense`: errInvitation, `{"version":2,"token":"t"}`: errInvitation, `{"version":1}`: errInvitation,
 		`{"version":1,"token":5}`: errInvitation, `{"version":1,"token":"t","type":"other"}`: errInvitation,
-		`{"version":1,"token":"t","server":"http://a.example"}`: errInsecure,
+		`{"version":1,"token":"t","server":"http://a.example"}`:                  errInvitation,
+		`{"version":1,"token":"t","type":"dexafix","server":"http://a.example"}`: errInsecure,
 	} {
 		if _, err := ParseInvitation([]byte(in)); err != want {
 			t.Error(in, err)
@@ -75,17 +77,15 @@ func TestExchange(t *testing.T) {
 	}))
 	defer server.Close()
 	ctx := context.Background()
-	for invitationType, want := range map[string]string{"": "/api/bridge/exchange", "dexafix": "/api/v1/bridge/exchange"} {
-		p, err := Exchange(ctx, nil, Invitation{Version: 1, Server: server.URL + "/", Token: token, Type: invitationType}, "UA/1")
-		if err != nil || p != (Pairing{Server: server.URL, Credential: "cred", HelperID: "help", ExpiresAt: 9, Type: invitationType}) {
-			t.Fatal(p, err)
-		}
-		if path != want || agent != "UA/1" || accept != "application/json" || kind != "application/json" ||
-			body["token"] != token || len(body["attemptId"]) != 32 {
-			t.Fatal(path, agent, accept, kind, body)
-		}
+	p, err := Exchange(ctx, nil, Invitation{Version: 1, Server: server.URL + "/", Token: token, Type: "dexafix"}, "UA/1")
+	if err != nil || p != (Pairing{Server: server.URL, Credential: "cred", HelperID: "help", ExpiresAt: 9, Type: "dexafix"}) {
+		t.Fatal(p, err)
 	}
-	in := Invitation{Version: 1, Server: server.URL, Token: token}
+	if path != "/api/v1/bridge/exchange" || agent != "UA/1" || accept != "application/json" || kind != "application/json" ||
+		body["token"] != token || len(body["attemptId"]) != 32 {
+		t.Fatal(path, agent, accept, kind, body)
+	}
+	in := Invitation{Version: 1, Server: server.URL, Token: token, Type: "dexafix"}
 	const secret = "arbitrary body with credentials"
 	for _, tc := range []struct {
 		status      int
@@ -138,7 +138,9 @@ func TestThePairingIsStoredForItsOwnerOnly(t *testing.T) {
 	}
 	for content, want := range map[string]string{
 		"nonsense": "cannot be read", `{"server":"https://a.example"}`: "cannot be read",
-		`{"server":"http://a.example","credential":"c"}`: "Use HTTPS",
+		`{"server":"https://a.example","credential":"c"}`:                 "pair again",
+		`{"server":"http://a.example","credential":"c","type":"dexafix"}`: "Use HTTPS",
+		`{"server":"https://a.example","credential":"c","type":"other"}`:  "pair again",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "pairing.json"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
