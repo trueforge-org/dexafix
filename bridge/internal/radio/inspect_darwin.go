@@ -28,23 +28,56 @@ var errCoreBluetoothInspection = errors.New("CoreBluetooth inspection failed")
 // on a separate manager: TinyGo cannot cancel a pending call on request, and
 // its discovery callbacks discard CoreBluetooth errors.
 func InspectGATT(ctx context.Context, id string, progress GATTProgress) (GATTReport, error) {
-	if err := ctx.Err(); err != nil {
+	t, release, err := newCoreInspection(ctx, id, progress != nil)
+	if err != nil {
 		return GATTReport{}, err
+	}
+	defer release()
+	return inspectStandard(ctx, t, progress)
+}
+
+// InspectLayout lists the services and characteristics of a device of the last scan, over a
+// connection of its own. It reads no value.
+func InspectLayout(ctx context.Context, id string) (report LayoutReport, err error) {
+	t, release, err := newCoreInspection(ctx, id, false)
+	if err != nil {
+		return LayoutReport{}, err
+	}
+	defer release()
+	return listLayout(ctx, t)
+}
+
+func (t *coreInspection) layout(ctx context.Context) (string, error) {
+	op := t.nextOperation()
+	C.dx_gatt_layout(t.session, C.uint64_t(op))
+	if _, err := waitInspection(ctx, t.result, op, false); err != nil {
+		return "", err
+	}
+	text := C.dx_gatt_layout_text(t.session)
+	defer C.free(unsafe.Pointer(text))
+	return C.GoString(text), nil
+}
+
+// newCoreInspection makes the native session; release ends it, whatever became of its connection.
+func newCoreInspection(ctx context.Context, id string, verbose bool) (t *coreInspection, release func(), err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
 	}
 	tiny.mu.Lock()
 	address, found := tiny.seen[id]
 	tiny.mu.Unlock()
 	if !found {
-		return GATTReport{}, ErrGATTTarget
+		return nil, nil, ErrGATTTarget
 	}
 	result := make(chan inspectionEvent, inspectionEventBuffer)
 	handle := cgo.NewHandle(result)
 	session := C.dx_gatt_new(C.uintptr_t(handle))
-	defer handle.Delete()
-	// Detach delegates on their serial queue before deleting the Go handle,
-	// including when the bounded acknowledgement wait in close timed out.
-	defer C.dx_gatt_release(session)
-	return inspectStandard(ctx, &coreInspection{session, address.String(), result, progress != nil, 0}, progress)
+	return &coreInspection{session, address.String(), result, verbose, 0}, func() {
+		// Detach delegates on their serial queue before deleting the Go handle,
+		// including when the bounded acknowledgement wait in close timed out.
+		C.dx_gatt_release(session)
+		handle.Delete()
+	}, nil
 }
 
 type coreInspection struct {

@@ -23,6 +23,10 @@ func Factory(logf func(format string, args ...any)) func(model string) scale.Bac
 	}
 }
 
+// DiagnosticBackend is the Bluetooth LE backend for local diagnostics: its scan reports every device,
+// not only what may be a scale, and it can connect to any of them. The bridge does not use it.
+func DiagnosticBackend() scale.Backend { return unfiltered() }
+
 var errClassic = &scale.Error{Kind: scale.ValueError,
 	Message: "This bridge reaches Bluetooth LE scales only. A WS-30 or WS-50 needs YOW's bridge on macOS or Linux."}
 

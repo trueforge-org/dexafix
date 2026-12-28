@@ -22,5 +22,8 @@ void dx_gatt_services(void *session, uint64_t operation, const char *known_withi
 void dx_gatt_discover(void *session, uint64_t operation, uint16_t service, const uint16_t *fields, int count);
 void dx_gatt_discover_wpp(void *session, uint64_t operation, const char *service, const char *characteristic);
 void dx_gatt_read(void *session, uint64_t operation, uint16_t field);
+// Lists every service and characteristic; dx_gatt_layout_text returns the listing, which the caller frees.
+void dx_gatt_layout(void *session, uint64_t operation);
+char *dx_gatt_layout_text(void *session);
 void dx_gatt_cancel(void *session, uint64_t operation);
 void dx_gatt_release(void *session);

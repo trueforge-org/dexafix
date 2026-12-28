@@ -56,11 +56,13 @@ var (
 	errWinPair   = failure("Windows could not pair with the scale; remove it in Settings > Bluetooth & devices and retry in setup mode")
 )
 
-func candidate(id, name string, rssi *int) scale.Candidate {
+func candidate(id, name string, rssi *int, services []string) scale.Candidate {
+	present := name != ""
 	if name == "" {
 		name = unnamed
 	}
-	return scale.Candidate{DeviceID: id, Name: name, RSSI: rssi, ModelCandidate: candidateModel, Presence: "seen"}
+	return scale.Candidate{DeviceID: id, Name: name, RSSI: rssi, ModelCandidate: candidateModel, Presence: "seen",
+		AdvertisedServices: services, NamePresent: present}
 }
 
 // bounded runs a call of the system that cannot be interrupted, and gives up after timeout or when

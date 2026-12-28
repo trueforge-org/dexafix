@@ -23,6 +23,10 @@ func lowEnergy(logf func(string, ...any)) scale.Backend {
 	return &bridgeble.BlueZ{Logf: logf, Open: func(ctx context.Context) (bridgeble.Bus, error) { return systemBus(ctx) }}
 }
 
+func unfiltered() scale.Backend {
+	return &bridgeble.BlueZ{All: true, Open: func(ctx context.Context) (bridgeble.Bus, error) { return systemBus(ctx) }}
+}
+
 func classicRadio(logf func(string, ...any)) scale.Backend {
 	radio := &bridgeclassic.BlueZ{Logf: logf, Dial: func(ctx context.Context) (bridgeclassic.Bus, error) { return systemBus(ctx) }}
 	return &bridgeclassic.Backend{Radio: radio, Logf: logf}

@@ -355,6 +355,11 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 	if err != nil {
 		return Identity{}, err
 	}
+	// A Sleep mat answers the identity request too, also over the pair of the WBS12. Without an
+	// identity the session allows nothing else.
+	if t.Info().WPPProfile == sleepModel || SleepCandidate(p.name, nil) {
+		return Identity{}, valueError("This is a Withings Sleep mat (WSM02), not a scale. It cannot be set up yet")
+	}
 	p.mac = strings.ToUpper(macSeparators.Replace(p.mac))
 	if !macHex.MatchString(p.mac) {
 		return Identity{}, protocolError("Probe contains an invalid device identity")

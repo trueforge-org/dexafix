@@ -27,12 +27,22 @@ func (b *backendDump) runWithOptions(ctx context.Context, confirm dumpConfirmFun
 	if b == nil || b.backend == nil {
 		return dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}, errors.New("dump transport unavailable")
 	}
+	transport, link, err := connectWPP(ctx, b.backend, b.targetID)
+	if err != nil {
+		return dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}, err
+	}
+	defer link.Close()
+	return runDumpWithOptions(ctx, transport, confirm, opts)
+}
+
+// connectWPP opens the selected device and collects its WPP frames. The caller closes the link.
+func connectWPP(ctx context.Context, backend scale.Backend, id string) (*wppDumpTransport, scale.Transport, error) {
 	mailbox := newDumpMailbox(dumpMailboxCapacity)
 	closed := make(chan struct{})
 	var once sync.Once
 	decoder := &scale.Decoder{}
 	var decoderMu sync.Mutex
-	link, err := b.backend.Connect(ctx, b.targetID, func(data []byte) {
+	link, err := backend.Connect(ctx, id, func(data []byte) {
 		decoderMu.Lock()
 		frames, decodeErr := decoder.Feed(data)
 		decoderMu.Unlock()
@@ -52,9 +62,7 @@ func (b *backendDump) runWithOptions(ctx context.Context, confirm dumpConfirmFun
 		once.Do(func() { close(closed) })
 	})
 	if err != nil {
-		return dumpReport{Status: "rejected", DebugState: "unchanged", DebugStateHint: "mask request not sent; DBLIB 0x5B unchanged"}, err
+		return nil, nil, err
 	}
-	defer link.Close()
-	transport := &wppDumpTransport{mailbox: mailbox, write: link.Write, closed: closed}
-	return runDumpWithOptions(ctx, transport, confirm, opts)
+	return &wppDumpTransport{mailbox: mailbox, write: link.Write, closed: closed}, link, nil
 }

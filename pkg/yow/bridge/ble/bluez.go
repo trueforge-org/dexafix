@@ -105,6 +105,8 @@ type BlueZ struct {
 	Open    func(ctx context.Context) (Bus, error) // a new connection to the system bus
 	Timings *Timings                               // nil: DefaultTimings
 	Logf    func(format string, args ...any)
+	// All reports every device that BlueZ hears, not only what may be a scale. For local diagnostics.
+	All bool
 
 	mu   sync.Mutex
 	seen map[string]ObjectPath // by device id, of the last scan
@@ -212,7 +214,7 @@ func (b *BlueZ) Scan(ctx context.Context, found func(scale.Candidate)) error {
 			address := text(props["Address"])
 			uuids, _ := props["UUIDs"].([]string)
 			name := text(props["Name"])
-			if !heard || address == "" || pathOf(props["Adapter"]) != radio || !scale.ScaleCandidate(name, uuids) {
+			if !heard || address == "" || pathOf(props["Adapter"]) != radio || (!b.All && !scale.ScaleCandidate(name, uuids)) {
 				continue
 			}
 			if last, ok := reported[path]; ok && last == name {
@@ -223,7 +225,7 @@ func (b *BlueZ) Scan(ctx context.Context, found func(scale.Candidate)) error {
 			b.seen[address] = path
 			b.mu.Unlock()
 			rssi := int(strength)
-			found(candidate(address, name, &rssi))
+			found(candidate(address, name, &rssi, uuids))
 		}
 		if !pause(ctx, t.ScanEvery) {
 			return nil

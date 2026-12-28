@@ -34,6 +34,10 @@ type Candidate struct {
 	RSSI           *int   `json:"rssi"`
 	ModelCandidate string `json:"modelCandidate"`
 	Presence       string `json:"presence"`
+
+	// What the advertisement held, for the local diagnostics tool only: never sent to a server.
+	AdvertisedServices []string `json:"-"`
+	NamePresent        bool     `json:"-"`
 }
 
 // Backend discovers scales and connects to them.
@@ -68,7 +72,14 @@ var wppServices = []WPPService{
 	{"00000020-5749-5448-000d-000000000000", "00000024-5749-5448-000d-000000000000", "WBS05S"},
 	{"00000020-5749-5448-000a-000000000000", "00000024-5749-5448-000a-000000000000", "WBS08"},
 	{"00000000-0000-5749-5448-494e47530000", "00000004-0000-5749-5448-494e47530000", "WBS12"},
+	// The Sleep mat, which is not a scale: Session.Probe refuses it. It may also use the pair above.
+	{sleepService, "00000024-5749-5448-003f-000000000000", sleepModel},
 }
+
+const (
+	sleepModel   = "WSM02"
+	sleepService = "00000020-5749-5448-003f-000000000000"
+)
 
 // WPPServices returns the known pairs, in the order they are tried.
 func WPPServices() []WPPService { return slices.Clone(wppServices) }
@@ -87,7 +98,18 @@ func ScaleCandidate(name string, serviceUUIDs []string) bool {
 			return true
 		}
 	}
-	return strings.HasPrefix(strings.ToLower(name), "body")
+	return strings.HasPrefix(strings.ToLower(name), "body") || SleepCandidate(name, nil)
+}
+
+// SleepCandidate reports whether a name or a service UUID points at a Withings Sleep mat. It is a
+// hint: other makers use the word too. The service that the mat shares with the WBS12 does not count.
+func SleepCandidate(name string, serviceUUIDs []string) bool {
+	if slices.ContainsFunc(serviceUUIDs, func(u string) bool { return strings.EqualFold(u, sleepService) }) {
+		return true
+	}
+	name = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(name)), "withings ")
+	rest, ok := strings.CutPrefix(name, "sleep")
+	return ok && (rest == "" || strings.ContainsRune(" -_", rune(rest[0]))) || strings.HasPrefix(name, "wsm02")
 }
 
 // MaxWriteForMTU is the biggest BLE write for a negotiated ATT MTU.

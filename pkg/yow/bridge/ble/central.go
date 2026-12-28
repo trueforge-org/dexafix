@@ -66,6 +66,8 @@ type Central struct {
 	Windows bool
 	Timings *Timings // nil: DefaultTimings
 	Logf    func(format string, args ...any)
+	// All reports every device that advertises, not only what may be a scale. For local diagnostics.
+	All bool
 
 	mu   sync.Mutex
 	seen []string
@@ -102,7 +104,7 @@ func (c *Central) Scan(ctx context.Context, found func(scale.Candidate)) error {
 		}
 		name := names[a.ID]
 		known := slices.Contains(c.seen, a.ID)
-		if !known && !scale.ScaleCandidate(name, a.Services) {
+		if !known && !c.All && !scale.ScaleCandidate(name, a.Services) {
 			c.mu.Unlock()
 			return
 		}
@@ -113,7 +115,7 @@ func (c *Central) Scan(ctx context.Context, found func(scale.Candidate)) error {
 		if !known {
 			c.logf("Scan found %q (%s), advertised services %v", name, a.ID, a.Services)
 		}
-		found(candidate(a.ID, name, a.RSSI))
+		found(candidate(a.ID, name, a.RSSI, a.Services))
 	})
 	if ctx.Err() != nil {
 		return nil // the end of ctx ends a scan

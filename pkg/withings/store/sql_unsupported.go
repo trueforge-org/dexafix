@@ -173,8 +173,8 @@ func (s *SQL) RecordUnsupportedCalls(ctx context.Context, calls []UnsupportedCal
 			// duplicate it.
 			if _, err := tx.NewInsert().Model(&row).
 				On("CONFLICT (signature) DO UPDATE").
-				Set("count = yow_unsupported_calls.count + EXCLUDED.count").
-				Set("last_seen = CASE WHEN EXCLUDED.last_seen > yow_unsupported_calls.last_seen THEN EXCLUDED.last_seen ELSE yow_unsupported_calls.last_seen END").
+				Set("count = ?TableAlias.count + EXCLUDED.count").
+				Set("last_seen = CASE WHEN EXCLUDED.last_seen > ?TableAlias.last_seen THEN EXCLUDED.last_seen ELSE ?TableAlias.last_seen END").
 				Exec(ctx); err != nil {
 				return err
 			}

@@ -23,4 +23,6 @@ func (unsupported) Connect(context.Context, string, func([]byte), func()) (scale
 
 func lowEnergy(func(string, ...any)) scale.Backend { return unsupported{} }
 
+func unfiltered() scale.Backend { return unsupported{} }
+
 func classicRadio(func(string, ...any)) scale.Backend { return noClassic{} }

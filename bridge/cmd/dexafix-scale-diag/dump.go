@@ -389,6 +389,12 @@ func runDumpWithOptions(parent context.Context, t dumpTransport, confirm dumpCon
 		info := outcome.Info
 		r.Probe = &info
 	}
+	if outcome.HasInfo && scale.SleepCandidate(outcome.Info.Name, nil) {
+		// Not a question of confirming: the dump commands are those of scales.
+		r.PrerequisiteProblems = []string{"this is a Sleep mat, which has no dump profile"}
+		r.Status, r.Skipped = "not-started", true
+		return r, nil
+	}
 	details := append([]string(nil), outcome.Problems...)
 	profileKey := ""
 	if outcome.HasInfo {

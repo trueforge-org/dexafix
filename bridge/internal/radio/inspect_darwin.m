@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 #include <limits.h>
+#include <string.h>
 #include "inspect_darwin.h"
 #include "_cgo_export.h"
 
@@ -17,7 +18,8 @@ static dispatch_queue_t dxGATTQueue(void) {
 }
 
 typedef NS_ENUM(int, DXPhase) {
-  DXIdle, DXOpening, DXServices, DXCharacteristics, DXWPPCharacteristic, DXReading
+  DXIdle, DXOpening, DXServices, DXCharacteristics, DXWPPCharacteristic, DXReading,
+  DXLayoutServices, DXLayoutCharacteristics
 };
 
 static CBUUID *dxUUID(uint16_t uuid) {
@@ -42,6 +44,22 @@ static int dxStatus(NSError *error) {
   return DXGATTFailed;
 }
 
+// The names are BlueZ's, each after a space.
+static NSString *dxProperties(CBCharacteristicProperties properties) {
+  NSMutableString *names = [NSMutableString string];
+  if (properties & CBCharacteristicPropertyBroadcast) [names appendString:@" broadcast"];
+  if (properties & CBCharacteristicPropertyRead) [names appendString:@" read"];
+  if (properties & CBCharacteristicPropertyWriteWithoutResponse) [names appendString:@" write-without-response"];
+  if (properties & CBCharacteristicPropertyWrite) [names appendString:@" write"];
+  if (properties & CBCharacteristicPropertyNotify) [names appendString:@" notify"];
+  if (properties & CBCharacteristicPropertyIndicate) [names appendString:@" indicate"];
+  if (properties & CBCharacteristicPropertyAuthenticatedSignedWrites) [names appendString:@" authenticated-signed-writes"];
+  if (properties & CBCharacteristicPropertyExtendedProperties) [names appendString:@" extended-properties"];
+  if (properties & CBCharacteristicPropertyNotifyEncryptionRequired) [names appendString:@" encrypt-notify"];
+  if (properties & CBCharacteristicPropertyIndicateEncryptionRequired) [names appendString:@" encrypt-indicate"];
+  return names;
+}
+
 @interface DXGATTSession : NSObject <CBCentralManagerDelegate, CBPeripheralDelegate>
 @property(nonatomic) uintptr_t token;
 @property(nonatomic) uint64_t operation;
@@ -57,8 +75,12 @@ static int dxStatus(NSError *error) {
 @property(nonatomic, strong) CBService *wppService;
 @property(nonatomic, strong) CBUUID *wppCharacteristic;
 @property(nonatomic, strong) CBCharacteristic *reading;
+@property(nonatomic, strong) NSArray<CBService *> *layoutServices;
+@property(nonatomic) NSUInteger layoutIndex;
+@property(nonatomic, strong) NSMutableString *layout;
 - (void)finish:(int)status services:(int)services value:(NSData *)value;
 - (void)cancel;
+- (void)nextLayoutService;
 @end
 
 @implementation DXGATTSession
@@ -87,6 +109,17 @@ static int dxStatus(NSError *error) {
   } else {
     dxGATTEvent(self.token, self.operation, true, DXGATTOK, 0, 0, NULL, 0);
   }
+}
+
+// Lists the characteristics of one service at a time. No value is read.
+- (void)nextLayoutService {
+  if (self.layoutIndex >= self.layoutServices.count) {
+    [self finish:DXGATTOK services:0 value:nil];
+    return;
+  }
+  CBService *service = self.layoutServices[self.layoutIndex];
+  [self.layout appendFormat:@"S %@\n", service.UUID.UUIDString];
+  [self.peer discoverCharacteristics:nil forService:service];
 }
 
 - (void)centralManagerDidUpdateState:(CBCentralManager *)manager {
@@ -137,7 +170,19 @@ static int dxStatus(NSError *error) {
 }
 
 - (void)peripheral:(CBPeripheral *)peer didDiscoverServices:(NSError *)error {
-  if (peer != self.peer || self.phase != DXServices || self.closing) return;
+  if (peer != self.peer || self.closing) return;
+  if (self.phase == DXLayoutServices) {
+    if (error != nil) {
+      [self finish:dxStatus(error) services:0 value:nil];
+      return;
+    }
+    self.layoutServices = [peer.services copy];
+    self.layoutIndex = 0;
+    self.phase = DXLayoutCharacteristics;
+    [self nextLayoutService];
+    return;
+  }
+  if (self.phase != DXServices) return;
   int mask = 0;
   if (error == nil) {
     for (CBService *service in peer.services) {
@@ -154,7 +199,18 @@ static int dxStatus(NSError *error) {
 
 - (void)peripheral:(CBPeripheral *)peer didDiscoverCharacteristicsForService:(CBService *)service error:(NSError *)error {
   if (peer != self.peer || self.closing) return;
-  if (self.phase == DXCharacteristics && service == self.service) {
+  if (self.phase == DXLayoutCharacteristics) {
+    if (self.layoutIndex >= self.layoutServices.count || service != self.layoutServices[self.layoutIndex]) return;
+    if (error != nil) {
+      [self.layout appendString:@"E\n"];
+    } else {
+      for (CBCharacteristic *field in service.characteristics) {
+        [self.layout appendFormat:@"C %@%@\n", field.UUID.UUIDString, dxProperties(field.properties)];
+      }
+    }
+    self.layoutIndex += 1;
+    [self nextLayoutService];
+  } else if (self.phase == DXCharacteristics && service == self.service) {
     [self finish:dxStatus(error) services:0 value:nil];
   } else if (self.phase == DXWPPCharacteristic && service == self.wppService) {
     if (error != nil) {
@@ -320,6 +376,27 @@ void dx_gatt_read(void *session, uint64_t operation, uint16_t number) {
     s.phase = DXReading;
     [s.peer readValueForCharacteristic:selected];
   });
+}
+
+void dx_gatt_layout(void *session, uint64_t operation) {
+  DXGATTSession *s = (__bridge DXGATTSession *)session;
+  dispatch_sync(dxGATTQueue(), ^{
+    s.operation = operation;
+    if (!s.connected) {
+      [s finish:DXGATTFailed services:0 value:nil];
+      return;
+    }
+    s.layout = [NSMutableString string];
+    s.phase = DXLayoutServices;
+    [s.peer discoverServices:nil];
+  });
+}
+
+char *dx_gatt_layout_text(void *session) {
+  DXGATTSession *s = (__bridge DXGATTSession *)session;
+  __block char *text = NULL;
+  dispatch_sync(dxGATTQueue(), ^{ text = strdup(s.layout == nil ? "" : s.layout.UTF8String); });
+  return text;
 }
 
 void dx_gatt_cancel(void *session, uint64_t operation) {

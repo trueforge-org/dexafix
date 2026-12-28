@@ -5,6 +5,7 @@ package radio
 import (
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,14 +69,69 @@ func InspectGATT(ctx context.Context, address string, progress GATTProgress) (GA
 var bleAddress = regexp.MustCompile(`(?i)^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
 
 func inspectGATT(ctx context.Context, b inspectionBus, address string, progress GATTProgress) (report GATTReport, err error) {
+	err = inspectDevice(ctx, b, address, progress, func(ctx context.Context, objects ble.Objects, device ble.ObjectPath) (err error) {
+		report, err = readStandardFields(ctx, b, objects, device, progress)
+		return err
+	})
+	return report, err
+}
+
+// InspectLayout lists the services and characteristics of the selected scan result. It reads no
+// value. BlueZ may prompt to pair, as for InspectGATT.
+func InspectLayout(ctx context.Context, address string) (LayoutReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, inspectLimit)
+	defer cancel()
+	b, err := systemBus(ctx)
+	if err != nil {
+		return LayoutReport{}, inspectError(err)
+	}
+	defer b.Close()
+	return inspectLayout(ctx, b, address)
+}
+
+func inspectLayout(ctx context.Context, b inspectionBus, address string) (report LayoutReport, err error) {
+	err = inspectDevice(ctx, b, address, nil, func(_ context.Context, objects ble.Objects, device ble.ObjectPath) error {
+		report = layoutOf(objects, device)
+		return nil
+	})
+	return report, err
+}
+
+// layoutOf is in the order of the paths, which BlueZ makes from the attribute handles.
+func layoutOf(objects ble.Objects, device ble.ObjectPath) LayoutReport {
+	var b layoutBuilder
+	paths := slices.Sorted(maps.Keys(objects))
+	for _, service := range paths {
+		props := objects[service][gattService]
+		uuid, _ := props["UUID"].(string)
+		if props["Device"] != device || !b.service(uuid) {
+			continue
+		}
+		for _, path := range paths {
+			props := objects[path][gattCharacteristic]
+			if props["Service"] != service {
+				continue
+			}
+			uuid, _ := props["UUID"].(string)
+			flags, _ := props["Flags"].([]string)
+			b.characteristic(uuid, flags)
+		}
+	}
+	return b.done()
+}
+
+// inspectDevice connects to the device unless it is connected already, calls read once its services
+// are known, and ends only a connection of its own.
+func inspectDevice(ctx context.Context, b inspectionBus, address string, progress GATTProgress,
+	read func(context.Context, ble.Objects, ble.ObjectPath) error) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, inspectLimit)
 	defer cancel()
 	if !bleAddress.MatchString(address) {
-		return report, ErrGATTTarget
+		return ErrGATTTarget
 	}
 	objects, err := b.Objects(ctx)
 	if err != nil {
-		return report, inspectError(err)
+		return inspectError(err)
 	}
 	var device ble.ObjectPath
 	var connected bool
@@ -87,12 +143,12 @@ func inspectGATT(ctx context.Context, b inspectionBus, address string, progress 
 		}
 		state, ok := props["Connected"].(bool)
 		if !ok || device != "" {
-			return report, ErrGATTTarget
+			return ErrGATTTarget
 		}
 		device, connected = path, state
 	}
 	if device == "" {
-		return report, ErrGATTTarget
+		return ErrGATTTarget
 	}
 	if connected {
 		progress.emit(GATTConnection, GATTReused)
@@ -104,7 +160,7 @@ func inspectGATT(ctx context.Context, b inspectionBus, address string, progress 
 		if err = b.connectDevice(ctx, device); err != nil {
 			err = inspectError(err)
 			progress.emit(GATTConnection, progressOutcome(err))
-			return report, err
+			return err
 		}
 		defer func() {
 			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), disconnectLimit)
@@ -122,9 +178,9 @@ func inspectGATT(ctx context.Context, b inspectionBus, address string, progress 
 	objects, err = resolvedObjects(ctx, b, device, address)
 	if err != nil {
 		progress.emit(GATTServiceDiscovery, progressOutcome(err))
-		return report, err
+		return err
 	}
-	return readStandardFields(ctx, b, objects, device, progress)
+	return read(ctx, objects, device)
 }
 
 func resolvedObjects(ctx context.Context, b inspectionBus, device ble.ObjectPath, address string) (ble.Objects, error) {

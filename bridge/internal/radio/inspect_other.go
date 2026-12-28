@@ -4,6 +4,11 @@ package radio
 
 import "context"
 
+// InspectLayout is not there on Windows: WinRT fails on the characteristics of some services.
+func InspectLayout(context.Context, string) (LayoutReport, error) {
+	return LayoutReport{}, ErrGATTUnsupported
+}
+
 const GATTInspectionAvailable = false
 const GATTInspectionBackend = "unsupported backend"
 

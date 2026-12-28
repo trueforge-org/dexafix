@@ -35,6 +35,10 @@ func lowEnergy(logf func(string, ...any)) scale.Backend {
 	return central
 }
 
+func unfiltered() scale.Backend {
+	return &bridgeble.Central{Radio: tinyRadio{}, Windows: windows, All: true}
+}
+
 func enable() error {
 	tiny.mu.Lock()
 	defer tiny.mu.Unlock()

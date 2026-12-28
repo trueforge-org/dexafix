@@ -110,7 +110,11 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		return 2
 	}
 	stop()
-	inspectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	limit := 20 * time.Second
+	if command == "probe" {
+		limit = time.Minute // a person may have to answer the system's pairing prompt
+	}
+	inspectCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	candidate := discovered.Devices[choice-1]
 	var progress radio.GATTProgress
@@ -352,7 +356,17 @@ func runDiagnostic(ctx context.Context, command string, scan, selectedRadio scan
 			return 1
 		}
 		if command == "probe" && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			fmt.Fprintln(stderr, "WPP identity unavailable. Check the service and notification support with gatt-layout.")
+			// Only texts of our own: an error of the system can hold an address.
+			var probe probeError
+			var known *scale.Error
+			switch {
+			case errors.As(err, &probe):
+				fmt.Fprintf(stderr, "WPP identity unavailable: %s.\n", probe)
+			case errors.As(err, &known):
+				fmt.Fprintf(stderr, "WPP identity unavailable: %s.\n", known.Message)
+			default:
+				fmt.Fprintln(stderr, "WPP identity unavailable. Check the services with gatt-layout, and allow pairing if asked.")
+			}
 			return 1
 		}
 		return inspectFailure(stderr, err)
