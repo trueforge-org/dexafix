@@ -1,0 +1,165 @@
+<h1 id="wsm02-6201-stock--static-analysis">wsm02_6201_stock — static analysis</h1>
+<p><strong>Identity</strong>: Withings <strong>WSM02</strong> firmware, version <strong>6201</strong>, stock legacy four-section container.</p>
+<p><strong>Product identification — observed, not assumed the device is a scale.</strong> The brief asked this
+analysis to determine from the image itself whether <code>WSM02</code> is a weighing scale, since the model
+code alone does not say so. It is <strong>not</strong>: the application section contains an under-mattress
+<strong>pressure-sensor</strong> pipeline (ADC → mmHg calibration → sleep-stage/apnea/snoring/movement/heart-
+rate-variability analytics; <code>08-measurement-display-power.md</code>), a command named
+<code>WPP_CMD_WSM_GENERAL_SETTINGS</code> (the device naming a command after its own <code>WSM</code> product family;
+<code>07-ble-setup.md</code>), and a per-model cloud hostname <code>wsm02-bs%s.withings.net</code>
+(<code>05-network-protocol.md</code>) — and <strong>no</strong> load-cell/strain-gauge, bio-impedance, or body-composition
+(fat/muscle/bone/hydration) string of any kind anywhere in the image (<code>strings.md</code>'s negative-
+evidence section). This matches <code>docs/developer/21-more-withings-devices-plan.md</code>'s own
+documentation of <code>WSM02</code> as the <strong>Sleep / Sleep Analyzer</strong>, an under-mattress sleep-tracking mat —
+confirmed here independently, from the firmware's own content, not merely carried over from that
+document.</p>
+<ul>
+<li>File: <code>firmware-files/wsm02_6201_stock.bin</code>, 914,360 bytes.</li>
+<li>SHA-256: <code>d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3</code>.</li>
+<li>Corroborated by two independent public sources quoted in
+<code>docs/developer/21-more-withings-devices-plan.md</code> (<code>nphil/openthings</code> issue #1 and
+<code>rworne/withings-ble-protocol-study</code>'s <code>docs/SLEEP.md</code>), both reporting the same digest for the
+stock image originally served from <code>https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin</code>.</li>
+<li><strong>Not</strong> inspectable by <code>tools/yowfirmware</code> (<code>go run ./tools/yowfirmware inspect --model WSM02 firmware-files/wsm02_6201_stock.bin</code> → <code>&quot;Unsupported scale model or recipe&quot;</code> — <code>WSM02</code> is absent
+from the tool's supported-model list). This page's container cross-check (<code>01-container.md</code>)
+was therefore done by hand against <code>pkg/yow/patch/legacy.go</code>'s own logic, byte-for-byte, not by
+a successful tool run.</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<p>This is authorized static analysis only — nothing from the image was executed. The container
+holds four sections in the same legacy format used across this repository's other stock images: a
+<strong>main-MCU application</strong> (ARMv7-M Thumb, load base <code>0x4000</code> — confirmed from the container
+header's own embedded reset vector, not merely assumed; entry <code>0xde9c</code>), a <strong>Wi-Fi co-processor
+blob</strong> and a <strong>Bluetooth co-processor blob</strong> that are <strong>byte-for-byte identical</strong> to the ones
+already analysed for <code>WBS04</code> (and shared further with <code>WBS05</code>/<code>WBS06</code>;
+<code>09-wifi-bluetooth-coprocessors.md</code>) — i.e. the Sleep Analyzer and several Withings scales reuse
+the exact same combo-radio firmware — and a <strong>16 KiB bootloader</strong> (declared version 6, but a
+<em>different</em> byte-for-byte blob from <code>WBS04</code>'s own version-6 bootloader).</p>
+<p>The application implements: a Withings cloud-sync client (&quot;WsLib&quot;) over HTTPS, with <strong>picotls</strong>
+(TLS 1.3, Ed25519 client certificate, CSR generation) — a library this review did <strong>not</strong> find in
+<code>WBS04</code>'s application; a Wi-Fi station/AP-mode client with its own DHCP server for setup; <strong>BLE
+with a <code>WPP_CMD_*</code> command dispatcher used for onboarding</strong> (per the device's published &quot;no
+Bluetooth after setup&quot; spec), including a notable finding that the same picotls stack is also
+wired into a &quot;<strong>WPPS</strong>&quot; (WPP Secure) layer carried <strong>over BLE</strong>, not only over Wi-Fi — new evidence
+for a device this repository's own <code>docs/developer/21-more-withings-devices-plan.md</code> had
+previously treated as unconfirmed for TLS-over-BLE; an under-mattress pressure-ADC measurement
+pipeline computing sleep stage, apnea/hypopnea index, snoring, movement and heart-rate-variability
+metrics; an OLED display (not the dual-LCD of the scale family); external SPI flash for raw-data
+logging and firmware-update staging; a FreeRTOS/lwIP/WICED (<code>wwd_</code>) networking stack; and the same
+interactive UART debug shell pattern (<code>shell&gt;</code>) found across this device family. No battery/
+charging subsystem was found — consistent with a mains/USB-powered mattress sensor, not a
+battery-powered handheld device.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ul>
+<li><strong>Container</strong>: fully parsed by hand against <code>pkg/yow/patch/legacy.go</code>'s exact logic (every CRC,
+bound and version-word check recomputed and matched); every byte of the 914,360-byte file
+accounted for (<code>01-container.md</code>).</li>
+<li><strong>Not a weighing scale</strong> — the under-mattress pressure/sleep analytics pipeline and the total
+absence of load-cell/impedance/body-composition strings settle this from the firmware's own
+content (<code>08-measurement-display-power.md</code>, <code>strings.md</code>).</li>
+<li><strong>Shares its Wi-Fi/Bluetooth radio firmware with scale products</strong> (<code>WBS04</code>, <code>WBS05</code>, <code>WBS06</code>),
+byte-for-byte identical — a stock combo-radio component reused across an otherwise unrelated
+product line (<code>09-wifi-bluetooth-coprocessors.md</code>).</li>
+<li><strong>Uses picotls (TLS 1.3) with an Ed25519 client certificate</strong>, both over HTTPS/Wi-Fi and, newly
+found here, over a BLE &quot;WPPS&quot; channel — resolving <code>WBS04</code>'s own &quot;TLS library unidentified&quot; open
+question for this specific device, and refining this repository's existing device-plan page's
+uncertainty about TLS-over-BLE on this model (<code>06-tls.md</code>, <code>07-ble-setup.md</code>).</li>
+<li><strong>A per-model cloud hostname</strong>, <code>wsm02-bs%s.withings.net</code>, distinct from the scale family's
+generic host (<code>05-network-protocol.md</code>) — not previously documented in this repository.</li>
+<li><strong>A leaked developer build path</strong> names the toolchain (<code>cortex-toolchain</code>), a newlib version
+(<code>4.3.0.20230120</code>) and a developer username (<code>mbouillot</code>), recorded here as data found in the
+image, not acted on (<code>03-architecture.md</code>).</li>
+<li><strong>No key, certificate or credential value was extracted or hashed</strong>: four high-entropy byte runs
+in the application section are flagged as unidentified candidates (offset + SHA-256 only, per
+the brief's rule), not confirmed as any specific secret (<code>06-tls.md</code>).</li>
+<li><strong>No symbol table anywhere</strong>: all 2,512/1,411/110 application/wifi/bootloader functions are
+<code>FUN_&lt;addr&gt;</code>; subsystem attribution throughout this document set comes from strings, not symbols
+(<code>functions.md</code>).</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Written</th>
+<th>Failed</th>
+<th>External thunks</th>
+<th>Decompiled dir</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2,513</td>
+<td>2,512</td>
+<td>0</td>
+<td>1</td>
+<td><code>decompiled/application/</code></td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1,412</td>
+<td>1,411</td>
+<td>1</td>
+<td>0</td>
+<td><code>decompiled/wifi/</code> (carried over unchanged from <code>WBS04</code>'s identical blob)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>111</td>
+<td>110</td>
+<td>0</td>
+<td>1</td>
+<td><code>decompiled/bootloader/</code></td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>none (opaque radio blob, byte-identical to <code>WBS04</code>'s, as expected)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Source: <code>decompiled/*/decompile-journal.jsonl</code> status counts (<code>functions.md</code>).</p>
+<h2 id="document-index">Document index</h2>
+<ol>
+<li><code>01-container.md</code> — container header, section records, CRCs, byte accounting, parser cross-check.</li>
+<li><code>02-memory-and-boot.md</code> — CPU/ISA, load bases, RAM/flash/MMIO map, boot path.</li>
+<li><code>03-architecture.md</code> — RTOS/libraries (FreeRTOS, lwIP, WICED, picotls, newlib), call-graph overview.</li>
+<li><code>04-boot-and-update.md</code> — bootloader state machine, update/gold-recovery flow.</li>
+<li><code>05-network-protocol.md</code> — Wi-Fi client/AP, the Withings cloud (&quot;WsLib&quot;) sync protocol.</li>
+<li><code>06-tls.md</code> — picotls/TLS 1.3 setup and certificate verification.</li>
+<li><code>07-ble-setup.md</code> — BLE <code>WPP_CMD_*</code> dispatcher, pairing, and the &quot;WPPS&quot; TLS-over-BLE finding.</li>
+<li><code>08-measurement-display-power.md</code> — pressure/sleep measurement, OLED display, power, console shell.</li>
+<li><code>09-wifi-bluetooth-coprocessors.md</code> — the vendored Broadcom radio firmware, shared with <code>WBS04</code>/<code>WBS05</code>/<code>WBS06</code>.</li>
+<li><code>functions.md</code> — function inventory and coverage, grouped by address range.</li>
+<li><code>strings.md</code> — notable strings with addresses, plus the negative-evidence list for the product identification.</li>
+</ol>
+<h2 id="open-questions-collected-from-all-pages">Open questions (collected from all pages)</h2>
+<ul>
+<li>Exact MCU part/vendor (no identifying string found).</li>
+<li>The bootloader's true load base (<code>0x0</code> is REA's unconfirmed default).</li>
+<li>Whether <code>WSLIB_SIGNATURE_ERROR</code> on the firmware-update path reflects a real cryptographic
+signature check, or a CRC/length check reusing that name.</li>
+<li>The GATT service/characteristic UUIDs actually used for BLE onboarding and &quot;WPPS&quot;.</li>
+<li>How (or whether) per-user/per-side recognition is determined for this product.</li>
+<li>Identity of the four high-entropy byte runs in the application section.</li>
+<li>Exact meaning of <code>type=1</code> vs. <code>type=4</code> in the raw-data cloud-store calls.</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash">cd /workspaces/dexa-fix
+go run ./tools/yowfirmware inspect --model WSM02 firmware-files/wsm02_6201_stock.bin   # fails: unsupported model
+python3 -c &quot;
+import zlib, struct
+data = open('firmware-files/wsm02_6201_stock.bin','rb').read()
+print(hex(zlib.crc32(data[:0x28])), hex(struct.unpack_from('&lt;I', data, 0x28)[0]))
+&quot;
+strings -n 6 firmware-files/wsm02_6201_stock/sections/application.bin | grep -i pressure
+</code></pre>
+<p>All evidence JSON referenced above is under
+<code>firmware-files/wsm02_6201_stock/evidence/&lt;section&gt;/</code>; all pseudocode is under
+<code>firmware-files/wsm02_6201_stock/decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code>. No section's <code>.bin</code>
+was modified; nothing from the image was executed.</p>

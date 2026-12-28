@@ -1,0 +1,131 @@
+<h1 id="01--container-format-and-integrity-wbs13-stock-1311">01 — Container format and integrity (WBS13 stock 1311)</h1>
+<p>Model code <strong>WBS13</strong> (Withings Body Smart). Whole image
+<code>firmware-files/wbs13_1311_stock.bin</code>, <strong>1,213,984 bytes</strong>
+(<code>0x128620</code>), SHA-256
+<code>e9a98ceb50f18b5dc2e439296b6133fec9f33ae5362785763da232b9e92b6217</code>.</p>
+<p>All offsets below are <strong>observed</strong> from the raw bytes and cross-checked against
+<code>evidence/sections.json</code> and DexaFix's own parser (<code>pkg/yow/patch/wbs13.go</code>,
+run through <code>tools/yowfirmware</code>). Every integrity word was recomputed here with
+the standard zlib CRC-32.</p>
+<h2 id="container-shape--a-tlv-header-magic-01-00-50-00">Container shape — a TLV header (magic <code>01 00 50 00</code>)</h2>
+<p>WBS13 uses a type-length-value container, not the legacy fixed-offset one of the
+older models. The layout matches <code>docs/developer/23-yow-firmware-discovery.md</code>
+§3.2 exactly.</p>
+<ul>
+<li><strong>Header, bytes <code>0x00..0x54</code> (84 bytes), CRC-32 at <code>0x54</code> (offset 84).</strong>
+<ul>
+<li><code>u16 @0 = 1</code> — container version/magic low word (observed <code>01 00</code>).</li>
+<li><code>u16 @2 = 80</code> (<code>0x50</code>) — header/record-table length marker (observed
+<code>50 00</code>); together the first four bytes read <code>01 00 50 00</code>, the &quot;magic&quot;.</li>
+<li>Bytes <code>0x04..0x54</code>: four 20-byte section records (below).</li>
+<li><code>u32 @84</code> = <code>0xd0168de2</code> = <code>CRC-32(bytes[0:84])</code>. <strong>Verified</strong> (stored ==
+computed).</li>
+</ul>
+</li>
+<li><strong>Section payloads</strong> begin at <code>0x58</code> (offset 88) and are laid end to end with
+no padding and no trailing bytes.</li>
+</ul>
+<p>Each section record is <code>&lt;kind:u16, length:u16, start:u32, size:u32, crc32:u32, version:u32&gt;</code> with a fixed <code>length = 16</code>. The parser requires <code>start</code> to equal
+the running payload offset, <code>size != 0</code>, <code>size % 4 == 0</code>, <code>start+size &lt;= file</code>,
+and <code>CRC-32(payload) == crc32</code>.</p>
+<h2 id="the-four-sections--every-byte-accounted-for">The four sections — every byte accounted for</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Record off</th>
+<th>Kind</th>
+<th>Name (confirmed)</th>
+<th>start</th>
+<th>size</th>
+<th>version word</th>
+<th>CRC-32 (stored = computed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>0x04</code></td>
+<td><code>1</code></td>
+<td>application</td>
+<td><code>0x58</code> (88)</td>
+<td>665,680 (<code>0xA2850</code>)</td>
+<td>1311</td>
+<td><code>0x5b40b042</code> ✓</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x18</code></td>
+<td><code>4</code></td>
+<td>bootloader</td>
+<td><code>0xA28A8</code> (665,768)</td>
+<td>32,768 (<code>0x8000</code>)</td>
+<td>2</td>
+<td><code>0x227fb5e4</code> ✓</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x2C</code></td>
+<td><code>12</code> (<code>0xC</code>)</td>
+<td>wireless (STM32 radio stack)</td>
+<td><code>0xAA8A8</code> (698,536)</td>
+<td>78,052 (<code>0x130E4</code>)</td>
+<td><code>17694977</code> = <code>0x010E0E01</code></td>
+<td><code>0xbde7c6d0</code> ✓</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>0x40</code></td>
+<td><code>13</code> (<code>0xD</code>)</td>
+<td>wifi (WLAN chip firmware)</td>
+<td><code>0xBD98C</code> (776,588)</td>
+<td>437,396 (<code>0x6AC94</code>)</td>
+<td>0</td>
+<td><code>0x2abeec19</code> ✓</td>
+</tr>
+</tbody>
+</table></div>
+<p>Accounting: <code>88 (header) + 665,680 + 32,768 + 78,052 + 437,396 = 1,213,984</code> =
+exact file length. <strong>No trailing bytes, no gaps, no padding.</strong> The
+<code>crc_matches_with_padding_bytes: [0]</code> in <code>sections.json</code> means each CRC matches
+the exact section bytes with zero padding (for the wifi section the central run
+also records matches with 1–3 padding bytes, an artefact of its 4-byte
+alignment; the zero-padding match is the real one).</p>
+<h3 id="what-each-version-word-means-observed--inferred">What each <code>version</code> word means (observed / inferred)</h3>
+<ul>
+<li><strong>application <code>1311</code></strong> — the firmware version (observed). The same value is
+stored twice <em>inside</em> the application payload: at the record's <code>version</code>
+field, at <code>runtimeVersionOffset</code>, and as the last word of the application
+(<code>u32 @ appStart+appSize-4</code>); the WBS13 parser checks all three agree
+(<code>pkg/yow/patch/wbs13.go</code> lines 42–51). Strings <code>[WBS13] Firmware version = %d</code> and <code>%cappliver=%d&amp;appname=WBS13&amp;apppfm=device</code> confirm <code>1311</code> as the
+app/API version.</li>
+<li><strong>bootloader <code>2</code></strong> — the Withings bootloader version (string <code>[Withings] Bootloader version : %d</code>; parser compares the last word of the bootloader
+section to the recipe's pinned <code>2</code>).</li>
+<li><strong>wireless <code>0x010E0E01</code></strong> — packed STM32 wireless-coprocessor stack version;
+bytes <code>01 0E 0E 01</code>. Strings <code>Wireless Firmware version %d.%d.%d</code>, <code>Wireless Firmware type 0x%02x</code>, <code>FUS version %d.%d.%d</code> suggest type <code>0x01</code>, version
+<code>14.14.1</code> (<strong>inferred</strong> decomposition; the exact field split is <strong>unknown</strong>).</li>
+<li><strong>wifi <code>0</code></strong> — no version word; the WLAN blob carries its own banner string
+(<code>7.45.96_TOB</code>, below) instead. Its <code>version</code> record field is 0.</li>
+</ul>
+<h2 id="cross-check-with-dexafixs-parser">Cross-check with DexaFix's parser</h2>
+<p><code>go run ./tools/yowfirmware inspect --model WBS13 firmware-files/wbs13_1311_stock.bin</code> (read-only) returns:</p>
+<pre><code class="language-json">{ &quot;model&quot;: &quot;WBS13&quot;, &quot;version&quot;: 1311, &quot;size&quot;: 1213984,
+  &quot;sha256&quot;: &quot;e9a98ceb50f18b5dc2e439296b6133fec9f33ae5362785763da232b9e92b6217&quot;,
+  &quot;bootloader&quot;: 2, &quot;classification&quot;: &quot;known_stock&quot; }
+</code></pre>
+<p>So DexaFix classifies this exact image as a <strong>known stock</strong> WBS13 1311 image
+(it equals a recipe's <code>SourceSHA256</code>), and every field the parser validates
+(header magic, header CRC, the four records' kinds/offsets/sizes/CRCs, the
+application stack pointer and reset vector, the triple-stored version word)
+passes against the real bytes. The parser additionally pins the bootloader,
+wireless and wifi sections to the model baseline by size, version and SHA-256;
+those SHA-256 values are the per-section hashes in <code>evidence/sections.json</code>.</p>
+<h2 id="integrity-model-what-a-patch-may-not-break">Integrity model (what a patch may not break)</h2>
+<p>Three CRC words protect the container: the <strong>header CRC</strong> (<code>@84</code>, over
+<code>[0:84]</code>) and one <strong>per-section CRC</strong> (each over its own payload). There is no
+whole-file CRC in the WBS13 container (unlike the legacy container, which has a
+trailing whole-file CRC). Any change to a section payload must recompute that
+section's CRC; any change to a record (or the header) must recompute the header
+CRC. The application additionally self-describes its version in three places
+that must stay equal. This matches the &quot;what a patch may never touch&quot; map in
+<code>docs/developer/23-yow-firmware-discovery.md</code> §3.4.</p>

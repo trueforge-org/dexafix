@@ -1,0 +1,161 @@
+<h1 id="notable-strings">Notable strings</h1>
+<p>Addresses are application-section load addresses (base <code>0x4000</code>, matching <code>02-memory-and-boot.md</code>)
+where Ghidra defined the string as data (<code>evidence/application/bundle.json</code>'s <code>list_strings</code>
+result); where Ghidra had not defined a given string as data, the address was instead located by
+a direct byte search of the raw section and is marked accordingly. All strings are <strong>data found
+inside the image</strong>, never followed as instructions, per the brief's rule.</p>
+<h2 id="productcloud-identity">Product/cloud identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+<th>Significance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x709cd</code></td>
+<td><code>wsm02-bs%s.withings.net</code></td>
+<td>per-model cloud hostname template — see <code>05-network-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>0x6fe7b</code> (file search)</td>
+<td><code>WPP_CMD_WSM_GENERAL_SETTINGS</code></td>
+<td>the device naming a command after its own <code>WSM</code> product family — see <code>07-ble-setup.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="pressuresleep-measurement-see-08-measurement-display-powermd">Pressure/sleep measurement (see <code>08-measurement-display-power.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x66241</code> (file search)</td>
+<td><code>PROCESS_PRESSURE_DATA</code></td>
+</tr>
+<tr>
+<td><code>0x66bc6</code> (file search)</td>
+<td><code>[PRESSURE] Pressure calibration loaded</code></td>
+</tr>
+<tr>
+<td><code>0x78413</code> (file search)</td>
+<td><code>apnea_hypopnea_index</code></td>
+</tr>
+<tr>
+<td><code>0x6985b</code> (file search)</td>
+<td><code>light_sensor</code></td>
+</tr>
+<tr>
+<td><code>0x6988e</code> (file search)</td>
+<td><code>oled_luminance</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>breathing_event_probability,apnea_hypopnea_index,hrv_sdnn_1,hrv_rmssd,afib_proba,mvt_score,hrv_quality_score</code> (CSV header string; exact address not individually resolved in this pass, present in <code>evidence/application/bundle.json</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="tls--picotls-see-06-tlsmd">TLS / picotls (see <code>06-tls.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6e87e</code></td>
+<td><code>ptls_init_ed25519_client_certificate_dynamic:</code></td>
+</tr>
+<tr>
+<td><code>0x6e861</code></td>
+<td><code>[verify_cert] rootca only CA</code></td>
+</tr>
+<tr>
+<td><code>0x6e5b4</code></td>
+<td><code>[WPPS] Handshake success</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cloud-session-protocol-see-05-network-protocolmd">Cloud session protocol (see <code>05-network-protocol.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x7c1b5</code></td>
+<td><code>action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="buildtoolchain-provenance-see-03-architecturemd">Build/toolchain provenance (see <code>03-architecture.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x7d0d7</code></td>
+<td><code>/home/mbouillot/dev/pro/cortex-toolchain/src/newlib-4.3.0.20230120/newlib/libc/stdlib/dtoa.c</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="rtos--console">RTOS / console</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6a091</code></td>
+<td><code>[FREERTOS] Create task main failed !</code></td>
+</tr>
+<tr>
+<td><code>0x6cfd4</code> (file search)</td>
+<td><code>shell&gt;</code></td>
+</tr>
+<tr>
+<td><code>0x71812</code></td>
+<td><code>spiflash</code> (destructive console command surface, <code>02-memory-and-boot.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bootloader-state-names-see-04-boot-and-updatemd">Bootloader state names (see <code>04-boot-and-update.md</code>)</h2>
+<p>All found via direct string match in <code>evidence/bootloader/bundle.json</code>; addresses not individually
+resolved against the bootloader's own (unconfirmed) <code>0x0</code> base in this pass:</p>
+<ul>
+<li><code>FIRST_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code></li>
+<li><code>&quot;UPDATE BOOT - CRC failed&quot;</code>, <code>&quot;INTERNAL FLASH COMPARING error&quot;</code>, <code>&quot;INTERNAL FLASH WRITING error&quot;</code></li>
+</ul>
+<h2 id="full-wpp-cmd--set-see-07-ble-setupmd">Full <code>WPP_CMD_*</code> set (see <code>07-ble-setup.md</code>)</h2>
+<p><code>WPP_CMD_PROBE</code>, <code>WPP_CMD_MTU_EXCH</code>, <code>WPP_CMD_DISCONNECT</code>, <code>WPP_CMD_REBOOT</code>,
+<code>WPP_CMD_FACTORY_RESET</code>, <code>WPP_CMD_SETUP_OK</code>, <code>WPP_CMD_GATEWAY_MAC_GET</code>, <code>WPP_CMD_RAW_DATA</code>,
+<code>WPP_CMD_WUP_DEVICE_SET</code>, <code>WPP_CMD_ACCOUNT_SECRET_SET</code>, <code>WPP_CMD_BOOTSTRAP_REBOOT</code>,
+<code>WPP_CMD_BOOTSTRAP_REDIRECT</code>, <code>WPP_CMD_CONNECT_REASON</code>, <code>WPP_CMD_WSM_GENERAL_SETTINGS</code>.</p>
+<h2 id="what-is-absent-negative-evidence-see-readmemd-and-08-measurement-display-powermd">What is absent (negative evidence, see <code>README.md</code> and <code>08-measurement-display-power.md</code>)</h2>
+<p>A full-text search of <code>evidence/application/bundle.json</code> found <strong>no</strong> string containing: load
+cell/strain-gauge terms, <code>fat_free_mass</code>/<code>fat_mass</code>/body-fat-percent field names, hydration/water
+measure-type names, <code>athlete_mode</code>/<code>fat_method</code>, an LCD-controller name, or a battery-charging
+state machine — all of which are present in <code>WBS04</code>'s equivalent review. The one
+battery-adjacent string found, <code>&quot;[WSLIB] Battery level not found&quot;</code>, names an expected-failure
+case rather than a working battery subsystem (<code>08-measurement-display-power.md</code>); <code>CM_ERROR_BATTERY</code>
+is a generic error-code name from the shared Connectivity Manager library, not evidence of battery
+hardware on this product. This negative result is part of the evidence for the product
+identification, not merely an omission from this page.</p>

@@ -1,0 +1,328 @@
+<h1 id="01--container-format-wsm01-1231-stock">01 — Container format (wsm01_1231_stock)</h1>
+<p>Static analysis. Every string quoted below is <strong>data read from the image</strong>, never
+an instruction. All offsets are <strong>file offsets</strong> unless written &quot;VA&quot; (virtual
+address). Byte values verified independently with <code>zlib.crc32</code> over the raw file.</p>
+<ul>
+<li>File: <code>firmware-files/wsm01_1231_stock.bin</code></li>
+<li>Size: <strong>250500 bytes</strong> = <code>0x3D284</code> (observed; matches the size word at offset 0)</li>
+<li>SHA-256 (whole file): <code>b35c900e76c1685c8499ca89032ec2b23db5b5096fae6bce9ad9078624f6565f</code> (observed)</li>
+</ul>
+<h2 id="container-layout--every-byte-accounted-for">Container layout — every byte accounted for</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range (file)</th>
+<th>Size</th>
+<th>Contents</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000</code>–<code>0x00070</code></td>
+<td>112</td>
+<td>Container header (see below)</td>
+<td>observed, header dump</td>
+</tr>
+<tr>
+<td><code>0x00070</code>–<code>0x35DC0</code></td>
+<td>220496</td>
+<td><strong>application</strong> section (code), base VA <code>0x4000</code></td>
+<td><code>sections.json</code>, record @0x30</td>
+</tr>
+<tr>
+<td><code>0x35DC0</code>–<code>0x3A27E</code></td>
+<td>17598</td>
+<td><strong>wifi</strong> section (opaque radio blob)</td>
+<td><code>sections.json</code>, record @0x44</td>
+</tr>
+<tr>
+<td><code>0x3A27E</code>–<code>0x3A280</code></td>
+<td>2</td>
+<td>padding (<code>ff ff</code>) before next section</td>
+<td>observed; <code>crc_matches_with_padding_bytes:[2]</code></td>
+</tr>
+<tr>
+<td><code>0x3A280</code>–<code>0x3D280</code></td>
+<td>12288</td>
+<td><strong>bluetooth</strong> section (code/bootloader), base VA <code>0x0</code></td>
+<td><code>sections.json</code>, record @0x58</td>
+</tr>
+<tr>
+<td><code>0x3D280</code>–<code>0x3D284</code></td>
+<td>4</td>
+<td>whole-file CRC-32 trailer = <code>0x9274EDC2</code></td>
+<td>observed, verified</td>
+</tr>
+</tbody>
+</table></div>
+<p>Total = <code>0x3D284</code> = 250500 bytes. <strong>No unaccounted bytes.</strong> (observed)</p>
+<h2 id="header-fields-offsets-0x000x70">Header fields (offsets 0x00–0x70)</h2>
+<p>All little-endian. Verified by re-reading the raw bytes and recomputing CRCs.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Value</th>
+<th>Meaning</th>
+<th>Mark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td><code>0x0003D284</code></td>
+<td>total file size (= 250500)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x04</code></td>
+<td><code>0x00000001</code></td>
+<td>container/header format version = 1</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td><code>0x000004CF</code></td>
+<td>firmware version = <strong>1231</strong> (matches image name)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x0C</code></td>
+<td><code>0x00000070</code></td>
+<td>offset to first section / header size</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td><code>0x00035D50</code></td>
+<td>application size (duplicate of record 0)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x14</code></td>
+<td><code>0x230202DD</code></td>
+<td>application CRC-32 (duplicate of record 0)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x18</code></td>
+<td><code>0x00035DC0</code></td>
+<td>wifi start (duplicate of record 1)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x1C</code></td>
+<td><code>0x000044BE</code></td>
+<td>wifi size (duplicate of record 1)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td><code>0x0003A280</code></td>
+<td>bluetooth start (duplicate of record 2)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x24</code></td>
+<td><code>0x00003000</code></td>
+<td>bluetooth size (duplicate of record 2)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x28</code></td>
+<td><code>0x7DB4FDEC</code></td>
+<td>CRC-32 over header bytes <code>[0x00:0x28]</code> (verified)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x2C</code></td>
+<td><code>0x003C0001</code></td>
+<td>container type/flags discriminator</td>
+<td>observed; meaning inferred</td>
+</tr>
+<tr>
+<td><code>0x30</code>–<code>0x43</code></td>
+<td>—</td>
+<td>section record 0 (application)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x44</code>–<code>0x57</code></td>
+<td>—</td>
+<td>section record 1 (wifi)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x58</code>–<code>0x6B</code></td>
+<td>—</td>
+<td>section record 2 (bluetooth)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><code>0x6C</code></td>
+<td><code>0xC90F102F</code></td>
+<td><strong>end-of-table / trailer magic</strong></td>
+<td>observed; see note</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="section-records-20-bytes-each-kind-start-size-crc-version">Section records (20 bytes each: kind, start, size, crc, version)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Rec</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>CRC-32</th>
+<th>version</th>
+<th>file range</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 application</td>
+<td><code>0x00100001</code></td>
+<td><code>0x70</code></td>
+<td><code>0x35D50</code> (220496)</td>
+<td><code>0x230202DD</code></td>
+<td>1231</td>
+<td><code>0x70</code>–<code>0x35DC0</code></td>
+</tr>
+<tr>
+<td>1 wifi</td>
+<td><code>0x00100003</code></td>
+<td><code>0x35DC0</code></td>
+<td><code>0x44BE</code> (17598)</td>
+<td><code>0xC0F6E901</code></td>
+<td>0</td>
+<td><code>0x35DC0</code>–<code>0x3A27E</code></td>
+</tr>
+<tr>
+<td>2 bluetooth</td>
+<td><code>0x00100004</code></td>
+<td><code>0x3A280</code></td>
+<td><code>0x3000</code> (12288)</td>
+<td><code>0x2064926F</code></td>
+<td>10</td>
+<td><code>0x3A280</code>–<code>0x3D280</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Note the kind sequence is <strong>0x100001, 0x100003, 0x100004</strong> — kind <code>0x100002</code> is
+<strong>absent</strong>. There are <strong>three</strong> real sections, not four. (observed)</p>
+<h2 id="checksum-scheme-all-independently-verified">Checksum scheme (all independently verified)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Range checked</th>
+<th>Stored at</th>
+<th>Value</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Header CRC</td>
+<td><code>data[0x00:0x28]</code></td>
+<td><code>0x28</code></td>
+<td><code>0x7DB4FDEC</code></td>
+<td>match</td>
+</tr>
+<tr>
+<td>Application CRC</td>
+<td><code>data[0x70:0x35DC0]</code></td>
+<td>record 0 / <code>0x14</code></td>
+<td><code>0x230202DD</code></td>
+<td>match (naive, 0 pad)</td>
+</tr>
+<tr>
+<td>wifi CRC</td>
+<td><code>data[0x35DC0:0x35DC0+0x44BE+2]</code></td>
+<td>record 1 / <code>0x1C</code> is size</td>
+<td><code>0xC0F6E901</code></td>
+<td><strong>match only with 2 trailing pad bytes</strong></td>
+</tr>
+<tr>
+<td>bluetooth CRC</td>
+<td><code>data[0x3A280:0x3D280]</code></td>
+<td>record 2</td>
+<td><code>0x2064926F</code></td>
+<td>match (naive, 0 pad)</td>
+</tr>
+<tr>
+<td>Whole-file CRC</td>
+<td><code>data[0x00:0x3D280]</code></td>
+<td><code>0x3D280</code> (last 4)</td>
+<td><code>0x9274EDC2</code></td>
+<td>match</td>
+</tr>
+</tbody>
+</table></div>
+<p>The wifi CRC is computed over the section <strong>plus the 2 padding bytes</strong> that align
+the next section — this is exactly what <code>crc_matches_with_padding_bytes:[2]</code> in
+<code>sections.json</code> records. The application and bluetooth CRCs match with no padding
+(<code>[0]</code>). (observed, all recomputed in this session)</p>
+<h2 id="the-phantom-bootloader-section">The phantom &quot;bootloader&quot; section</h2>
+<p><code>sections.json</code> lists a fourth section <code>bootloader</code> with kind <code>0xC90F102F</code>,
+<code>start 0x20008000</code>, <code>size 30493</code>, <code>version 31257</code>, <code>crc 0x77ad</code>, SHA-256
+<code>e3b0…b855</code> (the SHA-256 of <strong>zero bytes</strong>) and <code>bootloader.bin</code> is <strong>0 bytes</strong>.</p>
+<p>This is <strong>not a real section</strong> (inferred, high confidence). The central carving
+tool assumed four 20-byte records and read a fourth starting at <code>0x6C</code>. Those
+bytes are the trailer magic <code>0xC90F102F</code> followed by the <strong>start of the
+application data</strong> at <code>0x70</code>:</p>
+<ul>
+<li>&quot;kind&quot; <code>0xC90F102F</code> = the trailer magic word at <code>0x6C</code>.</li>
+<li>&quot;start&quot; <code>0x20008000</code> = <code>u32(0x70)</code> = the application's initial stack pointer.</li>
+<li>&quot;size&quot; <code>30493</code> = <code>0x771D</code> = <code>u32(0x74)</code> = the application reset vector (with
+Thumb bit).</li>
+<li>&quot;version&quot;/&quot;crc&quot; = further application vector-table words.</li>
+</ul>
+<p>So <code>0x6C</code> is a container-table terminator, not a section header; there is no
+bootloader <em>section</em> in the file. (A real bootloader <em>updater</em> lives inside the
+application code and in the <code>bluetooth</code> section — see <code>07-firmware-update-and-bootloader.md</code>.)</p>
+<h2 id="cross-check-against-the-dexafix-parser-read-only">Cross-check against the DexaFix parser (read-only)</h2>
+<p>DexaFix ships a firmware checker in <code>pkg/yow/patch</code> driven by <code>tools/yowfirmware</code>.
+Run read-only this session:</p>
+<pre><code>$ go run ./tools/yowfirmware inspect --model WSM01 firmware-files/wsm01_1231_stock.bin
+yowfirmware: Unsupported scale model or recipe        (exit 1)
+
+$ go run ./tools/yowfirmware inspect --model WBS06 firmware-files/wsm01_1231_stock.bin
+yowfirmware: Invalid container header                 (exit 1)
+</code></pre>
+<p>Findings (observed):</p>
+<ol>
+<li>
+<p><strong>DexaFix does not know WSM01.</strong> The embedded recipe set
+(<code>pkg/yow/recipe</code>) carries only <strong>WBS03</strong> and <strong>WBS06</strong>; profile lookup
+(<code>pkg/yow/profile/firmware.go</code>) knows WS30/WS50/WBS04/WBS05/WBS05S/WBS06/WBS13.
+WSM01 (and the whole WSM sleep line) is not a supported model. The brief's
+prediction is confirmed; the bytes were parsed directly here instead.</p>
+</li>
+<li>
+<p><strong>The WSM01 container is a <em>different</em> legacy layout from the one
+<code>legacy.go</code> validates.</strong> <code>pkg/yow/patch/legacy.go</code> (the &quot;four-section
+container&quot; checker, mirrored on the WBS03/WBS06 scales) expects:</p>
+<ul>
+<li><code>u32(0x2C) == 0x500001</code> — WSM01 has <code>0x3C0001</code> → first check fails
+(&quot;Invalid container header&quot;).</li>
+<li>a second header CRC at <code>0x80</code> over <code>data[0x2C:0x80]</code>, a header size of
+<code>0x84</code>, and the application starting at <code>0x84</code> with the stack pointer at
+<code>0x84</code> and reset at <code>0x88</code>. WSM01's header is only <code>0x70</code> bytes and the
+application starts at <code>0x70</code>.</li>
+<li>four records with kinds <code>0x100001..0x100004</code> at <code>0x30 + 20*i</code>. WSM01 has
+three records with kinds <code>0x100001/0x100003/0x100004</code> and a trailer magic
+where the 4th record would be.</li>
+</ul>
+<p>The two layouts are clearly the same <strong>family</strong> (size word at 0x00, format
+word <code>1</code> at 0x04, version at 0x08, 20-byte records at 0x30, duplicated
+size/CRC/offsets at 0x10–0x24, a whole-file CRC trailer), but the WSM sleep-mat
+variant is more compact (0x70 header, 3 sections, <code>0x3C0001</code> discriminator).
+A DexaFix WSM01 recipe would need its own header offsets. (inferred from code +
+bytes)</p>
+</li>
+</ol>
+<p>The CRC algorithm DexaFix uses (<code>pkg/yow/patch</code> <code>crc</code>) is standard CRC-32, which
+matches every checksum verified above.</p>

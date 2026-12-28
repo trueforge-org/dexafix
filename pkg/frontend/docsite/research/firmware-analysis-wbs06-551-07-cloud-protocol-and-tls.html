@@ -1,0 +1,217 @@
+<h1 id="withings-cloud-protocol-and-tls">Withings cloud protocol and TLS</h1>
+<p>Status: addresses below for the four &quot;found by literal-pool cross-reference&quot;
+functions are <strong>observed</strong> (method: find the absolute VA of each string's
+32-bit little-endian pointer inside <code>application.bin</code>, then find which
+function's address range in <code>decompiled/application/decompile-index.json</code>
+is immediately before that literal-pool location — Thumb-2 code on this
+compiler places literal pools right after the function that loads them).
+Everything else on this page is <strong>inferred</strong> from strings only, and the
+TLS section is explicitly <strong>not verified against this image's bytes</strong> (see
+below) — do not reuse its addresses without rechecking.</p>
+<h2 id="host-and-endpoint-strings-observed-stringsmd">Host and endpoint strings (observed, <code>strings.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Offset (section)</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ws.withings.net</code></td>
+<td><code>0x663e8</code></td>
+<td>the cloud API host</td>
+</tr>
+<tr>
+<td><code>go.withings.com</code></td>
+<td><code>0x63068</code></td>
+<td>a second host, used from a WPP setup-screen command (<code>'setup &lt;id&gt; [&lt;msg&gt;] : display wifi setup screen &lt;id&gt;'</code> area) — likely a short redirect/marketing URL the setup screen shows, not an API host; not independently confirmed.</td>
+</tr>
+<tr>
+<td><code>https://%s/%s</code> / <code>http://%s/%s</code></td>
+<td><code>0x661e6</code> / <code>0x661f4</code></td>
+<td>the generic request-line builder takes the scheme as a parameter — the client can fall back to plain HTTP (<strong>observed string</strong>; whether it ever actually does at runtime was not traced).</td>
+</tr>
+<tr>
+<td><code>https</code></td>
+<td><code>0x610f1</code></td>
+<td>a bare scheme token, used elsewhere (console/help text or a scheme-selection switch; not traced to a specific call site).</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="api-actions-observed-stringsmd--the-wswithingsnet-query-string-vocabulary">API actions (observed, <code>strings.md</code>) — the <code>ws.withings.net</code> query-string vocabulary</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th><code>action=</code> value</th>
+<th>Full query string observed</th>
+<th>Likely purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get</code> (challenge)</td>
+<td><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></td>
+<td>request a login challenge/nonce for this device (by MAC address), method <code>sha</code></td>
+</tr>
+<tr>
+<td><code>new</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;trigger=weather&amp;enrich=t</code></td>
+<td>register/authenticate a session: carries the SHA-based <code>auth</code>/<code>hash</code> answer to the challenge above, plus manufacturer id, current firmware version, and battery level</td>
+</tr>
+<tr>
+<td><code>probe</code></td>
+<td><code>action=probe</code></td>
+<td>a lightweight reachability/identity check</td>
+</tr>
+<tr>
+<td><code>create</code></td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>bind a session id to an account</td>
+</tr>
+<tr>
+<td><code>fire</code></td>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td>commit/trigger processing of a session</td>
+</tr>
+<tr>
+<td><code>store</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td>upload one measurement record</td>
+</tr>
+<tr>
+<td><code>batchstore</code></td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>upload several records (shared-scale / multi-user batch)</td>
+</tr>
+<tr>
+<td><code>delete</code></td>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>abandon a session</td>
+</tr>
+<tr>
+<td><code>getforscale</code></td>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td>fetch data scoped to this scale for a session (for example which account slot a new weigh-in belongs to)</td>
+</tr>
+<tr>
+<td><code>getforecast</code></td>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t</code></td>
+<td>fetch a weather/forecast payload for the scale's &quot;weather&quot; screen trigger (matches <code>trigger=weather</code> in the <code>new</code> action)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Endpoint path: <code>v2/certificate</code> (offset <code>0x66458</code>) — observed alongside the
+<code>get</code>/challenge action in the same function (below); naming it
+<code>v2/certificate</code> rather than <code>v2/once</code> suggests the challenge/login step is
+framed as &quot;fetch a signed certificate/ticket&quot;, not a bare nonce.</p>
+<p>Related strings: <code>&amp;userid=%ld</code> / <code>&amp;userid=%d</code> (two call sites with
+different integer widths), <code>nbid=%d, user_id=%d</code> (×2 — printed from two
+different functions/log points), <code>sessionid</code> (bare token, likely a
+parameter name used in a different serializer), <code>session [fwupdate=0]</code>
+(a default/placeholder session descriptor), <code>[WS] Stop Session &lt;%s&gt;</code>,
+<code>[WS] WsLib_StartSession</code>, <code>[WS] In StartSession, once &lt;%s&gt;</code> (confirms the
+challenge value is called &quot;once&quot; internally even though the URL path is
+named <code>v2/certificate</code> — <strong>observed</strong>, ties the <code>once</code> nonce concept
+directly to the <code>get</code>/challenge request), <code>[WS] Session started with sessionid &lt;%s&gt;</code>, <code>[WS] FW update needed at &lt;%s&gt;</code>.</p>
+<h2 id="functions-located-by-literal-pool-cross-reference-observed">Functions located by literal-pool cross-reference (observed)</h2>
+<p>Method and result for four call sites, located by finding the absolute VA
+of the string's data pointer inside the application image and matching it
+to the nearest preceding function in <code>decompile-index.json</code> (the literal
+pool for a Thumb function's <code>LDR Rd,[PC,#n]</code> constants is emitted right
+after that function's code, in the gap before the next function starts):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Role (inferred from the strings sitting in its trailing literal pool and from the pseudocode shape)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUN_0003817c</code> (<code>decompiled/application/functions/0x3817c.c</code>)</td>
+<td>References <code>DAT_00038278</code>/<code>DAT_0003827c</code>/<code>DAT_00038280</code> — its literal pool (<code>0x38278</code>-<code>0x38284</code>) sits immediately before the <code>ws.withings.net</code> host string (<code>0x6a3e8</code> absolute = file offset <code>0x663e8 + 0x4000</code>). Pseudocode does a length/substring manipulation (<code>FUN_00054e0e</code>, <code>FUN_00054d88</code>, <code>FUN_00054de4</code>) consistent with <strong>building the request's <code>Host</code> portion</strong> of a URL from a fixed host string.</td>
+</tr>
+<tr>
+<td><code>FUN_00038b14</code></td>
+<td>Its trailing literal pool (<code>0x38dfc</code>-<code>0x38e04</code>) holds both the <code>action=get&amp;mac_address=...&amp;challenge=...&amp;method=sha&amp;keyonly=1</code> string and the <code>v2/certificate</code> path string, with no other function in between — this is the single call site that builds <strong>the <code>/once</code> challenge request to <code>v2/certificate</code></strong>. Pseudocode is a long <code>int FUN_00038b14(void)</code> with several local stack buffers (<code>auStack_1a8[64]</code>, <code>auStack_168[324]</code>) consistent with building a query string and a response buffer.</td>
+</tr>
+<tr>
+<td><code>FUN_0003a184</code></td>
+<td>Its trailing literal pool (<code>0x3a37c</code>-<code>0x3a384</code>) sits immediately before the <code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;trigger=weather&amp;enrich=t</code> string — this is the <strong><code>/session</code> login/auth-answer builder</strong>, carrying the response to the challenge fetched by <code>FUN_00038b14</code>.</td>
+</tr>
+<tr>
+<td><code>FUN_00039478</code></td>
+<td>A non-contiguous function (<code>decompile-index.json</code> lists two body ranges, <code>0x39478</code>-<code>0x396e9</code> and <code>0x3977c</code>-<code>0x39ac5</code>) whose gap (<code>0x39784</code>) holds the <code>[WS] FW update needed at &lt;%s&gt;</code> string — i.e. <strong>the firmware-update-check function literally wraps its own literal pool inside a non-contiguous body</strong>, confirming a conditional branch skips over the literal pool bytes as data. Takes <code>(char *param_1, uint param_2, int *param_3)</code> and does field-reset logic on <code>param_1</code> consistent with resetting a connection/session struct's cached fields when an update is needed.</td>
+</tr>
+</tbody>
+</table></div>
+<p>No deeper call-graph trace (who calls these four, or what consumes their
+return values) was done in this pass.</p>
+<h2 id="tls-important-caveat-not-verified-against-this-image">TLS (important caveat: <strong>not verified against this image</strong>)</h2>
+<p>DexaFix already has a dedicated, verified analysis of stock TLS behaviour
+across five HTTPS models, including <strong>WBS06</strong>, in
+<a href="/docs/developer/stock-tls-verification"><code>docs/developer/31-stock-tls-verification.md</code></a>.
+That page's WBS06 section is built from the stock <strong>v1181</strong> image (the
+baseline the WBS06 recipe patches, <code>pkg/yow/profile/firmware.go:56</code>), <strong>not</strong>
+this v551 image. Its headline findings (restated here for context, not
+re-verified):</p>
+<ul>
+<li>mbedTLS (<code>mbedtls_x509_crt_verify_with_profile</code>) is the TLS library.</li>
+<li>The stock ClientHello advertises Ed25519 only; the server is checked
+against one compiled-in, self-signed Ed25519 &quot;model CA&quot; (<code>CN=WBS06</code>,
+serial 7, valid 2019-10-24→2119-10-23), not a public root store.</li>
+<li>No hostname/SAN check was found.</li>
+<li>The encrypted-record cap is 800 bytes, sized for a single small Ed25519
+leaf plus the embedded 230-byte CA — too small for an RSA/ECDSA chain.</li>
+</ul>
+<p><strong>What this v551 image's own strings corroborate, independent of that
+page</strong> (observed, <code>strings.md</code>, this image): the TLS/crypto OID name table
+(<code>id-md5</code>, <code>id-sha1</code>/<code>SHA-1</code>, <code>id-sha224</code>…<code>id-sha512</code>,
+<code>md5WithRSAEncryption</code>, <code>sha256WithRSAEncryption</code>,
+<code>ecdsa-with-SHA256</code>, …) and named cipher suites
+<code>TLS-RSA-WITH-AES-128-CBC-SHA256</code>, <code>TLS-RSA-WITH-AES-256-CBC-SHA256</code>,
+<code>TLS-RSA-WITH-AES-128-CBC-SHA</code>, <code>TLS-RSA-WITH-AES-256-CBC-SHA</code>, plus the
+generic AES mode names <code>AES-256-CTR</code> … <code>AES-128-ECB</code>. This is consistent
+with the same embedded TLS library (an OID/cipher-suite name table of this
+shape is a stock mbedTLS build artifact), but:</p>
+<ul>
+<li>The presence of RSA cipher-suite <strong>names</strong> in the string table does not
+by itself mean the stock ClientHello offers them — <code>31-stock-tls- verification.md</code> found the <em>actual</em> v1181 ClientHello offers Ed25519
+only, with the RSA/ECDSA names present in the library's static name
+table but unused at the TLS layer that session negotiates (the library
+ships the full table; the firmware's own <code>ssl_config</code> restricts what it
+offers). The same is <strong>plausible but not confirmed</strong> for v551.</li>
+<li>I looked for the embedded CA/certificate bytes in this v551 image (a
+~230-byte high-entropy blob, by analogy with the v1181 finding) and did
+<strong>not</strong> conclusively locate it: the only byte-entropy &quot;high&quot; run in the
+application section (<code>evidence/application/000-inspect_byte_entropy.json</code>)
+is at file offset <code>0x547C0</code>, length 8192 bytes — far larger than a
+230-byte certificate, and its first bytes (<code>02 01 01 03 ce 67 67 a9 ...</code>)
+do not look like a DER <code>SEQUENCE</code> (<code>0x30</code>) header. This 8 KiB high-entropy
+run is more likely a compressed table, a lookup table, or packed
+constant data than the TLS trust anchor; the actual certificate location
+in v551 is <strong>unknown</strong> and would need the same disassembly-around-
+pinned-addresses method <code>31-stock-tls-verification.md</code> used for v1181,
+re-run against this image's own addresses (which will differ, since
+v551 and v1181 are different application builds, not a recompilation at
+a different base).</li>
+</ul>
+<p><strong>Conclusion for this page:</strong> treat <code>31-stock-tls-verification.md</code>'s WBS06
+Ed25519/single-model-CA/no-hostname-check picture as a strong hypothesis for
+v551 too (same model, same general firmware lineage, same OID/cipher-suite
+string table), but <strong>not yet confirmed</strong> at the byte level for this specific
+image. A future pass should redo that page's address-pinned disassembly
+against <code>wbs06_551_stock.bin</code> specifically if v551's TLS behaviour matters
+(for example, if a recipe or patch ever needs to target v551 rather than
+v1181).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><code>go.withings.com</code>'s actual call site was not located.</li>
+<li>The <code>probe</code>/<code>create</code>/<code>fire</code>/<code>getforscale</code> actions' call sites were not
+cross-referenced to specific functions (only <code>get</code>/challenge and <code>new</code>
+were, via the literal-pool method above).</li>
+<li>The embedded TLS trust anchor's exact location in this v551 image is
+unresolved (see above).</li>
+</ul>

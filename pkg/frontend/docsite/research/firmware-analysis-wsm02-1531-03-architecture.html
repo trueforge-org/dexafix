@@ -1,0 +1,164 @@
+<h1 id="03--architecture-rtos-tasks-libraries">03 — Architecture: RTOS, tasks, libraries</h1>
+<p>Static analysis. Evidence is the application section's strings
+(<code>sections/application.bin</code>, load base <code>0x4000</code>) and the decompile index
+(<code>decompiled/application/decompile-index.json</code>). Function bodies are unnamed
+(<code>FUN_xxxxxxxx</code>); task/role names below come from format strings, not symbols.</p>
+<h2 id="1-rtos--observed">1. RTOS — observed</h2>
+<p><strong>FreeRTOS.</strong> Strings: <code>----- FREERTOS TASKS -----</code>, <code>[FREERTOS] Create task main failed !</code>, <code>***** ENTERING MAINTASK *****</code>, <code>Launch TASKS_VIEWER thread</code>,
+<code>[HDLE_T] task created</code>. The device exposes a FreeRTOS run-time-stats / task-list
+debug command (<code>TASKS_VIEWER</code>).</p>
+<h2 id="2-task-set--observed-from-creationerror-strings">2. Task set — observed (from creation/error strings)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Task (string)</th>
+<th>Role (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MAINTASK</code></td>
+<td>top-level state machine / event manager</td>
+</tr>
+<tr>
+<td><code>acquistion_task</code>, <code>[ERROR] Fail to create acquisition task</code></td>
+<td>sensor sampling (pressure ADC); <code>[ACQUISITION] Leaving RR HR task event</code></td>
+</tr>
+<tr>
+<td><code>[ERROR] Fail to create processing task</code></td>
+<td>signal processing → sleep stages / HRV</td>
+</tr>
+<tr>
+<td><code>[MAIN] Could not create WiFi update task</code></td>
+<td>Wi-Fi firmware/update handler</td>
+</tr>
+<tr>
+<td><code>[MAIN] Could not create BT update task</code></td>
+<td>Bluetooth firmware update (<code>04-boot-and-update.md</code>)</td>
+</tr>
+<tr>
+<td><code>[MAIN] Could not create WS update task</code></td>
+<td>Withings &quot;WS&quot; cloud session task</td>
+</tr>
+<tr>
+<td><code>TASKS_VIEWER</code></td>
+<td>debug task-list dumper</td>
+</tr>
+<tr>
+<td><code>mdns_thread</code> (<code>[MDNS][ERROR] Failed to create mdns_thread task</code>)</td>
+<td>mDNS responder (<code>_withings-wsm02-bridge</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>An event-driven core is present (<code>EVENT_MANAGER_TIMER_UPDATED_EVT</code>,
+<code>DISCONNECT_AND_REBOOT_EVT</code>, <code>MEASURE_FAILED_EVT</code>, <code>BT_NOT_PAIRED_EVT</code>,
+<code>MESSAGE_PROCESSING_PRESSURE</code>), i.e. a message/event loop dispatches to the
+subsystems. (observed strings; exact dispatcher function unnamed.)</p>
+<h2 id="3-libraries--components--observed">3. Libraries / components — observed</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Evidence (strings)</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>lwIP</strong> TCP/IP stack</td>
+<td><code>arp_table[...]</code>, <code>ETHARP_STATE_STABLE</code>, <code>netconn_recv</code>, DHCP/ARP assertions</td>
+<td>IP networking on the host MCU</td>
+</tr>
+<tr>
+<td><strong>httpd</strong> (lwIP-style)</td>
+<td><code>[HTTPD] …</code> family (listen/bind/accept/parse GET/POST, 404)</td>
+<td>local setup web server (<code>06-network-protocol.md</code>)</td>
+</tr>
+<tr>
+<td><strong>http_parser</strong></td>
+<td><code>HPE_INVALID_HOST</code>, <code>HPE_INVALID_VERSION</code>, <code>http_parser_execute</code></td>
+<td>Node-style HTTP parser</td>
+</tr>
+<tr>
+<td><strong>mDNS responder</strong></td>
+<td><code>[MDNS] mdns_build_host_domain</code>, <code>_withings-wsm02-bridge</code>, <code>mdns_build_dnssd_domain</code></td>
+<td>local discovery</td>
+</tr>
+<tr>
+<td><strong>Broadcom DHD</strong> (dongle host driver)</td>
+<td><code>[DHD_RTOS] ERROR BT FW KO</code>, <code>SDPCMD CDC driver</code>, <code>ioctl version 1</code></td>
+<td>SDIO driver for the BCM43430 WLAN blob</td>
+</tr>
+<tr>
+<td><strong>TLS client + ASN.1/X.509</strong></td>
+<td><code>TLS-RSA-WITH-AES-128/256-CBC-SHA/SHA256</code>, OID descriptors (<code>rsaEncryption</code>, <code>ecdsa-with-SHA256</code>, <code>id-sha256</code>, <code>RSASSA-PSS</code>), <code>AES-128/192/256-{CBC,CTR,ECB}</code></td>
+<td>HTTPS to the cloud (<code>07-tls.md</code>)</td>
+</tr>
+<tr>
+<td><strong>Withings DBLIB</strong> (VASISTAS store)</td>
+<td><code>[DBLIB][ERASEBANK]</code>, <code>[DBLIB_PORT] Can't open External Flash</code>, <code>Computing Vasistas</code></td>
+<td>banked time-series DB on external flash (<code>05-storage-vasistas.md</code>)</td>
+</tr>
+<tr>
+<td><strong>WPP</strong> (Withings Push Protocol v3)</td>
+<td><code>add wpp v3 RX/TX char</code>, <code>[WPP] WPP_CMD_* received</code></td>
+<td>BLE control protocol (<code>08-ble-wpp.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>No RTOS/library version string was found beyond the firmware version 1531 and
+the Broadcom blob versions. Compiler/toolchain version string: <strong>unknown</strong> for
+the application (the bootloader carries a build date <code>2017-06-21 16:24:45+02:00</code>,
+<code>sections/bootloader.bin</code>).</p>
+<h2 id="4-call-graph-overview--observed-sizes--inferred-grouping">4. Call-graph overview — observed (sizes) / inferred (grouping)</h2>
+<p>Application: <strong>2242 functions</strong>, 271 750 code bytes
+(<code>decompiled/application/decompile-index.json</code>). Largest functions (candidate
+hubs; addresses are load addresses):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size (bytes)</th>
+<th>Likely role (inferred from nearby strings)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4df8</code></td>
+<td>5312</td>
+<td>large utility / libc-style routine</td>
+</tr>
+<tr>
+<td><code>0x405bc</code></td>
+<td>3562</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x21dc8</code></td>
+<td>3214</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x6ba8</code></td>
+<td>2928</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x77a8</code></td>
+<td>2791</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x257c4</code></td>
+<td>2627</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Because the image is symbol-less, the call graph is best read per subsystem via
+the string cross-references in <code>strings.md</code> and the per-subsystem pages
+(<code>04</code>–<code>10</code>). The full per-function list is in
+<code>decompiled/application/decompile-index.json</code> and <code>functions.md</code>.</p>
+<p>The wifi section (1412 functions, Broadcom WLAN firmware) and bootloader
+(90 functions) are covered in <code>10-wifi-bluetooth-coprocessors.md</code> and
+<code>04-boot-and-update.md</code> respectively.</p>

@@ -1,0 +1,91 @@
+<h1 id="03--software-architecture-wbs13-stock-1311">03 — Software architecture (WBS13 stock 1311)</h1>
+<p>All claims are grounded in strings and function addresses in the carved
+sections. Function names are Ghidra <code>FUN_&lt;addr&gt;</code> placeholders (the image has <strong>no
+symbol table</strong>); the inferred roles come from referenced strings (see
+<code>functions.md</code> and <code>strings.md</code>). Addresses are application virtual addresses
+(base <code>0x08008000</code>) unless noted.</p>
+<h2 id="four-firmware-components-two-processors">Four firmware components, two processors</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Section</th>
+<th>Role (confirmed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bootloader</td>
+<td><code>bootloader</code> (kind 4)</td>
+<td>CRC-checked multi-image flasher; stages from external flash; updates app, wireless coprocessor and itself.</td>
+</tr>
+<tr>
+<td>Application</td>
+<td><code>application</code> (kind 1)</td>
+<td>The product: RTOS, shell/console, Wi-Fi host driver, BLE/WPAN stack, scale measurement + body composition, the Withings cloud client, TLS, storage (DBLIB).</td>
+</tr>
+<tr>
+<td>Wireless stack</td>
+<td><code>wireless</code> (kind 12)</td>
+<td>Opaque STM32 radio-coprocessor (BLE link layer) binary, flashed via FUS. No decompile dir (data/radio blob).</td>
+</tr>
+<tr>
+<td>WLAN firmware</td>
+<td><code>wifi</code> (kind 13)</td>
+<td>Broadcom/Cypress WLAN chip firmware downloaded to the combo radio (<code>mhd_download_firmware</code>). Runs on the chip's own ARM core (armv7-m).</td>
+</tr>
+</tbody>
+</table></div>
+<p>So there are at least three code domains: the STM32 application core, the STM32
+BLE radio coprocessor (wireless blob), and the Wi-Fi combo chip (wifi blob).</p>
+<h2 id="rtos-and-task-model-observed">RTOS and task model (observed)</h2>
+<ul>
+<li>A <strong>preemptive RTOS with semaphores and tasks</strong> is present: strings <code>Get wifi_join semaphore failed</code>, <code>Get ioctl_sleep semaphore timeout</code>, <code>Could not get mhd sleep semaphore</code>, <code>Start wpan processing thread</code>, <code>[WBS13] Failed to create main task !!</code>. The specific RTOS is <strong>not named</strong> in strings
+(<strong>unknown</strong>; the Broadcom &quot;MHD/MKD&quot; layer below is WICED-style). Memory is
+managed by a heap (<code>FUN_08066694</code> = <code>malloc</code>-like allocator, <code>FUN_080666A4</code> =
+free; both appear throughout).</li>
+<li>The application is organised into <strong>lettered/bracketed subsystems</strong> visible in
+log tags: <code>[BL]</code>, <code>[FW]</code>, <code>[WCO]</code> (bootloader/flash), <code>[WBS13]</code>, <code>[WEIGHT]</code>,
+<code>[SCALE]</code>, <code>[m …]</code> (measurement), <code>[BIOZ]</code>/<code>[MAX30009]</code> (impedance front-end),
+<code>[WPP]</code>/<code>[BT_WPP]</code>/<code>[WPAN]</code> (Bluetooth protocol), <code>[WS]</code>/<code>[HTTPS_CLIENT]</code>/<code>[CM]</code>
+(cloud/connection manager), <code>[ed25519]</code>/<code>[verify_cert]</code>/<code>[AES_CMAC]</code> (crypto),
+<code>[DBLIB]</code>/<code>[INITDBLIB]</code>/<code>[FLASH CACHE]</code>/<code>[CFS]</code> (storage), <code>[EVT]</code> (event bus),
+<code>[RTC]</code>, <code>[ADC]</code>, <code>[JM]</code>.</li>
+<li>An <strong>event bus</strong>: <code>[EVT] post &lt;%s&gt; (id=%d) data=%p</code>, named events such as
+<code>SETUP_HTTPD_REQ_RCVD_EVT</code>, <code>BT_PINCODE_DISPLAY_EVT</code>, <code>ADV_DISABLE_EVT</code>.</li>
+</ul>
+<h2 id="interactive-shell--plugin-console-observed">Interactive shell / plugin console (observed)</h2>
+<p>A rich developer console with registrable command &quot;plugins&quot; exists (strings
+<code>[SHELL PLUGINS] Overloading previous instance of plugin %s</code>, <code>Error, firmware's version not compatible with the plugin</code>). Commands seen include <code>device_setup</code>
+(<code>listen</code>, <code>btconnect</code>, <code>get_factory_state</code>, <code>set_factory_state</code>),
+<code>factory_state</code>, <code>gpio</code>, <code>get_battery</code>, <code>bt</code> (BLE: <code>up</code>, <code>ping</code>, <code>l2ping</code>),
+<code>get</code>/<code>PWM</code>/<code>adc</code>, <code>session [fwupdate=0]</code>, MAX30009 (<code>init</code>, <code>release</code>, <code>basic</code>,
+<code>vref_en</code>, <code>calib_on_electrode</code>), and RTC (<code>get_time</code>, <code>get_ms</code>). This is a
+UART/console surface (see <code>11-…</code>).</p>
+<h2 id="libraries-and-third-party-code-found">Libraries and third-party code found</h2>
+<ul>
+<li><strong>picotls</strong> (TLS 1.3) in the application: <code>ptls_init_ed25519_client_certificate_dynamic</code>,
+the TLS 1.3 key-schedule labels (<code>CLIENT_HANDSHAKE_TRAFFIC_SECRET</code>,
+<code>SERVER_TRAFFIC_SECRET_0</code>, <code>EXPORTER_SECRET</code>, <code>TLS 1.3, client/server CertificateVerify</code>). See <code>09-tls.md</code>.</li>
+<li><strong>Broadcom/Cypress WICED-style WLAN stack</strong>, split across app (host driver:
+<code>bsscfg:*</code>, <code>IOVAR</code>/<code>IOCTL</code>, <code>mhd_download_firmware</code>, <code>[MHD]</code>/<code>[MKD] ASSERT</code>)
+and the <code>wifi</code> blob (chip firmware: <code>wlc_*</code>, <code>wl%d: … version %s … FWID 01-%x</code>, banner <code>7.45.96_TOB</code>). See <code>06-wifi.md</code>.</li>
+<li><strong>lwIP-style TCP/IP</strong> (strings <code>l2cap_input: chained pbuf not supported</code>,
+<code>no previous fragment, this must be the first fragment!</code>, <code>select_cb-&gt;prev</code>),
+and an <strong>http-parser</strong> family (<code>HPE_INVALID_VERSION</code>, <code>invalid HTTP version</code>,
+<code>invalid character in content-length header</code>, <code>transfer-encoding</code>/<code>chunked</code>).</li>
+<li><strong>Analog front-end driver for the Maxim MAX30009 BioZ</strong> (bio-impedance)
+sensor: dozens of <code>BIOZ_*</code> register names, <code>[MAX30009] …</code>. See <code>10-…</code>.</li>
+<li>A floating-point maths core for body composition (<code>bia compute …</code>, uses
+<code>VectorSignedToFloat</code>, FPU). See <code>10-…</code>.</li>
+</ul>
+<h2 id="call-graph-shape">Call-graph shape</h2>
+<p>The application holds <strong>2,922 functions</strong>; most are small (median body ≈ 57
+bytes), with 133 functions over 1 KiB — the usual embedded shape of many leaf
+helpers around a few large state machines (the largest bodies are the WLAN host
+driver, the TLS record engine <code>FUN_0804E950</code>/<code>FUN_0804DDBC</code>, and the WPP/event
+dispatchers). The cloud client is a clear cluster: <code>FUN_0804746C</code> (<code>/once</code>) and
+<code>FUN_08047C20</code> (<code>/session</code> login) call a shared HTTP transport
+(<code>FUN_08045C78</code>) that drives the request builder <code>FUN_0802C4B4</code> (&quot;POST …
+HTTP/1.1&quot;) over the TLS setup <code>FUN_0805E670</code>. The Bluetooth side centres on the
+WPP packet dispatcher <code>FUN_08042340</code> → the command switch <code>FUN_08041DD8</code>.</p>

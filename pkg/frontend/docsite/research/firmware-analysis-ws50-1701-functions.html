@@ -1,0 +1,134 @@
+<h1 id="ws-50-wbs02-firmware-1701--function-inventory">WS-50 (WBS02) firmware 1701 — function inventory</h1>
+<p>Source: <code>decompiled/&lt;section&gt;/decompile-index.json</code> (one entry per
+function Ghidra's auto-analysis found, plus one <code>header</code> journal record in
+each <code>decompile-journal.jsonl</code> that is metadata, not a function — see
+<code>README.md</code> coverage table).</p>
+<p>This is a <strong>symbol-less, stripped</strong> image: Ghidra named almost every
+function <code>FUN_&lt;hex address&gt;</code> or <code>thunk_FUN_&lt;hex address&gt;</code> (an internal
+tail-call veneer to another <code>FUN_*</code>); no library or author-chosen names
+survive. Per the brief's rule, this page does <strong>not</strong> guess names — it
+groups the inventory by section and flags the handful of functions this
+pass could tie to a specific role from nearby strings (marked <strong>inferred</strong>),
+leaving everything else <strong>unknown</strong> purpose. A full 2,380+637+88-row table
+with one row per function is not reproduced verbatim here (it would just
+restate <code>decompile-index.json</code>); instead this page gives the counts, the
+named/thunk functions, and the address ranges this pass could anchor to a
+subsystem page.</p>
+<h2 id="application-480788-bytes-load-base-0x4000--2380-functions"><code>application</code> (480,788 bytes, load base <code>0x4000</code>) — 2,380 functions</h2>
+<ul>
+<li><strong>Coverage: 2,380 / 2,380 decompiled (100%)</strong>, 0 failures. The journal's
+2,381st line is a <code>header</code> record (format/provider metadata), not a
+function.</li>
+<li>Named by Ghidra (not <code>FUN_*</code>): <code>entry</code> at <code>0x1461c</code> (confirmed = the
+application's reset vector, <code>02-memory-and-boot.md</code>), plus <strong>27</strong>
+<code>thunk_FUN_*</code> internal veneers (addresses <code>0x53ea6</code>, <code>0x5487e</code>,
+<code>0x54ae2</code>, <code>0x54b20</code>, <code>0x55b8a</code>, <code>0x5668e</code>, <code>0x566f8</code>, <code>0x566fc</code>,
+<code>0x58e42</code>, <code>0x58e56</code>, <code>0x58e5a</code>, <code>0x58e5e</code>, <code>0x5ab5c</code>, <code>0x5ab60</code>,
+<code>0x5ac4c</code>, <code>0x5b0a4</code>, <code>0x5b0a8</code>, <code>0x5b0b0</code>, <code>0x5b0b4</code>, <code>0x5b0f2</code>,
+<code>0x5b15a</code>, <code>0x5b15e</code>, <code>0x5c534</code>, <code>0x5c538</code>, <code>0x5c53c</code>, <code>0x5ffb0</code>, and
+one more at <code>0x58e42</code>'s neighbourhood — see <code>decompile-index.json</code> for
+the exact list; each thunks to another <code>FUN_*</code> in the same section,
+confirming these are compiler-generated call veneers, not a PLT to an
+external library (this is a bare-metal image with no dynamic linking).</li>
+<li>Every other function is <code>FUN_&lt;address&gt;</code>, purpose <strong>unknown</strong> except
+where a subsystem page above ties a nearby string to a feature area
+(no specific function address was confirmed as the owner of a given
+string in this pass — see the caveat at the top of
+<code>04-network-and-login.md</code>, <code>05-wifi-bluetooth-and-update.md</code>,
+<code>06-bootloader-and-boot.md</code> and <code>07-display-measurement-console.md</code>:
+all of their findings are <strong>string-level</strong>, not function-level).</li>
+<li>The 15 largest functions by decompiled byte range (candidates for
+&quot;top-level&quot; dispatch/state-machine code, <strong>not otherwise confirmed</strong>):
+<code>0x41d50</code> (5,291 B), <code>0x70b8</code> (5,090 B), <code>0x40730</code> (4,918 B), <code>0x3b5c8</code>
+(4,771 B), <code>0x4af80</code> (3,815 B), <code>0x33ad8</code> (3,411 B), <code>0x99e0</code> (2,975 B),
+<code>0x43428</code> (2,565 B), <code>0x3e9d8</code> (2,410 B), <code>0x3f42c</code> (2,403 B), <code>0x20aa0</code>
+(2,386 B), <code>0x8760</code> (2,358 B), <code>0x11bd0</code> (2,358 B), <code>0x1257c</code> (2,196 B),
+<code>0x4672c</code> (2,070 B).</li>
+<li>Several functions have <strong>non-contiguous</strong> bodies (e.g. <code>FUN_000045a0</code>:
+ranges <code>0x45a0-0x4833</code>, <code>0x4870-0x4a5f</code>, <code>0x4a88-0x4c77</code> — one logical
+function Ghidra split across three address ranges, typically because of
+an interleaved jump table or literal pool); <code>decompile-index.json</code>'s
+<code>body.non_contiguous</code> flag marks every such case.</li>
+</ul>
+<h2 id="wifi-201124-bytes-broadcom-radio-firmware-load-base-0x0--637-functions"><code>wifi</code> (201,124 bytes, Broadcom radio firmware, load base <code>0x0</code>) — 637 functions</h2>
+<ul>
+<li><strong>Coverage: 637 / 637 decompiled (100%)</strong>, 0 failures (same journal-header
+caveat as above).</li>
+<li>Named by Ghidra: only <code>entry</code> at <code>0x6178</code>.</li>
+<li>This section's evidence and decompile output were <strong>reused from
+<code>ws30_921_stock</code></strong> because the bytes are byte-identical
+(<code>evidence/wifi/copied-from.txt</code>; confirmed independently with
+<code>sha256sum</code> in this pass). Function addresses here are therefore shared
+across both models' images, not WS-50-specific.</li>
+<li>Not analysed further in this pass beyond what <code>05-wifi-bluetooth-and- update.md</code> infers from <code>application</code>-side strings; this is vendor
+(Broadcom) radio firmware, out of scope for DexaFix's own protocol work.</li>
+</ul>
+<h2 id="bootloader-16384-bytes-load-base-0x0--88-functions"><code>bootloader</code> (16,384 bytes, load base <code>0x0</code>) — 88 functions</h2>
+<ul>
+<li><strong>Coverage: 88 / 88 decompiled (100%)</strong>, 0 failures (same journal-header
+caveat as above).</li>
+<li>Named by Ghidra: <code>entry</code> at <code>0xfc4</code> (confirmed = the bootloader's reset
+vector), plus <strong>13</strong> <code>thunk_FUN_*</code> veneers: <code>0x1332</code>, <code>0x1336</code>, <code>0x133a</code>,
+<code>0x133e</code>, <code>0x1342</code>, <code>0x165c</code>, <code>0x1660</code>, <code>0x1664</code>, <code>0x1668</code>, <code>0x166c</code>,
+<code>0x1c7e</code>, <code>0x24c0</code>, and one more — see <code>decompile-index.json</code> for the
+exact list.</li>
+<li>Purpose of individual functions <strong>unknown</strong>; <code>06-bootloader-and-boot.md</code>
+infers the overall CRC-check/dual-image flow from this section's strings
+only, not from tracing which of the 88 functions implements which step.</li>
+</ul>
+<h2 id="bluetooth--not-decompiled-by-design"><code>bluetooth</code> — not decompiled (by design)</h2>
+<p><code>sections.json</code> marks this section's <code>kind</code> as a data/radio blob
+(<code>0x100003</code>); per the brief, sections of this kind have no
+<code>decompiled/&lt;section&gt;/</code> directory, and none was produced. No structural
+header, vector table or printable strings were found in it either (see
+<code>01-container.md</code>), consistent with it being opaque radio firmware/patch
+data rather than ARM code Ghidra could usefully disassemble even if asked.</p>
+<h2 id="totals">Totals</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Named (non-<code>FUN_*</code>)</th>
+<th>Failures</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,380</td>
+<td>2,380 (100%)</td>
+<td>28 (<code>entry</code> + 27 thunks)</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>637</td>
+<td>637 (100%)</td>
+<td>1 (<code>entry</code>)</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>88</td>
+<td>88 (100%)</td>
+<td>14 (<code>entry</code> + 13 thunks)</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>n/a (data blob)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+</tr>
+<tr>
+<td><strong>Total code functions</strong></td>
+<td><strong>3,105</strong></td>
+<td><strong>3,105 (100%)</strong></td>
+<td><strong>43</strong></td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table></div>

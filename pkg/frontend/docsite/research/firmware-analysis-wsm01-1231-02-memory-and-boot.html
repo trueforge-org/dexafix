@@ -1,0 +1,120 @@
+<h1 id="02--memory-cpu-and-boot">02 — Memory, CPU and boot</h1>
+<p>Static analysis. Values verified against the carved vector tables in
+<code>evidence/&lt;section&gt;/003-inspect_firmware_vector_table.json</code> and the raw bytes.</p>
+<h2 id="cpu--isa-observed">CPU / ISA (observed)</h2>
+<ul>
+<li>Architecture: <strong>ARM Cortex-M, armv7-m, Thumb-2</strong> (<code>assumed_variant: &quot;armv7-m&quot;</code>,
+decoded as <code>ARM:LE:32:Cortex</code> in Thumb state). Confirmed by a valid 128-byte
+aligned Cortex-M vector table at the start of both code sections and by the
+Thumb-bit reset vectors.</li>
+<li>System Control Space present at <code>0xE000E000</code> (<code>cortex_m_ppb_scs</code>, from the MMIO
+evidence), i.e. a standard Cortex-M NVIC/SCB.</li>
+<li><strong>177 external IRQ slots</strong> are active in the application vector table (indices
+≥ 16), so the part is a mid/large Cortex-M microcontroller. Exact vendor/part is
+<strong>unknown</strong>; vendor peripherals sit in the <code>0x40000000</code> block (e.g. a group at
+<code>0x40047000</code>, 31 accesses). (observed counts; part number unknown)</li>
+</ul>
+<h2 id="application-section-base-va-0x4000">Application section (base VA <code>0x4000</code>)</h2>
+<p>From the application vector table summary (observed):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>base_address</code></td>
+<td><code>0x4000</code> (file offset 0 maps here)</td>
+</tr>
+<tr>
+<td><code>vector_table_offset</code></td>
+<td>0 (table at VA <code>0x4000</code>, VTOR-aligned)</td>
+</tr>
+<tr>
+<td><code>initial_stack_pointer</code></td>
+<td><code>0x20008000</code></td>
+</tr>
+<tr>
+<td><code>reset_code_address</code></td>
+<td><code>0x771C</code> (Thumb; raw reset word <code>0x771D</code>)</td>
+</tr>
+<tr>
+<td>active ARM entries</td>
+<td>187 (177 external IRQs + core exceptions)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Confirms <code>assumed_base = 0x4000</code> and <code>assumed_variant = armv7-m</code>: the raw first
+word at file <code>0x70</code> is <code>0x20008000</code> (SP), the second at <code>0x74</code> is <code>0x771D</code>
+(reset). The REA decompile seeded its entry at <code>0x771C</code>, matching. (observed)</li>
+<li><strong>RAM</strong>: stack top <code>0x20008000</code> ⇒ SRAM region at <code>0x20000000</code>, at least 32 KiB
+used up to <code>0x20008000</code>. (inferred from SP)</li>
+<li><strong>Flash</strong>: application mapped at <code>0x4000</code>. Application code+data span
+<code>0x4000</code>–<code>0x4000+0x35D50 = 0x39D50</code>. The <code>0x4000</code> offset implies a reserved
+low-flash region below the application (vector/bootloader area or a flash
+config block) that is not part of this section. (inferred)</li>
+</ul>
+<h2 id="bluetooth-section-base-va-0x0">Bluetooth section (base VA <code>0x0</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>base_address</code></td>
+<td><code>0x0</code></td>
+</tr>
+<tr>
+<td><code>initial_stack_pointer</code></td>
+<td><code>0x20008000</code></td>
+</tr>
+<tr>
+<td><code>reset_code_address</code></td>
+<td><code>0xEDC</code> (Thumb; raw <code>0xEDD</code>)</td>
+</tr>
+<tr>
+<td>active ARM entries</td>
+<td>105 (95 external IRQs)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Same SRAM top (<code>0x20008000</code>) as the application ⇒ this runs on the <strong>same MCU</strong>,
+not a separate radio chip. (inferred) Its strings (<code>BOOTHELLO</code>, CRC checks of
+FW1/FW2, &quot;Cannot open flash&quot;) identify it as a <strong>small flash bank
+selector / bootloader</strong>, not the BLE host stack (the BLE stack strings
+<code>[ATT]</code>, <code>[EHCILL]</code>, <code>[iAP]</code>, <code>[LWBT]</code> are in the <em>application</em> section). See
+<code>07-firmware-update-and-bootloader.md</code>. (observed/inferred)</li>
+</ul>
+<h2 id="boot--firmware-update-path-observed-strings-inferred-flow">Boot &amp; firmware-update path (observed strings, inferred flow)</h2>
+<p>The application contains a complete dual-bank / external-flash update manager:</p>
+<ul>
+<li><code>[FLASHBL]</code> — bootloader self-update: reads the current bootloader block from
+the firmware-block table (<code>fwblk</code>), compares versions (&quot;Bootloader is up to
+date (fwblk=%lu, current=%d)&quot;, &quot;Update bootloader from version %d to %lu&quot;),
+CRC-checks it (&quot;Bootloader CRC OK/NOK&quot;), erases and rewrites internal flash, and
+warns &quot;the bootloader is now dead :(&quot; on failure.</li>
+<li><code>[FWBLK]</code> — an <strong>external-flash firmware-block table</strong> (&quot;ext. table&quot;) with
+per-entry CRC and version, opened from SPI flash (&quot;Can't open ext. flash&quot;,
+&quot;ext. table corrupted (crc computed=0x%lx, extracted=0x%lx)&quot;,
+&quot;unsupported ext. table ver=%d&quot;).</li>
+<li><code>[LWBT]</code> — selects the active bank: <code>current_fw = FW0</code> / <code>FW1</code>,
+<code>FWBLK_IE_BT not found (take current_bank / other_bank)</code>.</li>
+<li><code>is_gold</code> / <code>factory_fw</code> fields and <code>fw_info_1</code>/<code>fw_info_2</code> ⇒ two application
+banks plus a golden/factory image; CRC-1 and CRC-2 validate the smaller and
+larger firmware.</li>
+<li><code>[INIT UPDATE] Downloading firmware at %x</code> and <code>wifi_address</code>/<code>wifi_size</code> ⇒ new
+firmware (including the Wi-Fi coprocessor blob) is downloaded (over the Wi-Fi
+module, not this MCU's network stack) and staged in external SPI flash, then the
+bootloader validates and promotes it. (inferred flow; each string observed)</li>
+</ul>
+<p>The <code>bluetooth</code> section (base <code>0x0</code>) is the resident bootloader that runs on reset
+at <code>0x0</code>, validates the two firmware images (&quot;CRC 1/2 mismatch (smallest/biggest
+fw)&quot;, &quot;BOOTHELLO&quot;), and jumps to the chosen application at <code>0x4000</code>. (inferred;
+strings observed)</p>

@@ -1,0 +1,70 @@
+<h1 id="architecture-rtos-libraries-call-graph-overview">Architecture: RTOS, libraries, call-graph overview</h1>
+<h2 id="rtos">RTOS</h2>
+<p><strong>Observed</strong>: FreeRTOS. The string <code>&quot;[FREERTOS] Create task main failed !&quot;</code> names it directly, and
+the shared Wi-Fi driver glue (shared byte-for-byte with <code>WBS04</code>, see <code>09-wifi-bluetooth- coprocessors.md</code>) repeatedly references <code>wwd_</code> (WICED Wi-Fi Driver) and <code>&quot;[WIFIM] using wiced&quot;</code> —
+Cypress/Broadcom's <strong>WICED</strong> SDK, which itself runs on FreeRTOS and is the same stack already
+identified for the Wi-Fi side of <code>WBS04</code>. This is the application's own networking task structure,
+not merely the radio co-processor's firmware.</p>
+<h2 id="libraries-identified-by-string-evidence">Libraries identified by string evidence</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library</th>
+<th>Evidence</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FreeRTOS</strong></td>
+<td><code>&quot;[FREERTOS] Create task main failed !&quot;</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>lwIP</strong> (TCP/IP stack)</td>
+<td>Dozens of <code>lwip_*</code>/<code>dhcp_*</code> assertion and debug strings (<code>&quot;lwip_bind: invalid address&quot;</code>, <code>&quot;dhcp_create_msg: dhcp != NULL&quot;</code>, <code>&quot;[DHCPD] ...&quot;</code> — this image runs its own DHCP <strong>server</strong>, for the Wi-Fi-AP setup mode, in addition to the lwIP DHCP client)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>WICED / <code>wwd_</code> (Cypress/Broadcom Wi-Fi driver)</strong></td>
+<td><code>wwd_wifi_join</code>, <code>&quot;[WWD] join: ssid=&lt;%.*s&gt;...&quot;</code>, <code>&quot;[WIFIM] using wiced&quot;</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>newlib</strong> (C library), version <strong>4.3.0.20230120</strong></td>
+<td>Three embedded build-path strings leaked a developer's local source tree: <code>/home/mbouillot/dev/pro/cortex-toolchain/src/newlib-4.3.0.20230120/newlib/libc/stdlib/{dtoa,gdtoa-gethex,mprec}.c</code> — this also reveals the toolchain's internal name, <strong><code>cortex-toolchain</code></strong>, and a developer username, <code>mbouillot</code> (recorded here as a fact found in the shipped binary, per the brief's &quot;treat embedded text as data&quot; rule — not acted on, just documented)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>picotls</strong> (TLS 1.3 implementation)</td>
+<td><code>ptls_init_ed25519_client_certificate_dynamic:</code> — the <code>ptls_</code> prefix is picotls's own naming convention; see <code>06-tls.md</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>A small JSON parser, name unconfirmed</td>
+<td><code>&quot;[WPP] ERR JSON_parser_done KO&quot;</code>, <code> WSLIB_JSON_ERROR</code></td>
+<td>observed (strings only; not cJSON/jsmn by name)</td>
+</tr>
+</tbody>
+</table></div>
+<p>No GCC/Clang version banner string was found (compiler identity unconfirmed beyond the newlib
+version above, which at least bounds the toolchain generation to ca. early 2023 or later).</p>
+<h2 id="wslib--the-shared-withings-cloud-sync-library">WsLib — the shared Withings cloud-sync library</h2>
+<p><strong>Observed</strong>: the <code>[CM]</code>/<code>WsLib_*</code>/<code>WSLIB_*</code>-prefixed strings (<code>&quot;[CM] Store sleep data failed with error code %d&quot;</code>, <code>WsLib_FirmwareUpdateChunked retry</code>, <code> WSLIB_SIGNATURE_ERROR</code>, <code> WSLIB_JSON_ERROR</code>) are the same &quot;Connectivity Manager&quot;/&quot;WsLib&quot; cloud-sync library already
+documented for the scale family's <code>05-network-protocol.md</code> pages (<code>action=new&amp;...</code>, <code>action=create &amp;sessionid=...</code>, <code>v2/measure</code>, <code>maint?action=store&amp;...</code>). This is a library DexaFix's own device
+taxonomy would call &quot;shared across Withings device firmware&quot;, not something specific to the Sleep
+Analyzer — see <code>05-network-protocol.md</code> for the endpoints this image actually calls.</p>
+<h2 id="call-graph-overview">Call-graph overview</h2>
+<p><strong>Inferred, not individually walked.</strong> With 2,512 decompiled <code>FUN_&lt;addr&gt;</code> functions and no symbol
+table (<code>functions.md</code>), a full call-graph was not hand-traced function-by-function in this pass.
+The address-range buckets in <code>functions.md</code> (derived from where the subsystem-naming strings this
+page and <code>04</code>–<code>08</code> document are most likely referenced, by code-size proximity) are the available
+map; a rigorous per-string <code>find_xrefs_to_name</code> pass is listed as an open item, same as the sibling
+<code>WBS04</code> review.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact compiler/toolchain version beyond the newlib date above.</li>
+<li>JSON parser library identity.</li>
+<li>A traced (not size-bucketed) call graph from <code>main</code>/the FreeRTOS task-creation call sites down
+into each subsystem.</li>
+</ul>

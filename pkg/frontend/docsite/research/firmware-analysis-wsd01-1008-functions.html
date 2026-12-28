@@ -1,0 +1,249 @@
+<h1 id="functionsmd--notable-functions-in-the-withings-own-binaries">functions.md — notable functions in the Withings-own binaries</h1>
+<p>Addresses are <strong>observed</strong> from the decompiled output
+(<code>elf-decompiled/&lt;label&gt;/functions/*.c</code> and each <code>_functions.tsv</code>). The
+binaries are stripped of <code>.symtab</code>, so internal routines appear as
+<code>FUN_&lt;addr&gt;</code>; named entries below are preserved <strong>dynamic</strong> symbols (exports /
+imports with a definition) or Ghidra-recovered names. &quot;Purpose&quot; confidence is
+<strong>inferred</strong> unless the name itself is the evidence.</p>
+<h2 id="usrliblibfpkgso--container-parse--verify--create"><code>usr/lib/libfpkg.so</code> — container parse / verify / create</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x11090</td>
+<td><code>fpkg_new</code></td>
+<td>allocate 0xB4-byte parse ctx; <code>SHA1_Init</code> on ctx+0x44</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x1131c</td>
+<td><code>fpkg_read</code></td>
+<td>resumable parser: validate magic, read product/type/version/size + checksum/signature descriptors, stream payload through <code>SHA1_Update</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x11bac</td>
+<td><code>fpkg_read_eof</code></td>
+<td>finalize read</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x11dd4</td>
+<td><code>fpkg_read_verify_f</code></td>
+<td><code>PEM_read_RSA_PUBKEY</code> + <code>RSA_verify(NID_sha1, digest, 20, sig, sig_len, rsa)</code>; returns -6 on bad sig</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x11f2c</td>
+<td><code>fpkg_free</code></td>
+<td>free parse ctx</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x10ca8</td>
+<td><code>fpkg_create</code></td>
+<td>build a new container (server/build side)</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x11fa0</td>
+<td><code>fpkg_type2str</code></td>
+<td>enum → string for the upgrade type</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x12010</td>
+<td><code>fpkg_str2type</code></td>
+<td>string → enum (used by <code>updatefw -t</code>)</td>
+<td>observed (name)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Imports exercised: <code>SHA1_Init</code>/<code>_Update</code>/<code>_Final</code>, <code>RSA_verify</code>,
+<code>PEM_read_RSA_PUBKEY</code>, <code>RSA_size</code>, <code>RSA_free</code> (and, build-side, <code>RSA_sign</code>,
+<code>PEM_read_RSAPrivateKey</code>). This is the on-device integrity gate
+(<code>01-container.md</code>, <code>06-update.md</code>).</p>
+<h2 id="usrbinconnection-manager--usb-hid-wpp-bridge"><code>usr/bin/connection_manager</code> — USB-HID WPP bridge</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x133f8</td>
+<td>592</td>
+<td><code>open_device</code></td>
+<td>libusb open + detach kernel driver + claim interface</td>
+<td>observed (name), inferred (detail)</td>
+</tr>
+<tr>
+<td>0x12f94</td>
+<td>228</td>
+<td><code>open_file</code></td>
+<td>open a file/device node for HID I/O</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x13100</td>
+<td>584</td>
+<td><code>hid_read</code></td>
+<td>read one framed HID report</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x13360</td>
+<td>152</td>
+<td><code>hid_write</code></td>
+<td>write one HID report</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x1307c</td>
+<td>120</td>
+<td><code>hid_readAll</code></td>
+<td>drain pending HID reports</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x9af4</td>
+<td>—</td>
+<td><code>do_autoscan</code></td>
+<td>trigger a USB bus rescan</td>
+<td>inferred</td>
+</tr>
+</tbody>
+</table></div>
+<p>Speaks WPP over HID via the same <code>FRAGFsm*</code> fragmentation machine as <code>nm</code>.</p>
+<h2 id="usrbiniapd--apple-iap-accessory-daemon"><code>usr/bin/iapd</code> — Apple iAP accessory daemon</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x1710c</td>
+<td>1216</td>
+<td><code>LinuxDoiPhoneStream</code></td>
+<td>the iAP stream handler for a docked iPhone/iPod</td>
+<td>observed (name), inferred (detail)</td>
+</tr>
+<tr>
+<td>0xd9bc</td>
+<td>308</td>
+<td><code>PrintiAPrxFrame</code></td>
+<td>log/dump a received iAP frame</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x17084</td>
+<td>136</td>
+<td><code>Write2Pipe</code></td>
+<td>write a buffer to a pipe (relay to a sibling/D-Bus)</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x182cc–0x18964</td>
+<td>various</td>
+<td><code>sglib_plist_t_*</code>, <code>list_*</code></td>
+<td>vendored generic SGLIB list library (not Withings logic)</td>
+<td>observed</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="usrliblibpairingso--iap-wireless-iap-wci-pairing-protocol"><code>usr/lib/libpairing.so</code> — iAP &quot;Wireless iAP&quot; WCI pairing protocol</h2>
+<p>Exported WPP WCI helpers (observed names; source
+<code>.../libpairing/pairing_proto.c</code>): <code>wpp_init_iap_wci</code>, <code>wpp_pack_iap_wci</code>,
+<code>wpp_unpack_iap_wci</code>, <code>wpp_copy_iap_wci</code>, <code>wpp_dump_iap_wci</code>,
+<code>wpp_fdump_iap_wci</code>, <code>wpp_packsize_iap_wci</code>, <code>wpp_destroy_iap_wci</code>; constant
+<code>WPP_CMD_IAP_RWCI</code>. courk.cc used this library to reverse the RFCOMM packet
+structure.</p>
+<h2 id="usrbinnm--networkbtwi-fiwpp-hub"><code>usr/bin/nm</code> — network/BT/Wi-Fi/WPP hub</h2>
+<p>1068 decompiled functions; largest routines at <code>0x2783c</code> (2468 B), <code>0x2c158</code>
+(2272 B), <code>0x22880</code>, <code>0x29d00</code>, <code>0x17f34</code>. All application logic is in stripped
+<code>FUN_&lt;addr&gt;</code> routines; its behaviour is read from the WPP/<code>ltime_*</code>/<code>dbus_*</code>/
+<code>ares_*</code>/<code>FRAGFsm*</code>/<code>libconf_*</code> import families and the WPP message-name
+strings listed in <code>04-userspace.md</code>. <strong>No <code>*perso*</code> symbol or string exists</strong>
+in 1008 (the courk <code>cmd_perso</code>/<code>wpp_unpack_perso</code> overflow handler is gone).</p>
+<h2 id="other-withings-binaries-all-internal-logic-stripped-to-fun-addr">Other Withings binaries (all internal logic stripped to <code>FUN_&lt;addr&gt;</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Binary</th>
+<th>Notable size / entry</th>
+<th>Logic recovered from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>usr/bin/seqmand</code></td>
+<td>191 fns; largest <code>0x9958</code> (1228 B)</td>
+<td>strings: <code>download_sequence_list</code>, <code>check_and_download_all</code>, the HTTPS CDN URLs, <code>/tmp/sequences</code>, <code>dbus_ask_mmid_permission_to_replace_sequence</code> (<code>04-userspace.md</code>)</td>
+</tr>
+<tr>
+<td><code>usr/bin/mmid</code></td>
+<td>162 imports</td>
+<td>ALSA/curl/json/kiss_fft/colour/<code>ltime_*</code> imports</td>
+</tr>
+<tr>
+<td><code>usr/bin/sessiond</code></td>
+<td>68 imports</td>
+<td><code>sessionv2_*</code>, <code>ws_https_ca_error</code>, <code>get_wsm_last_vas*</code></td>
+</tr>
+<tr>
+<td><code>usr/bin/wppBridged</code></td>
+<td>45 imports</td>
+<td><code>tcp_server</code>/<code>unix_client</code>, <code>wavahi_*</code>, <code>aple_init</code></td>
+</tr>
+<tr>
+<td><code>usr/bin/updated</code></td>
+<td>51 imports</td>
+<td>D-Bus loop, <code>ufw_flash_from_url</code>, <code>reboot</code>, <code>sync</code></td>
+</tr>
+<tr>
+<td><code>sbin/updatefw</code></td>
+<td>14 imports</td>
+<td><code>fpkg_str2type</code>, <code>ufw_flash_from_file/_url</code>, <code>libconf_*</code></td>
+</tr>
+<tr>
+<td><code>usr/bin/confutil</code></td>
+<td>38 imports</td>
+<td><code>libconf_*</code>, <code>lf_get_*</code>/<code>lf_watch_*</code></td>
+</tr>
+<tr>
+<td><code>usr/bin/mfgid</code></td>
+<td>20 imports</td>
+<td><code>ioctl</code>, <code>pread</code>, <code>pwrite</code> (raw manufacturing node)</td>
+</tr>
+<tr>
+<td><code>usr/sbin/recv_image</code></td>
+<td>29 imports</td>
+<td><code>bind</code>/<code>socket</code>/<code>pwrite64</code> (receive raw image)</td>
+</tr>
+<tr>
+<td><code>usr/sbin/serve_image</code></td>
+<td>27 imports</td>
+<td><code>connect</code>/<code>mmap64</code> (send raw image)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Full pseudocode for every decompiled binary is under
+<code>elf-decompiled/&lt;label&gt;/functions/</code>.</p>

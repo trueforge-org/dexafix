@@ -1,0 +1,138 @@
+<h1 id="memory-map-and-boot--ws30-921-stock">Memory map and boot — <code>ws30_921_stock</code></h1>
+<h2 id="isa-and-load-base-section-by-section">ISA and load base, section by section</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Cortex-M vector table found?</th>
+<th><code>assumed_variant</code>/<code>assumed_base</code> used for decompile</th>
+<th>Confirmed base</th>
+<th>Confirmed reset vector</th>
+<th>Initial SP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td><strong>Yes</strong> — architecture-candidate scanner: <code>cortex-m-vector-table: matched</code>, 1 candidate, 6 valid exception vectors</td>
+<td>armv7-m / <code>0x4000</code></td>
+<td><code>0x4000</code> (confirmed: matches the candidate's own <code>base_address</code>)</td>
+<td><code>0x11324</code> (Thumb; vector word <code>0x11325</code>)</td>
+<td><code>0x20010000</code></td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td><strong>Yes</strong> — same detector, <code>matched</code>, 6 valid exception vectors</td>
+<td>armv7-m / <code>0x0</code></td>
+<td><code>0x0</code> (confirmed)</td>
+<td><code>0xfc4</code> (Thumb; vector word <code>0xfc5</code>)</td>
+<td><code>0x20010000</code></td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td><strong>No</strong> — <code>cortex-m-vector-table: no_match</code> (&quot;No qualifying 128-byte aligned Cortex-M vector table found&quot;)</td>
+<td>armv7-m / <code>0x0</code> (an <strong>assumption</strong>, not a confirmed base)</td>
+<td><strong>not confirmed</strong></td>
+<td><strong>not confirmed</strong> — the <code>0x6178</code>/<code>&quot;0x0&quot;</code> values in <code>evidence/wifi/003-inspect_firmware_vector_table.json</code> are what a forced, assumption-based read of offset 0 produces (<code>initial_stack_pointer: &quot;0x0&quot;</code>), i.e. there is <strong>no real vector table at file offset 0</strong></td>
+<td><strong>not confirmed</strong></td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td><strong>No</strong> — same detector, <code>no_match</code>; no vector-table evidence file exists at all for this section</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Both application and bootloader are genuine, flash-resident Cortex-M
+images</strong> with the reset vector at offset 0 of their load window and a
+plausible <code>initial SP</code> of <code>0x20010000</code> for both — a strong, independent
+cross-check that the two run on the <strong>same MCU</strong> and share a RAM map (both
+images agree the stack starts at the same address).</p>
+<p><strong><code>wifi.bin</code> and <code>bluetooth.bin</code> are not flash-boot Cortex-M images at
+offset 0.</strong> The strings in <code>wifi.bin</code> (&quot;wl%d: Broadcom BCM%04x 802.11
+Wireless Controller %s&quot;, &quot;%s: Broadcom SDPCMD CDC driver&quot;, NVRAM-style text
+with <code>boardtype</code>, <code>macaddr</code>, <code>sromrev</code>, …) identify this as <strong>Broadcom Wi-Fi
+chip firmware</strong> (the kind downloaded over SDIO/SPI into the radio SoC's own
+RAM at runtime, not executed in place from the host MCU's flash) — which is
+exactly why it has no vector table at a fixed flash offset. <code>sections.json</code>'s
+<code>assumed_variant: armv7-m, assumed_base: 0x0</code> for this section is a
+<strong>placeholder the central decompile pass used to get Ghidra to produce
+pseudocode at all</strong>, not a confirmed base address; the 637 &quot;functions&quot;
+decompiled for this section should be read as <strong>best-effort Thumb
+disassembly of a Broadcom radio firmware blob</strong>, not as mapped, running code
+on the host MCU. The same caveat, even more so, applies to <code>bluetooth.bin</code>:
+it has no <code>decompiled/</code> directory at all, consistent with the brief's
+expectation for a data/radio blob.</p>
+<h2 id="ramflash-map-host-mcu-from-the-two-confirmed-cortex-m-images">RAM/flash map (host MCU, from the two confirmed Cortex-M images)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flash base</td>
+<td><code>0x4000</code> (the application's load base; the first <code>0x4000</code> bytes of the host MCU's address space are not covered by this image — presumably the bootloader's own flash region, consistent with <code>bootloader.bin</code>'s own base of <code>0x0</code> being a <em>separate carved file</em>, not a literal claim that the bootloader runs at flash address <code>0x0</code> when installed; see the next paragraph)</td>
+</tr>
+<tr>
+<td>Flash ceiling checked by the installer</td>
+<td><code>0x80000</code> (512 KiB) — <code>pkg/yow/patch/legacy.go</code>'s <code>defaultFlashLimit</code>, used because <code>WBS03.json</code> sets no model-specific <code>flashLimit</code> override</td>
+</tr>
+<tr>
+<td>RAM / initial SP</td>
+<td><code>0x20010000</code> for both application and bootloader — standard Cortex-M <code>0x2000_0000</code>-based SRAM, with the stack starting <code>0x10000</code> (64 KiB) above the base, i.e. <strong>at least 64 KiB of SRAM</strong> is implied</td>
+</tr>
+<tr>
+<td>MMIO (from <code>application.bin</code>'s literal-pool scan)</td>
+<td>388 distinct 4 KiB-page-grouped peripheral regions touched, e.g. <code>0x447a0000</code>, <code>0x40047000</code>, <code>0x4003e000</code>, <code>0x400b1000</code>, <code>0x40045000</code>, plus the standard Cortex-M <code>0xe000e000</code> block (<strong>NVIC</strong>, 21 accesses; <strong>SCB</strong>, 20 accesses) — see <code>evidence/application/004-inspect_firmware_mmio.json</code>. No SVD profile was supplied, so none of the non-architectural (<code>0x4xxxxxxx</code>) regions carry a peripheral name; they are <strong>unknown</strong> beyond their address</td>
+</tr>
+</tbody>
+</table></div>
+<p>The bootloader's own separately-carved base of <code>0x0</code> is how REA opened that
+50-section file in isolation for analysis; it is <strong>not</strong> evidence that the
+bootloader is mapped at host address <code>0x0</code> in the running system (it almost
+certainly sits at the bottom of flash, with the application starting at
+<code>0x4000</code> right above it — consistent with the bootloader's own 16,384-byte
+(<code>0x4000</code>) size exactly matching the application's load base). This reading
+is <strong>inferred</strong>, not independently confirmed by a memory-map string or
+linker-script remnant.</p>
+<h2 id="mcu-identification">MCU identification</h2>
+<p>No part-number string was found in any section (searched for common vendor
+name fragments). The one specific clue is <code>application.bin</code>'s power-mode
+vocabulary:</p>
+<ul>
+<li><code>&quot;go in VLLS standby mode for X seconds&quot;</code></li>
+<li><code>&quot;[BOOT_TRACE] *** WARNING *** Early wakeup cause not known&quot;</code> /
+<code>&quot;[BOOT_TRACE] *** WARNING *** Timer wakeup cause not known&quot;</code></li>
+</ul>
+<p><code>VLLS</code> (&quot;Very Low Leakage Stop&quot;) is NXP/Freescale <strong>Kinetis</strong>-specific power
+terminology (it is not a generic ARM or vendor-neutral term). Combined with
+the confirmed ARMv7-M ISA and the two independently-agreeing <code>0x20010000</code>
+stack pointers, this is <strong>inferred</strong> (not proven) to be an NXP Kinetis K- or
+KL/KE-series MCU with a Cortex-M3 or M4 core. This was not cross-checked
+against a Kinetis memory map (no SVD profile was available), so the specific
+peripheral identities in the MMIO table above remain unconfirmed.</p>
+<h2 id="boot-path-bootloader">Boot path (bootloader)</h2>
+<p>The bootloader's own strings describe a four-mode state machine (see
+<a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a> for the
+full flow): <code>NORMAL_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>,
+with a <code>DEFAULT_BOOT</code> fallback and a <code>BOOTHELLO</code> marker. It checks two
+staged external-flash firmware images independently by CRC (<code>&quot;CRC 1 … (smallest fw)&quot;</code>, <code>&quot;CRC 2 … (biggest firmware)&quot;</code>) before flashing internal
+flash, and keeps a &quot;gold&quot; (factory recovery) image it can fall back to
+(<code>&quot;[GET GOLD] …&quot;</code>). Reset-cause diagnostics (<code>&quot;Early wakeup cause not known&quot;</code>, <code>&quot;Timer wakeup cause not known&quot;</code>) suggest the bootloader also
+inspects the Kinetis reset/wakeup-cause register on entry, though the exact
+register and bit layout were not identified (no SVD profile, no symbol).</p>
+<h2 id="firmware-update-boot-path-application-side">Firmware-update boot path (application side)</h2>
+<p><code>application.bin</code> carries its own update-adjacent strings: <code>&quot;update_state: check external flash firmware block status&quot;</code>, <code>&quot;bootloader_from_external: update internal bootloader with the one in external flash&quot;</code>, and a whole
+<code>[FWBLK]</code>/<code>[DHD_RTOS]</code> family of &quot;firmware block&quot; messages (<code>&quot;Firmware block %x : OK&quot;</code>, <code>&quot;Firmware block %x : CORRUPTED&quot;</code>, <code>&quot;FWBLK_IE_WIFI not found&quot;</code>)
+that describe the Wi-Fi-chip firmware (and, per <code>&quot;bootloader_from_external&quot;</code>,
+possibly its own bootloader) being staged and verified from an external
+flash &quot;IE&quot; (information-element) table before being flashed into place —
+this is a second, independent staging mechanism from the two &quot;smallest
+fw&quot;/&quot;biggest fw&quot; slots the bootloader itself checks, and the two were not
+confirmed to be the same mechanism. Recorded as an <strong>open question</strong>.</p>

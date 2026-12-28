@@ -1,0 +1,217 @@
+<h1 id="ws30-921-stock--withings-ws-30-wbs03-stock-firmware-static-analysis">ws30_921_stock — Withings WS-30 (WBS03) stock firmware, static analysis</h1>
+<p><strong>Identity</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/ws30_921_stock.bin</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>742,812 bytes (observed, <code>stat</code>)</td>
+</tr>
+<tr>
+<td>SHA-256 (whole file)</td>
+<td><code>4eb3f9a5390faae2c11421ac388e5450bddc31449f3153f59daca1b10b0eaf48</code> (observed, <code>go run ./tools/yowfirmware inspect</code>)</td>
+</tr>
+<tr>
+<td>DexaFix model code</td>
+<td><code>WS30</code> (YOW key <code>WBS03</code>, &quot;WS-30 (WBS03)&quot;) — observed, <code>pkg/yow/profile/profile.go:72</code></td>
+</tr>
+<tr>
+<td>Container</td>
+<td>legacy four-section container (observed, <code>go run ./tools/yowfirmware inspect</code> → <code>&quot;classification&quot;: &quot;known_stock&quot;</code>; byte layout confirmed in <a href="/docs/research/firmware-analysis-ws30-921-01-container"><code>01-container.md</code></a>)</td>
+</tr>
+<tr>
+<td>Firmware version</td>
+<td>921 (observed, <code>sections.json</code> and the tool's own <code>version</code> field)</td>
+</tr>
+<tr>
+<td>Bootloader version</td>
+<td>15 (observed)</td>
+</tr>
+<tr>
+<td>CPU / ISA</td>
+<td>ARMv7-M, Thumb, little-endian, on all three executable sections (observed, architecture-candidate scan + vector tables; see <a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>)</td>
+</tr>
+<tr>
+<td>MCU family</td>
+<td>NXP/Freescale Kinetis (K-series), <strong>inferred</strong> from the <code>VLLS</code> low-power-mode strings in <code>application.bin</code>, which is Kinetis-specific vocabulary (Very Low Leakage Stop) — not proven from a part-number string</td>
+</tr>
+<tr>
+<td>Radio</td>
+<td>a Broadcom combo chip: Wi-Fi firmware with literal <code>&quot;wl%d: Broadcom BCM%04x 802.11 Wireless Controller %s&quot;</code> and NVRAM text (<code>sections/wifi.bin</code>), plus a separate, symbol-less <code>sections/bluetooth.bin</code> blob (observed)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="one-paragraph-summary">One-paragraph summary</h2>
+<p>This image is Withings' stock firmware for the WS-30 / WBS03 scale, the oldest
+model DexaFix supports, which still speaks plain HTTP and uses an MD5 (not
+SHA-256) session-login hash. It is a legacy four-section container — an
+application, two radio-firmware blobs (Wi-Fi, Bluetooth), and a bootloader —
+and <code>go run ./tools/yowfirmware inspect --model WS30</code> classifies the whole
+file as <code>known_stock</code>, matching its own recorded baseline byte-for-byte. The
+application runs on an ARMv7-M MCU (inferred Kinetis, from its <code>VLLS</code>
+power-mode strings), talks to Withings' cloud at
+<code>wbs03-ws.withings.net/cgi-bin</code> over plain HTTP, supports an Apple &quot;Made for
+iPod/iPhone&quot; (iAP) accessory link over Bluetooth in addition to the normal
+Wi-Fi sync path, and ships a small debug/engineering console (string
+constants for <code>weight</code>, <code>gpio</code>, <code>adc</code>, <code>dac</code>, <code>flash</code>, <code>bkp</code>, <code>rtc</code>,
+<code>ewdog</code>, …) that was evidently never stripped from the release build. The
+four-stage bootloader (<code>NORMAL_BOOT</code> / <code>GOLD_BOOT</code> / <code>UPDATE_BOOT_1</code> /
+<code>UPDATE_BOOT_2</code>) keeps two staged firmware update slots in external flash and
+a gold (factory recovery) image, and checks each with its own CRC before
+flashing internal flash.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ul>
+<li><strong>Container</strong>: confirmed byte-for-byte against <code>pkg/yow/patch/legacy.go</code>'s
+<code>inspectLegacy</code> and the independently-maintained recipe
+<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json</code>
+(<code>sourceSize</code>, <code>sourceSha256</code>, and all three non-application resources'
+size/version/SHA-256 match <code>sections.json</code> exactly). See
+<a href="/docs/research/firmware-analysis-ws30-921-01-container"><code>01-container.md</code></a>.</li>
+<li><strong>MD5 login hash, confirmed as a classic-family trait, not located at a
+specific address</strong>: <code>pkg/withings/model/models.go</code> records <code>WS30: Hash: MD5</code> (32 hex digits) versus SHA-256 for the Bluetooth-era models, and
+<code>docs/developer/23-yow-firmware-discovery.md</code> documents the shape of the
+hash (<code>H(mac:secret:once)</code>) for the family generally. The firmware's own
+strings corroborate the shape of the exchange (<code>&quot;once&quot;</code>, <code>&quot;sessionid&quot;</code>,
+<code>wbs03-ws.withings.net/cgi-bin</code>, <code>&quot;http://%s/%s&quot;</code> / <code>&quot;https://%s/%s&quot;</code> URL
+builders) but <strong>the specific function that computes the MD5 digest was not
+pinned to an address</strong> in this pass — the image has no symbols, 2,240
+application functions are all <code>FUN_&lt;addr&gt;</code>, and nothing in the decompiled
+pseudocode spells <code>md5</code> or a recognisable MD5 round constant (searched for
+the literal and for <code>0x67452301</code>/<code>0xefcdab89</code>/<code>0x10325476</code>; no hits). This
+is recorded as an <strong>open question</strong>, not inferred.</li>
+<li><strong>No compression/encryption of code</strong>: file entropy is well inside the
+&quot;normal code&quot; band for all three executable sections (application 7.17,
+Wi-Fi 6.83, bootloader 5.50, against a declared &quot;high&quot; threshold of 7.2);
+the one &quot;high&quot; run in <code>application.bin</code> (offset <code>0x5c400</code>, 8 KiB) is <strong>not</strong>
+high enough to be compressed/encrypted data by itself (sampled bytes are
+~39% printable-ASCII-range, consistent with a certificate/key/lookup-table
+blob, not ciphertext or compressed code) — recorded as <strong>unknown</strong> pending
+a focused read.</li>
+<li><strong>iAP (Apple accessory protocol) support over Bluetooth</strong>: a <code>[BT_WPP]</code> /
+<code>[iAP]</code> string cluster in <code>application.bin</code> shows the scale running Apple's
+accessory protocol inside the Withings Pairing Protocol (WPP) Bluetooth
+transport — undocumented in DexaFix's own docs for this model family and
+not previously confirmed for WS-30 specifically.</li>
+<li><strong>Two-slot external-flash firmware update with a gold (factory) image</strong>:
+the bootloader's own strings (<code>FIRMWARE 1:</code>, <code>FIRMWARE 2:</code>, <code>CRC 1/2 … (smallest/biggest fw)</code>, <code>GOLD BOOT</code>, <code>UPDATE_BOOT_1</code>/<code>_2</code>) show a
+four-state boot sequence not previously documented for this model.</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Kind</th>
+<th>Functions (decompile-index)</th>
+<th>Written</th>
+<th>Failed (journal)</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td><code>0x100001</code> (app)</td>
+<td>2,240</td>
+<td>2,240</td>
+<td>0</td>
+<td>100% decompiled; all <code>FUN_&lt;addr&gt;</code>, no symbols</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td><code>0x100002</code> (radio resource)</td>
+<td>637</td>
+<td>637</td>
+<td>0</td>
+<td>100% decompiled as ARMv7-M Thumb, but this is Wi-Fi-chip firmware (Broadcom), not necessarily the host MCU's own ISA — see <a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a></td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td><code>0x100004</code> (bootloader)</td>
+<td>88</td>
+<td>88</td>
+<td>0</td>
+<td>100% decompiled</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td><code>0x100003</code> (radio resource)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>No Cortex-M vector table found (architecture-candidate scan: <code>cortex-m-vector-table: no_match</code>); no <code>decompiled/bluetooth/</code> directory exists, consistent with the brief's note that a data/radio blob has none. Treated as an opaque Bluetooth-chip firmware/patch-RAM blob — <strong>unknown</strong> internal structure</td>
+</tr>
+</tbody>
+</table></div>
+<p>Total: <strong>2,965 functions decompiled, 0 failed</strong>, across the two sections REA's
+Cortex-M vector-table detector recognised as code. Every byte of the 742,812-byte
+file is accounted for by the container parse in <a href="/docs/research/firmware-analysis-ws30-921-01-container"><code>01-container.md</code></a>.</p>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li>Exact address of the MD5 login-hash computation and the <code>/once</code> →
+<code>/session</code> state machine in <code>application.bin</code> (strings confirm the
+exchange exists; the specific functions are unidentified <code>FUN_</code> entries).</li>
+<li>The nature of the one high-entropy 8 KiB run in <code>application.bin</code> at file
+offset <code>0x5c400</code> (section-relative <code>0x5c400</code>, load address
+<code>0x4000+0x5c400 = 0x60400</code>) — candidate: a certificate/key store, a
+compressed resource, or a binary lookup table. Not confirmed.</li>
+<li>Internal structure of <code>sections/bluetooth.bin</code> — no vector table was
+found, so this pass did not open it as code at all; it may be a Broadcom
+Bluetooth controller &quot;patch RAM&quot; image with its own, non-Cortex-M-vector
+boot convention.</li>
+<li>Which MCU this actually is. &quot;Kinetis&quot; is inferred only from the <code>VLLS</code>
+low-power-mode vocabulary in <code>application.bin</code>'s strings; no part number
+string was found, and the real Kinetis flash/peripheral map was not
+confirmed against an SVD profile (none was supplied to the MMIO scan).</li>
+<li>Whether the Wi-Fi and Bluetooth blobs run on the same physical radio die
+(a combo chip) or two separate ones — inferred as &quot;a Broadcom combo chip&quot;
+from the Wi-Fi strings' Broadcom branding and the shared NVRAM-style
+strings, not confirmed independently for the Bluetooth blob (which has no
+recognisable strings of its own beyond a short list — see
+<a href="/docs/research/firmware-analysis-ws30-921-strings"><code>strings.md</code></a>).</li>
+</ol>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash">cd /workspaces/dexa-fix
+go run ./tools/yowfirmware inspect --model WS30 firmware-files/ws30_921_stock.bin
+</code></pre>
+<p>This independently parses the container with <code>pkg/yow/patch</code> (the same code
+DexaFix uses at run time) and reports <code>model: WS30</code>, <code>version: 921</code>,
+<code>bootloader: 15</code>, <code>classification: known_stock</code> — i.e. this image matches a
+recipe DexaFix already has pinned
+(<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json</code>,
+<code>stockVersion: 921</code>).</p>
+<p>The Ghidra evidence and pseudocode this document set is built from were
+produced centrally before this pass started, under
+<code>firmware-files/ws30_921_stock/evidence/</code> and
+<code>firmware-files/ws30_921_stock/decompiled/</code>; this pass only read them (plus
+ran the one read-only <code>yowfirmware inspect</code> command above) and wrote the
+Markdown files listed below. No <code>.bin</code> was modified; nothing from the image
+was executed.</p>
+<h2 id="files-in-this-analysis">Files in this analysis</h2>
+<ul>
+<li><a href="/docs/research/firmware-analysis-ws30-921-01-container"><code>01-container.md</code></a> — byte-level container parse, cross-checked against <code>pkg/yow/patch</code>.</li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a> — ISA, load bases, vector tables, boot path.</li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a> — RTOS/task structure, third-party libraries, call-graph overview.</li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-09-tls"><code>09-tls.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-12-user-recognition"><code>12-user-recognition.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-13-uart-console"><code>13-uart-console.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a></li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-functions"><code>functions.md</code></a> — function inventory (grouped; mostly unnamed).</li>
+<li><a href="/docs/research/firmware-analysis-ws30-921-strings"><code>strings.md</code></a> — notable strings and where they live.</li>
+</ul>

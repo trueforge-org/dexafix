@@ -1,0 +1,85 @@
+<h1 id="wsd01-1206--withings-aura-connected-alarm-clock-static-analysis-delta">WSD01 1206 — Withings Aura &quot;Connected Alarm Clock&quot; (static analysis, delta)</h1>
+<p>This write-up describes <strong>only what differs from the 1008 image</strong>. The full
+device description (fpkg container, UBIFS, boot chain, daemons, courk.cc
+reconciliation) lives in <code>../wsd01_1008_stock/</code> and is referenced, not repeated.</p>
+<p><strong>Identity (observed).</strong> <code>firmware-files/wsd01/wsd01_1206_stock.bin</code>,
+22,220,976 bytes, SHA-256
+<code>77f7c3f45d7a86c6cfcf4125edcadc2d284f7b52e3a61c7730dd486e65bd7462</code>.
+On-device version banner (<code>etc/issue</code>):</p>
+<pre><code class="language-text">Withings &quot;WSD&quot; version 1206
+Compiled on  BN6RYY1  by mcassard  Thu Nov 30 14:09:23 CET 2017
+</code></pre>
+<p>Build date <strong>2017-11-30</strong> (the 1008 image was 2017-03-14); builder host string
+changed from <code>mcassard-Precision-M4800</code> to <code>BN6RYY1</code>. Same device as 1008:
+<code>model = &quot;Withings Smart Dock&quot;</code>, <code>compatible = &quot;withings,wsd01&quot;, &quot;fsl,imx28&quot;</code>,
+<code>cpu = arm,arm926ej-s</code> (ARMv5TE soft-float, NXP/Freescale i.MX28). This is the
+<strong>latest</strong> of the four Aura revisions (607, 905, 1008, 1206).</p>
+<p><strong>Exact kernel version (observed): Linux 3.14.36</strong> — up from 3.14.0 on 1008.
+Confirmed in two places in the bytes: the <code>uImage</code> name field reads
+<code>Linux-3.14.36</code>, and the module tree is <code>lib/modules/3.14.36/</code>.</p>
+<h2 id="summary">Summary</h2>
+<p>Same container shape as 1008 (28-byte fpkg prefix → bare UBIFS at <code>0x1C</code>,
+LEB <code>0x1F000</code> → 148-byte SHA-1 + RSA-1024 trailer; see <code>01-delta.md</code>) and the
+same signed-update gate (<code>libfpkg.so</code> <code>RSA_verify</code> against the byte-identical
+<code>etc/pubkey.pem</code>). The differences are a <strong>newer kernel</strong>, a <strong>re-platformed
+TLS/crypto and Wi-Fi stack</strong>, a reshaped Withings daemon set, and visible
+<strong>network-service hardening</strong>. The two courk.cc vulnerabilities fixed in 1008
+remain fixed here.</p>
+<h2 id="same-as-1008--differs-from-1008-headline">Same as 1008 / differs from 1008 (headline)</h2>
+<p>Same as 1008:</p>
+<ul>
+<li>fpkg container format and field layout; UBIFS LEB <code>0x1F000</code>; 148-byte
+SHA-1 + RSA-1024 signed trailer (<code>01-delta.md</code>).</li>
+<li>Firmware-signing key <code>etc/pubkey.pem</code> and USB key
+<code>etc/usb_hd_hotplug.pub.pem</code> — <strong>byte-identical</strong> (same SHA-256).</li>
+<li><code>libfpkg.so</code> on-device <code>RSA_verify(NID_sha1, …)</code> integrity gate.</li>
+<li><code>usb_hd_hotplug</code> signed-script / <code>flash_from_usb</code> / <code>copy_logs</code> /
+<code>set_ssh_enable</code> flow; SSH gated by <code>static/settings/ssh</code>.</li>
+<li>Core Withings daemons <code>nm</code>, <code>mmid</code>, <code>seqmand</code>, <code>sessiond</code>, <code>wppBridged</code>,
+<code>iapd</code>, <code>rfcommd</code>, <code>updated</code>, <code>timed</code>, <code>xmppd</code>.</li>
+<li>Dropbear 768-bit RSA host-key <em>fallback</em> still present (not fixed).</li>
+<li><code>seqmand</code> sequence CDN over <strong>HTTPS</strong>; <strong>no <code>*perso*</code></strong> code in <code>nm</code>.</li>
+</ul>
+<p>Differs from 1008:</p>
+<ul>
+<li><strong>Kernel 3.14.0 → 3.14.36</strong> (<code>lib/modules/3.14.36/</code>, <code>uImage</code> <code>Linux-3.14.36</code>).</li>
+<li><strong>Crypto stack re-platformed: OpenSSL 1.0.x → LibreSSL 2.5.5</strong>
+(<code>libcrypto.so.35</code>/<code>libssl.so.35</code> → <code>libcrypto.so.41</code>/<code>libssl.so.43</code> +
+new <code>libtls.so.15</code>, <code>ocspcheck</code>).</li>
+<li><strong>Wi-Fi re-architected: proprietary Broadcom DHD (<code>dhd.ko</code>, <code>wl</code>) →
+mainline <code>brcmfmac</code>/<code>cfg80211</code> + <code>wpa_supplicant</code> 2.6 + <code>libnl</code> + <code>iw</code></strong>.</li>
+<li><strong>Network-service hardening:</strong> <code>telnet</code>/<code>telnetd</code> removed; <code>ftpd</code>, <code>tftp</code>,
+<code>tftpd</code>, <code>udhcpd</code>, <code>dhcprelay</code>, <code>tcpdump</code> removed; account applets
+(<code>passwd</code>, <code>adduser</code>, …) removed; SSH root <code>authorized_keys</code>/<code>board/test_key</code>
+injection removed from the <code>sshd</code> service; <code>flash_otp_lock/write</code> added.</li>
+<li><strong>Daemon reshaping:</strong> <code>connection_manager</code> (USB-HID WPP bridge) removed; new
+<code>wppd</code> + <code>wpproute_cli</code> + <code>libwpproute.so</code>; <code>wsmd</code> now shipped as a binary.</li>
+<li>Stock-OSS bumps: BusyBox 1.22.1 → 1.25.1, curl 7.42.1 → 7.56.0, Dropbear
+2015.68 → 2017.75, BlueZ 5.27 → 5.43, Avahi 0.6.31 → 0.7, sqlite 3.8.11.1
+→ 3.20.1, libevent <code>.so.5</code> → <code>.so.6</code>.</li>
+</ul>
+<p>See <code>01-delta.md</code> (container/version/binary set), <code>02-security-delta.md</code>
+(courk reconciliation + hardening), <code>functions.md</code> (own-binary diffs),
+<code>strings.md</code> (changed strings).</p>
+<h2 id="coverage">Coverage</h2>
+<ul>
+<li><strong>Container byte-map:</strong> 100% (prefix + UBIFS span + trailer), parsed in
+<code>01-delta.md</code> and reconciled with the 1008 parser.</li>
+<li><strong>Filesystem:</strong> one bare UBIFS, extracted to <code>extracted/ubi/</code> (same layout as
+1008; the directory is <code>ubi/</code> here rather than <code>rootfs/</code>).</li>
+<li><strong>ELF inventory:</strong> 265 ELFs (<code>elf-evidence/elf-inventory.json</code>), 146 marked
+<code>own</code>, 119 <code>stock</code>. Headless-Ghidra pseudocode for 146 labels under
+<code>elf-decompiled/&lt;label&gt;/functions/</code> — <strong>35,647</strong> decompiled functions.</li>
+<li><strong>Device trees:</strong> <code>withings-wsd01a.dtb</code>/<code>...b.dtb</code> present as before (board
+revisions; not re-diffed here — unchanged role).</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<ul>
+<li>SHA-256: <code>sha256sum firmware-files/wsd01/wsd01_1206_stock.bin</code>.</li>
+<li>fpkg header: first 28 bytes; UBIFS begins at <code>0x1C</code> (superblock magic
+<code>31 18 10 06</code>): <code>od -A d -t x1 -N 32 &lt;bin&gt;</code>.</li>
+<li>Version/kernel: <code>cat extracted/ubi/etc/issue</code>;
+<code>dd if=extracted/ubi/uImage bs=1 skip=32 count=32 | tr -d '\0'</code>;
+<code>ls extracted/ubi/lib/modules/</code>.</li>
+<li>Binary-set diff vs 1008: <code>find … | LC_ALL=C sort</code> over <code>bin sbin usr/bin usr/sbin usr/lib lib</code> in each tree, then <code>comm</code>.</li>
+</ul>

@@ -1,0 +1,179 @@
+<h1 id="stringsmd--strings-unique-to--changed-in-905-vs-1008">strings.md — strings unique to / changed in 905 (vs 1008)</h1>
+<p>All strings are <strong>observed</strong> via <code>strings -a</code> over <code>extracted/ubi/</code> and the
+binaries. Treated as <strong>data</strong>, never instructions. Only strings that <strong>differ
+from 1008</strong> or carry a security finding are listed; the shared string
+inventory is in <code>../wsd01_1008_stock/strings.md</code>.</p>
+<h2 id="device-identity--version--build-changed">Device identity / version / build (changed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>1008 counterpart</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Withings &quot;WSD&quot; version 905</code></td>
+<td><code>etc/issue</code></td>
+<td><code>… version 1008</code></td>
+</tr>
+<tr>
+<td><code>Compiled on  fdusanter-Precision-M4600  by fdusanter  Thu Feb 11 10:06:28 CET 2016</code></td>
+<td><code>etc/issue</code> (dates the build: <strong>2016-02-11</strong>, pre-remediation)</td>
+<td><code>mcassard … Tue Mar 14 17:20:28 CET 2017</code></td>
+</tr>
+<tr>
+<td><code>/home/fdusanter/git_wsd_release/…</code></td>
+<td>vendor build-path root in Withings-own binaries (e.g. <code>seqmand</code>)</td>
+<td><code>/home/mcassard/workspace/linux-wbp-5/…</code></td>
+</tr>
+<tr>
+<td>fpkg version bytes <code>89 03 00 00</code> (<code>0x389</code> = 905)</td>
+<td>container header <code>0x0a</code></td>
+<td><code>f0 03 00 00</code> (1008)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="perso-overflow--present-in-905-absent-in-1008-finding-1">Perso overflow — present in 905, ABSENT in 1008 (Finding 1)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wpp_init_perso</code>, <code>wpp_unpack_perso</code>, <code>wpp_pack_perso</code>, <code>wpp_packsize_perso</code></td>
+<td><code>usr/bin/nm</code>, <code>usr/lib/libpairing.so</code></td>
+</tr>
+<tr>
+<td><code>wpp_copy_perso</code>, <code>wpp_dump_perso</code>, <code>wpp_fdump_perso</code>, <code>wpp_destroy_perso</code></td>
+<td><code>usr/lib/libpairing.so</code></td>
+</tr>
+<tr>
+<td><code>[INFO][pairing_cmd]  cmd_perso: bad arguments</code></td>
+<td><code>usr/bin/nm</code></td>
+</tr>
+<tr>
+<td><code>[DBG][pairing_cmd_perso]   exec_pipe: execute &lt;%s&gt;</code></td>
+<td><code>usr/bin/nm</code> (the <code>cmd_perso</code> program-exec path, <code>FUN_0003d9a4</code>)</td>
+</tr>
+<tr>
+<td><code>[DBG][pairing_cmd_perso]   exec_pipe: argv[%d] = &lt;%s&gt;</code> (tab before <code>argv</code> in the binary)</td>
+<td><code>usr/bin/nm</code></td>
+</tr>
+<tr>
+<td><code>[ERROR][pairing_cmd_perso] exec_pipe: {pipe,dup2,fork} error %d (%s)</code></td>
+<td><code>usr/bin/nm</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>In 1008 the only <code>perso</code> substring anywhere in the rootfs is inside libffi's
+MIT-licence text; here it is a live command vocabulary.</p>
+<h2 id="audio-sequences--cleartext-http-in-905-finding-2">Audio sequences — cleartext HTTP in 905 (Finding 2)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>1008 counterpart</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>http://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code></td>
+<td><code>usr/bin/seqmand</code> (manifest URL, <strong>cleartext HTTP</strong>)</td>
+<td><code>https://…</code></td>
+</tr>
+<tr>
+<td><code>http://static.withings.com/content/aura/sequences-v3</code></td>
+<td><code>usr/bin/seqmand</code> (base URL, <strong>cleartext HTTP</strong>)</td>
+<td><code>https://…</code></td>
+</tr>
+<tr>
+<td><code>/tmp/sequences/aura_seq_list.csv</code>, <code>/tmp/sequences</code>, <code>/usr/share/sequences</code></td>
+<td><code>usr/bin/seqmand</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td><code>%s/%s</code>, <code>%s/%s_%d/</code>, <code>%s/%s_%d/%s</code></td>
+<td><code>usr/bin/seqmand</code> (the per-entry path-join formats, <code>FUN_0000ae98</code>/<code>FUN_0000c5a0</code>)</td>
+<td>same formats</td>
+</tr>
+<tr>
+<td><code>/home/fdusanter/git_wsd_release/system/seqmand/sm_seq_manager.c</code></td>
+<td><code>usr/bin/seqmand</code> (build path)</td>
+<td><code>/home/mcassard/workspace/linux-wbp-5/system/seqmand/sm_seq_manager.c</code></td>
+</tr>
+<tr>
+<td><code>download_sequence_list</code>, <code>check_and_download_all</code>, <code>download_sequence</code>, <code>move_sequence_from_tmp_to_flash</code>, <code>dbus_ask_mmid_permission_to_replace_sequence</code></td>
+<td><code>usr/bin/seqmand</code></td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="keys-kind--path--sha-256-only--never-the-value--identical-to-1008">Keys (kind + path + SHA-256 only — never the value) — IDENTICAL to 1008</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>etc/pubkey.pem</code></td>
+<td>1024-bit RSA public (fpkg signing key)</td>
+<td><code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code></td>
+</tr>
+<tr>
+<td><code>etc/usb_hd_hotplug.pub.pem</code></td>
+<td>4096-bit RSA public (USB signed-script / log-key wrap)</td>
+<td><code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Both SHA-256 values match 1008 byte-for-byte — the signing key is unchanged
+across the remediation.</p>
+<h2 id="unchanged-security-relevant-strings-same-as-1008-listed-for-continuity">Unchanged security-relevant strings (same as 1008, listed for continuity)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[FPKG] Parse error: magic not found</code>, <code>firmware version = %d</code>, <code>fw size = %d</code></td>
+<td><code>libfpkg.so</code></td>
+</tr>
+<tr>
+<td><code>updatefw [-u &lt;url&gt; [-w]] [-t &lt;upgrade type&gt;]</code> + <code>'bootloader1', 'bootloader2', 'firmware'</code></td>
+<td><code>sbin/updatefw</code></td>
+</tr>
+<tr>
+<td><code>openssl dgst -sha256 -verify /etc/usb_hd_hotplug.pub.pem -signature $2 $1</code></td>
+<td><code>usr/bin/usb_hd_hotplug</code> (signed-script gate)</td>
+</tr>
+<tr>
+<td><code>copy_logs=1</code> / <code>forced_update=1</code> / <code>ssh_enable=1</code> / <code>demo_mode=1</code></td>
+<td><code>usr/bin/usb_hd_hotplug</code> (<code>withings-options</code> keys)</td>
+</tr>
+<tr>
+<td><code>/!\ SSH KEYS ARE AUTHORIZED /!\</code> + <code>confutil -g board/test_key</code></td>
+<td><code>etc/init.d/services/sshd/run</code></td>
+</tr>
+<tr>
+<td><code>dropbearkey -t rsa … -s 768</code></td>
+<td><code>etc/init.d/sshd</code> (768-bit RSA host-key fallback, weak)</td>
+</tr>
+<tr>
+<td><code>http%s://%s/%s</code> / <code>forcing http</code></td>
+<td><code>libws.so</code> (cloud HTTPS client, plaintext-capable)</td>
+</tr>
+</tbody>
+</table></div>

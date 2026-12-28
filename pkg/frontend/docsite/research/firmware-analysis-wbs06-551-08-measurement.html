@@ -1,0 +1,79 @@
+<h1 id="measurement-subsystem-weight-and-user-handling">Measurement subsystem (weight) and user handling</h1>
+<p>Status: inferred from strings; no pseudocode walk of the measurement
+math itself.</p>
+<h2 id="weight-only-no-body-composition-on-this-model-inferred">Weight-only, no body composition on this model (inferred)</h2>
+<p>No string referencing impedance, body fat, BMI, or an electrode/current
+injection concept was found anywhere in the application section (checked
+for <code>imped</code>, <code>bmi</code>, <code>body fat</code>, <code>electrode</code>, <code>current inject</code>, <code>fat%</code> —
+all <strong>no match</strong>). Combined with <code>pkg/withings/model/firmware.go</code>'s label
+for this model, <code>&quot;Body (WBS06)&quot;</code> (as opposed to e.g. <code>&quot;Body+&quot;</code> or <code>&quot;Body Cardio&quot;</code> for scales with impedance), this is consistent with <strong>WBS06 being
+a weight-only scale</strong>: the hardware measures only load-cell weight, and the
+firmware has no body-composition code path to decompile. This is
+<strong>inferred</strong> from absence of evidence, not a positive confirmation (a
+dead/unreachable impedance path with no strings referencing it would look
+the same); no other WBS06 image or product datasheet was consulted in this
+pass.</p>
+<h2 id="weighing-chain-load-cells-strain-gauge-bridges-adcdac">Weighing chain (load cells, strain-gauge bridges, ADC/DAC)</h2>
+<ul>
+<li>Per-corner analog front end, named by side: <code>'count : time : HIGHZ_Left_Br HIGHZ_Right_Br DAC_Left_Br DAC_Right_Br Weight : MA_short MA_long : Valid_pts_counter MA_taken : Arrows'</code> (a debug-log column header) — two
+bridges (left/right), each read through a high-impedance ADC path and
+excited/compensated through a DAC, feeding a moving-average filter
+(<code>MA_short</code>, <code>MA_long</code>) before the reported weight.</li>
+<li>Factory calibration: <code>'parallel &lt;samples&gt; &lt;raw_val&gt; (0:dac 1:no_dac) [&lt;algo_flag&gt; &lt;nb_bridge&gt; &lt;cal_enable&gt; (ex:50000 for 50kg)]'</code>,
+<code>'[AFFINE] %03.3f kg &lt;-&gt; %.1f adc'</code> (an affine kg-to-ADC-count mapping is
+fit/stored), <code>'calib failed at %d kg'</code>, <code>'battery_cal'</code> (a separate
+battery-ADC calibration path, <code>04-storage-and-flash.md</code>/power), and the
+console-reported <code>weight_kg[%d]=%d.%.3d</code> / <code>tolerance_kg[%d]=%d.%.3d</code>
+pairs, i.e. each of (likely) several calibration points has its own
+stored weight and tolerance.</li>
+<li>Tare: <code>timer_tare</code>, <code>' tare_ko=%d'</code> (a tare failure/status counter).</li>
+<li><code>'5: battery charger'</code> and the <code>[ACTEST]</code>/<code>AC20B</code> strings
+(<code>03-architecture.md</code>) point at a separate factory self-test register
+unrelated to the weighing bridges themselves — likely the display driver
+IC or an RF test register (&quot;AC&quot; register naming is ambiguous from strings
+alone; <strong>unknown</strong> exact chip).</li>
+<li>The &quot;corner weight verification&quot; factory test
+(<code>[WEIGHTCORNER] ... weight below min</code>, <code>Create/Keep/Del IE factory weight verif</code>) stores its result as another named &quot;IE&quot; (information
+element) block, the same small-record naming convention used for
+<code>FWBLK_IE_WIFI</code> (<code>04-storage-and-flash.md</code>) — suggesting one shared
+generic key/value &quot;IE&quot; store underlies both firmware-block bookkeeping and
+factory test results.</li>
+</ul>
+<h2 id="user--session-identity-cloud-assigned-not-on-device-recognition">User / session identity (cloud-assigned, not on-device recognition)</h2>
+<p>No evidence of <strong>on-device automatic user recognition</strong> (matching a new
+weigh-in to a stored user profile by weight pattern) was found — the
+<code>07-cloud-protocol-and-tls.md</code> upload actions (<code>store</code>, <code>batchstore</code>,
+<code>getforscale</code>) take a <code>sessionid</code> the cloud issues, and the
+<code>userid</code>/<code>nbid</code>/<code>user_id</code> identifiers appear only as parameters threaded
+through to the cloud, not compared locally:</p>
+<ul>
+<li><code>'[USLIB] No measure stored (no WIFI &amp; no BT config found)'</code> — the
+<strong>U</strong>ser-<strong>S</strong>torage library buffers a weigh-in locally only when there is
+no connectivity at all to reach the cloud immediately.</li>
+<li><code>'[USLIB] User &lt;%s&gt; (%d) structure updated with measure'</code> — once a user
+slot is known (assigned from a previous cloud roundtrip or from BT/WPP
+context, not determined further here), the local structure for that user
+is updated with the latest measurement, presumably for offline display
+(the screen can show &quot;who weighed in&quot; without a network round trip) and
+later sync.</li>
+<li><code>'[CNLIB] Try to connect via wifi (%d)'</code> / <code>'Connect wifi OK'</code> / <code>'New SSID !'</code> — the connection-library decides whether to reach the cloud over
+Wi-Fi or fall back to presenting the measurement via Bluetooth/the
+companion app instead (<code>[CNLIB]</code> = connection library, <code>03-architecture.md</code>).</li>
+<li><code>IdentifyToken</code> (offset <code>0x615c3</code>) exists but its exact role (a
+BLE/iAP2 handshake token binding the companion app to a specific user,
+vs. a device-identity token) was not resolved from pseudocode in this
+pass — <strong>unknown</strong>.</li>
+</ul>
+<p>So &quot;user recognition&quot; on WBS06 appears to be <strong>slot-based and
+cloud-confirmed</strong> (a small number of local user slots, each updated by
+measurement, with final account attribution happening server-side via
+<code>getforscale</code>/<code>store</code>), not an on-device biometric match. This is
+<strong>inferred</strong>, not confirmed by tracing the slot-assignment code.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact number of local user slots and how a new weigh-in is assigned
+to one (by BT pairing context, by weight proximity, or by app selection)
+was not determined.</li>
+<li>Whether WBS06 truly has zero impedance hardware, or merely an unused
+dead code path, cannot be told apart from strings alone.</li>
+</ul>

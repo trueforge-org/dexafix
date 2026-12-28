@@ -1,0 +1,71 @@
+<h1 id="10--scale-subsystems-that-are-absent">10 — Scale subsystems that are ABSENT</h1>
+<p>The brief's scale template lists subsystems to look for. This image is a <strong>sleep
+sensor mat</strong>, so several are absent. Each row states what was searched and the
+result. (observed absence unless noted)</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Scale subsystem (from the brief)</th>
+<th>Present here?</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weight / load-cell measurement</td>
+<td><strong>Absent</strong></td>
+<td>No ADC/load-cell weighing code; &quot;weight&quot; appears only as a user-profile field (<code>id … weight %d …</code>) and factory labels. See <code>04</code>.</td>
+</tr>
+<tr>
+<td>Bio-impedance / body composition</td>
+<td><strong>Absent</strong></td>
+<td>No impedance acquisition, no fat/muscle/water computation, no measure-type codes. &quot;force impe + hr&quot; is only a shared factory-enum label (<code>09</code>).</td>
+</tr>
+<tr>
+<td>Body-composition algorithms (Withings)</td>
+<td><strong>Absent</strong></td>
+<td>None of the Withings measure keys/formulas; this device computes sleep metrics (VASISTAS), not body composition.</td>
+</tr>
+<tr>
+<td>Display / screens</td>
+<td><strong>Absent</strong></td>
+<td>No framebuffer/segment/screen code; only an RGB status LED (<code>09</code>).</td>
+</tr>
+<tr>
+<td>User recognition (foot-to-foot, etc.)</td>
+<td><strong>Absent</strong></td>
+<td>No per-user weighing/recognition; presence detection is for sleep, not identity.</td>
+</tr>
+<tr>
+<td>Withings cloud/owner protocol (host getter, URL builder, <code>/once</code>, <code>/session</code> login hash, roster parser)</td>
+<td><strong>Not in this image</strong></td>
+<td>No URL, <code>/once</code>, <code>/session</code>, <code>Host:</code> or <code>wbsapi</code> string in any section; networking is in the Wi-Fi coprocessor blob (<code>08</code>).</td>
+</tr>
+<tr>
+<td>TLS setup / certificate verification</td>
+<td><strong>Not in this image</strong></td>
+<td>No TLS/X.509/cipher strings; TLS lives in the Wi-Fi coprocessor (<code>08</code>).</td>
+</tr>
+<tr>
+<td>Wi-Fi (on the main MCU)</td>
+<td><strong>Delegated</strong></td>
+<td>The MCU only stages/flashes the Wi-Fi blob (<code>07</code>, <code>08</code>); it runs no Wi-Fi/IP stack itself.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="subsystems-that-are-present-sleep-mat-specific">Subsystems that ARE present (sleep-mat specific)</h2>
+<p>Covered on their own pages:</p>
+<ul>
+<li>Pneumatic pressure sensing, respiration, snoring, HR/RR, sleep staging — <code>04</code>.</li>
+<li>VASISTAS time-series log + <code>dblib</code> IE store in external SPI flash — <code>05</code>.</li>
+<li>BLE host stack, Apple iAP/MFi, AC20B auth, pairing — <code>06</code>.</li>
+<li>Dual-bank firmware update + resident bootloader — <code>07</code>.</li>
+<li>Wi-Fi coprocessor blob — <code>08</code>.</li>
+<li>Power/battery, RGB LED, UART console — <code>09</code>.</li>
+</ul>
+<h2 id="consequence-for-dexafix">Consequence for DexaFix</h2>
+<p>WSM01 has nothing DexaFix's scale/body-composition pipeline (<code>pkg/withings</code>,
+<code>pkg/backend/body</code>) consumes: no weight, no impedance, no Withings scale BLE
+command set. It is out of scope for the scale interoperability work; it is
+cataloged here only as a correctly-identified non-scale member of the firmware
+corpus. (inferred)</p>

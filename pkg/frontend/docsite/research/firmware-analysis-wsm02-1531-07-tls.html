@@ -1,0 +1,54 @@
+<h1 id="07--tls--cryptography">07 — TLS / cryptography</h1>
+<p>Static analysis. Strings from <code>sections/application.bin</code>. No key or certificate
+value is reproduced here; any credential is recorded by kind + location only.</p>
+<h2 id="1-tls-client--observed">1. TLS client — observed</h2>
+<p>The application links a TLS stack used for <code>https://%s/%s</code> to <code>ws.withings.net</code>
+(<code>06-network-protocol.md</code>). Cipher-suite name strings present:</p>
+<ul>
+<li><code>TLS-RSA-WITH-AES-128-CBC-SHA</code></li>
+<li><code>TLS-RSA-WITH-AES-128-CBC-SHA256</code></li>
+<li><code>TLS-RSA-WITH-AES-256-CBC-SHA</code></li>
+<li><code>TLS-RSA-WITH-AES-256-CBC-SHA256</code></li>
+</ul>
+<p><strong>Observation:</strong> only <strong>RSA key-exchange</strong> suites appear (no ECDHE/DHE forward
+secrecy, no AES-GCM). This is consistent with an older embedded TLS 1.0/1.2
+client. (observed; the exact library is unknown — the suite-name spelling with
+<code>TLS-RSA-WITH-…</code> dashes and the OID descriptor set below resemble a wolfSSL- or
+mbedTLS-style stack, but no library banner string was found.)</p>
+<h2 id="2-crypto-primitives--observed">2. Crypto primitives — observed</h2>
+<ul>
+<li>Symmetric: <code>AES-128/192/256</code> in <code>CBC</code>, <code>CTR</code>, <code>ECB</code> modes.</li>
+<li>Hash: <code>id-sha256</code>, <code>sha256</code> OID descriptors; <code>md5</code>/<code>md2</code>/<code>md4</code>/<code>sha1</code>
+descriptors present (legacy, likely only for certificate-chain parsing).</li>
+<li>Public key / signatures: <code>rsaEncryption</code>, <code>RSASSA-PSS</code>,
+<code>ecdsa-with-SHA256</code> / <code>ECDSA with SHA256</code>, <code>md{2,4,5}WithRSAEncryption</code>,
+<code>RSA with SHA1/SHA-224</code>. These are ASN.1 <strong>OID description</strong> strings from the
+X.509 certificate parser. (observed)</li>
+</ul>
+<h2 id="3-what-is-verified--observed--unknown">3. What is verified — observed / unknown</h2>
+<ul>
+<li>X.509 parsing is present: <code>Common Name</code>, <code>v2/certificate</code> endpoint,
+<code>verify</code> / <code>reverify</code> console verbs. (observed)</li>
+<li>The <code>v2/certificate</code> cloud path (<code>06-network-protocol.md</code>) suggests the device
+obtains/refreshes its <strong>own</strong> client certificate from Withings and can
+<code>reverify</code> it. (inferred)</li>
+<li><strong>Server-certificate validation detail is unknown</strong> from static strings alone:
+whether the client pins a Withings root CA, checks the hostname against the
+<code>Common Name</code>/SAN, and which trust anchor it carries was not resolved. A
+trust-anchor/root-CA blob was <strong>not</strong> positively located in the application
+strings; confirming the verification policy would require decompiling the TLS
+handshake/verify callback (unnamed functions). This mirrors the open question
+that <code>docs/developer/31-stock-tls-verification.md</code> tracks for stock images.</li>
+</ul>
+<h2 id="4-credentials-present--recorded-by-kind--location-only">4. Credentials present — recorded by kind + location only</h2>
+<ul>
+<li><strong>Device login secret</strong>: not stored as plaintext in this image; the
+<code>action=new&amp;auth=%s&amp;hash=%s</code> login <code>hash</code> is computed at runtime
+(<code>06-network-protocol.md</code>). No extractable secret bytes were identified, so
+there is nothing to hash here.</li>
+<li>No embedded private key, password, or certificate value was located in the
+application section during this string-level review. If a root-CA or device
+certificate is embedded, it lives in a data region not surfaced by the string
+scan; locating it is an <strong>open question</strong> (would be recorded as
+kind + offset + SHA-256 if found). (unknown)</li>
+</ul>

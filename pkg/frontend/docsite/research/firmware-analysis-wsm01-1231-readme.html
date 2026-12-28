@@ -1,0 +1,180 @@
+<h1 id="wsm01-1231-stock--firmware-analysis">wsm01_1231_stock — firmware analysis</h1>
+<p>Static reverse-engineering notes for the DexaFix project. <strong>Static only</strong>: nothing
+from the image was executed; no <code>.bin</code> was modified. Every string quoted from the
+image is <strong>data</strong>, never an instruction.</p>
+<h2 id="identity">Identity</h2>
+<ul>
+<li>File: <code>firmware-files/wsm01_1231_stock.bin</code> — 250500 bytes (<code>0x3D284</code>)</li>
+<li>SHA-256: <code>b35c900e76c1685c8499ca89032ec2b23db5b5096fae6bce9ad9078624f6565f</code></li>
+<li>Firmware version: <strong>1231</strong> (header <code>0x08</code>; application record version)</li>
+<li>Product: <strong>Withings WSM01 sleep sensor mat</strong> (the pneumatic under-mattress sleep
+tracker — the &quot;Withings Aura&quot; / &quot;Withings Sleep&quot; sensor family, predecessor of
+the WSM02 Sleep Analyzer). <strong>This is NOT a scale.</strong> (observed)
+<ul>
+<li>String <code>com.withings.wsm01</code> at VA <code>0x31D39</code>.</li>
+<li>Source paths <code>/home/dvielpeau/embedded-firmware-wsm02/generic/libpairing/…</code>
+show it is built from the same codebase as WSM02.</li>
+<li>Sensor evidence: a <strong>pneumatic</strong> pressure sensor driven by a <strong>pump and
+valve</strong> (<code>CMD_pump</code>, <code>CMD_valve</code>, <code>EMPTYING</code>/<code>PUMPING</code> states), measuring
+<strong>movement (<code>p_mvt</code>, mmHg), respiration (<code>p_resp</code>), snoring (<code>p_snoring</code>)</strong>,
+heart rate and respiration rate (<code>[VASISTAS] … hr_median:rr_median …</code>,
+<code>[HANDLE_RR_HR]</code>), sleep stage and presence. Gains set from
+<code>board_wsm01.c</code> (VA <code>0x2F858</code>).</li>
+</ul>
+</li>
+</ul>
+<h2 id="section-map-see-01-containermd">Section map (see <code>01-container.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>kind</th>
+<th>file range</th>
+<th>base VA</th>
+<th>role</th>
+<th>decompiled</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>0x100001</code></td>
+<td><code>0x70</code>–<code>0x35DC0</code> (220496 B)</td>
+<td><code>0x4000</code></td>
+<td>main MCU firmware: sensor, BLE host stack, iAP, storage, FW update</td>
+<td>794 fns</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td><code>0x100003</code></td>
+<td><code>0x35DC0</code>–<code>0x3A27E</code> (17598 B)</td>
+<td>n/a</td>
+<td>opaque Wi-Fi coprocessor blob (unrecognised ISA)</td>
+<td>no (data blob)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>0x100004</code></td>
+<td><code>0x3A280</code>–<code>0x3D280</code> (12288 B)</td>
+<td><code>0x0</code></td>
+<td>small flash bank selector / bootloader</td>
+<td>79 fns</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 4th &quot;bootloader&quot; record in <code>sections.json</code> is a <strong>mis-parse</strong> (a trailer magic</p>
+<ul>
+<li>application vector words); <code>bootloader.bin</code> is 0 bytes. See <code>01-container.md</code>.</li>
+</ul>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Sleep mat, not a scale</strong> — no load cell, no bio-impedance, no
+body-composition code. Scale-only subsystems are explicitly absent; see
+<code>10-absent-subsystems.md</code>. Factory-mode labels mention &quot;weight verif&quot; and
+&quot;force impe + hr&quot;, but these are a <strong>shared Withings factory-test enum</strong>, not
+measurement code (inferred).</li>
+<li><strong>CPU</strong>: ARM Cortex-M (armv7-m, Thumb-2). Application: SP <code>0x20008000</code>
+(32 KiB SRAM at <code>0x20000000</code>), entry <code>0x771C</code>, flash base <code>0x4000</code>. Verified
+against the vector table. (observed)</li>
+<li><strong>No on-device cloud/HTTP protocol.</strong> No URL, <code>/once</code>, <code>/session</code>, <code>Host:</code> or
+<code>wbsapi</code> string exists in <strong>any</strong> section. The Withings cloud/owner protocol,
+TLS and Wi-Fi networking live in the <strong>separate Wi-Fi coprocessor</strong> (the opaque
+<code>wifi</code> blob, loaded via <code>wifi_address</code>/<code>wifi_size</code>). That subsystem is <strong>not
+decompilable</strong> from this image. (observed)</li>
+<li><strong>Apple MFi</strong>: the device speaks the Apple iAP accessory protocol over BLE and
+has an <strong>AC20B / AC2.0 authentication coprocessor</strong> (<code>[ACTEST] AC20B …</code>,
+challenge/readback registers). MFi certificate/private key live in that
+external chip, not in this firmware. (observed)</li>
+<li><strong>Dual-bank firmware update</strong> with CRC-checked banks (FW0/FW1, &quot;gold&quot;/factory),
+an external SPI flash <code>fwblk</code> table, and a bootloader-update path
+(<code>[FLASHBL]</code>, <code>[FWBLK]</code>, <code>[LWBT]</code>). See <code>07-firmware-update-and-bootloader.md</code>.</li>
+<li><strong>Time-series storage</strong> is Withings' &quot;VASISTAS&quot; record log in external SPI
+flash sectors. See <code>05-storage-vasistas-flash.md</code>.</li>
+<li><strong>Secrets</strong>: no X.509 certificate or private-key constant was found in the
+decompiled application. A <code>[DEVICE] Device key: %02x:…</code> (16-byte) <strong>log format
+string</strong> exists at VA <code>0x31BAF</code> (a potential key-logging path), but the device
+key itself is provisioned per unit and is <strong>not</strong> embedded in this stock image.
+See <code>strings.md</code> and <code>06-bluetooth-iap-and-dispatch.md</code>.</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>functions selected</th>
+<th>decompiled (<code>.c</code> written)</th>
+<th>failed</th>
+<th>external/no-body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>795</td>
+<td><strong>794</strong></td>
+<td><strong>0</strong></td>
+<td>1 (<code>EXT_FUN_1fff856c</code>)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>79</td>
+<td><strong>79</strong></td>
+<td><strong>0</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>—</td>
+<td>— (data blob, not decompiled)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>From the two decompile journals: <strong>0 functions failed to decompile.</strong> Symbols are
+absent (stripped): all but the entry points and thunks are <code>FUN_&lt;addr&gt;</code>
+(16 &quot;named&quot; entries in application are the entry + thunks; 12 in bluetooth are the
+entry + thunks). Function <strong>purpose</strong> is therefore inferred from strings, call
+graph and MMIO, and most individual leaf functions remain <strong>unknown</strong> by name.</p>
+<p>Decompiled body bytes: application ≈ 75.5 KiB of 215 KiB (the remainder is
+constant data, string tables, lookup/calibration arrays and padding); bluetooth
+≈ 5.9 KiB of 12 KiB. (observed, from <code>decompile-index.json</code> body ranges)</p>
+<h2 id="pages">Pages</h2>
+<ul>
+<li><code>01-container.md</code> — container header, records, every byte, all CRCs, parser cross-check.</li>
+<li><code>02-memory-and-boot.md</code> — CPU/ISA, vector table, RAM/flash map, boot &amp; update path.</li>
+<li><code>03-architecture.md</code> — task/RTOS structure, libraries, call-graph overview.</li>
+<li><code>04-sensor-and-sleep.md</code> — pneumatic sensor, respiration/snoring/HR, VASISTAS compute.</li>
+<li><code>05-storage-vasistas-flash.md</code> — external SPI flash layout, <code>fwblk</code> table, VASISTAS log.</li>
+<li><code>06-bluetooth-iap-and-dispatch.md</code> — BLE host stack, iAP/MFi, AC20B auth, pairing.</li>
+<li><code>07-firmware-update-and-bootloader.md</code> — dual-bank update, <code>bluetooth</code> loader section.</li>
+<li><code>08-wifi-coprocessor.md</code> — the opaque Wi-Fi blob and how it is loaded.</li>
+<li><code>09-power-and-console.md</code> — power modes, battery/charger, UART/console commands.</li>
+<li><code>10-absent-subsystems.md</code> — scale-only subsystems that do NOT exist here.</li>
+<li><code>functions.md</code> — function inventory (grouped by region) with sizes and confidence.</li>
+<li><code>strings.md</code> — notable strings, offsets/VAs and what they anchor.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code class="language-bash"># hashes &amp; sizes
+sha256sum firmware-files/wsm01_1231_stock.bin
+# container checksums (script kept outside the image dir; run isolated)
+python3 -I /tmp/crccheck.py firmware-files/wsm01_1231_stock.bin
+# parser cross-check (read-only; both fail as documented)
+go run ./tools/yowfirmware inspect --model WSM01 firmware-files/wsm01_1231_stock.bin
+go run ./tools/yowfirmware inspect --model WBS06 firmware-files/wsm01_1231_stock.bin
+# section strings
+strings -t x -n 5 firmware-files/wsm01_1231_stock/sections/application.bin
+</code></pre>
+<p>The pre-produced evidence is under <code>evidence/</code> (entropy, strings, arch candidates,
+vector table, MMIO, procedure lists, evidence bundles) and the decompiled
+pseudocode under <code>decompiled/{application,bluetooth}/functions/*.c</code>.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact MCU part (177 IRQ slots, SCS at <code>0xE000E000</code>, vendor peripherals at
+<code>0x40000000</code>+, e.g. <code>0x40047000</code>). ISA is armv7-m; the vendor is not pinned down.</li>
+<li>The Wi-Fi coprocessor's ISA/vendor and the cloud/TLS protocol it implements —
+opaque in this image (would need the module's own firmware).</li>
+<li>Meaning of the header discriminator <code>0x3C0001</code> at <code>0x2C</code> vs DexaFix's <code>0x500001</code>.</li>
+<li>Whether any WSM01 BLE command overlaps the Withings scale BLE protocol DexaFix
+speaks (<code>pkg/withings</code>); the dispatcher here is MFi/iAP-centric, so likely not.</li>
+</ul>

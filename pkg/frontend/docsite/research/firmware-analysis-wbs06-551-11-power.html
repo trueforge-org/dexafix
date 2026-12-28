@@ -1,0 +1,68 @@
+<h1 id="power-management">Power management</h1>
+<p>Status: inferred from strings only.</p>
+<h2 id="mcu-family-hint-nxpfreescale-kinetis-terminology">MCU family hint: NXP/Freescale Kinetis terminology</h2>
+<p><code>'go in VLLS standby mode for X seconds : &lt;nb_seconds&gt; &lt;acc_threshold&gt; (if 0 no acc_it) &lt;button&gt; (0:no it, 1:it)'</code> (offset <code>0x6397e</code>) uses <strong>VLLS</strong>
+(&quot;Very Low Leakage Stop&quot;) — a named low-power mode specific to NXP/Freescale
+<strong>Kinetis</strong> Cortex-M MCUs, not a generic term. Combined with the MMIO
+evidence showing accesses clustered at <code>0xE000E000</code> (the standard Cortex-M
+System Control Space) and at <code>0x40047000</code>-class addresses (the Cortex-M
+peripheral bus region Kinetis parts use for GPIO/clock/power peripherals,
+<code>evidence/application/004-inspect_firmware_mmio.json</code>), this is strong
+(but not SVD-confirmed — no peripheral names were resolved) evidence the
+scale's host MCU is an <strong>NXP Kinetis</strong> Cortex-M part. This is <strong>inferred</strong>,
+not a part-number match.</p>
+<p>The same command also references an accelerometer wake interrupt
+(<code>acc_threshold</code>, <code>no acc_it</code>/<code>it</code> = &quot;interrupt&quot;) and a button wake —
+i.e. the scale can be woken from VLLS standby either by motion (stepping
+onto it) or a button press, which matches a battery-powered bathroom scale
+with no always-on display.</p>
+<h2 id="power-rail-control-named-enumerable-rails">Power rail control (named, enumerable rails)</h2>
+<p>Console group: <code>'power on|off &lt;pwr&gt;'</code>, <code>'power request|release &lt;pwr&gt;'</code>,
+<code>'power list'</code>, <code>'power up|down &lt;pwr&gt;'</code>, printed state <code>'power[%i]=%s'</code>,
+<code>'power %s %s'</code> — a generic named-rail abstraction with both a direct
+on/off control and a reference-counted request/release control (so more
+than one subsystem can share a rail and it only powers down once every
+requester releases it). The actual rail names (what <code>&lt;pwr&gt;</code> values exist)
+were not recovered as strings — likely printed from a small static table
+indexed numerically, or passed through verbatim from the console argument
+without a name table.</p>
+<h2 id="standby--low-power-modes">Standby / low-power modes</h2>
+<ul>
+<li><code>standby_delay=%d</code>, <code>standby=ok</code>, bare <code>standby</code> command, and the VLLS
+command above — confirms at least one deep-sleep mode with a
+configurable entry delay.</li>
+<li><code>'lp &lt;on|off&gt; : switch between high performance mode and low power mode (MX25R1635F only)'</code> — the <strong>external SPI flash's own</strong> low-power mode
+(<code>04-storage-and-flash.md</code>) is a separate, independently toggled setting
+from the MCU's own VLLS standby.</li>
+<li><code>'Entering lowpower'</code> (Wi-Fi-related, near <code>qtxpower</code>/<code>TxPower</code> strings)
+— the Wi-Fi coprocessor has its own low-power/TX-power state separate
+from the two above.</li>
+</ul>
+<h2 id="battery">Battery</h2>
+<ul>
+<li><code>'charger'</code> console command, <code>'set_param &lt;target%&gt; &lt;hyst%&gt; [mv]'</code> (a
+charge-control setpoint with hysteresis, optionally in millivolts),
+<code>'No charging param stored'</code>, <code>'voltage_mv=%d'</code>.</li>
+<li><code>'get_battery [adc]:'</code> / <code>'get [adc] battery level'</code> — battery level is
+read through the same ADC subsystem the weighing bridges use
+(<code>08-measurement.md</code>), not a dedicated fuel-gauge IC (<strong>inferred</strong> from
+the shared <code>adc</code>-prefixed command naming; no fuel-gauge part name was
+found in strings).</li>
+<li><code>'[CM] Battery too low !!!'</code> / <code>CM_ERROR_BATTERY</code> — the Connection
+Manager state machine (<code>03-architecture.md</code>) can abort a Wi-Fi
+session specifically because of low battery, and the cloud <code>new</code>-session
+action itself carries <code>batterylvl=%d</code> (<code>07-cloud-protocol-and-tls.md</code>),
+so battery level is reported to the cloud on every login, not just
+checked locally.</li>
+<li><code>'battery_cal'</code> console command — a separate calibration routine for the
+battery ADC path, distinct from the weight-bridge <code>parallel</code>/<code>[AFFINE]</code>
+calibration (<code>08-measurement.md</code>).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No specific MCU part number was identified (Kinetis family only,
+inferred from terminology and address ranges).</li>
+<li>The named power-rail table (<code>&lt;pwr&gt;</code> values) was not recovered.</li>
+<li>Whether a dedicated fuel-gauge/charger IC exists (vs. a simple resistive
+divider read by the MCU's own ADC) is unknown.</li>
+</ul>

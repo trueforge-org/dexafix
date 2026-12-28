@@ -1,0 +1,78 @@
+<h1 id="07--firmware-update-and-bootloader">07 — Firmware update and bootloader</h1>
+<p>Static analysis. Strings observed; flow inferred. Two cooperating pieces: the
+resident <strong>bootloader</strong> (the <code>bluetooth</code> container section, VA <code>0x0</code>) and the
+<strong>update manager</strong> inside the application.</p>
+<h2 id="resident-bootloader--the-bluetooth-section-observed">Resident bootloader — the <code>bluetooth</code> section (observed)</h2>
+<p><code>bluetooth.bin</code> (12 KiB, VA <code>0x0</code>, SP <code>0x20008000</code>, reset <code>0xEDC</code>) is a small
+Cortex-M bootloader, mis-labelled &quot;bluetooth&quot; by the container kind <code>0x100004</code>.
+Its strings:</p>
+<ul>
+<li><code>BOOTHELLO</code> — boot banner.</li>
+<li>Image validation: <code>[CRC INTERNAL FW CHECKING]</code>, <code>[CRC EXTERNAL FW1 CHECKING]</code>,
+<code>[CRC EXTERNAL FW2 CHECKING]</code>, <code>[CRC EXTERNAL FW CHECKING] unsupported</code>,
+<code>CRC 1 Ok/mismatch (smallest fw)</code>, <code>CRC 2 OK/mismatch (biggest firmware)</code>,
+<code>CRC Mismatch !</code>.</li>
+<li>Flash access: <code>Cannot open flash</code>, <code>Blank/corrupted area</code>.</li>
+</ul>
+<p>On reset it runs from <code>0x0</code>, CRC-checks the candidate application images (a
+&quot;smallest&quot; and a &quot;biggest&quot; firmware — i.e. two banks / sizes), and jumps to a
+valid application at VA <code>0x4000</code>. (inferred; strings observed)</p>
+<h2 id="update-manager--in-the-application-observed">Update manager — in the application (observed)</h2>
+<p>The application carries the full updater (the same log prefixes seen in
+<code>02-memory-and-boot.md</code> and <code>05-storage-vasistas-flash.md</code>):</p>
+<h3 id="bank-model">Bank model</h3>
+<ul>
+<li>Two application banks + a golden/factory image:
+<code>fw_1_corrupted=%d, fw_info_1.is_gold=%d, fw_info_1.fw_version=%d</code>,
+<code>fw_2_corrupted=%d, fw_info_2.is_gold=%d, fw_info_2.fw_version=%d</code>,
+<code>factory_fw</code>, <code>[LWBT] current_fw = FW0/FW1</code>.</li>
+<li><code>FIRMWARE 1:</code> / <code>FIRMWARE 2:</code> banners.</li>
+</ul>
+<h3 id="external-firmware-block-table-fwblk">External firmware-block table (<code>fwblk</code>)</h3>
+<ul>
+<li>The authoritative descriptor in external SPI flash (<code>[FWBLK] …</code>, see
+<code>05-storage-vasistas-flash.md</code>): per-entry id, size, version, CRC.</li>
+<li>Entry ids include the BT controller FW (<code>FWBLK_IE_BT</code>) and the bootloader.</li>
+</ul>
+<h3 id="bootloader-self-update-flashbl">Bootloader self-update (<code>[FLASHBL]</code>)</h3>
+<ul>
+<li>Compares the bootloader version in <code>fwblk</code> against the running one
+(<code>Bootloader is up to date (fwblk=%lu, current=%d)</code>,
+<code>Update bootloader from version %d to %lu</code>,
+<code>Bootloader version mismatch (ext.table=%lu, bin=%lu)</code>).</li>
+<li>CRC-checks (<code>Bootloader CRC OK/NOK (0x%x/0x%x)</code>), then erases and rewrites
+internal flash (<code>Erase flash error</code>, <code>First Write flash error</code>,
+<code>Write flash error</code>), retrying (<code>***** TRY %d *****</code>), with the honest failure
+note <code>Update failed, the bootloader is now dead :(</code> and
+<code>Internal Bootloader is corrupted !!</code>.</li>
+</ul>
+<h3 id="download--staging">Download / staging</h3>
+<ul>
+<li><code>[INIT UPDATE] Downloading firmware at %x</code> — new images are fetched (by the
+Wi-Fi coprocessor; this MCU has no network stack) and staged in external flash.</li>
+<li><code>%swifi_address=0x%08X</code>, <code>%swifi_size=0x%08X</code>, <code>Wifi address 0x%x</code>,
+<code>Wifi size 0x%x</code> — the Wi-Fi coprocessor image's location/size in flash, used
+to re-flash the Wi-Fi module.</li>
+<li><code>[IFLASH] Erase firmware section</code>.</li>
+</ul>
+<h3 id="console-control-observed">Console control (observed)</h3>
+<p>The UART console exposes update operations directly:</p>
+<ul>
+<li><code>erase &lt;fw|bl|all&gt;</code> — erase a firmware bank, the bootloader, or everything.</li>
+<li><code>boot_trace &lt;cmd&gt;</code>, <code>bkp &lt;cmd&gt;</code> / <code>[BKP] Dump bkp</code>, <code>bl_version=%d</code>,
+<code>[BT_UP] Disconnect and reboot!</code>, <code>[BT_UP] Reset</code>.</li>
+</ul>
+<h2 id="in-application-programming-helper">In-application programming helper</h2>
+<p>The only external call target in the application is <code>EXT_FUN_1fff856c</code> at ROM
+address <code>0x1FFF856C</code> (reached via thunks at <code>0x2928E</code> and <code>0x2C000</code>). A routine in
+mask ROM at <code>0x1FFF8xxx</code> is the vendor's <strong>in-application flash programming</strong> entry
+(common on several Cortex-M families). The flash erase/write of the updater
+ultimately calls into it. (inferred)</p>
+<h2 id="dexafix-relevance">DexaFix relevance</h2>
+<p>DexaFix's patcher targets scale models and would rewrite the application CRC and
+version words after patching. The WSM01 container uses a different header layout
+(see <code>01-container.md</code>), so the existing <code>pkg/yow/patch</code> recipes do <strong>not</strong> apply;
+a WSM01 recipe would need: application at <code>0x70</code>, the 3-section table at <code>0x30</code>,
+the header CRC at <code>0x28</code>, the duplicated size/CRC at <code>0x10</code>/<code>0x14</code>, the duplicated
+radio offsets at <code>0x18</code>–<code>0x24</code>, and the whole-file CRC trailer at <code>len-4</code>.
+(inferred from the bytes and <code>legacy.go</code>)</p>

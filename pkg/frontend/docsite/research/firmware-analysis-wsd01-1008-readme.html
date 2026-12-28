@@ -1,0 +1,121 @@
+<h1 id="wsd01-1008--withings-aura-connected-alarm-clock-static-analysis">WSD01 1008 — Withings Aura &quot;Connected Alarm Clock&quot; (static analysis)</h1>
+<p><strong>Identity (observed).</strong> <code>firmware-files/wsd01_1008_stock.bin</code>, 21,713,072 bytes,
+SHA-256 <code>dc87331354d10246f2731a6f8422dc764501bc2233e444af1f72c9a153bcfdbb</code>.
+The on-device version banner (<code>etc/issue</code>) reads
+<code>Withings &quot;WSD&quot; version 1008</code>, <code>Compiled on mcassard-Precision-M4800 by mcassard Tue Mar 14 17:20:28 CET 2017</code>. The device trees
+(<code>extracted/withings-wsd01a.dts</code>/<code>...b.dts</code>) declare
+<code>model = &quot;Withings Smart Dock&quot;</code>, <code>compatible = &quot;withings,wsd01&quot;, &quot;fsl,imx28&quot;</code>,
+<code>cpu.compatible = &quot;arm,arm926ej-s&quot;</code>. This is the <strong>Withings Aura</strong> bedside
+sleep dock / connected alarm clock (FCC ID <code>XNAWSD01</code>, fpkg family tag <code>WSD</code>),
+an <strong>ARM embedded-Linux appliance — not a scale</strong>. The Bluetooth init script
+sets the adapter name to <code>&quot;Withings Aura &lt;last-6-hex&gt;&quot;</code>, confirming the retail
+product name directly.</p>
+<p>This is the <strong>primary</strong> Aura write-up; the other <code>wsd01</code> firmware revisions
+(607, 905, 1206) of the same device reference it.</p>
+<h2 id="summary">Summary</h2>
+<p>The whole file is a Withings <strong>fpkg</strong> container: a <strong>28-byte header prefix</strong>
+(magic <code>fpkg</code>, parsed in <code>01-container.md</code>) followed by a <strong>bare UBIFS</strong>
+filesystem starting at offset <code>0x1C</code>, and closed by a <strong>148-byte trailer</strong> (a
+20-byte SHA-1 digest + a 128-byte RSA signature). There is no UBI layer, no
+separate kernel/device-tree partition, and no JFFS2: the Linux kernel
+(<code>uImage</code>, <code>Linux-3.14.0</code>) and both device trees are stored as ordinary files
+<em>inside</em> the UBIFS rootfs (<code>extracted/rootfs/uImage</code>,
+<code>withings-wsd01a.dtb</code>, <code>withings-wsd01b.dtb</code>). The rootfs is a Buildroot-style
+embedded stack for a NXP/Freescale <strong>i.MX28</strong> (ARM926EJ-S) SoC — BusyBox
+1.22.1, uClibc, OpenSSL, D-Bus, libevent, Avahi 0.6.31, BlueZ 5.27, Dropbear
+2015.68 — supervised by <strong>runit</strong> (<code>runsvdir /var/service</code>), plus Withings'
+own daemons: the network/Bluetooth/Wi-Fi/WPP hub (<code>nm</code>), the media/lamp/alarm
+daemon (<code>mmid</code>), the audio-sequence downloader (<code>seqmand</code>), the iAP accessory
+daemon (<code>iapd</code>) with the RFCOMM daemon (<code>rfcommd</code>) and pairing library
+(<code>libpairing.so</code>), the cloud-session daemon (<code>sessiond</code>), the WPP network
+bridge (<code>wppBridged</code>), and the firmware-update chain
+(<code>updated</code>/<code>updatefw</code> + <code>libufw.so</code> + <code>libfpkg.so</code>).</p>
+<h2 id="headline-findings-observed-unless-marked-inferred">Headline findings (observed unless marked inferred)</h2>
+<ul>
+<li><strong>Container is solved and fully parsed.</strong> 28-byte fpkg prefix → UBIFS
+(LEB/erase-block <code>0x1F000</code> = 126976; the superblock magic <code>31 18 10 06</code>
+recurs at <code>0x1C + k*0x1F000</code>, verified for k=0..3) → 20-byte SHA-1 + 128-byte
+RSA signature trailer. Header fields: product <code>WSD</code>, firmware_type <code>1</code>,
+firmware_version <code>1008</code>, firmware_size <code>21712896</code>, checksum_size <code>20</code>
+(SHA-1), signature_size <code>128</code>. See <code>01-container.md</code>.</li>
+<li><strong>Firmware is signed and verified on-device.</strong> <code>libfpkg.so</code>'s
+<code>fpkg_read_verify_f</code> (addr <code>0x11dd4</code>) reads <code>/etc/pubkey.pem</code> (1024-bit RSA)
+and calls <code>RSA_verify(NID_sha1, digest, 20, signature, sig_len, rsa)</code> — so
+the device genuinely checks the RSA signature over the SHA-1 digest, not just
+the digest. (The old &quot;RSA_sign — dead code?&quot; open question is resolved: the
+on-device path is <code>RSA_verify</code>; <code>fpkg_create</code>/<code>RSA_sign</code> are the
+server/build-side packing path, present but not on the flash path.)</li>
+<li><strong>Decompilation succeeded</strong> (correcting the earlier &quot;blocked&quot; claim). The
+images are <strong>ARMv5TE soft-float</strong>; the central driver decompiled 110 ELFs
+(Withings-own + unidentified) with headless Ghidra into
+<code>elf-decompiled/&lt;label&gt;/functions/*.c</code>. The container, the fpkg verify path,
+the update flow and the vulnerability-reconciliation findings below are
+grounded in that decompiled C and in the on-disk scripts.</li>
+<li><strong>This 1008 image is a post-remediation (March 2017) build.</strong> courk.cc
+reported two vulnerabilities in an earlier (905) image; both line up with
+&quot;fixed by Withings ~March 2017&quot;, and the build date here is <strong>2017-03-14</strong>.
+Two concrete corroborations in the bytes: (1) the <code>cmd_perso</code> / <code>wpp_*perso*</code>
+handlers courk exploited over Bluetooth are <strong>absent</strong> from every binary in
+this image; (2) <code>seqmand</code> now fetches its sequence list over <strong>HTTPS</strong>
+(<code>https://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code>),
+where courk observed cleartext HTTP in 905. See <code>05-networking.md</code> /
+<code>06-update.md</code>.</li>
+<li><strong>Keys/certs (kind + path + SHA-256 only, never the value).</strong>
+<code>etc/pubkey.pem</code> — 1024-bit RSA public key, the fpkg firmware-signing key,
+SHA-256 <code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code>.
+<code>etc/usb_hd_hotplug.pub.pem</code> — 4096-bit RSA public key used to verify a
+signed USB script and to RSA-wrap exported log encryption keys, SHA-256
+<code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code>. The
+embedded fpkg trailer bytes: SHA-1 digest (20 B) SHA-256
+<code>4be96e9b9433903fd8ad43278c26a630ff18ef4e32d46b56041991c0644775d2</code>; RSA
+signature (128 B) SHA-256
+<code>784cd078e09cccdd93f0dd688b7e8d91b8b27f83d3b19f4a3720b2786317892f</code>.</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<ul>
+<li><strong>Container byte-map</strong>: 100% at the container level (prefix + UBIFS span +
+trailer), parsed in <code>01-container.md</code>. The old &quot;unknown extra
+fpkg/ubi/squashfs signature hits&quot; are resolved: they were pattern-scan false
+positives inside the UBIFS payload — the image is 28-byte prefix + one UBIFS,
+nothing nested.</li>
+<li><strong>Filesystem</strong>: one UBIFS, extracted to <code>extracted/rootfs/</code> — 616 files +
+338 symlinks = 954 entries (matches <code>evidence/inventory.json</code>). See
+<code>02-filesystems.md</code>.</li>
+<li><strong>ELF inventory</strong>: 225 ELFs. The inventory labels 110 as <code>own</code> only because
+the Withings build path is baked into every binary; <code>04-userspace.md</code>
+re-sorts these into genuine <strong>stock OSS</strong> (identified by name+version, not
+deep-analyzed) and genuine <strong>Withings-own</strong> (deep-analyzed from the
+decompiled C). Ghidra pseudocode for the decompiled set is under
+<code>elf-decompiled/&lt;label&gt;/functions/</code>.</li>
+<li><strong>Device trees</strong>: both <code>wsd01a</code>/<code>wsd01b</code> decompiled with <code>dtc</code>; they are
+board-revision variants (pin-mux/pull-up + phandle differences only), not an
+A/B failover scheme. See <code>03-kernel.md</code>.</li>
+</ul>
+<h2 id="open-questions-unknown">Open questions (unknown)</h2>
+<ol>
+<li>The exact meaning of the three single <code>01</code> tag bytes in the fpkg header
+(at <code>0x09</code>, <code>0x12</code>, <code>0x17</code>) — read here as firmware_type / checksum_type /
+signature_type enum selectors (value 1 = SHA-1 / RSA), consistent with the
+parser in <code>fpkg_read</code>, but the enum tables themselves are not named in the
+stripped binary.</li>
+<li>Whether <code>seqmand</code>'s per-entry download path still allows the directory
+traversal courk reported for 905 — the CSV is now fetched over HTTPS from
+the Withings CDN (removing the trivial MITM delivery), and no local
+sanitization was traced in full; see <code>05-networking.md</code>.</li>
+<li>The precise RFCOMM channel numbers used at runtime — the SDP record
+advertises a &quot;Wireless iAP&quot; service with the channel as a runtime <code>0x%02x</code>
+field; courk reports channels 3 and 9 for the Android app.</li>
+</ol>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<ul>
+<li>SHA-256 of the image: <code>sha256sum firmware-files/wsd01_1008_stock.bin</code>.</li>
+<li>fpkg header: first 28 bytes are the prefix; UBIFS begins at <code>0x1C</code>
+(<code>od -A d -t x1 -N 32 &lt;bin&gt;</code>; superblock magic <code>31 18 10 06</code>).</li>
+<li>Extraction (already run): <code>dd if=&lt;bin&gt; bs=1 skip=28 iflag=skip_bytes of=rootfs.ubifs</code> then <code>ubireader_extract_files -k -o extracted/rootfs rootfs.ubifs</code> (ubi_reader from <code>/config/tools/unblob-venv/bin</code>). The
+DEV-node &quot;Operation not permitted&quot; warnings are harmless.</li>
+<li>Device trees: <code>dtc -I dtb -O dts extracted/rootfs/withings-wsd01a.dtb</code>.</li>
+<li>ELF decompile (already run by the central driver): headless Ghidra
+(<code>analyzeHeadless</code> + <code>GhidraDecompileDump.java</code>), ARMv5TE soft-float;
+output in <code>elf-decompiled/&lt;label&gt;/functions/*.c</code>, inventory in
+<code>elf-evidence/elf-inventory.json</code>.</li>
+</ul>

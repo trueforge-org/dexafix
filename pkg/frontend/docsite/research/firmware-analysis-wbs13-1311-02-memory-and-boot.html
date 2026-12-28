@@ -1,0 +1,123 @@
+<h1 id="02--cpu-memory-map-and-boot-wbs13-stock-1311">02 — CPU, memory map and boot (WBS13 stock 1311)</h1>
+<h2 id="cpu-and-isa-observed--inferred">CPU and ISA (observed + inferred)</h2>
+<ul>
+<li><strong>ARM Cortex-M, Thumb-2.</strong> The instruction-signature census over the
+application scores <code>arm-thumb-le</code> 4,757 hits vs 461 for A32 and 0 for every
+other family (<code>evidence/application/002-…architecture_candidates.json</code>);
+<code>thumb_push_lr</code> (2,325), <code>thumb_pop_pc</code> (1,699), <code>thumb_bx_lr</code> (733). This is
+unambiguously a 32-bit ARM M-profile Thumb image.</li>
+<li><strong>ISA variant: analysed as <code>armv8-m.main</code></strong> (the value the central run set and
+<code>sections.json</code> records). This is an <strong>assumption</strong>, not proven from the
+bytes: the Ghidra decoder &quot;does not refuse instructions that this profile
+lacks&quot; (journal limitation), and the vector-table detector only establishes
+&quot;an M-profile&quot; with base and reset, not the exact profile. The MMIO map
+(below) and the dual-core wireless design point at the STM32WB / STM32WBA
+family; an ARMv8-M main core would make it a Cortex-M33 part (STM32WBA-class).
+<strong>The exact silicon is unknown</strong> from the image alone.</li>
+</ul>
+<h2 id="load-map-observed-from-the-vector-tables">Load map (observed from the vector tables)</h2>
+<p><code>inspect_firmware_vector_table</code> on each carved section:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>base (load addr)</th>
+<th>initial SP</th>
+<th>reset handler</th>
+<th>source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bootloader</td>
+<td><code>0x08000000</code></td>
+<td><code>0x20030000</code></td>
+<td><code>0x08000C34</code></td>
+<td><code>evidence/bootloader/003</code></td>
+</tr>
+<tr>
+<td>application</td>
+<td><code>0x08008000</code></td>
+<td><code>0x20030000</code></td>
+<td><code>0x0801495C</code></td>
+<td><code>evidence/application/003</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Flash window <code>0x08000000</code>.</strong> The bootloader occupies the first 32 KiB
+(<code>0x08000000</code>–<code>0x08008000</code>); the application is linked to run at
+<code>0x08008000</code> (confirmed independently by <code>pkg/yow/patch/wbs13.go</code>'s
+<code>wbs13Base = 0x08008000</code>). The application's own reset vector <code>0x0801495C</code>
+(odd Thumb bit set in the raw word <code>0x0801495D</code>) lies inside the application
+span <code>0x08008000</code>–<code>0x080AA850</code>.</li>
+<li><strong>SRAM top <code>0x20030000</code>.</strong> Both images set the initial stack pointer to
+<code>0x20030000</code>, i.e. the top of a 192 KiB (<code>0x30000</code>) SRAM region based at
+<code>0x20000000</code>. The WBS13 parser checks this exact value (<code>p.StackPointer</code>).</li>
+<li>The application vector table has 222 active ARM exception/IRQ entries (211
+external IRQ slots), consistent with a large microcontroller; no SVD profile
+was supplied, so individual IRQ handlers are not named (<strong>unknown</strong>).</li>
+</ul>
+<h2 id="peripheral-mmio-map--points-at-stm32wbwba">Peripheral (MMIO) map — points at STM32WB/WBA</h2>
+<p><code>inspect_firmware_mmio</code> resolved 947 MMIO address materialisations through the
+literal pool. The busiest peripheral windows (all <code>cortex_m_peripheral</code> by the
+address-map convention) are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Base</th>
+<th>Likely block (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xE000E000</code></td>
+<td>ARM System Control Space (NVIC / SysTick / SCB) — confirms Cortex-M</td>
+</tr>
+<tr>
+<td><code>0x40002000</code></td>
+<td>APB1 (TIM2/TIM3 or RTC region)</td>
+</tr>
+<tr>
+<td><code>0x40007000</code>, <code>0x40008000</code></td>
+<td>APB1 peripherals</td>
+</tr>
+<tr>
+<td><code>0x40012000</code>–<code>0x40014000</code></td>
+<td>APB2 peripherals (SPI/USART/timers)</td>
+</tr>
+<tr>
+<td><code>0x58000000</code>, <code>0x58001000</code></td>
+<td><strong>AHB4 — RCC / PWR / GPIO (distinctive of STM32WB/WBA)</strong></td>
+</tr>
+<tr>
+<td><code>0x5B000000</code></td>
+<td>STM32WB/WBA extended peripheral region</td>
+</tr>
+<tr>
+<td><code>0x40668000</code>, <code>0x50040000</code></td>
+<td>vendor/analog peripheral windows</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>0x58000000</code>/<code>0x5B000000</code> peripheral bases together with <code>0xE000E000</code> SCS
+are characteristic of ST's STM32WB / STM32WBA wireless-MCU family (a dual-core
+part: an application core plus a radio coprocessor). This is consistent with the
+separate <strong>wireless</strong> section being an STM32 radio-stack blob updated through
+FUS (see <code>04-boot-and-firmware-update.md</code>). Marked <strong>inferred</strong>: no part number
+string was found in the image.</p>
+<h2 id="boot-and-update-path-summary-detail-in-04-">Boot and update path (summary; detail in <code>04-…</code>)</h2>
+<ol>
+<li><strong>Bootloader</strong> at <code>0x08000000</code> runs first (reset <code>0x08000C34</code>). Strings
+<code>BOOTHELLO</code>, <code>FIRST_BOOT</code>, <code>[Withings] Bootloader version : %d</code>, <code>Rebooting to mode &lt;%s&gt;</code>, <code>[BL] WRONG BOOT MODE</code>.</li>
+<li>It validates and, when a new image is staged, flashes the <strong>application</strong>,
+the <strong>wireless coprocessor</strong> (<code>[WCO] …</code>) and the <strong>bootloader</strong> itself
+(<code>[BL] Flashing</code>), each CRC-checked (<code>[CRC] FWBLK%d CRC %s</code>, <code>[BL] CRC OK/NOK</code>), staging from an <strong>external flash</strong> (<code>Can't open ext. flash</code>).</li>
+<li>On a good image it jumps to the <strong>application</strong> at <code>0x08008000</code> (reset
+<code>0x0801495C</code>), which brings up the RTOS, Wi-Fi host driver, the BLE/WPAN
+stack and the measurement subsystem (see <code>03-architecture.md</code>).</li>
+</ol>
+<p>Entropy is code-like (file entropy 7.2254); two small high-entropy runs inside
+the application payload (section offsets <code>0x72400</code>, 1 KiB, and <code>0x788C0</code>,
+4 KiB) are compact packed/encrypted blobs or tables (<strong>unknown contents</strong>; not
+the TLS CA, which is plaintext DER at section offset <code>0xA1BF7</code>).</p>

@@ -1,0 +1,275 @@
+<h1 id="functionsmd--function-inventory-ws50-1521-stock">functions.md — function inventory (ws50_1521_stock)</h1>
+<p>Derived from <code>decompiled/&lt;section&gt;/decompile-index.json</code>. The image is
+<strong>symbol-less</strong>: Ghidra named every function <code>FUN_&lt;address&gt;</code> and no debug
+symbols exist, so names are <strong>unknown</strong> unless an inferred role is given below.
+Sizes are the sum of each function's decompiled address ranges.</p>
+<p>Coverage (from the journals): <strong>every</strong> inventoried function decompiled
+successfully — status <code>written</code>, <strong>0 failures</strong> in all three sections.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failed</th>
+<th>Code bytes</th>
+<th>min/median/max size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2129</td>
+<td>2129</td>
+<td>0</td>
+<td>296 808</td>
+<td>1 / 59 / 5570</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>88</td>
+<td>88</td>
+<td>0</td>
+<td>6 421</td>
+<td>1 / 27 / 559</td>
+</tr>
+<tr>
+<td>wifi (Broadcom blob)</td>
+<td>637</td>
+<td>637</td>
+<td>0</td>
+<td>102 909</td>
+<td>1 / 75 / 3953</td>
+</tr>
+<tr>
+<td>bluetooth (Broadcom blob)</td>
+<td>—</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>not decompiled (radio blob)</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td><strong>2854</strong></td>
+<td><strong>2854</strong></td>
+<td><strong>0</strong></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Addresses are absolute (application load base <code>0x4000</code>; bootloader/wifi base
+<code>0x0</code>). The byte totals are code only; the remainder of each section is
+rodata, literal pools and padding.</p>
+<h2 id="identified-anchor-functions-application--inferred">Identified anchor functions (application) — inferred</h2>
+<p>Each is the Ghidra function whose body holds the literal-pool pointer to the
+cited string (method: compute <code>0x4000 + string_offset</code>, locate that u32 in the
+section, take the containing function). Mapping confidence is <strong>inferred</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Role (inferred)</th>
+<th>Evidence string (app offset)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUN_00010c7c</code></td>
+<td>WPP: process fw-update command</td>
+<td><code>[WPP] Process fw update</code> (<code>0x5c43b</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_00010ea4</code></td>
+<td>WPP: probe command handler</td>
+<td><code>[WPP] WPP_CMD_PROBE received</code> (<code>0x5c40d</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_000110b4</code></td>
+<td>WPP: command dispatcher (unknown-opcode log)</td>
+<td><code>[WPP] WARNING unknown command received: %04X</code> (<code>0x5c537</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_00018060</code></td>
+<td>device identity / 16-byte device key</td>
+<td><code>[DEVICE] Device key: …</code> (<code>0x5d2b6</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_00019d34</code></td>
+<td>cloud URL builder</td>
+<td><code>http://%s/%s</code> (<code>0x5d8fd</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_0001aac0</code></td>
+<td>measure-group JSON builder + store actions</td>
+<td><code>{&quot;measuregrps&quot;:[</code> (<code>0x5d7de</code>), <code>action=store</code> (<code>0x5db15</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_0001b104</code></td>
+<td>cloud action/session builder, <code>once</code> nonce</td>
+<td><code>once</code> (<code>0x5ddec</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_0001b344</code></td>
+<td>login request builder (<code>action=new&amp;auth&amp;hash</code>)</td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;…</code> (<code>0x5d882</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_0001e6b0</code></td>
+<td>measurement (weight/impedance debug)</td>
+<td><code>adc max = … weight[0] = %d</code> (<code>0x5e883</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Reset handler: <code>0x33218</code> (from the vector table; not wrapped as a named
+function in the index). MD5 primitives live near app offsets <code>0x24cf0</code>,
+<code>0x40f78</code>, <code>0x41324</code> and SHA-1 near <code>0x24300</code> (constants, see
+<code>03-architecture.md</code>); the exact enclosing hash functions were not pinned.</p>
+<h2 id="application-size-distribution-by-0x8000-window">Application size distribution (by 0x8000 window)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Window (abs addr)</th>
+<th>Funcs</th>
+<th>Code bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000-0x08000</code></td>
+<td>21</td>
+<td>13 591</td>
+</tr>
+<tr>
+<td><code>0x08000-0x10000</code></td>
+<td>113</td>
+<td>22 755</td>
+</tr>
+<tr>
+<td><code>0x10000-0x18000</code></td>
+<td>143</td>
+<td>24 121 (WPP/BT dispatch cluster)</td>
+</tr>
+<tr>
+<td><code>0x18000-0x20000</code></td>
+<td>162</td>
+<td>24 809 (device id + cloud cluster)</td>
+</tr>
+<tr>
+<td><code>0x20000-0x28000</code></td>
+<td>208</td>
+<td>30 256</td>
+</tr>
+<tr>
+<td><code>0x28000-0x30000</code></td>
+<td>115</td>
+<td>24 279</td>
+</tr>
+<tr>
+<td><code>0x30000-0x38000</code></td>
+<td>186</td>
+<td>26 459 (reset handler <code>0x33218</code>)</td>
+</tr>
+<tr>
+<td><code>0x38000-0x40000</code></td>
+<td>102</td>
+<td>31 845</td>
+</tr>
+<tr>
+<td><code>0x40000-0x48000</code></td>
+<td>121</td>
+<td>27 240 (MD5/SHA primitives)</td>
+</tr>
+<tr>
+<td><code>0x48000-0x50000</code></td>
+<td>314</td>
+<td>30 939</td>
+</tr>
+<tr>
+<td><code>0x50000-0x58000</code></td>
+<td>497</td>
+<td>31 607</td>
+</tr>
+<tr>
+<td><code>0x58000-0x60000</code></td>
+<td>147</td>
+<td>8 907</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bootloader-88-funcs--unknown">bootloader (88 funcs) — unknown</h2>
+<p>Stripped; no readable strings. Entry/reset <code>0xfc4</code>. First-stage boot only (see
+<code>07-radio-and-bootloader.md</code>). All names <strong>unknown</strong>.</p>
+<h2 id="wifi-637-funcs--broadcom-vendor-firmware-out-of-scope">wifi (637 funcs) — Broadcom vendor firmware, out of scope</h2>
+<p>These are BCM4330 WLAN RTOS functions, not Withings code. Identified as
+third-party (Broadcom), so per the &quot;own + unidentifiable&quot; scope they are
+inventoried but <strong>not named/analysed</strong>. Bucketed distribution:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Funcs</th>
+<th>Window</th>
+<th>Funcs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2000-0x4000</code></td>
+<td>34</td>
+<td><code>0x12000-0x14000</code></td>
+<td>33</td>
+</tr>
+<tr>
+<td><code>0x4000-0x6000</code></td>
+<td>35</td>
+<td><code>0x14000-0x16000</code></td>
+<td>14</td>
+</tr>
+<tr>
+<td><code>0x6000-0x8000</code></td>
+<td>56</td>
+<td><code>0x16000-0x18000</code></td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>0x8000-0xa000</code></td>
+<td>49</td>
+<td><code>0x1c000-0x1e000</code></td>
+<td>33</td>
+</tr>
+<tr>
+<td><code>0xa000-0xc000</code></td>
+<td>84</td>
+<td><code>0x1e000-0x20000</code></td>
+<td>46</td>
+</tr>
+<tr>
+<td><code>0xc000-0xe000</code></td>
+<td>79</td>
+<td><code>0x20000-0x22000</code></td>
+<td>26</td>
+</tr>
+<tr>
+<td><code>0xe000-0x10000</code></td>
+<td>53</td>
+<td><code>0x22000-0x24000</code></td>
+<td>51</td>
+</tr>
+<tr>
+<td><code>0x10000-0x12000</code></td>
+<td>26</td>
+<td><code>0x24000-0x26000</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><code>0x28000-0x2a000</code></td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<p>Per-function pseudocode for all sections is in
+<code>decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code>.</p>

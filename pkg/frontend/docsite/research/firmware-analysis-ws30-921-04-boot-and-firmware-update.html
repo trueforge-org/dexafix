@@ -1,0 +1,105 @@
+<h1 id="boot-and-firmware-update">Boot and firmware update</h1>
+<p>All strings in this page are from <code>evidence/bootloader/bundle.json</code> and
+<code>evidence/application/bundle.json</code> (observed); the state-machine shape is
+<strong>inferred</strong> from the strings' names and the surrounding CRC-check phrasing,
+not traced through decompiled control flow (bootloader functions are all
+<code>FUN_&lt;addr&gt;</code>, no symbols).</p>
+<h2 id="bootloader-identity">Bootloader identity</h2>
+<p><code>&quot;[Withings] Bootloader version &quot;</code> precedes the version number at runtime;
+<code>&quot;[Withings] Compile date : Wed Aug 13 18:10:43 CEST 2014 on bbrac-Precision-M4600&quot;</code> is a build-machine stamp baked into the bootloader
+image (<code>sections.json</code>: bootloader <code>version: 15</code>). This is roughly three
+years older than the application's own compile stamp (<code>&quot;[Withings] Compile date : Thu Sep 7 15:44:02 CEST 2017 on gfa-laptop&quot;</code>, in <code>application.bin</code>),
+consistent with a bootloader that is rarely revised relative to the
+application.</p>
+<h2 id="observed-boot-mode-strings-bootloader">Observed boot-mode strings (bootloader)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Strings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NORMAL_BOOT</code></td>
+<td><code>&quot;NORMAL_BOOT&quot;</code></td>
+</tr>
+<tr>
+<td><code>GOLD_BOOT</code></td>
+<td><code>&quot;GOLD_BOOT&quot;</code>, <code>&quot;******** GOLD BOOT ********&quot;</code>, <code>&quot;GOLD BOOT - Erasing internal flash&quot;</code>, <code>&quot;GOLD BOOT - Flashing firmware&quot;</code>, <code>&quot;GOLD BOOT - Ready to boot&quot;</code></td>
+</tr>
+<tr>
+<td><code>UPDATE_BOOT_1</code> / <code>UPDATE_BOOT_2</code></td>
+<td><code>&quot;UPDATE_BOOT_1&quot;</code>/<code>&quot;UPDATE_BOOT_2&quot;</code>, <code>&quot;******** UPDATE BOOT 1 ********&quot;</code>/<code>&quot;…2…&quot;</code>, <code>&quot;UPDATE BOOT - CRC failed&quot;</code>, <code>&quot;UPDATE BOOT - Erasing internal flash&quot;</code>, <code>&quot;UPDATE BOOT - Flashing firmware&quot;</code>, <code>&quot;UPDATE BOOT - Ready to boot&quot;</code></td>
+</tr>
+<tr>
+<td><code>DEFAULT_BOOT</code></td>
+<td><code>&quot;DEFAULT_BOOT&quot;</code></td>
+</tr>
+<tr>
+<td>First-boot marker</td>
+<td><code>&quot;******** FIRST BOOT ********&quot;</code></td>
+</tr>
+<tr>
+<td>Generic hello/trace</td>
+<td><code>&quot;BOOTHELLO&quot;</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Inferred boot decision flow</strong> (from the strings' own vocabulary, not from
+traced branches):</p>
+<ol>
+<li>On reset, the bootloader logs <code>BOOTHELLO</code> and determines which mode to
+run (<code>NORMAL_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>, or
+<code>DEFAULT_BOOT</code>), evidently from some persisted boot-request state — the
+mechanism that stores this request (a flash flag, a backup register, an
+RTC scratch word) was <strong>not identified</strong>.</li>
+<li><code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code> each correspond to one of <strong>two</strong>
+externally-staged firmware images; the bootloader calls them &quot;smallest
+fw&quot; and &quot;biggest fw&quot; (<code>&quot;CRC 1 mismatch (smallest fw)&quot;</code>, <code>&quot;CRC 1 Ok (smallest fw)&quot;</code>, <code>&quot;CRC 2 mismatch (biggset fw)&quot;</code> [sic — a vendor typo
+preserved verbatim], <code>&quot;CRC 2 OK (biggest firmware)&quot;</code>) and checks each
+independently (<code>&quot;[CRC EXTERNAL FW1 CHECKING] &quot;</code>, <code>&quot;[CRC EXTERNAL FW2 CHECKING] &quot;</code>, <code>&quot;[CRC EXTERNAL FW CHECKING] unsupported&quot;</code>,
+<code>&quot;@[CRC INTERNAL FW CHECKING]&quot;</code>) before erasing and flashing internal
+flash (<code>&quot;INTERNAL FLASH WRITING error&quot;</code>, <code>&quot;INTERNAL FLASH COMPARING error&quot;</code>).</li>
+<li><code>GOLD_BOOT</code> is a separate, factory-recovery path: <code>&quot;[GET GOLD] Getting firmwares info&quot;</code>, <code>&quot;[GET GOLD] Choosing firmware&quot;</code>, <code>&quot;[GET GOLD] Update boot 1&quot;</code>/<code>&quot;Update boot 2&quot;</code>, <code>&quot;[GET GOLD] No gold Update boot 1&quot;</code>/<code>&quot;2&quot;</code> —
+i.e. the gold path can itself choose between the two update slots, or
+report that neither is a valid &quot;gold&quot; (factory baseline) image.</li>
+<li>Explicit error/edge strings: <code>&quot;FIRMWARE ISSUE&quot;</code>, <code>&quot;INVALID FW SIZE&quot;</code>,
+<code>&quot;Blank/corrupted area&quot;</code>, <code>&quot;Cannot open flash&quot;</code>, <code>&quot;CRC not calculated, no external CRC !&quot;</code>, <code>&quot;skip CRC 1 (smallest fw), invalid size&quot;</code>, <code>&quot;skip CRC 1 (biggest fw), invalid size)&quot;</code> (note: <code>&quot;biggset&quot;</code>/stray <code>)</code> are the
+vendor's own typos, preserved verbatim as <strong>data</strong>, not corrected).</li>
+<li><code>Unknown mode</code> is the fallback when none of the above apply.</li>
+</ol>
+<h2 id="application-side-firmware-staging-separate-from-the-bootloaders-two-slots">Application-side firmware staging (separate from the bootloader's two slots)</h2>
+<p><code>application.bin</code> carries its own, apparently independent firmware-update
+machinery, named around a &quot;firmware block&quot; (<code>FWBLK</code>) table read from
+external flash:</p>
+<ul>
+<li><code>&quot;update_state: check external flash firmware block status&quot;</code></li>
+<li><code>&quot;bootloader_from_external: update internal bootloader with the one in external flash&quot;</code></li>
+<li><code>&quot;[FWBLK] ext. table not found&quot;</code>, <code>&quot;[FWBLK] ext. table corrupted (crc computed=0x%lx, extracted=0x%lx)&quot;</code>, <code>&quot;[FWBLK] bad ext. table size %d (max %d)&quot;</code>, <code>&quot;[FWBLK] unsupported ext. table ver=%d&quot;</code>, <code>&quot;[FWBLK] IE %d not found&quot;</code>, <code>&quot;[FWBLK] Error: IE %d size=%d, expected %d&quot;</code>, <code>&quot;[FWBLK] Fixed table crc mismatch, or old table (crc computed=0x%lx, extracted=0x%lx)&quot;</code></li>
+<li><code>&quot;[DHD_RTOS] Firmware block %x : OK &quot;</code> / <code>&quot;CORRUPTED&quot;</code>, <code>&quot;[DHD_RTOS] FWBLK_IE_WIFI not found (take current_bank)&quot;</code> / <code>&quot;(take other_bank)&quot;</code>,
+<code>&quot;[DHD_RTOS] fwblk_init error (take current_bank)&quot;</code> / <code>&quot;(take other_bank)&quot;</code></li>
+<li><code>&quot;[CNLIB] Firmware uptodate&quot;</code> — a connectivity-library check that
+evidently decides whether a sync is also a firmware-check opportunity</li>
+</ul>
+<p>This &quot;IE&quot; (information-element) table with a <code>FWBLK_IE_WIFI</code> entry and a
+current/other &quot;bank&quot; concept reads as the mechanism that stages the
+<strong>Wi-Fi radio's own firmware</strong> (<code>sections/wifi.bin</code>'s payload) for
+re-flashing from external flash, independent of the bootloader's two
+&quot;smallest fw&quot;/&quot;biggest fw&quot; slots, which more likely hold <strong>candidate whole
+application images</strong>. <strong>Whether these are the same two external-flash
+regions described from two different code paths, or genuinely separate
+storage, was not confirmed</strong> — recorded as an open question in
+<a href="/docs/research/firmware-analysis-ws30-921-readme"><code>README.md</code></a>.</p>
+<h2 id="relationship-to-the-containers-own-update-path">Relationship to the container's own update path</h2>
+<p>None of this bootloader/application machinery is the same thing as the
+<em>delivery</em> mechanism DexaFix's own <code>pkg/yow/patch</code>/<code>tools/yowfirmware</code>
+exercises: that is the <strong>container-file</strong> format checked in
+<a href="/docs/research/firmware-analysis-ws30-921-01-container"><code>01-container.md</code></a>, which Withings serves as a whole new
+<code>.bin</code> over HTTP from a CDN (<code>pkg/yow/profile/firmware.go</code>:
+<code>http://cdnfw.withings.net/wbs03/wbs03_921_dR7wKb.bin</code>) during the device's
+own <code>/once</code> → <code>/session</code> sync exchange (<code>docs/developer/23-yow-firmware-discovery.md</code>
+§&quot;Fetch the image from the model's CDN URL&quot;). What this page documents is
+what the <strong>scale itself</strong> does once it has that new container image in hand
+— split it back into application/radio/bootloader pieces and stage them
+through the mechanisms above.</p>

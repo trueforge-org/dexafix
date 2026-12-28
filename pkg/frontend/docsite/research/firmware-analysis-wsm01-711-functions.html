@@ -1,0 +1,201 @@
+<h1 id="functionsmd--function-inventory-wsm01-711-stock">functions.md — function inventory (wsm01_711_stock)</h1>
+<p>Derived from <code>decompiled/application/decompile-index.json</code> and
+<code>decompile-journal.jsonl</code>. Pseudocode is in
+<code>decompiled/application/functions/&lt;addr&gt;.c</code> (file name = function VA in hex).</p>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>selected</th>
+<th>decompiled (<code>.c</code> written)</th>
+<th>failed</th>
+<th>named (non-<code>FUN_</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>869</td>
+<td><strong>869</strong></td>
+<td><strong>0</strong></td>
+<td>19 (entry + 18 thunks)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>79</td>
+<td><strong>79</strong></td>
+<td><strong>0</strong></td>
+<td>12 (entry <code>0x0EDC</code> + 11 thunks)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>—</td>
+<td>— (data blob)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td><strong>948</strong></td>
+<td><strong>948</strong></td>
+<td><strong>0</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>0 functions failed to decompile</strong> (application journal: 869 × <code>status:&quot;written&quot;</code>;
+bluetooth journal: 79 × <code>status:&quot;written&quot;</code>; <strong>948</strong> total). The images are
+<strong>stripped</strong>: only the entry and veneer thunks carry names; all other functions are
+<code>FUN_&lt;addr&gt;</code>, so per-function <em>purpose</em> is <strong>inferred</strong> from strings/MMIO/call-graph
+and most leaf functions are <strong>unknown</strong> by name.</p>
+<p>The <code>bluetooth</code> section decompile (<code>decompiled/bluetooth/</code>, 79 functions, VA range
+<code>0x410</code>–<code>0x2448</code>, base <code>0x0</code>) was <strong>reproduced from the byte-identical wsm01_1231
+<code>bluetooth</code> section by dedup</strong> (<code>evidence/bluetooth/copied-from.txt</code>), not re-run on
+this image. That section is the <strong>MCU bootloader</strong> (<code>BOOTHELLO</code>, <code>[Withings] Bootloader version</code>); see <code>06-bluetooth-iap-and-dispatch.md</code>.</p>
+<p>Decompiled code body ≈ <strong>103.3 KiB</strong> (sum of function body ranges). The rest of
+the 238 KiB application section is constant/string/calibration tables (strings
+start at file <code>~0x2B700</code>, VA <code>~0x2F700</code>). (observed)</p>
+<h2 id="named-functions-observed">Named functions (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>Name</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x1F03C</code></td>
+<td><code>entry</code></td>
+<td>reset handler (vector-table reset vector <code>0x1F03D</code>)</td>
+</tr>
+<tr>
+<td><code>0x29898</code></td>
+<td><code>thunk_FUN_000297C8</code></td>
+<td>veneer</td>
+</tr>
+<tr>
+<td><code>0x2C800</code>,<code>0x2C804</code></td>
+<td><code>thunk_FUN_00016414</code></td>
+<td>veneer (×2)</td>
+</tr>
+<tr>
+<td><code>0x2CBE4</code>–<code>0x2CC0A</code></td>
+<td><code>thunk_FUN_000174A8/1741C/17434/2CBFC/1744C/175EC/2CC50/17A04</code></td>
+<td>veneers near sensor code</td>
+</tr>
+<tr>
+<td><code>0x2CDD4</code>–<code>0x2CDDC</code></td>
+<td><code>thunk_FUN_00019E48/2EE50/2EE60</code></td>
+<td>veneers</td>
+</tr>
+<tr>
+<td><code>0x2D70C</code>,<code>0x2D710</code>,<code>0x2DA6A</code></td>
+<td><code>thunk_FUN_000219F0/21A0C</code></td>
+<td>veneers</td>
+</tr>
+<tr>
+<td><code>0x2ED62</code></td>
+<td><code>thunk_FUN_0002D754</code></td>
+<td>veneer</td>
+</tr>
+</tbody>
+</table></div>
+<p>(The thunks are long-branch veneers emitted by the linker; their targets are the
+<code>FUN_*</code> they name.)</p>
+<h2 id="regions-grouped-symbols-stripped-roles-inferred">Regions (grouped; symbols stripped, roles inferred)</h2>
+<p>Function VAs span <code>0x4778</code>–<code>0x2EE60</code>. Bucketed per 16 KiB from the index, with the
+dominant role inferred from strings/MMIO that cluster nearby:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA range</th>
+<th>#fns</th>
+<th>Inferred dominant content</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4000</code>–<code>0x8000</code></td>
+<td>37</td>
+<td>startup, clock, low-level drivers</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x8000</code>–<code>0xC000</code></td>
+<td>47</td>
+<td>drivers, FreeRTOS glue</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0xC000</code>–<code>0x10000</code></td>
+<td>44</td>
+<td>BT host / ATT server</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x10000</code>–<code>0x14000</code></td>
+<td>62</td>
+<td>ATT / FRAG FSM / link</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x14000</code>–<code>0x18000</code></td>
+<td>37</td>
+<td>iAP state machine</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x18000</code>–<code>0x1C000</code></td>
+<td>76</td>
+<td>iAP / pairing / DBLIB</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x1C000</code>–<code>0x20000</code></td>
+<td>80</td>
+<td>DBLIB / flash drivers / entry (<code>0x1F03C</code>)</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x20000</code>–<code>0x24000</code></td>
+<td>116</td>
+<td>WPP dispatch / handlers</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x24000</code>–<code>0x28000</code></td>
+<td>38</td>
+<td>WPP handlers</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x28000</code>–<code>0x2C000</code></td>
+<td>138</td>
+<td>sensor compute, VASISTAS, shell</td>
+<td>low</td>
+</tr>
+<tr>
+<td><code>0x2C000</code>–<code>0x2EE60</code></td>
+<td>194</td>
+<td>WPP codec (<code>wpp_unpack_*</code>), sensor command handlers</td>
+<td>low</td>
+</tr>
+</tbody>
+</table></div>
+<p>These groupings are heuristic (by address proximity to anchor strings), not a
+verified call-graph partition. For any specific function, read its <code>.c</code> in
+<code>decompiled/application/functions/</code>. (inferred)</p>
+<h2 id="anchor-functions-worth-reading-first-by-nearby-string">Anchor functions worth reading first (by nearby string)</h2>
+<ul>
+<li>WPP dispatch loop — functions near the <code>[WPP] Process cmd=0x%x</code> /
+<code>unknown command received</code> strings (VA <code>~0x24000</code>–<code>0x26000</code>).</li>
+<li>Pressure/sensor acquisition — near <code>[PRESSURE] Bridge read</code> and <code>CMD_pump</code> /
+<code>CMD_valve</code> (VA <code>~0x30000</code>+ data; handlers <code>~0x28000</code>–<code>0x2C000</code>).</li>
+<li>DBLIB bank validate/recover — near <code>[INITDBLIB]</code> strings (VA <code>~0x1C000</code>).</li>
+<li><code>[FLASHBL]</code> bootloader update — near the <code>[FLASHBL]</code> strings (VA <code>~0x37000</code>
+data; handlers <code>~0x1C000</code>–<code>0x20000</code>). (inferred)</li>
+</ul>

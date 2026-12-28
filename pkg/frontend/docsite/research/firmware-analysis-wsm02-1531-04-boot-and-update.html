@@ -1,0 +1,62 @@
+<h1 id="04--bootloader-and-firmware-update">04 — Bootloader and firmware update</h1>
+<p>Static analysis. Bootloader strings from <code>sections/bootloader.bin</code> (load base
+<code>0x0</code>, 16 384 bytes, 90 functions all decompiled). Application update strings
+from <code>sections/application.bin</code>.</p>
+<h2 id="1-bootloader--observed">1. Bootloader — observed</h2>
+<ul>
+<li>Version <code>4</code> (header record-3 <code>detail</code>). Build date string
+<code>2017-06-21 16:24:45+02:00 on 8zk5k72-dvi</code> (file off ~<code>0x10</code> region of
+strings). (observed)</li>
+<li>Cortex-M fault dumper: <code>CFSR = %08x</code>, <code>BFAR = %08x</code>, <code>AFSR = %08x</code>,
+<code>%-5s= %08x</code> — prints fault registers on a hard fault. (observed)</li>
+<li>Boot banner <code>BOOTHELLO</code> (off <code>0x2730</code>), <code>DEFAULT_BOOT</code> (off <code>0x2960</code>).</li>
+<li><strong>Integrity gate before boot</strong> (observed strings):
+<ul>
+<li><code>[CRC] INTERNAL FW CHECKING</code> (off <code>0x2AF7</code>) — validates the application in
+internal flash.</li>
+<li><code>[CRC] EXTERNAL FW1 CHECKING</code> (off <code>0x2A80</code>), <code>[CRC] EXTERNAL FW2 CHECKING</code>,
+<code>[CRC] EXTERNAL FW UNSUPPORTED</code>, <code>[CRC] no external CRC !</code> — validates
+firmware image(s) staged in external flash.</li>
+<li>Result strings: <code>CRC 1 OK</code> / <code>CRC 1 mismatch</code> / <code>CRC 1 invalid size</code>,
+<code>CRC 2 OK</code> / <code>CRC 2 mismatch</code> / <code>CRC 2 invalid size</code>, <code>CRC Ok</code>,
+<code>CRC Mismatch !</code>, <code>Blank/corrupted area</code>, <code>CRC total %x, crc_ok %d</code>.</li>
+<li><code>dc_dc</code> (power-rail control string) — the bootloader also touches a DC-DC
+regulator before jumping. (observed; purpose inferred)</li>
+</ul>
+</li>
+</ul>
+<p>Inference: on reset the bootloader CRC-checks the internal application; if an
+external staged image is present and valid it is a pending update to install;
+otherwise it <code>DEFAULT_BOOT</code>s the current application at <code>0x4000</code> → <code>0x1981C</code>
+(<code>02-memory-and-boot.md</code>). The exact install/copy routine is in an unnamed
+bootloader function. (inferred)</p>
+<h2 id="2-update-download-path-application-side--observed">2. Update download path (application side) — observed</h2>
+<p>The application fetches and stages new firmware over Wi-Fi/HTTPS:</p>
+<ul>
+<li>State machine: <code>CM_STATE_WIFI_UPDATE</code>, <code>[CONNECTIVITY] DO_UPDATE START</code>,
+<code>[CONNECTIVITY] DO_UPDATE STOP</code>, <code>[CNLIB] Update Alarm Set</code>.</li>
+<li>Download: <code>Could not download firmware</code>, <code>Download_resource is aborted; terminating after %lu iterations</code>, <code>CRC total %x, crc_ok %d</code>.</li>
+<li>Reboot to apply: <code>DISCONNECT_AND_REBOOT_EVT</code>, <code>[EVT] Disconnect and reboot</code>,
+<code>[EVT] Reboot</code>, <code>[BT_UP] Disconnect and reboot!</code>.</li>
+<li>Reboot reason enum (observed): <code>&lt;reason&gt;: user_request=0x01, device_request=0x02, firmware_update=0x03</code>.</li>
+</ul>
+<p>The downloaded image is the same legacy container validated in
+<code>01-container.md</code> (whole-file CRC + per-section CRC). (inferred — the CRC
+vocabulary matches the container scheme.)</p>
+<h2 id="3-bluetooth-co-processor-update--observed">3. Bluetooth co-processor update — observed</h2>
+<p>A dedicated path updates the BCM4343 BT firmware (the <code>bluetooth</code> blob):</p>
+<ul>
+<li><code>bt_update</code>, <code>BT Update</code>, <code>[BT_UPDATE] Thread init</code> / <code>Thread done</code>,
+<code>[BT_UP] Update started %d</code>, <code>[BT_UP] Update already started</code>,
+<code>[DHD_RTOS] ERROR BT FW KO</code> (BT firmware load failure).</li>
+</ul>
+<p>So the host streams the BT blob into the combo chip at boot/update; a mismatch
+is logged as <code>BT FW KO</code>. (observed strings; flow inferred)</p>
+<h2 id="4-factory--provisioning-state--observed">4. Factory / provisioning state — observed</h2>
+<p>Console commands for the manufacturing/setup state:</p>
+<ul>
+<li><code>device_setup get_factory_state</code> / <code>set_factory_state &lt;state&gt;</code>,
+<code>factory_state get</code> — &quot;return 0 if factory state OFF (already installed) or 1
+for factory state ON (not installed yet)&quot;. (observed)</li>
+</ul>
+<p>These mark whether the device has completed first-install provisioning.</p>

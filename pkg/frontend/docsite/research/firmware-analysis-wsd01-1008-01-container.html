@@ -1,0 +1,190 @@
+<h1 id="01--container-byte-map-fpkg">01 — Container byte map (fpkg)</h1>
+<p>All offsets are <strong>observed</strong> from the image bytes
+(<code>firmware-files/wsd01_1008_stock.bin</code>, 21,713,072 bytes) and reconciled
+against the decompiled <code>libfpkg.so</code> parser
+(<code>elf-decompiled/libfpkg.so/functions/</code>).</p>
+<h2 id="overall-layout">Overall layout</h2>
+<pre><code class="language-text">0x00000000  +----------------------------------+
+            | fpkg header prefix (28 bytes)    |  magic, product, type, version,
+            |                                  |  size, checksum+signature meta
+0x0000001C  +----------------------------------+
+            | UBIFS filesystem (bare, no UBI)  |  LEB/erase-block 0x1F000 (126976)
+            | contains the whole rootfs,       |  min-io 2048, lzo, format v4
+            | including uImage + both DTBs     |  superblock magic 31 18 10 06
+            |                                  |  recurs at 0x1C + k*0x1F000
+0x014B501C  +----------------------------------+  (0x1C + firmware_size)
+            | 0xFF erase-block padding ...     |
+0x014B4F9C  +----------------------------------+  (EOF - 148)
+            | SHA-1 digest (20 bytes)          |  checksum over the payload
+0x014B4FB0  +----------------------------------+  (EOF - 128)
+            | RSA signature (128 bytes)        |  RSA-1024 over the SHA-1 digest
+0x014B5030  +----------------------------------+  EOF (21,713,072)
+</code></pre>
+<p>This replaces the earlier draft's &quot;fpkg → device tree → uImage → JFFS2&quot; map,
+which was an artifact of a raw signature scan: those <code>devicetree_dtb</code>/<code>uImage</code>
+hits are <strong>files stored inside the UBIFS rootfs</strong>
+(<code>extracted/rootfs/uImage</code>, <code>withings-wsd01a.dtb</code>, <code>withings-wsd01b.dtb</code>), not
+top-level container members, and the <code>squashfs</code>/extra-<code>fpkg</code>/<code>ubi_vol</code>
+signature hits were false positives inside the compressed UBIFS payload. The
+filesystem is <strong>UBIFS</strong>, not JFFS2.</p>
+<h2 id="fpkg-header-offset-0x00-28-bytes">fpkg header (offset 0x00, 28 bytes)</h2>
+<p>Observed prefix bytes:
+<code>66706b67 04 57534400 01 f0030000 00504b01 01 14000000 01 80000000</code></p>
+<p>Parsed byte-by-byte (field offsets confirmed against the streaming parser in
+<code>fpkg_read</code> @ <code>0x1131c</code>, which reads magic, a length-prefixed product name, and
+then the type/version/size and checksum/signature descriptors in order):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Len</th>
+<th>Bytes</th>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td>4</td>
+<td><code>66 70 6b 67</code></td>
+<td>magic</td>
+<td>ASCII <code>&quot;fpkg&quot;</code></td>
+</tr>
+<tr>
+<td>0x04</td>
+<td>1</td>
+<td><code>04</code></td>
+<td>product_name_len</td>
+<td>4</td>
+</tr>
+<tr>
+<td>0x05</td>
+<td>4</td>
+<td><code>57 53 44 00</code></td>
+<td>product_name</td>
+<td><code>&quot;WSD\0&quot;</code> (matches <code>withings,wsd01</code>)</td>
+</tr>
+<tr>
+<td>0x09</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>firmware_type</td>
+<td>1 (courk: <code>firmware_type = 1</code>)</td>
+</tr>
+<tr>
+<td>0x0a</td>
+<td>4</td>
+<td><code>f0 03 00 00</code></td>
+<td>firmware_version</td>
+<td><code>0x3f0</code> = <strong>1008</strong> (LE)</td>
+</tr>
+<tr>
+<td>0x0e</td>
+<td>4</td>
+<td><code>00 50 4b 01</code></td>
+<td>firmware_size</td>
+<td><code>0x014B5000</code> = <strong>21,712,896</strong> (LE)</td>
+</tr>
+<tr>
+<td>0x12</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>checksum_type</td>
+<td>1 (= SHA-1)</td>
+</tr>
+<tr>
+<td>0x13</td>
+<td>4</td>
+<td><code>14 00 00 00</code></td>
+<td>checksum_size</td>
+<td><strong>20</strong> (SHA-1 digest length)</td>
+</tr>
+<tr>
+<td>0x17</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>signature_type</td>
+<td>1 (= RSA)</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td>4</td>
+<td><code>80 00 00 00</code></td>
+<td>signature_size</td>
+<td><strong>128</strong> (RSA-1024 signature)</td>
+</tr>
+<tr>
+<td>0x1c</td>
+<td>—</td>
+<td><code>31 18 10 06</code></td>
+<td>(UBIFS payload begins)</td>
+<td>UBIFS superblock magic</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>firmware_size</code> = 21,712,896 = (file size) − (28-byte prefix) − (148-byte
+trailer) = the exact length of the UBIFS payload. The earlier draft read bytes
+<code>0x0f</code>–<code>0x12</code> (<code>50 4b 01 01</code>) as a ZIP-like <code>PK\x01\x01</code> record; that was wrong
+— those bytes are the little-endian middle of the <code>firmware_size</code> value
+(<code>00 50 4b 01</code> = <code>0x014B5000</code>) plus the <code>checksum_type</code> tag.</p>
+<h2 id="signature--checksum-trailer-last-148-bytes">Signature / checksum trailer (last 148 bytes)</h2>
+<p>Observed: the last 148 bytes of the file are a 20-byte SHA-1 digest followed
+by a 128-byte RSA signature (both high-entropy; the bytes immediately before
+are <code>0xFF</code> UBIFS erase-block padding). Hashes of the trailer bytes (never the
+values):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Length</th>
+<th>SHA-256 of the bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA-1 digest</td>
+<td>20</td>
+<td><code>4be96e9b9433903fd8ad43278c26a630ff18ef4e32d46b56041991c0644775d2</code></td>
+</tr>
+<tr>
+<td>RSA signature</td>
+<td>128</td>
+<td><code>784cd078e09cccdd93f0dd688b7e8d91b8b27f83d3b19f4a3720b2786317892f</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="how-the-parser-confirms-the-layout-decompiled">How the parser confirms the layout (decompiled)</h2>
+<p><code>libfpkg.so</code> exports <code>fpkg_new</code> (<code>0x11090</code>), <code>fpkg_read</code> (<code>0x1131c</code>),
+<code>fpkg_read_eof</code> (<code>0x11bac</code>), <code>fpkg_read_verify_f</code> (<code>0x11dd4</code>), <code>fpkg_free</code>
+(<code>0x11f2c</code>), <code>fpkg_create</code> (<code>0x10ca8</code>), <code>fpkg_type2str</code> (<code>0x11fa0</code>),
+<code>fpkg_str2type</code> (<code>0x12010</code>) (observed, <code>elf-decompiled/libfpkg.so/functions/</code>).</p>
+<ul>
+<li><code>fpkg_new</code> allocates a 0xB4-byte parse context and calls <code>SHA1_Init</code> on a
+<code>SHA_CTX</code> embedded at context+0x44 — i.e. the SHA-1 is computed streaming as
+bytes arrive (observed).</li>
+<li><code>fpkg_read</code> is a resumable state machine keyed on a &quot;bytes consumed&quot; counter
+at context+0x30. It validates the 4-byte magic (<code>memcmp</code>, returns <code>-5</code> on
+mismatch with the log <code>&quot;[FPKG] Parse error: magic not found&quot;</code>), then reads
+the length-prefixed product string, the type/version/size fields, and the
+checksum and signature descriptors, logging each
+(<code>&quot;[FPKG] product = &lt;%s&gt;&quot;</code>, <code>&quot;firmware type = %d&quot;</code>,
+<code>&quot;firmware version = %d&quot;</code>, <code>&quot;fw size = %d&quot;</code>, <code>&quot;digest type = %d&quot;</code>). Payload
+bytes are fed to <code>SHA1_Update</code> and (if a write callback is registered) to the
+flash/extract sink (observed).</li>
+<li><code>fpkg_read_verify_f</code> (<code>0x11dd4</code>): once the full image is read, opens the PEM
+key file passed by the caller, <code>PEM_read_RSA_PUBKEY</code>, then
+<code>RSA_verify(0x40 /* NID_sha1 */, digest@ctx+0xa4, 0x14 /* 20 */, signature@ctx+0x2c, sig_len@ctx+0x24, rsa)</code>. It logs success or
+<code>&quot;[FPKG] signature verification failed&quot;</code>-style text and returns <code>-6</code> on a bad
+signature (observed). This is the <strong>on-device integrity gate</strong>: the SHA-1
+digest alone is not trusted — the RSA signature over it is checked against
+<code>/etc/pubkey.pem</code>.</li>
+</ul>
+<h2 id="device-trees-both-decompiled-with-dtc">Device trees (both decompiled with dtc)</h2>
+<p>Both <code>withings-wsd01a.dtb</code> (18,820 B) and <code>withings-wsd01b.dtb</code> (18,880 B)
+parse cleanly (<code>extracted/withings-wsd01a.dts</code> / <code>...b.dts</code>). Both declare
+<code>model = &quot;Withings Smart Dock&quot;</code>, <code>compatible = &quot;withings,wsd01&quot;, &quot;fsl,imx28&quot;</code>,
+<code>cpu = arm,arm926ej-s</code>. The diff between them is only pin-control cell
+selection, one <code>fsl,pull-up</code> flag, and the phandle renumbering that follows —
+i.e. <strong>board-revision</strong> variants (a hardware spin), not an A/B firmware-bank
+failover scheme. See <code>03-kernel.md</code> for the peripheral list.</p>

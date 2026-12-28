@@ -1,0 +1,49 @@
+<h1 id="display--screens">Display / screens</h1>
+<p>Status: inferred from strings only.</p>
+<h2 id="lcd-hardware">LCD hardware</h2>
+<p>Two controller ICs are supported with a fallback path (<code>03-architecture.md</code>):
+<code>LCD_ST7567A</code> and <code>LCD_UC1601</code>, with <code>'[LCD] fallback to old one uc1601'</code> — i.e. the firmware probes/selects a driver and falls back to the
+older UC1601 driver when the newer one isn't usable. <code>'[LCD] ERROR : lcd_start_cb == NULL'</code> / <code>'lcd_get_display_driver == NULL'</code> show the
+driver is selected through a callback-table/vtable pattern rather than a
+compile-time <code>#ifdef</code>. <code>'contrast &lt;val&gt;: set contrast to &lt;val&gt; (0-255)'</code>
+exposes an 8-bit contrast control over the console.</p>
+<p>Console test commands: <code>'lcd: Display test pictures in the LCD Display'</code>,
+<code>'init : initialize the lcd system'</code>, <code>'showtest &lt;id&gt;: display the test picture &lt;id&gt;'</code>, <code>'img &lt;w&gt; &lt;h&gt; &lt;raw.....&gt;: display raw image'</code> (a raw
+framebuffer push command), <code>'release : uninitialize the lcd system'</code>,
+<code>'test board screen'</code>.</p>
+<h2 id="screen-state-machine">Screen state machine</h2>
+<p>The module managing screen state is literally named <code>WBS04SCREEN</code> in the
+strings (<code>0x5c736</code>) despite being compiled into the <strong>WBS06</strong> firmware —
+this screen-management code is shared, unmodified-in-name, across the
+WBS04/WBS06 product line (both are basic weight-only &quot;Body&quot; scales from
+the same firmware/hardware generation). Named screen states/events found:</p>
+<ul>
+<li><code>DISP_FACTORY_CHECK</code>, <code>DISP_BT_PAIRING</code>, <code>DISP_FORCE_UPDATE</code>,
+<code>DISP_FACTORY_RESET</code> — factory and recovery screens.</li>
+<li><code>BT_UP_SCREEN_EVT</code>, <code>BT_NOT_PAIRED_EVT</code> (<code>06-bluetooth.md</code>).</li>
+<li><code>SCALESETUP_WIFI_SETUP_EVT</code>, <code>SCALESETUP_WIFIAP_WIFI_CONNECT_EVT</code>,
+<code>SCALESETUP_WIFIAP_WIFI_CONNECT_DONE_EVT</code> (<code>05-wifi.md</code>) drive the setup
+wizard's on-screen state.</li>
+<li><code>'screen_device_setup: display screen id=%d'</code>, <code>'setup &lt;id&gt; [&lt;msg&gt;] : display wifi setup screen &lt;id&gt;'</code> — screens are addressed by a small
+integer id from the console/setup code, not by name at the call site.</li>
+<li><code>'start endsetup screen timer (%u ms)'</code> — the setup flow has a timeout
+that reverts the screen (or exits setup) if not completed.</li>
+</ul>
+<h2 id="animation-engine">Animation engine</h2>
+<p>A dedicated <code>AnimTask</code> runs independently of the main <code>ScreenTask</code>
+(<code>03-architecture.md</code>): <code>'[SCREEN] Start anim %p'</code> (the task is handed a
+function pointer / anim descriptor), <code>'[SCREEN] Stop all anims'</code>,
+<code>&quot;[SCREEN] Can't create more task !&quot;</code> (a fixed small pool of concurrent
+animation slots), and a named animation <code>'[ANIM JAUGE]'</code> (&quot;jauge&quot; = French
+for &quot;gauge&quot;) with 4 integer parameters (<code>'off = %d, %d, %d, %d'</code>) —
+consistent with a filling/draining gauge-bar animation (for example a
+battery-charge or setup-progress indicator), though the exact meaning of
+the 4 offsets was not traced into pseudocode.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The console-level screen &quot;id&quot; numbering was not mapped to the named
+<code>DISP_*</code> constants.</li>
+<li>No font/bitmap resource table was located as a distinct evidence item
+(likely stored as raw pixel data with no printable strings, so invisible
+to a strings-only pass).</li>
+</ul>

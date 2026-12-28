@@ -1,0 +1,136 @@
+<h1 id="04--pneumatic-sensor-and-sleep-computation-wsm01-711-stock">04 — Pneumatic sensor and sleep computation (wsm01_711_stock)</h1>
+<p>Static analysis. All offsets are <code>application.bin</code> offsets; VA = offset + <code>0x4000</code>.
+Statements are <strong>inferred</strong> from strings and command names unless marked observed.</p>
+<p>The WSM01 is a <strong>pneumatic under-mattress sleep sensor</strong> — an air-filled cushion
+whose pressure is read through a bridge/ADC. It is <strong>not a scale</strong>; there is no
+load cell or bio-impedance (see <code>10-absent-subsystems.md</code>).</p>
+<h2 id="sensing-hardware-observed-strings">Sensing hardware (observed strings)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence (offset)</th>
+<th>String</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2C861</code></td>
+<td><code>CMD_pump : %d, CMD_valve : %d, EMPTYING</code></td>
+<td>a <strong>pump</strong> and a <strong>valve</strong> drive the cushion</td>
+</tr>
+<tr>
+<td><code>0x2C899</code> / <code>0x2C8C1</code></td>
+<td><code>… PUMPING</code> / <code>… LEAVING</code></td>
+<td>inflate / idle states</td>
+</tr>
+<tr>
+<td><code>0x2C7F1</code> / <code>0x2C806</code></td>
+<td><code>[MAIN] Valve Closed</code> / <code>Valve Opened</code></td>
+<td>valve control</td>
+</tr>
+<tr>
+<td><code>0x2C52A</code></td>
+<td><code>[PRESSURE] Bridge read &lt;%d&gt; adc =&gt; &lt;%d&gt; mV, delta to target %d mV</code></td>
+<td>pressure read via Wheatstone bridge → ADC → mV</td>
+</tr>
+<tr>
+<td><code>0x2C4F1</code></td>
+<td><code>[PRESSURE] wsm_p_cal.AnOffset[%d] = %d</code></td>
+<td>per-point analog offset calibration</td>
+</tr>
+<tr>
+<td><code>0x2C729</code></td>
+<td><code>[PRESSURE] %d : Offset &lt;%d&gt; AnOffset &lt;%d&gt;</code></td>
+<td>calibration table</td>
+</tr>
+<tr>
+<td><code>0x2CD4A</code></td>
+<td><code>gain_resp: … (see array in board_wsm01.c</code></td>
+<td>respiration-channel gain table</td>
+</tr>
+<tr>
+<td><code>0x2CD94</code></td>
+<td><code>snoring_resp: … board_wsm01.c</code></td>
+<td>snoring-channel gain table</td>
+</tr>
+<tr>
+<td><code>0x2C770</code></td>
+<td><code>[MAIN] Setting Snore Bridge Gain to &lt;%d&gt;</code></td>
+<td>programmable gain amplifier</td>
+</tr>
+</tbody>
+</table></div>
+<p>So one pressure cushion is sampled on <strong>three channels</strong> at different gains:
+movement (<code>p_mvt</code>), respiration (<code>p_resp</code>) and snoring (<code>p_snoring</code>). (observed)</p>
+<h2 id="signals-and-derived-values-observed">Signals and derived values (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2CA01</code></td>
+<td><code>p_mvt, p_resp, p_snor</code></td>
+<td>the three raw channels</td>
+</tr>
+<tr>
+<td><code>0x2CB3A</code></td>
+<td><code>idx:p_mvt,p_mvt_mmHg(*100),p_resp,p_snoring</code></td>
+<td>pressure in mmHg×100</td>
+</tr>
+<tr>
+<td><code>0x2C240</code></td>
+<td><code>Compute hrrr_task</code></td>
+<td>heart-rate + respiration-rate compute task</td>
+</tr>
+<tr>
+<td><code>0x2C29F</code></td>
+<td><code>MESSAGE_COMPUTE_RR_HR_MVT</code></td>
+<td>the compute message</td>
+</tr>
+<tr>
+<td><code>0x2C2CE</code></td>
+<td><code>[HANDLE_COMPUTE_RR_HR] Start</code></td>
+<td>compute entry</td>
+</tr>
+<tr>
+<td><code>0x2C2ED</code></td>
+<td><code>[HANDLE_RR_HR] Start</code></td>
+<td>RR/HR handler</td>
+</tr>
+<tr>
+<td><code>0x2C2BA</code></td>
+<td><code>Computing Vasistas</code></td>
+<td>produces a VASISTAS time-series record</td>
+</tr>
+</tbody>
+</table></div>
+<p>Heart rate and respiration rate are extracted from the pressure waveform
+(ballistocardiography-style), movement and snoring are separate bands, and the
+results are logged as VASISTAS records (see <code>05-storage-vasistas-flash.md</code>).
+(observed strings; algorithm internals not reconstructed — unknown)</p>
+<h2 id="measurement-cycle-inferred">Measurement cycle (inferred)</h2>
+<ol>
+<li>Pump inflates the cushion to a target pressure (<code>inflate &lt;pres_target&gt; …</code>,
+<code>target inflation (%.2f mmHg*100) not reach after %d sec</code>).</li>
+<li>The ADC bridge is read and compared against the target; the best operating
+point is chosen (<code>[PRESSURE] Best pos=%d (delta=%dmv)</code>).</li>
+<li>When a user is detected (<code>*** User detected =&gt; Launching algorithm ***</code>,
+offset <code>0x2B709</code>) the <code>hrrr</code> task runs and emits VASISTAS records.</li>
+<li>The valve empties the cushion between cycles.</li>
+</ol>
+<h2 id="factory--calibration-shell-commands-observed">Factory / calibration shell commands (observed)</h2>
+<p>A USB debug shell (see <code>09-power-and-console.md</code>) exposes the sensor directly:
+<code>inflate</code>, <code>valve &lt;open/close&gt;</code>, <code>set_pwm_motor</code>, <code>calib do/set</code>, <code>airleakage</code>,
+<code>verif_airleakage</code>, <code>get_raw</code>, <code>get_raw_malloc</code>, <code>get_mean</code>, <code>led</code>,
+<code>shopfloor</code>, <code>private_mode</code>. These are <strong>factory-test / calibration</strong> entry
+points, not normal-operation code. (observed)</p>
+<h2 id="not-present">Not present</h2>
+<p>No pressure-to-weight conversion, no impedance, no body-composition maths. The
+&quot;weight&quot; that appears in strings is <strong>user-profile metadata</strong> and a shared
+factory-test enum, not a measurement — see <code>10-absent-subsystems.md</code>. (inferred)</p>

@@ -1,0 +1,88 @@
+<h1 id="07--firmware-update-and-bootloader-wsm01-711-stock">07 — Firmware update and bootloader (wsm01_711_stock)</h1>
+<p>Static analysis. Offsets are <code>application.bin</code> offsets; VA = offset + <code>0x4000</code>.
+Flow is <strong>inferred</strong> from log strings. (observed strings / inferred flow)</p>
+<h2 id="there-is-no-bootloader-section-in-the-file">There is no bootloader <em>section</em> in the file</h2>
+<p>The <code>bootloader</code> entry in <code>sections.json</code> is a <strong>mis-parse</strong> (0-byte file, SHA-256
+of empty input). The real boot/update logic lives inside the application code and
+the external SPI flash. See <code>01-container.md</code> (&quot;phantom bootloader section&quot;).</p>
+<h2 id="resident-bootloader-not-in-this-image">Resident bootloader (not in this image)</h2>
+<p>The application is linked at VA <code>0x4000</code> (see <code>02-memory-and-boot.md</code>), leaving
+VA <code>0x0</code>–<code>0x4000</code> for a resident/ROM bootloader that is <strong>not contained in this
+file</strong>. Its contents and version are <strong>unknown</strong> from this image. The application
+reports a bootloader version in its probe reply (<code>[Bbl_version=%d</code>, offset
+<code>0x2D664</code>). (inferred)</p>
+<h2 id="flashbl--internal-bootloader-update-from-external-flash-observed"><code>[FLASHBL]</code> — internal-bootloader update from external flash (observed)</h2>
+<p>The application can reflash the internal bootloader from a copy stored in external
+SPI flash, located via the <code>fwblk</code> table:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x338F7</code></td>
+<td><code>bootloader_from_external</code></td>
+</tr>
+<tr>
+<td><code>0x33949</code></td>
+<td><code>bootloader_from_external: update internal bootloader with the one in external flash</code></td>
+</tr>
+<tr>
+<td><code>0x33547</code></td>
+<td><code>[FLASHBL] Bootloader is up to date (fwblk=%lu, current=%d)</code></td>
+</tr>
+<tr>
+<td><code>0x335B2</code></td>
+<td><code>[FLASHBL] Update bootloader from version %d to %lu</code></td>
+</tr>
+<tr>
+<td><code>0x33647</code></td>
+<td><code>[FLASHBL] Bootloader CRC NOK</code> / <code>… CRC OK</code></td>
+</tr>
+<tr>
+<td><code>0x33682</code></td>
+<td><code>[FLASHBL] Bootloader version mismatch (ext.table=%lu, bin=%lu)</code></td>
+</tr>
+<tr>
+<td><code>0x336C2</code></td>
+<td><code>[FLASHBL] Erase flash error</code> / <code>Write flash error</code></td>
+</tr>
+<tr>
+<td><code>0x33721</code></td>
+<td><code>FLASHBL] Update failed, the bootloader is now dead :(</code></td>
+</tr>
+<tr>
+<td><code>0x33757</code></td>
+<td><code>[FLASHBL] ***** TRY %d *****</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The update is <strong>CRC-checked</strong> before and after writing, versioned against the
+<code>fwblk</code> external table, and retried. A failure can brick the device (the &quot;dead&quot;
+message). (observed)</p>
+<h2 id="dual-bank-application-store-observed">Dual-bank application store (observed)</h2>
+<p>Separate from the bootloader, DBLIB keeps the application/settings in redundant
+banks (ROM / FL1 / FL2) with validate-copy-recover at boot (<code>[INITDBLIB]</code>,
+<code>[DBLIB] Recover ROM from Bank%d</code>). <code>bank_recover_cnt</code> (offset <code>0x2DB54</code>) counts
+recoveries. See <code>05-storage-vasistas-flash.md</code>. (observed)</p>
+<h2 id="new-firmware-delivery-observed">New-firmware delivery (observed)</h2>
+<p>Application/coprocessor firmware arrives over the BLE/WPP link:</p>
+<ul>
+<li><code>[WPP] Process fw update</code>, <code>[WPP] fw type = %d</code>, <code>[WPP] fw size = %lu</code>,
+<code>[WPP] Update not allowed</code> (offsets ~<code>0x2D…</code>).</li>
+<li>The <code>[LWBT]</code> / <code>FWBLK_IE_BT</code> machinery selects the current vs other bank for the
+<strong>bluetooth</strong> coprocessor image; <code>wifi_address</code> / <code>wifi_size</code> locate the
+<strong>wifi</strong> coprocessor image in the same external flash.</li>
+</ul>
+<p>No cloud download or TLS is performed on-device; the host app (or the Wi-Fi
+coprocessor) delivers the image and the MCU verifies CRCs. (observed / inferred)</p>
+<h2 id="patchability-note-for-dexafix">Patchability note (for DexaFix)</h2>
+<p>DexaFix cannot currently parse or patch this image: WSM01 is not a supported model
+and the WSM container header offsets differ from <code>legacy.go</code> (see the parser
+cross-check in <code>01-container.md</code>). A hypothetical WSM01 recipe would need: the
+<code>0x70</code>-byte header, the three-record table at <code>0x30</code>, the application CRC at record
+0 / header <code>0x14</code>, the wifi-with-2-pad-byte CRC rule, and the whole-file CRC
+trailer in the last 4 bytes. (inferred from DexaFix code + these bytes)</p>

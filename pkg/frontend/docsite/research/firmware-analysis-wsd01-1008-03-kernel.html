@@ -1,0 +1,150 @@
+<h1 id="03--kernel-hardware-and-stock-open-source-components">03 — Kernel, hardware, and stock open-source components</h1>
+<h2 id="kernel">Kernel</h2>
+<ul>
+<li><strong>Linux 3.14.0</strong> (observed: <code>uImage</code> name field <code>&quot;Linux-3.14.0&quot;</code>;
+<code>extracted/rootfs/lib/modules/3.14.0/</code>).</li>
+<li>uImage header (observed, <code>sections/kernel-uImage.bin</code>): load address
+<code>0x40008000</code>, data size 2,436,784, name <code>Linux-3.14.0</code>. (The header's
+reported entry value <code>0x6c000003</code> does not match the load address and is
+most likely a stale/garbage entry field; U-Boot jumps to the load address.
+<strong>Unknown</strong>, low importance.)</li>
+<li>Module build-path symlinks (observed, <code>lib/modules/3.14.0/{build,source}</code>)
+point at <code>/home/mcassard/workspace/linux-wbp-5/...</code> — the Withings internal
+build tree (<code>linux-wbp-5</code>), the same tree name in the BlueZ build-path
+strings and in <code>etc/issue</code>. These are left-over build artifacts.</li>
+</ul>
+<h2 id="soc--hardware-device-trees-observed">SoC / hardware (device trees, observed)</h2>
+<p>NXP/Freescale <strong>i.MX28</strong> (<code>fsl,imx28</code>), core <strong>ARM926EJ-S</strong> (ARMv5TE). The
+soft-float ARMv5TE ABI is why REA's hard-float-only Ghidra lane could not open
+these binaries and the central driver used headless Ghidra instead
+(<code>README.md</code>). On-chip peripherals declared in both device trees: Ethernet,
+GPIO banks, SAIF (audio) ×2, UART ×5, SPI/SSP, GPMI-NAND, MMC, DMA
+(APBH/APBX), DCP (crypto co-processor), OCOTP (one-time-programmable fuses),
+LCDIF (display). The <code>wsd01a</code>/<code>wsd01b</code> DTBs differ only in pin-mux/pull-up and
+phandle numbering (board revisions; <code>01-container.md</code>).</p>
+<h2 id="kernel-modules-libmodules3140-observed">Kernel modules (<code>lib/modules/3.14.0/</code>, observed)</h2>
+<ul>
+<li>Mainline/stock: <code>configfs.ko</code>, <code>crc7.ko</code>, <code>crc-itu-t.ko</code>,
+<code>rtc-ds1307.ko</code> (RTC), <code>snd-aloop.ko</code> (ALSA loopback, loaded with
+<code>pcm_substreams=1</code>), <code>spi-bitbang.ko</code>, <code>spi-gpio.ko</code>. (The inventory marks
+these <code>own</code> on the &quot;withings-marker&quot; heuristic, but they are stock kernel
+modules — the marker is the baked-in build path, not authorship.)</li>
+<li>Board/vendor: <code>wsd_slider.ko</code> (the dock's capacitive touch-slider input),
+<code>at30ts75a.ko</code> (Microchip AT30TS75A I²C temperature sensor; cf.
+<code>usr/bin/test_at30ts75a</code>), <code>bh1730.ko</code> (ROHM BH1730 I²C ambient-light
+sensor; cf. <code>usr/bin/test_bh1730</code>), <code>dhd.ko</code> (Broadcom &quot;Dongle Host Driver&quot;
+SDIO Wi-Fi, loaded by <code>etc/init.d/wifi</code> with
+<code>firmware_path=/lib/brcm/firmware.bin nvram_path=/lib/brcm/nvram.txt</code>).</li>
+</ul>
+<h2 id="stock-open-source-userspace-identified-by-nameversion-not-deep-analyzed">Stock open-source userspace (identified by name/version; not deep-analyzed)</h2>
+<p>The ELF inventory marks 110 binaries <code>klass: own</code> because the Withings build
+path is embedded in every one of them. Many are in fact <strong>stock open-source</strong>,
+identified by name and version string. These are documented as stock and are
+<strong>not</strong> deep-analyzed:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Version (observed)</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BusyBox</td>
+<td>1.22.1, built 2017-03-14 16:53:54 CET</td>
+<td>provides most of <code>/bin</code>, <code>/sbin</code>, <code>/usr/{bin,sbin}</code> via symlinks</td>
+</tr>
+<tr>
+<td>uClibc</td>
+<td><code>ld-uClibc.so.0</code> / <code>libc.so.0</code> (version string stripped)</td>
+<td>C library</td>
+</tr>
+<tr>
+<td>curl / libcurl</td>
+<td><code>libcurl/7.42.1</code></td>
+<td><code>usr/bin/curl</code>, <code>usr/lib/libcurl.so.5</code></td>
+</tr>
+<tr>
+<td>sqlite3</td>
+<td>3.8.11.1</td>
+<td><code>usr/lib/libsqlite3.so.0</code>, <code>usr/bin/sqlite3</code></td>
+</tr>
+<tr>
+<td>Avahi</td>
+<td>0.6.31</td>
+<td><code>usr/sbin/avahi-daemon</code>, <code>libavahi-core.so.7</code>/<code>-client.so.3</code>/<code>-common.so.3</code></td>
+</tr>
+<tr>
+<td>BlueZ</td>
+<td>5.27 (build-path string <code>.../bluez-next/...</code>)</td>
+<td><code>bluetoothd</code>, <code>libbluetooth.so.3</code>; CLI tools <code>ciptool</code>, <code>mpris-proxy</code>, <code>rctest</code>, <code>l2test</code>, <code>bccmd</code>, <code>hciattach</code></td>
+</tr>
+<tr>
+<td>Dropbear SSH</td>
+<td><code>dropbear_2015.68</code></td>
+<td><code>usr/sbin/dropbear</code> (+ <code>dbclient</code>/<code>dropbearkey</code>)</td>
+</tr>
+<tr>
+<td>libevent</td>
+<td>2.1</td>
+<td><code>libevent-2.1.so.5</code>, <code>-openssl-</code>, <code>-pthreads-</code></td>
+</tr>
+<tr>
+<td>OpenSSL / libcrypto</td>
+<td>SONAME <code>.35</code> (point version stripped; 1.0.x-era, inferred)</td>
+<td><code>libssl.so.35</code>, <code>libcrypto.so.35</code>, <code>usr/bin/openssl</code></td>
+</tr>
+<tr>
+<td>FFmpeg / libav</td>
+<td><code>libavcodec.so.56</code>, <code>libavformat.so.56</code>, <code>libavutil.so.54</code>, <code>libavfilter.so.5</code>, <code>libavresample.so.2</code></td>
+<td>used by <code>avprobe</code>, Spotify/media path</td>
+</tr>
+<tr>
+<td>Broadcom Wi-Fi</td>
+<td><code>dhd.ko</code> + <code>usr/bin/wl</code> (Broadcom's <code>wl</code> tool)</td>
+<td>proprietary vendor driver/tool</td>
+</tr>
+<tr>
+<td>Spotify embedded SDK</td>
+<td><code>libspotify_embedded_shared.so</code> (proprietary)</td>
+<td>used by <code>usr/bin/spotify</code></td>
+</tr>
+<tr>
+<td>glib / gio / gobject</td>
+<td>2.x (minor stripped)</td>
+<td><code>libglib-2.0.so.0</code> etc.</td>
+</tr>
+<tr>
+<td>json-c</td>
+<td><code>libjson-c.so.2</code>; jansson <code>libjansson.so.4</code></td>
+<td>JSON parsing</td>
+</tr>
+<tr>
+<td>libpcap</td>
+<td><code>libpcap.so.1</code>; <code>strace</code> (debug tool)</td>
+<td>diagnostics</td>
+</tr>
+<tr>
+<td>iksemel</td>
+<td><code>libiksemel.so.3</code></td>
+<td>XMPP, used by <code>xmppd</code></td>
+</tr>
+<tr>
+<td>libffi</td>
+<td>3.2.1 (<code>usr/lib/libffi-3.2.1/</code>)</td>
+<td>glib dependency</td>
+</tr>
+<tr>
+<td>ALSA</td>
+<td><code>libasound.so.2</code> + <code>usr/share/alsa/</code></td>
+<td>audio</td>
+</tr>
+<tr>
+<td>expat / libusb-1.0</td>
+<td><code>libexpat.so.1</code>, <code>libusb-1.0.so.0</code></td>
+<td>XML; USB (used by <code>connection_manager</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are listed by identity only, per the brief; none was decompiled.</p>

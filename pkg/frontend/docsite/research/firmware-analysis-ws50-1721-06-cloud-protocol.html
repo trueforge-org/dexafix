@@ -1,0 +1,187 @@
+<h1 id="withings-cloud-protocol-http-clientserver-and-tls--ws50-1721-stock">Withings cloud protocol, HTTP client/server, and TLS — <code>ws50_1721_stock</code></h1>
+<p>Subsystem: <code>application</code> section. All strings quoted are <strong>observed</strong>
+(<code>evidence/application</code>, full list in <code>strings.md</code>); protocol-flow
+descriptions built from them are <strong>inferred</strong> and explicitly marked; nothing
+here was confirmed by tracing decompiled call sites (no string→function
+cross-reference could be established for this address range — see the &quot;Why
+no function citations&quot; note at the end).</p>
+<h2 id="host-and-endpoint">Host and endpoint</h2>
+<ul>
+<li>Cloud host + base path, as a single literal: <code>&quot;wbs02-ws.withings.net/cgi-bin&quot;</code>.
+<code>wbs02</code> matches the model's recipe key in <code>pkg/yow/profile/firmware.go</code>
+(<code>StockURL: &quot;http://cdnfw.withings.net/wbs02/...&quot;</code>) and the Withings model
+code for WS-50/WBS02 — <strong>observed</strong>, cross-checked against the project's
+own naming.</li>
+<li>URL assembly format strings: <code>&quot;http://%s/%s&quot;</code> and <code>&quot;https://%s/%s&quot;</code> both
+exist, i.e. the application can build either scheme; which one it uses by
+default for the cloud host is <strong>not established by string evidence alone</strong>
+— see &quot;Plain HTTP vs HTTPS&quot; below.</li>
+<li>A local HTTPD (device-side web server, for the companion app/browser to
+configure Wi-Fi) serves distinct paths: <code>&quot;/cgi-bin/probe&quot;</code>,
+<code>&quot;/cgi-bin/wifi_scan&quot;</code>, <code>&quot;/cgi-bin/wifi_connect&quot;</code>. This is the
+<strong>device's own setup server</strong>, not the cloud client — do not confuse the
+two <code>/cgi-bin/...</code> namespaces (cloud: <code>wbs02-ws.withings.net/cgi-bin</code> with
+<code>action=</code> query parameters; local: <code>/cgi-bin/probe</code> etc. with no host,
+served by the scale itself during setup). <strong>observed</strong>/<strong>inferred</strong>
+distinction.</li>
+</ul>
+<h2 id="http-client-and-server-implementation">HTTP client and server implementation</h2>
+<ul>
+<li>An HTTP/1.x request/response builder with its own format strings:
+<code>&quot;Host: %s%s%s:%hu\r\n&quot;</code>, <code>&quot;Host:&quot;</code>, <code>&quot;User-Agent:&quot;</code>, <code>&quot;HTTP/&quot;</code>, <code>&quot;HTTPS&quot;</code>,
+<code>&quot;%s HTTP/%s\r\n%s%s%s%s%s%s%s%s%s%s%s&quot;</code>, <code>&quot;User-Agent: %s\r\n&quot;</code>,
+<code>&quot;Content-Type: application/x-www-form-urlencoded\r\n&quot;</code>. A distinct
+User-Agent string is set: <code>&quot;Withings UserAgent&quot;</code>.</li>
+<li>A local HTTP <strong>server</strong> (device-side) built on what is very likely the
+Joyent/Node <code>http_parser</code> library (function name in a log string:
+<code>&quot;[HTTPD] http_parser_execute rc=%d\n&quot;</code> — see <code>03-architecture.md</code>),
+with its own request/response lifecycle logging: <code>&quot;[HTTPD] Url = &lt;%s&gt;\n&quot;</code>, <code>&quot;[HTTPD] Body received: sz=%d, &lt;%.*s&gt;\n&quot;</code>, <code>&quot;[HTTPD] Parse POST\n&quot;</code>, <code>&quot;HTTP/1.0 404 Not Found\r\n&quot;</code>, <code>&quot;HTTP/1.0 200 OK\r\n&quot;</code>,
+<code>&quot;[HTTPD] handle_message_complete_callback: Keep alive\n&quot;</code>.</li>
+<li>A higher-level HTTP <strong>client</strong> module, log-tagged <code>[WS]</code> (very likely
+&quot;Withings&quot;, not confirmed as a third-party library): <code>&quot;[WS] Curling &lt;%s&gt;\n&quot;</code>, <code>&quot;[WS] Curling &lt;%s&gt; (size:%d)\n&quot;</code>, <code>&quot;[WS] Curl err &lt;%d&gt;\n&quot;</code>.
+<code>http_proxy</code> is also a recognised config key, so the client supports an
+HTTP proxy setting. <strong>observed</strong>; &quot;Curl&quot; here is the module's own verb,
+not confirmed to be linked against real libcurl.</li>
+</ul>
+<h2 id="the-cloud-action-protocol-query-string-rpc-over-http">The cloud <code>action=</code> protocol (query-string RPC over HTTP)</h2>
+<p>Every cloud call found in strings is a single GET/POST with an <code>action=</code>
+query parameter, matching the long-documented Withings legacy device cloud
+protocol shape:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th><code>action</code> value</th>
+<th>Full query template (as found)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>probe</code></td>
+<td><code>action=probe</code></td>
+</tr>
+<tr>
+<td><code>get</code></td>
+<td><code>action=get</code> (bare) and the fuller form below</td>
+</tr>
+<tr>
+<td><code>get</code> (service key)</td>
+<td><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></td>
+</tr>
+<tr>
+<td><code>new</code> (open/create session + report status)</td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;zreboot=%d&amp;trigger=weather&amp;enrich=t</code></td>
+</tr>
+<tr>
+<td><code>create</code></td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+</tr>
+<tr>
+<td><code>delete</code></td>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+</tr>
+<tr>
+<td><code>deviceassociationenquiry</code></td>
+<td><code>action=deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s&amp;blindcode=%6.6d</code> (and a variant without <code>blindcode</code>)</td>
+</tr>
+<tr>
+<td><code>deviceassociationrequest</code></td>
+<td><code>action=deviceassociationrequest&amp;sessionid=%s&amp;macaddress=%s&amp;ip=%d.%d.%d.%d</code> (and a variant without <code>ip</code>)</td>
+</tr>
+<tr>
+<td><code>getforscale</code></td>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+</tr>
+<tr>
+<td><code>getforecast</code></td>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t</code> (and a variant without <code>enrich=t</code>)</td>
+</tr>
+<tr>
+<td><code>store</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;data=</code></td>
+</tr>
+<tr>
+<td><code>storehf</code></td>
+<td><code>action=storehf&amp;sessionid=%s&amp;measuregrps=</code></td>
+</tr>
+<tr>
+<td><code>batchstore</code></td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Plus a bare endpoint <code>&quot;v2/certificate&quot;</code> and a <code>sessionid</code> literal used as a
+stand-alone string too. <strong>observed</strong> verbatim; the response format for any
+of these calls was not found as a literal (no XML tag or JSON-key string
+was found in <code>application</code>'s strings — see &quot;roster/response parsing&quot; below).</p>
+<h3 id="login--session-establishment-hash--open-question-not-confirmed-as-md5">Login / session-establishment hash — open question, not confirmed as MD5</h3>
+<p>The brief's lead says WS-50 (WBS02, MD5 login) is plain-HTTP with an MD5
+login hash. <strong>No string in this image contains &quot;md5&quot;/&quot;MD5&quot;, &quot;/once&quot;, or
+&quot;/session&quot; as a literal</strong>, and the one <code>action=</code> call that does carry both
+an <code>auth=</code> and a <code>hash=</code> parameter (<code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=...</code>)
+names neither parameter's algorithm in any string. The <em>only</em> place a hash
+algorithm is named explicitly in this image is the unrelated service-key
+call <code>action=get&amp;...&amp;method=sha&amp;keyonly=1</code>, which says <code>sha</code>, not <code>md5</code>, and
+is a different call (<code>get</code>, for a per-service key, likely the weather
+service given the later <code>getforecast</code> calls) from the <code>action=new</code>
+login/session call. The TLS library's OID strings (<code>id-sha1</code> … <code>id-sha512</code>)
+only describe X.509 signature/hash algorithm identifiers available to the
+TLS stack generally, not the application-layer login hash either.</p>
+<p><strong>Conclusion: the login hash algorithm used in <code>action=new</code>'s <code>hash=</code>
+parameter is not confirmed by string evidence in this image — it is an open
+question, not asserted as MD5</strong>, per the brief's explicit instruction not to
+assume it. Confirming it would require tracing the function that formats
+<code>action=new&amp;...</code> and the function(s) that compute whatever feeds its
+<code>hash=%s</code> substitution, which was not done in this pass (see &quot;Why no
+function citations&quot; below).</p>
+<h3 id="plain-http-vs-https-and-the-tls-library">Plain HTTP vs HTTPS, and the TLS library</h3>
+<p>Both <code>&quot;http://%s/%s&quot;</code> and <code>&quot;https://%s/%s&quot;</code> URL-builder formats exist, and a
+<code>&quot;v2/certificate&quot;</code> endpoint suggests at least one HTTPS call (fetching a
+certificate). A real TLS implementation is linked in (see
+<code>03-architecture.md</code>): ciphersuite name strings in the exact mbed
+TLS/PolarSSL naming style, <strong>RSA key exchange only</strong> —
+<code>TLS-RSA-WITH-AES-128-CBC-SHA</code>, <code>-128-CBC-SHA256</code>, <code>-256-CBC-SHA256</code>,
+<code>-256-CBC-SHA</code> — plus the TLS PRF label strings <code>&quot;master secret&quot;</code>, <code>&quot;key expansion&quot;</code>, <code>&quot;client finished&quot;</code>, <code>&quot;server finished&quot;</code>. No <code>ECDHE</code>/<code>DHE</code>
+ciphersuite string was found, i.e. <strong>if</strong> TLS is used for the cloud calls,
+it is with RSA key exchange only (no forward secrecy), consistent with an
+older embedded TLS stack of this vintage (bootloader compiled 2014,
+application strings reference a 2017 compile date — see <code>strings.md</code>).
+Whether the day-to-day <code>action=</code> calls (session, store, getforecast, …) go
+over plain HTTP, and only the <code>v2/certificate</code> fetch (or firmware-update
+download) goes over HTTPS, or whether all of them are HTTPS, is <strong>not
+established by string evidence</strong> — <strong>open question</strong>, consistent with the
+brief's caution to report this rather than assume &quot;WS-50 is plain-HTTP&quot; for
+every call just because the model is the one historically known for
+plain-HTTP, MD5-login scales.</p>
+<h3 id="response--roster-parsing">Response / &quot;roster&quot; parsing</h3>
+<p>No XML tag, JSON key, or any other structured-response literal was found in
+<code>application</code>'s strings (searched for <code>&lt;result</code>, <code>&lt;body</code>, <code>xml</code>, etc. with
+no hits). <strong>unknown</strong>: the response wire format and whether a &quot;roster&quot;
+(device/user list) parser exists in this image at all, let alone its shape.
+This is a genuine gap relative to the brief's listed subsystem
+(&quot;...roster parser&quot;) — flagged as <strong>not found</strong>, not glossed over.</p>
+<h3 id="firmware-update-url">Firmware-update URL</h3>
+<p><code>&quot;FW UPDATE URL INVALID&quot;</code> and <code>&quot;FW UPDATE URL %s\n&quot;</code> (see
+<code>04-boot-and-update.md</code>) show the cloud session response can carry an
+update URL; combined with the <code>session [fwupdate=0]</code> console command
+(<code>07-uart-console.md</code>), an update is requested as part of the same session
+flow that normally returns weather/forecast data (<code>action=new</code> →
+<code>getforecast</code>-shaped calls), gated by a flag. <strong>observed</strong> strings,
+<strong>inferred</strong> flow; not traced through code.</p>
+<h2 id="keys-and-credentials-recorded-by-offsethash-only-per-the-briefs-rule">Keys and credentials (recorded by offset/hash only, per the brief's rule)</h2>
+<ul>
+<li><code>application</code> has one genuinely high-entropy byte run at <strong>file offset
+<code>0x62000</code>, length 7,168 bytes</strong> (VA <code>0x66000</code>–<code>0x67bff</code>), SHA-256
+<code>d20a520ba366ef0bf2d8e1d3c46ed511c203f58ef033e7afd6f8c57f69ee926f</code>.
+37% of its bytes are in the printable ASCII range, matching what random
+byte content would produce by chance — <strong>inferred</strong>: likely embedded key
+or credential material (a baked-in RSA key, certificate, or similar),
+given the nearby <code>&quot;Get new rsa keys ....\n&quot;</code>, <code>&quot;[WITHINGS] swap rsa keys&quot;</code>, <code>&quot;[WSLIB] Load key failed&quot;</code> strings in the same general cloud/TLS
+code region. <strong>Kind and exact byte range within the run are unknown</strong> — no
+further decoding or extraction was attempted, per the rule against
+recording key material or a live-extraction procedure.</li>
+<li>The second &quot;high entropy&quot; run REA's byte-entropy scan flagged (file
+offset <code>0x74000</code>, length 1,024 bytes) was checked by hand and found to be
+<strong>dense but printable</strong> short-string data (<code>DICT</code>, <code>LDAP</code>, <code>&quot;&lt;no prot...&quot;</code>
+fragments), i.e. a protocol/scheme name table, not key material — recorded
+here only to say it was checked and ruled out, no secret recorded.</li>
+</ul>

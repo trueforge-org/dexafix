@@ -1,0 +1,164 @@
+<h1 id="02--security-delta-vs-1008-courkcc-reconciliation">02 — Security delta vs 1008 (courk.cc reconciliation)</h1>
+<p>This image is the <strong>pre-remediation Aura build</strong>. courk.cc,
+<em>&quot;Reverse engineering &amp; exploitation of a connected clock&quot;</em>
+(<a href="https://courk.cc/reverse-engineering-exploitation-connected-clock">https://courk.cc/reverse-engineering-exploitation-connected-clock</a>),
+documented two flaws in a version-905 Aura and reported both were fixed by
+Withings ~March 2017; the 1008 build (2017-03-14) shows both fixes. Below each
+is <strong>confirmed against this 905 image's decompiled code with addresses</strong>. The
+third-party claims are treated as hypotheses; the agreeing bytes/functions are
+cited. This is a defensive/historical record — no exploit, ROP chain or working
+PoC is given.</p>
+<p>All code citations are <strong>observed</strong> from
+<code>elf-decompiled/&lt;label&gt;/functions/*.c</code>. Behavioural roles are <strong>inferred</strong> from
+imports, call graph and literal strings unless the name is itself the evidence.</p>
+<h2 id="finding-1--bluetooth-cmd-perso-wpp-0x205--wpp-unpack-perso-stack-overflow--confirmed-present">Finding 1 — Bluetooth <code>cmd_perso</code> (WPP 0x205) / <code>wpp_unpack_perso</code> stack overflow — CONFIRMED PRESENT</h2>
+<p><strong>courk's claim.</strong> 905's <code>nm</code> had a <code>cmd_perso</code> (command <code>0x205</code>) handler whose
+<code>wpp_unpack_perso</code> <code>memcpy</code>'d attacker data into a ~262-byte stack buffer with
+no bounds check, reachable over Bluetooth RFCOMM; author's <code>fcn.0x3ce4c</code>.</p>
+<p><strong>Confirmed in this image.</strong> <code>perso</code> symbols/strings are present throughout
+<code>nm</code> and <code>libpairing.so</code> (in 1008 they are entirely absent). The handler is at
+the exact address courk named.</p>
+<h3 id="the-handler--nm-fun-0003ce4c--0x3ce4c-observed">The handler — <code>nm</code> <code>FUN_0003ce4c</code> @ <code>0x3ce4c</code> (observed)</h3>
+<pre><code class="language-c">undefined4 FUN_0003ce4c(undefined4 param_1, undefined4 param_2, undefined2 param_3)
+{
+  undefined1 auStack_110 [264];                 /* the perso struct, on the stack */
+  wpp_init_perso(auStack_110);                  /* memset the struct             */
+  iVar1 = wpp_unpack_arg(auStack_110, param_2, param_3, ...);  /* fill from wire */
+  if (iVar1 == 0) {
+    FUN_0003e840(auStack_110);                  /* pairing_cmd_perso dispatch    */
+    uVar2 = FUN_000396a0(param_1, auStack_110, ...);
+  } ...
+}
+</code></pre>
+<p><code>auStack_110</code> is a <strong>264-byte stack buffer</strong> (the 262-byte perso struct padded)
+— matching courk's &quot;262-byte stack buffer&quot;. <code>wpp_unpack_arg</code> drives the field
+copy below.</p>
+<h3 id="the-perso-struct-layout--libpairingso-wpp-unpack-perso--0x3b184-and-wpp-packsize-perso--0x32120-observed">The perso struct layout — <code>libpairing.so</code> <code>wpp_unpack_perso</code> @ <code>0x3b184</code> and <code>wpp_packsize_perso</code> @ <code>0x32120</code> (observed)</h3>
+<pre><code class="language-c">undefined4 wpp_unpack_perso(undefined4 param_1, int param_2, int param_3) {
+  unpack_int8(param_3, param_1);        /* +0x00  1-byte selector            */
+  FUN_00021394(param_1, param_3 + 1);   /* +0x01  var field (len byte + data) */
+  FUN_00021394(param_1, param_3 + 0x42);/* +0x42  var field                  */
+  FUN_00021394(param_1, param_3 + 0x83);/* +0x83  var field                  */
+  FUN_00021394(param_1, param_3 + 0xc4);/* +0xc4  var field                  */
+  unpack_int8(param_3 + 0x105, param_1);/* +0x105 trailing 1-byte            */
+  ...
+}
+int wpp_packsize_perso(int p) {        /* 1 + len[+1] + len[+0x42] + len[+0x83] + len[+0xc4] + 10 */
+  return *(byte*)(p+1) + *(byte*)(p+0x42) + *(byte*)(p+0x83) + *(byte*)(p+0xc4) + 10;
+}
+</code></pre>
+<p>Four variable-length fields sit at struct offsets <code>0x01</code>, <code>0x42</code>, <code>0x83</code>,
+<code>0xc4</code> — i.e. <strong>0x41 = 65 bytes apart</strong>. The last field ends at <code>0xc4+1+…</code> and
+the trailing int8 lands at <code>0x105</code> (261), so the intended struct is 262 bytes.</p>
+<h3 id="the-unbounded-copy--libpairingso-fun-00021394--0x21394-observed">The unbounded copy — <code>libpairing.so</code> <code>FUN_00021394</code> @ <code>0x21394</code> (observed)</h3>
+<pre><code class="language-c">void FUN_00021394(int *param_1, byte *param_2) {
+  *param_2 = *(byte *)*param_1;                        /* 1-byte length READ FROM THE WIRE   */
+  *param_1 = *param_1 + 1;
+  memcpy(param_2 + 1, (void *)*param_1, (uint)*param_2);/* copy `len` bytes — NO BOUNDS CHECK */
+  *param_1 = *param_1 + (uint)*param_2;
+}
+</code></pre>
+<p>The copy length is a <strong>single attacker-supplied byte</strong> (0–255). Each field slot
+is only <strong>65 bytes</strong> wide, so any field whose wire length byte exceeds ~64
+overruns into the next field and, cumulatively, past the end of the 264-byte
+<code>auStack_110</code> stack buffer in <code>FUN_0003ce4c</code> — a classic stack buffer overflow.
+There is no length validation before or inside the <code>memcpy</code>; the size
+consistency check (<code>wpp_packsize_perso</code>) runs <strong>after</strong> all four copies and
+only <code>__assert</code>s on a total-length mismatch, which does not prevent the writes.</p>
+<h3 id="why-the-handler-is-interesting--pairing-cmd-perso-runs-programs-observed">Why the handler is interesting — <code>pairing_cmd_perso</code> runs programs (observed)</h3>
+<p>The dispatch <code>FUN_0003e840</code> @ <code>0x3e840</code> parses the unpacked fields and, on some
+sub-commands, invokes the exec helper <code>FUN_0003d9a4</code> @ <code>0x3d9a4</code>, which does
+<code>pipe()</code> → <code>fork()</code> → <code>dup2()</code> → <strong><code>execv(param_1, param_2)</code></strong> (observed call
+sequence). The matching log strings are in <code>nm</code>:
+<code>[INFO][pairing_cmd] cmd_perso: bad arguments</code>,
+<code>[DBG][pairing_cmd_perso] exec_pipe: execute &lt;%s&gt;</code>,
+<code>[ERROR][pairing_cmd_perso] exec_pipe: fork error %d (%s)</code>. So <code>cmd_perso</code> is a
+&quot;personalisation&quot;/provisioning command that already runs external programs —
+the reason courk targeted this path.</p>
+<p><strong>Reachability (inferred, corroborated by courk).</strong> <code>wpp_unpack_perso</code> lives in
+<code>libpairing.so</code>, the &quot;Wireless iAP&quot; RFCOMM pairing library; <code>nm</code> is the WPP
+hub. The 0x205 command therefore arrives over the Bluetooth RFCOMM channel
+courk identified. The <code>0x205</code> → <code>FUN_0003ce4c</code> binding is a computed/table
+dispatch in the stripped binary and is <strong>not</strong> a recovered <code>case 0x205</code>
+(unknown); the function identity rests on the address match and the <code>perso</code>
+call graph.</p>
+<p><strong>1008 status:</strong> all <code>perso</code> symbols/strings and <code>FUN_0003ce4c</code> are <strong>absent</strong>
+from 1008 (<code>../wsd01_1008_stock/04-userspace.md</code>, <code>functions.md</code>, <code>strings.md</code>)
+— the handler was removed/refactored out. <strong>905 = pre-remediation.</strong></p>
+<h2 id="finding-2--seqmand-cleartext-http-manifest--path-traversal--confirmed-present">Finding 2 — <code>seqmand</code> cleartext-HTTP manifest + path traversal — CONFIRMED PRESENT</h2>
+<p><strong>courk's claim.</strong> 905's <code>seqmand</code> fetched its sequence-list CSV over <strong>cleartext
+HTTP</strong>, so a MITM could inject a CSV row with a traversal filename that
+<code>seqmand</code> wrote outside <code>/tmp/sequences</code>, ultimately overwriting a service
+<code>run</code> script for root code execution.</p>
+<p><strong>Confirmed in this image.</strong></p>
+<h3 id="cleartext-http-manifest-url-observed-strings-usrbinseqmand">Cleartext HTTP manifest URL (observed strings, <code>usr/bin/seqmand</code>)</h3>
+<pre><code class="language-text">http://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv
+http://static.withings.com/content/aura/sequences-v3
+/tmp/sequences/aura_seq_list.csv
+</code></pre>
+<p>Both the manifest and the sequence base URL are <strong><code>http://</code></strong> (plaintext). In
+1008 these are <code>https://…</code> (<code>../wsd01_1008_stock/strings.md</code>) — the single
+clearest remediation. The fetch runs through the libcurl downloader
+<code>FUN_00009d7c</code> @ <code>0x9d7c</code> (<code>curl_global_init</code>, <code>curl_easy_init</code>,
+<code>curl_easy_setopt</code>), with the URL passed in by the caller.</p>
+<h3 id="per-entry-path-join-observed-usrbinseqmand">Per-entry path join (observed, <code>usr/bin/seqmand</code>)</h3>
+<p>The download driver <code>FUN_0000ae98</code> @ <code>0xae98</code> builds the on-disk target from
+the manifest row and writes it:</p>
+<pre><code class="language-c">FUN_0000c5a0(acStack_12c, *param_1, param_1[1], 1);  /* dir = &quot;/tmp/sequences&quot; + &quot;&lt;id&gt;_&lt;n&gt;/&quot; */
+mkdir(acStack_12c, 0x1c0);
+...
+snprintf(acStack_22c, 0x100, DAT_0000b424,           /* fmt &quot;%s/%s&quot; : dir + per-entry NAME  */
+         acStack_12c, (char *)(param_1 + local_18*0x96 + 4));
+...
+FUN_0000c7a4(acStack_22c, (int)param_1 + local_18*600 + 0x233); /* fopen(path,&quot;w&quot;)+fwrite   */
+</code></pre>
+<ul>
+<li>The base directory is built by <code>FUN_0000c5a0</code> @ <code>0xc5a0</code> with <code>snprintf(…, 0x100, &quot;%s/%s_%d/&quot;, &quot;/tmp/sequences&quot;, &lt;name&gt;, &lt;n&gt;)</code> (format literals <code>%s/%s</code>,
+<code>%s/%s_%d/</code>, <code>%s/%s_%d/%s</code> are all present in <code>seqmand</code>).</li>
+<li>The <strong>second <code>%s</code> is the per-entry name taken straight from the manifest row</strong>
+(<code>param_1 + local_18*0x96 + 4</code>), which over cleartext HTTP is
+attacker-controllable. The write happens in <code>FUN_0000c7a4</code> @ <code>0xc7a4</code>
+(<code>fopen(path, &quot;w&quot;)</code> + <code>fwrite</code>).</li>
+<li>The join uses <code>snprintf(…, 0x100, …)</code>, so it is <strong>length-bounded</strong> (not a
+buffer overflow); the exposure is <strong>directory traversal</strong> — no <code>../</code> or
+leading-<code>/</code> rejection on the per-entry name was traced in the decompiled
+path (<strong>unknown</strong> whether any caller sanitises it; none found).</li>
+</ul>
+<p>So on this image the traversal primitive (unsanitised manifest-controlled path
+join + plaintext delivery) is present exactly as courk described. <strong>1008</strong>
+removes the trivial MITM channel by moving the manifest to HTTPS; whether the
+join itself was additionally hardened was left open in the 1008 write-up.</p>
+<h2 id="signed-update-and-ssh-posture-vs-1008">Signed-update and SSH posture vs 1008</h2>
+<p>These were <strong>not</strong> part of the remediation — they are the same in 905 and 1008.</p>
+<ul>
+<li><strong>fpkg verify is genuine RSA (unchanged).</strong> <code>libfpkg.so</code>
+<code>fpkg_read_verify_f</code> @ <code>0x12bec</code> (905) does
+<code>PEM_read_RSA_PUBKEY(…)</code> then
+<code>RSA_verify(0x40 /*NID_sha1*/, digest@ctx+0xa4, 0x14, sig@ctx+0x2c, sig_len, rsa)</code> — the same on-device integrity gate as 1008 (there at <code>0x11dd4</code>), just
+relocated by the rebuild. <code>fpkg_read</code> @ <code>0x1178c</code>, <code>fpkg_create</code> @ <code>0x10cfc</code>.</li>
+<li><strong>Signing key is byte-identical to 1008:</strong> <code>etc/pubkey.pem</code> (1024-bit RSA)
+SHA-256 <code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code>;
+<code>etc/usb_hd_hotplug.pub.pem</code> (4096-bit RSA) SHA-256
+<code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code>. So the
+signature that (per courk) prevented flashing custom firmware was <strong>already
+in place in 905</strong>; it is not a 905→1008 change.</li>
+<li><strong>USB path unchanged.</strong> <code>usr/bin/usb_hd_hotplug</code> has the same
+<code>check_signed_script</code> (<code>openssl dgst -sha256 -verify /etc/usb_hd_hotplug.pub.pem …</code>), <code>flash_from_usb</code> (→ <code>updatefw -t firmware -f …</code>, with <code>forced_update=1</code>), <code>copy_logs</code>, <code>ssh_enable</code>/<code>demo_mode</code> gates
+as 1008.</li>
+<li><strong>SSH gated, weak fallback key (unchanged class).</strong> <code>etc/init.d/services/sshd/run</code>
+installs a root <code>authorized_keys</code> from <code>board/test_key</code> (logging
+<code>/!\ SSH KEYS ARE AUTHORIZED /!\</code>) and runs <code>exec dropbear -F</code>;
+<code>etc/init.d/sshd</code> falls back to a <strong>768-bit</strong> RSA host key
+(<code>dropbearkey -t rsa -s 768</code>). Same posture as 1008 (minor script-form
+difference: 905 writes <code>~/.ssh/authorized_keys</code> under a <code>remount,rw</code>; 1008
+inlines the <code>printf</code>). Not a remediation item.</li>
+</ul>
+<h3 id="which-fixes-1008-later-introduced-summary">Which fixes 1008 later introduced (summary)</h3>
+<ol>
+<li>Removed the <code>cmd_perso</code> 0x205 / <code>wpp_unpack_perso</code> handler and all <code>perso</code>
+symbols/strings from <code>nm</code> and <code>libpairing.so</code> (Finding 1).</li>
+<li>Moved the <code>seqmand</code> sequence manifest and base URL from <code>http://</code> to
+<code>https://</code> (Finding 2), removing the trivial MITM delivery channel.</li>
+</ol>
+<p>The signed-fpkg gate, the signing keys, the USB update path and the SSH gating
+were the <strong>same</strong> before and after; they are not part of the March-2017 fix.</p>

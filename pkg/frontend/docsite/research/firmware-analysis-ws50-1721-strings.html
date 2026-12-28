@@ -1,0 +1,530 @@
+<h1 id="notable-strings--ws50-1721-stock">Notable strings — <code>ws50_1721_stock</code></h1>
+<p>All addresses are VAs (section <code>assumed_base</code> + file offset within the
+section), <strong>observed</strong> from <code>evidence/&lt;section&gt;</code> (<code>inspect_file_strings</code>
+for <code>application</code>, <code>bootloader</code>, <code>wifi</code> via their Ghidra sessions;
+<code>bluetooth</code>'s strings come straight from <code>inspect_file_strings</code> on the raw
+blob, with no address since it was never opened in Ghidra). Full raw counts:
+<code>application</code> 1,856 strings (of which 8,260 printable runs were seen in the
+earlier byte-scan view before the ≥4-char-ish string filter — see
+<code>evidence/application/001-inspect_file_strings.json</code>'s <code>window</code>/<code>coverage</code>
+fields for the exact counting rule), <code>bootloader</code> 59, <code>wifi</code> 410,
+<code>bluetooth</code> 591. Only the strings judged notable for RE purposes are listed
+below; this is a curated subset, not the full dump (the full dumps are
+reproducible from the evidence JSON cited above and are not duplicated here
+to keep this file readable).</p>
+<h2 id="application"><code>application</code></h2>
+<h3 id="identity--build">Identity / build</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x69000</code></td>
+<td><code>Withings WS50</code></td>
+</tr>
+<tr>
+<td><code>0x69ba7</code></td>
+<td><code>Withings00</code></td>
+</tr>
+<tr>
+<td><code>0x6b1b6</code></td>
+<td><code>[Withings] Compile date : Thu Sep  7 15:13:25 CEST 2017 on gfa-laptop</code></td>
+</tr>
+<tr>
+<td><code>0x715a2</code></td>
+<td><code>Withings</code></td>
+</tr>
+<tr>
+<td><code>0x715ab</code></td>
+<td><code>com.withings.wbs02.config</code></td>
+</tr>
+<tr>
+<td><code>0x71856</code></td>
+<td><code>com.withings.wiScaleNG7</code></td>
+</tr>
+<tr>
+<td><code>0x6f159</code></td>
+<td><code>com.withings.wiScaleNG</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="cloud-protocol-see-06-cloud-protocolmd-for-full-detail">Cloud protocol (see <code>06-cloud-protocol.md</code> for full detail)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x79297</code></td>
+<td><code>wbs02-ws.withings.net/cgi-bin</code></td>
+</tr>
+<tr>
+<td><code>0x6f5ac</code></td>
+<td><code>v2/certificate</code></td>
+</tr>
+<tr>
+<td><code>0x6f5cb</code></td>
+<td><code>sessionid</code></td>
+</tr>
+<tr>
+<td><code>0x6f52e</code></td>
+<td><code>action=deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s&amp;blindcode=%6.6d</code></td>
+</tr>
+<tr>
+<td><code>0x6f648</code></td>
+<td><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></td>
+</tr>
+<tr>
+<td><code>0x6f6ed</code></td>
+<td><code>action=deviceassociationrequest&amp;sessionid=%s&amp;macaddress=%s&amp;ip=%d.%d.%d.%d</code></td>
+</tr>
+<tr>
+<td><code>0x6f737</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;zreboot=%d&amp;trigger=weather&amp;enrich=t</code></td>
+</tr>
+<tr>
+<td><code>0x6f7f0</code></td>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t</code></td>
+</tr>
+<tr>
+<td><code>0x6f891</code></td>
+<td><code>https://%s/%s</code></td>
+</tr>
+<tr>
+<td><code>0x6f8a9</code></td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+</tr>
+<tr>
+<td><code>0x6fb10</code></td>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+</tr>
+<tr>
+<td><code>0x6fb97</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;data=</code></td>
+</tr>
+<tr>
+<td><code>0x6fbe2</code></td>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+</tr>
+<tr>
+<td><code>0x6fc02</code></td>
+<td><code>http://%s/%s</code></td>
+</tr>
+<tr>
+<td><code>0x6fc93</code></td>
+<td><code>action=probe</code></td>
+</tr>
+<tr>
+<td><code>0x6fca9</code></td>
+<td><code>action=storehf&amp;sessionid=%s&amp;measuregrps=</code></td>
+</tr>
+<tr>
+<td><code>0x6fd26</code></td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+</tr>
+<tr>
+<td><code>0x6fe29</code></td>
+<td><code>  assoc_v2 &lt;token&gt;\n  session [fwupdate=0]\n  send_raw_data\n</code></td>
+</tr>
+<tr>
+<td><code>0x6fe64</code></td>
+<td><code>Start Session Failed</code></td>
+</tr>
+<tr>
+<td><code>0x6f9f7</code></td>
+<td><code>FW UPDATE URL %s\n</code></td>
+</tr>
+<tr>
+<td><code>0x6f5f1</code></td>
+<td><code>FW UPDATE URL INVALID</code></td>
+</tr>
+<tr>
+<td><code>0x6c5cb</code></td>
+<td><code>Get new rsa keys ....\n</code></td>
+</tr>
+<tr>
+<td><code>0x6f6d4</code></td>
+<td><code>[WITHINGS] swap rsa keys</code></td>
+</tr>
+<tr>
+<td><code>0x6f7aa</code></td>
+<td><code>[WSLIB] Load key failed</code></td>
+</tr>
+<tr>
+<td><code>0x6fd74</code></td>
+<td><code>Delete received keys. Wrong signature</code></td>
+</tr>
+<tr>
+<td><code>0x6fc73</code></td>
+<td><code>Withings UserAgent</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="http-clientserver-tls-see-03-architecturemd-06-cloud-protocolmd">HTTP client/server, TLS (see <code>03-architecture.md</code>, <code>06-cloud-protocol.md</code>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6daba</code></td>
+<td><code>[HTTPD] No document found for url &lt;%s&gt;, send 404\n</code></td>
+</tr>
+<tr>
+<td><code>0x6db88</code></td>
+<td><code>[HTTPD] http_parser_execute rc=%d\n</code></td>
+</tr>
+<tr>
+<td><code>0x6dc95</code></td>
+<td><code>HTTP/1.0 404 Not Found\r\n</code></td>
+</tr>
+<tr>
+<td><code>0x6de28</code></td>
+<td><code>HTTP/1.0 200 OK\r\n</code></td>
+</tr>
+<tr>
+<td><code>0x77cb7</code></td>
+<td><code>Host: %s%s%s:%hu\r\n</code></td>
+</tr>
+<tr>
+<td><code>0x77d00</code></td>
+<td><code>User-Agent:</code></td>
+</tr>
+<tr>
+<td><code>0x77d4f</code></td>
+<td><code>%s HTTP/%s\r\n%s%s%s%s%s%s%s%s%s%s%s</code></td>
+</tr>
+<tr>
+<td><code>0x78078</code></td>
+<td><code>http_proxy</code></td>
+</tr>
+<tr>
+<td><code>0x6f585</code></td>
+<td><code>[WS] Curl err &lt;%d&gt;\n</code></td>
+</tr>
+<tr>
+<td><code>0x6f599</code></td>
+<td><code>[WS] Curling &lt;%s&gt;\n</code></td>
+</tr>
+<tr>
+<td><code>0x7862f</code></td>
+<td><code>TLS-RSA-WITH-AES-128-CBC-SHA</code></td>
+</tr>
+<tr>
+<td><code>0x7864c</code></td>
+<td><code>TLS-RSA-WITH-AES-128-CBC-SHA256</code></td>
+</tr>
+<tr>
+<td><code>0x7866c</code></td>
+<td><code>TLS-RSA-WITH-AES-256-CBC-SHA256</code></td>
+</tr>
+<tr>
+<td><code>0x7868c</code></td>
+<td><code>TLS-RSA-WITH-AES-256-CBC-SHA</code></td>
+</tr>
+<tr>
+<td><code>0x786a9</code></td>
+<td><code>server finished</code></td>
+</tr>
+<tr>
+<td><code>0x786b9</code></td>
+<td><code>master secret</code></td>
+</tr>
+<tr>
+<td><code>0x786c7</code></td>
+<td><code>client finished</code></td>
+</tr>
+<tr>
+<td><code>0x786d7</code></td>
+<td><code>key expansion</code></td>
+</tr>
+<tr>
+<td><code>0x78591</code></td>
+<td><code>id-sha1</code></td>
+</tr>
+<tr>
+<td><code>0x784e3</code></td>
+<td><code>id-sha256</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="local-setup-httpd-device-side-not-cloud">Local setup HTTPD (device-side, not cloud)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x769b9</code></td>
+<td><code>/cgi-bin/probe</code></td>
+</tr>
+<tr>
+<td><code>0x76a58</code></td>
+<td><code>/cgi-bin/wifi_scan</code></td>
+</tr>
+<tr>
+<td><code>0x76b60</code></td>
+<td><code>/cgi-bin/wifi_connect</code></td>
+</tr>
+<tr>
+<td><code>0x76862</code></td>
+<td><code>[WLAP] Run httpd\n</code></td>
+</tr>
+<tr>
+<td><code>0x76acf</code></td>
+<td><code>[WIFICON] ssid=&lt;%s&gt;, passwd=&lt;%s&gt;, token=&lt;%s&gt;\n</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="radio--dhd-driver-see-05-radiosmd">Radio / DHD driver (see <code>05-radios.md</code>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6ee48</code></td>
+<td><code>[DHD_RTOS] ERROR BT FW KO</code></td>
+</tr>
+<tr>
+<td><code>0x7772f</code></td>
+<td><code>[DHD_RTOS] current_fw == FW_2 %d\n</code></td>
+</tr>
+<tr>
+<td><code>0x77751</code></td>
+<td><code>[DHD_RTOS] FWBLK_IE_WIFI not found (take other_bank)</code></td>
+</tr>
+<tr>
+<td><code>0x77786</code></td>
+<td><code>[DHD_RTOS] Sched dpc full\n</code></td>
+</tr>
+<tr>
+<td><code>0x6bea7</code></td>
+<td><code>sdio_cmd53</code></td>
+</tr>
+<tr>
+<td><code>0x6bf60</code></td>
+<td><code>sdio_cmd52</code></td>
+</tr>
+<tr>
+<td><code>0x6bfde</code></td>
+<td><code>sdio_cmd53_dma</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="rtos--tasks">RTOS / tasks</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x68c57</code></td>
+<td><code>\n ------&gt; ENTERING MAINTASK &lt;-------</code></td>
+</tr>
+<tr>
+<td><code>0x6b18c</code></td>
+<td><code>Stack overflow detection in %s\n</code></td>
+</tr>
+<tr>
+<td><code>0x72222</code></td>
+<td><code>AnimTask</code></td>
+</tr>
+<tr>
+<td><code>0x728d5</code></td>
+<td><code>ScreenTask</code></td>
+</tr>
+<tr>
+<td><code>0x71614</code></td>
+<td><code>[iAP] Fail to create TaskRx\n</code></td>
+</tr>
+<tr>
+<td><code>0x71705</code></td>
+<td><code>[iAP] Fail to create TaskTx\n</code></td>
+</tr>
+<tr>
+<td><code>0x6cf61</code></td>
+<td><code>[SCALE] Weight detector task created\n</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="display">Display</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x68d79</code></td>
+<td><code>WS50SCREEN</code></td>
+</tr>
+<tr>
+<td><code>0x7212b</code></td>
+<td><code>[SCREEN] Init\n</code></td>
+</tr>
+<tr>
+<td><code>0x721e2</code></td>
+<td><code>[SCREEN] Start anim %p\n</code></td>
+</tr>
+<tr>
+<td><code>0x721fa</code></td>
+<td><code>ScaleSetupScreen: display screen id=%d\n</code></td>
+</tr>
+<tr>
+<td><code>0x71c6a</code></td>
+<td><code>[LCD SCROLL] SCROLLING TOO FAST, decreasing speed to 1 pxl scroll by ms</code></td>
+</tr>
+<tr>
+<td><code>0x7462d</code></td>
+<td><code>[LCD] be carefull, lcd_clear_block x + width args don't fit lcd size!!!</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="measurement--sensors">Measurement / sensors</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x74986</code></td>
+<td><code>[MS5607] Failed to get ADC\n</code></td>
+</tr>
+<tr>
+<td><code>0x749c2</code></td>
+<td><code>[MS5607] Failed to get PROM_0\n</code></td>
+</tr>
+<tr>
+<td><code>0x75b70</code></td>
+<td><code>[CO2] GET MEASURE COUNT</code></td>
+</tr>
+<tr>
+<td><code>0x6c56f</code></td>
+<td><code>[CM] Fail to alloc user\n</code></td>
+</tr>
+<tr>
+<td><code>0x6cead</code></td>
+<td><code>nb_user %d\n</code></td>
+</tr>
+<tr>
+<td><code>0x6d480</code></td>
+<td><code>Erase all user settings...</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="lwip-third-party-tcpip-stack">lwIP (third-party TCP/IP stack)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x69cf1</code></td>
+<td><code>tcp_enqueue_flags: need either TCP_SYN or TCP_FIN in flags (programmer violates API)</code></td>
+</tr>
+<tr>
+<td><code>0x6a374</code></td>
+<td><code>pbuf_copy: target not big enough to hold source</code></td>
+</tr>
+<tr>
+<td><code>0x6971c</code></td>
+<td><code>lwip_sendto: invalid address</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bootloader"><code>bootloader</code></h2>
+<p>All 59 strings reproduced in <code>04-boot-and-update.md</code>'s tables (boot-mode
+names, CRC-check phases, flash-error messages). Identity strings:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x28fb</code></td>
+<td><code>[Withings] Bootloader version </code></td>
+</tr>
+<tr>
+<td><code>0x291a</code></td>
+<td><code>[Withings] Compile date : Wed Aug 13 18:09:21 CEST 2014 on bbrac-Precision-M4600\n</code></td>
+</tr>
+<tr>
+<td><code>0x2858</code>–<code>0x2892</code></td>
+<td>Calibration-slot names: <code>v_co2</code>, <code>v_50k</code>, <code>v_3_5</code>, <code>v_imp</code>, <code>osc_wifi</code>, <code>osc_32k</code>, <code>bat_measure</code>, <code>analog</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wifi-broadcom-bcm4330-wlan-blob-shared-with-ws30-921-stock"><code>wifi</code> (Broadcom BCM4330 WLAN blob, shared with <code>ws30_921_stock</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x16ff6</code></td>
+<td><code>wl%d: %s %s version %s FWID 01-%x\n</code></td>
+</tr>
+<tr>
+<td><code>0x24fb4</code></td>
+<td><code>wl%d: Broadcom BCM%04x 802.11 Wireless Controller %s\n</code></td>
+</tr>
+<tr>
+<td><code>0x24fea</code></td>
+<td><code>%s: Broadcom SDPCMD CDC driver\n</code></td>
+</tr>
+<tr>
+<td><code>0x31126</code></td>
+<td><code>4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104 CRC: d93cb1ab Date: Mon 2012-08-27 22:14:...</code> (truncated by the string-length limit)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bluetooth-broadcom-bcm4330-bt-blob-shared-with-ws30-921-stock"><code>bluetooth</code> (Broadcom BCM4330 BT blob, shared with <code>ws30_921_stock</code>)</h2>
+<p>No per-string address (never opened in Ghidra — see <code>functions.md</code>). The one
+clearly meaningful string among 591 (the rest are short/non-printable
+pattern data, consistent with a compiled RF table):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BCM4330B1 37.4 MHz Class 1.5 Mitsumi Module</code></td>
+</tr>
+</tbody>
+</table></div>

@@ -1,0 +1,41 @@
+<h1 id="user-recognition">User recognition</h1>
+<p>All strings <strong>observed</strong> in <code>evidence/application/bundle.json</code>.</p>
+<h2 id="cm--likely-a-userconnection-management-module"><code>[CM]</code> — likely a user/connection-management module</h2>
+<pre><code class="language-text">[CM] Fail to alloc user
+nb_user %d
+Erase all user settings...
+</code></pre>
+<p><code>[CM]</code> allocates per-user records from a pool (failure path logged
+explicitly) and tracks a user count (<code>nb_user %d</code>). A console-level &quot;erase
+all user settings&quot; operation exists (likely a factory-reset path), though
+the specific console command that triggers it was not identified by name
+(it may be the same path the <code>factory_mode</code>/<code>perso</code> commands expose — see
+<a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a>
+and <a href="/docs/research/firmware-analysis-ws30-921-13-uart-console"><code>13-uart-console.md</code></a>). What <code>CM</code> expands to
+(<strong>C</strong>onnection <strong>M</strong>anager vs. a user/<strong>C</strong>ontact <strong>M</strong>anagement module)
+was <strong>not determined</strong> — both expansions are plausible given the strings
+that reference it, and no decompiled function was traced to disambiguate.</p>
+<h2 id="screen-level-user-branching">Screen-level user branching</h2>
+<p>The screen manager (see <a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a>) explicitly
+branches on how many users are configured before it can decide what to
+show on the weighing screen:</p>
+<pre><code class="language-text">[SCREEN] Get user param
+[SCREEN] one user
+[SCREEN] More/less than one user
+</code></pre>
+<p>This is consistent with a <strong>recognition-by-selection</strong> model rather than
+automatic recognition from the weight signal itself: with exactly one user
+configured the scale can show that user's data directly; with more than one
+it needs another step (not identified in this pass — e.g. a button press to
+cycle users, or recognition by approximate weight match) to know whose
+measurement this is. <strong>No impedance-based or weight-pattern-based
+auto-recognition algorithm was found</strong> in this image's strings (consistent
+with the WS-30 being weight-only — see
+<a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a>).</p>
+<h2 id="cloud-side-roster">Cloud-side roster</h2>
+<p><code>pkg/withings/model/models.go</code>'s <code>RosterFeatureMask: 3</code> for <code>&quot;WS30&quot;</code> is the
+only additional, cross-referenced fact available for this topic (see
+<a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a> &quot;Roster&quot;).
+The firmware's own wire format for however it receives/sends its roster
+over the <code>action=getforscale</code> CGI call was <strong>not reconstructed</strong> in this
+pass — recorded as an open question.</p>

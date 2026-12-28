@@ -1,0 +1,125 @@
+<h1 id="03--software-architecture-wsm01-711-stock">03 — Software architecture (wsm01_711_stock)</h1>
+<p>Static analysis. The application section is <strong>stripped</strong>: of 869 functions only
+the entry (<code>0x1F03C</code>) and 18 <code>thunk_*</code> veneers are named; everything else is
+<code>FUN_&lt;addr&gt;</code> (from <code>decompiled/application/decompile-index.json</code>). Roles below are
+<strong>inferred</strong> from strings, the call graph and MMIO use, so most individual leaf
+functions remain <strong>unknown</strong> by name.</p>
+<h2 id="build-provenance-observed">Build provenance (observed)</h2>
+<p>Source paths embedded in the application (assert strings):</p>
+<ul>
+<li><code>/home/ryang/trunk/embedded-firmware/generic/libpairing/pairing_proto.c</code>
+(application.bin offset <code>0x2E11F</code>, VA <code>0x3211F</code>)</li>
+<li><code>/home/ryang/trunk/embedded-firmware/generic/libpairing/include/libpairing/arg_definition.h</code></li>
+</ul>
+<p>This is Withings' shared <strong><code>embedded-firmware</code></strong> codebase (the <code>libpairing</code>
+&quot;WPP&quot; pairing-protocol library). wsm01_1231 was built from a different tree
+(<code>/home/dvielpeau/embedded-firmware-wsm02/…</code>); 711 is an <strong>earlier <code>ryang/trunk</code>
+build</strong>. Product id string <code>com.withings.wsm01</code> at offset <code>0x35104</code> (VA <code>0x39104</code>).
+(observed)</p>
+<h2 id="rtos-observed">RTOS (observed)</h2>
+<p><strong>FreeRTOS.</strong> Evidence: <code>xQueueSendToBack failed</code> (<code>[WPP]</code>), task lifecycle
+strings (<code>rrhr_mvt_task deleted</code>, <code>[mainTask] InitDbLib failed</code>,
+<code>wake up pairing task</code>), event posting (<code>[EVT] post &lt;%s&gt; (id=%d)</code>). Tasks seen:</p>
+<ul>
+<li><code>mainTask</code> — init, user detection, mode control.</li>
+<li><code>hrrr_task</code> / <code>rrhr_mvt_task</code> — &quot;Compute hrrr_task&quot;, <code>MESSAGE_COMPUTE_RR_HR_MVT</code>
+(heart-rate / respiration-rate / movement computation from pressure samples).</li>
+<li>a <strong>pairing / WPP task</strong> — BLE command processing (<code>[WPP] wake up pairing task</code>).</li>
+<li>a Bluetooth host / iAP task (<code>[BT_WPP]</code>, <code>[iAP]</code>, <code>[EHCILL]</code>).</li>
+</ul>
+<h2 id="library--component-inventory-observed-strings">Library / component inventory (observed strings)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Evidence tag</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>libpairing</code> / WPP</td>
+<td><code>[WPP]</code>, <code>pairing_proto.c</code>, <code>wpp_unpack_*</code>, <code>wpp_packsize_*</code></td>
+<td>Withings Pairing Protocol framing + command codec</td>
+</tr>
+<tr>
+<td>FRAG FSM</td>
+<td><code>FRAGFsmSendPacket</code>, <code>FRAGFsmOpen</code>, <code>Fragfsm init</code></td>
+<td>packet fragmentation/reassembly over the BLE link</td>
+</tr>
+<tr>
+<td>DBLIB</td>
+<td><code>[DBLIB]</code>, <code>[INITDBLIB]</code>, <code>InitDbLib</code></td>
+<td>dual-bank persistent settings/data store</td>
+</tr>
+<tr>
+<td>iAP / MFi</td>
+<td><code>[iAP]</code>, <code>Wireless iAP</code>, <code>IdentifyDeviceLingoes</code>, <code>RetDevAuthenticationSignature</code></td>
+<td>Apple accessory protocol (BLE transport)</td>
+</tr>
+<tr>
+<td>BT controller link</td>
+<td><code>[EHCILL]</code> (eHCILL low-power UART), <code>[ATT]</code></td>
+<td>Bluetooth host stack / ATT server</td>
+</tr>
+<tr>
+<td>LWBT / fwblk</td>
+<td><code>[LWBT]</code>, <code>[FLASHBL]</code>, <code>[FWBLK]</code></td>
+<td>loadable-BT image + bootloader-in-flash table</td>
+</tr>
+<tr>
+<td>VASISTAS</td>
+<td><code>[VASISTAS]</code>, <code>Computing Vasistas</code>, <code>wam_vasistas_*</code></td>
+<td>Withings time-series sensor record log</td>
+</tr>
+<tr>
+<td>board_wsm01</td>
+<td><code>board_wsm01.c</code> / <code>.h</code> references</td>
+<td>WSM01 pneumatic-sensor gains/calibration</td>
+</tr>
+</tbody>
+</table></div>
+<p>No standalone TLS/crypto library string (mbedTLS / wolfSSL / OpenSSL) appears in
+the application — see <code>08-wifi-coprocessor.md</code>. (observed)</p>
+<h2 id="call-graph-overview-observed-layout">Call-graph overview (observed layout)</h2>
+<p>Function addresses span VA <code>0x4778</code>–<code>0x2EE60</code> (file <code>0x4708</code>–<code>0x2EDF0</code>). Bucketed
+per 16 KiB from <code>decompile-index.json</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA bucket</th>
+<th>functions</th>
+<th>dominant content (inferred from nearby strings)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4000</code>–<code>0x14000</code></td>
+<td>190</td>
+<td>RTOS/startup, drivers, BLE host/ATT, FRAG FSM</td>
+</tr>
+<tr>
+<td><code>0x14000</code>–<code>0x20000</code></td>
+<td>193</td>
+<td>iAP, pairing, DBLIB, flash drivers</td>
+</tr>
+<tr>
+<td><code>0x20000</code>–<code>0x2C000</code></td>
+<td>292</td>
+<td>WPP command handlers, sensor/VASISTAS compute, shell</td>
+</tr>
+<tr>
+<td><code>0x2C000</code>–<code>0x2EE60</code></td>
+<td>194</td>
+<td>WPP codec (<code>wpp_unpack_*</code>), sensor command handlers</td>
+</tr>
+</tbody>
+</table></div>
+<p>String/constant tables begin at file <code>~0x2B700</code> (VA <code>~0x2F700</code>) and run to the end
+of the section; that trailing data is why ~103 KiB of the 238 KiB application body
+is decompilable code and the rest is constants/strings. Decompiled body bytes ≈
+<strong>103.3 KiB</strong> (sum of function body ranges). (observed)</p>
+<p>Entry <code>0x1F03C</code> is the reset handler; it is the only top-level named node. Because
+symbols are stripped, a precise caller/callee tree is not reconstructed here; the
+per-function callers/callees are available via the pseudocode in
+<code>decompiled/application/functions/*.c</code>. (observed / unknown)</p>

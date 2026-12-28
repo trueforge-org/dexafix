@@ -1,0 +1,318 @@
+<h1 id="01--container-format-ws50-1521-stock">01 — Container format (ws50_1521_stock)</h1>
+<p>Model <strong>WS-50</strong> (Withings Body), YOW key <strong>WBS02</strong>, family WBS02. Image
+<code>ws50_1521_stock.bin</code>, 700 692 bytes, SHA-256
+<code>4870fceaec43e1ed63dd16745d0cb1e94fad576718e9cba7f27a5d25ff0c2559</code>.</p>
+<p>Container type: <strong>legacy 4-section</strong> (the <code>0x500001</code> magic form). Every claim
+below is <strong>observed</strong> from the raw bytes and cross-checked against DexaFix's
+parser <code>pkg/yow/patch/legacy.go</code> (<code>Checker.inspectLegacy</code>) and the WBS02 recipe
+<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS02.json</code>.</p>
+<h2 id="fixed-header-offset-0x00--0x84-132-bytes--observed">Fixed header (offset 0x00 .. 0x84, 132 bytes) — observed</h2>
+<p>Raw bytes dumped at 0x00..0x90; little-endian u32 throughout.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Value</th>
+<th>Meaning (from <code>legacy.go</code>)</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td><code>0x000ab114</code> = 700692</td>
+<td>total file length <code>n</code></td>
+<td><code>u32(0)==len</code> ✓</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td><code>0x00000001</code></td>
+<td>container format tag (must be 1)</td>
+<td><code>u32(4)==1</code> ✓</td>
+</tr>
+<tr>
+<td>0x08</td>
+<td><code>0x000005f1</code> = 1521</td>
+<td>firmware version</td>
+<td>app record detail &amp; trailer must match ✓</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td><code>0x00000084</code></td>
+<td>first section (application) start</td>
+<td>= 0x84</td>
+</tr>
+<tr>
+<td>0x10</td>
+<td><code>0x00068b2c</code> = 428844</td>
+<td>application size (mirror)</td>
+<td><code>u32(0x10)==app.size</code> ✓</td>
+</tr>
+<tr>
+<td>0x14</td>
+<td><code>0xb23fe771</code></td>
+<td>application CRC (mirror)</td>
+<td><code>u32(0x14)==app.crc</code> ✓</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td><code>0x00068bb0</code></td>
+<td>section 2 (wifi) start (mirror)</td>
+<td><code>u32(0x18)==rec[1].start</code> ✓</td>
+</tr>
+<tr>
+<td>0x1C</td>
+<td><code>0x000311a4</code> = 201124</td>
+<td>section 2 (wifi) size (mirror)</td>
+<td><code>u32(0x1C)==rec[1].size</code> ✓</td>
+</tr>
+<tr>
+<td>0x20</td>
+<td><code>0x00099d54</code></td>
+<td>section 3 (bluetooth) start (mirror)</td>
+<td><code>u32(0x20)==rec[2].start</code> ✓</td>
+</tr>
+<tr>
+<td>0x24</td>
+<td><code>0x0000d3ba</code> = 54202</td>
+<td>section 3 (bluetooth) size (mirror)</td>
+<td><code>u32(0x24)==rec[2].size</code> ✓</td>
+</tr>
+<tr>
+<td>0x28</td>
+<td><code>0xe50e32ad</code></td>
+<td>CRC-32/IEEE of <code>data[0x00:0x28]</code></td>
+<td>recomputed = <code>0xe50e32ad</code> ✓</td>
+</tr>
+<tr>
+<td>0x2C</td>
+<td><code>0x00500001</code></td>
+<td>container magic</td>
+<td><code>u32(0x2C)==0x500001</code> ✓</td>
+</tr>
+<tr>
+<td>0x30..</td>
+<td>4 × 20-byte section records</td>
+<td>see below</td>
+<td>all CRC/bounds valid ✓</td>
+</tr>
+<tr>
+<td>0x80</td>
+<td><code>0xd3f3b29e</code></td>
+<td>CRC-32/IEEE of <code>data[0x2C:0x80]</code></td>
+<td>recomputed = <code>0xd3f3b29e</code> ✓</td>
+</tr>
+<tr>
+<td>0x84</td>
+<td><code>0x20010000</code></td>
+<td>application initial SP (first vector word)</td>
+<td><code>u32(0x84)==p.StackPointer</code> ✓</td>
+</tr>
+<tr>
+<td>0x88</td>
+<td><code>0x00033219</code></td>
+<td>application reset vector (Thumb bit set)</td>
+<td>reset&amp;1==1; target 0x33218 in range ✓</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>p.StackPointer</code> in the recipe is <code>536936448</code> = <code>0x20010000</code> — matches 0x84 exactly.</p>
+<h2 id="section-record-table-0x30--0x80--observed">Section record table (0x30 .. 0x80) — observed</h2>
+<p>Each record is <code>{kind, start, size, crc, detail}</code>, 20 bytes, at <code>0x30 + 20*i</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>i</th>
+<th>Name</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>CRC (record)</th>
+<th>detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>application</td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>428844</td>
+<td><code>0xb23fe771</code></td>
+<td>1521 (= version)</td>
+</tr>
+<tr>
+<td>1</td>
+<td>wifi</td>
+<td><code>0x100002</code></td>
+<td><code>0x68bb0</code></td>
+<td>201124</td>
+<td><code>0x370fee50</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>bluetooth</td>
+<td><code>0x100003</code></td>
+<td><code>0x99d54</code></td>
+<td>54202</td>
+<td><code>0x7e3910e6</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>bootloader</td>
+<td><code>0x100004</code></td>
+<td><code>0xa7110</code></td>
+<td>16384</td>
+<td><code>0x283accd1</code></td>
+<td>12 (bootloader ver)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Record kinds are exactly <code>0x100001 + i</code>, matching <code>legacy.go</code>'s requirement.
+These records agree with <code>evidence/sections.json</code>.</p>
+<h2 id="section-crc-scheme--observed">Section CRC scheme — observed</h2>
+<p><code>legacy.go</code> checks <code>crc(data[start:end]) == record.crc</code>, where <code>end</code> is the
+<strong>next section's start</strong> (for the last section, <code>n-4</code>). CRC is
+<code>crc32.ChecksumIEEE</code> (<code>patch.go:118</code>). I recomputed every region with zlib
+CRC-32:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Range checked</th>
+<th>CRC</th>
+<th>Record</th>
+<th>Match</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>0x84 .. 0x68bb0</code></td>
+<td><code>0xb23fe771</code></td>
+<td><code>0xb23fe771</code></td>
+<td>✓ (0 pad)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td><code>0x68bb0 .. 0x99d54</code></td>
+<td><code>0x370fee50</code></td>
+<td><code>0x370fee50</code></td>
+<td>✓ (0 pad)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>0x99d54 .. 0xa7110</code></td>
+<td><code>0x7e3910e6</code></td>
+<td><code>0x7e3910e6</code></td>
+<td>✓ (<strong>2 pad</strong>)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td><code>0xa7110 .. 0xab110</code> (n-4)</td>
+<td><code>0x283accd1</code></td>
+<td><code>0x283accd1</code></td>
+<td>✓ (0 pad)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The bluetooth payload is 54202 bytes but its CRC covers 54204 bytes — it
+includes <strong>2 trailing <code>0xFF 0xFF</code> padding bytes</strong> at <code>0xa710e..0xa7110</code> that
+align the bootloader to <code>0xa7110</code>. This is exactly what
+<code>evidence/sections.json</code> records as <code>crc_matches_with_padding_bytes: [2]</code> for
+bluetooth (and <code>[0]</code> for the other three). Observed: the pad bytes are <code>ff ff</code>.</p>
+<h2 id="whole-image-trailer--observed">Whole-image trailer — observed</h2>
+<ul>
+<li><code>data[n-4 : n]</code> (<code>0xab110..0xab114</code>) = <code>0xb14e6161</code> = CRC-32/IEEE of
+<code>data[0x00:n-4]</code>. Recomputed = <code>0xb14e6161</code> ✓.</li>
+<li><code>data[boot.start+boot.size-4]</code> (<code>0xab10c</code>) = <code>0x0000000c</code> = <strong>12</strong> = the
+bootloader version word; <code>legacy.go</code> requires it to equal <code>p.Bootloader</code> (12
+for WS-50, <code>profile.go:78</code>). ✓</li>
+</ul>
+<h2 id="full-byte-account-no-gaps-no-unexplained-bytes">Full byte account (no gaps, no unexplained bytes)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Bytes</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000 .. 0x00084</code></td>
+<td>132</td>
+<td>fixed container header</td>
+</tr>
+<tr>
+<td><code>0x00084 .. 0x68bb0</code></td>
+<td>428844</td>
+<td>application section</td>
+</tr>
+<tr>
+<td><code>0x68bb0 .. 0x99d54</code></td>
+<td>201124</td>
+<td>wifi section (Broadcom WLAN blob)</td>
+</tr>
+<tr>
+<td><code>0x99d54 .. 0xa710e</code></td>
+<td>54202</td>
+<td>bluetooth section (Broadcom BT blob)</td>
+</tr>
+<tr>
+<td><code>0xa710e .. 0xa7110</code></td>
+<td>2</td>
+<td>padding <code>ff ff</code> (covered by bluetooth CRC)</td>
+</tr>
+<tr>
+<td><code>0xa7110 .. 0xab110</code></td>
+<td>16384</td>
+<td>bootloader section (last word = ver 12)</td>
+</tr>
+<tr>
+<td><code>0xab110 .. 0xab114</code></td>
+<td>4</td>
+<td>whole-image CRC-32 <code>0xb14e6161</code></td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>700692</strong></td>
+<td>= file length ✓</td>
+</tr>
+</tbody>
+</table></div>
+<p>Note the <strong>container order ≠ flash order</strong>: the bootloader is stored last in
+the file but occupies the first flash region (see <code>02-memory-and-boot.md</code>).</p>
+<h2 id="dexafix-parser-cross-check--observed">DexaFix parser cross-check — observed</h2>
+<p>Command (read-only):</p>
+<pre><code>cd /workspaces/dexa-fix &amp;&amp; go run ./tools/yowfirmware inspect --model WS50 \
+  firmware-files/ws50_1521_stock.bin
+</code></pre>
+<p>Result: exits 1 with <code>yowfirmware: Runtime or bootloader version differs</code>.</p>
+<p>This is <strong>expected and not a defect of the image</strong>. Reading <code>inspectLegacy</code>,
+the image passes every structural gate in order:</p>
+<ol>
+<li>container header (len, tag=1, magic <code>0x500001</code>) ✓</li>
+<li>all three container CRCs (header, mid, whole-image) ✓</li>
+<li>all four section bounds + CRCs ✓</li>
+<li><strong>radio/bootloader baseline</strong> (<code>p.Resources</code>): the parser requires wifi,
+bluetooth and bootloader to match the recipe's pinned <code>{size, version, sha256}</code>. They match <strong>byte-for-byte</strong> — the recipe's resources are
+wifi <code>132e643b…</code> / bt <code>0e4ae32e…</code> / boot <code>2f30a8eb…</code> (ver 12), identical to
+this image's sections. So the radio/bootloader check passes.</li>
+<li>application identity (<code>app.start==0x84</code>, <code>app.detail==1521</code>, trailing
+version word <code>==1521</code>, <code>SP==0x20010000</code>) ✓</li>
+<li>application flash bounds + reset-vector sanity ✓</li>
+</ol>
+<p>It then fails only at the <strong>runtime-version pin</strong>: for a non-stock image the
+parser reads <code>u32(data, p.ExpansionAt-4)</code> and expects it to equal the version.
+<code>ExpansionAt</code> (480732) is calibrated to the <strong>1721</strong> stock layout the WBS02
+recipe pins (<code>stockVersion: 1721</code>, EnrolledFirmware <code>[1721, 1023]</code>). <strong>1521 is
+an older WS-50 firmware not in the recipe's stock set</strong>, so that one offset
+does not line up and the check reports &quot;Runtime or bootloader version differs&quot;.</p>
+<p><strong>Conclusion:</strong> the 1521 image is a structurally valid WS-50/WBS02 legacy
+container; the parser validates everything except the stock-pinned runtime
+offset, because 1521 predates the recipe's pinned 1721 baseline. This matches
+the batch note that ws50_1701/1721 are the pinned baselines and that <code>inspect</code>
+does not fully validate an unpinned older image.</p>

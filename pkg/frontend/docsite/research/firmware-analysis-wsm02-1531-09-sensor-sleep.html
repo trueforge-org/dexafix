@@ -1,0 +1,68 @@
+<h1 id="09--sensing-and-sleep-analytics-the-wsm02-core">09 — Sensing and sleep analytics (the WSM02 core)</h1>
+<p>Static analysis. Strings from <code>sections/application.bin</code>. This is the subsystem
+that identifies WSM02 as a <strong>Sleep Analyzer mat</strong>, not a scale.</p>
+<h2 id="1-sensing-approach--observed-pneumatic-inflatable-pressure-pad">1. Sensing approach — observed: PNEUMATIC (inflatable pressure pad)</h2>
+<p>The device senses through an <strong>air-filled cushion</strong> with a <strong>pump</strong> and <strong>valve</strong>,
+reading an <strong>analog pressure</strong> (mmHg) sensor — i.e. ballistocardiographic /
+respiratory sensing under the mattress, the same pneumatic approach as its
+predecessor WSM01, <strong>not</strong> radar or a load cell. Evidence:</p>
+<ul>
+<li>Pump/valve actuation: <code>Inflate cushion</code> (off <code>0x5c9d4</code>), <code>INFLATE</code>
+(off <code>0x5c913</code>), <code>inflate &lt;pres_target&gt; &lt;inflationtimeout&gt; &lt;pump_cmd&gt;</code>,
+<code>pump_cmd = %d/255</code>, <code>[MAIN] Valve Opened</code>, <code>[MAIN] Valve Closed</code>,
+<code>down_pressure &lt;pres_target&gt;</code>, <code>PUMPING for too long</code>, <code>Time elapsed : %d, PUMPING</code>. (observed)</li>
+<li>Pressure read-out: <code>Pressure ADC %d, mmHg(*100) %d -&gt;</code>, <code>Pressure: %d, sample : %d</code>, <code>error pushing raw pressure</code>, <code>MESSAGE_PROCESSING_PRESSURE</code>,
+<code>get_raw_agc &lt;inflate&gt;</code> (AGC = automatic gain control on the raw signal).</li>
+<li>Calibration: <code>calib_pressure</code>, <code>[PRESSURE] Calibration written</code>,
+<code>[PRESSURE] %d : Offset &lt;%d&gt; AnOffset &lt;%d&gt;</code>, <code>[control_pressure] CALL w state%d, inbed%d, p_mmhg%d, time%d</code>, <code>[control_pressure] return state = %d</code>.
+A separate MCU temperature calibration exists (<code>mcu_temp cal 0 25400</code>).</li>
+</ul>
+<p>The pressure controller is a closed loop that targets a set-point by driving the
+pump and valve and reading the mmHg ADC. (observed strings; loop function
+unnamed.)</p>
+<h2 id="2-sleep--physiological-analytics--observed">2. Sleep / physiological analytics — observed</h2>
+<p>From the raw pressure signal the firmware derives sleep state and cardiac/
+respiratory metrics:</p>
+<ul>
+<li>Heart rate: acquisition task <code>[ACQUISITION] Leaving RR HR task event</code> (RR =
+R-R interval), reported as <code>&quot;hr_average&quot;:%d</code>, <code>&quot;hr_min&quot;:%d</code>, <code>&quot;hr_max&quot;:%d</code>
+(JSON upload fields). (observed)</li>
+<li>Sleep staging: <code>[dbg][LIVE] sleep_stage=%d</code>, <code>live_event_update_w_sleep_stage</code>,
+<code>[dbg][LIVE ACTIVITY] Updating in state %s with sleep stage %d</code>,
+<code>User fall asleep (store_enable=%d / ongoing=%d)</code>,
+<code>User away for long: complete activity</code>, <code>Rewriting vasistas … to AWAKE</code>,
+<code>log ASLEEP</code>, <code>&quot;durationtosleep&quot;:%d</code>. (observed)</li>
+<li>Debug CSV markers: <code>--- Begin of CSV for debug : ASLEEP ---</code> /
+<code>--- End of CSV for debug : ASLEEP ---</code>. (observed)</li>
+<li>Upload categories (cloud debug POSTs): <code>[WSLIB_WSM02_DBG] POST ASLEEP dbg</code>,
+<code>POST HRV dbg</code>, <code>POST PRESENCE dbg</code> — i.e. three analytic streams: <strong>sleep
+(ASLEEP)</strong>, <strong>heart-rate variability (HRV)</strong>, <strong>presence</strong> (in-bed/out-of-bed).
+(observed)</li>
+</ul>
+<p>Results are written to the VASISTAS banks (<code>05-storage-vasistas.md</code>) and
+uploaded via the WS <code>store</code>/<code>storewamhf</code> actions (<code>06-network-protocol.md</code>).</p>
+<h2 id="3-power--observed-partial">3. Power — observed (partial)</h2>
+<ul>
+<li>Battery level is reported to the cloud (<code>action=new&amp;…&amp;batterylvl=%d</code>,
+<code>06-network-protocol.md</code>). (observed)</li>
+<li>The bootloader toggles a <code>dc_dc</code> regulator rail (<code>04-boot-and-update.md</code>).</li>
+<li>No fuel-gauge or charger chip string was positively identified; detailed power
+management is <strong>unknown</strong>. (The device is believed mains-powered via USB;
+<code>batterylvl</code> may be a backup cell — <strong>inferred/unknown</strong>.)</li>
+</ul>
+<h2 id="4-scale-only-subsystems--explicitly-absent-observed-negative-evidence">4. Scale-only subsystems — explicitly ABSENT (observed negative evidence)</h2>
+<p>A targeted string scan of <code>sections/application.bin</code> found <strong>no</strong> occurrence of
+any of: <code>impedance</code>, <code>bioimp</code>, <code>fat_mass</code>, <code>muscle</code>, <code>bone</code>, <code>hydration</code>,
+<code>load cell</code>, <code>strain</code>, <code>weigh</code>, body-composition, or a weight/kg reading field.
+There is <strong>no display/screen</strong> subsystem and <strong>no user-on-scale recognition</strong>
+subsystem. This confirms, from the image's own content, that WSM02 is a sleep
+mat and not a weighing scale or body-composition device — consistent with the
+sibling <code>wsm02_6201_stock</code> analysis and with <code>pkg/withings/model/firmware.go</code>
+labelling WSM02 &quot;Sleep Analyzer&quot;.</p>
+<h2 id="5-uart--console--observed">5. UART / console — observed</h2>
+<p>A rich debug console is present (the <code>inflate</code>, <code>dump</code>, <code>erase</code>, <code>l2ping</code>,
+<code>ping</code>, <code>up &lt;mode&gt;</code>, <code>mcu_temp cal</code>, <code>device_setup</code>, <code>factory_state</code> verbs
+quoted across these pages). It exposes GPIO control
+(<code>&lt;mode&gt; is either OUTPP/OUTOD/OUTHD/IN/INPU/INPD/HIGHZ</code>), pressure control, DB
+dump/erase, and networking test commands. (observed; it is a development/service
+console, reachable over UART — the transport pin mapping is unknown.)</p>

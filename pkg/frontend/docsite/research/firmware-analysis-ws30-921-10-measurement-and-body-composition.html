@@ -1,0 +1,81 @@
+<h1 id="measurement-and-body-composition">Measurement and body composition</h1>
+<p>All strings <strong>observed</strong> in <code>evidence/application/bundle.json</code>. No ADC
+register address or calibration-formula constant was traced to a specific
+function in this pass (symbol-less image).</p>
+<h2 id="the-weighing-pipeline-debug-console--log-strings">The weighing pipeline (debug console + log strings)</h2>
+<p>The engineering console's <code>weight</code> command group documents the raw signal
+path directly:</p>
+<pre><code class="language-text">weight
+get &lt;mode&gt; &lt;samples&gt; &lt;nb_no_dac&gt; &lt;nb_dac&gt;
+convcurve &lt;samples&gt; &lt;mean&gt; [&lt;psdelay&gt;=0] [&lt;pwrdelay&gt;=0] [&lt;nbloop&gt;=1 &lt;lperiod&gt;] [&lt;parallel&gt;]
+parallel &lt;samples&gt; &lt;raw_val&gt; (0:dac 1:no_dac) [&lt;algo_flag&gt; &lt;nb_bridge&gt; &lt;cal_enable&gt; (ex:50000 for 50kg)]
+</code></pre>
+<p>and the runtime log line:</p>
+<pre><code class="language-text">count : time : HIGHZ_Left_Br HIGHZ_Right_Br DAC_Left_Br DAC_Right_Br Weight : MA_short MA_long : Valid_pts_counter MA_taken : Arrows
+</code></pre>
+<p>This describes a <strong>dual strain-gauge-bridge</strong> scale (left/right bridges,
+<code>Br</code> = bridge), sampled through a DAC-assisted ADC scheme (a DAC offsets or
+compensates the bridge reading — <code>DAC_Left_Br</code>/<code>DAC_Right_Br</code> alongside a
+high-impedance <code>HIGHZ_*</code> reading, which is the usual way to null a
+Wheatstone-bridge load-cell reading in firmware without external
+trim pots), smoothed with both a short and a long moving average
+(<code>MA_short</code>, <code>MA_long</code>) and a &quot;valid points&quot; counter before a reading is
+accepted (&quot;Valid_pts_counter MA_taken&quot;). &quot;Arrows&quot; likely refers to the
+up/down stability indicator shown on the scale's own display (see
+<a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a>).</p>
+<p>A separate <code>adc</code>/<code>dac</code>/<code>multi_adc</code> console command family exposes the raw
+converters directly (<code>&quot;adc: Read adc\n\r get &lt;adc&gt; &lt;channel&gt; &lt;pin&gt; [&lt;samples&gt;=1]&quot;</code>, <code>&quot;dac: Control dac\n\r init … set &lt;value&gt; … release&quot;</code>,
+<code>&quot;multi_adc: Read multi_adc\n\r get &lt;pin0a&gt; &lt;pin0b&gt; &lt;pin1a&gt; &lt;pin1b&gt; &lt;dma_used&gt;&quot;</code>), plus a <code>gpio</code> command specifically for the DAC's own GPIO
+lines (<code>&quot;gpio: Set/Reset GPIO of DAC&quot;</code>). The <code>adc max = %d - measures_left_z = %d.%.3d - measures_right_z = %d.%.3d - weight[0] = %d&quot;</code>
+log line confirms the &quot;left&quot;/&quot;right&quot; naming is literally left/right load
+cells (<code>_z</code> likely &quot;zero&quot;/offset), and that weight is computed per-cell
+before being combined.</p>
+<h2 id="adcdac-clock-negotiation-pdb">ADC/DAC clock negotiation (<code>[PDB]</code>)</h2>
+<pre><code class="language-text">[PDB] FLOAT Possible tmp_adc_freq=%d.%.3dHz tmp_dac_freq=%d.%.3dHz(presc=%d, mult=%d, mod_adc=%d.%.3d, mod_dac=%d.%.3d)
+([PDB] Best choice: freq_adc=%dHz freq_dac=%dHz (presc=%d, mult=%d, mod=%d, dac_int=%d)
+[PDB] Requested pdb adc_freq=%dHz, dac_freq=%dHz, for clk=%dKHz
+</code></pre>
+<p><code>PDB</code> is a Kinetis-specific peripheral name (<strong>Programmable Delay Block</strong>,
+used to trigger/synchronise ADC and DAC conversions on a timed schedule) —
+this is independent corroboration of the Kinetis MCU inference in
+<a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>, since <code>PDB</code> is not a
+generic ARM or vendor-neutral peripheral name. These three strings
+together describe firmware that searches a prescaler/multiplier/modulus
+space to find the ADC and DAC sample-clock combination closest to a
+requested frequency pair, for a given input clock (<code>clk=%dKHz</code>) — a genuine
+engineering-level calibration/tuning routine, not just a fixed constant.</p>
+<h2 id="weight-to-mass-conversion-affine">Weight-to-mass conversion (&quot;AFFINE&quot;)</h2>
+<pre><code class="language-text">[AFFINE] %03.3f kg &lt;-&gt; %.1f adc
+</code></pre>
+<p>A single linear (affine) calibration log line mapping raw ADC counts to
+kilograms — the simplest plausible model for a load-cell scale (gain +
+offset), though the actual coefficients were not located (no constant pool
+or calibration-table address was traced).</p>
+<h2 id="calibrationtolerance-and-factory-test-mode">Calibration/tolerance and factory test mode</h2>
+<pre><code class="language-text">tolerance_kg=%d.%.3d
+tolerance_kg[%d]=%d.%.3d
+</code></pre>
+<p>suggests a per-point or multi-point acceptance tolerance used during
+factory calibration/test, consistent with:</p>
+<pre><code class="language-text">factory_mode
+	Get current mode
+factory_mode &lt;mode&gt;
+	Set mode
+	&lt;mode&gt;:
+		0: not in factory mode
+		1: weight verif
+		2: emc
+		3: functionnal test
+</code></pre>
+<p>a dedicated factory-mode console command with its own weight-verification,
+EMC (electromagnetic compliance) and general functional-test sub-modes.</p>
+<h2 id="body-composition">Body composition</h2>
+<p><strong>No body-composition-specific strings</strong> (impedance, fat %, bone mass, or
+similar) were found in this image's string inventory, consistent with the
+WS-30 being a <strong>weight-only</strong> scale (it has no bioelectrical-impedance
+hardware) — this matches the AGENTS.md project description of Withings
+measurement types more broadly (impedance-derived values like <code>hydration_kg</code>,
+<code>fat_method</code>, etc. are properties of the <em>cloud-side</em> Withings algorithm
+applied to models that <em>do</em> measure impedance, not something expected in
+every scale's own firmware). Nothing in this pass contradicts that; no
+counter-evidence (e.g. an impedance-driver string) was found either.</p>

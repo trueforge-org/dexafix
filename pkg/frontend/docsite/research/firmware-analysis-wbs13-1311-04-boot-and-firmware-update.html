@@ -1,0 +1,56 @@
+<h1 id="04--boot-and-firmware-update-wbs13-stock-1311">04 — Boot and firmware update (WBS13 stock 1311)</h1>
+<p>Sources: the <code>bootloader</code> section (reset <code>0x08000C34</code>, base <code>0x08000000</code>), its
+strings, and the application's <code>[FW]</code>/<code>[WCO]</code>/<code>[CHUNKED_UPDATE]</code>/<code>[CFS]</code> paths.
+Addresses in the application are base <code>0x08008000</code>.</p>
+<h2 id="bootloader-section-2-32-kib-version-2">Bootloader (section 2, 32 KiB, version 2)</h2>
+<p>The bootloader is a small CRC-verifying multi-image flasher. Observed strings
+and inferred behaviour:</p>
+<ul>
+<li><strong>Boot mode dispatch.</strong> <code>Rebooting to mode &lt;%s&gt;</code>, <code>[BL]/[FW]/[WCO] WRONG BOOT MODE</code>, <code>BOOTHELLO</code>, <code>FIRST_BOOT</code>. The bootloader is told (by a persisted flag)
+which job to do on this boot: run the app, flash the app (<code>[FW]</code>), or flash
+the wireless coprocessor (<code>[WCO]</code>).</li>
+<li><strong>Integrity before jump.</strong> <code>[BL] Version mismatch (ext.table=%u, bin=%u)</code>,
+<code>[BL] Version OK</code>, <code>[CRC] FWBLK%d CRC %s</code>, <code>[CRC] Internal vs FWBLK%d</code>, <code>[CRC] Match FWBLK%d: %s</code>, <code>[BL] CRC OK</code> / <code>[BL] CRC NOK</code>. Firmware is handled in
+numbered blocks (<code>FWBLK%d</code>); the bootloader compares the internal flash
+against staged blocks by CRC before committing.</li>
+<li><strong>External flash staging.</strong> <code>[BL]/[FW]/[WCO] Can't open ext. flash</code> — new
+images are staged in an <strong>external (SPI) flash</strong> and copied into internal
+flash: <code>[FW] Erasing internal flash: %08x/%08x</code>, <code>[FW] Flashing</code>, <code>[FW] INTERNAL FLASH WRITING error</code>, <code>[FW] INTERNAL FLASH COMPARING error</code>;
+equivalent <code>[WCO]</code> lines for the wireless coprocessor.</li>
+<li><strong>Wireless coprocessor + FUS.</strong> <code>[WCO] Wireless fw version match FWBLK%d</code>,
+<code>[WCO] Fw not updated, reboot</code>, <code>!!! INCOMPATIBLE FUS VERSION 0x%08x !!!</code>. The
+STM32 radio stack (the <code>wireless</code> section) is updated through ST's Firmware
+Upgrade Services (FUS); the bootloader guards against an incompatible FUS.</li>
+<li><strong>Self-update.</strong> <code>[BL] Flashing</code>, <code>[FW] UPDATE BOOT CRC Failed</code>, <code>New bootloader version = %d</code> (app-side string) — the bootloader can be reflashed
+too.</li>
+</ul>
+<p>This is the dual-bank, CRC-gated scheme the other models share
+(<code>docs/developer/23-yow-firmware-discovery.md</code> §2–3). The application tracks
+two banks (<code>[INITDBLIB] bank1 valid</code> / <code>bank1 invalid</code> / <code>bank2 valid</code> /
+<code>bank2 invalid</code>, <code>default bank valid/invalid</code>), and keeps per-bank update stats
+(<code>fw_1_corrupted=%d, fw_info_1.is_gold=%d, fw_info_1.fw_version=%d</code> and the
+<code>fw_2_*</code> twin). <code>is_gold</code> marks a golden/recovery image.</p>
+<h2 id="application-side-update-how-a-new-image-arrives">Application-side update (how a new image arrives)</h2>
+<p>Stock firmware updates come from the <strong>Withings cloud over the owner protocol</strong>,
+not over Bluetooth-only in normal use:</p>
+<ul>
+<li><strong>Chunked HTTP download + verify.</strong> <code>[CHUNKED_UPDATE] …</code> (<code>init failed</code>,
+<code>%d / %d</code>, <code>chksum ok</code>, <code>chksum error</code>, <code>not aligned</code>, <code>sha ctx malloc error when verifying</code>). The update is streamed in chunks and its hash verified
+before install. <code>WsLib_FirmwareUpdateChunked retry</code>, <code>[WPP] Chunked update different sha1 than installed, restart</code> / <code>…than current, reinit</code> tie the
+download to a <strong>SHA-1</strong> image identity carried in the session (<code>syp.sha1</code>,
+the field YOW's server leaves empty so no update is ever offered — see
+<code>08-cloud-protocol.md</code>).</li>
+<li><strong>Gatekeeping.</strong> <code>[CM] Battery too low for update!</code> / <code>CM_ERROR_BATTERY</code>,
+<code>Firmware downloaded</code>, <code>[CFS][WARN] Post update erase needed</code>, <code>[FLASH CACHE] Post Update</code>. After download the scale reboots into the bootloader's <code>[FW]</code>
+mode to flash.</li>
+<li><strong>Update-trigger flags</strong> reach the firmware via the Bluetooth setup helper
+too (<code>device_setup btconnect &lt;reason&gt;</code> with <code>firmware_update=0x03</code>), and the
+console <code>session [fwupdate=0]</code> command can suppress it.</li>
+</ul>
+<h2 id="relevance-to-dexafix">Relevance to DexaFix</h2>
+<p>The DexaFix / YOW server <strong>never offers an update</strong> (<code>syp.blc</code>/<code>syp.sha1</code> left
+empty), so this path stays dormant when a scale talks to a self-hosted server;
+the firmware-image parsing and patching DexaFix does is entirely offline
+(<code>pkg/yow/patch</code>). The bootloader's CRC/version gates and the triple-stored
+application version word are exactly what a patcher must recompute
+(<code>01-container.md</code>).</p>

@@ -1,0 +1,105 @@
+<h1 id="03--architecture-overview-ws50-1521-stock">03 — Architecture overview (ws50_1521_stock)</h1>
+<p>Symbol-less image (Ghidra named every function <code>FUN_&lt;addr&gt;</code>), so component
+identity is established from <strong>strings</strong> (cited as <code>application.bin</code> file
+offsets; load address = <code>0x4000 + offset</code>) and from the container/vector
+evidence. Each item is marked observed / inferred / unknown.</p>
+<h2 id="build-identity--observed">Build identity — observed</h2>
+<ul>
+<li><code>[Withings] Compile date : Mon Mar  9 16:00:49 CET 2015 on bbrac-Precision-M4600</code>
+(off <code>0x65924</code>) — the application was built <strong>2015-03-09</strong>.</li>
+<li><code>Withings WS50</code> (<code>0x59e3d</code>), <code>WS50SCREEN</code> (<code>0x59bd6</code>),
+<code>com.withings.wbs02.config</code> (<code>0x5ed5c</code>), <code>com.withings.wiScaleNG</code> /
+<code>wiScaleNG7</code> (<code>0x5efd8</code>/<code>0x5f009</code>) — product WS-50 / WBS02; internal project
+name &quot;wiScaleNG&quot;.</li>
+<li>Firmware version <strong>1521</strong> (container, <code>01-container.md</code>).</li>
+</ul>
+<h2 id="system-software-stack--observedinferred">System software stack — observed/inferred</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Evidence (application.bin offsets)</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RTOS / multitasking</strong></td>
+<td>task/thread strings: <code>------&gt; ENTERING MAINTASK &lt;-------</code> (<code>0x59b2f</code>), <code>ScreenTask</code> (<code>0x6171a</code>), <code>[SCALE] Weight detector task created</code> (<code>0x5a457</code>), <code>wpp_thread</code> (<code>0x5ca8e</code>), <code>lwbtThread</code> (<code>0x5cf0a</code>), <code>event thread</code> (<code>0x5a0b0</code>), <code>[iAP] Failed to create mutex</code> (<code>0x5ede8</code>)</td>
+<td>observed (preemptive RTOS with named tasks, mutexes, event queues); exact RTOS <strong>unknown</strong></td>
+</tr>
+<tr>
+<td><strong>TCP/IP</strong></td>
+<td><strong>lwIP</strong>: <code>netconn_gethostbyname: invalid name</code> (<code>0x661dc</code>), <code>netconn_recv</code> (<code>0x5bdfc</code>), <code>DNS response for wrong host name</code> (<code>0x66282</code>), <code>[DHCPD] create thread error</code> (<code>0x5c21e</code>)</td>
+<td>observed (lwIP netconn + DHCP server)</td>
+</tr>
+<tr>
+<td><strong>HTTP</strong></td>
+<td>server <code>[HTTPD] …</code> (many, <code>0x5baf1</code>+), <code>http_parser_execute</code> (<code>0x5bbac</code>), client <code>%s HTTP/%s</code> (<code>0x67a7a</code>), <code>http_proxy</code> (<code>0x67d2d</code>)</td>
+<td>observed (both an HTTP server for setup and an HTTP client for cloud)</td>
+</tr>
+<tr>
+<td><strong>Bluetooth</strong></td>
+<td><strong>lwbt</strong> (lwIP Bluetooth, Classic): <code>lwbtThread</code> (<code>0x5cf0a</code>), <code>l2cap_process_sig</code> (<code>0x5cd28</code>), <code>[LWBT] l = %d, iap = %d, fsm = %d</code></td>
+<td>observed (software BT-Classic stack on the MCU)</td>
+</tr>
+<tr>
+<td><strong>Apple iAP / MFi</strong></td>
+<td><code>Wireless iAP</code>, <code>[BT_WPP] Iap link up/down</code>, <code>[iAP] Fail to Send2iPhone (%d too large)</code></td>
+<td>observed (Apple accessory protocol over BT Classic)</td>
+</tr>
+<tr>
+<td><strong>Wi-Fi driver</strong></td>
+<td><strong>Broadcom DHD</strong>: <code>[DHD_RTOS] current_fw == FW_1/FW_2</code> (<code>0x650e2</code>/<code>0x64fe8</code>), <code>[DHD_RTOS] ERROR BT FW KO</code> (<code>0x5cfb0</code>), <code>boardrev=0x11</code> (<code>0x64b71</code>), <code>sromrev=3</code> (<code>0x64c9d</code>)</td>
+<td>observed (Broadcom Dongle-Host-Driver controls the BCM4330)</td>
+</tr>
+<tr>
+<td><strong>Settings store</strong></td>
+<td><strong>DbLib</strong> dual-bank in flash: <code>[INITDBLIB] Copying Bank2 on Bank1</code> (<code>0x5e326</code>), <code>bank1/bank2 valid</code> (<code>0x5e30e</code>/<code>0x5e27e</code>), <code>Erasing DbLib 1 and DbLib 2</code> (<code>0x59c71</code>)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>Crypto</strong></td>
+<td><strong>MD5</strong> (sine const <code>0xd76aa478</code> at app off <code>0x41324</code>; init <code>0x67452301</code> at <code>0x24cf0</code>,<code>0x40f78</code>); <strong>SHA-1</strong> (K <code>0x5a827999</code> at <code>0x24300</code>); <strong>no SHA-256</strong> (const <code>0x6a09e667</code> absent)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>Debug shell</strong></td>
+<td>UART console: <code>*****************UART IS CONNECTED***************</code> (<code>0x59acf</code>), <code>shell&gt;</code> (<code>0x5ac53</code>), <code>read/write &lt;addr&gt;</code> (<code>0x5ae88</code>/<code>0x5ae9d</code>)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>Display</strong></td>
+<td>segment/LCD: <code>[LCD] evt thread failed</code> (<code>0x5a074</code>), <code>ScreenTask</code>, <code>weight_kg[%d]=%d.%.3d</code> (<code>0x5b80b</code>), backlight test (<code>0x622df</code>)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td><strong>Measurement</strong></td>
+<td>load cell + bioimpedance: <code>[AFFINE] %03.3f kg &lt;-&gt; %.1f adc</code> (<code>0x5e96e</code>), <code>measures_left_z</code>/<code>measures_right_z</code>/<code>measures_*_dac</code> (<code>0x5b701</code>+), <code>weight[0]</code> (<code>0x5e883</code>)</td>
+<td>observed</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="radio-co-processor--observed">Radio co-processor — observed</h2>
+<p>The <code>wifi</code> and <code>bluetooth</code> container sections are the <strong>Broadcom BCM4330</strong>
+combo-chip images, not MCU code. The wifi image string
+<code>4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104 CRC: d93cb1ab Date: Mon 2012-08-27 … FWID 01-99870f48</code> and <code>Broadcom BCM%04x 802.11 Wireless Controller</code> identify a BCM4330 rev b2 WLAN firmware (SDIO). The DHD strings in
+the application load these over SDIO at boot. Both sections are byte-identical
+to <code>ws30_921_stock</code> (<code>evidence/wifi/copied-from.txt</code>,
+<code>evidence/bluetooth/copied-from.txt</code>) and to the WBS02 recipe resources — the
+radio images are shared across WS-30/WS-50 and across WS-50 firmware versions.
+See <code>06-radio-and-bootloader.md</code>.</p>
+<h2 id="call-graph-overview--inferred">Call-graph overview — inferred</h2>
+<p>No whole-program call graph was exported. From string anchors (literal-pool
+references located inside Ghidra function bodies; see <code>functions.md</code>), the
+major application clusters are:</p>
+<ul>
+<li><strong>WPP / Bluetooth dispatch</strong> around <code>0x10c7c .. 0x113e0</code> (functions
+<code>FUN_00010c7c</code>, <code>FUN_00010ea4</code>, <code>FUN_000110b4</code>).</li>
+<li><strong>Cloud / owner protocol</strong> around <code>0x190e8 .. 0x1b4f7</code> (<code>FUN_00019d34</code>
+URL build, <code>FUN_0001aac0</code> measuregrps JSON, <code>FUN_0001b104</code>/<code>FUN_0001b344</code>
+action builders &amp; login).</li>
+<li><strong>Measurement</strong> around <code>0x1e6b0</code> (<code>FUN_0001e6b0</code>).</li>
+<li><strong>Device identity</strong> around <code>0x18060</code> (<code>FUN_00018060</code>, &quot;Device key&quot;).</li>
+</ul>
+<p>These are <strong>inferred</strong> anchor points, not verified full call paths.</p>

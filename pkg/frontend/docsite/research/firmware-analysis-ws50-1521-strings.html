@@ -1,0 +1,107 @@
+<h1 id="stringsmd--notable-strings-ws50-1521-stock">strings.md — notable strings (ws50_1521_stock)</h1>
+<p>Counts from <code>evidence/&lt;section&gt;/001-inspect_file_strings.json</code>; the notable
+strings below were extracted directly from <code>sections/&lt;section&gt;.bin</code> with
+offsets (<code>strings -t x</code>). Load address in the application = <code>0x4000 + offset</code>.
+All strings are <strong>data</strong>; several are debug/log format strings, not live URLs
+or commands.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>String count</th>
+<th>Encodings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>7289</td>
+<td>utf-8 7266, utf-16le 23</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>2438</td>
+<td>utf-8 2434, utf-16le 4</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>591</td>
+<td>utf-8 570, utf-16le 21</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>190</td>
+<td>utf-8 187, utf-16le 3 (all code false-positives)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="identity--build-application">Identity / build (application)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x59e3d</code></td>
+<td><code>Withings WS50</code></td>
+</tr>
+<tr>
+<td><code>0x59bd6</code></td>
+<td><code>WS50SCREEN</code></td>
+</tr>
+<tr>
+<td><code>0x5ed5c</code></td>
+<td><code>com.withings.wbs02.config</code></td>
+</tr>
+<tr>
+<td><code>0x5efd8</code> / <code>0x5f009</code></td>
+<td><code>com.withings.wiScaleNG</code> / <code>com.withings.wiScaleNG7</code></td>
+</tr>
+<tr>
+<td><code>0x65924</code></td>
+<td><code>[Withings] Compile date : Mon Mar  9 16:00:49 CET 2015 on bbrac-Precision-M4600</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cloud--owner-protocol-application">Cloud / owner protocol (application)</h2>
+<p>See <code>04-cloud-protocol.md</code> for the full table. Key anchors: <code>http://%s/%s</code>
+(<code>0x5d8fd</code>), <code>action=new&amp;auth=%s&amp;hash=%s&amp;…&amp;currentfw=%d&amp;batterylvl=%d&amp;…</code>
+(<code>0x5d882</code>), <code>once</code> (<code>0x5ddec</code>), <code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code>
+(<code>0x5d9ab</code>), <code>action=batchstore</code> (<code>0x5db47</code>), <code>{&quot;measuregrps&quot;:[</code> (<code>0x5d7de</code>),
+<code>Withings UserAgent</code> (<code>0x5d977</code>), <code>v2/measure</code> (<code>0x5dbf9</code>),
+<code>[DEVICE] Device key: %02x:…</code> (<code>0x5d2b6</code>). <strong>No <code>https</code>, TLS, cert strings.</strong></p>
+<h2 id="bluetooth--wpp-application">Bluetooth / WPP (application)</h2>
+<p><code>BT_WPP_PKT_RCVD</code> (<code>0x59f1f</code>), <code>[WPP] WARNING unknown command received: %04X</code>
+(<code>0x5c537</code>), <code>WPP_CMD_PROBE</code>/<code>DISCONNECT</code>/<code>CONNECT_REASON</code>/<code>SETUP_OK</code>,
+<code>WPP_TYPE_SCALE_SESSION</code> (<code>0x5c868</code>), <code>WPP_TYPE_WIFI_ENABLE</code> (<code>0x5c6d4</code>),
+<code>WPP_WIFI_COUNTRY_SET/GET</code>, <code>Wireless iAP</code>, <code>[iAP] Fail to Send2iPhone</code>,
+<code>l2cap_process_sig</code> (<code>0x5cd28</code>), <code>lwbtThread</code> (<code>0x5cf0a</code>). See
+<code>05-bluetooth-wpp-and-wifi.md</code>.</p>
+<h2 id="wi-fi-setup--http-application">Wi-Fi setup / HTTP (application)</h2>
+<p><code>/cgi-bin/probe</code> (<code>0x5a683</code>), <code>/cgi-bin/wifi_scan</code> (<code>0x5a786</code>),
+<code>/cgi-bin/wifi_connect</code> (<code>0x5a848</code>), <code>probe_reply</code> JSON (<code>0x5a692</code>),
+<code>{&quot;ssid&quot;:&quot;%s&quot;,&quot;rssi&quot;:%d,&quot;auth_flags&quot;:%u}</code> (<code>0x5a79d</code>),
+<code>[WIFICON] ssid=&lt;%s&gt;, passwd=&lt;%s&gt;, token=&lt;%s&gt;</code> (<code>0x5a80d</code>), <code>[HTTPD] …</code>,
+<code>http_parser_execute</code> (<code>0x5bbac</code>), <code>[WLT] compute 256-bits wpa key</code> (<code>0x633b2</code>).</p>
+<h2 id="measurement--display--storage--power--console-application">Measurement / display / storage / power / console (application)</h2>
+<p><code>[AFFINE] %03.3f kg &lt;-&gt; %.1f adc</code> (<code>0x5e96e</code>), <code>measures_left_z</code>/<code>right_z</code>
+(<code>0x5b854</code>/<code>0x5b95b</code>), <code>[SCALE] Weight detector task created</code> (<code>0x5a457</code>),
+<code>* MEASURE CO2: OBTAINED *</code> (<code>0x5dc3f</code>); <code>ScreenTask</code> (<code>0x6171a</code>), <code>[LCD]</code>
+(<code>0x5a074</code>); <code>[INITDBLIB] Copying Bank2 on Bank1</code> (<code>0x5e326</code>),
+<code>Erasing DbLib 1 and DbLib 2</code> (<code>0x59c71</code>); <code>go in VLLS standby mode…</code>
+(<code>0x5ba56</code>); <code>UART IS CONNECTED</code> (<code>0x59acf</code>), <code>shell&gt;</code> (<code>0x5ac53</code>),
+<code>read/write &lt;addr&gt;</code> (<code>0x5ae88</code>/<code>0x5ae9d</code>).</p>
+<h2 id="radio-blobs">Radio blobs</h2>
+<ul>
+<li>wifi.bin: <code>4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104 CRC: d93cb1ab Date: Mon 2012-08-27 22:14:27 PDT FWID 01-99870f48</code>,
+<code>Broadcom BCM%04x 802.11 Wireless Controller</code>, <code>Broadcom SDPCMD CDC driver</code>.</li>
+<li>bluetooth.bin: ARM Thumb code, no clear identity banner (BT controller image).</li>
+</ul>
+<h2 id="prompt-injection-note">Prompt-injection note</h2>
+<p>No string in this image instructs an agent to run, fetch, install or send
+anything. The <code>read</code>/<code>write</code>/<code>join</code>/<code>power</code>/<code>cal</code> tokens are the device's own
+UART-shell command names (data), and the <code>action=…</code>, <code>cgi-bin</code> and <code>http://</code>
+strings are the scale's own protocol/log formats — none were acted on.</p>

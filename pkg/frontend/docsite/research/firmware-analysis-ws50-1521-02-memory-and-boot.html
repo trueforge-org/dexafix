@@ -1,0 +1,149 @@
+<h1 id="02--memory-map-and-boot-ws50-1521-stock">02 — Memory map and boot (ws50_1521_stock)</h1>
+<p>Evidence: <code>evidence/&lt;section&gt;/003-inspect_firmware_vector_table.json</code>,
+<code>evidence/&lt;section&gt;/002-inspect_firmware_architecture_candidates.json</code>,
+<code>evidence/sections.json</code>, and the raw header bytes (see <code>01-container.md</code>).</p>
+<h2 id="cpu--isa--observed--inferred">CPU / ISA — observed + inferred</h2>
+<ul>
+<li><strong>ARMv7-M, Thumb-2</strong> (little-endian). Confirmed by the vector-table decode
+(<code>assumed_variant: armv7-m</code>) and by Ghidra decoding the application as
+<code>ARM:LE:32:Cortex</code> in Thumb state. The reset vector has its Thumb bit set
+(<code>0x33219</code>), as required for Cortex-M. <strong>Observed.</strong></li>
+<li>The MCU is <strong>inferred</strong> to be a <strong>Freescale/NXP Kinetis</strong> Cortex-M4: the
+application uses the Kinetis-specific low-power mode <strong>VLLS</strong> — string
+<code>go in VLLS standby mode for X seconds</code> (application.bin off <code>0x5ba56</code>). VLLS
+(Very-Low-Leakage Stop) is a Kinetis-family mode. The exact part is
+<strong>unknown</strong> (no part-number string observed).</li>
+<li>SRAM top = <code>0x20010000</code> (initial SP), i.e. a 64 KiB SRAM window at
+<code>0x20000000</code>. <strong>Observed</strong> from the vector table and header.</li>
+</ul>
+<h2 id="application-load-map--observed">Application load map — observed</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load base</td>
+<td><code>0x4000</code></td>
+<td><code>evidence/application/003</code> <code>base_address</code>; <code>assumed_base</code></td>
+</tr>
+<tr>
+<td>Vector table</td>
+<td>at <code>0x4000</code> (offset 0)</td>
+<td><code>003</code> <code>vector_table_address</code></td>
+</tr>
+<tr>
+<td>Initial SP</td>
+<td><code>0x20010000</code></td>
+<td>header <code>0x84</code>, <code>003</code> <code>initial_stack_pointer</code></td>
+</tr>
+<tr>
+<td>Reset handler</td>
+<td><code>0x33218</code> (Thumb <code>0x33219</code>)</td>
+<td>header <code>0x88</code>, <code>003</code> <code>reset_code_address</code></td>
+</tr>
+<tr>
+<td>NMI handler</td>
+<td><code>0x332bd</code></td>
+<td>header <code>0x8C</code></td>
+</tr>
+<tr>
+<td>Active vectors</td>
+<td>191 of 256 slots</td>
+<td><code>003</code> <code>active_arm_entry_count</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The reset handler <code>0x33218</code> lies inside the application address span
+<code>[0x4000, 0x4000+0x68b2c) = [0x4000, 0x6cb2c)</code>, which confirms both
+<code>assumed_base = 0x4000</code> and <code>assumed_variant = armv7-m</code>. <strong>Observed.</strong></p>
+<h2 id="bootloader-load-map--observed">Bootloader load map — observed</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load base</td>
+<td><code>0x0</code></td>
+<td><code>evidence/bootloader/003</code> <code>base_address</code></td>
+</tr>
+<tr>
+<td>Initial SP</td>
+<td><code>0x20010000</code></td>
+<td><code>003</code> <code>initial_stack_pointer</code></td>
+</tr>
+<tr>
+<td>Reset handler</td>
+<td><code>0xfc4</code></td>
+<td><code>003</code> <code>reset_code_address</code></td>
+</tr>
+<tr>
+<td>Active vectors</td>
+<td>105 of 256</td>
+<td><code>003</code> <code>active_arm_entry_count</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>16384 (<code>0x4000</code>)</td>
+<td>section record</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="flash-layout--inferred-consistent">Flash layout — inferred (consistent)</h2>
+<p>Putting the two together gives a clean internal-flash picture:</p>
+<pre><code>0x00000 ┌──────────────────────────┐
+        │ bootloader (0x4000 bytes)│  runs at base 0x0, SP 0x20010000, reset 0xfc4
+0x04000 ├──────────────────────────┤
+        │ application (0x68b2c)    │  runs at base 0x4000, reset 0x33218
+        │   … up to 0x6cb2c        │
+        └──────────────────────────┘
+          internal flash limit = 0x80000 (512 KiB default, FlashLimit=0 in recipe)
+SRAM:   0x20000000 .. 0x20010000 (64 KiB), stack grows down from 0x20010000
+</code></pre>
+<ul>
+<li>The bootloader occupies the <strong>first 16 KiB</strong> of flash (<code>0x0..0x4000</code>); the
+application begins exactly at <code>0x4000</code>. This matches both the bootloader's
+base <code>0x0</code> and the application's base <code>0x4000</code>. <strong>Inferred</strong> (bases are from
+the vector tables; the flash offsets are the standard Kinetis layout).</li>
+<li><code>legacy.go</code> enforces <code>app.size + 0x4000 &lt;= FlashLimit</code> with the 512 KiB
+default; 428844 + 0x4000 = 0x6cb2c &lt; 0x80000. <strong>Observed</strong> (bound holds).</li>
+<li>The <strong>wifi</strong> and <strong>bluetooth</strong> sections are <strong>not</strong> MCU-flash code for this
+CPU; they are Broadcom BCM4330 radio images uploaded to the companion chip at
+runtime (see <code>06-radio-and-bootloader.md</code>). Their <code>assumed_base</code> of <code>0x0</code>
+and the wifi vector table (<code>initial_stack_pointer: 0x0</code>) are heuristic only
+and should not be read as a real Cortex-M map.</li>
+</ul>
+<h2 id="boot-and-firmware-update-path--observedinferred">Boot and firmware-update path — observed/inferred</h2>
+<ul>
+<li><strong>Boot:</strong> on reset the Kinetis starts the <strong>bootloader</strong> at <code>0x0</code>
+(SP <code>0x20010000</code>, PC <code>0xfc4</code>). The bootloader validates and jumps to the
+application at <code>0x4000</code>. The bootloader version word (<code>12</code>) is the last u32
+of the bootloader section. String evidence in the application references a
+boot trace: <code>[UPDATE BOOT TRACE] *** WARNING *** Timer wakeup cause not known</code>
+(app off <code>0x59d31</code>). <strong>Inferred</strong> (bootloader body is stripped of strings).</li>
+<li><strong>Firmware update</strong> is driven from the application over two channels:
+<ul>
+<li><strong>Bluetooth/WPP:</strong> <code>[WPP] Process fw update</code> (off <code>0x5c43b</code>),
+<code>[WPP] fw size = %lu</code> (<code>0x5c3bd</code>), <code>[WPP] fw type = %d</code> (<code>0x5c4bb</code>),
+<code>[WS] FIRMWARE UPDATE</code> (<code>0x5dbcc</code>).</li>
+<li><strong>Cloud:</strong> <code>action=new&amp;…&amp;currentfw=%d&amp;…</code> (<code>0x5d882</code>) reports the current
+firmware version; <code>[CNLIB] Firmware uptodate</code> (<code>0x5e0b3</code>) and
+<code>update_state: check external flash firmware block status</code> (<code>0x5ebec</code>)
+indicate images are staged in <strong>external flash</strong> before being applied
+(<code>FIRMWARE 1:</code> / <code>FIRMWARE 2:</code> banks, off <code>0x62685</code>/<code>0x6262c</code>;
+<code>Erase firmware section</code>, <code>0x642e7</code>).</li>
+<li><strong>Details of how the bootloader verifies an update (signature? CRC only?)
+are unknown</strong> — the bootloader section carries no decodable strings and was
+not decompiled for a verification routine. See open questions in README.</li>
+</ul>
+</li>
+</ul>

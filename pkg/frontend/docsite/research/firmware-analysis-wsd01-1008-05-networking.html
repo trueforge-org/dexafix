@@ -1,0 +1,97 @@
+<h1 id="05--boot-chain-and-networking">05 — Boot chain and networking</h1>
+<h2 id="boot-chain-observed">Boot chain (observed)</h2>
+<ol>
+<li>U-Boot (not in this image) loads <code>uImage</code> (Linux 3.14.0) + the matching
+device tree at load address <code>0x40008000</code> (<code>03-kernel.md</code>).</li>
+<li>The kernel runs <code>/etc/init.d/rcS</code> (<code>etc/inittab</code>:
+<code>::sysinit:/etc/init.d/rcS</code>), which mounts <code>/proc</code>, <code>/sys</code>, tmpfs over
+<code>/var</code> (768 KiB), <code>/tmp</code>, <code>/dev</code> (+ <code>/dev/pts</code>, <code>/dev/mqueue</code>, <code>/dev/gadget</code>),
+runs <code>mdev -s</code>, sets <code>/sbin/mdev</code> as the hotplug helper, and creates <code>/var</code>
+subdirectories.</li>
+<li><code>rcS</code> hands off to the runlevel machinery: <code>etc/inittab</code> also offers a
+console login (<code>::askfirst:-/usr/bin/wlogin</code>) and a clean shutdown
+(<code>::shutdown:/etc/init.d/rc 7</code>).</li>
+<li><code>/etc/init.d/rc &lt;N&gt;</code> reads <code>etc/runlevels.conf</code> (one line per service: name,
+priority, and a y/n flag per runlevel 1–7) and starts each enabled service
+in priority order.</li>
+</ol>
+<h3 id="two-cooperating-layers-runlevelsconf-ordering--runit-supervision">Two cooperating layers: runlevels.conf ordering + runit supervision</h3>
+<p><code>runlevels.conf</code> is the <strong>boot-ordering</strong> layer; the long-running daemons are
+actually <strong>supervised by runit</strong>. At priority 04, <code>prepare_services</code>
+(<code>etc/init.d/prepare_services</code>, observed) does:</p>
+<pre><code class="language-sh">mkdir -p /var/service
+cp -r /etc/init.d/services/* /var/service   # copy so dirs are writable
+runsvdir /var/service &amp;                     # runit supervises them
+</code></pre>
+<p>So each service under <code>etc/init.d/services/*/run</code> (observed dirs:
+<code>avahi-daemon</code>, <code>bluezd</code>, <code>iapd</code>, <code>logevent</code>, <code>mmid</code>, <code>msensor</code>, <code>nm</code>,
+<code>rfcommd</code>, <code>screend</code>, <code>seqmand</code>, <code>sessiond</code>, <code>sonometer</code>, <code>spotify</code>, <code>sshd</code>,
+<code>telnetd</code>, <code>timed</code>, <code>updated</code>, <code>wppBridged</code>, <code>wsmd</code>, <code>xmppd</code>) is run under a
+<code>runsv</code> supervisor in the writable <code>/var/service</code> tree. This matches courk.cc's
+description exactly (runit, <code>/var/service</code>, control via
+<code>/var/service/&lt;svc&gt;/supervise/control</code>). The earlier draft noted
+<code>runlevels.conf</code> but missed that the daemons run under runit — both layers are
+real.</p>
+<h3 id="runlevel-order-observed-etcrunlevelsconf-ascending-priority">Runlevel order (observed, <code>etc/runlevels.conf</code>, ascending priority)</h3>
+<pre><code class="language-text">01 userfs, ubootenv, mediafs    02 watchdog, dbus       03 mkconf
+04 hostname, prepare_services   05 syslogd              06 modules
+08 wifi   09 avahi-wbp   10 avahi-daemon   11 sshd, timed   ...
+</code></pre>
+<h2 id="d-bus--internal-ipc">D-Bus — internal IPC</h2>
+<p>The <strong>system</strong> bus (<code>etc/dbus.conf</code>, run as root) is the primary cross-daemon
+transport; it comes up at priority 02 before the daemons. Every Withings
+daemon analysed in <code>04-userspace.md</code> is a D-Bus client; service names observed
+include <code>com.withings.iapd</code> (<code>/com/withings/iapd</code>) and <code>/com/withings/seqmand</code>.</p>
+<h2 id="wi-fi-broadcom-etcinitdwifi-observed">Wi-Fi (Broadcom, <code>etc/init.d/wifi</code>, observed)</h2>
+<p>GPIO-sequenced power-up, then <code>modprobe dhd ... firmware_path=/lib/brcm/firmware.bin nvram_path=/lib/brcm/nvram.txt mac_addr=&lt;confutil board/mac_addr_wifi&gt; iface_name=eth1</code>. The station MAC comes from the <code>libconf</code> board config, not
+chip OTP, and the interface is <code>eth1</code>. BusyBox <code>udhcpc</code>/<code>udhcpd</code> provide IPv4.
+WPA/WPA2 PSK derivation is done inside <code>nm</code> (<code>wpa_pass2key</code> import) — there is
+no <code>wpa_supplicant</code> binary. (An iPhone can also push Wi-Fi credentials to the
+dock over iAP; see <code>iapd</code> in <code>04-userspace.md</code>.)</p>
+<h2 id="bluetooth-broadcom-bluez-527-etcinitdbluetooth--bluezd-observed">Bluetooth (Broadcom, BlueZ 5.27, <code>etc/init.d/bluetooth</code> + <code>bluezd</code>, observed)</h2>
+<p>GPIO-sequenced chip power/reset, then
+<code>brcm_patchram_plus --patchram /lib/brcm/firmware.hcd ...</code> to load the
+controller firmware over UART and <code>hciattach</code> to bind the HCI transport, then
+BlueZ. The adapter <strong>Alias</strong> is set to <code>&quot;Withings Aura &lt;SUFFIX&gt;&quot;</code> via a D-Bus
+<code>org.bluez.Adapter1</code> property set (observed: <code>BTNAME=&quot;Withings Aura&quot;&quot; &quot;&quot;$SUFFIX&quot;</code>,
+plus <code>hciconfig sspmode 1</code>) — direct confirmation of the retail product name.
+<code>rfcommd</code> + <code>libpairing.so</code> provide the &quot;Wireless iAP&quot; RFCOMM service
+(<code>04-userspace.md</code>).</p>
+<h2 id="mdns--avahi">mDNS / Avahi</h2>
+<p><code>etc/init.d/avahi-wbp</code> (priority 09) generates an Avahi service file
+advertising service type <strong><code>_withings-aura._tcp</code></strong> with a TXT record
+<code>mac=&lt;board MAC&gt; version=&lt;firmware_version&gt;</code> (observed). This is how the
+Withings app discovers the dock on the LAN. <code>wppBridged</code> additionally
+registers via <code>wavahi_*</code> at a later stage (<code>04-userspace.md</code>).</p>
+<h2 id="ssh-dropbear">SSH (Dropbear)</h2>
+<p>The <code>sshd</code> runit service (<code>etc/init.d/services/sshd/run</code>, observed) runs
+<code>exec dropbear -F</code>. On start it also installs a root <code>authorized_keys</code> from the
+board config key <code>board/test_key</code> (<code>printf &quot;ssh-rsa %s root&quot; $(confutil -g board/test_key)</code>) if present, logging
+<code>/!\ SSH KEYS ARE AUTHORIZED /!\</code>. The legacy <code>etc/init.d/sshd</code> generates
+<code>/etc/dropbear/dropbear_rsa_host_key</code> at first start and, on failure, falls
+back to a <strong>768-bit</strong> RSA host key (<code>dropbearkey -t rsa -s 768</code>) — weak by
+current standards (observed string, not exploited here). SSH is gated: it is
+started only when <code>static/settings/ssh</code> is enabled, which a USB options file
+can flip (<code>usb_hd_hotplug</code> <code>set_ssh_enable</code>, <code>06-update.md</code>).</p>
+<h2 id="firmware-download-transport-see-06-updatemd">Firmware download transport (see 06-update.md)</h2>
+<p>The cloud-session HTTPS layer <code>libws.so</code> builds request URLs as <code>http%s://%s/%s</code>
+and has a <code>[DBG][WS]forcing http</code> path and <code>ws_https_ca_error</code>/
+<code>failure because of CA certs</code> handling (observed strings) — i.e. the device can
+and does fall back to plaintext HTTP for some calls. courk.cc observed the
+firmware itself fetched over cleartext HTTP at <code>/wsd01/wsd01_&lt;ver&gt;.bin</code>; the
+URL is cloud-provided (<code>runtime/presence/fwremoteurl</code>) so the literal path is
+not in the binary.</p>
+<h2 id="non-boot-network-services-present">Non-boot network services present</h2>
+<p><code>telnetd</code> (a runit service dir exists but it is not enabled in <code>runlevels.conf</code>
+by default), <code>tftpd</code>, <code>ftpd</code>/<code>ftpget</code>/<code>ftpput</code>, <code>dnsd</code>, <code>inetd</code>,
+<code>fakeidentd</code>, <code>arping</code>, <code>nbd-client</code> — present (mostly BusyBox) for
+factory/service use, not started in normal operation.</p>
+<h2 id="published-analysis-courkcc--networking">Published analysis (courk.cc) — networking</h2>
+<p>courk.cc, <em>&quot;Reverse Engineering and Exploitation of a Connected Clock&quot;</em>
+(independent teardown of the Aura). Confirmed against this image: runit under
+<code>/var/service</code>, <code>dropbear</code>, the &quot;Wireless iAP&quot; RFCOMM service (courk: channels
+3 and 9; here the channel is a runtime <code>0x%02x</code> SDP field), the i.MX28 /
+Freescale SoC, and cleartext-HTTP-capable firmware delivery. Treat courk's
+claims as third-party; the agreeing bytes/scripts are cited above. courk's two
+exploits were fixed by Withings ~March 2017; this 1008 image is a 2017-03-14
+build and shows the fixes (<code>04-userspace.md</code>, <code>06-update.md</code>).</p>

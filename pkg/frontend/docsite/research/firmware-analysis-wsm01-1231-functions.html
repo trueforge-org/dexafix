@@ -1,0 +1,129 @@
+<h1 id="functionsmd--function-inventory">functions.md — function inventory</h1>
+<p>Derived from <code>decompiled/&lt;section&gt;/decompile-index.json</code>. The image is
+<strong>stripped</strong>: only entry points and compiler thunks carry names; every other
+function is <code>FUN_&lt;addr&gt;</code> and its purpose is <strong>unknown</strong> unless a nearby string or
+the call graph implies one (then marked <em>inferred</em>, low confidence).</p>
+<p>Addresses are VAs. Application base <code>0x4000</code>; bluetooth base <code>0x0</code>.</p>
+<h2 id="totals-observed">Totals (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>addressed fns</th>
+<th><code>.c</code> written</th>
+<th>failed</th>
+<th>external (no body)</th>
+<th>body bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>794</td>
+<td>794</td>
+<td>0</td>
+<td>1 (<code>EXT_FUN_1fff856c</code> @ ROM <code>0x1FFF856C</code>)</td>
+<td>≈ 75 539</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>79</td>
+<td>79</td>
+<td>0</td>
+<td>0</td>
+<td>≈ 5 885</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each <code>.c</code> file is named by the function's hex VA, e.g.
+<code>decompiled/application/functions/0x15ee0.c</code>.</p>
+<h2 id="named-entries--thunks">Named entries / thunks</h2>
+<ul>
+<li>application: <code>entry</code> @ <code>0x771C</code> (reset handler). Thunks (tail-call veneers):
+<code>0x25944→0x22030</code>, <code>0x25FC6→0x25F98</code>, <code>0x28B68→0xA47C</code>, <code>0x28B6C→0x25BDE</code>,
+<code>0x28F9E→0x1B04C</code>, <code>0x28FA2→0x8AF8</code>, <code>0x2928A→0xAB38</code>,
+<code>0x2928E→EXT 0x1FFF856C</code>, <code>0x29292→0x25D04</code>, <code>0x29472→0xBC34</code>,
+<code>0x297AA/0x297AE→0x29644</code>, <code>0x2BF8E→0x25A14</code>, <code>0x2C000→EXT 0x1FFF856C</code>.</li>
+<li>bluetooth: <code>entry</code> @ <code>0xEDC</code>; thunks <code>0x124A→0x2448</code>, <code>0x124E→0x2438</code>,
+<code>0x1252→0x13AC</code>, <code>0x1256→0x13A2</code>, <code>0x125A→0x14D0</code>, <code>0x1534→0x15C0</code>,
+<code>0x1538→0x1548</code>, <code>0x153C→0x1560</code>, <code>0x1540→0x1564</code>, <code>0x1544→0x1704</code>,
+<code>0x1B2E→0x183C</code>.</li>
+</ul>
+<p>The two thunks to ROM <code>0x1FFF856C</code> are the vendor in-application flash
+programming entry (see <code>07-firmware-update-and-bootloader.md</code>).</p>
+<h2 id="application--by-region-grouped-roles-inferred-from-adjacent-strings">Application — by region (grouped; roles inferred from adjacent strings)</h2>
+<p>The 794 functions span <code>0x5368</code>–<code>0x2C000</code>. Function density rises toward the top
+of the image, where the protocol/update/storage code and its string tables live.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region (VA)</th>
+<th>fns</th>
+<th>Inferred cluster (low confidence)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4000</code>–<code>0x8000</code></td>
+<td>30</td>
+<td>startup / early init (entry at <code>0x771C</code>), core runtime</td>
+</tr>
+<tr>
+<td><code>0x8000</code>–<code>0xE000</code></td>
+<td>91</td>
+<td>RTOS primitives, buffers/queues, math helpers</td>
+</tr>
+<tr>
+<td><code>0xE000</code>–<code>0x12000</code></td>
+<td>47</td>
+<td>large handlers (<code>0xFADC</code> 1638 B, <code>0x106BC</code> 2248 B) — sensor/protocol</td>
+</tr>
+<tr>
+<td><code>0x12000</code>–<code>0x16000</code></td>
+<td>35</td>
+<td>sensor DSP / HR-RR (near <code>[HANDLE_RR_HR]</code>)</td>
+</tr>
+<tr>
+<td><code>0x16000</code>–<code>0x1A000</code></td>
+<td>88</td>
+<td>state machines (<code>0x15EE0</code> 2253 B, <code>0x19CF0</code> 912 B)</td>
+</tr>
+<tr>
+<td><code>0x1A000</code>–<code>0x20000</code></td>
+<td>74</td>
+<td>BLE / iAP support</td>
+</tr>
+<tr>
+<td><code>0x20000</code>–<code>0x22000</code></td>
+<td>34</td>
+<td>iAP session / dispatch</td>
+</tr>
+<tr>
+<td><code>0x22000</code>–<code>0x28000</code></td>
+<td>185</td>
+<td>external-flash <code>fwblk</code> / <code>dblib</code> / VASISTAS (<code>0x227D8</code>, <code>0x25150</code>, <code>0x26336</code>, <code>0x23A44</code>)</td>
+</tr>
+<tr>
+<td><code>0x28000</code>–<code>0x2C000</code></td>
+<td>209</td>
+<td>update manager, console parser (<code>0x2B0D0</code> 1081 B), thunks</td>
+</tr>
+</tbody>
+</table></div>
+<p>Largest functions: <code>0x15EE0</code> (2253 B), <code>0x106BC</code> (2248 B), <code>0xFADC</code> (1638 B),
+<code>0x2B0D0</code> (1081 B), <code>0x19CF0</code> (912 B), <code>0x96A0</code> (691 B), <code>0xF7CC</code> (673 B),
+<code>0x227D8</code> (629 B), <code>0x26336</code> (601 B), <code>0xEF68</code> (599 B). Their exact roles are
+inferred only from the string clusters above and remain <strong>unverified by name</strong>.</p>
+<h2 id="bluetooth-bootloader--by-region">Bluetooth (bootloader) — by region</h2>
+<p>79 functions, <code>0x410</code>–<code>0x2448</code>. This is the resident bootloader (see <code>07</code>).
+Largest: <code>0xC50</code> (485 B), <code>0x1C48</code> (423 B), <code>0x15C0</code> (267 B), <code>0x13AC</code> (265 B),
+<code>0x1F2C</code> (259 B), <code>0x13A2</code> (257 B), <code>0x110C</code> (223 B), <code>0x1A50</code> (221 B). The CRC
+bank-check and flash-open routines are among these; precise mapping is <strong>unknown</strong>
+(stripped), but the string references in <code>bluetooth.bin</code> (<code>BOOTHELLO</code>, <code>CRC 1/2</code>,
+<code>Cannot open flash</code>, <code>Blank/corrupted area</code>) anchor them to this section.</p>
+<h2 id="how-to-read-a-function">How to read a function</h2>
+<pre><code class="language-bash"># e.g. the largest application function
+cat decompiled/application/functions/0x15ee0.c
+# its metadata (ranges, sha256) is the matching record in:
+decompiled/application/decompile-index.json
+</code></pre>

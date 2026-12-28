@@ -1,0 +1,60 @@
+<h1 id="08--wi-fi-coprocessor-wsm01-711-stock">08 — Wi-Fi coprocessor (wsm01_711_stock)</h1>
+<p>Static analysis. (observed / inferred)</p>
+<h2 id="the-wifi-section-is-an-opaque-blob">The <code>wifi</code> section is an opaque blob</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Section</td>
+<td><code>wifi</code>, kind <code>0x100003</code></td>
+</tr>
+<tr>
+<td>File range</td>
+<td><code>0x3B94C</code>–<code>0x3FE0A</code> (17598 B) + 2 pad bytes</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>8f7e63e24459339916a5cdcf7ec4f82fcdf705399c84dc1c48f0abc91190af71</code></td>
+</tr>
+<tr>
+<td>CRC-32</td>
+<td><code>0xC0F6E901</code> (matches with 2 trailing pad bytes)</td>
+</tr>
+<tr>
+<td>Base VA</td>
+<td><code>0x0</code> (as recorded; not independently confirmed)</td>
+</tr>
+<tr>
+<td>Decompiled</td>
+<td><strong>no</strong> — treated as a data blob (no <code>decompiled/wifi/</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>This blob is <strong>byte-identical</strong> to the <code>wifi</code> section in wsm01_1231 (same SHA-256
+and CRC). It is loaded onto a separate Wi-Fi module, not run on the main MCU.
+<code>strings</code> on <code>sections/wifi.bin</code> yields only short code-like fragments and no
+recognisable ISA markers; REA's architecture candidates for it are inconclusive.
+Its ISA/vendor is <strong>unknown</strong> from this image. (observed)</p>
+<h2 id="how-it-is-loaded-observed">How it is loaded (observed)</h2>
+<p>The application locates the image in external SPI flash via the <code>fwblk</code> table and
+the keys <code>wifi_address=0x%08X</code> / <code>wifi_size=0x%08X</code> (<code>application.bin</code> offset
+<code>0x33866</code>). The <code>[FLASHBL]</code>/<code>[LWBT]</code> machinery manages it alongside the bluetooth
+image (see <code>05-storage-vasistas-flash.md</code>, <code>07-firmware-update-and-bootloader.md</code>).</p>
+<h2 id="where-the-cloudwi-fitls-stack-lives-inferred">Where the cloud/Wi-Fi/TLS stack lives (inferred)</h2>
+<p>The application contains <strong>no</strong> on-device cloud protocol: <code>strings</code> finds no
+<code>http(s)://</code>, no <code>/once</code> or <code>/session</code> login path, no <code>Host:</code>, no <code>wbsapi</code> and no
+TLS/cert/crypto library markers (mbedTLS / wolfSSL / OpenSSL) anywhere in the
+application section. Wi-Fi setup is driven from the host side over iAP
+(<code>RequestWifiConnectionInfo</code>) and the application only orchestrates a setup state
+machine (<code>SCALESETUP_WIFI_SETUP_EVT</code>, <code>SCALESETUP_WIFIAP_WIFI_CONNECT_EVT</code>,
+<code>SCALESETUP_HTTPD_REQ_RCVD_EVT</code>, offsets <code>0x2D516</code>+).</p>
+<p>Therefore the <strong>Wi-Fi association, IP stack, the Withings cloud/owner HTTP
+protocol and its TLS all run on the separate Wi-Fi coprocessor</strong>, whose firmware
+is this opaque blob and is <strong>not decompilable</strong> from this image. Any analysis of
+the cloud protocol or TLS verification for WSM01 would need that module's own
+firmware. (observed absence in the app; inferred location)</p>

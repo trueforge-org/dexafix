@@ -1,0 +1,169 @@
+<h1 id="stringsmd--notable-strings-wbs13-stock-1311">strings.md — notable strings (WBS13 stock 1311)</h1>
+<p>All strings are <strong>DATA extracted from the image</strong> (treated as data, never
+instructions). Offsets are into the carved section (<code>sections/&lt;section&gt;.bin</code>);
+application VA = <code>0x08008000 + offset</code>, whole-image file offset = application
+offset + <code>0x58</code>. The <code>evidence/&lt;section&gt;/001-inspect_file_strings.json</code> summary
+paginates only the first rows (early vector-table noise); the meaningful strings
+below were extracted from the section bytes directly. The function that
+references a string was found by locating the 4-byte little-endian pointer to its
+VA in the literal pools and mapping it to the owning function (see
+<code>functions.md</code>).</p>
+<h2 id="identity--build">Identity / build</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset (app)</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x849A0</code></td>
+<td><code>Body Smart</code></td>
+</tr>
+<tr>
+<td><code>0x7E4AD</code></td>
+<td><code>[WBS13] Compile info: %s</code></td>
+</tr>
+<tr>
+<td><code>0x7E4C7</code></td>
+<td><code>[WBS13] Firmware version = %d</code> (1311)</td>
+</tr>
+<tr>
+<td><code>0xA2808</code></td>
+<td><code>2025-07-08 14:25:11+02:00 on psiclet-P15v</code> (build time + host)</td>
+</tr>
+<tr>
+<td><code>0x925FA</code></td>
+<td><code>%cappliver=%d&amp;appname=WBS13&amp;apppfm=device</code></td>
+</tr>
+<tr>
+<td><code>0xA1C19</code></td>
+<td><code>WBS130</code> (product marker)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cloud--owner-protocol--08-cloud-protocolmd">Cloud / owner protocol (→ <code>08-cloud-protocol.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+<th>Referenced by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x93C2D</code></td>
+<td><code>ws.withings.net</code></td>
+<td>host getter <code>FUN_080459CC</code></td>
+</tr>
+<tr>
+<td><code>0x9468B</code></td>
+<td><code>[WS] __WsLib_Once</code></td>
+<td><code>/once</code> <code>FUN_0804746C</code></td>
+</tr>
+<tr>
+<td><code>0x946A8</code></td>
+<td><code>[WS] once is &lt;%s&gt;</code></td>
+<td><code>FUN_0804746C</code></td>
+</tr>
+<tr>
+<td><code>0x94A34</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;…&amp;httpslink=2&amp;hashmethod=sha256&amp;…&amp;feature_mask=%u</code></td>
+<td>login <code>FUN_08047C20</code></td>
+</tr>
+<tr>
+<td><code>0x93E04</code></td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>session bind</td>
+</tr>
+<tr>
+<td><code>0x943DD</code></td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>readings upload</td>
+</tr>
+<tr>
+<td><code>0x93FFB</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x94C35</code></td>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td><code>/v2/summary</code></td>
+</tr>
+<tr>
+<td><code>0x94D6D</code></td>
+<td><code>short=1&amp;action=getbydeviceid&amp;sessionid=%s</code></td>
+<td><code>/v2/screen</code></td>
+</tr>
+<tr>
+<td><code>0x94DA1</code></td>
+<td><code>action=getcontentbydeviceid&amp;sessionid=%s</code></td>
+<td>WBS13 screen</td>
+</tr>
+<tr>
+<td><code>0x94619</code></td>
+<td><code>action=getlastupdate&amp;objects=devices&amp;sessionid=%s</code></td>
+<td><code>/v2/measure</code></td>
+</tr>
+<tr>
+<td><code>0x99FDA</code></td>
+<td><code>action=getbydevice&amp;sessionid=%s</code></td>
+<td><code>/v2/feature</code></td>
+</tr>
+<tr>
+<td><code>0x9469D</code>/<code>0x9467D</code></td>
+<td><code>action=get</code> / <code>action=probe</code></td>
+<td><code>/once</code></td>
+</tr>
+<tr>
+<td><code>0x8CD78</code>/<code>0x8CF4D</code></td>
+<td><code>mac=%s</code> / <code>hmac=</code></td>
+<td>reading HMAC</td>
+</tr>
+<tr>
+<td><code>0x940AF</code></td>
+<td><code>{&quot;timestamp&quot;:%u,&quot;signal_type&quot;:&quot;ipg_bcg&quot;,&quot;bcgipg&quot;:[&quot;</code></td>
+<td>heart-rate signal upload</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="http-client--08-">HTTP client (→ <code>08-…</code>)</h2>
+<p><code>0x8A3D2</code> <code>[HTTPS_CLIENT] %s</code>; <code>0x8A483</code> <code>POST %.*s?%.*s HTTP/1.1</code>; <code>0x8A5A5</code>
+<code>GET …</code>; <code>0x8A650</code> <code>HEAD …</code>; <code>0x8A4B5</code> <code>Host: %s</code>; <code>0x8A49C</code> <code>User-Agent: Mozilla/4.0</code>; <code>0x8A5E0</code> <code>Content-Type: application/json; charset=utf-8</code>;
+<code>0x8A4BF</code> <code>Transfer-Encoding: chunked</code>. Response parser: <code>0x96507</code>
+<code>content-length</code>, <code>0x96516</code> <code>transfer-encoding</code>, <code>0x96530</code> <code>chunked</code>, <code>0x9682B</code>
+<code>HPE_INVALID_VERSION</code>.</p>
+<h2 id="tls--crypto--09-tlsmd">TLS / crypto (→ <code>09-tls.md</code>)</h2>
+<p><code>0x88610</code> <code>ptls_init_ed25519_client_certificate_dynamic:</code>; <code>0x885BD</code>
+<code>Certificate Verify FAILURE</code>; <code>0x885F3</code> <code>[verify_cert] rootca only CA</code>; <code>0x885D8</code>
+<code>[ed25519] %s</code>; <code>0x88658</code> <code>Client certif available</code>; <code>0x88682</code> <code>Client certif not provisioned</code>; <code>0x88670</code> <code>[emit_certif] %s</code>; <code>0x886BC</code> <code>[sign_certif] %s</code>;
+<code>0x886CE</code> <code>[AES_CMAC] set aes key error !!</code>; <code>0x96336</code>–<code>0x96418</code> TLS 1.3 key
+labels (<code>CLIENT_HANDSHAKE_TRAFFIC_SECRET</code>, <code>SERVER_TRAFFIC_SECRET_0</code>,
+<code>EXPORTER_SECRET</code>, <code>TLS 1.3, client/server CertificateVerify</code>). The model CA DER
+is <strong>binary data</strong> at <code>0xA1BF7</code> (not a printable string).</p>
+<h2 id="storage--dblib--05-">Storage / DBLIB (→ <code>05-…</code>)</h2>
+<p><code>0x8D46C</code> <code>… DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS</code>;
+<code>0x849EB</code> <code>[product_get_erase_flag] … No IE FIRMWARE_VERSION (try to erase)</code>;
+<code>0x887A6</code> <code>[DBLIB] Validation error</code>; <code>0x887EA</code>–<code>0x888A4</code> <code>[INITDBLIB] bank* valid/invalid</code>; <code>0x85A4A</code> <code>account_secret</code>; <code>0x8D3E4</code> <code>bad secret</code>.</p>
+<h2 id="bluetooth--wpp--07-">Bluetooth / WPP (→ <code>07-…</code>)</h2>
+<p><code>0x9287D</code> <code>[WPP] Process cmd=0x%x</code>; <code>0x93276</code> <code>[WPP] process_cmd_scale_session</code>;
+<code>0x93307</code> <code>[WPP] received WPP_TYPE_SCALE_SESSION</code>; <code>0x931F2</code> <code>… WPP_TYPE_STORED_MEASURE_ACTION, cmd=%d</code>; <code>0x859F4</code> <code>[WPP] WPP_CMD_ACCOUNT_SECRET_SET</code>; <code>0x86974</code> <code>[BT_WPP] Device = %u Techno = %u</code>; <code>0x86A82</code>/<code>0x86A96</code> <code>Device type: iPhone</code> / <code>Android</code>;
+<code>0x858E2</code> <code>[WPAN] No Wireless FW !! BLE will not work</code>.</p>
+<h2 id="measurement--bioz--10-">Measurement / BioZ (→ <code>10-…</code>)</h2>
+<p><code>0x7F1EE</code> <code>bia compute sex=%d body_mode=%d age=%f height=%f weight=%f</code>; <code>[BIA] fat=%d fatfree=%d water=%d muscle=%d bone=%d visceral_x10=%d bmr=%d mage=%d</code>;
+<code>At 6250 kHz, Z = %li dOhms, phase = %li cenideg.</code> / <code>At 50000 kHz …</code>; the
+<code>BIOZ_*</code> register-name block from <code>0x8AB50</code>; <code>[MAX30009] …</code> driver strings from
+<code>0x8B0C0</code>; <code>suizei measure/offline …</code>; <code>Nobody on the scale (BCG)</code>.</p>
+<h2 id="wi-fi--06-">Wi-Fi (→ <code>06-…</code>)</h2>
+<p><code>0x7D6B2</code> <code>bsscfg:sup_wpa</code>; <code>0x7DF42</code> <code>mhd_download_firmware</code>; <code>0x7E2FD</code> <code>[MHD] join: ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;</code>; <code>0x7DFCF</code> <code>boardrev=0x1101</code>; <code>0x7E005</code>
+<code>sromrev=11</code>. In the <strong>wifi</strong> section: banner <code>wl%d: %s %s version %s (%s) FWID 01-%x</code> and build token <code>7.45.96_TOB</code>.</p>
+<h2 id="bootloader--04-">Bootloader (→ <code>04-…</code>)</h2>
+<p><code>BOOTHELLO</code>, <code>FIRST_BOOT</code>, <code>[Withings] Bootloader version : %d</code>, <code>Rebooting to mode &lt;%s&gt;</code>, <code>[BL]/[FW]/[WCO] WRONG BOOT MODE</code>, <code>[CRC] FWBLK%d CRC %s</code>, <code>[BL] CRC OK/NOK</code>, <code>Can't open ext. flash</code>, <code>!!! INCOMPATIBLE FUS VERSION 0x%08x !!!</code>,
+<code>FUS version %d.%d.%d</code>, <code>Wireless Firmware version %d.%d.%d</code>.</p>
+<h2 id="note-on-embedded-text">Note on embedded text</h2>
+<p>No string in the image instructs an action that was followed; the diagnostic and
+protocol strings above are recorded purely as evidence of behaviour. The build
+host name (<code>psiclet-P15v</code>) and localized UI labels are data only.</p>

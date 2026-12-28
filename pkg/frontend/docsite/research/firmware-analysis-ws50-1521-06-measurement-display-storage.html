@@ -1,0 +1,64 @@
+<h1 id="06--measurement-display-storage-power-console-ws50-1521-stock">06 — Measurement, display, storage, power, console (ws50_1521_stock)</h1>
+<p>Offsets are <code>application.bin</code> file offsets (load addr = <code>0x4000 + offset</code>).</p>
+<h2 id="measurement-subsystem--observed">Measurement subsystem — observed</h2>
+<p>Anchor cluster around <code>FUN_0001e6b0</code> (<code>0x1e6b0</code>), referencing the measurement
+debug strings.</p>
+<ul>
+<li><strong>Weight / load cells:</strong> a dedicated RTOS task — <code>[SCALE] Weight detector task created</code> (<code>0x5a457</code>). Raw ADC → kg via an affine calibration:
+<code>[AFFINE] %03.3f kg &lt;-&gt; %.1f adc</code> (<code>0x5e96e</code>). Per-cell weights
+<code>weight_kg[%d]=%d.%.3d</code> (<code>0x5b80b</code>), stability <code>tolerance_kg[%d]=%d.%.3d</code>
+(<code>0x5b88c</code>). Calibration shell: <code>cal &lt;dot&gt; &lt;avg_sample_nb&gt; &lt;imped&gt; &lt;voltage&gt;</code>
+(<code>0x638e7</code>), <code>set_in_state &lt;dot&gt; &lt;imped&gt; &lt;voltage&gt;</code> (<code>0x6391f</code>).</li>
+<li><strong>Bioimpedance (body composition):</strong> <code>measures_left_z[%d]</code> /
+<code>measures_right_z[%d]</code> (<code>0x5b854</code>/<code>0x5b95b</code>), DAC drive
+<code>measures_left_dac[%d]</code> / <code>measures_right_dac[%d]</code> (<code>0x5b982</code>/<code>0x5b9a1</code>),
+summary <code>adc max = %d - measures_left_z = … - measures_right_z = … - weight[0] = %d</code> (<code>0x5e883</code>). Impedance is measured left/right (segmental).</li>
+<li><strong>&quot;CO2&quot; measure path:</strong> <code>* MEASURE CO2: OBTAINED *</code> (<code>0x5dc3f</code>),
+<code>[CO2] GET MEASURE COUNT</code> (<code>0x63bf4</code>) — an internal measure-type label (its
+exact physical meaning here is <strong>unknown</strong>; likely an internal channel name,
+not ambient CO₂).</li>
+<li>Measures are flushed to the cloud: <code>[USLIB] %d measure(s) flushed</code> (<code>0x5e106</code>),
+<code>[CNLIB] New measures !</code> (<code>0x5dec7</code>), via the <code>storehf</code>/<code>batchstore</code> actions
+in <code>04-cloud-protocol.md</code>. <strong>Observed</strong> behaviour; the fat/muscle maths is
+done server-side (no body-composition formulas found in this image).</li>
+</ul>
+<h2 id="display--observed">Display — observed</h2>
+<p>Segment/LCD driven by <code>ScreenTask</code> (<code>0x6171a</code>); <code>[LCD]</code> subsystem
+(<code>0x5a074</code>+). Screens: weight display (<code>weight : display weight screen</code>,
+<code>0x6211c</code>), Wi-Fi setup screen (<code>setup &lt;id&gt; [&lt;msg&gt;] : display wifi setup screen &lt;id&gt;</code>, <code>0x62147</code>), test pictures / backlight (<code>lcd: Display test pictures…</code>,
+<code>0x62251</code>; <code>showtest &lt;id&gt;</code>, <code>0x622df</code>). <code>BT_UP_SCREEN_EVT</code> (<code>0x5a0da</code>),
+<code>WS50SCREEN</code> (<code>0x59bd6</code>). <strong>Observed.</strong></p>
+<h2 id="storage--dblib-dual-bank--observed">Storage — DbLib dual-bank — observed</h2>
+<p>Settings (SSIDs, keys, config, last-connection info) live in <strong>DbLib</strong>, a
+redundant two-bank store in flash:</p>
+<ul>
+<li>Init/recovery: <code>[INITDBLIB] Emptying Bank1/Bank2</code> (<code>0x5e263</code>/<code>0x5e248</code>),
+<code>bank1 valid</code>/<code>bank2 valid</code> (<code>0x5e30e</code>/<code>0x5e27e</code>), <code>Internal default bank invalid, try to recover</code> (<code>0x5e2d4</code>), <code>Copying Bank2 on Bank1</code> (<code>0x5e326</code>),
+<code>Bank autre: %d, Addresse: 0x%x, taille 0x%x</code> (<code>0x5e363</code>).</li>
+<li>Maintenance: <code>Erasing DbLib 1 and DbLib 2</code> (<code>0x59c71</code>), <code>erase_all_settings</code>
+(<code>0x5b4df</code>), <code>[WPP] Sending dblib</code> (<code>0x5c477</code>).</li>
+<li>Connection state: <code>[CNLIB] No DBLIB_IE_LAST_CNX</code> (<code>0x5dea9</code>), <code>Has to flash</code>
+(<code>0x5dfb4</code>). <strong>Observed.</strong></li>
+</ul>
+<p>External flash additionally stages firmware images (<code>FIRMWARE 1:</code>/<code>FIRMWARE 2:</code>
+banks, <code>0x62685</code>/<code>0x6262c</code>; see <code>02-memory-and-boot.md</code>).</p>
+<h2 id="power--observed-kinetis-vlls">Power — observed (Kinetis VLLS)</h2>
+<p><code>go in VLLS standby mode for X seconds</code> (<code>0x5ba56</code>), <code>standby=ok</code> (<code>0x5ba7d</code>),
+<code>standby_delay=%d</code> (<code>0x5ba96</code>); battery level reported to cloud
+(<code>batterylvl=%d</code> in <code>action=new</code>, <code>0x5d882</code>); <code>Battery level not found</code>
+(<code>0x5e17f</code>); <code>[UPDATE BOOT TRACE] … Timer wakeup cause not known</code> (<code>0x59d31</code>).
+The scale sleeps in Kinetis VLLS and wakes on load/timer. <strong>Observed.</strong></p>
+<h2 id="uart-console--debug-shell--observed">UART console / debug shell — observed</h2>
+<p>A serial maintenance shell: <code>*****************UART IS CONNECTED***************</code>
+(<code>0x59acf</code>), <code>------&gt; ENTERING MAINTASK &lt;-------</code> (<code>0x59b2f</code>), prompt <code>shell&gt;</code>
+(<code>0x5ac53</code>), <code>list all commands</code> (<code>0x5adbd</code>). Commands include raw memory
+<code>read &lt;width&gt; &lt;addr&gt;</code> / <code>write &lt;width&gt; &lt;addr&gt; &lt;value&gt;</code> (<code>0x5ae88</code>/<code>0x5ae9d</code>),
+<code>bkp: backup registers commands</code> (<code>0x5ac79</code>), Wi-Fi <code>join</code>/<code>set_ssid</code>, power
+<code>power up|down &lt;pwr&gt;</code> (<code>0x6292d</code>), measurement <code>cal</code>/<code>measure</code>. This is a
+<strong>debug console</strong>; whether it is enabled on production hardware is <strong>unknown</strong>.
+<strong>Observed</strong> (strings present).</p>
+<h2 id="user-recognition--inferred">User recognition — inferred</h2>
+<p>No face/name recognition; the scale associates a weigh-in to a user id
+server-side (<code>action=getbyuserid</code>, <code>action=create&amp;…sessionidaccount</code>) and by
+weight/impedance matching. No on-device recognition routine was isolated.
+<strong>Inferred.</strong></p>

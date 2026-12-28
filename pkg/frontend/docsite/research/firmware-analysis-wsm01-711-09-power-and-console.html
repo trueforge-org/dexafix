@@ -1,0 +1,61 @@
+<h1 id="09--power-and-console-wsm01-711-stock">09 — Power and console (wsm01_711_stock)</h1>
+<p>Static analysis. Offsets are <code>application.bin</code> offsets; VA = offset + <code>0x4000</code>.
+(observed / inferred)</p>
+<h2 id="usb-debug--factory-shell-observed">USB debug / factory shell (observed)</h2>
+<p>The device exposes an interactive <strong>USB shell</strong> used for factory test and sensor
+calibration:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2B6B1</code></td>
+<td><code>Init USB</code></td>
+</tr>
+<tr>
+<td><code>0x2BB74</code></td>
+<td><code>usb shell is active</code> / <code>usb shell is not active</code></td>
+</tr>
+<tr>
+<td><code>0x2BF78</code></td>
+<td><code>shell_usb &lt;mode&gt; &lt;state&gt;</code></td>
+</tr>
+<tr>
+<td><code>0x2B709</code></td>
+<td><code>*** User detected =&gt; Launching algorithm ***</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Shell commands (all observed as help strings): <code>inflate</code>, <code>valve &lt;open/close&gt;</code>,
+<code>set_pwm_motor &lt;pwm_value&gt;</code>, <code>led &lt;init/set&gt; &lt;R G B Brightness&gt;</code>, <code>calib do/set</code>,
+<code>airleakage</code>, <code>verif_airleakage</code>, <code>get_raw</code>, <code>get_raw_malloc</code>, <code>get_mean</code>,
+<code>shopfloor &lt;set/get&gt;</code>, <code>private_mode &lt;set/get&gt;</code>, <code>erase_all_settings</code>, and RTC
+<code>get/set/reset</code> (<code>time_gmt=%u</code>, offset <code>0x32EF5</code>). The LED is an RGB indicator
+(<code>led … &lt;R G B Brightness&gt;</code>). These are <strong>factory/debug</strong> surfaces. (observed)</p>
+<h2 id="console-log-tags-observed">Console log tags (observed)</h2>
+<p>The firmware is heavily instrumented with bracketed log tags routed to the shell:
+<code>[MAIN]</code>, <code>[WPP]</code>, <code>[iAP]</code>, <code>[ATT]</code>, <code>[EHCILL]</code>, <code>[PRESSURE]</code>, <code>[HANDLE_RR_HR]</code>,
+<code>[DBLIB]</code>, <code>[INITDBLIB]</code>, <code>[FLASHBL]</code>, <code>[LWBT]</code>, <code>[DEVICE]</code>, <code>[BT CB]</code>,
+<code>[BT_WPP]</code>, <code>[EVT]</code>, <code>[GAIN]</code>, <code>[USER]</code>, <code>[WSM Inflate cushion]</code>,
+<code>----- Withings ----- %d Mhz</code> (clock banner, offset <code>0x2B74D</code>). (observed)</p>
+<h2 id="power-management-observed--inferred">Power management (observed / inferred)</h2>
+<p>No battery or charger strings were found — consistent with a <strong>mains-powered</strong>
+sleep mat (inferred; the WSM01 plugs into a bedside base). A <code>battery_state</code> WPP
+command exists in the codec, but it is part of the <strong>shared</strong> <code>libpairing</code> command
+set reused across Withings products and shows no battery-gauge driver strings
+here. (inferred)</p>
+<p>Low-power behaviour that <em>is</em> present is in the radio link: eHCILL puts the BT
+controller to sleep/wake (<code>[EHCILL] HCILL_GO_TO_SLEEP_IND/ACK</code>,
+<code>HCILL_WAKE_UP_IND/ACK</code>), the sensor is powered up/down around each acquisition
+(<code>power_sensor: 1=power up … 2=power down</code>, offset <code>0x2CC75</code>), and iAP reports
+host power states (<code>NotifyiPodStateChange : Sleep mode / Hibernate / Power ON</code>,
+offsets <code>0x33DAE</code>+). A watchdog driver was not identified by string. (observed /
+inferred)</p>
+<h2 id="uart">UART</h2>
+<p>The controller link uses eHCILL over UART (<code>[EHCILL]</code>). A separate human-facing
+UART console was not distinguished from the USB shell; the primary console is the
+USB shell above. (observed / inferred)</p>

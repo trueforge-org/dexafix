@@ -1,0 +1,135 @@
+<h1 id="05--bluetooth-wpp-and-wi-fi-setup-ws50-1521-stock">05 — Bluetooth (WPP) and Wi-Fi setup (ws50_1521_stock)</h1>
+<p>Offsets are <code>application.bin</code> file offsets (load addr = <code>0x4000 + offset</code>).
+Anchor functions are <strong>inferred</strong> from literal-pool references.</p>
+<h2 id="bluetooth-transport--observed">Bluetooth transport — observed</h2>
+<p>WS-50 is <strong>Bluetooth Classic</strong> (profile <code>Transport: Classic</code>,
+<code>pkg/yow/profile/profile.go:77</code>). The MCU runs a software BT-Classic stack
+<strong>lwbt</strong> (lwIP Bluetooth): <code>lwbtThread</code> (<code>0x5cf0a</code>), <code>l2cap_process_sig: cfg rsp, active pcb-&gt;state == L2CAP_CONFIG</code> (<code>0x5cd28</code>). The Broadcom BCM4330
+provides the BT controller; the application reports <code>[DHD_RTOS] ERROR BT FW KO</code>
+(<code>0x5cfb0</code>) if the controller firmware fails to load. Apple <strong>iAP</strong> runs over
+this link (<code>Wireless iAP</code>, <code>[BT_WPP] Iap link up/down</code>,
+<code>[iAP] Fail to Send2iPhone</code>). <strong>Observed.</strong></p>
+<h2 id="wpp--withings-pairingpush-protocol--observed">WPP — Withings Pairing/Push Protocol — observed</h2>
+<p>Commands arrive as <code>BT_WPP_PKT_RCVD</code> (<code>0x5a1..</code>, string <code>0x59f1f</code>) and are
+decoded by a dispatcher in the <code>0x10c7c..0x113e0</code> cluster (anchor functions
+<code>FUN_00010c7c</code>, <code>FUN_00010ea4</code>, <code>FUN_000110b4</code>). The dispatcher logs
+<code>[WPP] Unable to parse arg for command %04x</code> (<code>0x5c50b</code>) and
+<code>[WPP] WARNING unknown command received: %04X</code> (<code>0x5c537</code>) — commands are
+16-bit opcodes.</p>
+<p>Observed WPP commands and message types (literal strings):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Off</th>
+<th>String</th>
+<th>Meaning (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x5c40d</code></td>
+<td><code>[WPP] WPP_CMD_PROBE received</code></td>
+<td>device probe/info</td>
+</tr>
+<tr>
+<td><code>0x5c43b</code></td>
+<td><code>[WPP] Process fw update</code></td>
+<td>firmware update over BT</td>
+</tr>
+<tr>
+<td><code>0x5c454</code></td>
+<td><code>[WPP] WPP_CMD_DISCONNECT received</code></td>
+<td>disconnect</td>
+</tr>
+<tr>
+<td><code>0x5c60c</code></td>
+<td><code>[WPP] WPP_CMD_CONNECT_REASON received</code></td>
+<td>connect reason</td>
+</tr>
+<tr>
+<td><code>0x5c633</code></td>
+<td><code>[WPP] WPP_CMD_SETUP_OK received</code></td>
+<td>setup complete</td>
+</tr>
+<tr>
+<td><code>0x5c868</code></td>
+<td><code>[WPP] received WPP_TYPE_SCALE_SESSION</code></td>
+<td>scale-session blob</td>
+</tr>
+<tr>
+<td><code>0x5c6a5</code></td>
+<td><code>[WPP] received WPP_TYPE_IFSETTINGS_SET</code></td>
+<td>network-interface settings</td>
+</tr>
+<tr>
+<td><code>0x5c6d4</code></td>
+<td><code>[WPP] received WPP_TYPE_WIFI_ENABLE</code></td>
+<td>enable Wi-Fi</td>
+</tr>
+<tr>
+<td><code>0x5c678</code></td>
+<td><code>[WPP] WPP_WIFI_COUNTRY_SET</code></td>
+<td>set Wi-Fi country</td>
+</tr>
+<tr>
+<td><code>0x5c728</code></td>
+<td><code>[WPP] WPP_WIFI_COUNTRY_GET</code></td>
+<td>get Wi-Fi country</td>
+</tr>
+<tr>
+<td><code>0x5c4f8</code></td>
+<td><code>[WPP] set utc: %d</code></td>
+<td>set clock (UTC)</td>
+</tr>
+<tr>
+<td><code>0x5c5b5</code></td>
+<td><code>[WPP] gmt_offset : %d</code> / <code>dst_change_time</code>/<code>next_gmt_offset</code></td>
+<td>timezone/DST</td>
+</tr>
+</tbody>
+</table></div>
+<p>The scale-session path parses a packed session: <code>[WPP] parsed scale session: %d &lt;%.*s&gt;</code> (<code>0x5c787</code>), <code>[WPP] Cannot unpack scale session</code> (<code>0x5c7ad</code>),
+<code>[WPP] process_cmd_scale_session</code> (<code>0x5c88e</code>). Reply assembly uses
+<code>[WPP] replybuf_append_arg: arg too big</code> (<code>0x5c3d2</code>) and fragmentation
+<code>[WPP] FRAGFsmSendPacket failed</code> (<code>0x5c4cf</code>). Pairing is driven from
+<code>wpp_thread</code> (<code>0x5ca8e</code>) / <code>[WPP] wake up pairing task</code> (<code>0x5ca62</code>); pairing UI
+strings <code>PAIRING REQ</code> (<code>0x59a9a</code>), <code>Pairing %d</code> (<code>0x59c9e</code>). <strong>Observed</strong>
+inventory; argument encodings are <strong>inferred/unknown</strong> (binary, not stringized).</p>
+<h2 id="wi-fi-setup-over-http--observed">Wi-Fi setup over HTTP — observed</h2>
+<p>During setup the scale brings up a Wi-Fi AP + HTTP server (<code>[WLAP] Run httpd</code>,
+<code>0x5a611</code>) and serves CGI endpoints to the companion app/browser:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Off</th>
+<th>Endpoint</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x5a683</code></td>
+<td><code>/cgi-bin/probe</code></td>
+<td>device info (<code>probe_reply</code> JSON below)</td>
+</tr>
+<tr>
+<td><code>0x5a786</code></td>
+<td><code>/cgi-bin/wifi_scan</code></td>
+<td>scan for APs</td>
+</tr>
+<tr>
+<td><code>0x5a848</code></td>
+<td><code>/cgi-bin/wifi_connect</code></td>
+<td>join a chosen AP</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>probe_reply</code> JSON (off <code>0x5a692</code>):
+<code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;probe_reply&quot;:{&quot;name&quot;:&quot;%s&quot;,&quot;mac&quot;:&quot;%s&quot;,&quot;mfg_id&quot;:%u, &quot;bl_version&quot;:%u,&quot;soft_version&quot;:%u}}}</code> — leaks name, MAC, mfg id, bootloader and
+software version. Scan result JSON (off <code>0x5a79d</code>):
+<code>{&quot;ssid&quot;:&quot;%s&quot;,&quot;rssi&quot;:%d,&quot;auth_flags&quot;:%u}</code>. Join credentials arrive as
+<code>[WIFICON] ssid=&lt;%s&gt;, passwd=&lt;%s&gt;, token=&lt;%s&gt;</code> (<code>0x5a80d</code>).</p>
+<h2 id="wi-fi-link-security--observed">Wi-Fi link security — observed</h2>
+<p>The auth menu enumerates <code>open / wep / wpa1 aes / wpa1 tkip aes / wpa2 aes / wpa2 tkip aes</code> (<code>0x5b160</code>+). WPA key derivation: <code>[WLT] compute 256-bits wpa key</code> (<code>0x633b2</code>) uses SHA-1 (PBKDF2, consistent with the SHA-1 constant at
+<code>0x24300</code>). SSIDs/keys persist in <strong>DbLib</strong> (<code>set_ssid</code>/<code>get_ssid</code> shell
+commands, <code>0x5b08c</code>+; <code>Default SSID not set in DBLib</code>, <code>0x5af9d</code>). <strong>Observed.</strong></p>

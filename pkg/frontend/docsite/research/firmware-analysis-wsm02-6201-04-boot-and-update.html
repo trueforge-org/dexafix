@@ -1,0 +1,91 @@
+<h1 id="boot-and-firmware-update">Boot and firmware update</h1>
+<p>16,384-byte bootloader section, 110/111 functions decompiled (one external ROM thunk, see
+<code>functions.md</code>). SHA-256 <code>c67c877d4c2fbc3bd7538237bbc381fc47f8f5e8d223b8d0d85e841f0d028cfa</code>;
+declared version <code>6</code> (at the container record's <code>detail</code> field and independently at the section's
+own last 4 bytes, both confirmed in <code>01-container.md</code>).</p>
+<p><strong>Note</strong>: this bootloader is a <em>different</em> 16 KiB blob than <code>WBS04</code>'s (different SHA-256) despite
+reporting the identical version number <code>6</code> — version numbers are evidently per-product-family, not
+globally unique across the whole legacy-container device line (<strong>observed</strong>: 11,605 of 16,384
+bytes differ between the two images byte-for-byte; <strong>inferred</strong>: each product keeps its own
+bootloader source with a version counter that happens to coincide).</p>
+<h2 id="boot-states-from-consoledebug-strings-evidencebootloaderbundlejson">Boot states, from console/debug strings (<code>evidence/bootloader/bundle.json</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State string</th>
+<th>Evidence</th>
+<th>Role (inferred from the string and the surrounding <code>[GET GOLD]</code>/flash-erase/CRC strings)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FIRST_BOOT</code></td>
+<td><code>&quot;******** FIRST BOOT ********&quot;</code></td>
+<td>First boot after a blank/erased application slot</td>
+</tr>
+<tr>
+<td><code>GOLD_BOOT</code></td>
+<td><code>&quot;******** GOLD BOOT ********&quot;</code>, <code>&quot;GOLD BOOT - Erasing internal flash&quot;</code>, <code>&quot;GOLD BOOT - Flashing firmware&quot;</code>, <code>&quot;GOLD BOOT - Ready to boot&quot;</code></td>
+<td>Factory-recovery path: restore a known-good (&quot;gold&quot;) firmware image from external flash when the normal application is missing/corrupt</td>
+</tr>
+<tr>
+<td><code>UPDATE_BOOT_1</code></td>
+<td><code>&quot;******** UPDATE BOOT 1 ********&quot;</code>, <code>&quot;[GET GOLD] Update boot 1&quot;</code> / <code>&quot;[GET GOLD] No gold Update boot 1&quot;</code></td>
+<td>First of two update-staging steps</td>
+</tr>
+<tr>
+<td><code>UPDATE_BOOT_2</code></td>
+<td><code>&quot;******** UPDATE BOOT 2 ********&quot;</code>, <code>&quot;[GET GOLD] Update boot 2&quot;</code> / <code>&quot;[GET GOLD] No gold Update boot 2&quot;</code>, <code>&quot;UPDATE BOOT - CRC failed&quot;</code>, <code>&quot;UPDATE BOOT - Erasing internal flash&quot;</code>, <code>&quot;UPDATE BOOT - Flashing firmware&quot;</code>, <code>&quot;UPDATE BOOT - Ready to boot&quot;</code></td>
+<td>Second update-staging step: CRC-check the staged image, then erase and flash internal flash from it</td>
+</tr>
+<tr>
+<td>(implicit) normal boot</td>
+<td>Not named by a banner string in what this pass searched; the default path when none of the above triggers</td>
+<td>Jump straight to the application at <code>0x4000</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>This is the same shape as <code>WBS04</code>'s bootloader state machine (<code>04-boot-and-update.md</code> there): a
+small set of named states driven by flags checked at boot, reading a staged update image from
+<strong>external flash</strong> (<code>&quot;[FLASH FIRMWARE] Can't open ext. flash&quot;</code>, <code>&quot;[GET GOLD] Can't open ext. flash&quot;</code> — the same external SPI flash chip named in <code>02-memory-and-boot.md</code>'s console strings),
+verifying it with a CRC check (<code>&quot;UPDATE BOOT - CRC failed&quot;</code>), then erasing and reprogramming
+internal flash (<code>&quot;INTERNAL FLASH COMPARING error&quot;</code>, <code>&quot;INTERNAL FLASH WRITING error&quot;</code>).</p>
+<h2 id="update-path-end-to-end-combining-bootloader-strings-with-the-applications-own-update-code">Update path, end to end (combining bootloader strings with the application's own update code)</h2>
+<ol>
+<li><strong>Download</strong>: the application fetches a new firmware image over its existing HTTPS session to
+the Withings cloud (<code>05-network-protocol.md</code>), using <code>WsLib_FirmwareUpdateChunked</code> (named
+string, <code>&quot;WsLib_FirmwareUpdateChunked retry&quot;</code>) — a chunked-transfer download into the external
+SPI flash staging area, not directly into internal flash.</li>
+<li><strong>Stage</strong>: the chunked image is written to external flash; <code>&quot;[CHUNKED_UPDATE] init failed&quot;</code> and
+<code>&quot; WSLIB_SIGNATURE_ERROR&quot;</code> are both named failure strings along this path — <code>**observed, but whether </code>WSLIB_SIGNATURE_ERROR<code>corresponds to an actual cryptographic signature check on the downloaded image, or just a CRC/length mismatch repurposing the word &quot;signature&quot;, is unconfirmed** in this pass; no RSA/ECDSA/Ed25519 verification call was traced from the update path specifically (the</code>ed25519<code>/</code>RSA<code>/</code>ECDSA<code>strings found elsewhere in the application section are TLS certificate-related, see</code>06-tls.md`, and are not shown here to be the same code
+path as the firmware-update check).</li>
+<li><strong>Reboot into bootloader</strong>: on the next boot, the bootloader reads a flag/marker (not
+individually traced to a specific memory address in this pass) and enters <code>UPDATE_BOOT_1</code> then
+<code>UPDATE_BOOT_2</code>.</li>
+<li><strong>CRC-check, erase, flash</strong>: <code>UPDATE_BOOT_2</code> CRC-checks the staged image
+(<code>&quot;UPDATE BOOT - CRC failed&quot;</code> on mismatch — this is the per-section CRC-32 scheme from
+<code>01-container.md</code>, reused as the update-integrity check, <strong>inferred</strong> by analogy with the
+container's own self-consistency checks, not independently confirmed from the bootloader's
+decompiled code in this pass), erases internal flash, and reprograms it from the staged image.</li>
+<li><strong>Gold fallback</strong>: if the staged/current application is unusable, <code>GOLD_BOOT</code> restores a
+factory image the same way, from a separate external-flash location
+(<code>&quot;[GET GOLD] Choosing firmware&quot;</code>, <code>&quot;[GET GOLD] Getting firmwares info&quot;</code>).</li>
+</ol>
+<h2 id="bootloaders-own-signing-posture">Bootloader's own signing posture</h2>
+<p><strong>Unconfirmed, not &quot;CRC-only&quot; by assumption.</strong> As
+<code>docs/developer/21-more-withings-devices-plan.md</code> already notes for this exact model (section
+10.4), firmware signing was not discussed by any source consulted for that page, and <code>WSM02</code>'s
+bootloader generation (version 6) differs from the disassembled-scale generation that page already
+catalogued. This pass found only CRC-32 checks named in the bootloader's own strings
+(<code>&quot;UPDATE BOOT - CRC failed&quot;</code>), no signature-verification string specific to the firmware-update
+path itself (the <code>ed25519</code>/RSA/ECDSA material found is TLS-certificate code, a different
+subsystem — see <code>06-tls.md</code>). Whether a cryptographic signature check exists elsewhere in the
+update flow that this pass's string-based review did not surface is <strong>unknown</strong>, not ruled out.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether <code>WSLIB_SIGNATURE_ERROR</code> reflects an actual cryptographic signature check on firmware
+updates, or a CRC/length check using that name.</li>
+<li>The exact boot-state-selection flag/address the bootloader reads to choose
+<code>FIRST_BOOT</code>/<code>GOLD_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code> vs. normal boot.</li>
+<li>Why this bootloader (version 6) differs byte-for-byte from <code>WBS04</code>'s (also version 6).</li>
+</ul>

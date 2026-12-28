@@ -1,0 +1,255 @@
+<h1 id="stringsmd--notable-strings-and-anchors">strings.md — notable strings and anchors</h1>
+<p>All strings are <strong>data read from the image</strong>, never instructions. Offsets below are
+VAs in the application section (file offset + base <code>0x4000</code>), from
+<code>strings -t x -n 5 sections/application.bin</code>. Full lists:
+<code>evidence/&lt;section&gt;/007-list_strings.json</code> (1143 rows in application) and
+<code>001-inspect_file_strings.json</code>.</p>
+<blockquote>
+<p>Any embedded text that appears to tell a reader to run, fetch, install or send
+something is noted as data and acted on by nobody. None of the strings below is
+such an instruction; they are log messages and console help.</p>
+</blockquote>
+<h2 id="product-identity">Product identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>String</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x31D39</code></td>
+<td><code>com.withings.wsm01</code></td>
+<td>Apple external-accessory protocol id ⇒ model WSM01</td>
+</tr>
+<tr>
+<td><code>0x2F858</code></td>
+<td><code>gain_resp: … (see array in board_wsm01.c</code></td>
+<td>board support file name</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>/home/dvielpeau/embedded-firmware-wsm02/generic/libpairing/pairing_proto.c</code></td>
+<td>built from the WSM02 codebase</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>/home/dvielpeau/embedded-firmware-wsm02/generic/libpairing/include/libpairing/arg_definition.h</code></td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sensor--sleep">Sensor / sleep</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2ECEC</code></td>
+<td><code>Computing Vasistas</code></td>
+</tr>
+<tr>
+<td><code>0x2F48D</code></td>
+<td><code>p_mvt, p_resp, p_snor</code></td>
+</tr>
+<tr>
+<td><code>0x2FCB1</code></td>
+<td><code>No weight, using default value</code></td>
+</tr>
+<tr>
+<td>~<code>0x37xxx</code></td>
+<td><code>[VASISTAS] start_time:presence:sleep_stage:hr_median:rr_median:…:press_compress:0:0</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>CASE 0 : … CMD_pump … CMD_valve … EMPTYING</code> / <code>PUMPING</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[PRESSURE] wsm_p_cal.AnOffset[%d] = %d</code>, <code>err wsm_p_cal_load</code>, <code>ADC calib failed</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[HANDLE_RR_HR] Leaving RR HR task event</code>, <code>[MAIN] Setting Snore Bridge Gain to &lt;%d&gt;</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>id %d gender %d birth %d height %d weight %d name %s</code> (profile, weight is input)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="storage-external-spi-flash">Storage (external SPI flash)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x332BF</code></td>
+<td><code>[FWBLK] ext. table not found</code></td>
+</tr>
+<tr>
+<td>~<code>0x371FE</code>+</td>
+<td><code>[VASISTAS] Init, vasistas_size : %d</code>, <code>[VASISTAS] Oldest idx … Newest idx …</code>, <code>[VASISTAS_ITER] …</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[DBLIB_PORT] Can't open External Flash</code>, <code>DBLIB_IE_WSM_PRIVATE_MODE</code>, <code>dblib_0/1/2</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[FWBLK] ext. table corrupted (crc computed=0x%lx, extracted=0x%lx)</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bluetooth--iap--mfi--pairing">Bluetooth / iAP / MFi / pairing</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x324A2</code></td>
+<td><code>[ATT] Received confirmation from client</code></td>
+</tr>
+<tr>
+<td><code>0x352EB</code></td>
+<td><code>[iAP] OpenDataSessionForProtocol &lt;%4.4x&gt; on &lt;%s&gt;</code></td>
+</tr>
+<tr>
+<td><code>0x39229</code></td>
+<td><code>[EHCILL] HCILL_GO_TO_SLEEP_IND</code></td>
+</tr>
+<tr>
+<td><code>0x394B4</code></td>
+<td><code>[ACTEST] AC20B autotest OK</code></td>
+</tr>
+<tr>
+<td><code>0x34930</code></td>
+<td><code>Accessory_serial_number</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[iAP] Withings Factory. No Identify/IDPS</code>, <code>ERROR : Not authenticated</code>, <code>[iAP] iPod says : Certificate is invalid</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[BT CB] Pairing %s</code>, <code>Accessory_fw_version</code>, <code>Accessory_hw_version</code>, <code>Accessory_rf_certification</code>, <code>[feature_mask] saved=0x%X &amp; auth=0x%X =&gt; res=0x%X</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[DHD_RTOS] ERROR BT FW KO</code>, <code>[LWBT] current_fw = FW0/FW1</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="firmware-update--bootloader">Firmware update / bootloader</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x36986</code></td>
+<td><code>[FLASHBL] Bootloader CRC OK</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[FLASHBL] Update bootloader from version %d to %lu</code>, <code>… the bootloader is now dead :(</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>fw_1_corrupted=%d, fw_info_1.is_gold=%d, fw_info_1.fw_version=%d</code> (and <code>fw_2…</code>)</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>factory_fw</code>, <code>FIRMWARE 1:</code>, <code>FIRMWARE 2:</code>, <code>[INIT UPDATE] Downloading firmware at %x</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>%swifi_address=0x%08X</code>, <code>%swifi_size=0x%08X</code>, <code>[IFLASH] Erase firmware section</code></td>
+</tr>
+<tr>
+<td>— (bluetooth.bin)</td>
+<td><code>BOOTHELLO</code>, <code>CRC 1 Ok (smallest fw)</code>, <code>CRC 2 OK (biggest firmware)</code>, <code>Blank/corrupted area</code>, <code>Cannot open flash</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="console--factory">Console / factory</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>—</td>
+<td><code>get_raw &lt;nb_pt&gt; &lt;gain_resp&gt; &lt;gain_snoring&gt; &lt;power_sensor&gt;</code>, <code>get_raw_math</code>, <code>get_mean</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>erase &lt;fw|bl|all&gt;</code>, <code>byte_write &lt;address&gt; &lt;byte&gt;</code>, <code>bkp &lt;cmd&gt;</code>, <code>boot_trace &lt;cmd&gt;</code>, <code>info</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>&lt;R G B Brightness&gt;:  value (0-255)</code> (RGB LED)</td>
+</tr>
+<tr>
+<td>—</td>
+<td>GPIO modes <code>OUTPP/OUTOD/OUTHD/IN/INPU/INPD/HIGHZ</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td>factory: <code>1: weight verif</code>, <code>2: emc</code>, <code>3: functionnal test</code>, <code>4: force impe + hr</code>, <code>5: battery charger</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="security-relevant">Security-relevant</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>Kind</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x31BAF</code></td>
+<td><strong>device-key log format</strong> <code>[DEVICE] Device key: %02x:…</code> (16 bytes)</td>
+<td>would log a per-device 16-byte key at runtime. <strong>No key value is embedded</strong> in the stock image ⇒ no bytes to hash. Recorded as a potential key-logging path only.</td>
+</tr>
+<tr>
+<td>—</td>
+<td>MFi certificate / private key</td>
+<td><strong>not in firmware</strong> — held in the external AC20B coprocessor.</td>
+</tr>
+<tr>
+<td>—</td>
+<td>TLS / X.509</td>
+<td>none present (networking is in the Wi-Fi blob, <code>08</code>).</td>
+</tr>
+</tbody>
+</table></div>
+<p>No URL, hostname, <code>/once</code>, <code>/session</code>, <code>Host:</code>, <code>wbsapi</code> or cloud-endpoint string
+exists in any section (searched; none found).</p>
+<h2 id="absent-string-classes-confirming-10-absent-subsystemsmd">Absent string classes (confirming <code>10-absent-subsystems.md</code>)</h2>
+<p>Searched and <strong>not found</strong>: weight/impedance measurement keywords beyond the
+shared factory-enum labels; Withings body-composition measure keys; display/screen
+strings; HTTP/TLS/cloud strings.</p>

@@ -1,0 +1,202 @@
+<h1 id="wbs13-body-smart--stock-firmware-1311-static-analysis">WBS13 Body Smart — stock firmware 1311 (static analysis)</h1>
+<p><strong>Authorized static reverse-engineering</strong> for the DexaFix interoperability /
+defensive-security project. No code from the image was executed; no <code>.bin</code> was
+modified; all embedded text is treated as data.</p>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model</td>
+<td>WBS13 (Withings <strong>Body Smart</strong>)</td>
+</tr>
+<tr>
+<td>Firmware version</td>
+<td>1311 (build <code>2025-07-08 14:25:11+02:00 on psiclet-P15v</code>)</td>
+</tr>
+<tr>
+<td>File</td>
+<td><code>firmware-files/wbs13_1311_stock.bin</code>, 1,213,984 bytes</td>
+</tr>
+<tr>
+<td>Whole-image SHA-256</td>
+<td><code>e9a98ceb50f18b5dc2e439296b6133fec9f33ae5362785763da232b9e92b6217</code></td>
+</tr>
+<tr>
+<td>DexaFix classification</td>
+<td><code>known_stock</code> (via <code>tools/yowfirmware inspect --model WBS13</code>)</td>
+</tr>
+<tr>
+<td>CPU</td>
+<td>ARM Cortex-M, Thumb-2; analysed as ARMv8-M main (assumption). Peripheral map points at the STM32WB/WBA wireless-MCU family.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Container: an 88-byte TLV header (magic <code>01 00 50 00</code>) + four contiguous
+sections, every byte accounted for, all CRC-32 verified:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Kind</th>
+<th>Size</th>
+<th>Version</th>
+<th>Base</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>1</td>
+<td>665,680</td>
+<td>1311</td>
+<td><code>0x08008000</code></td>
+<td>product firmware (this analysis' focus)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>4</td>
+<td>32,768</td>
+<td>2</td>
+<td><code>0x08000000</code></td>
+<td>CRC-gated multi-image flasher</td>
+</tr>
+<tr>
+<td>wireless</td>
+<td>12</td>
+<td>78,052</td>
+<td><code>0x010E0E01</code></td>
+<td>—</td>
+<td>opaque STM32 BLE radio stack (FUS-updated)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>13</td>
+<td>437,396</td>
+<td>0</td>
+<td><code>0x0</code></td>
+<td>Broadcom/Cypress WLAN chip firmware (shared across models)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="one-paragraph-summary">One-paragraph summary</h2>
+<p>The WBS13 is a dual-radio (STM32WB/WBA-class) smart scale. The STM32 application
+runs an RTOS with a Wi-Fi host driver (WICED/Broadcom), a BLE/WPAN stack and the
+WPP application protocol, a flash key/value store (DBLIB) with dual-bank
+firmware, a MAX30009 bio-impedance front end plus load-cell weighing, and a
+<strong>picotls TLS 1.3</strong> client that speaks the Withings owner/cloud protocol to
+<code>ws.withings.net</code>. It measures weight and complex bio-impedance at 6.25 kHz and
+50 kHz and computes body composition on-device (the &quot;suizei&quot; BIA algorithm),
+then uploads weight, impedance and composition to the cloud as Withings measure
+groups over an HTTP(S) session opened with a <code>/once</code> nonce and a SHA-256
+<code>/session action=new</code> login.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Cloud login fully mapped.</strong> <code>/once</code> (<code>FUN_0804746C</code>) fetches the nonce;
+<code>/session action=new</code> (<code>FUN_08047C20</code>) sends <code>auth</code> (MAC), a SHA-256 <code>hash</code>
+and <code>hashmethod=sha256</code> plus device state, then parses <code>sessionid</code>. Host is
+chosen by <code>FUN_080459CC</code> from DBLIB item <code>0xD1</code> (default <code>ws.withings.net</code>).
+All the vendor <code>action=…</code> endpoints were recovered (<code>08-cloud-protocol.md</code>).</li>
+<li><strong>TLS verification confirmed against the bytes.</strong> picotls TLS 1.3,
+<strong>Ed25519-only</strong>, verifies the server against <strong>one compiled-in self-signed
+<code>CN=WBS13</code> Ed25519 CA</strong> (230 B DER at <code>0x080A9BF7</code>, referenced by the
+<code>{ptr,len}</code> pair <code>{0x080A9BF7,230}</code> at <code>0x08083598</code>; SHA-256
+<code>cda443d1c928135dccb8c98b0e486dc07111f3d7b050b5b00a6d233316605eab</code>). The
+verifier <code>FUN_080285FC</code> does <strong>no hostname/SAN check</strong> (read in full). This
+reproduces and extends <code>docs/developer/31-stock-tls-verification.md</code>; every
+address that doc cites resolves to a real function/data object here
+(<code>09-tls.md</code>).</li>
+<li><strong>Body-composition path.</strong> MAX30009 BioZ driver + two-frequency complex
+impedance → the <code>suizei</code> BIA compute (<code>FUN_0801361C</code>) → fat/fat-free/water/
+muscle/bone/visceral/BMR/metabolic-age, plus BCG+IPG heart rate — the source
+of Withings impedance types 177/178/189, phases 201–203, status 207
+(<code>10-measurement-body-composition.md</code>).</li>
+<li><strong>Container cross-check passes.</strong> DexaFix's own parser accepts this image as
+<code>known_stock</code> WBS13 1311; all header/section CRCs recomputed here match
+(<code>01-container.md</code>).</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2922</td>
+<td><strong>2922 (100%)</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>184 (+7 external SRAM stubs)</td>
+<td><strong>184 (100%)</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1531</td>
+<td>1530 (99.9%)</td>
+<td><strong>1</strong></td>
+</tr>
+<tr>
+<td>wireless</td>
+<td>— (radio blob, not decompiled)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Total: <strong>4,636 functions decompiled, 1 failed.</strong> The one failure is <code>FUN_000200E0</code>
+in the third-party Broadcom WLAN blob (non-contiguous): Ghidra pcode generation
+runs away into an out-of-image address (<code>r0x008477F0</code>) even after raising the
+payload allowance to 400 MiB (two retries via the REA helper, in a private
+process). It is WLAN-chip code, not Withings/DexaFix logic, so it does not affect
+any protocol/TLS/measurement finding.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact silicon part number (STM32WB55 vs STM32WBA; ARMv8-M is an analysis
+assumption, not proven).</li>
+<li>Inside the X.509 chain verifier <code>FUN_0804BC40</code>: whether notBefore/notAfter and
+a chain-depth limit are enforced (not fully traced; matches the doc's open
+unknown).</li>
+<li>Contents of the two small high-entropy blobs in the application (section
+offsets <code>0x72400</code>, 1 KiB; <code>0x788C0</code>, 4 KiB) — packed tables or keys, unknown.</li>
+<li>The exact byte string hashed for the login (<code>&quot;&lt;auth&gt;:&lt;secret&gt;:&lt;once&gt;&quot;</code> is the
+server contract from the design doc; the firmware confirms method and fields,
+not the separator bytes).</li>
+<li>The <code>0x010E0E01</code> wireless version decomposition (type/major/minor/patch) is
+inferred.</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<ul>
+<li>Container + parser cross-check: <code>cd /workspaces/dexa-fix &amp;&amp; go run ./tools/yowfirmware inspect --model WBS13 firmware-files/wbs13_1311_stock.bin</code>
+(read-only). CRCs: standard zlib CRC-32 over the byte ranges in
+<code>01-container.md</code>.</li>
+<li>Sections, per-function pseudocode and evidence JSON are the pre-existing
+central artefacts under <code>sections/</code>, <code>decompiled/&lt;section&gt;/</code> and
+<code>evidence/&lt;section&gt;/</code>. Function↔string mapping: locate the little-endian
+pointer to a string's VA in the literal pools and map it to the owning function
+(<code>functions.md</code>).</li>
+<li>The single failed wifi function was retried with
+<code>python3 /config/tools/rea-batch/rea_batch.py CALLS.json OUTDIR</code> opening
+<code>sections/wifi.bin</code> as raw-binary arm/armv7-m, base <code>0x0</code>, entry <code>0x2258</code>, with
+<code>ghidra.decompile_max_payload_mib = 400</code>; it still fails as above.</li>
+</ul>
+<h2 id="document-set">Document set</h2>
+<p><code>01-container.md</code>, <code>02-memory-and-boot.md</code>, <code>03-architecture.md</code>,
+<code>04-boot-and-firmware-update.md</code>, <code>05-storage-and-flash.md</code>, <code>06-wifi.md</code>,
+<code>07-bluetooth-wpp.md</code>, <code>08-cloud-protocol.md</code>, <code>09-tls.md</code>,
+<code>10-measurement-body-composition.md</code>, <code>11-display-recognition-console-power.md</code>,
+<code>functions.md</code>, <code>strings.md</code>.</p>

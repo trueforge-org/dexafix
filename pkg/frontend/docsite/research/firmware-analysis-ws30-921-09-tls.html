@@ -1,0 +1,69 @@
+<h1 id="tls-setup-and-what-it-verifies">TLS setup and what it verifies</h1>
+<h2 id="what-is-present">What is present</h2>
+<p><code>wifi.bin</code>'s string table contains a TLS library's own OID and cipher-suite
+name tables (observed):</p>
+<pre><code class="language-text">id-md5
+id-sha1
+id-sha224
+id-sha256
+id-sha384
+id-sha512
+SHA-1 / SHA1 / SHA-224 / SHA224 / SHA-256 / SHA-384 / SHA-512
+TLS-RSA-WITH-AES-128-CBC-SHA
+TLS-RSA-WITH-AES-128-CBC-SHA256
+TLS-RSA-WITH-AES-256-CBC-SHA
+TLS-RSA-WITH-AES-256-CBC-SHA256
+</code></pre>
+<p>This is a small, RSA-only cipher-suite set (no ECDHE, no AEAD/GCM suites),
+consistent with an embedded TLS library of this era (roughly mbed TLS/
+PolarSSL vintage circa 2013–2015) built with a minimal feature set for a
+constrained MCU. No certificate bytes (<code>-----BEGIN CERTIFICATE-----</code> or
+similar PEM/DER markers) were found as printable strings in any section —
+expected, since certificates are binary/DER and would not appear in a
+printable-string scan; locating an embedded certificate or public key would
+need a targeted binary search or Ghidra data-type recovery, which this pass
+did not do (<strong>unknown</strong>, not absence-confirmed, per the brief's own caution
+about string scans).</p>
+<h2 id="whetherwhere-it-is-actually-used">Whether/where it is actually used</h2>
+<p>This is the central open question for this page, and it is <strong>not
+resolved</strong>:</p>
+<ul>
+<li><code>pkg/withings/model/models.go</code> and <code>pkg/yow/profile/profile.go</code> document
+WS-30 as a <strong>&quot;classic&quot;</strong> model using plain HTTP for its Withings cloud
+sync (<code>Classic</code> transport, <code>ClassicGates: true</code>; <code>// Classic reports whether the model uses the classic transport (plain HTTP, MD5)</code>), and the
+firmware-CDN URL for this model in <code>pkg/yow/profile/firmware.go</code> is
+plain HTTP (<code>http://cdnfw.withings.net/wbs03/…</code>).
+This matches the brief's own framing of WS-30 as &quot;HTTP-only&quot;.</li>
+<li>Yet the TLS cipher-suite/OID strings above are present in this exact
+image's Wi-Fi-adjacent code, and an <code>https://%s/%s</code> URL-builder format
+string sits right next to the <code>http://%s/%s</code> one (see
+<a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a>).</li>
+</ul>
+<p>Two explanations are both plausible and neither was confirmed in this pass:</p>
+<ol>
+<li><strong>Dead/shared code</strong>: the TLS library and the HTTPS URL builder are
+linked in from a common SDK/build shared with later, HTTPS-capable
+models (WBS04/05/06/13), but never actually invoked by WS-30's own call
+paths. Supported by: the format-string evidence alone does not prove a
+call site exists; <code>grep</code>-ing the decompiled pseudocode for <code>DAT_</code>-style
+literal-pool loads near these strings was not done (would require
+per-string xref queries this pass's budget did not cover).</li>
+<li><strong>A narrower, real use</strong>: TLS is used for something other than the main
+measurement-sync path — e.g. an Apple iAP data-session negotiation (see
+<a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a>'s <code>[iAP] CloseDataSessionForProtocol while DoAuth</code>), a firmware-update integrity channel, or a specific &quot;weather&quot;/
+third-party service call (the <code>method=sha</code> challenge noted in
+<a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a>).</li>
+</ol>
+<p><strong>What this means for the WS-30 threat model, stated conservatively</strong>: this
+pass did <strong>not</strong> find evidence that the scale's <em>measurement upload</em> path
+(the <code>action=new</code>/<code>action=store</code>/<code>action=batchstore</code> CGI calls) uses TLS —
+that path's own strings only show the plain-<code>http://%s/%s</code> builder and the
+MD5-hash login scheme documented elsewhere in this repository. The TLS
+library's presence is real but its caller(s) are <strong>unidentified</strong>.</p>
+<h2 id="related-document">Related document</h2>
+<p><code>docs/developer/31-stock-tls-verification.md</code> is named in the brief as a
+lead for TLS verification behaviour; it was not read in this pass (out of
+scope for this image, which — per the above — may not use TLS on its main
+sync path at all). A future pass investigating TLS usage on this specific
+model should start there and then locate the actual call site with
+<code>find_xrefs_to_name</code> on the cipher-suite strings above.</p>

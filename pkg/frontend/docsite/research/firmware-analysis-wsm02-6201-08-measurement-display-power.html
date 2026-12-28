@@ -1,0 +1,110 @@
+<h1 id="measurement-display-and-power">Measurement, display and power</h1>
+<h2 id="measurement-under-mattress-pressure-sensing-not-body-weight">Measurement: under-mattress pressure sensing, not body weight</h2>
+<p><strong>This is the central evidence for the product identification in <code>README.md</code>.</strong> Unlike every
+scale image already reviewed in this repository (<code>WS30</code>, <code>WBS04</code>, <code>WBS05</code>, <code>WBS06</code>, <code>WBS13</code>,
+<code>WBS05S</code>), this application section has <strong>no</strong> load-cell, strain-gauge, HX711/ADC-weight,
+impedance (&quot;bioimpedance&quot;), fat/muscle/bone-mass, or Withings measure-type-code (<code>measuretypes.go</code>
+style: fat-free mass, fat %, hydration, …) strings anywhere. Instead, every raw-sensing string
+names a <strong>pressure</strong> sensor sampled through the MCU's own ADC:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;[ACQUISITION] processing_q full (PROCESS_PRESSURE_DATA)&quot;</code></td>
+<td>a queued acquisition pipeline whose job is literally named processing pressure data</td>
+</tr>
+<tr>
+<td><code>&quot;Pressure ADC %d, mmHg(*100) %d -&gt; &quot;</code>, <code>&quot;p_mean_adc = %d&quot;</code>, <code>&quot;Pressure: %d, sample : %d&quot;</code></td>
+<td>raw ADC counts converted to pressure in <strong>mmHg × 100</strong></td>
+</tr>
+<tr>
+<td><code>&quot;[PRESSURE] Gain index: offset (mmHg), offset (ADC), calibration pt (ADC), calibration pt (mmHg)&quot;</code>, <code>&quot;[PRESSURE] Pressure calibration loaded&quot;</code> / <code>&quot;[PRESSURE] Load calibration fail&quot;</code>, <code>&quot;[PRESSURE] Calibration written &quot;</code> / <code>&quot;$%%%$%%%$%%%$%%%%[PRESSURE] error, calibration was not written &quot;</code></td>
+<td>a two-point (gain/offset) ADC-to-mmHg calibration stored on-device, loaded and validated at boot</td>
+</tr>
+<tr>
+<td><code>&quot;[DBLIB_RAM] Saving pressure logs&quot;</code>, <code>&quot;down_pressure&quot;</code>, <code>&quot;filtered_pressure %02ld,%ld&quot;</code></td>
+<td>pressure-log buffering/filtering</td>
+</tr>
+<tr>
+<td><code>get_adc</code>, <code>&quot;[MAIN] Fail to adc_request&quot;</code>, <code>&quot;(ADC request failed&quot;</code></td>
+<td>the ADC driver surface the pressure pipeline sits on</td>
+</tr>
+</tbody>
+</table></div>
+<p>This is consistent with the Sleep Analyzer's known hardware: an under-mattress sensor <strong>pad/mat</strong>
+using a pneumatic pressure sensor (not load cells), which detects body movement, respiration and
+heartbeat as pressure oscillations, not weight.</p>
+<h2 id="derived-sleep-metrics">Derived sleep metrics</h2>
+<p><strong>Observed</strong>, a rich set of sleep-specific signal-processing and output fields:</p>
+<ul>
+<li>Sleep staging/activity: <code>&quot;[LIVE] sleep_stage=%d&quot;</code>, <code>&quot;ASLEEP&quot;</code>/<code>&quot;--- Begin of CSV for debug : ASLEEP ---&quot;</code>, <code>deepsleepduration</code>, <code>lightsleepduration</code>, <code>remsleepduration</code>,
+<code>durationtosleep</code>, <code>&quot;[LIVE ACTIVITY] User fall asleep (store_enable = %d / ongoing = %d)&quot;</code>.</li>
+<li>Breathing/apnea: <code>apnea</code>, <code>apnea_hypopnea_index</code>, <code>apnea_activated</code>, <code>apnea_medical_result</code>,
+<code>apnea_medical_status</code>, <code>breathing_event_probability</code>, <code>breathing</code>.</li>
+<li>Movement: <code>mvt_score</code>, <code>mvt_score_avg</code>, <code>mvt_active_duration</code>, <code>&quot;idx,p_mvt,p_mvt_mmHg(*100), p_resp&quot;</code> (movement and respiration are both derived from the same pressure-ADC channel, by the
+<code>mmHg</code> unit reused here).</li>
+<li>Snoring: <code>&quot;--- Begin of CSV for debug : SNORING ---&quot;</code>, <code>snoring_episodes</code>,
+<code>&amp;snoring_enabled=%d</code>.</li>
+<li>Heart/cardiac: <code>hrv_sdnn_1</code>, <code>hrv_rmssd</code>, <code>hrv_quality_score</code>, <code>afib_proba</code> (atrial-fibrillation
+probability) — all listed together in one CSV header string:
+<code>breathing_event_probability,apnea_hypopnea_index,hrv_sdnn_1,hrv_rmssd,afib_proba,mvt_score, hrv_quality_score</code>. A Forbes-style &quot;prior&quot;/model-fit naming convention (<code>pft_mvt_dsp</code>,
+<code>pft_mvt_zcr</code>, <code>pft_pressure_var</code>) and <code>asleep_forest_proba</code> (a random-forest-style probability
+name) suggest an on-device ML/statistical sleep-staging model, not traced to specific decompiled
+functions in this pass.</li>
+<li>A <code>light_sensor</code> string is present — an ambient-light sensor, separate from the pressure
+pipeline, plausibly for automatic screen dimming (see Display below) or detecting whether the
+room is dark (bedtime context).</li>
+</ul>
+<p>None of this is traced to specific function addresses in this pass (2,512 un-symbolised functions
+in the application section; see <code>functions.md</code>); the strings establish the subsystem's existence
+and shape, not a per-function map.</p>
+<h2 id="user-recognition">User recognition</h2>
+<p><strong>Observed</strong>: <code>&quot;[CONNECTIVITY] User ID = 0, not installed or dissociated?&quot;</code> shows the device has a
+per-session user-ID concept and a specific &quot;not yet associated&quot; state (<code>User ID = 0</code>). Unlike a
+scale (which recognises a user by comparing a new weight+impedance reading against each household
+member's known values), <strong>no per-user signature-matching string</strong> (weight range, impedance
+fingerprint, etc.) was found for this device — <strong>inferred, not confirmed</strong>: a sleep mat has no
+obvious equivalent signal to recognise <em>which</em> household member is lying on it from pressure
+alone, so user assignment plausibly happens by side-of-bed/session context or app-side selection
+rather than on-device recognition, consistent with <code>docs/developer/21-more-withings-devices-plan.md</code>'s
+own note (section 4, cited for this product) that the model needs &quot;a per-side (not per-user)
+recognition rule&quot; if ever supported. This pass found no string contradicting that plan, and no
+string confirming exactly how user assignment works either — left <strong>unknown</strong>.</p>
+<h2 id="display">Display</h2>
+<p><strong>Observed</strong>: <code>oled_luminance</code>, <code>oled_consumption</code> name an <strong>OLED</strong> display (not the dual-LCD
+controller documented for <code>WBS04</code>), consistent with the Sleep Analyzer's simple status-light-style
+indicator rather than a scale's numeric weight display. No further display-driver detail (specific
+controller chip, resolution) was found in this image's strings.</p>
+<h2 id="power">Power</h2>
+<p><strong>Observed</strong>: unlike <code>WBS04</code>'s review (which found a battery-charger/gate subsystem with charging
+state strings), this image has no charging/<code>VBAT</code>/charger-gate string, and — specifically —
+<code>&quot;[WSLIB] Battery level not found&quot;</code> names the <strong>expected-failure</strong> case of looking up a battery
+level and not finding one. The only other battery-shaped strings are <code>CM_ERROR_BATTERY</code> (a generic
+error-code name from the shared &quot;Connectivity Manager&quot; library, not evidence a battery exists on
+this product) and the <code>batterylvl=%d</code> field in the shared cloud-enrolment query template
+(<code>05-network-protocol.md</code>), again part of a library shared across Withings' product line.
+<strong>Inferred</strong>: taken together, this points to a mains/USB-powered device with no battery hardware
+at all, matching the Sleep Analyzer's known form factor (a mattress sensor connected by cable to a
+wall adapter) — the explicit &quot;not found&quot; string is stronger evidence for this than a mere absence
+of battery strings would be, though it does not by itself rule out some minor coin-cell/backup
+battery that this pass's string search did not surface.</p>
+<h2 id="uart--console-shell">UART / console shell</h2>
+<p><strong>Observed</strong>: the same interactive debug-shell pattern as <code>WBS04</code>
+(<code>&quot;\rshell&gt;%s&quot;</code>, <code>&quot;shell&gt;&quot;</code>, <code>&quot;[SHELL] Shell task creation failed&quot;</code>), plus
+<code>&quot;***************** UART IS CONNECTED *****************&quot;</code> and <code>&quot;UART_RX_DMA_SRC not handled&quot;</code>
+(DMA-driven UART RX). The <code>spiflash erase all -y</code> destructive command (<code>02-memory-and-boot.md</code>)
+lives in this same shell surface. Not individually walked command-by-command in this pass (same
+caveat as <code>WBS04</code>'s review).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether sleep-stage classification runs fully on-device or only light pre-processing happens
+on-device with the cloud doing the heavier model inference (the <code>pft_*</code>/<code>asleep_forest_proba</code>
+naming suggests on-device, not confirmed).</li>
+<li>Exact OLED controller part.</li>
+<li>How (or whether) side-of-bed/user assignment is actually determined.</li>
+</ul>

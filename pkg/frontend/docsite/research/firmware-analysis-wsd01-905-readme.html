@@ -1,0 +1,107 @@
+<h1 id="wsd01-905--withings-aura-connected-alarm-clock-static-analysis-delta">WSD01 905 — Withings Aura &quot;Connected Alarm Clock&quot; (static analysis, delta)</h1>
+<p>This write-up documents <strong>wsd01 firmware version 905 only as a DELTA</strong> against
+the fully analysed sibling build <strong>1008</strong> (<code>../wsd01_1008_stock/</code>). Shared
+facts (the fpkg container format, the UBIFS layout, the i.MX28/ARM926EJ-S
+platform, the daemon roster, the OSS component list) are <strong>not repeated</strong>;
+read the 1008 write-up for them. This document and its siblings record only
+what differs, with the headline being: <strong>905 is the PRE-remediation,
+vulnerable Aura build</strong> that courk.cc reverse-engineered and exploited; 1008
+(2017-03-14) is the post-remediation build that removed both flaws.</p>
+<h2 id="identity-observed">Identity (observed)</h2>
+<ul>
+<li><strong>File:</strong> <code>firmware-files/wsd01/wsd01_905_stock.bin</code>, <strong>21,713,072 bytes</strong>
+(byte-for-byte the same total size as 1008).</li>
+<li><strong>SHA-256:</strong> <code>23304685fb52ba8e6507c746e25501861aac9d5bbd530c10b154c640452e79c3</code>.</li>
+<li><strong>Version banner</strong> (<code>extracted/ubi/etc/issue</code>):
+<code>Withings &quot;WSD&quot; version 905</code>, <code>Compiled on fdusanter-Precision-M4600 by fdusanter Thu Feb 11 10:06:28 CET 2016</code>. The build <strong>date (2016-02-11)</strong> and
+the <strong>builder/host (<code>fdusanter</code> / <code>fdusanter-Precision-M4600</code>)</strong> both differ
+from 1008 (<code>mcassard</code> / <code>mcassard-Precision-M4800</code>, 2017-03-14) — 905 is ~13
+months older.</li>
+<li><strong>Container:</strong> fpkg, <code>firmware_version</code> field <code>89 03 00 00</code> = <code>0x389</code> =
+<strong>905</strong> (header at offset <code>0x00</code>; see <code>01-delta.md</code>). Same product <code>WSD</code>,
+same <code>firmware_size</code> <code>0x014B5000</code>, same SHA-1 + RSA-1024 trailer as 1008.</li>
+<li><strong>Kernel:</strong> <strong>Linux 3.14.0</strong> — same as 1008 (<code>uImage</code> name <code>Linux-3.14.0</code>;
+<code>lib/modules/3.14.0/</code>).</li>
+<li><strong>Device:</strong> Withings Aura bedside dock / connected alarm clock, fpkg family
+<code>WSD</code>, i.MX28 (ARM926EJ-S, ARMv5TE soft-float) — unchanged from 1008.</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<p>905 is the same Withings Aura stock firmware as 1008 — same fpkg container,
+same bare-UBIFS rootfs, same Buildroot/BusyBox/runit stack, same signed-update
+gate (identical <code>/etc/pubkey.pem</code>), same daemon set (<code>nm</code>, <code>mmid</code>, <code>seqmand</code>,
+<code>iapd</code>/<code>rfcommd</code>, <code>sessiond</code>, <code>wppBridged</code>, <code>updated</code>). What differs is that
+905 <strong>still contains the two vulnerabilities courk.cc documented</strong> and 1008
+had fixed: (1) the Bluetooth <code>cmd_perso</code> (WPP command <code>0x205</code>) /
+<code>wpp_unpack_perso</code> stack buffer overflow, and (2) the <code>seqmand</code> cleartext-HTTP
+sequence manifest with an unsanitised per-entry path join. Both are confirmed
+below against this image's decompiled code.</p>
+<h2 id="same-as-1008--differs-from-1008-headline">Same as 1008 / differs from 1008 (headline)</h2>
+<p><strong>Same as 1008 (not re-documented here):</strong></p>
+<ul>
+<li>fpkg container structure: 28-byte prefix + bare UBIFS (LEB <code>0x1F000</code>) +
+148-byte trailer (20-byte SHA-1 + 128-byte RSA-1024 sig).</li>
+<li>On-device signed-update gate: <code>libfpkg.so</code> <code>fpkg_read_verify_f</code> does
+<code>RSA_verify(NID_sha1, digest, 20, sig, …)</code> against <code>/etc/pubkey.pem</code>.</li>
+<li><strong>Firmware-signing key is byte-identical:</strong> <code>etc/pubkey.pem</code> SHA-256
+<code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code> and
+<code>etc/usb_hd_hotplug.pub.pem</code> SHA-256
+<code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code> — both
+match 1008 exactly. The signing posture was <strong>not</strong> part of the remediation.</li>
+<li>Kernel 3.14.0, i.MX28 platform, BusyBox/runit/Dropbear userspace, USB
+<code>usb_hd_hotplug</code> signed-script/flash/copy-logs gate, SSH gating.</li>
+</ul>
+<p><strong>Differs from 1008 (this is a PRE-REMEDIATION build):</strong></p>
+<ol>
+<li><strong><code>cmd_perso</code> 0x205 / <code>wpp_unpack_perso</code> overflow is PRESENT</strong> (removed in
+1008). <code>nm</code> handler <code>FUN_0003ce4c</code> @ <strong><code>0x3ce4c</code></strong> (exactly courk's
+<code>fcn.0x3ce4c</code>) + <code>libpairing.so</code> <code>wpp_unpack_perso</code> @ <strong><code>0x3b184</code></strong> feeding
+the unbounded field copier <code>FUN_00021394</code> @ <strong><code>0x21394</code></strong>. See
+<code>02-security-delta.md</code>.</li>
+<li><strong><code>seqmand</code> fetches its manifest over cleartext HTTP</strong> (HTTPS in 1008):
+<code>http://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code>,
+with a per-entry path join at <code>FUN_0000ae98</code> @ <strong><code>0xae98</code></strong> and no <code>../</code>
+sanitiser traced. See <code>02-security-delta.md</code>.</li>
+<li>Build identity: <code>fdusanter</code> / 2016-02-11 vs <code>mcassard</code> / 2017-03-14; vendor
+build-path root <code>/home/fdusanter/git_wsd_release/…</code> vs
+<code>/home/mcassard/workspace/linux-wbp-5/…</code>.</li>
+<li>Own-binary set drift (<code>01-delta.md</code>): 905 additionally ships <code>libiapd.so</code>,
+<code>withings-bluez-agent</code>, and <code>test_{led_driver,rfcomm,sdp,slider}</code>; 1008
+instead ships <code>bluezd</code>, <code>screend</code>, <code>libkiss_fft.so</code>.</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<ul>
+<li><strong>Container byte-map:</strong> header parsed (<code>01-delta.md</code>); layout identical to
+1008 (prefix + one UBIFS + SHA-1/RSA trailer). 100% at container level.</li>
+<li><strong>Filesystem:</strong> one bare UBIFS, extracted to <code>extracted/ubi/</code> — <strong>596
+regular files + 344 symlinks = 940 entries</strong>.</li>
+<li><strong>ELF inventory</strong> (<code>elf-evidence/elf-inventory.json</code>): <strong>228 ELFs</strong>, 113
+marked <code>own</code> (same build-path heuristic caveat as 1008). 110 own-marked
+binaries decompiled with headless Ghidra (ARMv5TE soft-float) under
+<code>elf-decompiled/&lt;label&gt;/functions/</code>.</li>
+<li><strong>Vulnerability reconciliation:</strong> both courk findings traced to concrete
+decompiled functions with addresses (<code>02-security-delta.md</code>).</li>
+</ul>
+<h2 id="open-questions-unknown">Open questions (unknown)</h2>
+<ol>
+<li>The runtime WPP command id <code>0x205</code> → <code>FUN_0003ce4c</code> binding is not a literal
+in the stripped <code>nm</code> (dispatch is a computed/table jump); the function
+identity rests on the address matching courk's <code>fcn.0x3ce4c</code> and on its
+<code>perso</code> call graph, not on a recovered <code>case 0x205</code>.</li>
+<li>Whether any caller bounds the <code>seqmand</code> per-entry manifest name before the
+<code>%s/%s</code> join — no sanitiser was found, but absence of evidence in stripped
+code is not proof; the cleartext-HTTP delivery is the unambiguous change.</li>
+<li>Exact RFCOMM channel for the &quot;Wireless iAP&quot; service at runtime (same
+<code>0x%02x</code> runtime field as 1008).</li>
+</ol>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<ul>
+<li>SHA-256: <code>sha256sum firmware-files/wsd01/wsd01_905_stock.bin</code>.</li>
+<li>fpkg header: <code>od -A d -t x1 -N 32 firmware-files/wsd01/wsd01_905_stock.bin</code>
+(magic <code>fpkg</code>; version bytes <code>89 03 00 00</code> = 905; UBIFS magic <code>31 18 10 06</code>
+at <code>0x1C</code>).</li>
+<li>Rootfs already extracted to <code>extracted/ubi/</code>; ELF pseudocode already produced
+under <code>elf-decompiled/&lt;label&gt;/functions/</code> (same toolchain as 1008's README).</li>
+<li>Vulnerable functions: <code>elf-decompiled/nm/functions/FUN_0003ce4c@0003ce4c.c</code>,
+<code>elf-decompiled/libpairing.so/functions/FUN_00021394@00021394.c</code>,
+<code>elf-decompiled/seqmand/functions/FUN_0000ae98@0000ae98.c</code>.</li>
+</ul>

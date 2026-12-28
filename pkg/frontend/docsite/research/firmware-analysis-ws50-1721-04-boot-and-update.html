@@ -1,0 +1,101 @@
+<h1 id="boot-and-firmware-update--ws50-1721-stock">Boot and firmware update — <code>ws50_1721_stock</code></h1>
+<p>Subsystem: <code>bootloader</code> section (16,384 bytes, base <code>0x0</code>, 88 functions
+decompiled, 0 failures). Byte-identical to <code>ws50_1701_stock/bootloader</code>
+(<code>evidence/bootloader/copied-from.txt</code>). All findings <strong>observed</strong> from its
+59 strings and reset vector unless marked otherwise.</p>
+<h2 id="identity">Identity</h2>
+<ul>
+<li><code>&quot;[Withings] Bootloader version &quot;</code> + a version print, and <code>&quot;[Withings] Compile date : Wed Aug 13 18:09:21 CEST 2014 on bbrac-Precision-M4600\n&quot;</code> —
+a Withings-internal build, compiled 2014-08-13, on a named internal build
+host (<code>bbrac-Precision-M4600</code>). Bootloader version word (from the
+container record and from the bootloader's own trailer word) is <code>12</code>.</li>
+<li>Reset vector <code>0xfc4</code>, initial SP <code>0x20010000</code> (see <code>02-memory-and-boot.md</code>).</li>
+<li><code>&quot;BOOTHELLO&quot;</code> and <code>&quot;******** FIRST BOOT ********\n&quot;</code> suggest a
+first-boot/provisioning marker distinct from a normal reboot.</li>
+</ul>
+<h2 id="boot-mode-state-machine">Boot-mode state machine</h2>
+<p>The bootloader prints one of several named modes, strongly suggesting a
+mode selector read from some persisted state (e.g. a flag in flash/EEPROM;
+not identified by address here):</p>
+<ul>
+<li><code>&quot;******** UPDATE BOOT 1 ********\n&quot;</code> / <code>&quot;******** UPDATE BOOT 2 ********\n&quot;</code>
+— two alternating &quot;staged update&quot; slots (<code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>
+are also printed as the mode name, <code>&quot;Reboot to &quot;</code> + mode).</li>
+<li><code>&quot;******** GOLD BOOT ********\n&quot;</code> (mode name <code>GOLD_BOOT</code>) — a recovery/
+factory-image boot path.</li>
+<li><code>NORMAL_BOOT</code>, <code>DEFAULT_BOOT</code>, and a fallback <code>&quot;Unknown mode\n&quot;</code>.</li>
+</ul>
+<h3 id="update-path-update-boot-12">Update path (<code>UPDATE BOOT 1</code>/<code>2</code>)</h3>
+<pre><code>UPDATE BOOT - CRC failed              (validation of the staged image)
+UPDATE BOOT - Erasing internal flash
+UPDATE BOOT - Flashing firmware
+UPDATE BOOT - Ready to boot
+</code></pre>
+<p>i.e.: validate the staged image's CRC first, and only on success erase the
+internal (application) flash region and write the new image, then boot it.
+<strong>inferred</strong> ordering, from the strings' apparent sequence; not independently
+confirmed by tracing the bootloader's control flow function-by-function in
+this pass.</p>
+<h3 id="recovery-path-gold-boot">Recovery path (<code>GOLD BOOT</code>)</h3>
+<pre><code>GOLD BOOT - Erasing internal flash
+GOLD BOOT - Flashing firmware
+GOLD BOOT - Ready to boot
+</code></pre>
+<p>Same shape as the update path but reads its source from a &quot;gold&quot;
+(factory-recovery) image rather than a staged update. The <code>&quot;[GET GOLD] Getting firmwares info\n&quot;</code> / <code>&quot;[GET GOLD] Choosing firmware\n&quot;</code> strings,
+together with <code>&quot;[GET GOLD] Update boot 2\n&quot;</code>, <code>&quot;...Update boot 1\n&quot;</code>,
+<code>&quot;No gold Update boot 2\n&quot;</code>, <code>&quot;No gold Update boot 1\n&quot;</code>, show the bootloader
+distinguishing which of the two update slots (if either) holds a valid gold
+image before choosing one. <strong>observed</strong> strings; <strong>inferred</strong> logic shape.</p>
+<h3 id="external-flash-crc-checking">External-flash CRC checking</h3>
+<p>A distinct CRC-check phase against <strong>external</strong> flash (as opposed to the
+internal MCU flash the application runs from) is also printed:</p>
+<pre><code>@[CRC INTERNAL FW CHECKING]
+CRC not calculated, no external CRC !
+CRC 1 Ok (smallest fw) / CRC 1 mismatch (smallest fw) / skip CRC 1 (smallest fw), invalid size
+CRC 2 OK (biggest firmware) / CRC 2 mismatch (biggset fw) [sic] / skip CRC 1 (biggest fw), invalid size) [sic]
+CRC Mismatch !
+[CRC EXTERNAL FW1 CHECKING]  / [CRC EXTERNAL FW2 CHECKING]  / [CRC EXTERNAL FW CHECKING] unsupported
+Blank/corrupted area
+CRC Ok
+</code></pre>
+<p>This names two candidate firmware images on external flash by size class
+(&quot;smallest&quot;/&quot;biggest&quot;), checked independently, with the ability to skip a
+check when the image size looks invalid, and a terminal &quot;blank/corrupted
+area&quot; detection distinct from an outright CRC mismatch (i.e. the bootloader
+tells apart &quot;nothing written here&quot; from &quot;written but wrong&quot;). <strong>observed</strong>
+strings only; which of <code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code>/<code>GOLD_BOOT</code> this CRC
+phase belongs to, and the exact relationship between &quot;external flash&quot; here
+and the <code>application</code>/<code>wifi</code>/<code>bluetooth</code> sections of this same container,
+was <strong>not</strong> traced function-by-function — <strong>open question</strong>.</p>
+<h3 id="flash-io-error-strings">Flash I/O error strings</h3>
+<p><code>&quot;Cannot open flash\n&quot;</code>, <code>&quot;[FLASH FIRMWARE]\n&quot;</code>, <code>&quot;[FLASH FIRMWARE] Can't open ext. flash\n&quot;</code>, <code>&quot;FIRMWARE ISSUE\n&quot;</code>, <code>&quot;INVALID FW SIZE\n&quot;</code>, <code>&quot;INTERNAL FLASH WRITING error\n&quot;</code>, <code>&quot;INTERNAL FLASH COMPARING error\n&quot;</code> — the write
+path reads back and compares what it wrote (a verify-after-write step),
+rather than trusting the write to succeed silently. <strong>observed</strong>.</p>
+<h2 id="relationship-to-this-containers-application-section">Relationship to this container's <code>application</code> section</h2>
+<p>The bootloader's job, by this evidence, is to choose a boot mode, validate a
+candidate image's CRC (internal or external, staged or gold), erase and
+reprogram internal flash, and then jump into it — which is exactly the
+<code>application</code> section's role in this same container (reset vector <code>0x1461c</code>,
+confirmed in <code>01-container.md</code>/<code>02-memory-and-boot.md</code>). <strong>inferred</strong>: the
+&quot;internal flash&quot; the bootloader programs and later boots is the same flash
+region the <code>application</code> section occupies once this image has been written
+to the scale (base <code>0x4000</code>); the container's three non-bootloader sections
+(<code>application</code>, <code>wifi</code>, <code>bluetooth</code>) are everything that one combined
+firmware update replaces at once, with the bootloader itself updated
+separately (it is not one of the four sections' <em>content</em> that changes
+version here — record 3 <strong>is</strong> the bootloader itself, carried in the same
+container for delivery, but this image's own bootloader is identical to the
+1701 image's, i.e. this particular update did not change the bootloader).</p>
+<h2 id="console-triggered-update-from-application">Console-triggered update (from <code>application</code>)</h2>
+<p>The <code>application</code> section's UART console (<code>07-uart-console.md</code>) exposes a
+<code>session</code> command whose help text is <code>&quot;session [fwupdate=0]\n&quot;</code>, alongside
+<code>assoc_v2 &lt;token&gt;</code> and <code>send_raw_data</code> — i.e. a firmware update can be
+requested as part of the same cloud &quot;session&quot; exchange that normally
+fetches forecast/weather data, gated by a <code>fwupdate</code> flag. The application
+also prints <code>&quot;FW UPDATE URL INVALID&quot;</code> and <code>&quot;FW UPDATE URL %s\n&quot;</code>, meaning the
+cloud session response can carry a URL the application downloads a new
+firmware image from over HTTP(S) before handing off to the bootloader's
+update path. <strong>observed</strong> strings; the exact trigger mechanism from
+&quot;session reply contains fwupdate URL&quot; through &quot;bootloader enters <code>UPDATE BOOT</code>&quot; was not traced through decompiled code in this pass — <strong>open
+question</strong>.</p>

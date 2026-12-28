@@ -1,0 +1,66 @@
+<h1 id="power">Power</h1>
+<p>All strings <strong>observed</strong> in <code>evidence/application/bundle.json</code> /
+<code>evidence/bootloader/bundle.json</code>.</p>
+<h2 id="low-power-modes-kinetis-vlls">Low-power modes (Kinetis <code>VLLS</code>)</h2>
+<pre><code class="language-text">go in VLLS standby mode for X seconds
+Entering lowpower
+</code></pre>
+<p><code>VLLS</code> (&quot;Very Low Leakage Stop&quot;) is NXP/Freescale Kinetis-specific
+terminology — the strongest single clue to the MCU family (see
+<a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>). A console-level or
+automatic path puts the device into this mode for a specified duration.</p>
+<h2 id="wakereset-cause-diagnostics">Wake/reset-cause diagnostics</h2>
+<pre><code class="language-text">[BOOT_TRACE] *** WARNING *** Early wakeup cause not known
+[BOOT_TRACE] *** WARNING *** Timer wakeup cause not known
+</code></pre>
+<p>The boot trace explicitly warns when it cannot classify why the device woke
+— implying there normally <em>is</em> a known, enumerated set of wake causes
+(e.g. button press, timer/RTC alarm, external interrupt) that the firmware
+checks against a hardware register on boot. The register and its bit
+layout were <strong>not identified</strong> (no SVD profile, no symbol).</p>
+<h2 id="battery">Battery</h2>
+<pre><code class="language-text">Battery level not found
+get_battery
+Hardware Power Control:		 
+</code></pre>
+<p><code>get_battery</code> is a console command (or internal query) with an explicit
+&quot;not found&quot; failure path, and <code>action=new&amp;…&amp;batterylvl=%d&amp;…</code> (see
+<a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a>) confirms
+the battery level is reported to the cloud on every login/session-open
+call. <code>&quot;Hardware Power Control:&quot;</code> reads as a diagnostic/status dump header
+(its payload fields were not captured as separate strings in this pass).</p>
+<h2 id="rtc">RTC</h2>
+<pre><code class="language-text">rtc command
+	init       : initialize rtc
+	get_time   : get rtc time
+rtc_sec=%lu
+rtc_msec=%lu
+</code></pre>
+<p>A simple init/get-time RTC console command, with millisecond resolution
+available in logs (<code>rtc_msec</code>) even though the console only exposes seconds
+directly.</p>
+<h2 id="external-watchdog">External watchdog</h2>
+<pre><code class="language-text">ewdog: Test watchdod   [sic]
+	on : enable external watchdog
+	off : disable external watchdog
+	period &lt;value&gt; : set refresh period in ms
+</code></pre>
+<p>An <strong>external</strong> (board-level, not just the MCU's internal) watchdog with a
+configurable refresh period, exercised through its own console command —
+consistent with a production design that wants a hardware watchdog
+independent of the MCU's own (possibly less trustworthy, if the MCU itself
+hangs) internal one. The vendor's own typo (&quot;watchdod&quot;) is preserved
+verbatim as it appears in the image.</p>
+<h2 id="iap-power-state-bridging">iAP power-state bridging</h2>
+<pre><code class="language-text">[iAP] NotifyiPodStateChange : Power ON
+[iAP] NotifyiPodStateChange : Sleep mode
+ERROR : Accessory power mode request failed
+</code></pre>
+<p>As an MFi accessory (see <a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a>), the scale
+also receives/reports iPod/iPhone power-state transitions over the iAP
+link, and can itself be asked to change its &quot;accessory power mode&quot; by the
+paired device (with an explicit failure path when that request does not
+succeed) — i.e. an iOS device can request the <em>scale's</em> power mode change,
+not only observe the phone's own state. The exact semantics of &quot;accessory
+power mode request&quot; (does it mean the scale enters/exits low power, or
+something about the Bluetooth radio only) were <strong>not confirmed</strong>.</p>

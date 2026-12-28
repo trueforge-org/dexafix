@@ -1,0 +1,117 @@
+<h1 id="ws50-1521-stock--withings-ws-50-wbs02-firmware-analysis">ws50_1521_stock — Withings WS-50 (WBS02) firmware analysis</h1>
+<p>Static reverse-engineering for the DexaFix project. <strong>Static only</strong>: nothing in
+the image was executed; no <code>.bin</code> was modified; embedded text is treated as
+data.</p>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/ws50_1521_stock.bin</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>700 692 bytes</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>4870fceaec43e1ed63dd16745d0cb1e94fad576718e9cba7f27a5d25ff0c2559</code></td>
+</tr>
+<tr>
+<td>Model</td>
+<td><strong>WS-50 / Withings Body</strong>, YOW key <strong>WBS02</strong>, Bluetooth <strong>Classic</strong></td>
+</tr>
+<tr>
+<td>Firmware version</td>
+<td><strong>1521</strong> (older than the recipe-pinned 1721 stock)</td>
+</tr>
+<tr>
+<td>MCU</td>
+<td>ARMv7-M Thumb-2, <strong>inferred NXP/Freescale Kinetis</strong> (VLLS low-power), 64 KiB SRAM</td>
+</tr>
+<tr>
+<td>Radio</td>
+<td>Broadcom <strong>BCM4330</strong> combo (Wi-Fi + BT Classic), SDIO, via DHD driver</td>
+</tr>
+<tr>
+<td>App build date</td>
+<td>2015-03-09 (string <code>[Withings] Compile date : Mon Mar 9 … 2015</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="summary">Summary</h2>
+<p>A legacy 4-section Withings container (application + wifi + bluetooth +
+bootloader). The application is the WS-50 product firmware: a multitasking RTOS
+with lwIP TCP/IP + HTTP, an lwbt Bluetooth-Classic stack with Apple iAP and the
+Withings <strong>WPP</strong> pairing/push protocol, a Broadcom BCM4330 Wi-Fi driver, a
+weight + bioimpedance measurement subsystem, a segment-LCD UI, a dual-bank
+<strong>DbLib</strong> settings store, and a Withings cloud client that speaks a
+<strong>plaintext-HTTP, <code>action=…</code>-query owner protocol</strong> with an <strong>MD5</strong> login hash.
+The wifi and bluetooth sections are shared Broadcom radio images (byte-identical
+to ws30_921 and to the WBS02 recipe baseline); the bootloader is the Withings
+first-stage boot (version 12).</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Container fully accounted, byte-for-byte</strong>, and every CRC (3 container +
+4 section + whole-image) independently recomputed and matched
+(<code>01-container.md</code>). The bluetooth section CRC includes 2 <code>0xFF</code> pad bytes,
+as <code>sections.json</code> records.</li>
+<li><strong>Cloud transport is cleartext HTTP with an MD5 login hash</strong> — no TLS/SSL
+and no SHA-256 anywhere in the application (MD5 sine constant <code>0xd76aa478</code>
+at app off <code>0x41324</code>; SHA-1 present for Wi-Fi WPA). Confirms the brief.
+(<code>04-cloud-protocol.md</code>)</li>
+<li>Full <strong>WPP command inventory</strong> and the Wi-Fi-setup CGI endpoints
+(<code>/cgi-bin/probe|wifi_scan|wifi_connect</code>) recovered from strings, with the
+dispatcher located at <code>FUN_000110b4</code> (<code>05-bluetooth-wpp-and-wifi.md</code>).</li>
+<li><strong>wifi = Broadcom BCM4330 WLAN FW v5.90.195.104 (2012)</strong>, bluetooth = its BT
+controller image; both shared across models (<code>07-radio-and-bootloader.md</code>).</li>
+<li><strong>Parser cross-check:</strong> <code>yowfirmware inspect --model WS50</code> validates the
+whole container (incl. the radio/bootloader baseline, which matches
+byte-for-byte) and fails only at the stock-pinned runtime-version offset,
+because 1521 predates the recipe's pinned 1721 baseline — expected
+(<code>01-container.md</code>).</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<ul>
+<li>Functions: <strong>2854 decompiled, 0 failed</strong> (application 2129, bootloader 88,
+wifi 637; bluetooth not decompiled — radio blob). Journals report every
+function <code>written</code>.</li>
+<li>The image is <strong>symbol-less</strong>; subsystem identity comes from strings tied to
+file offsets and from 9 inferred anchor functions (<code>functions.md</code>). Most
+function names remain <code>FUN_&lt;addr&gt;</code> / unknown, as stated.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><strong>MD5 login-hash preimage</strong> (which secret + nonce bytes are hashed for
+<code>action=new&amp;…&amp;hash=%s</code>) — not reconstructed; <code>once</code> is the nonce channel.</li>
+<li><strong>Live cloud hostname</strong> — built at runtime / stored in DbLib config, not a
+plaintext string here.</li>
+<li><strong>Bootloader update authentication</strong> (signature vs CRC-only) — the bootloader
+is stripped of strings and its verify routine was not named.</li>
+<li><strong>Exact Kinetis part</strong> and the &quot;CO2&quot; measure channel's physical meaning.</li>
+<li>WS50 profile lists EnrolledFirmware <code>[1721, 1023]</code>; <strong>1521 is not enrolled</strong>,
+so DexaFix would not currently accept this firmware version at enrolment.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code class="language-bash"># parser cross-check (read-only; exits 1 at the runtime-version pin, expected)
+cd /workspaces/dexa-fix &amp;&amp; go run ./tools/yowfirmware inspect --model WS50 \
+  firmware-files/ws50_1521_stock.bin
+
+# CRCs (CRC-32/IEEE) and header fields: see 01-container.md
+# strings with offsets:
+strings -t x -n 5 firmware-files/ws50_1521_stock/sections/application.bin
+</code></pre>
+<p>Evidence lives in <code>evidence/&lt;section&gt;/</code> (entropy, strings, arch candidates,
+vector table, MMIO, procedure summary, bundle) and <code>evidence/sections.json</code>;
+pseudocode in <code>decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code>.</p>
+<h2 id="files">Files</h2>
+<p><code>01-container.md</code>, <code>02-memory-and-boot.md</code>, <code>03-architecture.md</code>,
+<code>04-cloud-protocol.md</code>, <code>05-bluetooth-wpp-and-wifi.md</code>,
+<code>06-measurement-display-storage.md</code>, <code>07-radio-and-bootloader.md</code>,
+<code>functions.md</code>, <code>strings.md</code>.</p>

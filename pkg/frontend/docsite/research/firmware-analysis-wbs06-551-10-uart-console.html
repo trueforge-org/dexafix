@@ -1,0 +1,73 @@
+<h1 id="uart--debug-console">UART / debug console</h1>
+<p>Status: inferred from strings only.</p>
+<h2 id="detection-and-prompt">Detection and prompt</h2>
+<ul>
+<li><code>'*****************UART IS CONNECTED***************'</code> — the firmware
+detects when a debug UART cable/adapter is attached (printed as a banner)
+rather than assuming it is always present; this is consistent with a
+production device that normally ships with the console disabled/unused.</li>
+<li>A classic line-oriented shell: prompt <code>shell&gt;%s</code> / <code>shell&gt;</code>, <code>'shell echo &lt;on | off&gt;'</code> (local-echo toggle), <code>'exit shell'</code>, <code>'back to shell'</code>
+(sub-command-mode escape), <code>'unrecognized name, type -h for help'</code>.</li>
+</ul>
+<h2 id="command-surface-observed-collected-across-stringsmd">Command surface (observed, collected across <code>strings.md</code>)</h2>
+<p>The console exposes essentially every subsystem documented on the other
+pages as its own command group, each with its own <code>-h</code>-style help text.
+Representative groups already cited elsewhere:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Subsystem page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>iflash</code>, <code>mcuflash</code>, <code>write</code>, <code>get_size</code>, <code>spiflash</code></td>
+<td><code>04-storage-and-flash.md</code></td>
+</tr>
+<tr>
+<td><code>wifi</code>, <code>wifi_update</code>, <code>wifi_bt</code>, <code>set_ssid</code>/<code>get_ssid</code>/<code>del_ssid</code>, <code>join</code>, <code>ap_start</code>, <code>connect</code></td>
+<td><code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>hcicmd</code>, <code>hcicmd2</code>, <code>up &lt;mode&gt;</code></td>
+<td><code>06-bluetooth.md</code></td>
+</tr>
+<tr>
+<td><code>lcd</code>, <code>contrast</code>, <code>showtest</code>, <code>img</code></td>
+<td><code>09-display.md</code></td>
+</tr>
+<tr>
+<td><code>adc</code>, <code>multi_adc</code>, <code>get_adc</code>, <code>battery_cal</code>, <code>parallel</code> (weight calibration)</td>
+<td><code>08-measurement.md</code></td>
+</tr>
+<tr>
+<td><code>power on|off &lt;pwr&gt;</code>, <code>power request|release &lt;pwr&gt;</code>, <code>power list</code>, <code>power up|down &lt;pwr&gt;</code>, <code>standby</code>, <code>lp &lt;on|off&gt;</code></td>
+<td><code>11-power.md</code></td>
+</tr>
+<tr>
+<td><code>reset</code>, <code>reset board</code>, <code>reset board to factory settings</code>, <code>factory_reset</code>, <code>boot_trace</code>, <code>update bootmode &lt;int&gt;</code>, <code>bootmode</code>, <code>bootloader_from_external</code></td>
+<td><code>02-memory-and-boot.md</code></td>
+</tr>
+<tr>
+<td><code>probe: Query device info (firmware version, mac address, ...)</code></td>
+<td>general device identity</td>
+</tr>
+</tbody>
+</table></div>
+<p>Other standalone commands with help text: <code>'Enable/disable power-on timelimit'</code>, <code>'Enable/disable debug traces'</code>, <code>'- dump (?all) : dump all reset ctx'</code>, <code>'- erase : erase all reset ctx'</code> (a reset-context/crash-log
+record, printed with <code>reset_timestamp</code>, <code>fw version</code>, <code>reset reason</code>).</p>
+<h2 id="debug-mask">Debug mask</h2>
+<p><code>'[DBG_MASK] Change IE_DEBUG_MASK to %x'</code> — a runtime bitmask (again named
+as an &quot;IE&quot;, the same small key/value convention seen in
+<code>04-storage-and-flash.md</code>/<code>08-measurement.md</code>) controls which subsystem's
+log lines are printed, changeable from the console; no mapping of bit
+positions to subsystem was recovered from strings.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The console's baud rate, framing, and physical UART peripheral were not
+determined (no MMIO/peripheral register was named without an SVD
+profile — <code>evidence/application/004-inspect_firmware_mmio.json</code>).</li>
+<li>Whether the console is reachable in shipped production units or only in
+a factory/debug build variant was not determined from this image alone.</li>
+</ul>

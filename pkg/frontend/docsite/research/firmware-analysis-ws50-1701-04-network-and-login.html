@@ -1,0 +1,136 @@
+<h1 id="ws-50-wbs02-firmware-1701--withings-cloud-protocol-http-plain-and-with-sha">WS-50 (WBS02) firmware 1701 — Withings cloud protocol (HTTP, plain and with &quot;sha&quot;)</h1>
+<p>All evidence in this page is from <code>strings</code> over <code>sections/application.bin</code>
+(file offsets converted to load addresses by adding the confirmed base
+<code>0x4000</code>; see <code>02-memory-and-boot.md</code>). No function was traced end-to-end
+from HTTP-send to string-use in this pass — the strings below are read as
+format-string literals the firmware builds requests from, not as confirmed
+call sites; addresses given are <strong>string locations</strong>, not calling-function
+addresses, unless stated otherwise.</p>
+<h2 id="host">Host</h2>
+<ul>
+<li><code>&quot;wbs02-ws.withings.net/cgi-bin&quot;</code> — file offset <code>0x75353</code>, load address
+<code>0x79353</code>. Matches the model code <code>WBS02</code> used throughout
+<code>pkg/yow/profile/firmware.go</code>/<code>pkg/withings/model/firmware.go</code> for this
+device, and is consistent with the brief's &quot;HTTP-only, MD5 login&quot; note:
+this is a <strong>plain-HTTP</strong> hostname+path prefix (no scheme), built into a
+full URL with the <code>&quot;http://%s/%s&quot;</code> (offset <code>0x746c8</code>→<code>0x7a6c8</code>, inferred
+nearby) / <code>&quot;https://%s/%s&quot;</code> URL-builder pair (both present — the firmware
+<em>can</em> build an HTTPS URL, but WS-50/WBS02's actual login/measurement
+traffic is documented elsewhere in DexaFix as HTTP; this image does not
+by itself prove which scheme is used for which endpoint — <strong>unknown</strong>,
+worth a dynamic check).</li>
+<li><code>/cgi-bin/probe</code>, <code>/cgi-bin/wifi_connect</code>, <code>/cgi-bin/wifi_scan</code> — three
+concrete CGI paths observed as literal strings (not format strings),
+i.e. endpoints the scale calls with a fixed path rather than a
+caller-supplied one.</li>
+</ul>
+<h2 id="login--session-action-strings">Login / session action strings</h2>
+<p>The following <code>action=…</code> query-string templates were found as contiguous
+literal strings (each null-terminated, several adjacent in memory, implying
+a table of request templates rather than ad hoc string-building):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Template</th>
+<th>Reads as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></td>
+<td>a <strong>challenge/response</strong> step: the scale supplies its MAC, a target service name and a challenge, with <code>method=sha</code> — i.e. this device's login/identification hash is <strong>SHA</strong>-based at the HTTP query level, not raw MD5-in-the-clear, despite the brief's &quot;MD5 login hash&quot; expectation for this model family. See &quot;Login hash: reconciling MD5 vs SHA&quot; below.</td>
+</tr>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;zreboot=%d&amp;trigger=weather&amp;enrich=t</code></td>
+<td>registering/announcing itself to the cloud with an <code>auth</code> value, a separate <code>hash</code>, its manufacturing ID, current firmware version, battery level and a reboot flag — the <code>trigger=weather</code> suggests this is also how the scale pulls weather/forecast content for its screen (paired with <code>action=getforecast…</code> below)</td>
+</tr>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>creates a session, given both a device-side and an account-side session id</td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>ends a session</td>
+</tr>
+<tr>
+<td><code>action=deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s[&amp;blindcode=%6.6d]</code></td>
+<td>asks whether this scale (by MAC) is associated to an account, optionally with a 6-digit &quot;blind code&quot; (the on-screen pairing code shown during setup — <strong>inferred</strong>)</td>
+</tr>
+<tr>
+<td><code>action=deviceassociationrequest&amp;sessionid=%s&amp;macaddress=%s[&amp;ip=%d.%d.%d.%d]</code></td>
+<td>requests association, optionally reporting its local IP</td>
+</tr>
+<tr>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td>fetches data addressed to this scale (per-user settings/roster — see below)</td>
+</tr>
+<tr>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1[&amp;enrich=t]</code></td>
+<td>weather forecast for the display</td>
+</tr>
+<tr>
+<td><code>action=storehf&amp;sessionid=%s&amp;measuregrps=</code> / <code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;data=</code></td>
+<td>uploads a heart-rate/&quot;hf&quot; measure group, or a generic typed measurement, respectively</td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>batched measurement upload</td>
+</tr>
+<tr>
+<td><code>action=probe</code></td>
+<td>the probe action (paired with the fixed <code>/cgi-bin/probe</code> path above); string elsewhere describes it as <code>&quot;probe: Query device info (firmware version, mac address, …&quot;</code> — a diagnostic/identify call, also reachable from the console shell (see <code>06-bootloader.md</code>'s sibling console notes and <code>strings.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="once--nonce-and-the-login-hash--reconciling-md5-vs-sha">&quot;once&quot; / nonce and the login hash — reconciling MD5 vs SHA</h2>
+<p>Two separate, adjacent short strings were found at file offset <code>0x6b83a</code>
+(load <code>0x6f83a</code>): <code>&quot;agt&quot;</code> immediately followed by <code>&quot;once&quot;</code> (each its own
+null-terminated string, back to back in the string table) — consistent with
+a nonce-challenge field literally named <code>once</code>, matching the well-known
+Withings <code>/cgi-bin/once</code> endpoint that returns a server nonce for the
+scale to fold into a login hash (external knowledge of the Withings
+protocol, cross-referenced against this device's own strings, not itself
+proof of the full flow — <strong>inferred</strong>, no <code>/once</code> or <code>/session</code> path string
+was found as a literal in this image; those paths may be built from the
+common <code>wbs02-ws.withings.net/cgi-bin</code> prefix plus a per-call suffix that
+was not isolated in this pass).</p>
+<p>Separately, the <code>&quot;id-md5&quot;</code> string at file offset <code>0x74611</code> (load <code>0x78611</code>)
+is <strong>not</strong> a login-hash label — in context it sits inside a run of OID
+short-names (<code>id-md2</code>, <code>id-md4</code>, <code>id-md5</code>, <code>id-sha1</code>, <code>id-sha224</code>,
+<code>SHA-384</code>, <code>id-sha512</code>) that is the standard ASN.1 OID-to-name table shipped
+by a small X.509/crypto library (see <code>03-architecture.md</code>). So:</p>
+<ul>
+<li>The brief's expectation (&quot;WS-50 uses plain HTTP and an MD5 login hash&quot;)
+is <strong>not directly confirmed</strong> by this image's strings; what is directly
+observed is a <code>method=sha</code> challenge/response query template and a
+generic crypto-library OID table that includes MD5 among many other
+algorithms it merely knows the name of.</li>
+<li>This is flagged as an <strong>open question</strong>: either (a) the MD5 login hash
+used by this model is computed without ever naming &quot;md5&quot; in a string
+(likely — hash algorithms are usually called by function pointer, not by
+OID name, for a fixed-purpose login hash), making the <code>method=sha</code> string
+the actual login-challenge method and MD5 a separate, untraced hash used
+elsewhere, or (b) the &quot;MD5 login hash&quot; belongs to a different, older
+firmware line for this model and 1701 already moved to <code>method=sha</code>. No
+function was traced in this pass to settle this; doing so needs following
+the <code>action=get&amp;…&amp;method=sha…</code> string's cross-reference to its
+calling/building function and then the hash routine it feeds (not done —
+see <code>README.md</code>, &quot;how to reproduce&quot;).</li>
+</ul>
+<h2 id="roster--per-user-data">Roster / per-user data</h2>
+<p><code>&quot;nb_user %d&quot;</code> and <code>&quot;[CM] Fail to alloc user&quot;</code> strings, plus the
+<code>getforscale</code> action above, are consistent with the scale holding a small
+roster of users (own + household) fetched by <code>getforscale</code>, matching
+DexaFix's own household/profile model description in <code>AGENTS.md</code>
+(<strong>external cross-reference, not itself derived from this image</strong>). The
+actual roster wire format (field names, how many users, which measurement
+fields) was <strong>not</strong> recovered from strings in this pass — no JSON/field-name
+strings resembling a user roster schema were found (open question).</p>
+<h2 id="http-client">HTTP client</h2>
+<p>A full HTTP/1.1 header and URL-builder string set is present (see
+<code>03-architecture.md</code>); of note for the login/upload flow specifically:
+<code>&quot;Content-Type: application/x-www-…&quot;</code> (form-encoded POST bodies, matching
+the <code>action=…&amp;key=value&amp;…</code> query-string style above being sent as a POST
+body rather than a GET query string — <strong>inferred</strong>, consistent with the
+Withings API's known form-POST convention) and <code>&quot;Expect: 100-continue&quot;</code> /
+<code>&quot;100 Continue&quot;</code> support for large uploads.</p>

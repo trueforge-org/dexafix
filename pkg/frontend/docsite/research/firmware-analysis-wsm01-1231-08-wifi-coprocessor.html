@@ -1,0 +1,40 @@
+<h1 id="08--wi-fi-coprocessor-blob">08 — Wi-Fi coprocessor blob</h1>
+<p>Static analysis. The <code>wifi</code> section is a data blob, not decompiled (correctly — it
+is not this MCU's code).</p>
+<h2 id="the-wifi-section-observed">The <code>wifi</code> section (observed)</h2>
+<ul>
+<li>Container record: kind <code>0x100003</code>, file range <code>0x35DC0</code>–<code>0x3A27E</code>, <strong>17598
+bytes</strong>, CRC-32 <code>0xC0F6E901</code> (matches with 2 trailing padding bytes),
+version 0.</li>
+<li>SHA-256: <code>8f7e63e24459339916a5cdcf7ec4f82fcdf705399c84dc1c48f0abc91190af71</code>.</li>
+<li>Byte entropy 6.72 bits/byte over 18 KiB — moderately high, uniform (no
+low-entropy runs), i.e. compressed or dense code/data.</li>
+</ul>
+<h2 id="architecture-observed">Architecture (observed)</h2>
+<p><code>inspect_firmware_architecture_candidates</code> returns <strong>no match</strong> for every
+detector:</p>
+<ul>
+<li>not a Cortex-M vector table (so not armv7-m like the other two sections),</li>
+<li>not an ELF32/64, not a U-Boot uImage, not an ESP-IDF image,</li>
+<li>no recognised instruction-prologue signature.</li>
+</ul>
+<p>Strings extraction yields only short high-entropy fragments (no readable
+identifiers). The ISA and vendor are <strong>unknown</strong> from this image alone. (observed)</p>
+<h2 id="role-inferred">Role (inferred)</h2>
+<ul>
+<li>It is the firmware for a <strong>separate Wi-Fi module</strong> on the board. The MCU stages
+and flashes it via the <code>wifi_address</code> / <code>wifi_size</code> values and the <code>[INIT UPDATE]</code> path (see <code>07-firmware-update-and-bootloader.md</code>).</li>
+<li><strong>All networking lives here, not in the MCU application.</strong> No HTTP, URL,
+<code>/once</code>, <code>/session</code>, <code>Host:</code>, <code>wbsapi</code>, TLS or cloud string exists in any
+section (verified by searching all three). Therefore the Withings cloud/owner
+protocol, the <code>/once</code> and <code>/session</code> login hash, the roster parser and TLS
+verification — the things the brief lists as &quot;cloud protocol&quot; — are <strong>not
+present in decompilable form</strong> in this image. They would be inside this Wi-Fi
+blob (or handled wholly cloud-side). (observed absence; inferred location)</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which Wi-Fi chip (and thus which ISA) this blob targets. Candidates common to
+Withings devices of this era are not confirmable from the bytes here.</li>
+<li>Whether the blob is compressed/encrypted on top of being an unknown ISA.</li>
+</ul>

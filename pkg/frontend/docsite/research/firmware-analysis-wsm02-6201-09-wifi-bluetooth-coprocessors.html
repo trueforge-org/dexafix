@@ -1,0 +1,81 @@
+<h1 id="the-wifi-and-bluetooth-sections-vendored-broadcom-radio-firmware-shared-with-wbs04">The <code>wifi</code> and <code>bluetooth</code> sections: vendored Broadcom radio firmware, shared with <code>WBS04</code></h1>
+<h2 id="byte-identical-to-wbs04">Byte-identical to <code>WBS04</code></h2>
+<p><strong>Observed</strong>: both sections are byte-for-byte identical to the already-analysed <code>WBS04</code>
+(<code>wbs04_2231_stock</code>) image's sections of the same name:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>This image's SHA-256</th>
+<th><code>WBS04</code>'s SHA-256</th>
+<th>Identical?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wifi</code></td>
+<td><code>a85fe6d9393a932711513ca4efb9164524ce1cf0dba15eb897852792c2a309af</code></td>
+<td><code>a85fe6d9393a932711513ca4efb9164524ce1cf0dba15eb897852792c2a309af</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td><code>6520052631dbb0a27219f7c5518c20c0333cf6f94e4cb3b9756140de42f36b74</code></td>
+<td><code>6520052631dbb0a27219f7c5518c20c0333cf6f94e4cb3b9756140de42f36b74</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
+<p>The folder's own <code>evidence/wifi/copied-from.txt</code> and <code>evidence/bluetooth/copied-from.txt</code> record
+this directly: <em>&quot;identical section, analysed as wbs04_2231_stock/wifi&quot;</em> and <em>&quot;...bluetooth&quot;</em>
+respectively — this pass's evidence for these two sections was carried over, not re-run, per the
+brief's instruction not to re-run the bulk decompile, and is re-confirmed here by independently
+recomputing both SHA-256 values from each image's own carved <code>sections/*.bin</code> file.</p>
+<p><strong>This means <code>WSM02</code> (a sleep-tracking mat) and <code>WBS04</code> (a weighing scale) share the exact same
+Wi-Fi/Bluetooth combo-chip firmware blob</strong>, despite being functionally unrelated products — strong
+evidence both use the same physical Wi-Fi/Bluetooth radio module (most likely a Broadcom/Cypress
+BCM4343x-family combo chip, per <code>WBS04</code>'s own identification of its <code>wifi</code> section as a &quot;Broadcom
+BCM43430A1 Wi-Fi co-processor ucode blob&quot; and its <code>bluetooth</code> section as a &quot;Broadcom BCM4343A1
+Bluetooth patch blob&quot;), reused as a stock radio module across Withings' product line rather than
+redesigned per product. This is <strong>inferred</strong> by analogy to <code>WBS04</code>'s own identification work, not
+independently re-derived from these bytes in this pass (which would be redundant with that
+existing analysis).</p>
+<h2 id="why-these-are-not-main-mcu-code">Why these are not main-MCU code</h2>
+<p>As <code>WBS04</code>'s own <code>09-wifi-bluetooth-coprocessors.md</code> found: despite <code>sections.json</code> labelling both
+with <code>assumed_variant: armv7-m</code> and <code>assumed_base: 0x0</code> (the carving step's generic default for
+an unrecognised blob), these are <strong>not</strong> boot images for this device's own main application MCU.
+They are vendored, third-party firmware for the <strong>separate CPU cores inside the Wi-Fi/Bluetooth
+combo radio chip</strong> — <code>wifi</code> for its WLAN subsystem, <code>bluetooth</code> for its Bluetooth Controller/HCI
+subsystem — pushed into the radio chip by the main MCU's driver code at runtime (the <code>wwd_</code>-
+prefixed WICED driver glue documented in <code>03-architecture.md</code> and <code>05-network-protocol.md</code>), not
+executed in place on the main MCU.</p>
+<p><code>bluetooth</code> has <strong>no recovered function graph</strong> (<code>decompiled/bluetooth/</code> does not exist for this
+image, matching <code>WBS04</code>'s own finding that no Cortex-M vector table was found in that blob) —
+consistent with it being an opaque HCI firmware-download image for the radio chip's own
+(non-Cortex-M, or at least non-recognised) internal processor, not a disassemblable application.
+<code>wifi</code> <strong>does</strong> have a recovered function graph (1,411/1,412 functions decompiled; see
+<code>functions.md</code>), the same situation <code>WBS04</code>'s review flagged as &quot;superficially matching a Cortex-M
+vector-table shape&quot; despite being radio ucode, not main-MCU boot code — this pass treats that as
+already resolved by <code>WBS04</code>'s own analysis, not re-litigated here.</p>
+<h2 id="what-this-corroborates-for-the-main-application-identification">What this corroborates for the main-application identification</h2>
+<p>Because the radio firmware is identical across both products, <strong>none of the strings or functions
+in <code>wifi</code>/<code>bluetooth</code> are specific to the Sleep Analyzer</strong> — every piece of evidence in <code>README.md</code>
+for &quot;this is a sleep mat, not a scale&quot; comes from the <strong>application</strong> section only
+(<code>08-measurement-display-power.md</code>'s pressure/sleep/apnea strings, the complete absence of
+weight/impedance/body-composition strings, <code>07-ble-setup.md</code>'s <code>WPP_CMD_WSM_GENERAL_SETTINGS</code>
+command name, and <code>05-network-protocol.md</code>'s <code>wsm02-bs%s.withings.net</code> host string).</p>
+<h2 id="this-radio-firmware-is-shared-across-several-products-not-just-wbs04">This radio firmware is shared across several products, not just <code>WBS04</code></h2>
+<p><strong>Observed</strong>: checking every other image's own <code>evidence/sections.json</code> in this repository's
+<code>firmware-files/</code> tree for the same two SHA-256 values found the identical <code>wifi</code> blob reused by
+<code>WBS04</code>, <code>WBS05</code> (<code>wbs05_1651_stock</code>) and <code>WBS06</code> (<code>wbs06_1181_stock</code>); the identical <code>bluetooth</code>
+blob reused by <code>WBS04</code> and <code>WBS05</code>. <code>WSM02</code> is the only <strong>non-scale</strong> product in that set. This
+further supports treating the radio module as a stock, cross-product component, not something
+specific to any one product line.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact Broadcom/Cypress chip part number (carried over as an open question from <code>WBS04</code>'s own
+review, not independently re-derived here).</li>
+<li>Why <code>wbs06_551_stock</code> has the same <code>wifi</code> blob but was not checked for the <code>bluetooth</code> one in
+this quick pass (its <code>sections.json</code> was not opened for the <code>bluetooth</code> entry specifically) —
+left for a future pass, not central to this device's own identification.</li>
+</ul>

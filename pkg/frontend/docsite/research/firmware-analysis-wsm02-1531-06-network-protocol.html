@@ -1,0 +1,96 @@
+<h1 id="06--network-local-setup-server-and-withings-cloud-protocol">06 — Network: local setup server and Withings cloud protocol</h1>
+<p>Static analysis. Strings from <code>sections/application.bin</code>; offsets are
+section-relative file offsets (load = <code>0x4000 + offset</code>).</p>
+<h2 id="1-wi-fi-connectivity--observed">1. Wi-Fi connectivity — observed</h2>
+<ul>
+<li>The host runs <strong>lwIP</strong> + <strong>Broadcom DHD</strong> over the BCM43430 WLAN blob
+(<code>03-architecture.md</code>, <code>10-wifi-bluetooth-coprocessors.md</code>).</li>
+<li>Soft-AP / Wi-Fi-Direct setup mode: <code>Error: Soft AP or Wi-Fi Direct group owner already up</code>; WPA options enumerated (<code>wpa2 aes</code>, <code>wpa1 tkip aes</code>, …).</li>
+<li>mDNS responder advertises the device as <code>_withings-wsm02-bridge</code>
+(off <code>0x6d339</code>) for local app discovery. (observed)</li>
+</ul>
+<h2 id="2-local-setup-web-server-httpd--observed">2. Local setup web server (httpd) — observed</h2>
+<p>An embedded HTTP server serves the phone-app setup flow:</p>
+<ul>
+<li><code>[HTTPD] …</code> lifecycle strings (bind/listen/accept, <code>Parse GET</code>, <code>Parse POST</code>,
+<code>Url = &lt;%s&gt;</code>, <code>No document found for url &lt;%s&gt;, send 404</code>, keep-alive).</li>
+<li>CGI endpoints (served locally, over the setup AP):
+<ul>
+<li><code>/cgi-bin/probe</code> — device probe/identity.</li>
+<li><code>/cgi-bin/wifi_scan</code> — scan for networks.</li>
+<li><code>/cgi-bin/wifi_connect</code> (off <code>0x65976</code>) — receive the home-Wi-Fi
+credentials from the app.</li>
+</ul>
+</li>
+<li>HTTP request parser is the Node-style <code>http_parser</code>
+(<code>HPE_INVALID_HOST</code>, <code>HPE_INVALID_VERSION</code>). (observed)</li>
+</ul>
+<p>This is the on-device side of the Wi-Fi onboarding; the Wi-Fi password the app
+POSTs here is a credential handled in RAM (not stored in this image). (observed)</p>
+<h2 id="3-withings-cloud-ws-protocol--observed">3. Withings cloud (&quot;WS&quot;) protocol — observed</h2>
+<p>Cloud host <strong><code>ws.withings.net</code></strong> (off <code>0x6e727</code>). URL builder <code>https://%s/%s</code>
+(→ HTTPS; TLS in <code>07-tls.md</code>). The device identifies itself with
+<code>appver=%d&amp;appname=WSM02&amp;apppfm=device</code> (off near <code>0x6e54e</code>).</p>
+<p>Session lifecycle (classic Withings device &quot;WS&quot; session API — observed query
+strings):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Query string (format)</th>
+<th>Purpose (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t</code> (off <code>0x6ecdc</code>)</td>
+<td><strong>login / session open</strong> — device auth token + <code>hash</code>, reports mfg id, current firmware, battery; requests a 300 s session</td>
+</tr>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>bind the device session to the owner account</td>
+</tr>
+<tr>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td>trigger/keep-alive</td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>close session</td>
+</tr>
+<tr>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td>upload a typed data blob</td>
+</tr>
+<tr>
+<td><code>action=store&amp;source=1&amp;type=1&amp;sessionid=%s&amp;mac=%s&amp;data=</code> and <code>…type=4…</code></td>
+<td>upload (source 1 = device) typed records keyed by device MAC</td>
+</tr>
+<tr>
+<td><code>action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=</code> (off <code>0x711ae</code>)</td>
+<td>upload measurement groups for a user</td>
+</tr>
+<tr>
+<td><code>&amp;sessionid=%s&amp;userid=%d&amp;completed=%d</code></td>
+<td>per-user completion marker</td>
+</tr>
+<tr>
+<td><code>v2/measure</code> (off <code>0x70d14</code>), <code>v2/certificate</code> (off <code>0x6e797</code>)</td>
+<td>REST paths: measurement submission and device-certificate (re)issue/verify</td>
+</tr>
+</tbody>
+</table></div>
+<p>Account identity fields used in the above: <code>accountid</code>, <code>accountids</code>,
+<code>account_secret</code> (off <code>0x62aa3</code>), <code>advertise_key</code>. (observed)</p>
+<p>The <code>auth</code> + <code>hash</code> pair in <code>action=new</code> is the device's login hash (equivalent
+to the <code>/once</code> + <code>/session</code> login-hash flow described for Withings scales).
+The device secret itself is <strong>not</strong> in this image; the <code>hash</code> is computed at
+runtime from a stored secret. (inferred; no key bytes present to record.)</p>
+<p>Session-start confirmation at runtime: <code>[WS] Session started with sessionid &lt;%s&gt;</code>. Measurement gating: <code>[CNLIB] New measures !</code>, <code>[CNLIB] No measure stored don't connect...</code>, <code>[USLIB] GET MEASURE COUNT</code>. (observed)</p>
+<h2 id="4-relation-to-dexafix--observed">4. Relation to DexaFix — observed</h2>
+<p>DexaFix's scale protocol work (<code>docs/developer/12-yow-design.md</code> §6) targets
+weighing scales; WSM02 is a sleep mat and is not a YOW-supported model. The
+cloud protocol here is the same <strong>&quot;WS&quot; device-session</strong> family (host getter,
+<code>action=new</code>/<code>create</code>/<code>store</code>, session id, device <code>hash</code>), which corroborates
+the shape documented for scales but is exercised for sleep measurement groups,
+not weigh-ins. No scale-specific <code>/once</code> or roster-parser string was needed;
+the <code>action=new&amp;auth&amp;hash</code> login and <code>storewamhf</code> upload are the analogues here.</p>

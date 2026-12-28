@@ -1,0 +1,107 @@
+<h1 id="stringsmd--notable-strings-wsm01-711-stock">strings.md — notable strings (wsm01_711_stock)</h1>
+<p>All offsets are <strong><code>sections/application.bin</code> offsets</strong> (from <code>strings -t x</code>); the
+load VA = offset + <code>0x4000</code>. Whole-<code>.bin</code>-file offset = section offset + <code>0x70</code>.
+Every string is <strong>data read from the image, never an instruction.</strong> The wifi and
+bluetooth sections contain almost no meaningful ASCII (code blobs); <code>bluetooth.bin</code>
+yields only <code>sensor</code>, <code>valve_cpu</code>, <code>Cannot open flash</code>.</p>
+<h2 id="identity--build">Identity / build</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset (app)</th>
+<th>String</th>
+<th>Anchors</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x35104</code></td>
+<td><code>com.withings.wsm01</code></td>
+<td>product id → WSM01</td>
+</tr>
+<tr>
+<td><code>0x2E11F</code></td>
+<td><code>/home/ryang/trunk/embedded-firmware/generic/libpairing/pairing_proto.c</code></td>
+<td>build tree (differs from 1231's <code>dvielpeau/…-wsm02</code>)</td>
+</tr>
+<tr>
+<td><code>0x2E1D5</code></td>
+<td><code>/home/ryang/trunk/embedded-firmware/generic/libpairing/include/libpairing/arg_definition.h</code></td>
+<td>libpairing headers</td>
+</tr>
+<tr>
+<td><code>0x2D268</code></td>
+<td><code>WSM01 sensor</code></td>
+<td>device label</td>
+</tr>
+<tr>
+<td><code>0x2B74D</code></td>
+<td><code>----- Withings ----- %d Mhz</code></td>
+<td>boot clock banner</td>
+</tr>
+<tr>
+<td><code>0x2D664</code></td>
+<td><code>[Bbl_version=%d</code> / <code>soft_version=%d</code> / <code>soft_build=%s</code></td>
+<td>version reporting</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sensor--sleep-see-04">Sensor / sleep (see 04)</h2>
+<p><code>CMD_pump : %d, CMD_valve : %d, EMPTYING/PUMPING/LEAVING</code> (<code>0x2C861</code>),
+<code>[PRESSURE] Bridge read &lt;%d&gt; adc =&gt; &lt;%d&gt; mV</code> (<code>0x2C52A</code>),
+<code>[PRESSURE] wsm_p_cal.AnOffset[%d] = %d</code> (<code>0x2C4F1</code>),
+<code>p_mvt, p_resp, p_snor</code> (<code>0x2CA01</code>), <code>Compute hrrr_task</code> (<code>0x2C240</code>),
+<code>Computing Vasistas</code> (<code>0x2C2BA</code>), <code>board_wsm01.c</code>/<code>.h</code> (gain tables),
+<code>[MAIN] Setting Snore Bridge Gain to &lt;%d&gt;</code> (<code>0x2C770</code>).</p>
+<h2 id="wpp-dispatcher--codec-see-06">WPP dispatcher / codec (see 06)</h2>
+<p><code>[WPP] Process cmd=0x%x</code>, <code>[WPP] WARNING unknown command received: %04X</code>,
+<code>WPP_CMD_PROBE/CONNECT_REASON/SETUP_OK/DISCONNECT</code>, <code>[WPP] Process fw update</code>,
+<code>FRAGFsmSendPacket</code>/<code>FRAGFsmOpen success</code>, and the <code>wpp_unpack_*</code> / <code>wpp_packsize_*</code>
+codec symbols (<code>wsm_mode</code>, <code>wsm_valve</code>, <code>wsm_motor</code>, <code>wsm_user</code>, <code>wsm_vasistas_get</code>,
+<code>wsm_raw_data_get</code>, <code>wsm_led_control</code>, <code>wsm_private_mode</code>, <code>scale_session</code>,
+<code>iap_wci</code>, <code>battery_state</code>, <code>wpakey</code>, <code>user_secret</code>, <code>probe_challenge(_response)</code>,
+<code>wam_vasistas_*</code>, <code>wsd_scan_wsm_result/finish</code>, <code>weighttest</code>/<code>weight_cal</code>/
+<code>weight_verif</code> — the shared factory enum).</p>
+<h2 id="iap--mfi-see-06">iAP / MFi (see 06)</h2>
+<p><code>Wireless iAP</code> (<code>0x321D4</code>), <code>IdentifyDeviceLingoes</code>, <code>RetDevAuthenticationInfo</code>,
+<code>RetDevAuthenticationSignature</code>, <code>GetDevAuthenticationSignature</code>,
+<code>AckDevAuthenticationStatus</code>, <code>Certificate is invalid</code> (<code>0x34201</code>),
+<code>Invalid accessory resistor ID value</code> (<code>0x352D4</code>), <code>Accessory not grounded</code>,
+<code>RequestWifiConnectionInfo</code> (Wi-Fi credential handoff from the iOS app).</p>
+<h2 id="storage--flash--update-see-05-07">Storage / flash / update (see 05, 07)</h2>
+<p><code>[INITDBLIB] default/bank1/bank2 valid|invalid</code>, <code>[DBLIB] Recover ROM from Bank%d</code>,
+<code>DBLIB_BANK_DEFAULT/FL1/FL2</code>, <code>bank_recover_cnt</code>, <code>[FLASHBL] Can't open spi flash</code>,
+<code>bootloader_from_external</code>, <code>[FLASHBL] Update bootloader from version %d to %lu</code>,
+<code>[FLASHBL] Bootloader CRC OK/NOK</code>, <code>%swifi_address=0x%08X</code> / <code>%swifi_size=0x%08X</code>,
+<code>[LWBT] FWBLK_IE_BT not found</code>.</p>
+<h2 id="console--shell-see-09">Console / shell (see 09)</h2>
+<p><code>Init USB</code>, <code>usb shell is active</code>, <code>shell_usb &lt;mode&gt; &lt;state&gt;</code>,
+<code>*** User detected =&gt; Launching algorithm ***</code>, factory commands <code>inflate</code>,
+<code>valve</code>, <code>set_pwm_motor</code>, <code>led</code>, <code>calib</code>, <code>airleakage</code>, <code>verif_airleakage</code>,
+<code>get_raw(_malloc)</code>, <code>get_mean</code>, <code>shopfloor</code>, <code>private_mode</code>, <code>erase_all_settings</code>.</p>
+<h2 id="secret-related-recorded-no-value-embedded">Secret-related (recorded; no value embedded)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x32465</code></td>
+<td><code>[DEVICE] Device key: %02x:…</code> (16 bytes)</td>
+<td><strong>log format string</strong>, not a key value; key is per-unit provisioned, not in this image</td>
+</tr>
+</tbody>
+</table></div>
+<p>No X.509 certificate, private-key PEM/DER, or TLS/crypto-library string is present
+anywhere in the application section. <code>grep</code> for <code>BEGIN CERT</code>, <code>PRIVATE KEY</code>, <code>x509</code>,
+<code>TLS</code>, <code>SSL</code>, <code>mbedtls</code>, <code>wolfssl</code>, <code>openssl</code>, <code>RSA</code>, <code>AES</code>, <code>SHA</code> returned nothing
+in <code>sections/application.bin</code>. Therefore <strong>no key/cert/credential bytes exist to
+hash</strong> (kind+offset+SHA-256) in this image. (observed)</p>
+<h2 id="absent-see-10">Absent (see 10)</h2>
+<p>No <code>http(s)://</code>, <code>/once</code>, <code>/session</code>, <code>Host:</code>, <code>wbsapi</code>, URL/roster strings; no
+impedance/fat/muscle/body-composition strings; no framebuffer/display strings.
+(observed)</p>

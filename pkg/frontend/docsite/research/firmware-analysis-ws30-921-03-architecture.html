@@ -1,0 +1,97 @@
+<h1 id="architecture-overview--ws30-921-stock">Architecture overview — <code>ws30_921_stock</code></h1>
+<p>All findings in this page are <strong>observed from embedded strings</strong> (debug-log
+format strings, assertion text, library banners) and linked decompiled
+function addresses where noted; none of them name a function directly
+(no symbols survive). Confidence is marked per item.</p>
+<h2 id="rtos--task-structure">RTOS / task structure</h2>
+<p>No RTOS banner string (e.g. an explicit &quot;FreeRTOS&quot;, &quot;ThreadX&quot;, &quot;uC/OS&quot;)
+was found. The evidence for a cooperative, task-based RTOS is indirect:</p>
+<ul>
+<li>Named task/thread strings: <code>&quot;AnimTask&quot;</code> (<code>&quot;[SCREEN] AnimTask task created&quot;</code>, <code>&quot;[SCREEN] Fail to create AnimTask task&quot;</code>), <code>&quot;ENTERING MAINTASK&quot;</code>, and a <code>[BT_WPP]</code> thread with its own lifecycle log lines
+(<code>&quot;[BT_WPP] Continue thread&quot;</code>, <code>&quot;[BT_WPP] Stop thread&quot;</code>, <code>&quot;[BT_WPP] Thread killed&quot;</code>).</li>
+<li><code>&quot;malloc(%d) failed, free %d batched commands and exit batching mode&quot;</code>
+and <code>&quot;calling add_one_batched_cmd() at non-command-batching mode, weird&quot;</code>
+imply a heap allocator and a command-batching layer, consistent with an
+RTOS task queue rather than a bare superloop.</li>
+<li><strong>Inferred</strong>: a small, likely vendor-bundled RTOS (consistent with the
+Kinetis MCU guess in <a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a> and
+the Broadcom Wi-Fi/Bluetooth driver stack below, both of which historically
+ship against MQX, FreeRTOS or a similarly small kernel in this era of
+Withings/Kinetis designs). <strong>Not confirmed</strong> — no kernel object names,
+scheduler entry point or tick-handler symbol was identified.</li>
+</ul>
+<h2 id="third-party-libraries-and-protocol-stacks-identified-observed-strings">Third-party libraries and protocol stacks identified (observed strings)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library / stack</th>
+<th>Evidence (section)</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>lwIP</strong> (TCP/IP)</td>
+<td><code>application.bin</code>: <code>&quot;tcp_enqueue_flags: need either TCP_SYN or TCP_FIN in flags (programmer violates API)&quot;</code>, <code>&quot;dhcp_option: dhcp-&gt;options_out_len + 2 + option_len &lt;= DHCP_OPTIONS_LEN&quot;</code>, <code>&quot;netif-&gt;hwaddr_len must be the same as ETHARP_HWADDR_LEN for etharp!&quot;</code>, <code>&quot;dhcp_create_msg: check that first pbuf can hold struct dhcp_msg&quot;</code></td>
+<td>The scale's own IP/DHCP stack</td>
+</tr>
+<tr>
+<td><strong>mbed TLS / PolarSSL</strong>-family OID table</td>
+<td><code>wifi.bin</code>: <code>&quot;id-md5&quot;</code>, <code>&quot;id-sha1&quot;</code>, <code>&quot;id-sha224&quot;</code>, <code>&quot;id-sha256&quot;</code>, <code>&quot;id-sha384&quot;</code>, <code>&quot;id-sha512&quot;</code> (ASN.1 OID names), plus <code>&quot;SHA-1&quot;</code>/<code>&quot;SHA1&quot;</code>/<code>&quot;SHA-224&quot;</code>/… and cipher-suite strings <code>&quot;TLS-RSA-WITH-AES-128-CBC-SHA&quot;</code>, <code>&quot;TLS-RSA-WITH-AES-128-CBC-SHA256&quot;</code>, <code>&quot;TLS-RSA-WITH-AES-256-CBC-SHA&quot;</code>, <code>&quot;TLS-RSA-WITH-AES-256-CBC-SHA256&quot;</code></td>
+<td>TLS client library used somewhere in the stack — but see <a href="/docs/research/firmware-analysis-ws30-921-09-tls"><code>09-tls.md</code></a>: <strong>WS-30 is documented elsewhere as HTTP-only for its own cloud sync</strong> (<code>pkg/withings/model/models.go</code>: <code>ClassicGates: true</code>, no <code>SendsHashMethod</code>), so this TLS code's actual caller inside this image was not identified; it may be unused/dead code shared from a common SDK build, or used for a narrower purpose (e.g. a captive/update CDN fetch) not confirmed in this pass</td>
+</tr>
+<tr>
+<td><strong>Broadcom <code>wl</code>/<code>bcmsdh</code>/DHD</strong> Wi-Fi driver stack</td>
+<td><code>wifi.bin</code>: <code>&quot;wl%d: Broadcom BCM%04x 802.11 Wireless Controller %s&quot;</code>, <code>&quot;%s: Broadcom SDPCMD CDC driver&quot;</code>; <code>application.bin</code>: <code>&quot;[DHD_RTOS] Firmware block %x : OK&quot;</code>, <code>&quot;[WL] wl_event_input: …&quot;</code>, <code>&quot;[BCMSDH] Experimental support of chain of packets with unaligned inside packet&quot;</code></td>
+<td>Host-side driver for the Broadcom Wi-Fi radio (<code>wifi.bin</code> is the radio's own downloaded firmware, see <a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a>)</td>
+</tr>
+<tr>
+<td>A Bluetooth stack with <strong>L2CAP</strong></td>
+<td><code>application.bin</code>: <code>&quot;l2cap_process_sig: conn rsp success, pcb-&gt;scid == ((u16_t *)p-&gt;payload)[1]&quot;</code>, <code>&quot;l2cap_process_sig: conn rsp, active pcb-&gt;state == W4_L2CAP_CONNECT_RSP&quot;</code></td>
+<td>Low-level Bluetooth transport; see <a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a></td>
+</tr>
+<tr>
+<td><strong>iAP</strong> (Apple &quot;Made for iPod/iPhone&quot; accessory protocol)</td>
+<td><code>application.bin</code>: an extensive <code>[iAP]</code> string family (<code>&quot;[iAP] NotifyiPodStateChange : Power ON&quot;</code>, <code>&quot;[iAP] Error while parsing AckDevAuthenticationStatus&quot;</code>, <code>&quot;[iAP] Error while parsing GetDevAuthenticationSignature&quot;</code>, <code>&quot;[iAP] Database records count : %d&quot;</code>, …)</td>
+<td>Apple accessory authentication/communication, run inside the <code>[BT_WPP]</code> Bluetooth transport — see <a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a></td>
+</tr>
+<tr>
+<td><strong>Withings Pairing Protocol (WPP)</strong></td>
+<td><code>wifi.bin</code>/<code>application.bin</code>: <code>&quot;[WPP] received WPP_TYPE_SCALE_SESSION&quot;</code>, <code>&quot;[WPP] process_cmd_scale_session&quot;</code>, <code>&quot;[WPP] ctxarg-&gt;session: &lt;%s&gt;&quot;</code>, <code>&quot;[WPP] Cannot unpack scale session&quot;</code></td>
+<td>Withings' own device-pairing/session framing, used over both the Wi-Fi and Bluetooth transports</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="call-graph-overview-coverage-not-a-traced-graph">Call-graph overview (coverage, not a traced graph)</h2>
+<p>A true call graph was not built in this pass (that needs live Ghidra
+<code>get_call_graph</code>/<code>procedure_callers</code> queries per function, out of scope for
+2,965 unsymbolicated functions at this budget). What is established instead:</p>
+<ul>
+<li><strong>Every function Ghidra's auto-analysis found was decompiled successfully</strong>
+— <code>application</code> 2,240/2,240, <code>wifi</code> 637/637, <code>bootloader</code> 88/88, 0 failures
+in any <code>decompile-journal.jsonl</code> (see <a href="/docs/research/firmware-analysis-ws30-921-readme"><code>README.md</code></a> coverage
+table).</li>
+<li><code>application.bin</code>'s 2,240 functions are <strong>non-contiguous</strong> in a majority of
+cases (e.g. the very first indexed function, <code>FUN_00004510</code>, has three
+disjoint ranges <code>0x4510-0x47a3</code>, <code>0x47e0-0x49cf</code>, <code>0x49f8-0x4be7</code>) — Ghidra
+folded in tail-called or shared epilogue blocks; this is typical of
+size-optimised Thumb code and does not by itself indicate obfuscation.</li>
+<li>The distinct string clusters above (<code>[BT_WPP]</code>, <code>[iAP]</code>, <code>[WPP]</code>,
+<code>[SCREEN]</code>, <code>[FWBLK]</code>, <code>[DHD_RTOS]</code>, <code>[CM]</code> (likely &quot;connection manager&quot; or
+&quot;calibration module&quot; — <strong>unknown</strong> which), <code>[AFFINE]</code>, <code>[LCD]</code>,
+<code>[BOOT_TRACE]</code>, <code>[CNLIB]</code>, <code>[CRC EXTERNAL …]</code>) are the practical basis this
+analysis uses to partition the 2,240 application functions into subsystems
+in <a href="/docs/research/firmware-analysis-ws30-921-functions"><code>functions.md</code></a> — by proximity of a function's code to a
+string reference, not by a traced call graph. This is a <strong>coarser</strong>
+grouping than true call-graph clustering and should be read as &quot;functions
+near this subsystem's log strings&quot;, not &quot;functions that import/call this
+subsystem's API&quot;.</li>
+</ul>
+<h2 id="what-this-image-is-in-one-structural-sentence">What this image is, in one structural sentence</h2>
+<p>A single flash-resident Cortex-M application (<code>application.bin</code>, with its
+own bootloader <code>bootloader.bin</code>) drives a lwIP-based HTTP/TLS stack over a
+Broadcom Wi-Fi radio (firmware in <code>wifi.bin</code>) and a Bluetooth link (firmware
+in <code>bluetooth.bin</code>) carrying both Withings' own WPP session protocol and
+Apple's iAP accessory protocol, to sync weight/body-composition
+measurements to <code>wbs03-ws.withings.net</code> and to receive firmware updates
+staged through two external-flash slots plus a factory &quot;gold&quot; image.</p>

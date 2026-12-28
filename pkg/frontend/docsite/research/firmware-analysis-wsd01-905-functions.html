@@ -1,0 +1,191 @@
+<h1 id="functionsmd--notable-functions-in-905-with-diffs-vs-1008">functions.md — notable functions in 905, with diffs vs 1008</h1>
+<p>Addresses are <strong>observed</strong> from <code>elf-decompiled/&lt;label&gt;/functions/*.c</code> (headless
+Ghidra, ARMv5TE soft-float; binaries stripped of <code>.symtab</code>, so internal
+routines are <code>FUN_&lt;addr&gt;</code>). Only functions that <strong>differ from 1008</strong> or carry
+the security findings are detailed; for the shared daemon roster and the stock
+OSS list, see <code>../wsd01_1008_stock/functions.md</code> and <code>…/04-userspace.md</code>.
+Confidence is <strong>inferred</strong> unless the name is itself the evidence.</p>
+<h2 id="usrbinnm--the-perso-overflow-is-present-pre-remediation"><code>usr/bin/nm</code> — the perso overflow is present (PRE-remediation)</h2>
+<p>In 1008 &quot;no <code>*perso*</code> symbol or string exists in <code>nm</code>&quot;. In <strong>905 they are
+present</strong> — the vulnerable <code>cmd_perso</code> path is intact.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x3ce4c</td>
+<td><code>FUN_0003ce4c</code></td>
+<td>WPP 0x205 <code>cmd_perso</code> handler: <code>auStack_110[264]</code> on the stack, <code>wpp_init_perso</code> + <code>wpp_unpack_arg</code> (the overflow sink), then <code>FUN_0003e840</code> dispatch. Exactly courk's <code>fcn.0x3ce4c</code>.</td>
+<td>observed (code), inferred (0x205 binding)</td>
+</tr>
+<tr>
+<td>0x3e840</td>
+<td><code>FUN_0003e840</code></td>
+<td><code>pairing_cmd_perso</code> dispatch: <code>switch(*perso)</code> over sub-commands, copies fields into <code>auStack_138/f7/b6</code> + <code>acStack_74</code>, calls the exec helper for some.</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>0x3d9a4</td>
+<td><code>FUN_0003d9a4</code></td>
+<td><code>exec_pipe</code>: <code>pipe()</code>/<code>fork()</code>/<code>dup2()</code>/<code>execv(argv0, argv)</code> — runs an external program (logs <code>[DBG][pairing_cmd_perso] exec_pipe: execute &lt;%s&gt;</code>).</td>
+<td>observed (syscalls)</td>
+</tr>
+<tr>
+<td>0xd694 / 0xe558</td>
+<td><code>wpp_packsize_perso</code> / <code>wpp_init_perso</code> (thunks)</td>
+<td>PLT thunks into <code>libpairing.so</code>.</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0xdd30</td>
+<td><code>wpp_unpack_perso</code> (thunk)</td>
+<td>PLT thunk → <code>libpairing.so</code> <code>0x3b184</code>.</td>
+<td>observed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Other <code>nm</code> structure (WPP vocabulary, <code>ltime_*</code>, <code>ares_*</code>, <code>FRAGFsm*</code>, D-Bus,
+<code>sessionv2_*</code>) is as in 1008 and not re-listed.</p>
+<h2 id="usrliblibpairingso--the-overflow-primitive"><code>usr/lib/libpairing.so</code> — the overflow primitive</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x3b184</td>
+<td><code>wpp_unpack_perso</code></td>
+<td>unpacks 1 int8 + 4 variable fields (offsets 0x01/0x42/0x83/0xc4, 65 B apart) + trailing int8 at 0x105; size check (<code>__assert</code>) runs after the copies.</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x21394</td>
+<td><code>FUN_00021394</code></td>
+<td>per-field unpacker: reads a 1-byte length <strong>from the wire</strong> and <code>memcpy(dst+1, src, len)</code> with <strong>no bounds check</strong> — the overflow (<code>02-security-delta.md</code>).</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x221a8</td>
+<td><code>wpp_init_perso</code></td>
+<td><code>memset(struct, 0, size)</code>.</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x32120</td>
+<td><code>wpp_packsize_perso</code></td>
+<td><code>len[+1]+len[+0x42]+len[+0x83]+len[+0xc4]+10</code>.</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x350a8 / 0x201a0</td>
+<td><code>wpp_pack_perso</code> / <code>wpp_packsize_perso</code> (alt)</td>
+<td>pack-side helpers.</td>
+<td>observed (name)</td>
+</tr>
+</tbody>
+</table></div>
+<p>In 1008 <code>libpairing.so</code> retains the generic iAP WCI helpers but the <code>perso</code>
+family is gone.</p>
+<h2 id="usrbinseqmand--cleartext-http--manifest-controlled-path-join"><code>usr/bin/seqmand</code> — cleartext HTTP + manifest-controlled path join</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x9d7c</td>
+<td><code>FUN_00009d7c</code></td>
+<td>libcurl downloader (<code>curl_global_init</code>/<code>curl_easy_init</code>/<code>curl_easy_setopt</code>); URL supplied by caller (the <code>http://…</code> manifest/base, <code>strings.md</code>).</td>
+<td>observed (imports)</td>
+</tr>
+<tr>
+<td>0xae98</td>
+<td><code>FUN_0000ae98</code></td>
+<td><code>download_sequence</code>: <code>mkdir</code> the per-sequence dir, then <code>snprintf(buf,0x100,&quot;%s/%s&quot;,dir,&lt;manifest-entry name&gt;)</code> and <code>fopen(buf,&quot;w&quot;)</code>/<code>fwrite</code> — the manifest-controlled join (no <code>../</code> filter traced).</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0xc5a0</td>
+<td><code>FUN_0000c5a0</code></td>
+<td>base-dir builder: <code>snprintf(…,0x100,&quot;%s/%s_%d/&quot;,&quot;/tmp/sequences&quot;,…)</code>.</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0xc7a4</td>
+<td><code>FUN_0000c7a4</code></td>
+<td>writes a file at the joined path (<code>fopen</code>+<code>fwrite</code>).</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0xc894</td>
+<td><code>FUN_0000c894</code></td>
+<td>reads a 0x20-byte checksum sidecar via <code>sprintf(&quot;%s…&quot;)</code>+<code>fread</code>.</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0xc644</td>
+<td><code>FUN_0000c644</code></td>
+<td>MD5 of a downloaded file (<code>MD5_Init/Update/Final</code>, hex via <code>sprintf</code>).</td>
+<td>observed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Build path string: <code>/home/fdusanter/git_wsd_release/system/seqmand/sm_seq_manager.c</code>.
+The <code>download_sequence_list</code> / <code>check_and_download_all</code> /
+<code>move_sequence_from_tmp_to_flash</code> / <code>dbus_ask_mmid_permission_to_replace_sequence</code>
+flow matches 1008's (only the transport is HTTP, not HTTPS).</p>
+<h2 id="usrliblibfpkgso--signed-update-gate-unchanged-behaviour-relocated"><code>usr/lib/libfpkg.so</code> — signed-update gate (unchanged behaviour, relocated)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address (905)</th>
+<th>1008</th>
+<th>Name</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x12bec</td>
+<td>0x11dd4</td>
+<td><code>fpkg_read_verify_f</code></td>
+<td><code>PEM_read_RSA_PUBKEY</code> + <code>RSA_verify(NID_sha1, digest, 20, sig, sig_len, rsa)</code> against <code>/etc/pubkey.pem</code>.</td>
+</tr>
+<tr>
+<td>0x1178c</td>
+<td>0x1131c</td>
+<td><code>fpkg_read</code></td>
+<td>resumable header/payload parser (magic, product, type/version/size, checksum/sig descriptors; <code>SHA1_Update</code>).</td>
+</tr>
+<tr>
+<td>0x10cfc</td>
+<td>0x10ca8</td>
+<td><code>fpkg_create</code></td>
+<td>build-side packer (<code>RSA_sign</code>, not on the device verify path).</td>
+</tr>
+</tbody>
+</table></div>
+<p>Same crypto primitives (<code>SHA1_*</code>, <code>RSA_verify</code>, <code>PEM_read_RSA_PUBKEY</code>); the
+addresses differ only because the 905 build is a different compile.</p>
+<h2 id="own-binary-set-present-only-in-905-vs-1008">Own-binary set present only in 905 (vs 1008)</h2>
+<p><code>libiapd.so</code>, <code>withings-bluez-agent</code>, <code>test_led_driver</code>, <code>test_rfcomm</code>,
+<code>test_sdp</code>, <code>test_slider</code> — decompiled under <code>elf-decompiled/&lt;label&gt;/functions/</code>
+(<code>01-delta.md</code> for the full present/absent list). These are iAP/Bluetooth
+bring-up and factory test tooling; none carries a security finding. Full
+pseudocode for every decompiled binary is under <code>elf-decompiled/</code>.</p>

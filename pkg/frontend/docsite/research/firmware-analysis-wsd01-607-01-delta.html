@@ -1,0 +1,180 @@
+<h1 id="01--container--version--kernel-deltas-vs-1008">01 — Container / version / kernel deltas vs 1008</h1>
+<p>All offsets <strong>observed</strong> from <code>firmware-files/wsd01/wsd01_607_stock.bin</code>
+(34,283,696 bytes). The container <em>shape</em> is identical to 1008
+(<code>wsd01_1008_stock/01-container.md</code>); only the field values and payload size
+differ. This page records the diff, not the shared structure.</p>
+<h2 id="fpkg-header-offset-0x00-28-bytes--observed">fpkg header (offset 0x00, 28 bytes) — observed</h2>
+<p>Observed prefix bytes:
+<code>66706b67 04 57534400 01 5f020000 00200b02 01 14000000 01 80000000</code></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Len</th>
+<th>Bytes</th>
+<th>Field</th>
+<th>607 value</th>
+<th>1008 value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td>4</td>
+<td><code>66 70 6b 67</code></td>
+<td>magic</td>
+<td><code>&quot;fpkg&quot;</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td>1</td>
+<td><code>04</code></td>
+<td>product_name_len</td>
+<td>4</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x05</td>
+<td>4</td>
+<td><code>57 53 44 00</code></td>
+<td>product_name</td>
+<td><code>&quot;WSD\0&quot;</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x09</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>firmware_type</td>
+<td>1</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x0a</td>
+<td>4</td>
+<td><code>5f 02 00 00</code></td>
+<td>firmware_version</td>
+<td><code>0x25f</code> = <strong>607</strong></td>
+<td>1008</td>
+</tr>
+<tr>
+<td>0x0e</td>
+<td>4</td>
+<td><code>00 20 0b 02</code></td>
+<td>firmware_size</td>
+<td><code>0x020B2000</code> = <strong>34,283,520</strong></td>
+<td>21,712,896</td>
+</tr>
+<tr>
+<td>0x12</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>checksum_type</td>
+<td>1 (SHA-1)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x13</td>
+<td>4</td>
+<td><code>14 00 00 00</code></td>
+<td>checksum_size</td>
+<td>20</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x17</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>signature_type</td>
+<td>1 (RSA)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td>4</td>
+<td><code>80 00 00 00</code></td>
+<td>signature_size</td>
+<td>128</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x1c</td>
+<td>—</td>
+<td><code>31 18 10 06</code></td>
+<td>UBIFS begins</td>
+<td>superblock magic</td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>firmware_size</code> check: 34,283,696 (file) − 28 (prefix) − 148 (trailer) =
+<strong>34,283,520</strong> = <code>0x020B2000</code>. Confirmed. The only changed header fields are
+<code>firmware_version</code> and <code>firmware_size</code>; the type/checksum/signature descriptors
+are byte-for-byte the 1008 values.</p>
+<h2 id="ubifs-layout--observed-unchanged">UBIFS layout — observed, unchanged</h2>
+<p>Bare UBIFS at <code>0x1C</code>, no UBI layer. Node magic <code>31 18 10 06</code> recurs at
+<code>0x1C + k*0x1F000</code> (LEB/erase-block <code>0x1F000</code> = 126,976), verified k=0..3
+(offsets 28 / 127,004 / 253,980 / 380,956). Identical erase-block geometry to
+1008; the payload is just larger (34.3 MB vs 21.7 MB).</p>
+<h2 id="trailer-last-148-bytes--observed">Trailer (last 148 bytes) — observed</h2>
+<p>20-byte SHA-1 digest followed by a 128-byte RSA-1024 signature, preceded by
+<code>0xFF</code> UBIFS padding — same trailer format as 1008. Hashes of the trailer bytes
+(never the values):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Length</th>
+<th>SHA-256 of the bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA-1 digest</td>
+<td>20</td>
+<td><code>7501384419d75d404cce65fdb7ac748e323ac9e225d25da2830c55da2da3d3af</code></td>
+</tr>
+<tr>
+<td>RSA signature</td>
+<td>128</td>
+<td><code>cb002dc2e3f1e12969476b125397a589b4b40b3e75fb0968411613970f8dffd3</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>These differ from 1008 (different image → different digest/signature), but the
+<strong>signing key is identical</strong>: <code>etc/pubkey.pem</code> SHA-256
+<code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code> matches 1008
+exactly, so both images are signed under the same 1024-bit RSA fpkg key.</p>
+<h2 id="kernel--device-trees--observed">Kernel / device trees — observed</h2>
+<ul>
+<li><strong>Linux 3.14.0</strong>, same as 1008 (<code>uImage</code> name field <code>Linux-3.14.0</code>;
+<code>lib/modules/3.14.0/</code>). The <code>uImage</code> <strong>bytes differ</strong> (SHA-256
+<code>41571a36…455b</code> vs 1008 <code>8c302808…1fc0</code>) — a different kernel build of the
+same version.</li>
+<li>Both device trees <code>withings-wsd01a.dtb</code> (18,820 B) and <code>withings-wsd01b.dtb</code>
+(18,880 B) are <strong>byte-identical</strong> to 1008 (SHA-256 <code>6b611d05…0181</code> and
+<code>9eb2b035…1864</code>). The board-revision hardware description was frozen before
+607 and unchanged through 1008.</li>
+</ul>
+<h2 id="own-binary-set-present--absent--new-vs-1008--observed">Own-binary set present / absent / new vs 1008 — observed</h2>
+<p>ELF inventory: <strong>220 ELFs</strong> (1008: 225), 105 marked <code>own</code> (1008: 110).</p>
+<p><strong>Present in 607, absent in 1008</strong> (<code>usr/bin</code> unless noted):</p>
+<p><code>withings-bluez-agent</code> (also a runit service), <code>iphone_usb_detect</code>,
+<code>wsm_add</code>, <code>wsm_detect</code>, <code>wsm_rm</code>, and bring-up/test tools
+<code>test_led_driver</code>, <code>test_rfcomm</code>, <code>test_sdp</code>, <code>test_slider</code>,
+<code>iap_charge</code>, <code>rfcomm-client</code>, <code>nm-dhcp-script</code>. Libraries unique to the 607
+decompile set include <code>libevhtp.so</code>, <code>libiapd.so</code>, <code>libdaemon.so.0</code>,
+<code>libcares.so.2</code> (c-ares shipped as its own <code>.so</code> here).</p>
+<p><strong>Absent in 607, present in 1008:</strong></p>
+<p><code>bluezd</code> (the BlueZ supervisor service — 607 instead has
+<code>withings-bluez-agent</code>), <code>screend</code>, <code>spotify</code> + the Spotify SDK, <code>xmppd</code> +
+<code>libiksemel</code>, <code>integrity_check</code> (a 1008 hardening tool), <code>wlogin</code> (the console
+login wrapper from inittab), <code>runsv_exec_ratelimited</code> / <code>runsv_finish</code> (the
+runit rate-limiting wrappers), <code>libroute_cli</code>, <code>strace-log-merge</code>, and the
+<code>hidraw_add</code>/<code>hidraw_detect</code>/<code>hidraw_rm</code> hotplug helpers.</p>
+<p><strong>Renamed / refactored:</strong> the BlueZ supervision role moved from
+<code>withings-bluez-agent</code> (607) to <code>bluezd</code> (1008). The <code>nm</code> binary retains its
+central role but is markedly less stripped in 607 (WPP symbols survive —
+<code>functions.md</code>).
+<!-- raw HTML omitted --></p>

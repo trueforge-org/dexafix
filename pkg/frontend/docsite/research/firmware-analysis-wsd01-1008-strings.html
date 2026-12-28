@@ -1,0 +1,287 @@
+<h1 id="stringsmd--notable-strings-and-where-referenced">strings.md — notable strings and where referenced</h1>
+<p>All strings are <strong>observed</strong> via <code>strings -a</code> on files under
+<code>extracted/rootfs/</code>. Treated as <strong>data</strong>, never instructions. Grouped by topic;
+the referencing binary/file is named.</p>
+<h2 id="device-identity--version">Device identity / version</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Withings &quot;WSD&quot; version 1008</code></td>
+<td><code>etc/issue</code></td>
+</tr>
+<tr>
+<td><code>Compiled on mcassard-Precision-M4800 by mcassard Tue Mar 14 17:20:28 CET 2017</code></td>
+<td><code>etc/issue</code> (dates the build)</td>
+</tr>
+<tr>
+<td><code>model = &quot;Withings Smart Dock&quot;</code></td>
+<td><code>withings-wsd01a/b.dts</code></td>
+</tr>
+<tr>
+<td><code>compatible = &quot;withings,wsd01&quot;, &quot;fsl,imx28&quot;</code></td>
+<td><code>withings-wsd01a/b.dts</code></td>
+</tr>
+<tr>
+<td><code>BTNAME=&quot;Withings Aura&quot;&quot; &quot;&quot;$SUFFIX&quot;</code></td>
+<td><code>etc/init.d/bluetooth</code> (retail product name)</td>
+</tr>
+<tr>
+<td><code>BusyBox v1.22.1 (2017-03-14 16:53:54 CET)</code></td>
+<td><code>bin/busybox</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="fpkg-container--update-libfpkgso-libufwso-updatefw-updated">fpkg container / update (libfpkg.so, libufw.so, updatefw, updated)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[FPKG] Parse error: magic not found</code></td>
+<td><code>libfpkg.so</code></td>
+</tr>
+<tr>
+<td><code>[FPKG] magic = &lt;%s&gt;</code> / <code>product = &lt;%s&gt;</code> / <code>firmware type = %d</code> / <code>firmware version = %d</code> / <code>fw size = %d</code> / <code>digest type = %d</code></td>
+<td><code>libfpkg.so</code></td>
+</tr>
+<tr>
+<td><code>runtime/presence/fwremoteurl</code></td>
+<td><code>libufw.so</code>, <code>sessiond</code> (cloud-provided firmware URL key)</td>
+</tr>
+<tr>
+<td><code>[UFW] Firmware update available at URL &lt;%s&gt;</code></td>
+<td><code>libufw.so</code></td>
+</tr>
+<tr>
+<td><code>Upgrade &lt;%s&gt; from URL &lt;%s&gt;</code> / <code>Failed to upgrade. Curl error %d (%s)</code></td>
+<td><code>libufw.so</code></td>
+</tr>
+<tr>
+<td><code>Bootloader flash error %d</code> / <code>libfpkg error %d</code></td>
+<td><code>libufw.so</code></td>
+</tr>
+<tr>
+<td><code>Found firmware update available while refreshing session at URL &lt;%s&gt;</code></td>
+<td><code>sessiond</code></td>
+</tr>
+<tr>
+<td><code>updatefw [-u &lt;url&gt; [-w]] [-t &lt;upgrade type&gt;]</code> + <code>'bootloader1', 'bootloader2', 'firmware'</code></td>
+<td><code>sbin/updatefw</code></td>
+</tr>
+<tr>
+<td><code>runtime/network/proxy/ip</code> / <code>runtime/network/proxy/port</code></td>
+<td><code>sbin/updatefw</code>, <code>libufw.so</code></td>
+</tr>
+<tr>
+<td><code>[ERROR][UPDATED]...TOO MUCH RETRY, FORCING DEVICE TO REBOOT NOW ! (well...in 5 sec)</code></td>
+<td><code>updated</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cloud-https-layer-libwsso">Cloud HTTPS layer (libws.so)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>http%s://%s/%s</code></td>
+<td><code>libws.so</code> (builds request URL; <code>%s</code> = &quot;s&quot; or &quot;&quot;)</td>
+</tr>
+<tr>
+<td><code>[DBG][WS]forcing http</code></td>
+<td><code>libws.so</code> (plaintext fallback)</td>
+</tr>
+<tr>
+<td><code>ws_https_ca_error</code> / <code>failure because of CA certs</code></td>
+<td><code>libws.so</code>, <code>sessiond</code></td>
+</tr>
+<tr>
+<td><code>ws_https_prepare</code> / <code>ws_https_curl_end_should_retry</code></td>
+<td><code>libws.so</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="audio-sequences-seqmand">Audio sequences (seqmand)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>https://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code></td>
+<td><code>seqmand</code> (HTTPS — was HTTP in courk's 905)</td>
+</tr>
+<tr>
+<td><code>https://static.withings.com/content/aura/sequences-v3</code></td>
+<td><code>seqmand</code></td>
+</tr>
+<tr>
+<td><code>/tmp/sequences/aura_seq_list.csv</code> / <code>/tmp/sequences</code> / <code>/usr/share/sequences</code></td>
+<td><code>seqmand</code></td>
+</tr>
+<tr>
+<td><code>download_sequence_list</code> / <code>check_and_download_all</code> / <code>download_sequence</code></td>
+<td><code>seqmand</code></td>
+</tr>
+<tr>
+<td><code>dbus_ask_mmid_permission_to_replace_sequence</code></td>
+<td><code>seqmand</code></td>
+</tr>
+<tr>
+<td><code>move_sequence_from_tmp_to_flash</code></td>
+<td><code>seqmand</code></td>
+</tr>
+<tr>
+<td><code>/home/mcassard/workspace/linux-wbp-5/system/seqmand/sm_seq_manager.c</code></td>
+<td><code>seqmand</code> (build path)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wpp-protocol-vocabulary-nm--selected">WPP protocol vocabulary (nm) — selected</h2>
+<p><code>wpp_unpack_packet_header</code>, <code>wpp_unpack_arg_header</code>, <code>wpp_unpack_arg</code>,
+<code>wpp_init_set_alarm</code>, <code>wpp_unpack_wsd_alarm</code>, <code>wpp_init_lamp_state</code>,
+<code>wpp_init_color_rgb</code>, <code>wpp_unpack_color_rgb</code>, <code>wpp_unpack_ip</code>,
+<code>wpp_unpack_mac</code>, <code>wpp_unpack_ifsettings</code>, <code>wpp_init_wpakey</code>,
+<code>wpp_unpack_wifi_scan_param</code>, <code>wpp_unpack_wsd_program_settings</code>,
+<code>wpp_init_clock_display_setting</code>, <code>wpp_init_probe_reply</code>, <code>wpp_pack_iap_wci</code>.
+<strong>Absent:</strong> any <code>*perso*</code> string (the courk <code>cmd_perso</code> 0x205 handler is gone).</p>
+<h2 id="iap--rfcomm-iapd-rfcommd-libpairingso">iAP / RFCOMM (iapd, rfcommd, libpairing.so)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>com.withings.iapd</code> / <code>/com/withings/iapd</code></td>
+<td><code>nm</code>, <code>iapd</code></td>
+</tr>
+<tr>
+<td><code>iapRequestWifiConnectionInfo</code> / <code>iapd_scan_start</code></td>
+<td><code>nm</code> (iAP supplies Wi-Fi creds)</td>
+</tr>
+<tr>
+<td><code>&lt;text value=&quot;Wireless iAP&quot; /&gt;</code> (SDP record, RFCOMM <code>uuid 0x0003</code>, channel <code>0x%02x</code>)</td>
+<td><code>rfcommd</code></td>
+</tr>
+<tr>
+<td><code>WPP_CMD_IAP_RWCI</code> / <code>wpp_unpack_iap_wci</code></td>
+<td><code>libpairing.so</code></td>
+</tr>
+<tr>
+<td><code>.../external/generic/libpairing/pairing_proto.c</code></td>
+<td><code>libpairing.so</code> (build path)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="usb-hotplug--service-control-usb-hd-hotplug-scripts">USB hotplug / service control (usb_hd_hotplug, scripts)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>openssl dgst -sha256 -verify /etc/usb_hd_hotplug.pub.pem -signature $2 $1</code></td>
+<td><code>usr/bin/usb_hd_hotplug</code> (signed-script gate)</td>
+</tr>
+<tr>
+<td><code>updatefw -t firmware -f $MOUNT_POINT/$FW_NAME</code></td>
+<td><code>usr/bin/usb_hd_hotplug</code> (<code>flash_from_usb</code>)</td>
+</tr>
+<tr>
+<td><code>copy_logs=1</code> / <code>forced_update=1</code> / <code>demo_mode=1</code> / <code>ssh_enable=1</code></td>
+<td><code>usr/bin/usb_hd_hotplug</code> (<code>withings-options</code> keys)</td>
+</tr>
+<tr>
+<td><code>confutil -s static/settings/ssh -t int -v 1</code></td>
+<td><code>usr/bin/usb_hd_hotplug</code> (enable SSH)</td>
+</tr>
+<tr>
+<td><code>runsvdir /var/service &amp;</code></td>
+<td><code>etc/init.d/prepare_services</code> (runit)</td>
+</tr>
+<tr>
+<td><code>exec dropbear -F</code></td>
+<td><code>etc/init.d/services/sshd/run</code></td>
+</tr>
+<tr>
+<td><code>/!\ SSH KEYS ARE AUTHORIZED /!\</code> + <code>printf &quot;ssh-rsa %s root&quot; $(confutil -g board/test_key)</code></td>
+<td><code>etc/init.d/services/sshd/run</code></td>
+</tr>
+<tr>
+<td><code>dropbearkey -t rsa -s 768 -f $HOSTKEY</code></td>
+<td><code>etc/init.d/sshd</code> (768-bit RSA fallback, weak)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="mdns--wi-fi">mDNS / Wi-Fi</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;type&gt;_withings-aura._tcp&lt;/type&gt;</code> + <code>&lt;txt-record&gt;mac=... version=...</code></td>
+<td><code>etc/init.d/avahi-wbp</code></td>
+</tr>
+<tr>
+<td><code>modprobe dhd ... firmware_path=/lib/brcm/firmware.bin nvram_path=/lib/brcm/nvram.txt ... iface_name=eth1</code></td>
+<td><code>etc/init.d/wifi</code></td>
+</tr>
+<tr>
+<td><code>confutil -g board/mac_addr_wifi -t string</code></td>
+<td><code>etc/init.d/wifi</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="stock-oss-version-markers">Stock OSS version markers</h2>
+<p><code>libcurl/7.42.1</code>, sqlite <code>3.8.11.1</code>, <code>avahi 0.6.31</code>, <code>dropbear_2015.68</code>,
+BlueZ build path <code>.../bluez-next/...</code> (5.27), OpenSSL SONAME <code>.35</code>,
+<code>libffi-3.2.1</code>. See <code>03-kernel.md</code>.</p>
+<h2 id="keys-kind--path--sha-256-only--never-the-value">Keys (kind + path + SHA-256 only — never the value)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>etc/pubkey.pem</code></td>
+<td>1024-bit RSA public (fpkg signing key)</td>
+<td><code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code></td>
+</tr>
+<tr>
+<td><code>etc/usb_hd_hotplug.pub.pem</code></td>
+<td>4096-bit RSA public (USB signed-script / log key wrap)</td>
+<td><code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code></td>
+</tr>
+</tbody>
+</table></div>

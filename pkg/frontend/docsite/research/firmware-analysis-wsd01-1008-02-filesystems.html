@@ -1,0 +1,96 @@
+<h1 id="02--filesystem-ubifs-and-rootfs-inventory">02 — Filesystem (UBIFS) and rootfs inventory</h1>
+<h2 id="the-filesystem-is-ubifs-not-jffs2">The filesystem is UBIFS (not JFFS2)</h2>
+<p><strong>Observed.</strong> After the 28-byte fpkg prefix (<code>01-container.md</code>), the payload is
+a <strong>bare UBIFS</strong> image — no UBI volume layer. The UBIFS node magic
+<code>31 18 10 06</code> (<code>0x06101831</code>) appears at offset <code>0x1C</code> and recurs at
+<code>0x1C + k*0x1F000</code>, confirming an erase-block / LEB size of <code>0x1F000</code> = 126,976
+bytes (verified at k = 0, 1, 2, 3; k = 4, 5 land in <code>0xFF</code> padding). UBIFS
+parameters reported by the extractor: min-io 2048, LZO compression, format
+version 4. The earlier draft's &quot;JFFS2&quot; classification and the &quot;which JFFS2
+reader?&quot; uncertainty are both wrong and are withdrawn.</p>
+<h2 id="extraction-recipe-already-run">Extraction recipe (already run)</h2>
+<pre><code class="language-sh">dd if=wsd01_1008_stock.bin bs=1 skip=28 iflag=skip_bytes of=rootfs.ubifs
+ubireader_extract_files -k -o extracted/rootfs rootfs.ubifs
+</code></pre>
+<p><code>ubi_reader</code> lives in <code>/config/tools/unblob-venv/bin</code>. The DEV-node
+&quot;Operation not permitted&quot; warnings during extraction are harmless (the
+extractor cannot recreate device nodes as a non-root user). No filesystem
+layer in this image failed to open: there is exactly one UBIFS, fully
+extracted.</p>
+<h2 id="inventory-observed-extractedrootfs">Inventory (observed, <code>extracted/rootfs/</code>)</h2>
+<pre><code class="language-text">616 regular files + 338 symlinks = 954 entries   (matches evidence/inventory.json)
+</code></pre>
+<p>Top-level tree (observed):</p>
+<pre><code class="language-text">bin/        BusyBox applets (symlinks) + a few real binaries (dbus, su, login)
+sbin/       BusyBox + boot/system tools (init, insmod, mdev, watchdog,
+            syslogd_withings, updatefw)
+lib/        pre-/usr shared libs (ld-uClibc.so.0, libc.so.0, ...) and
+            lib/modules/3.14.0/ (kernel modules) and lib/brcm/ (Wi-Fi/BT blobs)
+etc/        inittab, init.d/ (SysV-style scripts + init.d/services/ runit dirs),
+            dbus config, dropbear/ (empty), pubkey.pem, usb_hd_hotplug.pub.pem,
+            passwd/shadow/group, config/{board,runtime,user} (tmpfs mountpoints)
+usr/bin/    the bulk of userland incl. the Withings daemons/CLIs (04-userspace.md)
+usr/sbin/   flash/NAND tools, network daemons, bluetoothd, avahi-daemon,
+            recv_image/serve_image
+usr/lib/    OpenSSL, curl, dbus, glib, json-c, sqlite3, avahi, BlueZ, ALSA,
+            FFmpeg/libav, Spotify SDK, and the Withings libs (libwithings,
+            libconf, libroute, libtime, libws, libufw, libfpkg, libpairing, ...)
+usr/share/  avahi/alsa/dbus data, mmid-ng light/sound assets, sequences/,
+            wsmd/wsm_firmware.bin
+var/        runtime (services copied here at boot — see 05-networking.md)
+uImage                     the Linux 3.14.0 kernel (a FILE in the rootfs)
+withings-wsd01a.dtb        board-rev-a device tree (a FILE in the rootfs)
+withings-wsd01b.dtb        board-rev-b device tree (a FILE in the rootfs)
+</code></pre>
+<p>The kernel and both device trees are <strong>regular files at the rootfs top level</strong>
+— they are not separate container partitions. A bootloader (U-Boot, not part
+of this image) loads <code>uImage</code> + the matching DTB at the address in
+<code>03-kernel.md</code>.</p>
+<h2 id="keys--credentials-on-disk-kind--path--sha-256-only">Keys / credentials on disk (kind + path + SHA-256 only)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RSA public key</td>
+<td><code>etc/pubkey.pem</code></td>
+<td>1024-bit RSA public key (fpkg firmware-signing key, used by <code>fpkg_read_verify_f</code>)</td>
+<td><code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code></td>
+</tr>
+<tr>
+<td>RSA public key</td>
+<td><code>etc/usb_hd_hotplug.pub.pem</code></td>
+<td>4096-bit RSA public key (verifies USB signed script; RSA-wraps exported log keys)</td>
+<td><code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code></td>
+</tr>
+<tr>
+<td>Password file</td>
+<td><code>etc/shadow</code></td>
+<td>Unix password hashes — <strong>not opened/printed</strong> (credential material)</td>
+<td>not hashed here</td>
+</tr>
+<tr>
+<td>Dropbear host keys</td>
+<td><code>etc/dropbear/</code></td>
+<td>empty on this stock image — generated at first boot (<code>etc/init.d/sshd</code>)</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both PEM files are <strong>public</strong> keys (<code>openssl rsa -pubin … -text</code> parses them as
+public), so recording them here exposes no secret. Their use is confirmed in
+decompiled/scripted code: <code>pubkey.pem</code> by <code>fpkg_read_verify_f</code>
+(<code>01-container.md</code>), <code>usb_hd_hotplug.pub.pem</code> by the <code>usb_hd_hotplug</code> ash
+script's <code>check_signed_script</code>/<code>copy_logs</code> functions (<code>06-update.md</code>).</p>
+<h2 id="opaque-vendor-blobs-not-linux-filesystems">Opaque vendor blobs (not Linux filesystems)</h2>
+<p><code>usr/share/wsmd/wsm_firmware.bin</code> and <code>lib/brcm/firmware.bin</code> + <code>nvram.txt</code>
+(Broadcom Wi-Fi SoC firmware/NVRAM, loaded by <code>dhd.ko</code>) and
+<code>lib/brcm/firmware.hcd</code> (Bluetooth controller patch, loaded by
+<code>brcm_patchram_plus</code>) are vendor binary blobs, not filesystems — recorded, not
+unpacked.</p>

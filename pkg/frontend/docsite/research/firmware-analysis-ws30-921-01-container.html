@@ -1,0 +1,295 @@
+<h1 id="container-format--ws30-921-stockbin">Container format — <code>ws30_921_stock.bin</code></h1>
+<p>All values below were read directly from the file bytes (little-endian
+<code>u32</code>s) and independently confirmed by running DexaFix's own parser:</p>
+<pre><code class="language-console">$ go run ./tools/yowfirmware inspect --model WS30 firmware-files/ws30_921_stock.bin
+{
+  &quot;model&quot;: &quot;WS30&quot;,
+  &quot;version&quot;: 921,
+  &quot;size&quot;: 742812,
+  &quot;sha256&quot;: &quot;4eb3f9a5390faae2c11421ac388e5450bddc31449f3153f59daca1b10b0eaf48&quot;,
+  &quot;bootloader&quot;: 15,
+  &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<p><code>known_stock</code> means DexaFix's own recipe
+(<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json</code>,
+pinned again in <code>pkg/yow/profile/firmware.go:pinWS30</code>) already has this exact
+file's SHA-256, size and version recorded. Every check below is the one
+<code>inspectLegacy</code> in <code>pkg/yow/patch/legacy.go</code> makes (observed, read the
+function); the brief's &quot;legacy 4-section&quot; container shape (§3.1 of
+<code>docs/developer/23-yow-firmware-discovery.md</code>) matches it exactly.</p>
+<h2 id="shape-legacy-four-section-container-wbs0203040506-family">Shape: legacy four-section container (WBS02/03/04/05/06 family)</h2>
+<p>File size: <strong>742,812 bytes</strong>, fully accounted for below (no gap, no trailing
+padding beyond the one CRC word).</p>
+<h3 id="header-offsets-0x000x83-ie-0132">Header (offsets <code>0x00</code>–<code>0x83</code>, i.e. <code>0..132</code>)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Field</th>
+<th>Observed value</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code> (4)</td>
+<td>whole-file length, u32</td>
+<td><code>742812</code></td>
+<td>equals <code>len(data)</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x04</code> (4)</td>
+<td>container magic</td>
+<td><code>1</code></td>
+<td>required <code>== 1</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x08</code> (4)</td>
+<td>firmware version</td>
+<td><code>921</code></td>
+<td><code>0 &lt; v ≤ 0xFFFFFF</code> — matches; equals the tool's reported <code>version</code></td>
+</tr>
+<tr>
+<td><code>0x0C</code>–<code>0x0F</code></td>
+<td>(not separately checked by the inspector; part of the header-CRC range)</td>
+<td>—</td>
+<td>covered by the <code>0x28</code> CRC below</td>
+</tr>
+<tr>
+<td><code>0x10</code> (4)</td>
+<td>legacy mirror: application size</td>
+<td><code>470964</code></td>
+<td>must equal record 0's <code>size</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x14</code> (4)</td>
+<td>legacy mirror: application CRC-32</td>
+<td><code>0xc92f61ea</code></td>
+<td>must equal record 0's <code>crc</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x18</code> (4)</td>
+<td>legacy mirror: record 1 start</td>
+<td><code>0x73038</code></td>
+<td>must equal record 1's <code>start</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x1C</code> (4)</td>
+<td>legacy mirror: record 1 size</td>
+<td><code>201124</code></td>
+<td>must equal record 1's <code>size</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x20</code> (4)</td>
+<td>legacy mirror: record 2 start</td>
+<td><code>0xa41dc</code></td>
+<td>must equal record 2's <code>start</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x24</code> (4)</td>
+<td>legacy mirror: record 2 size</td>
+<td><code>54202</code></td>
+<td>must equal record 2's <code>size</code> — matches</td>
+</tr>
+<tr>
+<td><code>0x28</code> (4)</td>
+<td>CRC-32 of bytes <code>0x00..0x28</code></td>
+<td><code>0x676f5548</code></td>
+<td>recomputed and matches</td>
+</tr>
+<tr>
+<td><code>0x2C</code> (4)</td>
+<td>container type marker</td>
+<td><code>0x500001</code></td>
+<td>required exact value — matches</td>
+</tr>
+</tbody>
+</table></div>
+<p>(<code>0x0C..0x0F</code> is not independently validated by the checker beyond being
+inside the <code>0x28</code> header-CRC window; its meaning was not determined in this
+pass — <strong>unknown</strong>.)</p>
+<h3 id="section-table-offsets-0x300x7f-four-20-byte-records">Section table (offsets <code>0x30</code>–<code>0x7F</code>, four 20-byte records)</h3>
+<p>Each record is <code>&lt;kind:u32, start:u32, size:u32, crc32:u32, detail/version:u32&gt;</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Offset</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32</th>
+<th>detail/version</th>
+<th>Role (confirmed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0x30</code></td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>470,964</td>
+<td><code>0xc92f61ea</code></td>
+<td><code>921</code></td>
+<td><strong>application</strong> — <code>kind == 0x100001+i</code>, <code>start == 0x84</code>, <code>detail == version</code>, matches</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x44</code></td>
+<td><code>0x100002</code></td>
+<td><code>0x73038</code></td>
+<td>201,124</td>
+<td><code>0x370fee50</code></td>
+<td><code>0</code></td>
+<td><strong>wifi</strong> resource — size/version/SHA-256 match the recipe's <code>resources[0]</code> (<code>132e64…</code>)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x58</code></td>
+<td><code>0x100003</code></td>
+<td><code>0xa41dc</code></td>
+<td>54,202</td>
+<td><code>0x7e3910e6</code></td>
+<td><code>0</code></td>
+<td><strong>bluetooth</strong> resource — matches <code>resources[1]</code> (<code>0e4ae3…</code>)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x6c</code></td>
+<td><code>0x100004</code></td>
+<td><code>0xb1598</code></td>
+<td>16,384</td>
+<td><code>0x41b8db09</code></td>
+<td><code>15</code></td>
+<td><strong>bootloader</strong> — matches <code>resources[2]</code> (<code>9e4898…</code>), <code>detail</code> is the bootloader version</td>
+</tr>
+</tbody>
+</table></div>
+<p>Table CRC-32 at <code>0x80</code> (covers <code>0x2C..0x80</code>): observed <code>0x68deb38e</code>,
+recomputed and matches.</p>
+<p>Each record's <code>crc</code> is a CRC-32 of exactly its own <code>[start, end)</code> byte range,
+where <code>end</code> is the next record's <code>start</code> (or, for the bootloader, the
+whole-file length minus 4) — <strong>not</strong> a CRC of a fixed/padded size; this
+answers the brief's &quot;where a section CRC does not match a naive whole-section
+CRC-32&quot; question: here it always does, because <code>end</code> is derived from the next
+record's <code>start</code>, which already accounts for the exact (non-padded) section
+length. <code>sections.json</code>'s <code>crc_matches_with_padding_bytes: [0]</code> for all three
+executable sections and <code>[2]</code> for bluetooth records how many <strong>trailing
+padding bytes within the carved section file</strong> (<code>sections/bluetooth.bin</code>,
+54,202 bytes) were not part of the CRC window — i.e. the carved section file
+on disk includes up to 2 extra bytes of alignment padding beyond what the
+container's own CRC covers for that one record; the application, wifi and
+bootloader sections have none.</p>
+<p>Records 1–3 (everything but the application) are checked against a reviewed
+baseline by exact <code>size</code>, <code>detail</code>/<code>version</code> and SHA-256
+(<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json</code>
+<code>resources[]</code>), <strong>never</strong> by CRC alone — a patch may never touch them
+(<code>docs/developer/23-yow-firmware-discovery.md</code> §3.4). All three match this
+image exactly, which is exactly what makes it <code>known_stock</code> rather than
+merely &quot;a valid legacy container&quot;.</p>
+<h3 id="application-section-0x840x73037-470964-bytes">Application section (<code>0x84</code>–<code>0x73037</code>, 470,964 bytes)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset (abs)</th>
+<th>Field</th>
+<th>Observed</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x84</code></td>
+<td>Cortex-M initial stack pointer (<code>p.StackPointer</code>)</td>
+<td><code>0x20010000</code></td>
+<td>required to equal the model's pinned stack pointer — matches (also the vector-table evidence's <code>initial_stack_pointer</code>, see <a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>)</td>
+</tr>
+<tr>
+<td><code>0x88</code></td>
+<td>reset vector word (Thumb; low bit set)</td>
+<td><code>0x11325</code></td>
+<td>target <code>0x11324</code>; <code>0x4000 ≤ 0x11324 &lt; 0x4000+470964</code> and bit 0 set — matches</td>
+</tr>
+<tr>
+<td><code>app.start+app.size-4</code> = <code>0x73033</code></td>
+<td>trailer: repeats the firmware version</td>
+<td><code>921</code></td>
+<td>must equal <code>version</code> — matches</td>
+</tr>
+<tr>
+<td>flash bound</td>
+<td><code>app.size + 0x4000 ≤ flashLimit</code></td>
+<td><code>470964+0x4000 = 487,316 ≤ 0x80000 (524,288)</code> (WBS03's recipe sets no override <code>flashLimit</code>, so the inspector's default <code>0x80000</code> applies)</td>
+<td>matches</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="runtime-version-word-and-bootloader-trailer">Runtime version word and bootloader trailer</h3>
+<p><code>inspectLegacy</code> also checks a word <strong>inside the running code</strong> (not just the
+container header) against the version, at an offset that depends on whether
+the image is a recognised stock baseline (<code>isStock</code>) — which this one is.
+For a recognised stock image the checker reads <code>stock.RuntimeVersionOffset</code>
+and compares it to <code>stock.Version</code> (<code>921</code>) rather than to the generic
+recipe's <code>expansionAt-4</code>; the exact value of that per-model offset is part of
+DexaFix's private stock-baseline table (not in a file this pass read) and so
+is <strong>not independently re-derived here</strong> — the <code>yowfirmware inspect</code> run
+above already re-ran this exact check and reported <code>known_stock</code>, which is
+the authoritative confirmation.</p>
+<p>The bootloader's own trailer word, at <code>boot.start+boot.size-4 = 0xb1598 + 16384 - 4 = 0xb5594</code>, must equal the model's pinned bootloader version
+(<code>p.Bootloader</code>); the tool's own report (<code>&quot;bootloader&quot;: 15</code>) confirms this
+already matches.</p>
+<h2 id="every-byte-accounted-for">Every byte accounted for</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Bytes</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000</code>–<code>0x00083</code></td>
+<td>132</td>
+<td>Header + section table</td>
+</tr>
+<tr>
+<td><code>0x00084</code>–<code>0x730F7</code></td>
+<td>470,964</td>
+<td>Application (record 0)</td>
+</tr>
+<tr>
+<td><code>0x73038</code>†–<code>0xA41DB</code></td>
+<td>201,124</td>
+<td>Wi-Fi radio firmware (record 1)</td>
+</tr>
+<tr>
+<td><code>0xA41DC</code>–<code>0xB1597</code></td>
+<td>54,202</td>
+<td>Bluetooth radio firmware (record 2)</td>
+</tr>
+<tr>
+<td><code>0xB1598</code>–<code>0xB5597</code></td>
+<td>16,384</td>
+<td>Bootloader (record 3)</td>
+</tr>
+<tr>
+<td><code>0xB5598</code>–<code>0xB559B</code></td>
+<td>4</td>
+<td>Whole-file CRC-32 trailer (<code>0xb038b5cf</code>, recomputed and matches)</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>742,812</strong></td>
+<td>equals the file size exactly</td>
+</tr>
+</tbody>
+</table></div>
+<p>† <code>0x73038</code> is simultaneously &quot;one past the application's last byte&quot;
+(<code>0x84 + 470964 = 0x73038</code>) and the Wi-Fi record's <code>start</code>; the ranges are
+contiguous with no gap and no inter-record padding at the container level
+(the 2-byte padding noted above is internal to how the section was carved
+into <code>sections/bluetooth.bin</code> as a standalone file, not a gap in the
+original container).</p>

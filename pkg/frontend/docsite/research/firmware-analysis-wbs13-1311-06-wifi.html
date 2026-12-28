@@ -1,0 +1,48 @@
+<h1 id="06--wi-fi-wbs13-stock-1311">06 — Wi-Fi (WBS13 stock 1311)</h1>
+<p>Wi-Fi is split between the <strong>application</strong> (the host driver on the STM32) and the
+<strong><code>wifi</code> section</strong> (the firmware downloaded into the WLAN combo chip). Both are
+Broadcom/Cypress WICED-lineage code.</p>
+<h2 id="host-driver-in-the-application">Host driver (in the application)</h2>
+<p>Observed strings and behaviour (application VAs, base <code>0x08008000</code>):</p>
+<ul>
+<li><strong>Driver control plane.</strong> <code>IOVAR</code>/<code>IOCTL</code> wrappers (<code>Could not get buffer for IOVAR</code> / <code>IOCTL</code>, <code>Get ioctl_sleep semaphore timeout</code>), bss configuration
+(<code>bsscfg:ssid</code>, <code>bsscfg:sup_wpa</code>, <code>bsscfg:sup_wpa2_eapver</code>, <code>bsscfg:wpa_auth</code>,
+<code>bsscfg:sup_wpa_tmo</code>). <code>wl_bss_info_t has wrong version</code> guards the chip ABI.</li>
+<li><strong>Chip firmware download.</strong> <code>mhd_download_firmware</code>, <code>Firmware downloaded</code>,
+the <code>[MHD]</code>/<code>[MKD] ASSERT</code> WICED host layers; <code>[MHD] join: ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;</code>. On boot the STM32 pushes the <code>wifi</code> blob to the chip.</li>
+<li><strong>Association / security.</strong> <code>Error: WPA/WPA2/WPA3 security Key length must be 8~64 bytes</code>, <code>Error: SoftAP or Wi-Fi Direct group owner already up</code>, <code>Get wifi_join semaphore failed</code>, <code>failed to post AP link semaphore</code>. The scale can
+run as a <strong>SoftAP</strong> for setup (the <code>device_setup listen</code> / <code>SETUP_HTTPD_…</code>
+path) and as a station for normal sync. Security modes (console help): <code>4: wpa1 aes</code>, <code>5: wpa1 tkip aes</code>, <code>7: wpa2 aes</code>, <code>8: wpa2 tkip aes</code>.</li>
+<li><strong>Connection manager (<code>[CM]</code>).</strong> Ties Wi-Fi to the cloud sync:
+<code>CM_ERROR_WIFI_JOIN_NOSSID</code>, <code>[CM] Get RSSI failed</code>, <code>[CM] Do connection get extras</code>, start/stop session (<code>CM_ERROR_WS_START_SESSION</code> /
+<code>…STOP_SESSION</code>), <code>CM_ERROR_BATTERY</code>.</li>
+<li><strong>Offload/power features</strong> (WICED): TCP keep-alive and ARP offload
+(<code>wl_tcpkeep_*</code>, <code>wlc_add_ip_hdr</code>, <code>proxy_arp_advertise</code>), WoWL
+(<code>wlc_wowlpf_clear: clearing wake mode</code>), GTK rekey offload
+(<code>wlc_bcol_process_gtk_rekey</code>).</li>
+</ul>
+<h2 id="wlan-chip-firmware-the-wifi-section">WLAN chip firmware (the <code>wifi</code> section)</h2>
+<ul>
+<li><strong>Identity.</strong> 437,396 bytes, section CRC-32 <code>0x2abeec19</code>, no version word.
+Analysed as ARM Cortex Thumb (<code>armv7-m</code>, base <code>0x0</code>, reset <code>0x2258</code>) — the
+WLAN chip's internal core. Banner string <code>wl%d: %s %s version %s (%s) FWID 01-%x</code> with build token <strong><code>7.45.96_TOB</code></strong> (&quot;top of branch&quot; test build) — the
+Broadcom WLAN <code>wlc</code> firmware family. Hundreds of <code>wlc_*</code> symbols
+(<code>wlc_module_register</code>, <code>wlc_wpa_sup_eapol</code>, <code>wlc_bcol_*</code>,
+<code>wlc_dump_aggfifo</code>). It also carries a tiny TCP/UDP/IP offload stack
+(<code>wlc_add_tcp_hdr</code>, <code>send RST to server</code>, <code>tcpka pkt from server …</code>).</li>
+<li><strong>Shared across models.</strong> This <code>wifi</code> section is <strong>byte-identical</strong> to the one
+in the WBS05S image (same SHA-256
+<code>7287a09540c78713879d91f976b7b5f69b7202ce0eeac9432ecdd862eb56eca3</code>; the
+central run even reused the WBS05S decompile, see <code>evidence/wifi/copied-from.txt</code>).
+The WLAN firmware is a common Withings component, not WBS13-specific.</li>
+<li><strong>Decompile coverage.</strong> 1,530 of 1,531 functions decompiled. The one failure
+(<code>FUN_000200E0</code>, non-contiguous, VA <code>0x200E0</code>) cannot be decompiled even at a
+400 MiB payload allowance: Ghidra's pcode generation runs away into an
+out-of-image address (<code>r0x008477F0</code>), a pathological control-flow case in this
+third-party blob rather than a size limit (see <code>README.md</code>). It is WLAN-chip
+code, not Withings/DexaFix logic, so the gap has no bearing on the protocol or
+TLS analysis.</li>
+</ul>
+<p>Everything here is <strong>observed</strong> from strings; the exact chip part number and
+driver provenance are <strong>inferred</strong> (Broadcom/Cypress combo) and <strong>not proven</strong>
+from a part string.</p>

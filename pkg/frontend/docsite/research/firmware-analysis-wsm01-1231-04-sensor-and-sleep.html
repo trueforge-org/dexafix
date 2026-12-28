@@ -1,0 +1,64 @@
+<h1 id="04--sensor-acquisition-and-sleep-algorithm">04 — Sensor acquisition and sleep algorithm</h1>
+<p>This is the measurement subsystem of a <strong>sleep sensor mat</strong>. There is <strong>no scale
+measurement here</strong> (no load cell, no bio-impedance weight) — see
+<code>10-absent-subsystems.md</code>. All strings below are observed; the flow is inferred.</p>
+<h2 id="pneumatic-pressure-sensor-observed">Pneumatic pressure sensor (observed)</h2>
+<p>The mat uses an air bladder whose pressure is read while a <strong>pump</strong> and <strong>valve</strong>
+set the working point:</p>
+<ul>
+<li><code>CASE 0 : … CMD_pump : %d, CMD_valve : %d, EMPTYING</code></li>
+<li><code>CASE 1/2/3 : … PUMPING</code></li>
+</ul>
+<p>so there is a small state machine cycling EMPTY → PUMP → measure. Pressure
+calibration is stored and applied:</p>
+<ul>
+<li><code>[PRESSURE] wsm_p_cal.AnOffset[%d] = %d</code> — per-channel analog offsets.</li>
+<li><code>err wsm_p_cal_load</code> — calibration load from flash.</li>
+<li><code>ADC calib failed</code> — ADC self-calibration.</li>
+</ul>
+<h2 id="signals-derived-observed">Signals derived (observed)</h2>
+<p>The raw pressure stream is decomposed into three bands, each with its own gain:</p>
+<ul>
+<li><strong>movement</strong> <code>p_mvt</code> (also expressed in mmHg: <code>p_mvt_mmHg(*100)</code>),</li>
+<li><strong>respiration</strong> <code>p_resp</code> (gain <code>gain_resp</code>, &quot;number of respiration gain to set
+(see array in board_wsm01.c)&quot;),</li>
+<li><strong>snoring</strong> <code>p_snoring</code> (gain <code>gain_snoring</code>; <code>[GAIN] snoring</code>,
+<code>[MAIN] Setting Snore Bridge Gain to &lt;%d&gt;</code>).</li>
+</ul>
+<p>Developer/console acquisition commands (observed, in the UART console):</p>
+<pre><code>get_raw        &lt;nb_pt&gt; &lt;gain_resp&gt; &lt;gain_snoring&gt; &lt;power_sensor&gt;
+get_raw_malloc &lt;nb_pt&gt; &lt;gain_resp&gt; &lt;gain_snoring&gt; &lt;power_sensor&gt; &lt;nb_cycle_counter&gt;
+get_raw_math   &lt;nb_s&gt; &lt;time_to_wait&gt;
+get_mean       &lt;nb_pt&gt; &lt;power_sensor&gt;
+</code></pre>
+<p>Column headers dumped by these: <code>idx,p_mvt,p_resp,p_snoring</code> and
+<code>idx:p_mvt,p_mvt_mmHg(*100),p_resp,p_snoring</code>.</p>
+<h2 id="heart-rate--respiration-rate-and-sleep-staging-observed">Heart rate / respiration rate and sleep staging (observed)</h2>
+<p>Heart rate (HR) and respiration rate (RR) are extracted (ballistocardiography-style
+from the same pressure signal) in a dedicated task: <code>[HANDLE_RR_HR] Leaving RR HR task event</code>.</p>
+<p>The computed per-epoch record is the Withings <strong>VASISTAS</strong> structure. Its field
+order is spelled out verbatim at VA ≈ <code>0x37xxx</code> / referenced near <code>0x2ECEC</code>
+(&quot;Computing Vasistas&quot;):</p>
+<pre><code>start_time : presence : sleep_stage : hr_median : rr_median :
+hr_certitude/rr_certitude : hr_asdnn/rr_asdnn : hr_pnn/rr_pnn :
+hr_rmssd/rr_rmssd : hrrr_gain/mvt_counter : rr_detect : pim/max :
+press_mean/0 : real_psg : temp : var_press : var_hrrr : filter_hrrr :
+press_compress : 0 : 0
+</code></pre>
+<p>So each epoch stores: presence detection, a sleep stage, median HR and RR, several
+heart-rate-variability measures (asdnn, pnn, rmssd), a motion counter, PIM/max
+activity, mean pressure, a <code>real_psg</code> flag (polysomnography reference marker),
+temperature and variance/filter diagnostics. (observed field names; semantics
+inferred from standard sleep-metric naming)</p>
+<h2 id="user-profile-and-weight-observed--important">User profile and &quot;weight&quot; (observed — important)</h2>
+<p>A user profile is synced to the device and logged as:</p>
+<pre><code>id %d gender %d birth %d height %d weight %d name %s
+</code></pre>
+<p>Here <strong>weight is an input profile attribute</strong> (used by the sleep algorithm, e.g.
+for calibration), <strong>not a measured value</strong>. Supporting strings:
+<code>No weight, using default value</code> and <code>1: weight verif</code> (a factory-mode label).
+The device never weighs anyone. (inferred, consistent with a sleep mat; observed
+strings)</p>
+<h2 id="storage-of-the-samples">Storage of the samples</h2>
+<p>Epoch records are written to the VASISTAS log in external SPI flash; see
+<code>05-storage-vasistas-flash.md</code>.</p>

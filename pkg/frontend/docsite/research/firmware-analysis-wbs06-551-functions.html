@@ -1,0 +1,205 @@
+<h1 id="function-inventory">Function inventory</h1>
+<p>No symbol table exists in this image (stripped, headerless raw binary); all
+but a handful of functions are Ghidra's auto-generated <code>FUN_&lt;address&gt;</code> /
+<code>thunk_FUN_&lt;address&gt;</code> names. The full, address-sorted list with per-function
+metadata (size via <code>body.ranges</code>, decompile status, SHA-256 of the
+pseudocode) is <code>decompiled/&lt;section&gt;/decompile-index.json</code>; this page
+summarizes it and gives purpose/confidence for the functions this pass
+could actually identify. Per the brief, large sections are grouped rather
+than listed function-by-function (3,800 functions total), but every code
+section is covered below (counts, size distribution, and every address
+cited elsewhere in this folder).</p>
+<h2 id="coverage-all-three-code-sections">Coverage, all three code sections</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions (excl. <code>&lt;EXTERNAL&gt;</code> stub)</th>
+<th>Decompiled (&quot;written&quot;)</th>
+<th>Failed</th>
+<th>External stub</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,295</td>
+<td>2,295 (100%)</td>
+<td>0</td>
+<td>1 (<code>EXT_FUN_1fff06e8</code>)</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>1,411</td>
+<td>1,411 (100%)¹</td>
+<td>—</td>
+<td>1 (<code>EXT_FUN_...</code>, see note)</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>94</td>
+<td>94 (100%)</td>
+<td>0</td>
+<td>1 (<code>EXT_FUN_1fff0898</code>)</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>n/a — data/radio blob, no code section was disassembled (see <code>02-memory-and-boot.md</code> / <code>06-bluetooth.md</code>)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>¹ The wifi journal (<code>decompiled/wifi/decompile-journal.jsonl</code>) records one
+function that <strong>failed</strong> to decompile: <code>0x19a98</code> (<code>FUN_00019a98</code>),
+<code>failure.code: &quot;execution_failure&quot;</code>, <code>&quot;Ghidra decompilation failed: Low-level Error: Bad instruction count exceeded: ... No pcode could be generated at address: r0x008477f0.&quot;</code> — this is outside the function's own 256 KiB-ish
+section (<code>0x8477f0</code> is far beyond the 363,805-byte wifi section, consistent
+with the BCM43430A1 coprocessor's own firmware containing an indirect branch
+to an address outside the Ghidra-mapped window, e.g. a jump table entry
+pointing at the coprocessor's internal ROM that this static image doesn't
+include). The function's two body ranges (<code>0x19a98-0x19cf9</code>,
+<code>0x19d00-0x19d57</code>) are otherwise present. 1,411 (not 1,412) functions in the
+table above counts only those written; the index lists 1,412 total
+including this failure plus the header record.</p>
+<p>No <code>decompile-journal.jsonl</code> entry in any section records a timeout,
+truncation, or any other failure kind besides the one <code>execution_failure</code>
+above — coverage is effectively complete.</p>
+<h2 id="size-distribution-function-body-bytes-from-bodyranges">Size distribution (function body bytes, from <code>body.ranges</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th><code>&lt;32</code></th>
+<th><code>32-127</code></th>
+<th><code>128-511</code></th>
+<th><code>512-2047</code></th>
+<th><code>&gt;=2048</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>757</td>
+<td>1,009</td>
+<td>439</td>
+<td>81</td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>423</td>
+<td>521</td>
+<td>387</td>
+<td>74</td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>50</td>
+<td>29</td>
+<td>13</td>
+<td>2</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The large tail in <code>application</code> and <code>wifi</code> (9 and 7 functions ≥2 KiB) are
+the obvious candidates for &quot;interesting&quot; logic (protocol state machines,
+measurement math); the ten identified below are drawn mostly from that
+tail or were located by the string-literal-pool cross-reference method in
+<code>07-cloud-protocol-and-tls.md</code>.</p>
+<h2 id="namednon-fun--functions-application-from-decompile-indexjson">Named/non-<code>FUN_</code> functions (application, from <code>decompile-index.json</code>)</h2>
+<p>42 functions are not plain <code>FUN_&lt;addr&gt;</code>: one is Ghidra's symbolic <code>entry</code>
+(the reset handler, <code>0x16e54</code> — confirmed independently against the
+vector-table evidence, <code>02-memory-and-boot.md</code>), one is the
+<code>&lt;EXTERNAL&gt;</code> stub, and the other 40 are all <code>thunk_FUN_&lt;addr&gt;</code> — tiny
+trampolines Ghidra recognised as thunking to another <code>FUN_</code>, carrying no
+name information of their own (confidence: <strong>high</strong> that these are
+thunks/veneers, <strong>unknown</strong> what they're thunking <em>to</em> semantically, since
+the target is itself an unnamed <code>FUN_</code>). <code>bootloader</code> and <code>wifi</code> have no
+non-<code>FUN_</code> functions at all besides their own <code>&lt;EXTERNAL&gt;</code> stub (checked:
+<code>decompile-index.json</code> for both).</p>
+<h2 id="functions-identified-by-evidence-confidence-noted-everything-else-is-unknown-purpose">Functions identified by evidence (confidence noted; everything else is unknown-purpose)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Section</th>
+<th>Size</th>
+<th>Inferred name/purpose</th>
+<th>Confidence</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x16e54</code></td>
+<td>application</td>
+<td>—</td>
+<td><code>entry</code> — Cortex-M reset handler</td>
+<td>high</td>
+<td>reset vector math + Ghidra's own <code>entry</code> label, <code>02-memory-and-boot.md</code></td>
+</tr>
+<tr>
+<td><code>0x3817c</code></td>
+<td>application</td>
+<td>150</td>
+<td>cloud host-string / URL-portion builder</td>
+<td>medium</td>
+<td>trailing literal pool holds <code>ws.withings.net</code>'s pointer; pseudocode does string length/copy ops, <code>07-cloud-protocol-and-tls.md</code></td>
+</tr>
+<tr>
+<td><code>0x38b14</code></td>
+<td>application</td>
+<td>719</td>
+<td>builds the <code>/once</code>-style challenge request to <code>v2/certificate</code> (<code>action=get&amp;mac_address=...&amp;challenge=...&amp;method=sha&amp;keyonly=1</code>)</td>
+<td>medium</td>
+<td>trailing literal pool holds both strings, no other function in the gap, <code>07-cloud-protocol-and-tls.md</code></td>
+</tr>
+<tr>
+<td><code>0x3a184</code></td>
+<td>application</td>
+<td>503</td>
+<td>builds the <code>/session</code> login/auth-answer request (<code>action=new&amp;auth=...&amp;hash=...&amp;mfgid=...&amp;currentfw=...&amp;batterylvl=...</code>)</td>
+<td>medium</td>
+<td>trailing literal pool, <code>07-cloud-protocol-and-tls.md</code></td>
+</tr>
+<tr>
+<td><code>0x39478</code></td>
+<td>application</td>
+<td>1,975 (non-contiguous)</td>
+<td>firmware-update-check / connection-struct reset when an update is needed (<code>[WS] FW update needed at &lt;%s&gt;</code>)</td>
+<td>medium</td>
+<td>literal pool embedded inside its own non-contiguous body, matches the size tail (one of the 9 functions ≥2 KiB), <code>07-cloud-protocol-and-tls.md</code></td>
+</tr>
+<tr>
+<td><code>0x19a98</code></td>
+<td>wifi</td>
+<td>343 (listed; decompile failed)</td>
+<td>unknown — likely a jump-table dispatch inside the BCM43430A1 ROM/overlay glue</td>
+<td>low</td>
+<td>journal <code>execution_failure</code>, target address <code>0x8477f0</code> far outside the mapped window</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every other function in all three code sections is <strong>unknown purpose</strong>:
+Ghidra assigned no symbolic name, no string or cross-referenced evidence in
+this pass ties it to a specific subsystem, and no further manual pseudocode
+review was done beyond what is cited on the subsystem pages
+(<code>04</code>–<code>11</code>). Treat any <code>FUN_&lt;addr&gt;</code> not in the table above as unidentified.</p>
+<h2 id="where-to-look-next">Where to look next</h2>
+<ul>
+<li><code>decompiled/application/decompile-index.json</code>,
+<code>decompiled/wifi/decompile-index.json</code>,
+<code>decompiled/bootloader/decompile-index.json</code> — full per-function records
+(address, size via <code>body.ranges</code>, decompile status, pseudocode SHA-256).</li>
+<li><code>decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code> — the actual pseudocode for
+any address above.</li>
+<li>The string-to-function cross-reference method used for the four cloud
+functions above (find the string's absolute address, search the raw
+section bytes for that address as a little-endian 32-bit literal, then
+match the literal-pool file offset to the nearest preceding function's
+<code>body.ranges</code> in the index) generalises to any other string in
+<code>strings.md</code> that someone wants to pin down later.</li>
+</ul>

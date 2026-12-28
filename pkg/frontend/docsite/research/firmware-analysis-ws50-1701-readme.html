@@ -1,0 +1,163 @@
+<h1 id="ws50-1701-stock--withings-ws-50-wbs02-firmware-1701">ws50_1701_stock — Withings WS-50 (WBS02) firmware 1701</h1>
+<ul>
+<li><strong>File</strong>: <code>firmware-files/ws50_1701_stock.bin</code>, 752,636 bytes.</li>
+<li><strong>Whole-file SHA-256</strong>: <code>16607187478ebf66230baf5c799ed03acb60dd83ce9b08483a26d96fd31f1215</code>.</li>
+<li><strong>Model</strong>: WS-50 / Withings body-analysis scale, internal model code
+<code>WBS02</code> (<code>pkg/withings/model/firmware.go</code>), firmware version <strong>1701</strong>,
+confirmed directly by the literal string <code>WS50SCREEN</code> inside the image
+(<code>strings.md</code>).</li>
+<li><strong>Transport</strong>: plain <strong>HTTP</strong> (no evidence found in this pass that the
+scale itself uses HTTPS for its own login/measurement traffic, though the
+firmware links an HTTPS URL-builder and a small X.509/crypto library —
+see <code>04-network-and-login.md</code>).</li>
+<li><strong>Login hash</strong>: the brief's &quot;MD5 login hash&quot; expectation was <strong>not</strong>
+directly confirmed by string evidence; what is directly observed is a
+<code>method=sha</code> challenge/response query template plus a generic crypto-OID
+table that merely <em>names</em> MD5 among several hash algorithms. See
+<code>04-network-and-login.md</code>, &quot;reconciling MD5 vs SHA&quot; — flagged as an open
+question, not resolved in this pass.</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<p>This is the legacy four-section Withings scale container
+(<code>application</code>/<code>wifi</code>/<code>bluetooth</code>/<code>bootloader</code>), structurally identical in
+layout to the WS-30 image already analysed in this project
+(<code>ws30_921_stock</code>), and in fact shares <strong>byte-identical</strong> <code>wifi</code> and
+<code>bluetooth</code> radio sections with it. The <code>application</code> section is a
+symbol-less ARMv7-M/Thumb bare-metal firmware (no RTOS fingerprint beyond
+its own task names) running at load base <code>0x4000</code>, with a Broadcom
+BCM4330-class Wi-Fi combo chip, an opaque Bluetooth radio blob, a small
+16 KiB dual-image CRC-checking bootloader at base <code>0x0</code>, and a rich
+engineering debug console reachable over UART (raw HCI, SDIO, ADC, flash
+dump and forced-screen commands). The firmware implements the Withings
+cloud protocol as HTTP form-POST <code>action=…</code> calls to
+<code>wbs02-ws.withings.net/cgi-bin</code>, a device-roster (<code>getforscale</code>), a
+weather-forecast fetch for the display, and a Wi-Fi-firmware-update path
+with its own CRC/dual-bank scheme separate from the main-image bootloader's.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Container parses cleanly</strong> under both the central byte-map
+(<code>sections.json</code>) and DexaFix's own <code>pkg/yow/patch</code> legacy-container
+checker; every byte of the 752,636-byte file is accounted for, including
+a 2-byte pad after the <code>bluetooth</code> section that the device's own CRC
+check (<code>crc_matches_with_padding_bytes: [2]</code>) also covers
+(<code>01-container.md</code>).</li>
+<li><strong><code>go run ./tools/yowfirmware inspect --model WS50 …</code> reports &quot;Runtime
+or bootloader version differs&quot;</strong> — expected, not a bug: this image
+(version 1701) is older than the only baseline YOW currently pins for
+WBS02 (version 1721, <code>pkg/yow/profile/firmware.go</code>), so the
+radio/bootloader-identity comparison against that specific pinned
+baseline fails by design, while every container-shape check the tool
+performs along the way succeeds (<code>01-container.md</code>).</li>
+<li><strong>Load base <code>0x4000</code> for <code>application</code> is confirmed</strong>, reconciling a
+surface discrepancy between <code>sections.json</code>'s <code>assumed_base</code> (which
+matches) and the independent architecture-candidate detector's own
+generic <code>0x0</code> default guess, by cross-checking against
+<code>pkg/yow/patch/legacy.go</code>'s structural stack-pointer/reset-vector checks,
+which only pass at base <code>0x4000</code> (<code>02-memory-and-boot.md</code>).</li>
+<li><strong><code>wifi</code> and <code>bluetooth</code> sections are byte-identical to
+<code>ws30_921_stock</code>'s</strong> — the same Broadcom radio firmware and Bluetooth
+blob ship across at least these two scale models (<code>01-container.md</code>,
+<code>functions.md</code>).</li>
+<li><strong>100% of all functions in the three decompiled sections are
+covered</strong> (2,380 in <code>application</code>, 637 in <code>wifi</code>, 88 in <code>bootloader</code> —
+3,105 total, 0 decompile failures); <code>bluetooth</code> has no decompiled
+functions by design (data/radio blob, <code>kind: 0x100003</code>).</li>
+<li>The cloud protocol, Wi-Fi/BT setup flow, firmware-update scheme,
+measurement/display subsystem and the engineering debug console are all
+documented from direct string evidence in <code>04</code>–<code>07</code>; <strong>no function body
+was traced end-to-end</strong> to a specific protocol step in this pass (see
+&quot;Open questions&quot;).</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failures</th>
+<th>Named (non-<code>FUN_*</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,380</td>
+<td>2,380 (100%)</td>
+<td>0</td>
+<td>28</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>637</td>
+<td>637 (100%)</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>88</td>
+<td>88 (100%)</td>
+<td>0</td>
+<td>14</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>n/a (data blob, not decompiled by design)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>(The &quot;1 failure&quot; that a naive journal-line-count would suggest per section
+is actually a <code>header</code> metadata record in <code>decompile-journal.jsonl</code>, not a
+function; see <code>functions.md</code>.)</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether the login hash is actually MD5, SHA (per the <code>method=sha</code> string),
+or both depending on the step — not traced to a specific hashing function
+(<code>04-network-and-login.md</code>).</li>
+<li>The exact wire format <code>getforscale</code> returns for the user roster (field
+names/count) — no matching strings found.</li>
+<li>Which transport the <code>hcicmd</code>/<code>hcicmd2</code> HCI console commands actually use
+to reach the Bluetooth radio (UART vs SDIO) — not determined from
+strings alone.</li>
+<li>Whether the bootloader's on-device CRC scheme is literally the same
+CRC-32 variant as the container-level CRCs <code>pkg/yow/patch</code> checks, or a
+separate implementation — plausible but not independently verified.</li>
+<li>What <code>wifi_crc_1</code> vs <code>wifi_crc_2</code> actually cover in the Wi-Fi-firmware
+update path (header vs payload, or two redundant copies) — not
+disambiguated.</li>
+<li>What the <code>CO2 BUTTON</code> physical button does on a body-composition scale
+with no documented air-quality sensor — possibly inherited naming from a
+shared firmware codebase and unused on this model.</li>
+<li>The content of the one flagged high-entropy run in <code>application</code>
+(7,168 bytes at load address <code>0x66000</code>) — no strings inside it; not
+identified as a specific key/cert/compressed table.</li>
+<li>No full call graph, no cross-reference from a specific string to the
+specific function that references it, and no instruction-level trace of
+any function were built in this pass; the &quot;optional, deeper REA&quot; helper
+(<code>rea_batch.py</code>) was <strong>not</strong> invoked. All subsystem findings in <code>04</code>–<code>07</code>
+are string-level evidence, clearly marked as such, not function-level
+confirmation.</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<ul>
+<li>Byte map / evidence: already produced centrally, see
+<code>evidence/sections.json</code> and <code>evidence/&lt;section&gt;/*.json</code>.</li>
+<li>Strings in this report: <code>strings -a -n4 sections/application.bin | grep -i …</code> (or <code>-n5</code>/<code>-n6</code> for the longer banner strings), and the same
+against <code>sections/bluetooth.bin</code> (returns nothing ≥4 chars).</li>
+<li>Container/parser cross-check:
+<code>cd /workspaces/dexa-fix &amp;&amp; go run ./tools/yowfirmware inspect --model WS50 firmware-files/ws50_1701_stock.bin</code> (read-only; reports the expected
+&quot;Runtime or bootloader version differs&quot; for this older, unpinned stock
+version — see headline finding 2).</li>
+<li>Section-identity cross-check:
+<code>sha256sum firmware-files/ws50_1701_stock/sections/{wifi,bluetooth}.bin firmware-files/ws30_921_stock/sections/{wifi,bluetooth}.bin</code> (confirms the
+byte-identical radio sections).</li>
+<li>Function inventory / coverage counts: iterate
+<code>decompiled/&lt;section&gt;/decompile-index.json</code>'s <code>functions</code> array (<code>len</code>,
+<code>body.available</code>, and filter <code>name</code> not starting with <code>FUN_</code>), and
+<code>decompile-journal.jsonl</code> (first line is a <code>header</code> record, not a
+function).</li>
+</ul>

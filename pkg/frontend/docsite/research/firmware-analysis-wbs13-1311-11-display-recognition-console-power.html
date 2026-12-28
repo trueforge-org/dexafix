@@ -1,0 +1,45 @@
+<h1 id="11--display-user-recognition-console-and-power-wbs13-stock-1311">11 — Display, user recognition, console and power (WBS13 stock 1311)</h1>
+<p>Smaller subsystems, each grounded in strings (application VAs, base
+<code>0x08008000</code>).</p>
+<h2 id="display--screens">Display / screens</h2>
+<ul>
+<li>The scale has a screen driven by server-described &quot;screen&quot; descriptors
+(<code>/v2/screen</code>, <code>08-cloud-protocol.md</code>). Strings: <code>[SCALE] No screen list, skip measures</code>, <code>device setup screen %d unknown</code>, product labels <code>Body Smart</code>,
+<code>WITHINGS APP</code>, <code>L'APP WITHINGS</code>, <code>ANNIVERSAIRE !</code> (birthday), <code>body compo.</code>,
+and localized <code>VISCERAL FAT</code> / <code>GRASA VISCERAL</code> / <code>GRASSO VISCERALE</code>
+(English/Spanish/Italian) — on-device localized metric labels.</li>
+<li>Screen content per user is carried in the login roster (<code>cs</code> = screens list)
+and refined by <code>/v2/screen getcontentbydeviceid</code>.</li>
+</ul>
+<h2 id="user-recognition">User recognition</h2>
+<p>The scale decides <strong>who</strong> stood on it from the per-user reference weights in the
+login roster (<code>sp.users[].wt</code>/<code>cr</code>, <code>docs/developer/12-yow-design.md</code> §6.3). When
+more than one user is plausible it logs <code>[WEIGHT] Choosing between:</code> and
+<code>[WEIGHT] user select :</code>; a reading with no confident match becomes a
+guest/unattributed reading. <code>[FEATURE_TAGS] Skip userid %lu no slot left</code>
+bounds the number of recognised users.</p>
+<h2 id="uart--console">UART / console</h2>
+<p>A full developer console (serial) with a plugin command registry
+(<code>03-architecture.md</code>). Beyond the measurement/BLE/setup commands already listed,
+it includes: <code>gpio</code> (set/get/monitor), <code>get_battery [adc]</code>, ADC (<code>get &lt;chan&gt; &lt;gpio&gt; …</code>), PWM control, RTC (<code>get_time</code>, <code>get_ms</code>, <code>get_battery</code>), clock/MCO/LSCO
+pin control, DMA/timer config, and <code>board mux_list</code>. Logging is ANSI-coloured
+(<code>[31m…</code>, <code>[34m…</code>). This console is the primary low-level diagnostic surface and
+is how UART dumps in <code>docs/developer/23-yow-firmware-discovery.md</code> §2 are taken;
+it is <strong>not</strong> reachable over the network.</p>
+<h2 id="power--battery">Power / battery</h2>
+<ul>
+<li>Battery gating of operations: <code>[CM] Battery too low for update!</code>,
+<code>CM_ERROR_BATTERY</code>, <code>[CNLIB] Low bat ignore co_manager alarm</code>, console
+<code>get_battery</code> / <code>5: battery charger</code>.</li>
+<li>Low-power management hooks in the WLAN path (<code>mhd_allow_wlan_bus_to_sleep</code>,
+<code>Get wifi_join semaphore</code>, sleep semaphores) and the usual STM32 clock control
+(RCC/MCO/LSCO console commands, <code>[RTC][WARN] tpr=%lu ignored (unavailable on STM32)</code>).</li>
+</ul>
+<h2 id="build-provenance-observed">Build provenance (observed)</h2>
+<ul>
+<li>Build banner: <code>2025-07-08 14:25:11+02:00 on psiclet-P15v</code> (build timestamp and
+host), <code>[WBS13] Compile info: %s</code>, <code>[WBS13] Firmware version = %d</code> (1311).</li>
+<li>Product strings <code>Body Smart</code>, <code>WBS130</code> markers near the end of the application
+rodata.</li>
+</ul>
+<p>These are <strong>observed</strong> strings; the build host name is recorded as data only.</p>

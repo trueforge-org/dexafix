@@ -1,0 +1,253 @@
+<h1 id="01--container-version-and-binary-set-delta-vs-1008">01 — Container, version and binary-set delta vs 1008</h1>
+<p>All offsets/values <strong>observed</strong> from <code>wsd01_1206_stock.bin</code> (22,220,976 bytes)
+and compared against <code>../wsd01_1008_stock/01-container.md</code>. The container format
+is <strong>unchanged</strong>; only the version word and the payload size differ.</p>
+<h2 id="fpkg-header-offset-0x00-28-bytes--observed">fpkg header (offset 0x00, 28 bytes) — observed</h2>
+<p>Observed prefix bytes:
+<code>66706b67 04 57534400 01 b6040000 00001053 01 14000000 01 80000000</code></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Len</th>
+<th>Bytes</th>
+<th>Field</th>
+<th>Value</th>
+<th>vs 1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td>4</td>
+<td><code>66 70 6b 67</code></td>
+<td>magic</td>
+<td><code>&quot;fpkg&quot;</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td>1</td>
+<td><code>04</code></td>
+<td>product_name_len</td>
+<td>4</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x05</td>
+<td>4</td>
+<td><code>57 53 44 00</code></td>
+<td>product_name</td>
+<td><code>&quot;WSD\0&quot;</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x09</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>firmware_type</td>
+<td>1</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x0a</td>
+<td>4</td>
+<td><code>b6 04 00 00</code></td>
+<td>firmware_version</td>
+<td><code>0x4b6</code> = <strong>1206</strong></td>
+<td>1008 → 1206</td>
+</tr>
+<tr>
+<td>0x0e</td>
+<td>4</td>
+<td><code>00 10 53 01</code></td>
+<td>firmware_size</td>
+<td><code>0x01531000</code> = <strong>22,220,800</strong></td>
+<td>+507,904 B</td>
+</tr>
+<tr>
+<td>0x12</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>checksum_type</td>
+<td>1 (SHA-1)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x13</td>
+<td>4</td>
+<td><code>14 00 00 00</code></td>
+<td>checksum_size</td>
+<td>20</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x17</td>
+<td>1</td>
+<td><code>01</code></td>
+<td>signature_type</td>
+<td>1 (RSA)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td>4</td>
+<td><code>80 00 00 00</code></td>
+<td>signature_size</td>
+<td>128 (RSA-1024)</td>
+<td>same</td>
+</tr>
+<tr>
+<td>0x1c</td>
+<td>—</td>
+<td><code>31 18 10 06</code></td>
+<td>UBIFS superblock magic</td>
+<td>payload begins</td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>firmware_size</code> (22,220,800) + 28-byte prefix + 148-byte trailer = 22,220,976 =
+file size (checks out, as in 1008).</p>
+<h2 id="ubifs-payload--observed-unchanged-layout">UBIFS payload — observed, unchanged layout</h2>
+<p>Bare UBIFS, no UBI volume layer; LEB/erase-block <code>0x1F000</code> = 126,976. The
+superblock magic <code>31 18 10 06</code> recurs at <code>0x1C + k*0x1F000</code> (verified k = 0..3:
+offsets 28, 127004, 253980, 380956). Extracted to <code>extracted/ubi/</code> (same tree
+shape as 1008's <code>extracted/rootfs/</code>; directory renamed only).</p>
+<h2 id="signature--checksum-trailer-last-148-bytes--observed">Signature / checksum trailer (last 148 bytes) — observed</h2>
+<p>20-byte SHA-1 digest followed by a 128-byte RSA-1024 signature, preceded by
+<code>0xFF</code> UBIFS padding — identical structure to 1008. Hashes of the trailer bytes
+(never the values):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Length</th>
+<th>SHA-256 of the bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA-1 digest</td>
+<td>20</td>
+<td><code>60054b9af071d348f7708d0accf3fff2aa99f4e6ccea6083d8d90649722d3d54</code></td>
+</tr>
+<tr>
+<td>RSA signature</td>
+<td>128</td>
+<td><code>143721263915862edc43c4a70acd16bdd3a415553b8a79e04cfd136580298e04</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>(1008's trailer hashes differ, as expected — different payload, same scheme.)
+The verify path (<code>libfpkg.so</code> <code>fpkg_read_verify_f</code> → <code>RSA_verify(NID_sha1, …)</code>
+against <code>etc/pubkey.pem</code>) is unchanged; see <code>02-security-delta.md</code>.</p>
+<h2 id="version--build--kernel-deltas--observed">Version / build / kernel deltas — observed</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>1008</th>
+<th>1206</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>etc/issue</code> version</td>
+<td><code>version 1008</code></td>
+<td><code>version 1206</code></td>
+</tr>
+<tr>
+<td>Build date</td>
+<td><code>Tue Mar 14 17:20:28 CET 2017</code></td>
+<td><code>Thu Nov 30 14:09:23 CET 2017</code></td>
+</tr>
+<tr>
+<td>Builder host</td>
+<td><code>mcassard-Precision-M4800</code></td>
+<td><code>BN6RYY1</code></td>
+</tr>
+<tr>
+<td>Internal build tree</td>
+<td><code>linux-wbp-5</code></td>
+<td><code>linux-release</code> (build-path strings)</td>
+</tr>
+<tr>
+<td>Kernel (<code>uImage</code> name)</td>
+<td><code>Linux-3.14.0</code></td>
+<td><code>Linux-3.14.36</code></td>
+</tr>
+<tr>
+<td>Module tree</td>
+<td><code>lib/modules/3.14.0/</code></td>
+<td><code>lib/modules/3.14.36/</code></td>
+</tr>
+<tr>
+<td>BusyBox</td>
+<td>1.22.1 (2017-03-14)</td>
+<td>1.25.1 (2017-11-30)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The internal build-path prefix baked into every binary changed from
+<code>/home/mcassard/workspace/linux-wbp-5/</code> to
+<code>/home/mcassard/workspace/linux-release/</code> (observed in <code>nm</code>, <code>libssl.so.43</code>,
+etc.) — a build-tree rename, <strong>inferred</strong> to be a release-branch split.</p>
+<h2 id="own-binary--component-set-vs-1008-observed">Own-binary / component set vs 1008 (observed)</h2>
+<p>File-set diff over <code>bin sbin usr/bin usr/sbin usr/lib lib</code> (names only;
+<code>LC_ALL=C sort</code> + <code>comm</code>). Kernel-module and <code>libnl/cli/*</code> plugin noise elided.</p>
+<h3 id="removed-in-1206">Removed in 1206</h3>
+<ul>
+<li><strong>Wi-Fi (proprietary):</strong> <code>lib/modules/3.14.0/misc/dhd.ko</code>, <code>usr/bin/wl</code>
+(Broadcom DHD driver + <code>wl</code> tool).</li>
+<li><strong>Daemon:</strong> <code>usr/bin/connection_manager</code> (USB-HID WPP bridge; no <code>libusb</code>
+consumer remains in the image).</li>
+<li><strong>Network services/tools:</strong> <code>usr/sbin/telnetd</code>, <code>usr/bin/telnet</code>,
+<code>usr/sbin/ftpd</code>, <code>usr/bin/tftp</code>, <code>usr/sbin/tftpd</code>, <code>usr/sbin/udhcpd</code>,
+<code>usr/bin/dumpleases</code>, <code>usr/sbin/dhcprelay</code>, <code>usr/sbin/tcpdump</code>.</li>
+<li><strong>Account management:</strong> <code>usr/bin/passwd</code>, <code>usr/bin/mkpasswd</code>,
+<code>usr/sbin/chpasswd</code>, <code>usr/sbin/adduser</code>, <code>usr/sbin/addgroup</code>,
+<code>usr/sbin/deluser</code>, <code>usr/sbin/delgroup</code>.</li>
+<li><strong>Flash/NAND (legacy UBI/PFI):</strong> <code>usr/sbin/ubigen</code>, <code>usr/sbin/unubi</code>,
+<code>usr/sbin/ubimirror</code>, <code>usr/sbin/ubicrc32.pl</code>, <code>usr/sbin/mkpfi</code>,
+<code>usr/sbin/pfi2bin</code>, <code>usr/sbin/pfiflash</code>, <code>usr/sbin/nand2bin</code>,
+<code>usr/sbin/bin2nand</code>, <code>usr/sbin/pddcustomize</code>, <code>usr/sbin/flash_info</code>,
+<code>usr/sbin/mkbootenv</code>.</li>
+<li><strong>Other:</strong> <code>usr/bin/wlogin</code>, <code>usr/bin/mcaptest</code>, <code>sbin/bootchartd</code>,
+<code>usr/sbin/fbset</code>, <code>sbin/fsck.minix</code>, <code>sbin/mkfs.*</code>/<code>mke2fs</code>/<code>mkdosfs</code>.</li>
+<li><strong>Libraries (superseded, see below):</strong> <code>libcrypto.so.35</code>, <code>libssl.so.35</code>,
+<code>libcurl.so.5</code>, <code>libevent-2.1.so.5</code> (+ <code>_openssl</code>/<code>_pthreads</code>),
+<code>libpcap.so.1</code>.</li>
+</ul>
+<h3 id="added-in-1206">Added in 1206</h3>
+<ul>
+<li><strong>Wi-Fi (mainline stack):</strong> <code>lib/modules/3.14.36/misc/brcmfmac.ko</code>,
+<code>brcmutil.ko</code>, <code>cfg80211.ko</code>, <code>compat.ko</code>;
+<code>lib/firmware/brcm/brcmfmac4330-sdio.bin</code> + <code>.txt</code>; loaded via <code>etc/modules</code>
+(line <code>brcmfmac</code>). <code>usr/sbin/wpa_supplicant</code> (v2.6), <code>usr/sbin/wpa_cli</code>,
+<code>usr/sbin/wpa_passphrase</code>, <code>usr/lib/libwpa_client.so</code>. <code>usr/sbin/iw</code>,
+<code>usr/sbin/genl-ctrl-list</code>, <code>usr/bin/nmcli</code>, and the <code>libnl-3</code> family
+(<code>libnl-3/route/genl/nf/idiag/cli-3.so.200</code> + <code>nl-*</code> traffic-control tools).</li>
+<li><strong>Daemons / Withings:</strong> <code>usr/bin/wppd</code>, <code>usr/bin/wpproute_cli</code>,
+<code>usr/lib/libwpproute.so</code> (new WPP routing layer); <code>usr/bin/wsmd</code> (binary;
+1008 shipped the <code>wsmd</code> service dir + <code>usr/share/wsmd</code> assets but no
+<code>usr/bin/wsmd</code>); <code>usr/bin/logconf</code>, <code>usr/bin/mkconf</code>; <code>usr/lib/libsv.so</code>
+(runit <code>sv</code> helper), <code>usr/lib/libenvuboot.so</code>.</li>
+<li><strong>Crypto (LibreSSL):</strong> <code>usr/lib/libcrypto.so.41</code>, <code>usr/lib/libssl.so.43</code>,
+<code>usr/lib/libtls.so.15</code>, <code>usr/bin/ocspcheck</code>.</li>
+<li><strong>Flash/OTP:</strong> <code>usr/sbin/flash_otp_lock</code>, <code>usr/sbin/flash_otp_write</code>,
+<code>usr/sbin/ubiblock</code>, <code>usr/sbin/mtdpart</code>, <code>usr/sbin/jffs2reader</code>,
+<code>sbin/uevent</code>.</li>
+<li><strong>Bumped libs:</strong> <code>libcurl.so.4</code> (curl 7.56.0), <code>libevent-2.1.so.6</code>
+(+ <code>_openssl</code>/<code>_pthreads</code>).</li>
+<li><strong>Misc:</strong> <code>usr/bin/alsabat</code>, <code>usr/bin/alsatplg</code>, <code>usr/bin/hex2hcd</code>,
+<code>usr/bin/gio</code>, <code>usr/bin/blkdiscard</code>, <code>usr/bin/truncate</code>, <code>usr/bin/unlink</code>,
+<code>usr/bin/shuf</code>, <code>bin/fatattr</code>, <code>usr/sbin/avahi-autoipd</code>,
+<code>usr/sbin/alsa-info.sh</code>.</li>
+</ul>
+<h3 id="runit-service-set-etcinitdservices-observed">runit service set (<code>etc/init.d/services/</code>, observed)</h3>
+<p>Added service dirs: <code>wpa_supplicant</code>, <code>wppd</code>. Removed: <code>telnetd</code> (gone; also
+commented out in <code>etc/runlevels.conf</code>: <code>#telnetd</code>). Retained: <code>avahi-daemon</code>,
+<code>bluezd</code>, <code>iapd</code>, <code>logevent</code>, <code>mmid</code>, <code>msensor</code>, <code>nm</code>, <code>rfcommd</code>, <code>screend</code>,
+<code>seqmand</code>, <code>sessiond</code>, <code>sonometer</code>, <code>spotify</code>, <code>sshd</code>, <code>timed</code>, <code>updated</code>,
+<code>wppBridged</code>, <code>wsmd</code>, <code>xmppd</code>.</p>

@@ -1,0 +1,68 @@
+<h1 id="wi-fi-and-bluetooth-radio-sections--ws50-1721-stock">Wi-Fi and Bluetooth radio sections — <code>ws50_1721_stock</code></h1>
+<p>Both <code>wifi</code> and <code>bluetooth</code> sections have <strong>no <code>decompiled/</code> directory</strong>
+(expected per the brief: a data/radio blob, not Withings MCU code Ghidra
+disassembled as such for this image) and are <strong>byte-identical</strong> to the
+corresponding sections of <code>ws30_921_stock</code> (see <code>copied-from.txt</code> in each
+evidence folder and the matching SHA-256 in <code>sections.json</code> vs. the sibling
+image). This means: whatever is true of these two blobs was established once
+for the WS30/WS50 shared radio module, not specifically for this firmware
+version; findings below are <strong>observed</strong> from this image's own
+<code>evidence/{wifi,bluetooth}/*.json</code> and the raw bytes, re-verified rather than
+only trusted from the copy note.</p>
+<h2 id="identification-broadcom-bcm4330-combo-wi-fibluetooth-chip">Identification: Broadcom BCM4330 combo Wi-Fi/Bluetooth chip</h2>
+<ul>
+<li><code>wifi.bin</code> (201,124 bytes) strings: <code>&quot;wl%d: %s %s version %s FWID 01-%x\n&quot;</code>, <code>&quot;wl%d: Broadcom BCM%04x 802.11 Wireless Controller %s\n&quot;</code>,
+<code>&quot;%s: Broadcom SDPCMD CDC driver\n&quot;</code>, and a build-tag string
+<code>&quot;4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104 CRC: d93cb1ab Date: Mon 2012-08-27 22:14:...&quot;</code>. This is Broadcom's own WLAN firmware/ROM
+patch naming convention (the <code>-roml</code> suffix names a ROM-patch overlay
+build), for chip family <code>BCM4330</code> (&quot;4330b2&quot; = revision B2), downloaded by
+the host MCU over SDIO (<code>SDPCMD</code> = SDIO Protocol Command, Broadcom's
+WLAN-over-SDIO transport).</li>
+<li><code>bluetooth.bin</code> (54,202 bytes) strings: the plain-text module string
+<code>&quot;BCM4330B1 37.4 MHz Class 1.5 Mitsumi Module&quot;</code> — the Bluetooth half of
+the same BCM4330 combo chip, in a Mitsumi-manufactured module, Class 1.5
+RF power, 37.4 MHz reference crystal. Most of the rest of this blob's 591
+strings are short, mostly non-printable runs (pattern/table data
+consistent with a compiled RF calibration or patch table rather than
+readable text).</li>
+</ul>
+<h2 id="loadentry-status">Load/entry status</h2>
+<ul>
+<li><code>wifi.bin</code>: the <code>cortex-m-vector-table</code> detector reports a <em>match</em>, but
+with <code>initial_stack_pointer: 0x0</code> (not a usable SRAM address) and
+<code>anomaly_count: 7</code>; this is weak/likely-spurious, not a confirmed Cortex-M
+reset entry for a standalone core. <strong>inferred</strong> (see <code>02-memory-and-boot.md</code>):
+this is Broadcom's own download-image header/structure, parsed by the
+BCM4330's internal processor or by the host's DHD driver, not a vector
+table the Withings MCU itself ever jumps into.</li>
+<li><code>bluetooth.bin</code>: the same detector reports <code>no_match</code> outright — no base
+address or entry point was derived from bytes at all. <strong>unknown</strong>: the
+real load address/entry of the Bluetooth firmware/patch blob.</li>
+<li>Both report <code>arm-thumb-le</code> as their dominant instruction-signature profile
+(wifi: not explicitly re-checked here beyond the architecture-candidates
+JSON; bluetooth: 341 Thumb-instruction-signature hits), consistent with
+the BCM4330's internal ARM core, but this does not by itself establish a
+base address this container's &quot;legacy&quot; 4-section format assumes (<code>0x0</code>
+for both, per <code>sections.json</code>'s <code>assumed_base</code>) — that assumption is
+<strong>not independently confirmed</strong> for either radio section.</li>
+</ul>
+<h2 id="how-the-application-loads-them">How the application loads them</h2>
+<p>The <code>application</code> section's Broadcom DHD (Dongle Host Driver) layer is the
+code that actually transfers these blobs onto the chip at runtime — see
+<code>03-architecture.md</code> for the <code>[DHD_RTOS]</code> strings and SDIO command names
+(<code>sdio_cmd52</code>, <code>sdio_cmd53</code>, <code>sdio_cmd53_dma</code>) found in <code>application</code>. This
+report did not trace the DHD loader function-by-function to confirm which
+byte ranges of <code>wifi.bin</code>/<code>bluetooth.bin</code> map to which chip-internal RAM
+addresses at load time (that would need either a Broadcom firmware-image
+format reference or deeper function-level RE of the DHD loader in
+<code>application</code>) — <strong>open question</strong>.</p>
+<h2 id="no-per-version-difference-expected-here">No per-version difference expected here</h2>
+<p>Because both radio sections are byte-for-byte identical to the WS30 image's
+radio sections (different scale model, same chip/module), any WS50-specific
+behaviour difference between firmware 1701 and 1721 must live entirely in
+the <code>application</code> or <code>bootloader</code> sections, not in the radio firmware itself.
+<code>bootloader</code> is also identical between 1701 and 1721 (see
+<code>04-boot-and-update.md</code>), so <strong>the entire 1701→1721 delta, if any, is
+confined to the <code>application</code> section</strong> — consistent with the container's
+own version word (<code>1721</code>) being an <code>application</code>-section property (<code>detail</code>
+field of record 0), not a property of the other three sections.</p>

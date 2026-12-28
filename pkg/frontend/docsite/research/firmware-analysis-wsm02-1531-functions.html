@@ -1,0 +1,161 @@
+<h1 id="functions--coverage-and-per-section-inventory">functions — coverage and per-section inventory</h1>
+<p>Derived from the three <code>decompiled/&lt;section&gt;/decompile-index.json</code> files and the
+per-function journals. The image is <strong>symbol-less</strong>, so every function name is a
+Ghidra placeholder <code>FUN_&lt;addr&gt;</code>; the &quot;role&quot; column is inferred only where a
+string cross-reference ties the address to a subsystem, otherwise <strong>unknown</strong>.
+The exhaustive list (address, size, SHA-256 of pseudocode, body ranges) is in
+each section's <code>decompile-index.json</code>; the pseudocode is in
+<code>decompiled/&lt;section&gt;/functions/&lt;addr&gt;.c</code>.</p>
+<h2 id="coverage-summary">Coverage summary</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled (body written)</th>
+<th>No body / failed</th>
+<th>Code bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2242</td>
+<td>2241 (<code>written</code>)</td>
+<td>1 <code>external</code> (no analyzable body)</td>
+<td>271 750</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>90</td>
+<td>89 (<code>written</code>)</td>
+<td>1 <code>external</code></td>
+<td>5 940</td>
+</tr>
+<tr>
+<td>wifi (Broadcom blob)</td>
+<td>1412</td>
+<td>1411 (<code>written</code>)</td>
+<td>1 <code>failed</code></td>
+<td>227 181</td>
+</tr>
+<tr>
+<td>bluetooth (Broadcom blob)</td>
+<td>—</td>
+<td>— (not decompiled; data blob)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>total (code sections)</strong></td>
+<td><strong>3744</strong></td>
+<td><strong>3741 <code>.c</code></strong></td>
+<td><strong>2 external + 1 failed</strong></td>
+<td><strong>504 871</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>So <strong>3741 of 3744</strong> enumerated functions have a <code>.c</code> pseudocode file; 2 are
+external stubs with no body and 1 wifi function failed to decompile. The 3741
+<code>.c</code> files match the count noted in the task brief. The bluetooth section is a
+vendor radio blob and was intentionally not decompiled (<code>10-…md</code>).</p>
+<h2 id="application--grouping-load-base-0x4000">application — grouping (load base <code>0x4000</code>)</h2>
+<p>Functions span <code>0x4578</code>‥<code>0x76000</code>. They are unnamed; the practical index is the
+subsystem string map in <code>strings.md</code>. Largest functions (candidate hubs):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4df8</code></td>
+<td>5312</td>
+<td>largest; generic utility/libc-like</td>
+</tr>
+<tr>
+<td><code>0x405bc</code></td>
+<td>3562</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x21dc8</code></td>
+<td>3214</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x6ba8</code></td>
+<td>2928</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x77a8</code></td>
+<td>2791</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x257c4</code></td>
+<td>2627</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x16328</code></td>
+<td>2366</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x1f228</code></td>
+<td>2319</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Subsystem entry points are best reached from the referenced strings:
+pneumatic/sleep (<code>0x5baac</code>‥<code>0x5ca2e</code> string region → <code>09-sensor-sleep.md</code>),
+WS cloud protocol (<code>0x6e54e</code>‥<code>0x711ae</code> → <code>06-network-protocol.md</code>), httpd/mDNS
+(<code>0x65xxx</code>‥<code>0x6dxxx</code>), BLE/WPP (<code>0x657eb</code>+ → <code>08-ble-wpp.md</code>). Resolving exact
+handler functions for each string requires xref analysis not run in this pass
+(<strong>open</strong>).</p>
+<h2 id="bootloader--grouping-load-base-0x0">bootloader — grouping (load base <code>0x0</code>)</h2>
+<p>90 functions, <code>0x450</code>‥<code>0x2800</code> region; entry <code>0x93C</code>. Largest:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x1b4c</code></td>
+<td>525</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x6b0</code></td>
+<td>447</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x19ac</code></td>
+<td>305</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x1794</code></td>
+<td>281</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Roles: reset/init, CRC validators (internal/external FW), fault dumper,
+DC-DC/power, jump-to-application — see <code>04-boot-and-update.md</code>. Specific
+address↔role mapping is <strong>unknown</strong> (unnamed; not individually traced).</p>
+<h2 id="wifi--grouping-broadcom-wlan-firmware-load-base-0x0">wifi — grouping (Broadcom WLAN firmware, load base <code>0x0</code>)</h2>
+<p>1412 functions; these are <strong>third-party Broadcom BCM43430 firmware</strong> internals
+(<code>10-wifi-bluetooth-coprocessors.md</code>), not WSM02 code. Largest is <code>0x3b184</code>
+(10 306 bytes). Out of scope for WSM02 reconstruction; retained as produced.</p>

@@ -1,0 +1,107 @@
+<h1 id="06--firmware-update-mechanism">06 — Firmware update mechanism</h1>
+<p>There are three ways firmware reaches the device: the <strong>OTA</strong> path
+(<code>updated</code> daemon / <code>updatefw</code> CLI → <code>libufw.so</code> → <code>libfpkg.so</code>), the <strong>USB</strong>
+path (<code>usb_hd_hotplug</code> → <code>updatefw</code>), and the factory <code>recv_image</code>/<code>serve_image</code>
+raw-image tools (not a signed-firmware path). All signed-firmware paths funnel
+through <code>libfpkg.so</code>'s RSA+SHA-1 verification.</p>
+<h2 id="integrity-fpkg-verify-is-genuine-rsa-decompiled-resolves-the-old-question">Integrity: fpkg verify is genuine RSA (decompiled, resolves the old question)</h2>
+<p><code>libfpkg.so</code>'s <code>fpkg_read_verify_f</code> (<code>0x11dd4</code>, decompiled) reads a PEM public
+key, <code>PEM_read_RSA_PUBKEY</code>, then calls:</p>
+<pre><code class="language-c">RSA_verify(0x40 /* NID_sha1 */, digest /* ctx+0xa4, 20 bytes */, 0x14,
+           signature /* ctx+0x2c */, sig_len /* ctx+0x24 */, rsa);
+</code></pre>
+<p>returning <code>-6</code> on a bad signature. So the <strong>device cryptographically verifies
+the 128-byte RSA signature over the SHA-1 digest</strong> against <code>/etc/pubkey.pem</code>
+(1024-bit) — not just the digest. The earlier draft's open question (&quot;is
+<code>RSA_sign</code> dead code / is the check meaningful?&quot;) is resolved: the flash path
+uses <code>RSA_verify</code>; <code>fpkg_create</code>/<code>RSA_sign</code> are the server/build-side packing
+functions, present in the shared object but not on the device's verify path.
+(courk.cc independently reports the fpkg is signed with a 128-byte signature,
+which prevented flashing custom firmware — confirmed here by the verify call.)</p>
+<h2 id="ota-updatefw-cli">OTA: <code>updatefw</code> CLI</h2>
+<p>Recovered usage text (observed strings):</p>
+<pre><code class="language-text">updatefw [-u &lt;url&gt; [-w]] [-t &lt;upgrade type&gt;]
+updatefw -f &lt;file&gt;  [-t &lt;upgrade type&gt;]
+  -u : download the firmware from the given URL (ex: http://example.com/firmware.bin)
+  -w : retry every 10sec until there is a success
+  -t : upgrade type : 'bootloader1', 'bootloader2', 'firmware' (default)
+  -f : update firmware from the given filename
+</code></pre>
+<p>Three independently flashable targets: <code>bootloader1</code>, <code>bootloader2</code> (a
+redundant bootloader pair) and <code>firmware</code> (the kernel+rootfs fpkg, i.e. this
+image). It imports <code>fpkg_str2type</code>, <code>ufw_flash_from_url</code>, <code>ufw_flash_from_file</code>,
+<code>libconf_*</code>, <code>getopt</code> — a thin wrapper over <code>libufw.so</code>. It also reads
+<code>runtime/network/proxy/{ip,port}</code> so a configured HTTP proxy is honoured.</p>
+<h2 id="ota-updated-daemon">OTA: <code>updated</code> daemon</h2>
+<p>Supervised by runit (<code>etc/init.d/services/updated/run</code> is absent from the
+listing, but <code>updated</code> is in <code>runlevels.conf</code> at priority 12 and uses
+<code>exec sv ... updated</code>). It listens on D-Bus and runs a worker thread, calling
+the same <code>ufw_flash_from_url</code>. Observed retry/log string:
+<code>[ERROR][UPDATED]...TOO MUCH RETRY, FORCING DEVICE TO REBOOT NOW ! (well...in 5 sec)</code> followed by <code>sleep</code> → <code>sync()</code> → <code>reboot()</code> (both imported) — after
+repeated failures it reboots to restart the update cycle.</p>
+<h2 id="libufwso--fetch--flash-observed-strings"><code>libufw.so</code> — fetch + flash (observed strings)</h2>
+<pre><code class="language-text">getFirmwareUrl failed to open session, rc = %d
+getFirmwareUrl failed to fetch firmware url
+runtime/presence/fwremoteurl
+[UFW] Firmware update available at URL &lt;%s&gt;
+Upgrade &lt;%s&gt; from URL &lt;%s&gt;
+Failed to upgrade. Curl error %d (%s)
+libfpkg error %d
+Bootloader flash error %d
+</code></pre>
+<p>Flow (strings + the <code>sessionv2_*</code>/<code>libconf_*</code>/<code>curl_easy_*</code> imports shared with
+<code>sessiond</code>/<code>nm</code>):</p>
+<ol>
+<li><code>getFirmwareUrl</code> opens a <code>sessionv2</code> <strong>authenticated</strong> cloud session; the
+URL is delivered during a session refresh (<code>sessiond</code> string:
+<code>Found firmware update available while refreshing session at URL &lt;%s&gt;</code>).</li>
+<li>The URL is cached in <code>libconf</code> at <code>runtime/presence/fwremoteurl</code> (observed
+key).</li>
+<li><code>ufw_flash_from_url</code> configures libcurl (proxy from
+<code>runtime/network/proxy/{ip,port}</code>, progress + low-speed-limit callbacks) and
+downloads the image. courk.cc observed the download itself over cleartext
+HTTP (<code>GET /wsd01/wsd01_&lt;ver&gt;.bin</code>); <code>libws.so</code>'s <code>http%s://%s/%s</code> +
+<code>forcing http</code> strings (<code>05-networking.md</code>) corroborate that plaintext HTTP
+is used despite the cloud session being HTTPS.</li>
+<li>Downloaded bytes go to <code>libfpkg.so</code> (<code>fpkg_read</code> + <code>fpkg_read_verify_f</code>:
+SHA-1 + RSA verify, above). <code>libfpkg error %d</code> on a verify/parse failure.</li>
+<li>On success, a bootloader-type upgrade flashes via a separate path
+(<code>Bootloader flash error %d</code>) from the main firmware payload; <code>updated</code>
+then <code>sync()</code> + <code>reboot()</code>.</li>
+</ol>
+<h2 id="usb-update-path-usb-hd-hotplug-ash-script-observed-in-full">USB update path: <code>usb_hd_hotplug</code> (ash script, observed in full)</h2>
+<p><code>/usr/bin/usb_hd_hotplug</code> runs on USB-storage insertion (via mdev). It mounts
+the stick at <code>/mnt</code> and offers several operator functions, keyed off files on
+the stick:</p>
+<ul>
+<li><strong>Signed script execution</strong> — if <code>/mnt/signed</code> exists, <code>check_signed_script</code>
+runs <code>openssl dgst -sha256 -verify /etc/usb_hd_hotplug.pub.pem -signature /mnt/signature /mnt/signed</code>, and only on a valid signature copies it to
+<code>/tmp/usb_hd_hotplug.verified</code>, <code>chmod +x</code>, and <strong>executes it as root</strong>. The
+4096-bit key gates arbitrary on-device script execution.</li>
+<li><strong><code>flash_from_usb</code></strong> — needs a <code>withings-firmware</code> file naming the image;
+compares <code>NEW_FW_VERSION</code> with <code>board/firmware_version</code> (skips if equal unless
+<code>withings-options</code> has <code>forced_update=1</code>), then runs
+<code>updatefw -t firmware -f /mnt/&lt;FW_NAME&gt;</code> — i.e. the same signed-fpkg verify
+path as OTA. LEDs go red→green around the flash.</li>
+<li><strong><code>copy_logs</code></strong> — if <code>withings-options</code> has <code>copy_logs=1</code>, encrypts
+<code>/var/log/message*</code> with AES-256-CBC under a random key, and RSA-encrypts
+that key with <code>usb_hd_hotplug.pub.pem</code> (<code>openssl rsautl -encrypt -pubin</code>),
+writing <code>*.enc</code> + <code>*.key.enc</code> to the stick.</li>
+<li><strong><code>set_ssh_enable</code></strong> — <code>withings-options</code> <code>ssh_enable=1</code> sets
+<code>static/settings/ssh=1</code> and starts sshd (<code>=0</code> disables). This is how a
+service operator turns on SSH.</li>
+<li><strong>demo modes</strong> — <code>demo_mode=1</code> sets <code>static/settings/locked_demo_mode</code>;
+<code>demo_mode_ifa=3</code> replaces the sleep/wake sequences from <code>/mnt/withings-music</code>.</li>
+</ul>
+<p>This matches courk.cc's description (USB insertion runs a mount + signed-script
+check, <code>flash_from_usb</code> needs a signed FPKG, <code>copy_logs</code> via a
+<code>withings-options copy_logs=1</code> file).</p>
+<h2 id="published-analysis-courkcc--update">Published analysis (courk.cc) — update</h2>
+<p>courk.cc confirms: fpkg is signed (SHA-1 + 128-byte signature), the
+<code>libfpkg.so</code>/<code>libufw.so</code> update functions, firmware served over cleartext HTTP,
+and the <code>usb_hd_hotplug</code> signed-script/flash/copy-logs behaviour. All agree
+with the decompiled verify path and the script above. courk's two exploits
+(<code>seqmand</code> traversal, Bluetooth <code>cmd_perso</code> overflow) were fixed ~March 2017;
+this 1008 image is a 2017-03-14 build and shows both fixes
+(<code>04-userspace.md</code>). Any embedded key is recorded as kind + path + SHA-256 only
+(<code>02-filesystems.md</code>).</p>

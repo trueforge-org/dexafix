@@ -1,0 +1,144 @@
+<h1 id="uart--debug-console">UART / debug console</h1>
+<p>The release build was evidently <strong>not stripped of its engineering debug
+console</strong>: <code>application.bin</code>'s strings include full help text for a
+substantial command set, implying a text-based command-line interface was
+compiled in and, at minimum, reachable through some interface (most likely
+a UART, given the vintage and the <code>rtc</code>/<code>bkp</code>/<code>ewdog</code>/<code>gpio</code> command set
+below, which are the kind of commands an engineer would want at a serial
+prompt during bring-up). <strong>Whether this console is reachable on a
+production-shipped unit</strong> (always-on UART header, a hidden key-combo to
+enable it, disabled entirely and only the strings remain as dead weight) was
+<strong>not determined</strong> in this pass — no UART driver initialisation or input
+dispatch loop was traced to a specific function.</p>
+<h2 id="commands-found-grouped-by-subsystem-verbatim-help-text">Commands found (grouped by subsystem; verbatim help text)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Help text (verbatim, line-wrapped for readability)</th>
+<th>Covered in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>weight</code></td>
+<td><code>get &lt;mode&gt; &lt;samples&gt; &lt;nb_no_dac&gt; &lt;nb_dac&gt;</code>; <code>convcurve …</code>; <code>parallel …</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>adc</code></td>
+<td><code>get &lt;adc&gt; &lt;channel&gt; &lt;pin&gt; [&lt;samples&gt;=1]</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>multi_adc</code></td>
+<td><code>get &lt;pin0a&gt; &lt;pin0b&gt; &lt;pin1a&gt; &lt;pin1b&gt; &lt;dma_used&gt;</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>dac</code></td>
+<td><code>init</code> / <code>set &lt;value&gt;</code> / <code>release</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>gpio</code></td>
+<td>generic GPIO set/get, <strong>and</strong> a second, DAC-specific <code>gpio</code> variant</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>flash</code></td>
+<td><code>readid</code> / <code>readconfig</code> / <code>erase all/firm</code> / <code>erase range …</code> / <code>dump …</code> / <code>dumpfirm</code> / <code>write …</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a> (external-flash variant; the internal-flash commands are a separate group)</td>
+</tr>
+<tr>
+<td>(internal flash)</td>
+<td><code>erase range &lt;offset&gt; &lt;length&gt;</code> / <code>dump &lt;offset&gt; &lt;size&gt;</code> / <code>byte_write &lt;address&gt; &lt;byte&gt;</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a></td>
+</tr>
+<tr>
+<td><code>dblib</code></td>
+<td><code>[subs]add &lt;id&gt; &lt;size&gt; &lt;datahex&gt;</code> / <code>del &lt;id&gt;</code> / <code>dump [&lt;bank&gt; [&lt;id&gt;]]</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a></td>
+</tr>
+<tr>
+<td>(Wi-Fi)</td>
+<td><code>init</code> / <code>join …</code> / <code>set_ip …</code> / <code>set_ssid …</code> / <code>get_ssid …</code> / <code>del_ssid …</code> / <code>pktgen …</code> / <code>ioctl …</code> / legacy <code>up …</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a></td>
+</tr>
+<tr>
+<td>(Bluetooth HCI)</td>
+<td><code>up &lt;mode&gt;</code> / <code>down</code> / <code>hcicmd &lt;ogf&gt; &lt;ocf&gt; […]</code> / <code>hcicmd2 &lt;opcode&gt; […]</code> / <code>flush</code> / <code>ping &lt;addr&gt; &lt;msg&gt;</code> / <code>listen</code> / <code>connect &lt;reason&gt;</code> / <code>l2ping &lt;bdaddr&gt; [&lt;count&gt;]</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a> (raw HCI access — a significant engineering-console capability if reachable)</td>
+</tr>
+<tr>
+<td><code>device_setup</code></td>
+<td><code>listen</code> / <code>btconnect &lt;reason&gt;</code> (<code>user_request=0x01</code>, <code>device_request=0x02</code>, <code>firmware_update=0x03</code>)</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a></td>
+</tr>
+<tr>
+<td><code>lcd</code></td>
+<td><code>showtest &lt;id&gt;</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a></td>
+</tr>
+<tr>
+<td><code>backlight</code></td>
+<td><code>init</code> / <code>set &lt;value&gt;</code> / <code>release</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a></td>
+</tr>
+<tr>
+<td><code>bkp</code></td>
+<td><code>dump</code> (all backup registers)</td>
+<td>— (not otherwise covered; backup/retained registers, likely holding the boot-mode request from <a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a>, <strong>not confirmed</strong>)</td>
+</tr>
+<tr>
+<td><code>rtc</code></td>
+<td><code>init</code> / <code>get_time</code> (and <code>rtc_sec=%lu</code> / <code>rtc_msec=%lu</code> log lines)</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a></td>
+</tr>
+<tr>
+<td><code>ewdog</code></td>
+<td><code>on</code> / <code>off</code> / <code>period &lt;value&gt;</code> (external watchdog)</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a></td>
+</tr>
+<tr>
+<td><code>settz</code></td>
+<td><code>get</code> / <code>set &lt;value in second&gt;</code> (timezone)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>factory_mode</code></td>
+<td>get/set mode <code>0</code>:normal / <code>1</code>:weight verif / <code>2</code>:emc / <code>3</code>:functional test</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>perso</code></td>
+<td>&quot;Modify board personnalization (type 'perso help' for details)&quot;</td>
+<td>— (board personalisation data; fields not enumerated in this pass)</td>
+</tr>
+<tr>
+<td><code>session</code></td>
+<td><code>assoc_v2 &lt;token&gt;</code> / <code>session [fwupdate=0]</code> / <code>send_raw_data</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a></td>
+</tr>
+<tr>
+<td><code>curpower</code></td>
+<td>(listed under power strings; no help text captured)</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a></td>
+</tr>
+<tr>
+<td>(reset-context)</td>
+<td><code>dump</code> / <code>erase</code> (all reset ctx) / <code>gen</code> (generate hardfault)</td>
+<td>— (a deliberate hard-fault-generation command — useful for crash-handler testing, also a potential DoS primitive if reachable without authentication)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="security-note-observed-not-exploited">Security note (observed, not exploited)</h2>
+<p>The raw-HCI (<code>hcicmd</code>), raw-flash (<code>write &lt;offset&gt; &lt;size&gt; &lt;data&gt;</code>,
+<code>byte_write &lt;address&gt; &lt;byte&gt;</code>), raw-ioctl (<code>ioctl &lt;cmd&gt; &lt;set/get&gt; [buf]</code>),
+and deliberate-hardfault commands are each, by themselves, a meaningful
+capability if this console is reachable without physical disassembly or
+authentication. This pass found <strong>no evidence either way</strong> about
+reachability (no UART peripheral address was confirmed, no &quot;enter console&quot;
+gesture or password string was found). Recorded as an open question for a
+future hardware-based or deeper static pass, not as a finding of an
+exploitable vulnerability.</p>

@@ -1,0 +1,138 @@
+<h1 id="withings--owner-cloud-protocol">Withings / owner cloud protocol</h1>
+<h2 id="host">Host</h2>
+<pre><code class="language-text">wbs03-ws.withings.net/cgi-bin
+</code></pre>
+<p>Observed verbatim in <code>wifi.bin</code>'s strings. This is the WS-30/WBS03 model's
+own cloud endpoint (the <code>wbs03</code> label matches the YOW key DexaFix uses for
+this exact model, <code>pkg/yow/profile/profile.go:72</code>: <code>YOWKey: &quot;WBS03&quot;</code>) — a
+CGI-based backend, consistent with the &quot;classic&quot; (pre-REST) generation of
+Withings scales.</p>
+<p>URL-builder format strings, also observed in <code>wifi.bin</code>:</p>
+<pre><code class="language-text">http://%s/%s
+https://%s/%s
+</code></pre>
+<p>Both a plain-HTTP and an HTTPS builder exist in the firmware's string table.
+This matches DexaFix's own model table
+(<code>pkg/withings/model/models.go:97</code>): <code>&quot;WS30&quot;: {Hash: MD5, HashLength: 32, ClassicGates: true, Ind: IndNone, RosterFeatureMask: 3}</code> — a &quot;classic&quot; model
+that, per <code>pkg/yow/profile/profile.go:111</code> (&quot;Classic reports whether the
+model uses the classic transport (plain HTTP, MD5)&quot;), is documented
+elsewhere in this repository as using <strong>plain HTTP</strong>, not HTTPS, for its own
+cloud sync. The presence of an <code>https://%s/%s</code> builder string in the same
+section as the plain one is therefore either (a) dead/shared code from a
+common build across models (later WBS04/05/06/13 models in the same family
+do use HTTPS), or (b) used for a narrower purpose this pass did not pin down
+(e.g. a firmware-CDN fetch, which <code>pkg/yow/profile/firmware.go</code> itself shows
+is plain HTTP for WS-30: <code>StockURL: &quot;http://cdnfw.withings.net/…&quot;</code>). Not
+resolved — see <a href="/docs/research/firmware-analysis-ws30-921-09-tls"><code>09-tls.md</code></a>.</p>
+<h2 id="cgi-actions-format-strings-observed-in-wifibin">CGI actions (format strings, observed in <code>wifi.bin</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Format string</th>
+<th>Likely purpose (inferred from the action name and parameters)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;zreboot=%d&amp;trigger=weather&amp;enrich=t</code></td>
+<td>The device's <strong>login/session-open</strong> call: carries <code>auth</code> and a <code>hash</code> (the login hash — see below), the manufacturer/device id, current firmware version, battery level, and a reboot flag. <code>trigger=weather&amp;enrich=t</code> suggests this same call also requests weather-forecast enrichment inline with login.</td>
+</tr>
+<tr>
+<td><code>action=deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s</code> / <code>…&amp;blindcode=%6.6d</code></td>
+<td>Asks whether this device (by MAC) is already associated with an account; the <code>blindcode</code> variant is the pairing-code flow (a 6-digit code shown to the user, matching the &quot;blind code&quot; pairing UX other Withings scales use).</td>
+</tr>
+<tr>
+<td><code>action=deviceassociationrequest&amp;sessionid=%s&amp;macaddress=%s</code> / <code>…&amp;ip=%d.%d.%d.%d</code></td>
+<td>Requests association/registration of this device to an account, optionally reporting its local IP.</td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>Bulk-upload of stored measurements.</td>
+</tr>
+<tr>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;data=</code></td>
+<td>Single-measurement upload (source/type-tagged).</td>
+</tr>
+<tr>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td>Fetch whatever config/roster the scale itself needs (distinct from the user roster below).</td>
+</tr>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>Appears to link a device session to an account session.</td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>Session teardown.</td>
+</tr>
+<tr>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1</code> / <code>…&amp;short=1&amp;enrich=t</code></td>
+<td>Weather forecast fetch, shown on the scale's screen — see <a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a> (<code>&quot;[SCREEN] forecast_KO&quot;</code>).</td>
+</tr>
+<tr>
+<td><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></td>
+<td>A <strong>separate</strong> challenge/response exchange, keyed by <code>mac_address</code> and a named <code>service</code>, with <code>method=sha</code> fixed in the format string (not a login hash — see note below).</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="loginsession-hash-md5-confirmed-by-cross-reference-not-by-address">Login/session hash: MD5, confirmed by cross-reference, not by address</h2>
+<p><code>pkg/withings/model/models.go</code> (lines 11–17, 97) documents, for the whole
+Withings scale-model table maintained by DexaFix:</p>
+<pre><code class="language-go">// Hash is the function of the login hash.
+// ...
+// The two login hashes: SHA-256 for the Bluetooth-era models and MD5 for the classic ones.
+MD5    Hash = &quot;md5&quot;
+...
+&quot;WS30&quot;: {Hash: MD5, HashLength: 32, ClassicGates: true, Ind: IndNone, RosterFeatureMask: 3},
+</code></pre>
+<p>and <code>docs/developer/23-yow-firmware-discovery.md</code> §&quot;The factory session
+secret&quot; documents the <strong>shape</strong> of this hash for the family generally:
+<code>H(mac:secret:once) </code>, where <code>secret</code> is a short (16 hex character) factory
+session secret and <code>once</code> is a server-issued nonce exchanged in the
+<code>/once</code> → <code>/session</code> flow — for WS-30, <code>H</code> is MD5 (32 hex digits) rather
+than SHA-256.</p>
+<p><strong>This pass's own, independent findings corroborate that an <code>/once</code>-style
+exchange exists</strong> in this exact image, but do <strong>not</strong> pin the hash
+computation to an address:</p>
+<ul>
+<li>The literal string <code>&quot;once&quot;</code> is present in <code>wifi.bin</code>'s string table
+(<code>evidence/wifi/bundle.json</code>), alongside <code>&quot;sessionid&quot;</code>, <code>&quot;session&quot;</code>
+itself, and the <code>[WPP]</code> session-unpacking strings (<code>&quot;[WPP] Cannot unpack scale session&quot;</code>, <code>&quot;[WPP] ctxarg-&gt;session: &lt;%s&gt;&quot;</code>, <code>&quot;[WPP] parsed scale session: %d &lt;%.*s&gt;&quot;</code>, <code>&quot;[WPP] received WPP_TYPE_SCALE_SESSION&quot;</code>).</li>
+<li>No occurrence of the literal <code>md5</code>/<code>MD5</code> and no recognisable MD5 round
+constant (<code>0x67452301</code>, <code>0xefcdab89</code>, <code>0x10325476</code>) was found anywhere in
+the decompiled pseudocode of <code>application.bin</code> or <code>wifi.bin</code> (both
+searched). This is expected if the constants are loaded from a literal
+pool Ghidra did not label, or if the MD5 routine is itself inlined/
+table-driven without the textbook initialisation constants visible as
+immediates — <strong>not</strong> evidence the hash is actually SHA-256 here (the
+cross-referenced Go code is authoritative on the algorithm choice for this
+model; this pass could not independently re-derive it from the bytes
+alone).</li>
+<li><strong>Open question, explicitly not guessed</strong>: which <code>FUN_&lt;addr&gt;</code> in
+<code>wifi.bin</code> (which owns the HTTP/CGI strings) or <code>application.bin</code>
+implements the <code>/once</code> nonce request, the <code>H(mac:secret:once)</code> digest, and
+the <code>/session</code> POST. A follow-up pass with live Ghidra xref queries
+(<code>find_xrefs_to_name</code>/<code>xrefs</code> on the string address of <code>&quot;once&quot;</code> or on the
+<code>wbs03-ws.withings.net/cgi-bin</code> string) would be the direct way to locate
+it; that was not done in this pass (see <a href="/docs/research/firmware-analysis-ws30-921-readme"><code>README.md</code></a> &quot;Deeper
+REA&quot; note — out of this pass's budget).</li>
+</ul>
+<h2 id="the-methodsha-challenge--likely-unrelated-to-login">The <code>method=sha</code> challenge — likely unrelated to login</h2>
+<p>The <code>&quot;action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1&quot;</code>
+format string fixes <code>method=sha</code> as a literal, not a <code>%s</code> substitution,
+which argues against this being the model-specific login hash (which must
+vary between MD5 and SHA-256 across the product line, so a model-aware
+codebase would not hardcode <code>sha</code> here unless this specific call is
+deliberately SHA-only regardless of model). Paired with the generic
+<code>service=%s</code> parameter, this reads more like a <strong>shared, per-service</strong>
+challenge mechanism (e.g. a third-party weather or associated-service
+credential check) than the scale's own account login. <strong>Not confirmed</strong> —
+recorded as an open question rather than asserted.</p>
+<h2 id="roster">Roster</h2>
+<p><code>RosterFeatureMask: 3</code> in <code>pkg/withings/model/models.go</code> for WS30 is the
+only roster-related fact this pass cross-referenced from DexaFix's own
+code; no roster-specific format string (e.g. listing multiple users'
+weights) was identified among the strings recovered in this pass beyond the
+general user-count strings in <a href="/docs/research/firmware-analysis-ws30-921-12-user-recognition"><code>12-user-recognition.md</code></a>.
+This is recorded as <strong>unknown</strong> — the roster parser's wire format was not
+independently reconstructed from this image.</p>

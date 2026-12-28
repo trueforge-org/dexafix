@@ -1,0 +1,132 @@
+<h1 id="03--architecture-overview">03 — Architecture overview</h1>
+<p>Static analysis. The image is <strong>stripped</strong>: every function below the entry/thunks
+is <code>FUN_&lt;addr&gt;</code>, so component boundaries are inferred from string clusters, the
+MMIO map and the call graph, not from symbols. Marked accordingly.</p>
+<h2 id="processes--images">Processes / images</h2>
+<p>Three images share one container but play different roles:</p>
+<ol>
+<li><strong>application</strong> (<code>0x100001</code>, VA <code>0x4000</code>, 220 KiB, 794 functions) — the full
+product firmware: RTOS tasks, the pneumatic sensor + sleep algorithm, the BLE
+host stack with Apple iAP, the VASISTAS time-series store, and the
+external-flash firmware-update manager.</li>
+<li><strong>bluetooth</strong> (<code>0x100004</code>, VA <code>0x0</code>, 12 KiB, 79 functions) — a small resident
+<strong>bootloader / bank selector</strong> (despite the container's &quot;bluetooth&quot; label).</li>
+<li><strong>wifi</strong> (<code>0x100003</code>, 17 KiB) — an <strong>opaque coprocessor blob</strong> (separate
+Wi-Fi chip; unrecognised ISA, not decompiled).</li>
+</ol>
+<h2 id="rtos--task-structure-observed-strings-inferred-structure">RTOS / task structure (observed strings; inferred structure)</h2>
+<p>A pre-emptive RTOS is present. Evidence:</p>
+<ul>
+<li><code>[DHD_RTOS] ERROR BT FW KO</code> — a task named for the Broadcom/Cypress &quot;DHD&quot; host
+driver pattern; an RTOS wrapper.</li>
+<li>Task/event-loop log lines: <code>[HANDLE_RR_HR] Leaving RR HR task event</code>,
+<code>[VASISTAS] …</code>, <code>[MAIN] Setting Snore Bridge Gain to &lt;%d&gt;</code>, <code>[BT CB] …</code>
+(Bluetooth callback), <code>[iAP] …</code>.</li>
+<li><code>(h != NULL) &amp;&amp; (t != NULL) (programmer violates API)</code> — a classic assert from
+a queue/table library (head/tail), i.e. a kernel data-structure API.</li>
+<li>Dynamic allocation (<code>can't malloc ext.table</code>, <code>can't malloc fwblk_t</code>,
+<code>malloc failed</code>) ⇒ a heap and tasks allocating buffers at runtime.</li>
+</ul>
+<p>The exact RTOS (FreeRTOS, ThreadX, a Withings in-house kernel, …) is <strong>unknown</strong>;
+no kernel banner string was found. (unknown)</p>
+<h2 id="libraries-identified-observed">Libraries identified (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library / component</th>
+<th>Evidence</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>libpairing</code> (Withings)</td>
+<td><code>/home/dvielpeau/embedded-firmware-wsm02/generic/libpairing/pairing_proto.c</code>, <code>.../arg_definition.h</code></td>
+<td>shared pairing protocol, built from the WSM02 tree</td>
+</tr>
+<tr>
+<td>Apple iAP (MFi accessory)</td>
+<td><code>[iAP] …</code>, <code>OpenDataSessionForProtocol</code>, <code>IDPS</code>, <code>Identify</code></td>
+<td>Apple accessory protocol over BLE</td>
+</tr>
+<tr>
+<td>AC20B / AC2.0 auth coprocessor</td>
+<td><code>[ACTEST] AC20B …</code>, challenge/readback registers</td>
+<td>Apple MFi authentication IC (external)</td>
+</tr>
+<tr>
+<td>Bluetooth host stack</td>
+<td><code>[ATT] Received confirmation from client</code>, <code>[EHCILL] …</code>, <code>[LWBT] …</code></td>
+<td>ATT/GATT + EHCILL (HCI low-power) + a &quot;LWBT&quot; lightweight BT layer</td>
+</tr>
+<tr>
+<td><code>dblib</code> (Withings key/value store)</td>
+<td><code>dblib_0/1/2</code>, <code>DBLIB_IE_WSM_PRIVATE_MODE</code>, <code>[DBLIB_PORT] Can't open External Flash</code></td>
+<td>an &quot;information-element&quot; (IE) database in external flash</td>
+</tr>
+<tr>
+<td>VASISTAS</td>
+<td><code>[VASISTAS] …</code> time-series records</td>
+<td>Withings' internal sleep/activity sample log</td>
+</tr>
+<tr>
+<td><code>board_wsm01.c</code></td>
+<td>gain arrays referenced from console help</td>
+<td>board support package</td>
+</tr>
+</tbody>
+</table></div>
+<p>No standard OSS library version banners (lwIP, mbedTLS, zlib, OpenSSL) were found
+in the application — consistent with networking/TLS living in the Wi-Fi
+coprocessor, not here. (observed)</p>
+<h2 id="call-graph-overview-inferred-clusters">Call-graph overview (inferred clusters)</h2>
+<p>Function bodies total ≈ 75.5 KiB (<code>decompile-index.json</code>). The largest functions
+and their nearest string clusters (name = inferred role, low confidence):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Addr (VA)</th>
+<th>Body B</th>
+<th>Inferred role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x15EE0</code></td>
+<td>2253</td>
+<td>large state machine — sensor/pump control or protocol dispatch</td>
+</tr>
+<tr>
+<td><code>0x106BC</code></td>
+<td>2248</td>
+<td>large handler — likely iAP/BLE command dispatch</td>
+</tr>
+<tr>
+<td><code>0xFADC</code></td>
+<td>1638</td>
+<td>handler</td>
+</tr>
+<tr>
+<td><code>0x2B0D0</code></td>
+<td>1081</td>
+<td>near the console/VASISTAS string block — console command parser</td>
+</tr>
+<tr>
+<td><code>0x19CF0</code></td>
+<td>912</td>
+<td>handler</td>
+</tr>
+<tr>
+<td><code>0x227D8</code>/<code>0x25150</code>/<code>0x26336</code>/<code>0x23A44</code></td>
+<td>500–630</td>
+<td>update/flash or VASISTAS iterators (near <code>0x22000–0x26000</code> code)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>entry</code> (<code>0x771C</code>) is the reset handler; it initialises <code>.data</code>/<code>.bss</code>, the heap
+and the RTOS, then starts the tasks. The single external call target
+<code>EXT_FUN_1fff856c</code> (reached via two thunks at <code>0x2928E</code> / <code>0x2C000</code>) points into a
+<strong>ROM region at <code>0x1FFF856C</code></strong> — a mask-ROM / in-application-programming routine
+of the MCU (common for flash erase/write helpers). (inferred)</p>
+<p>For the per-function inventory see <code>functions.md</code>; for the pseudocode see
+<code>decompiled/application/functions/*.c</code> and <code>decompiled/bluetooth/functions/*.c</code>.</p>

@@ -1,0 +1,196 @@
+<h1 id="function-inventory">Function inventory</h1>
+<p><strong>No symbols survive in this image.</strong> Every one of the 2,965 functions
+Ghidra's auto-analysis found is named <code>FUN_&lt;address&gt;</code> (or <code>entry</code> for the
+reset handler); <code>decompiled/&lt;section&gt;/decompile-index.json</code> is the
+authoritative per-function list (address, size/ranges, decompile status)
+this table is derived from. Individually naming 2,965 functions by purpose
+is not achievable from strings/format alone at this pass's budget, so this
+page groups them by section and address range, cites the evidence that
+grounds each group's inferred purpose (from <a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a>
+through <a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a>), and is explicit about what is
+<strong>still unidentified</strong>.</p>
+<h2 id="coverage-summary">Coverage summary</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failed</th>
+<th>Address range</th>
+<th>Non-contiguous bodies</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,240</td>
+<td>2,240 (100%)</td>
+<td>0</td>
+<td><code>0x4510</code>–<code>0x5e5b8</code></td>
+<td>191</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>637</td>
+<td>637 (100%)</td>
+<td>0</td>
+<td><code>0x2b38</code>–<code>0x289f4</code></td>
+<td>17</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>88</td>
+<td>88 (100%)</td>
+<td>0</td>
+<td><code>0x410</code>–<code>0x26e0</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>—</td>
+<td>— (no vector table; not opened as code)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>A &quot;non-contiguous body&quot; is a function whose decompiled range is split into
+several disjoint address runs (Ghidra folded in a shared epilogue/tail-call
+block) — see the <code>FUN_00004510</code> example in
+<a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a>. This is expected for
+size-optimised Thumb code and is not itself a finding.</p>
+<p><strong>Notable structural observation</strong>: <code>application.bin</code> is 470,964 bytes
+(load addresses <code>0x4000</code>–<code>0x79073</code>), but every decompiled function sits in
+<code>0x4510</code>–<code>0x5e5b8</code> — i.e. <strong>no function was found in roughly the top third
+of the section</strong> (<code>0x5e5b8</code>–<code>0x79073</code>, ~86 KiB). This is consistent with
+that region being <strong>data</strong>: string tables (the large printable-string
+inventory in <a href="/docs/research/firmware-analysis-ws30-921-strings"><code>strings.md</code></a> and <code>evidence/application/bundle.json</code>
+cluster at higher file offsets than the code), the one high-entropy 8 KiB
+run noted in <a href="/docs/research/firmware-analysis-ws30-921-readme"><code>README.md</code></a> (file offset <code>0x5c400</code>+<code>0x4000</code>
+≈ <code>0x60400</code>, inside this data region), and whatever constant/lookup tables
+the firmware needs. This was <strong>not exhaustively mapped</strong> byte-by-byte in
+this pass — recorded as a lead for a focused follow-up (e.g.
+<code>inspect_binary_layout</code> or a Ghidra data-type recovery pass over that
+range).</p>
+<h2 id="application--function-groups-by-inferred-subsystem"><code>application</code> — function groups by inferred subsystem</h2>
+<p>Grouping is by <strong>proximity to a subsystem's own debug strings</strong> (observed in
+<code>evidence/application/bundle.json</code>), not by a traced call graph — see the
+caveat in <a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a> &quot;Call-graph overview&quot;.
+No individual function address is claimed for any group; this is a
+confidence-weighted map of <em>where in the 2,240-function population</em> each
+subsystem's code most likely lives, for a future xref-based pass to
+confirm.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Confidence</th>
+<th>Evidence (string families)</th>
+<th>Doc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Screen/display/animation</td>
+<td>inferred</td>
+<td><code>[SCREEN]</code>, <code>[LCD]</code>, <code>[BACKLIGHT]</code>, <code>ScaleSetupScreen</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a></td>
+</tr>
+<tr>
+<td>Weighing/ADC/DAC pipeline</td>
+<td>inferred</td>
+<td><code>[AFFINE]</code>, <code>[PDB]</code>, weight/adc/dac/multi_adc console help</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td>User management</td>
+<td>inferred</td>
+<td><code>[CM]</code>, <code>nb_user</code>, <code>[SCREEN] … user</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-12-user-recognition"><code>12-user-recognition.md</code></a></td>
+</tr>
+<tr>
+<td>DBLib settings store</td>
+<td>inferred</td>
+<td><code>[DBLIB]</code>, <code>[DBLIB_PORT]</code>, <code>[INITDBLIB]</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a></td>
+</tr>
+<tr>
+<td>Firmware-block staging</td>
+<td>inferred</td>
+<td><code>[FWBLK]</code>, <code>[DHD_RTOS]</code>, <code>[CNLIB]</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></td>
+</tr>
+<tr>
+<td>Wi-Fi host driver</td>
+<td>inferred</td>
+<td><code>[WL]</code>, <code>[BCMSDH]</code>, <code>[PAIRING]</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a></td>
+</tr>
+<tr>
+<td>Bluetooth WPP/iAP transport</td>
+<td>inferred</td>
+<td><code>[BT_WPP]</code>, <code>[iAP]</code>, <code>l2cap_process_sig</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a></td>
+</tr>
+<tr>
+<td>lwIP TCP/IP</td>
+<td>inferred</td>
+<td><code>tcp_enqueue_flags</code>, <code>dhcp_option*</code>, <code>netif-&gt;hwaddr_len</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a></td>
+</tr>
+<tr>
+<td>Boot-trace/power</td>
+<td>inferred</td>
+<td><code>[BOOT_TRACE]</code>, <code>VLLS</code>, <code>rtc_*</code></td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a></td>
+</tr>
+<tr>
+<td>Cloud/CGI protocol (login, session, roster)</td>
+<td><strong>unidentified</strong> — no function pinned</td>
+<td><code>action=new…</code>, <code>&quot;once&quot;</code>, <code>[WPP]</code> session strings</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a></td>
+</tr>
+<tr>
+<td>MD5/TLS cryptography</td>
+<td><strong>unidentified</strong> — no function pinned, no round constant found</td>
+<td><code>id-md5</code>/<code>id-sha*</code> OID strings, TLS cipher-suite strings</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a>, <a href="/docs/research/firmware-analysis-ws30-921-09-tls"><code>09-tls.md</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<p>The remainder of the 2,240 functions (library runtime: memory allocator,
+string/format routines, the RTOS primitives themselves if any, generic
+Thumb epilogues shared across call sites) were <strong>not</strong> individually
+classified — this is the large &quot;unknown purpose&quot; tail expected of a
+symbol-less embedded image, and guessing names for it would violate the
+brief's rule to mark unknowns rather than guess.</p>
+<h2 id="wifi--function-groups"><code>wifi</code> — function groups</h2>
+<p>As established in <a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>, this
+section has <strong>no confirmed Cortex-M vector table</strong>; its 637 decompiled
+&quot;functions&quot; are a best-effort Thumb disassembly of what is actually
+Broadcom radio firmware, not validated host-MCU code. Its strings (NVRAM
+board-calibration text, <code>&quot;wl%d: Broadcom BCM%04x …&quot;</code>, RF calibration
+parameters — see <a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a>) are consistent with this being
+the radio's own 802.11 MAC/PHY firmware, plus (per the shared strings with
+<code>application.bin</code>: <code>&quot;once&quot;</code>, <code>&quot;sessionid&quot;</code>, the CGI <code>action=…</code> format
+strings, the TLS OID/cipher strings) <strong>possibly also embedding the host's
+own HTTP client and TLS library in the same linked blob</strong> — this section's
+code/data split was not independently determined, and the two
+possibilities (pure radio firmware vs. a combined radio+host-library image)
+were not distinguished in this pass. Recorded as an <strong>open question</strong>.</p>
+<h2 id="bootloader--function-groups"><code>bootloader</code> — function groups</h2>
+<p>88 functions, <code>0x410</code>–<code>0x26e0</code>, maximum size 559 bytes — a small, dedicated
+bootloader with no obvious subsystem split beyond what
+<a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a> already
+documents from its strings (<code>NORMAL_BOOT</code>/<code>GOLD_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>_2</code>,
+CRC checking, internal-flash erase/write/compare). A handful of functions
+are recorded by REA as <strong>thunks</strong> (<code>thunk_FUN_000014b6</code>,
+<code>thunk_FUN_000014c0</code>, <code>thunk_FUN_000015f8</code>, <code>thunk_FUN_00001674</code>,
+<code>thunk_FUN_0000168c</code>, <code>thunk_FUN_00001690</code>, <code>thunk_FUN_000016ec</code>,
+<code>thunk_FUN_00001830</code>, <code>thunk_FUN_0000198c</code>, <code>thunk_FUN_000023d8</code>,
+<code>thunk_FUN_000026d0</code>, <code>thunk_FUN_000026e0</code> — observed directly as string
+literals in <code>evidence/bootloader/bundle.json</code>'s Ghidra-assigned-name list),
+i.e. small trampolines to the named target functions; no further
+disambiguation was attempted.</p>

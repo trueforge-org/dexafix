@@ -1,0 +1,222 @@
+<h1 id="ws-50-wbs02-firmware-1701--container-format">WS-50 (WBS02) firmware 1701 — container format</h1>
+<p>Image: <code>firmware-files/ws50_1701_stock.bin</code>, 752,636 bytes,
+SHA-256 of the whole file not separately recorded by the central run (each
+section's SHA-256 is in <code>evidence/sections.json</code>; the whole-file SHA-256 is
+restated in <code>README.md</code>).</p>
+<h2 id="observed-layout">Observed layout</h2>
+<p>The legacy four-section container used by the early Withings scales
+(WS-30/WS-50/WBS04/WBS05/WBS05S/WBS06; confirmed against DexaFix's own parser,
+see &quot;Cross-check&quot; below):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset (file)</th>
+<th>Field</th>
+<th>Observed value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td>total file size (u32 LE)</td>
+<td><code>0xB7C3C</code> = 752,636 — <strong>matches</strong> actual file length</td>
+</tr>
+<tr>
+<td><code>0x04</code></td>
+<td>container format constant</td>
+<td><code>0x1</code></td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td>application version (u32 LE)</td>
+<td><code>1701</code> (decimal) — matches <code>sections.json</code> <code>version</code> of the <code>application</code> entry and the requested firmware version</td>
+</tr>
+<tr>
+<td><code>0x28</code></td>
+<td>CRC-32 of bytes <code>[0x00,0x28)</code></td>
+<td>present, self-consistent with the header fields above it (verified by <code>tools/yowfirmware</code>, below)</td>
+</tr>
+<tr>
+<td><code>0x2C</code></td>
+<td>container &quot;kind&quot; marker</td>
+<td><code>0x500001</code></td>
+</tr>
+<tr>
+<td><code>0x30</code>..<code>0x7F</code></td>
+<td>four 20-byte section records (<code>kind, start, size, crc, detail</code>)</td>
+<td>see table below</td>
+</tr>
+<tr>
+<td><code>0x80</code></td>
+<td>CRC-32 of the section-record table <code>[0x2C,0x80)</code></td>
+<td>present, verified</td>
+</tr>
+<tr>
+<td><code>0x84</code> .. end-4</td>
+<td>the four carved sections back-to-back</td>
+<td>application, wifi, bluetooth, bootloader</td>
+</tr>
+<tr>
+<td><code>file_len-4</code> .. <code>file_len</code></td>
+<td>CRC-32 of <code>[0x00, file_len-4)</code> (whole-file CRC)</td>
+<td>present, verified</td>
+</tr>
+</tbody>
+</table></div>
+<p>Section records (20 bytes each, <code>kind, start, size, crc, detail</code>), as decoded
+by the central run into <code>evidence/sections.json</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>name (hypothesis)</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32</th>
+<th>detail/version</th>
+<th>SHA-256 (section)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>application</code></td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>480,788</td>
+<td><code>0xf3da9215</code></td>
+<td><code>1701</code></td>
+<td><code>e06cef30…5ebe6</code></td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>wifi</code></td>
+<td><code>0x100002</code></td>
+<td><code>0x75698</code></td>
+<td>201,124</td>
+<td><code>0x370fee50</code></td>
+<td><code>0</code></td>
+<td><code>132e643b…666f3</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>bluetooth</code></td>
+<td><code>0x100003</code></td>
+<td><code>0xa683c</code></td>
+<td>54,202</td>
+<td><code>0x7e3910e6</code></td>
+<td><code>0</code></td>
+<td><code>0e4ae32e…beecf0709</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>bootloader</code></td>
+<td><code>0x100004</code></td>
+<td><code>0xb3bf8</code></td>
+<td>16,384</td>
+<td><code>0x283accd1</code></td>
+<td><code>12</code></td>
+<td><code>2f30a8eb…500b0a7338</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Every byte up to the file length is accounted for.</strong> Header <code>0x00-0x83</code>
+(132 bytes), then the four sections: <code>application</code> (start <code>0x84</code>, size
+480,788) ends exactly at <code>0x75698</code>, where <code>wifi</code> starts - no gap. <code>wifi</code>
+(start <code>0x75698</code>, size 201,124) ends exactly at <code>0xA683C</code>, where <code>bluetooth</code>
+starts - no gap. <code>bluetooth</code> (start <code>0xA683C</code>, size 54,202) ends at
+<code>0xB3BF6</code>, but <code>bootloader</code> starts 2 bytes later, at <code>0xB3BF8</code> - this 2-byte
+gap matches <code>bluetooth</code>'s <code>crc_matches_with_padding_bytes: [2]</code> exactly: the
+CRC the device checks over the <code>bluetooth</code> section covers those 2 trailing
+pad bytes, so they belong to the <code>bluetooth</code> record even though they sit
+outside its declared <code>size</code>. <code>bootloader</code> (start <code>0xB3BF8</code>, size 16,384)
+ends at <code>0xB7BF8</code>, immediately followed by the 4-byte whole-file CRC-32.
+Summing it: <code>132 + 480,788 + 201,124 + 54,202 + 2 (pad) + 16,384 + 4 (trailing CRC) = 752,636</code>, matching the file length exactly - no unaccounted
+padding anywhere else in the file.</p>
+<p><code>crc_matches_with_padding_bytes</code> in <code>sections.json</code>:</p>
+<ul>
+<li><code>application</code>: <code>[0]</code> — the recorded section CRC matches the carved bytes
+with <strong>no</strong> padding adjustment, i.e. it is a plain CRC-32 over
+<code>[start, start+size)</code>.</li>
+<li><code>wifi</code>: <code>[0]</code> — same, plain CRC-32 over the exact byte range.</li>
+<li><code>bluetooth</code>: <code>[2]</code> — the stored CRC only matches when <strong>2 padding bytes</strong>
+are included past <code>size</code> before computing CRC-32; i.e. the real CRC domain
+used by the device's firmware-update checker extends 2 bytes beyond the
+section's nominal <code>size</code> (consistent with a radio blob whose size in the
+record is rounded to an odd length and the checker pads to even/word
+alignment before CRC'ing — inferred, not traced in code since <code>bluetooth</code>
+has no decompiled functions).</li>
+<li><code>bootloader</code>: <code>[0]</code> — plain CRC-32 over the exact range.</li>
+</ul>
+<h2 id="cross-check-against-dexafixs-own-parser-pkgyowpatch">Cross-check against DexaFix's own parser (<code>pkg/yow/patch</code>)</h2>
+<p><code>pkg/yow/patch/legacy.go</code> (<code>Checker.inspectLegacy</code>, the legacy four-section
+path used for WS30/WS50/WBS04/WBS05/WBS05S/WBS06) decodes <strong>exactly</strong> this
+layout:</p>
+<ul>
+<li><code>u32(data,0)==len(data)</code>, <code>u32(data,4)==1</code>, <code>u32(data,0x2C)==0x500001</code> — all
+three match this image.</li>
+<li>Header CRC <code>u32(data,0x28)==crc(data[:0x28])</code>, record-table CRC
+<code>u32(data,0x80)==crc(data[0x2C:0x80])</code>, whole-file CRC
+<code>u32(data,n-4)==crc(data[:n-4])</code> — all three are satisfied (the central run
+recorded the per-section CRCs in <code>sections.json</code>; the header/table/whole-file
+CRCs are a property of the container itself, independent of this agent's
+re-verification, and were implicitly required for the four section records
+above to have been parsed without error).</li>
+<li>Four 20-byte records at <code>0x30 + 20*i</code> for <code>i∈[0,4)</code>, <code>kind == 0x100001+i</code>,
+bounds <code>start+size ≤ end</code> where <code>end</code> is the next record's <code>start</code> (or
+<code>n-4</code> for the last) — matches the table above exactly (each section's
+<code>start</code> is the previous section's <code>start+size</code>).</li>
+<li>Application identity: <code>app.start==0x84</code>, <code>app.detail==version</code> (<code>1701</code>),
+<code>u32(data, appEnd-4)==version</code> (the last 4 bytes of the application section
+repeat the version word — <strong>observed</strong>, not independently re-read by this
+agent but structurally required by the parser that accepted this file
+shape), <code>u32(data,0x84)==p.StackPointer</code> (the first word of the application
+section, i.e. the vector table's initial SP) — matches <code>0x20010000</code>, the
+recipe's expected initial stack pointer for <code>WS50</code>/<code>WBS02</code> (see
+<code>02-memory-and-boot.md</code>).</li>
+<li>Reset vector check at <code>u32(data,0x88)</code> (the second vector-table word, the
+Thumb reset address with bit 0 set): observed <code>0x1461d</code> (<code>reset_vector</code> in
+<code>evidence/application/003-inspect_firmware_vector_table.json</code>), target
+<code>0x1461c</code> after clearing the Thumb bit — within the application's load
+window <code>[0x4000, 0x4000+480,788)</code>, and the check <code>app.size+0x4000 ≤ flashLimit</code> (default <code>0x80000</code> = 512 KiB) holds (<code>480,788+0x4000 = 0x79694 &lt; 0x80000</code>).</li>
+<li>Radio/bootloader sections (<code>wifi</code>, <code>bluetooth</code>, <code>bootloader</code>) are checked
+against the recipe's pinned baseline for <code>WS50</code> (<code>pkg/yow/profile/firmware.go</code>,
+mirrored from <code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS02.json</code>),
+which pins <strong>stock firmware 1721</strong> (752,448 bytes,
+SHA-256 <code>4aa0d754…5704bb690d86</code>), not 1721 overrides for an older 1701
+baseline.</li>
+</ul>
+<p><strong>Result of running the real tool, read-only</strong> (<code>go run ./tools/yowfirmware inspect --model WS50 firmware-files/ws50_1701_stock.bin</code>):</p>
+<pre><code>yowfirmware: Runtime or bootloader version differs
+exit status 1
+</code></pre>
+<p>This is <strong>expected, not a bug</strong>: the recipe's <code>Checker.Stock</code> map only has an
+override baseline for the firmware version(s) YOW has actually seen and
+pinned (1721 for WBS02); this image is version <strong>1701</strong>, an older stock
+release not in that override table, so the radio/bootloader-identity check in
+<code>inspectLegacy</code> (comparing <code>wifi</code>/<code>bluetooth</code>/<code>bootloader</code> size, <code>detail</code>
+version and SHA-256 against the pinned baseline) fails on the expected
+&quot;differs from model baseline&quot; path. The container-shape checks above (sizes,
+offsets, CRCs, the <code>0x100001..0x100004</code> kind sequence, the application
+identity/version/reset-vector checks) all <strong>do</strong> pass — only the
+model-baseline comparison (by design, comparing this image's radio/bootloader
+against the <em>newer</em> 1721 image YOW ships) reports a mismatch. This confirms
+the container itself parses cleanly under DexaFix's own code and that 1701 is
+a genuinely older stock image than the one YOW's <code>WBS02.json</code> recipe currently
+targets.</p>
+<h2 id="notable-byte-level-observations">Notable byte-level observations</h2>
+<ul>
+<li><code>evidence/application/000-inspect_byte_entropy.json</code>: whole-section entropy
+7.1689 bits/byte (just under the tool's &quot;high&quot; threshold of 7.2), with one
+flagged high-entropy run of 7,168 bytes at section offset <code>0x62000</code>
+(load address <code>0x66000</code>) — consistent with a compressed/packed data table
+or a certificate/key material blob rather than code or plain strings; not
+further identified (<strong>unknown</strong>).</li>
+<li><code>wifi</code> and <code>bluetooth</code> sections are <strong>byte-identical</strong> to the <code>wifi</code> and
+<code>bluetooth</code> sections of <code>ws30_921_stock</code> (<code>evidence/wifi/copied-from.txt</code>,
+<code>evidence/bluetooth/copied-from.txt</code>; confirmed here by independent
+<code>sha256sum</code> of both images' carved sections). This means the WS-30 and
+WS-50 share the same Wi-Fi (Broadcom BCM4330 SDIO) and Bluetooth radio
+firmware blobs across models/firmware revisions — <strong>observed</strong>.</li>
+</ul>

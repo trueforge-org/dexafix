@@ -1,0 +1,120 @@
+<h1 id="ble-wpp-command-dispatcher-wpps-tls-over-ble-and-pairing">BLE: WPP command dispatcher, &quot;WPPS&quot; TLS-over-BLE, and pairing</h1>
+<p>Per the published product spec quoted in <code>docs/developer/21-more-withings-devices-plan.md</code>
+(section 1), this device is &quot;Wi-Fi … no Bluetooth after setup&quot; — consistent with what the strings
+below show: a full BLE stack and command set exists in the application image, used for onboarding
+(and, per the strings, for a &quot;bootstrap&quot;/raw-data path), not as the device's primary runtime
+transport the way BLE WPP is for the scale family.</p>
+<h2 id="wpp-cmd---the-command-dispatcher"><code>WPP_CMD_*</code> — the command dispatcher</h2>
+<p><strong>Observed</strong>, the full set of <code>WPP_CMD_*</code> names found in <code>evidence/application/bundle.json</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Evidence context</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WPP_CMD_PROBE</code></td>
+<td>generic probe/discovery</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_MTU_EXCH</code></td>
+<td>BLE MTU negotiation</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DISCONNECT</code></td>
+<td>explicit disconnect request</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_REBOOT</code></td>
+<td>device reboot</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_FACTORY_RESET</code></td>
+<td>factory reset (<code>&quot;WPP_CMD_FACTORY_RESET\n&quot;</code>)</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_SETUP_OK</code></td>
+<td>marks onboarding/setup complete</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_GATEWAY_MAC_GET</code></td>
+<td>reads the device's own gateway/MAC identity</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_RAW_DATA</code></td>
+<td>raw sensor-data transfer over BLE (<code>&quot;WPP_CMD_RAW_DATA\n&quot;</code>; <code>WPP_CMD_DEBUG_DUMP: No read_mode specified -&gt; using default value WPP_RAW_DATA_READ_NOT_SENT</code> names a <code>read_mode</code> concept for streaming raw pressure/sleep data over the same channel used for debug dumps)</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_WUP_DEVICE_SET</code></td>
+<td>sets some &quot;WUP&quot; (Withings User Profile / Withings Unified Profile?) device association — name meaning <strong>unconfirmed</strong></td>
+</tr>
+<tr>
+<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+<td>provisions an account secret onto the device during pairing</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_BOOTSTRAP_REBOOT</code> / <code>WPP_CMD_BOOTSTRAP_REDIRECT</code></td>
+<td>part of a &quot;bootstrap&quot; flow, likely redirecting the device to a different cloud endpoint/environment during provisioning</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_CONNECT_REASON</code></td>
+<td>reports why the device connected (<code>&quot;connect_reason: %d&quot;</code>)</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_WSM_GENERAL_SETTINGS</code></td>
+<td><strong>device-specific</strong>: the literal <code>WSM</code> substring inside this command name independently corroborates the <code>WSM02</code> product-line identification in <code>README.md</code> — this is the application itself naming a command after its own product family, not an external label applied by this review</td>
+</tr>
+</tbody>
+</table></div>
+<p>This command set overlaps (<code>PROBE</code>, <code>DISCONNECT</code>, <code>REBOOT</code>, <code>FACTORY_RESET</code>, <code>RAW_DATA</code>) but is not
+identical to the scale family's <code>WPP_CMD_*</code> set documented for <code>WBS04</code> — no body-composition or
+weight-calibration command names appear here, consistent with <code>README.md</code>'s identification.</p>
+<h2 id="gatt--pairing">GATT / pairing</h2>
+<p><strong>Observed</strong>:</p>
+<ul>
+<li><code>&quot;add Bonding char&quot;</code>, <code>[SMPCB] smp_pairing_req</code>, <code>[SMP] pairing failed - reason=0x%02x</code>,
+<code>[SMP] pairing refused</code>, <code>BT_PINCODE_DISPLAY_EVT</code>, <code>BT_PINCODE_VERIF_SUCCESS_EVT</code> — a standard
+BLE SMP (Security Manager Protocol) pairing flow with a displayed PIN code, plus bonding-record
+persistence (<code>ble_gatt_save_cccds</code>/<code>ble_gatt_restore_cccds</code>, with a versioned on-flash format:
+<code>&quot;ble_gatt_restore_cccds: version mismatch, expected %lu, got %lu&quot;</code>).</li>
+<li><code>[ble_wpp_adv] Advertise hash = 0x…</code>, <code>[ble_wpp_adv] Advertise mac = %02x:...</code> — the device
+advertises a hash and its MAC address in its BLE advertisement data, letting a setup
+app/bridge identify the right device before connecting.</li>
+<li>No specific GATT service/characteristic <strong>UUID</strong> literal was found in this image's strings (the
+<code>rworne/withings-ble-protocol-study</code>-reported characteristic <code>00000005</code> for newer TLS-over-BLE
+devices, cited in <code>docs/developer/21-more-withings-devices-plan.md</code>, is <strong>not confirmed</strong> to be
+the same one this device uses — it was not found as a literal string here, which is expected
+since UUIDs are usually defined as binary constants, not strings).</li>
+</ul>
+<h2 id="wpps--tls-13-carried-over-ble">&quot;WPPS&quot; — TLS 1.3 carried over BLE</h2>
+<p><strong>Observed</strong>, a notable finding for this device: the application links the same picotls-based TLS
+1.3 stack documented in <code>06-tls.md</code> into a &quot;WPPS&quot; (WPP <strong>S</strong>ecure) layer that runs over the BLE WPP
+transport, not only over Wi-Fi/HTTPS:</p>
+<ul>
+<li><code>&quot;[BLE_WPPS] bluetooth_le_wpps_start !bt_ctx or DISCONNECTING&quot;</code>, <code>&quot;[BLE_WPPS] Concurrent wpp-wpps&quot;</code>, <code>&quot;[BLE_WPPS] Device = %d, Techno = %d&quot;</code>, <code>&quot;[BLE_WPPS] Link = %d&quot;</code> /
+<code>&quot;[BLE_WPPS] Link down&quot;</code>, <code>&quot;[BLE_WPPS] Open ok&quot;</code> / <code>&quot;[BLE_WPPS] Close ok&quot;</code>,
+<code>&quot;[BLE_WPPS] Ready&quot;</code> / <code>&quot;[BLE_WPPS] Not ready&quot;</code>, <code>&quot;[BLE_WPPS] Send %d bytes&quot;</code>, <code>&quot;[BLE_WPPS] Thread killed&quot;</code> — a dedicated thread manages the BLE-WPPS link lifecycle, distinct from the
+plain (unencrypted) BLE WPP path implied by <code>&quot;[BLE_WPPS] Concurrent wpp-wpps&quot;</code> (naming both
+&quot;wpp&quot; and &quot;wpps&quot; as concurrent, i.e. two parallel command channels, one secured and one not).</li>
+<li><code>&quot;[WPPS] Handshake started&quot;</code> / <code>&quot;[WPPS] Handshake success&quot;</code> / <code>&quot;[WPPS] Handshake error&quot;</code> /
+<code>&quot;[WPPS] Handshake failed&quot;</code>, <code>WPPS_HANDSHAKE_SUCCESS_EVT</code>, <code>&quot;[WPPS] deinit_tls&quot;</code>,
+<code>&quot;[WPPS] FRAGFsmOpen success&quot;</code> (a fragmentation state machine for carrying TLS records over
+BLE's small MTU), <code>&quot;[WPPS] Drop WPP: %s&quot;</code>.</li>
+</ul>
+<p><strong>This is new information relative to this repository's own <code>docs/developer/21-more-withings- devices-plan.md</code></strong> (section 10.4), which stated for <code>WSM02</code>: <em>&quot;no exact certificate-validation
+policy… was stated in what this page could read&quot;</em> and treated TLS-over-BLE as something only
+<em>newer</em> devices (BeamO, Body Scan 2) were confirmed to have, with the applicability to this older
+mat <strong>unconfirmed</strong>. This firmware-level static analysis now shows the <strong>same WPPS/picotls
+mechanism is present in the <code>v6201</code> stock image itself</strong> — a firmware fact, not a protocol capture,
+so it does not by itself confirm what a live device negotiates, but it moves &quot;does WSM02 have
+TLS-over-BLE&quot; from unconfirmed to <strong>observed as present in the code</strong>, pending confirmation from
+an actual BLE capture (out of scope for this static pass).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The GATT service/characteristic UUIDs actually used (not found as literal strings).</li>
+<li>Whether the &quot;plain wpp&quot; and &quot;wpps&quot; channels mentioned together in <code>&quot;[BLE_WPPS] Concurrent wpp-wpps&quot;</code> are two separate GATT characteristics or one multiplexed one.</li>
+<li>Whether <code>WPP_CMD_WUP_DEVICE_SET</code>'s &quot;WUP&quot; refers to Withings' Data Hub product (<code>WUP01</code>, listed in
+<code>AGENTS.md</code>'s overview of other Withings products) or something unrelated — not traced further.</li>
+</ul>

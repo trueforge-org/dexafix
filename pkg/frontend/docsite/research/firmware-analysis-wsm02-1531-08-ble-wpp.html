@@ -1,0 +1,70 @@
+<h1 id="08--bluetooth-le-and-the-wpp-command-dispatcher">08 — Bluetooth LE and the WPP command dispatcher</h1>
+<p>Static analysis. Strings from <code>sections/application.bin</code> (the BLE <strong>host stack</strong>
+runs on the Cortex-M; the BCM4343 radio blob is <code>sections/bluetooth.bin</code>,
+<code>10-wifi-bluetooth-coprocessors.md</code>).</p>
+<h2 id="1-ble-stack--observed">1. BLE stack — observed</h2>
+<ul>
+<li>GATT server with CCCD (notify/indicate) persistence:
+<code>[BLE][GATT] ble_gatt_save_cccds: save hdl=0x%02x%02x val=0x%02x%02x</code>,
+<code>ble_gatt_restore_cccds: restore …</code>, <code>version mismatch, expected %lu, got %lu</code>, <code>[BLE][GATT] value handle 0x%04x have cccd handle 0x%04x</code>,
+<code>Unexpected service type %04x</code>. (observed)</li>
+<li>Link events: <code>ATT RESPONSE TIMEOUT - HCI DISCONNECTING</code>, <code>BT_NOT_PAIRED_EVT</code>,
+<code>[BT] fallback ble</code>, <code>BLE_TYPE</code>, <code>[BLE] set data size to [%d]</code> (ATT MTU).</li>
+<li>Device address: <code>[Bluetooth] product mac = %02x:%02x:%02x:%02x:%02x:%02x</code>
+(off <code>0x65878</code>), <code>Bluetooth address 0x%x</code>. (observed)</li>
+<li>HCI/L2CAP debug console: <code>l2ping &lt;bdaddr&gt; [&lt;count&gt;]</code>, modes
+<code>up &lt;mode&gt; (0:NORMAL 1:MONITOR 2:PING 3:BLE NONCONN 4:NO LE START)</code>.</li>
+</ul>
+<h2 id="2-wpp--withings-push-protocol-v3--observed">2. WPP — Withings Push Protocol v3 — observed</h2>
+<p>The BLE control channel is <strong>WPP v3</strong> over a custom GATT service with RX/TX
+characteristics: <code>add wpp v3 RX/TX char (with CCCD)</code> (off near <code>0x657eb</code>),
+<code>ble_service_wpp_on_read_request</code>, <code>ble_service_wpp_on_read_done</code>. (observed)</p>
+<p>Dispatched WPP commands (from <code>[WPP] WPP_CMD_* received</code> strings):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>WPP command string</th>
+<th>Purpose (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WPP_CMD_PROBE</code></td>
+<td>identity / capability probe</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_CONNECT_REASON</code></td>
+<td>why the phone connected</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_FEATURE_MASK_GET</code> / <code>WPP_CMD_FEATURE_MASK_SET</code></td>
+<td>read/write device feature bitmask</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_WSM_GENERAL_SETTINGS</code> (arg <code>%d</code>)</td>
+<td><strong>WSM-family</strong> general settings — names the product family (Sleep mat)</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_SETUP_OK</code></td>
+<td>mark setup complete</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DEBUG_DUMP</code></td>
+<td>request a debug dump (<code>WPP_RAW_DATA_READ_NOT_SENT</code> default read mode)</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DISCONNECT</code></td>
+<td>tear down the link</td>
+</tr>
+</tbody>
+</table></div>
+<p>The presence of <code>WPP_CMD_WSM_GENERAL_SETTINGS</code> is firmware self-identification:
+the command set is named for the <strong>WSM</strong> (Withings Sleep Mat) family, not a
+scale (no <code>WBS</code>/weigh command). (observed)</p>
+<h2 id="3-relation-to-dexafix--observed">3. Relation to DexaFix — observed</h2>
+<p>DexaFix's YOW/bridge work models the WPP protocol for scales
+(<code>pkg/yow/bridge/proto</code>, design §6). WSM02 speaks the same WPP v3 framing
+(RX/TX chars + CCCD, <code>WPP_CMD_PROBE</code>/<code>SETUP_OK</code>/<code>FEATURE_MASK_*</code>), which
+corroborates the WPP command shape, but with sleep-mat-specific commands
+(<code>WSM_GENERAL_SETTINGS</code>) rather than scale commands. WSM02 is not a YOW-supported
+model and has no patch recipe (<code>01-container.md</code> §5).</p>

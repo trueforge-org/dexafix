@@ -1,0 +1,112 @@
+<h1 id="wsd01-607--withings-aura-static-analysis-delta-vs-1008">WSD01 607 — Withings Aura (static analysis, DELTA vs 1008)</h1>
+<p>This is a <strong>delta write-up</strong>. It records only what differs from the full
+<code>wsd01_1008_stock</code> analysis; every shared fact (fpkg container shape, UBIFS,
+the i.MX28 / ARM926EJ-S platform, the Withings daemon roster, the OSS stack,
+the D-Bus/runit boot model) is stated once in the 1008 docs and referenced
+here, not repeated. Read the 1008 <code>README.md</code> first.</p>
+<p>Static analysis only; nothing from the image was executed.</p>
+<h2 id="identity-observed">Identity (observed)</h2>
+<ul>
+<li><strong>File.</strong> <code>firmware-files/wsd01/wsd01_607_stock.bin</code>, <strong>34,283,696 bytes</strong>,
+SHA-256 <code>1379cfdb4317ae0f4c691df877124581d26bba936c6c117190cfe89964e6c245</code>.</li>
+<li><strong>Version banner</strong> (<code>extracted/ubi/etc/issue</code>):
+<code>Withings &quot;WSD&quot; version 607</code>, and
+<code>Compiled on  dell-mcassard  by mcassard  Fri Jun 26 16:17:55 CEST 2015</code>.
+<strong>Build date 2015-06-26</strong> — the earliest of the four Aura revisions, ~21
+months before the 1008 build (2017-03-14).</li>
+<li><strong>BusyBox banner</strong> (<code>bin/busybox</code>): <code>BusyBox v1.22.1 (2015-06-26 15:58:27 CEST)</code> — corroborates the build date.</li>
+<li><strong>Build tree</strong> baked into the binaries is <code>linux-release-2</code>
+(<code>/home/mcassard/workspace/linux-release-2/...</code>), <strong>not</strong> 1008's
+<code>linux-wbp-5</code> — a distinct internal branch, built on host <code>dell-mcassard</code>
+(1008: <code>mcassard-Precision-M4800</code>).</li>
+<li>Same device: FCC <code>XNAWSD01</code>, fpkg family <code>WSD</code>, <code>model = &quot;Withings Smart Dock&quot;</code>, <code>compatible = &quot;withings,wsd01&quot;,&quot;fsl,imx28&quot;</code>, ARM926EJ-S. The two
+device trees (<code>withings-wsd01a.dtb</code>, <code>withings-wsd01b.dtb</code>) are
+<strong>byte-identical</strong> to 1008 (same SHA-256), so the hardware description never
+changed between 607 and 1008.</li>
+</ul>
+<h2 id="one-paragraph-summary">One-paragraph summary</h2>
+<p>607 is the <strong>pre-remediation</strong> Aura firmware. It is the same fpkg → bare-UBIFS
+→ SHA-1+RSA-trailer container as 1008 (<code>01-delta.md</code>), on the same Linux
+3.14.0 / i.MX28 platform, with the same signed-firmware chain and the same
+1024-bit signing key. What differs is almost entirely <strong>security posture and
+component age</strong>: both vulnerabilities courk.cc reported are present here — the
+Bluetooth <code>cmd_perso</code> / <code>wpp_unpack_perso</code> handler (with an <code>exec_pipe</code>
+fork/exec surface) lives in <code>nm</code>, and <code>seqmand</code> fetches its sequence manifest
+over <strong>cleartext HTTP</strong> (<code>sequences-v2</code>). On top of that, 607 ships an
+<strong>unconditional</strong> Dropbear 0.52 SSH service, has <strong>no</strong> signed-script / log-
+encryption USB subsystem (the 4096-bit <code>usb_hd_hotplug.pub.pem</code> key is absent),
+and carries markedly older OSS (curl 7.20.0, SQLite 3.7.5, Avahi 0.6.30,
+OpenSSL SONAME .32, FFmpeg/libav .55/.53). Spotify, XMPP and the <code>integrity_check</code>
+tool do not exist yet. See <code>02-security-delta.md</code>.</p>
+<h2 id="same-as-1008--differs-from-1008-headline">Same as 1008 / differs from 1008 (headline)</h2>
+<p><strong>Same as 1008 (by reference, not re-derived):</strong></p>
+<ul>
+<li>Container: 28-byte fpkg prefix → bare UBIFS at <code>0x1C</code> (LEB <code>0x1F000</code>, magic
+recurs k=0..3) → 148-byte trailer (20-byte SHA-1 + 128-byte RSA-1024).</li>
+<li>Signed-firmware chain: <code>libfpkg.so</code> <code>fpkg_read_verify_f</code> →
+<code>PEM_read_RSA_PUBKEY</code> + <code>RSA_verify</code> against <code>etc/pubkey.pem</code>
+(<strong>identical</strong> 1024-bit key, SHA-256 <code>b569751d…b90d5</code>). OTA/USB flashing both
+funnel through it.</li>
+<li>Platform: Linux <strong>3.14.0</strong>, i.MX28 ARM926EJ-S (ARMv5TE soft-float); both
+DTBs byte-identical to 1008.</li>
+<li>Daemon roster and roles: <code>nm</code>, <code>mmid</code>, <code>seqmand</code>, <code>iapd</code>/<code>rfcommd</code>/
+<code>libpairing.so</code>, <code>sessiond</code>, <code>wppBridged</code>, <code>updated</code>/<code>updatefw</code>/<code>libufw.so</code>.
+runit under <code>/var/service</code>, D-Bus system bus, Broadcom Wi-Fi/BT.</li>
+</ul>
+<p><strong>Differs from 1008:</strong></p>
+<ol>
+<li><strong>courk <code>cmd_perso</code> 0x205 handler: PRESENT</strong> in <code>nm</code> (gone in 1008).</li>
+<li><strong><code>seqmand</code> manifest over cleartext HTTP</strong> (<code>sequences-v2</code>); 1008 uses HTTPS
+<code>sequences-v3</code>.</li>
+<li><strong>SSH runs unconditionally</strong> — <code>exec dropbear -F</code>, Dropbear <strong>0.52</strong>, enabled
+in <code>runlevels.conf</code>; no <code>static/settings/ssh</code> gate, no <code>set_ssh_enable</code>.</li>
+<li><strong>No signed-script / encrypted-log USB subsystem</strong> — <code>usb_hd_hotplug.pub.pem</code>
+(4096-bit key) absent; <code>usb_hd_hotplug</code> has no <code>check_signed_script</code>, copies
+logs in cleartext.</li>
+<li><strong>Older OSS</strong>: curl 7.20.0, Dropbear 0.52, SQLite 3.7.5, Avahi 0.6.30,
+OpenSSL SONAME .32, FFmpeg/libav .55/.53 (1008: 7.42.1 / 2015.68 / 3.8.11.1
+/ 0.6.31 / .35 / .56/.54).</li>
+<li><strong>Feature set smaller</strong>: no Spotify SDK, no <code>xmppd</code>, no <code>screend</code>, no
+<code>bluezd</code>, no <code>integrity_check</code>, no <code>wlogin</code>, no <code>runsv_exec_ratelimited</code>.
+New in 607: <code>withings-bluez-agent</code>, <code>iphone_usb_detect</code>,
+<code>wsm_add</code>/<code>wsm_detect</code>/<code>wsm_rm</code>, and <code>test_*</code> bring-up tools.</li>
+<li>Larger image (34.3 MB vs 21.7 MB) and different build tree
+(<code>linux-release-2</code>).</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<ul>
+<li><strong>Container byte-map</strong>: 100% (prefix + UBIFS span + 148-byte trailer),
+<code>01-delta.md</code>.</li>
+<li><strong>Filesystem</strong>: one bare UBIFS, extracted to <code>extracted/ubi/</code> —
+<strong>618 files + 338 symlinks = 956 entries</strong>.</li>
+<li><strong>ELF inventory</strong> (<code>elf-evidence/elf-inventory.json</code>): <strong>220 ELFs</strong>, 105
+marked <code>own</code> (the &quot;withings-marker&quot; over-count caveat from 1008 applies).
+All <code>own</code> binaries decompiled to <code>elf-decompiled/&lt;label&gt;/functions/*.c</code>.</li>
+<li><strong>Own-binary documentation</strong>: the security-relevant set (<code>nm</code>, <code>seqmand</code>,
+<code>libfpkg.so</code>, <code>usb_hd_hotplug</code>, the SSH/service scripts) is covered against
+evidence; the remaining daemons are documented by delta only where they
+differ from 1008 (<code>functions.md</code>).</li>
+</ul>
+<h2 id="open-questions-unknown">Open questions (unknown)</h2>
+<ol>
+<li>The literal WPP command id <code>0x205</code> (courk's number for <code>cmd_perso</code>) was not
+located as an immediate in the decompile: the real <code>wpp_unpack_perso</code> body
+lives in a code region Ghidra truncated (&quot;bad instruction data&quot;). The
+handler's <strong>presence</strong> is certain from the <code>pairing_cmd_perso</code> string family
+and <code>FUN_0003badc</code> (below); the exact command number is taken from courk and
+marked inferred.</li>
+<li>Whether <code>seqmand</code>'s per-entry <code>%s/%s</code> path join sanitizes traversal — as in
+1008, no sanitizer was traced; but here the cleartext-HTTP delivery makes the
+full courk MITM path reachable regardless.</li>
+</ol>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<ul>
+<li><code>sha256sum firmware-files/wsd01/wsd01_607_stock.bin</code>.</li>
+<li>fpkg header: <code>od -A d -t x1 -N 32 &lt;bin&gt;</code> — version word <code>5f 02 00 00</code> =
+<code>0x25f</code> = 607 at <code>0x0a</code>; UBIFS magic <code>31 18 10 06</code> at <code>0x1C</code>.</li>
+<li>Trailer: last 148 bytes = 20-byte SHA-1 + 128-byte RSA (<code>od -A d -t x1 -j $((size-148)) &lt;bin&gt;</code>).</li>
+<li>Extraction (already run) produced <code>extracted/ubi/</code> (bare UBIFS), same recipe
+as 1008 <code>02-filesystems.md</code>.</li>
+<li>Decompile (already run): headless Ghidra, ARMv5TE soft-float; output under
+<code>elf-decompiled/&lt;label&gt;/functions/</code>, inventory in <code>elf-evidence/</code>.</li>
+</ul>

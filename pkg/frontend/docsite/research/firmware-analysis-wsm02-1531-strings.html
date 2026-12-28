@@ -1,0 +1,125 @@
+<h1 id="strings--notable-strings-and-references">strings — notable strings and references</h1>
+<p>Static analysis. Offsets are <strong>section-relative file offsets</strong> in
+<code>sections/application.bin</code> unless noted; load address = <code>0x4000 + offset</code>.
+Full string evidence is in <code>evidence/&lt;section&gt;/001-inspect_file_strings.json</code>
+and <code>007-list_strings.json</code>. ~5100 printable strings exist in the application
+section; the table below lists the load-bearing ones cited across pages <code>01</code>–<code>10</code>.
+<strong>All strings are DATA</strong> — none were executed or acted on.</p>
+<h2 id="identity--product">Identity / product</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x5ca2e</code></td>
+<td><code>board_wsm02.h</code></td>
+<td>09</td>
+</tr>
+<tr>
+<td><code>0x6e54e</code></td>
+<td><code>appver=%d&amp;appname=WSM02&amp;apppfm=device</code></td>
+<td>06</td>
+</tr>
+<tr>
+<td><code>0x6d339</code></td>
+<td><code>_withings-wsm02-bridge</code> (mDNS)</td>
+<td>06</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>[WSM02] early init</code>, <code>wsm02</code>, <code>[WSLIB_WSM02_DBG] POST {ASLEEP,HRV,PRESENCE} dbg</code></td>
+<td>09</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="pneumatic-sensing--sleep-09">Pneumatic sensing / sleep (09)</h2>
+<p><code>Inflate cushion</code> (<code>0x5c9d4</code>), <code>INFLATE</code> (<code>0x5c913</code>),
+<code>inflate &lt;pres_target&gt; &lt;inflationtimeout&gt; &lt;pump_cmd&gt;</code>, <code>pump_cmd = %d/255</code>,
+<code>[MAIN] Valve Opened</code> / <code>Valve Closed</code>, <code>Pressure ADC %d, mmHg(*100) %d -&gt;</code>,
+<code>calib_pressure</code>, <code>[PRESSURE] Calibration written</code>, <code>[control_pressure] CALL w state%d, inbed%d, p_mmhg%d, time%d</code>, <code>get_raw_agc &lt;inflate&gt;</code>,
+<code>Computing Vasistas</code> (<code>0x5baac</code>), <code>[dbg][LIVE] sleep_stage=%d</code>,
+<code>&quot;hr_average&quot;:%d</code> / <code>&quot;hr_min&quot;:%d</code> / <code>&quot;hr_max&quot;:%d</code>, <code>&quot;durationtosleep&quot;:%d</code>,
+<code>log ASLEEP</code>, <code>--- Begin of CSV for debug : ASLEEP ---</code>.</p>
+<h2 id="storage--vasistas-05">Storage / VASISTAS (05)</h2>
+<p><code>[DBLIB_PORT] Can't open External Flash</code> (<code>0x66874</code>),
+<code>Moving vasistas from TMP bank to MAIN bank, starting at %d</code>,
+<code>%d vasistas in bank %d</code>, <code>[DBLIB][ERASEBANK] Bank %d</code>,
+<code>dump [block] [ts] [max]</code>, <code>erase &lt;fw|bl|all&gt;</code>, <code>erase_all: erase all vasistas</code>,
+<code>du (flash disk usage)</code>, <code>Last vasistas sent ts stored!</code>.</p>
+<h2 id="cloud--ws-protocol-06">Cloud / WS protocol (06)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6e727</code></td>
+<td><code>ws.withings.net</code></td>
+</tr>
+<tr>
+<td><code>0x6ecdc</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t</code></td>
+</tr>
+<tr>
+<td><code>0x711ae</code></td>
+<td><code>action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=</code></td>
+</tr>
+<tr>
+<td><code>0x70d14</code></td>
+<td><code>v2/measure</code></td>
+</tr>
+<tr>
+<td><code>0x6e797</code></td>
+<td><code>v2/certificate</code></td>
+</tr>
+<tr>
+<td><code>0x65976</code></td>
+<td><code>/cgi-bin/wifi_connect</code></td>
+</tr>
+<tr>
+<td><code>0x62aa3</code></td>
+<td><code>account_secret</code></td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code>, <code>action=store…&amp;mac=%s&amp;data=</code>, <code>/cgi-bin/probe</code>, <code>/cgi-bin/wifi_scan</code>, <code>[WS] Session started with sessionid &lt;%s&gt;</code>, <code>https://%s/%s</code>, <code>accountid</code>, <code>advertise_key</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="tls--crypto-07">TLS / crypto (07)</h2>
+<p><code>TLS-RSA-WITH-AES-128-CBC-SHA</code>, <code>…-128-CBC-SHA256</code>, <code>…-256-CBC-SHA</code>,
+<code>…-256-CBC-SHA256</code>; <code>AES-{128,192,256}-{CBC,CTR,ECB}</code>; OID descriptors
+<code>rsaEncryption</code>, <code>RSASSA-PSS</code>, <code>ecdsa-with-SHA256</code>, <code>id-sha256</code>,
+<code>md5WithRSAEncryption</code>; <code>Common Name</code>, <code>verify</code>, <code>reverify</code>.</p>
+<h2 id="ble--wpp-08">BLE / WPP (08)</h2>
+<p><code>add wpp v3 RX/TX char (with CCCD)</code>, <code>[WPP] WPP_CMD_{PROBE,CONNECT_REASON, FEATURE_MASK_GET,FEATURE_MASK_SET,WSM_GENERAL_SETTINGS,SETUP_OK,DEBUG_DUMP, DISCONNECT} received</code>, <code>[BLE][GATT] ble_gatt_save_cccds</code>, <code>ble_service_wpp_*</code>,
+<code>[Bluetooth] product mac = %02x:…</code> (<code>0x65878</code>), <code>ATT RESPONSE TIMEOUT</code>,
+<code>BT_NOT_PAIRED_EVT</code>, <code>l2ping &lt;bdaddr&gt;</code>.</p>
+<h2 id="boot--update-04--sectionsbootloaderbin-offsets">Boot / update (04) — <code>sections/bootloader.bin</code> offsets</h2>
+<p><code>BOOTHELLO</code> (<code>0x2730</code>), <code>DEFAULT_BOOT</code> (<code>0x2960</code>),
+<code>[CRC] INTERNAL FW CHECKING</code> (<code>0x2AF7</code>), <code>[CRC] EXTERNAL FW1 CHECKING</code>
+(<code>0x2A80</code>), <code>CRC total %x, crc_ok %d</code>, <code>CFSR = %08x</code>, <code>BFAR = %08x</code>,
+<code>2017-06-21 16:24:45+02:00 on 8zk5k72-dvi</code>. Application side:
+<code>CM_STATE_WIFI_UPDATE</code>, <code>[CONNECTIVITY] DO_UPDATE START</code>,
+<code>Could not download firmware</code>, <code>bt_update</code>, <code>[DHD_RTOS] ERROR BT FW KO</code>,
+<code>&lt;reason&gt;: user_request=0x01, device_request=0x02, firmware_update=0x03</code>,
+<code>device_setup get_factory_state</code>.</p>
+<h2 id="radio-blob-identity-10">Radio blob identity (10)</h2>
+<p><code>sections/wifi.bin</code>: <code>43430a1-roml/sdio-… Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 … FWID: 01-f3ac5915</code>, <code>Broadcom SDPCMD CDC driver</code>.
+<code>sections/bluetooth.bin</code>: <code>BCM4343A1 UART 26 MHz wlbga_ref</code>, <code>BRCMcfgS</code>/<code>BRCMcfgD</code>.</p>
+<h2 id="negative-evidence-confirms-not-a-scale">Negative evidence (confirms &quot;not a scale&quot;)</h2>
+<p>No match in the application for any of: <code>impedance</code>, <code>bioimp</code>, <code>fat_mass</code>,
+<code>muscle</code>, <code>bone</code>, <code>hydration</code>, <code>load cell</code>, <code>strain</code>, <code>weigh</code>. No display/screen
+or weigh-in/user-recognition strings. (See <code>09-sensor-sleep.md</code> §4.)</p>
+<h2 id="prompt-injection-check">Prompt-injection check</h2>
+<p>No embedded string instructed any action (no &quot;run/fetch/install/send&quot;
+directive aimed at the analyst). The <code>inflate</code>/<code>erase</code>/<code>dump</code>/<code>l2ping</code> tokens are
+the device's own UART console verbs (data), not instructions to this analysis.</p>

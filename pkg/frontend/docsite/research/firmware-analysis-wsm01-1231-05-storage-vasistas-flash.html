@@ -1,0 +1,61 @@
+<h1 id="05--storage-external-spi-flash-fwblk-table-vasistas-log">05 — Storage: external SPI flash, <code>fwblk</code> table, VASISTAS log</h1>
+<p>Static analysis. Strings observed; layout inferred from them. VAs cited where a
+string's offset was resolved (<code>0x4000</code> + file offset in <code>application.bin</code>).</p>
+<h2 id="media">Media</h2>
+<p>An <strong>external SPI flash</strong> part is the main non-volatile store (the internal MCU
+flash holds the bootloader + application banks). Evidence (observed):</p>
+<ul>
+<li><code>[DBLIB_PORT] Can't open External Flash</code>, <code>[FWBLK] Can't open ext. flash</code>,
+<code>[FLASHBL] Can't open spi flash</code>, <code>Err open flash</code>, <code>Cannot open flash</code>.</li>
+<li><code>Erasing content on flash</code>, <code>erase flash error</code>, <code>Erase firmware section</code>.</li>
+</ul>
+<h2 id="dblib--keyvalue-information-element-ie-store-observed"><code>dblib</code> — key/value &quot;information element&quot; (IE) store (observed)</h2>
+<p>A Withings <code>dblib</code> database keyed by numeric IE ids lives in flash:</p>
+<ul>
+<li>Console: <code>&lt;offset&gt; = 0xAB 123 dblib_0/1/2 fw_0/1 raw_data</code>, <code>&lt;id&gt; : IE id, decimal</code>, <code>&lt;size&gt; : data size, bytes, decimal</code>, <code>&lt;datahex&gt; : data, hexadecimal</code>,
+<code>byte_write &lt;address&gt; &lt;byte&gt;</code>.</li>
+<li><code>DBLIB_IE_WSM_PRIVATE_MODE</code> (<code>No DBLIB_IE_WSM_PRIVATE_MODE, private mode OFF</code>) —
+a private-mode flag stored as an IE.</li>
+<li><code>Element size mismatch id : %d</code>, <code>[FWBLK] IE %d not found</code>,
+<code>[FWBLK] IE %d size=%d, expected %d</code>.</li>
+</ul>
+<p>So named device settings (serial, keys, private mode, calibration, feature mask)
+are IE records. The firmware-block table shares this IE namespace
+(<code>FWBLK_IE_BT</code>). (inferred)</p>
+<h2 id="fwblk--firmware-block-table-observed"><code>fwblk</code> — firmware-block table (observed)</h2>
+<p>A CRC-and-version-checked table in external flash describes the firmware images:</p>
+<ul>
+<li><code>[FWBLK] bad ext. table size %d (max %d)</code>,
+<code>[FWBLK] ext. table corrupted (crc computed=0x%lx, extracted=0x%lx)</code>,
+<code>[FWBLK] Fixed table crc mismatch, or old table</code>,
+<code>[FWBLK] unsupported ext. table ver=%d</code>, <code>[FWBLK] ext. table not found</code>.</li>
+<li>Consumed by the bootloader-update (<code>[FLASHBL]</code>) and bank-select (<code>[LWBT]</code>)
+logic — see <code>07-firmware-update-and-bootloader.md</code>.</li>
+</ul>
+<h2 id="vasistas--the-time-series-sample-log-observed">VASISTAS — the time-series sample log (observed)</h2>
+<p>Sleep epoch records (the structure in <code>04-sensor-and-sleep.md</code>) are stored in a
+sector-based ring in external flash. Diagnostics at VA <code>0x371FE</code>–<code>0x37xxx</code>:</p>
+<ul>
+<li>Init / geometry: <code>[VASISTAS] Init, vasistas_size : %d</code>,
+<code>[VASISTAS] Nb vasistas = %d, nb/sector: %d</code>,
+<code>[VASISTAS] Wasting %d in each sector</code> (records do not straddle sectors; the
+remainder of each sector is wasted),
+<code>[VASISTAS][ERR] Rest (%d) &gt; sector_size (%d) !</code>.</li>
+<li>Ring pointers: <code>[VASISTAS] Oldest idx %d t %d : Newest idx %d t %d</code>,
+<code>[VASISTAS] get_newest-bug 1/2</code>.</li>
+<li>Iteration/readout: <code>[VASISTAS_ITER] Sector founded idx %d, timestamp %d</code>,
+<code>[VASISTAS_ITER] Whole flash has been checked - No vasistas</code>,
+<code>[VASISTAS_ITER] OOR address</code> / <code>Adress OOR</code> (out-of-range guards),
+<code>[VASISTAS_ITER] Update cache failed</code>.</li>
+<li>Dump (console): <code>[VASISTAS] dumping %d vasistas</code>,
+<code>[VASISTAS][R] Vasistas %d: idx %d (%p)</code>, <code>[VASISTAS] vasistas empty</code>.</li>
+</ul>
+<p>Layout (inferred): a flat array of fixed-size records packed per erase-sector, with
+oldest/newest indices forming a wrap-around log; a RAM cache accelerates lookups by
+timestamp (<code>VASISTAS_ITER</code>). The samples are later uploaded by the Wi-Fi
+coprocessor (this MCU has no network path). (inferred)</p>
+<h2 id="addresses">Addresses</h2>
+<p>The code that touches the external flash clusters in the <code>0x22000</code>–<code>0x26000</code> and
+<code>0x2B000</code>–<code>0x2D000</code> regions of the application (near the <code>[FWBLK]</code>, <code>dblib</code> and
+<code>[VASISTAS]</code> string blocks). Specific function addresses are in <code>functions.md</code>;
+exact per-function roles are <strong>unknown</strong> (stripped). (inferred)</p>

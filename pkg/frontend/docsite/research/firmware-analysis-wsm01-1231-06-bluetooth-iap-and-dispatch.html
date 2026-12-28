@@ -1,0 +1,76 @@
+<h1 id="06--bluetooth-host-stack-apple-iap--mfi-pairing">06 — Bluetooth host stack, Apple iAP / MFi, pairing</h1>
+<p>Static analysis. All strings observed; command semantics inferred. The BLE host
+stack is in the <strong>application</strong> section (not the <code>bluetooth</code> bootloader section).</p>
+<h2 id="bluetooth-stack-observed">Bluetooth stack (observed)</h2>
+<ul>
+<li><strong>ATT/GATT</strong>: <code>[ATT] Received confirmation from client</code> — the device is a GATT
+server answering indications/confirmations.</li>
+<li><strong>HCI low-power (EHCILL)</strong>: <code>[EHCILL] Goto sleep, Change GPIo</code>,
+<code>[EHCILL] HCILL_GO_TO_SLEEP_ACK</code>, <code>[EHCILL] HCILL_GO_TO_SLEEP_IND</code> — the
+eHCILL deep-sleep handshake between host and controller (TI/Broadcom pattern).</li>
+<li><strong>LWBT</strong> (&quot;lightweight BT&quot;): <code>[LWBT] current_fw = FW0/FW1</code>,
+<code>[LWBT] fwblk_init error …</code> — the BT layer also participates in firmware
+bank selection.</li>
+<li><code>[DHD_RTOS] ERROR BT FW KO</code> — the BT controller firmware is loaded/checked at
+boot (a separate controller FW image, validated via <code>fwblk</code>).</li>
+</ul>
+<p>The 12 KiB <code>bluetooth</code> container section is the <strong>MCU bootloader</strong>, not the BT
+controller firmware; the controller's own firmware is referenced via <code>fwblk</code>
+(&quot;BT FW&quot;) but is not one of the three carved sections. (inferred)</p>
+<h2 id="apple-iap-mfi-accessory-protocol-observed">Apple iAP (MFi accessory protocol) (observed)</h2>
+<p>The device is an Apple &quot;Made for iPhone&quot; accessory and speaks iAP over BLE:</p>
+<ul>
+<li>Session management: <code>OpenDataSessionForProtocol &lt;%4.4x&gt; on &lt;%s&gt;</code>,
+<code>CloseDataSessionForProtocol …</code>, <code>[iAP] Session closed for protocol &lt;%4.4x&gt; on &lt;%s&gt;</code>, <code>iPodDataTransfer on non opened session</code>.</li>
+<li>Identify / IDPS (identification): <code>[iAP] IDPS application mismatch</code>,
+<code>[iAP] Withings Factory. No Identify</code>, <code>[iAP] Withings Factory. No IDPS</code>.</li>
+<li>Authentication: <code>[iAP] iPod says : Authentication information supported/unsupported</code>, <code>[iAP] Received Withings ACK on command &lt;0x%2.2x&gt;</code>,
+<code>[iAP] Badly formated ACK received</code>, <code>ERROR : Bad authentication version</code>,
+<code>ERROR : Not authenticated</code>.</li>
+<li>State: <code>[iAP] NotifyiPodStateChange : Sleep mode</code>,
+<code>[iAP] track_information_type : %d</code>.</li>
+</ul>
+<p>The accessory protocol id is <strong><code>com.withings.wsm01</code></strong> (VA <code>0x31D39</code>) — this is the
+external-accessory protocol string the companion iOS app opens a session on.
+(observed)</p>
+<h2 id="ac20b--apple-authentication-coprocessor-observed">AC20B — Apple authentication coprocessor (observed)</h2>
+<p>MFi authentication is performed by an external <strong>AC2.0 / AC20B</strong> crypto IC over an
+I²C-style register interface:</p>
+<ul>
+<li><code>[ACTEST] AC20B autotest OK</code>, <code>[ACTEST] AC20B self test %s</code>,
+<code>[ACTEST] AC20B probe %s</code> / <code>probe after reset %s</code>,
+<code>[ACTEST] Reset AC20 success!</code>.</li>
+<li>Register access + challenge: <code>[ACTEST] Can't write to AC register</code>,
+<code>[ACTEST] Can't readback challenge register after reset</code>,
+<code>[ACTEST] readback 0x%04X</code>, <code>[iAP] iPod says : Certificate is invalid</code>,
+<code>[iAP] iPod says : Certificate permissions are invalid</code>.</li>
+</ul>
+<p><strong>The MFi certificate and private key live inside the AC20B chip, not in this
+firmware.</strong> No X.509 material was found in the image. (observed / inferred)</p>
+<h2 id="pairing-observed">Pairing (observed)</h2>
+<ul>
+<li>Withings <code>libpairing</code>: <code>/home/dvielpeau/embedded-firmware-wsm02/generic/ libpairing/pairing_proto.c</code> and <code>.../arg_definition.h</code> (VA in the <code>0x2B8xx</code>
+string block). The pairing protocol is shared with WSM02.</li>
+<li><code>[BT CB] Pairing %s</code> — a BLE pairing callback.</li>
+<li>Identity/feature strings: <code>Accessory_fw_version</code>, <code>Accessory_hw_version</code>,
+<code>Accessory_serial_number</code>, <code>Accessory_rf_certification</code>,
+<code>[feature_mask] saved=0x%X &amp; auth=0x%X =&gt; res=0x%X</code>.</li>
+</ul>
+<h2 id="secret-handling--note-observed">Secret handling — note (observed)</h2>
+<ul>
+<li><code>[DEVICE] Device key: %02x:%02x:…</code> (16 bytes) at VA <code>0x31BAF</code> is a <strong>debug log
+format</strong> that would print a per-device 16-byte key. The key value is <strong>not</strong>
+embedded in the stock image (it is provisioned per unit); only the format
+string is present. Recorded here as a potential key-logging path, not a secret.
+<ul>
+<li>kind: 16-byte device key (runtime); offset of the <em>format string</em>: VA
+<code>0x31BAF</code>; <strong>no key bytes present ⇒ no SHA-256 to record</strong>.</li>
+</ul>
+</li>
+<li>No certificate, private key or password constant was located in the decompiled
+application. (observed)</li>
+</ul>
+<h2 id="relevance-to-dexafix">Relevance to DexaFix</h2>
+<p>This dispatcher is Apple-iAP / MFi-centric and tied to <code>com.withings.wsm01</code>; it is
+<strong>not</strong> the Withings WBS scale BLE protocol that <code>pkg/withings</code> speaks. No scale
+command set (weight/impedance measurement groups) exists here. (inferred)</p>

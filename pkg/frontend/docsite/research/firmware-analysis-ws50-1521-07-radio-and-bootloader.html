@@ -1,0 +1,56 @@
+<h1 id="07--radio-blobs-and-bootloader-ws50-1521-stock">07 — Radio blobs and bootloader (ws50_1521_stock)</h1>
+<p>These three sections are <strong>not</strong> WS-50 application code. They are shared
+companion images, byte-identical to the WBS02 recipe's pinned resources and to
+<code>ws30_921_stock</code> (see <code>evidence/wifi/copied-from.txt</code>,
+<code>evidence/bluetooth/copied-from.txt</code>).</p>
+<h2 id="wifi-section--broadcom-bcm4330-wlan-firmware--observed">wifi section — Broadcom BCM4330 WLAN firmware — observed</h2>
+<ul>
+<li>Container record: start <code>0x68bb0</code>, size 201124, CRC <code>0x370fee50</code>, version 0.</li>
+<li>SHA-256 <code>132e643b6d6f64a9f864b3d8fe7601f25ca9aa946da9ebed8486921ae2b666f3</code>
+— matches WBS02 recipe resource index 1 exactly.</li>
+<li>Identity strings (<code>sections/wifi.bin</code>):
+<code>4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104 CRC: d93cb1ab Date: Mon 2012-08-27 22:14:27 PDT FWID 01-99870f48</code>; <code>Broadcom BCM%04x 802.11 Wireless Controller</code>; <code>Broadcom SDPCMD CDC driver</code>; <code>wl_rte_iovars</code>.</li>
+<li><strong>Role (observed):</strong> the WLAN firmware for a <strong>Broadcom BCM4330 rev b2</strong>,
+loaded over <strong>SDIO</strong> by the application's DHD driver. Vendor radio firmware,
+not Withings code.</li>
+<li>REA decompiled 637 functions from it as armv7-m/Thumb (<code>decompiled/wifi/</code>),
+but this is a <strong>vendor radio blob</strong>; the reset-vector read reports
+<code>initial_stack_pointer: 0x0</code>, i.e. there is no genuine Cortex-M vector table
+at offset 0. Treat the decompiled bodies as Broadcom RTOS firmware
+(out of scope under the &quot;own + unidentifiable&quot; rule — this is identifiable
+third-party code). <strong>Not further analysed.</strong></li>
+</ul>
+<h2 id="bluetooth-section--broadcom-bcm4330-bt-controller-image--observed">bluetooth section — Broadcom BCM4330 BT controller image — observed</h2>
+<ul>
+<li>Container record: start <code>0x99d54</code>, size 54202, CRC <code>0x7e3910e6</code>, version 0
+(CRC includes 2 pad bytes — see <code>01-container.md</code>).</li>
+<li>SHA-256 <code>0e4ae32ecf9da25611d8fd0e4735e74c24e9100f716a322958782dbbeecf0709</code>
+— matches WBS02 recipe resource index 2 exactly.</li>
+<li>Architecture scan (<code>evidence/bluetooth/002…json</code>): ARM <strong>Thumb</strong> code (341
+instruction-census hits; no ELF, no uImage, no Cortex-M vector table).</li>
+<li><strong>Role (inferred):</strong> the <strong>Bluetooth controller firmware / patch image</strong> for
+the BCM4330 combo chip, uploaded alongside the WLAN image (the application
+logs <code>[DHD_RTOS] ERROR BT FW KO</code> if it fails). WS-50 uses BT <strong>Classic</strong>; the
+host-side protocol stack (lwbt, L2CAP, iAP, WPP) runs on the MCU in the
+application, not here.</li>
+<li><strong>No decompile directory exists</strong> for this section — it was treated as a
+data/radio blob (expected per the brief). Only entropy/strings/arch evidence
+is present.</li>
+</ul>
+<h2 id="bootloader-section--withings-mcu-bootloader--observed">bootloader section — Withings MCU bootloader — observed</h2>
+<ul>
+<li>Container record: start <code>0xa7110</code>, size 16384, CRC <code>0x283accd1</code>, version 12
+(last u32 of the section = <code>0x0000000c</code>).</li>
+<li>SHA-256 <code>2f30a8eb833034b7ae52b79fa94effd7728be6876e51d3a42f095a500b0a7338</code>
+— matches WBS02 recipe resource index 3 (version 12) exactly, and the WS-50
+profile <code>Bootloader: 12</code>.</li>
+<li>ARMv7-M/Thumb, base <code>0x0</code>, SP <code>0x20010000</code>, reset <code>0xfc4</code>
+(<code>evidence/bootloader/003…json</code>); 88 functions decompiled
+(<code>decompiled/bootloader/</code>).</li>
+<li>Effectively <strong>stripped</strong>: the 190 &quot;strings&quot; reported are code false-positives
+(no readable identifiers), so the update-verification logic could not be
+named from strings. <strong>Role (observed):</strong> first-stage boot at flash <code>0x0</code>,
+hands off to the application at <code>0x4000</code>.</li>
+<li><strong>Open question:</strong> how the bootloader authenticates a staged firmware image
+(signature vs. CRC-only). Not determined from the available evidence.</li>
+</ul>

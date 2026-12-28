@@ -1,0 +1,138 @@
+<h1 id="ws-50-wbs02-firmware-1701--notable-strings">WS-50 (WBS02) firmware 1701 — notable strings</h1>
+<p>Source: <code>strings -a -n4/5/6 sections/application.bin</code> and
+<code>sections/bluetooth.bin</code> (this pass), cross-checked against the central
+run's <code>evidence/application/001-inspect_file_strings.json</code> (8,266 strings
+total over the whole <code>application</code> section; that evidence file's own stored
+sample is truncated to 64 entries even though its <code>string_count</code> metadata
+says 8,266 — a storage-size limit of the evidence capture, not a finding
+about the image) and <code>evidence/application/007-list_strings.json</code>
+(summary-only, 0 items in its own stored sample). All strings below were
+re-extracted directly from <code>sections/application.bin</code> in this pass for
+completeness beyond the 64-item sample.</p>
+<p><strong>Address convention</strong>: this page gives <strong>file offsets within
+<code>sections/application.bin</code></strong>; to get the load address, add the confirmed
+base <code>0x4000</code> (<code>02-memory-and-boot.md</code>). A handful of anchor strings have
+both given explicitly.</p>
+<p>Full list is not reproduced (~2,000+ printable strings ≥4 chars in
+<code>application</code> alone by direct count); this page lists the strings that
+ground a claim made in <code>01-container.md</code> through <code>07-display-measurement- console.md</code>, grouped the same way.</p>
+<h2 id="model--version-identity">Model / version identity</h2>
+<ul>
+<li><code>&quot;WS50SCREEN&quot;</code> — direct model confirmation (<code>07-display-measurement- console.md</code>).</li>
+<li>version word <code>1701</code> — not a string, but the container header's <code>u32</code> at
+file offset <code>0x08</code> and the application section's <code>detail</code> field
+(<code>01-container.md</code>).</li>
+</ul>
+<h2 id="cloud-host-and-protocol">Cloud host and protocol</h2>
+<ul>
+<li><code>&quot;wbs02-ws.withings.net/cgi-bin&quot;</code> — offset <code>0x75353</code>, load <code>0x79353</code>.</li>
+<li><code>&quot;/cgi-bin/probe&quot;</code>, <code>&quot;/cgi-bin/wifi_connect&quot;</code>, <code>&quot;/cgi-bin/wifi_scan&quot;</code>.</li>
+<li><code>&quot;http://%s/%s&quot;</code>, <code>&quot;https://%s/%s&quot;</code>, <code>&quot;%s://%s%s%s:%hu%s%s%s&quot;</code>,
+<code>&quot;ftp:///%s/%s/%s&quot;</code>-shaped format, <code>&quot;Host: %s%s%s&quot;</code>,
+<code>&quot;Host: %s%s%s:%hu&quot;</code>.</li>
+<li>Full HTTP header-name set: <code>Accept:</code>, <code>Accept-Encoding:</code>,
+<code>Content-Length:</code>, <code>Content-Range:</code>, <code>Content-Type:</code>, <code>Expect:</code>,
+<code>Proxy-Connection:</code>, <code>Range:</code>, <code>Referer:</code>, <code>Transfer-Encoding:</code>,
+<code>If-Modified-Since:</code>, <code>If-Unmodified-Since:</code>, <code>Last-Modified:</code>, plus
+<code>&quot;100 Continue&quot;</code>, <code>&quot;chunked&quot;</code>.</li>
+<li><code>action=…</code> templates (full text and interpretation in
+<code>04-network-and-login.md</code>): <code>get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s &amp;method=sha&amp;keyonly=1</code>; <code>new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp; batterylvl=%d&amp;duration=300&amp;zreboot=%d&amp;trigger=weather&amp;enrich=t</code>;
+<code>create&amp;sessionid=%s&amp;sessionidaccount=%s</code>; <code>delete&amp;sessionid=%s</code>;
+<code>deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s[&amp;blindcode=%6.6d]</code>;
+<code>deviceassociationrequest&amp;sessionid=%s&amp;macaddress=%s[&amp;ip=%d.%d.%d.%d]</code>;
+<code>getforscale&amp;sessionid=%s</code>; <code>getforecast&amp;sessionid=%s&amp;short=1[&amp;enrich=t]</code>;
+<code>storehf&amp;sessionid=%s&amp;measuregrps=</code>; <code>store&amp;sessionid=%s&amp;source=%d&amp; type=%d&amp;data=</code>; <code>batchstore&amp;sessionid=%s&amp;macaddress=%s</code>; <code>probe</code>.</li>
+<li><code>&quot;agt&quot;</code> then <code>&quot;once&quot;</code> — offset <code>0x6b83a</code>, load <code>0x6f83a</code> (two adjacent
+null-terminated strings; <code>04-network-and-login.md</code>'s nonce discussion).</li>
+<li><code>&quot;sessionid&quot;</code> — offset <code>0x6b5fd</code>, load <code>0x6f5fd</code>.</li>
+<li><code>&quot;id-md5&quot;</code> and the surrounding OID table (<code>id-md2</code>, <code>id-md4</code>, <code>id-sha1</code>,
+<code>id-sha224</code>, <code>SHA-384</code>, <code>id-sha512</code>, <code>MD2</code>) — offset <code>0x74611</code>, load
+<code>0x78611</code>; a crypto-library OID name table, <strong>not</strong> a login-hash label
+(<code>03-architecture.md</code>, <code>04-network-and-login.md</code>).</li>
+</ul>
+<h2 id="wi-fi">Wi-Fi</h2>
+<ul>
+<li><code>&quot;4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104 CRC: d93cb1ab Date: Mon 2012-08-27 22:14:27 PDT FWID 01-99870f48&quot;</code> — in
+<code>sections/wifi.bin</code> (Broadcom BCM4330 firmware build banner).
+<code>&quot;%s: Broadcom SDPCMD CDC driver&quot;</code>, <code>&quot;wl%d: Broadcom BCM%04x 802.11 Wireless Controller %s&quot;</code>, <code>&quot;wl%d: %s %s version %s FWID 01-%x&quot;</code>.</li>
+<li><code>application</code>-side Wi-Fi strings: <code>&quot;[DHD] Joining a specific SSID&quot;</code>,
+<code>&quot;[DHD] Searching a specific SSID&quot;</code>, <code>&quot;[DHD] AP BSSID: …&quot;</code>,
+<code>&quot;[DHD] failed to get AP BSSID&quot;</code>, <code>&quot;[DHD] failed to init wifi, rc=%d&quot;</code>,
+<code>&quot;[DHD_RTOS] ERROR WIFI FW KO&quot;</code>, <code>&quot;[CNLIB] Connect wifi OK&quot;</code>,
+<code>&quot;[CNLIB] Try to connect via wifi (%d)&quot;</code>, <code>&quot;[CNLIB] New SSID !&quot;</code>,
+<code>&quot;[CNLIB] Firmware uptodate&quot;</code>, <code>&quot;Default SSID not set in DBLib. Use set_ssid command to save a SSID.&quot;</code>, <code>&quot;Bad SSID len&quot;</code>,
+<code>&quot;Ssid no set, do not connect to AP&quot;</code>, <code>&quot;Join SSID %s with authentication %d&quot;</code>, <code>'%swifi_address=0x%08X'</code>, <code>'%swifi_size=0x%08X'</code>,
+wpa auth-type strings (<code>wpa1 tkip</code>, <code>wpa1 aes</code>, <code>wpa1 tkip aes</code>,
+<code>wpa2 tkip</code>, <code>wpa2 aes</code>, <code>wpa2 tkip aes</code>), <code>sup_wpa</code>, <code>sup_wpa2_eapver</code>,
+<code>'%s{&quot;ssid&quot;:&quot;%s&quot;,&quot;rssi&quot;:%d,&quot;auth_flags&quot;:%u}'</code>,
+<code>'{&quot;status&quot;:0,&quot;body&quot;:{&quot;wifi_ap_scan&quot;:['</code>,
+<code>&quot;[WIFICON] ssid=&lt;%s&gt;, passwd=&lt;%s&gt;, token=&lt;%s&gt;&quot;</code>,
+<code>&quot;[WIFICON] missing ssid/assoc_token&quot;</code>.</li>
+<li>Wi-Fi firmware-update strings: <code>&quot;update_state: check external flash firmware block status&quot;</code>, <code>&quot;Erase firmware section&quot;</code>,
+<code>&quot;[DHD_RTOS] Firmware block %x : CORRUPTED&quot;</code>,
+<code>&quot;[DHD_RTOS] Firmware block %x : OK&quot;</code>, <code>&quot;[DHD_RTOS] wifi_crc_1: %d&quot;</code>,
+<code>&quot;[DHD_RTOS] wifi_crc_2: %d&quot;</code>, <code>&quot;[DHD_RTOS] Wifi Offset %x, length %x&quot;</code>,
+<code>&quot;[DHD_RTOS] FWBLK_IE_WIFI not found (take current_bank)&quot;</code>,
+<code>&quot;(take other_bank)&quot;</code>.</li>
+</ul>
+<h2 id="bluetooth--hci-console">Bluetooth / HCI console</h2>
+<ul>
+<li><code>hcicmd</code>, <code>&quot;hcicmd &lt;ogf&gt; &lt;ocf&gt; [&lt;byte1&gt; …] Ex: hcicmd 0x03 0x03 (hci reset)&quot;</code>, <code>hcicmd2</code>, <code>&quot;hcicmd2 &lt;opcode&gt; [&lt;byte1&gt; …]&quot;</code>,
+<code>&quot;Send HCI cmd ogf=%x ocf=%x (%d bytes of data)&quot;</code>,
+<code>&quot;Send HCI cmd opcode=%x (%d bytes of data)&quot;</code>,
+<code>&quot;monitor cmd complete: %02x %04x&quot;</code>, <code>CmdResp4bError</code>, <code>CmdResp6Error</code>.</li>
+<li><code>BT_UP_SCREEN_EVT</code>, <code>SCALESETUP_WIFIAP_WIFI_CONNECT_EVT</code>,
+<code>SCALESETUP_WIFIAP_WIFI_CONNECT_DONE_EVT</code>, <code>SCALESETUP_WIFI_SETUP_EVT</code>.</li>
+<li><code>sections/bluetooth.bin</code> itself: <strong>no strings ≥4 printable characters
+found</strong> (checked directly in this pass) — opaque radio blob.</li>
+</ul>
+<h2 id="bootloader--update">Bootloader / update</h2>
+<ul>
+<li><code>&quot;BOOTHELLO&quot;</code>, <code>&quot;DEFAULT_BOOT&quot;</code>, <code>&quot;Blank/corrupted area&quot;</code>,
+<code>&quot;Cannot open flash&quot;</code>.</li>
+<li><code>&quot;[CRC INTERNAL FW CHECKING]&quot;</code>, <code>&quot;[CRC EXTERNAL FW1 CHECKING]&quot;</code>,
+<code>&quot;[CRC EXTERNAL FW2 CHECKING]&quot;</code>, <code>&quot;[CRC EXTERNAL FW CHECKING] unsupported&quot;</code>, <code>&quot;CRC 1 mismatch (smallest fw)&quot;</code>, <code>&quot;CRC 1 Ok (smallest fw)&quot;</code>, <code>&quot;CRC 2 mismatch (biggset fw)&quot;</code> (sic), <code>&quot;CRC 2 OK (biggest firmware)&quot;</code>, <code>&quot;CRC Mismatch !&quot;</code>, <code>&quot;CRC Ok&quot;</code>, <code>&quot;CRC not calculated, no external CRC !&quot;</code>.</li>
+</ul>
+<h2 id="measurement--display--console">Measurement / display / console</h2>
+<ul>
+<li><code>&quot;[AFFINE] %03.3f kg &lt;-&gt; %.1f adc&quot;</code>, <code>&quot;fat (%)&quot;</code>, <code>detect_weight</code>,
+<code>bridge_weight</code>, <code>&quot;raw_weight &lt;time&gt; (s)&quot;</code>,
+<code>get_adc_hr_weight_raw_value</code>, <code>hr_weight=%d</code>, <code>min_hr_res_weight=%d</code>,
+<code>max_hr_res_weight=%d</code>, <code>mean_hr_res_weight=%d</code>, <code>first_weight_adc=%d</code>,
+`&quot;adc max = %d - measures_left_z = %d.%.3d - measures_right_z = %d.%.3d
+<ul>
+<li>weight[0] = %d&quot;<code>, </code>&quot;[SCALE] Fail to create weight detector task&quot;<code>, </code>&quot;[SCALE] Weight detector task created&quot;<code>, </code>&quot;[SCALE] Weight detector task
+exit&quot;<code>, </code>&quot;parallel <!-- raw HTML omitted --> &lt;raw_val&gt; (0:dac 1:no_dac) [&lt;algo_flag&gt;
+&lt;nb_bridge&gt; &lt;cal_enable&gt; (ex:50000 for 50kg)]&quot;`.</li>
+</ul>
+</li>
+<li><code>&quot;	init : initialize the lcd system&quot;</code>, <code>&quot;lcd: Display test pictures in the LCD Display&quot;</code>, <code>&quot;[LCD] evt thread failed&quot;</code>, two <code>[LCD]</code> size
+warnings, <code>&quot;	img &lt;w&gt; &lt;h&gt; &lt;raw.....&gt;: display raw image&quot;</code>, <code>ScreenTask</code>,
+<code>AnimTask</code>, <code>&quot;[SCREEN] Init&quot;</code>, <code>&quot;[SCREEN] Start anim %p&quot;</code>,
+<code>&quot;[SCREEN] Stop anim&quot;</code>, <code>&quot;[ANIM JAUGE] off = %d, %d, %d, %d&quot;</code>,
+<code>&quot;weight             : display weight screen&quot;</code>, <code>&quot;setup &lt;id&gt; [&lt;msg&gt;]: display wifi setup screen &lt;id&gt;&quot;</code>, <code>&quot;ScaleSetupScreen: display screen id=%d&quot;</code>, <code>&quot;test board screen&quot;</code>, <code>&quot;start endsetup screen timer (%u ms)&quot;</code>,
+<code>&quot;[LCD SCROLL] SCROLLING TOO FAST, decreasing speed to 1 pxl scroll by ms&quot;</code>.</li>
+<li><code>&quot;nb_user %d&quot;</code>, <code>&quot;[CM] Fail to alloc user&quot;</code>.</li>
+<li><code>buttonCO2</code>, <code>buttonP</code>, <code>buttonW</code>, <code>&quot;CO2 BUTTON&quot;</code>, <code>&quot;P BUTTON&quot;</code>,
+<code>&quot;NO BUTTON PRESSED&quot;</code>.</li>
+<li>Shell/console: <code>&quot;[Ashell&gt;%s&quot;</code>, <code>&quot;back to shell&quot;</code>, <code>&quot;exit shell&quot;</code>,
+<code>SHELL</code>, <code>rs232_init_dma</code>, <code>&quot;Enable/disable debug traces&quot;</code>,
+<code>&quot;dump &lt;offset&gt; &lt;size&gt;: display flash content (DBLIB_START_DEFAULT_INTERNAL_1 = 0x7E000 and DBLIB_BANK_SIZE_INTERNAL_1 = 0x1000)&quot;</code>, <code>get_battery</code>, <code>&quot;get_battery: get battery level&quot;</code>,
+<code>&quot;Battery level not found&quot;</code>, <code>&quot;ioctl &lt;cmd&gt; &lt;set/get&gt; [buf]&quot;</code>,
+<code>sd_dma</code>, <code>sdio_cmd52</code>, <code>sdio_cmd53</code>, <code>sdio_cmd53_dma</code>,
+<code>&quot;[SDIO] SDIO_DMA_ERROR_INT&quot;</code>, <code>&quot;device_setup listen&quot;</code>, <code>&quot;session [fwupdate=0]&quot;</code>.</li>
+<li>HTTP-stack internal logs (not cloud-protocol specific):
+<code>&quot;[HTTPD] handle_message_complete_callback: Keep alive&quot;</code>,
+<code>&quot;… Kill connection&quot;</code>, <code>&quot;invalid socket state for {err,recv,sent} callback&quot;</code>.</li>
+<li><code>&quot;&lt;reason&gt;: user_request=0x01, device_request=0x02, firmware_update=0x03&quot;</code>
+— an enum/doc-comment-looking string naming the three reasons a
+reboot/action can be triggered.</li>
+</ul>
+<h2 id="entropy-anomaly-no-string-content">Entropy anomaly (no string content)</h2>
+<ul>
+<li><code>evidence/application/000-inspect_byte_entropy.json</code> flags one
+high-entropy 7,168-byte run at file offset <code>0x62000</code> (load <code>0x66000</code>)
+inside <code>application</code> — no strings were found inside that run; consistent
+with compressed data, a key/cert blob, or a compiled binary table rather
+than text (<code>01-container.md</code>). <strong>Unknown</strong> content.</li>
+</ul>

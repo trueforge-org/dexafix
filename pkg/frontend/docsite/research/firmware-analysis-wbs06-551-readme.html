@@ -1,0 +1,178 @@
+<h1 id="wbs06-stock-firmware-v551--static-analysis">WBS06 stock firmware v551 — static analysis</h1>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/wbs06_551_stock.bin</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>838,532 bytes</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>670c1baf639130873ca74e5ce352541d8f7804e8faaedb7ab4e5f1dbb86b7c27</code></td>
+</tr>
+<tr>
+<td>Model</td>
+<td>WBS06 (&quot;Withings Body&quot;)</td>
+</tr>
+<tr>
+<td>Container firmware version</td>
+<td>551</td>
+</tr>
+<tr>
+<td>DexaFix classification (<code>go run ./tools/yowfirmware inspect --model WBS06 ...</code>)</td>
+<td><code>known_stock</code> — one of <code>pkg/yow/patch/patch.go</code>'s named <code>stockProfiles[&quot;WBS06&quot;]</code> entries, flagged as carrying an older BCM4343A1 Bluetooth payload than the pinned v1181 baseline (<code>pkg/yow/profile/firmware.go</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="summary">Summary</h2>
+<p>WBS06 v551 is a four-section legacy container (application + Wi-Fi +
+Bluetooth + bootloader, each CRC-32 checked, plus two header CRCs and a
+whole-file trailer CRC — fully parsed and cross-checked byte-for-byte in
+<code>01-container.md</code>). The application runs on an ARM Cortex-M (Thumb-2),
+load base <code>0x4000</code>, reset vector <code>0x16E54</code>, on top of Broadcom's <strong>WICED</strong>
+Wi-Fi SDK (<code>lwIP</code> TCP/IP, a small RTOS, a bundled TLS/crypto library) with
+an HTTP(S) client to <code>ws.withings.net</code>. Wi-Fi is a <strong>Broadcom BCM43430A1</strong>
+combo-chip coprocessor image (v7.45.45.17, dated 2016-06-19); Bluetooth is
+a <strong>BCM4343A1</strong> controller payload (26 MHz WLBGA reference design). The
+bootloader (version 4, built 2018-11-27) supports a dual-bank &quot;UPDATE
+BOOT&quot;/&quot;GOLD BOOT&quot; recovery scheme against an external SPI NOR flash
+(Macronix <strong>MX25R1635F</strong>). Strong terminology evidence (<code>VLLS</code> standby
+mode) points to an <strong>NXP/Freescale Kinetis</strong> Cortex-M host MCU, though no
+exact part number was confirmed. No impedance/body-composition strings
+were found anywhere in the image — this model appears to be weight-only,
+consistent with its &quot;Body&quot; (not &quot;Body Cardio&quot;/&quot;Body+&quot;) product naming.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ul>
+<li><strong>Container parser fully cross-checked</strong> against
+<code>pkg/yow/patch/legacy.go</code> (<code>inspectLegacy</code>): every field, every CRC
+scheme (including the 3-byte-pad quirk for the <code>wifi</code> and <code>bluetooth</code>
+records, where the record's declared <code>size</code> is 3 bytes short of the
+actual CRC'd range to the next record), and every redundancy check
+(duplicated size/CRC/offset fields, version repeated at the end of the
+application section, bootloader version repeated at the end of the
+bootloader section) was recomputed independently from the raw bytes and
+matches the Go code's own account. <code>go run ./tools/yowfirmware inspect</code>
+agrees (<code>known_stock</code>, version 551).</li>
+<li><strong>Boot path confirmed</strong> from the vector table evidence: reset vector
+<code>0x16E54</code> matches both the computed value from the raw bytes and Ghidra's
+independently-named <code>entry</code> symbol; the bootloader (reset vector <code>0x9D8</code>)
+hands off to it after an optional staged update.</li>
+<li><strong>Four cloud-protocol functions located</strong> by a literal-pool
+cross-reference method (not symbol-table-based): the host-string
+builder, the <code>/once</code>-style challenge request to <code>v2/certificate</code>, the
+<code>/session</code> login/auth-answer builder, and the firmware-update-check
+function (<code>07-cloud-protocol-and-tls.md</code>, <code>functions.md</code>). A full
+vocabulary of 10 <code>action=</code> query-string values was recovered.</li>
+<li><strong>TLS caveat:</strong> DexaFix already has a verified, address-level account of
+stock WBS06 TLS behaviour (<code>docs/developer/31-stock-tls-verification.md</code>)
+— single embedded Ed25519 model CA, no hostname check, 800-byte record
+cap — but that account is built from the <strong>v1181</strong> stock image, not this
+v551 image. This pass corroborates the same TLS/crypto library's
+presence via its OID/cipher-suite name table in v551's strings, but
+could <strong>not</strong> locate the embedded certificate bytes in this image and
+did not re-run the address-pinned disassembly; v551's TLS behaviour is
+not independently confirmed.</li>
+<li><strong>Subsystems documented from string evidence:</strong> Wi-Fi driver/manager,
+Bluetooth GATT/SMP/HCI, storage (dual-bank external-flash firmware
+staging), weighing (per-corner strain-gauge bridges with affine
+calibration), display (two supported LCD controllers with a fallback),
+power (VLLS standby, named power rails, battery calibration), and the
+UART debug console (a full command shell covering every subsystem).</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,295</td>
+<td>2,295 (100%)</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>1,412 (incl. 1 failure + 1 header record)</td>
+<td>1,411</td>
+<td>1 (<code>0x19a98</code>, <code>execution_failure</code>, branch target outside the mapped window)</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>94</td>
+<td>94 (100%)</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>n/a (data/radio blob, not disassembled)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Of 3,800 functions across the three code sections, all but one decompiled
+cleanly; see <code>functions.md</code> for the failure detail and the size/coverage
+breakdown, and <code>decompiled/&lt;section&gt;/decompile-journal.jsonl</code> for the raw
+per-function record. Only ~6 functions (plus the reset handler) were tied
+to a specific purpose in this pass, via string/literal-pool evidence —
+everything else is unidentified <code>FUN_&lt;address&gt;</code> code with no symbol or
+cross-reference recovered; see <code>functions.md</code>'s &quot;Functions identified by
+evidence&quot; table for the full, honest list.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact host MCU part number (Kinetis family inferred, not confirmed).</li>
+<li>Embedded TLS certificate location and v551-specific ClientHello/cipher
+behaviour (not re-verified from v1181's known addresses).</li>
+<li>Exact GATT service/characteristic UUIDs for the BLE WPP transport.</li>
+<li>Named power-rail table (<code>&lt;pwr&gt;</code> values).</li>
+<li>Call sites for several cloud actions (<code>probe</code>, <code>create</code>, <code>fire</code>,
+<code>getforscale</code>, <code>getforecast</code>, <code>go.withings.com</code>).</li>
+<li>Whether WBS06 truly has no impedance hardware or merely an unused code
+path (absence-of-evidence, not evidence-of-absence).</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash"># Container cross-check
+cd /workspaces/dexa-fix
+go run ./tools/yowfirmware inspect --model WBS06 firmware-files/wbs06_551_stock.bin
+
+# Byte-level header/CRC recomputation (python3, stdlib only)
+python3 - &lt;&lt;'PY'
+import struct, zlib
+data = open('firmware-files/wbs06_551_stock.bin', 'rb').read()
+u32 = lambda off: struct.unpack_from('&lt;I', data, off)[0]
+assert u32(0) == len(data)
+assert u32(0x28) == zlib.crc32(data[:0x28]) &amp; 0xffffffff
+assert u32(0x80) == zlib.crc32(data[0x2c:0x80]) &amp; 0xffffffff
+assert u32(len(data)-4) == zlib.crc32(data[:len(data)-4]) &amp; 0xffffffff
+print(&quot;container header + whole-file CRC check: OK&quot;)
+PY
+
+# Strings (ASCII runs, 5+ printable chars) per section
+python3 -c &quot;
+import re
+for name in ['application','wifi','bluetooth','bootloader']:
+    data = open(f'firmware-files/wbs06_551_stock/sections/{name}.bin','rb').read()
+    n = len(list(re.finditer(rb'[\x20-\x7e]{5,}', data)))
+    print(name, n, 'strings')
+&quot;
+</code></pre>
+<p>Pseudocode for any identified function is under
+<code>decompiled/application/functions/&lt;address&gt;.c</code> (etc. for <code>wifi</code>,
+<code>bootloader</code>); evidence JSON (entropy, architecture candidates, vector
+table, MMIO scan) is under <code>evidence/&lt;section&gt;/</code>.</p>

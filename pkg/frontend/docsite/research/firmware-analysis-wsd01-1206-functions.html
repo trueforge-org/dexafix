@@ -1,0 +1,183 @@
+<h1 id="functionsmd--own-binary-inventory-for-1206-diffs-vs-1008">functions.md — own-binary inventory for 1206 (diffs vs 1008)</h1>
+<p>Addresses are <strong>observed</strong> from <code>elf-decompiled/&lt;label&gt;/functions/*.c</code>. The
+binaries are stripped of <code>.symtab</code>; named entries are preserved dynamic symbols
+(or Ghidra names). This file lists only what <strong>differs</strong> from
+<code>../wsd01_1008_stock/functions.md</code>; binaries whose role/layout is unchanged are
+referenced there. Inventory: 265 ELFs, 146 <code>own</code> (decompiled), 35,647 functions.</p>
+<h2 id="usrliblibfpkgso--unchanged-verify-path-observed"><code>usr/lib/libfpkg.so</code> — unchanged verify path (observed)</h2>
+<p>Same exports at the <strong>same load addresses</strong> as 1008, confirming the integrity
+gate is carried forward unchanged:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>vs 1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x10ca8</td>
+<td><code>fpkg_create</code></td>
+<td>same addr</td>
+</tr>
+<tr>
+<td>0x1131c</td>
+<td><code>fpkg_read</code></td>
+<td>same addr</td>
+</tr>
+<tr>
+<td>0x11bac</td>
+<td><code>fpkg_read_eof</code></td>
+<td>same addr</td>
+</tr>
+<tr>
+<td>0x11dd4</td>
+<td><code>fpkg_read_verify_f</code></td>
+<td>same addr — <code>PEM_read_RSA_PUBKEY</code> + <code>RSA_verify</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Imports <code>RSA_verify</code> / <code>PEM_read_RSA_PUBKEY</code> present (now resolved against
+LibreSSL <code>libcrypto.so.41</code> rather than OpenSSL <code>libcrypto.so.35</code>, but the call
+sites are unchanged). (observed)</p>
+<h2 id="usrbinwppd--new-wpp-command-daemon-observed-role-inferred"><code>usr/bin/wppd</code> — new WPP command daemon (observed; role inferred)</h2>
+<p>New in 1206 (43,088 B). Exports a large WPP command-helper vocabulary; notable:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x09ff8</td>
+<td><code>wpp_get_cmd_name</code></td>
+<td>map a WPP command id → name</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x0a0b8</td>
+<td><code>wpp_init_account_key</code></td>
+<td>build an account-key WPP arg</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x09ed8</td>
+<td><code>wpp_init_adv_key</code></td>
+<td>build an advertising-key WPP arg</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x0a148</td>
+<td><code>wpp_init_alarm_id</code></td>
+<td>build an alarm-id WPP arg</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x0a4b4</td>
+<td><code>wpp_init_clock_display_setting</code></td>
+<td>clock display WPP arg</td>
+<td>observed (name)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Built on <code>libwpproute.so</code> (below). <strong>Inferred role:</strong> a dedicated WPP
+command-dispatch daemon (runit service, priority 99), splitting WPP routing out
+of <code>nm</code>. <code>account_key</code>/<code>adv_key</code> are WPP arguments not present in either
+version's <code>nm</code> string table — a new command surface. (observed names,
+inferred role)</p>
+<h2 id="usrliblibwpprouteso--new-wpp-routing-library-observed"><code>usr/lib/libwpproute.so</code> — new WPP routing library (observed)</h2>
+<p>New in 1206 (23,652 B). Exported router API:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Name</th>
+<th>Purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x1326c</td>
+<td><code>wpproute_init</code></td>
+<td>initialise the router</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x13000</td>
+<td><code>wpproute_get_cmds_by_path</code></td>
+<td>look up handlers for a path</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x13df8</td>
+<td><code>wpproute_reply_new</code></td>
+<td>build a reply</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x13a0c</td>
+<td><code>wpproute_reply_ex</code></td>
+<td>build an extended reply</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x13ef4</td>
+<td><code>wpproute_reply_add</code></td>
+<td>append to a reply</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x13cec</td>
+<td><code>wpproute_reply_error</code></td>
+<td>build an error reply</td>
+<td>observed (name)</td>
+</tr>
+<tr>
+<td>0x13254</td>
+<td><code>wpproute_add_restart_callback</code></td>
+<td>register a restart hook</td>
+<td>observed (name)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>usr/bin/wpproute_cli</code> (7,848 B) is a thin CLI over it (<code>wpproute_init</code>
+@0x88ac, <code>wpproute_set</code> @0x88a0). (observed)</p>
+<h2 id="usrbinwsmd--wsm-withings-scale-module-manager-binary-observed"><code>usr/bin/wsmd</code> — WSM (Withings Scale Module) manager binary (observed)</h2>
+<p>Present as a binary in 1206 (96,428 B); 1008 shipped the <code>wsmd</code> service dir and
+<code>usr/share/wsmd/wsm_firmware.bin</code> assets but no <code>usr/bin/wsmd</code>. Logic (from
+strings, internal routines are stripped <code>FUN_*</code>): keeps a <code>usb_ctx_list</code> of WSM
+device contexts keyed by device/MAC (<code>[WSMD][GET_CTX_BY_DEVICE]</code>,
+<code>[WSMD][GET_CTX_BY_MAC]</code>, <code>[WSMD][GET_MAC_BY_DEVICE]</code>) and packs the WSM WPP
+command set: <code>wpp_pack_wsm_user</code>, <code>wpp_pack_wsm_led_control</code>,
+<code>wpp_pack_wsm_private_mode</code>, <code>wpp_packsize_wsm_vasistas_get</code>,
+<code>wpp_init_wsd_set_wsm_user_result</code>. <strong>Inferred:</strong> the daemon that talks to a
+paired Withings scale module over the USB/HID link and assigns readings to
+users — plausibly absorbing the USB-context role that <code>connection_manager</code> held
+in 1008 (which is removed here). Relevant to DexaFix's WPP/<code>vasistas</code> work.
+(observed strings, inferred role)</p>
+<h2 id="usrbinnm--unchanged-role-re-confirmed-clean-observed"><code>usr/bin/nm</code> — unchanged role, re-confirmed clean (observed)</h2>
+<p>233,060 B (vs 229 KB in 1008). Still the WPP/Wi-Fi/BT/alarm hub; still carries
+the WPP vocabulary (38 <code>wpp_(init|unpack|pack)_*</code> strings) and the legacy
+<code>wpa_pass2key</code> import. <strong>No <code>*perso*</code> symbol or string</strong> (courk <code>cmd_perso</code>
+0x205 handler absent — <code>02-security-delta.md</code>). WPA association now additionally
+handled by the new <code>wpa_supplicant</code> service.</p>
+<h2 id="removed-since-1008">Removed since 1008</h2>
+<ul>
+<li><code>usr/bin/connection_manager</code> — the USB-HID WPP bridge
+(<code>open_device</code>/<code>hid_read</code>/<code>hid_write</code>/<code>do_autoscan</code>, <code>../wsd01_1008_stock/ functions.md</code>) is gone; no <code>libusb</code> consumer remains.</li>
+<li><code>usr/bin/wl</code> (Broadcom proprietary Wi-Fi tool) and <code>dhd.ko</code> — replaced by the
+mainline <code>brcmfmac</code> stack (<code>01-delta.md</code>).</li>
+</ul>
+<h2 id="unchanged-own-binaries-see-1008">Unchanged own binaries (see 1008)</h2>
+<p><code>mmid</code>, <code>seqmand</code>, <code>sessiond</code> (now <code>ws_https_*</code> over LibreSSL), <code>wppBridged</code>,
+<code>iapd</code>, <code>rfcommd</code>, <code>libpairing.so</code>, <code>updated</code>, <code>sbin/updatefw</code>, <code>confutil</code>,
+<code>mfgid</code>, <code>recv_image</code>, <code>serve_image</code>, and the Withings-own shared libs are
+carried forward with the same roles documented in
+<code>../wsd01_1008_stock/04-userspace.md</code> / <code>functions.md</code>. Full pseudocode for
+every decompiled 1206 binary is under <code>elf-decompiled/&lt;label&gt;/functions/</code>.</p>

@@ -1,0 +1,38 @@
+<h1 id="05--storage-external-flash-and-the-vasistas-time-series-db">05 — Storage: external flash and the VASISTAS time-series DB</h1>
+<p>Static analysis. Strings from <code>sections/application.bin</code>.</p>
+<h2 id="1-storage-medium--observed">1. Storage medium — observed</h2>
+<ul>
+<li><strong>External (off-chip) flash</strong> holds the measurement database. Strings:
+<code>[DBLIB_PORT] Can't open External Flash</code>, <code>du (flash disk usage)</code>,
+<code>1 = FLASH</code>. (observed)</li>
+<li>Internal flash holds bootloader + application only (<code>02-memory-and-boot.md</code>).</li>
+</ul>
+<h2 id="2-vasistas-store--observed">2. VASISTAS store — observed</h2>
+<p>&quot;VASISTAS&quot; is Withings' name for its on-device time-series records (seen across
+Withings firmware). This image stores sensor/sleep data as VASISTAS entries in a
+<strong>banked</strong> database (<code>DBLIB</code>):</p>
+<ul>
+<li>Banks: <code>[dbg][LIVE] Go for move vasistas to MAIN bank.</code>,
+<code>Moving vasistas from TMP bank to MAIN bank, starting at %d</code>,
+<code>Finished moving vasistas from TMP to MAIN successfully!</code>,
+<code>Error while moving vasistas from TMP to MAIN: %d</code>,
+<code>%d vasistas in bank %d</code>, <code>[DBLIB][ERASEBANK] Bank %d</code>.</li>
+<li>Two-stage write: data is first pushed to a <strong>TMP</strong> bank, then committed to the
+<strong>MAIN</strong> bank. A per-record queue exists: <code>vasistas queue full</code>,
+<code>trying to push an empty vasistas</code>, <code>no vasistas stored : q still not fully initialized</code>. (observed)</li>
+<li>Timestamps: <code>vasistas timestamp = %d</code>, <code>Last vasistas in main bank was created at %d: %dh%dm%ds ago</code>, <code>Last sleep vas ts = %ld</code>, <code>Last raw sleep vas ts = %ld</code>. (observed)</li>
+<li>Debug / console: <code>dump [block] [ts] [max]: dumps &lt;max&gt; vasistas of &lt;block&gt; from timestamp &lt;ts&gt;</code>, <code>Computing Vasistas</code> (off <code>0x5baac</code>),
+<code>[dbg][CM] Pressure events stored!</code>, <code>[dbg][CM] Last vasistas sent ts stored!</code>. (observed)</li>
+</ul>
+<h2 id="3-erase--maintenance--observed">3. Erase / maintenance — observed</h2>
+<p>Console/erase vocabulary: <code>erase &lt;fw|bl|all&gt;</code>, <code>erase_all: erase all vasistas</code>,
+<code>erase all/firm</code>, <code>[DBLIB][ERASEBANK] Bank %d</code>. So a maintenance command can
+wipe the VASISTAS banks or firmware regions. (observed)</p>
+<h2 id="4-what-is-stored--observed">4. What is stored — observed</h2>
+<p>The VASISTAS records carry the sleep pipeline output (see <code>09-sensor-sleep.md</code>):
+pressure events, sleep stage transitions, heart-rate and HRV summaries. Upload to
+the cloud consumes the MAIN bank (<code>[CNLIB] New measures !</code>, <code>action=store…data=</code>;
+see <code>06-network-protocol.md</code>), and the &quot;last sent timestamp&quot; is persisted so only
+new records are uploaded (<code>Last vasistas sent ts stored!</code>). (observed strings;
+exact record struct layout <strong>unknown</strong> — would require decompiling the DBLIB
+read/write functions.)</p>

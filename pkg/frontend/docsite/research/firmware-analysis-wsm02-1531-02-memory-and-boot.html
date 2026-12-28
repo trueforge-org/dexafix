@@ -1,0 +1,133 @@
+<h1 id="02--cpu-memory-map-and-boot">02 — CPU, memory map and boot</h1>
+<p>Static analysis only. Addresses are <strong>load addresses</strong> unless written &quot;file
+offset&quot;. Section load bases come from <code>evidence/sections.json</code> and are confirmed
+below against the reset vectors.</p>
+<h2 id="1-cpu--isa--observed">1. CPU / ISA — observed</h2>
+<ul>
+<li><strong>ARM Cortex-M (ARMv7-M), Thumb-2.</strong> Evidence:
+<ul>
+<li><code>evidence/application/002-inspect_firmware_architecture_candidates.json</code>:
+detector <code>cortex-m-vector-table</code> → <em>matched</em> (1 candidate vector table in
+the first 64 KiB); <code>instruction-signature-census</code> → top profile
+<code>arm-thumb-le</code> with 3665 hits; <code>uimage-header</code>, <code>esp-image-header</code>,
+<code>embedded-elf-census</code> all <em>no_match</em>.</li>
+<li>Bootloader strings <code>CFSR = %08x</code>, <code>BFAR = %08x</code>, <code>AFSR = %08x</code>
+(<code>sections/bootloader.bin</code>) name the Cortex-M Configurable/BusFault/Aux
+fault-status registers — Cortex-M specific.</li>
+</ul>
+</li>
+<li><code>assumed_variant = &quot;armv7-m&quot;</code> in <code>sections.json</code> for all four sections is
+consistent with the above. Ghidra decoded with <code>ARM:LE:32:Cortex</code> in Thumb
+state (decompile journal <code>limitations</code>).</li>
+<li>Exact part number: <strong>unknown</strong> (no on-chip part string found in the
+application). The host MCU drives a Broadcom BCM43430/BCM4343 combo radio over
+SDIO/UART (see <code>10-wifi-bluetooth-coprocessors.md</code>); the MCU itself is a
+separate Cortex-M, vendor not identified from the bytes.</li>
+</ul>
+<h2 id="2-load-bases-and-entry-points--observed--verified">2. Load bases and entry points — observed / verified</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>load base (<code>assumed_base</code>)</th>
+<th>entry (reset)</th>
+<th>verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>0x4000</code></td>
+<td><code>0x1981C</code> (Thumb)</td>
+<td>header <code>u32@0x88 = 0x0001981D</code>; <code>(reset &amp;~1) = 0x1981C</code> ✓, Thumb bit set ✓</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td><code>0x0</code></td>
+<td><code>0x93C</code></td>
+<td>Ghidra seeded entry <code>0x93c</code> (journal); SP/reset at file offset 0 of the section</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td><code>0x0</code></td>
+<td>n/a (data blob)</td>
+<td>Broadcom WLAN firmware, not host-executed</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>0x0</code></td>
+<td>n/a (data blob)</td>
+<td>Broadcom BT patch/config blob</td>
+</tr>
+</tbody>
+</table></div>
+<p>The application's vector table sits at the start of the section
+(file offset <code>0x84</code> → load <code>0x4000</code>):</p>
+<ul>
+<li><strong>Initial SP</strong> <code>u32@0x84 = 0x20010000</code> → SRAM top. RAM region therefore
+based at <code>0x20000000</code> with the stack ceiling at <code>0x20010000</code> (≥ 64 KiB usable
+below it). (observed)</li>
+<li><strong>Reset vector</strong> <code>u32@0x88 = 0x0001981D</code> → reset handler at <code>0x1981C</code> (Thumb).
+This is the parser's <code>reset</code> check (<code>legacy.go:70-71</code>): target must satisfy
+<code>0x4000 &lt;= 0x1981C &lt; app.size+0x4000</code>, which holds (<code>app end = 0x76070</code>). ✓</li>
+<li><code>evidence/application/003-inspect_firmware_vector_table.json</code> decoded 256
+vector slots (1024 bytes). External IRQ handler addresses are present but
+unnamed (no SVD supplied) — individual IRQ→peripheral mapping is <strong>unknown</strong>.</li>
+</ul>
+<h2 id="3-inferred-memory-map">3. Inferred memory map</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Address</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Internal flash — bootloader</td>
+<td><code>0x00000</code> – <code>0x04000</code> (16 KiB)</td>
+<td>bootloader section size 16 384, base <code>0x0</code></td>
+</tr>
+<tr>
+<td>Internal flash — application</td>
+<td><code>0x04000</code> – …</td>
+<td>app load base <code>0x4000</code> (header-verified)</td>
+</tr>
+<tr>
+<td>SRAM</td>
+<td><code>0x20000000</code> – <code>0x20010000</code> (≥64 KiB)</td>
+<td>initial SP <code>0x20010000</code></td>
+</tr>
+<tr>
+<td>External flash (SPI)</td>
+<td>off-chip</td>
+<td>strings <code>DBLIB_PORT] Can't open External Flash</code>, <code>du (flash disk usage)</code>, bank-based VASISTAS store — see <code>05-storage-vasistas.md</code></td>
+</tr>
+<tr>
+<td>Peripheral/MMIO</td>
+<td><code>0x40000000</code>+ (typical Cortex-M)</td>
+<td><code>004-inspect_firmware_mmio.json</code> lists 942 literal-pool address materializations; exact peripheral map <strong>unknown</strong> (no SVD; literal-pool loads not traced to accesses)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The split (16 KiB bootloader at <code>0x0</code>, application from <code>0x4000</code>) exactly matches
+the two code sections' sizes and bases, so the on-device internal flash image is
+<code>bootloader || application</code>, and the radio blobs live wherever the host streams
+them to the combo chip (not mapped into the Cortex-M address space).</p>
+<h2 id="4-boot-path--observed-strings--inferred-flow">4. Boot path — observed (strings) / inferred (flow)</h2>
+<ol>
+<li>Reset → <strong>bootloader</strong> at <code>0x93C</code> (ROM/flash at <code>0x0</code>). Bootloader strings:
+<code>BOOTHELLO</code> (file off <code>0x2730</code>), fault handlers, CRC validators
+(<code>[CRC] INTERNAL FW CHECKING</code> off <code>0x2AF7</code>, <code>[CRC] EXTERNAL FW1 CHECKING</code>
+off <code>0x2A80</code>, <code>CRC 1 OK</code> / <code>CRC 1 mismatch</code>, <code>CRC total %x, crc_ok %d</code>),
+<code>Blank/corrupted area</code>, <code>DEFAULT_BOOT</code> (off <code>0x2960</code>).</li>
+<li>Bootloader validates the <strong>internal</strong> application CRC (the record-0 CRC
+scheme from <code>01-container.md</code>) and the <strong>external</strong> firmware images (FW1/FW2
+held in external flash) before handing control to the application at
+<code>0x4000</code> → <code>0x1981C</code>. (inferred from the CRC string set; the exact pass/fail
+branch is in bootloader functions, unnamed.)</li>
+<li>Application <code>0x1981C</code> runs FreeRTOS init and spawns the task set
+(<code>03-architecture.md</code>).</li>
+</ol>
+<p>The firmware-update / re-flash side of this path is in <code>04-boot-and-update.md</code>.</p>

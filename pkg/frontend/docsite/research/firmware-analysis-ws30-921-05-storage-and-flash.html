@@ -1,0 +1,74 @@
+<h1 id="storage--flash-layout">Storage / flash layout</h1>
+<p>All findings <strong>observed</strong> from <code>evidence/application/bundle.json</code> strings;
+no decompiled function was traced to confirm the exact bank addresses or
+sizes (symbol-less image — see <a href="/docs/research/firmware-analysis-ws30-921-functions"><code>functions.md</code></a>).</p>
+<h2 id="internal-flash">Internal flash</h2>
+<p>The debug console's own help text gives the one concrete address/size pair
+found in this image:</p>
+<pre><code class="language-text">internal flash commands
+	erase range &lt;offset&gt; &lt;length&gt;	: erase &lt;length&gt; octets starting at &lt;offset&gt;
+	dump &lt;offset&gt; &lt;size&gt;		: display flash content
+		(DBLIB_START_DEFAULT_INTERNAL_1 = 0x7E000 and DBLIB_BANK_SIZE_INTERNAL_1 = 0x1000)
+	byte_write &lt;address&gt; &lt;byte&gt;		: change one byte in internal memory.
+		Beware, content of flash is not erased which mean only writing
+		corresponding to 1-&gt;0 are enabled !
+</code></pre>
+<ul>
+<li><code>DBLIB_START_DEFAULT_INTERNAL_1 = 0x7E000</code> — the start of &quot;DBLib&quot; (the
+device's own key/value settings store, see below) bank 1 in <strong>internal</strong>
+flash.</li>
+<li><code>DBLIB_BANK_SIZE_INTERNAL_1 = 0x1000</code> (4 KiB) — the size of that bank.</li>
+<li>The <code>byte_write</code> warning (flash bits only go 1→0 without an erase) is
+ordinary NOR-flash behaviour and is independent confirmation this is a
+NOR-flash part, consistent with the Kinetis MCU inference in
+<a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>.</li>
+</ul>
+<h2 id="dblib--the-devices-settingsconfiguration-store">&quot;DBLib&quot; — the device's settings/configuration store</h2>
+<p>A distinct subsystem (<code>[DBLIB]</code>, <code>[DBLIB_PORT]</code>, <code>[INITDBLIB]</code>) implements a
+small banked key/value store, addressed by numeric &quot;IE&quot; (information
+element) ids:</p>
+<pre><code class="language-text">dblib commands
+	[subs]add		&lt;id&gt; &lt;size&gt; &lt;datahex&gt;
+	del			&lt;id&gt;
+	dump			[&lt;bank&gt; [&lt;id&gt;]]
+
+	&lt;id&gt;		: IE id, decimal
+	&lt;size&gt;	: data size, bytes, decimal
+	&lt;datahex&gt;	: data, hexadecimal
+	&lt;bank&gt;	: curbank=-1, rom=0, bank1=1, bank2=2
+	ex: add 32 4 01000000
+</code></pre>
+<ul>
+<li>Banks: <code>rom</code> (0, presumably a read-only factory default), <code>bank1</code> (1),
+<code>bank2</code> (2) — i.e. <strong>two redundant writable banks</strong> plus a ROM fallback, a
+classic wear-levelling/corruption-recovery design for a settings store on
+NOR flash.</li>
+<li>Operations observed: <code>[DBLIB][ERASEBANK] Bank %d</code>, <code>[DBLIB_PORT] [COPYBANKTOBANK]</code> (bank-to-bank copy, with <code>&quot;Bank dest %d %d %d&quot;</code> /
+<code>&quot;Bank source %d %d %d&quot;</code> logging), <code>[DBLIB_PORT][R]</code>/<code>[W]</code> with an
+out-of-range guard (<code>&quot;Addr OOR during copy block (remain %i)&quot;</code>, <code>&quot;[W] Addr OOR&quot;</code>), and <code>&quot;Erasing DbLib 1 and DbLib 2&quot;</code> (both writable banks erased
+together, e.g. on a factory reset).</li>
+<li><code>&quot;InitDbLib already done&quot;</code>, <code>&quot;[INITDBLIB] bank1 invalid&quot;</code> / <code>&quot;bank1 valid&quot;</code> — startup validates each bank independently before use, i.e. each
+bank likely carries its own integrity marker (CRC or version), though the
+exact check was not located in decompiled code.</li>
+<li><code>&quot;Default SSID not set in DBLib. Use set_ssid command to save a SSID.&quot;</code> —
+confirms Wi-Fi credentials (SSID at minimum) are stored as DBLib IEs, not
+in a separate dedicated store.</li>
+<li><code>&quot;[CNLIB] No DBLIB_IE_LAST_CNX&quot;</code> — a &quot;last connection&quot; IE exists too,
+presumably caching the most recent successful network/cloud connection
+state.</li>
+</ul>
+<p>This settings store is a <strong>different thing</strong> from the &quot;FWBLK&quot;
+external-flash firmware-staging table in
+<a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a> — DBLib
+holds device configuration (SSID, connection state, …) in small IE
+records; FWBLK holds staged firmware payloads. Both apparently live in
+<strong>external</strong> flash (<code>&quot;[DBLIB_PORT] Can't open External Flash&quot;</code>, <code>&quot;[FWBLK] Can't open ext. flash&quot;</code>, <code>&quot;[DHD_RTOS] Opening flash&quot;</code> / <code>&quot;Flash opened&quot;</code>),
+separate from the <strong>internal</strong> flash that holds the running application and
+bootloader (the container sections in <a href="/docs/research/firmware-analysis-ws30-921-01-container"><code>01-container.md</code></a>).
+The external flash's own size, part, and bus (SPI vs. parallel) were <strong>not
+identified</strong> in this pass.</p>
+<h2 id="flash-related-error-vocabulary-for-future-triage-against-a-live-unit">Flash-related error vocabulary (for future triage against a live unit)</h2>
+<p><code>&quot;erase internal flash error&quot;</code>, <code>&quot;dump internal flash error&quot;</code>, <code>&quot;erase flash error&quot;</code>, <code>&quot;Err open flash&quot;</code> / <code>&quot;Fail to open flash&quot;</code>,
+<code>&quot;[FLASHBL] First Write flash error -%d-&quot;</code> — a reasonably complete set of
+flash-driver failure paths, none of which were traced to a specific address
+in this pass.</p>

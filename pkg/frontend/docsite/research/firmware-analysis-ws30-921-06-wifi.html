@@ -1,0 +1,105 @@
+<h1 id="wi-fi">Wi-Fi</h1>
+<h2 id="the-radio-firmware-sectionswifibin">The radio firmware (<code>sections/wifi.bin</code>)</h2>
+<p>As established in <a href="/docs/research/firmware-analysis-ws30-921-02-memory-and-boot"><code>02-memory-and-boot.md</code></a>, this
+201,124-byte section has <strong>no Cortex-M vector table</strong> — it is not executed
+in place by the host MCU. Its strings identify it unambiguously as
+<strong>Broadcom Wi-Fi chip firmware</strong>:</p>
+<ul>
+<li>
+<p><code>&quot;wl%d: Broadcom BCM%04x 802.11 Wireless Controller %s&quot;</code></p>
+</li>
+<li>
+<p><code>&quot;%s: Broadcom SDPCMD CDC driver&quot;</code> (SDIO/CDC command-dispatch driver)</p>
+</li>
+<li>
+<p>A large embedded <strong>NVRAM text block</strong> (board calibration data, observed
+verbatim as a single long string):</p>
+<pre><code class="language-text">manfid=0x2d0
+prodid=0x0552
+vendid=0x14e4
+devid=0x4361
+boardtype=0x0552
+boardrev=0x11
+# this design has 2.4GHz SP3T switch
+boardflags=0x00080200
+nocrc=1
+xtalfreq=37400
+boardnum=22
+macaddr=00:90:4c:c5:12:38
+...
+sromrev=3
+il0macaddr=00:90:4c:c5:12:38
+wl0id=0x431b
+...
+</code></pre>
+<p><code>vendid=0x14e4</code> is Broadcom's PCI/USB vendor id; <code>devid=0x4361</code> identifies
+the specific radio part within Broadcom's range (not independently looked
+up against a public part database in this pass — recorded as <strong>unknown</strong>
+which exact BCM43xx/4330-family part this is). <strong>The <code>macaddr</code> value shown
+above is the one literally present in this stock firmware image's NVRAM
+template</strong> — it is a generic calibration placeholder baked into the
+firmware blob itself (not a credential extracted from a live device), and
+is recorded here only because the brief's &quot;no credential extraction&quot; rule
+concerns secrets read <em>from a device</em>, not vendor template text shipped in
+every unit of this firmware version; no attempt was made to determine
+whether production units overwrite it.</p>
+</li>
+<li>
+<p>RF calibration parameters for the 2.4 GHz band only (<code>pa0b0</code>, <code>pa0b1</code>,
+<code>pa0b2</code>, <code>rssismf2g</code>, <code>maxp2ga0</code>, <code>ofdm2gpo</code>, <code>mcs2gpo0/1</code>, …) — <strong>no 5 GHz
+parameters are present</strong>, consistent with this being a 2.4 GHz-only
+802.11 b/g/n part, as expected for a battery/mains-powered bathroom scale
+of this era.</p>
+</li>
+</ul>
+<h2 id="host-side-driver-in-applicationbin">Host-side driver (in <code>application.bin</code>)</h2>
+<p>The host MCU's own driver for this radio chip is the Broadcom <code>wl</code>/<code>bcmsdh</code>/
+<code>dhd</code> (&quot;Dongle Host Driver&quot;) stack, confirmed by strings in
+<code>application.bin</code>:</p>
+<ul>
+<li><code>&quot;[WL] wl_event_input: action = %s, event_type = %lu, status = %lu, reason = %lu&quot;</code> and the narrower completion variants (<code>&quot;WLE_ACTION_SCAN action finished, result = %d&quot;</code>, <code>&quot;WLE_ACTION_JOIN action finished, result = %d&quot;</code>, <code>&quot;state=%d, no action in progress. ignore.&quot;</code>) — standard Broadcom
+<code>wl</code> event-handling log lines.</li>
+<li><code>&quot;[PAIRING] no more authmodes to try for this AP. connection failed, last rc=%d&quot;</code> — the host driver tries multiple auth modes (open/WEP/WPA/WPA2,
+per the console help text below) against an AP before giving up.</li>
+<li><code>&quot;[BCMSDH] Experimental support of chain of packets with unaligned inside packet&quot;</code> — SDIO bus-driver detail.</li>
+<li><code>&quot;Driver does not support full country spec interface, only a country name or code may be sepcified&quot;</code> (vendor typo preserved verbatim) and
+<code>&quot;Sorry, your driver has bss_info_version %d but this program supports only version %d.&quot;</code> — driver/firmware version-skew guards.</li>
+<li><code>&quot;[DHD_RTOS] …&quot;</code> firmware-block staging strings, already covered in
+<a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a> —
+<code>FWBLK_IE_WIFI</code> confirms this <em>is</em> the mechanism that re-flashes
+<code>wifi.bin</code>'s payload into the radio chip from external flash.</li>
+</ul>
+<h2 id="engineeringdebug-console-commands-for-wi-fi">Engineering/debug console commands for Wi-Fi</h2>
+<p>The scale's debug console (see <a href="/docs/research/firmware-analysis-ws30-921-13-uart-console"><code>13-uart-console.md</code></a>)
+exposes the Broadcom Wi-Fi driver almost directly:</p>
+<pre><code class="language-text">  init
+  join [&lt;ssid&gt;] [&lt;auth&gt; &lt;key&gt;]
+  set_ip [&lt;ip&gt; &lt;mask&gt; &lt;gw&gt; &lt;dns&gt;] use dhcp by default
+  set_ssid &lt;ssid&gt; &lt;auth&gt; [&lt;key&gt;]
+  get_ssid &lt;ssid&gt; &lt;auth&gt; [&lt;key&gt;]
+  del_ssid &lt;ssid&gt; &lt;auth&gt; [&lt;key&gt;]
+  pktgen &lt;start&gt; &lt;pkt_size&gt;
+  pktgen &lt;stop&gt;
+  ioctl &lt;cmd&gt; &lt;set/get&gt; [buf]
+  Legacy:
+  up &lt;ip&gt; &lt;mask&gt; &lt;gw&gt; &lt;dns&gt;
+
+  auth value:	0 : open
+		1 : wep open
+		2 : wep shared
+		3 : wpa1 tkip
+		4 : wpa1 aes
+		5 : wpa1 tkip aes
+		6 : wpa2 tkip
+		7 : wpa2 aes
+		8 : wpa2 tkip aes
+</code></pre>
+<p>This matches the auth-mode set a 2014–2017-era consumer Wi-Fi scale would
+support (no WPA3), and confirms SSID/credentials are configurable and
+persisted through DBLib (see <a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a>,
+<code>&quot;Default SSID not set in DBLib. Use set_ssid command to save a SSID.&quot;</code>).
+An <code>ioctl &lt;cmd&gt; &lt;set/get&gt; [buf]</code> escape hatch exists for raw driver ioctls —
+a potentially large attack surface on a production unit if this console is
+reachable without authentication, but <strong>whether this console is reachable
+at all on a shipped unit</strong> (vs. a UART-only, physically-local interface) was
+not determined — see <a href="/docs/research/firmware-analysis-ws30-921-13-uart-console"><code>13-uart-console.md</code></a>.</p>

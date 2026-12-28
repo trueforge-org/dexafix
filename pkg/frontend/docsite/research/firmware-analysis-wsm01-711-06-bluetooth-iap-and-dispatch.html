@@ -1,0 +1,148 @@
+<h1 id="06--bluetooth-iapmfi-and-the-wpp-command-dispatcher-wsm01-711-stock">06 — Bluetooth, iAP/MFi and the WPP command dispatcher (wsm01_711_stock)</h1>
+<p>Static analysis. Offsets are <code>application.bin</code> offsets; VA = offset + <code>0x4000</code>.
+The host-side link is <strong>inferred</strong> from strings; low-level HCI runs on the external
+BT controller, whose own radio firmware is not among the carved sections. The
+carved <code>bluetooth</code> section is the <strong>MCU bootloader</strong> (now decompiled — see the
+subsection below). (observed / inferred)</p>
+<h2 id="link-stack-observed">Link stack (observed)</h2>
+<ul>
+<li><strong>Bluetooth host + ATT server</strong> in the application: <code>[ATT]</code> strings
+(<code>att_read_by_group_type_resp: handle = 0x%.4x …</code>, offset <code>0x31904</code>;
+<code>send_read_by_type_resp Could not allocate…</code>). This is a GATT/ATT server, so
+the mat is a <strong>BLE peripheral</strong>.</li>
+<li><strong>eHCILL</strong> low-power UART transport to the BT controller: <code>[EHCILL]</code>
+(<code>HCILL_GO_TO_SLEEP_IND/ACK</code>, <code>HCILL_WAKE_UP_IND/ACK</code>, offset <code>0x322BF</code>+).</li>
+<li>The <code>bluetooth</code> section (12288 B, kind <code>0x100004</code>, base VA <code>0x0</code>) is <strong>not</strong> the
+BLE host stack — it is the <strong>MCU bootloader</strong> image (see the subsection below).
+It is byte-identical to wsm01_1231's <code>bluetooth</code> section (SHA-256
+<code>085c31ae1e3b1ed9b223d57c60bbe45bd67654ab1032d1d65d98367d6716c806</code>), so its
+decompile (79 functions) was <strong>reproduced from that identical section</strong> by dedup
+(<code>evidence/bluetooth/copied-from.txt</code>) rather than re-run here; the analysis
+mirrors wsm01_1231's <code>bluetooth</code>. (observed)</li>
+</ul>
+<h2 id="the-bluetooth-section--mcu-bootloader-observed">The <code>bluetooth</code> section — MCU bootloader (observed)</h2>
+<p>Despite the <code>bluetooth</code> kind label, this 12 KiB section is the <strong>resident MCU
+bootloader</strong>, confirmed by its own strings (<code>sections/bluetooth.bin</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset (bt.bin)</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2529</code></td>
+<td><code>BOOTHELLO</code></td>
+</tr>
+<tr>
+<td><code>0x2533</code></td>
+<td><code>******** FIRST BOOT ********</code></td>
+</tr>
+<tr>
+<td><code>0x2551</code></td>
+<td><code>[Withings] Bootloader version</code></td>
+</tr>
+<tr>
+<td><code>0x2570</code></td>
+<td><code>[Withings] Compile date : Thu Aug 21 13:49:44 CEST 2014 on fdusanter-Precision-M4600</code></td>
+</tr>
+<tr>
+<td><code>0x25C6</code></td>
+<td><code>******** UPDATE BOOT 1 ********</code> / <code>… BOOT 2 ********</code></td>
+</tr>
+<tr>
+<td><code>0x24F5</code></td>
+<td><code>sensor</code> / <code>flash</code> / <code>valve_cpu</code> / <code>Cannot open flash</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The compile date (Aug 2014) and builder (<code>fdusanter</code>) differ from the application
+(<code>ryang/trunk</code>), so this bootloader is an older, separately-built, shared image.
+Its decompile (<code>decompiled/bluetooth/</code>) has <strong>79 functions</strong>, all <code>status:&quot;written&quot;</code>
+(0 failed), with only the entry (<code>0x0EDC</code>) and 11 <code>thunk_*</code> veneers named; function
+addresses span VA <code>0x410</code>–<code>0x2448</code> (base <code>0x0</code>). It is the first-stage code that
+validates and jumps to the application at VA <code>0x4000</code>, and participates in the
+<code>[FLASHBL]</code>/<code>fwblk</code> bootloader-update path (see <code>07-firmware-update-and-bootloader.md</code>).
+Individual leaf functions are <strong>unknown</strong> by name (stripped). (observed / inferred)</p>
+<p>This mirrors the wsm01_1231 finding (its <code>06-*.md</code>, read as a cross-reference,
+reaches the same conclusion from the same bytes). Note that the BLE/ATT/iAP host
+stack described in the rest of this page is in the <strong>application</strong> section, not in
+this bootloader section. (observed)</p>
+<h2 id="apple-iap--mfi-observed">Apple iAP / MFi (observed)</h2>
+<p>The mat speaks the <strong>Apple iAP accessory protocol</strong> over the BLE link
+(<code>Wireless iAP</code>, offset <code>0x321D4</code>). Extensive <code>[iAP]</code> state machine:</p>
+<ul>
+<li>IDPS / identification: <code>IdentifyDeviceLingoes</code>, <code>[iAP] IDPS OK. Please start Authentication</code>, <code>SetFIDTokenValues</code>, <code>RetFIDTokenValuesACKs</code>.</li>
+<li><strong>Authentication</strong>: <code>RetDevAuthenticationInfo</code>, <code>RetDevAuthenticationSignature</code>,
+<code>GetDevAuthenticationSignature</code>, <code>AckDevAuthenticationStatus</code>.</li>
+<li>Certificate / accessory checks: <code>Certificate is invalid</code>,
+<code>Certificate permissions are invalid</code>, <code>Invalid accessory resistor ID value</code>,
+<code>Accessory not grounded</code> (offsets <code>0x34201</code>, <code>0x352D4</code>, <code>0x35300</code>).</li>
+<li>Wi-Fi handoff: <code>RequestWifiConnectionInfo</code>, <code>Badly formated WifiConnectionInfo</code>
+— the iOS app passes Wi-Fi credentials to the mat over iAP.</li>
+</ul>
+<p>The MFi <strong>certificate and private key live in an external authentication
+coprocessor</strong> (the &quot;accessory resistor ID&quot; / challenge/signature exchange), not in
+this firmware. No X.509 certificate or private-key constant was found in the
+application (see <code>strings.md</code>, <code>10-absent-subsystems.md</code>). (observed / inferred)</p>
+<h2 id="wpp--the-withings-command-dispatcher-observed">WPP — the Withings command dispatcher (observed)</h2>
+<p><code>libpairing</code>'s <strong>WPP</strong> (Withings Pairing Protocol) is the application-level command
+layer carried over the BLE/iAP link, with a <strong>FRAG FSM</strong> fragmentation layer
+(<code>FRAGFsmSendPacket</code>, <code>FRAGFsmOpen success</code>, offset <code>0x31F…</code>/<code>0x2D…</code>). The main
+loop logs <code>[WPP] Process cmd=0x%x</code> and <code>[WPP] WARNING unknown command received: %04X</code> (offset ~<code>0x2E0…</code>), so commands are <strong>16-bit codes</strong>.</p>
+<p>Observed command names (log strings and <code>wpp_unpack_*</code> / <code>wpp_packsize_*</code> codec
+symbols; the dispatcher resolves the numeric code to these):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Commands (string evidence)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Session / setup</td>
+<td><code>WPP_CMD_PROBE</code>, <code>WPP_CMD_CONNECT_REASON</code>, <code>WPP_CMD_SETUP_OK</code>, <code>WPP_CMD_DISCONNECT</code>, <code>scale_session</code>, <code>iap_wci</code></td>
+</tr>
+<tr>
+<td>Device info / probe</td>
+<td><code>probe: Query device info (firmware version, mac address …)</code>, <code>probe_challenge</code>, <code>probe_challenge_response</code></td>
+</tr>
+<tr>
+<td>Time</td>
+<td><code>set utc</code>, <code>gmt_offset</code>, <code>next_gmt_offset</code>, <code>dst_change_time</code></td>
+</tr>
+<tr>
+<td>Sensor / sleep</td>
+<td><code>wsm_mode</code>, <code>wsm_valve</code>, <code>wsm_motor</code>, <code>wsm_pressure_mvt_get</code>, <code>wsm_zero_get</code>, <code>wsm_raw_data_get</code>, <code>wsm_led_control</code>, <code>wsm_private_mode</code>, <code>WSM_GENERAL_SETTINGS</code>, <code>wsm_vasistas_general(_v2)</code></td>
+</tr>
+<tr>
+<td>User / profile</td>
+<td><code>wsm_user</code>, <code>wsd_wsm_user</code>, <code>wsd_set_wsm_user_result</code>, <code>tracker_user</code>, <code>user_secret</code>, <code>wpakey</code></td>
+</tr>
+<tr>
+<td>Data retrieval</td>
+<td><code>wsm_vasistas_get</code>, <code>wam_vasistas_*</code>, <code>wsd_scan_wsm_result</code>, <code>wsd_scan_wsm_finish</code></td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td><code>[WPP] Process fw update</code>, <code>fw type</code>, <code>fw size</code>, <code>Update not allowed</code></td>
+</tr>
+<tr>
+<td>Power / status</td>
+<td><code>battery_state</code>, <code>wam_status</code>, <code>connect_reason</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Relationship to DexaFix: DexaFix's <code>pkg/withings</code> speaks the <strong>Withings scale</strong>
+BLE protocol. This dispatcher is <strong>sleep-mat (WPP/iAP) specific</strong> and shares only
+the generic WPP framing with the scale line; the <code>wsm_*</code> and <code>wam_*</code> command set
+has no scale-measurement counterpart. (inferred)</p>
+<h2 id="device-key-observed--no-value-embedded">Device key (observed — no value embedded)</h2>
+<p>Offset <code>0x32465</code> holds the <strong>log format string</strong>
+<code>[DEVICE] Device key: %02x:%02x:… (16 bytes)</code>. This is a potential key-logging
+path, but it formats a <strong>per-unit provisioned</strong> 16-byte key; the key itself is
+<strong>not</strong> an embedded constant in this stock image. <code>wpakey</code> and <code>user_secret</code> are
+WPP transport fields, not stored constants. No key/cert bytes are present to hash.
+(observed)</p>

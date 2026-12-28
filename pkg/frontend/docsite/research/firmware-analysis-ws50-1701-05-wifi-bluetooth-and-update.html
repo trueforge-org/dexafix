@@ -1,0 +1,87 @@
+<h1 id="ws-50-wbs02-firmware-1701--wi-fi-bluetooth-and-firmware-update">WS-50 (WBS02) firmware 1701 — Wi-Fi, Bluetooth and firmware update</h1>
+<h2 id="wi-fi-association-application-side-orchestration">Wi-Fi association (application-side orchestration)</h2>
+<p>The <code>application</code> section drives a Broadcom Wi-Fi combo chip (see
+<code>03-architecture.md</code>) over what the strings call &quot;DHD&quot;/&quot;DHD_RTOS&quot;
+(Broadcom's own &quot;dongle host driver&quot; naming convention) and &quot;CNLIB&quot;
+(a connectivity-library wrapper the application code itself logs under):</p>
+<ul>
+<li>State/log strings: <code>&quot;[DHD] Joining a specific SSID&quot;</code>, <code>&quot;[DHD] Searching a specific SSID&quot;</code>, <code>&quot;[DHD] AP BSSID: %02X:…&quot;</code>, <code>&quot;[DHD] failed to get AP BSSID&quot;</code>, <code>&quot;[DHD] failed to init wifi, rc=%d&quot;</code>, <code>&quot;[DHD_RTOS] ERROR WIFI FW KO&quot;</code>.</li>
+<li><code>&quot;[CNLIB] Connect wifi OK&quot;</code>, <code>&quot;[CNLIB] Try to connect via wifi (%d)&quot;</code>,
+<code>&quot;[CNLIB] New SSID !&quot;</code>, <code>&quot;[CNLIB] Firmware uptodate&quot;</code> — a connectivity
+wrapper that also appears to gate a firmware-update check on the Wi-Fi
+connect path (<code>&quot;Firmware uptodate&quot;</code> logged from the same prefix as the
+Wi-Fi connect states — <strong>inferred</strong> association, not a traced call).</li>
+<li>Console/CLI commands for Wi-Fi setup: <code>set_ssid</code>, <code>del_ssid</code>, <code>get_ssid</code>,
+<code>join [&lt;ssid&gt;] [&lt;auth&gt; &lt;key&gt;]</code>, each with its own usage string
+(<code>&quot;set_ssid &lt;ssid&gt; &lt;auth&gt; [&lt;key&gt;]&quot;</code> etc.) — these are shell commands
+exposed over the device's debug console (see <code>strings.md</code>), not public
+API; <code>&quot;Default SSID not set in DBLib. Use set_ssid command to save a SSID.&quot;</code> names the storage layer <code>DBLib</code>.</li>
+<li>CGI endpoints: <code>/cgi-bin/wifi_connect</code>, <code>/cgi-bin/wifi_scan</code> (fixed
+literal paths; see <code>04-network-and-login.md</code>), and response-shaping
+strings <code>'%s{&quot;ssid&quot;:&quot;%s&quot;,&quot;rssi&quot;:%d,&quot;auth_flags&quot;:%u}'</code> and
+<code>'{&quot;status&quot;:0,&quot;body&quot;:{&quot;wifi_ap_scan&quot;:[</code> — i.e. <code>/cgi-bin/wifi_scan</code>
+returns a JSON body with a <code>wifi_ap_scan</code> array of <code>{ssid, rssi, auth_flags}</code> objects, used by the setup app over the LAN during
+provisioning (<strong>observed</strong> from strings; no code path traced).</li>
+<li><code>&quot;[WIFICON] ssid=&lt;%s&gt;, passwd=&lt;%s&gt;, token=&lt;%s&gt;&quot;</code>, <code>&quot;[WIFICON] missing ssid/assoc_token&quot;</code> — a Wi-Fi-setup &quot;association token&quot; flow, i.e. the
+setup app/phone hands the scale an SSID, password and a one-time
+association token over Bluetooth or the AP-mode setup link, matching
+the documented household/setup design referenced in <code>AGENTS.md</code>
+(external cross-reference).</li>
+<li>Authentication-type strings for the setup UI/CLI:
+<code>&quot;wpa1 tkip&quot;</code>, <code>&quot;wpa1 aes&quot;</code>, <code>&quot;wpa1 tkip aes&quot;</code>, <code>&quot;wpa2 tkip&quot;</code>,
+<code>&quot;wpa2 aes&quot;</code>, <code>&quot;wpa2 tkip aes&quot;</code>, plus <code>sup_wpa</code>, <code>sup_wpa2_eapver</code> —
+WPA/WPA2-Personal only by these strings; no WPA3 or Enterprise-EAP
+string beyond the <code>eapver</code> name was found (<strong>inferred</strong>: this 2013-era
+BCM4330 image predates WPA3).</li>
+</ul>
+<h2 id="bluetooth-consoledebug-surface-only--radio-firmware-itself-is-opaque">Bluetooth (console/debug surface only — radio firmware itself is opaque)</h2>
+<p>The <code>bluetooth</code> carved section (<code>sections/bluetooth.bin</code>) has <strong>no</strong>
+recognizable header, vector table, ELF/uImage/ESP structure and <strong>no</strong>
+printable strings of length ≥4 (confirmed by direct re-check in this pass;
+see <code>01-container.md</code>) — it is treated, per the brief, as an opaque radio
+data blob and was <strong>not</strong> decompiled centrally. It is byte-identical to
+<code>ws30_921_stock</code>'s <code>bluetooth</code> section.</p>
+<p>What <em>is</em> visible is the <code>application</code> section's HCI-level debug console:</p>
+<ul>
+<li><code>hcicmd &lt;ogf&gt; &lt;ocf&gt; [&lt;byte1&gt; …]</code> and <code>hcicmd2 &lt;opcode&gt; [&lt;byte1&gt; …]</code> —
+raw HCI command injection from the shell (<code>&quot;Send HCI cmd ogf=%x ocf=%x (%d bytes of data)&quot;</code>, <code>&quot;Send HCI cmd opcode=%x (%d bytes of data)&quot;</code>, <code>&quot;monitor cmd complete: %02x %04x&quot;</code>), i.e. the application MCU
+talks to the Bluetooth radio over an HCI transport (UART or SDIO —
+<strong>not determined</strong> which, from strings alone) and exposes it directly to
+the debug shell. <code>CmdResp4bError</code>/<code>CmdResp6Error</code> name specific HCI
+response-length error paths.</li>
+<li>Screen-visible BT state: <code>BT_UP_SCREEN_EVT</code> and the <code>SCALESETUP_*</code> event
+names (<code>SCALESETUP_WIFIAP_WIFI_CONNECT_EVT</code>,
+<code>SCALESETUP_WIFIAP_WIFI_CONNECT_DONE_EVT</code>, <code>SCALESETUP_WIFI_SETUP_EVT</code>)
+tie Bluetooth-assisted setup into the same screen state machine as Wi-Fi
+setup — consistent with the BLE/BT path being used during initial
+provisioning (phone app ↔ scale) rather than for ongoing cloud sync,
+matching the documented design that Wi-Fi (not Bluetooth) carries the
+scale's ongoing Withings-cloud traffic.</li>
+</ul>
+<h2 id="firmware-update-wi-fi-radio-firmware-specifically-main-application-update-is-06-bootloadermd">Firmware update (Wi-Fi radio firmware specifically; main-application update is <code>06-bootloader.md</code>)</h2>
+<p>Distinct from the main-container update flow handled by <code>bootloader</code>
+(<code>06-bootloader.md</code>), the <code>application</code> section separately manages updating
+the <strong>Wi-Fi radio's own firmware</strong>, stored in external flash:</p>
+<ul>
+<li><code>&quot;update_state: check external flash firmware block status&quot;</code>,
+<code>&quot;Erase firmware section&quot;</code>, <code>&quot;[DHD_RTOS] Firmware block %x : CORRUPTED&quot;</code>,
+<code>&quot;[DHD_RTOS] Firmware block %x : OK&quot;</code>, <code>&quot;[DHD_RTOS] wifi_crc_1: %d&quot;</code>,
+<code>&quot;[DHD_RTOS] wifi_crc_2: %d&quot;</code>, <code>&quot;[DHD_RTOS] Wifi Offset %x, length %x&quot;</code>,
+<code>&quot;[DHD_RTOS] FWBLK_IE_WIFI not found (take current_bank)&quot;</code> /
+<code>&quot;(take other_bank)&quot;</code> — a block-by-block CRC-checked update of the Wi-Fi
+firmware image held in external flash, with a current/other-bank
+fallback exactly like the main bootloader's &quot;smallest&quot;/&quot;biggest&quot; or
+&quot;FW1&quot;/&quot;FW2&quot; dual-image scheme (<code>06-bootloader.md</code>) — the same design
+idiom reused for a different firmware target. Two separate CRCs
+(<code>wifi_crc_1</code>, <code>wifi_crc_2</code>) are logged, suggesting a header CRC and a
+payload CRC, or two redundant copies — <strong>not disambiguated</strong> in this pass
+(open question).</li>
+<li><code>&quot;%swifi_address=0x%08X&quot;</code>, <code>&quot;%swifi_size=0x%08X&quot;</code> — settings/variables
+that record where in external flash the current Wi-Fi firmware blob
+lives and how big it is, read back by the update checker above.</li>
+<li><code>&quot;[CNLIB] Firmware uptodate&quot;</code> (see Wi-Fi section above) is the
+likely user-visible/log outcome when this check finds nothing to do.</li>
+</ul>
+<p>None of this was traced to specific function addresses in this pass (string
+evidence only); a function-level trace of the update state machine is listed
+as an open question in <code>README.md</code>.</p>

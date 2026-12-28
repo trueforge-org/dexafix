@@ -1,0 +1,149 @@
+<h1 id="ws-50-wbs02-firmware-1701--memory-map-and-boot">WS-50 (WBS02) firmware 1701 — memory map and boot</h1>
+<h2 id="cpu--isa-observed">CPU / ISA (observed)</h2>
+<ul>
+<li>All four sections (<code>application</code>, <code>wifi</code>, <code>bluetooth</code>, <code>bootloader</code>) carry
+a Cortex-M-style vector table at file offset 0 with a 128-byte-aligned
+layout, little-endian, <code>word_size=32</code> — ARMv7-M, Thumb state
+(<code>evidence/*/002-inspect_firmware_architecture_candidates.json</code>,
+detector <code>cortex-m-vector-table</code>), except <code>bluetooth</code>, where no vector
+table, ELF, uImage or ESP image header matched at all (see
+<code>03-architecture.md</code> — <code>bluetooth</code> is an opaque radio blob, not a
+standalone ARM image in the usual sense even though its instruction-byte
+histogram also looks like <code>arm-thumb-le</code>).</li>
+<li><code>application</code> and <code>bootloader</code> both show <strong>initial SP <code>0x20010000</code></strong> in
+their vector table's slot 0 — the same RAM-top value, i.e. they run on the
+same MCU/RAM layout (observed; <code>0x20010000</code> = SRAM base <code>0x20000000</code> +
+64 KiB, a plausible top-of-RAM for this MCU class).</li>
+<li><code>application</code>: reset vector slot (table word 1) is <code>0x1461d</code>
+(Thumb bit set) → reset handler at <code>0x1461c</code> (observed,
+<code>evidence/application/003-inspect_firmware_vector_table.json</code>). 6 of the
+16 core exception vectors are &quot;valid&quot; by the detector's heuristic; the
+rest are either null or fall outside typical code ranges — consistent
+with a minimal, mostly-unused Cortex-M exception table (most faults wired
+to a default handler, SysTick/PendSV/SVC used, external IRQs not modelled
+without an <code>.svd</code> profile).</li>
+<li><code>bootloader</code>: reset vector <code>0xfc5</code> → reset handler <code>0xfc4</code> (observed,
+<code>evidence/bootloader/003-inspect_firmware_vector_table.json</code>); same SP.</li>
+<li><code>wifi</code>: reset vector reported in the per-section evidence resolves to
+<code>0x6178</code> (<code>decompiled/wifi/decompile-index.json</code>, the single named
+function is <code>entry</code> at <code>0x6178</code>), but this section's evidence files are
+the ones <strong>copied from <code>ws30_921_stock</code></strong> (<code>evidence/wifi/copied-from.txt</code>)
+since the bytes are identical; the SP/reset numbers are a property of the
+Broadcom radio co-processor firmware, not of this scale's own MCU.</li>
+</ul>
+<h2 id="load-base-reconciliation-a-discrepancy-resolved">Load-base reconciliation (a discrepancy, resolved)</h2>
+<p><code>sections.json</code> gives <code>assumed_base: &quot;0x4000&quot;</code> for <code>application</code> and
+<code>&quot;0x0&quot;</code> for <code>wifi</code>, <code>bluetooth</code>, <code>bootloader</code>. The central Ghidra run
+actually opened <code>application</code> as a raw binary with <code>base_address=0x4000</code>
+(stated verbatim in the decompiler's own limitation text embedded in every
+<code>decompiled/application/functions/*.c</code> file: <em>&quot;Headerless raw-binary
+analysis maps file offset 0 at 0x4000 and seeds the entry 0x1461c&quot;</em>), and
+all function addresses in <code>decompiled/application/</code> (e.g. <code>FUN_000045a0</code>,
+entry <code>0x1461c</code>) are consistent with that base.</p>
+<p>The <strong>independent</strong> <code>architecture-candidates</code> detector
+(<code>evidence/application/002-…json</code>), which looks only at the raw section
+bytes with no knowledge of <code>sections.json</code>, reports its own default guess of
+<code>base_address: &quot;0x0&quot;</code> for the same vector table (&quot;standard-flash-window&quot;
+basis) — a naive default, not a re-derivation disputing <code>0x4000</code>. The vector
+table's <em>stored</em> reset value (<code>0x1461d</code>) is an absolute address baked into
+the image at link time by the original firmware build, so it reads the same
+either way; what the &quot;candidate&quot; base actually claims is where file offset 0
+itself is mapped, which the <code>application</code> section's checker code settles
+independently:</p>
+<ul>
+<li><code>pkg/yow/patch/legacy.go</code> requires <code>u32(data,0x84)==p.StackPointer</code> (the
+<em>first</em> word of the <code>application</code> section, loaded at container offset
+<code>0x84</code>) to equal the recipe's pinned stack pointer for <code>WS50</code>, and treats
+the reset vector at <code>u32(data,0x88)</code> as a Thumb address that must land
+inside <code>[0x4000, 0x4000+size)</code> — i.e. the parser itself encodes
+<code>base_address = 0x4000</code> for the application section. Since this image
+passes those checks structurally (see <code>01-container.md</code>), <strong><code>0x4000</code> is
+the confirmed load base</strong>, matching <code>sections.json</code>'s <code>assumed_base</code> and
+Ghidra's actual run, not the architecture-candidate detector's generic
+<code>0x0</code> default.</li>
+<li>For <code>wifi</code>/<code>bluetooth</code>/<code>bootloader</code>, <code>assumed_base: 0x0</code> is each
+co-processor/bootloader's own address space (separate flash/ROM on the
+Wi-Fi radio chip, the Bluetooth radio chip, and the MCU's own
+bootloader region respectively) rather than a window inside the scale
+MCU's main flash map; <code>0x0</code> is consistent with each of those being its own
+independent boot image.</li>
+</ul>
+<h2 id="ram--flash-map-observed--inferred">RAM / flash map (observed + inferred)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Evidence</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Main MCU flash, application region</td>
+<td>base <code>0x4000</code>, extends to at least <code>0x4000+480,788 = 0x79694</code></td>
+<td>observed (vector table + reset target + <code>legacy.go</code>'s <code>flashLimit</code> check, default ceiling <code>0x80000</code> = 512 KiB)</td>
+</tr>
+<tr>
+<td>Main MCU flash, bootloader region</td>
+<td>base <code>0x0</code>, 16,384 bytes (<code>0x0–0x4000</code>)</td>
+<td>inferred — exactly fills the gap below the application's base <code>0x4000</code>, i.e. the bootloader occupies the low 16 KiB of the same flash the application starts right after</td>
+</tr>
+<tr>
+<td>Main MCU SRAM</td>
+<td>top at <code>0x20010000</code> (both <code>application</code> and <code>bootloader</code> initial SP)</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>MCU peripheral bus</td>
+<td>MMIO accesses cluster at <code>0x400ff000</code>-class and <code>0x447a0000</code>-class addresses (<code>evidence/*/004-inspect_firmware_mmio.json</code>, <code>basis: address_map_convention</code>, no <code>.svd</code> profile supplied so no register names)</td>
+<td>inferred — addresses in the <code>0x40000000</code>–<code>0x5FFFFFFF</code> band are the conventional Cortex-M &quot;peripheral&quot; memory region; consistent with a Cortex-M3/M4 MCU (brand/part <strong>unknown</strong> — no part-number string found in <code>application</code> or <code>bootloader</code> strings)</td>
+</tr>
+<tr>
+<td>Wi-Fi radio (Broadcom)</td>
+<td>separate chip, own flash/ROM at base <code>0x0</code>; firmware string <code>&quot;4330b2-roml/sdio-g-idsup-idauth-pno Version: 5.90.195.104&quot;</code> names the chip family</td>
+<td>observed (string in <code>sections/wifi.bin</code>) — <strong>BCM4330</strong>-class SDIO Wi-Fi/combo chip, confirmed independently byte-identical to <code>ws30_921_stock</code>'s <code>wifi</code> section</td>
+</tr>
+<tr>
+<td>Bluetooth radio</td>
+<td>separate chip, opaque patch/firmware blob, base <code>0x0</code>, no recognizable header or strings</td>
+<td>observed absence of structure; chip identity <strong>unknown</strong> (no vendor string found with the tooling applied)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="boot-and-firmware-update-path-inferred-from-bootloader-strings--container-shape-not-fully-traced">Boot and firmware-update path (inferred from <code>bootloader</code> strings + container shape, not fully traced)</h2>
+<p><code>bootloader</code> (16,384 bytes at container offset <code>0xB3BF8</code>, version word
+<code>12</code>) carries plain-text diagnostic strings that describe a two-image,
+CRC-checked update flow:</p>
+<ul>
+<li><code>&quot;CRC 1 mismatch (smallest fw)&quot;</code>, <code>&quot;CRC 1 Ok (smallest fw)&quot;</code>,
+<code>&quot;CRC 2 mismatch (biggset fw)&quot;</code> [sic], <code>&quot;CRC 2 OK (biggest firmware)&quot;</code>,
+<code>&quot;[CRC EXTERNAL FW1 CHECKING]&quot;</code>, <code>&quot;[CRC EXTERNAL FW2 CHECKING]&quot;</code>,
+<code>&quot;[CRC EXTERNAL FW CHECKING] unsupported&quot;</code>, <code>&quot;@[CRC INTERNAL FW CHECKING]&quot;</code>,
+<code>&quot;CRC Mismatch !&quot;</code>, <code>&quot;CRC not calculated, no external CRC !&quot;</code>, <code>&quot;CRC Ok&quot;</code>
+— the bootloader keeps <strong>two</strong> candidate firmware images (&quot;smallest&quot;/
+&quot;biggest&quot;, or &quot;FW1&quot;/&quot;FW2&quot;) and an <strong>internal</strong> vs <strong>external</strong> flash
+distinction, checking each by CRC before accepting it (<strong>inferred</strong>: this
+matches the classic &quot;A/B&quot; or &quot;current/other bank&quot; dual-image scheme also
+named explicitly in the <code>application</code> section's own Wi-Fi-firmware-update
+strings, <code>&quot;FWBLK_IE_WIFI not found (take current_bank)&quot;</code> /
+<code>&quot;(take other_bank)&quot;</code> — the same bank-swap idiom, though that instance
+concerns the Wi-Fi radio's firmware blocks, not the main application).</li>
+<li><code>&quot;Blank/corrupted area&quot;</code>, <code>&quot;Cannot open flash&quot;</code>, <code>&quot;DEFAULT_BOOT&quot;</code>,
+<code>&quot;BOOTHELLO&quot;</code> — a bootloader hello/handshake and a default-boot fallback
+path when the primary/selected image area is blank or fails validation
+(<strong>inferred</strong>).</li>
+<li>The container's own CRC scheme (<code>01-container.md</code>) — the whole-file CRC,
+the header CRC and the per-section CRCs — is almost certainly what feeds
+these bootloader checks at the next power-on after an update is written,
+though the exact bootloader code path that reads <code>sections.json</code>-equivalent
+offsets was <strong>not traced function-by-function</strong> in this pass (88 functions
+decompiled for <code>bootloader</code>; see <code>functions.md</code> for the inventory). This is
+an <strong>open question</strong> (see <code>README.md</code>).</li>
+<li>No application-side firmware-update function was walked end-to-end either;
+the relevant strings (<code>&quot;Erase firmware section&quot;</code>, <code>&quot;update_state: check external flash firmware block status&quot;</code>, the <code>wifi_address=0x%08X</code> /
+<code>wifi_size=0x%08X</code> pair) live in the <code>application</code> section and point at a
+worker that writes a new Wi-Fi firmware blob into external flash and
+verifies it by CRC before swapping banks — consistent with, but not
+confirmed identical to, the two-CRC scheme the container header itself
+uses for the main container's <code>wifi</code> section.</li>
+</ul>

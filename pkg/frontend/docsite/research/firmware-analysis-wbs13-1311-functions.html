@@ -1,0 +1,2962 @@
+<h1 id="functionsmd--function-inventory-wbs13-stock-1311">functions.md — function inventory (WBS13 stock 1311)</h1>
+<p>The image has <strong>no symbol table</strong>; every function name is a Ghidra <code>FUN_&lt;addr&gt;</code>
+placeholder. The authoritative, complete per-function list — address, body
+ranges (hence size), decompile status and the SHA-256 of each pseudocode file —
+is in each section's <code>decompiled/&lt;section&gt;/decompile-index.json</code>. This page
+derives from those indexes and adds <strong>inferred names</strong> from string
+cross-references and <strong>confirmed</strong> purposes from read pseudocode.</p>
+<h2 id="coverage-totals">Coverage totals</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failed</th>
+<th>External stubs</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2922</td>
+<td>2922 (100%)</td>
+<td>0</td>
+<td>0</td>
+<td>the product firmware (STM32 app core)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>184</td>
+<td>184 (100%)</td>
+<td>0</td>
+<td>7</td>
+<td>7 <code>EXTERNAL::EXT_FUN_2000xxxx</code> are SRAM import stubs, not bodies</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1531</td>
+<td>1530</td>
+<td>1</td>
+<td>0</td>
+<td>third-party Broadcom/Cypress WLAN blob; <code>FUN_000200E0</code> fails (CFG runaway, see README)</td>
+</tr>
+<tr>
+<td>wireless</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>opaque STM32 radio blob; no decompile dir (data/radio section)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Function bodies are mostly small (application median ≈ 57 bytes; 133 functions
+over 1 KiB). Below are the functions this analysis could name; the remaining
+~2,460 application, ~160 bootloader and ~1,470 wifi functions are unlabeled leaf
+and helper routines fully listed in the indexes.</p>
+<h2 id="confirmed-and-string-identified-application-functions">Confirmed and string-identified application functions</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size (B)</th>
+<th>Inferred name / purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x800ba38</td>
+<td>2771</td>
+<td>refs: [CNLIB] Low bat ignore co_manager alarm</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800c5e4</td>
+<td>72</td>
+<td>refs: device setup screen %d unknown</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800c750</td>
+<td>233</td>
+<td>refs: [WiFi] ## ALLOC failed. %s: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800c84c</td>
+<td>1327</td>
+<td>refs: [MKD ASSERT]; [WiFi] ## CMD failed [%d]. %s: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800cdd0</td>
+<td>125</td>
+<td>refs: [WiFi] ## ALLOC failed. %s: %d; [WiFi] ## CMD failed [%d]. %s: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800ce68</td>
+<td>113</td>
+<td>refs: bsscfg:cur_etheraddr</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800cef0</td>
+<td>129</td>
+<td>refs: [MKD ASSERT]; bsscfg:cur_etheraddr</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800d2b4</td>
+<td>205</td>
+<td>refs: bsscfg:vndr_ie</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800d8d0</td>
+<td>85</td>
+<td>refs: mhd_wifi_enable_mfp</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800d944</td>
+<td>1332</td>
+<td>refs: [WiFi] ## CMD unsupported [%d]. %s: %d; bsscfg:sup_wpa; bsscfg:sup_wpa2_eapver</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800e0f0</td>
+<td>101</td>
+<td>refs: bsscfg:sup_wpa_tmo</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800e25c</td>
+<td>25</td>
+<td>refs: failed to post AP link semaphore</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800e6e8</td>
+<td>1110</td>
+<td>refs: bsscfg:ssid; bsscfg:wpa_auth; bsscfg:wsec</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800f7b4</td>
+<td>269</td>
+<td>refs: bsscfg:event_msgs</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800fb8c</td>
+<td>67</td>
+<td>refs: [WiFi] ## Interface NOT Ready</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800fc38</td>
+<td>157</td>
+<td>refs: [WiFi] ## IP input error</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800fd40</td>
+<td>99</td>
+<td>refs: [MHD ASSERT]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800fdb8</td>
+<td>33</td>
+<td>refs: [MHD ASSERT]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800fff8</td>
+<td>253</td>
+<td>refs: [WiFi] ## VERIFY failed [%d]. %s: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010114</td>
+<td>171</td>
+<td>refs: [WiFi] ## VERIFY failed [%d]. %s: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010b44</td>
+<td>81</td>
+<td>refs: [MHD] mac: %02x:%02x:%02x:%02x:%02x:%02x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010ba0</td>
+<td>67</td>
+<td>refs: [MHD_spi] host_platform_bus_init</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010c7c</td>
+<td>51</td>
+<td>refs: [MHD] dowm: already down; [MHD] down: unknown state %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010d7c</td>
+<td>231</td>
+<td>refs: [MHD] join: bad state %d; [MHD] join: bad wep key; [MHD] join: host_res=%d, wifim_res=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010e84</td>
+<td>93</td>
+<td>refs: [MHD] deinit: error %d; [MHD] iscan: bad state %d; [MHD] iscan: fail res=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8010f10</td>
+<td>63</td>
+<td>refs: [MHD] if_init: bad state %d; [MHD] init error %d; [MHD] join_event_handler: unknown state %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8011400</td>
+<td>471</td>
+<td>refs: [INIT] Update cleanup reboot</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8011680</td>
+<td>357</td>
+<td>refs: [WEIGHT] Check calibration failed; [WEIGHT] Missing wcal param</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801180c</td>
+<td>5</td>
+<td>refs: Invalid MUX selection. Use <code>board mux_list</code> to see; Runs the suizei BIA algorithm.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8011c6c</td>
+<td>918</td>
+<td>refs: weight = %i kg</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8012138</td>
+<td>45</td>
+<td>refs: [WEIGHT] Timeout wait for step down, force tare; [WEIGHT] wait for step down...</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8012170</td>
+<td>2594</td>
+<td>refs: [MODES] Baby detected; [MODES] Eyes closed mode on.; [MODES] Eyes closed on</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80131f8</td>
+<td>39</td>
+<td>refs: Tare done</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013244</td>
+<td>75</td>
+<td>refs: Tare init done</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013424</td>
+<td>481</td>
+<td>BIA fit (called by suizei compute)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x801361c</td>
+<td>833</td>
+<td>suizei BIA body-composition compute</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8013978</td>
+<td>707</td>
+<td>refs: [WEIGHT] Choosing between:; [WEIGHT] user select :</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013c60</td>
+<td>337</td>
+<td>refs: [HANDLE_USERS] No user; baby_mode_enable=%d, baby_id_to_save=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013e44</td>
+<td>120</td>
+<td>refs: [SCALE] No screen list, skip measures</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013edc</td>
+<td>56</td>
+<td>refs: [TIME] Time is invalid</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013f1c</td>
+<td>136</td>
+<td>refs: [SCALE SCREEN FILTER] Unknown source: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8013fb8</td>
+<td>93</td>
+<td>refs: [SCALE] Cap weight %dg -&gt; %dg</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8014024</td>
+<td>17</td>
+<td>refs: [SCALE] Flash cache erased, invalidate last update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8014040</td>
+<td>843</td>
+<td>refs: [SCALE_SCREEN] Not enough memory for partner scree</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80143e8</td>
+<td>225</td>
+<td>refs: [PREGNANCY] Unknown screen source %d id %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80145c8</td>
+<td>167</td>
+<td>refs: [EYE CLOSED] User ID not found in the DbLib. It sh</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801495c</td>
+<td>228</td>
+<td>refs: [WBS13] Compile info: %s; [WBS13] Failed to create main task !!; [WBS13] Firmware version = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80149fc</td>
+<td>37</td>
+<td>refs: [FLASH] ERROR DETECTED ECCR=0x%08x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8014a90</td>
+<td>39</td>
+<td>refs: Disable MCO output</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8014abc</td>
+<td>1028</td>
+<td>refs: Disable LSCO output; Enable LSCO output; Enable MCO output</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8015238</td>
+<td>3618</td>
+<td>refs: [RRE FONTS] Unsupported font type (%i)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8016464</td>
+<td>111</td>
+<td>refs: [TIME] Current timestamp: %us, %dh %dmin %dsec; [TIME] Waking up in: (%us - %us) = %us</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80166a0</td>
+<td>67</td>
+<td>refs: New bootloader version = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8016744</td>
+<td>43</td>
+<td>refs: [product_get_erase_flag] Something went wrong No I</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8016984</td>
+<td>99</td>
+<td>refs: [WEIGHT INIT] Local g %lu</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8016fc0</td>
+<td>55</td>
+<td>refs: [ADC] Get value only works with one channel</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8017000</td>
+<td>545</td>
+<td>refs: [ADC] Calib aborted, ADC not disabled; [ADC] ERR internal voltage not set; [ADC] Pin must be provided for external channels (</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8017590</td>
+<td>161</td>
+<td>refs: [DMA] Invalid DMA configuration</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80179e8</td>
+<td>75</td>
+<td>refs: [GPIO] CANNOT ATTACH!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8017ee8</td>
+<td>79</td>
+<td>refs: [LPTIM] LPTimer used but not initialized</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801807c</td>
+<td>211</td>
+<td>refs: [LPTIM] Error, the requested LPtimer is not suppor; [LPTIM] Warining, trying to disable an already dis</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8018174</td>
+<td>230</td>
+<td>refs: [PWM] Error, the timer linked with the PWM is not ; [PWM] Unknown channel</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8018890</td>
+<td>53</td>
+<td>refs: [RCC] Error, unable to turn off the requested cloc</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8018a68</td>
+<td>69</td>
+<td>refs: [RCC] Error, trying to stop an already stopped clo</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8018c80</td>
+<td>251</td>
+<td>refs: [RTC][WARN] IRQ fired ISR=0x%08lx</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8018ed0</td>
+<td>137</td>
+<td>refs: [RTC][WARN] tpr=%lu ignored (unavailable on STM32)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8018f90</td>
+<td>123</td>
+<td>refs: [RTC][WARN] Alarm out of range %lu &gt; %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8019414</td>
+<td>80</td>
+<td>refs: [QSPI] No xfer!!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801951c</td>
+<td>455</td>
+<td>refs: [TIMER] Support not implemented</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8019a58</td>
+<td>83</td>
+<td>refs: [WDOG] Err %d range %d-%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8019b9c</td>
+<td>241</td>
+<td>refs: wpan SysStatusNot = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8019cfc</td>
+<td>201</td>
+<td>refs: Start wpan processing thread; [WPAN] No Wireless FW !! BLE will not work</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8019f00</td>
+<td>185</td>
+<td>refs: [WPAN] Not enough memory</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801a59c</td>
+<td>71</td>
+<td>refs: %d, id=%u, secret=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801a790</td>
+<td>99</td>
+<td>refs: [AM] Mutex not initialized</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801a808</td>
+<td>69</td>
+<td>refs: [AM] Mutex not initialized</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801a8a4</td>
+<td>27</td>
+<td>refs: [AM] already initialized</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801a9a4</td>
+<td>101</td>
+<td>refs: [AM] Defuse id %d; [AM] id %d not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801aa20</td>
+<td>143</td>
+<td>refs: [AM] Process id %d at %d (%d)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801ab6c</td>
+<td>297</td>
+<td>refs: [b64] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801ae80</td>
+<td>21</td>
+<td>refs: [BACKLIGHT] set backlight value to %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801af48</td>
+<td>63</td>
+<td>refs: [BAT] Use cal; [BAT] Use default cal</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801b104</td>
+<td>205</td>
+<td>refs: [BAT] %d mv (%d %%) (MIN %d MAX %d) -&gt; State &lt;%s&gt;; [BAT] Failed to measure ADC</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801b264</td>
+<td>49</td>
+<td>refs: [%s] Factory reset; charger	set_param &lt;target%&gt; &lt;hyst%&gt; [mv]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801b470</td>
+<td>131</td>
+<td>refs: [BKP] Dump bkp</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801bb0c</td>
+<td>235</td>
+<td>refs: [HCI] lp_acl_write: Dropped packet</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801bc00</td>
+<td>2108</td>
+<td>refs: [HCI] Conn_hdl: 0x%x%x; [HCI] Reason: 0x%x %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801c9bc</td>
+<td>2225</td>
+<td>refs: l2cap_process_sig: conn rsp success, pcb-&gt;scid ==</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801d794</td>
+<td>143</td>
+<td>refs: [RFCOMM] close channel %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801da3c</td>
+<td>287</td>
+<td>refs: [RFCOMM] rfcomm_uih: Buffer full. Dropped packet</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801db60</td>
+<td>291</td>
+<td>refs: [RFCOMM] rfcomm_uih_credits: Buffer full. Dropped</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801e040</td>
+<td>1007</td>
+<td>refs: [RFCOMM]  disconnect from %s:RFCOMM_DM; [RFCOMM] disconnect from %s:RFCOMM_UA</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801efb8</td>
+<td>163</td>
+<td>refs: [LWBT] No pbuf available, evt lost!; [LWBT] Unhandled type (0x%02x), evt lost!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f0e8</td>
+<td>73</td>
+<td>refs: [PHY] ERR timeout reset stack</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f144</td>
+<td>5</td>
+<td>refs: bt chip disable unimplemented</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f1b8</td>
+<td>21</td>
+<td>refs: [hci] init module</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f2dc</td>
+<td>61</td>
+<td>refs: [LWBT] set lwbt_ble_gap_on_peer_os_identification</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f34c</td>
+<td>91</td>
+<td>refs: [LWBT] INTERNAL_QUEUE_SIZE is too small</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f3b4</td>
+<td>235</td>
+<td>refs: [LWBT] Cannot wait inside lwbt thread; [LWBT] Cannot wait on non-cmd type; [LWBT] INTERNAL_QUEUE_SIZE is too small</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x801f55c</td>
+<td>3133</td>
+<td>refs: [LWBT] (%d) != UP_STATE; [LWBT] ACL TIMEOUT; [LWBT] do id = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8020434</td>
+<td>55</td>
+<td>refs: [hci] bt is UP</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8020ac4</td>
+<td>441</td>
+<td>refs: [SDP CB] End of sdp service search; [SDP CB] Trying IAP UUID; [SDP CB] Trying default android UUID</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8020cb8</td>
+<td>21</td>
+<td>refs: [RFCOMM CB] rfcomm_disconnected: CN = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8020e8c</td>
+<td>123</td>
+<td>refs: [SMPCB] smp_find_bonding: not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8020f0c</td>
+<td>29</td>
+<td>refs: [SMPCB] smp_pairing_req: %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8020f38</td>
+<td>153</td>
+<td>refs: [SMPCB] smp_load_bonding: bonding not found; [SMPCB] smp_load_bonding: no db</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80210f0</td>
+<td>169</td>
+<td>refs: [DEVICE] get</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8021380</td>
+<td>35</td>
+<td>refs: [BT_WPP] Close ok; [BT_WPP] Continue thread; [BT_WPP] Open ok</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8021408</td>
+<td>147</td>
+<td>refs: [BT_WPP] Device = %u Techno = %u; [BT_WPP] Link = %u; [BT_WPP] Link down</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80216ec</td>
+<td>43</td>
+<td>refs: [BT_WPP] skip packet, not ready</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8021720</td>
+<td>59</td>
+<td>refs: [BT_UP] %s; [BT_UP] Reset</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80217dc</td>
+<td>5</td>
+<td>refs: 	up <!-- raw HTML omitted --> (0:NORMAL 1:MONITOR 2:PING 3:BLE NONCON; [BT_UP] %d/%d %d; [BT_UP] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8022d80</td>
+<td>17</td>
+<td>refs: [ATT] Link security = %u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023078</td>
+<td>65</td>
+<td>refs: [SMP] the mac is NOT random resovable</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80230c0</td>
+<td>1391</td>
+<td>refs: [SMP] operation timeout; [SMP] pairing failed - reason=0x%02x; [SMP] pairing refused</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80238f8</td>
+<td>58</td>
+<td>refs: [SMP] not in initial state  !?</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802396c</td>
+<td>249</td>
+<td>refs: [SMP] smp_ltk_req_ind: return neg reply</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023a78</td>
+<td>47</td>
+<td>refs: [bluetooth_le] Created new random static MAC</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023aac</td>
+<td>17</td>
+<td>refs: [BLE] set data size to [%d]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023b1c</td>
+<td>179</td>
+<td>refs: [bluetooth_le] Advertise bdaddr type = %d; [bluetooth_le] Random addr will be %s MAC address:; random resolvable</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023be4</td>
+<td>65</td>
+<td>refs: [BLE] Failed preparing scan resp; [bluetooth_le] No adv state found for reason %hu</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023dd0</td>
+<td>47</td>
+<td>refs: [ble] ** WARNING: BLE start failed!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023e68</td>
+<td>127</td>
+<td>refs: [BLE][GATT] ble_gatt_save_cccds: save hdl=0x%02x%0; ble_gatt_save_cccds: buffer too small !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8023ef8</td>
+<td>153</td>
+<td>refs: [BLE][GATT] ble_gatt_restore_cccds: restore hdl=0x; ble_gatt_restore_cccds: buffer not read completely; ble_gatt_restore_cccds: buffer too small !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8024010</td>
+<td>125</td>
+<td>refs: [BLE][GATT] Unexpected service type %04x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802415c</td>
+<td>313</td>
+<td>refs: [BLE][GATT] value handle 0x%04x have cccd handle 0</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80244e8</td>
+<td>507</td>
+<td>refs: [%s] Bluetooth : BLE_GAP_ADV_FLAG_BR_EDR_NOT_SUPPO</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80246f4</td>
+<td>187</td>
+<td>refs: add wpp v3 RX/TX char (with CCCD)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802488c</td>
+<td>35</td>
+<td>refs: ble_service_wpp_on_read_done !?</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80248c0</td>
+<td>517</td>
+<td>refs: [Bluetooth] product mac = %02x:%02x:%02x:%02x:%02x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8024ae0</td>
+<td>996</td>
+<td>refs: [CARDIO] Not enough memory.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8025b48</td>
+<td>37</td>
+<td>refs: &quot;Performs a HR measurement and print data (if trac</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8025cac</td>
+<td>33</td>
+<td>refs: [%s] Factory reset; [CFS][WARN] Post update erase needed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8025d34</td>
+<td>225</td>
+<td>refs: [CFS][WARN] Init force erase type=%hu</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8025e20</td>
+<td>187</td>
+<td>refs: [CFS][WARN] Corrupted el blk=%lu off=%lu (skipping; [EVT] BT_CONNECTED_NEXT_TRY; [EVT] BT_CONNECTED_OK</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802606c</td>
+<td>133</td>
+<td>refs: [CM] Error getting some users extras</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8026100</td>
+<td>49</td>
+<td>refs: [CM] Invalid connection mode, should be either Wif; [CM] Put DbLib flash and RAM failed with error cod</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8026140</td>
+<td>197</td>
+<td>refs: [CM] Bluetooth timeout; [CM] End Bluetooth; [CM] Error starting bluetooth</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80267f0</td>
+<td>23</td>
+<td>refs: [CM] Do polling</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8026810</td>
+<td>46</td>
+<td>refs: [CM] Do update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8026ed8</td>
+<td>93</td>
+<td>refs: [CONS_LOG] Occurence count for type %d overflowed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8028290</td>
+<td>129</td>
+<td>TLS CertificateVerify callback (Ed25519)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x80285fc</td>
+<td>234</td>
+<td>TLS server-cert verifier (model-CA, no hostname check)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8028640</td>
+<td>11</td>
+<td>TLS verifier installer</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x80287c4</td>
+<td>127</td>
+<td>AES-CMAC helper</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8028990</td>
+<td>149</td>
+<td>refs: [DBLIB] Element duplicate id : %d; [DBLIB] Element size mismatch id : %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8028a34</td>
+<td>63</td>
+<td>refs: [DBLIB] Element size mismatch id : %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8028df0</td>
+<td>169</td>
+<td>refs: [DBLIB] Recover OK; [DBLIB] Recover ROM from Bank%d; [DBLIB] Recover error %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8028ef4</td>
+<td>511</td>
+<td>refs: DbLib_init already done; [INITDBLIB] Bank autre: %d, address: 0x%x, size 0x; [INITDBLIB] Bank courante: %d, address: 0x%x, size</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80293fc</td>
+<td>83</td>
+<td>refs: [DBLIB][SUBS] %d, %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029464</td>
+<td>79</td>
+<td>refs: [DBLIB][DEL] %d %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80294c8</td>
+<td>131</td>
+<td>refs: [DBLIB][SUBSADD] %d %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029564</td>
+<td>79</td>
+<td>refs: [DBLIB][DEL ALL] %d %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80295c8</td>
+<td>77</td>
+<td>refs: [DBLIB][SUBS S] %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802962c</td>
+<td>75</td>
+<td>refs: [DBLIB][DEL S] %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029ea8</td>
+<td>19</td>
+<td>refs: [DBLIB_PORT] Can't open External Flash</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029ed0</td>
+<td>35</td>
+<td>refs: [DBLIB][ERASEBANK] Bank %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029efc</td>
+<td>55</td>
+<td>refs: [DBLIB_PORT][W] Addr OOR</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029f3c</td>
+<td>63</td>
+<td>refs: [DBLIB_PORT][R] Addr OOR : %i %i %i</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8029f84</td>
+<td>137</td>
+<td>refs: [DBLIB] Addr OOR during copy block (remain %i); [DBLIB_PORT][COPYBANKTOBANK]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a05c</td>
+<td>13</td>
+<td>refs: [DBLIB] Flash usage ROM: %lu USER: %lu</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a18c</td>
+<td>525</td>
+<td>refs: dblib commands</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a4dc</td>
+<td>61</td>
+<td>refs: [DBG_MASK] Change IE_DEBUG_MASK to %x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a528</td>
+<td>25</td>
+<td>refs: [EVT] Timeout timer_cb: %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a568</td>
+<td>23</td>
+<td>refs: [EVT] Timeout timer stopped</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a584</td>
+<td>51</td>
+<td>refs: [BT] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802a5e0</td>
+<td>39</td>
+<td>refs: [EVT] Disconnect and reboot; [EVT] Reboot; [EVT] Timeout timer updated to %ums</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802aaa0</td>
+<td>325</td>
+<td>refs: Factory state : %d; [EVT] Retry timeout timer started to %ums; device_setup listen			: start scale setup, waiting</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802acdc</td>
+<td>41</td>
+<td>refs: [EVT] Failed to unregister timer %p</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802ad2c</td>
+<td>25</td>
+<td>refs: [EVT] Failed to create timer sem !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802ad50</td>
+<td>59</td>
+<td>refs: [EVT] next timeout: in %lums; [EVT] next timeout: none</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802ad94</td>
+<td>69</td>
+<td>refs: [EVT] Call timer %p cb %p; [EVT] done</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802ade4</td>
+<td>45</td>
+<td>refs: [EVT] create timer %p with cb=%p, arg=%p</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802ae18</td>
+<td>85</td>
+<td>refs: [EVT] start timer %p for %d ms</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802ae78</td>
+<td>27</td>
+<td>refs: [EVT] Callback parameter updated; [EVT] delete timer %p</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802af14</td>
+<td>51</td>
+<td>refs: [EVT] post &lt;%s&gt; (id=%d) data=%p</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802af50</td>
+<td>143</td>
+<td>refs: [EVT] events already init, only changing callback; [EVT] evt thread failed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b004</td>
+<td>81</td>
+<td>refs: [factory_state] factory_state=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b060</td>
+<td>33</td>
+<td>refs: Factory state : %d; factory_state get          : return 0 if factory s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b210</td>
+<td>33</td>
+<td>refs: [FEATURE_TAGS] Nothings stored</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b4a4</td>
+<td>367</td>
+<td>refs: [FEATURE_TAGS] Skip userid %lu no slot left</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b624</td>
+<td>67</td>
+<td>refs: [FLASH CACHE] Post Update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b700</td>
+<td>217</td>
+<td>refs: [FLASH CACHE] Tried to insert already existing ite</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b7e0</td>
+<td>197</td>
+<td>refs: [FLASH CACHE] Could not read data</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b8ac</td>
+<td>135</td>
+<td>refs: [FLASH CACHE] Init ctx type %lu</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802b94c</td>
+<td>529</td>
+<td>refs: [FLASH_CACHE_TEST] Couldn't alloc DAT; [FLASH_CACHE_TEST] Ctx not initialized; [FLASH_CACHE_TEST] Inserting item 0x%08lx (size =</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802bbb8</td>
+<td>57</td>
+<td>refs: [fmode_set] mode=0x%x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802bc34</td>
+<td>47</td>
+<td>refs: [fmode_get] mode=0x%x; factory_mode; factory_mode=%u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802bcec</td>
+<td>21</td>
+<td>refs: [FWBLK] unsupported ext. table ver=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802bd08</td>
+<td>241</td>
+<td>refs: [FWBLK] Can't open ext. flash; [FWBLK] can't malloc ext.table; [FWBLK] can't malloc fwblk_t</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802be18</td>
+<td>77</td>
+<td>refs: [FWBLK] Error: IE %d size=%d, expected %d; [FWBLK] IE %d not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802c338</td>
+<td>245</td>
+<td>refs: [HTTPS_CLIENT] %s; https</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802c4b4</td>
+<td>399</td>
+<td>HTTP request-line builder (POST/GET/HEAD ... HTTP/1.1)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x802c878</td>
+<td>657</td>
+<td>refs: [JM] Ignore type %u (unknown depth: %u); [JM] Unexpected int size %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802cba0</td>
+<td>77</td>
+<td>refs: [WPP] ERROR : protocol %u is not supported</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802cbf4</td>
+<td>105</td>
+<td>refs: [WPP] wpp_unpack_arg: arg 0x%04X not found; [WPP] wpp_unpack_arg: failed to unpack arg 0x%04X</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802cc78</td>
+<td>375</td>
+<td>refs: test variable len string &gt;%.*s&lt;</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802d190</td>
+<td>83</td>
+<td>refs: [wlog] log store failed queue full</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802d2b0</td>
+<td>101</td>
+<td>refs: [LOC] New locale: %s; [LOC] Wrong locale asked %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802d32c</td>
+<td>75</td>
+<td>refs: [LOC] Stored locale: %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802d614</td>
+<td>51</td>
+<td>refs: [MAX30009] Invalid data tag: %x.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802d874</td>
+<td>1211</td>
+<td>refs: BIOZ_IDRV_RGE; BIOZ_VDRV_MAG</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802dda4</td>
+<td>107</td>
+<td>refs: BIOZ_I_EN; BIOZ_Q_EN</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802debc</td>
+<td>262</td>
+<td>refs: BIOZ_GAIN</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802dfe8</td>
+<td>868</td>
+<td>refs: BIOZ_AHPF; BIOZ_AMP_BW; BIOZ_AMP_RGE</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802e3b0</td>
+<td>417</td>
+<td>refs: BIOZ_ADC_OSR; BIOZ_DAC_OSR</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802e57c</td>
+<td>864</td>
+<td>refs: BIOZ_AHPF; BIOZ_AMP_BW; BIOZ_AMP_RGE</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802e9e4</td>
+<td>888</td>
+<td>refs: BIOZ_CMP; BIOZ_HI_THRESH; BIOZ_LO_THRESH</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802edb4</td>
+<td>611</td>
+<td>refs: [MAX30009] Error invalid stimulation freq.; [MAX30009] Error, invalid sampling freq; [MAX30009] PLL lock took %d ticks</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802f0fc</td>
+<td>201</td>
+<td>refs: [MAX30009] Error while measuring Z0; [MAX30009] Getting samples in bia_raw took %ld tic; [MAX30009] Timeout while getting samples in bia_ra</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802f1d8</td>
+<td>1002</td>
+<td>refs: [MAX30009] Bia measurement took %ld ticks.; [MAX30009] PLL freq unlock during BIA.; [MAX30009] Timeout in BIA measurement.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x802fb2c</td>
+<td>1224</td>
+<td>refs: BIOZ_DRV_RESET; [MAX30009] Calib resistance used: %f.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803011c</td>
+<td>309</td>
+<td>refs: BIOZ_BG_EN; BIOZ_DC_RESTORE</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80302c0</td>
+<td>459</td>
+<td>refs: [MAX30009][BIA] Error, The difference between high; [MAX30009][BIA] High current OK.; [MAX30009][BIA] High current unstable.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8030580</td>
+<td>607</td>
+<td>refs: [MAX30009] Decreasing IPG current to %i; [MAX30009] Decreasing IPG current to %i. Status = ; [MAX30009] Decreasing IPG gain to %i. Z0 = %lX</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8030d2c</td>
+<td>417</td>
+<td>refs: Letting the max30009 stimulating freely.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803104c</td>
+<td>63</td>
+<td>refs: 	For I+ (DRVP): disabled = %04X; EL1 = %04X; EL2A ; 	For I- (DRVN): disabled = %04X; EL4 = %04X; EL3A ; 	For V+ (BIP) : disabled = %04X; EL1 = %04X; EL2A</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80310e0</td>
+<td>1795</td>
+<td>refs: [MAX30009] Starting the sampling with internal clo</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8031670</td>
+<td>27</td>
+<td>refs: [PLS] save err</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8031690</td>
+<td>75</td>
+<td>refs: [PLS] no free slot !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8031898</td>
+<td>55</td>
+<td>refs: [PWR] Negative counter on %s.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80318d8</td>
+<td>41</td>
+<td>refs: [PWR] Disable all</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8031910</td>
+<td>15</td>
+<td>refs: [PWR] Init</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8031d48</td>
+<td>67</td>
+<td>refs: [PB] state = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8031fcc</td>
+<td>61</td>
+<td>refs: [PB] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8032080</td>
+<td>11</td>
+<td>refs: push_button test &lt;timeout (in sec)&gt; [gpio]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8032250</td>
+<td>49</td>
+<td>refs: [RAW] Post Update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803232c</td>
+<td>61</td>
+<td>refs: [RAW] Can't perform post update after init; [RAW] Post Update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8033340</td>
+<td>578</td>
+<td>refs: [RAW] CB header type %d, size %d, offset %d; [RAW] Unknown wpp cmd %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8033728</td>
+<td>27</td>
+<td>refs: 	- dump [all] : dump all reset ctx</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80342d0</td>
+<td>167</td>
+<td>refs: reset board to factory settings</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80344d0</td>
+<td>135</td>
+<td>refs: -----BEGIN CERTIFICATE REQUEST-----; commit hash=%08lX%s; freq_id=%d, mux=bia_between_legs, mod=%d, phase=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8035ad8</td>
+<td>128</td>
+<td>refs: Wrong certificate length; [CRTVFY] Certificate verification failed; [CRTVFY] Public key does not match</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8035b24</td>
+<td>13</td>
+<td>refs: erase			: same as erase_all, but preserve these fa; factory_settings; factory_settings	: restore default factory setting</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8035f80</td>
+<td>427</td>
+<td>refs: Error, firmware's version not compatible with the ; Error, the debug uart used is not compatible with ; Unable to allocate memory for plugin.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80369a4</td>
+<td>83</td>
+<td>refs: dblib_1; dblib_2</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8036a0c</td>
+<td>1342</td>
+<td>refs:  reverify;  verify;  verify_0s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80370b8</td>
+<td>39</td>
+<td>refs: [SPI] device &lt; %s &gt; not requested</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80371a0</td>
+<td>263</td>
+<td>refs: [STACKDUMP] not enough heap to save; [STACKDUMP] task info:</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8037308</td>
+<td>217</td>
+<td>refs: [STACKDUMP] done; [STACKDUMP] no dump n=%d found in heap; [STACKDUMP] rawdata err %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8037714</td>
+<td>1750</td>
+<td>refs: [SUDOSCAN] Nobody on the scale; [SUDOSCAN] meas_not_above_wall; measure on going (%d steps of %d ms from %d mV to</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038704</td>
+<td>43</td>
+<td>refs: [SWDOG] enable swdog #%d, timeo=%dms</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038738</td>
+<td>17</td>
+<td>refs: [SWDOG] disable swdog #%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038754</td>
+<td>17</td>
+<td>refs: [SWDOG] id : %d timeout : %u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80387a4</td>
+<td>49</td>
+<td>refs: [TIME] load time delta: %u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80387e4</td>
+<td>139</td>
+<td>refs: [TIME] %u/%u (diff=%d); [TIME] RC %d; [TIME] abs(time_drift) &lt;= 2 (do not save delta)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038ab8</td>
+<td>35</td>
+<td>refs: Enable/disable debug traces</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038b60</td>
+<td>77</td>
+<td>refs: [UPDATE] Exp size &lt;%d&gt;; [UPDATE] Previous UPDATE_STATS not found (%s); [UPDATE] Too many bytes pushed !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038c78</td>
+<td>33</td>
+<td>refs: [UPDATE] Set boot mode: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038ca4</td>
+<td>131</td>
+<td>refs: [UPDATE CHOOSING BLOCK]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038d34</td>
+<td>139</td>
+<td>refs: [UPDATE] Dl OK, use the new fw; [UPDATE] Dl cancelled; [UPDATE] Dl failed, use the rescue fw</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038de0</td>
+<td>73</td>
+<td>refs: [UPDATE] DbLib fail subsadd UPDATE_STATS</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038e34</td>
+<td>219</td>
+<td>refs: [INIT UPDATE] Downloading firmware at %x ; [UPDATE] Cannot erase; [UPDATE] Cannot malloc pages</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038f30</td>
+<td>57</td>
+<td>refs: [UPDATE] Previous UPDATE_STATS not found (%s)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8038fc0</td>
+<td>107</td>
+<td>refs: [UPDATE] expected %d bytes, received %d bytes; [UPDATE] finish_spi_pusher</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80390b8</td>
+<td>109</td>
+<td>refs: [CHUNKED_UPDATE] [CHUNKED_UPDATE] wrong feed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8039188</td>
+<td>37</td>
+<td>refs: [CHUNKED_UPDATE] buf malloc error when verifying; [CHUNKED_UPDATE] chksum error; [CHUNKED_UPDATE] chksum ok</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803930c</td>
+<td>115</td>
+<td>refs: [CHUNKED_UPDATE] not aligned</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803943c</td>
+<td>217</td>
+<td>refs: [CHUNKED_UPDATE] calloc error; [CHUNKED_UPDATE] malloc error</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803968c</td>
+<td>72</td>
+<td>refs: [CHUNKED_UPDATE] %d / %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8039840</td>
+<td>193</td>
+<td>refs: [WPP] Chunked update different sha1 than current, ; [WPP] Chunked update different sha1 than installed; [WPP] Error calling %s without cu_ctx</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8039d98</td>
+<td>165</td>
+<td>refs: bootloader</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803a064</td>
+<td>25</td>
+<td>refs: [VAS] Can't get coords for bank %d; [VAS] Post Update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803a0e8</td>
+<td>27</td>
+<td>refs: [VAS] Bank %d fully erased during init; [VAS] Post Update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803a2bc</td>
+<td>47</td>
+<td>refs: [VAS] t:%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803a9c4</td>
+<td>72</td>
+<td>refs: [VASISTAS] Error: unknown vasistas size</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803aa38</td>
+<td>244</td>
+<td>refs: [VASISTAS] Error: unknown vasistas payload size</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ab58</td>
+<td>65</td>
+<td>refs: [VASISTAS] ERROR: get size unknown activity=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803aba4</td>
+<td>133</td>
+<td>refs: [VAS] Unexpected read size</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ac34</td>
+<td>436</td>
+<td>refs: [VAS] %lu:%u:%u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ae48</td>
+<td>17</td>
+<td>refs: [wam_screen] Img and mask must have the same size</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803b98c</td>
+<td>331</td>
+<td>refs: [ST7789XX] No power initialization sequence define</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803c420</td>
+<td>473</td>
+<td>refs: [WEATHER] GOOD weather IE; [WEATHER] No weather IE; [WEATHER] t=%u, day=%d, hour=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803c938</td>
+<td>737</td>
+<td>refs: Not centered: reset weight; Stable after %lu s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803cd34</td>
+<td>137</td>
+<td>refs: [WEIGHTS] Filter memory error</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803cdd4</td>
+<td>870</td>
+<td>refs:     w %3u measure %5u; [WEIGHTS] Calib %u got %u range %d - %d noise %u (; [WEIGHTS] Calib %u seems ok got %u range %u, wait</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d184</td>
+<td>139</td>
+<td>refs: [WEIGHTS] %s missing calib; [WEIGHTS] Detect %d g; weight_single_detect</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d304</td>
+<td>589</td>
+<td>refs: New tare %u (previous %u); Tare %u (bridge mode %u); Tare value %u range %u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d598</td>
+<td>251</td>
+<td>refs: [WEIGHTS] ADC request failed; [WEIGHTS] Filter memory error; weight_single_measure</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d6c4</td>
+<td>163</td>
+<td>refs: [WEIGHTS] ADC request failed; weight_single_select</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d78c</td>
+<td>123</td>
+<td>refs: weight,left_right,front_rear,volume; weight_single_equilibrium</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d934</td>
+<td>67</td>
+<td>refs: [WEIGHT_SINGLE] Raw temperature %u</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803d9fc</td>
+<td>135</td>
+<td>refs: [WEIGHT SINGLE] Filter memory error</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803dab8</td>
+<td>88</td>
+<td>refs: measure [duration (s)] [with_pos]; weight_single_oscillo [freq (kHz)] [duration (ms)]</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803db44</td>
+<td>926</td>
+<td>refs: Measured %d.%.2d; Missing WeightCalParam in DbLib; [RAW] Invalid bridge mode</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803dfd4</td>
+<td>505</td>
+<td>refs: [WEIGHT SINGLE] %s; [WEIGHT SINGLE] Sampling frequency out of range [1; [WEIGHTS] Requested %dkHz using %uHz</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803e52c</td>
+<td>113</td>
+<td>refs: [WFTL] Post Update</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803e62c</td>
+<td>147</td>
+<td>refs: [WFTL] Type %d not requesting last block + 1</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803e748</td>
+<td>123</td>
+<td>refs: [WFTL] Type %d not erasing first block (%d instead</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803e884</td>
+<td>313</td>
+<td>refs: [WFTL] Error : Should have found index %d for type</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803e9f0</td>
+<td>815</td>
+<td>refs: [WFTL] Error : already a first block for type %d; [WFTL] Error : already a last block for type %u; [WFTL] Found %d / %d blocks for type %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ed38</td>
+<td>534</td>
+<td>refs: [WFTL] Could not request block; [WFTL] Reservation issue</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803f1ec</td>
+<td>129</td>
+<td>refs: [WFTL] Update : releasing type %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803f4ec</td>
+<td>149</td>
+<td>refs: DBLib error; Default SSID not set in DBLib. Use set_ssid comman</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803fc1c</td>
+<td>107</td>
+<td>refs: [WIFIM] dhcp_release; [WIFIM] wait for tcp connections to close...; [WIFIM] waited for %d ms</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803fcac</td>
+<td>47</td>
+<td>refs: [WIFIM] Interface Down (Status : 0x%x); [WIFIM] Interface UP (Status : 0x%x); [WIFIM] scan: bad state %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803fd30</td>
+<td>271</td>
+<td>refs: [WIFIM] Driver init error %d; [WIFIM] Init; [WIFIM] Init hardware driver</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803fe7c</td>
+<td>31</td>
+<td>refs: [WIFIM] Request</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803fea4</td>
+<td>69</td>
+<td>refs: [WIFIM] Deinit; [WIFIM] Expected to be in WIFIM_STATE_DRV_INITED s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803fefc</td>
+<td>73</td>
+<td>refs: [WIFIM] scan: %d APs found, rc=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ff58</td>
+<td>55</td>
+<td>refs: [WIFIM] scan_single: &lt;%.*s&gt; not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ff98</td>
+<td>41</td>
+<td>refs: [WIFIM] leave: bad state %d, apsta=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x803ffe4</td>
+<td>229</td>
+<td>refs: [WIFIM] join: RSSI=%d, BSSID: %02x:%02x:%02x:%02x:; [WIFIM] join: SSID &lt;%.*s&gt; join rc=%d after %d atte; [WIFIM] join: attempt #%d, rc=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80400ec</td>
+<td>159</td>
+<td>refs: [WIFIM] Try join; [WIFIM] join_by_scan: error; [WIFIM] join_by_scan: success</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040198</td>
+<td>61</td>
+<td>refs: [WIFIM] join_by_ssid: SSID &lt;%.*s&gt; scan rc=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80401e0</td>
+<td>73</td>
+<td>refs: [WIFIM] connect: join failed rc=%d; [WIFIM] join failed : try rescan AP; [WIFIM] rescan succeeded, save new params</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040238</td>
+<td>171</td>
+<td>refs: [WIFIM] Compute WPA key; [WIFIM] WPA key already saved; [WIFIM] join_configured_ap</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040314</td>
+<td>69</td>
+<td>refs: [WIFIM] add_beacon_ie: bad state apsta = %d; [WIFIM] ap_start: bad state %d; [WIFIM] ap_start: error %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80403c8</td>
+<td>309</td>
+<td>refs: [WIFIM] netif_up: DHCP timeout; [WIFIM] netif_up: bad state %d; [WIFIM] netif_up: up</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040548</td>
+<td>29</td>
+<td>refs: [WIFIM] netif_down: bad state %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040570</td>
+<td>57</td>
+<td>refs: [WIFIM] Release; [WIFIM] release, but ap/sta still up !; [WIFIM] release, but netif still up !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80405bc</td>
+<td>41</td>
+<td>refs: [WIFIM] connect_by_ssid: success</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80405ec</td>
+<td>65</td>
+<td>refs: [WIFIM] connect: no IP settings (use DHCP); [WIFIM] connect: use static ip; [WIFIM] connect_cfg_ap: success</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804063c</td>
+<td>23</td>
+<td>refs: [WIFIM] disconnect: success</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040668</td>
+<td>21</td>
+<td>refs: wifi_chip_disable; wifi_chip_enable</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80406a0</td>
+<td>185</td>
+<td>refs: [WIFIMFW] %s; [WIFIMFW] Firmware block %x : CORRUPTED; [WIFIMFW] Firmware block %x : OK</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804078c</td>
+<td>35</td>
+<td>refs: [WIFIM] DNS[%d]=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80407f0</td>
+<td>65</td>
+<td>refs: [WIFIM] Gw=%s; [WIFIM] IP=%s; [WIFIM] Mask=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040844</td>
+<td>41</td>
+<td>refs: [WPP] partial scan results :</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804098c</td>
+<td>51</td>
+<td>refs: [WPP] Start scanning of SSID &lt;%.*s&gt;; [WPP] Start scanning of all SSIDs</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80409d8</td>
+<td>43</td>
+<td>refs: [CUSTO_SCREEN] Image too big for type %d - Do not</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040b10</td>
+<td>131</td>
+<td>refs: [CUSTO_SCREEN] fetch error %d; [custo_screen] Not enough memory</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8040bcc</td>
+<td>51</td>
+<td>refs: [CUSTO_SCREEN] Failed to INSERT content, error %d; [CUSTO_SCREEN] Failed to INSERT screen, error %d; [CUSTO_SCREEN][WPP] Custo screen data stored succe</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80410a8</td>
+<td>275</td>
+<td>refs: [WPP] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041230</td>
+<td>53</td>
+<td>refs: [WPP] %s %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041270</td>
+<td>77</td>
+<td>refs: [WPP] %s %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80412c8</td>
+<td>77</td>
+<td>refs: WPP_CMD_FEATURE_MASK_SET; [WPP] %s received</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041320</td>
+<td>69</td>
+<td>refs: [WPP] %s %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041370</td>
+<td>1152</td>
+<td>refs: Sending dblib; WPP_RAW_DATA_READ_ALL; WPP_RAW_DATA_READ_FROM_OLDEST</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804198c</td>
+<td>161</td>
+<td>refs: WPP_CMD_PROBE; [WPP] %s received</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041b88</td>
+<td>53</td>
+<td>refs: WPP_CMD_FEATURE_MASK_GET</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041c8c</td>
+<td>85</td>
+<td>refs: WPP_CMD_DISCONNECT; WPP_CMD_SETUP_OK; [WPP] WPP_CMD_CONNECT_REASON received, connect_rea</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041db8</td>
+<td>21</td>
+<td>refs: [WPP] state : WPP_STATE_DISCONNECTED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8041dd8</td>
+<td>1093</td>
+<td>WPP command switch (stored-measure/user-unit; appname=WBS13 query)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8042340</td>
+<td>217</td>
+<td>WPP BLE packet dispatcher (Process cmd)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8042430</td>
+<td>41</td>
+<td>refs: [WPP] FRAGFsmSendPacket ng, rc = %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8042460</td>
+<td>25</td>
+<td>refs: [WPP] Fsm Closed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8042480</td>
+<td>207</td>
+<td>refs: [WPP] Fail to create wpp_thread task; [WPP] Fragfsm init failed; [WPP] wpp_thread task created</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80425a0</td>
+<td>65</td>
+<td>refs: [WPP] Cleanup</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80425e8</td>
+<td>329</td>
+<td>refs: WPP closing; [WPP] FRAGFsmOpen success; [WPP] Fsm error</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8042784</td>
+<td>93</td>
+<td>refs: [WPP] %s %d %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80427f0</td>
+<td>227</td>
+<td>refs: WPP_CMD_WIFI_COUNTRY; WPP_WIFI_COUNTRY_DEL; WPP_WIFI_COUNTRY_GET</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804297c</td>
+<td>83</td>
+<td>refs: WPP_CMD_WIFI_GET_SETTINGS</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80429e0</td>
+<td>79</td>
+<td>refs: WPP_CMD_WIFI_SCAN</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8042a50</td>
+<td>687</td>
+<td>refs: Bad request: no WPP_TYPE_WIFI_AP_CONNECT found; WPP_TYPE_ASSOC_TOKEN; WPP_TYPE_IP</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8042d94</td>
+<td>241</td>
+<td>refs: Failed to get ws hostname from DbLib; [WPP] %s %s; [WPP] Prove WEB Services</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8042f20</td>
+<td>310</td>
+<td>refs: WS start session failed, rc=</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043030</td>
+<td>110</td>
+<td>refs: wifim_wpp_connect failed rc =</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804309c</td>
+<td>107</td>
+<td>refs: Sending a WPP_CMD_WIFI_CONNECT reply...</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043124</td>
+<td>402</td>
+<td>refs: WPP_CMD_WIFI_SCAN; WPP_TYPE_IFSETTINGS_SET; WPP_TYPE_WIFI_ENABLE</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043544</td>
+<td>267</td>
+<td>refs: [WPP] found measure time=%ld</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043668</td>
+<td>157</td>
+<td>refs: [WPP_SCALE] Fail to alloc user</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043ad0</td>
+<td>207</td>
+<td>refs: [WPP] Append measure metadata; [WPP] Append measure pwv data</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043bb4</td>
+<td>295</td>
+<td>refs: [WPP] Append measure metadata; [WPP] Append measure pwv data; [WPP] Append measure vascular_age data</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043cf4</td>
+<td>273</td>
+<td>refs: [WPP] Append measure hr data</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8043e20</td>
+<td>313</td>
+<td>refs: [WPP] Del all measures; [WPP] Sent all hr measures; [WPP] Sent all measures</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044038</td>
+<td>701</td>
+<td>WPP scale-session relay handler</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8044388</td>
+<td>347</td>
+<td>refs: [WPP] Cannot unpack scale session; [WPP] ERR JSON_parser_done KO; [WPP] End of session (NULL carac)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804453c</td>
+<td>35</td>
+<td>refs: Enable/disable debug wpp_traces</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804464c</td>
+<td>89</td>
+<td>refs: [WPP] replybuf_append_arg: arg too big (%dB) !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80446b4</td>
+<td>117</td>
+<td>refs: [WPP] Missing client TLS keys; [WPP] Not enough space in wpp packet; [WPP] challenge_request random = 0x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044a5c</td>
+<td>102</td>
+<td>refs: [ws_events_wpp] Bad state; {&quot;weight&quot;:%ld}</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044c74</td>
+<td>43</td>
+<td>refs: [WSLIB] UPDATE FW START</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044ca4</td>
+<td>27</td>
+<td>refs: [WSLIB] UPDATE FW FINISHED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044cc4</td>
+<td>35</td>
+<td>refs: [WSLIB] Battery level not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044cec</td>
+<td>81</td>
+<td>refs: [CNLIB] Update date already set</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044d44</td>
+<td>292</td>
+<td>refs: [AM] Full !; [AM] Set id %d at %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044df0</td>
+<td>75</td>
+<td>refs: [CNLIB] Update date already set</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8044e64</td>
+<td>109</td>
+<td>refs: [WUI] Deadline greater than swdog limit (%u); [WUI] Task high water mark: %ld</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045044</td>
+<td>47</td>
+<td>refs: [WUI] Failed to push event 0x%08x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045284</td>
+<td>61</td>
+<td>refs: [Z_NG][MAX30009] Unable to start BIA measurement.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045388</td>
+<td>57</td>
+<td>refs: [Z_NG][MAX30009] Invalid config choice, use defaul; [Z_NG][MAX30009] Preload cfg I=%d, Gain=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80453d0</td>
+<td>37</td>
+<td>refs: [Z_NG] Invalid config, use default</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045410</td>
+<td>131</td>
+<td>refs: BIA measurement with the MAX30009 AFE.</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045618</td>
+<td>171</td>
+<td>refs: [WLT] compute 256-bits wpa key; [WLT] key = &lt;%.*s&gt;; [WLT] passphrase[%d] = &lt;%.*s&gt;</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80459cc</td>
+<td>185</td>
+<td>host getter / URL builder (DBLIB 0xd1 -&gt; ws.withings.net or override)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8045b38</td>
+<td>277</td>
+<td>refs: [WSLIB] Error - URL buffer is too small. Increase ; [WS] Https_client browsing &lt;%s&gt;; [WS] Https_client err &lt;%d&gt;</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045cd8</td>
+<td>99</td>
+<td>refs: [WS] Parsed status, it's not OK: %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045d4c</td>
+<td>115</td>
+<td>refs:  WSLIB_DBLIB_ERROR;  WSLIB_SESSION_REDIR</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045df0</td>
+<td>233</td>
+<td>refs: [WS] Assoc_v2; action=create&amp;sessionid=%s&amp;sessionidaccount=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8045ef8</td>
+<td>345</td>
+<td>refs: [WS] FireEvent; action=fire&amp;sessionid=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804607c</td>
+<td>67</td>
+<td>refs: [WSLIB] No event stored (time incorrect)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80460c8</td>
+<td>164</td>
+<td>refs: [WS_EVENTS] Event with time : %ld deleted</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80460f8</td>
+<td>65</td>
+<td>refs: [USLIB] %d event(s) flushed, %d error; [USLIB] FLUSH STORED EVENT; [WS] PutFlash (size = %u)</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8046214</td>
+<td>1219</td>
+<td>refs: &quot;height&quot;:%ld,&quot;weight&quot;:%ld,; action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8046774</td>
+<td>137</td>
+<td>refs: [WS] Not enough memory for URL; [WS] Not enought memory for header; maint?action=store&amp;source=%d&amp;type=%d&amp;format=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8046818</td>
+<td>117</td>
+<td>refs: [WS] Sending wlog; [WS][WLOG] Done sending wlogs; [WS][WLOG] Error while sending wlogs</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804699c</td>
+<td>171</td>
+<td>refs: [WS] HTTP err; [WS] Parse status err; [WS] Status error : %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8046ab8</td>
+<td>43</td>
+<td>refs: &amp;measuregrps=; ,{&quot;meastime&quot;:%ld,&quot;measures&quot;:[; [USLIB] STORE_MEASURE_STATE_FINISHED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80471e8</td>
+<td>153</td>
+<td>refs: [WS] StoreMeasure</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047290</td>
+<td>153</td>
+<td>refs: [WS] StoreMeasure</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047338</td>
+<td>171</td>
+<td>refs: [WS] GetLastUpdate; action=getlastupdate&amp;objects=devices&amp;sessionid=%s; v2/measure</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047400</td>
+<td>93</td>
+<td>refs: [WS] Probing WS; action=probe</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804746c</td>
+<td>171</td>
+<td>/once nonce fetch (__WsLib_Once)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8047534</td>
+<td>45</td>
+<td>refs: [WSLIB] Error Max Account reached!!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047568</td>
+<td>932</td>
+<td>refs: [WS] %d user(s) parsed; [WS] Change IE_SCALE_CONSTANT; [WS] Change IE_TEMP_UNIT</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047948</td>
+<td>101</td>
+<td>refs: [WSLIB] Max User reached!; [WS] Fail to alloc UserStruct for Session</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80479bc</td>
+<td>131</td>
+<td>refs: [WS] FW checksum set to &lt;%s&gt;; [WS] FW update needed at &lt;%s&gt;; [WS] Time set to &lt;%d&gt;</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047ad4</td>
+<td>225</td>
+<td>refs: [WS] Stop Session &lt;%s&gt;; action=delete&amp;sessionid=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047c20</td>
+<td>373</td>
+<td>/session action=new login request builder (auth, SHA-256 hash, feature_mask)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8047e2c</td>
+<td>59</td>
+<td>refs: [WS] fm modif 0x%x\0x%x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8047f44</td>
+<td>185</td>
+<td>refs: [WS] Get SummaryForScale; action=getforscale&amp;sessionid=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804801c</td>
+<td>236</td>
+<td>refs: [CHUNKED_UPDATE] %d / %d; [CHUNKED_UPDATE] init failed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80480bc</td>
+<td>65</td>
+<td>refs: [WS] Dl OK, use the new fw; [WS] Dl failed, reboot to FIRST BOOT</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8048490</td>
+<td>401</td>
+<td>refs: short=1&amp;action=getbydeviceid&amp;sessionid=%s; v2/screen</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8048648</td>
+<td>259</td>
+<td>refs: DBLIB_IE_CONSUMPTION_LOG_META; IE_MEASURE; [USLIB] Update timestamp for %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80488ac</td>
+<td>1092</td>
+<td>refs: [USLIB]        &lt;%s&gt; (%d) Weight &lt;%d.%.3d&gt; Delta &lt;%; [USLIB]        Max Delta 48h &lt;%d.%.3d&gt;; [USLIB]        NoOne !</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8048d44</td>
+<td>257</td>
+<td>refs: [USLIB] Unflushed Y_N_2elec_x1000=%d, nhs_eda_flag; [USLIB] Unflushed meas dropped too old t=%ld</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8048e54</td>
+<td>113</td>
+<td>refs: [USLIB] Sudo cannot resync last_sync=%u now=%u; [USLIB] Sudo erase; [USLIB] Sudo shift by one month</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8048ed8</td>
+<td>271</td>
+<td>refs: [USLIB] Set user; [USLIB] Warning no more allocation to prevent memo</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8048ff4</td>
+<td>205</td>
+<td>refs: [USLIB] HANDLE USER DELETED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049134</td>
+<td>35</td>
+<td>refs: [USLIB] TIME CHANGED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049160</td>
+<td>47</td>
+<td>refs: [USLIB] Checking  : do user change impacts our &lt;%d; [USLIB] Get the number of measures; [USLIB] USER TAB CHANGED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049194</td>
+<td>252</td>
+<td>refs: [USLIB] HANDLE USER ADDED</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804923c</td>
+<td>113</td>
+<td>refs: [USLIB] Delete Oldest Measure; [USLIB] Measure with time : %ld deleted</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80492b8</td>
+<td>89</td>
+<td>refs: [USLIB] Measure not found; [USLIB] Measure replaced; [USLIB] Remove Measure from time:%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049320</td>
+<td>119</td>
+<td>refs: [USLIB] Measure Replaced; [USLIB] Measure stored; [USLIB] No measure stored (no WIFI &amp; no BT config</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80493a8</td>
+<td>233</td>
+<td>refs: [USLIB] Birthdate %4d-%02d-%02d; [USLIB] Today %4d-%02d-%02d; [USLIB] User not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80494a4</td>
+<td>171</td>
+<td>refs: [USLIB] Today %4d-%02d-%02d; [USLIB] User not found</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80495a0</td>
+<td>117</td>
+<td>refs: [USLIB] Failed to find UserFromMeasure (?); [USLIB] UPDT USER FROM MEAS; [USLIB] User &lt;id=%d&gt; structure updated with measur</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804962c</td>
+<td>191</td>
+<td>refs: [USLIB] %d measure(s) flushed ; [USLIB] FLUSH STORED MEASURE; [USLIB] Meas corrupted NbId=%d, drop it</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049710</td>
+<td>533</td>
+<td>refs: measure_lasttime:; screens:; weight:</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049c80</td>
+<td>272</td>
+<td>refs: New measures !; Recovered LastCnx from DbLib; [CNLIB] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8049dd0</td>
+<td>61</td>
+<td>refs: [CNLIB] %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804bc40</td>
+<td>25</td>
+<td>X.509 chain/signature verifier</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x804c2e0</td>
+<td>1613</td>
+<td>X.509 certificate parser</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x804d6c8</td>
+<td>77</td>
+<td>refs: [NSS Key Log] %s %s %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x804ddbc</td>
+<td>3688</td>
+<td>refs: EXPORTER_SECRET; TLS 1.3, client CertificateVerify; TLS 1.3, server CertificateVerify</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8053864</td>
+<td>111</td>
+<td>refs: sockets[i].select_waiting == 0</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8054b24</td>
+<td>232</td>
+<td>refs: unknown dns_table entry state:</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805621c</td>
+<td>251</td>
+<td>refs: arp_table[i].q == NULL; arp_table[i].state == ETHARP_STATE_EMPTY</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80567d8</td>
+<td>699</td>
+<td>refs: arp_table[arp_idx].state &gt;= ETHARP_STATE_STABLE</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8057838</td>
+<td>331</td>
+<td>refs: mem_free: illegal memory: double free; mem_free: illegal memory: non-linked: double free</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805c9fc</td>
+<td>71</td>
+<td>refs: [FOREST] WARNING : MAX_ITER_TREE reached</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805e670</td>
+<td>91</td>
+<td>HTTPS/TLS setup: install verify/sign/client-cert callbacks</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x805e6e8</td>
+<td>105</td>
+<td>refs: [HTTPS_CLIENT] %s %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805ed3c</td>
+<td>95</td>
+<td>refs: [WSLIB] Feature tags unknown mode</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805eda0</td>
+<td>67</td>
+<td>refs: [WSLIB] Feature tags user dropped</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805ee24</td>
+<td>167</td>
+<td>refs: action=getbydevice&amp;sessionid=%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805f008</td>
+<td>55</td>
+<td>refs: [SCALE] Embedded screen %u not implemented; [SCALE] Screen %u not implemented; [SCALE] Source %hu not implemented</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x805f048</td>
+<td>297</td>
+<td>refs: [WUI] %s %s; [WUI] Unexpected cardio status %d; [WUI] Unexpected imp status %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8062b6c</td>
+<td>187</td>
+<td>refs: [WUI] No data skip PWV screen</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8062c44</td>
+<td>383</td>
+<td>refs: [WUI] No data skip VA screen</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8063eb4</td>
+<td>190</td>
+<td>refs: [PREGNANCY] No pregnancy data, so skipping total g</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8064810</td>
+<td>213</td>
+<td>refs: [RAW][WARNING] unknown type 0x%.4x !!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8066694</td>
+<td>9</td>
+<td>heap alloc (malloc-like)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x80666a4</td>
+<td>9</td>
+<td>heap free</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x806b2e8</td>
+<td>308</td>
+<td>refs: [LPTIM] Error, the requested LPtimer is not suppor; [LPTIM] Warining, trying to use an already used ti</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x806ef98</td>
+<td>1073</td>
+<td>refs: [CM] 	action: 	%d; [CM] 	cnx_mode:	%d; [CM] 	sync_flags:	%x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8070ba8</td>
+<td>37</td>
+<td>Ed25519 signature verify</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8070f1a</td>
+<td>310</td>
+<td>TLS client-identity init (factory Ed25519 cert+key from DBLIB)</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8071194</td>
+<td>534</td>
+<td>refs: [DBLIB] Erase old/doublon IE id=%d, size=%d; [DBLIB][FEATURE_TAG] CASE #1: new number of user I; [DBLIB][FEATURE_TAG] CASE #2: new number of featur</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80711c0</td>
+<td>124</td>
+<td>refs: [DBLIB] Defaultbank old/doublon IE id=%d, size=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x807127e</td>
+<td>33</td>
+<td>DBLIB item getter</td>
+<td>confirmed (pseudocode)</td>
+</tr>
+<tr>
+<td>0x8071966</td>
+<td>202</td>
+<td>refs: [HTTPS_CLIENT] %s; [HTTPS_CLIENT] %s %d; [HTTPS_CLIENT] Parser error %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8074c28</td>
+<td>76</td>
+<td>refs: [WPP]%s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8075d14</td>
+<td>344</td>
+<td>refs: No dblib weather found; action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t&amp;a</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x807a648</td>
+<td>3</td>
+<td>refs: ADV_DISABLE_EVT; ADV_ENABLE_EVT; Abbiate cura</td>
+<td>inferred (string xref)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="string-identified-bootloader-functions">String-identified bootloader functions</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size (B)</th>
+<th>Inferred name / purpose</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x80001f0</td>
+<td>239</td>
+<td>refs: [FW] AVAILABLE APP SPACE TOO SMALL; [FW] Can't open ext. flash; [FW] Erasing internal flash: %08x/%08x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800030c</td>
+<td>51</td>
+<td>refs: [FW] INVALID SIZE; [FW] Same as internal</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x800034c</td>
+<td>177</td>
+<td>refs: [BL] CRC NOK; [BL] CRC OK; [BL] Can't open ext. flash</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8000430</td>
+<td>309</td>
+<td>refs: [CRC] FWBLK%d CRC %s; [CRC] Internal vs FWBLK%d; [CRC] Match FWBLK%d: %s</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8000590</td>
+<td>271</td>
+<td>refs: [WCO] Can't open ext. flash; [WCO] Erasing internal flash: 0x%08x-&gt;0x%08x; [WCO] Flashing</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8000708</td>
+<td>39</td>
+<td>refs: Rebooting to mode &lt;%s&gt;</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8000730</td>
+<td>287</td>
+<td>refs: !!! INCOMPATIBLE FUS VERSION 0x%08x !!!; [BL] Flashing; [FW] UPDATE BOOT CRC Failed</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8000940</td>
+<td>327</td>
+<td>refs: BOOTHELLO; [Withings] Bootloader version : %d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8000c9c</td>
+<td>37</td>
+<td>refs: [FLASH] ERROR DETECTED ECCR=0x%08x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80018d4</td>
+<td>196</td>
+<td>refs: FUS version %d.%d.%d; Received shci_evt=%u; SHCI_SUB_EVT_CODE_READY - FUS_FW_RUNNING</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x80019c8</td>
+<td>47</td>
+<td>refs: [WPAN] FUS err rsp=0x%x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8001aa4</td>
+<td>47</td>
+<td>refs: [WPAN] App init is required!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8001b24</td>
+<td>83</td>
+<td>refs: [WPAN] Expected FUS to be running but got sta; [WPAN] Fus running state=0x%x rsp=0x%x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8001b88</td>
+<td>55</td>
+<td>refs: [WPAN] Err starting wireless status=0x%x; [WPAN] Start wireless</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8001bd4</td>
+<td>75</td>
+<td>refs: [WPAN] Deleting wireless fw; [WPAN] Err deleting wireless fw status=0x%x</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8001c34</td>
+<td>77</td>
+<td>refs: [WPAN] Err installing wireless fw status=0x%x; [WPAN] Old wireless fw, cannot install!</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8002500</td>
+<td>53</td>
+<td>refs: [CRC] INTERNAL %s CHECKING</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8002544</td>
+<td>21</td>
+<td>refs: [FWBLK] unsupported ext. table ver=%d</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8002560</td>
+<td>169</td>
+<td>refs: [FWBLK] Can't open ext. flash; [FWBLK] ext. table corrupted (crc computed=0x; error: fwblk_ptr is NULL</td>
+<td>inferred (string xref)</td>
+</tr>
+<tr>
+<td>0x8003d00</td>
+<td>3</td>
+<td>refs: DEFAULT_BOOT; FIRST_BOOT; NORMAL_BOOT</td>
+<td>inferred (string xref)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wifi-section-grouped--third-party-wlan-firmware">wifi section (grouped — third-party WLAN firmware)</h2>
+<p>1,531 functions, 1,530 decompiled. These are Broadcom/Cypress <code>wlc_*</code> WLAN chip
+routines (see <code>06-wifi.md</code>), not Withings/DexaFix logic. They group into the
+<code>wlc</code> MAC/PHY control plane, the EAPOL/WPA supplicant (<code>wlc_wpa_sup_*</code>,
+<code>wlc_bcol_*</code>), the TCP/UDP/IP offload (<code>wlc_add_*_hdr</code>, <code>wl_tcpkeep_*</code>), power
+offloads (<code>wlc_wowlpf_*</code>), and the IOVAR/IOCTL dispatch. The single failed
+function is <code>FUN_000200E0</code> (VA <code>0x200E0</code>, non-contiguous): Ghidra pcode
+generation runs away into an out-of-image address (<code>r0x008477F0</code>) even at a
+400 MiB payload allowance — a pathological control-flow case in the vendor blob,
+not a size limit. Per-function detail is in <code>decompiled/wifi/decompile-index.json</code>.</p>

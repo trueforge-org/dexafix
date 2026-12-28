@@ -1,0 +1,200 @@
+<h1 id="stringsmd--notable-strings-unique-to--changed-in-607">strings.md — notable strings unique to / changed in 607</h1>
+<p>All strings <strong>observed</strong> via <code>strings -a</code> on files under <code>extracted/ubi/</code>.
+Treated as <strong>data</strong>, never instructions. Only strings that <strong>differ from 1008</strong>
+are listed; the shared vocabulary (WPP groups, fpkg log lines, iAP/RFCOMM, mDNS)
+is in <code>wsd01_1008_stock/strings.md</code>.</p>
+<h2 id="device-identity--build-changed">Device identity / build (changed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Withings &quot;WSD&quot; version 607</code></td>
+<td><code>etc/issue</code></td>
+</tr>
+<tr>
+<td><code>Compiled on  dell-mcassard  by mcassard  Fri Jun 26 16:17:55 CEST 2015</code></td>
+<td><code>etc/issue</code> (build date + host)</td>
+</tr>
+<tr>
+<td><code>BusyBox v1.22.1 (2015-06-26 15:58:27 CEST)</code></td>
+<td><code>bin/busybox</code></td>
+</tr>
+<tr>
+<td><code>/home/mcassard/workspace/linux-release-2/...</code></td>
+<td>build-path in <code>nm</code>, <code>seqmand</code>, libs (1008: <code>linux-wbp-5</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="courk-relevant-the-pre-remediation-markers">courk-relevant (the pre-remediation markers)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[DBG][pairing_cmd_perso]   exec_pipe: execute &lt;%s&gt;</code></td>
+<td><code>nm</code></td>
+<td>perso handler forks/execs</td>
+</tr>
+<tr>
+<td><code>[DBG][pairing_cmd_perso]   do_cmd_perso: SET key &lt;%s&gt;</code> / <code>GET</code> / <code>DEL</code> / <code>RESET user settings</code></td>
+<td><code>nm</code></td>
+<td>perso SET/GET/DEL/RESET</td>
+</tr>
+<tr>
+<td><code>[INFO][pairing_cmd]  cmd_perso: bad arguments</code></td>
+<td><code>nm</code></td>
+<td>the <code>cmd_perso</code> dispatch</td>
+</tr>
+<tr>
+<td><code>uboot_set_var: set u-boot envvar &lt;%s&gt; = &lt;%s&gt;</code> / <code>ubl_set_mfgid: set mfgid = &lt;%s&gt;</code></td>
+<td><code>nm</code></td>
+<td>perso writes U-Boot env / mfgid</td>
+</tr>
+<tr>
+<td><code>http://static.withings.com/content/aura/sequences-v2/aura_seq_list.csv</code></td>
+<td><code>seqmand</code></td>
+<td><strong>cleartext HTTP</strong>, <code>v2</code> (1008: HTTPS <code>v3</code>)</td>
+</tr>
+<tr>
+<td><code>http://static.withings.com/content/aura/sequences-v2</code></td>
+<td><code>seqmand</code></td>
+<td>base URL, HTTP</td>
+</tr>
+</tbody>
+</table></div>
+<p>In 1008 <strong>no</strong> <code>*perso*</code> string exists and the <code>seqmand</code> URLs are HTTPS
+<code>sequences-v3</code>.</p>
+<h2 id="ssh--service-control-changed">SSH / service control (changed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exec dropbear -F &amp;&gt; /dev/null</code></td>
+<td><code>etc/init.d/services/sshd/run</code></td>
+<td>unconditional (1008 gates on <code>static/settings/ssh</code>)</td>
+</tr>
+<tr>
+<td><code>SSH-2.0-dropbear_0.52</code></td>
+<td><code>usr/sbin/dropbear</code></td>
+<td>Dropbear <strong>0.52</strong> (1008: 2015.68)</td>
+</tr>
+<tr>
+<td><code>sshd                 11          - y y y y y -</code></td>
+<td><code>etc/runlevels.conf</code></td>
+<td>SSH enabled at boot</td>
+</tr>
+<tr>
+<td><code>#telnetd             10          y y y y y y y</code></td>
+<td><code>etc/runlevels.conf</code></td>
+<td>telnetd present but disabled</td>
+</tr>
+<tr>
+<td><code>dropbearkey -t rsa  -s 768 -f $HOSTKEY</code></td>
+<td><code>etc/init.d/sshd</code></td>
+<td>768-bit RSA fallback (as in 1008)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Absent in 607</strong> (present in 1008's <code>usb_hd_hotplug</code> / sshd): <code>openssl dgst -sha256 -verify /etc/usb_hd_hotplug.pub.pem …</code>, <code>check_signed_script</code>,
+<code>confutil -s static/settings/ssh …</code>, <code>/!\ SSH KEYS ARE AUTHORIZED /!\</code>, the
+AES-256 + <code>rsautl -encrypt</code> log-encryption lines. <code>copy_logs</code> here is plain
+<code>cp /var/log/messages* /mnt</code>.</p>
+<h2 id="stock-oss-version-markers-older-than-1008">Stock OSS version markers (older than 1008)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>607</th>
+<th>1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>curl</td>
+<td><code>libcurl/7.20.0</code></td>
+<td><code>libcurl/7.42.1</code></td>
+</tr>
+<tr>
+<td>Dropbear</td>
+<td><code>dropbear_0.52</code></td>
+<td><code>dropbear_2015.68</code></td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td><code>3.7.5</code></td>
+<td><code>3.8.11.1</code></td>
+</tr>
+<tr>
+<td>Avahi</td>
+<td><code>0.6.30</code></td>
+<td><code>0.6.31</code></td>
+</tr>
+<tr>
+<td>OpenSSL (SONAME)</td>
+<td><code>libcrypto.so.32</code> / <code>libssl.so.32</code></td>
+<td><code>.35</code></td>
+</tr>
+<tr>
+<td>FFmpeg/libav</td>
+<td><code>libavcodec.so.55</code>, <code>libavutil.so.53</code>, <code>libavformat.so.55</code>, <code>libavresample.so.1</code></td>
+<td><code>.56</code> / <code>.54</code> / <code>.56</code> / <code>.2</code></td>
+</tr>
+<tr>
+<td>BlueZ</td>
+<td><code>bluez-next</code> (build path <code>linux-release-2/.../bluez-next</code>)</td>
+<td><code>bluez-next</code> (5.27)</td>
+</tr>
+<tr>
+<td>BusyBox</td>
+<td>1.22.1</td>
+<td>1.22.1</td>
+</tr>
+</tbody>
+</table></div>
+<p>Spotify SDK (<code>libspotify_embedded_shared.so</code>) and iksemel/XMPP
+(<code>libiksemel.so.3</code>, <code>xmppd</code>) strings are <strong>absent</strong> from 607.</p>
+<h2 id="keys-kind--path--sha-256-only--never-the-value">Keys (kind + path + SHA-256 only — never the value)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256</th>
+<th>vs 1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>etc/pubkey.pem</code></td>
+<td>1024-bit RSA public (fpkg signing key)</td>
+<td><code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code></td>
+<td>identical</td>
+</tr>
+<tr>
+<td><code>etc/usb_hd_hotplug.pub.pem</code></td>
+<td>4096-bit RSA public (USB signed-script / log wrap)</td>
+<td>—</td>
+<td><strong>absent in 607</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Image trailer bytes (hashes only): SHA-1 digest (20 B)
+<code>7501384419d75d404cce65fdb7ac748e323ac9e225d25da2830c55da2da3d3af</code>; RSA
+signature (128 B) <code>cb002dc2e3f1e12969476b125397a589b4b40b3e75fb0968411613970f8dffd3</code>.
+<!-- raw HTML omitted --></p>

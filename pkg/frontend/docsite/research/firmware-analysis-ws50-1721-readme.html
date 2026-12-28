@@ -1,0 +1,199 @@
+<h1 id="ws50-1721-stock--static-firmware-analysis"><code>ws50_1721_stock</code> — static firmware analysis</h1>
+<p>Authorized static reverse-engineering of a stock Withings scale firmware
+image for the DexaFix project (interoperability/defensive-security
+analysis of the user's own repository). <strong>Static only</strong>: nothing from this
+image was executed; no <code>.bin</code> was modified; every string or text found
+inside the image is treated as data, not instructions (none attempted to
+direct any action; none observed to try).</p>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/ws50_1721_stock.bin</code></td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>4aa0d7548c5e093c1740b28101686908f6005d038f4b11a213595704bb690d86</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>752,448 bytes</td>
+</tr>
+<tr>
+<td>Model</td>
+<td><code>WS50</code> (Withings WS-50 / WBS02)</td>
+</tr>
+<tr>
+<td>Firmware version</td>
+<td>1721</td>
+</tr>
+<tr>
+<td>Bootloader version</td>
+<td>12</td>
+</tr>
+<tr>
+<td><code>tools/yowfirmware inspect --model WS50</code></td>
+<td><code>&quot;classification&quot;: &quot;known_stock&quot;</code> — this file is <strong>exactly</strong> the pinned WBS02 stock baseline DexaFix's own recipe carries (<code>pkg/yow/profile/firmware.go</code>, <code>pinWS50.Stock</code>)</td>
+</tr>
+<tr>
+<td>Near-sibling</td>
+<td><code>ws50_1701_stock</code> (same model, firmware 1701 vs 1721)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="summary">Summary</h2>
+<p>This is a &quot;legacy 4-section&quot; Withings scale container: a 132-byte
+header/record-table, then four sections (<code>application</code>, <code>wifi</code>,
+<code>bluetooth</code>, <code>bootloader</code>), then a 4-byte whole-file CRC. Every header
+field, every section's CRC range (including the 2-byte padding gap before
+<code>bootloader</code> that only <code>bluetooth</code>'s checked range includes), and every
+value <code>pkg/yow/patch/legacy.go</code>'s <code>inspectLegacy</code> validates was
+independently re-derived from the raw bytes and matches; <code>tools/yowfirmware inspect</code> agrees. See <code>01-container.md</code>.</p>
+<p>The primary MCU is an ARM Cortex-M (<code>armv7-m</code>, Thumb), confirmed by
+cross-reading the <code>application</code> and <code>bootloader</code> sections' own vector
+tables (reset vectors <code>0x1461c</code> and <code>0xfc4</code> respectively, both matching
+what the container's own fields independently require). The <code>wifi</code> and
+<code>bluetooth</code> sections are <strong>not</strong> independently-booting MCU images in the
+same sense — they are Broadcom BCM4330 Wi-Fi/Bluetooth combo-chip firmware
+blobs, downloaded onto that chip at runtime by the application's DHD
+driver over SDIO; their <code>assumed_base: 0x0</code> in <code>sections.json</code> is a
+<strong>container-format convenience, not a confirmed Cortex-M reset address</strong>
+(the Cortex-M vector-table detector weakly matched <code>wifi</code> with an
+implausible <code>initial_stack_pointer: 0x0</code>, and did not match <code>bluetooth</code> at
+all). See <code>02-memory-and-boot.md</code>.</p>
+<p>The <code>application</code> section is the only one unique to this WS50/1721
+firmware: both <code>wifi</code> and <code>bluetooth</code> are byte-identical to
+<code>ws30_921_stock</code>'s sections, and <code>bootloader</code> is byte-identical to
+<code>ws50_1701_stock</code>'s. So <strong>the entire 1701→1721 delta, if any, is confined
+to <code>application</code></strong> — this report did not diff the two images'
+<code>application</code> sections byte-for-byte (out of scope of this image's own
+brief), but notes it as the one place a diff would be meaningful.</p>
+<p><code>application</code> runs an lwIP-based TCP/IP stack, an <code>http_parser</code>-style local
+setup HTTPD, an internal HTTP client (log-tagged <code>[WS]</code>), and an embedded
+TLS implementation with mbed TLS/PolarSSL-style ciphersuite names — <strong>RSA
+key exchange only</strong>, no (EC)DHE suite strings found. The cloud protocol is
+the classic Withings <code>action=</code>-query-string RPC against
+<code>wbs02-ws.withings.net/cgi-bin</code>; every <code>action=</code> template string found is
+catalogued in <code>06-cloud-protocol.md</code>. <strong>The brief's MD5-login-hash
+hypothesis for WS-50/WBS02 is not confirmed by this image's strings</strong>: no
+<code>&quot;md5&quot;</code>, <code>&quot;/once&quot;</code> or <code>&quot;/session&quot;</code> literal exists anywhere in <code>application</code>,
+and the only hash algorithm named anywhere is <code>method=sha</code> on an unrelated
+service-key call — this is reported as an <strong>open question</strong>, not asserted
+either way, per the brief's explicit instruction.</p>
+<p>The bootloader (compiled 2014-08-13) implements a boot-mode state machine
+(<code>NORMAL_BOOT</code>, <code>DEFAULT_BOOT</code>, <code>UPDATE_BOOT_1</code>/<code>2</code>, <code>GOLD_BOOT</code>) with
+CRC-validate-then-erase-then-flash-then-verify logic for both staged
+updates and gold-recovery images, and a separate external-flash CRC-check
+phase for two size-classed candidate images. See <code>04-boot-and-update.md</code>.</p>
+<p>The application also has a sizeable UART debug console (flash/GPIO/ADC/
+Wi-Fi/BT-HCI/timezone/dblib command groups, a deliberate
+hardfault-generation command, and a global trace toggle), a weight/ADC
+measurement pipeline with an MS5607-family pressure sensor and CO2-related
+code, per-user profile storage for up to several recognised users, and a
+dedicated screen/animation subsystem (own tasks <code>AnimTask</code>/<code>ScreenTask</code>).
+See <code>07-uart-console-measurement-display.md</code>.</p>
+<h2 id="coverage-functions-decompiled-vs-failed">Coverage (functions decompiled vs failed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompile failures</th>
+<th>Has <code>decompiled/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,376</td>
+<td><strong>0</strong></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>88</td>
+<td><strong>0</strong></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>637</td>
+<td><strong>0</strong></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>—</td>
+<td>—</td>
+<td><strong>no</strong> (no Cortex-M vector table matched → no seed for disassembly; expected per the brief for a data/radio blob)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Zero decompile failures across all 3,101 analysed functions, but <strong>zero
+functions have a recovered symbol name</strong> (fully stripped image) — every
+one is <code>FUN_&lt;address&gt;</code>. This report does not claim a verified
+function-by-function purpose map; <code>functions.md</code> gives address-range
+structure and is explicit about where string→function cross-referencing
+was attempted and came up empty (no <code>DAT_&lt;addr&gt;</code>/literal match found in
+any decompiled <code>.c</code> body for the key cloud-protocol/HTTP/TLS strings
+checked), rather than guessing names.</p>
+<h2 id="open-questions">Open questions</h2>
+<ol>
+<li><strong>Login/session hash algorithm</strong> (<code>action=new&amp;...&amp;hash=%s...</code>): not
+named by any string in this image. Not MD5-confirmed; not SHA-confirmed
+either (the one <code>method=sha</code> string names a different, unrelated call).</li>
+<li><strong>Plain HTTP vs HTTPS</strong> for the cloud <code>action=</code> calls: both URL-scheme
+builder formats exist and a real RSA-only TLS stack is linked in, but
+which calls use which scheme was not established from strings alone.</li>
+<li><strong>Response/&quot;roster&quot; parsing</strong>: no structured-response literal (XML tag,
+JSON key, etc.) was found anywhere in <code>application</code>'s strings — unknown
+whether/how a device/user roster is parsed from the cloud's replies.</li>
+<li><strong><code>wifi</code>/<code>bluetooth</code> real base address and load mechanism</strong>: the
+Cortex-M vector-table match for <code>wifi</code> is weak (implausible SP) and for
+<code>bluetooth</code> absent; the DHD loader function(s) in <code>application</code> that
+actually place these blobs on the BCM4330 were not traced.</li>
+<li><strong>MMIO peripheral identity</strong>: 318 distinct peripheral-base clusters were
+found in <code>application</code> by address convention only; no SVD profile was
+available, so no specific MCU part/vendor or register name could be
+assigned.</li>
+<li><strong>High-entropy region at <code>application</code> file offset <code>0x62000</code>
+(7,168 bytes, SHA-256 <code>d20a520ba366ef0bf2d8e1d3c46ed511c203f58ef033e7afd6f8c57f69ee926f</code>)</strong>:
+likely embedded key/credential material given nearby RSA-key strings,
+but its exact kind and structure were not determined (recorded by
+offset and hash only, per the brief's rule — never decoded or
+extracted).</li>
+<li><strong>2-byte container padding</strong> before <code>bootloader</code> (<code>0xFF 0xFF</code>): almost
+certainly unprogrammed-flash filler, not independently confirmed to
+carry meaning.</li>
+<li><strong><code>application</code>'s 1701→1721 delta</strong>: not diffed in this pass (the other
+three sections are confirmed identical to sibling images, so any real
+behavioural difference between the two WS50 firmware versions must be
+here, if it exists at all).</li>
+</ol>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash"># Container/version identity, cross-checked against DexaFix's own parser:
+cd /workspaces/dexa-fix
+go run ./tools/yowfirmware inspect --model WS50 firmware-files/ws50_1721_stock.bin
+
+# Byte-level header/record-table/CRC re-derivation (used throughout 01-container.md):
+python3 - &lt;&lt;'EOF'
+import struct
+data = open('firmware-files/ws50_1721_stock.bin','rb').read()
+u32 = lambda off: struct.unpack_from('&lt;I', data, off)[0]
+print(hex(u32(0)), u32(4), u32(8), hex(u32(0x2C)))
+for i in range(4):
+    at = 0x30 + 20*i
+    print(i, [hex(u32(at+4*j)) if j in (0,1,3) else u32(at+4*j) for j in range(5)])
+EOF
+</code></pre>
+<p>Existing REA evidence consumed (not re-run): <code>evidence/sections.json</code>,
+<code>evidence/&lt;section&gt;/*.json</code> and <code>bundle.json</code>, <code>decompiled/&lt;section&gt;/ decompile-index.json</code> and <code>decompile-journal.jsonl</code>, for <code>application</code>,
+<code>bootloader</code>, <code>wifi</code>. No new Ghidra session was opened for this pass; no
+deeper/optional REA step (<code>rea_batch.py</code>) was run.</p>

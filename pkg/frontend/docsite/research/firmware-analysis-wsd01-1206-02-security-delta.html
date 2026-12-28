@@ -1,0 +1,136 @@
+<h1 id="02--security-delta-vs-1008-courk-reconciliation--new-hardening">02 — Security delta vs 1008 (courk reconciliation + new hardening)</h1>
+<p>Everything here is a <strong>delta</strong> against <code>../wsd01_1008_stock/</code> (<code>05-networking.md</code>,
+<code>06-update.md</code>). Shared facts are referenced, not repeated. courk.cc =
+<em>&quot;Reverse engineering &amp; exploitation of a connected clock&quot;</em>
+(<a href="https://courk.cc/reverse-engineering-exploitation-connected-clock">https://courk.cc/reverse-engineering-exploitation-connected-clock</a>); its
+claims are third-party, confirmed against the bytes below.</p>
+<h2 id="courks-two-vulnerabilities-still-fixed-in-1206-observed">courk's two vulnerabilities: still fixed in 1206 (observed)</h2>
+<p>Both fixes that first appeared in 1008 persist in 1206.</p>
+<ol>
+<li>
+<p><strong>Bluetooth <code>cmd_perso</code> (0x205) / <code>wpp_unpack_perso</code> stack overflow — absent.</strong>
+<code>strings -a usr/bin/nm | grep -ci perso</code> → <strong>0</strong>. Across the whole rootfs the
+only <code>perso</code> hits are libffi's <code>ffitarget.h</code>/<code>ffi.h</code> headers and the phrase
+<code>&quot;Please inform the person helping you.&quot;</code> in <code>usr/sbin/alsa-info.sh</code> — no
+<code>cmd_perso</code>/<code>wpp_unpack_perso</code>/<code>*perso*</code> handler in any binary. <code>nm</code> still
+carries the WPP vocabulary (38 <code>wpp_(init|unpack|pack)_*</code> strings) but not
+the personalisation command. (observed)</p>
+</li>
+<li>
+<p><strong><code>seqmand</code> cleartext-HTTP CSV path traversal — delivery still over HTTPS.</strong>
+<code>usr/bin/seqmand</code> fetches
+<code>https://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code>
+and the base <code>https://static.withings.com/content/aura/sequences-v3</code>
+(observed strings) — HTTPS, as in 1008, removing the trivial MITM delivery
+channel courk used on 905. As in 1008, a definitive per-entry traversal
+sanitiser for a <em>malicious-but-authentic</em> manifest was not traced; this is
+the same open question as 1008, not a regression. (observed + inferred)</p>
+</li>
+</ol>
+<h2 id="signed-update-chain-intact-observed">Signed-update chain intact (observed)</h2>
+<p><code>usr/lib/libfpkg.so</code> still exports <code>fpkg_read_verify_f</code> and calls
+<code>PEM_read_RSA_PUBKEY</code> + <code>RSA_verify</code> (strings <code>[FPKG] Signature matches !</code> /
+<code>[FPKG] Signature does not match</code> / <code>[FPKG] Failed to open pubkey file &lt;%s&gt;</code>).
+The signing key <code>etc/pubkey.pem</code> is <strong>byte-identical</strong> to 1008 (SHA-256
+<code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code>), so the
+on-device integrity gate and its root of trust are unchanged. <code>usb_hd_hotplug</code>
+still gates script execution/flash on <code>etc/usb_hd_hotplug.pub.pem</code>
+(also byte-identical; 7 matches of the signed-script / <code>flash_from_usb</code> /
+<code>set_ssh_enable</code> logic). See <code>../wsd01_1008_stock/06-update.md</code>.</p>
+<h2 id="new-hardening-vs-1008">New hardening vs 1008</h2>
+<h3 id="tlscrypto-re-platformed-to-libressl-255-observed">TLS/crypto re-platformed to LibreSSL 2.5.5 (observed)</h3>
+<p>The OpenSSL 1.0.x stack (<code>libcrypto.so.35</code>, <code>libssl.so.35</code>) is <strong>replaced</strong> by
+<strong>LibreSSL 2.5.5</strong>: <code>libcrypto.so.41</code> and <code>libssl.so.43</code> both carry the version
+string <code>LibreSSL 2.5.5</code> and build paths
+<code>/home/mcassard/workspace/linux-release//system//libs//libressl//…</code>, and a new
+<code>libtls.so.15</code> (LibreSSL's <code>libtls</code> API) and <code>usr/bin/ocspcheck</code> (LibreSSL's
+OCSP tool) are added. No OpenSSL-1.0 <code>*.so.35</code> remains. This is a wholesale
+migration of the device's TLS and crypto primitives (the same primitives behind
+<code>libws.so</code>'s cloud HTTPS and <code>libfpkg.so</code>'s RSA/SHA-1 verify). (observed)</p>
+<p><code>libcurl</code> bumped 7.42.1 → <strong>7.56.0</strong> (<code>libcurl.so.5</code> → <code>libcurl.so.4</code>); Dropbear
+<strong>2015.68 → 2017.75</strong> (<code>SSH-2.0-dropbear_2017.75</code>); BlueZ 5.27 → <strong>5.43</strong>; Avahi
+0.6.31 → <strong>0.7</strong>; sqlite 3.8.11.1 → <strong>3.20.1</strong>; libevent <code>.so.5</code> → <code>.so.6</code>;
+BusyBox 1.22.1 → <strong>1.25.1</strong>. All observed from version strings / SONAMEs.</p>
+<h3 id="ssh-authorized-keys-test-key-injection-removed-observed">SSH <code>authorized_keys</code> test-key injection removed (observed)</h3>
+<p>In 1008 the <code>sshd</code> runit service installed a root <code>authorized_keys</code> from the
+config key <code>board/test_key</code>, logging <code>/!\ SSH KEYS ARE AUTHORIZED /!\</code>. In 1206
+that is <strong>gone</strong>: <code>etc/init.d/services/sshd/run</code> is reduced to
+<code>exec dropbear -F &amp;&gt; /dev/null</code>, and a grep over <code>etc/</code> finds no
+<code>SSH KEYS ARE AUTHORIZED</code>, no <code>board/test_key</code>, and no <code>authorized_keys</code>. SSH is
+still gated by <code>confutil -g static/settings/ssh</code> (<code>etc/init.d/sshd</code>,
+<code>etc/runlevels.conf</code> priority 11), i.e. off unless an operator enables it via
+<code>usb_hd_hotplug set_ssh_enable</code>. (observed)</p>
+<h3 id="telnet-and-other-network-services-removed-observed">Telnet and other network services removed (observed)</h3>
+<p><code>telnet</code>/<code>telnetd</code> binaries and the <code>telnetd</code> service dir are removed, and
+<code>telnetd</code> is commented out in <code>etc/runlevels.conf</code> (<code>#telnetd …</code>). Also removed:
+<code>ftpd</code>, <code>tftp</code>/<code>tftpd</code>, <code>udhcpd</code>/<code>dumpleases</code>, <code>dhcprelay</code>, <code>tcpdump</code>, and the
+account-management applets (<code>passwd</code>, <code>mkpasswd</code>, <code>chpasswd</code>, <code>adduser</code>,
+<code>addgroup</code>, <code>deluser</code>, <code>delgroup</code>). This shrinks the remotely/locally reachable
+surface (<code>01-delta.md</code>). (observed)</p>
+<h3 id="otp-fuse-lockwrite-tooling-added-observed-role-inferred">OTP fuse lock/write tooling added (observed, role inferred)</h3>
+<p><code>usr/sbin/flash_otp_lock</code> and <code>usr/sbin/flash_otp_write</code> are new. Strings:
+<code>About to lock OTP user data on %s from 0x%x to 0x%x</code>,
+<code>CAUTION! ONCE LOCKED, OTP REGIONS CAN'T BE UNLOCKED!</code>, <code>OTPSELECT</code>,
+<code>offset and size must match on OTP region boundaries</code>. These write and
+permanently lock the i.MX28 OCOTP user fuses — <strong>inferred</strong> to support
+secure provisioning / anti-rollback or key storage (the i.MX28 OCOTP node is in
+both device trees; <code>../wsd01_1008_stock/03-kernel.md</code>). No on-device script was
+found invoking them in normal boot; they are provisioning tools. (observed
+strings, inferred purpose)</p>
+<h3 id="wi-fi-association-moved-to-wpa-supplicant-observed">Wi-Fi association moved to <code>wpa_supplicant</code> (observed)</h3>
+<p>1008 had <strong>no</strong> <code>wpa_supplicant</code> binary — WPA PSK derivation was done inside
+<code>nm</code> (<code>wpa_pass2key</code>) over the proprietary DHD driver (<code>eth1</code>). 1206 adds
+<code>wpa_supplicant</code> 2.6 as a supervised runit service
+(<code>exec wpa_supplicant -c /etc/wpa_supplicant.conf -i wlan0 -s -dd</code>) over the
+mainline <code>brcmfmac</code>/<code>cfg80211</code>/nl80211 stack. <code>etc/wpa_supplicant.conf</code> holds
+only <code>ctrl_interface=</code> + <code>update_config=1</code> (no embedded PSK/key — checked).
+<code>nm</code> still carries the legacy <code>wpa_pass2key</code> import in both versions, so the
+old code path is retained, not deleted. Moving supplication to the maintained
+<code>wpa_supplicant</code> is a defensive improvement. (observed)</p>
+<h2 id="not-fixed--unchanged-weaknesses">Not fixed / unchanged weaknesses</h2>
+<ul>
+<li><strong>Dropbear 768-bit RSA host-key fallback persists.</strong> <code>etc/init.d/sshd</code> still
+runs <code>dropbearkey -t rsa -s 768</code> as a fallback when key generation/validation
+fails — same weak fallback as 1008 (observed). The primary generation uses
+the default key size.</li>
+<li><strong><code>libws.so</code> plaintext-HTTP capability</strong> (<code>http%s://%s/%s</code>, <code>forcing http</code>)
+was not re-audited here; treat as same-as-1008 unless shown otherwise
+(unknown).</li>
+</ul>
+<h2 id="keys--credentials-kind--path--sha-256-only--never-the-value">Keys / credentials (kind + path + SHA-256 only — never the value)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256</th>
+<th>vs 1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>etc/pubkey.pem</code></td>
+<td>1024-bit RSA public (fpkg signing key)</td>
+<td><code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code></td>
+<td>identical</td>
+</tr>
+<tr>
+<td><code>etc/usb_hd_hotplug.pub.pem</code></td>
+<td>4096-bit RSA public (USB signed-script / log-key wrap)</td>
+<td><code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code></td>
+<td>identical</td>
+</tr>
+<tr>
+<td><code>etc/shadow</code></td>
+<td>Unix password hashes — not opened/printed</td>
+<td>n/a</td>
+<td>present</td>
+</tr>
+<tr>
+<td><code>etc/dropbear/</code></td>
+<td>host keys generated at first boot</td>
+<td>n/a</td>
+<td>present</td>
+</tr>
+</tbody>
+</table></div>

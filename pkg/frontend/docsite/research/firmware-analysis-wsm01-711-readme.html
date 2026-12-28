@@ -1,0 +1,190 @@
+<h1 id="wsm01-711-stock--firmware-analysis">wsm01_711_stock — firmware analysis</h1>
+<p>Static reverse-engineering notes for the DexaFix project. <strong>Static only</strong>: nothing
+from the image was executed; no <code>.bin</code> was modified; no git commit was made. Every
+string quoted from the image is <strong>data</strong>, never an instruction.</p>
+<h2 id="identity">Identity</h2>
+<ul>
+<li>File: <code>firmware-files/wsm01_711_stock.bin</code> — <strong>273936 bytes</strong> (<code>0x42E10</code>)</li>
+<li>SHA-256: <code>37a1cacb7446bdfac125af3311dec1013d91b6e15c84e260770916adc19dee5a</code></li>
+<li>Firmware version: <strong>711</strong> (header <code>0x08</code>; application record version)</li>
+<li>Product: <strong>Withings WSM01 sleep sensor mat</strong> — a pneumatic under-mattress sleep
+tracker (the &quot;Withings Aura / Sleep&quot; sensor family, predecessor of the WSM02
+Sleep Analyzer). <strong>This is NOT a scale.</strong> (observed)
+<ul>
+<li><code>com.withings.wsm01</code> at application offset <code>0x35104</code> (VA <code>0x39104</code>).</li>
+<li>Built from Withings' shared <code>embedded-firmware</code> tree:
+<code>/home/ryang/trunk/embedded-firmware/generic/libpairing/…</code> (an <strong>earlier
+<code>ryang/trunk</code> build</strong> than wsm01_1231, which used <code>dvielpeau/…-wsm02</code>).</li>
+<li>Pneumatic sensor: a <strong>pump + valve</strong> drive an air cushion whose pressure is
+read on three gain channels — movement (<code>p_mvt</code>), respiration (<code>p_resp</code>) and
+snoring (<code>p_snoring</code>) — from which a heart-rate / respiration-rate compute task
+(<code>Compute hrrr_task</code>) produces VASISTAS sleep records.</li>
+</ul>
+</li>
+</ul>
+<h2 id="section-map-see-01-containermd">Section map (see <code>01-container.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>kind</th>
+<th>file range</th>
+<th>base VA</th>
+<th>role</th>
+<th>decompiled</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>0x100001</code></td>
+<td><code>0x70</code>–<code>0x3B94C</code> (243932 B)</td>
+<td><code>0x4000</code></td>
+<td>main MCU firmware: sensor, BLE/ATT host, iAP, WPP, DBLIB, FW update</td>
+<td><strong>869 fns</strong></td>
+</tr>
+<tr>
+<td>wifi</td>
+<td><code>0x100003</code></td>
+<td><code>0x3B94C</code>–<code>0x3FE0A</code> (17598 B)</td>
+<td>n/a</td>
+<td>opaque Wi-Fi coprocessor blob (unknown ISA)</td>
+<td>no (data blob)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>0x100004</code></td>
+<td><code>0x3FE0C</code>–<code>0x42E0C</code> (12288 B)</td>
+<td><code>0x0</code></td>
+<td><strong>MCU bootloader</strong> image (<code>BOOTHELLO</code>, <code>[Withings] Bootloader version</code>)</td>
+<td><strong>79 fns</strong> (copied from identical 1231 section)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>wifi</code> and <code>bluetooth</code> sections are <strong>byte-identical</strong> to wsm01_1231's. The
+4th &quot;bootloader&quot; record in <code>sections.json</code> is a <strong>mis-parse</strong> (trailer magic
+<code>0xFDCB8369</code> + application vector words); <code>bootloader.bin</code> is 0 bytes. See
+<code>01-container.md</code>.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Sleep mat, not a scale.</strong> No load cell, no bio-impedance, no body-composition
+code. The only &quot;weight&quot; strings are WPP user-profile metadata and a shared
+factory-test enum. Scale/display/cloud/TLS subsystems are absent from the app —
+see <code>10-absent-subsystems.md</code>. (observed/inferred)</li>
+<li><strong>CPU</strong>: ARM Cortex-M (armv7-m, Thumb-2). Initial SP <code>0x20008000</code> (32 KiB SRAM
+at <code>0x20000000</code>), reset <code>0x1F03C</code>, application flash base <code>0x4000</code>. MMIO bases
+(<code>0x400FF000</code>, <code>0x40048000</code>, <code>0x40064000</code>, …) match <strong>NXP Kinetis</strong> layout
+(vendor inferred; exact part unknown). (observed; vendor inferred)</li>
+<li><strong>No on-device cloud/HTTP/TLS.</strong> No URL, <code>/once</code>, <code>/session</code>, <code>Host:</code> or
+<code>wbsapi</code> string in any section, and no TLS/crypto library. The Withings cloud
+protocol, TLS and Wi-Fi networking live in the <strong>separate Wi-Fi coprocessor</strong>
+(the opaque <code>wifi</code> blob), which is not decompilable from this image. (observed)</li>
+<li><strong>Apple MFi / iAP</strong> over BLE, with device authentication delegated to an
+<strong>external auth coprocessor</strong> (accessory resistor ID + challenge/signature). The
+MFi certificate/key are not in this firmware. (observed/inferred)</li>
+<li><strong>WPP command dispatcher</strong> (<code>libpairing</code>) over a FRAG-FSM fragmentation layer:
+16-bit command codes, <code>wsm_*</code>/<code>wam_*</code> sensor and VASISTAS commands, probe, time,
+user profile, and FW update. Sleep-mat specific; shares only generic framing
+with the DexaFix scale protocol. See <code>06-bluetooth-iap-and-dispatch.md</code>.</li>
+<li><strong>Dual-bank storage (DBLIB)</strong> with validate/copy/recover, plus a CRC-checked
+<code>[FLASHBL]</code> internal-bootloader update from external SPI flash indexed by a
+<code>fwblk</code> table. See <code>05-…</code> and <code>07-…</code>.</li>
+<li><strong>Secrets</strong>: no X.509 cert or private-key constant in the decompiled
+application. A <code>[DEVICE] Device key: %02x:…</code> (16-byte) <strong>log format string</strong>
+exists at offset <code>0x32465</code> (a potential key-logging path), but the key is
+per-unit provisioned and <strong>not embedded</strong> in this stock image. No key/cert bytes
+exist to record as kind+offset+SHA-256. See <code>strings.md</code>.</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>selected</th>
+<th>decompiled (<code>.c</code>)</th>
+<th>failed</th>
+<th>named (non-<code>FUN_</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>869</td>
+<td><strong>869</strong></td>
+<td><strong>0</strong></td>
+<td>19 (entry + 18 thunks)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>79</td>
+<td><strong>79</strong></td>
+<td><strong>0</strong></td>
+<td>12 (entry + 11 thunks)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>—</td>
+<td>data blob (not decompiled)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td><strong>948</strong></td>
+<td><strong>948</strong></td>
+<td><strong>0</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>From the journals: <strong>0 functions failed to decompile</strong> (application 869 + bluetooth
+79 = <strong>948</strong> total). Symbols are stripped, so function <em>purpose</em> is inferred from
+strings/MMIO/call-graph and most leaf functions remain <strong>unknown</strong> by name.
+Application decompiled code body ≈ 103.3 KiB of the 238 KiB section (the remainder
+is constant/string/calibration tables). (observed)</p>
+<p>Note: the <code>bluetooth</code> section is <strong>byte-identical</strong> to wsm01_1231's, so its
+decompile (<code>decompiled/bluetooth/</code>, 79 functions) and evidence were <strong>reproduced
+from that identical section by dedup</strong> (<code>evidence/bluetooth/copied-from.txt</code>), not
+re-run on this image; the analysis mirrors wsm01_1231's <code>bluetooth</code>. The <code>wifi</code>
+section remains a carved <code>.bin</code> data blob with no <code>decompiled/</code> directory.</p>
+<h2 id="pages">Pages</h2>
+<ul>
+<li><code>01-container.md</code> — header, records, every byte, all CRCs, parser cross-check.</li>
+<li><code>02-memory-and-boot.md</code> — CPU/ISA, vector table, RAM/flash map, boot &amp; update.</li>
+<li><code>03-architecture.md</code> — build provenance, FreeRTOS tasks, libraries, call graph.</li>
+<li><code>04-sensor-and-sleep.md</code> — pneumatic sensor, respiration/snoring/HR, VASISTAS.</li>
+<li><code>05-storage-vasistas-flash.md</code> — DBLIB banks, VASISTAS log, external SPI flash.</li>
+<li><code>06-bluetooth-iap-and-dispatch.md</code> — BLE/ATT, iAP/MFi, WPP command dispatcher.</li>
+<li><code>07-firmware-update-and-bootloader.md</code> — phantom bootloader, <code>[FLASHBL]</code>, banks.</li>
+<li><code>08-wifi-coprocessor.md</code> — the opaque Wi-Fi blob and how it is loaded.</li>
+<li><code>09-power-and-console.md</code> — USB shell, log tags, power/eHCILL.</li>
+<li><code>10-absent-subsystems.md</code> — scale/display/cloud/TLS subsystems that do NOT exist.</li>
+<li><code>functions.md</code> — function inventory (grouped by region) with coverage.</li>
+<li><code>strings.md</code> — notable strings with offsets and what they anchor.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code class="language-bash"># hashes &amp; sizes
+sha256sum firmware-files/wsm01_711_stock.bin
+# container header parse + all CRC checks (script kept outside the image dir)
+python3 -I /config/tools/rea-batch/wsm711_crccheck.py firmware-files/wsm01_711_stock.bin
+# parser cross-check (read-only; both fail as documented)
+go run ./tools/yowfirmware inspect --model WSM01 firmware-files/wsm01_711_stock.bin
+go run ./tools/yowfirmware inspect --model WBS06 firmware-files/wsm01_711_stock.bin
+# section strings
+strings -t x -n 5 firmware-files/wsm01_711_stock/sections/application.bin
+</code></pre>
+<p>Pre-produced evidence is under <code>evidence/</code> (entropy, strings, arch candidates,
+vector table, MMIO, procedure lists, evidence bundles) and the decompiled
+pseudocode under <code>decompiled/application/functions/*.c</code>.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact NXP Kinetis part (IRQ count, flash size); only the MMIO base layout is
+observed. (unknown)</li>
+<li>The Wi-Fi coprocessor's ISA/vendor and the cloud/TLS protocol it implements —
+opaque in this image. (unknown)</li>
+<li>The resident bootloader at VA <code>&lt; 0x4000</code> (not in this file). (unknown)</li>
+<li>Meaning of the header discriminator <code>0x3C0001</code> at <code>0x2C</code> (vs DexaFix's
+<code>0x500001</code>) and why the trailer magic differs between builds (<code>0xFDCB8369</code> here,
+<code>0xC90F102F</code> in 1231). (unknown)</li>
+<li>On-flash byte layouts of DBLIB banks and VASISTAS records. (unknown)</li>
+</ul>

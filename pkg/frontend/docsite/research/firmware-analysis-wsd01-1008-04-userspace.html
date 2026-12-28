@@ -1,0 +1,216 @@
+<h1 id="04--withings-userspace-programs-and-daemons">04 — Withings userspace programs and daemons</h1>
+<h2 id="method-and-the-classifier-correction">Method and the classifier correction</h2>
+<p>The ELF inventory (<code>elf-evidence/elf-inventory.json</code>) marks 110 of 225 ELFs
+<code>klass: own</code>. That label comes only from the Withings build path baked into
+every binary (<code>withings-marker</code>), so it over-counts: many <code>own</code> entries are
+stock OSS. This document authoritatively separates the two.</p>
+<p>The 110 marked binaries were decompiled by the central driver with <strong>headless
+Ghidra</strong> (ARMv5TE soft-float), output under
+<code>elf-decompiled/&lt;label&gt;/functions/*.c</code>. Every binary here is fully stripped of
+its <code>.symtab</code>; only dynamic-symbol entries survive, so Ghidra names internal
+routines <code>FUN_&lt;addr&gt;</code> and stores string literals as <code>DAT_&lt;addr&gt;</code> offsets. The
+behavioural claims below are grounded in (a) the decompiled control flow, (b)
+the preserved dynamic symbols and imports, (c) literal strings in the binary,
+and (d) the on-disk init/service scripts — marked <strong>observed</strong> or <strong>inferred</strong>
+accordingly.</p>
+<h3 id="stock-oss-the-inventory-mislabeled-own-documented-as-stock-not-analyzed">Stock OSS the inventory mislabeled <code>own</code> (documented as stock, not analyzed)</h3>
+<p><code>libstdc__.so.6</code> (libstdc++), <code>libsqlite3.so.0</code> + <code>sqlite3</code>, <code>libcurl.so.5</code>,
+<code>libevent-2.1.so.5</code> (+ <code>_openssl</code>/<code>_pthreads</code>), <code>libavahi-{client,common,core}</code>,
+<code>libavcodec/avformat/avutil/avfilter/avresample</code> + <code>avprobe</code> (FFmpeg/libav),
+<code>libpcap.so.1</code>, <code>strace</code>, <code>mpris-proxy</code> + <code>ciptool</code> + <code>bccmd</code> + <code>bluemoon</code> +
+<code>hciattach</code> + <code>rctest</code> + <code>l2test</code> + <code>mcaptest</code> (BlueZ), <code>dhd.ko</code> + <code>wl</code>
+(Broadcom Wi-Fi), <code>libspotify_embedded_shared.so</code> + <code>spotify</code> (Spotify SDK),
+<code>libiksemel.so.3</code>, <code>libjson-c.so.2</code>, <code>libjansson.so.4</code>, <code>liblzo2.so.2</code>,
+<code>libiw.so.29</code> (wireless-tools), <code>gettext</code>/<code>ngettext</code>/<code>envsubst</code>/<code>gapplication</code>/
+<code>gresource</code> (GNU gettext + glib tools), <code>xmlwf</code> (expat), <code>iperf</code>,
+<code>i2cdetect</code>/<code>i2cdump</code>/<code>i2cget</code>/<code>i2cset</code> (i2c-tools), <code>fw_printenv</code>/<code>fw_setenv</code>
+(u-boot-tools), <code>brcm_patchram_plus</code> (Broadcom BT loader), <code>aserver</code>,
+<code>smixer-sbase.so</code> (ALSA). Versions are in <code>03-kernel.md</code>.</p>
+<h2 id="withings-own-binaries-deep-analysis">Withings-own binaries (deep analysis)</h2>
+<h3 id="nm--network--bluetooth--wi-fi--wpp-hub-usrbinnm-229-kb"><code>nm</code> — network / Bluetooth / Wi-Fi / WPP hub (<code>usr/bin/nm</code>, 229 KB)</h3>
+<p>The largest Withings binary (1068 decompiled functions, 348 imports; biggest
+routines at <code>0x2783c</code>/2468 B, <code>0x2c158</code>/2272 B). It is the device's central
+orchestrator. Observed import families: D-Bus system bus, libevent event loop,
+c-ares async DNS, the WPP (Withings packet protocol) <code>wpp_init_*</code>/<code>wpp_pack_*</code>/
+<code>wpp_unpack_*</code> set, a <code>FRAGFsm*</code> fragmentation/reassembly state machine, SysV
+semaphores, <code>wpa_pass2key</code> (WPA passphrase→PSK), <code>sessionv2_*</code> (cloud session),
+and the <code>ltime_*</code> alarm/timezone family shared with <code>mmid</code>.</p>
+<p>Observed WPP message groups in <code>nm</code>'s string table (the dock's own command
+vocabulary — a useful cross-reference for DexaFix's WPP work): Wi-Fi
+(<code>wpp_*_wifi_*</code>, <code>wpp_unpack_wifi_scan_param</code>, <code>wpp_init_wifi_country</code>,
+<code>wpp_init_wpakey</code>), IP/interface (<code>wpp_unpack_ip</code>, <code>wpp_unpack_ifsettings</code>,
+<code>wpp_init_ifstate</code>, <code>wpp_unpack_mac</code>), alarms (<code>wpp_init_set_alarm</code>,
+<code>wpp_unpack_wsd_alarm</code>, <code>wpp_unpack_alarm_enabled</code>), lamp
+(<code>wpp_init_lamp_state</code>, <code>wpp_init_color_rgb</code>, <code>wpp_unpack_color_rgb</code>),
+the WSD/clock group (<code>wpp_unpack_wsd_program_settings</code>,
+<code>wpp_unpack_wsd_program_id</code>, <code>wpp_init_wsd_subprogram</code>,
+<code>wpp_init_clock_display_setting</code>, <code>wpp_init_set_clock_mode</code>,
+<code>wpp_unpack_wsd_wsm_user</code>, <code>wpp_init_wsd_scan_wsm_finish</code>), iAP
+(<code>wpp_pack_iap_wci</code>), presence/measurement (<code>wpp_init_send_env_meas</code>,
+<code>wpp_unpack_wsm_private_mode</code>), and the framing primitives
+<code>wpp_unpack_packet_header</code>, <code>wpp_unpack_arg_header</code>, <code>wpp_unpack_arg</code>,
+<code>wpp_init_probe_reply</code>, <code>wpp_init_return_code</code>.</p>
+<p><strong>Security reconciliation (observed).</strong> courk.cc reports that the earlier (905)
+<code>nm</code> had a <code>cmd_perso</code> (command <code>0x205</code>) handler whose <code>wpp_unpack_perso</code>
+<code>memcpy</code>'d attacker data into a 262-byte stack buffer without bounds checks
+(author's <code>fcn.0x3ce4c</code>), reachable over Bluetooth RFCOMM. In <strong>this 1008
+image, no <code>perso</code> symbol or string exists in <code>nm</code> or any other binary</strong> (grep
+over the whole rootfs finds &quot;perso&quot; only in libffi's MIT licence text). The
+vulnerable command handler has been removed or refactored out — consistent
+with courk's &quot;fixed by Withings ~March 2017&quot; and this image's 2017-03-14 build
+date.</p>
+<p><strong>Role (inferred, grounded in imports + scripts):</strong> <code>nm</code> owns Wi-Fi state,
+IP/interface config, the WPP pack/unpack layer and the alarm schedule, and
+publishes/receives them over D-Bus to the other daemons. Its <code>run</code> script
+(<code>etc/init.d/services/nm/run</code>) brings up <code>lo</code>, bumps a start-count config key,
+runs <code>wl down</code>/<code>wl ampdu 0</code> (Broadcom Wi-Fi tuning), then <code>exec nm</code>.</p>
+<h3 id="mmid--media--mood--lamp--alarm-daemon-usrbinmmid-82-kb"><code>mmid</code> — media / mood / lamp / alarm daemon (<code>usr/bin/mmid</code>, 82 KB)</h3>
+<p>Observed imports: ALSA (<code>snd_pcm_*</code>, <code>snd_ctl_open</code>), <code>kiss_fft</code> (FFT), colour
+helpers (<code>colorFromRgbw</code>, <code>interpolate_color</code>, <code>recalibrate_color</code>,
+<code>lum_adjust</code>, <code>boundColor</code>), <code>curl_easy_*</code>, <code>json_object_*</code>, the <code>ltime_alarm_*</code>
+/ <code>ltime_set_master*</code> schedule family, D-Bus, and <code>prctl</code>/<code>sched_setscheduler</code>
+(real-time scheduling). <strong>Role (inferred):</strong> drives the dock's RGBW lamp and
+speaker (alarm tones / wake-up and sleep &quot;sequences&quot;) and reads/writes the
+alarm schedule — the runtime counterpart to the <code>usr/share/mmid-ng/</code> assets and
+<code>usr/share/sequences/</code>. <code>seqmand</code> asks <code>mmid</code> for permission before replacing a
+sequence on flash (observed string in <code>seqmand</code>:
+<code>dbus_ask_mmid_permission_to_replace_sequence</code>).</p>
+<h3 id="seqmand--audio-sequence-downloader-usrbinseqmand-191-functions"><code>seqmand</code> — audio-sequence downloader (<code>usr/bin/seqmand</code>, 191 functions)</h3>
+<p>Observed strings (source <code>.../system/seqmand/sm_seq_manager.c</code>): it downloads
+the sleep/wake audio sequences. It fetches a manifest
+<code>aura_seq_list.csv</code> to <code>/tmp/sequences/aura_seq_list.csv</code>, parses it
+(<code>download_sequence_list</code>, <code>check_and_download_all</code>), downloads each missing
+sequence under <code>/tmp/sequences</code> using a <code>%s/%s</code> path join, then
+<code>move_sequence_from_tmp_to_flash</code> into <code>/usr/share/sequences</code> (asking <code>mmid</code>
+first, skipping if a sequence is currently playing). curl progress/errors are
+logged (<code>Start downloading &lt;%s&gt; to &lt;%s&gt;</code>, <code>Download success %s</code>,
+<code>Failed to download. Curl error %d (%s)</code>).</p>
+<p><strong>Security reconciliation (observed + inferred).</strong> courk.cc exploited 905's
+<code>seqmand</code>: the CSV was fetched over <strong>cleartext HTTP</strong>, so a MITM could inject
+a CSV entry with a traversal filename (<code>../../../etc/shadow</code>) that <code>seqmand</code>
+wrote outside <code>/tmp/sequences</code>, ultimately overwriting
+<code>/var/service/sshd/run</code> to get root SSH. In <strong>this 1008 image the manifest and
+sequence base URL are HTTPS</strong>:
+<code>https://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code> and
+<code>https://static.withings.com/content/aura/sequences-v3</code> (observed strings) —
+removing the trivial MITM delivery channel. Whether the per-entry <code>%s/%s</code> join
+still permits traversal of a <em>malicious-but-authentic</em> manifest was not traced
+to a definitive sanitizer; the HTTPS move is the clear, observable change.
+(Runs <code>nice -15</code>, <code>etc/init.d/services/seqmand/run</code>.)</p>
+<h3 id="iapd--rfcommd--libpairingso--apple-iap--wireless-iap-accessory"><code>iapd</code> + <code>rfcommd</code> + <code>libpairing.so</code> — Apple iAP / &quot;Wireless iAP&quot; accessory</h3>
+<p><code>iapd</code> (<code>usr/bin/iapd</code>) implements Apple's iPod/iPhone Accessory Protocol.
+Preserved dynamic symbols: <code>LinuxDoiPhoneStream</code> (<code>0x1710c</code>, 1216 B, the iAP
+stream handler), <code>PrintiAPrxFrame</code> (<code>0xd9bc</code>), <code>Write2Pipe</code> (<code>0x17084</code>); the
+other ~28 named locals are a vendored generic list library (SGLIB,
+<code>sglib_plist_t_*</code>). It exposes <code>com.withings.iapd</code> on D-Bus. Observed strings
+in <code>nm</code> show <code>iapd</code> also drives Wi-Fi scanning on behalf of MFi Wireless
+Accessory Configuration (<code>iapRequestWifiConnectionInfo</code>, <code>iapd_scan_start</code>,
+<code>layer_wifi</code> log tags) — i.e. an iPhone can hand the dock Wi-Fi credentials
+over iAP.</p>
+<p><code>libpairing.so</code> implements the iAP &quot;WCI&quot; (Wireless accessory Configuration
+Info) exchange: observed exports <code>wpp_init_iap_wci</code>, <code>wpp_pack_iap_wci</code>,
+<code>wpp_unpack_iap_wci</code>, constant <code>WPP_CMD_IAP_RWCI</code>, source
+<code>.../external/generic/libpairing/pairing_proto.c</code>. courk.cc used this library
+to reverse the RFCOMM packet structure.</p>
+<p><code>rfcommd</code> (<code>usr/bin/rfcommd</code>, started <code>rfcommd -s</code>) is the RFCOMM daemon. The
+Bluetooth SDP record it/BlueZ register advertises a service named
+<strong>&quot;Wireless iAP&quot;</strong> (observed SDP XML template in <code>rfcommd</code>'s strings) over
+RFCOMM (<code>uuid 0x0003</code>) with the channel as a runtime <code>0x%02x</code> field. courk.cc
+reports two SDP services on <strong>channels 3 and 9</strong>, with the Android app using
+channel 9; the channel number itself is assigned at runtime and is not a
+literal in the binary.</p>
+<h3 id="wppbridged--wpp-network-bridge-usrbinwppbridged"><code>wppBridged</code> — WPP network bridge (<code>usr/bin/wppBridged</code>)</h3>
+<p>Observed imports: <code>tcp_server</code>/<code>tcp_accept</code>/<code>unix_client</code> (bridges a local
+Unix-domain WPP stream onto a TCP listener), <code>wavahi_new_service</code>/
+<code>wavahi_register</code>/<code>wavahi_modify_txt_key</code> (advertises itself via Avahi/mDNS),
+<code>aple_init</code>, <code>json_object_to_json_string</code>, and the shared <code>libconf_*</code>/
+<code>libroute_*</code> helpers. <strong>Role (inferred):</strong> exposes the dock's WPP binary
+protocol over the LAN (TCP + mDNS discovery) — the dock-side analogue of the
+scale-side WPP bridge DexaFix's YOW work documents. The wire format was not
+reconstructed to byte level here.</p>
+<h3 id="connection-manager--usb-hid-accessory-bridge-usrbinconnection-manager"><code>connection_manager</code> — USB-HID accessory bridge (<code>usr/bin/connection_manager</code>)</h3>
+<p>Preserved dynamic symbols (observed): <code>open_device</code> (<code>0x133f8</code>, 592 B — libusb
+open, detach kernel driver, claim interface), <code>open_file</code> (<code>0x12f94</code>),
+<code>hid_read</code> (<code>0x13100</code>, 584 B), <code>hid_write</code> (<code>0x13360</code>), <code>hid_readAll</code>
+(<code>0x1307c</code>), <code>do_autoscan</code> (<code>0x9af4</code>). It speaks WPP over a USB-HID device
+using the same <code>FRAGFsm*</code> fragmentation state machine as <code>nm</code>. <strong>Role
+(inferred):</strong> claims a USB-HID accessory and carries WPP over it (the dock's
+physical connector / slider or an attached HID accessory).</p>
+<h3 id="sessiond--withings-cloud-session-daemon-usrbinsessiond"><code>sessiond</code> — Withings cloud session daemon (<code>usr/bin/sessiond</code>)</h3>
+<p>Observed imports: <code>sessionv2_new</code>/<code>_delete</code>/<code>_cleanResult</code> (the cloud-session
+lifecycle also used by <code>nm</code>/<code>libufw.so</code>), <code>ws_https_ca_error</code> (from <code>libws.so</code>,
+a TLS CA-validation failure callback), <code>libroute_*</code>, <code>__res_init</code>,
+<code>get_wsm_last_vas*</code>. Started <code>runsv_exec_ratelimited sessiond</code>. <strong>Role:</strong>
+maintains the authenticated HTTPS session to the Withings cloud that feeds
+WPP/alarm sync and the firmware-URL lookup (<code>06-update.md</code>). Observed string:
+<code>Found firmware update available while refreshing session at URL &lt;%s&gt;</code> — the
+firmware-update URL is delivered inside the authenticated session refresh.</p>
+<h3 id="updated--updatefw--libufwso--libfpkgso--firmware-update"><code>updated</code> / <code>updatefw</code> / <code>libufw.so</code> / <code>libfpkg.so</code> — firmware update</h3>
+<p>See <code>06-update.md</code> (full flow, grounded in the decompiled <code>libfpkg.so</code> verify
+path and <code>libufw.so</code>/<code>updated</code> strings).</p>
+<h3 id="factory--service-tools">Factory / service tools</h3>
+<ul>
+<li><code>confutil</code> (<code>usr/bin/confutil</code>) — CLI for the <code>libconf</code> key/value store
+(<code>-s/-g/-c/-w/-v/-t</code>, observed usage text). Used live by many scripts (e.g.
+<code>confutil -g board/mac_addr_wifi -t string</code>). The three namespaces are
+<code>etc/config/{board,runtime,user}</code> (tmpfs-backed at runtime).</li>
+<li><code>mfgid</code> (<code>usr/bin/mfgid</code>) — reads/writes manufacturing identity directly via
+<code>ioctl</code>/<code>pread</code>/<code>pwrite</code> on a raw node (observed imports). Factory tool.</li>
+<li><code>recv_image</code> / <code>serve_image</code> (<code>usr/sbin/</code>) — a raw-image transfer pair
+(<code>serve_image</code> <code>mmap64</code>s a source and <code>connect</code>s out; <code>recv_image</code> <code>bind</code>s,
+accepts and <code>pwrite64</code>s to a target). Neither is in the service set; factory
+cloning tooling (inferred). Not part of the OTA path.</li>
+<li><code>pddcustomize</code>, <code>bin2nand</code>, <code>flash_info</code> — NAND/flash provisioning tools.</li>
+<li><code>syslogd_withings</code>, <code>logevent</code> (runs <code>runsv_exec_ratelimited logevent</code>),
+<code>screend</code> (slider/display), <code>msensor</code>, <code>sonometer</code> + <code>libsounddet.so</code>
+(ambient-sound sensing), <code>timed</code> + <code>libtime.so</code>/<code>ltime_*</code> (wall-clock + NTP
+wrapper), <code>watchdog</code>, <code>xmppd</code> (XMPP via <code>libiksemel</code>). These are Withings
+daemons but secondary to the protocol/update story; listed for completeness.</li>
+</ul>
+<h2 id="withings-own-shared-libraries">Withings-own shared libraries</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library</th>
+<th>Role (grounded as noted)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>libfpkg.so</code></td>
+<td>fpkg container parse/verify/create; on-device RSA+SHA-1 verify (decompiled, <code>01-container.md</code>/<code>06-update.md</code>).</td>
+</tr>
+<tr>
+<td><code>libufw.so</code></td>
+<td>firmware fetch+flash over an authenticated session (strings, <code>06-update.md</code>).</td>
+</tr>
+<tr>
+<td><code>libconf.so</code></td>
+<td>hierarchical key/value config store (backs <code>confutil</code> and every daemon).</td>
+</tr>
+<tr>
+<td><code>libws.so</code></td>
+<td>Withings cloud HTTPS client (<code>ws_https_prepare</code>, <code>ws_https_ca_error</code>, <code>ws_https_curl_end_should_retry</code>; <code>http%s://%s/%s</code>; can &quot;force http&quot;).</td>
+</tr>
+<tr>
+<td><code>libpairing.so</code></td>
+<td>iAP WCI pairing protocol (<code>wpp_*_iap_wci</code>, <code>pairing_proto.c</code>).</td>
+</tr>
+<tr>
+<td><code>libroute.so</code> / <code>libtime.so</code></td>
+<td>network-route and alarm/timezone helpers.</td>
+</tr>
+<tr>
+<td><code>libwithings.so</code></td>
+<td>general Withings runtime support library.</td>
+</tr>
+<tr>
+<td><code>libaple.so</code> / <code>libcurve25519.so</code> / <code>libwpacrypto.so</code></td>
+<td>Apple-accessory and Wi-Fi crypto primitives (iAP auth, WPA).</td>
+</tr>
+<tr>
+<td><code>libhotplug.so</code> / <code>libsounddet.so</code> / <code>libkiss_fft.so</code></td>
+<td>hotplug handling; sound detection; FFT.</td>
+</tr>
+</tbody>
+</table></div>

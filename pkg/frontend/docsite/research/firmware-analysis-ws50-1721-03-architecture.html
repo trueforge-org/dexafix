@@ -1,0 +1,89 @@
+<h1 id="architecture--ws50-1721-stock">Architecture — <code>ws50_1721_stock</code></h1>
+<p>Marked <strong>observed</strong> / <strong>inferred</strong> / <strong>unknown</strong> throughout. This image is
+fully stripped (<code>list_procedures</code> on <code>application</code> returns 2,376 functions,
+every one with <code>name: null</code> i.e. <code>FUN_&lt;addr&gt;</code> — no symbol table survived), so
+subsystem boundaries below are drawn from <strong>string evidence and address
+proximity</strong>, not from a resolved call graph; no exhaustive xref trace of
+every function was performed (2,376 functions is outside what a static
+string-and-pseudocode read can responsibly cover function-by-function in
+this pass — see <code>functions.md</code> for the coverage this report does give).</p>
+<h2 id="rtos--task-model">RTOS / task model</h2>
+<p><strong>unknown</strong>: the specific RTOS (no <code>FreeRTOS</code>, <code>ThreadX</code>, <code>uC/OS</code> or similar
+brand string was found in <code>application</code>'s 1,856 strings). <strong>observed</strong>: a
+preemptive, multi-task model with named tasks and the vocabulary of a small
+RTOS kernel — <code>mem_mutex</code>, task-creation failure messages, and a stack-guard
+feature (<code>&quot;Stack overflow detection in %s\n&quot;</code>). Named tasks found in
+strings: <code>MAINTASK</code> (<code>&quot;\n ------&gt; ENTERING MAINTASK &lt;-------&quot;</code>), <code>AnimTask</code>,
+<code>ScreenTask</code>, a weight-detector task (<code>&quot;[SCALE] Weight detector task created\n&quot;</code>), and an Apple iAP (iPod Accessory Protocol) pair <code>TaskRx</code>/<code>TaskTx</code>
+(<code>&quot;[iAP] Fail to create TaskRx\n&quot;</code>, <code>&quot;...TaskTx\n&quot;</code>). The Wi-Fi/Bluetooth DHD
+driver layer runs its own deferred-procedure-call scheduler (<code>&quot;[DHD_RTOS] Sched dpc full\n&quot;</code>), separate from the application task set. <strong>inferred</strong>:
+one scheduler, several cooperating tasks; exact task count and priorities
+not enumerable from strings alone.</p>
+<h2 id="libraries-identified-by-string-fingerprint">Libraries identified (by string fingerprint)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library (identification confidence)</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>lwIP</strong> TCP/IP stack — <strong>observed</strong></td>
+<td>Verbatim lwIP assertion/debug strings: <code>&quot;tcp_enqueue_flags: need either TCP_SYN or TCP_FIN in flags (programmer violates API)&quot;</code>, <code>&quot;pbuf_copy: target not big enough to hold source&quot;</code>, <code>&quot;lwip_sendto: invalid address&quot;</code>, etc. (<code>application</code>, ~0x69cxx–0x6bcxx).</td>
+</tr>
+<tr>
+<td><strong>http_parser</strong>-style HTTP/1.x parser — <strong>inferred</strong></td>
+<td><code>&quot;[HTTPD] http_parser_execute rc=%d\n&quot;</code> names the function <code>http_parser_execute</code>, which is the public entry point of Joyent/Node's <code>http_parser</code> library; not independently confirmed by any other library-specific string.</td>
+</tr>
+<tr>
+<td><strong>PolarSSL/mbed TLS</strong>-family TLS implementation — <strong>observed</strong></td>
+<td>Ciphersuite name strings in mbed TLS's exact hyphenated naming convention: <code>TLS-RSA-WITH-AES-128-CBC-SHA</code>, <code>-128-CBC-SHA256</code>, <code>-256-CBC-SHA256</code>, <code>-256-CBC-SHA</code> (only RSA key-exchange suites found — no <code>ECDHE</code>/<code>DHE</code> string seen), plus TLS 1.x PRF/label strings <code>&quot;master secret&quot;</code>, <code>&quot;client finished&quot;</code>, <code>&quot;server finished&quot;</code>, <code>&quot;key expansion&quot;</code>, and X.509 OID-name strings <code>id-sha1</code>, <code>id-sha224</code>, <code>id-sha256</code>, <code>id-sha384</code>, <code>id-sha512</code>. See <code>06-cloud-protocol.md</code> for what this implies for the TLS story.</td>
+</tr>
+<tr>
+<td>An HTTP <strong>client</strong> wrapper, internally logged under the tag <code>[WS]</code> — <strong>observed</strong> (the log tag), <strong>unknown</strong> (whether it wraps a named third-party library such as libcurl, or is Withings' own client)</td>
+<td><code>&quot;[WS] Curling &lt;%s&gt;\n&quot;</code>, <code>&quot;[WS] Curl err &lt;%d&gt;\n&quot;</code>, <code>http_proxy</code> (environment-variable-style name, used as a config key here, not a real Unix env var on this firmware). The <code>[WS]</code> tag most likely stands for &quot;Withings&quot;, not confirmation of libcurl; no <code>libcurl</code>/<code>curl_easy_*</code>-named string was found.</td>
+</tr>
+<tr>
+<td>Broadcom <strong>DHD</strong> (Dongle Host Driver) for the BCM4330 Wi-Fi/BT combo chip — <strong>observed</strong></td>
+<td><code>&quot;[DHD_RTOS] ERROR BT FW KO&quot;</code>, <code>&quot;[DHD_RTOS] current_fw == FW_2 %d\n&quot;</code>, <code>&quot;[DHD_RTOS] FWBLK_IE_WIFI not found (take other_bank)&quot;</code>, SDIO command strings <code>sdio_cmd52</code>/<code>sdio_cmd53</code>/<code>sdio_cmd53_dma</code>.</td>
+</tr>
+<tr>
+<td>Apple <strong>iAP</strong> (iPod Accessory Protocol / MFi) client — <strong>observed</strong></td>
+<td><code>&quot;[iAP] Failed to create mutex for req.\n&quot;</code>, <code>TaskRx</code>/<code>TaskTx</code> task names under the <code>[iAP]</code> tag — the scale can apparently talk to an iOS device as an MFi accessory, separate from its Wi-Fi cloud path. Not investigated further (out of scope of the brief's named subsystems; noted for completeness).</td>
+</tr>
+<tr>
+<td>A measurement/sensor driver for an <strong>MS5607</strong>-family pressure sensor — <strong>observed</strong></td>
+<td><code>&quot;[MS5607] Failed to get ADC\n&quot;</code>, <code>&quot;[MS5607] Failed to get PROM_0\n&quot;</code> — likely used for the CO2/altitude or pressure-assisted scale features referenced elsewhere (<code>&quot;[CO2] GET MEASURE COUNT&quot;</code>, <code>v_co2</code> constant name in the bootloader's calibration-area strings).</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="call-graph-overview">Call-graph overview</h2>
+<p><strong>unknown</strong> in the strict sense (no automated call-graph extraction over all
+2,376 functions was run as part of this pass; REA's <code>get_call_graph</code>/
+<code>procedure_callers</code>/<code>procedure_callees</code> tools can build one against the
+already-open Ghidra analysis in a follow-up, deeper-RE pass per the brief's
+&quot;optional, in your own process&quot; step — not run here).</p>
+<p>What is established without a call graph: address clustering of related
+strings puts the HTTPD/HTTP-client/cloud-protocol code in one broad band of
+the application image, roughly <code>0x68c00</code>–<code>0x7a000</code> (VA), where essentially
+all of the lwIP, httpd, <code>[WS]</code> client, <code>[WITHINGS]</code>/cloud <code>action=</code> strings,
+and the mbed-TLS-family strings live together; the UART/console
+command-table strings (<code>weight</code>, <code>gpio</code>, <code>adc</code>, <code>rtc</code>, <code>settz</code>, <code>sdio_cmd53</code>,
+…) and the screen/LCD strings (<code>[SCREEN]</code>, <code>[LCD]</code>, <code>ScreenTask</code>) are
+interleaved in the same broad band rather than cleanly separated, which is
+consistent with a single large monolithic application binary built from many
+small modules, each registering a console command and a few debug strings,
+linked together without a strict per-module address partition. <strong>inferred</strong>
+from string address clustering only — not a substitute for an actual
+call-graph trace, and not strong enough to assert hard module boundaries.</p>
+<h2 id="what-this-image-is-not">What this image is not</h2>
+<p>No evidence of an embedded filesystem image, no ELF, no U-Boot uImage, no
+compressed firmware blob (the only two &quot;high entropy&quot; byte-entropy runs in
+<code>application</code> were checked by hand: one, at VA <code>0x78000</code>–<code>0x783ff</code>, is dense
+ASCII (libcurl/<code>http_parser</code>-style short protocol-name strings packed
+tightly — not a secret); the other, at VA <code>0x66000</code>–<code>0x67bff</code> (7,168 bytes),
+is genuinely high-entropy binary (37% printable, consistent with random/key
+material) and is recorded as a possible embedded key/credential region in
+<code>06-cloud-protocol.md</code>'s &quot;Keys and credentials&quot; section, by offset and
+SHA-256 only, per the brief's rule.</p>

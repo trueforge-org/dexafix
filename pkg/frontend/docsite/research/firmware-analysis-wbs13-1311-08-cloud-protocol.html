@@ -1,0 +1,149 @@
+<h1 id="08--withings-ownercloud-protocol-wbs13-stock-1311">08 — Withings owner/cloud protocol (WBS13 stock 1311)</h1>
+<p>This is the heart of the image for DexaFix: the HTTP(S) client the scale uses to
+talk to the Withings cloud (<code>ws.withings.net</code>) or, when configured, to a
+self-hosted owner server. Everything below is <strong>observed</strong> in the application
+(base <code>0x08008000</code>) and cross-checks the protocol in
+<code>docs/developer/12-yow-design.md</code> §6.</p>
+<h2 id="host-getter--url-builder--fun-080459cc">Host getter / URL builder — <code>FUN_080459CC</code></h2>
+<p>Chooses the server host. It reads DBLIB item <strong><code>0xD1</code></strong> (<code>FUN_0807127E(0xd1, &amp;flag, 1)</code>); when the flag reads <code>1</code> it copies a configured host (a
+<code>{ptr,len}</code>-style pair at <code>DAT_08045A94</code>) over the working buffer, otherwise it
+uses the compiled-in default <strong><code>ws.withings.net</code></strong> (string at VA <code>0x0809BC2D</code>,
+referenced here). It also strips/normalises the host string
+(<code>FUN_08079BFC</code> = strlen). So the stock scale talks to <code>ws.withings.net</code> unless
+a host override is provisioned — the hook YOW/DexaFix use to point it at an
+owner server (host name only, ≤48 bytes, fixed ports 80/443;
+<code>docs/developer/12-yow-design.md</code> §2).</p>
+<h2 id="request-transport">Request transport</h2>
+<ul>
+<li><strong>HTTP client (<code>[HTTPS_CLIENT]</code>).</strong> Request builder <code>FUN_0802C4B4</code> emits the
+request line templates (VA <code>0x08092483</code> onward):
+<ul>
+<li><code>POST %.*s?%.*s HTTP/1.1</code>, <code>GET %.*s?%.*s HTTP/1.1</code>, <code>HEAD %.*s?%.*s HTTP/1.1</code></li>
+<li><code>Host: %s</code>, <code>User-Agent: Mozilla/4.0</code>, <code>Content-Type: application/json; charset=utf-8</code>, <code>Transfer-Encoding: chunked</code>.</li>
+<li>Chunked support both ways (<code>Write chunked data failed</code>, response parsing
+<code>content-length</code>, <code>transfer-encoding</code>, <code>chunked</code>, <code>HPE_INVALID_VERSION</code>).</li>
+<li>The query string the WBS13 appends is built with
+<code>%cappliver=%d&amp;appname=WBS13&amp;apppfm=device</code> (so <code>?appliver=1311&amp;appname=WBS13&amp;apppfm=device</code>).</li>
+</ul>
+</li>
+<li><strong>Path style.</strong> The scale targets vendor CGI-style paths; the actions below
+are carried as form/query fields (<code>action=…</code>), matching YOW's endpoint table.</li>
+</ul>
+<h2 id="the-once--session-login-the-key-flow">The <code>/once</code> + <code>/session</code> login (the key flow)</h2>
+<h3 id="once--fun-0804746c"><code>/once</code> — <code>FUN_0804746C</code></h3>
+<p>Fetches a single-use nonce. It allocates a 256-byte request buffer, formats a
+request (<code>action=get</code>), sends it through the shared HTTP transport
+(<code>FUN_08075310</code> → <code>FUN_08045C78</code>), and logs <code>[WS] __WsLib_Once</code> then <code>[WS] once is &lt;%s&gt;</code>, storing the 4-byte-aligned &quot;once&quot; value into the session struct
+(<code>param_1+0xC</code>). This is the <code>/once action=get</code> call that returns a 24-hex
+one-time code (<code>docs/developer/12-yow-design.md</code> §6.2).</p>
+<h3 id="session-actionnew--fun-08047c20"><code>/session action=new</code> — <code>FUN_08047C20</code></h3>
+<p>Builds and sends the login request. Observed:</p>
+<ul>
+<li><strong>Template</strong> (VA <code>0x0809CA34</code>, referenced here):
+<code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=%d&amp;httpslink=2&amp;hashmethod=sha256&amp;trigger=weather,ds&amp;withaccids=1&amp;feature_mask=%u</code></li>
+<li><strong><code>auth</code></strong> is the scale MAC; the function rejects an <code>auth</code> token longer than
+31 bytes (<code>iVar2 - 1U &lt; 0x1E</code> guard) or empty.</li>
+<li><strong><code>hash</code></strong> is the login hash and <strong><code>hashmethod=sha256</code></strong> is sent literally —
+WBS13 is a SHA-256 model. Per <code>docs/developer/12-yow-design.md</code> §6.3 the server
+computes the same value as <code>SHA-256(&quot;&lt;auth as sent&gt;:&lt;secret&gt;:&lt;once&gt;&quot;)</code> and
+compares in constant time against the live one-time codes; the firmware is the
+client that supplies <code>auth</code>, <code>hash</code> and the one-time code it fetched. The
+secret is the device's <code>DBLIB_IE_SECRET</code>. (The firmware confirms the <strong>method
+and fields</strong>; the exact material string is the server's contract, cited from
+the design doc.)</li>
+<li>Other fields are device state getters: <code>mfgid</code>, <code>currentfw</code> (=1311),
+<code>batterylvl</code>, <code>duration</code>, <code>trademark</code>, <code>network</code>, and a <code>feature_mask</code>
+(<code>FUN_08016620</code>/<code>FUN_08016584</code>/<code>FUN_08044CC4</code> supply them; <code>FUN_0801677C</code>
+toggles an HTTP-vs-HTTPS branch, adding <code>httpslink</code>). <code>withaccids=1</code>,
+<code>trigger=weather,ds</code>, <code>enrich=t</code>, <code>wstarget=1</code>.</li>
+<li>On success it parses <code>sessionid</code> (<code>[WS] sessionid is &lt;%s&gt;</code>, string
+<code>sessionid</code>); failures log <code>[WS] Session error</code>. The session id is a 24-hex
+token used by every later call.</li>
+</ul>
+<h3 id="session-lifecycle">Session lifecycle</h3>
+<ul>
+<li><code>__WsLib_Once</code> → <code>WsLib_StartSession</code> (<code>FUN_08047C20</code>, string
+<code>WsLib_StartSession</code>) → data calls → <code>action=delete&amp;sessionid=%s</code> to end it
+(<code>[WS] Stop Session &lt;%s&gt;</code>, <code>[WS] Stop Specific Session &lt;%s&gt;</code>).</li>
+<li>A connection manager drives it: <code>[CM] Start session successful, carry on</code>,
+<code>[CM] Start session failed with error code %d</code>, <code>[CM] Stop session</code>,
+<code>CM_ERROR_WS_START_SESSION</code> / <code>…STOP_SESSION</code>.</li>
+</ul>
+<h2 id="data-endpoints-observed-action-strings">Data endpoints (observed <code>action=</code> strings)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Request string in image</th>
+<th>Endpoint (YOW mapping)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>account/session bind</td>
+</tr>
+<tr>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td><code>/v2/event action=fire</code></td>
+</tr>
+<tr>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td><code>/measure action=store</code></td>
+</tr>
+<tr>
+<td><code>maint?action=store&amp;source=%d&amp;type=%d&amp;format=%s</code></td>
+<td>maintenance store</td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td><code>/measure action=batchstore</code> (the readings upload)</td>
+</tr>
+<tr>
+<td><code>action=getlastupdate&amp;objects=devices&amp;sessionid=%s</code></td>
+<td><code>/v2/measure getlastupdate</code></td>
+</tr>
+<tr>
+<td><code>v2/measure</code></td>
+<td>measure endpoint base</td>
+</tr>
+<tr>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td><code>/v2/summary getforscale</code></td>
+</tr>
+<tr>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t&amp;airquality=1</code></td>
+<td><code>/v2/weather getforecast</code></td>
+</tr>
+<tr>
+<td><code>short=1&amp;action=getbydeviceid&amp;sessionid=%s</code></td>
+<td><code>/v2/screen getbydeviceid</code></td>
+</tr>
+<tr>
+<td><code>action=getcontentbydeviceid&amp;sessionid=%s</code></td>
+<td><code>/v2/screen getcontentbydeviceid</code> (WBS13-specific)</td>
+</tr>
+<tr>
+<td><code>action=getbydevice&amp;sessionid=%s</code></td>
+<td><code>/v2/feature getbydevice</code></td>
+</tr>
+<tr>
+<td><code>action=probe</code></td>
+<td><code>/once action=probe</code> (Wi-Fi reachability check)</td>
+</tr>
+<tr>
+<td><code>action=get</code>, <code>action=delete&amp;sessionid=%s</code></td>
+<td><code>/once get</code>, <code>/session delete</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Readings are uploaded as JSON. A body-impedance signal payload is emitted as
+<code>{&quot;timestamp&quot;:%u,&quot;signal_type&quot;:&quot;ipg_bcg&quot;,&quot;bcgipg&quot;:[…</code>, and readings carry
+<code>mac=%s</code> and an <code>hmac=</code> field (an HMAC over the payload; <code>[AES_CMAC]</code> and the
+MAC/HMAC helpers are present). The call order the firmware follows matches
+<code>docs/developer/12-yow-design.md</code> §6.1 (<code>/once</code>, <code>/session action=new</code>,
+<code>/v2/event</code>, <code>/v2/summary</code>, <code>/measure</code>, <code>/v2/measure</code>, <code>/v2/screen</code>,
+<code>/v2/feature</code>, <code>/session action=delete</code>).</p>
+<h2 id="firmware-update-fields-in-the-session">Firmware-update fields in the session</h2>
+<p>The session reply can carry a firmware offer (<code>syp.blc</code>/<code>syp.sha1</code>), which the
+scale downloads chunked and SHA-verified (<code>04-boot-and-firmware-update.md</code>). A
+DexaFix/YOW owner server leaves these empty, so no update is ever triggered.</p>

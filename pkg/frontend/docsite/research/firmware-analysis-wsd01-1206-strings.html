@@ -1,0 +1,241 @@
+<h1 id="stringsmd--notable-strings-unique-to--changed-in-1206">strings.md — notable strings unique to / changed in 1206</h1>
+<p>All strings are <strong>observed</strong> via <code>strings -a</code> on files under <code>extracted/ubi/</code>.
+Treated as <strong>data</strong>, never instructions. Only strings that <strong>differ</strong> from
+<code>../wsd01_1008_stock/strings.md</code> are listed; unchanged strings are referenced
+there.</p>
+<h2 id="device-identity--version-changed">Device identity / version (changed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>vs 1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Withings &quot;WSD&quot; version 1206</code></td>
+<td><code>etc/issue</code></td>
+<td>1008 → 1206</td>
+</tr>
+<tr>
+<td><code>Compiled on  BN6RYY1  by mcassard  Thu Nov 30 14:09:23 CET 2017</code></td>
+<td><code>etc/issue</code></td>
+<td>new build date/host</td>
+</tr>
+<tr>
+<td><code>Linux-3.14.36</code></td>
+<td><code>uImage</code> name field</td>
+<td>was <code>Linux-3.14.0</code></td>
+</tr>
+<tr>
+<td><code>BusyBox v1.25.1 (2017-11-30 13:47:14 CET)</code></td>
+<td><code>bin/busybox</code></td>
+<td>was v1.22.1</td>
+</tr>
+<tr>
+<td><code>/home/mcassard/workspace/linux-release/…</code></td>
+<td><code>nm</code>, <code>libssl.so.43</code>, …</td>
+<td>build tree was <code>linux-wbp-5</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="crypto-stack--libressl-new">Crypto stack — LibreSSL (new)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LibreSSL 2.5.5</code></td>
+<td><code>usr/lib/libcrypto.so.41</code>, <code>usr/lib/libssl.so.43</code></td>
+</tr>
+<tr>
+<td><code>/home/mcassard/workspace/linux-release//system//libs//libressl//./crypto/cryptlib.c</code></td>
+<td><code>libcrypto.so.41</code> (build path)</td>
+</tr>
+<tr>
+<td><code>/home/mcassard/workspace/linux-release//system//libs//libressl//./ssl/bio_ssl.c</code></td>
+<td><code>libssl.so.43</code></td>
+</tr>
+<tr>
+<td><code>libcurl/7.56.0</code></td>
+<td><code>usr/lib/libcurl.so.4</code> (was 7.42.1)</td>
+</tr>
+<tr>
+<td><code>SSH-2.0-dropbear_2017.75</code></td>
+<td><code>usr/sbin/dropbear</code> (was 2015.68)</td>
+</tr>
+<tr>
+<td>BlueZ <code>5.43</code>, Avahi <code>0.7</code>, sqlite <code>3.20.1</code></td>
+<td><code>bluetoothd</code>, <code>avahi-daemon</code>, <code>libsqlite3.so.0</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>libtls.so.15</code> (LibreSSL <code>libtls</code>) and <code>usr/bin/ocspcheck</code> are new files; no
+OpenSSL-1.0 <code>*.so.35</code> string remains. (<code>02-security-delta.md</code>)</p>
+<h2 id="fpkg-container--update-unchanged-gate">fpkg container / update (unchanged gate)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[FPKG] Signature matches !</code> / <code>[FPKG] Signature does not match</code></td>
+<td><code>libfpkg.so</code></td>
+</tr>
+<tr>
+<td><code>[FPKG] Failed to open pubkey file &lt;%s&gt;</code></td>
+<td><code>libfpkg.so</code></td>
+</tr>
+<tr>
+<td><code>RSA_verify</code> / <code>PEM_read_RSA_PUBKEY</code></td>
+<td><code>libfpkg.so</code> (dynamic imports)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Same verify path as 1008, now linked against LibreSSL.</p>
+<h2 id="audio-sequences-seqmand--https-persists">Audio sequences (seqmand) — HTTPS persists</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>https://static.withings.com/content/aura/sequences-v3/aura_seq_list.csv</code></td>
+<td><code>usr/bin/seqmand</code></td>
+</tr>
+<tr>
+<td><code>https://static.withings.com/content/aura/sequences-v3</code></td>
+<td><code>usr/bin/seqmand</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>HTTPS as in 1008 (courk's 905 used cleartext HTTP). (<code>02-security-delta.md</code>)</p>
+<h2 id="wi-fi-stack-changed">Wi-Fi stack (changed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>brcmfmac</code></td>
+<td><code>etc/modules</code> (module auto-load; <code>dhd</code> removed)</td>
+</tr>
+<tr>
+<td><code>brcmfmac4330-sdio.bin</code> / <code>brcmfmac4330-sdio.txt</code></td>
+<td><code>lib/firmware/brcm/</code> (new)</td>
+</tr>
+<tr>
+<td><code>exec wpa_supplicant -c /etc/wpa_supplicant.conf -i wlan0 -s -dd</code></td>
+<td><code>etc/init.d/services/wpa_supplicant/run</code> (new)</td>
+</tr>
+<tr>
+<td><code>wpa_supplicant v2.6-firmware_wsd01_1206</code></td>
+<td><code>usr/sbin/wpa_supplicant</code></td>
+</tr>
+<tr>
+<td><code>ctrl_interface=</code> / <code>update_config=</code> (no PSK/key)</td>
+<td><code>etc/wpa_supplicant.conf</code> (new, 55 B)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="new-wpp-routing--scale-module-surface">New WPP routing / scale-module surface</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wpproute_init</code> / <code>wpproute_get_cmds_by_path</code> / <code>wpproute_reply_new</code> / <code>wpproute_reply_error</code></td>
+<td><code>usr/lib/libwpproute.so</code> (new)</td>
+</tr>
+<tr>
+<td><code>wpp_init_account_key</code> / <code>wpp_init_adv_key</code> / <code>wpp_get_cmd_name</code></td>
+<td><code>usr/bin/wppd</code> (new; not in 1008 <code>nm</code>)</td>
+</tr>
+<tr>
+<td><code>wpp_pack_wsm_user</code> / <code>wpp_pack_wsm_led_control</code> / <code>wpp_pack_wsm_private_mode</code> / <code>wpp_packsize_wsm_vasistas_get</code></td>
+<td><code>usr/bin/wsmd</code> (new binary)</td>
+</tr>
+<tr>
+<td><code>[WSMD][GET_CTX_BY_DEVICE]</code> / <code>[WSMD][GET_CTX_BY_MAC]</code> / <code>usb_ctx_list[%d]</code></td>
+<td><code>usr/bin/wsmd</code> (WSM device-context tracking)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="hardening-relevant-strings">Hardening-relevant strings</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>exec dropbear -F &amp;&gt; /dev/null</code></td>
+<td><code>etc/init.d/services/sshd/run</code> (1008's <code>/!\ SSH KEYS ARE AUTHORIZED /!\</code> + <code>board/test_key</code> injection is gone)</td>
+</tr>
+<tr>
+<td><code>#telnetd             10          y y y y y y y</code></td>
+<td><code>etc/runlevels.conf</code> (telnetd disabled; binaries/service removed)</td>
+</tr>
+<tr>
+<td><code>confutil -g static/settings/ssh</code></td>
+<td><code>etc/init.d/sshd</code> (SSH still gated)</td>
+</tr>
+<tr>
+<td><code>dropbearkey -t rsa  -s 768 -f $HOSTKEY</code></td>
+<td><code>etc/init.d/sshd</code> (768-bit fallback <strong>still present</strong>)</td>
+</tr>
+<tr>
+<td><code>CAUTION! ONCE LOCKED, OTP REGIONS CAN'T BE UNLOCKED!</code></td>
+<td><code>usr/sbin/flash_otp_lock</code> (new OTP-fuse tool)</td>
+</tr>
+<tr>
+<td><code>About to lock OTP user data on %s from 0x%x to 0x%x</code> / <code>OTPSELECT</code></td>
+<td><code>usr/sbin/flash_otp_lock</code> / <code>flash_otp_write</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="keys-kind--path--sha-256-only--never-the-value">Keys (kind + path + SHA-256 only — never the value)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256</th>
+<th>vs 1008</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>etc/pubkey.pem</code></td>
+<td>1024-bit RSA public (fpkg signing key)</td>
+<td><code>b569751dec1e2be629a31f10ca5c877b1158bc6a9db124e37feaedc6980b90d5</code></td>
+<td>identical</td>
+</tr>
+<tr>
+<td><code>etc/usb_hd_hotplug.pub.pem</code></td>
+<td>4096-bit RSA public (USB signed-script / log-key wrap)</td>
+<td><code>c554054513f3b4c2b5d0780e49e2c4365f1f2dcb1fbeac7c745b7b5c03a50d72</code></td>
+<td>identical</td>
+</tr>
+</tbody>
+</table></div>

@@ -1,0 +1,349 @@
+<h1 id="function-inventory--ws50-1721-stock">Function inventory — <code>ws50_1721_stock</code></h1>
+<h2 id="methodology-and-coverage">Methodology and coverage</h2>
+<p>Source: <code>decompiled/&lt;section&gt;/decompile-index.json</code> (the function list REA's
+<code>decompile_all</code> produced) cross-checked against
+<code>decompiled/&lt;section&gt;/decompile-journal.jsonl</code> (per-function outcome).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions listed</th>
+<th>Journal records</th>
+<th>Failures</th>
+<th>Named (non-<code>FUN_</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,376</td>
+<td>2,377 (= functions + 1 summary record)</td>
+<td><strong>0</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>88</td>
+<td>89</td>
+<td><strong>0</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>637</td>
+<td>638</td>
+<td><strong>0</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>n/a — no <code>decompiled/</code> directory (data/radio blob, not disassembled as code for this image)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every function in every analysed section has <code>status: &quot;written&quot;</code> with a
+body available (<code>&quot;body&quot;: {&quot;available&quot;: true, ...}</code>) and no journal entry
+carries a failure/error status — <strong>0 decompile failures across all 3,101
+functions</strong>. <strong>No symbol survived</strong> in any section: every function's <code>name</code>
+is <code>null</code> in the index, i.e. every one is <code>FUN_&lt;address&gt;</code> with no
+Ghidra-recovered or original name. This report does <strong>not</strong> assert a
+function-by-function purpose for all 3,101 functions — doing so reliably
+would need either a symbol table (absent) or an exhaustive call-graph/
+string-xref trace of each one (out of scope for this static pass; flagged
+as future, deeper-RE work per the brief). What follows is address-range
+structure (which the full index makes free to derive) plus the specific
+functions this report's string-driven subsystem docs (<code>04</code>–<code>07</code>) could
+reasonably tie to a feature <strong>by string proximity only</strong>, marked
+accordingly — never asserted as a confirmed call-site.</p>
+<h2 id="application--2376-functions-address-range-0x45a00x645b0"><code>application</code> — 2,376 functions, address range <code>0x45a0</code>–<code>0x645b0</code></h2>
+<p>All function entry points fall inside a single contiguous <code>.text</code>-like
+range starting just after the vector table/header (<code>0x4000</code>–<code>0x459f</code>) and
+ending by <code>0x645b0</code>; no function entry point was found at or beyond
+<code>0x68000</code>, which is where the string/rodata table begins (<code>0x68c22</code>
+onward, see <code>strings.md</code>) — consistent with a conventional
+code-then-rodata layout for this binary, and with the high-entropy
+candidate key material at <code>0x66000</code>–<code>0x67bff</code> sitting in the gap between
+the last code and the string table. <strong>observed</strong> (histogram below),
+<strong>inferred</strong> (the code/rodata layout interpretation).</p>
+<p>Function-entry-point density by 16 KiB (<code>0x4000</code>) bucket of VA:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA bucket start</th>
+<th>Functions starting in this bucket</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4000</code></td>
+<td>19</td>
+</tr>
+<tr>
+<td><code>0x8000</code></td>
+<td>31</td>
+</tr>
+<tr>
+<td><code>0xc000</code></td>
+<td>83</td>
+</tr>
+<tr>
+<td><code>0x10000</code></td>
+<td>62</td>
+</tr>
+<tr>
+<td><code>0x14000</code></td>
+<td>111</td>
+</tr>
+<tr>
+<td><code>0x18000</code></td>
+<td>89</td>
+</tr>
+<tr>
+<td><code>0x1c000</code></td>
+<td>64</td>
+</tr>
+<tr>
+<td><code>0x20000</code></td>
+<td>74</td>
+</tr>
+<tr>
+<td><code>0x24000</code></td>
+<td>51</td>
+</tr>
+<tr>
+<td><code>0x28000</code></td>
+<td>108</td>
+</tr>
+<tr>
+<td><code>0x2c000</code></td>
+<td>90</td>
+</tr>
+<tr>
+<td><code>0x30000</code></td>
+<td>101</td>
+</tr>
+<tr>
+<td><code>0x34000</code></td>
+<td>53</td>
+</tr>
+<tr>
+<td><code>0x38000</code></td>
+<td>42</td>
+</tr>
+<tr>
+<td><code>0x3c000</code></td>
+<td>71</td>
+</tr>
+<tr>
+<td><code>0x40000</code></td>
+<td>22</td>
+</tr>
+<tr>
+<td><code>0x44000</code></td>
+<td>55</td>
+</tr>
+<tr>
+<td><code>0x48000</code></td>
+<td>62</td>
+</tr>
+<tr>
+<td><code>0x4c000</code></td>
+<td>86</td>
+</tr>
+<tr>
+<td><code>0x50000</code></td>
+<td>125</td>
+</tr>
+<tr>
+<td><code>0x54000</code></td>
+<td>291</td>
+</tr>
+<tr>
+<td><code>0x58000</code></td>
+<td>226</td>
+</tr>
+<tr>
+<td><code>0x5c000</code></td>
+<td>246</td>
+</tr>
+<tr>
+<td><code>0x60000</code></td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>0x64000</code></td>
+<td>14</td>
+</tr>
+</tbody>
+</table></div>
+<p>No reliable per-bucket subsystem label could be established: an attempt to
+confirm which function(s) reference specific key strings (the cloud
+<code>action=</code> templates, the <code>Host:</code>/<code>User-Agent:</code> HTTP builder strings, the
+TLS ciphersuite names) by searching every <code>decompiled/application/functions/ *.c</code> file for the string's VA, as a literal or as a Ghidra <code>DAT_&lt;addr&gt;</code>
+reference, found <strong>no matches at all</strong> for any of the strings checked
+(<code>Host: %s%s%s:%hu\r\n</code> at <code>0x77cb7</code>, <code>action=new&amp;auth=...</code> at <code>0x6f737</code>,
+<code>method=sha</code> at <code>0x6f648</code>, <code>v2/certificate</code> at <code>0x6f5ac</code>). This means
+Ghidra's static analysis, in this headerless raw-binary session, did not
+resolve the pointer loads that reference this address range into labelled
+<code>DAT_</code>/string references inside the decompiled bodies examined (consistent
+with heavy use of PC-relative literal pools or jump/format-string tables
+the limited auto-analysis didn't fully propagate) — so <strong>the specific
+function(s) implementing the HTTP client, the cloud <code>action=</code> calls, the
+HTTPD, and the TLS setup could not be identified by address in this pass</strong>,
+beyond the subsystem-level string evidence in <code>04</code>–<code>07</code>. This is reported
+as a limitation, not glossed over: deeper RE (REA's own
+<code>procedure_references</code>/<code>find_xrefs_to_name</code>/<code>correlate_static_and_runtime</code>
+against a live-opened Ghidra session, not attempted here per the brief's
+&quot;build on existing evidence, don't re-run the bulk decompile&quot;) would be the
+next step to close this gap.</p>
+<h2 id="bootloader--88-functions-address-range-0x4100x26e0"><code>bootloader</code> — 88 functions, address range <code>0x410</code>–<code>0x26e0</code></h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA bucket start (1 KiB)</th>
+<th>Functions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x400</code></td>
+<td>12</td>
+</tr>
+<tr>
+<td><code>0x800</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>0xc00</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>0x1000</code></td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>0x1400</code></td>
+<td>14</td>
+</tr>
+<tr>
+<td><code>0x1800</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>0x1c00</code></td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>0x2000</code></td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>0x2400</code></td>
+<td>9</td>
+</tr>
+</tbody>
+</table></div>
+<p>The bootloader's reset vector (<code>0xfc4</code>, confirmed in
+<code>02-memory-and-boot.md</code>) falls in the <code>0x800</code> bucket (which has only 1
+function entry point starting exactly there or just after — consistent
+with a short reset/init routine that then calls out to the bulk of the
+mode-selection and flashing logic in the later buckets). No per-function
+purpose was confirmed beyond this; the boot-mode strings (<code>04-boot-and- update.md</code>) were not individually tied to a function address in this pass
+for the same reason as <code>application</code> (no resolved string xrefs in the
+decompiled bodies checked).</p>
+<h2 id="wifi--637-functions-address-range-0x2b380x289f4"><code>wifi</code> — 637 functions, address range <code>0x2b38</code>–<code>0x289f4</code></h2>
+<p>This is the Broadcom BCM4330 WLAN firmware blob (<code>05-radios.md</code>); its
+&quot;functions&quot; are Ghidra's code-pattern-based disassembly of the blob, not
+confirmed entry points the host MCU calls (the blob's own base address and
+whether it is even directly-executed-in-place is itself unconfirmed — see
+<code>02-memory-and-boot.md</code>). Density by 8 KiB bucket:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA bucket start</th>
+<th>Functions</th>
+<th></th>
+<th>VA bucket start</th>
+<th>Functions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2000</code></td>
+<td>34</td>
+<td></td>
+<td><code>0x14000</code></td>
+<td>14</td>
+</tr>
+<tr>
+<td><code>0x4000</code></td>
+<td>35</td>
+<td></td>
+<td><code>0x16000</code></td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>0x6000</code></td>
+<td>56</td>
+<td></td>
+<td><code>0x1c000</code></td>
+<td>33</td>
+</tr>
+<tr>
+<td><code>0x8000</code></td>
+<td>49</td>
+<td></td>
+<td><code>0x1e000</code></td>
+<td>46</td>
+</tr>
+<tr>
+<td><code>0xa000</code></td>
+<td>84</td>
+<td></td>
+<td><code>0x20000</code></td>
+<td>26</td>
+</tr>
+<tr>
+<td><code>0xc000</code></td>
+<td>79</td>
+<td></td>
+<td><code>0x22000</code></td>
+<td>51</td>
+</tr>
+<tr>
+<td><code>0xe000</code></td>
+<td>53</td>
+<td></td>
+<td><code>0x24000</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>0x10000</code></td>
+<td>26</td>
+<td></td>
+<td><code>0x28000</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>0x12000</code></td>
+<td>33</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>(No functions in <code>0x18000</code>–<code>0x1a000</code> — a gap, possibly a data table inside
+the blob.) Not pursued further: this blob is shared verbatim with
+<code>ws30_921_stock</code> and was not the focus of this WS50-1721-specific pass.</p>
+<h2 id="bluetooth--not-disassembled-for-this-image"><code>bluetooth</code> — not disassembled for this image</h2>
+<p>Expected per the brief: its <code>evidence/bluetooth/</code> folder has no
+<code>decompile_all</code> record and <code>decompiled/bluetooth/</code> does not exist, because
+REA's architecture-candidate scan found <code>no_match</code> for a Cortex-M vector
+table in this blob (<code>02-memory-and-boot.md</code>) — there was no confirmed entry
+point to seed a disassembly from <code>assumed_base</code>/<code>assumed_variant</code> alone.
+This is the central run's own scoping decision reflected faithfully here,
+not a gap introduced by this report.</p>

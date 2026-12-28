@@ -1,0 +1,85 @@
+<h1 id="uart-console-measurement-and-display--ws50-1721-stock">UART console, measurement, and display — <code>ws50_1721_stock</code></h1>
+<p>Subsystem: <code>application</code> section. <strong>Observed</strong> from strings
+(<code>evidence/application</code>, full list <code>strings.md</code>); not traced through
+decompiled code.</p>
+<h2 id="uart-console">UART console</h2>
+<p>A substantial interactive debug console is built in, with one command
+group per module, each printing its own usage text when invoked without
+arguments (classic embedded-shell style). Groups found by name/usage
+string:</p>
+<ul>
+<li><code>rtc</code> — <code>init</code>, <code>get_time</code>.</li>
+<li>internal <strong>flash</strong> — <code>erase range &lt;offset&gt; &lt;length&gt;</code>, <code>dump &lt;offset&gt; &lt;size&gt;</code>.</li>
+<li>external <strong>flash</strong> (separate command set) — <code>readid</code>, <code>readconfig</code>,
+<code>erase all/firm</code>, <code>erase range &lt;offset&gt; &lt;length&gt;</code>, <code>dump &lt;offset&gt; &lt;size&gt;</code>, plus more (truncated in the extract above).</li>
+<li><strong>weight</strong>/ADC — <code>get &lt;mode&gt; &lt;samples&gt; &lt;nb_no_dac&gt; &lt;nb_dac&gt;</code>, <code>convcurve &lt;samples&gt; &lt;mean&gt; [...]</code>, <code>parallel &lt;samples&gt; &lt;raw_val&gt; ...</code>,
+<code>multi_adc</code>, <code>adc get &lt;adc&gt; &lt;channel&gt; &lt;pin&gt; [&lt;samples&gt;]</code>.</li>
+<li><strong>HR (heart-rate?) weight</strong> — <code>measure &lt;start&gt;</code>, <code>raw_weight &lt;time&gt; (s)</code>,
+<code>get_adc_hr_weight_raw_value</code>, <code>get_adc_hr_raw_value</code>, <code>set_fqa_params &lt;expected hr&gt; ...</code> (names suggest some form of pulse/HR-assisted
+measurement calibration mode, not confirmed further).</li>
+<li><strong>Wi-Fi</strong> (<code>wl</code>-style) — <code>init</code>, <code>join [&lt;ssid&gt;] [&lt;auth&gt; &lt;key&gt;]</code>,
+<code>set_ip</code>/<code>set_ssid</code>/<code>get_ssid</code>/<code>del_ssid</code>, <code>pktgen</code>, <code>ioctl</code>, legacy
+<code>up &lt;ip&gt; &lt;mask&gt; &lt;gw&gt; &lt;dns&gt;</code> / <code>down</code>; auth values enumerated 0–8 (open,
+WEP open/shared, WPA1 TKIP/AES/TKIP+AES, WPA2 TKIP/AES/TKIP+AES).</li>
+<li><strong>Bluetooth HCI</strong> — <code>up &lt;mode&gt; (0:NORMAL 1:MONITOR 2:PING)</code>, <code>down</code>,
+<code>hcicmd &lt;ogf&gt; &lt;ocf&gt; [&lt;byte1&gt; ...]</code> (raw HCI command injection), <code>hcicmd2 &lt;opcode&gt; [...]</code>.</li>
+<li><strong>dblib</strong> (a small key/value or IE-record store) — <code>[subs]add &lt;id&gt; &lt;size&gt; &lt;datahex&gt;</code>, <code>del &lt;id&gt;</code>, <code>dump [&lt;bank&gt; [&lt;id&gt;]]</code>; also used by the Wi-Fi
+module (<code>&quot;Default SSID not set in DBLib. Use set_ssid command...&quot;</code>).</li>
+<li><strong>timezone</strong> — <code>settz get</code>, <code>settz set &lt;value in seconds&gt;</code> (e.g. <code>settz set 7200</code> → UTC-02:00:00 — note the sign convention printed is inverted
+from the usual UTC offset sign, i.e. a positive seconds value represents
+a <em>negative</em> UTC offset in this firmware's own example text).</li>
+<li><strong>GPIO</strong> — <code>set &lt;gpio&gt; &lt;mode&gt; &lt;state&gt;</code> with modes <code>OUTPP</code>, <code>OUTOD</code>,
+<code>OUTHD</code>, <code>IN</code>, <code>INPU</code>, <code>INPD</code>, <code>HIGHZ</code>; <code>get &lt;gpio&gt; &lt;mode&gt;</code>.</li>
+<li><strong>device_setup</strong> — <code>listen</code> (start scale setup, waiting for Wi-Fi or BT
+incoming connections), <code>btconnect &lt;reason&gt;</code> (connect via BT, truncated
+in the extract).</li>
+<li><strong>reset-context</strong> debug — <code>dump</code>, <code>erase</code>, <code>gen</code> (generate a hardfault,
+i.e. a deliberate crash-test command).</li>
+<li><strong>trace</strong> — <code>trace : on/off</code> (global debug-trace enable toggle).</li>
+<li>A <strong>Withings cloud</strong> debug group (the <code>assoc_v2</code>/<code>session</code>/<code>send_raw_data</code>
+commands documented in <code>06-cloud-protocol.md</code>/<code>04-boot-and-update.md</code>).</li>
+<li>SDIO error reporting (<code>&quot;[SDIO] error launching command\n&quot;</code>,
+<code>&quot;[SDIO] SDIO_COMMAND_END_BIT_ERROR_INT\n&quot;</code>,
+<code>&quot;[SDIO] SDIO_COMMAND_INDEX_ERROR_INT\n&quot;</code>) ties this console's
+<code>sdio_cmd52</code>/<code>sdio_cmd53</code> hooks to the same SDIO transport the Wi-Fi/BT
+DHD driver uses (<code>05-radios.md</code>).</li>
+</ul>
+<p><strong>inferred</strong>: this is a factory/engineering UART console compiled into
+production firmware (common for this class of device), not something a
+retail user interacts with; it exposes low-level flash erase, GPIO control
+and raw HCI injection, which would be a meaningful attack surface if the
+UART is reachable without authentication on the assembled device — <strong>this
+report makes no claim about physical/electrical UART accessibility on the
+product</strong>, only about what the firmware itself exposes once a UART
+connection is established.</p>
+<h2 id="measurement">Measurement</h2>
+<ul>
+<li>Weight: an ADC-based pipeline with both &quot;DAC-assisted&quot; and &quot;no-DAC&quot; modes
+(<code>get &lt;mode&gt; &lt;samples&gt; &lt;nb_no_dac&gt; &lt;nb_dac&gt;</code>), a &quot;weight detector&quot; task
+(<code>&quot;[SCALE] Weight detector task created\n&quot;</code>), and calibration-curve
+tooling (<code>convcurve</code>, <code>parallel ... &lt;algo_flag&gt; &lt;nb_bridge&gt; &lt;cal_enable&gt;</code>).</li>
+<li>A pressure sensor, <strong>MS5607</strong>-family (<code>&quot;[MS5607] Failed to get ADC\n&quot;</code>,
+<code>&quot;...Failed to get PROM_0\n&quot;</code>), paired with bootloader-area calibration
+constant names <code>v_co2</code>, <code>v_50k</code>, <code>v_3_5</code>, <code>v_imp</code>, <code>osc_wifi</code>, <code>osc_32k</code>,
+<code>bat_measure</code>, <code>analog</code> (from <code>bootloader</code>'s strings — these read like
+named calibration-table slots, not necessarily all related to the
+pressure sensor specifically). A console group explicitly named <code>[CO2]</code>
+exists (<code>&quot;[CO2] GET MEASURE COUNT&quot;</code>), suggesting this WS-50 variant (or at
+least its shared firmware codebase) has CO2/air-quality sensing code
+present, whether or not this particular SKU ships the sensor physically.
+<strong>unknown</strong>: whether the CO2 code path is active on a standard WS-50, or
+present only because it is shared with a sibling product's firmware.</li>
+<li><code>&quot;[CM] Fail to alloc user\n&quot;</code>, <code>&quot;nb_user %d\n&quot;</code>, <code>&quot;Erase all user settings...\n&quot;</code> — per-user measurement-profile storage, with a
+console/debug command to erase it (user recognition / multi-user
+profiles on the scale, matching the product's known &quot;up to 8 users&quot;
+style feature; exact storage format not traced).</li>
+</ul>
+<h2 id="display">Display</h2>
+<p>A dedicated screen/animation subsystem: <code>&quot;[SCREEN] Init\n&quot;</code>, <code>&quot;[SCREEN] Already initialized\n&quot;</code>, <code>&quot;[SCREEN] Start anim %p\n&quot;</code>, <code>&quot;[SCREEN] Stop anim\n&quot;</code>, <code>&quot;[SCREEN] AnimTask task created\n&quot;</code> (own task, <code>AnimTask</code>), a
+second task <code>ScreenTask</code>, and an LCD driver with bounds-checking debug
+asserts: <code>&quot;[LCD] be carefull, lcd_clear_block x + width args don't fit lcd size!!!&quot;</code>, <code>&quot;...y+ height args don't fit lcd size!!!&quot;</code> (both messages as
+literally misspelled in the firmware). A scrolling-text feature exists with
+its own speed-limiting logic: <code>&quot;[LCD SCROLL] SCROLLING TOO FAST, decreasing speed to 1 pxl scroll by ms&quot;</code>. The product name string <code>&quot;WS50SCREEN&quot;</code>
+appears as its own literal, and a <code>BT_UP_SCREEN_EVT</code> event name ties a
+specific screen to a Bluetooth-connection-up event. A console test-menu
+exists too: <code>&quot;test board screen\nweight : display weight screen\nflip &lt;val&gt; 1: yes 0: no\n...&quot;</code>.</p>

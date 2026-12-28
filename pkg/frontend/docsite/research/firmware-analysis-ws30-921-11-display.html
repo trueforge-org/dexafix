@@ -1,0 +1,62 @@
+<h1 id="display--screens">Display / screens</h1>
+<p>All strings <strong>observed</strong> in <code>evidence/application/bundle.json</code>.</p>
+<h2 id="screen-manager-screen">Screen manager (<code>[SCREEN]</code>)</h2>
+<pre><code class="language-text">[SCREEN] Already initialized
+[SCREEN] Init
+[SCREEN] No screen config
+[SCREEN] Get user param
+[SCREEN] one user
+[SCREEN] More/less than one user
+[SCREEN] WEIGHT
+[SCREEN] WEATHER
+[SCREEN] forecast_KO
+</code></pre>
+<p>A central screen manager picks what to show: <code>WEIGHT</code> (the weighing
+screen) and <code>WEATHER</code> (a forecast screen, fed by the cloud's
+<code>action=getforecast</code> call — see
+<a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a>) are the
+two named screen &quot;modes&quot; found; <code>forecast_KO</code> is the failure path when the
+forecast fetch did not succeed. <code>&quot;Get user param&quot;</code> / <code>&quot;one user&quot;</code> /
+<code>&quot;More/less than one user&quot;</code> show the screen manager branches on how many
+users are configured before it can decide what/whose data to show — see
+<a href="/docs/research/firmware-analysis-ws30-921-12-user-recognition"><code>12-user-recognition.md</code></a>.</p>
+<p>A separate animation sub-system is layered on top:</p>
+<pre><code class="language-text">[SCREEN] AnimTask task created
+[SCREEN] Fail to create AnimTask task
+[SCREEN] Start anim %p
+[SCREEN] Stop anim
+[SCREEN] No anim to stop
+[SCREEN] Previous anim not stopped
+</code></pre>
+<p>— a dedicated task (<code>AnimTask</code>, see <a href="/docs/research/firmware-analysis-ws30-921-03-architecture"><code>03-architecture.md</code></a>)
+plays one animation at a time (function pointer <code>%p</code>), with explicit guards
+against starting a second animation before the first stops.</p>
+<p><code>ScaleSetupScreen: display screen id=%d</code> is the Wi-Fi/Bluetooth setup wizard
+screen, driven by the <code>device_setup</code> console command
+(see <a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a> and
+<a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a>): each step of pairing/provisioning is
+a numbered screen id.</p>
+<h2 id="lcd-driver">LCD driver</h2>
+<pre><code class="language-text">[LCD] be carefull, lcd_clear_block x + width args don't fit lcd size!!!
+[LCD] be carefull, lcd_clear_block y+ height args don't fit lcd size!!!
+[LCD] evt thread failed
+NO DISPLAY
+</code></pre>
+<p>A low-level block-clear primitive with bounds checks (and a vendor typo,
+&quot;be carefull&quot;, preserved verbatim), an event-driven LCD thread, and a
+<code>&quot;NO DISPLAY&quot;</code> fallback/error state. The console command
+<code>lcd: Display test pictures in the LCD Display</code> with <code>showtest &lt;id&gt;: display the test picture &lt;id&gt; (the backlight system must have been initialized</code> is a factory/engineering test-pattern display.</p>
+<h2 id="backlight">Backlight</h2>
+<pre><code class="language-text">backlight: Set the backlight
+	init : initialize the backlight system
+	set &lt;value&gt;: set backlight value (the backlight system must have been initialized
+	release : uninitialize the backlight system
+[BACKLIGHT] set backlight value to %d
+</code></pre>
+<p>A simple init/set/release lifecycle around a single numeric backlight
+value, independent of the LCD content driver above. No specific GPIO/PWM
+channel was traced to a confirmed address.</p>
+<h2 id="relationship-to-anti-tampering--hardware">Relationship to anti-tampering / hardware</h2>
+<p>None of the display strings reveal segment/pixel addresses, a controller
+part number, or a communication bus (SPI/I2C/parallel) for the LCD —
+<strong>unknown</strong>, not traced in decompiled code in this pass.</p>

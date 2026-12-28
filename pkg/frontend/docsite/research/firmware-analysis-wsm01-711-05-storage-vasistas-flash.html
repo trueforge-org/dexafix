@@ -1,0 +1,137 @@
+<h1 id="05--storage-dblib-banks-vasistas-log-external-flash-wsm01-711-stock">05 — Storage: DBLIB banks, VASISTAS log, external flash (wsm01_711_stock)</h1>
+<p>Static analysis. Offsets are <code>application.bin</code> offsets; VA = offset + <code>0x4000</code>.
+Roles are <strong>inferred</strong> from log strings; byte layouts of the on-flash structures
+are <strong>not</strong> reconstructed (no symbols). (observed strings / inferred structure)</p>
+<h2 id="dblib--dual-bank-persistent-store-observed">DBLIB — dual-bank persistent store (observed)</h2>
+<p>A key/value-style persistent database kept in redundant banks, validated and
+self-healing at boot:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x329DF</code></td>
+<td><code>[INITDBLIB] default bank valid</code> / <code>… invalid</code></td>
+</tr>
+<tr>
+<td><code>0x32A1F</code></td>
+<td><code>[INITDBLIB] bank1 valid</code> / <code>bank1 invalid</code></td>
+</tr>
+<tr>
+<td><code>0x32A51</code></td>
+<td><code>[INITDBLIB] bank2 valid</code> / <code>bank2 invalid</code></td>
+</tr>
+<tr>
+<td><code>0x32ABD</code></td>
+<td><code>[INITDBLIB] Copying Bank2 on Bank1</code></td>
+</tr>
+<tr>
+<td><code>0x32B16</code></td>
+<td><code>[INITDBLIB] Copying Bank1 on Bank2</code></td>
+</tr>
+<tr>
+<td><code>0x32AE0</code></td>
+<td><code>[INITDBLIB] Emptying Bank1</code> / <code>Emptying Bank2</code></td>
+</tr>
+<tr>
+<td><code>0x32B39</code></td>
+<td><code>[INITDBLIB] Bank courante: %d, Addresse: 0x%x, taille 0x%x</code></td>
+</tr>
+<tr>
+<td><code>0x32961</code></td>
+<td><code>[DBLIB] Recover ROM from Bank%d</code></td>
+</tr>
+<tr>
+<td><code>0x32C3C</code></td>
+<td><code>[DBLIB][ERASEBANK] Bank %d</code></td>
+</tr>
+<tr>
+<td><code>0x32DFA</code></td>
+<td><code>&lt;bank&gt; : curbank=-1, rom=DBLIB_BANK_DEFAULT, bank1=DBLIB_BANK_FL1, bank2=DBLIB_BANK_FL2</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>So there are three logical banks — a <strong>default/ROM</strong> bank plus <strong>FL1</strong> and <strong>FL2</strong>
+flash banks — with copy/recover/erase operations for wear and corruption
+recovery. User settings and the user profile live here (<code>[USER] Get user from dblib</code>, offset <code>0x2D2E2</code>; <code>erase_all_settings</code>, offset <code>0x2DA56</code>). (observed)</p>
+<h2 id="vasistas--time-series-sensor-log-observed">VASISTAS — time-series sensor log (observed)</h2>
+<p>&quot;VASISTAS&quot; is Withings' generic measurement-record format. The device stores
+per-epoch records and serves ranges over WPP:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2C2BA</code></td>
+<td><code>Computing Vasistas</code></td>
+</tr>
+<tr>
+<td><code>0x2DE9A</code></td>
+<td><code>[WPP] VASISTAS_GET : Start_time %d Max %d</code></td>
+</tr>
+<tr>
+<td><code>0x2DF2A</code></td>
+<td><code>[WPP] vasistas get: from &lt;%lu&gt; max %d</code></td>
+</tr>
+<tr>
+<td><code>0x31556</code></td>
+<td><code>wpp_unpack_wsm_vasistas_get</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Record variants appear in the WPP <code>packsize</code> asserts (offsets <code>0x2E37A</code>+):
+<code>wam_vasistas_get/head/duration/awake/walk/run/sleep/sleep_dbg/met_cal</code>,
+<code>wsm_vasistas_get</code>, <code>wsm_vasistas_general</code> / <code>…_general_v2</code>. These are the
+sleep/activity record kinds the mat emits. (observed; field layout unknown)</p>
+<h2 id="external-spi-flash-and-the-fwblk-table-observed">External SPI flash and the <code>fwblk</code> table (observed)</h2>
+<p>Firmware images and the bootloader copy live in an off-chip SPI flash indexed by
+a <code>fwblk</code> table:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x33627</code></td>
+<td><code>[FLASHBL] Can't open spi flash</code></td>
+</tr>
+<tr>
+<td><code>0x334FD</code></td>
+<td><code>[FLASHBL] Can't read ext. table</code></td>
+</tr>
+<tr>
+<td><code>0x33815</code></td>
+<td><code>%sversion=%d</code> / <code>%swifi_address=0x%08X</code> / <code>%swifi_size=0x%08X</code></td>
+</tr>
+<tr>
+<td><code>0x31F6B</code></td>
+<td><code>[LWBT] fwblk_init error (take current_bank)</code></td>
+</tr>
+<tr>
+<td><code>0x31F97</code></td>
+<td><code>[LWBT] FWBLK_IE_BT not found (take current_bank)</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>wifi_address</code> / <code>wifi_size</code> keys are how the <strong>wifi coprocessor image</strong> is
+located and loaded (see <code>08-wifi-coprocessor.md</code>); <code>FWBLK_IE_BT</code> locates the
+<strong>bluetooth</strong> image. The <code>[FLASHBL]</code> paths read/verify/erase/write this flash for
+bootloader updates (see <code>07-firmware-update-and-bootloader.md</code>). (observed)</p>
+<h2 id="not-reconstructed-unknown">Not reconstructed (unknown)</h2>
+<ul>
+<li>The on-flash record and bank header byte layouts.</li>
+<li>SPI flash part, capacity and sector size.</li>
+<li>Whether any stored data is encrypted (no crypto strings in the application;
+<code>user_secret</code> / <code>wpakey</code> WPP fields exist but their storage form is unknown).</li>
+</ul>

@@ -1,0 +1,139 @@
+<h1 id="wsm02-1531-stock--static-analysis">wsm02_1531_stock — static analysis</h1>
+<p><strong>Identity (observed).</strong> Withings <strong>WSM02 — Sleep Analyzer</strong> (an under-mattress
+<strong>pneumatic sleep-tracking mat</strong>, successor to the WSM01 Aura mat), stock
+firmware <strong>version 1531</strong>, legacy four-section container.</p>
+<ul>
+<li>File: <code>firmware-files/wsm02_1531_stock.bin</code>, <strong>863 768 bytes</strong>.</li>
+<li>SHA-256: <code>d58bbd24cd2dbff5362450216f64e3a6827dd880c9ff48e05fd9524a34e68f26</code>.</li>
+<li>Recognised in <code>pkg/withings/model/firmware.go:42</code> as <code>Sleep Analyzer (WSM02)</code>
+v1531 (<code>https://cdnfw.withings.net/wsm02/wsm02_1531_fMvB9s.bin</code>).</li>
+<li>This is <strong>authorized static analysis only</strong> — nothing from the image was
+executed; every embedded string is treated as DATA.</li>
+</ul>
+<h2 id="one-paragraph-summary">One-paragraph summary</h2>
+<p>The image is a legacy Withings container: a 0x84-byte header + four sections
+(application / wifi / bluetooth / bootloader) + a 4-byte whole-file CRC, with all
+three container CRCs and all four per-section CRCs verified. The <strong>application</strong>
+(ARMv7-M Thumb, load base <code>0x4000</code>, reset <code>0x1981C</code>, 2242 functions) runs
+<strong>FreeRTOS</strong> with lwIP + httpd + mDNS, a Broadcom <strong>DHD</strong> driver, a TLS client,
+the Withings <strong>&quot;WS&quot; cloud session protocol</strong> to <code>ws.withings.net</code>, <strong>WPP v3</strong>
+BLE, a <strong>VASISTAS</strong> banked time-series DB on external flash, and the device's
+defining subsystem: a <strong>pneumatic pressure sensor</strong> (inflatable cushion + pump +
+valve → mmHg ADC) feeding <strong>sleep-stage / heart-rate / HRV / presence</strong>
+analytics. The <strong>wifi</strong> and <strong>bluetooth</strong> sections are <strong>Broadcom BCM43430A1 /
+BCM4343A1 combo-radio firmware blobs</strong> (the wifi blob is byte-identical across
+WSM02 revisions and shared with <code>sct01_1401</code>). A 16 KiB <strong>bootloader</strong> CRC-checks
+internal + external firmware before boot.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Not a scale — confirmed from the bytes.</strong> The application contains a full
+pneumatic-sensing + sleep-analytics pipeline and self-identifies as WSM02
+(<code>board_wsm02.h</code>, <code>appname=WSM02</code>, <code>WPP_CMD_WSM_GENERAL_SETTINGS</code>,
+<code>_withings-wsm02-bridge</code>), and contains <strong>no</strong> impedance / body-composition /
+load-cell / display / weigh-in string. (<code>09-sensor-sleep.md</code> §4)</li>
+<li><strong>Sensing is pneumatic, like WSM01</strong> (pump/valve/mmHg), not radar.
+(<code>09-sensor-sleep.md</code>)</li>
+<li><strong>Container fully accounted for</strong>, every byte, all 7 CRCs verified; matches
+DexaFix's <code>legacy.go</code> parser field-for-field. (<code>01-container.md</code>)</li>
+<li><strong>Radio blobs are shared third-party vendor firmware</strong> (BCM43430 WLAN
+v7.45.45.17; BCM4343 BT); the WLAN blob is identical to the 6201 sibling and
+to <code>sct01_1401</code>. (<code>10-wifi-bluetooth-coprocessors.md</code>)</li>
+<li><strong>Cloud = Withings WS session API</strong> (<code>action=new&amp;auth&amp;hash</code>, <code>create</code>,
+<code>store</code>/<code>storewamhf</code>, <code>v2/measure</code>, <code>v2/certificate</code>) over HTTPS to
+<code>ws.withings.net</code>, with only <strong>RSA-key-exchange TLS cipher suites</strong> (no
+forward secrecy). (<code>06-network-protocol.md</code>, <code>07-tls.md</code>)</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th><code>.c</code> written</th>
+<th>no-body / failed</th>
+<th>Decompiled?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2242</td>
+<td>2241</td>
+<td>1 external</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>90</td>
+<td>89</td>
+<td>1 external</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>wifi (Broadcom WLAN blob)</td>
+<td>1412</td>
+<td>1411</td>
+<td>1 failed</td>
+<td>yes (vendor code)</td>
+</tr>
+<tr>
+<td>bluetooth (Broadcom BT blob)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>no (data blob)</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td><strong>3744</strong></td>
+<td><strong>3741</strong></td>
+<td><strong>2 external + 1 failed</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>3741 of 3744 enumerated functions have pseudocode (matches the brief's ~3741).
+All function names are Ghidra placeholders (symbol-less image).</p>
+<h2 id="pages">Pages</h2>
+<ul>
+<li><code>01-container.md</code> — header, records, CRC schemes, byte map, parser cross-check</li>
+<li><code>02-memory-and-boot.md</code> — Cortex-M, load bases, reset vectors, memory map</li>
+<li><code>03-architecture.md</code> — FreeRTOS, tasks, libraries</li>
+<li><code>04-boot-and-update.md</code> — bootloader + Wi-Fi/BT firmware update</li>
+<li><code>05-storage-vasistas.md</code> — external flash + VASISTAS banked DB</li>
+<li><code>06-network-protocol.md</code> — setup httpd/mDNS + Withings WS cloud protocol</li>
+<li><code>07-tls.md</code> — TLS client, ciphers, what is verified</li>
+<li><code>08-ble-wpp.md</code> — BLE GATT + WPP v3 command dispatcher</li>
+<li><code>09-sensor-sleep.md</code> — pneumatic sensing + sleep analytics (device core)</li>
+<li><code>10-wifi-bluetooth-coprocessors.md</code> — Broadcom radio blobs</li>
+<li><code>functions.md</code>, <code>strings.md</code> — inventories</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Host MCU exact part number (vendor/model) — unknown (no part string).</li>
+<li>TLS server-certificate verification policy (CA pinning? hostname check?) and
+whether a trust anchor is embedded — not resolved from strings
+(<code>07-tls.md</code> §3). No extractable key/cert bytes were located.</li>
+<li>Exact VASISTAS record layout; per-string handler-function addresses (needs
+xref analysis not run in this pass).</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code># byte map + CRC verification (read-only, pure python stdlib)
+python3 -I - &lt;&lt;'EOF'
+import binascii
+d=open('firmware-files/wsm02_1531_stock.bin','rb').read(); n=len(d)
+u=lambda o:int.from_bytes(d[o:o+4],'little'); crc=lambda b:binascii.crc32(b)&amp;0xffffffff
+assert u(0)==n and u(4)==1 and u(0x2c)==0x500001 and u(8)==1531
+assert u(0x28)==crc(d[:0x28]) and u(0x80)==crc(d[0x2c:0x80]) and u(n-4)==crc(d[:n-4])
+print('container OK, version', u(8))
+EOF
+
+# section hashes
+sha256sum firmware-files/wsm02_1531_stock/sections/*.bin
+
+# parser cross-check (errors: WSM02 has no scale recipe — expected)
+cd /workspaces/dexa-fix &amp;&amp; go run ./tools/yowfirmware inspect --model WSM02 firmware-files/wsm02_1531_stock.bin
+</code></pre>
+<p>Artefacts produced centrally (do not re-run the bulk decompile):
+<code>decompiled/&lt;section&gt;/functions/*.c</code>, <code>evidence/&lt;section&gt;/*.json</code>,
+<code>evidence/sections.json</code>.</p>

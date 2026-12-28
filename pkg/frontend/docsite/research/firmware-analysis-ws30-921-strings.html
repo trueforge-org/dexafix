@@ -1,0 +1,256 @@
+<h1 id="notable-strings-and-where-they-live">Notable strings and where they live</h1>
+<p>Two different kinds of string evidence were used across this analysis, and
+they do not always agree on an address — this page is explicit about which
+is which:</p>
+<ul>
+<li><strong>Ghidra-defined strings</strong> (<code>list_strings</code>, in <code>evidence/&lt;section&gt;/bundle.json</code>,
+<code>operation: &quot;list_strings&quot;</code>): Ghidra recognised a <code>String</code> data item at a
+specific <strong>load address</strong>. These rows have a trustworthy address.
+<code>application.bin</code> has 2,387 of these, <code>wifi.bin</code> 410, <code>bootloader.bin</code>
+unknown count (not separately queried in this pass).</li>
+<li><strong>Raw byte-range string scan</strong> (<code>inspect_file_strings</code>, min length 4,
+UTF-8/UTF-16LE, windowed sample embedded directly in
+<code>evidence/&lt;section&gt;/00N-inspect_file_strings.json</code>; the fuller set is only
+visible by grepping <code>evidence/&lt;section&gt;/bundle.json</code>'s raw text):
+file-offset-based, and <strong>may include text Ghidra never defined as a
+<code>String</code> data item</strong> (e.g. a literal the compiler folded into a larger
+struct, or a string only reached through a computed/indirect pointer).
+Several notable strings in this image — including the single literal
+<code>&quot;once&quot;</code> — were found <strong>only</strong> this way; they have no Ghidra-assigned
+address in this pass, and are marked &quot;no pinned address&quot; below.</li>
+</ul>
+<h2 id="protocol--identity-all-in-applicationbin-ghidra-defined-addresses">Protocol / identity (all in <code>application.bin</code>, Ghidra-defined addresses)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x76d0b</code></td>
+<td><code>wbs03-ws.withings.net/cgi-bin</code></td>
+</tr>
+<tr>
+<td><code>0x698ca</code></td>
+<td><code>http://%s/%s</code></td>
+</tr>
+<tr>
+<td><code>0x69e0e</code></td>
+<td><code>https://%s/%s</code></td>
+</tr>
+<tr>
+<td><code>0x6978f</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;zreboot=%d&amp;trigger=weather&amp;enrich=t</code></td>
+</tr>
+<tr>
+<td><code>0x699fd</code></td>
+<td><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></td>
+</tr>
+<tr>
+<td><code>0x697ff</code></td>
+<td><code>action=deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s&amp;blindcode=%6.6d</code></td>
+</tr>
+<tr>
+<td><code>0x69d6e</code></td>
+<td><code>action=deviceassociationenquiry&amp;sessionid=%s&amp;macaddress=%s</code></td>
+</tr>
+<tr>
+<td><code>0x6984a</code></td>
+<td><code>action=deviceassociationrequest&amp;sessionid=%s&amp;macaddress=%s&amp;ip=%d.%d.%d.%d</code></td>
+</tr>
+<tr>
+<td><code>0x698da</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;data=</code></td>
+</tr>
+<tr>
+<td><code>0x69a96</code></td>
+<td><code>sessionid</code> (bare identifier, likely a key name rather than a format string)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Discussed in <a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a>.</p>
+<h2 id="protocol-strings-with-no-pinned-address-raw-byte-scan-only">Protocol strings with <strong>no pinned address</strong> (raw byte-scan only)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>String</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application.bin</code></td>
+<td><code>&quot;once&quot;</code></td>
+<td>The nonce-exchange token this family's login hash uses (<code>H(mac:secret:once)</code>, per <code>docs/developer/23-yow-firmware-discovery.md</code>). Present in the raw byte scan of <code>application.bin</code>; not returned by Ghidra's <code>list_strings</code> (2,387 defined strings in that section, none equal to <code>&quot;once&quot;</code>) — it may be embedded as part of a larger structure, reached only through a computed pointer, or sit in the roughly 86 KiB data region past the last decompiled function (see <a href="/docs/research/firmware-analysis-ws30-921-functions"><code>functions.md</code></a>) in a form Ghidra did not string-ify.</td>
+</tr>
+<tr>
+<td><code>application.bin</code></td>
+<td><code>&quot;openshared&quot;</code></td>
+<td>at <code>0x73d08</code> — actually <strong>is</strong> Ghidra-defined; corrected row, listed here only because it was first found via the raw scan in this pass's search order. Likely a Wi-Fi auth-mode name (open/shared, WEP) rather than protocol-login-related.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cryptography--tls-all-in-applicationbin-ghidra-defined-addresses-not-individually-re-queried-see-raw-scan-for-full-oidcipher-list">Cryptography / TLS (all in <code>application.bin</code>, Ghidra-defined addresses not individually re-queried; see raw scan for full OID/cipher list)</h2>
+<p><code>id-md5</code>, <code>id-sha1</code>, <code>id-sha224</code>, <code>id-sha256</code>, <code>id-sha384</code>, <code>id-sha512</code>
+(ASN.1 OID names), <code>SHA-1</code>/<code>SHA1</code>/<code>SHA-224</code>/<code>SHA224</code>/<code>SHA-256</code>/<code>SHA-384</code>/
+<code>SHA-512</code>, <code>TLS-RSA-WITH-AES-128-CBC-SHA</code>, <code>TLS-RSA-WITH-AES-128-CBC-SHA256</code>,
+<code>TLS-RSA-WITH-AES-256-CBC-SHA</code>, <code>TLS-RSA-WITH-AES-256-CBC-SHA256</code>. Discussed
+in <a href="/docs/research/firmware-analysis-ws30-921-09-tls"><code>09-tls.md</code></a>. No MD5 round constant
+(<code>0x67452301</code>/<code>0xefcdab89</code>/<code>0x10325476</code>) and no literal <code>md5</code>/<code>MD5</code> token
+were found anywhere in the decompiled pseudocode of any section (searched
+directly against the <code>.c</code> files).</p>
+<h2 id="identity--build-stamps">Identity / build stamps</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Address</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application.bin</code></td>
+<td><code>0x656c8</code></td>
+<td><code>[Withings] Compile date : Thu Sep  7 15:44:02 CEST 2017 on gfa-laptop</code></td>
+</tr>
+<tr>
+<td><code>bootloader.bin</code></td>
+<td><code>0x289a</code></td>
+<td><code>[Withings] Compile date : Wed Aug 13 18:10:43 CEST 2014 on bbrac-Precision-M4600</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Both are internal build-machine hostnames leaked into a release binary
+(<code>gfa-laptop</code>, <code>bbrac-Precision-M4600</code>) — data, recorded as-is, not acted
+on.</p>
+<h2 id="per-subsystem-string-clusters-summarised-full-lists-in-each-page">Per-subsystem string clusters (summarised; full lists in each page)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Prefix / cluster</th>
+<th>Section</th>
+<th>Count (approx, from raw scan grep)</th>
+<th>Documented in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[BT_WPP]</code></td>
+<td><code>application.bin</code></td>
+<td>19</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a></td>
+</tr>
+<tr>
+<td><code>[iAP]</code> / <code>[IAP]</code></td>
+<td><code>application.bin</code></td>
+<td>25+</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-07-bluetooth"><code>07-bluetooth.md</code></a></td>
+</tr>
+<tr>
+<td><code>[WPP]</code></td>
+<td><code>wifi.bin</code>, <code>application.bin</code></td>
+<td>7</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-08-withings-cloud-protocol"><code>08-withings-cloud-protocol.md</code></a></td>
+</tr>
+<tr>
+<td><code>[SCREEN]</code></td>
+<td><code>application.bin</code></td>
+<td>15</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a></td>
+</tr>
+<tr>
+<td><code>[LCD]</code></td>
+<td><code>application.bin</code></td>
+<td>4</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-11-display"><code>11-display.md</code></a></td>
+</tr>
+<tr>
+<td><code>[DBLIB]</code> / <code>[DBLIB_PORT]</code> / <code>[INITDBLIB]</code></td>
+<td><code>application.bin</code></td>
+<td>15+</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-05-storage-and-flash"><code>05-storage-and-flash.md</code></a></td>
+</tr>
+<tr>
+<td><code>[FWBLK]</code></td>
+<td><code>application.bin</code></td>
+<td>10</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></td>
+</tr>
+<tr>
+<td><code>[DHD_RTOS]</code></td>
+<td><code>application.bin</code></td>
+<td>6</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></td>
+</tr>
+<tr>
+<td><code>[WL]</code> / <code>[BCMSDH]</code> / <code>[PAIRING]</code></td>
+<td><code>application.bin</code></td>
+<td>7</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a></td>
+</tr>
+<tr>
+<td><code>[PDB]</code></td>
+<td><code>application.bin</code></td>
+<td>3</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>[AFFINE]</code></td>
+<td><code>application.bin</code></td>
+<td>1</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-10-measurement-and-body-composition"><code>10-measurement-and-body-composition.md</code></a></td>
+</tr>
+<tr>
+<td><code>[BOOT_TRACE]</code></td>
+<td><code>application.bin</code></td>
+<td>2</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-14-power"><code>14-power.md</code></a></td>
+</tr>
+<tr>
+<td><code>[CM]</code></td>
+<td><code>application.bin</code></td>
+<td>1</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-12-user-recognition"><code>12-user-recognition.md</code></a></td>
+</tr>
+<tr>
+<td><code>[CNLIB]</code></td>
+<td><code>application.bin</code></td>
+<td>3</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></td>
+</tr>
+<tr>
+<td><code>GOLD_BOOT</code> / <code>UPDATE_BOOT_1</code>/<code>_2</code> / <code>NORMAL_BOOT</code> / <code>DEFAULT_BOOT</code></td>
+<td><code>bootloader.bin</code></td>
+<td>10+</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></td>
+</tr>
+<tr>
+<td><code>FIRMWARE 1:</code> / <code>FIRMWARE 2:</code> / <code>CRC 1</code>/<code>CRC 2</code></td>
+<td><code>bootloader.bin</code></td>
+<td>8</td>
+<td><a href="/docs/research/firmware-analysis-ws30-921-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wi-fi-radio-nvramboard-text-wifibin-raw-byte-scan-not-individually-address-pinned">Wi-Fi radio NVRAM/board text (<code>wifi.bin</code>, raw byte scan, not individually address-pinned)</h2>
+<p>One long embedded text block with Broadcom NVRAM calibration keys
+(<code>manfid</code>, <code>prodid</code>, <code>vendid=0x14e4</code>, <code>devid=0x4361</code>, <code>boardtype</code>,
+<code>boardrev</code>, <code>boardflags</code>, <code>xtalfreq</code>, <code>boardnum</code>, <code>macaddr</code>, <code>ag0</code>, <code>aa2g</code>,
+<code>ccode</code>, <code>pa0b0/1/2</code>, <code>rssismf2g</code>, <code>rssismc2g</code>, <code>rssisav2g</code>, <code>maxp2ga0</code>,
+<code>ofdm2gpo</code>, <code>mcs2gpo0/1</code>, <code>sromrev</code>, <code>il0macaddr</code>, <code>wl0id</code>, <code>cckPwrOffset</code>,
+<code>swctrlmap_2g</code>, <code>rfreg033</code>, <code>rfreg033_cck</code>, <code>dacrate2g</code>, <code>txalpfbyp2g</code>,
+<code>bphyscale</code>, <code>cckPwrIdxCorr</code>, <code>pacalidx2g</code>, <code>noise_cal_enable_2g</code>,
+<code>cckdigfilttype</code>, <code>ofdmanalogfiltbw2g</code>) — see
+<a href="/docs/research/firmware-analysis-ws30-921-06-wifi"><code>06-wifi.md</code></a>. The <code>macaddr</code>/<code>il0macaddr</code> value present is a
+generic template value baked into this firmware version, not a value read
+from a live device (no device was accessed in this pass; this is static
+analysis only).</p>
+<h2 id="bluetooth-sectionsbluetoothbin">Bluetooth (<code>sections/bluetooth.bin</code>)</h2>
+<p>No readable strings of note — the raw byte scan over this section returns
+only short, garbled runs that are Thumb-opcode bytes incidentally matching
+the printable-ASCII range (e.g. <code>&quot;#;</code>+H3<code>&quot;</code>, <code>&quot;</code>#|C&quot;<code>), not real text. This is consistent with [</code>07-bluetooth.md`](07-bluetooth.md)'s finding that this
+section has no confirmed Cortex-M vector table and was not opened as code.</p>

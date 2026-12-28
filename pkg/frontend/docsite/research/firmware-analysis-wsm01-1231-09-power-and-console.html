@@ -1,0 +1,89 @@
+<h1 id="09--power-management-led-and-the-uart-console">09 — Power management, LED and the UART console</h1>
+<p>Static analysis. Strings observed; semantics inferred.</p>
+<h2 id="power--battery-observed">Power / battery (observed)</h2>
+<ul>
+<li><code>[EHCILL] Goto sleep, Change GPIo</code> and <code>[iAP] NotifyiPodStateChange : Sleep mode</code> — BT-driven low-power sleep.</li>
+<li><code>Enable/disable power-on timelimit</code>, <code>ERROR : Accessory power mode request failed</code>, <code>&lt;power_sensor&gt;</code> argument on the acquisition commands (the pressure
+sensor front-end is powered only while sampling).</li>
+<li>Factory mode <code>5: battery charger</code> — a battery charger test path, implying the
+device is battery-backed (or has a charger IC). <code>[ACTEST]</code> covers the analog/
+charger self-tests.</li>
+</ul>
+<p>Fine-grained sleep states and clock gating are handled per peripheral; exact power
+states are <strong>unknown</strong> (no explicit state table string). (inferred)</p>
+<h2 id="led-observed">LED (observed)</h2>
+<ul>
+<li><code>&lt;R G B Brightness&gt;: value (0-255)</code> — an <strong>RGB LED</strong> with brightness, set from
+the console. (observed)</li>
+</ul>
+<h2 id="gpio-console-observed">GPIO console (observed)</h2>
+<p>A GPIO configuration command exposes pin modes:</p>
+<pre><code>&lt;mode&gt; is either OUTPP(push pull), OUTOD(open drain), OUTHD(high drive),
+        IN(high-z), INPU(pull-up), INPD(pull-down), HIGHZ(disabled)
+&lt;state&gt; is either 0 or 1
+</code></pre>
+<h2 id="uart--debug-console-observed">UART / debug console (observed)</h2>
+<p>The firmware ships a rich text console (over UART). Commands seen:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>info</code></td>
+<td>&quot;prints memory information&quot;</td>
+</tr>
+<tr>
+<td><code>get_raw</code>, <code>get_raw_malloc</code>, <code>get_raw_math</code>, <code>get_mean</code></td>
+<td>pressure/sensor acquisition (see <code>04</code>)</td>
+</tr>
+<tr>
+<td><code>calib</code>, <code>calib do &lt;pt_number&gt;</code></td>
+<td>pressure/ADC calibration</td>
+</tr>
+<tr>
+<td><code>erase &lt;fw|bl|all&gt;</code></td>
+<td>erase firmware / bootloader / all (see <code>07</code>)</td>
+</tr>
+<tr>
+<td><code>byte_write &lt;address&gt; &lt;byte&gt;</code></td>
+<td>raw dblib write (see <code>05</code>)</td>
+</tr>
+<tr>
+<td><code>bkp &lt;cmd&gt;</code></td>
+<td>backup-register dump</td>
+</tr>
+<tr>
+<td><code>boot_trace &lt;cmd&gt;</code></td>
+<td>boot trace control</td>
+</tr>
+<tr>
+<td>GPIO set (modes above), LED set (<code>&lt;R G B Brightness&gt;</code>)</td>
+<td>board bring-up</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="factory-mode-observed">Factory mode (observed)</h3>
+<p>A factory-test selector lists:</p>
+<pre><code>0: not in factory mode
+1: weight verif
+2: emc
+3: functionnal test
+4: force impe + hr
+5: battery charger
+</code></pre>
+<p>Modes <code>1</code> (&quot;weight verif&quot;) and <code>4</code> (&quot;force impe + hr&quot;, impedance) name scale-type
+tests. <strong>No code backing a load cell or impedance front-end was found</strong> — these
+are a <strong>shared Withings factory-test enumeration</strong> reused across products; on a
+sleep mat the relevant ones are the functional test, EMC and charger tests. &quot;hr&quot;
+(heart rate) <em>is</em> implemented here (via the pressure signal). (inferred; the enum
+labels are observed)</p>
+<blockquote>
+<p>Security note: the console offers direct flash erase/write and raw memory
+access. On a production unit this is normally gated (factory mode / a physical
+UART), but the gating logic was not traced. All of this is <strong>data observed in
+the image</strong>; nothing was executed. (unknown gating)</p>
+</blockquote>

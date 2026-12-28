@@ -1,0 +1,71 @@
+<h1 id="10--absent-subsystems-wsm01-711-stock">10 — Absent subsystems (wsm01_711_stock)</h1>
+<p>Static analysis. This page records the scale / networking subsystems the brief
+asks about that <strong>do not exist</strong> in this image, with the evidence of absence.
+&quot;Absent&quot; means no supporting code or driver strings were found in the application
+section (the only decompiled section); it is not proof the silicon lacks a
+feature. (observed absence / inferred)</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Status</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load cell / strain-gauge weight</td>
+<td><strong>ABSENT</strong></td>
+<td>no <code>hx711</code>/ADC-weight driver; the only pressure ADC is the pneumatic cushion bridge (<code>04-sensor-and-sleep.md</code>)</td>
+</tr>
+<tr>
+<td>Bio-impedance / body composition</td>
+<td><strong>ABSENT</strong></td>
+<td>no impedance, fat, muscle, hydration or BMR computation strings</td>
+</tr>
+<tr>
+<td>Weight-to-mass conversion</td>
+<td><strong>ABSENT</strong></td>
+<td>pressure is in mmHg, never converted to kg</td>
+</tr>
+<tr>
+<td>On-device cloud / HTTP protocol</td>
+<td><strong>ABSENT (in app)</strong></td>
+<td>no <code>http(s)://</code>, <code>/once</code>, <code>/session</code>, <code>Host:</code>, <code>wbsapi</code>, URL builder or roster parser; cloud lives in the Wi-Fi coprocessor (<code>08-wifi-coprocessor.md</code>)</td>
+</tr>
+<tr>
+<td>TLS / X.509 verification</td>
+<td><strong>ABSENT (in app)</strong></td>
+<td>no TLS/SSL/cert/mbedTLS/wolfSSL/OpenSSL strings; TLS is on the Wi-Fi coprocessor</td>
+</tr>
+<tr>
+<td>Embedded private key / certificate</td>
+<td><strong>ABSENT</strong></td>
+<td>no key/cert constant; MFi key is in an external auth chip; the <code>[DEVICE] Device key</code> string is a per-unit log format, not a value (<code>06-bluetooth-iap-and-dispatch.md</code>)</td>
+</tr>
+<tr>
+<td>Display / screen / graphics</td>
+<td><strong>ABSENT</strong></td>
+<td>no framebuffer/font/screen-draw code; only an RGB status LED (<code>09-power-and-console.md</code>). <code>wam_screens_list</code> is a shared WPP field, not a display driver</td>
+</tr>
+<tr>
+<td>User recognition by weight</td>
+<td><strong>ABSENT</strong></td>
+<td>user identity comes from the WPP <code>wsm_user</code> profile, not weight pattern matching</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="the-weight-strings-are-not-a-scale-inferred">The &quot;weight&quot; strings are not a scale (inferred)</h2>
+<p><code>weight</code> appears only as:</p>
+<ol>
+<li><strong>User-profile metadata</strong> carried over WPP:
+<code>id %d gender %d birth %d height %d weight %d name %s</code>,
+<code>take user %d with weight %f</code>, <code>No weight, using default value</code>. These are the
+user's self-entered attributes (used by sleep/activity maths), not a measurement.</li>
+<li>A <strong>shared Withings factory-test enum</strong>: <code>weight verif</code> (shell menu item),
+<code>wpp_packsize_weighttest</code>, <code>wpp_packsize_weight_cal</code>, <code>wpp_packsize_weight_verif</code>.
+These codec entries are part of the common <code>libpairing</code> command set reused
+across Withings devices; no code path measures weight on this device.</li>
+</ol>
+<p>This matches the sibling wsm01_1231 conclusion: <strong>the WSM01 is a sleep sensor
+mat, not a scale.</strong> (inferred, high confidence)</p>
