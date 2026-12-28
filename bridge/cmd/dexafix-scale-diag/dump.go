@@ -24,6 +24,7 @@ const (
 	dumpErrorCommand         = uint16(0x0100)
 	dumpErrorTLV             = uint16(0x0110)
 	dumpProbeCommand         = uint16(0x0101)
+	probeChallengeCommand    = uint16(0x0128)
 	dumpProbeRequestTLV      = uint16(0x012a)
 	dumpProbeIdentityTLV     = uint16(0x0101)
 	dumpProbeFactoryStateTLV = uint16(0x012c)
@@ -206,11 +207,21 @@ func checkDumpPrerequisites(info dumpProbeInfo) []string {
 }
 
 func probeDumpPrerequisites(parent context.Context, t dumpTransport) (dumpProbeOutcome, error) {
+	return requestIdentity(parent, t, false)
+}
+
+func requestIdentity(parent context.Context, t dumpTransport, sleep bool) (dumpProbeOutcome, error) {
 	var outcome dumpProbeOutcome
 	if err := parent.Err(); err != nil {
 		return outcome, err
 	}
-	frame, err := scale.Encode(dumpProbeCommand, scale.EncodeTLV(dumpProbeRequestTLV, []byte{1, 1, 0, 0, 0, 1}))
+	payload := scale.EncodeTLV(dumpProbeRequestTLV, []byte{1, 1, 0, 0, 0, 1})
+	// The public 6251 setup trace shows the size of 0x012a, not its value.
+	// Keep our existing six bytes and vary only the second TLV.
+	if sleep {
+		payload = append(payload, scale.EncodeTLV(0x0976, []byte{1})...)
+	}
+	frame, err := scale.Encode(dumpProbeCommand, payload)
 	if err != nil {
 		outcome.Problems = append(outcome.Problems, "identity probe could not be encoded")
 		return outcome, nil
@@ -231,6 +242,13 @@ func probeDumpPrerequisites(parent context.Context, t dumpTransport) (dumpProbeO
 			outcome.Problems = append(outcome.Problems, "identity probe failed")
 		}
 		return outcome, nil
+	}
+	// Authentication is not an optional dump prerequisite. Stop before
+	// parsing any challenge data or offering a manual override.
+	for _, raw := range replies {
+		if command, _, valid := parseWPPFrame(raw); valid && command == probeChallengeCommand {
+			return outcome, errProbeChallenge
+		}
 	}
 	return parseDumpProbeReplies(replies), nil
 }

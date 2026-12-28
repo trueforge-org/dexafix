@@ -29,16 +29,21 @@ const (
 	maxHintBytes    = 64
 	help            = `Usage: dexafix-scale-diag scan [--all] [--duration=5s] [--json]
        dexafix-scale-diag gatt-layout --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
-       dexafix-scale-diag probe --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
-       dexafix-scale-diag inspect --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
+       dexafix-scale-diag probe [--sleep] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
+       dexafix-scale-diag inspect [--sleep] --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
 
 Use only with your own device in Bluetooth lookup mode.
 --all lists unfiltered BLE candidates (up to 32); no names or addresses.
 Gatt-layout discovers service and characteristic UUIDs without reading values.
 Probe requests WPP identity only. It never sets a mask or starts a dump.
+Inspect --sleep inventories Sleep GATT roles and reads only lengths of readable
+bonding, semaphore and service-data fields. It sends no WPP commands.
+Probe --sleep adds the extra identity TLV observed during Sleep setup on firmware
+6251. Only for a known Sleep mat; no automatic retry or transport switch.
 Both rescan and prompt for one device. The OS may pair. Do not select an
 unidentified device. Use --json for compact JSON or --output for a new file.
+Probe and dump stop on an authentication challenge (0x0128).
 Dump first sends a read-only identity probe. Recognized profiles are WBS13
 (name "Body Smart", bootloader 2, firmware 1311, factory-state 1) and WBS08
 (name "Body Scan", bootloader 12, firmware 3201; factory-state is reported,
@@ -83,6 +88,7 @@ type diagnosticRadio struct {
 	scale.Backend
 	all    scale.Backend
 	layout func(context.Context, string) (radio.LayoutReport, error)
+	sleep  func(context.Context, string) (radio.SleepReport, error)
 }
 
 func scanMode(s scanner, all bool) scanner {
@@ -122,6 +128,7 @@ func main() {
 		Backend: radio.Factory(nil)("WBS13"),
 		all:     radio.DiagnosticBackend(),
 		layout:  radio.InspectLayout,
+		sleep:   radio.InspectSleep,
 	}
 	code := runCommand(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, adapters, read)
 	stop()

@@ -5,6 +5,17 @@ that includes WPPS, ordinary WPP and secure WPP have separate
 characteristics. This is a property of the registration code, not a
 claim that every mat advertises both or accepts simultaneous sessions.
 
+## Observed on a mat reporting 6201
+
+In the [macOS comparison](11-bridge-research.md#two-mat-comparison),
+the unassociated unit exposed the nonzero layout. It answered both
+identity requests on `00000004` with an 84-byte `0x0101` frame. The
+CLI reported firmware 6201, bootloader 6 and factory state 1. The
+associated unit exposed the same layout but returned `0x0128` instead.
+The owner confirmed the associated unit also runs 6201. Only the
+unassociated unit returned its version over WPP. Neither run tested
+`00000005` or provisioning.
+
 ## Service and characteristic UUIDs
 
 `0x192a0` branches on the result of `0x4de68`. Each path registers a

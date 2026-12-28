@@ -239,3 +239,22 @@ func TestLayoutListsTheSelectedDeviceWithoutReadingValues(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBlueZSleepInspectionUsesOnlyTheSelectedDevice(t *testing.T) {
+	b := fakeGATT(false)
+	svc := testDevice + "/service01"
+	b.service(svc, sharedSleepService, testDevice)
+	b.service("/other/service", sharedSleepService, "/other")
+	b.char(svc, "wpp", "00000004"+sharedSleepService[8:], nil, "write", "notify")
+	b.char(svc, "bonding", "00000006"+sharedSleepService[8:], []byte("private"), "read")
+	b.char(svc, "unrelated", "00000009"+sharedSleepService[8:], nil, "read")
+	report, err := inspectBlueZSleep(t.Context(), b, testAddress)
+	if err != nil || report.Status != "available" || *report.Fields[2].Bytes != 7 || !slices.Equal(b.calls, []string{"Connect", "Read", "Disconnect"}) {
+		t.Fatal(report, err, b.calls)
+	}
+	b.readErrors = map[ble.ObjectPath]error{svc + "/bonding": &ble.BusError{Name: "org.bluez.Error.NotAuthorized"}}
+	report, err = inspectBlueZSleep(t.Context(), b, testAddress)
+	if err != nil || report.Status != "partial" || report.Fields[2].Status != "denied" {
+		t.Fatal(report, err)
+	}
+}

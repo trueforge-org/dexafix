@@ -3,7 +3,8 @@
 The WSM02 is an under-mattress sleep sensor, not a weighing scale. Its
 application converts pressure readings to mmHg, processes sleep records
 and formats summaries and time series for upload. This entry describes
-the stock image, not a hardware test or a DexaFix support profile.
+the stock image and separate owner-reported BLE observations. It does
+not establish full DexaFix setup or sync support.
 
 - File: `wsm02_6201_stock.bin`
 - Image size: 914,360 bytes
@@ -21,8 +22,9 @@ the stock image, not a hardware test or a DexaFix support profile.
   formats and session response fields.
 - [BLE setup](07-ble-setup.md): the application can build two GATT layouts.
   One has a model-specific WPP characteristic. The other registers WPP
-  and WPPS separately. Neither the active layout nor the negotiated
-  transport on a particular mat was observed. The 6201-specific WPP
+  and WPPS separately. An unassociated 6201 mat
+  exposed this second layout and answered both identity probes on WPP.
+  [Compare the two mats](11-bridge-research.md#two-mat-comparison). The 6201-specific WPP
   command table and the WPPS/TLS-gated bootstrap redirect are listed there.
 - [Measurement](08-measurement-display-power.md): the mat performs local
   numerical processing. Two high-entropy regions are coefficient matrices.
@@ -58,6 +60,7 @@ distinguish library evidence from behavior traced through code.
 
 The exact MCU part, physical flash alias, bed-side recognition, mapping
 of every numerical output to a sleep metric and live server behavior
-remain unconfirmed. No firmware was executed and no device was contacted.
+remain unconfirmed. The offline image analysis did not execute firmware. The
+separate macOS observations cover Bluetooth, not Wi-Fi or flashing.
 For the local inventory procedure and artifact policy, see
 [stock firmware analysis](../../../../developer/32-firmware-analysis.md).

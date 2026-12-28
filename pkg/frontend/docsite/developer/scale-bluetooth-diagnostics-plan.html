@@ -18,8 +18,11 @@ framing counts; <code>--raw-output</code> created the capture file, and <code>--
 acknowledged the zero-mask reset. The raw file's contents have not been
 checked by the tool or docs yet.</p>
 <h2 id="sleep-mat-discovery-and-identity">Sleep mat discovery and identity</h2>
-<p>The standalone diagnostic CLI also supports <code>scan --all</code>, <code>gatt-layout</code>
-and <code>probe</code>. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">the WSM02 Bluetooth procedure</a>
+<p>The standalone diagnostic CLI also supports <code>scan --all</code>, <code>gatt-layout</code>,
+<code>inspect --sleep</code> and <code>probe</code>. The <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#choose-the-diagnostic-workflow">Sleep workflows</a>
+separate initial onboarding candidates from authentication-required
+responses. <code>inspect --sleep</code> reads only allow-listed Sleep metadata
+on Linux and macOS, reporting lengths instead of values. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">the WSM02 Bluetooth procedure</a>
 for the Mac build command, selection, service UUIDs and evidence limits.
 The default scan includes Sleep hints. <code>--all</code> bypasses candidate filtering
 for a local scan, not identifier redaction or device selection. Layout

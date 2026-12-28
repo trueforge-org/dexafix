@@ -121,7 +121,12 @@ type layoutTransport interface {
 }
 
 // listLayout always closes, also when opening failed: the request may still be pending.
-func listLayout(ctx context.Context, t layoutTransport) (report LayoutReport, err error) {
+func listLayout(ctx context.Context, t layoutTransport) (LayoutReport, error) {
+	return withLayout(ctx, t, func(r LayoutReport) (LayoutReport, error) { return r, nil })
+}
+
+// Keep the same native connection from discovery through the optional reads.
+func withLayout[T any](ctx context.Context, t layoutTransport, visit func(LayoutReport) (T, error)) (report T, err error) {
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), layoutCloseLimit)
 		defer stop()
@@ -130,11 +135,11 @@ func listLayout(ctx context.Context, t layoutTransport) (report LayoutReport, er
 		}
 	}()
 	if err := t.open(ctx); err != nil {
-		return LayoutReport{}, err
+		return report, err
 	}
 	listing, err := t.layout(ctx)
 	if err != nil {
-		return LayoutReport{}, err
+		return report, err
 	}
-	return parseLayout(listing), nil
+	return visit(parseLayout(listing))
 }

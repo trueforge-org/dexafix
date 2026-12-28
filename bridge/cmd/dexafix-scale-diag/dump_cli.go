@@ -136,7 +136,7 @@ func (t *wppDumpTransport) RoundTrip(ctx context.Context, packet []byte) ([][]by
 			if !valid {
 				return out, nil
 			}
-			if command == dumpErrorCommand {
+			if command == dumpErrorCommand || (requestValid && requestCommand == dumpProbeCommand && command == probeChallengeCommand) {
 				return out, nil
 			}
 			if requestValid && (requestCommand == dumpProbeCommand || requestCommand == dumpDebugMaskCommand) && command == requestCommand {
@@ -274,7 +274,11 @@ func runDumpFlags(ctx context.Context, args []string, in io.Reader, out, stderr 
 		if report.MaskRequest {
 			fmt.Fprintln(out, report.Summary())
 		}
-		fmt.Fprintln(stderr, "Bluetooth dump failed.")
+		if errors.Is(err, errProbeChallenge) {
+			fmt.Fprintln(stderr, "Dump stopped:", errProbeChallenge)
+		} else {
+			fmt.Fprintln(stderr, "Bluetooth dump failed.")
+		}
 		if report.MaskResetRequested && !report.MaskReset {
 			fmt.Fprintln(stderr, "Debug mask reset was not acknowledged.")
 		}

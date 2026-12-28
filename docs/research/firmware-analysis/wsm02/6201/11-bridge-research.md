@@ -10,7 +10,147 @@ This is the Bluetooth part of [W0 and W2](10-dexafix-support-requirements.md#wor
 The [BLE evidence](07-ble-setup.md) describes the two candidate layouts.
 The [public Sleep study](../../../withings-ble-protocol-study/docs/SLEEP.md)
 records **6251**, not a successful DexaFix connection to **6201**.
-The procedure below has not been run on a mat.
+The [two-mat comparison](#two-mat-comparison)
+confirms identity discovery on one unassociated 6201 mat, not setup.
+
+## Two-mat comparison
+
+The owner reported two distinct WSM02 mats on macOS. A was associated
+with a Withings account; B was not. Both exposed the same shared
+WITHINGS service and all five characteristics listed below. Neither
+showed the model-specific `003f` service in connected discovery. The
+service list does not distinguish the association states.
+
+| Observation | A: associated | B: unassociated |
+| --- | --- | --- |
+| Filtered scan | One Sleep candidate, −45 dBm | One Sleep candidate, −40 dBm; five observations in 5 s |
+| WPP transport | `00000004`, max-write 182 | `00000004`, max-write 182 |
+| Ordinary request (15 bytes) | One 44-byte notification, `0x0128` | One 84-byte notification, `0x0101` |
+| `--sleep` request (20 bytes) | One 44-byte notification, `0x0128` | One 84-byte notification, `0x0101` |
+| Firmware | `6201` (owner-confirmed, not returned by WPP) | `6201` (both WPP probes) |
+| WPP identity | Not returned | `WSM02`, label `Sleep`, firmware `6201`, bootloader `6`, hardware `16777215` (`0xffffff`), `factoryState:1` |
+
+B returned the same decoded fields over two separate connections, first
+with `--sleep` and then without it. Preserve `0xffffff` as reported, not
+as proof of a particular board revision. The CLI normalizes the model
+label; this is not a raw name capture. The probe confirms the reported
+version, not a byte-for-byte match to the catalogued stock image.
+
+**Implementation decision:** start with the ordinary `0x0101` identity
+request on `00000004`. The extra `0x0976` TLV was unnecessary for B and
+did not change A's result. Keep `--sleep` for comparisons. Dispatch on
+the reply, not the UUID: accept a validated `0x0101` identity or stop on
+`0x0128` and report authentication required. Do not retry on `00000005`
+just because that characteristic exists. Both mats run version 6201.
+Association state is the leading explanation for the different replies,
+not a firmware version difference. This is a comparison of two devices,
+not a before-and-after test on one. A’s bootloader, hardware revision
+and factory state remain unverified.
+
+## Choose the diagnostic workflow
+
+Start with the same ordinary probe for either mat. Only one mat should
+be advertising during each comparison. Select it from the fresh scan.
+
+```sh
+dexafix-scale-diag probe --target=prompt --allow-os-pairing --duration=5s --verbose --json
+```
+
+| Reply | JSON result | Next step |
+| --- | --- | --- |
+| Sleep identity on a compatible pair, factory state 1 | `status: identity`, `reply: 0x0101`, `workflow: initial-onboarding` | Record versions and factory state. Keep the mat unassociated while checking its readable metadata. This does not start onboarding. |
+| Authentication challenge on a Sleep candidate | `status: authentication-required`, `reply: 0x0128`, `workflow: existing-association` | Stop the WPP exchange. Use the existing app for version information. The inspector below works independently of the identity exchange. |
+| Sleep identity with absent or different factory state | `workflow: undetermined` | Keep the actual fields. Do not equate any other state with a proven association. |
+| Body Comp identity on the shared pair | `model: WBS12`, no Sleep workflow | Stay on the detection-only scale path. |
+| Shared service without a decisive reply | No confirmed model | Do not choose a product from the service or characteristic UUID alone. |
+
+A challenge exits **1** because no identity was obtained. With `--json`
+or `--output`, the CLI also emits a structured report with `model: unknown`
+and no hardware, firmware or factory values. A Sleep advertisement is
+only a `modelHint`. Without that hint on the shared pair, the challenge
+alone does not select a Sleep workflow. The bridge stops as well: no
+credential exchange, configuration or dump follows.
+
+### Read Sleep metadata on either mat
+
+On Linux or macOS with cgo, run the following separately on A and B:
+
+```sh
+dexafix-scale-diag inspect --sleep --target=prompt --allow-os-pairing --duration=5s --verbose --json
+```
+
+The inspector requires a Sleep hint and a unique compatible GATT layout.
+It makes no WPP requests, writes or subscriptions. OS access controls
+still apply and the OS may ask to pair. The inspector reports:
+
+- `layout: shared-wbs12-wsm02` or `model-63`, and the service UUID.
+- `wpp` and, on the shared layout, `wpps`: presence and properties only.
+- On the shared layout, `bonding` (06), `semaphore` (07), `service-data`
+  (08): read only if marked readable. A successful read reports `bytes`,
+  never the contents. A zero-byte read differs from an absent field.
+
+A denial stops further reads (`partial`, exit 1). Do not retry by
+removing a bond. An incomplete inventory or duplicate matching entries
+also stops reads. Compare field presence, access and lengths side by
+side. They are observations, not proof of account or encryption state.
+Keep `inspect` without `--sleep` for the standard fields. `probe --sleep`
+is different: it still selects the optional second identity TLV.
+
+### macOS results for both workflows
+
+The owner ran `inspect --sleep` and the ordinary 15-byte `probe` on
+both 6201 mats. Both inspections reported `available` on the shared
+layout. WPP and WPPS each advertised write, write without response and
+notify. All three metadata reads succeeded on each mat.
+
+| Observation | A: bound | B: unbound |
+| --- | --- | --- |
+| Bonding (`06`) | 0 bytes | 0 bytes |
+| Semaphore (`07`) | 1 byte | 1 byte |
+| Service data (`08`) | 9 bytes | 11 bytes |
+| WPP reply on `04` | One 44-byte `0x0128` frame | One 84-byte `0x0101` frame |
+| CLI status | `authentication-required` | `identity` |
+| CLI workflow | `existing-association` | `initial-onboarding` |
+
+A's first five-second probe scan listed no candidates. The retry found
+one and reported the challenge immediately. `model: unknown` alongside
+`modelHint: WSM02` is intentional: no identity was returned. B again
+reported firmware 6201, bootloader 6 and factory state 1. This verifies
+both diagnostic branches on macOS, not account authentication or setup.
+
+Only the service-data length differed among the three reads. There is
+one length observation per mat and the contents were not recorded. Do
+not classify by 9 versus 11 bytes. Repeat `inspect --sleep` across fresh
+connections on each mat without changing association. Variation on the
+same mat would rule out a fixed length for that state; stable repeats
+would still not separate association from device-specific differences.
+
+### Why standard inspection said unsupported
+
+B's first `inspect` timed out at the selection prompt, before a candidate
+was selected. The repeat connected, discovered services and cleaned up.
+Neither Device Information nor Battery Service was exposed. The JSON
+`status:"unsupported"` applies only to those standard GATT reads. The
+old `WBS12 profile` label referred to the shared UUID table entry. The
+current label is `shared WBS12/WSM02 profile`, not a product identity. Use the WPP identity for firmware and model.
+
+The limits also describe different operations. The macOS TinyGo adapter
+uses `GetMTU()` from `tinygo.org/x/bluetooth` v0.17.0, which queries
+`MaximumWriteValueLength(false)` (**without response**). The bridge
+adds three ATT header bytes and subtracts them when computing its write
+budget, yielding 182 here. The native inspector asks CoreBluetooth for
+`CBCharacteristicWriteWithResponse` (**with response**) and returned
+512. The bridge actually writes with response but uses the smaller
+budget. Neither value establishes a WPP application chunk size. Both
+identity requests fit comfortably. Do not raise transfer limits on this
+evidence.
+
+### Remaining acceptance work
+
+Record H1 as partial: local CLI discovery, subscription and identity are
+observed, but the trace does not show a new SMP bond, a WPPS handshake
+or the complete desktop wizard. Keep B unassociated as a repeatable
+baseline. The owner confirmed A’s firmware separately. No reset is needed.
 
 ## Before opening a connection
 
@@ -160,6 +300,82 @@ Both commands print indented JSON by default. `--json` makes it compact,
 `--verbose` sends progress to stderr, and `--output PATH` writes JSON to
 a new file instead of stdout. Do not publish unreviewed output.
 
+#### macOS observation and the next comparison
+
+For associated mat A, the operator reported five filtered observations of one Sleep candidate
+(−45 dBm) in ten seconds. An unfiltered run returned eight devices from
+46 observations, including a Sleep hint at −46 dBm. Neither report listed
+a known service on that candidate. The name filter was enough to find it.
+Connected discovery then returned the shared WITHINGS service with these
+characteristics (first UUID group shown, remainder `-0000-5749-5448-494e47530000`):
+
+| Characteristic | Properties |
+| --- | --- |
+| `00000004` | write without response, write, notify |
+| `00000005` | write without response, write, notify |
+| `00000006` | read |
+| `00000007` | read, notify |
+| `00000008` | read |
+
+The first probe scan found no candidates. The second found one at
+−44 dBm and reported `identity probe timed out`. This error comes after
+connection and subscription. The five-second exchange deadline includes
+the write itself. The old output cannot establish whether the write
+completed, any notification arrived, or a full reply was decoded.
+It does not prove that WPPS is required. The owner later confirmed that A runs
+6201; this first probe did not retrieve the version.
+
+Rebuild and run the default probe first. If it times out, repeat on the
+same mat with just `--sleep` added. Use a fresh selection each time:
+
+```sh
+dexafix-scale-diag probe --target=prompt --allow-os-pairing --duration=15s --verbose --json
+dexafix-scale-diag probe --target=prompt --allow-os-pairing --duration=15s --verbose --json --sleep
+```
+
+The experimental variant is restricted to the two candidate Sleep pairs.
+It adds `0x0976` with one byte `0x01` to the ordinary `0x0101` request
+(20 bytes instead of 15). It does not change characteristics, retry,
+or send setup commands. Only try it on an identified physical mat. The
+shared UUID alone is not proof of a mat.
+
+| Verbose output | Interpretation |
+| --- | --- |
+| No `subscribed` line | Check discovery, selection, connection and pairing before comparing request formats. |
+| `identity write failed or timed out` | The write did not complete successfully. Do not infer the device parsed it. |
+| Write completed, `notifications=0` | No notification reached the decoder during the exchange. Compare the two requests. |
+| Notifications but no complete frames | Record lengths and `decode-error` if present. Investigate framing before changing the identity parser. |
+| Complete frames, another last command | Record the command number. Do not treat another message as an identity reply. |
+| Identity returned | Record model, firmware, bootloader and hardware, then repeat after disconnect to check reproducibility. |
+
+#### Follow-up: both requests received command 0x0128
+
+On the same Mac, both runs subscribed to characteristic `00000004` of
+the shared service, with a reported maximum write of 182 bytes. The
+operator observed the following before challenge handling was added:
+
+| Request | Scan | RSSI | Write | Time to write completion | Notifications | Decoded result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Default | 2 s | −55 dBm | 15 bytes | 32 ms | 1 × 44 bytes | One complete frame, `0x0128` |
+| `--sleep` | 5 s | −53 dBm | 20 bytes | 33 ms | 1 × 44 bytes | One complete frame, `0x0128` |
+
+On A the extra TLV did not change the observed command or size. The payloads
+were not logged, so this is not evidence that they were identical. The
+five-second delay was the CLI waiting for `0x0101` after another command
+had arrived. `--duration` controls discovery, not this exchange.
+
+The [public protocol study](../../../withings-ble-protocol-study/docs/PROTOCOL.md)
+describes `0x0128` as an existing-association authentication challenge.
+The owner confirmed A was associated and running 6201. The trace alone
+does not establish account, bond state or firmware. Do not equate an OS pairing with device
+account authentication. Do not remove the association or reset the mat
+just to repeat this comparison.
+
+`probe` and the prerequisite check in `dump` now stop on that command
+with a nonzero exit and an authentication message. They send no answer,
+offer no dump override and do not print the challenge. A’s firmware version
+comes from the owner, not the challenge or standard GATT inspection.
+
 ### 5. Stop before the debug dump
 
 **Do not use `dump` as a probe-only command.** The CLI refuses a Sleep
@@ -215,7 +431,7 @@ rule out a service. Do not copy the numeric ATT handles from 6251.
   cannot authorize a fallback to a scale command.
 
 The public 6251 capture also includes `0x0976` (`0x01`) alongside
-`0x012a`. The local probe sends only `0x012a`; whether a particular mat
+`0x012a`. The default probe sends only `0x012a`; whether a particular mat
 requires the extra TLV is unknown.
 
 The 6251 ATT `0x05` on CCCD write is a comparison case, not a reason to
@@ -241,14 +457,11 @@ same classifier into the paired flow:
    `device.probe`. Only connect an id from the current scan. Reject
    replies from a prior connection generation. Keep the result pending
    until the identity reply, not the advertisement, decides the family.
-3. Split identity read from model promotion in
-   `pkg/yow/bridge/scale/session.go`. Today `Session.Probe` can select
-   WBS12 from `WPPProfile` and negotiates `0x0155` for supported modern
-   BLE scales. Resolve the shared pair **before** scale-specific
-   promotion, secret validation and MTU negotiation. A confirmed WBS12
-   keeps its existing behavior. A confirmed Sleep identity goes to the
-   proposed `pkg/yow/bridge/sleep` adapter. An ambiguous reply permits
-   disconnect only.
+3. Keep the shared-pair check in `pkg/yow/bridge/scale/session.go`.
+   A Body Comp name is required for WBS12 promotion. The scale session
+   rejects a Sleep identity or unrecognized shared identity and stops on
+   a challenge. Route confirmed Sleep identities to a future dedicated
+   adapter, never to the scale installer.
 4. Display `WSM02 / 6201 / BL6 — detected, setup unavailable` in the
    panel for that exact result. Treat 6251 and other versions separately.
    Forward only allow-listed identity fields for a pending probe. The

@@ -262,6 +262,8 @@ func (s *Session) wait(ctx context.Context, command uint16, timeout time.Duratio
 			}
 			return Frame{}, protocolError(fmt.Sprintf("Scale rejected command %#x: %d",
 				binary.BigEndian.Uint16(value), int32(binary.BigEndian.Uint32(value[2:]))))
+		case command == 0x101 && f.Command == 0x128:
+			return Frame{}, protocolError("Device requires authentication (WPP 0x0128); no identity returned")
 		case f.Command == command:
 			return f, nil
 		case f.Command >= 0x401 && f.Command <= 0x403:
@@ -386,10 +388,12 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 	if !classic && info.WPPProfile == "WBS08" {
 		spec = mustLookup("WBS08")
 	}
-	// WBS12 (Body Comp) has no reviewed firmware either; its service pair identifies it, but it
-	// stays unsupported until firmware exists for it.
-	if !classic && info.WPPProfile == "WBS12" {
+	// Never identify Body Comp by the service alone: Sleep uses the same pair.
+	if !classic && info.WPPProfile == SharedWPPProfile {
 		spec = mustLookup("WBS12")
+		if !spec.name.MatchString(p.name) {
+			return Identity{}, valueError("Unrecognized identity on the shared WBS12/WSM02 service; setup unavailable")
+		}
 	}
 	mtu := spec.mtu
 	if classic {

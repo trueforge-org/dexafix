@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 )
 
 var errGATTAbsent = errors.New("standard GATT field not exposed")
@@ -124,7 +126,7 @@ func inspectWPP(ctx context.Context, wpp wppDiscovery, services withingsServiceM
 		if ctx.Err() != nil {
 			return
 		}
-		if services&(1<<i) == 0 || (profile.Profile != "WBS08" && profile.Profile != "WBS12" && profile.Profile != "WBS13" && profile.Profile != "WSM02") {
+		if services&(1<<i) == 0 || (profile.Profile != "WBS08" && profile.Profile != scale.SharedWPPProfile && profile.Profile != "WBS13" && profile.Profile != "WSM02") {
 			continue
 		}
 		item := gattWPPCharacteristic + GATTItem(i)
@@ -153,6 +155,7 @@ type inspectionEvent struct {
 	closing        bool
 	services       int
 	maxWriteLength int
+	valueLength    int
 	value          []byte
 	err            error
 }

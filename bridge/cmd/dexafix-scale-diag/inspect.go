@@ -36,6 +36,14 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 	}
 	command := args[0]
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
+	var opts probeOptions
+	var sleepInspection bool
+	if command == "inspect" {
+		flags.BoolVar(&sleepInspection, "sleep", false, "read Sleep GATT metadata instead of standard fields")
+	}
+	if command == "probe" {
+		flags.BoolVar(&opts.sleep, "sleep", false, "use the experimental Sleep identity request")
+	}
 	var all bool
 	if command != "inspect" {
 		flags.BoolVar(&all, "all", false, "include all BLE candidates")
@@ -62,7 +70,12 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		fmt.Fprint(stderr, help)
 		return 2
 	}
-	if command == "inspect" && read == nil {
+	if command == "inspect" && sleepInspection {
+		r, ok := scan.(diagnosticRadio)
+		if !ok || r.sleep == nil {
+			return inspectFailure(stderr, radio.ErrGATTUnsupported)
+		}
+	} else if command == "inspect" && read == nil {
 		return inspectFailure(stderr, radio.ErrGATTUnsupported)
 	}
 	started := time.Now()
@@ -125,8 +138,33 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		}
 		logProgress(selected)
 	}
+	if sleepInspection {
+		if candidate.ModelHint != "WSM02" {
+			fmt.Fprintln(stderr, "No Sleep hint for this candidate. Use gatt-layout or probe; the shared service alone is ambiguous.")
+			return 1
+		}
+		if *verbose {
+			logProgress("discovering Sleep metadata; no WPP exchange")
+		}
+		result, err := scan.(diagnosticRadio).sleep(inspectCtx, candidate.deviceID)
+		if err != nil {
+			return inspectFailure(stderr, err)
+		}
+		if err = writeDiagnostic(out, outputPath, *asJSON, result); err != nil {
+			fmt.Fprintln(stderr, "Could not write diagnostic report.")
+			return 1
+		}
+		if result.Status == "partial" || result.Status == "ambiguous" || result.Status == "incomplete" {
+			return 1
+		}
+		return 0
+	}
 	if command != "inspect" {
-		return runDiagnostic(inspectCtx, command, scan, selectedRadio, candidate.deviceID, out, stderr, outputPath, *asJSON)
+		opts.hint = candidate.ModelHint
+		if *verbose {
+			opts.log = logProgress
+		}
+		return runDiagnostic(inspectCtx, command, scan, selectedRadio, candidate.deviceID, out, stderr, outputPath, *asJSON, opts)
 	}
 	var diagnostics []inspectionEvent
 	if *verbose || outputPath != "" {
@@ -330,7 +368,7 @@ func writeInspection(out io.Writer, asJSON bool, r radio.GATTReport, incomplete 
 	return err
 }
 
-func runDiagnostic(ctx context.Context, command string, scan, selectedRadio scanner, id string, out, stderr io.Writer, outputPath string, asJSON bool) int {
+func runDiagnostic(ctx context.Context, command string, scan, selectedRadio scanner, id string, out, stderr io.Writer, outputPath string, asJSON bool, opts probeOptions) int {
 	var report any
 	var err error
 	if command == "gatt-layout" {
@@ -345,7 +383,12 @@ func runDiagnostic(ctx context.Context, command string, scan, selectedRadio scan
 			fmt.Fprintln(stderr, "WPP probe transport unavailable.")
 			return 1
 		}
-		report, err = probeIdentity(ctx, backend, id)
+		report, err = probeIdentity(ctx, backend, id, opts)
+		if errors.Is(err, errProbeChallenge) && (asJSON || outputPath != "") {
+			if writeDiagnostic(out, outputPath, asJSON, report) != nil {
+				fmt.Fprintln(stderr, "Could not write diagnostic report.")
+			}
+		}
 	}
 	if err == nil {
 		err = ctx.Err()

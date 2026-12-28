@@ -111,3 +111,68 @@ func TestDiagnosticErrorsDoNotPrintPrivateTransportDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestSleepInspectorRequiresConsentAndSleepHint(t *testing.T) {
+	b := &researchBackend{candidates: []scale.Candidate{{DeviceID: "private-id", Name: "Body Comp"}, {DeviceID: "private-two", Name: "Sleep"}}}
+	calls := 0
+	r := diagnosticRadio{Backend: b, sleep: func(_ context.Context, id string) (radio.SleepReport, error) {
+		if id != "private-two" {
+			t.Fatal("wrong device")
+		}
+		calls++
+		return radio.SleepReport{Version: 1, Status: "available", Layout: "shared-wbs12-wsm02"}, nil
+	}}
+	args := []string{"inspect", "--sleep", "--target=prompt", "--json", "--verbose"}
+	if code := runCommand(t.Context(), args, strings.NewReader("2\n"), io.Discard, io.Discard, r, nil); code != 2 || b.scans != 0 {
+		t.Fatal(code)
+	}
+	args = append(args, "--allow-os-pairing")
+	var out, stderr bytes.Buffer
+	if code := runCommand(t.Context(), args, strings.NewReader("1\n"), &out, &stderr, r, nil); code != 1 || calls != 0 {
+		t.Fatal(code)
+	}
+	if code := runCommand(t.Context(), args, strings.NewReader("2\n"), &out, &stderr, r, nil); code != 0 || calls != 1 || !strings.Contains(out.String(), "shared-wbs12-wsm02") || strings.Contains(out.String()+stderr.String(), "private") {
+		t.Fatal(code, out.String(), stderr.String())
+	}
+}
+
+func TestProbeWorkflowsAreBasedOnTheReplyNotTheSharedPair(t *testing.T) {
+	for _, tc := range []struct {
+		name, model, workflow string
+		state                 *int
+		challenge             bool
+	}{
+		{"Sleep", "WSM02", "initial-onboarding", intPtr(1), false},
+		{"Sleep", "WSM02", "undetermined", nil, false},
+		{"Sleep", "WSM02", "undetermined", intPtr(0), false},
+		{"Body Comp", "WBS12", "", nil, false},
+		{"unrecognized", "unknown", "", nil, false},
+		{"challenge", "unknown", "existing-association", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &matBackend{simBackend: &simBackend{probeReply: func() [][]byte {
+				if tc.challenge {
+					return dumpResponse(0x128, []byte("private"))
+				}
+				return probeReply(tc.name, 6, 6201, tc.state)
+			}}}
+			var out, stderr bytes.Buffer
+			code := runCommand(t.Context(), []string{"probe", "--target=prompt", "--allow-os-pairing", "--json"}, strings.NewReader("1\n"), &out, &stderr, b, nil)
+			var result map[string]any
+			if err := json.Unmarshal(out.Bytes(), &result); err != nil || result["model"] != tc.model || strings.Contains(out.String(), "private") {
+				t.Fatal(code, err, out.String())
+			}
+			if workflow, _ := result["workflow"].(string); workflow != tc.workflow {
+				t.Fatal(result)
+			}
+			if tc.challenge {
+				if code != 1 || result["status"] != "authentication-required" || result["reply"] != "0x0128" || result["modelHint"] != "WSM02" || result["firmware"] != nil || result["hardware"] != nil {
+					t.Fatal(result)
+				}
+			} else if code != 0 || result["status"] != "identity" || result["reply"] != "0x0101" {
+				t.Fatal(code, result)
+			}
+			onlyIdentityWasAsked(t, b.simBackend)
+		})
+	}
+}

@@ -19,7 +19,7 @@ static dispatch_queue_t dxGATTQueue(void) {
 
 typedef NS_ENUM(int, DXPhase) {
   DXIdle, DXOpening, DXServices, DXCharacteristics, DXWPPCharacteristic, DXReading,
-  DXLayoutServices, DXLayoutCharacteristics
+  DXLayoutServices, DXLayoutCharacteristics, DXLength
 };
 
 static CBUUID *dxUUID(uint16_t uuid) {
@@ -243,7 +243,15 @@ static NSString *dxProperties(CBCharacteristicProperties properties) {
 }
 
 - (void)peripheral:(CBPeripheral *)peer didUpdateValueForCharacteristic:(CBCharacteristic *)field error:(NSError *)error {
-  if (peer != self.peer || field != self.reading || self.phase != DXReading || self.closing) return;
+  if (peer != self.peer || field != self.reading || self.closing) return;
+  if (self.phase == DXLength) {
+    self.phase = DXIdle;
+    // Never pass bonding, semaphore or service-data bytes to Go.
+    NSUInteger n = error == nil ? field.value.length : 0;
+    dxGATTEvent(self.token, self.operation, false, dxStatus(error), 0, 0, NULL, n <= 512 ? (int)n : -1);
+    return;
+  }
+  if (self.phase != DXReading) return;
   [self finish:dxStatus(error) services:0 value:error == nil ? field.value : nil];
 }
 @end
@@ -416,5 +424,38 @@ void dx_gatt_release(void *session) {
     s.peer.delegate = nil;
     s.manager.delegate = nil;
     s.manager = nil;
+  });
+}
+
+// Read one unambiguous readable field from the just-discovered service.
+void dx_gatt_length(void *session, uint64_t operation, const char *service, const char *characteristic) {
+  DXGATTSession *s = (__bridge DXGATTSession *)session;
+  dispatch_sync(dxGATTQueue(), ^{
+    s.operation = operation;
+    if (!s.connected) {
+      [s finish:DXGATTFailed services:0 value:nil];
+      return;
+    }
+    CBUUID *svc = [CBUUID UUIDWithString:[NSString stringWithUTF8String:service]];
+    CBUUID *uuid = [CBUUID UUIDWithString:[NSString stringWithUTF8String:characteristic]];
+    CBCharacteristic *selected = nil;
+    for (CBService *candidate in s.layoutServices) {
+      if (![candidate.UUID isEqual:svc]) continue;
+      for (CBCharacteristic *field in candidate.characteristics) {
+        if (![field.UUID isEqual:uuid]) continue;
+        if (selected != nil) {
+          [s finish:DXGATTTarget services:0 value:nil];
+          return;
+        }
+        selected = field;
+      }
+    }
+    if (!(selected.properties & CBCharacteristicPropertyRead)) {
+      [s finish:DXGATTAbsent services:0 value:nil];
+      return;
+    }
+    s.reading = selected;
+    s.phase = DXLength;
+    [s.peer readValueForCharacteristic:selected];
   });
 }

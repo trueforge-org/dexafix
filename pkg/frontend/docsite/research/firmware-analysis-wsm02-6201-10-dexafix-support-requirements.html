@@ -4,9 +4,11 @@
 contains the requirements, the observed firmware contract, the proposed
 DexaFix architecture, concrete schema and API drafts, the code layout,
 work packages and acceptance tests.</p>
-<p>It is not an implementation or a hardware test. Every statement carries
-one of these evidence levels:</p>
+<p>This is a plan, not a completed integration. Sources of evidence:</p>
 <ul>
+<li><strong>Owner hardware observations</strong>: <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#two-mat-comparison">two macOS runs</a>
+on separate mats running 6201. The owner confirmed the associated
+mat’s version; the unassociated mat returned it over WPP.</li>
 <li><strong>6201 image</strong>: observed in the local reverse-engineering material in
 this folder (<code>01</code>–<code>09</code>, <code>functions.md</code>, <code>strings.md</code> and
 <code>decompiled/</code>).</li>
@@ -29,7 +31,8 @@ capture confirms them.</li>
 <li>legacy four-section container; application version 6201, bootloader 6</li>
 <li>all seven CRC-32 checks in the container structure match</li>
 </ul>
-<p>No device was contacted and no firmware was executed for this analysis.</p>
+<p>Image analysis was offline. The separate Bluetooth observations below
+confirm identity on one 6201 mat, not setup or Wi-Fi synchronization.</p>
 <h2 id="how-to-use-this-specification">How to use this specification</h2>
 <ol>
 <li>Read <a href="#recommendation-and-decision-gates">Recommendation and decision gates</a>
@@ -2401,6 +2404,10 @@ this folder and in the final PR description.</li>
 </tbody>
 </table></div>
 <h3 id="hardware-acceptance-matrix">Hardware acceptance matrix</h3>
+<p><strong>H1 partial:</strong> <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#two-mat-comparison">the diagnostic CLI</a>
+confirmed the shared layout and two successful WPP identity exchanges on
+an unassociated 6201/BL6 mat. Start with the ordinary 15-byte request.
+A new pairing and the wizard remain unverified. H2 is not implied.</p>
 <p>Every item is written as an explicit pass/fail test in the final PR.
 Do not mark a row passed from simulation alone.</p>
 <div class="scroll"><table>
@@ -2562,11 +2569,11 @@ can be moved in addition to assigning unassigned nights.</li>
 </ul>
 <h2 id="status-and-evidence-limits">Status and evidence limits</h2>
 <p>This is a firmware-analysis and implementation specification. It uses
-static 6201 evidence, the public 6251 live capture and SLEEP.md analysis,
+static 6201 evidence, owner-reported BLE results, the public 6251 trace,
 secondary OpenThings claims, and the current DexaFix code. It does not
 establish that a stock 6201 boots to a local server, accepts a
-particular TLS configuration, exposes WPPS on a retail unit, accepts a
-redirect CA, supports a particular BLE layout, or uploads a full night
+particular TLS configuration, completes a WPPS handshake, accepts a
+redirect CA, exposes the <code>003f</code> layout on either mat, or uploads a full night
 to DexaFix. Those require the W0 captures and the hardware acceptance
 matrix above. Proposed schemas, flags, limits and package names are
 design defaults, not existing behavior.</p>

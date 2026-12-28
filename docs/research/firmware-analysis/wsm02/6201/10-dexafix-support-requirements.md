@@ -6,9 +6,11 @@ contains the requirements, the observed firmware contract, the proposed
 DexaFix architecture, concrete schema and API drafts, the code layout,
 work packages and acceptance tests.
 
-It is not an implementation or a hardware test. Every statement carries
-one of these evidence levels:
+This is a plan, not a completed integration. Sources of evidence:
 
+- **Owner hardware observations**: [two macOS runs](11-bridge-research.md#two-mat-comparison)
+  on separate mats running 6201. The owner confirmed the associated
+  mat’s version; the unassociated mat returned it over WPP.
 - **6201 image**: observed in the local reverse-engineering material in
   this folder (`01`–`09`, `functions.md`, `strings.md` and
   `decompiled/`).
@@ -31,7 +33,8 @@ The image analysed is `wsm02_6201_stock.bin`:
 - legacy four-section container; application version 6201, bootloader 6
 - all seven CRC-32 checks in the container structure match
 
-No device was contacted and no firmware was executed for this analysis.
+Image analysis was offline. The separate Bluetooth observations below
+confirm identity on one 6201 mat, not setup or Wi-Fi synchronization.
 
 ## How to use this specification
 
@@ -1492,6 +1495,11 @@ Deliver:
 
 ### Hardware acceptance matrix
 
+**H1 partial:** [the diagnostic CLI](11-bridge-research.md#two-mat-comparison)
+confirmed the shared layout and two successful WPP identity exchanges on
+an unassociated 6201/BL6 mat. Start with the ordinary 15-byte request.
+A new pairing and the wizard remain unverified. H2 is not implied.
+
 Every item is written as an explicit pass/fail test in the final PR.
 Do not mark a row passed from simulation alone.
 
@@ -1601,11 +1609,11 @@ Ordered by whether they block starting code:
 ## Status and evidence limits
 
 This is a firmware-analysis and implementation specification. It uses
-static 6201 evidence, the public 6251 live capture and SLEEP.md analysis,
+static 6201 evidence, owner-reported BLE results, the public 6251 trace,
 secondary OpenThings claims, and the current DexaFix code. It does not
 establish that a stock 6201 boots to a local server, accepts a
-particular TLS configuration, exposes WPPS on a retail unit, accepts a
-redirect CA, supports a particular BLE layout, or uploads a full night
+particular TLS configuration, completes a WPPS handshake, accepts a
+redirect CA, exposes the `003f` layout on either mat, or uploads a full night
 to DexaFix. Those require the W0 captures and the hardware acceptance
 matrix above. Proposed schemas, flags, limits and package names are
 design defaults, not existing behavior.

@@ -14490,6 +14490,11 @@
           "title": "BLE setup and WPP",
           "toc": [
             {
+              "id": "observed-on-a-mat-reporting-6201",
+              "title": "Observed on a mat reporting 6201",
+              "level": 2
+            },
+            {
               "id": "service-and-characteristic-uuids",
               "title": "Service and characteristic UUIDs",
               "level": 2
@@ -14868,6 +14873,36 @@
           "slug": "firmware-analysis-wsm02-6201-11-bridge-research",
           "title": "WSM02 6201: Bluetooth research with the Go bridge",
           "toc": [
+            {
+              "id": "two-mat-comparison",
+              "title": "Two-mat comparison",
+              "level": 2
+            },
+            {
+              "id": "choose-the-diagnostic-workflow",
+              "title": "Choose the diagnostic workflow",
+              "level": 2
+            },
+            {
+              "id": "read-sleep-metadata-on-either-mat",
+              "title": "Read Sleep metadata on either mat",
+              "level": 3
+            },
+            {
+              "id": "macos-results-for-both-workflows",
+              "title": "macOS results for both workflows",
+              "level": 3
+            },
+            {
+              "id": "why-standard-inspection-said-unsupported",
+              "title": "Why standard inspection said unsupported",
+              "level": 3
+            },
+            {
+              "id": "remaining-acceptance-work",
+              "title": "Remaining acceptance work",
+              "level": 3
+            },
             {
               "id": "before-opening-a-connection",
               "title": "Before opening a connection",

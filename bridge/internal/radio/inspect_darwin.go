@@ -171,11 +171,31 @@ func dxGATTEvent(handle C.uintptr_t, operation C.uint64_t, closing C.bool, statu
 	default:
 		e.err = errCoreBluetoothInspection
 	}
-	if length > 0 && length <= 24 {
+	e.valueLength = int(length)
+	if value != nil && length > 0 && length <= 24 {
 		e.value = C.GoBytes(value, length)
 	}
 	// Never block CoreBluetooth's serial callback queue. A canceled operation
 	// and its terminal callback may overlap; the buffer keeps stale events
 	// from hiding the active completion.
 	deliverInspectionEvent(cgo.Handle(handle).Value().(chan inspectionEvent), e)
+}
+
+// InspectSleep uses the discovery session itself. Only lengths cross into Go.
+func InspectSleep(ctx context.Context, id string) (SleepReport, error) {
+	t, release, err := newCoreInspection(ctx, id, false)
+	if err != nil {
+		return SleepReport{}, err
+	}
+	defer release()
+	return withLayout(ctx, t, func(layout LayoutReport) (SleepReport, error) { return inspectSleep(ctx, layout, t.readLength) })
+}
+func (t *coreInspection) readLength(ctx context.Context, service, field string) (int, error) {
+	op := t.nextOperation()
+	s, c := C.CString(service), C.CString(field)
+	defer C.free(unsafe.Pointer(s))
+	defer C.free(unsafe.Pointer(c))
+	C.dx_gatt_length(t.session, C.uint64_t(op), s, c)
+	e, err := waitInspection(ctx, t.result, op, false)
+	return e.valueLength, err
 }

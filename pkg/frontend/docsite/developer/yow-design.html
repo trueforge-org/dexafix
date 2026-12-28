@@ -456,7 +456,7 @@
 <li><strong>Certificates.</strong> The patched TLS <strong>does not verify the server certificate</strong>. The handshake records must stay at or under 4096 bytes, so the certificate must be ECDSA P‑256 with a short chain (<code>YOW:docker/README.md</code>).</li>
 <li><strong>Firmware updates.</strong> The firmware clears any update offered (<code>syp.blc</code>/<code>syp.sha1</code>), and we never send one.</li>
 </ul>
-<p><strong>Detection only.</strong> The DexaFix bridge also recognises the <strong>WBS12 (Body Comp)</strong> through its WPP pair (service <code>00000000-0000-5749-5448-494e47530000</code>, characteristic <code>00000004-0000-5749-5448-494e47530000</code>, from <a href="https://github.com/yourownweigh/YourOwnWeigh/issues/39">YOW issue #39</a>), like the WBS08: probe reports its identity, but it stays unsupported until firmware exists for it. It is not in the server's protocol registry and has no recipe. Not tested on real hardware.</p>
+<p><strong>Detection only.</strong> The DexaFix bridge also recognises the <strong>WBS12 (Body Comp)</strong> by its Body Comp identity on the shared WPP pair (service <code>00000000-0000-5749-5448-494e47530000</code>, characteristic <code>00000004-0000-5749-5448-494e47530000</code>, from <a href="https://github.com/yourownweigh/YourOwnWeigh/issues/39">YOW issue #39</a>), like the WBS08: probe reports its identity, but it stays unsupported until firmware exists for it. It is not in the server's protocol registry and has no recipe. Not tested on real hardware.</p>
 <h2 id="3-architecture">3. Architecture</h2>
 <pre><code class="language-text">  network: yow-public                 network: public
 scale ─HTTP:80/HTTPS:443─┐            browser (admin, user)
@@ -3667,7 +3667,7 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td>Sleep discovery</td>
-<td><strong>addition</strong>: BLE discovery recognizes Sleep names and the model-specific <code>003f</code> service. The other WPP pair is shared with WBS12. Neither a name nor a service authorizes scale operations. The <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">local diagnostic CLI</a> can also list unfiltered candidates, inspect GATT layout and probe identity. No WSM02 setup or firmware support.</td>
+<td><strong>addition</strong>: BLE discovery recognizes Sleep names and the model-specific <code>003f</code> service. The other WPP pair is shared with WBS12. A shared pair requires a Body Comp identity for WBS12 detection. A Sleep reply or authentication challenge stops the scale session. The <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">local diagnostic CLI</a> can also list unfiltered candidates, inspect GATT layout and probe identity. No WSM02 setup or firmware support.</td>
 <td></td>
 </tr>
 <tr>

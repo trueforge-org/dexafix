@@ -56,7 +56,7 @@ type Backend interface {
 // WPPService is one GATT service and characteristic pair on which a scale speaks WPP.
 type WPPService struct {
 	Service, Characteristic string
-	// Profile is the model this pair belongs to; the probe checks it again.
+	// Profile is the transport hint. A shared pair cannot identify a model.
 	Profile string
 }
 
@@ -71,10 +71,13 @@ var wppServices = []WPPService{
 	{"00000020-5749-5448-0006-000000000000", "00000024-5749-5448-0006-000000000000", "WBS04"},
 	{"00000020-5749-5448-000d-000000000000", "00000024-5749-5448-000d-000000000000", "WBS05S"},
 	{"00000020-5749-5448-000a-000000000000", "00000024-5749-5448-000a-000000000000", "WBS08"},
-	{"00000000-0000-5749-5448-494e47530000", "00000004-0000-5749-5448-494e47530000", "WBS12"},
+	{"00000000-0000-5749-5448-494e47530000", "00000004-0000-5749-5448-494e47530000", SharedWPPProfile},
 	// The Sleep mat, which is not a scale: Session.Probe refuses it. It may also use the pair above.
 	{sleepService, "00000024-5749-5448-003f-000000000000", sleepModel},
 }
+
+// SharedWPPProfile names a transport, not a confirmed product.
+const SharedWPPProfile = "shared WBS12/WSM02"
 
 const (
 	sleepModel   = "WSM02"

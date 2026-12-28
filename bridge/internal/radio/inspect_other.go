@@ -15,3 +15,7 @@ const GATTInspectionBackend = "unsupported backend"
 func InspectGATT(context.Context, string, GATTProgress) (GATTReport, error) {
 	return GATTReport{}, ErrGATTUnsupported
 }
+
+func InspectSleep(context.Context, string) (SleepReport, error) {
+	return SleepReport{}, ErrGATTUnsupported
+}

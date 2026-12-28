@@ -318,3 +318,41 @@ func inspectError(err error) error {
 		return errors.New("BlueZ inspection failed")
 	}
 }
+
+// InspectSleep reads only the known Sleep metadata on the selected peripheral.
+func InspectSleep(ctx context.Context, address string) (SleepReport, error) {
+	b, err := systemBus(ctx)
+	if err != nil {
+		return SleepReport{}, inspectError(err)
+	}
+	defer b.Close()
+	return inspectBlueZSleep(ctx, b, address)
+}
+
+func inspectBlueZSleep(ctx context.Context, b inspectionBus, address string) (report SleepReport, err error) {
+	err = inspectDevice(ctx, b, address, nil, func(ctx context.Context, objects ble.Objects, device ble.ObjectPath) error {
+		layout := layoutOf(objects, device)
+		services := map[ble.ObjectPath]string{}
+		for path, ifaces := range objects {
+			props := ifaces[gattService]
+			if props["Device"] == device && strings.HasPrefix(string(path), string(device)+"/") {
+				uuid, _ := props["UUID"].(string)
+				services[path] = strings.ToLower(uuid)
+			}
+		}
+		var readErr error
+		report, readErr = inspectSleep(ctx, layout, func(ctx context.Context, svc, uuid string) (int, error) {
+			path := findReadable(objects, services, svc, uuid)
+			if path == "" {
+				return 0, ErrGATTTarget
+			}
+			value, err := b.readValue(ctx, path)
+			if err != nil {
+				return 0, inspectError(err)
+			}
+			return len(value), nil
+		})
+		return readErr
+	})
+	return report, err
+}

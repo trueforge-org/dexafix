@@ -481,7 +481,7 @@ func TestWBS04StockAndYOWVersions(t *testing.T) {
 }
 
 func TestWBS12IsDetectedButUnsupportedUntilFirmwareExists(t *testing.T) {
-	f := newFake(t, "WBS06", profile("WBS12", "Body Comp", 2, 1311), func(f *fake, _ *Options) { f.probe.secret = "" })
+	f := newFake(t, "WBS06", profile(SharedWPPProfile, "Body Comp", 2, 1311), func(f *fake, _ *Options) { f.probe.secret = "" })
 	id := f.mustProbe()
 	if id.Name != "Body Comp" || id.Model != "WBS12" || id.BootloaderVersion != 2 || id.FirmwareVersion != 1311 ||
 		id.Supported || id.SecretAvailable || id.Secret != "" || !reflect.DeepEqual(id.Capabilities, Capabilities{ServerTransports: []string{}}) {
@@ -854,7 +854,7 @@ func TestAClassicScanCandidateBecomesTheModelTheScaleIs(t *testing.T) {
 }
 
 func TestASleepMatIsRefusedAfterItsIdentityAlone(t *testing.T) {
-	for _, tc := range []struct{ profile, name string }{{"WSM02", "Sleep"}, {"WSM02", "anything"}, {"WBS12", "Sleep Analyzer"}} {
+	for _, tc := range []struct{ profile, name string }{{"WSM02", "Sleep"}, {"WSM02", "anything"}, {SharedWPPProfile, "Sleep Analyzer"}} {
 		f := newFake(t, "WBS06", profile(tc.profile, tc.name, 6, 6201))
 		if _, err := f.session.Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "Sleep mat") {
 			t.Fatal(tc, err)
@@ -864,6 +864,23 @@ func TestASleepMatIsRefusedAfterItsIdentityAlone(t *testing.T) {
 		}
 		if _, err := f.session.Identity(); err == nil {
 			t.Fatal("a refused mat has an identity")
+		}
+	}
+}
+
+func TestSharedServiceAloneCannotPromoteADeviceToBodyComp(t *testing.T) {
+	for _, challenge := range []bool{false, true} {
+		f := newFake(t, "WBS06", profile(SharedWPPProfile, "Unknown", 6, 6201))
+		want := "Unrecognized identity"
+		if challenge {
+			want = "requires authentication"
+			f.override = func(Frame) bool { f.reply(frame(0x128, nil)); return true }
+		}
+		if _, err := f.session.Probe(t.Context()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatal(err)
+		}
+		if _, err := f.session.Identity(); err == nil || !slices.Equal(f.commands(), []uint16{0x101}) {
+			t.Fatal(err, f.commands())
 		}
 	}
 }

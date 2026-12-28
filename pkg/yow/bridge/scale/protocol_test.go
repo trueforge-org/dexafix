@@ -200,7 +200,7 @@ func TestTheDiscoveryFilterDropsUnnamedNeighbours(t *testing.T) {
 		t.Fatal(services)
 	}
 	if !slices.ContainsFunc(services, func(s WPPService) bool {
-		return s.Service == "00000000-0000-5749-5448-494e47530000" && s.Characteristic == "00000004-0000-5749-5448-494e47530000" && s.Profile == "WBS12"
+		return s.Service == "00000000-0000-5749-5448-494e47530000" && s.Characteristic == "00000004-0000-5749-5448-494e47530000" && s.Profile == SharedWPPProfile
 	}) {
 		t.Fatal("WBS12 pair missing")
 	}
